@@ -81,8 +81,8 @@ def get_channel(address: str) -> int:
     if os.path.exists(CHANNEL_FILE):
         try:
             with open(CHANNEL_FILE) as f:
-                cached_addr, cached_channel = f.read().strip().split(":")
-            if cached_addr == address:
+                cached_addr, cached_channel = f.read().strip().rsplit(":", 1)
+            if cached_addr == address and 1 <= int(cached_channel) <= 30:
                 return int(cached_channel)
         except (OSError, ValueError):
             pass
@@ -94,18 +94,23 @@ def get_channel(address: str) -> int:
 
 def connect(address: str) -> socket.socket:
     channel = get_channel(address)
-    sock = socket.socket(socket.AF_BLUETOOTH, socket.SOCK_STREAM, socket.BTPROTO_RFCOMM)
-    sock.settimeout(CONNECT_TIMEOUT)
-    try:
-        sock.connect((address, channel))
-    except OSError:
-        # cached channel may be stale (e.g. after a firmware update); re-resolve once
-        if os.path.exists(CHANNEL_FILE):
-            os.remove(CHANNEL_FILE)
-        channel = get_channel(address)
-        sock.connect((address, channel))
-    sock.settimeout(0.5)
-    return sock
+    for attempt in range(2):
+        sock = socket.socket(socket.AF_BLUETOOTH, socket.SOCK_STREAM, socket.BTPROTO_RFCOMM)
+        sock.settimeout(CONNECT_TIMEOUT)
+        try:
+            sock.connect((address, channel))
+        except OSError:
+            sock.close()
+            if attempt == 1:
+                raise
+            # A failed Bluetooth connect can invalidate the socket. Resolve
+            # a possibly stale channel and retry with a fresh socket.
+            if os.path.exists(CHANNEL_FILE):
+                os.remove(CHANNEL_FILE)
+            channel = get_channel(address)
+        else:
+            sock.settimeout(0.5)
+            return sock
 
 
 def gather(
@@ -205,10 +210,21 @@ def read_cached() -> dict:
 
 
 def write_anc(address: str, mode: str, strength: str | None) -> dict:
-    mode_byte = p.anc_mode_to_byte(mode, strength)
+    # Validate before connecting; a missing anc strength is filled in below.
+    p.anc_mode_to_byte(mode, strength or ("adaptive" if mode == "anc" else None))
     with channel_lock(wait=WRITE_LOCK_WAIT):
         sock = connect(address)
         try:
+            if mode == "anc" and strength is None:
+                # Keep the buds' current strength if ANC is already on, else adaptive.
+                sock.send(p.build_frame(p.ANC_READ, seq=3))
+                current = gather(sock, {p.ANC_RESP}, timeout=1.5)
+                strength = "adaptive"
+                if p.ANC_RESP in current:
+                    now = p.parse_anc(current[p.ANC_RESP].payload)
+                    if now.get("mode") == "anc" and now.get("strength"):
+                        strength = now["strength"]
+            mode_byte = p.anc_mode_to_byte(mode, strength)
             sock.send(p.build_frame(p.ANC_WRITE, p.anc_write_payload(mode_byte), seq=1))
             gather(sock, {p.ANC_WRITE & 0x7FFF}, timeout=1.5)
             sock.send(p.build_frame(p.ANC_READ, seq=2))
