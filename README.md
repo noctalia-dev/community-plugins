@@ -14,9 +14,6 @@ Plugins maintained by the core team live in
 [official-plugins](https://github.com/noctalia-dev/official-plugins), which does not accept third-party plugins.
 This one does. **PRs are welcome.**
 
-> The plugin system is in **beta**. The manifest format and the plugin API may still change before v5 is stable.
-> Expect to bump your plugin when they do.
-
 ## Layout
 
 Each plugin is **one top-level directory**, named after the part of its id that follows the `/`, so `me/hello` lives
@@ -40,6 +37,10 @@ id distinct from everyone else's, but the **directory name is first-come within 
 taken, pick another name; the official repo is a separate source, so a name used there is not taken here. Both id
 segments must be lowercase and match `[a-z0-9][a-z0-9._-]*`.
 
+Choose a name that describes what your plugin does. Avoid adding `noct`, `nocta`, or `noctalia` just to associate it
+with Noctalia. Plugins are already listed in the Noctalia plugin store, so these prefixes add little information and
+make plugins harder to distinguish.
+
 ## What a plugin is allowed to be
 
 Noctalia plugins are **trusted, unsandboxed Luau**. There is no permission broker and no capability sandbox:
@@ -49,10 +50,18 @@ talk to the network as the user.
 That is a deliberate design choice, and it puts the burden on review. So:
 
 - **No obfuscated, minified, or generated code.** A reviewer must be able to read every line you ship.
+- **Write code identifiers, code comments, manifest descriptions, and README prose in English.** Do not ship
+  translated README sections or localized README copies. Localize user-facing text through translation files.
 - **No downloading and executing remote code.** Ship your logic in the repo, at a version people reviewed.
 - **Declare what you shell out to.** External commands go in `dependencies` in `plugin.toml` and get a mention in your
   README.
 - **Account for every network call, filesystem write, and spawned process** in your PR description.
+- **No QML or Quickshell plugins.** Plugins are written in Luau against the Noctalia plugin API, and all UI is drawn
+  through that API. A plugin that ships QML, or launches Quickshell (`qs`) or any other UI runtime to draw what the API
+  does not offer, will be rejected. Non-UI helpers are fine: a Python or shell script that fetches data, talks to a
+  device, or does work Luau can't, with its output rendered by your Luau entries, is welcome, as long as it is declared
+  in `dependencies` like any other external command. If the API is missing something you need, open a feature request
+  on [noctalia](https://github.com/noctalia-dev/noctalia/issues) instead.
 
 Anything that looks like it is hiding what it does will be rejected, regardless of intent.
 
@@ -124,6 +133,55 @@ official plugins:
 CI derives ids, panel commands, launcher prefixes, dependencies, and whether settings exist from `plugin.toml`. Its
 error messages show the exact missing value, while maintainers review the usefulness and accuracy of the prose.
 
+CI also rejects confidently detected non-English manifest descriptions and README prose, including nested READMEs,
+and localized README filenames such as `README.ru.md` and `README-ja.md`. Proper names, quoted third-party output,
+and intentional language-specific examples/data are allowed; translation files are unaffected.
+The language screen skips code and URLs and uses conservative length/confidence thresholds, so a passing check is
+not proof of English. Reviewers also check short labels, ASCII-only foreign prose, and text embedded in examples.
+
+### Manifest validation
+
+The canonical validator, its dependencies, and tests for both `official` and `community` profiles live in
+[`official-plugins/.github/actions/validate-plugins`](https://github.com/noctalia-dev/official-plugins/tree/main/.github/actions/validate-plugins).
+This repository calls that action at an exact commit with the `community` profile; it does not maintain a copy.
+The community profile additionally enforces English descriptions/READMEs, file-count limits, and rejection of
+gitlinks and committed `.gitmodules`. Both profiles share manifest schemas, including layer entries for plugin API 36+.
+
+To run exactly the version pinned in this repository's workflow, start at the community-plugins repository root
+with Git and Python 3.11 or newer installed. This creates an isolated temporary checkout and virtual environment; no sibling
+checkout is needed:
+
+```sh
+validator_ref="$(python3 - <<'PY'
+from pathlib import Path
+action = "noctalia-dev/official-plugins/.github/actions/validate-plugins@"
+workflow = Path(".github/workflows/validate-plugins.yml").read_text()
+print(next(line.split(action, 1)[1].split()[0] for line in workflow.splitlines() if action in line))
+PY
+)"
+validator_checkout="$(mktemp -d)"
+git -C "$validator_checkout" init -q
+git -C "$validator_checkout" fetch --depth 1 https://github.com/noctalia-dev/official-plugins.git "$validator_ref"
+git -C "$validator_checkout" checkout --detach FETCH_HEAD
+validator="$validator_checkout/.github/actions/validate-plugins"
+python3 -m venv "$validator_checkout/.venv"
+. "$validator_checkout/.venv/bin/activate"
+python3 -m pip install -r "$validator/requirements.txt"
+python3 -m unittest discover -s "$validator" -p 'test_validate_plugins.py'
+python3 "$validator/validate-plugins.py" --profile community --root "$PWD"
+```
+
+For `udiskie`'s Makefile, pass the downloaded source explicitly:
+`make -C udiskie lint VALIDATOR="$validator/validate-plugins.py"`.
+When finished, run `deactivate` and remove the temporary directory stored in `validator_checkout`.
+
+Validator changes land and are tested for both profiles in official-plugins first. Once that commit is available on
+GitHub, update this repository's action SHA; the local setup above reads that same pin from the workflow. Weekly Dependabot
+GitHub Actions updates propose new pins; review the policy changes and run community validation before merging.
+The official repository must be accessible to this repository's Actions runners, and repository/organization
+Actions policy must allow the shared action and its setup-python dependency. A local-only official commit cannot
+be used by GitHub Actions until it is published.
+
 > [!WARNING]
 > **Editing existing translations must be done on [Noctalia Translate](https://i18n.noctalia.dev)**, the single
 > source of truth for all translated strings. Do not edit the strings of an existing translation in the locale JSON
@@ -180,6 +238,10 @@ that is not obvious from its description.
 The plugin directory is yours. Someone else's PR changing your plugin is not merged without your sign-off, unless it
 fixes something that is broken or is a mechanical change applied across the whole repo. Maintainers will @-mention you
 on PRs and issues that touch it.
+
+If a PR is labeled `waiting-for-plugin-author`, the bot warns after seven days without activity and closes it
+after seven more. Reply on the PR to take it out of that queue. If it has already closed, reply there so a
+maintainer can reopen it.
 
 If you stop maintaining a plugin, set `deprecated = true` in its `plugin.toml` rather than deleting the directory. The
 store keeps working for people who already installed it, but it stops being offered to new users. Plugins that are

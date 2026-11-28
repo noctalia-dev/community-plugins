@@ -143,7 +143,7 @@ end
 
 local function appendDivider(children, key)
   local mark = barWidget.isVertical() and "─" or "│"
-  table.insert(children, ui.label({ key = key, text = mark, color = "outline", fontWeight = "light" }))
+  table.insert(children, ui.label({ key = key, text = mark, color = "outline_variant", fontWeight = "light" }))
 end
 
 local function appendGroup(children, group, key, showSeparators)
@@ -531,6 +531,15 @@ function update()
     diskPath = trim(configString("disk_path", "/")),
   }
   if settings.diskPath == "" then settings.diskPath = "/" end
+
+  -- Since plugin API 46 the host refreshes systemStats().gpu only while an entry
+  -- requests it. Syncing every update follows setting changes and retries a
+  -- refused request; same-value calls do not stack. Older hosts lack the call
+  -- and sample on every systemStats() read.
+  if noctalia.setGpuMonitoring ~= nil then
+    noctalia.setGpuMonitoring(settings.showGpuUsageMode ~= "off" or settings.showGpuTemperatureMode ~= "off"
+      or settings.showGpuVramMode ~= "off")
+  end
 
   local thresholds = {}
   for name, _defaults in pairs(THRESHOLD_DEFAULTS) do
