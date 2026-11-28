@@ -32,6 +32,12 @@ local shown = true
 
 -- ── settings ────────────────────────────────────────────────────────────────
 
+local function cfgStr(key, fallback)
+  local ok, v = pcall(function() return noctalia.getConfig(key) end)
+  if ok and type(v) == "string" and v ~= "" then return v end
+  return fallback
+end
+
 local function cfgBool(key, fallback)
   local ok, v = pcall(function() return noctalia.getConfig(key) end)
   if ok and type(v) == "boolean" then return v end
@@ -358,6 +364,15 @@ renderImpl = function()
     local rawActive = activeLine(s, linePos)
     local active = math.min(math.max(rawActive, 1), n)
     local curIdx = (rawActive >= 1) and rawActive or 0
+    -- Ноты в паузах: в хвосте инструментальной паузы активная строка показывает
+    -- маркер вместо зависшего текста (см. lyrics_lib.activeOrPause).
+    local pauseMarker = nil
+    if curIdx > 0 and cfgBool("pause_marker", true) then
+      local ap = lyrics_lib.activeOrPause(lines, linePos,
+        cfgInt("pause_gap_ms", 5000, 500, 60000),
+        cfgStr("pause_marker_text", "♪♪♪"), s.lengthSec)
+      if ap.kind == "pause" and ap.index == curIdx then pauseMarker = ap.text end
+    end
     local function pieces(i)
       local w = wrapLyric(singleLine(lines[i].text), fontSz, textW) .. "\n"
       local out = {}
@@ -406,11 +421,16 @@ renderImpl = function()
         kind = (math.abs(i - ref) <= 1) and "near" or "far"
       end
       if i ~= curIdx then wordsBefore = 0 end
-      for _, piece in ipairs(pieces(i)) do
+      for pi, piece in ipairs(pieces(i)) do
+        -- Маркер паузы заменяет текст строки целиком. Высота строки сохраняется:
+        -- хвостовые подстроки переноса заполняются пробелами (как пустые слоты).
+        if pauseMarker and i == curIdx then
+          piece = (pi == 1) and pauseMarker or " "
+        end
         slotText[#slotText + 1] = piece
         slotKind[#slotKind + 1] = kind
         local fill = false
-        if kind == "cur" and wordSweep then
+        if kind == "cur" and wordSweep and not (pauseMarker and i == curIdx) then
           local rowWords, ranges = 0, {}
           for first, last in piece:gmatch("()%S+()") do
             rowWords = rowWords + 1
@@ -430,7 +450,8 @@ renderImpl = function()
     -- loading / nothing found / nothing playing: the hint sits in the first slot, and
     -- the rest of the slots stay empty, so the band is the same height in every state
     slotText[1] = noctalia.tr((s.lyricsStatus == "loading") and "panel.loading-lyrics"
-                                                              or "panel.no-lyrics")
+      or (s.lyricsStatus == "offline") and "panel.offline"
+      or "panel.no-lyrics")
     slotKind[1] = "hint"
   end
 

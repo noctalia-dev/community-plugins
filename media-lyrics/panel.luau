@@ -96,6 +96,29 @@ local lastTrackKey = "" -- track identity for cursor reset on track change
 local lastSnapMs = 0
 local tickMarquee = nil   -- set by buildInfoRow; advances marquee clocks
 
+-- Settings readers (same contract as desktop.luau): undeclared/absent values
+-- fall back instead of raising inside a render.
+local function cfgBool(key, fallback)
+  local ok, v = pcall(function() return noctalia.getConfig(key) end)
+  if ok and type(v) == "boolean" then return v end
+  return fallback
+end
+
+local function cfgInt(key, fallback, lo, hi)
+  local ok, v = pcall(function() return noctalia.getConfig(key) end)
+  local n = (ok and tonumber(v)) or fallback
+  n = math.floor(n)
+  if lo and n < lo then n = lo end
+  if hi and n > hi then n = hi end
+  return n
+end
+
+local function cfgStr(key, fallback)
+  local ok, v = pcall(function() return noctalia.getConfig(key) end)
+  if ok and type(v) == "string" and v ~= "" then return v end
+  return fallback
+end
+
 local function nowMs()
   local ok, v = pcall(function() return noctalia.nowMs() end)
   if ok and type(v) == "number" then return v end
@@ -430,6 +453,15 @@ local function buildLyricsBody(s)
     -- render the karaoke/plain lyrics that are actually loaded.
     local pos = interpPos(s)
   local active = lyrics_lib.activeIndex(s.lyrics, pos)
+  -- Ноты в паузах: в хвосте инструментальной паузы активная строка показывает
+  -- маркер вместо зависшего текста (только synced: у plain-строк нет таймингов).
+  local pauseMarker = nil
+  if s.synced and cfgBool("pause_marker", true) then
+    local ap = lyrics_lib.activeOrPause(s.lyrics, pos,
+      cfgInt("pause_gap_ms", 5000, 500, 60000),
+      cfgStr("pause_marker_text", "♪♪♪"), s.lengthSec)
+    if ap.kind == "pause" and ap.index == active then pauseMarker = ap.text end
+  end
   if not s.synced then
       -- unsynced: static list inside a clipping scroll (a bare column does not
       -- clip its children), dimmed, centered, generous line spacing. The
@@ -559,10 +591,18 @@ local function buildLyricsBody(s)
           color = T.lyricActive,
         })
       end
-      local labelText = wrapLyric(s.lyrics[idx].text, fontSize, fontWeight, isCursor and 16 or 0)
+      local rowText = s.lyrics[idx].text
+      if pauseMarker and idx == active then
+        -- Высота строки не должна меняться между текстом и маркером: маркер
+        -- добивает пустыми подстроками до бюджета переносов оригинала.
+        local subs = 1 + select(2, wrapLyric(s.lyrics[idx].text, fontSize, fontWeight, 0):gsub("\n", ""))
+        rowText = pauseMarker
+        for _ = 2, subs do rowText = rowText .. "\n " end
+      end
+      local labelText = wrapLyric(rowText, fontSize, fontWeight, isCursor and 16 or 0)
       local hasFill = false
       pcall(function() if type(ui.fillLabel) == "function" then hasFill = true end end)
-      if isActive and hasFill then
+      if isActive and hasFill and not (pauseMarker and idx == active) then
         local lineStart = s.lyrics[idx].time or 0
         local nextLine = (idx < n) and s.lyrics[idx + 1] or nil
         local lineEnd = (nextLine and nextLine.time) or (s.lengthSec or (lineStart + 3))
@@ -642,8 +682,10 @@ local function buildLyricsBody(s)
   end
   return rows
   end
-  -- No lyrics after the whole chain (and the picker shows nothing else):
-  return { ui.label({ text = noctalia.tr("panel.no-lyrics"), color = T.emptyState,
+  -- No lyrics after the whole chain (and the picker shows nothing else).
+  -- Offline gets its own hint: the lookup was skipped, not missed.
+  local emptyKey = (s.lyricsStatus == "offline") and "panel.offline" or "panel.no-lyrics"
+  return { ui.label({ text = noctalia.tr(emptyKey), color = T.emptyState,
     fontSize = T.fsFarLyric, fontWeight = "medium", textAlign = "center" }) }
 end
 
@@ -1075,6 +1117,9 @@ renderImpl = function()
       -- dropped from layout). An empty label draws nothing but holds the slot.
       ui.label({ key = "footer", text = footerTxt, fontSize = T.fsOverline,
         color = T.footer }),
+      ui.button({ key = "saveLrc", text = noctalia.tr("panel.save-lrc"), fontSize = 11, variant = "ghost",
+        visible = s.hasPlayer == true and #(s.lyrics or {}) > 0,
+        onClick = function() noctalia.state.set("panel_req", { action = "exportLrc" }) end }),
       ui.row({ key = "offsetRow", gap = T.gapMicro, align = "center",
         tooltip = noctalia.tr("panel.offset-hint") }, {
         -- current effective offset, e.g. "Offset +300 ms"; no maxWidth so
@@ -1111,8 +1156,12 @@ end
 -- the service re-sets noctalia.state("media") on every poll, and watch()
 -- fires per publish. So the marquee clock MUST tick inside the media watch,
 -- using the wall-clock delta between publishes.
+local keyRepeatTick -- forward-declared: the key-repeat machinery lives below
 noctalia.state.watch("media", function(value)
   local now = nowMs()
+  -- Drive the held-key repeat off the PUBLISH clock too (see keyRepeatTick):
+  -- frame ticks are not guaranteed for panels on every compositor.
+  if keyRepeatTick then keyRepeatTick() end
   if lastSnapMs > 0 then
     local deltaSec = (now - lastSnapMs) / 1000
     -- clamp: a long gap (panel closed / track change pause) must not
@@ -1206,8 +1255,7 @@ end
 -- Return/Space/Tab are declared. Up/Down step the cursor, Return/Space seek
 -- to the cursor line, Left/Right nudge the per-track offset, Tab resets it.
 -- The window never leaves [1..n] (clamped in buildLyricsBody).
-function onKey(chord, pressed)
-  if not pressed then return end
+local function dispatchKey(chord)
   if chord == "Up" then
     moveCursor(-1)
   elseif chord == "Down" then
@@ -1225,5 +1273,76 @@ function onKey(chord, pressed)
         { action = "adjustOffset", delta = (chord == "Right") and 100 or -100 })
     end
   end
+end
+
+-- Key auto-repeat for HELD chords (offset nudges / cursor steps). plugin_api 57
+-- can deliver native repeats through a third `repeated` argument; until the
+-- manifest declares that level the host gives us the filtered press/release
+-- pair only, so the panel repeats itself on frame ticks: a 400 ms hold delay,
+-- then a step every 80 ms. No /dev/input hacks (they need the input group).
+local REPEAT_DELAY_MS, REPEAT_INTERVAL_MS = 400, 80
+local REPEAT_MAX_MS = 15000  -- runaway guard for a release event we never saw
+local REPEATABLE = { Up = true, Down = true, Left = true, Right = true }
+local heldChord = nil
+local heldNextAt = 0
+local heldStartMs = 0
+
+local function stopKeyRepeat()
+  heldChord = nil
+  pcall(function() panel.setNeedsFrameTick(false) end)
+end
+
+function onKey(chord, pressed, repeated)
+  -- Forward-compatible with plugin_api 57: when the host repeats held keys it
+  -- passes `repeated = true`. Act once per repeat and never arm OUR timer, or a
+  -- single held press would step twice as fast.
+  if repeated then
+    if REPEATABLE[chord] then dispatchKey(chord) end
+    return
+  end
+  if pressed then
+    heldStartMs = nowMs()
+    dispatchKey(chord)
+    if REPEATABLE[chord] then
+      heldChord = chord
+      heldNextAt = heldStartMs + REPEAT_DELAY_MS
+      pcall(function() panel.setNeedsFrameTick(true) end)
+    else
+      stopKeyRepeat()
+    end
+  elseif chord == heldChord then
+    stopKeyRepeat()
+  end
+end
+
+-- One repeat clock for BOTH tick sources: onFrameTick where the host delivers
+-- frames (niri renders continuously) and the media watch, which fires on every
+-- service publish (~150 ms) regardless of compositor frame pacing — Umbriel
+-- renders on demand and never ticked the panel at all (VM test 2026-11-25: a
+-- 1.2 s hold produced a single step). heldNextAt makes sharing safe.
+keyRepeatTick = function()
+  if not heldChord then
+    stopKeyRepeat()
+    return
+  end
+  local now = nowMs()
+  -- Runaway guard: a synthetic release can be missed (panel closed or keyboard
+  -- focus lost mid-hold). No human holds a key for 15 s on purpose.
+  if now - heldStartMs > REPEAT_MAX_MS then
+    stopKeyRepeat()
+    return
+  end
+  if now >= heldNextAt then
+    heldNextAt = now + REPEAT_INTERVAL_MS
+    dispatchKey(heldChord)
+  end
+end
+
+function onFrameTick(_deltaMs)
+  keyRepeatTick()
+end
+
+function onClose()
+  stopKeyRepeat()
 end
 

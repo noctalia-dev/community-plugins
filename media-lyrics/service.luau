@@ -83,6 +83,7 @@ local snapshot = {
   artist = "",
   album = "",
   artUrl = "",
+  trackUrl = "",
   playing = false,
   canSeek = false,
   canGoNext = false,
@@ -253,8 +254,29 @@ local function currentOffsetMs()
   return lyrics_lib.effectiveOffsetMs(global, override)
 end
 
+-- Overlay surface lifetime (see overlay.luau): show while a track with
+-- lyrics plays, hide on pause/stop/no lyrics. Old hosts without
+-- noctalia.layer: a no-op, the panel and widgets are unaffected.
+local overlayShown = false
+
+local function updateOverlayVisibility()
+  local want = lyrics_lib.overlayVisible({
+    overlay_enabled = noctalia.getConfig("overlay_enabled"),
+    playing = snapshot.playing == true,
+    hasLyrics = #(snapshot.lyrics or {}) > 0,
+    status = snapshot.lyricsStatus,
+  })
+  if want == overlayShown then return end
+  overlayShown = want
+  local api = noctalia.layer
+  if type(api) ~= "table" then return end
+  local fn = want and api.show or api.hide
+  if type(fn) == "function" then pcall(fn, "overlay") end
+end
+
 local function publish()
   snapshot.offsetMs = currentOffsetMs()
+  updateOverlayVisibility()
   noctalia.state.set("media", snapshot)
 end
 
@@ -302,6 +324,13 @@ local function acceptLyrics(provider, synced, plain, key)
   return true
 end
 
+-- Shell offline switch (`shell.offline_mode`): блокируем сетевые обращения к
+-- провайдерам текстов. Кэш, sidecar .lrc и embedded-тексты работают как обычно.
+local function offlineMode()
+  local ok, v = pcall(function() return noctalia.getSetting("shell.offline_mode") end)
+  return ok and v == true
+end
+
 local function finishEmpty()
   snapshot.lyrics = {}
   snapshot.lyricsStatus = "empty"
@@ -320,11 +349,24 @@ local function finishError(msg)
   publish()
 end
 
+-- Offline: локальные источники ничего не дали, сеть выключена шеллом. Отдельный
+-- статус, чтобы поверхности показали «Offline», а не «No lyrics found».
+local function finishOffline()
+  snapshot.lyrics = {}
+  snapshot.lyricsStatus = "offline"
+  snapshot.lyricsProvider = ""
+  snapshot.synced = false
+  snapshot.lyricsError = ""
+  publish()
+end
+
 -- Per-word times make the karaoke sweep track the voice. When the text on
 -- screen carries none, ask the word-timed source for the same recording and
 -- swap it in ONLY when the lyrics match line for line: the text the configured
 -- provider gave is never swapped for another variant.
 local function tryWordUpgrade(artist, title, album, durationSec, key, gen, shownSynced)
+  -- Offline: апгрейд до word-timed копии — сетевой запрос (lrcmux).
+  if offlineMode() then return end
   noctalia.runAsync({ "curl", "-sSf", "-m", "4", "--connect-timeout", "2", "-4",
     lrcmuxUrl(artist, title, album, durationSec) }, function(res)
     if gen ~= fetchGeneration or res.exitCode ~= 0 then return end
@@ -403,6 +445,7 @@ local function loadLyricsForTrack(artist, title, album, durationSec, key, embedd
   -- refreshPlayer() ticks must treat this track as UNCHANGED (otherwise every
   -- 500ms tick would invalidate the pending fetch and re-start it forever).
   currentTrackKey = key
+  snapshot.trackUrl = trackUrl or snapshot.trackUrl or ""
   snapshot.lyricsStatus = "loading"
   publish()
 
@@ -764,7 +807,10 @@ local function loadLyricsForTrack(artist, title, album, durationSec, key, embedd
       if not acceptAndCache(stash.provider, stash.synced, stash.plain) then
         finishEmpty()
       end
-    elseif isError then
+    elseif isError and cleanMisses == 0 then
+      -- "unreachable" only when EVERY provider failed at the transport level.
+      -- One slow provider (lrcmux times out at 4 s) among honest misses must
+      -- report the truthful "No lyrics found" (VM test 2026-11-25).
       finishError(noctalia.tr("service.lyrics-unreachable"))
     else
       finishEmpty()
@@ -774,9 +820,14 @@ local function loadLyricsForTrack(artist, title, album, durationSec, key, embedd
   local order = lyrics_lib.sourceOrder(noctalia.getConfig("source_order"))
   local stageIdx = 0
   local netErrors = 0
+  local cleanMisses = 0
   local function runStage(stash, isError)
     if gen ~= fetchGeneration then return end
-    if isError then netErrors = netErrors + 1 end
+    if isError then
+      netErrors = netErrors + 1
+    elseif stageIdx > 0 then
+      cleanMisses = cleanMisses + 1
+    end
     -- Fast-fail: two transport failures on an empty stash mean the network is
     -- down; stop chaining (one dead host alone must not abort: the next
     -- provider may answer).
@@ -792,7 +843,13 @@ local function loadLyricsForTrack(artist, title, album, durationSec, key, embedd
       finalSettle(stash, isError)
     end
   end
-  runStage(nil, false)
+  -- Offline: локальные источники (sidecar/каталог/embedded/кэш) уже отработали
+  -- выше — дальше только сеть, её offline_mode шелла и запрещает.
+  if offlineMode() then
+    finishOffline()
+  else
+    runStage(nil, false)
+  end
 end
 
 local function invalidateLyrics()
@@ -961,6 +1018,7 @@ local function clearPlayer()
   if snapshot.hasPlayer or snapshot.title ~= "" then
     snapshot.hasPlayer = false
     snapshot.title, snapshot.artist, snapshot.album, snapshot.artUrl = "", "", "", ""
+    snapshot.trackUrl = ""
     snapshot.playing = false
     invalidateLyrics()
     publish()
@@ -1098,6 +1156,7 @@ local function normalizeBusctlFields(f)
     artist = fa,
     album = parseBusctlVariant(f.album) or "",
     artUrl = parseBusctlVariant(f.art_url) or "",
+    trackUrl = parseBusctlVariant(f.track_url) or parseBusctlVariant(f.url) or parseBusctlVariant(f.xesam_url) or "",
     playing = (parseBusctlVariant(f.playback_status) == "Playing"),
     lengthUs = tonumber(parseBusctlVariant(f.length_us)) or 0,
     posUs = tonumber(parseBusctlVariant(f.position_us)) or 0,
@@ -1113,8 +1172,11 @@ end
 
 -- Plain-fields contract: title/artist split, seconds-based units accepted.
 local function applyPlayer(n)
-    local title = n.title or ""
-    local artist = n.artist or ""
+    -- yt-music folds "Artist - Title" into xesam:title with an empty artist.
+    -- Split CENTRALLY so the mediaPlayer() path — which hands plain fields over
+    -- directly, bypassing normalizeBusctlFields — gets the same treatment
+    -- (VM test 2026-11-25: the panel showed the folded pair unsplit).
+    local title, artist = lyrics_lib.splitTitleArtist(n.title or "", n.artist or "")
     local album = n.album or ""
     local rawArtUrl = n.artUrl or ""
     local playing = n.playing == true
@@ -1146,6 +1208,7 @@ local function applyPlayer(n)
     snapshot.title = title
     snapshot.artist = artist
     snapshot.album = album
+    snapshot.trackUrl = n.trackUrl or n.track_url or ""
     snapshot.playing = playing
     snapshot.canSeek = canSeek
     snapshot.canGoNext = canNext
@@ -1337,7 +1400,10 @@ noctalia.state.watch("panel_req", function(value)
   elseif value.action == "openLyricChoices" then
     -- User opened the lyrics-variant picker: fetch LRCLIB search candidates
     -- on demand and publish the list without touching the playing lyrics.
-    openLyricChoices()
+    -- Offline: кандидаты приходят только из сети — искать нечего.
+    if not offlineMode() then
+      openLyricChoices()
+    end
   elseif value.action == "adjustOffset" then
     -- per-track offset: delta ms (or reset to global). Rebuild timeline.
     local key = snapshotKey()
@@ -1354,6 +1420,52 @@ noctalia.state.watch("panel_req", function(value)
     -- snapshot.lyricsCandidates otherwise. The list is kept so the picker
     -- can be re-opened and the variant switched again at any time.
     applyLyricVariant(tonumber(value.index) or 0)
+  elseif value.action == "exportLrc" then
+    -- Save the current lyrics as a .lrc file: sidecar next to a local audio
+    -- file, otherwise the configured folder / the plugin data dir. An
+    -- existing .lrc is never overwritten (the owner's file wins).
+    local lines = snapshot.lyrics or {}
+    local body = lyrics_lib.serializeLrc(lines)
+    local localDir = noctalia.getConfig("local_lyrics_dir")
+    if type(localDir) == "string" and localDir ~= "" then localDir = noctalia.expandPath(localDir) end
+    local path = lyrics_lib.exportLrcPath(snapshot.trackUrl, snapshot.artist, snapshot.title, noctalia.pluginDataDir(), localDir)
+    if path and path ~= "" then
+      local exists = false
+      local okr, raw = pcall(function() return noctalia.readFile(path) end)
+      if okr and type(raw) == "string" and raw ~= "" then exists = true end
+      if not exists then
+        local fe = nil
+        local feok = pcall(function() fe = noctalia.fileExists(path) end)
+        if feok and fe == true then exists = true end
+      end
+      -- "Show in folder" button: plugin_api 56 calls the handler by its global
+      -- name (a closure in `options` is not callable across the host boundary).
+      -- Old shells reject action options - the first call tries with buttons,
+      -- the retry falls back to a plain toast (same pattern as 19e06b7).
+      local opts = {
+        actions = {
+          { id = "reveal", label = noctalia.tr("export.show-in-folder") },
+        },
+        onAction = "onExportNotifyAction",
+        context = path,
+      }
+      local function toast(trkey)
+        local okn = pcall(function() noctalia.notify(noctalia.tr(trkey), path, opts) end)
+        if not okn then
+          pcall(function() noctalia.notify(noctalia.tr(trkey), path) end)
+        end
+      end
+      if exists then
+        toast("export.already-exists")
+      else
+        local wok = pcall(function() noctalia.writeFile(path, body) end)
+        if wok then
+          toast("export.success")
+        else
+          pcall(function() noctalia.notify(noctalia.tr("export.error"), path) end)
+        end
+      end
+    end
   elseif value.action == "repaint" then
     -- Панель изменила локальный флаг (hover). Публикуем НЕ здесь, а на своём
     -- тике: state.set из pointer-callback не должен перестраивать дерево
@@ -1361,6 +1473,16 @@ noctalia.state.watch("panel_req", function(value)
     pendingRepaint = true
   end
 end)
+
+-- Обработчик кнопки "Show in folder" у export-уведомлений (plugin_api 56
+-- зовёт по имени глобала, имя переживает hot reload).
+function onExportNotifyAction(id, ctx)
+  if id == "reveal" and type(ctx) == "string" and ctx ~= "" then
+    local fn = noctalia.revealPath
+    if type(fn) ~= "function" then fn = noctalia.openPath end
+    if type(fn) == "function" then pcall(fn, ctx) end
+  end
+end
 
 -- ============================= lifecycle =============================
 
@@ -1380,7 +1502,9 @@ function onConfigChanged()
 end
 
 function onEnable()
+  overlayShown = false
   publish()
+  updateOverlayVisibility()
   refreshPlayer()
 end
 

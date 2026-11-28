@@ -176,6 +176,14 @@ local SPECTRUM_REFRESH_MS = 80     -- ~12 fps — enough for a bar meter
 local spectrumValues = nil         -- array of levels 0..1, or nil before the first frame
 local spectrumActive = false       -- audio is actually flowing
 local spectrumLastPaint = 0
+-- Peak-hold: per-band peak levels that decay over time. A bar rises instantly
+-- to a fresh level but falls back slowly, so a transient beat stays visible
+-- for ~2/3 s instead of vanishing the next frame. VALID levels faster than a
+-- human can read (60 Hz coalesced) — holding the peak is what makes the chip
+-- look like a real meter. Decay is applied per incoming frame (≈60 Hz), not
+-- per paint, so the tail is smooth even though the repaint is throttled.
+local spectrumPeaks = nil          -- array of peak levels 0..1, or nil before first frame
+local PEAK_DECAY_PER_FRAME = 0.86  -- per onAudioSpectrum callback (~60 Hz)
 
 local function parseSpectrum(csv)
   local out = {}
@@ -187,7 +195,30 @@ local function parseSpectrum(csv)
   return out
 end
 
+-- Merge freshly parsed levels into the peak-hold state. Runs on EVERY incoming
+-- spectrum frame (fast: one pass, no allocation beyond the arrays we already own).
+-- When audio is not active the levels are meaningless trailing junk, so the peak
+-- is forced down instead of being let to hang.
+local function updateSpectrumPeaks(vals, active)
+  if spectrumPeaks == nil or #spectrumPeaks ~= #vals then
+    spectrumPeaks = {}
+    for i = 1, #vals do spectrumPeaks[i] = active and vals[i] or 0 end
+    return
+  end
+  for i = 1, #vals do
+    local v = active and vals[i] or 0
+    local p = spectrumPeaks[i] or 0
+    if v >= p then
+      spectrumPeaks[i] = v
+    else
+      spectrumPeaks[i] = p * PEAK_DECAY_PER_FRAME
+    end
+  end
+end
+
 -- Small band meter: one box per band, height scaled to the widget's icon slot.
+-- The bar height follows the peak-hold level (rises instantly, decays slowly),
+-- so a transient beat stays visible instead of vanishing the next frame.
 local function spectrumNode(o)
   local vals = spectrumValues
   if not o.spectrum or type(vals) ~= "table" or #vals == 0 then return nil end
@@ -200,6 +231,8 @@ local function spectrumNode(o)
   -- average adjacent bands down to `want`, so asking for fewer than the host sends
   -- still uses every value the host gave us
   local step = #vals / want
+  local base = spectrumActive and "primary" or "outline_variant"
+  local baseOp = spectrumActive and 1 or 0.5
   for i = 1, want do
     local sum, cnt = 0, 0
     local from = math.floor((i - 1) * step) + 1
@@ -210,11 +243,13 @@ local function spectrumNode(o)
       cnt = cnt + 1
     end
     local level = cnt > 0 and (sum / cnt) or 0
-    local h = math.max(2, math.floor(level * maxH + 2))
+    -- peak-hold: the bar hangs at the peak and sinks only as the peak decays,
+    -- never drops instantly on the next quiet frame
+    local peak = spectrumPeaks and (spectrumPeaks[i] or level) or level
+    local h = math.max(2, math.floor(peak * maxH + 2))
     bars[#bars + 1] = ui.box({
       key = "sp" .. i, width = barW, height = h, radius = 1,
-      fill = spectrumActive and "primary" or "outline_variant",
-      opacity = spectrumActive and 1 or 0.5,
+      fill = base, opacity = baseOp,
     })
   end
   return ui.row({ key = "spectrum", gap = 1, align = "center", height = maxH }, bars)
@@ -405,6 +440,7 @@ function onAudioSpectrum(valuesCsv, stateCsv)
   spectrumValues = vals
   -- stateCsv is "audioActive,mprisPlaying"
   spectrumActive = string.sub(tostring(stateCsv or "0"), 1, 1) == "1"
+  updateSpectrumPeaks(vals, spectrumActive)
   local nowMs = 0
   pcall(function() nowMs = noctalia.nowMs() end)
   if nowMs > 0 and spectrumLastPaint > 0

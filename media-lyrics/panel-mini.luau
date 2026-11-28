@@ -105,6 +105,34 @@ end
 -- so the vertical centering never moves. Extra space sits under the lyric.
 local LYRIC_ROW_H = 2 * lineH(T.fsLyric)
 
+-- Track-position ring (plugin_api 55 `ui.ring`) beside the text: a compact
+-- position gauge for the mini panel, where the main panel's seek bar does not
+-- fit. Older shells have no ui.ring and keep the text-only layout.
+local HAS_RING = type(ui.ring) == "function"
+local RING = 26
+
+-- Settings readers (same contract as desktop.luau / panel.luau).
+local function cfgBool(key, fallback)
+  local ok, v = pcall(function() return noctalia.getConfig(key) end)
+  if ok and type(v) == "boolean" then return v end
+  return fallback
+end
+
+local function cfgInt(key, fallback, lo, hi)
+  local ok, v = pcall(function() return noctalia.getConfig(key) end)
+  local n = (ok and tonumber(v)) or fallback
+  n = math.floor(n)
+  if lo and n < lo then n = lo end
+  if hi and n > hi then n = hi end
+  return n
+end
+
+local function cfgStr(key, fallback)
+  local ok, v = pcall(function() return noctalia.getConfig(key) end)
+  if ok and type(v) == "string" and v ~= "" then return v end
+  return fallback
+end
+
 renderImpl = function()
   local s = snap
   if not s or not s.hasPlayer then
@@ -121,22 +149,40 @@ renderImpl = function()
   if idx >= 1 and s.lyrics and s.lyrics[idx] then
     line = s.lyrics[idx].text or ""
   end
+  -- Ноты в паузах: в хвосте инструментальной паузы строка заменяется маркером
+  -- (synced only — plain-строки без таймингов, у них пауза неизвестна).
+  if idx >= 1 and s.synced and cfgBool("pause_marker", true) then
+    local ap = lyrics_lib.activeOrPause(s.lyrics, interpPos(s),
+      cfgInt("pause_gap_ms", 5000, 500, 60000),
+      cfgStr("pause_marker_text", "♪♪♪"), s.lengthSec)
+    if ap.kind == "pause" and ap.index == idx then line = ap.text end
+  end
+
+  -- Ring slot: сужает текстовую колонку, чтобы кольцо не наезжало на текст.
+  local ringNode = nil
+  local textW = TEXT_W
+  if HAS_RING and (tonumber(s.lengthSec) or 0) > 0 then
+    local frac = math.max(0, math.min(1, interpPos(s) / s.lengthSec))
+    ringNode = ui.ring({ key = "posring", width = RING, height = RING,
+      progress = frac, fill = "primary", track = "outline_variant", thickness = 3 })
+    textW = TEXT_W - RING - T.gap
+  end
 
   local info = ui.column({ key = "info", gap = 2, flexGrow = 1 }, {
-    ui.label({ text = title, fontSize = T.fsTitle, fontWeight = "semibold", color = T.colTitle, maxLines = 1, maxWidth = TEXT_W }),
-    ui.label({ text = artist, fontSize = T.fsMeta, color = T.colMeta, maxLines = 1, maxWidth = TEXT_W }),
+    ui.label({ text = title, fontSize = T.fsTitle, fontWeight = "semibold", color = T.colTitle, maxLines = 1, maxWidth = textW }),
+    ui.label({ text = artist, fontSize = T.fsMeta, color = T.colMeta, maxLines = 1, maxWidth = textW }),
     -- Fixed-height wrapper row: the label inside may render 1 or 2 sub-lines,
     -- but the row always occupies the same vertical budget.
     ui.row({ key = "lyricRow", height = LYRIC_ROW_H, align = "start" }, {
       ui.label({ text = line, fontSize = T.fsLyric, color = T.colLyric, maxLines = 2,
-        maxWidth = TEXT_W, visible = line ~= "" }),
+        maxWidth = textW, visible = line ~= "" }),
     }),
   })
 
-  panel.render(ui.row({ padding = PANEL_PAD, gap = T.gap, align = "center" }, {
-    buildCover(s),
-    info,
-  }))
+  -- Безусловный состав детей: nil-ребёнок роняет рендер (см. panel.luau).
+  local rootChildren = { buildCover(s), info }
+  if ringNode then rootChildren[#rootChildren + 1] = ringNode end
+  panel.render(ui.row({ padding = PANEL_PAD, gap = T.gap, align = "center" }, rootChildren))
 end
 
 noctalia.state.watch("media", function(value)
