@@ -1,0 +1,134 @@
+# Ampere for Noctalia - battery level of wireless mice and keyboards.
+#
+# UPower peripherals work out of the box. Devices that only expose their battery
+# through vendor HID reports are read by the bundled Python helper, so no other
+# package is required.
+
+id = "crian/ampere"
+name = "Ampere"
+version = "1.0.0"
+plugin_api = 55
+author = "crian"
+license = "GPL-2.0-or-later"
+icon = "battery"
+description = "Battery levels for wireless mice and keyboards, from UPower and vendor HID."
+tags = ["bar", "panel", "service", "hardware", "utility"]
+dependencies = ["upower", "python3", "pkill"]
+
+# Settings
+
+[[setting]]
+key = "vendor_hid_enabled"
+type = "bool"
+label_key = "settings.vendor_hid_enabled.label"
+description_key = "settings.vendor_hid_enabled.description"
+default = true
+
+[[setting]]
+key = "notify_low"
+type = "bool"
+label_key = "settings.notify_low.label"
+description_key = "settings.notify_low.description"
+default = true
+
+[[setting]]
+key = "threshold_low"
+type = "int"
+label_key = "settings.threshold_low.label"
+description_key = "settings.threshold_low.description"
+default = 15
+min = 1
+max = 99
+
+[[setting]]
+key = "threshold_medium"
+type = "int"
+label_key = "settings.threshold_medium.label"
+description_key = "settings.threshold_medium.description"
+default = 30
+min = 1
+max = 100
+
+[[setting]]
+key = "show_icon"
+type = "bool"
+label_key = "settings.show_icon.label"
+default = true
+
+[[setting]]
+key = "show_bar"
+type = "bool"
+label_key = "settings.show_bar.label"
+description_key = "settings.show_bar.description"
+default = true
+
+[[setting]]
+key = "show_percentage"
+type = "bool"
+label_key = "settings.show_percentage.label"
+default = true
+
+[[setting]]
+key = "show_tooltip"
+type = "bool"
+label_key = "settings.show_tooltip.label"
+description_key = "settings.show_tooltip.description"
+default = true
+
+[[setting]]
+key = "colored"
+type = "bool"
+label_key = "settings.colored.label"
+description_key = "settings.colored.description"
+default = true
+
+[[setting]]
+key = "color_high"
+type = "color"
+label_key = "settings.color_high.label"
+default = "primary"
+visible_when = { key = "colored", values = ["true"] }
+
+[[setting]]
+key = "color_medium"
+type = "color"
+label_key = "settings.color_medium.label"
+default = "tertiary"
+visible_when = { key = "colored", values = ["true"] }
+
+[[setting]]
+key = "color_low"
+type = "color"
+label_key = "settings.color_low.label"
+default = "error"
+visible_when = { key = "colored", values = ["true"] }
+
+[[setting]]
+key = "color_charging"
+type = "color"
+label_key = "settings.color_charging.label"
+default = "secondary"
+visible_when = { key = "colored", values = ["true"] }
+
+# Entries
+
+[[widget]]
+id = "bar"
+entry = "widget.luau"
+
+  [widget.actions]
+  left = "panel-toggle crian/ampere:panel"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 400
+height = "content"
+max_height = 620
+placement = "attached"
+position = "auto"
+open_near_click = true
+
+[[service]]
+id = "service"
+entry = "service.luau"
