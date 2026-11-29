@@ -6401,3 +6401,16 @@ icon = "lifebuoy"
 description = "Save your packages, dotfiles, services and Noctalia settings to git, share them between devices, restore them."
 plugin_api = 43
 tags = ["bar", "system", "utility"]
+
+[[plugin]]
+id = "vladikchi/nectarlink"
+name = "NectarLink"
+version = "0.18.1"
+updated_at = 1795923513
+added_at = 1795923513
+author = "vladikchi"
+license = "GPL-3.0-or-later"
+icon = "device-mobile"
+description = "Phone messages, calls, photos and controls through the NectarLink extended-API fork"
+plugin_api = 32
+tags = ["bar", "panel", "service", "network"]
