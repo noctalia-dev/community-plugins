@@ -10,22 +10,22 @@ description = "Turns on caffeine when a MPRIS app is playing media."
 [[setting]]
 key = "enable-monitoring"
 type = "bool"
-label_key = "settings.monitoring.label"
-description_key = "settings.monitoring.description"
+label_key = "monitoringlabel"
+description_key = "monitoringdescription"
 default = true
 
 [[setting]]
 key = "interval"
 type = "int"
-label_key = "settings.interval.label"
-description_key = "settings.interval.description"
+label_key = "intervallabel"
+description_key = "intervaldescription"
 default = 3
 
 [[setting]]
 key = "player-active"
 type = "bool"
 label_key = "active"
-description_key = "active.desc"
+description_key = "activedesc"
 default = false
 
 [[shortcut]]
