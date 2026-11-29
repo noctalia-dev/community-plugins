@@ -13,6 +13,8 @@ A frankly simplish Noctalia plugin that automatically enables caffeine whenever 
 
 Monitoring is enabled by default once the plugin is installed, therefore no external setup is required.
 
+For convenient toggling, add Medinhibitor's control center shortcut (Settings > Control Center > Home Shortcuts > Add entry > Medinhibtior).
+
 ## Settings
 
 <!-- Required when plugin.toml declares settings. Describe behavior and units,
