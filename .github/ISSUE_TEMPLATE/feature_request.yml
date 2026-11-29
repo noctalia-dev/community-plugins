@@ -37,6 +37,7 @@ body:
         - alarm-clock
         - als-brightness
         - ambient-sounds
+        - ampere
         - androidconnect
         - anilist
         - aocctl
