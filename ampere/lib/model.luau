@@ -1,16 +1,9 @@
 --!nonstrict
--- device table shared by upower.luau and hid.luau:
---   key          serial, or model@sysfs-path
---   name         as the source reports it
---   displayName  custom name if set, else name (baseName keeps the original)
---   kind, glyph  see GLYPH_BY_KIND
---   pct          0..100
---   state        charging | pending-charge | discharging | fully-charged |
---                empty | unknown
---   hidden       hidden in the panel
---   stale        last value of a sleeping device
---   outdated     last value while the vendor helper is failing
--- no I/O in here
+-- device table shared by upower.luau and hid.luau. key is the serial, or
+-- model@sysfs-path. displayName is the user's name, baseName the original.
+-- stale means the device slept, outdated means the helper is failing; both
+-- keep the last value. state is charging, pending-charge, discharging,
+-- fully-charged, empty or unknown.
 
 local M = {}
 

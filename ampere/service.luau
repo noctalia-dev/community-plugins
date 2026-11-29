@@ -117,7 +117,7 @@ local function vendorDevices()
             outdated = outdated or nil,
         }
     end
-    -- no answer means asleep, keep the last level so the row stays in the bar
+    -- no answer: asleep. keep the last level, the row stays in the bar
     for _, key in ipairs(vendorResult.silent) do
         local cached = vendorCache[key]
         if cached ~= nil then
@@ -136,7 +136,6 @@ local function vendorDevices()
     return list
 end
 
--- remember fresh readings and silent ones, drop the rest
 local function rememberVendor(result)
     local keep = {}
     for _, device in ipairs(result.devices) do
@@ -207,7 +206,7 @@ local function checkAlerts(devices)
             notified[device.key] = nil
         elseif device.pct <= threshold and not notified[device.key] then
             notified[device.key] = true
-            noctalia.notify(noctalia.tr("notify.low_title"), noctalia.tr("notify.low_body", {
+            noctalia.notify(noctalia.tr("notify.low_title", { name = device.displayName }), noctalia.tr("notify.low_body", {
                 name = device.displayName,
                 level = tostring(device.pct),
             }))

@@ -98,9 +98,8 @@ def aurora_query(node, repeats=6):
 
 
 def aurora_read_node(node, trust_offline=False, quick=False):
-    # returns (reading, online); online = new protocol answered 0xA1.
-    # With trust_offline an 0xA0 ends the query, otherwise the legacy query
-    # is the fallback.
+    # (reading, online). online = the new protocol answered 0xA1. With
+    # trust_offline an 0xA0 ends it, else the legacy query is the fallback.
     offline = False
     repeats = FAST_REPEATS if quick else 6
     # twice, a sleeping mouse sometimes drops the first request
@@ -138,7 +137,6 @@ class LamzuDriver(Driver):
         self._preferred = {}
         # keys that answered 0xA1 once; for those 0xA0 means switched off
         self._online = set()
-        # failed sweeps in a row
         self._failures = {}
 
     def _transports(self, device, key):
