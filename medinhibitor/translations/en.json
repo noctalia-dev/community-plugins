@@ -1,0 +1,8 @@
+{
+  "monitoringlabel": "Enable monitoring",
+  "monitoringdescription": "Also can be toggled from the control center shortcut.",
+  "intervallabel": "Monitoring interval",
+  "intervaldescription": "How often Medinhibitor checks for active MPRIS players, in seconds.",
+  "active": "Player active",
+  "activedesc": "Dummy setting used by monitor."
+}
