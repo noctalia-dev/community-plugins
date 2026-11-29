@@ -83,6 +83,7 @@ local snapshot = {
   artist = "",
   album = "",
   artUrl = "",
+  artAspect = 1, -- width/height of the art file (1 when unknown)
   trackUrl = "",
   playing = false,
   canSeek = false,
@@ -285,7 +286,7 @@ end
 -- Position is in the signature at 1 s resolution so a seek still publishes.
 local function publishIfChanged()
   local sig = table.concat({ snapshot.title, snapshot.artist, snapshot.album,
-    snapshot.artUrl, tostring(snapshot.playing), tostring(math.floor((snapshot.posSec or 0))),
+    snapshot.artUrl, tostring(snapshot.artAspect), tostring(snapshot.playing), tostring(math.floor(snapshot.posSec or 0)),
     tostring(snapshot.canSeek), tostring(snapshot.canGoNext), tostring(snapshot.canGoPrev),
     tostring(snapshot.hasPlayer), snapshot.lyricsStatus, tostring(#snapshot.lyrics),
     tostring(currentOffsetMs()) }, "\x1f")
@@ -1062,9 +1063,24 @@ local function artDestFor(url, ext)
   return dir .. "/art-" .. string.format("%08x", h) .. ext
 end
 
+-- Art aspect (w/h), parsed once per file: ui.image sizes itself from the
+-- container width and derives the height from the SOURCE aspect, so a square
+-- panel needs the number to fill the frame for non-square covers.
+local artAspectCache = {}
+local function aspectFor(path)
+  if not path or path == "" then return 1 end
+  local hit = artAspectCache[path]
+  if hit then return hit end
+  local ok, asp = pcall(lyrics_lib.imageAspect, path)
+  asp = (ok and type(asp) == "number" and asp > 0.05 and asp < 20) and asp or 1
+  artAspectCache[path] = asp
+  return asp
+end
+
 -- Publish a snapshot carrying a concrete local path (or "" while unresolved).
 local function publishArt(path)
   snapshot.artUrl = path or ""
+  snapshot.artAspect = aspectFor(snapshot.artUrl)
   publish()
 end
 
@@ -1201,7 +1217,10 @@ local function applyPlayer(n)
     end
 
     -- art may be a remote URL: resolve to a local file (async) before rendering
-    resolveArt(rawArtUrl, key, function(path) snapshot.artUrl = path end)
+    resolveArt(rawArtUrl, key, function(path)
+      snapshot.artUrl = path
+      snapshot.artAspect = aspectFor(path)
+    end)
 
     snapshot.hasPlayer = true
     snapshot.playerName = ident

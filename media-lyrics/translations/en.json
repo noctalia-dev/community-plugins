@@ -77,8 +77,12 @@
       "description": "Show the album artwork on the desktop widget.",
       "label": "Show album art"
     },
+    "desktop_cover_bleed": {
+      "description": "On: the album cover reaches the widget edges, so no frame appears. Corners follow the widget rounding but come out slightly blunter than the radius value. Off: a rounded cover block inside the padding with exactly the radius you set.",
+      "label": "Cover fills the edges"
+    },
     "desktop_width": {
-      "description": "Content width in logical pixels. Keep the editor box on auto (0) so the surface hugs the content.",
+      "description": "Content width in logical pixels. Auto-size mode only: with a fixed box in the widget editor the box width wins and this value is ignored.",
       "label": "Widget width"
     },
     "desktop_word_sweep": {
@@ -184,6 +188,10 @@
         "center": "Center",
         "bottom": "Bottom"
       }
+    },
+    "cover_background": {
+      "label": "Cover background",
+      "description": "Draw the album art dimmed behind the panel content and the desktop widget (when the widget box has a fixed size)."
     }
   },
   "export": {

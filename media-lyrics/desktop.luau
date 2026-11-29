@@ -254,6 +254,54 @@ local function idleSnapshot()
   }
 end
 
+-- The widget's own box: the desktopWidget.* library has NO size getter (the
+-- host binding exposes render / setWantsSecondTicks / setNeedsFrameTick /
+-- setVisible only), but the widget editor stores box_width / box_height in the
+-- host's `desktop_widgets` config and `noctalia.getSetting` reads it on every
+-- supported host. Cached for a few seconds so frame ticks do not re-read the
+-- config 60x a second; the host rebuilds the entry on settings changes and the
+-- next read picks a resized box up.
+-- Geometry probe (local debugging aid): `touch /tmp/ml-debug-geometry` on the
+-- host draws magenta / green marker strips at the content edges and a cyan
+-- border on the background image, so a screenshot can be measured in pixels
+-- instead of guessed at. Never enabled on a user system (the file does not
+-- exist there).
+local function debugGeometry()
+  local ok, v = pcall(function() return noctalia.fileExists("/tmp/ml-debug-geometry") end)
+  if not (ok and v == true) then return false end
+  -- Self-expiring: write an epoch-seconds deadline into the flag file (e.g.
+  -- `date -d '+15 min' +%s > /tmp/ml-debug-geometry`) so a forgotten flag can
+  -- never leak markers onto a screen someone is looking at.
+  local okR, txt = pcall(function() return noctalia.readFile("/tmp/ml-debug-geometry") end)
+  if okR and type(txt) == "string" then
+    local deadline = tonumber((txt:gsub("%s", "")))
+    if deadline ~= nil then return os.time() < deadline end
+  end
+  return true
+end
+
+-- The host insets a desktop widget's declarative tree inside its tile by these
+-- amounts. Measured with the /tmp/ml-debug-geometry markers: the magenta strip
+-- painted at the tree origin landed 13 px right and 10 px down from the tile's
+-- top-left corner. The background image is shifted by exactly that, so it runs
+-- edge to edge under the host's own padding.
+local HOST_INSET_X, HOST_INSET_Y = 13, 10
+
+local boxCache, boxAt = nil, 0
+local function widgetBox()
+  local now = os.time()
+  if boxCache ~= nil and (now - boxAt) < 3 then return boxCache or nil end
+  boxAt = now
+  boxCache = false
+  local okCfg, cfg = pcall(function() return noctalia.getSetting("desktop_widgets") end)
+  if okCfg and type(cfg) == "table" then
+    local okOut, outName = pcall(function() return noctalia.focusedOutputName() end)
+    boxCache = lyrics_lib.pickWidgetBox(cfg, okOut and outName or nil,
+      function(key) return noctalia.getConfig(key) end) or false
+  end
+  return boxCache or nil
+end
+
 renderImpl = function()
   local showArtist = cfgBool("show_artist", true)
   local showCover = cfgBool("show_cover", true)
@@ -268,6 +316,26 @@ renderImpl = function()
   -- The host card (background + background_padding, edited in the widget editor)
   -- wraps OUTSIDE the content, so the text width is exactly the width setting.
   local textW = width
+
+  -- Fixed-size mode: when the widget editor has a box for this instance, lay
+  -- the tree out at exactly that box (content box = box - 2 * background_padding,
+  -- the padding the host draws around the content). Without a box the widget
+  -- keeps its content-sized layout and no cover background.
+  local box = widgetBox()
+  local bgOn = cfgBool("cover_background", false)
+  local boxW, boxH -- the real content box: box minus the host's insets
+  if box then
+    boxW = math.max(120, box.w - 2 * HOST_INSET_X)
+    boxH = math.max(80, box.h - 2 * HOST_INSET_Y)
+    -- The box owns the layout in fixed-size mode, but `width` keeps a meaning:
+    -- it caps the TEXT column (wrap budget, title/artist widths). The transport
+    -- row always spans the content box (a narrower row cut the time label).
+    textW = boxW
+    if width > 0 and width < boxW then textW = width end
+  end
+  -- Bottom breather: the transport used to sit exactly on the content box's
+  -- last pixel row and lost its bottom edge to the clip.
+  local TRANSPORT_AIR = 8
 
   local live = (type(snap) == "table" and snap.hasPlayer == true)
   local s = live and snap or idleSnapshot()
@@ -298,6 +366,8 @@ renderImpl = function()
   -- rows — the WORST case, so the band never shrinks and never overflows. The
   -- +4 px slack keeps the floor() below from dropping the second row of a
   -- single lyric (lines = 1 still shows two rows).
+  -- In a fixed box the middle band FLEXES to whatever the header and transport
+  -- leave (no guessed band height); midH is the content-sized-mode budget only.
   local midH = wantLines * 2 * rowH + 4
 
   -- ── band 1: header ─────────────────────────────────────────────────────────
@@ -305,7 +375,7 @@ renderImpl = function()
   if showCover then
     if type(s.artUrl) == "string" and s.artUrl ~= "" and noctalia.fileExists(s.artUrl) then
       headKids[#headKids + 1] = ui.image({ key = "cover", path = s.artUrl,
-        width = 56, height = 56, radius = 14, fit = "cover" })
+        width = 56, height = 56, radius = 14, fit = "contain" })
     else
       headKids[#headKids + 1] = ui.column({ key = "coverph", width = 56, height = 56,
         align = "center", justify = "center", radius = 14,
@@ -350,7 +420,16 @@ renderImpl = function()
   --     and the slots that are left over are filled with a space so they still occupy
   --     a line. The current line is emphasised by colour alone, never by a bigger font,
   --     because a bigger font would make its slot taller.
-  local maxSlots = math.max(1, math.floor((midH + 3) / (rowH + 3)))
+  local maxSlots
+  if box then
+    -- Fixed box: show what the `lines` setting asks for (two slots per line, the
+    -- worst-case wrap). Filling the whole box with slots is what made the text
+    -- tiny and pushed the transport out: the box is a frame, not a mandate.
+    local cap = math.max(1, math.floor((boxH - 104) / (rowH + 3)))
+    maxSlots = math.min(math.max(1, 2 * wantLines), cap)
+  else
+    maxSlots = math.max(1, math.floor((midH + 3) / (rowH + 3)))
+  end
   local slotText, slotKind, slotFill = {}, {}, {}
 
   local lines = (type(s.lyrics) == "table" and #s.lyrics > 0) and s.lyrics or nil
@@ -486,8 +565,11 @@ renderImpl = function()
   -- if the row is wider than its buttons, so the row is given the same width budget as
   -- the rest of the content — as a minimum, which is all the host honours on a column
   -- anyway.
+  -- The transport row always spans the content box: capping it with `width`
+  -- pushed the time label back against the clip.
+  local rowW = (box and boxW) or textW
   local transport = ui.row({ key = "transport", gap = 4, align = "center",
-                             minWidth = textW }, {
+                             minWidth = rowW }, {
     ui.button({ glyph = "player-skip-back", glyphSize = 14, variant = "ghost", controlSize = "sm",
       enabled = s.canGoPrev == true, onClick = function() sendCmd("prev") end,
       tooltip = "Previous track" }),
@@ -499,8 +581,10 @@ renderImpl = function()
       enabled = s.canGoNext == true, onClick = function() sendCmd("next") end,
       tooltip = "Next track" }),
     ui.box({ key = "transportSlack", flexGrow = 1 }),
+    -- Same brightness as the transport buttons: they set no color and take the
+    -- host default (on_surface); on_surface_variant drowned next to them.
     ui.label({ key = "time", text = fmtTime(linePos) .. " / " .. fmtTime(s.lengthSec),
-      fontSize = 11, color = "on_surface_variant" }),
+      fontSize = 11, color = "on_surface" }),
   })
 
   -- No card drawn here: the host's widget editor owns the surface behind EVERY
@@ -508,13 +592,82 @@ renderImpl = function()
   -- background_radius) under the very `background` key a plugin setting would
   -- collide with — that collision is what showed two Background toggles and one
   -- card over another. Draw nothing and let the host pad around the content.
-  local rootProps = { key = "root", gap = 8, align = "start", minWidth = width }
+  -- Fixed box: the lyric band grows to the free height and the block itself is
+  -- centred there with balanced springs (justify is ignored on a stretched
+  -- column on this host), so the transport rides the tile's bottom edge.
+  local midKids, midFlex = midNodes, nil
+  if box then
+    midFlex = 1
+    midKids = { ui.spacer({ key = "midTopFlex", flexGrow = 1 }) }
+    for i = 1, #midNodes do midKids[#midKids + 1] = midNodes[i] end
+    midKids[#midKids + 1] = ui.spacer({ key = "midBotFlex", flexGrow = 1 })
+  end
 
-  desktopWidget.render(ui.column(rootProps, {
+  local body = {
     header,
-    ui.column({ key = "middle", gap = 3, align = "start" }, midNodes),
+    ui.column({ key = "middle", gap = 3, align = "start", flexGrow = midFlex }, midKids),
     transport,
-  }))
+  }
+  local dbg = debugGeometry()
+  if dbg then
+    table.insert(body, 1, ui.box({ key = "dbgTop", width = 14, height = 6, fill = "#ff00ff" }))
+    body[#body + 1] = ui.box({ key = "dbgBot", width = 14, height = 6, fill = "#00ff00" })
+  end
+
+  local tree
+  if box then
+    local art = type(s.artUrl) == "string" and s.artUrl ~= ""
+      and noctalia.fileExists(s.artUrl) and s.artUrl or nil
+    if art then
+      -- Same stack as the panel: image first (painted below), the content
+      -- column shifted up over it (paint-only translate, plugin API 52).
+      -- The image covers the WHOLE tile (padding included) with the tile's own
+      -- radius, so the art runs edge to edge with no frame from the host card;
+      -- the content still sits at the padded origin. Constant shape; the toggle
+      -- flips the image's opacity only (`visible` would let the host drop the
+      -- node and collapse the image slot).
+      -- Full bleed: the host CLAMPS a node to the content box (measured: a
+      -- declared 544x416 image rendered 518x396 = box - 2 * (13,10)), so a
+      -- bigger node cannot reach the tile edge. Paint-only scale on a
+      -- content-box-sized image covers the tile exactly - the tile and the
+      -- content box share a centre because the insets are symmetric - with a
+      -- 1.5% overshoot so a 1 px inset drift stays covered.
+      local cw = math.max(1, box.w - 2 * HOST_INSET_X)
+      local ch = math.max(1, box.h - 2 * HOST_INSET_Y)
+      -- Two shapes, both derived from the widget's own settings - no tuned
+      -- per-instance constants:
+      --   clean (default): the cover is drawn at the content box with EXACTLY the
+      --     background_radius setting, unscaled. The radius the user picks is the
+      --     radius they see; the host's padding reads as a frame around the art.
+      --   bleed: the cover paints past the content box (paint-only scale) out to
+      --     the tile edge and covers the padding. The host clamps nodes to the
+      --     content box, so the corner arc necessarily lands outside the tile -
+      --     corners come out blunter than the setting (documented trade-off).
+      local bleed = cfgBool("cover_bleed", false)
+      local imgR = math.max(0, box.radius)
+      local sx, sy = nil, nil
+      if bleed then
+        local over = 0.015 * math.max(box.w, box.h)
+        imgR = math.max(box.radius, 6) + 3.5 * over
+        sx = (box.w / cw) * 1.03
+        sy = (box.h / ch) * 1.03
+      end
+      tree = ui.column({ key = "rootwrap", width = box.w, height = box.h, gap = 0 }, {
+        ui.image({ key = "bgart", path = art, width = box.w, height = box.h,
+          fit = "cover", radius = imgR, opacity = bgOn and 0.35 or 0,
+          scaleX = sx, scaleY = sy,
+          border = dbg and "#00ffff" or nil, borderWidth = dbg and 1 or nil }),
+        ui.column({ key = "root", width = boxW, height = boxH - TRANSPORT_AIR, gap = 8,
+          align = "start", translateX = 0, translateY = -ch }, body),
+      })
+    else
+      tree = ui.column({ key = "root", width = boxW, height = boxH - TRANSPORT_AIR, gap = 8, align = "start" }, body)
+    end
+  else
+    tree = ui.column({ key = "root", gap = 8, align = "start", minWidth = width }, body)
+  end
+
+  desktopWidget.render(tree)
 end
 
 -- ── lifecycle ───────────────────────────────────────────────────────────────

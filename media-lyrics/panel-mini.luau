@@ -67,7 +67,7 @@ local function buildCover(s)
   local art = s.artUrl or ""
   if art ~= "" then
     return ui.image({ key = "cover", path = art, width = T.cover, height = T.cover,
-      fit = "cover", radius = T.coverRadius })
+      fit = "contain", radius = T.coverRadius })
   end
   return ui.column({ key = "coverbox", width = T.cover, height = T.cover,
     align = "center", justify = "center",

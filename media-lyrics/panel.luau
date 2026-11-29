@@ -47,6 +47,14 @@ local T = {
   -- cover
   cover = 50,             -- inner cover size (logical px)
   coverRadius = 10,       -- inner cover corner radius
+  bgDim = 0.35,           -- cover-background image opacity (panel)
+  -- (the background no longer takes a radius: the panel clips the art to
+  -- its own rounded surface, so a radius on the image would double-cut the
+  -- corners and leave wallpaper wedges)
+  hostInset = 14,         -- the HOST insets panel content by 14 px on every
+                          -- side (re-measured on 2026-11-29 with a probe box:
+                          -- content origin = surface origin + 14 px; the old
+                          -- 13 came from an earlier host build)
 
   -- typography
   fsOverline = 11,        -- chrome header / footer
@@ -67,7 +75,10 @@ local T = {
   lyricActive = "primary",        -- is a ui.slider, which colours itself)
   lyricNear = "on_surface",
   lyricFar = "on_surface_variant",
-  footer = "on_surface_variant/0.7",
+  footer = "on_surface",      -- footer labels match the footer BUTTONS
+                          -- (ghost buttons set no color and take on_surface);
+                          -- the old on_surface_variant/0.7 drowned over the
+                          -- dimmed cover background
   hairline = "outline_variant/0.35",
   emptyState = "on_surface_variant",
 }
@@ -92,6 +103,7 @@ local lastSeekSentMs = 0      -- drag throttle: one SetPosition per 150 ms max
 
 local showCandidates = false -- "choose lyrics" selector open (toggled by the header button)
 local marqueePaused = false -- pointer over the title/artist block pauses marquees
+local lastArt = "" -- last known art path; keeps the bg stack's shape stable
 local lastTrackKey = "" -- track identity for cursor reset on track change
 local lastSnapMs = 0
 local tickMarquee = nil   -- set by buildInfoRow; advances marquee clocks
@@ -703,7 +715,7 @@ local function buildCover(s, coverSize)
   if s.artUrl and s.artUrl ~= "" then
     return ui.image({
       key = "cover", path = s.artUrl, width = COVER, height = COVER,
-      fit = "cover", radius = T.coverRadius,
+      fit = "contain", radius = T.coverRadius,
       border = T.ringTrack, borderWidth = 1,
       onClick = function() sendCmd("toggle") end,
     })
@@ -1059,7 +1071,7 @@ renderImpl = function()
         or (" - " .. noctalia.tr("panel.unsynced")))
   end
 
-  panel.render(ui.column({ flexGrow = 1, padding = T.pad, gap = T.gapBand }, {
+  local rootKids = {
     -- A. chrome header: overline left, two ghost glyph buttons right
     ui.row({ key = "chrome", align = "center", justify = "space_between" }, {
       ui.label({ text = noctalia.tr("panel.now-playing"), fontSize = T.fsOverline, fontWeight = "semibold",
@@ -1115,7 +1127,7 @@ renderImpl = function()
       -- with justify=space_between the offset buttons must stay pinned to the
       -- bottom-right even on a track without lyrics (a hidden child can be
       -- dropped from layout). An empty label draws nothing but holds the slot.
-      ui.label({ key = "footer", text = footerTxt, fontSize = T.fsOverline,
+      ui.label({ key = "footer", text = footerTxt, fontSize = 11,
         color = T.footer }),
       ui.button({ key = "saveLrc", text = noctalia.tr("panel.save-lrc"), fontSize = 11, variant = "ghost",
         visible = s.hasPlayer == true and #(s.lyrics or {}) > 0,
@@ -1131,7 +1143,7 @@ renderImpl = function()
           if off > 0 then sign = "+" end
           return ui.label({ key = "offsetValue",
             text = prefix .. " " .. sign .. tostring(off) .. " ms",
-            fontSize = T.fsOverline, color = T.footer, fontWeight = "semibold" })
+            fontSize = 11, color = T.footer, fontWeight = "semibold" })
         end)(),
         ui.button({ key = "offDown (-100)", text = "-", fontSize = 11, variant = "ghost",
           controlSize = "sm", onClick = function()
@@ -1144,7 +1156,72 @@ renderImpl = function()
             noctalia.state.set("panel_req", { action = "adjustOffset", reset = true }) end }),
       }),
     }),
-  }))
+  }
+  -- Cover as a dimmed panel background (opt-in `cover_background`): the art
+  -- fills the content box behind the UI. Two siblings in a fixed-size column:
+  -- the image first (painted below), then the content column shifted up over
+  -- it with a paint-only `translateY` (plugin API 52 - first shipped in
+  -- Noctalia 5.5.0, the same release as the declared plugin_api floor). Later
+  -- siblings paint above earlier ones, so the text stays on top and opaque.
+  --
+  -- GEOMETRY: the tree lives in the panel's CONTENT BOX - the host already
+  -- insets panel content by T.hostInset on every side - so every node is
+  -- (surface - 2 * hostInset) square; sizing to the full surface made the art
+  -- poke out of the frame, shifted right and down.
+  -- STABILITY: once art is known the stack keeps its shape and the toggle
+  -- only flips the image's opacity, so the retained-tree diff never changes
+  -- structure (`visible` is NOT used: a hidden child can be dropped from
+  -- layout, which would collapse the image slot the content slides over).
+  if s.artUrl and s.artUrl ~= "" then lastArt = s.artUrl end
+  local bgOn = cfgBool("cover_background", false)
+  local sz = cfgStr("panel_size", "medium")
+  local SURF = LYR_WIDTH[sz] or LYR_WIDTH.medium
+  local M = SURF - 2 * T.hostInset
+  local tree
+  -- MEASURED ON THE HOST (probe boxes, 2026-11-29): the panel surface is
+  -- exactly panel.width tall/wide, content starts at hostInset (14 px) inside
+  -- it, negative translate DOES paint outside the content box, and paint is
+  -- clipped to the surface rect. So the art covers the WHOLE surface by being
+  -- surface-sized and shifted back by the inset; the content column keeps the
+  -- content-box geometry and slides up over it.
+  -- The tree is IDENTICAL whether the background is on or off (only the art's
+  -- opacity changes). That matters: a different tree per state moves the text
+  -- by 11-27 px (measured) because the host centres a tree that does not fill
+  -- the content box, so toggling the setting made the whole panel jump.
+  if lastArt == "" then
+    -- No artwork yet: the original tree, so the first paint is pixel-identical
+    -- to the pre-background layout (the art branch only adds a paint layer).
+    tree = ui.column({ flexGrow = 1, padding = T.pad, gap = T.gapBand }, rootKids)
+  else
+    -- Cover background. MEASURED on this host build (probe boxes + a pixel
+    -- scan of real frames):
+    --  * the surface is the full panel (440/520/640), the content box starts at
+    --    T.hostInset (14 px) inside it, and paint is clipped to the SURFACE;
+    --  * the host sizes an image from the CONTAINER WIDTH and derives the
+    --    height from the source aspect (`fit = "cover"`), a declared height is
+    --    ignored; `fit = "fill"` honours the height but widens the node;
+    --  * ANY node wider/taller than the content box widens the tree, and the
+    --    host re-centres a wider tree - the transport row and the footer then
+    --    slide out of the panel. `maxWidth`/`maxHeight` stop that growth but
+    --    clamp the PAINT as well, so the art stops at the content box again;
+    --  * scaleX/scaleY are counted in layout in a panel; `clip` is an option
+    --    token in this build but it does not make the overflow paint-only;
+    --  * negative translate paints outside the content box without touching
+    --    layout.
+    -- Conclusion: the art can cover the content box on every preset for any
+    -- cover aspect, but not the 14 px inset around it - from a plugin the inset
+    -- is unpaintable. It is drawn flat (no own radius) so the panel's own
+    -- rounded corners clip it, which keeps the visible frame even.
+    local asp = (type(s.artAspect) == "number" and s.artAspect > 0.05) and s.artAspect or 1
+    tree = ui.column({ key = "bgwrap", width = M, height = M, gap = 0 }, {
+      ui.image({ key = "bgart", path = lastArt, width = M, height = M / asp,
+        fit = "cover",
+        opacity = bgOn and T.bgDim or 0 }),
+      ui.column({ key = "bgcontent", width = M, height = M,
+        padding = T.pad, gap = T.gapBand, translateY = -M }, rootKids),
+    })
+  end
+  panel.render(tree)
 end
 
 -- ============================= state wiring =============================

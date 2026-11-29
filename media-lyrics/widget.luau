@@ -331,7 +331,7 @@ local function renderFromImpl(m, force)
         width = o.artSize,
         height = o.artSize,
         radius = math.floor(o.artSize / 4),
-        fit = "cover",
+        fit = "contain",
         opacity = dim,
       })
     end

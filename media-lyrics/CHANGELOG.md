@@ -6,6 +6,26 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-11-29
+
+### Added
+
+- **Cover background (opt-in).** With `cover_background` on, the album art fills
+  the panel behind the interface, dimmed, with the lyrics and controls on top.
+- **Uncropped album art.** Cover images render without cropping: non-square art
+  is shown whole inside its frame (panel, mini panel, desktop widget, bar chip).
+- **Desktop widget follows its box.** The widget reads its own box from the host
+  config — there is no size API — and pins the layout to it: with a fixed size
+  in the widget editor the height no longer jumps when the title wraps, the lyric
+  row budget follows the box, and the cover background works there too.
+  Auto-size mode keeps the content-sized layout.
+
+### Changed
+
+- **Plugin API level 52.** The cover background paints with the declarative
+  compositing transforms of plugin API 52 (Noctalia 5.5.0 — the same release as
+  the previous floor of 51, so no supported host drops out).
+
 ## [1.2.0] — 2026-11-28
 
 ### Added
