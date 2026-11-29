@@ -1,7 +1,7 @@
 id = "maeromono/medinhibitor"
 name = "Medinhibitor"
 version = "0.1.0"
-plugin_api = 56
+plugin_api = 51
 author = "MaeroMono"
 license = "GPL-3.0"
 icon = "music-exclamation"
