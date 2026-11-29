@@ -6073,8 +6073,8 @@ tags = ["bar", "panel", "service", "shortcut", "hardware", "utility", "niri", "h
 [[plugin]]
 id = "darulqutni-q/github-contributions-desktop"
 name = "GitHub Contributions"
-version = "1.1.0"
-updated_at = 1794925134
+version = "1.2.0"
+updated_at = 1795924563
 added_at = 1794666615
 author = "DarulQutni-Q"
 license = "MIT"
@@ -6346,8 +6346,8 @@ tags = ["bar", "indicator", "productivity", "service", "shortcut", "system", "ut
 [[plugin]]
 id = "henriksvensson/beszel-desktop"
 name = "Beszel Desktop"
-version = "0.4.0"
-updated_at = 1795786088
+version = "0.5.1"
+updated_at = 1795924522
 added_at = 1795786088
 author = "henriksvensson"
 license = "MIT"
