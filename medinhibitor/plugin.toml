@@ -6,6 +6,8 @@ author = "MaeroMono"
 license = "GPL-3.0"
 icon = "music-exclamation"
 description = "Turns on caffeine when a MPRIS app is playing media."
+tags = ["audio"]
+dependencies = []
 
 [[setting]]
 key = "enable-monitoring"
