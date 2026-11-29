@@ -59,11 +59,13 @@ body:
         - battery-widget
         - bazaarsearch
         - beeminder
+        - beszel-desktop
         - better-clock
         - binance
         - bitdjinn
         - bloom
         - bookmarks
+        - caffeinate-plus
         - calculator
         - calculator-plus
         - calibre
@@ -90,6 +92,7 @@ body:
         - crashes
         - currency-exchange
         - cursor
+        - cursor-effects
         - custom-shortcut
         - cutemonitor-ups
         - daily-wallpaper
@@ -97,6 +100,7 @@ body:
         - deepseek_usage
         - default-apps
         - desktop-launcher
+        - desktop-lyrics
         - discord-voice
         - dnf-updater
         - dns-switcher
@@ -195,6 +199,7 @@ body:
         - mini-docker
         - misr-quran-radio
         - modernclock
+        - monkeytype-activity
         - mullvad
         - murattal
         - mx-control
@@ -285,6 +290,7 @@ body:
         - reading-list
         - region-recorder
         - remmina
+        - resurrect
         - retro-hdd-led
         - rog-control
         - rss-feeds
@@ -309,6 +315,7 @@ body:
         - shipyard
         - shloka
         - sing-box-status
+        - sleep_timer
         - social-block
         - sonolith
         - sony_headphones
@@ -350,6 +357,7 @@ body:
         - todoist-manager
         - token-monitor
         - topgrade-wrapper
+        - tuxedo-control-center
         - typer
         - typing-stats
         - udiskie

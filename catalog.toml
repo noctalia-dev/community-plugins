@@ -1301,8 +1301,8 @@ rev = "b78a83b2b9923be34f24cbc20a9a5531ebdf37c5"
 [[plugin]]
 id = "alexander/screen-toolkit"
 name = "Screen Toolkit"
-version = "2.1.0"
-updated_at = 1793025654
+version = "2.1.1"
+updated_at = 1795735111
 added_at = 1785759728
 author = "alexander"
 license = "MIT"
@@ -5274,8 +5274,8 @@ tags = ["hyprland", "bar", "panel", "productivity"]
 [[plugin]]
 id = "ishan0121/wallpaper-deck"
 name = "Wallpaper Deck"
-version = "1.7.0"
-updated_at = 1795644521
+version = "1.7.1"
+updated_at = 1795735190
 added_at = 1793071179
 author = "Ishan0121"
 license = "GPL-3.0"
@@ -5696,8 +5696,8 @@ tags = ["bar", "panel", "service", "network", "system"]
 [[plugin]]
 id = "demencia89/androidconnect"
 name = "AndroidConnect"
-version = "2.4.1"
-updated_at = 1793976618
+version = "2.4.2"
+updated_at = 1795735206
 added_at = 1793976618
 author = "demencia89"
 license = "GPL-2.0-only"
@@ -6291,3 +6291,107 @@ icon = "server"
 description = "Ping LAN devices in a grid, with groups, drag reordering, per-device interval and sound, and latency."
 plugin_api = 43
 tags = ["bar", "panel", "service", "network"]
+
+[[plugin]]
+id = "nid25/sleep_timer"
+name = "Sleep Timer"
+version = "2.3.2"
+updated_at = 1795734987
+added_at = 1795734987
+author = "nid25"
+license = "MIT"
+icon = "moon"
+description = "Shut down the computer after a set time, from a bar dial, a draggable dial panel or a Control Center tile."
+plugin_api = 52
+tags = ["bar", "panel", "shortcut", "countdown", "system", "utility"]
+
+[[plugin]]
+id = "detluck/tuxedo-control-center"
+name = "TUXEDO Control Center"
+version = "0.1.0"
+updated_at = 1795735013
+added_at = 1795735013
+author = "detluck"
+license = "MIT"
+icon = "cpu"
+description = "Switch every TUXEDO Control Center power profile from a Noctalia panel."
+plugin_api = 42
+tags = ["bar", "panel", "hardware"]
+
+[[plugin]]
+id = "jonfriesen/caffeinate-plus"
+name = "Caffeinate Plus"
+version = "0.1.3"
+updated_at = 1795735632
+added_at = 1795735632
+author = "jonfriesen"
+license = "MIT"
+icon = "coffee"
+description = "Caffeine with timed presets, a countdown, auto-off on screen lock, and an optional lid-close inhibit."
+plugin_api = 43
+tags = ["bar", "indicator", "productivity", "service", "shortcut", "system", "utility"]
+
+[[plugin]]
+id = "henriksvensson/beszel-desktop"
+name = "Beszel Desktop"
+version = "0.4.0"
+updated_at = 1795786088
+added_at = 1795786088
+author = "henriksvensson"
+license = "MIT"
+icon = "cpu-usage"
+description = "Monitor remote hosts live from a Beszel hub."
+plugin_api = 48
+tags = ["bar", "panel", "service", "system", "indicator"]
+
+[[plugin]]
+id = "h465855hgg/cursor-effects"
+name = "Cursor Effects"
+version = "0.1.2"
+updated_at = 1795786058
+added_at = 1795786058
+author = "h465855hgg"
+license = "MIT"
+icon = "pointer"
+description = "Switch Umbriel cursor themes and cursor shader effects."
+plugin_api = 56
+tags = ["bar", "panel", "theming", "utility", "umbriel"]
+
+[[plugin]]
+id = "faminec/monkeytype-activity"
+name = "MonkeyType Activity"
+version = "1.0.0"
+updated_at = 1795786927
+added_at = 1795786927
+author = "Faminec"
+license = "MIT"
+icon = "keyboard"
+description = "A native MonkeyType practice calendar for your Noctalia bar."
+plugin_api = 43
+tags = ["bar", "panel", "service", "productivity", "utility", "network"]
+
+[[plugin]]
+id = "alitura/desktop-lyrics"
+name = "Desktop Lyrics"
+version = "1.2.2"
+updated_at = 1795787067
+added_at = 1795787067
+author = "alitura"
+license = "MIT"
+icon = "music"
+description = "Timed lyrics on the desktop, in the bar and in a panel, from .lrc or LRCLIB, placed in the wallpaper's empty areas."
+plugin_api = 51
+tags = ["music", "media", "desktop", "bar", "panel", "service", "shortcut"]
+
+[[plugin]]
+id = "omerfuyar/resurrect"
+name = "Resurrect"
+version = "2.11.3"
+updated_at = 1795787044
+added_at = 1795787044
+author = "omerfuyar"
+license = "MIT"
+icon = "lifebuoy"
+description = "Save your packages, dotfiles, services and Noctalia settings to git, share them between devices, restore them."
+plugin_api = 43
+tags = ["bar", "system", "utility"]
