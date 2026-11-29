@@ -116,6 +116,7 @@ body:
         - f1
         - file-search
         - flatpak-bg
+        - flexa
         - game-launcher
         - gamepad-display
         - gamer-mode
