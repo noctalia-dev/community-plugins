@@ -245,20 +245,21 @@ The authoritative, detailed list lives in
       cover: the cover is square, so `radius = COVER/2` yields a circle, not
       a capsule.
 
-- [ ] **The desktop widget cannot read its own box size** — **BLOCKED by
-      host**: the Luau surface exposes only `render`, `setWantsSecondTicks` and
-      `setNeedsFrameTick` for a desktop widget, so the content cannot adapt to
-      the size chosen in the editor. It is driven by the widget's own `lines` /
-      `width` settings instead; a very wide box therefore shows the lyrics as a
-      left-aligned column with unused space to the right.
-- [ ] **A narrow box wraps the track title onto two lines**, which makes the
-      header taller — the one place where the widget's height still depends on
-      the track. The host wraps a label that does not fit on its own.
+- [x] **The desktop widget follows its box** — **SOLVED in 1.3.0**: the Luau
+      surface still has no size getter, but the widget editor stores
+      `box_width` / `box_height` per instance in the host's `desktop_widgets`
+      config and the widget reads it there. The layout pins to the box;
+      auto-size boxes (0) keep the content-sized layout.
+- [x] **A narrow box wraps the track title onto two lines** — **MITIGATED in
+      1.3.0**: with a fixed box the height is pinned, so the wrap no longer
+      resizes the widget. Auto-size mode still grows with the wrapped header
+      (a label cannot be measured before layout).
 
 Shipped work is recorded in [CHANGELOG.md](CHANGELOG.md) — variants picker
 (0.9.4), clickable lines (0.8.5), panel size presets (0.8.7), widget gestures
 and display settings (0.8.1 / 0.9.0), karaoke centering (0.9.6), desktop widget
-and audio chip (0.9.8).
+and audio chip (0.9.8), `.lrc` export / desktop overlay / pause marker (1.2.0),
+cover background / uncropped art / box-pinned widget (1.3.0).
 
 ## Notes
 
