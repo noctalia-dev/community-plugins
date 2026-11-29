@@ -6439,3 +6439,16 @@ icon = "mouse"
 description = "Battery level and charging state of LAMZU-protocol wireless mice (LAMZU, Attack Shark R5 Ultra) in the bar."
 plugin_api = 26
 tags = ["hardware", "system"]
+
+[[plugin]]
+id = "shadowshard4080/storage-manager"
+name = "Storage Manager"
+version = "1.0.2"
+updated_at = 1795925119
+added_at = 1795925119
+author = "shadowshard4080"
+license = "MIT"
+icon = "database"
+description = "See what fills your drives, check their health, and free up space from caches, packages and old files."
+plugin_api = 56
+tags = ["panel", "bar", "service", "system", "hardware", "utility", "arch"]
