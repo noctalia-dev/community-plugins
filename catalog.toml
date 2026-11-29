@@ -4105,15 +4105,21 @@ rev = "bf83688c1343219f49a24f4415602b5fa3ee1f4e"
 [[plugin]]
 id = "zhangdm/als-brightness"
 name = "ALS Brightness"
-version = "0.8.0"
-updated_at = 1793060805
+version = "0.9.0"
+updated_at = 1795923299
 added_at = 1790805024
 author = "zhangdm"
 license = "MIT"
 icon = "sun"
 description = "Adapts panel brightness and keyboard backlight to ambient light, and hands control back the moment you touch the keys."
-plugin_api = 43
+plugin_api = 58
 tags = ["hardware", "system"]
+
+[[plugin.release]]
+plugin_api = 43
+version = "0.8.0"
+updated_at = 1793060805
+rev = "ec666934d0b16976061e1531303ac83e8061e864"
 
 [[plugin.release]]
 plugin_api = 24
