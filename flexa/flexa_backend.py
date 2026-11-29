@@ -7,6 +7,8 @@ in Python so Luau UI callbacks remain well within strict CPU budgets, and
 streams small ASCII-safe JSON notifications on stdout for `service.luau`.
 """
 
+import ctypes
+import fcntl
 import hashlib
 import json
 import os
@@ -60,6 +62,53 @@ MPV = shutil.which("mpv") or "mpv"
 
 
 _emit_lock = threading.Lock()
+_active_backend: "FlexaBackend | None" = None
+
+
+def arm_parent_death_signal() -> None:
+    """Ask Linux to send SIGTERM to this backend if its parent dies."""
+    parent = os.getppid()
+    try:
+        libc = ctypes.CDLL(None, use_errno=True)
+        if libc.prctl(1, signal.SIGTERM, 0, 0, 0) != 0:  # PR_SET_PDEATHSIG
+            return
+        if os.getppid() != parent:
+            os.kill(os.getpid(), signal.SIGTERM)
+    except (AttributeError, OSError):
+        return
+
+
+def _proc_cmdline(pid: int) -> str:
+    try:
+        raw = Path(f"/proc/{pid}/cmdline").read_bytes()
+        return raw.replace(b"\x00", b" ").decode("utf-8", errors="replace")
+    except OSError:
+        return ""
+
+
+def _terminate_pid(pid: int, expected_tokens: tuple[str, ...]) -> None:
+    if pid <= 1 or pid == os.getpid():
+        return
+    cmdline = _proc_cmdline(pid)
+    if not cmdline or not all(tok in cmdline for tok in expected_tokens):
+        return
+    try:
+        os.kill(pid, signal.SIGTERM)
+    except OSError:
+        return
+    deadline = time.monotonic() + 1.5
+    while time.monotonic() < deadline:
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return
+        except PermissionError:
+            return
+        time.sleep(0.05)
+    try:
+        os.kill(pid, signal.SIGKILL)
+    except OSError:
+        pass
 
 
 def emit(obj: dict) -> None:
@@ -70,7 +119,13 @@ def emit(obj: dict) -> None:
             sys.stdout.write(line)
             sys.stdout.flush()
     except BrokenPipeError:
-        os._exit(0)
+        try:
+            sys.stdout = open(os.devnull, "w")
+        except OSError:
+            pass
+        if _active_backend is not None:
+            _active_backend.stop()
+        raise SystemExit(0)
 
 
 def parse_filename(stem: str, folder_name: str) -> tuple[str, str]:
@@ -177,7 +232,9 @@ class FlexaBackend:
         self.covers_dir.mkdir(parents=True, exist_ok=True)
 
         pid = os.getpid()
-        self._cleanup_stale_sockets()
+        self.lock_path = self.data_dir / "backend.lock"
+        self.backend_pid_path = self.data_dir / "backend.pid"
+        self.mpv_pid_path = self.data_dir / "mpv.pid"
         self.mpv_sock_path = self.data_dir / f"mpv.{pid}.sock"
         self.cmd_sock_path = self.data_dir / f"cmd.{pid}.sock"
         self.startup_cfg_path = self.data_dir / "startup_config.json"
@@ -186,9 +243,14 @@ class FlexaBackend:
         self.view_path = self.data_dir / "view.json"
 
         self.lock = threading.RLock()
+        self.mpv_lock = threading.RLock()
+        self.stop_event = threading.Event()
+        self._lock_fd: int | None = None
         self.running = True
         self.mpv_proc: subprocess.Popen | None = None
         self.mpv_sock: socket.socket | None = None
+        self.mpv_generation = 0
+        self.mpv_last_start = 0.0
         self.req_id = 1
 
         self.music_dir = ""
@@ -282,6 +344,90 @@ class FlexaBackend:
             }
         self._save_json(self.session_path, payload)
 
+    def _data_dir_candidates(self) -> tuple[str, ...]:
+        raw = str(self.data_dir)
+        try:
+            resolved = str(self.data_dir.resolve())
+        except OSError:
+            resolved = raw
+        return (raw,) if resolved == raw else (raw, resolved)
+
+    def _read_pid_file(self, path: Path) -> int | None:
+        try:
+            text = path.read_text(encoding="utf-8").strip()
+            return int(text) if text.isdigit() else None
+        except OSError:
+            return None
+
+    def _cleanup_stale_processes(self) -> None:
+        """Terminate any leftover Flexa backend or mpv processes tied to this data dir."""
+        dir_tokens = self._data_dir_candidates()
+        backend_pids: set[int] = set()
+        mpv_pids: set[int] = set()
+
+        old_backend = self._read_pid_file(self.backend_pid_path)
+        if old_backend is not None:
+            backend_pids.add(old_backend)
+        old_mpv = self._read_pid_file(self.mpv_pid_path)
+        if old_mpv is not None:
+            mpv_pids.add(old_mpv)
+
+        for sock_file in self.data_dir.glob("*.sock"):
+            m = re.match(r"^(cmd|mpv)\.(\d+)\.sock$", sock_file.name)
+            if not m:
+                continue
+            sock_pid = int(m.group(2))
+            backend_pids.add(sock_pid)
+            mpv_pids.add(sock_pid)
+
+        for old_pid in backend_pids:
+            for dtok in dir_tokens:
+                _terminate_pid(old_pid, ("flexa_backend.py", dtok))
+
+        for old_pid in mpv_pids:
+            for dtok in dir_tokens:
+                _terminate_pid(old_pid, ("mpv", dtok))
+
+    def acquire_instance_lock(self) -> None:
+        """Ensure only one backend (and one mpv instance) runs per data directory."""
+        if self._lock_fd is not None:
+            return
+        fd = os.open(self.lock_path, os.O_CREAT | os.O_RDWR, 0o600)
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            self._cleanup_stale_processes()
+            deadline = time.monotonic() + 3.0
+            while True:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except BlockingIOError:
+                    if time.monotonic() >= deadline:
+                        os.close(fd)
+                        raise RuntimeError("Another Flexa backend instance is already running")
+                    time.sleep(0.05)
+
+        self._lock_fd = fd
+        # Sweep any orphaned mpv even if the previous backend died unexpectedly.
+        dir_tokens = self._data_dir_candidates()
+        old_mpv = self._read_pid_file(self.mpv_pid_path)
+        if old_mpv is not None:
+            for dtok in dir_tokens:
+                _terminate_pid(old_mpv, ("mpv", dtok))
+        for sock_file in self.data_dir.glob("mpv.*.sock"):
+            m = re.match(r"^mpv\.(\d+)\.sock$", sock_file.name)
+            if not m:
+                continue
+            for dtok in dir_tokens:
+                _terminate_pid(int(m.group(1)), ("mpv", dtok))
+
+        try:
+            self.backend_pid_path.write_text(str(os.getpid()), encoding="utf-8")
+        except OSError:
+            pass
+        self._cleanup_stale_sockets()
+
     def _cleanup_stale_sockets(self) -> None:
         """Remove leftover cmd/mpv sockets belonging to dead backend PIDs."""
         for sock_file in self.data_dir.glob("*.sock"):
@@ -304,7 +450,8 @@ class FlexaBackend:
 
     def start(self) -> None:
         """Start mpv, command socket server, and emit ready notification."""
-        self._start_mpv()
+        self.acquire_instance_lock()
+        self._ensure_mpv()
         ready_ev = threading.Event()
         threading.Thread(target=self._serve_cmd_socket, args=(ready_ev,), daemon=True).start()
         ready_ev.wait(timeout=2.0)
@@ -323,51 +470,108 @@ class FlexaBackend:
             self.emit_state()
 
     def stop(self) -> None:
-        """Cleanly terminate mpv and remove IPC sockets."""
+        """Cleanly terminate mpv and remove IPC sockets and lock/PID files."""
         self.running = False
-        try:
-            if self.mpv_sock:
-                self.mpv_sock.close()
-        except Exception:
-            pass
-        if self.mpv_proc and self.mpv_proc.poll() is None:
-            try:
-                self.mpv_proc.terminate()
-                self.mpv_proc.wait(timeout=2)
-            except Exception:
-                try:
-                    self.mpv_proc.kill()
-                except Exception:
-                    pass
-        for sock_file in (self.mpv_sock_path, self.cmd_sock_path):
+        self.stop_event.set()
+        with self.mpv_lock:
+            self._stop_mpv_locked()
+        for sock_file in (self.mpv_sock_path, self.cmd_sock_path, self.backend_pid_path, self.mpv_pid_path):
             try:
                 sock_file.unlink(missing_ok=True)
             except Exception:
                 pass
+        if self._lock_fd is not None:
+            fd = self._lock_fd
+            self._lock_fd = None
+            try:
+                fcntl.flock(fd, fcntl.LOCK_UN)
+            except OSError:
+                pass
+            try:
+                os.close(fd)
+            except OSError:
+                pass
 
-    def _start_mpv(self) -> None:
-        self.mpv_sock_path.unlink(missing_ok=True)
+    def _stop_mpv_locked(self) -> None:
+        if self.mpv_sock is not None:
+            try:
+                self.mpv_sock.close()
+            except Exception:
+                pass
+            self.mpv_sock = None
+        proc = self.mpv_proc
+        self.mpv_proc = None
+        if proc is not None and proc.poll() is None:
+            try:
+                proc.terminate()
+                proc.wait(timeout=2)
+            except Exception:
+                try:
+                    proc.kill()
+                    proc.wait(timeout=1)
+                except Exception:
+                    pass
+        for path in (self.mpv_sock_path, self.mpv_pid_path):
+            try:
+                path.unlink(missing_ok=True)
+            except Exception:
+                pass
+
+    def _ensure_mpv(self) -> None:
+        with self.mpv_lock:
+            if not self.running:
+                return
+            if self.mpv_proc is not None and self.mpv_proc.poll() is None and self.mpv_sock is not None:
+                return
+            now = time.monotonic()
+            if now - self.mpv_last_start < 0.5:
+                return
+            self.mpv_last_start = now
+            self._start_mpv_locked()
+
+    def _start_mpv_locked(self) -> None:
+        self._stop_mpv_locked()
+        if not self.running:
+            return
+        self.mpv_generation += 1
+        gen = self.mpv_generation
         cmd = [
             MPV,
+            "--no-config",
+            "--player-operation-mode=cplayer",
             "--no-video",
+            "--vo=null",
+            "--force-window=no",
             "--idle=yes",
             "--really-quiet",
             "--no-terminal",
             "--audio-display=no",
+            "--no-osc",
+            "--no-osd-bar",
+            "--osd-level=0",
+            "--no-input-default-bindings",
+            "--no-input-terminal",
             f"--volume={self.volume}",
             f"--mute={'yes' if self.mute else 'no'}",
             f"--input-ipc-server={self.mpv_sock_path}",
         ]
-        self.mpv_proc = subprocess.Popen(
+        proc = subprocess.Popen(
             cmd,
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=subprocess.DEVNULL,
         )
+        self.mpv_proc = proc
+        try:
+            self.mpv_pid_path.write_text(str(proc.pid), encoding="utf-8")
+        except OSError:
+            pass
 
         deadline = time.monotonic() + 5.0
         sock = None
         while time.monotonic() < deadline and self.running:
+            if proc.poll() is not None:
+                break
             if self.mpv_sock_path.exists():
                 candidate = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
                 try:
@@ -378,6 +582,7 @@ class FlexaBackend:
                     candidate.close()
             time.sleep(0.04)
         if sock is None:
+            self._stop_mpv_locked()
             raise RuntimeError("Timed out waiting for mpv IPC socket")
         self.mpv_sock = sock
 
@@ -387,10 +592,14 @@ class FlexaBackend:
         ):
             self._mpv_send(["observe_property", idx, prop])
 
-        threading.Thread(target=self._read_mpv_events, daemon=True).start()
+        threading.Thread(
+            target=self._read_mpv_events,
+            args=(proc, sock, gen),
+            daemon=True,
+        ).start()
 
     def _mpv_send(self, command: list) -> None:
-        with self.lock:
+        with self.mpv_lock:
             if not self.mpv_sock:
                 return
             self.req_id += 1
@@ -400,30 +609,46 @@ class FlexaBackend:
             except OSError:
                 pass
 
-    def _read_mpv_events(self) -> None:
-        assert self.mpv_sock is not None
+    def _read_mpv_events(self, proc: subprocess.Popen, sock: socket.socket, gen: int) -> None:
         buf = b""
-        while self.running:
-            try:
-                chunk = self.mpv_sock.recv(4096)
-                if not chunk:
+        try:
+            while self.running:
+                try:
+                    chunk = sock.recv(4096)
+                    if not chunk:
+                        break
+                    buf += chunk
+                    while b"\n" in buf:
+                        raw, buf = buf.split(b"\n", 1)
+                        if not raw.strip():
+                            continue
+                        try:
+                            msg = json.loads(raw.decode("utf-8", errors="replace"))
+                        except Exception:
+                            continue
+                        self._handle_mpv_message(msg)
+                except OSError:
                     break
-                buf += chunk
-                while b"\n" in buf:
-                    raw, buf = buf.split(b"\n", 1)
-                    if not raw.strip():
-                        continue
-                    try:
-                        msg = json.loads(raw.decode("utf-8", errors="replace"))
-                    except Exception:
-                        continue
-                    self._handle_mpv_message(msg)
+        finally:
+            try:
+                sock.close()
             except OSError:
-                break
-        if self.running:
-            time.sleep(0.3)
-            if self.running:
-                self._start_mpv()
+                pass
+            with self.mpv_lock:
+                if self.mpv_sock is sock:
+                    self.mpv_sock = None
+
+        if not self.running or self.stop_event.wait(0.3) or not self.running:
+            return
+        with self.mpv_lock:
+            if not self.running or self.mpv_generation != gen:
+                return
+            if self.mpv_sock is sock:
+                self.mpv_sock = None
+            try:
+                self._ensure_mpv()
+            except Exception:
+                pass
 
     def _handle_mpv_message(self, msg: dict) -> None:
         ev = msg.get("event")
@@ -1094,6 +1319,8 @@ class FlexaBackend:
                     first = ""
             if first:
                 self.play_track(first, shuffled)
+        elif action == "shutdown":
+            self.stop()
 
     def _serve_cmd_socket(self, ready_ev: threading.Event | None = None) -> None:
         self.cmd_sock_path.unlink(missing_ok=True)
@@ -1173,22 +1400,30 @@ def main() -> int:
         return send_cmd(data_dir, sys.argv[3])
 
     if mode == "serve":
+        global _active_backend
+        arm_parent_death_signal()
         backend = FlexaBackend(data_dir)
+        _active_backend = backend
 
         def handle_signal(_signum, _frame):
-            backend.stop()
+            backend.running = False
+            backend.stop_event.set()
             sys.exit(0)
 
         signal.signal(signal.SIGTERM, handle_signal)
         signal.signal(signal.SIGINT, handle_signal)
+        signal.signal(signal.SIGHUP, handle_signal)
 
-        backend.start()
         try:
-            while backend.running:
-                time.sleep(0.5)
-                if backend.mpv_proc and backend.mpv_proc.poll() is not None:
-                    backend._start_mpv()
+            backend.start()
+            while backend.running and not backend.stop_event.wait(0.5):
+                if backend.running:
+                    try:
+                        backend._ensure_mpv()
+                    except Exception:
+                        pass
         finally:
+            _active_backend = None
             backend.stop()
         return 0
 
