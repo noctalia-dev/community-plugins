@@ -1,0 +1,37 @@
+id = "maeromono/medinhibitor"
+name = "Medinhibitor"
+version = "0.1.0"
+plugin_api = 56
+author = "MaeroMono"
+license = "GPL-3.0"
+icon = "music-exclamation"
+description = "Turns on caffeine when a MPRIS app is playing media."
+
+[[setting]]
+key = "enable-monitoring"
+type = "bool"
+label_key = "settings.monitoring.label"
+description_key = "settings.monitoring.description"
+default = true
+
+[[setting]]
+key = "interval"
+type = "int"
+label_key = "settings.interval.label"
+description_key = "settings.interval.description"
+default = 3
+
+[[setting]]
+key = "player-active"
+type = "bool"
+label_key = "active"
+description_key = "active.desc"
+default = false
+
+[[shortcut]]
+id = "toggle"
+entry = "toggle.luau"
+
+[[service]]
+id = "monitor"
+entry = "monitor.luau"
