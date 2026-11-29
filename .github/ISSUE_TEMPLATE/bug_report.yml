@@ -206,6 +206,7 @@ body:
         - mxmouse
         - nan-usage
         - ncs-visualizer
+        - nectarlink
         - network-control
         - network-monitor
         - network-toolkit
