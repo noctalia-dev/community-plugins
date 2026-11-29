@@ -1,6 +1,6 @@
 id = "azokyen/spotify-media"
 name = "Spotify Media"
-version = "0.1.1"
+version = "0.1.2"
 plugin_api = 24
 author = "azokyen"
 license = "MIT"
@@ -20,3 +20,19 @@ tags = ["bar", "media", "music", "hyprland"]
 [[widget]]
 id = "bar"
 entry = "bar.luau"
+
+[[setting]]
+key             = "scroll_title"
+type            = "bool"
+label_key       = "settings.scroll_title.label"
+description_key = "settings.scroll_title.description"
+default         = true
+
+[[setting]]
+key             = "title_width"
+type            = "int"
+label_key       = "settings.title_width.label"
+description_key = "settings.title_width.description"
+default         = 16
+min             = 4
+max             = 64
