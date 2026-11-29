@@ -6452,3 +6452,16 @@ icon = "database"
 description = "See what fills your drives, check their health, and free up space from caches, packages and old files."
 plugin_api = 56
 tags = ["panel", "bar", "service", "system", "hardware", "utility", "arch"]
+
+[[plugin]]
+id = "fish/encobuds"
+name = "EncoBuds"
+version = "1.0.0"
+updated_at = 1795925221
+added_at = 1795925221
+author = "fish"
+license = "MIT"
+icon = "headphones"
+description = "Battery, listening mode, game mode, find, and dual-device control for OPPO/OnePlus/realme Enco earbuds."
+plugin_api = 43
+tags = ["audio", "bar", "panel", "service", "hardware", "indicator"]
