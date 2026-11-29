@@ -16,6 +16,15 @@
 
 local REFRESH_MS = 30000
 
+-- runAsync falls back to a 5 s timeout when none is given. A status poll has to
+-- open SDP + RFCOMM, and a device connect/disconnect can retry for much longer
+-- (see dual_action in the CLI), so every action passes its own budget.
+local STATUS_TIMEOUT_MS = 15000
+local ACTION_TIMEOUT_MS = 15000
+-- dual_action: 3 × (2 s ack + 8 s wait + request overhead) + 2 × 2 s pause,
+-- all after discovery, so give it room instead of being killed mid-swap.
+local DEVICE_TIMEOUT_MS = 60000
+
 local MODE_KEYS = {
   off = "off", close = "off",
   anc = "anc", nc = "anc",
@@ -49,7 +58,9 @@ local generation = 0
 local pendingRefresh = false
 local lastNonce = nil
 local ringUntil = 0
+local pending = nil -- one command waiting for the in-flight process to finish
 local poll
+local drain
 
 local function tr(key, subst)
   return noctalia.tr(key, subst)
@@ -100,7 +111,7 @@ end
 -- Runs the CLI with extra args. cb(result) receives runAsync's result table.
 -- Result callbacks from an older generation (settings changed meanwhile) are
 -- discarded and replaced by a fresh poll.
-local function start(extra, cb)
+local function start(extra, cb, timeout)
   if running then
     return false
   end
@@ -118,11 +129,13 @@ local function start(extra, cb)
       if pendingRefresh then
         pendingRefresh = false
         poll()
+      else
+        drain()
       end
       return
     end
     cb(result)
-  end)
+  end, timeout)
   if not launched then
     running = false
     setError(tr("error.failed"))
@@ -206,7 +219,7 @@ local function stopRing()
 end
 
 local function startRing()
-  if state.phase ~= "online" or state.ringing or ringProcess or running then
+  if state.phase ~= "online" or state.ringing or ringProcess or running or pending ~= nil then
     return
   end
   clearFindStop()
@@ -264,10 +277,25 @@ local function startRing()
 end
 
 -- Applies a mutating command's own JSON, then refreshes the full snapshot.
-local function perform(action, extra, onSuccess)
-  if running or ringProcess then
+-- A status poll can be in flight when the UI sends a command; queue the latest
+-- command instead of dropping it, and show it as busy until it runs.
+local function perform(action, extra, onSuccess, timeout)
+  if ringProcess then
     return
   end
+  if running then
+    pending = {
+      action = action,
+      extra = extra,
+      onSuccess = onSuccess,
+      timeout = timeout,
+    }
+    state.busy = action
+    state.error = nil
+    publish()
+    return
+  end
+
   state.busy = action
   state.error = nil
   publish()
@@ -278,6 +306,7 @@ local function perform(action, extra, onSuccess)
     if result.exitCode ~= 0 or data == nil or data.ok == false then
       applyError(result)
       publish()
+      drain()
       return
     end
 
@@ -304,17 +333,35 @@ local function perform(action, extra, onSuccess)
       onSuccess(data)
     end
     publish()
-    poll()
-  end)
+    if pending ~= nil then
+      drain()
+    else
+      poll()
+    end
+  end, timeout or ACTION_TIMEOUT_MS)
 
   if not started then
     state.busy = nil
+    pending = nil
     publish()
   end
 end
 
+-- Runs the one queued command, if any, after the current process ends.
+drain = function()
+  if running or ringProcess then
+    return
+  end
+  local queued = pending
+  if queued == nil then
+    return
+  end
+  pending = nil
+  perform(queued.action, queued.extra, queued.onSuccess, queued.timeout)
+end
+
 poll = function()
-  if ringProcess then
+  if ringProcess or running then
     return
   end
   start({ "status" }, function(result)
@@ -325,7 +372,8 @@ poll = function()
       applyError(result)
     end
     publish()
-  end)
+    drain()
+  end, STATUS_TIMEOUT_MS)
 end
 
 -- ── Commands from the UI ─────────────────────────────────────────────────────
@@ -374,7 +422,7 @@ local function setDevice(verb, target)
   if (verb ~= "connect" and verb ~= "disconnect") or target == "" or #target > 120 then
     return
   end
-  perform("device", { verb, target }, nil)
+  perform("device", { verb, target }, nil, DEVICE_TIMEOUT_MS)
 end
 
 local function runCommand(cmd)
@@ -425,7 +473,7 @@ function update()
     return
   end
 
-  if not running and not ringProcess then
+  if not running and not ringProcess and pending == nil then
     poll()
   end
 end
@@ -439,6 +487,7 @@ function onConfigChanged()
     stopFindProcess()
   end
   generation = generation + 1
+  pending = nil
   noctalia.setUpdateInterval(REFRESH_MS)
   state.phase = "loading"
   state.ok = false
