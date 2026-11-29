@@ -376,7 +376,7 @@ function render()
 
     sectionTitle(tr("panel.section.performance")),
     selectField("presets", tr("panel.presets.label"), labelsFor(mouse.PRESETS, function(v)
-      return tr("panel.presets.options." .. v)
+      return tr("panel.presets.options." .. mouse.PRESET_KEYS[v])
     end), mouse.PRESETS,
       { enabled = ready() and not locked }),
     locked and ui.label({ text = tr("panel.presets.locked"), fontSize = 11, color = "on_surface_variant" }) or false,

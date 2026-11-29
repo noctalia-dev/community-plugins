@@ -26,6 +26,14 @@ M.PRESETS = {
 	"1600, 3200, 6400",
 	"800, 1200, 1600, 2400, 3200",
 }
+-- Translation key for each preset. Store keys can't hold spaces or commas.
+M.PRESET_KEYS = {
+	["400, 800, 1200, 2400, 3200"] = "default",
+	["400, 800, 1600"] = "low",
+	["800, 1600, 3200"] = "medium",
+	["1600, 3200, 6400"] = "high",
+	["800, 1200, 1600, 2400, 3200"] = "fine",
+}
 -- "" means fixed DPI is off and the preset list is in use.
 M.FIXED_DPI = { "", "400", "800", "1200", "1600", "2400", "3200", "6400" }
 M.POLLING = { "125", "250", "500", "1000" }
