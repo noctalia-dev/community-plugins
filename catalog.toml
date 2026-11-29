@@ -6465,3 +6465,16 @@ icon = "headphones"
 description = "Battery, listening mode, game mode, find, and dual-device control for OPPO/OnePlus/realme Enco earbuds."
 plugin_api = 43
 tags = ["audio", "bar", "panel", "service", "hardware", "indicator"]
+
+[[plugin]]
+id = "crian/ampere"
+name = "Ampere"
+version = "1.0.0"
+updated_at = 1795925306
+added_at = 1795925306
+author = "crian"
+license = "GPL-2.0-or-later"
+icon = "battery"
+description = "Battery levels for wireless mice and keyboards, from UPower and vendor HID."
+plugin_api = 55
+tags = ["bar", "panel", "service", "hardware", "utility"]
