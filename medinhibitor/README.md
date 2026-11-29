@@ -24,5 +24,5 @@ For convenient toggling, add Medinhibitor's control center shortcut (Settings > 
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `enable-monitoring` | `bool` | `true` | Enables MPRIS player monitoring for media inhibition. Also can be toggled from the control center shortcut. |
-| `interval` | `int` | `3` | How often Medinhibitor checks for active MPRIS players. |
+| `interval` | `int` | `3` | How often Medinhibitor checks for active MPRIS players, in seconds. |
 | `player-active` | `bool` | `false` | Dummy setting used by the plugin. Do not touch this. |
