@@ -4219,16 +4219,22 @@ tags = ["bar", "panel", "gaming"]
 
 [[plugin]]
 id = "zhangdm-520/niri-media-idle"
-name = "Niri Media Idle"
-version = "1.3.0"
-updated_at = 1793060761
+name = "Media Idle"
+version = "1.5.0"
+updated_at = 1795924457
 added_at = 1791146770
 author = "ZhangDM-520"
 license = "MIT"
 icon = "player-play"
 description = "Control the bundled media-idle bridge without exposing player details or changing idle policy."
+plugin_api = 48
+tags = ["bar", "indicator", "media", "niri", "service", "system", "umbriel", "utility", "video"]
+
+[[plugin.release]]
 plugin_api = 43
-tags = ["bar", "indicator", "media", "niri", "service", "system", "utility", "video"]
+version = "1.3.0"
+updated_at = 1793060761
+rev = "0be695766928415507e39b4a766c509cffa8c835"
 
 [[plugin.release]]
 plugin_api = 30
