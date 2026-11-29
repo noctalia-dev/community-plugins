@@ -447,8 +447,8 @@ rev = "56ccc9e5f48bc29b068dbb6f03a3896b0cbe4a14"
 [[plugin]]
 id = "apex077/eyecare"
 name = "Eye-Care Reminders"
-version = "1.0.3"
-updated_at = 1790379026
+version = "1.0.4"
+updated_at = 1795922596
 added_at = 1784415628
 author = "Apex077"
 license = "MIT"
@@ -1124,8 +1124,8 @@ tags = ["bar", "panel", "service", "media"]
 [[plugin]]
 id = "nilsonlinux/rss-notifier"
 name = "RSS/Atom Notifier"
-version = "1.3.1"
-updated_at = 1792983494
+version = "1.3.2"
+updated_at = 1795922596
 added_at = 1785462185
 author = "Nilsonlinux"
 license = "MIT"
@@ -3951,8 +3951,8 @@ rev = "e6c0ef7dda45020c8b470f87f798374900bb7c82"
 [[plugin]]
 id = "notoxus/vietnamese-lunar-calendar"
 name = "Vietnamese Lunar Calendar"
-version = "1.1.3"
-updated_at = 1794264677
+version = "1.1.4"
+updated_at = 1795922596
 added_at = 1790341835
 author = "notoxus"
 license = "MIT"
@@ -4086,8 +4086,8 @@ rev = "ad13a1a9c7d272f2777501160fd4cf6f29ceb279"
 [[plugin]]
 id = "hakanct/saved-desktop-widgets"
 name = "Saved Desktop Widgets"
-version = "1.0.2"
-updated_at = 1792983494
+version = "1.0.3"
+updated_at = 1795922596
 added_at = 1790733266
 author = "hakanct"
 license = "MIT"
