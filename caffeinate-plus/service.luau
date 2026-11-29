@@ -108,7 +108,7 @@ local LID_STOP = `systemctl --user stop {LID_UNIT} >/dev/null 2>&1 || true`
 local LID_CHECK = `systemctl --user is-active --quiet {LID_UNIT}`
 
 local CAFFEINE_POLL_S = 5
-local LID_POLL_S = 5
+local LID_POLL_S = math.max(1, math.min(30, tonumber(noctalia.getConfig("lid_poll_seconds")) or 3))
 local LOCK_POLL_S = 2
 -- After we enable caffeine, its logind inhibitor can lag the IPC reply. Don't
 -- read "not listed yet" as "turned off elsewhere" during this window.
@@ -531,6 +531,7 @@ end
 -- dim_on_lid_close has no panel control, so the setting is authoritative.
 local configLid = noctalia.getConfig("lid_inhibit") == true
 local configDim = noctalia.getConfig("dim_on_lid_close") ~= false
+local configPoll = LID_POLL_S
 
 function onConfigChanged()
   local fromConfig = noctalia.getConfig("lid_inhibit") == true
@@ -543,6 +544,11 @@ function onConfigChanged()
   if dimFromConfig ~= configDim then
     configDim = dimFromConfig
     dimEnabled = dimFromConfig
+  end
+  local pollFromConfig = math.max(1, math.min(30, tonumber(noctalia.getConfig("lid_poll_seconds")) or 3))
+  if pollFromConfig ~= configPoll then
+    configPoll = pollFromConfig
+    LID_POLL_S = pollFromConfig
   end
   changed()
 end

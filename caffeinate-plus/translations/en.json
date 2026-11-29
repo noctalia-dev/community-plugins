@@ -44,6 +44,10 @@
       "label": "Turn display off on lid close",
       "description": "Requires Ignore lid close. While a session runs, set the internal display brightness to 0 when the lid closes and restore it when it opens"
     },
+    "lid_poll_seconds": {
+      "label": "Lid poll interval (seconds)",
+      "description": "How often the lid unit and lid state are checked while a session runs, 1 to 30 seconds"
+    },
     "show_remaining": {
       "label": "Show remaining time",
       "description": "Show the countdown next to the icon while a timer runs"
