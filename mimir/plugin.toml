@@ -1,6 +1,6 @@
 id = "alexander/mimir"
 name = "Mimir"
-version = "0.6.1"
+version = "0.7.0"
 plugin_api = 43
 author = "Alexander"
 license = "MIT"
