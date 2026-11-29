@@ -5,7 +5,7 @@ plugin_api = 56
 author = "MaeroMono"
 license = "GPL-3.0"
 icon = "music-exclamation"
-description = "Turns on caffeine when a MPRIS app is playing media."
+description = "Keep your system awake while media is playing."
 tags = ["audio"]
 dependencies = []
 
