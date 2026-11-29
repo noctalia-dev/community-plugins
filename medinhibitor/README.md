@@ -17,10 +17,6 @@ For convenient toggling, add Medinhibitor's control center shortcut (Settings > 
 
 ## Settings
 
-<!-- Required when plugin.toml declares settings. Describe behavior and units,
-     especially for settings whose effect is not obvious from the label. A
-     table like the official plugin READMEs is recommended. -->
-
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `enable-monitoring` | `bool` | `true` | Enables MPRIS player monitoring for media inhibition. Also can be toggled from the control center shortcut. |
