@@ -3907,8 +3907,8 @@ tags = ["panel", "bar", "hardware", "utility", "hyprland"]
 [[plugin]]
 id = "detluck/razer"
 name = "Razer Devices"
-version = "1.1.1"
-updated_at = 1792983494
+version = "1.1.2"
+updated_at = 1795923195
 added_at = 1790294970
 author = "detluck"
 license = "MIT"
