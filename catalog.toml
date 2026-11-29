@@ -6426,3 +6426,16 @@ icon = "device-mobile"
 description = "Phone messages, calls, photos and controls through the NectarLink extended-API fork"
 plugin_api = 32
 tags = ["bar", "panel", "service", "network"]
+
+[[plugin]]
+id = "windowsoffender/lamzu-mouse-battery"
+name = "LAMZU Mouse Battery"
+version = "1.0.0"
+updated_at = 1795925016
+added_at = 1795925016
+author = "windowsoffender"
+license = "MIT"
+icon = "mouse"
+description = "Battery level and charging state of LAMZU-protocol wireless mice (LAMZU, Attack Shark R5 Ultra) in the bar."
+plugin_api = 26
+tags = ["hardware", "system"]
