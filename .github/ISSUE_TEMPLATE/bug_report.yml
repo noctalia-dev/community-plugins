@@ -167,6 +167,7 @@ body:
         - kuma-status
         - kumacat
         - kwallet-secrets
+        - lamzu-mouse-battery
         - launcher-pass
         - layout-fix
         - librelinkup
