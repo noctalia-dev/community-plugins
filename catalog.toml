@@ -6478,3 +6478,16 @@ icon = "battery"
 description = "Battery levels for wireless mice and keyboards, from UPower and vendor HID."
 plugin_api = 55
 tags = ["bar", "panel", "service", "hardware", "utility"]
+
+[[plugin]]
+id = "maeromono/medinhibitor"
+name = "Medinhibitor"
+version = "0.1.0"
+updated_at = 1795925741
+added_at = 1795925741
+author = "MaeroMono"
+license = "GPL-3.0"
+icon = "music-exclamation"
+description = "Keep your system awake while media is playing."
+plugin_api = 51
+tags = ["audio"]
