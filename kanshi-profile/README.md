@@ -6,19 +6,12 @@ switching between named display configurations.
 
 ## Plugin
 
-<!-- Copy ids exactly from plugin.toml. Remove rows that do not apply. -->
-
 | Field | Value |
 | --- | --- |
 | ID | `emar10/kanshi-profile` |
-| Entries | Bar widget: `kanshi`; panel: `selection`; service: `kanshi_service` |
+| Entries | Bar widget: `bar`; panel: `panel`; service: `service` |
 
 ## Requirements
-
-<!-- Required when plugin.toml declares dependencies. Mention every dependency
-     using its exact manifest name, for example `example-cli`. Include any
-     authentication, hardware, service, or compositor requirements too. Remove
-     this section only when the plugin has no requirements. -->
 
 This plugin requires `kanshi`, version 1.8 or above. Ensure that kanshi is
 configured, running, and that `kanshictl` is available on `$PATH`.
