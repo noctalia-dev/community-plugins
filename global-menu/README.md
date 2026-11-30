@@ -14,10 +14,12 @@ under a » button instead of being cut off.
 | --- | --- |
 | ID | `amancode22/global-menu` |
 | Entries | Bar widget: `menubar`; panel: `menu`; launcher providers: `hud`, `menu-hud`; service: `service` |
-| Launcher Prefix | `/hud`, `/menu-hud` |
+| Launcher Prefix | `/hud`, `/menuhud` |
 
 ## Requirements
 
+- Noctalia with plugin API level 26 or newer, which is needed to read the
+  shell's corner radius. Version 1.6.0 raised this from level 24.
 - `python3` with `python3-dbus` and `python3-gi` on `PATH` (the manifest
   declares exactly these). The plugin spawns its Python companion daemon
   automatically; you never run it by hand.
@@ -78,13 +80,13 @@ for a menu strip. Bind it to a key in your compositor to open it directly:
 noctalia msg panel-toggle launcher /hud
 ```
 
-To browse the menus instead, type `/menu-hud`. With nothing typed it lists
+To browse the menus instead, type `/menuhud`. With nothing typed it lists
 the top-level menus (*File ›*, *Edit ›*, ...); choosing one (Enter or click)
 opens it, and *‹ Back* goes up a level. Typing searches like `/hud`: at the
 top level across every menu, inside a menu only within that menu.
 
 ```sh
-noctalia msg panel-toggle launcher /menu-hud
+noctalia msg panel-toggle launcher /menuhud
 ```
 
 ### Custom shortcut menus
@@ -110,8 +112,13 @@ plugin row); the two widget settings are edited where the widget is added.
 | `show_app_name` | `bool` | `true` | Show the focused app's name in front of its menus. |
 | `shortcut_menus` | `bool` | `true` | Curated menus for apps that export none; clicks activate GTK actions or send keystrokes (`wtype`). |
 | `fallback_menus` | `bool` | `true` | Window and session actions for apps with no menu at all. |
+| `highlight_color` | `select` | `primary` | Theme color for the open menu's label and the hovered or selected row: `primary`, `secondary` or `tertiary`. |
+| `highlight_style` | `select` | `tint` | `tint` shades the highlight faintly; `solid` fills it with the color and switches the text on it to the matching `on_` color. |
 | `max_menus` | `int` (widget) | `0` | Hard cap on top-level menu labels in the bar; `0` shows every menu. |
 | `bar_max_width` | `int` (widget) | `0` | Max width in px for the app name and menu labels before the rest moves under »; `0` fits to half of the screen width. |
+
+Corner radii of the menu labels and rows follow the shell's roundness setting
+(`shell.corner_radius_scale`), so a square shell gets square menus.
 
 ## IPC
 
