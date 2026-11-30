@@ -110,14 +110,14 @@ function setProfile(value)
     switching = false
     update()
     if result.exitCode ~= 0 or result.timedOut or result.stderrTruncated then
-      local detail = result.stderr ~= "" and result.stderr or noctalia.tr("panel.switch_failed")
+      local detail = result.stderr ~= "" and result.stderr or noctalia.tr("error.switch_failed")
       noctalia.notifyError(noctalia.tr("panel.title"), detail)
       publishStatus()
     end
   end)
   if not accepted then
     switching = false
-    noctalia.notifyError(noctalia.tr("panel.title"), noctalia.tr("panel.switch_failed"))
+    noctalia.notifyError(noctalia.tr("panel.title"), noctalia.tr("error.switch_failed"))
     update()
     publishStatus()
   end

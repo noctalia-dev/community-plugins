@@ -31,15 +31,15 @@ left = "panel-toggle emar10/kanshi-profile:panel"
 [[widget.setting]]
 key = "label_show"
 type = "bool"
-label_key = "widget.label.show"
-description_key = "widget.label.show.desc"
+label_key = "settings.bar.label.show.label"
+description_key = "settings.bar.label.show.desc"
 default = true
 
 [[widget.setting]]
 key = "label_hide_when_unmatched"
 type = "bool"
-label_key = "widget.label.hide_unmatched"
-description_key = "widget.label.hide_unmatched.desc"
+label_key = "settings.bar.label.hide_unmatched.label"
+description_key = "settings.bar.label.hide_unmatched.desc"
 default = true
 
 [[service]]

@@ -7,7 +7,7 @@ local function paint()
   barWidget.setVisible(false)
   local status = noctalia.state.get("kanshi.status") or {}
   if status.daemon ~= "ready" then return end
-  local text = status.active or noctalia.tr("widget.no_profile")
+  local text = status.active or noctalia.tr("bar.no_profile")
   barWidget.setGlyph(status.active and "device-desktop" or "device-desktop-off")
   if showLabel and (status.active or not hideEmptyLabel) then
     barWidget.setText(text)
