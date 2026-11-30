@@ -22,6 +22,14 @@
     "cache_cleared": "节假日缓存已清除"
   },
   "settings": {
+    "desktop_layout": {
+      "description": "紧凑只显示今天的信息；月历网格显示整月，适合放得比较大的磁贴。",
+      "label": "桌面小组件布局",
+      "options": {
+        "compact": "紧凑",
+        "grid": "月历网格"
+      }
+    },
     "glyph": {
       "description": "Tabler / Nerd Font 图标名，例如 calendar-event、calendar-month。",
       "label": "小组件图标"

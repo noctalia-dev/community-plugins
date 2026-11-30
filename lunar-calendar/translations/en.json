@@ -22,6 +22,14 @@
     "cache_cleared": "Holiday cache cleared"
   },
   "settings": {
+    "desktop_layout": {
+      "description": "Compact shows today at a glance; Grid shows the whole month, with room for a bigger tile.",
+      "label": "Desktop widget layout",
+      "options": {
+        "compact": "Compact",
+        "grid": "Month grid"
+      }
+    },
     "glyph": {
       "description": "A Tabler / Nerd Font glyph name, e.g. calendar-event or calendar-month.",
       "label": "Widget glyph"
