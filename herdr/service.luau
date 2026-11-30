@@ -1177,9 +1177,11 @@ local function normalizeAppTerminals(decoded)
   local remoteBuckets = {}
 
   for _, terminal in ipairs(terminals) do
-    -- Only live terminals attached to a space have a pane to focus: parked sub-agents
-    -- and unattached herdr-core terminals (such as herdr-ui) have no pane in herdr-app.
-    if type(terminal) == "table" and (terminal.state == nil or terminal.state == "live") then
+    -- Only live terminals attached to a space have a pane to focus: parked sub-agents,
+    -- unattached herdr-core terminals (such as herdr-ui), and background child terminals
+    -- (which set `parent` and inherit `where`) have no pane in herdr-app.
+    if type(terminal) == "table" and (terminal.state == nil or terminal.state == "live")
+      and trim(terminal.parent) == "" then
       local machine, localId = splitTerminalAddress(terminal.address)
       local space, tab = splitWhere(terminal.where)
       if localId ~= nil and space ~= "" and (machine == nil or showOtherMachines) then
@@ -1241,7 +1243,13 @@ local function normalizeAppTerminals(decoded)
             local staleReason = nil
             if mState ~= "" and mState ~= "connected" then
               local why = trim(entry.why)
-              staleReason = why ~= "" and why or noctalia.tr("error.machine_failed")
+              if why ~= "" then
+                staleReason = why
+              elseif mState == "needs_login" then
+                staleReason = noctalia.tr("error.machine_needs_login")
+              else
+                staleReason = noctalia.tr("error.machine_failed")
+              end
             end
             table.insert(rows, buildAppRow(name, true, bucket, staleReason))
           end
