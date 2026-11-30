@@ -1085,8 +1085,29 @@ local function appMode()
   return not noctalia.commandExists("herdr") and noctalia.commandExists("hc")
 end
 
+local function splitTerminalAddress(address)
+  if type(address) ~= "string" or address == "" or #address > 128 then
+    return nil, nil
+  end
+  local machine, id = address:match("^([^/]+)/([^/]+)$")
+  if machine ~= nil then
+    if not validSessionName(machine) or machine:sub(1, 1) == "-" then
+      return nil, nil
+    end
+    if id:match("^[%w_%-]+$") == nil or id:sub(1, 1) == "-" then
+      return nil, nil
+    end
+    return machine, id
+  end
+  if address:match("^[%w_%-]+$") == nil or address:sub(1, 1) == "-" then
+    return nil, nil
+  end
+  return nil, address
+end
+
 local function validTerminalAddress(address)
-  return type(address) == "string" and #address <= 80 and address:match("^[%w_%-]+$") ~= nil
+  local _, id = splitTerminalAddress(address)
+  return id ~= nil
 end
 
 local function splitWhere(where)
@@ -1098,60 +1119,27 @@ local function splitWhere(where)
   return trim(space), trim(tab)
 end
 
--- Reshapes `hc ls --json` into the snapshot collectWorkspaces() reads: a space is a
--- workspace, a terminal is a pane, and a terminal running an agent is an agent.
-local function normalizeAppTerminals(decoded)
-  local terminals = type(decoded) == "table" and decoded.terminals or nil
-  if type(terminals) ~= "table" then
-    return nil, noctalia.tr("error.bad_terminal_list")
-  end
-
-  local snapshot = { agents = {}, panes = {} }
-  local workspaceLabels, tabLabels, spaces = {}, {}, {}
-  for _, terminal in ipairs(terminals) do
-    -- Only live terminals have a pane to focus: a parked sub-agent has none.
-    if type(terminal) == "table" and validTerminalAddress(terminal.address)
-      and (terminal.state == nil or terminal.state == "live") then
-      local address = terminal.address
-      local space, tab = splitWhere(terminal.where)
-      -- Prefixed, so a space named like an address never merges with a space-less terminal.
-      local workspaceId = space ~= "" and ("space:" .. space) or ("terminal:" .. address)
-      workspaceLabels[workspaceId] = space
-      if space ~= "" then
-        table.insert(spaces, space)
-      end
-      -- Each terminal is its own "tab" entry, so the row's second line shows its folder.
-      tabLabels[address] = basename(trim(terminal.cwd))
-
-      local entry = {
-        pane_id = address,
-        workspace_id = workspaceId,
-        tab_id = address,
-        title = tab,
-        cwd = terminal.cwd,
-      }
-      table.insert(snapshot.panes, entry)
-      if type(terminal.agent) == "string" and terminal.agent ~= "" then
-        table.insert(snapshot.agents, {
-          agent_status = terminal.status,
-          pane_id = address,
-          workspace_id = workspaceId,
-          tab_id = address,
-          title = tab,
-          agent = terminal.agent,
-          cwd = terminal.cwd,
-        })
-      end
-    end
-  end
-
-  local groups, counts, agentCount = collectWorkspaces(snapshot, workspaceLabels, tabLabels)
-  spaces = uniqueStrings(spaces)
+local function newAppBucket()
   return {
-    name = APP_SESSION,
+    snapshot = { agents = {}, panes = {} },
+    workspaceLabels = {},
+    tabLabels = {},
+    spaces = {},
+  }
+end
+
+local function buildAppRow(name, isRemote, bucket, staleReason)
+  local groups, counts, agentCount = collectWorkspaces(
+    bucket.snapshot,
+    bucket.workspaceLabels,
+    bucket.tabLabels
+  )
+  local spaces = uniqueStrings(bucket.spaces)
+  local row = {
+    name = name,
     app = true,
     running = true,
-    is_default = true,
+    is_default = not isRemote,
     version = "",
     projects = spaces,
     workspaces = #groups,
@@ -1162,10 +1150,115 @@ local function normalizeAppTerminals(decoded)
     idle = counts.idle,
     unknown = counts.unknown,
     workspace_list = groups,
-    stale = false,
-    error = nil,
+    stale = staleReason ~= nil,
+    error = staleReason,
     window = nil,
-  }, nil
+  }
+  if isRemote then
+    row.remote = true
+    row.machine = name
+    row.target = ""
+  end
+  return row
+end
+
+-- Reshapes `hc ls --json` into the session rows collectWorkspaces() builds: a space is a
+-- workspace, a terminal attached to a space is a pane, and a terminal with both an agent
+-- and a status is an agent. Remote terminals ("<machine>/<id>") are grouped per machine
+-- when show_other_machines is enabled.
+local function normalizeAppTerminals(decoded)
+  local terminals = type(decoded) == "table" and decoded.terminals or nil
+  if type(terminals) ~= "table" then
+    return nil, noctalia.tr("error.bad_terminal_list")
+  end
+
+  local showOtherMachines = noctalia.getConfig("show_other_machines") == true
+  local localBucket = newAppBucket()
+  local remoteBuckets = {}
+
+  for _, terminal in ipairs(terminals) do
+    -- Only live terminals attached to a space have a pane to focus: parked sub-agents
+    -- and unattached herdr-core terminals (such as herdr-ui) have no pane in herdr-app.
+    if type(terminal) == "table" and (terminal.state == nil or terminal.state == "live") then
+      local machine, localId = splitTerminalAddress(terminal.address)
+      local space, tab = splitWhere(terminal.where)
+      if localId ~= nil and space ~= "" and (machine == nil or showOtherMachines) then
+        local bucket = localBucket
+        if machine ~= nil then
+          bucket = remoteBuckets[machine]
+          if bucket == nil then
+            bucket = newAppBucket()
+            remoteBuckets[machine] = bucket
+          end
+        end
+
+        local address = terminal.address
+        local workspaceId = "space:" .. space
+        bucket.workspaceLabels[workspaceId] = space
+        table.insert(bucket.spaces, space)
+        -- Each terminal is its own "tab" entry, so the row's second line shows its folder.
+        bucket.tabLabels[address] = basename(trim(terminal.cwd))
+
+        table.insert(bucket.snapshot.panes, {
+          pane_id = address,
+          workspace_id = workspaceId,
+          tab_id = address,
+          title = tab,
+          cwd = terminal.cwd,
+        })
+        -- Plain shells in hc 0.1.22+ set agent="bash"/"zsh" without a status field;
+        -- only terminals with a non-empty status are real coding agents.
+        if type(terminal.agent) == "string" and terminal.agent ~= ""
+          and type(terminal.status) == "string" and terminal.status ~= "" then
+          table.insert(bucket.snapshot.agents, {
+            agent_status = terminal.status,
+            pane_id = address,
+            workspace_id = workspaceId,
+            tab_id = address,
+            title = tab,
+            agent = terminal.agent,
+            cwd = terminal.cwd,
+          })
+        end
+      end
+    end
+  end
+
+  local rows = { buildAppRow(APP_SESSION, false, localBucket, nil) }
+
+  if showOtherMachines then
+    local seen = {}
+    local remoteCount = 0
+    if type(decoded.machines) == "table" then
+      for _, entry in ipairs(decoded.machines) do
+        if type(entry) == "table" then
+          local name = trim(entry.name)
+          if validSessionName(name) and seen[name] ~= true and remoteCount < MAX_MACHINES then
+            seen[name] = true
+            remoteCount = remoteCount + 1
+            local mState = trim(entry.state)
+            local bucket = remoteBuckets[name] or newAppBucket()
+            local staleReason = nil
+            if mState ~= "" and mState ~= "connected" then
+              local why = trim(entry.why)
+              staleReason = why ~= "" and why or noctalia.tr("error.machine_failed")
+            end
+            table.insert(rows, buildAppRow(name, true, bucket, staleReason))
+          end
+        end
+      end
+    end
+    for name, bucket in pairs(remoteBuckets) do
+      if seen[name] ~= true and remoteCount < MAX_MACHINES then
+        seen[name] = true
+        remoteCount = remoteCount + 1
+        table.insert(rows, buildAppRow(name, true, bucket, nil))
+      end
+    end
+    sortSessions(rows)
+  end
+
+  return rows, nil
 end
 
 -- Reuses the last app list only: a former TUI session also named herdr-app holds
@@ -1195,13 +1288,13 @@ local function refreshApp()
   state.error = nil
   publish()
 
-  local function finish(row)
+  local function finish(rows)
     if generation ~= refreshGeneration then
       return
     end
     state.refreshing = false
     state.error = nil
-    state.sessions = { row }
+    state.sessions = rows
     recomputeTotals()
     refreshInFlight = false
     publish()
@@ -1214,16 +1307,16 @@ local function refreshApp()
 
   local started = noctalia.runAsync({ "hc", "ls", "--json" }, function(result)
     if result.exitCode ~= 0 or result.timedOut then
-      finish(staleAppRow(failureReason(result)))
+      finish({ staleAppRow(failureReason(result)) })
       return
     end
     local stdout = result.stdout or ""
     if #stdout > MAX_TERMINAL_LIST_BYTES then
-      finish(staleAppRow(noctalia.tr("error.terminal_list_too_large")))
+      finish({ staleAppRow(noctalia.tr("error.terminal_list_too_large")) })
       return
     end
-    local row, parseError = normalizeAppTerminals(noctalia.json.decode(stdout))
-    finish(row or staleAppRow(parseError))
+    local rows, parseError = normalizeAppTerminals(noctalia.json.decode(stdout))
+    finish(rows or { staleAppRow(parseError) })
   end, COMMAND_TIMEOUT_MS)
 
   if not started then
