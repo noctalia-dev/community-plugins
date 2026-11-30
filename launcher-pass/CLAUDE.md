@@ -107,11 +107,15 @@ Filtering must not run in Luau: the host aborts an async callback after **25 ms*
 
 - **`buildIndex`** runs, once, `find <store> -mindepth 1 -name '.*' -prune -o
   -type f -name '*.gpg' -printf '%P\n' -o -type d -printf '%P/\n' >
-  <pluginDataDir>/store.index` (shell string, redirected). The callback only sets
-  `indexReady` / `indexAt` — negligible Luau, safe at load. Rebuilt in the
-  background once past `INDEX_TTL_MS` (60 s); the current file is grepped
-  meanwhile. `%P` = path relative to the store root; trailing `/` marks a folder.
-- **Every `onQuery`** greps that file in a subprocess (off the CPU budget):
+  <pluginDataDir>/store.index.tmp.<vm> && mv … store.index` (shell string,
+  redirected). The callback only sets `indexReady` / `indexAt` — negligible
+  Luau, safe at load. Rebuilt when the index is older than `INDEX_TTL_MS`
+  (60 s); callbacks registered while a build is in flight are queued and fire
+  when it finishes. `%P` = path relative to the store root; trailing `/` marks
+  a folder.
+- **Every `onQuery`** greps that file in a subprocess (off the CPU budget).
+  When the index is stale, it renders the current file immediately and schedules
+  a re-run after the atomic replacement.
   - search → `searchGrepCmd`: `grep -iF -e <f1> file | grep -iF -e <f2> | … |
     head -n SCAN_CAP` (500). The `-iF` AND-chain is the fixed-string /
     case-insensitive / all-fragments / order-independent match.

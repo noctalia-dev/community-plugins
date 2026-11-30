@@ -74,6 +74,7 @@ local lastQuery = nil     -- most recent onQuery text, for dropping stale async
 local indexReady = false  -- the index file exists (built at least once)
 local indexAt = 0         -- nowMs() of the last successful index build
 local pendingIndex = false -- an index build is in flight
+local indexWaiters = {}   -- callbacks to run when the in-flight build finishes
 local detailCache = {} -- entryPath -> { at, ttl, password, hasOtp, username, fields }
 -- id -> stub context for the row actions of the *currently rendered* detail
 -- view. Only one detail view is ever live, so this is rebuilt on every render
@@ -515,26 +516,36 @@ local function indexPath()
 end
 
 -- Rebuilds the index file. `onReady` (optional) fires afterwards whether the
--- build succeeded or not. Deduped via `pendingIndex`. The callback does almost
--- no Luau work (`find` redirects straight to the file), so it is safe at load.
+-- build succeeded or not; callbacks registered while a build is already in
+-- flight are queued until it finishes. The callback does almost no Luau work
+-- (`find` redirects straight to a temp file), so it is safe at load.
 local function buildIndex(onReady)
+  if onReady then
+    indexWaiters[#indexWaiters + 1] = onReady
+  end
   if pendingIndex then
     return
   end
   pendingIndex = true
+  local tmp = indexPath() .. ".tmp." .. VM_TAG
   local cmd = "find " .. shq(storeDir())
       .. " -mindepth 1 -name '.*' -prune"
       .. " -o -type f -name '*.gpg' -printf '%P\\n'"
       .. " -o -type d -printf '%P/\\n'"
-      .. " > " .. shq(indexPath())
+      .. " > " .. shq(tmp) .. " && mv " .. shq(tmp) .. " " .. shq(indexPath())
   noctalia.runAsync(cmd, function(result)
     pendingIndex = false
     if result.exitCode == 0 and not result.timedOut then
       indexReady = true
       indexAt = noctalia.nowMs()
+    else
+      noctalia.log("launcher-pass: store index build failed (exit "
+        .. tostring(result.exitCode) .. (result.timedOut and ", timed out" or "") .. ")")
     end
-    if onReady then
-      onReady()
+    local waiters = indexWaiters
+    indexWaiters = {}
+    for _, cb in ipairs(waiters) do
+      cb()
     end
   end)
 end
@@ -1775,15 +1786,27 @@ function onQuery(text)
   local folder, search = splitPath(trimmed)
   local frags = fragments(search)
 
+  local renderEpoch = 0
+  local dispatch
+  local function dispatchAfterBuild()
+    noctalia.runAsync({ "sleep", "0" }, function()
+      if lastQuery == text then
+        dispatch(true)
+      end
+    end)
+  end
+
   -- Grep the index file for this query. grep exits 1 (no lines) as well as 0
   -- (matches) — both are success; anything else / a timeout renders as empty.
-  local function dispatch()
-    if (noctalia.nowMs() - indexAt) >= INDEX_TTL_MS then
-      buildIndex(nil) -- refresh in the background; grep the current file now
+  dispatch = function(skipRefresh)
+    renderEpoch = renderEpoch + 1
+    local epoch = renderEpoch
+    if not skipRefresh and (noctalia.nowMs() - indexAt) >= INDEX_TTL_MS then
+      buildIndex(dispatchAfterBuild)
     end
     local function onGrep(render)
       return function(result)
-        if lastQuery ~= text then
+        if lastQuery ~= text or epoch ~= renderEpoch then
           return -- a newer query superseded this one
         end
         local ok = (result.exitCode == 0 or result.exitCode == 1) and not result.timedOut
@@ -1823,15 +1846,10 @@ function onQuery(text)
     return
   end
 
-  launcher.setResults(text, {
-    { id = "loading", title = tr("result.loading"), glyph = "refresh" },
-  })
-  buildIndex(function()
-    if lastQuery ~= text then
-      return -- a newer query superseded this one
-    end
-    dispatch()
-  end)
+  -- The file may exist from a previous shell start; render it now and refresh
+  -- as soon as the first build lands.
+  buildIndex(dispatchAfterBuild)
+  dispatch(true)
 end
 
 function onActivate(id)

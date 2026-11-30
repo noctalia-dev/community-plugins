@@ -240,10 +240,12 @@ GPG pinentry prompt.
   no hook to opt in. The **Type** rows exist to cover that case; they insert the
   value with the typing backend regardless of the `auto_paste` setting.
 - **Index file:** `find` lists the non-hidden folders and `*.gpg` names under the
-  store once into `<plugin data dir>/store.index` (rebuilt in the background,
-  ~once a minute). Every keystroke `grep`s that file — it holds paths only, never
-  decrypted content. Decrypted contents are read only when you open an entry's
-  detail view (`pass show`), and are cached in memory for 60 s.
+  store into `<plugin data dir>/store.index` (rebuilt to a temporary file and
+  atomically replaced once it is older than ~60 s). A stale query renders the
+  existing file immediately and re-runs once the replacement lands. The index
+  holds paths only, never decrypted content. Decrypted contents are read only
+  when you open an entry's detail view (`pass show`), and are cached in memory
+  for 60 s.
 - **Spawned processes:** `find` (index build); `grep` (per keystroke); `pass
   show`, `pass -c`, `pass otp`, `pass otp -c` (per action); `pass generate -i`
   (Generate action); `test` then `pass generate` (New entry); `ydotool` or
