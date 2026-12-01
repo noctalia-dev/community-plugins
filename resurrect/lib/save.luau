@@ -856,6 +856,23 @@ function Save.run(job, opt)
     end
     local basePath, heldPath = gitDir .. "/resurrect-base", gitDir .. "/resurrect-held"
     local base, baseCount = readPairs(basePath)
+    -- An older Resurrect kept only the content. The mode comes from this device's last save,
+    -- when that save shared the same content.
+    local modeless = false
+    for _, version in pairs(base) do
+      modeless = modeless or not version:find(":", 1, true)
+    end
+    if modeless and git("rev-parse", "-q", "--verify", "HEAD").exitCode == 0 then
+      local tree = git("-c", "core.quotePath=false", "ls-tree", "-r", "HEAD", "--", "shared/files")
+      for line in eachLine(not tree.stdoutTruncated and tree.stdout or "") do
+        breathe()
+        local mode, blob, path = line:match("^(%d+) %a+ (%x+)\t(.+)$")
+        path = path and path:sub(#"shared/files/" + 1)
+        if path and base[path] == blob and (mode == "100644" or mode == "100755") then
+          base[path] = blob .. ":" .. mode
+        end
+      end
+    end
     local held = readPairs(heldPath)
     local resolve = opt.resolve
     local backup = home .. "/.local/state/resurrect/backup-" .. os.date("%Y%m%d-%H%M%S")
