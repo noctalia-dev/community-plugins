@@ -6510,3 +6510,16 @@ icon = "music"
 description = "Play music straight from any local folder with a sleek bar widget and panel player."
 plugin_api = 43
 tags = ["music", "audio", "media", "bar", "panel", "service"]
+
+[[plugin]]
+id = "lawnninja/motionpaper"
+name = "Motionpaper"
+version = "1.0.0"
+updated_at = 1796086618
+added_at = 1796086618
+author = "lawnninja"
+license = "MIT"
+icon = "wallpaper-selector"
+description = "Hardware-accelerated dynamic video and image wallpaper manager for Wayland."
+plugin_api = 43
+tags = ["bar", "panel", "service", "video", "wallpaper"]
