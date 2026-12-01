@@ -1434,15 +1434,21 @@ rev = "57e4b108c44a30ae2449b50feb81fc8f512a5cf7"
 [[plugin]]
 id = "goatnath/spotify-lyrics"
 name = "Spotify Lyrics"
-version = "1.2.1"
-updated_at = 1788120249
+version = "1.3.0"
+updated_at = 1796086867
 added_at = 1786025122
 author = "goatnath"
 license = "MIT"
 icon = "music"
 description = "Time-synced lyrics panel linked to the media widget."
-plugin_api = 3
+plugin_api = 24
 tags = ["music", "bar", "panel", "desktop", "service"]
+
+[[plugin.release]]
+plugin_api = 3
+version = "1.2.1"
+updated_at = 1788120249
+rev = "6b617f3f4ffd375e63c17ccf1de433a43a93385a"
 
 [[plugin]]
 id = "tadomika_ari/config-swap"
@@ -3913,8 +3919,8 @@ tags = ["panel", "bar", "hardware", "utility", "hyprland"]
 [[plugin]]
 id = "detluck/razer"
 name = "Razer Devices"
-version = "1.1.2"
-updated_at = 1795923195
+version = "1.1.3"
+updated_at = 1796086724
 added_at = 1790294970
 author = "detluck"
 license = "MIT"
@@ -6462,8 +6468,8 @@ tags = ["panel", "bar", "service", "system", "hardware", "utility", "arch"]
 [[plugin]]
 id = "fish/encobuds"
 name = "EncoBuds"
-version = "1.0.0"
-updated_at = 1795925221
+version = "1.0.3"
+updated_at = 1796086776
 added_at = 1795925221
 author = "fish"
 license = "MIT"
@@ -6475,8 +6481,8 @@ tags = ["audio", "bar", "panel", "service", "hardware", "indicator"]
 [[plugin]]
 id = "crian/ampere"
 name = "Ampere"
-version = "1.0.0"
-updated_at = 1795925306
+version = "1.0.1"
+updated_at = 1796086822
 added_at = 1795925306
 author = "crian"
 license = "GPL-2.0-or-later"
