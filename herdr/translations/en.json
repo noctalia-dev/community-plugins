@@ -38,6 +38,7 @@
     "invalid_target": "Invalid HerdR pane target.",
     "machine_failed": "This machine could not be reached.",
     "machine_list": "HerdR returned an invalid machine list.",
+    "machine_needs_login": "This machine needs SSH login.",
     "niri_focus_failed": "Could not focus the existing Niri window. Refresh and retry; no new terminal was opened.",
     "niri_picker_failed": "Could not complete Niri window selection. Retry; details were written to the Noctalia log.",
     "no_terminal": "No terminal is available to open HerdR.",

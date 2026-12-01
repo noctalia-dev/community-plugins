@@ -11,7 +11,12 @@ local function fixture(options)
   local parents = options.parents or { [102] = 101, [101] = 100 }
   local context = {
     string = { trim = function(s) return (s:gsub("^%s+", ""):gsub("%s+$", "")) end },
-    state = { get = function() return false end, set = function() end,
+    state = { get = function(key)
+      if key == "herdr.settings" and options.hideAgentless ~= nil then
+        return { hide_agentless_panes = options.hideAgentless }
+      end
+      return false
+    end, set = function() end,
       watch = function(key, callback) watches[key] = callback end },
     commandExists = function(command)
       -- Herdr app mode: hc is installed and herdr is not.
@@ -34,7 +39,10 @@ local function fixture(options)
       if value == "windows" then return options.windows or windows end
       if value == "picked" then return options.picked end
     end },
-    getConfig = function() return false end,
+    getConfig = function(key)
+      if key == "show_other_machines" then return options.showOtherMachines == true end
+      return false
+    end,
     setUpdateInterval = function() end,
     tr = options.tr or function(key) return key end,
     log = function() end,
@@ -814,12 +822,72 @@ test("Herdr app reports a missing setsid", function()
   assert(not includes(calls, LAUNCH) and errors[1] == "error.setsid_missing")
 end)
 
-test("Herdr app keeps a space named like an address apart from a space-less terminal", function()
-  local svc = appFixture({ sway = true, terminalsRaw = [[{"terminals": [
-    {"address": "t1", "agent": "claude-code", "cwd": "/a", "state": "live", "status": "idle", "where": "t2 / main"},
-    {"address": "t2", "agent": "codex", "cwd": "/b", "state": "live", "status": "idle", "where": ""}
+test("Herdr app excludes unattached terminals and background child terminals", function()
+  local svc = appFixture({ sway = true, hideAgentless = false, terminalsRaw = [[{"terminals": [
+    {"address": "t5", "agent": "bash", "cwd": "/home/user", "name": "herdr-ui", "state": "live", "turn": 0},
+    {"address": "t6", "agent": "bash", "cwd": "/home/user", "state": "live", "turn": 0, "where": ""},
+    {"address": "t7", "agent": "claude-code", "cwd": "/home/user/project", "state": "live", "status": "done", "where": "project / Claude Code"},
+    {"address": "t8g", "parent": "t7", "agent": "claude-code", "cwd": "/home/user/project", "state": "live", "status": "working", "where": "project / Claude Code"}
   ]}]] })
-  assert(#svc.state.sessions[1].workspace_list == 2)
+  local session = svc.state.sessions[1]
+  assert(#session.workspace_list == 1 and session.workspace_list[1].label == "project")
+  assert(#session.workspace_list[1].children == 1 and session.workspace_list[1].children[1].pane == "t7")
+  assert(svc.state.agents == 1 and svc.state.done == 1 and svc.state.working == 0 and svc.state.unknown == 0)
+end)
+
+test("Herdr app treats plain shells without status as agentless panes", function()
+  local raw = [[{"terminals": [
+    {"address": "t7", "agent": "claude-code", "cwd": "/home/user/project", "state": "live", "status": "done", "where": "project / Claude Code"},
+    {"address": "t9", "agent": "bash", "cwd": "/home/user/project", "state": "live", "turn": 0, "where": "project / shell"},
+    {"address": "t10", "agent": "zsh", "cwd": "/home/user/notes", "state": "live", "turn": 0, "where": "notes / shell"}
+  ]}]]
+  local svc = appFixture({ sway = true, terminalsRaw = raw })
+  assert(svc.state.agents == 1 and svc.state.done == 1 and svc.state.unknown == 0)
+  local session = svc.state.sessions[1]
+  assert(#session.workspace_list == 1 and #session.workspace_list[1].children == 1)
+
+  local shown = appFixture({ sway = true, hideAgentless = false, terminalsRaw = raw })
+  assert(shown.state.agents == 1 and shown.state.done == 1 and shown.state.unknown == 0)
+  local shownSession = shown.state.sessions[1]
+  assert(#shownSession.workspace_list == 2)
+  assert(#shownSession.workspace_list[1].children == 2)
+  assert(shownSession.workspace_list[1].children[2].status == "none")
+  assert(shownSession.workspace_list[2].label == "notes" and shownSession.workspace_list[2].status == "none")
+end)
+
+test("Herdr app shows and focuses remote machines when show_other_machines is enabled", function()
+  local raw = [[{"machines": [
+    {"name": "box1", "state": "connected"},
+    {"name": "box2", "state": "unreachable", "why": "ssh: No route to host"},
+    {"name": "box3", "state": "needs_login"}
+  ], "terminals": [
+    {"address": "t7", "agent": "claude-code", "cwd": "/home/user/project", "state": "live", "status": "working", "where": "project / Claude"},
+    {"address": "box1/t4", "agent": "claude-code", "cwd": "/home/user/repo", "state": "live", "status": "done", "where": "repo / Claude"},
+    {"address": "box1/t9", "agent": "bash", "cwd": "/home/user/repo", "state": "live", "turn": 0, "where": "repo / 2"},
+    {"address": "../t1", "agent": "claude-code", "cwd": "/bad", "state": "live", "status": "done", "where": "bad / x"},
+    {"address": "-box/t1", "agent": "claude-code", "cwd": "/bad", "state": "live", "status": "done", "where": "bad / y"}
+  ]}]]
+
+  local hidden = appFixture({ sway = true, showOtherMachines = false, terminalsRaw = raw })
+  assert(#hidden.state.sessions == 1 and hidden.state.agents == 1 and hidden.state.working == 1 and hidden.state.done == 0)
+
+  local svc, calls, _, errors = appFixture({ sway = true, showOtherMachines = true, terminalsRaw = raw })
+  assert(#svc.state.sessions == 4)
+  assert(svc.state.agents == 2 and svc.state.working == 1 and svc.state.done == 1 and svc.state.unknown == 0)
+
+  local localRow, box1, box2, box3 = svc.state.sessions[1], svc.state.sessions[2], svc.state.sessions[3], svc.state.sessions[4]
+  assert(localRow.name == "herdr-app" and localRow.remote ~= true and localRow.agents == 1)
+  assert(box1.name == "box1" and box1.remote == true and box1.app == true and box1.agents == 1 and box1.done == 1 and box1.stale == false)
+  assert(#box1.workspace_list == 1 and #box1.workspace_list[1].children == 1 and box1.workspace_list[1].children[1].pane == "box1/t4")
+  assert(box2.name == "box2" and box2.remote == true and box2.app == true and box2.stale == true and box2.error == "ssh: No route to host")
+  assert(box3.name == "box3" and box3.remote == true and box3.app == true and box3.stale == true and box3.error == "error.machine_needs_login")
+
+  svc.command({ action = "focus_agent", session = "box1", pane = "box1/t4" })
+  assert(includes(calls, "herdr-app do pane.focus --terminal box1/t4"))
+  assert(includes(calls, 'swaymsg [app_id="herdr-app"] focus') and #errors == 0)
+
+  svc.command({ action = "focus_agent", session = "box1", pane = "box1/t4; rm" })
+  assert(svc.state.action.message == "error.invalid_target")
 end)
 
 test("Herdr app stale row never reuses a TUI session named herdr-app", function()
