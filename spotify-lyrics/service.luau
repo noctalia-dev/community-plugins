@@ -6,8 +6,9 @@
 local STATE_PATH = noctalia.expandPath("~/.cache/noctalia/lyrics/current.json")
 local tickCount = 0
 
-local function readState()
-  local content = noctalia.readFile(STATE_PATH)
+local lastSnapshot = nil
+
+local function readState(content)
   if not content or content == "" then return nil end
   local ok, state = pcall(function() return noctalia.json.decode(content) end)
   if ok and type(state) == "table" then return state end
@@ -15,10 +16,13 @@ local function readState()
 end
 
 function update()
-  noctalia.setUpdateInterval(100)
+  noctalia.setUpdateInterval(250)
+  local snapshot = noctalia.readFile(STATE_PATH) or ""
+  if snapshot == lastSnapshot then return end
+  lastSnapshot = snapshot
   tickCount = tickCount + 1
 
-  local state = readState()
+  local state = readState(snapshot)
 
   if state then
     noctalia.state.set("lyricsStatus",   state.status   or "")
@@ -35,4 +39,5 @@ function update()
   end
 
   noctalia.state.set("lyricsTick", tickCount)
+  noctalia.state.set("lyricsSnapshot", snapshot)
 end
