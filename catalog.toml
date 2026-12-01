@@ -3125,8 +3125,8 @@ rev = "342d37313974ccd6afa86276e82c3c8d3ad32785"
 [[plugin]]
 id = "prponkshe/umbriel-displays"
 name = "Umbriel Displays"
-version = "1.0.6"
-updated_at = 1794404618
+version = "1.0.7"
+updated_at = 1796087076
 added_at = 1789086907
 author = "prponkshe"
 license = "MIT"
@@ -3200,8 +3200,8 @@ rev = "1892e642e0570cc8f94ead2937cb5f57d3f87d60"
 [[plugin]]
 id = "grassyloki/kwallet-secrets"
 name = "KWallet Secrets"
-version = "1.1.4"
-updated_at = 1793842636
+version = "1.1.5"
+updated_at = 1796087225
 added_at = 1789149522
 author = "grassyloki"
 license = "MIT"
@@ -3761,8 +3761,8 @@ rev = "3c9bc784022a498804ec6e1371cd2caa06b8d846"
 [[plugin]]
 id = "hy4ri/herdr"
 name = "Herdr"
-version = "1.3.0"
-updated_at = 1795623206
+version = "1.3.1"
+updated_at = 1796087144
 added_at = 1790164461
 author = "Hy4ri"
 license = "MIT"
@@ -6494,8 +6494,8 @@ tags = ["bar", "panel", "service", "hardware", "utility"]
 [[plugin]]
 id = "maeromono/medinhibitor"
 name = "Medinhibitor"
-version = "0.1.0"
-updated_at = 1795925741
+version = "0.1.1"
+updated_at = 1796087197
 added_at = 1795925741
 author = "MaeroMono"
 license = "GPL-3.0"
