@@ -1,0 +1,49 @@
+{
+  "settings": {
+    "playing_color": {
+      "label": "Color when playing",
+      "description": "Text and icon color while a player is playing. Any hex color or theme role."
+    },
+    "idle_color": {
+      "label": "Color when idle",
+      "description": "Text and icon color while paused, stopped, or no player is running. Any hex color or theme role."
+    },
+    "hide_when_idle": {
+      "label": "Hide when idle",
+      "description": "Hide the widget while a player is open but paused or stopped."
+    },
+    "hide_when_no_media": {
+      "label": "Hide when no media",
+      "description": "Hide the widget when no player is running or no track is loaded."
+    },
+    "color_animation": {
+      "label": "Color animation when playing",
+      "description": "Animate the text and icon color while playing. Overrides the playing color.",
+      "options": {
+        "none": "None",
+        "glow": "Glow",
+        "rainbow": "Rainbow"
+      }
+    },
+    "glow_color": {
+      "label": "Glow color",
+      "description": "Color the text fades into and back from when the glow animation is active. Theme roles are resolved to hex for a smooth blend."
+    },
+    "min_width": {
+      "label": "Minimum width",
+      "description": "Minimum width of the widget in logical pixels. 0 lets it shrink to fit the text."
+    },
+    "max_width": {
+      "label": "Maximum width",
+      "description": "Maximum width of the text in logical pixels; longer titles are truncated."
+    },
+    "scroll_text": {
+      "label": "Scroll long text",
+      "description": "Scroll the track text horizontally as a marquee when it is wider than the maximum width, instead of truncating it. This only affects the displayed text, not mouse scrolling."
+    },
+    "scroll_skip": {
+      "label": "Mouse wheel skips tracks",
+      "description": "Scrolling the mouse wheel or touchpad over the widget skips tracks: down or right for next, up or left for previous, one track per gesture. Turn off to leave mouse scrolling to the bar."
+    }
+  }
+}
