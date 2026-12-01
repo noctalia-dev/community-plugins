@@ -794,17 +794,17 @@ render = function()
       key = "reboot-banner",
       padding = 8,
       paddingH = 12,
-      fill = "warning/0.15",
+      fill = "tertiary/0.15",
       radius = 8,
       align = "center",
       gap = 8,
     }, {
-      ui.glyph({ name = "rotate-cw", size = 16, color = "warning" }),
+      ui.glyph({ name = "rotate-clockwise", size = 16, color = "tertiary" }),
       ui.label({
         text = tr("status.reboot_required"),
         fontSize = 12,
         fontWeight = "semibold",
-        color = "warning",
+        color = "tertiary",
         flexGrow = 1,
       }),
     })
