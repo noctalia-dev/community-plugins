@@ -162,15 +162,15 @@ end
 function M.summary(name: string?, arguments)
   local args = type(arguments) == "table" and arguments or {}
   if name == "run_command" then
-    return noctalia.i18n.tr("tool.run_command"), tostring(args.command or "")
+    return noctalia.tr("tool.run_command"), tostring(args.command or "")
   end
   if name == "web_fetch" then
-    return noctalia.i18n.tr("tool.web_fetch"), tostring(args.url or "")
+    return noctalia.tr("tool.web_fetch"), tostring(args.url or "")
   end
   if name == "web_search" then
-    return noctalia.i18n.tr("tool.web_search"), tostring(args.query or "")
+    return noctalia.tr("tool.web_search"), tostring(args.query or "")
   end
-  return noctalia.i18n.tr("tool.unknown"), tostring(name or "?")
+  return noctalia.tr("tool.unknown"), tostring(name or "?")
 end
 
 local function looks_like_http_url(url: string): boolean

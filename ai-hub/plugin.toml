@@ -1,6 +1,6 @@
 id           = "robpidev/ai-hub"
 name         = "AI Hub"
-version      = "0.2.2"
+version      = "0.2.3"
 plugin_api   = 43
 author       = "robpidev"
 license      = "MIT"

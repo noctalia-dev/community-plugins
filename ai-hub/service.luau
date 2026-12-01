@@ -169,7 +169,38 @@ local function request_messages()
       table.insert(out, entry)
     end
   end
-  return out
+
+  -- An assistant message carrying tool_calls must be followed by one tool
+  -- result per call before any other role. A stopped or interrupted turn can
+  -- leave that pair incomplete in the stored transcript, so drop the dangling
+  -- assistant message instead of sending an invalid history to the provider.
+  local clean = {}
+  local waiting_for = nil
+  for _, entry in ipairs(out) do
+    if waiting_for ~= nil then
+      if entry.role == "tool" and entry.tool_call_id ~= nil then
+        waiting_for[entry.tool_call_id] = nil
+        if next(waiting_for) == nil then
+          waiting_for = nil
+        end
+        table.insert(clean, entry)
+      end
+    else
+      table.insert(clean, entry)
+      if entry.tool_calls ~= nil then
+        waiting_for = {}
+        for _, call in ipairs(entry.tool_calls) do
+          if call.id ~= nil then
+            waiting_for[call.id] = true
+          end
+        end
+        if next(waiting_for) == nil then
+          waiting_for = nil
+        end
+      end
+    end
+  end
+  return clean
 end
 
 local function tool_definitions()
@@ -357,6 +388,11 @@ function execute_tool_call(call)
   publish(KEY_PENDING, nil)
   set_status("thinking")
   tools.execute(call.name, call.parsed, { blocklist = cfg.tool_blocklist }, function(result)
+    if turn == nil then
+      -- The turn was stopped while this call was in flight; stop_turn already
+      -- appended the missing tool result.
+      return
+    end
     local body = result.text or ""
     if result.ok ~= true then
       body = noctalia.tr("tool.failed") .. " " .. body
@@ -981,7 +1017,19 @@ function stop_turn()
   local partial = turn.content
   local reasoning = turn.reasoning
   local model = turn.model
+  local calls = turn.calls
+  local processed = turn.call_index or 0
   finish_turn()
+  pending = nil
+  publish(KEY_PENDING, nil)
+  -- Answer every tool call the provider saw, otherwise the stored transcript
+  -- has an assistant(tool_calls) with no following tool result and the next
+  -- request is rejected with HTTP 400.
+  if type(calls) == "table" then
+    for index = processed, #calls do
+      append_tool_result(calls[index], noctalia.tr("tool.stopped"))
+    end
+  end
   if trim(partial) ~= "" then
     append_message({
       role = "assistant",

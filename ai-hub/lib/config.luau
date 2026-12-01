@@ -402,7 +402,7 @@ end
 ]]
 function M.blocking_problem(cfg): string?
   if cfg.endpoint == "" then
-    return noctalia.i18n.tr("error.no_endpoint")
+    return noctalia.tr("error.no_endpoint")
   end
   if not cfg.resolved.auth then
     return nil
@@ -411,7 +411,7 @@ function M.blocking_problem(cfg): string?
     return cfg.key_error
   end
   if cfg.resolved.key_required and not cfg.has_key then
-    return noctalia.i18n.tr("error.no_key")
+    return noctalia.tr("error.no_key")
   end
   return nil
 end

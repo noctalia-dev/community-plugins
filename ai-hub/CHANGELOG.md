@@ -4,6 +4,15 @@ All notable changes to this plugin are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the version numbers
 follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.3]
+
+### Fixed
+
+- Stopping a turn during a tool call now answers every tool call in the
+  transcript, so the next request no longer fails with HTTP 400 for an orphaned
+  `assistant(tool_calls)` message. Existing transcripts are sanitised before
+  being sent.
+
 ## [0.2.2]
 
 ### Fixed

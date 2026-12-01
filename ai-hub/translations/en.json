@@ -240,7 +240,8 @@
     "no_results": "No readable results for \"{query}\".",
     "search_start_failed": "Could not start the search.",
     "search_no_results": "No results for \"{query}\". Try another query.",
-    "search_header": "Results for: {query}"
+    "search_header": "Results for: {query}",
+    "stopped": "The tool call was stopped."
   },
   "widget": {
     "provider": "Provider",
