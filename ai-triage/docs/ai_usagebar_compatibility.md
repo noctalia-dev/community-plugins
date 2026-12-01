@@ -8,6 +8,17 @@ Version **1.7.3** adds half-hour availability budgets and credit-expiry scoring
 separate from ordinary weekly urgency, with deadline/capacity regression coverage.
 Version **1.7.4** suppresses false early-renewal notices when rolling 7-day windows
 (such as OpenAI Codex) clear usage or wake up idle at 0% with unanchored `now + 7d` deadlines.
+Version **1.8.4** adds persistent report caching (`last-report.json`) and progressive retry backoff
+(8s–60s) for cold-boot resilience during early desktop startup before network/DNS readiness.
+Version **1.8.5** adds isolated headless command execution shields (`bin/headless/`) and
+browser suppression wrappers, preventing background CLI queries from spawning interactive
+browser OAuth windows during cold startup or network dropouts.
+Version **1.9.0** identifies model-specific reset offers without adding type labels
+to general resets or repeating the model throughout a credit card.
+Version **1.10.0** adds optional Fable readings beside Claude, distinguishing
+the shared session from the model's weekly limit.
+Version **1.11.0** prevents redundant panel renders/calendar calculations after
+the November 10 CPU-budget incident and detects panel stalls independently of polling.
 
 The original audit was checked on 2026-10-23 against the then-current release,
 [v1.43.0](https://github.com/akitaonrails/ai-usagebar/releases/tag/v1.43.0),
@@ -18,6 +29,249 @@ continues to own authentication, provider requests, caching, token renewal and
 rate-limit backoff. The plugin consumes the report without modifying credentials.
 See upstream's [report projection](https://github.com/akitaonrails/ai-usagebar/blob/v1.43.0/src/report.rs)
 and [Antigravity CLI deadlines](https://github.com/akitaonrails/ai-usagebar/blob/v1.43.0/src/antigravity/agy.rs).
+
+## Claude account quota selection in 1.12.1
+
+Investigated 2026-11-12 on Noctalia 5.4.1 with both collector report formats.
+The saved AIUsageBar report contained 55% session, 97% overall weekly and 100%
+Fable weekly usage; the saved Shuvquota report contained 39%, 80% and 100%.
+Both sources represented `Fable (7d)` as an ungrouped metric. The headline
+selector treated any full ungrouped quota as account exhaustion, so Fable's 100%
+replaced the usable Claude reading and inflated its automatic bar ranking.
+Selecting the first weekly metric also allowed Fable to replace the overall
+weekly window if the collector reordered the metrics.
+
+`shared.providerMetrics(entry)` now selects Claude's account-wide quota metrics
+without the Fable-specific rows, including for named `anthropic@account` entries.
+The headline, dual bar gauges, main tooltip, panel/routing/calibration items and
+reset-credit estimates all use this selection. The normal primary-window
+behavior remains: the capsule follows the collector's primary shared window,
+and an exhausted shared session or overall week still takes precedence.
+Fable-only or partial reports cannot supply an absent overall weekly window.
+
+The raw report and optional Fable detail retain the actual model limit and its
+exhaustion. This correction applies with **Show Fable usage** both off and on;
+it requires no change to the selected collector or authentication.
+
+Regression coverage in `bar_test.lua`, `shared_test.lua` and `shuvquota_test.lua`
+reproduces exhausted Fable with usable shared quota, metric reordering, named
+accounts, optional detail, horizontal/vertical capsules, automatic ranking,
+real overall exhaustion and missing shared windows. Each of these three suites
+fails against the previous implementation. All 13 Lua suites pass after the fix;
+plugin lint reports zero errors/warnings and `noctalia config validate` passes.
+`python tests/check_shuvquota.py --live` also passes the running collector's
+Codex, Claude and Antigravity reports through the adapter, poller and bar/panel
+hosts; all three accounts report healthy readings.
+The aggregate runner reports 13/14 passing because the installed ai-usagebar
+1.50.0 catalog differs from the recorded 1.47 catalog, the pre-existing mismatch
+already recorded in the 1.10.0 audit. This patch does not update that catalog.
+
+## Panel CPU-budget freeze and recovery in 1.11.0
+
+Investigated 2026-11-11 on Noctalia 5.4.1, ai-usagebar 1.50.0 and Hyprland.
+
+### Observed incident
+
+The panel showed `Updated 22:23` and the previous evening's percentages while
+`last-report.json` already contained fresh November 11 06:11 CET provider
+readings. Noctalia's journal recorded `state watch callback` CPU-budget errors
+at November 10 21:08:33, then `update` CPU-budget errors at 22:23:26 and 22:23:30.
+Closing and reopening the panel still showed the old frame. Polling and the bar
+continued working, isolating the failure to the panel runtime rather than the
+CLI or its credentials. Disabling and re-enabling just AI Triage recovered the
+panel immediately, including the latest 100% Fable weekly reading; the shell
+itself was not restarted.
+
+Previously, every report/error/polling/queue state notification rebuilt the
+complete panel, including while it was closed. Open-panel second ticks also
+rebuilt the entire tree and recomputed forecasts. The sort comparator repeatedly
+calculated routing scores; each score/advice/card could reconstruct identical
+local calendar days and availability windows. This unnecessary work exhausted
+the host callback budget and left its last successful frame on screen.
+
+### Prevention and independent detection
+
+Version 1.11.0 makes state watches lightweight: they store values and mark the
+view dirty. Closed panels do no rendering. Open panels coalesce changes until
+the next host tick, and unchanged countdowns redraw every 30 seconds rather than
+every second. Opening always reads the current shared report, so notifications
+received while closed cannot leave the panel's local copy behind.
+
+Each render computes one score per routing item before sorting. A temporary
+calculation frame shares parsed dates, schedule settings, compiled local-day
+spans and exact availability-window results. It is discarded after each render,
+including ordinary errors, so it cannot retain old data, stale configuration or
+cross-render time calculations. Existing sleep, DST, awake-burst and 0.25-hour
+numerical-floor semantics are preserved. An ordinary rendering error is logged;
+the last good frame remains and the next tick retries. This is not a promise to
+catch every fatal host VM interruption.
+
+A successful render publishes `panel_health`; closing publishes `open = false`.
+The poller checks this heartbeat on its next tick and when the heartbeat changes.
+An open panel with no successful render for over 90 seconds sets `panel_stalled`
+and emits a single transition log; the bar's tooltip explains how to reload the
+plugin. Closing or a fresh heartbeat clears the diagnostic. Detection is bounded
+by the poller's tick interval and does not disable/re-enable the plugin
+automatically or mark fresh provider readings as stale. The marker is runtime
+state, not another persistent report cache.
+
+### Verification and recovery commands
+
+The deterministic six-account replay compared v1.10.0 with this fix: opening
+went from two frames, 24 score evaluations and 2,928 calendar conversions to one
+frame, six evaluations and 28 conversions. Twenty report notifications while
+closed previously caused 20 rebuilds and 58,560 calendar conversions; now they
+cause zero renders and zero conversions. These are mocked-host workload counts,
+not a claimed measurement of Noctalia's CPU deadline.
+
+Regressions cover closed-panel updates, a one-hour time jump, latest-state
+reopening, state-event coalescing, 30-second redraws, one score per item,
+ordinary-render failure recovery/cache cleanup, independent stall detection and
+the bar warning. Cached/uncached availability is checked across different
+schedules, awake flags, the numerical floor and DST transitions in Brussels and
+New York. All twelve Lua suites, the Brussels deadline replay and plugin lint
+pass. The previously documented Python catalog mismatch for Mistral remains.
+After loading 1.11.0, live health checks at 06:22:09 and 06:22:42 CET showed the
+open panel's last successful render ages of one and 24 seconds respectively.
+A requested refresh saved a new report at 06:22:17, and the journal contained no
+new CPU-budget or render errors during that check.
+
+For a panel runtime already frozen before upgrading, reload only this plugin:
+
+```sh
+noctalia msg plugins disable miguelfm/ai-triage
+noctalia msg plugins enable miguelfm/ai-triage
+```
+
+The commands preserve plugin settings and the disk report/history cache.
+For later diagnosis without reloading, run
+`noctalia msg plugin miguelfm/ai-triage:poller all health` and inspect
+`journalctl --user -u noctalia.service`. It logs only polling/queue/open/stall
+flags and the age of the last successful panel render, not provider contents or
+credentials.
+[Noctalia's lifecycle documentation](https://docs.noctalia.dev/noctalia/v5.4.1/plugins/development/entries/)
+and [runtime API](https://docs.noctalia.dev/noctalia/v5.4.1/plugins/development/runtime-api/)
+describe panel callbacks, shared state and update intervals.
+
+## Optional Fable consumption details in 1.10.0
+
+Reviewed 2026-11-10 with ai-usagebar 1.50.0 and Noctalia 5.4.0 on Hyprland.
+
+The plugin-level `show_claude_fable` boolean is off by default. When enabled,
+reported Fable metrics add one informational row immediately after Claude in the
+panel's session and weekly columns. Claude's bar tooltip gains a Fable reading;
+the capsule itself retains the ordinary Claude display. This works for named
+Claude accounts and respects the hidden-services filter. An unavailable source
+or a report without any Fable metric adds no invented model readings.
+
+The usual source has an account-wide `Session (5h)`, overall `Weekly (7d)` and
+model-specific `Fable (7d)`. The detail uses the same session metric and reset
+timestamp as Claude, labeled `Shared 5h` and `Shared with Claude`, while displaying
+the distinct reported weekly metric. A genuinely reported Fable session takes
+precedence over this shared fallback. A missing window displays `Not reported`.
+The setting does not reconstruct five-hour usage attributable only to Fable.
+
+Fable remains part of the shared Claude allowance. Its detail does not become
+an independent routing provider, feed gearing calibration, add another kickstart
+button, duplicate renewal/claim cards or change the reset-credit strategy. The
+detail flags exhaustion when its own limit or the overall weekly limit is spent.
+Unknown weekly dates retain the existing `Check` state. The weekly card explains
+that its usage is within Claude's overall quota, rather than an additional pool.
+
+Validation covers default/off and enabled rendering, distinct overall/model
+weekly readings, shared metric identity, named accounts, dedicated-session
+precedence, missing Fable data, unchanged routing item count and the extra bar
+tooltip row. All twelve Lua suites and the Brussels deadline replay pass, as
+does plugin lint. The real panel was inspected at Huge scale with the setting
+enabled. The pre-existing ai-usagebar 1.50.0 / recorded 1.47 catalog mismatch
+described below remains outside this feature.
+
+## Model-specific reset labels in 1.9.0
+
+Reviewed 2026-11-10 with installed ai-usagebar 1.50.0 and Noctalia 5.4.0.
+
+The Claude report exposes both `Weekly (7d)` and `Fable (7d)` metrics. Its reset
+inventory describes the launch offer as a Fable reset, but does not supply a
+structured scope field. AI Triage recognizes explicit reset/model wording in the
+offer title, including versioned model names, legacy text-only inventories and
+model labels supplied by quota metrics. A model mentioned only as launch context
+does not establish a restricted reset. Unknown titles remain in tooltips.
+
+The credit card shows **Fable reset** once, followed by
+`Weekly: this model only · 5h: all models` when the account reports a session
+limit. Other model-specific offers get a model label and a short scope
+description. General resets get no extra type label or coverage line. All cards
+retain their complete upstream title in the header tooltip. Weekly routing
+badges identify the model as `Fast-track · Fable` or `Claim Fable Reset`;
+standalone advice and tooltips also retain the model context.
+
+[Claude's reset documentation](https://support.claude.com/en/articles/17007452-what-is-a-limit-reset)
+states that this offer restores weekly usage spent on Fable while preserving
+usage spent on other models. It also refills the complete five-hour session,
+when present, and keeps the ordinary weekly renewal date.
+[The launch offer](https://support.claude.com/en/articles/17506494-claude-fable-5-2-launch-offers)
+illustrates an 80% week consisting of 50% Fable and 30% other-model usage dropping
+to 30% after redemption. Fable usage still draws from the shared weekly quota;
+its additional limit is not an independent weekly allowance.
+
+The real November 10 report announced ordinary renewal on November 17 at 02:00
+CET and credit expiry at 08:59 CET that morning. Existing last-chance logic
+recognizes that the credit cannot usefully wait for that next cycle. This
+release preserves that logic, quota valuation, scoring and the 95% claim
+threshold. Estimates still use the overall weekly metric, not attributed Fable
+usage; model-specific advice explicitly says `Estimate uses total weekly quota`.
+These estimates do not promise that a Fable reset restores all weekly usage.
+
+Validation: all twelve Lua suites, the Brussels credit-deadline replay and
+`noctalia plugins lint .` pass. Scope regressions cover the actual launch title,
+missing model metrics, custom metric names, legacy inventories, mixed accounts,
+general/unknown offers and the rendered badges/tooltips. The real Hyprland panel
+was inspected at the configured Huge scale. The strict Python catalog check
+still fails on unchanged pre-release code: installed ai-usagebar 1.50.0 adds
+`mistral` beyond the recorded 1.47 catalog. This release does not claim that
+provider's selector support. The community snapshot ships regular copies of the
+headless interceptor scripts to satisfy its no-symlink packaging rule.
+
+## Headless background query isolation and browser suppression in 1.8.5
+
+Reviewed 2026-11-08 with installed ai-usagebar 1.48.2 and Noctalia 5.4.0.
+
+In desktop sessions where Noctalia and AI Triage start quickly (or during transient network / DNS drops), upstream tools attempting to query or refresh provider tokens can behave unexpectedly:
+1. **Background `agy -p /quota` subshell invocation**: Both `ai-usagebar`'s internal Antigravity telemetry provider (`src/antigravity/agy.rs`) and AI Triage's local session telemetry fallback query the Antigravity CLI via `agy -p /quota`.
+2. **Headless OAuth popup pitfall**: When `agy` encounters a network outage, cold-boot unreadiness (e.g. Wi-Fi DHCP pending), or an unvalidated token, its internal Go authentication routine (`server_oauth.go` / `authhandler`) treats the condition as an unauthenticated session and executes `xdg-open` with the Google OAuth consent URL, inadvertently launching a full browser window/tab (`app-com.google.Chrome.scope`) on the user's desktop from an automated background check.
+
+Version 1.8.5 implements comprehensive multi-layer isolation:
+- **Universal headless environment wrapper (`buildHeadlessCommand`)**: Every background command spawned by the service (`ai-usagebar usage --json` and `agy -p /quota`) executes with an isolated `PATH` containing `bin/headless` as its first entry, plus `export BROWSER=: BROWSER_NO_OPEN=1`.
+- **Headless interceptor scripts (`bin/headless/`)**: Dummy executable shims for `xdg-open`, `gio`, `x-www-browser`, `www-browser`, and `default-browser` immediately terminate with exit code 1 when invoked in headless mode, safely neutralizing unwanted browser launches.
+- **Safe `agy` wrapper (`bin/headless/agy`)**: Ensures that any nested execution of `agy` (such as those dispatched internally by `ai-usagebar`) inherits the headless shield and suppresses child browser processes.
+- **Settling grace period**: In addition to serving cached metrics immediately from `last-report.json`, background CLI executions are suppressed for the first 20 seconds of desktop startup, allowing NetworkManager, wireless association, and system secret storage (GNOME Keyring / Secret Service) to settle.
+
+## Fast Boot resilience and persistent report caching in 1.8.4
+
+Reviewed 2026-11-05 with ai-usagebar 1.48.1 and Noctalia 5.4.0.
+
+In desktop environments with fast parallel session startup (such as UWSM with `-g -1`), the graphical shell and AI Triage start before the host network interface and DNS resolver finish establishing connectivity.
+
+When `ai-usagebar usage --json` returns a non-zero exit code due to DNS or network unavailability (e.g. `Could not resolve host`), the service previously scheduled the next attempt using the regular polling interval (3 to 5 minutes), leaving the panel without data.
+
+Version 1.8.4 implements:
+1. **Persistent disk cache**: Successful reports are written atomically to `last-report.json` in the plugin data directory. On startup, the cached report is decoded and loaded into `noctalia.state.get("report")` synchronously (0 ms), ensuring bar capsules and panels show valid telemetry immediately.
+2. **Progressive network failure retry**: When a refresh fails without an imminent expired credit deadline, the refresh interval switches to progressive retry (`math.min(RETRY_MAX_MS, RETRY_BASE_MS * retryCount)`, 8s, 16s... up to 60s). Successful refreshes, configuration changes, and manual IPC commands reset `retryCount` to 0.
+3. **Panel fast rendering**: `onOpen()` reads cached state and calls `render()` immediately before triggering a refresh request, eliminating startup latency and flickering.
+4. **Loading state**: While polling with zero candidates, the panel displays an informative loading indicator instead of misleadingly claiming no providers are configured.
+
+## DeepRelay and the 1.47 catalog in 1.8.3
+
+Reviewed 2026-10-31 with installed ai-usagebar 1.47.0 and Noctalia 5.4.0.
+DeepRelay (`deeprelay`) is the sole added provider relative to the recorded 1.44 catalog.
+The selector and all three shipped translations now include it, with a `route`
+glyph, an API key classification in `API_KEY_PROVIDERS`, and a [DeepRelay Dashboard](https://deeprelay.ai/cloud/api-keys)
+link. The 1.47 fixture records the 32 built-in IDs/names; the strict mismatch check remains
+in place for future additions/removals. The 1.43 and 1.44 fixtures stay as historical evidence.
+
+The CLI continues to own DeepRelay authentication (`DEEPRELAY_API_KEY` or config file) and data access.
+Choosing a capsule does not enable it. Upstream's optional `--priorities` flag in 1.47.0 does not affect
+standard `usage --json` output.
 
 ## Factory Droid and the 1.44 catalog in 1.8.1
 

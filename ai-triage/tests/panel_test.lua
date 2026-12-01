@@ -19,6 +19,13 @@ local function loadPanel(entry, failure, config)
         selected = isReport and entry.selected or first ~= nil and first.id or nil,
     }
     local cfg = config or {}
+    local wallTime, scoreCalls, calendarCalls = os.time(), 0, 0
+    local clock = setmetatable({
+        time = function(t)
+            if t then calendarCalls = calendarCalls + 1; return os.time(t) end
+            return wallTime
+        end,
+    }, { __index = os })
     local noctalia = {
         getConfig = function(key) return cfg[key] end,
         state = {
@@ -53,15 +60,21 @@ local function loadPanel(entry, failure, config)
             end
         end,
     })
-    local drawn = nil
+    local drawn, renderCount = nil, 0
     local panel = {
-        render = function(tree) drawn = tree end,
+        render = function(tree) drawn = tree; renderCount = renderCount + 1 end,
         setWantsSecondTicks = function() end,
     }
-    local sharedEnv = setmetatable({ noctalia = noctalia }, { __index = _G })
+    local sharedEnv = setmetatable({ noctalia = noctalia, os = clock }, { __index = _G })
     local shared = assert(load(read("shared.luau"), "shared", "t", sharedEnv))()
+    local score = shared.calculateModelTriageScore
+    shared.calculateModelTriageScore = function(...)
+        scoreCalls = scoreCalls + 1
+        return score(...)
+    end
     local env = setmetatable({
         noctalia = noctalia,
+        os = clock,
         ui = ui,
         panel = panel,
         require = function(path)
@@ -75,9 +88,15 @@ local function loadPanel(entry, failure, config)
         values.report = { entries = { nextEntry } }
         values.selected = nextEntry.id
         watchers.report(values.report)
+        env.update() -- state events are coalesced until the host's next tick
         return drawn
     end
-    return drawn, publish, env, opened, copied, notifications
+    return drawn, publish, env, opened, copied, notifications, {
+        values = values, watchers = watchers, count = function() return renderCount end,
+        tree = function() return drawn end,
+        advance = function(seconds) wallTime = wallTime + seconds end,
+        scores = function() return scoreCalls end, calendarCalls = function() return calendarCalls end,
+    }
 end
 
 local function collect(node, kind, found)
@@ -340,7 +359,66 @@ for _, row in ipairs(collect(shortTree, "row")) do
 end
 assert(limitedTime, "an infeasible 95% target must not be presented as assured")
 
+-- A model-only reset must be identifiable without hovering over the offer.
+local fableCredit = creditEntry("anthropic", "Claude", 3, 161, { 168, 240 })
+local launchTitle = "New model launch: one Fable reset for Pro and Team Standard, launch week only"
+fableCredit.reset_credits.credits[1].title = launchTitle
+fableCredit.reset_credits.credits[2].title = "Full reset (Weekly + 5 hr)"
+local fableTree = loadPanel(fableCredit, nil, calendarConfig)
+local fableLabels = labels(fableTree)
+assert(has(fableLabels, "Fable reset") and has(fableLabels, "Weekly: this model only · 5h: all models")
+    and not mentions(fableLabels, "Fable reset:"),
+    "credit cards must visibly distinguish Fable weekly usage from the shared session refill")
+assert(not has(fableLabels, "General reset") and not has(fableLabels, "Full reset (Weekly + 5 hr)")
+    and hasTooltip(fableTree, "Full reset (Weekly + 5 hr)"),
+    "general resets need no extra labels; their original description stays in the tooltip")
+assert(has(fableLabels, "Fast-track · Fable") and hasTooltip(fableTree, launchTitle),
+    "weekly routing must name the reset model and retain the complete source offer")
+local scopedEstimate = false
+for _, row in ipairs(collect(fableTree, "row")) do
+    local tip = row.props.tooltip or ""
+    if tip:find("Fable reset:", 1, true) and tip:find("Estimate uses total weekly quota", 1, true) then
+        scopedEstimate = true
+    end
+end
+assert(scopedEstimate, "model-specific fast-track estimates must disclose the use of total weekly quota")
+fableCredit.metrics[2].percent = 100
+assert(has(labels(loadPanel(fableCredit, nil, calendarConfig)), "Claim Fable Reset"),
+    "claim actions must also identify which model the reset covers")
+fableCredit.reset_credits.credits[1].title = "Special launch offer"
+local unknownTree = loadPanel(fableCredit, nil, calendarConfig)
+assert(hasTooltip(unknownTree, "Special launch offer") and not has(labels(unknownTree), "Fable reset"),
+    "unknown offers must retain their source title in the tooltip without inventing a model scope")
+
 -- Weekly Reset Schedule visibility in Column 3
+local fableUsage = creditEntry("anthropic", "Claude", 10, 160, {})
+fableUsage.metrics[1].percent = 70
+fableUsage.metrics[3] = { label = "Fable (7d)", percent = 7, window_secs = 604800, reset_at = isoIn(160 * 3600) }
+assert(not has(labels(loadPanel(fableUsage)), "Fable"), "Fable detail must be opt-in")
+local usageTree, _, usageEnv = loadPanel(fableUsage, nil, { show_claude_fable = true, schedule_aware_triage = false })
+local usageLabels = labels(usageTree)
+assert(has(usageLabels, "Fable") and has(usageLabels, "Shared 5h") and has(usageLabels, "Shared with Claude")
+    and has(usageLabels, "Within Claude quota") and has(usageLabels, "10%") and has(usageLabels, "7%"),
+    "optional detail must show both the overall and model weekly readings, with shared-session labeling")
+local usageShared = usageEnv.require("./shared.luau")
+local primaryItems = usageShared.collectModelItems({ fableUsage })
+assert(#primaryItems == 1, "Fable detail must not introduce an independent routing/calibration item")
+local detail = assert(usageShared.claudeFableDetail(primaryItems[1]))
+assert(detail.sessionMetric == fableUsage.metrics[1] and detail.weeklyMetric == fableUsage.metrics[3]
+    and detail.overallWeeklyMetric == fableUsage.metrics[2] and detail.sharedSession,
+    "Fable must reuse the real shared session and retain both weekly constraints")
+fableUsage.id = "anthropic@work"
+local accountTree = loadPanel(fableUsage, nil, { show_claude_fable = true })
+assert(has(labels(accountTree), "Shared with Claude"), "named Claude accounts must support their own Fable details")
+fableUsage.metrics[4] = { label = "Fable (5h)", percent = 12, window_secs = 18000, reset_at = isoIn(3600) }
+local dedicatedTree = loadPanel(fableUsage, nil, { show_claude_fable = true })
+assert(has(labels(dedicatedTree), "12%") and not has(labels(dedicatedTree), "Shared 5h"),
+    "a genuinely reported model-specific session must take precedence over the shared fallback")
+fableUsage.metrics[4] = nil
+fableUsage.metrics[3] = nil
+assert(not has(labels(loadPanel(fableUsage, nil, { show_claude_fable = true })), "Fable"),
+    "enabling the option must not invent a Fable reading absent from the source")
+
 assert(has(holdLabels, "Weekly Reset Schedule"), "Column 3 must display the Weekly Reset Schedule")
 assert(has(holdLabels, "0d 05h") and has(holdLabels, "5d 12h"), "Column 3 schedule rows must display remaining time as Xd Yh in its own cell")
 assert(has(holdLabels, "12:00"), "Column 3 schedule rows must display reset clock in its own monospace cell")
@@ -429,4 +507,52 @@ local staleLabels = labels(loadPanel(resetEntry))
 assert(has(staleLabels, "~0d 02h"), "old countdowns need a discreet approximation marker")
 assert(not has(staleLabels, "Weekly Reset Imminent!"), "old readings must not create urgency")
 
-io.write("ok: panel rendering, typography, and rounded session estimates with precise calibration\n")
+-- Regression for the Nov 10 22:23 CPU-budget freeze. A burst of poller state
+-- notifications must not rebuild the hidden UI or repeat prediction per compare.
+local runtimeConfig = { schedule_aware_triage = true, sleep_start_hour = 22, sleep_end_hour = 8.5,
+    weekend_sleep_start_hour = 22, weekend_sleep_end_hour = 8.5, meal_pause_hours = 5 }
+local runtimeReport = { entries = {} }
+for index = 1, 6 do
+    runtimeReport.entries[index] = creditEntry("anthropic@" .. index, "Claude " .. index, index * 5, 144, { 150 })
+end
+local _, _, runtimeEnv, _, _, _, runtime = loadPanel(runtimeReport, nil, runtimeConfig)
+assert(runtime.count() == 1 and runtime.scores() == 6,
+    "opening must render once and calculate each routing score once, outside the sort comparator")
+local count, calls = runtime.count(), runtime.calendarCalls()
+for _ = 1, 29 do runtime.advance(1); runtimeEnv.update() end
+assert(runtime.count() == count and runtime.calendarCalls() == calls,
+    "second ticks must not repeat the calendar calculations or rebuild an unchanged panel")
+runtime.advance(1); runtimeEnv.update()
+assert(runtime.count() == count + 1, "countdowns must still refresh every 30 seconds")
+count = runtime.count()
+runtime.watchers.polling(true)
+runtime.watchers.refresh_queued(true)
+runtime.watchers.report(runtimeReport)
+runtime.watchers.polling(false)
+runtime.watchers.error({ code = "", detail = "" })
+assert(runtime.count() == count, "state-watch callbacks must only mark the view dirty")
+runtimeEnv.update()
+assert(runtime.count() == count + 1, "a burst of state changes must coalesce into one render on the next tick")
+runtimeEnv.onClose()
+count, calls = runtime.count(), runtime.calendarCalls()
+runtimeReport.entries[1].metrics[2].percent = 57
+runtime.watchers.report(runtimeReport)
+runtime.advance(3600); runtimeEnv.update()
+assert(runtime.count() == count and runtime.calendarCalls() == calls,
+    "closed panels must consume no render/calendar work despite new reports and time jumps")
+runtime.values.report = runtimeReport
+runtimeEnv.onOpen()
+assert(has(labels(runtime.tree()), "57%"), "reopening must read the latest shared state after an hour closed")
+local originalRender = runtimeEnv.panel.render
+runtimeEnv.panel.render = function() error("transient UI failure") end
+runtime.watchers.polling(true)
+runtimeEnv.update()
+runtimeConfig.meal_pause_hours = 6
+assert(runtimeEnv.require("./shared.luau").getScheduleConfig().mealPauseHours == 6,
+    "a failed render must release its calculation/configuration cache")
+runtimeEnv.panel.render = originalRender
+count = runtime.count()
+runtimeEnv.update()
+assert(runtime.count() == count + 1, "the next tick must recover from an ordinary rendering error")
+
+io.write("ok: panel rendering, coalesced lifecycle, bounded scoring, and render-error recovery\n")
