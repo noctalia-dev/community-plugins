@@ -11,6 +11,11 @@
 ]]
 
 local text = require("./text.luau")
+local ok_i18n, i18n = pcall(require, "./i18n.luau")
+if not ok_i18n then
+  -- Luau CLI resolves extensionless requires; the host requires .luau.
+  i18n = require("./i18n")
+end
 
 local M = {}
 
@@ -142,7 +147,7 @@ function M.parse_arguments(raw)
   end
   local decoded, error_message = noctalia.json.decode(source)
   if type(decoded) ~= "table" then
-    return nil, "Argumentos no son JSON válido: " .. tostring(error_message)
+    return nil, i18n.tr("tool.bad_json", { error = tostring(error_message) })
   end
   return decoded
 end
@@ -192,14 +197,14 @@ end
 function M.run_command(command: string?, blocklist, done)
   local target = trim(command)
   if target == "" then
-    done({ ok = false, text = "El modelo envió un comando vacío." })
+    done({ ok = false, text = i18n.tr("tool.empty_command") })
     return
   end
   -- checked again here, because by now the command has been through the
   -- approval round trip and could have been edited in between
   local pattern = M.blocked(target, blocklist)
   if pattern ~= nil then
-    done({ ok = false, text = string.format("Bloqueado por la lista de patrones: %q", pattern) })
+    done({ ok = false, text = i18n.tr("tool.blocked", { pattern = pattern }) })
     return
   end
   local accepted = noctalia.runAsync(M.argv(target), function(result)
@@ -207,14 +212,14 @@ function M.run_command(command: string?, blocklist, done)
     done({ ok = ok, text = body })
   end)
   if accepted ~= true then
-    done({ ok = false, text = "No se pudo iniciar el proceso." })
+    done({ ok = false, text = i18n.tr("tool.start_failed") })
   end
 end
 
 function M.web_fetch(url: string?, done)
   local target = trim(url)
   if not looks_like_http_url(target) then
-    done({ ok = false, text = "Solo se admiten URLs http:// o https://." })
+    done({ ok = false, text = i18n.tr("tool.http_only") })
     return
   end
   local accepted = noctalia.http({
@@ -228,27 +233,27 @@ function M.web_fetch(url: string?, done)
   }, function(response)
     if response == nil or response.ok ~= true then
       local status = response ~= nil and response.status or 0
-      done({ ok = false, text = "La descarga falló (HTTP " .. tostring(status) .. ")." })
+      done({ ok = false, text = i18n.tr("tool.fetch_failed", { status = tostring(status) }) })
       return
     end
     local body = response.body or ""
     local readable = text.looks_like_html(body) and text.html_to_text(body) or body
     local clipped = text.truncate(readable, FETCH_LIMIT)
     if trim(clipped) == "" then
-      done({ ok = false, text = "La página no tiene texto legible." })
+      done({ ok = false, text = i18n.tr("tool.no_readable_text") })
       return
     end
-    done({ ok = true, text = "Contenido de " .. target .. ":\n\n" .. clipped })
+    done({ ok = true, text = i18n.tr("tool.fetch_header", { url = target }) .. "\n\n" .. clipped })
   end)
   if accepted ~= true then
-    done({ ok = false, text = "No se pudo iniciar la petición." })
+    done({ ok = false, text = i18n.tr("tool.request_failed") })
   end
 end
 
 function M.web_search(query: string?, done)
   local target = trim(query)
   if target == "" then
-    done({ ok = false, text = "Consulta vacía." })
+    done({ ok = false, text = i18n.tr("tool.empty_query") })
     return
   end
   local accepted = noctalia.http({
@@ -262,18 +267,18 @@ function M.web_search(query: string?, done)
   }, function(response)
     if response == nil or response.ok ~= true then
       local status = response ~= nil and response.status or 0
-      done({ ok = false, text = "La búsqueda falló (HTTP " .. tostring(status) .. ")." })
+      done({ ok = false, text = i18n.tr("tool.search_failed", { status = tostring(status) }) })
       return
     end
     local results = text.parse_search_results(response.body, SEARCH_RESULTS)
     if #results == 0 then
-      done({ ok = false, text = "Sin resultados legibles para \"" .. target .. "\"." })
+      done({ ok = false, text = i18n.tr("tool.no_results", { query = target }) })
       return
     end
     done({ ok = true, text = text.format_search_results(results, target, SEARCH_LIMIT) })
   end)
   if accepted ~= true then
-    done({ ok = false, text = "No se pudo iniciar la búsqueda." })
+    done({ ok = false, text = i18n.tr("tool.search_start_failed") })
   end
 end
 

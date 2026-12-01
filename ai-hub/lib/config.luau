@@ -14,6 +14,11 @@
 
 local providers = require("./providers.luau")
 local credentials = require("./credentials.luau")
+local ok_i18n, i18n = pcall(require, "./i18n.luau")
+if not ok_i18n then
+  -- Luau CLI resolves extensionless requires; the host requires .luau.
+  i18n = require("./i18n")
+end
 
 local M = {}
 
@@ -75,12 +80,12 @@ function M.auth_table()
   local path = credentials.auth_path(noctalia.getenv("XDG_DATA_HOME"), noctalia.getenv("HOME"))
   local raw = noctalia.readFile(path)
   if type(raw) ~= "string" or raw == "" then
-    auth_cache_error = "No se pudo leer " .. path .. "."
+    auth_cache_error = i18n.tr("credential.read_failed", { path = path })
     return nil, auth_cache_error
   end
   local decoded, decode_error = noctalia.json.decode(raw)
   if type(decoded) ~= "table" then
-    auth_cache_error = "auth.json no es JSON válido: " .. tostring(decode_error)
+    auth_cache_error = i18n.tr("credential.bad_json", { error = tostring(decode_error) })
     return nil, auth_cache_error
   end
   auth_cache = decoded
@@ -134,12 +139,12 @@ function M.save_state(state): boolean
   end
   local encoded, encode_error = noctalia.json.encode(state)
   if type(encoded) ~= "string" then
-    noctalia.log("ai-hub: no se pudo codificar el estado: " .. tostring(encode_error))
+    noctalia.log("ai-hub: failed to encode state: " .. tostring(encode_error))
     return false
   end
   local ok, write_error = noctalia.writeFile(path, encoded)
   if ok ~= true then
-    noctalia.log("ai-hub: no se pudo escribir el estado: " .. tostring(write_error))
+    noctalia.log("ai-hub: failed to write state: " .. tostring(write_error))
   end
   return ok == true
 end
@@ -193,6 +198,12 @@ function M.load_credential(state, provider: string)
     return nil
   end
   return { key = entry.key, auth_provider = entry.auth_provider or "" }
+end
+
+-- Global mode keeps one key for every provider; per-provider mode keeps one
+-- key per id. Both live in the same credential_store table.
+function M.store_id(provider: string, mode: string?)
+  return mode == "global" and "__global__" or provider
 end
 
 function M.delete_credential(state, provider: string)
@@ -293,15 +304,11 @@ function M.read()
   local resolved = providers.resolve(setting_string("provider", "omniroute"), setting_string("endpoint", ""))
 
   local key_source = setting_string("key_source", "manual")
+  local key_store_mode = setting_string("key_store_mode", "per_provider")
   local key, key_origin, key_error = "", "manual", nil
 
-  -- Check credential store first (persistent per-provider keys)
-  local _key_store_mode = setting_string("key_store_mode", "global")
-  local stored = M.load_credential(state, resolved.id)
-  if stored ~= nil then
-    key = stored.key
-    key_origin = stored.auth_provider ~= "" and ("auth.json: " .. stored.auth_provider) or ("saved for " .. resolved.id)
-  elseif key_source == "auth.json" then
+  local stored = M.load_credential(state, M.store_id(resolved.id, key_store_mode))
+  if key_source == "auth.json" then
     key_origin = "auth.json"
     local auth, auth_error = M.auth_table()
     if auth == nil then
@@ -316,10 +323,15 @@ function M.read()
       end
     end
   else
-    -- Fall back to the api_key setting (or empty if not set)
-    key = setting_string("api_key", "")
-    if key ~= "" then
+    -- An explicitly typed key always wins, so a rotated or mistyped key can be
+    -- fixed from settings instead of being shadowed by the saved one.
+    local setting_key = setting_string("api_key", "")
+    if setting_key ~= "" then
+      key = setting_key
       key_origin = "manual"
+    elseif stored ~= nil then
+      key = stored.key
+      key_origin = "saved for " .. resolved.id
     end
   end
 
@@ -336,6 +348,7 @@ function M.read()
     key_origin = key_origin,
     key_error = key_error,
     key_source = key_source,
+    key_store_mode = key_store_mode,
     model = model,
     model_setting = model_setting,
     stream = setting_bool("stream", true),
@@ -382,7 +395,7 @@ end
 
 --[[
   Why this configuration cannot answer a request yet, or nil when it can. Used
-  before spending a network round trip, and by "Probar conexión".
+  before spending a network round trip, and by "Test connection".
 ]]
 function M.blocking_problem(cfg): string?
   if cfg.endpoint == "" then

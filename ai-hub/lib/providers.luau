@@ -14,6 +14,11 @@
 ]]
 
 local M = {}
+local ok_i18n, i18n = pcall(require, "./i18n.luau")
+if not ok_i18n then
+  -- Luau CLI resolves extensionless requires; the host requires .luau.
+  i18n = require("./i18n")
+end
 
 -- local helper, duplicated on purpose: keeping every pure module free of
 -- intra-library requires lets each one be tested on its own with the CLI.
@@ -46,8 +51,7 @@ M.presets = {
     auth = false,
     key_required = false,
     local_only = true,
-    notes = "Agregador local sin clave. Expone cientos de modelos, "
-      .. "incluidos los gratuitos `auto/*:free` y `cline/*:free`.",
+    notes = i18n.tr("provider.note.omniroute"),
   },
   {
     id = "cheaperinference",
@@ -55,17 +59,16 @@ M.presets = {
     base = "https://api.cheaperinference.com/v1",
     auth = true,
     key_required = true,
-    notes = "Requiere clave. Lista y chat van firmados con Bearer.",
+    notes = i18n.tr("provider.note.cheaperinference"),
   },
   {
     id = "gemini",
-    label = "Google Gemini (compatibilidad OpenAI)",
+    label = i18n.tr("provider.label.gemini"),
     base = "https://generativelanguage.googleapis.com/v1beta/openai",
     auth = true,
     key_required = true,
     strip_model_prefix = "models/",
-    notes = "Los ids de /models llegan con el prefijo `models/`; se quita para "
-      .. "mostrarlo y se envia sin prefijo (acepta ambas formas).",
+    notes = i18n.tr("provider.note.gemini"),
   },
   {
     id = "groq",
@@ -73,7 +76,7 @@ M.presets = {
     base = "https://api.groq.com/openai/v1",
     auth = true,
     key_required = true,
-    notes = "Inferencia rápida en modelos abiertos (Llama, Mixtral, Gemma). Requiere clave.",
+    notes = i18n.tr("provider.note.groq"),
   },
   {
     id = "openrouter",
@@ -83,8 +86,7 @@ M.presets = {
     key_required = true,
     key_info_path = "/key",
     credits_path = "/credits",
-    notes = "Requiere una clave de inferencia. Una clave de gestion/provisioning "
-      .. "autentica en /key pero el chat responde 401.",
+    notes = i18n.tr("provider.note.openrouter"),
   },
   {
     id = "ollama",
@@ -93,7 +95,7 @@ M.presets = {
     auth = false,
     key_required = false,
     local_only = true,
-    notes = "Servidor local sin clave. LM Studio usa el puerto 1234 por defecto.",
+    notes = i18n.tr("provider.note.ollama"),
   },
   {
     id = "zen",
@@ -103,17 +105,15 @@ M.presets = {
     key_required = true,
     send_session = true,
     user_agent = "ai-hub/0.1 (noctalia-plugin)",
-    notes = "El plan Go es de pago: los modelos `*free` son gratuitos dentro "
-      .. "del plan, no sin credencial.",
+    notes = i18n.tr("provider.note.zen"),
   },
   {
     id = "custom",
-    label = "Personalizado (compatible con OpenAI)",
+    label = i18n.tr("provider.label.custom"),
     base = "",
     auth = true,
     key_required = false,
-    notes = "Cualquier endpoint que hable /chat/completions. Indica la URL base "
-      .. "en 'Endpoint'.",
+    notes = i18n.tr("provider.note.custom"),
   },
 }
 

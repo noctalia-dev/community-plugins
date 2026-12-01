@@ -80,7 +80,21 @@
     "openrouter": "OpenRouter",
     "ollama": "Ollama / LM Studio (local)",
     "zen": "OpenCode Zen / Go",
-    "custom": "Custom (OpenAI-compatible)"
+    "custom": "Custom (OpenAI-compatible)",
+    "note": {
+      "omniroute": "Local keyless gateway with hundreds of models, including free `auto/*:free` and `cline/*:free`.",
+      "cheaperinference": "Requires a key. Model list and chat are signed with Bearer.",
+      "gemini": "`/models` ids carry a `models/` prefix; it is stripped for display and sent without the prefix (both forms are accepted).",
+      "groq": "Fast inference on open models (Llama, Mixtral, Gemma). Requires a key.",
+      "openrouter": "Requires an inference key. A management/provisioning key authenticates to /key but chat returns 401.",
+      "ollama": "Local keyless server. LM Studio uses port 1234 by default.",
+      "zen": "The Go plan is paid: `*free` models are free within the plan, not without a credential.",
+      "custom": "Any endpoint speaking /chat/completions. Enter the base URL in \"Endpoint\"."
+    },
+    "label": {
+      "gemini": "Google Gemini (OpenAI-compatible)",
+      "custom": "Custom (OpenAI-compatible)"
+    }
   },
   "key_source": {
     "manual": "Typed here",
@@ -89,7 +103,7 @@
   "tool_permission": {
     "off": "Off",
     "ask": "Ask me before each call",
-    "allow": "Run without asking"
+    "allow": "Auto-approve web tools (commands still ask)"
   },
   "status": {
     "idle": "ready",
@@ -119,12 +133,11 @@
     "copy_code_block": "Copy code block",
     "copied": "Copied",
     "copied_body": "The message is on the clipboard.",
-    "code_copied": "Code block copied.",
+    "code_copied": "The last code block is on the clipboard.",
     "copy_failed": "Could not copy",
     "copy_failed_body": "The clipboard refused the text.",
     "no_code": "No code block",
     "no_code_body": "The last answer has no code block to copy.",
-    "code_copied": "The last code block is on the clipboard.",
     "show": "Show",
     "hide": "Hide",
     "reasoning": "Reasoning: {text}",
@@ -178,7 +191,9 @@
     "unreachable": "Nothing answered at {endpoint}. Is the local server running?",
     "server": "The provider failed on its side (HTTP {status}).",
     "http": "The provider answered HTTP {status}.",
-    "nothing_to_retry": "There is no user message to retry."
+    "nothing_to_retry": "There is no user message to retry.",
+    "encode_request": "Could not encode the request: {error}",
+    "no_data_dir": "No data directory"
   },
   "notice": {
     "length_empty": "The answer was cut off by the token ceiling before producing any text. Raise Max tokens or disable the limit.",
@@ -193,7 +208,8 @@
     "models_ok": "Model list updated",
     "stream_ignored": "The provider ignored streaming; the request was repeated without it.",
     "test_ok": "Connection OK",
-    "test_failed": "Connection failed"
+    "test_failed": "Connection failed",
+    "ping": "Alive"
   },
   "test": {
     "models": "/models answered with {count} models",
@@ -209,7 +225,22 @@
     "result": "{name} returned",
     "failed": "The tool failed.",
     "denied": "The user denied this call.",
-    "bad_arguments": "The model sent arguments that are not valid JSON: {error}"
+    "bad_arguments": "The model sent arguments that are not valid JSON: {error}",
+    "bad_json": "Invalid tool arguments: {error}",
+    "empty_command": "The model sent an empty command.",
+    "blocked": "Blocked by the pattern \"{pattern}\".",
+    "start_failed": "Could not start the process.",
+    "http_only": "Only http:// and https:// URLs are allowed.",
+    "fetch_failed": "Download failed (HTTP {status}).",
+    "no_readable_text": "The page has no readable text.",
+    "fetch_header": "Content of {url}:",
+    "request_failed": "Could not start the request.",
+    "empty_query": "Empty query.",
+    "search_failed": "Search failed (HTTP {status}).",
+    "no_results": "No readable results for \"{query}\".",
+    "search_start_failed": "Could not start the search.",
+    "search_no_results": "No results for \"{query}\". Try another query.",
+    "search_header": "Results for: {query}"
   },
   "widget": {
     "provider": "Provider",
@@ -220,5 +251,22 @@
   "dump": {
     "title": "AI Hub",
     "written": "Bug report written to {path}"
+  },
+  "credential": {
+    "no_providers": "auth.json does not contain a provider object.",
+    "no_key": "Credential '{name}' in auth.json has no usable key.",
+    "not_found": "auth.json has no credential named '{name}'.",
+    "available_hint": " Available: {names}.",
+    "useless_hint": " Entries without a usable key: {names}.",
+    "empty_hint": " The file is empty.",
+    "none_usable": "auth.json has no usable credential.",
+    "multiple": "There are several credentials in auth.json ({names}): select one in 'auth.json credential'.",
+    "read_failed": "Could not read {path}.",
+    "bad_json": "auth.json is not valid JSON: {error}"
+  },
+  "response": {
+    "not_object": "The response is not a JSON object.",
+    "no_choices": "The response has no 'choices'.",
+    "no_data": "The response has no 'data' list."
   }
 }

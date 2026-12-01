@@ -32,6 +32,11 @@ M.trim = trim
 
 local FIELDS = { "key", "api_key", "apiKey", "token", "access", "refresh" }
 local METADATA_FIELDS = { "apiKey", "api_key", "key", "token", "access" }
+local ok_i18n, i18n = pcall(require, "./i18n.luau")
+if not ok_i18n then
+  -- Luau CLI resolves extensionless requires; the host requires .luau.
+  i18n = require("./i18n")
+end
 
 -- Pull the usable secret out of one entry, one field shape at a time.
 function M.extract(entry): string?
@@ -100,7 +105,7 @@ end
 ]]
 function M.pick(auth, name: string?): (string?, string?, string?)
   if type(auth) ~= "table" then
-    return nil, nil, "auth.json no contiene un objeto de proveedores."
+    return nil, nil, i18n.tr("credential.no_providers")
   end
   local wanted = trim(name or "")
   local present = M.all_names(auth)
@@ -113,11 +118,11 @@ function M.pick(auth, name: string?): (string?, string?, string?)
         if key ~= nil then
           return key, candidate
         end
-        return nil, nil, "La credencial '" .. candidate .. "' en auth.json no tiene una clave usable."
+        return nil, nil, i18n.tr("credential.no_key", { name = candidate })
       end
     end
-    return nil, nil, "auth.json no tiene ninguna credencial llamada '" .. wanted .. "'."
-      .. (#present > 0 and (" Disponibles: " .. table.concat(present, ", ") .. ".") or "")
+    return nil, nil, i18n.tr("credential.not_found", { name = wanted })
+      .. (#present > 0 and i18n.tr("credential.available_hint", { names = table.concat(present, ", ") }) or "")
   end
 
   local usable = M.names(auth)
@@ -125,11 +130,10 @@ function M.pick(auth, name: string?): (string?, string?, string?)
     return M.extract(auth[usable[1]]), usable[1]
   end
   if #usable == 0 then
-    local hint = #present > 0 and (" Entradas sin clave usable: " .. table.concat(present, ", ") .. ".") or " El fichero está vacío."
-    return nil, nil, "auth.json no tiene ninguna credencial usable." .. hint
+    local hint = #present > 0 and i18n.tr("credential.useless_hint", { names = table.concat(present, ", ") }) or i18n.tr("credential.empty_hint")
+    return nil, nil, i18n.tr("credential.none_usable") .. hint
   end
-  return nil, nil, "Hay varias credenciales en auth.json (" .. table.concat(usable, ", ")
-    .. "): indica cuál usar en 'Credencial de auth.json'."
+  return nil, nil, i18n.tr("credential.multiple", { names = table.concat(usable, ", ") })
 end
 
 --[[

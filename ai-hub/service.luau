@@ -16,7 +16,7 @@
     hub.models      the fetched model list (ids, free set, tool set)
     hub.pending     a tool call waiting for the user's decision
     hub.info        provider/endpoint/key status for the panel header
-    hub.test        the result of the last "Probar conexión"
+    hub.test        the result of the last "Test connection"
     hub.cmd         commands from the panel (the panel bumps `seq`)
 
   Accepted commands: send, stop, clear, models, test, set_model, retry,
@@ -32,6 +32,8 @@ local openai = require("./lib/openai.luau")
 local config = require("./lib/config.luau")
 local text = require("./lib/text.luau")
 local tools = require("./lib/tools.luau")
+local i18n = require("./lib/i18n.luau")
+i18n.set(noctalia.tr)
 
 local KEY_MESSAGES = "hub.messages"
 local KEY_STREAM = "hub.stream"
@@ -318,7 +320,10 @@ function next_tool_call()
   end
   call.parsed = arguments
 
-  if cfg.tool_permission == "allow" then
+  -- "allow" only auto-approves the read-only web tools. A shell command always
+  -- goes through the approval panel: the endpoint (or a fetched page) supplies
+  -- the command text, so an unattended shell would be an injection risk.
+  if cfg.tool_permission == "allow" and call.name ~= "run_command" then
     execute_tool_call(call)
     return
   end
@@ -371,7 +376,7 @@ function perform_request()
   })
   local encoded, encode_error = noctalia.json.encode(body)
   if encoded == nil then
-    fail_turn("No se pudo codificar la petición: " .. tostring(encode_error))
+    fail_turn(noctalia.tr("error.encode_request", { error = tostring(encode_error) }))
     return
   end
 
@@ -385,9 +390,6 @@ function perform_request()
     body = encoded,
   }
 
-  if turn.rounds > 1 then
-    noctalia.log("ai-hub: request body (tool round) " .. tostring((encoded or ""):sub(1, 1000)))
-  end
   turn.content = ""
   turn.reasoning = ""
   turn.tool_calls = {}
@@ -407,7 +409,6 @@ function perform_request()
     if handle == nil then
       -- a provider or a proxy that cannot stream: retry the same turn buffered
       turn.stream = false
-      noctalia.log("ai-hub: streaming no disponible, se reintenta sin SSE")
       perform_request()
       return
     end
@@ -466,20 +467,6 @@ function on_stream_line(line)
   local chunk = openai.stream_chunk(decoded)
   if chunk == nil then
     return
-  end
-  -- Debug: log SSE chunks that might carry thought_signature
-  if chunk.tool_calls ~= nil or chunk.thought_signature ~= nil then
-    noctalia.log("ai-hub: SSE chunk tool_calls=" .. tostring(#(chunk.tool_calls or {}))
-      .. " thought=" .. tostring(chunk.thought_signature))
-  end
-  -- Also log the raw decoded payload when the delta carries extra fields
-  if decoded ~= nil and type(decoded) == "table" then
-    local choice = type(decoded.choices) == "table" and decoded.choices[1] or nil
-    local piece = choice ~= nil and (choice.delta or choice.message) or nil
-    if type(piece) == "table" and (piece.thought_signature ~= nil or piece.tool_calls ~= nil) then
-      noctalia.log("ai-hub: SSE raw piece thought=" .. tostring(piece.thought_signature)
-        .. " tools=" .. tostring(piece.tool_calls and #piece.tool_calls or 0))
-    end
   end
   if chunk.error ~= nil then
     turn.error = chunk.error
@@ -545,9 +532,6 @@ function on_stream_close(result)
       finalize_round(recovered)
       return
     end
-    noctalia.log(string.format("ai-hub: on_stream_close error status=%d raw_lines=%d err=%s body=%s",
-      status_code, #turn.raw_lines, tostring(turn.error),
-      tostring(table.concat(turn.raw_lines, "\n"))))
     fail_turn(describe_http_failure(status_code, turn.raw_lines, turn.error))
     return
   end
@@ -566,7 +550,6 @@ function on_stream_close(result)
     and not turn.stream_retried then
     turn.stream_retried = true
     turn.stream = false
-    noctalia.log("ai-hub: el servidor ignoró stream=true; se repite sin SSE")
     if not stream_retry_notified then
       stream_retry_notified = true
       noctalia.notifyError(noctalia.tr("notify.error_title"), noctalia.tr("notify.stream_ignored"))
@@ -600,24 +583,20 @@ function on_response(response)
     return
   end
   if response == nil then
-    noctalia.log("ai-hub: on_response response=nil")
     fail_turn(noctalia.tr("error.request_failed"))
     return
   end
   local status_code = tonumber(response.status) or 0
   local decoded = noctalia.json.decode(response.body or "")
   if response.ok ~= true or status_code < 200 or status_code >= 300 then
-    noctalia.log(string.format("ai-hub: on_response status=%d body=%s", status_code, tostring(response.body or "")))
     fail_turn(describe_http_failure(status_code, { response.body or "" }, nil))
     return
   end
   if type(decoded) ~= "table" then
     if text.looks_like_html(response.body or "") then
-      noctalia.log("ai-hub: on_response HTML body: " .. tostring((response.body or ""):sub(1, 500)))
       fail_turn(noctalia.tr("error.html_body"))
       return
     end
-    noctalia.log("ai-hub: on_response bad JSON: " .. tostring((response.body or ""):sub(1, 500)))
     fail_turn(noctalia.tr("error.bad_json"))
     return
   end
@@ -844,7 +823,6 @@ function fetch_models()
     -- A catalogue this big cannot be decoded and folded inside one call without
     -- overrunning the CPU budget, which would eventually get the plugin
     -- auto-disabled. Start a job instead and let update() finish it.
-    noctalia.log(string.format("ai-hub: catálogo de %d bytes; se recorre por partes", #body))
     models_job = {
       text = body,
       cursor = nil,
@@ -959,12 +937,10 @@ end
 
 local function select_model(model)
   local clean = trim(model)
-  noctalia.log("select_model called with: " .. tostring(model) .. " clean=" .. tostring(clean) .. " current cfg.model=" .. tostring(cfg.model))
   if clean == "" then
     return
   end
   cfg.model = providers.display_model(clean, cfg.resolved.strip_model_prefix)
-  noctalia.log("select_model: after display_model cfg.model=" .. tostring(cfg.model))
   state = config.persist_model(cfg.state, cfg.model, cfg.model_setting)
   cfg.state = state
   publish(KEY_MODEL, cfg.model)
@@ -1117,7 +1093,6 @@ noctalia.state.watch(KEY_COMMAND, function(command)
   if type(command) ~= "table" then
     return
   end
-  noctalia.log("service received command: " .. tostring(command.kind) .. " model=" .. tostring(command.model))
   handle_command(command)
 end)
 
@@ -1132,17 +1107,19 @@ function onConfigChanged()
     local new_provider = cfg.provider
     local old_key = previous.key
     local new_key = cfg.key
+    local old_store = config.store_id(old_provider, previous.key_store_mode)
+    local new_store = config.store_id(new_provider, cfg.key_store_mode)
     if old_provider ~= new_provider then
       -- Provider changed: save the old provider's key (only if manual and non-empty)
       if old_key ~= "" and previous.key_source == "manual" then
-        local old_stored = config.load_credential(state, old_provider)
+        local old_stored = config.load_credential(state, old_store)
         if old_stored == nil or old_stored.key ~= old_key then
-          config.save_credential(state, old_provider, old_key, "")
+          config.save_credential(state, old_store, old_key, "")
         end
       end
     elseif old_key ~= new_key and new_key ~= "" and previous.key_source == "manual" then
       -- Same provider, key changed: save the new key
-      config.save_credential(state, new_provider, new_key, "")
+      config.save_credential(state, new_store, new_key, "")
     end
   end
   if models_job ~= nil then
@@ -1237,22 +1214,17 @@ function onIpc(event, payload)
     if type(directory) == "string" and directory ~= "" then
       target = directory .. "/dump.json"
     end
-    local written, write_error = false, "sin directorio de datos"
+    local written, write_error = false, noctalia.tr("error.no_data_dir")
     if target ~= nil then
       written, write_error = noctalia.writeFile(target, noctalia.json.encode(snapshot, true) or "")
     end
     if written == true then
-      noctalia.log("ai-hub dump: escrito en " .. target)
       noctalia.notify(noctalia.tr("dump.title"), noctalia.tr("dump.written", { path = target }))
     else
-      -- fall back to the log so the command still returns something
-      noctalia.log("ai-hub dump: no se pudo escribir (" .. tostring(write_error) .. "); al log")
-      noctalia.log("ai-hub dump: info=" .. tostring(noctalia.json.encode(snapshot.info)))
-      noctalia.log("ai-hub dump: messages=" .. tostring(noctalia.json.encode(messages)))
       noctalia.notifyError(noctalia.tr("dump.title"), tostring(write_error))
     end
   elseif event == "ping" then
-    noctalia.notify("AI Hub", "vivo")
+    noctalia.notify("AI Hub", noctalia.tr("notify.ping"))
   end
 end
 
@@ -1263,6 +1235,5 @@ function onExit(_signal, reason)
     end)
   end
   if reason == "disable" or reason == "uninstall" then
-    noctalia.log("ai-hub: parando (" .. tostring(reason) .. ")")
   end
 end

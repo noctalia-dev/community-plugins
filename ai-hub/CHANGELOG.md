@@ -4,6 +4,22 @@ All notable changes to this plugin are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the version numbers
 follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.2]
+
+### Fixed
+
+- `run_command` now requires approval even with `tool_permission = allow`;
+  only the web tools are auto-approved. The permission label and README no
+  longer present the blocklist as a security boundary.
+- Typing a new key in `api_key` always overrides a stored credential, so a
+  rotated or mistyped key can be fixed from settings. `key_store_mode` is now
+  honoured for stored keys.
+- Hardcoded Spanish tool, credential and provider messages moved to the
+  translation catalog. Debug logs no longer write request bodies, error bodies,
+  transcript contents or command metadata to the shared log.
+- README and IPC documentation now match the actual network calls, filesystem
+  reads and spawned processes.
+
 ## [0.2.1]
 
 ### Fixed

@@ -8,6 +8,11 @@
 ]]
 
 local M = {}
+local ok_i18n, i18n = pcall(require, "./i18n.luau")
+if not ok_i18n then
+  -- Luau CLI resolves extensionless requires; the host requires .luau.
+  i18n = require("./i18n")
+end
 
 local WHITESPACE = { [9] = true, [10] = true, [11] = true, [12] = true, [13] = true, [32] = true }
 
@@ -193,7 +198,7 @@ end
 ]]
 function M.parse_completion(decoded)
   if type(decoded) ~= "table" then
-    return { error = "La respuesta no es un objeto JSON." }
+    return { error = i18n.tr("response.not_object") }
   end
   local api_error = M.error_message(decoded)
   if api_error then
@@ -201,7 +206,7 @@ function M.parse_completion(decoded)
   end
   local choice = type(decoded.choices) == "table" and decoded.choices[1] or nil
   if type(choice) ~= "table" then
-    return { error = "La respuesta no trae 'choices'." }
+    return { error = i18n.tr("response.no_choices") }
   end
   local message = type(choice.message) == "table" and choice.message or {}
   return {
@@ -333,7 +338,7 @@ end
 function M.parse_models(decoded)
   local ids = {}
   if type(decoded) ~= "table" then
-    return ids, "La respuesta no es un objeto JSON."
+    return ids, i18n.tr("response.not_object")
   end
   local api_error = M.error_message(decoded)
   if api_error and decoded.data == nil and decoded.models == nil then
@@ -341,7 +346,7 @@ function M.parse_models(decoded)
   end
   local list = decoded.data or decoded.models
   if type(list) ~= "table" then
-    return ids, "La respuesta no trae una lista 'data'."
+    return ids, i18n.tr("response.no_data")
   end
   for _, entry in ipairs(list) do
     local id

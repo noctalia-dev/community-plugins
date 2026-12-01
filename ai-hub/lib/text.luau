@@ -7,6 +7,11 @@
 ]]
 
 local M = {}
+local ok_i18n, i18n = pcall(require, "./i18n.luau")
+if not ok_i18n then
+  -- Luau CLI resolves extensionless requires; the host requires .luau.
+  i18n = require("./i18n")
+end
 
 local function trim(s: string): string
   return (s:gsub("^%s*(.-)%s*$", "%1"))
@@ -410,9 +415,9 @@ end
 function M.format_search_results(results, query: string?, limit: number?): string
   local clean_query = trim(query or "")
   if type(results) ~= "table" or #results == 0 then
-    return "Sin resultados para \"" .. clean_query .. "\". Prueba con otra consulta."
+    return i18n.tr("tool.search_no_results", { query = clean_query })
   end
-  local lines = { "Resultados para: " .. clean_query, "" }
+  local lines = { i18n.tr("tool.search_header", { query = clean_query }), "" }
   for index, result in ipairs(results) do
     table.insert(lines, tostring(index) .. ". " .. result.title)
     table.insert(lines, "   " .. result.url)

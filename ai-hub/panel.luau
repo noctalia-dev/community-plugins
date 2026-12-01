@@ -17,6 +17,8 @@
 
 local providers = require("./lib/providers.luau")
 local text = require("./lib/text.luau")
+local i18n = require("./lib/i18n.luau")
+i18n.set(noctalia.tr)
 
 local KEY_COMMAND = "hub.cmd"
 local modelIdx = 0
@@ -152,7 +154,6 @@ function onModelChange(index, text)
   if type(selected) == "string" and selected ~= "" then
     modelIdx = idx
     send("set_model", { model = selected })
-    noctalia.log("onModelChange selected: " .. selected)
   end
 end
 
@@ -199,7 +200,6 @@ function onUseTypedId()
 end
 
 function onPickModel(id)
-  noctalia.log("onPickModel called with id: " .. tostring(id))
   send("set_model", { model = id })
   view.picker = false
   view.filter = ""
