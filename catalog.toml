@@ -6542,3 +6542,16 @@ icon = "terminal"
 description = "Find and attach zellij sessions from the launcher. Type /zj to list zellij sessions or layouts."
 plugin_api = 3
 tags = ["launcher", "productivity", "development"]
+
+[[plugin]]
+id = "kingrecycle/aerox5-wireless"
+name = "Aerox 5 Wireless"
+version = "2.0.0"
+updated_at = 1796087420
+added_at = 1796087420
+author = "KingRecycle"
+license = "MIT"
+icon = "mouse"
+description = "Battery level and hardware settings for the SteelSeries Aerox 5 Wireless mouse."
+plugin_api = 43
+tags = ["bar", "panel", "service", "hardware", "indicator"]
