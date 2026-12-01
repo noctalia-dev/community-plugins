@@ -11,19 +11,34 @@ local function logX(s: string)
     noctalia.log("[INDEX_SERVICE] " .. s)
 end
 
+-- A refresh runs detached and writes its shell's pid next to the temp file.
+-- The temp file alone does not show that a refresh is running: one killed
+-- part-way, for example when Noctalia restarts, leaves it behind for good.
+local function refreshRunning(path: string): boolean
+    local pid = (noctalia.readFile(path .. ".pid") or ""):match("^%d+")
+    if pid == nil then
+        return false
+    end
+    -- The pid may belong to another program by now.
+    local cmdline = noctalia.readFile("/proc/" .. pid .. "/cmdline")
+    return cmdline ~= nil and cmdline:find("nix-search-tv print", 1, true) ~= nil
+end
+
 local function refresh()
     if keysPath == nil or pending then
         return
     end
-    if noctalia.fileExists(keysPath .. ".tmp") then
+    if noctalia.fileExists(keysPath .. ".tmp") and refreshRunning(keysPath) then
         return
     end
     pending = true
     logX("refreshing nix-search-tv keys")
     noctalia.runAsync("setsid -f sh -c " .. shellQuote(
-        "nix-search-tv print > " .. shellQuote(keysPath .. ".tmp")
+        "echo $$ > " .. shellQuote(keysPath .. ".pid")
+        .. "; nix-search-tv print > " .. shellQuote(keysPath .. ".tmp")
         .. " && mv " .. shellQuote(keysPath .. ".tmp") .. " " .. shellQuote(keysPath)
-        .. " || rm -f " .. shellQuote(keysPath .. ".tmp")))
+        .. " || rm -f " .. shellQuote(keysPath .. ".tmp")
+        .. "; rm -f " .. shellQuote(keysPath .. ".pid")))
 end
 
 local function init()
