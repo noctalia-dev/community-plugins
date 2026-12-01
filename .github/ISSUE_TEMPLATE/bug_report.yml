@@ -412,6 +412,7 @@ body:
         - yt-music
         - zakker
         - zed-provider
+        - zellij-provider
 
     validations:
       required: true
