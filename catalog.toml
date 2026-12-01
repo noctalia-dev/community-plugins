@@ -1196,8 +1196,8 @@ tags = ["ai", "productivity", "bar", "launcher", "panel"]
 [[plugin]]
 id = "alexander/mimir"
 name = "Mimir"
-version = "0.6.1"
-updated_at = 1792983494
+version = "0.7.0"
+updated_at = 1796087020
 added_at = 1785589188
 author = "Alexander"
 license = "MIT"
@@ -6529,3 +6529,16 @@ icon = "wallpaper-selector"
 description = "Hardware-accelerated dynamic video and image wallpaper manager for Wayland."
 plugin_api = 43
 tags = ["bar", "panel", "service", "video", "wallpaper"]
+
+[[plugin]]
+id = "tjswysqh-afk/zellij-provider"
+name = "zellij Provider"
+version = "0.1.0"
+updated_at = 1796086974
+added_at = 1796086974
+author = "tjswysqh-afk"
+license = "MIT"
+icon = "terminal"
+description = "Find and attach zellij sessions from the launcher. Type /zj to list zellij sessions or layouts."
+plugin_api = 3
+tags = ["launcher", "productivity", "development"]
