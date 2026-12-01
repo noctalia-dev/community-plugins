@@ -1,0 +1,88 @@
+{
+  "errors": {
+    "hid": "The vendor HID reader failed.",
+    "python": "Python 3 is not installed. It is needed to read mice that UPower does not report.",
+    "upower": "UPower is not available."
+  },
+  "kind": {
+    "device": "Wireless device"
+  },
+  "notify": {
+    "low_body": "{name} has {level}% left. Charge it soon.",
+    "low_title": "{name}: battery low"
+  },
+  "panel": {
+    "close": "Close",
+    "hidden": "hidden",
+    "hid_no_rule": "The udev rule is missing, so the mouse cannot be read. Copy 71-ampere.rules to /etc/udev/rules.d/ and reload udev.",
+    "none": "No wireless mouse or keyboard with a battery level found.",
+    "refresh": "Refresh",
+    "rename": "Rename",
+    "reset_name": "Reset name",
+    "save_name": "Save name",
+    "settings": "Settings",
+    "title": "Ampere",
+    "updated": "Updated at {time}",
+    "vendor_disabled": "Vendor HID is off. Enable it in the settings for mice whose battery UPower does not report.",
+    "vendor_error": "The vendor HID reader failed: {error}",
+    "visible": "Show in the bar",
+    "vendor_active": "Vendor HID is active (bundled reader, python3)."
+  },
+  "settings": {
+    "color_charging": {
+      "label": "Color while charging"
+    },
+    "color_high": {
+      "label": "Color at a high level"
+    },
+    "color_low": {
+      "label": "Color at a low level"
+    },
+    "color_medium": {
+      "label": "Color at a medium level"
+    },
+    "colored": {
+      "description": "Colors the level bar and the panel rings by battery level. Icon and percentage stay in the theme color.",
+      "label": "Color by battery level"
+    },
+    "notify_low": {
+      "description": "Once per discharge cycle, when a device reaches the low threshold.",
+      "label": "Notify at a low battery level"
+    },
+    "show_bar": {
+      "description": "The narrow vertical level bar next to the percentage. Side bars skip it.",
+      "label": "Show level bar"
+    },
+    "show_icon": {
+      "label": "Show device glyph"
+    },
+    "show_percentage": {
+      "label": "Show percentage"
+    },
+    "show_tooltip": {
+      "description": "Shows every device with its battery level on hover.",
+      "label": "Show tooltip"
+    },
+    "threshold_low": {
+      "description": "At or below this level the battery counts as low: red color and notification.",
+      "label": "Low threshold (%)"
+    },
+    "threshold_medium": {
+      "description": "At or below this level the medium color is used.",
+      "label": "Medium threshold (%)"
+    },
+    "vendor_hid_enabled": {
+      "description": "Reads mice and keyboards that do not report their battery through UPower. Needs Python 3 and the udev rule shipped with the plugin.",
+      "label": "Show vendor HID devices"
+    }
+  },
+  "state": {
+    "asleep": "asleep, last known level",
+    "charging": "charging",
+    "discharging": "discharging",
+    "empty": "empty",
+    "fully-charged": "fully charged",
+    "pending-charge": "charging soon",
+    "outdated": "outdated"
+  }
+}
