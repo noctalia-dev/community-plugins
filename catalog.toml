@@ -6299,8 +6299,8 @@ tags = ["umbriel", "panel", "bar", "system", "utility"]
 [[plugin]]
 id = "omerfuyar/screen-control"
 name = "Screen Control"
-version = "1.6.3"
-updated_at = 1795569032
+version = "1.6.4"
+updated_at = 1796139067
 added_at = 1795569032
 author = "omerfuyar"
 license = "MIT"
