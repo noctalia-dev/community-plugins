@@ -31,15 +31,6 @@ local tr = noctalia.tr
 
 -- ── Model ──────────────────────────────────────────────────────────────────
 
-local function outputNamed(name)
-  for _, output in ipairs(outputs) do
-    if output.name == name then
-      return output
-    end
-  end
-  return nil
-end
-
 local function offline()
   local list = {}
   for _, output in ipairs(outputs) do
@@ -307,7 +298,7 @@ render = function()
     }),
   }
 
-  if #rows == 0 and #offline() == 0 then
+  if #outputs == 0 then
     table.insert(nodes, controls.message(status ~= "" and status or tr("status.no_outputs")))
   else
     table.insert(nodes, ui.scroll({ flexGrow = 1 }, { canvas() }))
@@ -349,7 +340,7 @@ function onCloseClick()
 end
 
 function onDrop(payload, value)
-  local output = outputNamed(payload)
+  local output = displays.findOutput(outputs, payload)
   if output == nil then
     return
   end
