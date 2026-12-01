@@ -14,12 +14,13 @@ def main():
     failed = 0
     total = 0
 
-    print("== Running check_ai_usagebar.py ==")
-    res = subprocess.run([sys.executable, str(REPO_ROOT / "tests/check_ai_usagebar.py")], env=env, cwd=REPO_ROOT)
-    total += 1
-    if res.returncode != 0:
-        failed += 1
-        print("FAIL: check_ai_usagebar.py\n")
+    for name in ("check_ai_usagebar.py", "kickstart_cli_test.py"):
+        print(f"== Running {name} ==")
+        res = subprocess.run([sys.executable, str(REPO_ROOT / "tests" / name)], env=env, cwd=REPO_ROOT)
+        total += 1
+        if res.returncode != 0:
+            failed += 1
+            print(f"FAIL: {name}\n")
 
     lua_bin = "lua"
     lua_tests = sorted(t for t in (REPO_ROOT / "tests").glob("*.lua") if t.name != "report.lua")

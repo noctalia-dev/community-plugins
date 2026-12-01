@@ -6,6 +6,10 @@ AI Triage is an intelligent AI quota monitoring, smart routing, and rolling sess
 
 Using [ai-usagebar](https://github.com/akitaonrails/ai-usagebar) by default, AI Triage elevates quota numbers into actionable routing decisions, real-time pace analysis, and automated session priming. An optional [Shuvquota](https://github.com/shuv1337/shuvquota) backend reads the shared local collector API.
 
+**Version 1.13.0 fixes Start 5h for Antigravity.**
+The helper looks up the current `agy` model catalog at click time and selects an
+available model from the quota group for the Gemini or Claude & GPT OSS button.
+
 **Version 1.12.1 fixes Claude's bar reading when Fable is exhausted.**
 The capsule, automatic provider selection and weekly gauge use Claude's shared
 quotas. A full Fable limit remains in the optional Fable detail and no longer
