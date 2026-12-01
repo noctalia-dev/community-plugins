@@ -28,7 +28,6 @@ local KIND_BY_NAME = {
     phone = "phone",
 }
 
--- helper entry -> device table
 function M.deviceFromEntry(entry)
     local pct = tonumber(entry.pct)
     if pct == nil or pct < 0 or pct > 100 then
@@ -45,7 +44,6 @@ function M.deviceFromEntry(entry)
     }
 end
 
--- helper JSON -> devices, silent devices, problems
 function M.parse(payload)
     local data, err = noctalia.json.decode(payload or "")
     if data == nil then
@@ -100,7 +98,6 @@ local function helperPath()
     return directory .. "/" .. HELPER
 end
 
--- quote for /bin/sh
 local function quote(text)
     return "'" .. tostring(text):gsub("'", [['\'']]) .. "'"
 end
@@ -167,7 +164,6 @@ function M.startWatch(cb, onExit)
     return accepted
 end
 
--- immediate read for the panel refresh
 function M.refreshWatch()
     signalWatch("USR1")
 end
@@ -182,7 +178,7 @@ local function viaHelper(cb)
         cb(nil, err)
         return
     end
-    -- -B: no .pyc in the plugin dir, -I: ignore PYTHONPATH and user site so
+    -- -B: no .pyc in the plugin dir, -I: ignore PYTHONPATH and user site,
     -- nothing shadows the bundled package
     exec.run({ python, "-B", "-I", path, "once" }, 15000, function(result)
         if result == nil then

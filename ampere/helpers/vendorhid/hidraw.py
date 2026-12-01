@@ -84,8 +84,7 @@ class HidNode:
 
     @property
     def key(self):
-        # serial if there is one, else vendor:product plus usb path, since two
-        # identical receivers share everything else
+        # serial, else vendor:product@usb-path: two receivers share the rest
         if self.uniq:
             return self.uniq
         base = re.sub(r"/input\d+$", "", self.phys) or self.path
@@ -159,8 +158,8 @@ def can_access(node):
 
 
 def wait_for_activity(paths, timeout, wake_fd=None):
-    # blocks until a node reports input or the timeout runs out, wake_fd cuts
-    # it short. A sleeping mouse sends nothing so this costs no CPU.
+    # blocks until input or timeout, wake_fd cuts it short. a sleeping mouse
+    # sends nothing, so this costs no CPU
     fds = []
     try:
         for path in paths:
@@ -253,7 +252,6 @@ class HidHandle:
 
 
 def query_feature(node, packet, parser, size=REPORT_SIZE, report_id=0x00, repeats=6):
-    # parser gets the raw answer and returns a value or None
     try:
         with HidHandle(node.path) as hid:
             hid.flush()

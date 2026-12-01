@@ -22,6 +22,7 @@ more can be added.
   `upower --dump` and follows changes with `upower --monitor`.
 - `python3` for the vendor HID reader, standard library only.
 - `pkill` (procps) to stop the reader when the setting is turned off.
+- Noctalia 5.6.0 or newer; the plugin declares API 55 for `ui.ring`.
 - Read access to `/dev/hidraw*` for vendor HID devices. Install the rule once,
   otherwise those mice are not read:
 
@@ -79,7 +80,8 @@ sudo udevadm control --reload-rules
 sudo udevadm trigger --subsystem-match=hidraw
 ```
 
-Wake the mouse once afterwards so it answers.
+Wake the mouse once afterwards so it answers. Without the rule the panel says
+it is missing; UPower devices are unaffected.
 
 ## Usage
 
@@ -111,6 +113,14 @@ noctalia msg panel-toggle crian/ampere:panel
 | `color_low` | `color` | `error` | Color at or below the low threshold. |
 | `color_charging` | `color` | `secondary` | Color while charging. |
 
+## IPC
+
+Refresh UPower and vendor readings immediately:
+
+```sh
+noctalia msg plugin crian/ampere:service all refresh
+```
+
 ## Notes
 
 - UPower is read with `upower --dump`. `upower --monitor` runs as a stream, so a
@@ -123,6 +133,10 @@ noctalia msg panel-toggle crian/ampere:panel
 - Cable and receiver collapse into one row when the device reports a serial.
 - Renames and hidden flags are stored in
   `$XDG_STATE_HOME/noctalia/plugins/crian/ampere/devices.json`.
+- The icon and percentage follow the theme. The level bar and the panel rings
+  use `color_high`, `color_medium`, `color_low` and `color_charging`: palette
+  roles by default, or a custom hex value.
+- No network access. The only file written is `devices.json`.
 - Commands spawned: `upower`, `python3`, `pkill`.
 
 ## License

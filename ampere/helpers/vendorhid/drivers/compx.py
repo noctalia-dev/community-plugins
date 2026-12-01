@@ -92,7 +92,6 @@ class CompxDriver(Driver):
     preferred_interfaces = (2, 1, 0)
 
     def __init__(self):
-        # node that answered last, failed sweeps in a row
         self._node = {}
         self._failures = {}
 
