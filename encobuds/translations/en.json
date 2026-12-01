@@ -100,7 +100,7 @@
     },
     "show_product_image": {
       "label": "Show product image",
-      "description": "Show the OPPO Enco Air5 Pro render in the panel."
+      "description": "Show the product render on the panel when a supported model is connected."
     }
   }
 }

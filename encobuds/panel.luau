@@ -11,7 +11,9 @@ local PRODUCT_NAMES = {
   ["06C410"] = "OPPO Enco Air5 Pro",
 }
 
-local PRODUCT_IMAGE = "assets/enco-air5-pro.png"
+local PRODUCT_IMAGES = {
+  ["06C410"] = "assets/enco-air5-pro.png",
+}
 
 local MODE_LABEL_KEY = {
   [1] = "mode.anc",
@@ -224,18 +226,25 @@ local function header(st)
   })
 end
 
-local function hero()
+local function hero(st)
   if noctalia.getConfig("show_product_image") == false then
+    return nil
+  end
+  -- Only show artwork for a product we actually have; the plugin also drives
+  -- OnePlus and realme earbuds that must not be represented by this image.
+  local product = st and st.product
+  local image = product ~= nil and PRODUCT_IMAGES[product] or nil
+  if image == nil then
     return nil
   end
   return ui.column({ align = "center", paddingV = 2 }, {
     ui.image({
-      path = PRODUCT_IMAGE,
+      path = image,
       width = 132,
       height = 132,
       fit = "contain",
       opacity = online() and 1 or 0.45,
-      tooltip = aboutText(snapshot),
+      tooltip = aboutText(st),
     }),
   })
 end
@@ -589,7 +598,7 @@ render = function()
   local children = { header(st) }
 
   if st ~= nil and st.phase == "online" then
-    local image = hero()
+    local image = hero(st)
     if image ~= nil then
       table.insert(children, image)
     end
