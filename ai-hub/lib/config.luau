@@ -14,9 +14,12 @@
 
 local providers = require("./providers.luau")
 local credentials = require("./credentials.luau")
-local ok_i18n, i18n = pcall(require, "./i18n.luau")
+local function load_i18n()
+  return require("./i18n.luau")
+end
+local ok_i18n, i18n = pcall(load_i18n)
 if not ok_i18n then
-  -- Luau CLI resolves extensionless requires; the host requires .luau.
+  -- The standalone Luau CLI resolves requires without the .luau suffix.
   i18n = require("./i18n")
 end
 
@@ -399,7 +402,7 @@ end
 ]]
 function M.blocking_problem(cfg): string?
   if cfg.endpoint == "" then
-    return noctalia.tr("error.no_endpoint")
+    return noctalia.i18n.tr("error.no_endpoint")
   end
   if not cfg.resolved.auth then
     return nil
@@ -408,7 +411,7 @@ function M.blocking_problem(cfg): string?
     return cfg.key_error
   end
   if cfg.resolved.key_required and not cfg.has_key then
-    return noctalia.tr("error.no_key")
+    return noctalia.i18n.tr("error.no_key")
   end
   return nil
 end

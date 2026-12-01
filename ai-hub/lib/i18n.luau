@@ -1,14 +1,9 @@
--- Thin bridge so the pure lib modules can use the same translation catalog as
--- the entries. Tests run without a host translator and simply get the keys.
-
+-- Thin bridge so the pure lib modules can use the host translation catalog.
 local M = {}
-
 local translator = nil
-
 function M.set(fn)
   translator = type(fn) == "function" and fn or nil
 end
-
 function M.tr(key: string, subst: table?)
   if translator ~= nil then
     return translator(key, subst)
@@ -21,5 +16,4 @@ function M.tr(key: string, subst: table?)
   end
   return out
 end
-
 return M

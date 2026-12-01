@@ -11,9 +11,12 @@
 ]]
 
 local text = require("./text.luau")
-local ok_i18n, i18n = pcall(require, "./i18n.luau")
+local function load_i18n()
+  return require("./i18n.luau")
+end
+local ok_i18n, i18n = pcall(load_i18n)
 if not ok_i18n then
-  -- Luau CLI resolves extensionless requires; the host requires .luau.
+  -- The standalone Luau CLI resolves requires without the .luau suffix.
   i18n = require("./i18n")
 end
 
@@ -159,15 +162,15 @@ end
 function M.summary(name: string?, arguments)
   local args = type(arguments) == "table" and arguments or {}
   if name == "run_command" then
-    return noctalia.tr("tool.run_command"), tostring(args.command or "")
+    return noctalia.i18n.tr("tool.run_command"), tostring(args.command or "")
   end
   if name == "web_fetch" then
-    return noctalia.tr("tool.web_fetch"), tostring(args.url or "")
+    return noctalia.i18n.tr("tool.web_fetch"), tostring(args.url or "")
   end
   if name == "web_search" then
-    return noctalia.tr("tool.web_search"), tostring(args.query or "")
+    return noctalia.i18n.tr("tool.web_search"), tostring(args.query or "")
   end
-  return noctalia.tr("tool.unknown"), tostring(name or "?")
+  return noctalia.i18n.tr("tool.unknown"), tostring(name or "?")
 end
 
 local function looks_like_http_url(url: string): boolean

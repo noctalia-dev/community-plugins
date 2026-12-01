@@ -27,13 +27,13 @@
   collide with a host callback.
 ]]
 
+local i18n = require("./lib/i18n.luau")
+i18n.set(noctalia.tr)
 local providers = require("./lib/providers.luau")
 local openai = require("./lib/openai.luau")
 local config = require("./lib/config.luau")
 local text = require("./lib/text.luau")
 local tools = require("./lib/tools.luau")
-local i18n = require("./lib/i18n.luau")
-i18n.set(noctalia.tr)
 
 local KEY_MESSAGES = "hub.messages"
 local KEY_STREAM = "hub.stream"

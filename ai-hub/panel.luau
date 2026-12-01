@@ -15,10 +15,10 @@
       to get a fresh, empty field.
 ]]
 
-local providers = require("./lib/providers.luau")
-local text = require("./lib/text.luau")
 local i18n = require("./lib/i18n.luau")
 i18n.set(noctalia.tr)
+local providers = require("./lib/providers.luau")
+local text = require("./lib/text.luau")
 
 local KEY_COMMAND = "hub.cmd"
 local modelIdx = 0
