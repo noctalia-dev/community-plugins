@@ -1,0 +1,69 @@
+id = "samxu29/ectool-fan"
+name = "ectool Fan Control"
+version = "1.0.0"
+plugin_api = 42
+author = "samxu29"
+license = "MIT"
+icon = "car-fan"
+description = "Fan RPM and CPU temperature for ectool-managed ECs, with auto, fixed duty, max, and cool-down modes."
+dependencies = ["sh", "cat", "sudo", "ectool"]
+tags = ["bar", "panel", "service", "hardware", "system", "indicator"]
+
+[[setting]]
+key = "colorize_by_status"
+type = "bool"
+default = true
+label_key = "settings.colorize_by_status.label"
+description_key = "settings.colorize_by_status.description"
+
+[[setting]]
+key = "allow_popup"
+type = "bool"
+default = true
+label_key = "settings.allow_popup.label"
+description_key = "settings.allow_popup.description"
+
+[[setting]]
+key = "max_rpm"
+type = "int"
+default = 7680
+min = 1000
+max = 12000
+step = 10
+label_key = "settings.max_rpm.label"
+description_key = "settings.max_rpm.description"
+
+[[setting]]
+key = "poll_interval_ms"
+type = "int"
+default = 2500
+min = 1000
+max = 10000
+step = 500
+label_key = "settings.poll_interval_ms.label"
+description_key = "settings.poll_interval_ms.description"
+
+[[setting]]
+key = "restore_auto_on_exit"
+type = "bool"
+default = true
+label_key = "settings.restore_auto_on_exit.label"
+description_key = "settings.restore_auto_on_exit.description"
+
+[[widget]]
+id = "widget"
+entry = "widget.luau"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 340
+height = "content"
+max_height = 320
+placement = "attached"
+position = "auto"
+open_near_click = true
+
+[[service]]
+id = "service"
+entry = "service.luau"
