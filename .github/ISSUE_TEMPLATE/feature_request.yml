@@ -160,6 +160,7 @@ body:
         - jalali_calendar
         - jetbrains-provider
         - k8s-status
+        - kanshi-profile
         - keybind-cheatsheet
         - keyboard
         - keyboard-state
