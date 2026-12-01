@@ -6351,8 +6351,8 @@ tags = ["bar", "panel", "hardware"]
 [[plugin]]
 id = "jonfriesen/caffeinate-plus"
 name = "Caffeinate Plus"
-version = "0.2.1"
-updated_at = 1796086372
+version = "0.2.2"
+updated_at = 1796139329
 added_at = 1795735632
 author = "jonfriesen"
 license = "MIT"
