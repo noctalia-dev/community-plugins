@@ -28,6 +28,7 @@ body:
         - --- SELECT ---
         - 9router-control
         - 9router-monitor
+        - aerox5-wireless
         - agent-glow
         - agentik
         - agy
