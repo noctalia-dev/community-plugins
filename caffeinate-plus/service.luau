@@ -27,14 +27,17 @@ local HEARTBEAT_STALE_S = 30
 
 -- Lid-close display handling. The connector and backlight come from DRM sysfs,
 -- the lid state from procfs, and writes go through Noctalia's brightness IPC.
-local runtimeDir = noctalia.getenv("XDG_RUNTIME_DIR") or "/tmp"
-local BRIGHTNESS_FILE = runtimeDir .. "/caffeinate-plus-brightness"
+-- The saved brightness lives in the runtime dir, so a reboot clears it. Without
+-- one it falls back to the plugin's private data dir, never a shared /tmp.
+local brightnessDir = noctalia.getenv("XDG_RUNTIME_DIR") or dataDir
+local BRIGHTNESS_FILE = brightnessDir and (brightnessDir .. "/caffeinate-plus-brightness") or nil
 
--- Finds the internal connector and its backlight paths under DRM sysfs.
+-- Finds the internal connector, its backlight paths and its `enabled` file
+-- under DRM sysfs.
 local function findInternalBacklight()
   local ok, entries = pcall(noctalia.listDir, "/sys/class/drm/")
   if not ok or type(entries) ~= "table" then
-    return nil, nil, nil
+    return nil, nil, nil, nil
   end
   for _, entry in ipairs(entries) do
     local card = tostring(entry)
@@ -48,16 +51,25 @@ local function findInternalBacklight()
           local current = dir .. tostring(dev) .. "/brightness"
           local max = dir .. tostring(dev) .. "/max_brightness"
           if noctalia.readFile(current) and noctalia.readFile(max) then
-            return connector, current, max
+            return connector, current, max, dir .. "enabled"
           end
         end
       end
     end
   end
-  return nil, nil, nil
+  return nil, nil, nil, nil
 end
 
-local CONNECTOR, CURRENT_PATH, MAX_PATH = findInternalBacklight()
+local CONNECTOR, CURRENT_PATH, MAX_PATH, ENABLED_PATH = findInternalBacklight()
+if not BRIGHTNESS_FILE then
+  CONNECTOR = nil -- nowhere to keep the saved brightness: leave the display alone
+end
+
+-- The compositor already turned the panel off, e.g. docked with the lid shut.
+local function panelDisabled()
+  local state = ENABLED_PATH and noctalia.readFile(ENABLED_PATH) or nil
+  return state ~= nil and string.find(state, "disabled", 1, true) ~= nil
+end
 
 local LID_PATH
 do
@@ -199,23 +211,28 @@ end
 ---- Display off on lid close (only while our session holds the lid)
 
 local function applyOffBrightness()
-  if not CONNECTOR or dimmed or dimBusy then
+  if not CONNECTOR or dimmed or dimBusy or panelDisabled() then
     return
   end
   dimBusy = true
 
-  local function setOff()
+  local function setOff(savedNow)
     noctalia.runAsync({ "noctalia", "msg", "brightness-set", CONNECTOR, "0" }, function(r)
       dimBusy = false
       if r.exitCode == 0 then
         dimmed = true
         publish()
+      elseif savedNow then
+        -- Nothing changed, so drop what we just saved: a later dim must save
+        -- the brightness as it is then, not this value.
+        noctalia.removeFile(BRIGHTNESS_FILE)
       end
     end)
   end
 
+  -- Still there from a restore that failed: it holds the real brightness.
   if noctalia.fileExists(BRIGHTNESS_FILE) then
-    setOff()
+    setOff(false)
     return
   end
 
@@ -227,16 +244,19 @@ local function applyOffBrightness()
   end
   local fraction = math.max(0, math.min(1, raw / max))
   noctalia.writeFile(BRIGHTNESS_FILE, string.format("%.4f", fraction))
-  setOff()
+  setOff(true)
 end
 
 local function restoreBrightness()
   if not CONNECTOR or restoring then
     return
   end
+  local fraction = savedFraction()
+  if fraction and panelDisabled() then
+    return -- brightness-set fails on a disabled panel; retry once it's back
+  end
   restoring = true
 
-  local fraction = savedFraction()
   if not fraction then
     noctalia.removeFile(BRIGHTNESS_FILE)
     dimmed = false
@@ -246,10 +266,12 @@ local function restoreBrightness()
   end
 
   noctalia.runAsync({ "noctalia", "msg", "brightness-set", CONNECTOR, fraction }, function(r)
+    -- On failure keep the saved value and stay dimmed, so the next poll retries
+    -- instead of leaving the display dark with nothing to restore from.
     if r.exitCode == 0 then
       dimmed = false
+      noctalia.removeFile(BRIGHTNESS_FILE)
     end
-    noctalia.removeFile(BRIGHTNESS_FILE)
     restoring = false
     publish()
   end)
@@ -595,6 +617,11 @@ function update()
   end
   if not lidBusy and (lidHeld or (lidEnabled and session)) and now - lastLidPoll >= LID_POLL_S then
     refreshLid()
+  elseif dimmed and now - lastLidPoll >= LID_POLL_S then
+    -- No lid poll is running (the session ended), but a restore is still owed,
+    -- e.g. the panel was disabled while docked. File reads only, until it can run.
+    lastLidPoll = now
+    refreshDim()
   end
 end
 
@@ -633,7 +660,7 @@ function onExit(_signal, reason)
   local cmd = LID_STOP
   -- Never leave the internal display dark after we're gone. The saved value
   -- is read now because the fire-and-forget command outlives this VM.
-  if noctalia.fileExists(BRIGHTNESS_FILE) then
+  if BRIGHTNESS_FILE and noctalia.fileExists(BRIGHTNESS_FILE) then
     local fraction = savedFraction()
     if CONNECTOR and fraction then
       cmd = `noctalia msg brightness-set {shellQuote(CONNECTOR)} {shellQuote(fraction)}`
