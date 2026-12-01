@@ -45,6 +45,10 @@ label_key = "settings.persist_history.label"
 description_key = "settings.persist_history.description"
 default = true
 
+[[widget]]
+id = "bar"
+entry = "bar.luau"
+
 [[panel]]
 id = "pick"
 entry = "panel.luau"
