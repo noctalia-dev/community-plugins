@@ -6416,8 +6416,8 @@ tags = ["music", "media", "desktop", "bar", "panel", "service", "shortcut"]
 [[plugin]]
 id = "omerfuyar/resurrect"
 name = "Resurrect"
-version = "2.11.3"
-updated_at = 1795787044
+version = "2.11.4"
+updated_at = 1796139152
 added_at = 1795787044
 author = "omerfuyar"
 license = "MIT"
