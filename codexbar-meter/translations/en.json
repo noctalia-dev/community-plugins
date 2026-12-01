@@ -5,6 +5,14 @@
       "description": "Maximum number of provider meters shown in the bar capsule; the panel and tooltip still include all providers.",
       "label": "Bar provider limit"
     },
+    "bar_window_mode": {
+      "description": "Which quota window is shown in the bar capsule when a provider has multiple windows.",
+      "label": "Bar window selection",
+      "options": {
+        "exhausted": "Primary, or exhausted limiter (0%)",
+        "lowest": "Lowest remaining window"
+      }
+    },
     "codexbar_path": {
       "description": "Command or absolute path used to query enabled CodexBar providers.",
       "label": "CodexBar command"

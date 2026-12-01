@@ -60,6 +60,7 @@ providers receive a readable title, a neutral icon, and a theme-derived color.
 | `codexbarPath` | `string` | `codexbar` | Command or absolute path used to query CodexBar. |
 | `refreshIntervalSec` | `int` | `60` | Background refresh interval in seconds; allowed range is 30–3600. |
 | `barProviderLimit` | `int` | `2` | Number of provider meters shown in the bar; allowed range is 1–4. The panel and tooltip always include all providers. |
+| `barWindowMode` | `select` | `exhausted` | Which quota window is shown in the bar capsule: `exhausted` (primary window unless another window is at `0%` remaining) or `lowest` (always the window with the lowest remaining quota). |
 
 When no provider flag is supplied, CodexBar's configured enabled-provider list
 is used. This lets the plugin work with any current or future CodexBar

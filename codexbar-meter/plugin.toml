@@ -1,6 +1,6 @@
 id           = "salemsayed/codexbar-meter"
 name         = "CodexBar Meter"
-version      = "1.0.1"
+version      = "1.1.0"
 plugin_api   = 43
 author       = "salemsayed"
 license      = "MIT"
@@ -33,6 +33,17 @@ description_key = "settings.bar_provider_limit.description"
 default         = 2
 min             = 1
 max             = 4
+
+[[setting]]
+key             = "barWindowMode"
+type            = "select"
+label_key       = "settings.bar_window_mode.label"
+description_key = "settings.bar_window_mode.description"
+default         = "exhausted"
+options         = [
+    { value = "exhausted", label_key = "settings.bar_window_mode.options.exhausted" },
+    { value = "lowest", label_key = "settings.bar_window_mode.options.lowest" },
+]
 
 [[widget]]
 id    = "bar"
