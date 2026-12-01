@@ -17,6 +17,13 @@ label_key = "settings.colorize_by_status.label"
 description_key = "settings.colorize_by_status.description"
 
 [[setting]]
+key = "show_rpm"
+type = "bool"
+default = true
+label_key = "settings.show_rpm.label"
+description_key = "settings.show_rpm.description"
+
+[[setting]]
 key = "allow_popup"
 type = "bool"
 default = true

@@ -42,6 +42,10 @@
     "restore_auto_on_exit": {
       "description": "Return the fan to automatic control when the shell exits or the plugin is disabled",
       "label": "Restore auto on exit"
+    },
+    "show_rpm": {
+      "description": "Show the fan speed next to the icon. When off, only the coloured fan icon is shown; hover for the RPM.",
+      "label": "Show RPM"
     }
   },
   "tooltip": {

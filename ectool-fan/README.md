@@ -87,6 +87,7 @@ noctalia msg panel-toggle samxu29/ectool-fan:panel
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `colorize_by_status` | `bool` | `true` | Colour the widget blue-to-red by fan speed or cool-down progress, as described above. |
+| `show_rpm` | `bool` | `true` | Show the RPM next to the fan icon (under it on vertical bars). Off leaves only the coloured icon; the tooltip still shows the RPM. |
 | `allow_popup` | `bool` | `true` | Left-clicking the widget opens the panel. |
 | `max_rpm` | `int` | `7680` | Fan RPM at 100% duty (measured on a Framework 13 AMD). In Auto the widget colour is the current RPM against this; it is raised automatically if the fan spins faster. |
 | `poll_interval_ms` | `int` | `2500` | How often RPM and temperature are read, in milliseconds. |

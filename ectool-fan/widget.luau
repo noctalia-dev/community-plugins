@@ -79,7 +79,8 @@ local lastSignature = nil
 -- but RPM, colour and tooltip often stay the same between polls.
 local function render(force)
   local color = accent()
-  local text = isVertical and compactRpmText() or rpmText()
+  local showRpm = noctalia.getConfig("show_rpm") ~= false
+  local text = (not showRpm and "") or (isVertical and compactRpmText()) or rpmText()
   local rows = {
     { key = noctalia.tr("tooltip.speed"), value = rpmText() },
     { key = noctalia.tr("tooltip.mode"), value = modeText() },
@@ -94,7 +95,9 @@ local function render(force)
   lastSignature = signature
 
   -- No fixed sizes: the bar sets the cross-axis, the content sets the length.
-  if isVertical then
+  if not showRpm then
+    barWidget.render(ui.glyph({ name = "car-fan", color = color }))
+  elseif isVertical then
     barWidget.render(ui.column({ gap = 2, align = "center" }, {
       ui.glyph({ name = "car-fan", color = color }),
       ui.label({ text = text, fontSize = 10, fontWeight = "bold", color = color }),
