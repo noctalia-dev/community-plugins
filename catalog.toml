@@ -3550,15 +3550,15 @@ tags = ["launcher", "utility"]
 [[plugin]]
 id = "cwhirly/lunar-calendar"
 name = "Lunar Calendar"
-version = "1.0.1"
-updated_at = 1794264677
+version = "1.1.0"
+updated_at = 1796087792
 added_at = 1789562527
 author = "cwhirly"
 license = "MIT"
 icon = "calendar-event"
 description = "Chinese lunisolar calendar: Gregorian date, weekday, lunar date, 24 solar terms, festivals and CN statutory holidays."
 plugin_api = 22
-tags = ["clock", "time", "bar", "panel", "utility"]
+tags = ["clock", "time", "bar", "panel", "desktop", "utility"]
 
 [[plugin]]
 id = "baizhu/input-echo-bar"
@@ -6555,3 +6555,16 @@ icon = "mouse"
 description = "Battery level and hardware settings for the SteelSeries Aerox 5 Wireless mouse."
 plugin_api = 43
 tags = ["bar", "panel", "service", "hardware", "indicator"]
+
+[[plugin]]
+id = "emar10/kanshi-profile"
+name = "kanshi Profile"
+version = "0.1.0"
+updated_at = 1796087749
+added_at = 1796087749
+author = "Ethan Martin"
+license = "MIT"
+icon = "device-desktop"
+description = "A status widget and profile selector for kanshi."
+plugin_api = 56
+tags = ["panel", "system", "utility"]
