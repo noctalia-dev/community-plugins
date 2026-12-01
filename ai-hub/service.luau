@@ -112,6 +112,9 @@ local function publish_info()
 end
 
 local function fail_turn(message)
+  if turn ~= nil then
+    turn.cancelled = true
+  end
   turn = nil
   pending = nil
   publish(KEY_PENDING, nil)
@@ -122,6 +125,9 @@ local function fail_turn(message)
 end
 
 local function finish_turn()
+  if turn ~= nil then
+    turn.cancelled = true
+  end
   turn = nil
   publish(KEY_STREAM, { active = false })
   set_status("idle")
@@ -351,10 +357,11 @@ function next_tool_call()
   end
   call.parsed = arguments
 
-  -- "allow" only auto-approves the read-only web tools. A shell command always
-  -- goes through the approval panel: the endpoint (or a fetched page) supplies
-  -- the command text, so an unattended shell would be an injection risk.
-  if cfg.tool_permission == "allow" and call.name ~= "run_command" then
+  -- "allow" only auto-approves web_search, which always talks to the same
+  -- DuckDuckGo endpoint. A shell command and web_fetch both go through the
+  -- approval panel: the endpoint (or a fetched page) supplies the text, so an
+  -- unattended fetch or shell would be an injection/SSRF risk.
+  if cfg.tool_permission == "allow" and call.name == "web_search" then
     execute_tool_call(call)
     return
   end
@@ -384,11 +391,12 @@ function append_tool_result(call, content)
 end
 
 function execute_tool_call(call)
+  local active = turn
   pending = nil
   publish(KEY_PENDING, nil)
   set_status("thinking")
   tools.execute(call.name, call.parsed, { blocklist = cfg.tool_blocklist }, function(result)
-    if turn == nil then
+    if active == nil or active ~= turn or active.cancelled then
       -- The turn was stopped while this call was in flight; stop_turn already
       -- appended the missing tool result.
       return
@@ -440,19 +448,29 @@ function perform_request()
   set_status("thinking")
   publish_stream(true)
 
-  if turn.stream then
-    local handle = noctalia.httpStream(request, on_stream_line, on_stream_close)
+  -- Callbacks are bound to the turn that started them. A buffered request
+  -- cannot be cancelled, so a late reply from a stopped turn must be ignored
+  -- instead of landing in a newer one.
+  local active = turn
+  if active.stream then
+    local handle = noctalia.httpStream(request, function(line)
+      on_stream_line(line, active)
+    end, function(result)
+      on_stream_close(result, active)
+    end)
     if handle == nil then
       -- a provider or a proxy that cannot stream: retry the same turn buffered
-      turn.stream = false
+      active.stream = false
       perform_request()
       return
     end
-    turn.handle = handle
+    active.handle = handle
     return
   end
 
-  local accepted = noctalia.http(request, on_response)
+  local accepted = noctalia.http(request, function(response)
+    on_response(response, active)
+  end)
   if accepted ~= true then
     fail_turn(noctalia.tr("error.request_failed"))
   end
@@ -475,8 +493,8 @@ end
 -- Responses
 -- ---------------------------------------------------------------------------
 
-function on_stream_line(line)
-  if turn == nil then
+function on_stream_line(line, active)
+  if active == nil or active ~= turn or active.cancelled then
     return
   end
   turn.last_data_at = now()
@@ -554,8 +572,8 @@ function recover_body()
   return openai.parse_completion(decoded)
 end
 
-function on_stream_close(result)
-  if turn == nil then
+function on_stream_close(result, active)
+  if active == nil or active ~= turn or active.cancelled then
     return
   end
   turn.handle = nil
@@ -614,8 +632,8 @@ function on_stream_close(result)
   })
 end
 
-function on_response(response)
-  if turn == nil then
+function on_response(response, active)
+  if active == nil or active ~= turn or active.cancelled then
     return
   end
   if response == nil then
@@ -744,7 +762,7 @@ local function publish_model_set(set, error_message)
     error = nil,
     loading = false,
   })
-  noctalia.notify(noctalia.tr("notify.models_ok"), string.format("%d modelos", #set.ids))
+  noctalia.notify(noctalia.tr("notify.models_ok"), noctalia.tr("notify.models_count", { count = tostring(#set.ids) }))
 end
 
 -- Walk part of a catalogue that is too big to fold in one pass. Returns true
@@ -820,7 +838,12 @@ function fetch_models()
     method = "GET",
     headers = openai.headers(cfg.resolved, cfg.key, { stream = false }),
   }
+  local active_provider, active_endpoint = cfg.provider, cfg.endpoint
   local accepted = noctalia.http(request, function(response)
+    if cfg.provider ~= active_provider or cfg.endpoint ~= active_endpoint then
+      -- the user switched provider while this list was loading; drop it
+      return
+    end
     if response == nil or response.ok ~= true then
       local status_code = response ~= nil and response.status or 0
       local message = describe_http_failure(status_code, { response ~= nil and response.body or "" }, nil)
@@ -950,7 +973,7 @@ function test_connection()
   if cfg.provider == "openrouter" then
     request("/key", function(decoded)
       local data = type(decoded) == "table" and (decoded.data or decoded) or {}
-      local label = tostring(data.label or data.name or "clave")
+      local label = tostring(data.label or data.name or noctalia.tr("test.key_unnamed"))
       local notice = ""
       if data.is_management_key == true or data.is_provisioning_key == true then
         notice = " ! " .. noctalia.tr("test.management_key")
@@ -1002,7 +1025,9 @@ function start_turn(prompt)
     return
   end
   append_message({ role = "user", content = body })
-  turn = { rounds = 0, stream = false }
+  -- Honour the configured mode; perform_request() falls back to buffered when
+  -- the provider or proxy cannot stream.
+  turn = { rounds = 0, stream = cfg.stream }
   send_request()
 end
 
@@ -1069,7 +1094,7 @@ function retry_last()
     noctalia.notifyError(noctalia.tr("notify.error_title"), noctalia.tr("error.nothing_to_retry"))
     return
   end
-  turn = { rounds = 0, stream = false }
+  turn = { rounds = 0, stream = cfg.stream }
   send_request()
 end
 
@@ -1192,6 +1217,7 @@ function update()
   if turn ~= nil and turn.stream and turn.last_data_at ~= nil
     and (now() - turn.last_data_at) > IDLE_TIMEOUT_MS then
     local handle = turn.handle
+    turn.cancelled = true
     turn = nil
     if handle ~= nil then
       pcall(function()

@@ -82,8 +82,8 @@ function M.definitions(opts)
       type = "function",
       ["function"] = {
         name = "web_fetch",
-        description = "Download a URL and return its readable text. Use it when the user gives a link or when a "
-          .. "search result needs to be read before answering.",
+        description = "Download a public http(s) URL and return its readable text. The user must approve every "
+          .. "fetch; private, loopback and local addresses are refused, and redirects are not followed.",
         parameters = {
           type = "object",
           properties = {
@@ -178,6 +178,98 @@ local function looks_like_http_url(url: string): boolean
   return lowered:sub(1, 7) == "http://" or lowered:sub(1, 8) == "https://"
 end
 
+-- Host part of an absolute URL, without userinfo or port. Bracketed IPv6
+-- literals come back without the brackets.
+local function host_of(url: string): string?
+  local host = url:match("^[%a][%w+.-]*://([^/?#]+)")
+  if host == nil then
+    return nil
+  end
+  host = host:gsub("^[^@]*@", "")
+  if host:sub(1, 1) == "[" then
+    return host:match("^%[([^%]]+)%]")
+  end
+  return (host:gsub(":%d+$", "")):lower()
+end
+
+-- Literal IPv4 ranges that must never be reachable from a model-supplied URL:
+-- loopback, private, link-local, CGNAT, documentation and multicast/reserved.
+local function is_private_ipv4(host: string): boolean
+  local a, b, c = host:match("^(%d+)%.(%d+)%.(%d+)%.%d+$")
+  if a == nil then
+    return false
+  end
+  a, b, c = tonumber(a), tonumber(b), tonumber(c)
+  if a == nil or b == nil or c == nil then
+    return false
+  end
+  return a == 0 or a == 10 or a == 127
+    or (a == 100 and b >= 64 and b <= 127)
+    or (a == 169 and b == 254)
+    or (a == 172 and b >= 16 and b <= 31)
+    or (a == 192 and b == 168)
+    or (a == 198 and (b == 18 or b == 19))
+    or (a == 192 and b == 0 and c == 0)
+    or (a == 192 and b == 0 and c == 2)
+    or (a == 198 and b == 51 and c == 100)
+    or (a == 203 and b == 0 and c == 113)
+    or a >= 224
+end
+
+local PRIVATE_SUFFIXES = { ".local", ".localhost", ".localdomain", ".internal", ".lan", ".home.arpa" }
+
+--[[
+  Reject URLs that point at the user's own machine or network before a request
+  is made. DNS resolution happens inside the native client, so a hostname that
+  resolves to a private address cannot be checked here; the caller also requires
+  explicit approval and does not follow redirects, which closes that gap.
+]]
+function M.is_public_url(url: string): (boolean, string?)
+  if not looks_like_http_url(url) then
+    return false, i18n.tr("tool.http_only")
+  end
+  local host = host_of(url)
+  if host == nil or host == "" then
+    return false, i18n.tr("tool.blocked_url", { url = url })
+  end
+  host = host:lower()
+  if host == "localhost" then
+    return false, i18n.tr("tool.blocked_url", { url = url })
+  end
+  for _, suffix in ipairs(PRIVATE_SUFFIXES) do
+    if #host >= #suffix and host:sub(-#suffix) == suffix then
+      return false, i18n.tr("tool.blocked_url", { url = url })
+    end
+  end
+  if host:find(":", 1, true) then
+    if host == "::1" or host == "::" then
+      return false, i18n.tr("tool.blocked_url", { url = url })
+    end
+    local mapped = host:match("::ffff:(%d+%.%d+%.%d+%.%d+)$")
+    if mapped ~= nil and is_private_ipv4(mapped) then
+      return false, i18n.tr("tool.blocked_url", { url = url })
+    end
+    local first = host:match("^([0-9a-f]+)")
+    local value = first ~= nil and tonumber(first, 16) or 0
+    -- fc00::/7 unique-local, fe80::/10 link-local, ff00::/8 multicast
+    if (value >= 0xfc00 and value <= 0xfdff) or (value >= 0xfe80 and value <= 0xfebf) or value >= 0xff00 then
+      return false, i18n.tr("tool.blocked_url", { url = url })
+    end
+    return true
+  end
+  if host:match("^%d+%.%d+%.%d+%.%d+$") then
+    if is_private_ipv4(host) then
+      return false, i18n.tr("tool.blocked_url", { url = url })
+    end
+    return true
+  end
+  -- numeric-only (2130706433) and single-label intranet names are not public DNS
+  if host:match("^%d+$") or not host:find(".", 1, true) then
+    return false, i18n.tr("tool.blocked_url", { url = url })
+  end
+  return true
+end
+
 local function command_result(result)
   local chunks = {}
   if type(result.stdout) == "string" and result.stdout ~= "" then
@@ -188,7 +280,7 @@ local function command_result(result)
   end
   local body = table.concat(chunks, "\n")
   if trim(body) == "" then
-    body = "(sin salida)"
+    body = i18n.tr("tool.no_output")
   end
   local clipped = text.truncate(body, COMMAND_OUTPUT_LIMIT)
   local header = string.format("exit=%s%s",
@@ -221,8 +313,9 @@ end
 
 function M.web_fetch(url: string?, done)
   local target = trim(url)
-  if not looks_like_http_url(target) then
-    done({ ok = false, text = i18n.tr("tool.http_only") })
+  local allowed, reason = M.is_public_url(target)
+  if not allowed then
+    done({ ok = false, text = reason })
     return
   end
   local accepted = noctalia.http({
@@ -232,10 +325,16 @@ function M.web_fetch(url: string?, done)
       "Accept: text/html,application/xhtml+xml,text/plain;q=0.9,*/*;q=0.5",
       "User-Agent: ai-hub/0.1 (noctalia-plugin)",
     },
-    follow_redirects = true,
+    -- The native client exposes no Location header, so a redirect cannot be
+    -- validated hop by hop. Refuse them instead of following blindly.
+    follow_redirects = false,
   }, function(response)
-    if response == nil or response.ok ~= true then
-      local status = response ~= nil and response.status or 0
+    local status = response ~= nil and tonumber(response.status) or 0
+    if response == nil or response.ok ~= true or status < 200 or status >= 300 then
+      if status >= 300 and status < 400 then
+        done({ ok = false, text = i18n.tr("tool.redirect_blocked", { status = tostring(status) }) })
+        return
+      end
       done({ ok = false, text = i18n.tr("tool.fetch_failed", { status = tostring(status) }) })
       return
     end

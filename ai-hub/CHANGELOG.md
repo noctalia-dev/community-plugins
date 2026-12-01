@@ -4,6 +4,28 @@ All notable changes to this plugin are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the version numbers
 follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.4]
+
+### Fixed
+
+- The approval prompt shows the full command or URL in a scrollable view; it no
+  longer truncates at 600 bytes, so the user cannot approve an operation that
+  was never displayed.
+- `web_fetch` always requires approval, refuses literal private, loopback,
+  link-local and local hostnames, and no longer follows redirects. A remote
+  provider can no longer use it to read reachable local or private services.
+- A key typed in `api_key` is bound to the provider and endpoint it was entered
+  for. Switching providers or endpoints no longer forwards the previous bearer
+  token to the new host; the panel asks for a key for the new destination.
+- Streaming follows the `stream` setting again instead of always starting
+  buffered. The buffered retry remains for servers that cannot stream.
+- A buffered request that finishes after Stop is ignored, so its reply or tool
+  calls can no longer be applied to a newer turn.
+- Remaining user-facing Spanish strings moved to `translations/en.json`, and the
+  unreadable-state diagnostic is now English.
+- Removed the `panel_width` and `panel_height` settings, which had no effect on
+  the fixed panel size, and corrected the README's persistence wording.
+
 ## [0.2.3]
 
 ### Fixed

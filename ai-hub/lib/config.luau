@@ -129,7 +129,7 @@ function M.load_state()
   end
   local decoded = noctalia.json.decode(raw)
   if type(decoded) ~= "table" then
-    noctalia.log("ai-hub: state.json ilegible, se ignora")
+    noctalia.log("ai-hub: unreadable state.json, ignoring it")
     return {}
   end
   return decoded
@@ -326,15 +326,52 @@ function M.read()
       end
     end
   else
-    -- An explicitly typed key always wins, so a rotated or mistyped key can be
-    -- fixed from settings instead of being shadowed by the saved one.
+    --[[
+      A key typed in the settings is bound to the destination it was entered
+      for. If the provider or endpoint changes, an unchanged setting must not be
+      forwarded to the new host: that would send provider A's bearer token to
+      provider B. Editing the setting re-adopts it for the current destination.
+    ]]
+    local destination = resolved.id .. "|" .. tostring(resolved.base or "")
     local setting_key = setting_string("api_key", "")
-    if setting_key ~= "" then
+    local seen = type(state.api_key_seen) == "string" and state.api_key_seen or ""
+    local owner = type(state.api_key_owner) == "string" and state.api_key_owner or ""
+    local setting_changed = setting_key ~= seen
+    local setting_here = setting_key ~= ""
+      and (key_store_mode == "global" or setting_changed or owner == destination)
+
+    if setting_here then
       key = setting_key
       key_origin = "manual"
+      if setting_changed then
+        state.api_key_seen = setting_key
+        state.api_key_owner = destination
+        M.save_state(state)
+      end
     elseif stored ~= nil then
       key = stored.key
       key_origin = "saved for " .. resolved.id
+      if setting_changed and setting_key == "" then
+        state.api_key_seen = ""
+        state.api_key_owner = ""
+        M.save_state(state)
+      end
+    elseif setting_key ~= "" then
+      -- The setting holds a key adopted for another destination: never send it
+      -- here. If this provider needs a key, the panel asks for one; a keyless
+      -- provider simply runs without an Authorization header.
+      if resolved.key_required then
+        key_error = i18n.tr("credential.other_provider")
+      end
+      if setting_changed then
+        state.api_key_seen = setting_key
+        state.api_key_owner = destination
+        M.save_state(state)
+      end
+    elseif setting_changed then
+      state.api_key_seen = ""
+      state.api_key_owner = ""
+      M.save_state(state)
     end
   end
 

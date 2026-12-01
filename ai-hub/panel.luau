@@ -729,10 +729,14 @@ local function approval_node()
         color = "on_surface/0.5",
       }),
     }),
-    ui.label({
-      text = text.truncate(tostring(pending.body or ""), 600),
-      fontSize = 11,
-      fontFamily = "monospace",
+    -- Show the whole command or URL the model asked to run. A truncated view
+    -- would let the user approve an operation they were never shown.
+    ui.scroll({ height = 180, radius = 6, fill = "surface/0.5" }, {
+      ui.label({
+        text = tostring(pending.body or ""),
+        fontSize = 11,
+        fontFamily = "monospace",
+      }),
     }),
   }
   if pending.blocked ~= nil then

@@ -15,7 +15,8 @@ streaming replies and optional tool calls.
 
 Noctalia with plugin API version 43 or newer is required. No extra packages need
 to be installed. When tools are enabled, `run_command` executes the model's
-command through `/bin/sh -c` via Noctalia's `noctalia.runAsync()` API.
+command through `/bin/sh -c` via Noctalia's `noctalia.runAsync()` API, and
+`web_fetch` downloads a public URL through the host HTTP client.
 
 An OpenAI-compatible endpoint is needed: a local server such as OmniRoute, Ollama
 or LM Studio works without a key, while hosted providers need an account and an
@@ -25,7 +26,9 @@ API key. Keys can also be reused from an existing OpenCode `auth.json`.
 
 Add the bar widget `robpidev/ai-hub:status` to a bar to get a status icon that
 opens the panel on click. The `brain` service starts automatically and owns the
-conversation, so the same transcript appears every time the panel is reopened.
+conversation, so the same transcript appears every time the panel is reopened
+while the service is running. The transcript is kept in memory and is not
+persisted across Noctalia restarts or plugin reloads.
 
 Open the panel directly with:
 
@@ -42,8 +45,9 @@ button to clear the conversation. Older messages are available through the
 
 Each message has a copy button. Fenced code blocks have their own copy button
 that copies only the code. Tools must be enabled explicitly with
-`tool_permission`. Every `run_command` call shows an approve/deny prompt; the
-web tools are auto-approved only when `tool_permission` is `allow`.
+`tool_permission`. Every `run_command` and `web_fetch` call shows an approve/deny
+prompt with the full command or URL in a scrollable view; `web_search` is
+auto-approved only when `tool_permission` is `allow`.
 
 ## Settings
 
@@ -56,15 +60,13 @@ web tools are auto-approved only when `tool_permission` is `allow`.
 | `auth_provider` | `string` | `""` | Credential name in `auth.json`; leave empty when there is only one. |
 | `model` | `string` | `""` | Default model id. The panel dropdown overrides and remembers the choice. |
 | `stream` | `bool` | `true` | Stream tokens with Server-Sent Events. |
-| `tool_permission` | `select` | `off` | Tool access: `off` disables tools, `ask` prompts for every call, `allow` auto-approves the web tools only. `run_command` always requires approval. |
+| `tool_permission` | `select` | `off` | Tool access: `off` disables tools, `ask` prompts for every call, `allow` auto-approves `web_search` only. `run_command` and `web_fetch` always require approval. |
 | `web_search` | `bool` | `false` | Also offer the `web_search` tool. `web_fetch` is offered whenever tools are enabled, regardless of this setting. Tools still require `tool_permission` to be `ask` or `allow`. |
 | `tool_blocklist` | `string_list` | See manifest | Substrings rejected before execution. A convenience guardrail, not a security boundary: it does not parse shell syntax. |
 | `max_tokens` | `int` | `0` | Maximum tokens per reply. `0` leaves the choice to the server. |
 | `max_history` | `int` | `40` | Number of transcript entries sent as context on each turn. |
 | `system_prompt` | `string` | `""` | Optional system message prepended to every request. |
-| `panel_width` | `int` | `500` | Floating panel width in px, from 300 to 1200. Needs a panel reload. |
-| `panel_height` | `int` | `700` | Floating panel height in px, from 400 to 1200. Needs a panel reload. |
-| `key_store_mode` | `select` | `per_provider` | Store one key per provider or a single global key. A key typed in `api_key` always takes precedence over the stored one. |
+| `key_store_mode` | `select` | `per_provider` | Store one key per provider or a single global key. In `per_provider` mode a typed key is bound to the provider/endpoint it was entered for and is not sent after switching elsewhere. |
 
 The bar widget also has a `glyph` entry setting (default `sparkles`) for its
 icon.
@@ -97,11 +99,14 @@ transcript, state and resolved configuration, but never the API key itself.
 ## Notes
 
 - Network access: requests go to the configured OpenAI-compatible endpoint.
-  With tools enabled, `web_fetch` can download **any** public URL the model
-  asks for. With `web_search` enabled, the plugin also fetches DuckDuckGo's
+  With tools enabled, `web_fetch` can download a public http(s) URL after an
+  explicit per-call approval; it refuses literal private, loopback, link-local
+  and local hostnames and does not follow redirects (the user can paste the
+  final URL). With `web_search` enabled, the plugin also fetches DuckDuckGo's
   HTML search page. Tool results are passed back to the model as untrusted text.
-- Files: credentials and conversation state are stored in `state.json` under
-  the plugin data directory; the `dump` event writes `dump.json`. OpenCode's
+- Files: credentials, the selected model and the installation id are stored in
+  `state.json` under the plugin data directory; the `dump` event writes
+  `dump.json`. OpenCode's
   `auth.json` is read whenever provider information is published, even when it
   is not the selected key source; only credential **names** are published,
   never the keys.
@@ -111,6 +116,10 @@ transcript, state and resolved configuration, but never the API key itself.
   `allow` mode, because the command text comes from the model (or from a page
   the model read). With the default `off`, no tools are offered and no process
   is started. The blocklist is a convenience guardrail, not a security boundary.
+- Conversation storage: the transcript lives in the service's memory, is limited
+  to the newest 200 messages, and is discarded when the service stops or the
+  plugin reloads. Only credentials, the selected model and the installation id
+  are written to `state.json`.
 - Streaming replies that end abruptly are kept and marked as stopped. The
   panel renders only the newest messages at first to stay within the plugin
   callback budget; older ones are loaded on demand with **Show more**.

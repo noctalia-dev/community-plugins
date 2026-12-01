@@ -229,7 +229,7 @@ function M.truncate(s: string?, limit: number?): (string, boolean)
   if max <= 0 or #text <= max then
     return text, false
   end
-  return text:sub(1, max) .. "\n\n[... recortado, " .. tostring(#text - max) .. " caracteres omitidos ...]", true
+  return text:sub(1, max) .. "\n\n" .. i18n.tr("text.truncated", { count = tostring(#text - max) }), true
 end
 
 function M.one_line(s: string?, limit: number?): string

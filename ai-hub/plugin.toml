@@ -1,6 +1,6 @@
 id           = "robpidev/ai-hub"
 name         = "AI Hub"
-version      = "0.2.3"
+version      = "0.2.4"
 plugin_api   = 43
 author       = "robpidev"
 license      = "MIT"
@@ -173,24 +173,6 @@ label_key       = "settings.system_prompt.label"
 description_key = "settings.system_prompt.description"
 default         = ""
 advanced        = true
-
-[[setting]]
-key             = "panel_width"
-type            = "int"
-label_key       = "settings.panel_width.label"
-description_key = "settings.panel_width.description"
-default         = 500
-min             = 300
-max             = 1200
-
-[[setting]]
-key             = "panel_height"
-type            = "int"
-label_key       = "settings.panel_height.label"
-description_key = "settings.panel_height.description"
-default         = 700
-min             = 400
-max             = 1200
 
 [[setting]]
 key             = "key_store_mode"

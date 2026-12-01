@@ -52,14 +52,6 @@
       "label": "System prompt",
       "description": "Optional instructions prepended to every request."
     },
-    "panel_width": {
-      "label": "Panel width",
-      "description": "Default width for the floating panel in pixels. Close and reopen the panel (or reload Noctalia) for changes to take effect."
-    },
-    "panel_height": {
-      "label": "Panel height",
-      "description": "Default height for the floating panel in pixels. Close and reopen the panel (or reload Noctalia) for changes to take effect."
-    },
     "key_store_mode": {
       "label": "Key storage mode",
       "description": "How API keys are stored: per provider (recommended) or a single global key.",
@@ -103,7 +95,7 @@
   "tool_permission": {
     "off": "Off",
     "ask": "Ask me before each call",
-    "allow": "Auto-approve web tools (commands still ask)"
+    "allow": "Auto-approve web_search only (commands and pages still ask)"
   },
   "status": {
     "idle": "ready",
@@ -206,6 +198,7 @@
     "error_title": "AI Hub",
     "models_failed": "Could not load the model list",
     "models_ok": "Model list updated",
+    "models_count": "{count} models",
     "stream_ignored": "The provider ignored streaming; the request was repeated without it.",
     "test_ok": "Connection OK",
     "test_failed": "Connection failed",
@@ -214,6 +207,7 @@
   "test": {
     "models": "/models answered with {count} models",
     "key": "/key answered: {label} (limit {limit})",
+    "key_unnamed": "unnamed",
     "management_key": "This is a management/provisioning key: it authenticates but cannot run inference.",
     "credits": "/credits: {credits} credits, {usage} used"
   },
@@ -231,7 +225,10 @@
     "empty_command": "The model sent an empty command.",
     "blocked": "Blocked by the pattern \"{pattern}\".",
     "start_failed": "Could not start the process.",
+    "no_output": "The command produced no output.",
     "http_only": "Only http:// and https:// URLs are allowed.",
+    "blocked_url": "Refused: {url} points at a private, loopback or local address.",
+    "redirect_blocked": "The URL redirected (HTTP {status}); redirects are not followed. Paste the final URL instead.",
     "fetch_failed": "Download failed (HTTP {status}).",
     "no_readable_text": "The page has no readable text.",
     "fetch_header": "Content of {url}:",
@@ -264,11 +261,15 @@
     "none_usable": "auth.json has no usable credential.",
     "multiple": "There are several credentials in auth.json ({names}): select one in 'auth.json credential'.",
     "read_failed": "Could not read {path}.",
-    "bad_json": "auth.json is not valid JSON: {error}"
+    "bad_json": "auth.json is not valid JSON: {error}",
+    "other_provider": "The API key in settings belongs to a different provider or endpoint. Enter it again for this provider, or switch back."
   },
   "response": {
     "not_object": "The response is not a JSON object.",
     "no_choices": "The response has no 'choices'.",
     "no_data": "The response has no 'data' list."
+  },
+  "text": {
+    "truncated": "… truncated, {count} characters omitted …"
   }
 }
