@@ -61,19 +61,51 @@ local function rpmText()
   return snap.available and ((snap.rpm or 0) .. " RPM") or "—"
 end
 
-local function render()
-  local color = accent()
-  local children = { ui.glyph({ name = "car-fan", color = color }) }
-  if not isVertical then
-    table.insert(children, ui.label({ text = rpmText(), fontWeight = "bold", color = color }))
+-- A vertical bar is only as wide as its thickness, so the RPM shrinks to "2.5k".
+local function compactRpmText()
+  if not snap.available then
+    return "—"
   end
-  local container = isVertical and ui.column or ui.row
-  barWidget.render(container({ gap = 6, align = "center" }, children))
-  barWidget.setTooltip({
+  local rpm = snap.rpm or 0
+  if rpm < 1000 then
+    return tostring(rpm)
+  end
+  return string.format("%.1fk", rpm / 1000)
+end
+
+local lastSignature = nil
+
+-- Rebuilds only when something visible changed: the service publishes every poll,
+-- but RPM, colour and tooltip often stay the same between polls.
+local function render(force)
+  local color = accent()
+  local text = isVertical and compactRpmText() or rpmText()
+  local rows = {
     { key = noctalia.tr("tooltip.speed"), value = rpmText() },
     { key = noctalia.tr("tooltip.mode"), value = modeText() },
     { key = noctalia.tr("tooltip.temperature"), value = (snap.temp or 0) .. " °C" },
-  })
+  }
+  local signature = table.concat({
+    tostring(isVertical), color, text, rows[1].value, rows[2].value, rows[3].value,
+  }, "|")
+  if not force and signature == lastSignature then
+    return
+  end
+  lastSignature = signature
+
+  -- No fixed sizes: the bar sets the cross-axis, the content sets the length.
+  if isVertical then
+    barWidget.render(ui.column({ gap = 2, align = "center" }, {
+      ui.glyph({ name = "car-fan", color = color }),
+      ui.label({ text = text, fontSize = 10, fontWeight = "bold", color = color }),
+    }))
+  else
+    barWidget.render(ui.row({ gap = 6, align = "center" }, {
+      ui.glyph({ name = "car-fan", color = color }),
+      ui.label({ text = text, fontWeight = "bold", color = color }),
+    }))
+  end
+  barWidget.setTooltip(rows)
 end
 
 noctalia.state.watch(SNAPSHOT, function(value)
@@ -83,13 +115,17 @@ noctalia.state.watch(SNAPSHOT, function(value)
   end
 end)
 
+-- The tick only notices the bar changing orientation; snapshots render from the watcher.
 function update()
-  isVertical = barWidget.isVertical()
-  render()
+  local vertical = barWidget.isVertical()
+  if vertical ~= isVertical then
+    isVertical = vertical
+    render()
+  end
 end
 
 function onConfigChanged()
-  render()
+  render(true)
 end
 
 function onClick()
@@ -98,5 +134,6 @@ function onClick()
   end
 end
 
-noctalia.setUpdateInterval(30000)
-render()
+noctalia.setUpdateInterval(1000)
+isVertical = barWidget.isVertical()
+render(true)
