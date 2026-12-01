@@ -1,6 +1,6 @@
 id = "maeromono/medinhibitor"
 name = "Medinhibitor"
-version = "0.1.0"
+version = "0.1.1"
 plugin_api = 51
 author = "MaeroMono"
 license = "GPL-3.0"
@@ -24,11 +24,11 @@ description_key = "intervaldescription"
 default = 3
 
 [[setting]]
-key = "player-active"
+key = "disable-caffeine-on-shutdown"
 type = "bool"
-label_key = "active"
-description_key = "activedesc"
-default = false
+label_key = "shutdowndisable"
+description_key = "shutdowndisabledescription"
+default = true
 
 [[shortcut]]
 id = "toggle"

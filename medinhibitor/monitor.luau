@@ -37,10 +37,19 @@ end
 function onConfigChanged()
   local interval = noctalia.getConfig("interval") or 3
   noctalia.setUpdateInterval(interval * 1000)
-  noctalia.osd.show("music-exclamation", noctalia.getConfig("enable-monitoring") and "Inhibiting on media" or "NOT inhibiting on media")
+  local monitoring_enabled = noctalia.getConfig("enable-monitoring")
+  noctalia.osd.show("music-exclamation", monitoring_enabled and "Inhibiting on media" or "NOT inhibiting on media")
+  if not monitoring_enabled then
+    noctalia.runAsync("noctalia msg caffeine-disable")
+    noctalia.state.set("player-active", false)
+  end
 end
 
 function onExit(_signal, reason)
+  noctalia.state.set("player-active", false)
+  if not noctalia.getConfig("disable-caffeine-on-shutdown") then
+    return
+  end
   if reason == "disable" or reason == "uninstall" or reason == "shutdown" then
     noctalia.runAsync("noctalia msg caffeine-disable")
   end
