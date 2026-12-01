@@ -561,8 +561,8 @@ rev = "00da2cd2910b2c562ceebd9b3f72829884b16946"
 [[plugin]]
 id = "alexander/game-launcher"
 name = "Game Launcher"
-version = "1.7.1"
-updated_at = 1794760579
+version = "1.7.2"
+updated_at = 1796086251
 added_at = 1784595753
 author = "Alexander"
 license = "MIT"
