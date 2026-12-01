@@ -222,6 +222,7 @@
     "web_fetch": "Download a page",
     "web_search": "Search the web",
     "unknown": "Unknown tool",
+    "unknown_named": "Unknown tool: {name}",
     "result": "{name} returned",
     "failed": "The tool failed.",
     "denied": "The user denied this call.",

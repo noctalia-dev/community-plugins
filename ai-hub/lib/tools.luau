@@ -298,7 +298,7 @@ function M.execute(name: string?, arguments, options, done)
   elseif name == "web_search" then
     M.web_search(arguments ~= nil and arguments.query or nil, done)
   else
-    done({ ok = false, text = "Herramienta desconocida: " .. tostring(name) })
+    done({ ok = false, text = i18n.tr("tool.unknown_named", { name = tostring(name) }) })
   end
 end
 
