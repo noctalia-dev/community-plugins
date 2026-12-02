@@ -63,7 +63,8 @@ local function renderTrack(name, windows, showPercentage)
   if name ~= "" then
     table.insert(children, ui.label({
       text = name, color = "on_surface_variant",
-      width = vertical and 26 or nil, maxLines = 1,
+      fontSize = vertical and 11 or nil,
+      maxWidth = vertical and 26 or 180, maxLines = 1,
     }))
   end
   local tracks = {}
@@ -81,7 +82,8 @@ local function renderTrack(name, windows, showPercentage)
   if showPercentage then
     table.insert(children, ui.label({
       text = table.concat(percentages, vertical and "\n" or " · "),
-      fontSize = vertical and 11 or nil, align = "center",
+      fontSize = vertical and 11 or nil, textAlign = "center",
+      maxLines = vertical and #windows or 1,
     }))
   end
   barWidget.render(container({ gap = vertical and 5 or 7, align = "center" }, children))
@@ -96,7 +98,7 @@ local function renderNotice(cfg, name, glyph, message, tooltip)
     local container = vertical and ui.column or ui.row
     barWidget.render(container({ gap = 6, align = "center" }, {
       ui.glyph({ name = glyph, size = 14, color = color }),
-      ui.label({ text = text, color = color, maxLines = 1, width = vertical and 26 or nil }),
+      ui.label({ text = text, color = color, fontSize = vertical and 11 or nil, maxLines = 1, maxWidth = vertical and 26 or nil }),
     }))
     return
   end
