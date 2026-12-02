@@ -463,7 +463,6 @@ local function exitNodeList()
       radius = 8,
       onClick = "onOpenMullvad",
     }, {
-      ui.image({ path = "mullvad.svg", width = 20, height = 20, fit = "contain" }),
       ui.label({ text = tr("panel.mullvad"), flexGrow = 1 }),
       ui.glyph({ name = "chevron-right", size = 14 }),
     }))
@@ -662,9 +661,6 @@ function render()
         onClick = "onBack",
       }),
     }
-    if view == "mullvad" then
-      table.insert(heading, ui.image({ path = "mullvad.svg", width = 20, height = 20, fit = "contain" }))
-    end
     table.insert(heading, ui.label({
       text = tr(view == "mullvad" and "panel.mullvad" or "panel.exit-nodes"),
       fontSize = 16,
