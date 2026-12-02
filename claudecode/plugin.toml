@@ -147,21 +147,21 @@ entry = "widget.luau"
   description_key = "settings.show_profile_name.description"
   default = false
 
-  # What rides beside the percentage. Describes the window the ring tracks (the
-  # 5-hour one when the metric is "both"), so the two never disagree.
   [[widget.setting]]
-  key = "pill_extras"
-  type = "select"
-  label_key = "settings.pill_extras.label"
-  description_key = "settings.pill_extras.description"
-  default = "none"
+  key = "show_time_left"
+  type = "bool"
+  label_key = "settings.show_time_left.label"
+  description_key = "settings.show_time_left.description"
+  default = false
   visible_when = { key = "pill_style", values = ["glyph_text", "ring_text", "quota_track", "remaining_ring"] }
-  options = [
-    { value = "none", label_key = "settings.pill_extras.options.none" },
-    { value = "countdown", label_key = "settings.pill_extras.options.countdown" },
-    { value = "pace", label_key = "settings.pill_extras.options.pace" },
-    { value = "both", label_key = "settings.pill_extras.options.both" },
-  ]
+
+  [[widget.setting]]
+  key = "show_pace"
+  type = "bool"
+  label_key = "settings.show_pace.label"
+  description_key = "settings.show_pace.description"
+  default = false
+  visible_when = { key = "pill_style", values = ["glyph_text", "ring_text", "quota_track", "remaining_ring"] }
 
   # Ring geometry. Keep the diameter under the bar height or it gets clipped.
   [[widget.setting]]

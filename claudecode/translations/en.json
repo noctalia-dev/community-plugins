@@ -43,16 +43,6 @@
         "usd": "USD ($)"
       }
     },
-    "pill_extras": {
-      "description": "Show the countdown, pace, or both. With the Both metric selected, these details describe the 5-hour window when available.",
-      "label": "Bar extras",
-      "options": {
-        "both": "Time left + pace",
-        "countdown": "Time left",
-        "none": "Nothing",
-        "pace": "Pace (↑/↓ points)"
-      }
-    },
     "pill_metric": {
       "description": "Which rate window the bar pill shows.",
       "label": "Bar metric",
@@ -98,6 +88,10 @@
     "ring_track_color": {
       "label": "Ring track fallback color"
     },
+    "show_pace": {
+      "description": "Show how many percentage points you are ahead of pace (↑) or behind (↓).",
+      "label": "Show pace"
+    },
     "show_percentage": {
       "description": "Show percentages beside the graphic or glyph.",
       "label": "Show percentages"
@@ -105,6 +99,10 @@
     "show_profile_name": {
       "description": "Show the profile name on this pill. The tooltip also identifies pinned profiles.",
       "label": "Show profile name"
+    },
+    "show_time_left": {
+      "description": "Show the countdown to the next reset.",
+      "label": "Show time left"
     }
   },
   "settings_tooltip": "Plugin settings",

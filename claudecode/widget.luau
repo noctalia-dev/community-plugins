@@ -30,11 +30,12 @@ local function config()
   local legacyRingOnly = style == "ring"
   return {
     metric = noctalia.getConfig("pill_metric") or "five_hour",
-    extras = noctalia.getConfig("pill_extras") or "none",
     style = legacyRingOnly and "ring_text" or style,
     legacyRingOnly = legacyRingOnly,
     showPercentage = noctalia.getConfig("show_percentage") ~= false,
     showProfile = noctalia.getConfig("show_profile_name") == true,
+    showTimeLeft = noctalia.getConfig("show_time_left") == true,
+    showPace = noctalia.getConfig("show_pace") == true,
     size = tonumber(noctalia.getConfig("ring_size")) or 16,
     thickness = tonumber(noctalia.getConfig("ring_thickness")) or 3,
     fillColor = noctalia.getConfig("ring_color"),
@@ -48,14 +49,14 @@ local function labelText(name, text)
   return `{name} · {text}`
 end
 
-local function pillExtras(window, mode)
+local function pillExtras(window, cfg)
   local extras = {}
-  if mode == "countdown" or mode == "both" then
+  if cfg.showTimeLeft then
     local countdown = shared.formatCountdownShort(window.reset)
     if countdown then table.insert(extras, countdown) end
   end
   local delta = window.p.delta
-  if (mode == "pace" or mode == "both") and delta ~= nil then
+  if cfg.showPace and delta ~= nil then
     table.insert(extras, (delta >= 0 and "↑" or "↓") .. tostring(round(math.abs(delta))))
   end
   return table.concat(extras, " ")
@@ -107,7 +108,7 @@ local function renderTrack(name, windows, cfg)
     table.insert(children, container({ gap = 3, align = "center" }, percentages))
   end
   local first = windows[1]
-  local extras = pillExtras(first, cfg.extras)
+  local extras = pillExtras(first, cfg)
   if extras ~= "" then
     table.insert(children, extrasLabel(extras, quotaColor(first.p.status, "on_surface_variant"), vertical))
   end
@@ -168,9 +169,8 @@ local function renderClassic(cfg, profile, name, windows, showRemaining)
       table.insert(percentages, `{round(value)}%`)
     end
   end
-  local extras = showDetails and pillExtras(first, cfg.extras) or ""
-  local showsPace = cfg.extras == "pace" or cfg.extras == "both"
-  local showWarning = not showsPace and (worst == "over" or worst == "over_quota")
+  local extras = showDetails and pillExtras(first, cfg) or ""
+  local showWarning = not cfg.showPace and (worst == "over" or worst == "over_quota")
   if showRemaining and extras ~= "" and barWidget.isVertical() then
     local children = {
       ringPath and ui.image({ path = ringPath, width = cfg.size, height = cfg.size })

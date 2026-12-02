@@ -63,8 +63,8 @@ to see the countdown and reset time.
 
 With the **Both** metric, the track stacks the 5-hour window above the weekly
 window. The ring draws the 5-hour window and can show both percentages beside it.
-Turn off **Show profile name** and **Show percentages** and set **Bar extras** to
-**Nothing** for a graphics-only pill.
+Turn off **Show profile name**, **Show percentages**, **Show time left**, and
+**Show pace** for a graphics-only pill.
 Keep the profile name visible to tell pinned accounts apart on the bar.
 
 Choose **Usage ring** for a ring that fills as you use the allowance. Saved
@@ -77,12 +77,17 @@ Ring size, thickness, and fallback colors appear only for ring styles.
 Noctalia's **Show glyph** control under **Content** can hide the icon in the
 **Glyph** style for a text-only pill.
 
-`pill_extras` can show the time left in the window
-(`17% · 3h 20m`), the pace against the clock (`↓16` is sixteen points under where the
-window says you should be, `↑16` is sixteen over), both, or neither. It describes
-the selected window. Under `both`, it follows the 5-hour window when available and
-the weekly window otherwise. With pace showing, the bare `↑` cue in the glyph and
-ring styles steps aside so the number can show the difference.
+**Show time left** adds the reset countdown (for example, `3h 20m`). **Show pace**
+adds the difference in percentage points (`↓16` is sixteen points under pace and
+`↑16` is sixteen over). Both switches follow the selected window. With the **Both**
+metric, they follow the 5-hour window when available and the weekly window
+otherwise. With pace showing, the glyph and ring styles use the number in place
+of the usual `↑` warning cue.
+
+If you set **Bar extras** in an older version, turn on the corresponding switches
+once per widget. In TOML, replace `pill_extras = "countdown"` with
+`show_time_left = true`, `pill_extras = "pace"` with `show_pace = true`, and
+`pill_extras = "both"` with both settings. Both switches default to off.
 
 You can rebind either button in the bar's gesture settings. The built-in left-click
 handler opens the panel for the profile pinned to that pill.
@@ -179,7 +184,8 @@ with the widget.
 | `pill_style` | `select` | `glyph_text` | Glyph (`glyph_text`), Usage ring (`ring_text`), Quota track (`quota_track`) or Quota ring (`remaining_ring`). |
 | `show_percentage` | `bool` | `true` | Show percentages on the pill. |
 | `show_profile_name` | `bool` | `false` | Show the profile name on the pill. |
-| `pill_extras` | `select` | `none` | Extra text on the pill: `countdown`, `pace`, `both` or `none`. |
+| `show_time_left` | `bool` | `false` | Show the reset countdown on the pill. |
+| `show_pace` | `bool` | `false` | Show the difference in percentage points against pace. |
 | `ring_size` | `int` | `16` | Ring diameter in pixels (10–28). Keep it under the bar height or it clips. |
 | `ring_thickness` | `int` | `3` | Ring stroke width in pixels (1–6). |
 | `ring_color` | `color` | `#89B4FA` | Ring progress color, used only when a palette role does not resolve. |
