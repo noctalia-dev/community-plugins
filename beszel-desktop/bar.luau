@@ -251,17 +251,31 @@ local function buildTooltip(sys, latest, state, filter, alerts)
   return rows
 end
 
-local function barPill(glyphName, text, width, color)
-  return ui.row({ gap = 3, align = "center" }, {
-    ui.glyph({ name = glyphName, size = 14, color = color }),
+local PCT_SLOT_MIN_WIDTH = 28
+local TEMP_SLOT_MIN_WIDTH = 34
+local NET_SLOT_MIN_WIDTH = 36
+
+local function fixedSlot(text, minWidth, color)
+  return ui.row({ minWidth = minWidth, align = "center", justify = "end" }, {
     ui.label({
       text = text,
-      width = width,
-      maxWidth = width,
-      textAlign = "end",
       color = color,
       maxLines = 1,
     }),
+  })
+end
+
+local function barPill(glyphName, text, width, color)
+  return ui.row({ gap = 3, align = "center" }, {
+    ui.glyph({ name = glyphName, size = 14, color = color }),
+    fixedSlot(text, width, color),
+  })
+end
+
+local function networkPill(glyphName, text, color)
+  return ui.row({ gap = 3, align = "center" }, {
+    fixedSlot(text, NET_SLOT_MIN_WIDTH, color),
+    ui.glyph({ name = glyphName, size = 14, color = color }),
   })
 end
 
@@ -273,16 +287,16 @@ local function appendNetworkItems(items, latest, networkMode, color)
   local sent = tonumber(latest.net_sent_bps) or 0
 
   if networkMode == "split" then
-    table.insert(items, ui.row({ gap = 5, align = "center" }, {
-      barPill("arrow-down", fmt.formatCompactRate(recv), 48, color),
-      barPill("arrow-up", fmt.formatCompactRate(sent), 48, color),
+    table.insert(items, ui.row({ gap = 4, align = "center" }, {
+      networkPill("arrow-down", fmt.formatCompactRate(recv), color),
+      networkPill("arrow-up", fmt.formatCompactRate(sent), color),
     }))
   elseif networkMode == "combined" then
-    table.insert(items, barPill("arrows-up-down", fmt.formatCompactRate(recv + sent), 48, color))
+    table.insert(items, networkPill("arrows-up-down", fmt.formatCompactRate(recv + sent), color))
   elseif networkMode == "download" then
-    table.insert(items, barPill("arrow-down", fmt.formatCompactRate(recv), 48, color))
+    table.insert(items, networkPill("arrow-down", fmt.formatCompactRate(recv), color))
   elseif networkMode == "upload" then
-    table.insert(items, barPill("arrow-up", fmt.formatCompactRate(sent), 48, color))
+    table.insert(items, networkPill("arrow-up", fmt.formatCompactRate(sent), color))
   end
 end
 
@@ -495,7 +509,12 @@ render = function()
     local pct = tonumber(latest.cpu_pct) or 0
     table.insert(
       items,
-      barPill("cpu-usage", fmt.padPercent(pct), 34, metricColor(state, statusColor, pct, warnPct, dangerPct))
+      barPill(
+        "cpu-usage",
+        fmt.padPercent(pct),
+        PCT_SLOT_MIN_WIDTH,
+        metricColor(state, statusColor, pct, warnPct, dangerPct)
+      )
     )
   end
 
@@ -503,7 +522,12 @@ render = function()
     local pct = tonumber(latest.mem_pct) or 0
     table.insert(
       items,
-      barPill("memory", fmt.padPercent(pct), 34, metricColor(state, statusColor, pct, warnPct, dangerPct))
+      barPill(
+        "memory",
+        fmt.padPercent(pct),
+        PCT_SLOT_MIN_WIDTH,
+        metricColor(state, statusColor, pct, warnPct, dangerPct)
+      )
     )
   end
 
@@ -513,7 +537,12 @@ render = function()
       local pct = tonumber(gpu.usage_pct) or 0
       table.insert(
         items,
-        barPill("cpu-2", fmt.padPercent(pct), 34, metricColor(state, statusColor, pct, warnPct, dangerPct))
+        barPill(
+          "cpu-2",
+          fmt.padPercent(pct),
+          PCT_SLOT_MIN_WIDTH,
+          metricColor(state, statusColor, pct, warnPct, dangerPct)
+        )
       )
     end
   end
@@ -522,14 +551,19 @@ render = function()
     local tempColor = state == "connected"
       and fmt.tempSeverityColor(latest.temp_max_c, "on_surface")
       or statusColor
-    table.insert(items, barPill("temperature", fmt.formatTemp(latest.temp_max_c), 38, tempColor))
+    table.insert(items, barPill("temperature", fmt.formatTemp(latest.temp_max_c), TEMP_SLOT_MIN_WIDTH, tempColor))
   end
 
   if opts.showDisk and latest.disk_pct ~= nil then
     local pct = tonumber(latest.disk_pct) or 0
     table.insert(
       items,
-      barPill("database", fmt.padPercent(pct), 34, metricColor(state, statusColor, pct, warnPct, dangerPct))
+      barPill(
+        "database",
+        fmt.padPercent(pct),
+        PCT_SLOT_MIN_WIDTH,
+        metricColor(state, statusColor, pct, warnPct, dangerPct)
+      )
     )
   end
 
@@ -547,7 +581,12 @@ render = function()
       local pct = tonumber(latest.cpu_pct) or 0
       table.insert(
         items,
-        barPill("cpu-usage", fmt.padPercent(pct), 30, metricColor(state, statusColor, pct, warnPct, dangerPct))
+        barPill(
+          "cpu-usage",
+          fmt.padPercent(pct),
+          PCT_SLOT_MIN_WIDTH,
+          metricColor(state, statusColor, pct, warnPct, dangerPct)
+        )
       )
     end
   end

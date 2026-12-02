@@ -992,20 +992,22 @@ local function buildContainersSection(latest)
         maxLines = 1,
       }),
       ui.row({ gap = 8, align = "center" }, {
-        ui.label({
-          text = string.format("%.1f%%", tonumber(c.cpu_pct) or 0),
-          width = 38,
-          textAlign = "end",
-          fontSize = 11,
-          fontWeight = "medium",
-          color = "on_surface",
+        ui.row({ minWidth = 38, align = "center", justify = "end" }, {
+          ui.label({
+            text = string.format("%.1f%%", tonumber(c.cpu_pct) or 0),
+            fontSize = 11,
+            fontWeight = "medium",
+            color = "on_surface",
+            maxLines = 1,
+          }),
         }),
-        ui.label({
-          text = fmt.formatMb(c.mem_mb or 0),
-          width = 56,
-          textAlign = "end",
-          fontSize = 11,
-          color = "on_surface_variant",
+        ui.row({ minWidth = 56, align = "center", justify = "end" }, {
+          ui.label({
+            text = fmt.formatMb(c.mem_mb or 0),
+            fontSize = 11,
+            color = "on_surface_variant",
+            maxLines = 1,
+          }),
         }),
       }),
     }))

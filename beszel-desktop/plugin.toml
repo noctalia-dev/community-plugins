@@ -1,6 +1,6 @@
 id           = "henriksvensson/beszel-desktop"
 name         = "Beszel Desktop"
-version      = "0.5.1"
+version      = "0.5.2"
 plugin_api   = 48
 author       = "henriksvensson"
 license      = "MIT"
