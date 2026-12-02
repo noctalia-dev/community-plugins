@@ -28,15 +28,20 @@ body:
         - --- SELECT ---
         - 9router-control
         - 9router-monitor
+        - aerox5-wireless
         - agent-glow
         - agentik
         - agy
         - ai-triage
         - ai-usagebar
         - airpods
+        - alarm-clock
         - als-brightness
         - ambient-sounds
+        - ampere
+        - androidconnect
         - anilist
+        - aocctl
         - arch-audit
         - arch-updater
         - ask-claude
@@ -56,17 +61,20 @@ body:
         - battery-widget
         - bazaarsearch
         - beeminder
+        - beszel-desktop
         - better-clock
         - binance
         - bitdjinn
         - bloom
         - bookmarks
+        - caffeinate-plus
         - calculator
         - calculator-plus
         - calibre
         - case-convert
         - cat
         - cc-usage
+        - ccf-deadlines
         - charge-mode
         - cider
         - claude-cockpit
@@ -74,7 +82,9 @@ body:
         - claude-operator
         - claude-sessions
         - claudecode
+        - clearclock
         - cmd-runner
+        - cmf-buds
         - codexbar-meter
         - color_picker
         - competitive-programming-contest-tracker
@@ -84,6 +94,7 @@ body:
         - crashes
         - currency-exchange
         - cursor
+        - cursor-effects
         - custom-shortcut
         - cutemonitor-ups
         - daily-wallpaper
@@ -91,6 +102,7 @@ body:
         - deepseek_usage
         - default-apps
         - desktop-launcher
+        - desktop-lyrics
         - discord-voice
         - dnf-updater
         - dns-switcher
@@ -98,21 +110,31 @@ body:
         - dropkitty
         - dropwall
         - ds4-color
+        - easytier
         - emoji-picker
+        - encobuds
         - eyecare
         - f1
         - file-search
+        - flatpak-bg
+        - flexa
         - game-launcher
+        - gamepad-display
         - gamer-mode
         - geoip-monitor
         - git_companion
         - github-activity
+        - github-contributions-desktop
         - github-kanban
         - github-notifications
         - github-prs
+        - global-menu
         - gocryptfs
         - godot-provider
+        - grabit
         - gslapper
+        - habitica
+        - handy
         - hassio
         - headroom
         - headsetcontrol
@@ -123,6 +145,7 @@ body:
         - hypr-layout-switcher
         - hypr-screen-mirror
         - hypr-submap
+        - hyprland-minimize
         - hyprland-settings
         - hyprland-visual-editor
         - icons
@@ -137,45 +160,61 @@ body:
         - jalali_calendar
         - jetbrains-provider
         - k8s-status
+        - kanshi-profile
         - keybind-cheatsheet
+        - keyboard
         - keyboard-state
         - keychron-battery
         - keymap
         - keysmith
         - keyviz
         - kineticwe-layouts
+        - kuma-status
+        - kumacat
         - kwallet-secrets
+        - lamzu-mouse-battery
         - launcher-pass
         - layout-fix
         - librelinkup
         - lid-guard
         - link-ip-monitor
         - llamanager
+        - localcheck
         - localsend
         - localsend-plus
+        - logonbox
         - lrc
         - lunar-calendar
         - lunar-workspaces
         - lyrics
+        - lyrics-carousel
         - maildir
         - mango-displays
         - mango_layouts
         - mangowm-keymode
+        - mathsym
         - mawaqit
+        - media-downloader
         - media-island
         - media-lyrics
         - media-player-icon
+        - medinhibitor
+        - meeting-bar
         - mic-denoise
         - mihomo-control
         - mimir
         - mini-docker
         - misr-quran-radio
         - modernclock
+        - monkeytype-activity
+        - motionpaper
+        - mullvad
         - murattal
         - mx-control
         - mxmouse
         - nan-usage
         - ncs-visualizer
+        - nectarlink
         - network-control
         - network-monitor
         - network-toolkit
@@ -190,6 +229,7 @@ body:
         - niri-rules-studio
         - niri-workspace-preview
         - niri-workspace-stack
+        - niri-workspaces
         - nix-monitor
         - nix-search
         - nix-status
@@ -216,38 +256,52 @@ body:
         - opnsense
         - opnsense-traffic
         - oppo-pods
+        - overview
         - owntone-control
         - paged-todo
         - palette-creator
         - palettes
         - pass
+        - passwordless-sudo
         - performance-plus
         - phone-connect
         - phone-operate
+        - ping-monitor
         - pixel-buds
         - pixel-shift
+        - plugin-hub
         - podcasts
         - pomodoro
+        - pomodoro-heatmap
         - portctl
         - portforward
+        - prayer-times
         - printers
         - prismlauncher-instances
+        - process-manager
+        - process-monitor
         - processes
         - procmon
         - profile-switcher
         - proton-pass
+        - proton-wireguard
         - pulsar-mouse
         - qr-share
         - qrcode
+        - quick-alarm
         - quickask
         - quill
         - quranwidget
         - radio
         - razer
         - rbw-enhanced
+        - reaction
         - reading-list
         - region-recorder
         - remmina
+        - resurrect
+        - retro-hdd-led
+        - rog-control
         - rss-feeds
         - rss-notifier
         - ruh-vpn
@@ -255,7 +309,9 @@ body:
         - run-path
         - saved-desktop-widgets
         - screen-capture
+        - screen-control
         - screen-mirror
+        - screen-time
         - screen-toolkit
         - scroll-indicator
         - settings-to-nix
@@ -265,8 +321,11 @@ body:
         - shell-command
         - shelly
         - shift
+        - shipyard
         - shloka
         - sing-box-status
+        - sleep_timer
+        - social-block
         - sonolith
         - sony_headphones
         - soundcore-buds
@@ -274,20 +333,24 @@ body:
         - speedtest-meter
         - split-reset
         - spotify
+        - spotify-ambient
         - spotify-lyrics
         - spotify-media
         - ssh-launcher
         - stdout
         - sticky-notes
+        - storage-manager
         - super-caffeine
         - super-productivity
         - sway-mode
         - sway-scratchpad
+        - synced-lyrics
         - syncthing
         - system-monitor
         - system-updater
         - systemd
         - systempulse
+        - tablet-display
         - taildrop
         - tailnet
         - tailscale
@@ -304,12 +367,17 @@ body:
         - todoist-manager
         - token-monitor
         - topgrade-wrapper
+        - tuxedo-control-center
+        - typer
         - typing-stats
         - udiskie
+        - ufw
         - um5606_fan_state
         - umami
         - umbriel-displays
         - umbriel-monitor-control
+        - umbriel-scratchpad
+        - umbriel-settings
         - umbriel-submap
         - undershell
         - upbeat
@@ -324,7 +392,9 @@ body:
         - voxtype
         - vpn-manager
         - vrchat-status
+        - vscode
         - w-engine
+        - wallpaper-brightness
         - wallpaper-deck
         - wallpaper-switcher
         - wallpaper-widget
@@ -339,10 +409,12 @@ body:
         - workspace-restore
         - world-radio
         - xwayland
+        - youtube-explorer
         - youtube-search
         - yt-music
         - zakker
         - zed-provider
+        - zellij-provider
 
     validations:
       required: true

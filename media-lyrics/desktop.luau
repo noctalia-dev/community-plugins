@@ -1,4 +1,12 @@
 --!nonstrict
+-- Every entry render is wrapped: one rejected ui node (or one bad string)
+-- must NOT kill the state callback the render runs in - the host would stop
+-- updating that surface until a plugin reload. The implementation is a
+-- forward-declared local bound below (no globals).
+local renderImpl
+local function render()
+  if renderImpl then pcall(renderImpl) end
+end
 -- Desktop widget: now-playing + synced lyrics as a background layer-shell tile.
 --
 -- Why this exists (ROADMAP "pinned to desktop"): a persistent *panel* still goes
@@ -16,8 +24,19 @@
 -- desktop widget drives the very same service.
 
 local snap = nil
+-- Published position used for LINE SELECTION (matches the panel/state publish cadence).
+local lineClockPos = 0
+
+-- Last visibility pushed to desktopWidget.setVisible; only send on change.
+local shown = true
 
 -- ── settings ────────────────────────────────────────────────────────────────
+
+local function cfgStr(key, fallback)
+  local ok, v = pcall(function() return noctalia.getConfig(key) end)
+  if ok and type(v) == "string" and v ~= "" then return v end
+  return fallback
+end
 
 local function cfgBool(key, fallback)
   local ok, v = pcall(function() return noctalia.getConfig(key) end)
@@ -34,6 +53,25 @@ local function cfgInt(key, fallback, lo, hi)
   return n
 end
 
+local function cfgColor(key, fallback)
+  local ok, v = pcall(function() return noctalia.getConfig(key) end)
+  if ok and type(v) == "string" and v ~= "" then return v end
+  return fallback
+end
+
+-- Far rows sit back at reduced strength. Theme roles take an alpha suffix;
+-- a hex value cannot be dimmed safely, so it passes through unchanged.
+-- A role that already carries an alpha ("primary/0.9") has it scaled instead
+-- of being skipped (the old check left such rows at full strength).
+local function dim(c)
+  if c:sub(1, 1) == "#" then return c end
+  local base, a = c:match("^(.-)/([%d%.]+)$")
+  if base then
+    return base .. "/" .. (math.floor((tonumber(a) or 1) * 0.55 * 100 + 0.5) / 100)
+  end
+  return c .. "/0.55"
+end
+
 -- ── helpers ─────────────────────────────────────────────────────────────────
 
 local function fmtTime(sec)
@@ -42,6 +80,10 @@ local function fmtTime(sec)
   local s = sec % 60
   return string.format("%d:%02d", m, s)
 end
+
+-- Word-timing helpers (enhanced LRC parsing and the highlight sweep) live in
+-- lyrics_lib so the panel, the widget and the unit tests share one implementation.
+local lyrics_lib = require("./lyrics_lib.luau")
 
 local function singleLine(text)
   text = tostring(text or "")
@@ -65,64 +107,34 @@ end
 -- embedded newline; the same approach is used here. Widths are measured in em with
 -- a per-character advance table rather than in character counts, because "i" and
 -- "m" are nowhere near the same width.
-local function toChars(text)
-  local chars, i = {}, 1
-  while i <= #text do
-    local b = string.byte(text, i) or 0
-    local step = 1
-    if b >= 0xF0 then step = 4 elseif b >= 0xE0 then step = 3 elseif b >= 0xC0 then step = 2 end
-    chars[#chars + 1] = string.sub(text, i, i + step - 1)
-    i = i + step
-  end
-  return chars
-end
+local toChars = lyrics_lib.toChars
+local charAdv = lyrics_lib.charAdv
+local unitEm = lyrics_lib.unitEm
+local truncEm = lyrics_lib.truncEm
 
-local function charAdv(c)
-  local o = string.byte(c) or 32
-  if o >= 0x80 then return 1.0 end                      -- CJK / emoji: full width
-  if c == " " then return 0.28 end
-  if c == "i" or c == "l" or c == "I" then return 0.27 end
-  if c == "m" then return 0.92 end
-  if c == "w" or c == "M" or c == "W" then return 0.80 end
-  if c == "." or c == "," or c == ":" or c == ";" or c == "'" or c == "!"
-     or c == "|" or c == "`" then return 0.28 end
-  if c == "(" or c == ")" or c == "[" or c == "]" or c == "{" or c == "}" then return 0.35 end
-  if c == "j" or c == "t" or c == "f" or c == "r" then return 0.39 end
-  if string.find("ABCDGHNOQRUVXY", c, 1, true) then return 0.64 end
-  return 0.56
-end
-
-local function unitEm(text)
-  local u = 0
-  for _, ch in ipairs(toChars(text)) do u = u + charAdv(ch) end
-  return u
-end
-
-local ADV_SPACE = 0.28
-
--- Hard-cut to a whole number of em, never splitting a UTF-8 sequence.
-local function truncEm(text, capEm)
-  local out, used = {}, 0
-  for _, ch in ipairs(toChars(text)) do
-    local a = charAdv(ch)
-    if used + a > capEm then return table.concat(out) .. "…" end
-    out[#out + 1] = ch
-    used = used + a
-  end
-  return table.concat(out)
-end
 
 -- Single-line text that fits a fixed pixel width, cut with an ellipsis.
+-- SAFETY = 1.12: the charAdv table under-measures the live font just enough
+-- that an "it fits" verdict could still overflow and the label word-wrapped
+-- early ("Party Rock / Anthem" while "Anthem" still had room - owner). The
+-- margin makes the ellipsis engage before the real edge.
+local ADV_SAFETY = 1.12
 local function fit(text, widthPx, fontSize)
   if not widthPx or widthPx <= 0 then return text end
-  return truncEm(text, widthPx / (fontSize or 12))
+  return truncEm(text, (widthPx / (fontSize or 12)) / ADV_SAFETY)
 end
 
 -- Break a line into AT MOST two display lines that fit `maxW` px at `fontSize`.
 -- A line needing exactly two sub-lines breaks near the middle so the halves look
 -- balanced; anything longer fills the first line and is then ellipsized, because
 -- the row only reserves room for two. Returns the input unchanged when it fits.
-local function wrapLyric(text, fontSize, maxW)
+-- Memoised wrapper below: the tick must not re-wrap (host CPU budget is 25 ms).
+-- Space advance shared with the wrap math, derived from the measured width
+-- table so it can never drift from it (the wave-2 unification dropped the old
+-- local and left ADV_SPACE a nil global -> arithmetic crash in render()).
+local ADV_SPACE = lyrics_lib.charAdv(" ")
+
+local function _wrapLyricImpl(text, fontSize, maxW)
   local capEm = (maxW or 0) / (fontSize or 12)
   if capEm <= 0 then return text end
   -- EVERY row is returned as exactly two display lines, a short one padded with a
@@ -175,28 +187,30 @@ local function wrapLyric(text, fontSize, maxW)
   return table.concat(cur, " ")
 end
 
--- Position now, interpolated from the last published sample (the service only
--- publishes every 150 ms; the desktop widget ticks on second boundaries, so a
--- naive read would step visibly).
-local function interpPos(s)
-  if type(s) ~= "table" then return 0 end
-  local base = tonumber(s.posSec) or 0
-  if not s.playing then return base end
-  local at = tonumber(s.posAtMs) or 0
-  if at <= 0 then return base end
-  local nowMs = 0
-  pcall(function() nowMs = noctalia.nowMs() end)
-  if nowMs <= 0 or nowMs < at then return base end
-  local pos = base + (nowMs - at) / 1000
-  local len = tonumber(s.lengthSec) or 0
-  if len > 0 and pos > len then pos = len end
-  return pos
+local _wrapCache = {}
+local _wrapCacheN = 0
+local WRAP_CACHE_MAX = 512 -- bounded: a long session must not grow it forever
+local function wrapLyric(text, fontSize, maxW)
+  if text == nil or text == "" then return text end
+  local key = (text or "") .. "\x1f" .. tostring(fontSize) .. "\x1f" .. tostring(maxW)
+  local c = _wrapCache[key]
+  if c ~= nil then return c end
+  local r = _wrapLyricImpl(text, fontSize, maxW)
+  if _wrapCacheN >= WRAP_CACHE_MAX then
+    _wrapCache = {}
+    _wrapCacheN = 0
+  end
+  _wrapCache[key] = r
+  _wrapCacheN = _wrapCacheN + 1
+  return r
 end
 
 -- Which lyric line is current: the last line whose timestamp has passed.
-local function activeLine(s)
+-- posOverride: a position already sampled this render (interpPos stays stable
+-- within a render; sweep/time label share ONE sample per render).
+local function activeLine(s, posOverride)
   if type(s) ~= "table" or type(s.lyrics) ~= "table" then return 0 end
-  local pos = interpPos(s)
+  local pos = posOverride or lyrics_lib.interpPos(s)
   local idx = 0
   for i = 1, #s.lyrics do
     local t = tonumber(s.lyrics[i].time) or -1
@@ -224,14 +238,10 @@ end
 -- Only the middle's content changes between states; its box never does, so the
 -- header sits at the top and the transport at the bottom in every state alike.
 --
--- Row heights below are what the host actually produces, measured on the desktop:
--- 12px text renders 16px a line, the 14px active line 18px, and a wrapped row costs
--- two lines. Guessing these wrong is what would put the geometry off.
-
-local ROW_H = 16
-local ROW_H_ACTIVE = 18
-local ROW_H_FS = 12
-local ROW_H_ACTIVE_FS = 14
+-- Row height is what the host actually produces, measured on the desktop:
+-- 12px text renders a 16px line, 14px renders 18px, so a row is font_size + 4 px
+-- and a wrapped lyric costs two rows. Guessing this wrong is what would put the
+-- geometry off — the window below is built from that one measured relation.
 
 -- A snapshot with every field the render path touches, so no branch needs a nil
 -- check and the idle state lays out through exactly the same code as a playing one.
@@ -244,32 +254,132 @@ local function idleSnapshot()
   }
 end
 
-local function render()
+-- The widget's own box: the desktopWidget.* library has NO size getter (the
+-- host binding exposes render / setWantsSecondTicks / setNeedsFrameTick /
+-- setVisible only), but the widget editor stores box_width / box_height in the
+-- host's `desktop_widgets` config and `noctalia.getSetting` reads it on every
+-- supported host. Cached for a few seconds so frame ticks do not re-read the
+-- config 60x a second; the host rebuilds the entry on settings changes and the
+-- next read picks a resized box up.
+-- Geometry probe (local debugging aid): `touch /tmp/ml-debug-geometry` on the
+-- host draws magenta / green marker strips at the content edges and a cyan
+-- border on the background image, so a screenshot can be measured in pixels
+-- instead of guessed at. Never enabled on a user system (the file does not
+-- exist there).
+local function debugGeometry()
+  local ok, v = pcall(function() return noctalia.fileExists("/tmp/ml-debug-geometry") end)
+  if not (ok and v == true) then return false end
+  -- Self-expiring: write an epoch-seconds deadline into the flag file (e.g.
+  -- `date -d '+15 min' +%s > /tmp/ml-debug-geometry`) so a forgotten flag can
+  -- never leak markers onto a screen someone is looking at.
+  local okR, txt = pcall(function() return noctalia.readFile("/tmp/ml-debug-geometry") end)
+  if okR and type(txt) == "string" then
+    local deadline = tonumber((txt:gsub("%s", "")))
+    if deadline ~= nil then return os.time() < deadline end
+  end
+  return true
+end
+
+-- The host insets a desktop widget's declarative tree inside its tile by these
+-- amounts. Measured with the /tmp/ml-debug-geometry markers: the magenta strip
+-- painted at the tree origin landed 13 px right and 10 px down from the tile's
+-- top-left corner. The background image is shifted by exactly that, so it runs
+-- edge to edge under the host's own padding.
+local HOST_INSET_X, HOST_INSET_Y = 13, 10
+
+local boxCache, boxAt = nil, 0
+local function widgetBox()
+  local now = os.time()
+  if boxCache ~= nil and (now - boxAt) < 3 then return boxCache or nil end
+  boxAt = now
+  boxCache = false
+  local okCfg, cfg = pcall(function() return noctalia.getSetting("desktop_widgets") end)
+  if okCfg and type(cfg) == "table" then
+    local okOut, outName = pcall(function() return noctalia.focusedOutputName() end)
+    boxCache = lyrics_lib.pickWidgetBox(cfg, okOut and outName or nil,
+      function(key) return noctalia.getConfig(key) end) or false
+  end
+  return boxCache or nil
+end
+
+renderImpl = function()
   local showArtist = cfgBool("show_artist", true)
   local showCover = cfgBool("show_cover", true)
-  local wantLines = cfgInt("lines", 3, 1, 9)
-  local width = cfgInt("width", 320, 160, 900)
-  local useBg = cfgBool("background", false)
-  local textW = width - (useBg and 30 or 0)   -- padding only exists with a card
+  local wantLines = cfgInt("lines", 3, 1, 15)
+  local width = cfgInt("width", 320, 160, 4000)
+  local fontSz = cfgInt("font_size", 12, 8, 96)
+  local color = cfgColor("color", "on_surface")
+  local activeColor = cfgColor("active_color", "primary")
+  local shadow = cfgBool("shadow", false)
+  local wordSweep = cfgBool("word_sweep", true)  -- off = whole-line highlight
+  local rowH = fontSz + 4                   -- measured: font_size + 4 px a line
+  -- The host card (background + background_padding, edited in the widget editor)
+  -- wraps OUTSIDE the content, so the text width is exactly the width setting.
+  local textW = width
+
+  -- Fixed-size mode: when the widget editor has a box for this instance, lay
+  -- the tree out at exactly that box (content box = box - 2 * background_padding,
+  -- the padding the host draws around the content). Without a box the widget
+  -- keeps its content-sized layout and no cover background.
+  local box = widgetBox()
+  local bgOn = cfgBool("cover_background", false)
+  local boxW, boxH -- the real content box: box minus the host's insets
+  if box then
+    boxW = math.max(120, box.w - 2 * HOST_INSET_X)
+    boxH = math.max(80, box.h - 2 * HOST_INSET_Y)
+    -- The box owns the layout in fixed-size mode, but `width` keeps a meaning:
+    -- it caps the TEXT column (wrap budget, title/artist widths). The transport
+    -- row always spans the content box (a narrower row cut the time label).
+    textW = boxW
+    if width > 0 and width < boxW then textW = width end
+  end
+  -- Bottom breather: the transport used to sit exactly on the content box's
+  -- last pixel row and lost its bottom edge to the clip.
+  local TRANSPORT_AIR = 8
 
   local live = (type(snap) == "table" and snap.hasPlayer == true)
   local s = live and snap or idleSnapshot()
+  -- ONE position sample per render shared by the active line, the karaoke sweep
+  -- and the time label.
+  local posLive = lyrics_lib.interpPos(s)
+  -- Line selection uses the PUBLISHED position (lineClockPos) so the desktop
+  -- widget switches lines together with the panel/mini/bar; posLive survives
+  -- only for the smooth per-frame word sweep (fillProgress). Frame ticks advance
+  -- only fillProgress; line selection is tied to state publishing, not per-frame.
+  local linePos = lineClockPos
 
-  -- Height of the middle band: a full window, every row on two lines, one of them
-  -- the active (taller) row. It is the WORST case, so the band never has to shrink
-  -- and its content can never overflow.
-  local midH = (wantLines - 1) * 2 * ROW_H + 2 * ROW_H_ACTIVE
+  -- Hide as a whole (card included) while there is nothing to show. Same rules
+  -- as the official lyrics widget: no player -> hide_when_no_media decides,
+  -- paused player -> hide_when_idle decides.
+  local vis
+  if not live then
+    vis = not cfgBool("hide_when_no_media", false)
+  else
+    vis = (not cfgBool("hide_when_idle", false)) or s.playing == true
+  end
+  if vis ~= shown then
+    shown = vis
+    pcall(function() desktopWidget.setVisible(vis) end)
+  end
+
+  -- Height of the middle band: a full window with every lyric wrapped onto two
+  -- rows — the WORST case, so the band never shrinks and never overflows. The
+  -- +4 px slack keeps the floor() below from dropping the second row of a
+  -- single lyric (lines = 1 still shows two rows).
+  -- In a fixed box the middle band FLEXES to whatever the header and transport
+  -- leave (no guessed band height); midH is the content-sized-mode budget only.
+  local midH = wantLines * 2 * rowH + 4
 
   -- ── band 1: header ─────────────────────────────────────────────────────────
   local headKids = {}
   if showCover then
     if type(s.artUrl) == "string" and s.artUrl ~= "" and noctalia.fileExists(s.artUrl) then
       headKids[#headKids + 1] = ui.image({ key = "cover", path = s.artUrl,
-        width = 56, height = 56, radius = 14, fit = "cover" })
+        width = 56, height = 56, radius = 14, fit = "contain" })
     else
-      headKids[#headKids + 1] = ui.box({ key = "coverph", width = 56, height = 56,
-        radius = 14, fill = "surface_container/0.6", border = "outline_variant/0.5", borderWidth = 1,
-        align = "center" }, {
+      headKids[#headKids + 1] = ui.column({ key = "coverph", width = 56, height = 56,
+        align = "center", justify = "center", radius = 14,
+        fill = "surface_container/0.6", border = "outline_variant/0.5", borderWidth = 1 }, {
         ui.glyph({ name = live and "disc" or "music-off", size = 30, color = "on_surface_variant" }),
       })
     end
@@ -280,12 +390,21 @@ local function render()
   local artist = singleLine(s.artist ~= "" and s.artist or s.album)
   if artist == "" then artist = noctalia.tr("common.unknown-artist") end
 
+  -- ONE line, guaranteed: maxLines = 1 (the label must never fold onto two -
+  -- it shifted the lyric window down: "то названия в две строки, то артисты").
+  -- The box is an EXPLICIT width= like the panel's textLine pattern - do NOT
+  -- use maxWidth here: the host's maxWidth units are not label pixels and it
+  -- ellipsised "Swedish House Mafia" at ~16 chars while free space remained
+  -- (owner: "место ещё очень много, а название сокращается"). fit() above only
+  -- adds the ellipsis on genuine overflow.
+  local infoW = textW - (showCover and 66 or 0)  -- header column: minus cover+gap
   local infoKids = {
-    ui.label({ key = "title", text = fit(title, textW, 15), fontSize = 15, color = "on_surface" }),
+    ui.label({ key = "title", text = fit(title, infoW, 15), fontSize = 15,
+      color = "on_surface", maxLines = 1, width = infoW }),
   }
   if showArtist then
-    infoKids[#infoKids + 1] = ui.label({ key = "artist", text = fit(artist, textW, 12),
-      fontSize = 12, color = "on_surface_variant" })
+    infoKids[#infoKids + 1] = ui.label({ key = "artist", text = fit(artist, infoW, 12),
+      fontSize = 12, color = "on_surface_variant", maxLines = 1, width = infoW })
   end
   headKids[#headKids + 1] = ui.column({ key = "info", gap = 2, align = "start", flexGrow = 1 }, infoKids)
   local header = ui.row({ key = "header", gap = 10, align = "center" }, headKids)
@@ -301,16 +420,40 @@ local function render()
   --     and the slots that are left over are filled with a space so they still occupy
   --     a line. The current line is emphasised by colour alone, never by a bigger font,
   --     because a bigger font would make its slot taller.
-  local maxSlots = math.max(1, math.floor((midH + 3) / (ROW_H + 3)))
-  local slotText, slotKind = {}, {}
+  local maxSlots
+  if box then
+    -- Fixed box: show what the `lines` setting asks for (two slots per line, the
+    -- worst-case wrap). Filling the whole box with slots is what made the text
+    -- tiny and pushed the transport out: the box is a frame, not a mandate.
+    local cap = math.max(1, math.floor((boxH - 104) / (rowH + 3)))
+    maxSlots = math.min(math.max(1, 2 * wantLines), cap)
+  else
+    maxSlots = math.max(1, math.floor((midH + 3) / (rowH + 3)))
+  end
+  local slotText, slotKind, slotFill = {}, {}, {}
 
   local lines = (type(s.lyrics) == "table" and #s.lyrics > 0) and s.lyrics or nil
   if lines then
     local n = #lines
-    -- activeLine returns 0 until the playhead passes the first timestamp
-    local active = math.min(math.max(activeLine(s), 1), n)
+    -- activeLine returns 0 until the playhead passes the first timestamp.
+    -- The WINDOW anchor clamps to 1 (so the list is anchored during the intro),
+    -- but the STYLED line must stay "none": the first line may not glow before
+    -- it is actually sung (owner: "светится с самого начала, а текст ещё не
+    -- начался"). curIdx 0 = nothing is current.
+    local rawActive = activeLine(s, linePos)
+    local active = math.min(math.max(rawActive, 1), n)
+    local curIdx = (rawActive >= 1) and rawActive or 0
+    -- Ноты в паузах: в хвосте инструментальной паузы активная строка показывает
+    -- маркер вместо зависшего текста (см. lyrics_lib.activeOrPause).
+    local pauseMarker = nil
+    if curIdx > 0 and cfgBool("pause_marker", true) then
+      local ap = lyrics_lib.activeOrPause(lines, linePos,
+        cfgInt("pause_gap_ms", 5000, 500, 60000),
+        cfgStr("pause_marker_text", "♪♪♪"), s.lengthSec)
+      if ap.kind == "pause" and ap.index == curIdx then pauseMarker = ap.text end
+    end
     local function pieces(i)
-      local w = wrapLyric(singleLine(lines[i].text), ROW_H_FS, textW) .. "\n"
+      local w = wrapLyric(singleLine(lines[i].text), fontSz, textW) .. "\n"
       local out = {}
       for piece in w:gmatch("([^\n]*)\n") do out[#out + 1] = piece end
       return out
@@ -331,30 +474,89 @@ local function render()
         growDown, switched = not growDown, true
       end
     end
+    -- Karaoke sweep: how far the highlight has moved through the CURRENT line.
+    -- Enhanced LRC carries word timestamps and the highlight steps word by word;
+    -- without them it sweeps evenly across the line's span. Each wrapped row of
+    -- the line then gets its own share of that sweep. `word_sweep` off keeps the
+    -- earlier look: the whole line is coloured at once and the highlight steps
+    -- line by line.
+    local cur = lines[active]
+    local lineStart = cur.time or 0
+    local lineEnd = (active < n and lines[active + 1].time) or s.lengthSec or (lineStart + 3)
+    local totalWords = 0
+    for _ in singleLine(cur.text):gmatch("%S+") do totalWords = totalWords + 1 end
+    local swept = (wordSweep and totalWords > 0) and
+      lyrics_lib.fillProgress(cur.words, posLive, lineStart, lineEnd, totalWords) or 0
+
+    local wordsBefore = 0
     for i = lo, hi do
-      local kind = (i == active) and "cur"
-        or (((i == active + 1) or (i == active - 1)) and "near" or "far")
-      for _, piece in ipairs(pieces(i)) do
+      -- Style ladder: "cur" ONLY for the real current line (never during the
+      -- intro); the anchor line of the intro reads as "near" at most.
+      local kind
+      if curIdx > 0 and i == curIdx then
+        kind = "cur"
+      else
+        local ref = (curIdx > 0) and curIdx or active
+        kind = (math.abs(i - ref) <= 1) and "near" or "far"
+      end
+      if i ~= curIdx then wordsBefore = 0 end
+      for pi, piece in ipairs(pieces(i)) do
+        -- Маркер паузы заменяет текст строки целиком. Высота строки сохраняется:
+        -- хвостовые подстроки переноса заполняются пробелами (как пустые слоты).
+        if pauseMarker and i == curIdx then
+          piece = (pi == 1) and pauseMarker or " "
+        end
         slotText[#slotText + 1] = piece
         slotKind[#slotKind + 1] = kind
+        local fill = false
+        if kind == "cur" and wordSweep and not (pauseMarker and i == curIdx) then
+          local rowWords, ranges = 0, {}
+          for first, last in piece:gmatch("()%S+()") do
+            rowWords = rowWords + 1
+            ranges[#ranges + 1] = first
+            ranges[#ranges + 1] = last - 1
+          end
+          if rowWords > 0 then
+            fill = { ranges = ranges,
+                     progress = math.max(0, math.min(rowWords, swept - wordsBefore)) }
+          end
+          wordsBefore = wordsBefore + rowWords
+        end
+        slotFill[#slotFill + 1] = fill
       end
     end
   else
     -- loading / nothing found / nothing playing: the hint sits in the first slot, and
     -- the rest of the slots stay empty, so the band is the same height in every state
     slotText[1] = noctalia.tr((s.lyricsStatus == "loading") and "panel.loading-lyrics"
-                                                              or "panel.no-lyrics")
+      or (s.lyricsStatus == "offline") and "panel.offline"
+      or "panel.no-lyrics")
     slotKind[1] = "hint"
   end
 
   local midNodes = {}
   for k = 1, maxSlots do
     local kind = slotKind[k]
-    local color = (kind == "cur" and "primary")
-      or (kind == "near" and "on_surface")
-      or "on_surface_variant"
-    midNodes[#midNodes + 1] = ui.label({ key = "slot" .. k,
-      text = slotText[k] or " ", fontSize = ROW_H_FS, color = color })
+    -- Depth of field: rows next to the current one read at full strength, the
+    -- rest sit back (dim). The current line is marked by colour only, never by
+    -- a bigger font — see GEOMETRY above.
+    local rowColor = (kind == "far") and dim(color) or color
+    local fill = slotFill[k]
+    -- ui.fillLabel (plugin_api 51) sweeps active_color over the text word by
+    -- word — the karaoke highlight. Older shells do not have it: fall back to
+    -- the plain label and let active_color mark the whole current line.
+    if fill and type(ui.fillLabel) == "function" then
+      local props = { key = "slot" .. k,
+        text = slotText[k] or " ", fontSize = fontSz, color = rowColor,
+        fillColor = activeColor, fillRanges = fill.ranges, fillProgress = fill.progress }
+      if shadow then props.shadow = true end
+      midNodes[#midNodes + 1] = ui.fillLabel(props)
+    else
+      local props = { key = "slot" .. k, text = slotText[k] or " ",
+        fontSize = fontSz, color = (kind == "cur") and activeColor or rowColor }
+      if shadow then props.shadow = true end
+      midNodes[#midNodes + 1] = ui.label(props)
+    end
   end
 
   -- ── band 3: transport ──────────────────────────────────────────────────────
@@ -363,8 +565,11 @@ local function render()
   -- if the row is wider than its buttons, so the row is given the same width budget as
   -- the rest of the content — as a minimum, which is all the host honours on a column
   -- anyway.
+  -- The transport row always spans the content box: capping it with `width`
+  -- pushed the time label back against the clip.
+  local rowW = (box and boxW) or textW
   local transport = ui.row({ key = "transport", gap = 4, align = "center",
-                             minWidth = textW }, {
+                             minWidth = rowW }, {
     ui.button({ glyph = "player-skip-back", glyphSize = 14, variant = "ghost", controlSize = "sm",
       enabled = s.canGoPrev == true, onClick = function() sendCmd("prev") end,
       tooltip = "Previous track" }),
@@ -376,38 +581,105 @@ local function render()
       enabled = s.canGoNext == true, onClick = function() sendCmd("next") end,
       tooltip = "Next track" }),
     ui.box({ key = "transportSlack", flexGrow = 1 }),
-    ui.label({ key = "time", text = fmtTime(interpPos(s)) .. " / " .. fmtTime(s.lengthSec),
-      fontSize = 11, color = "on_surface_variant" }),
+    -- Same brightness as the transport buttons: they set no color and take the
+    -- host default (on_surface); on_surface_variant drowned next to them.
+    ui.label({ key = "time", text = fmtTime(linePos) .. " / " .. fmtTime(s.lengthSec),
+      fontSize = 11, color = "on_surface" }),
   })
 
-  -- Match the built-in desktop widgets: no card, no border, no divider by default —
-  -- the content sits directly on the wallpaper. A background is opt-in, like the
-  -- built-in clock and weather widgets expose.
-  local rootProps = { key = "root", gap = 8, align = "start", minWidth = width }
-  if useBg then
-    rootProps.fill = "surface_container/0.85"
-    rootProps.radius = 14
-    rootProps.padding = 14
-    rootProps.border = "outline_variant/0.35"
-    rootProps.borderWidth = 1
+  -- No card drawn here: the host's widget editor owns the surface behind EVERY
+  -- desktop widget (background + background_opacity + background_padding +
+  -- background_radius) under the very `background` key a plugin setting would
+  -- collide with — that collision is what showed two Background toggles and one
+  -- card over another. Draw nothing and let the host pad around the content.
+  -- Fixed box: the lyric band grows to the free height and the block itself is
+  -- centred there with balanced springs (justify is ignored on a stretched
+  -- column on this host), so the transport rides the tile's bottom edge.
+  local midKids, midFlex = midNodes, nil
+  if box then
+    midFlex = 1
+    midKids = { ui.spacer({ key = "midTopFlex", flexGrow = 1 }) }
+    for i = 1, #midNodes do midKids[#midKids + 1] = midNodes[i] end
+    midKids[#midKids + 1] = ui.spacer({ key = "midBotFlex", flexGrow = 1 })
   end
 
-  desktopWidget.render(ui.column(rootProps, {
+  local body = {
     header,
-    ui.column({ key = "middle", gap = 3, align = "start" }, midNodes),
+    ui.column({ key = "middle", gap = 3, align = "start", flexGrow = midFlex }, midKids),
     transport,
-  }))
+  }
+  local dbg = debugGeometry()
+  if dbg then
+    table.insert(body, 1, ui.box({ key = "dbgTop", width = 14, height = 6, fill = "#ff00ff" }))
+    body[#body + 1] = ui.box({ key = "dbgBot", width = 14, height = 6, fill = "#00ff00" })
+  end
+
+  local tree
+  if box then
+    local art = type(s.artUrl) == "string" and s.artUrl ~= ""
+      and noctalia.fileExists(s.artUrl) and s.artUrl or nil
+    if art then
+      -- Same stack as the panel: image first (painted below), the content
+      -- column shifted up over it (paint-only translate, plugin API 52).
+      -- The image covers the WHOLE tile (padding included) with the tile's own
+      -- radius, so the art runs edge to edge with no frame from the host card;
+      -- the content still sits at the padded origin. Constant shape; the toggle
+      -- flips the image's opacity only (`visible` would let the host drop the
+      -- node and collapse the image slot).
+      -- Full bleed: the host CLAMPS a node to the content box (measured: a
+      -- declared 544x416 image rendered 518x396 = box - 2 * (13,10)), so a
+      -- bigger node cannot reach the tile edge. Paint-only scale on a
+      -- content-box-sized image covers the tile exactly - the tile and the
+      -- content box share a centre because the insets are symmetric - with a
+      -- 1.5% overshoot so a 1 px inset drift stays covered.
+      local cw = math.max(1, box.w - 2 * HOST_INSET_X)
+      local ch = math.max(1, box.h - 2 * HOST_INSET_Y)
+      -- Two shapes, both derived from the widget's own settings - no tuned
+      -- per-instance constants:
+      --   clean (default): the cover is drawn at the content box with EXACTLY the
+      --     background_radius setting, unscaled. The radius the user picks is the
+      --     radius they see; the host's padding reads as a frame around the art.
+      --   bleed: the cover paints past the content box (paint-only scale) out to
+      --     the tile edge and covers the padding. The host clamps nodes to the
+      --     content box, so the corner arc necessarily lands outside the tile -
+      --     corners come out blunter than the setting (documented trade-off).
+      local bleed = cfgBool("cover_bleed", false)
+      local imgR = math.max(0, box.radius)
+      local sx, sy = nil, nil
+      if bleed then
+        local over = 0.015 * math.max(box.w, box.h)
+        imgR = math.max(box.radius, 6) + 3.5 * over
+        sx = (box.w / cw) * 1.03
+        sy = (box.h / ch) * 1.03
+      end
+      tree = ui.column({ key = "rootwrap", width = box.w, height = box.h, gap = 0 }, {
+        ui.image({ key = "bgart", path = art, width = box.w, height = box.h,
+          fit = "cover", radius = imgR, opacity = bgOn and 0.35 or 0,
+          scaleX = sx, scaleY = sy,
+          border = dbg and "#00ffff" or nil, borderWidth = dbg and 1 or nil }),
+        ui.column({ key = "root", width = boxW, height = boxH - TRANSPORT_AIR, gap = 8,
+          align = "start", translateX = 0, translateY = -ch }, body),
+      })
+    else
+      tree = ui.column({ key = "root", width = boxW, height = boxH - TRANSPORT_AIR, gap = 8, align = "start" }, body)
+    end
+  else
+    tree = ui.column({ key = "root", gap = 8, align = "start", minWidth = width }, body)
+  end
+
+  desktopWidget.render(tree)
 end
 
 -- ── lifecycle ───────────────────────────────────────────────────────────────
 
 local okState, initial = pcall(function() return noctalia.state.get("media") end)
-if okState and type(initial) == "table" then snap = initial end
+if okState and type(initial) == "table" then snap = initial; lineClockPos = lyrics_lib.interpPos(initial) end
 
 pcall(function()
   noctalia.state.watch("media", function(value)
     if type(value) == "table" then
       snap = value
+      lineClockPos = lyrics_lib.interpPos(value)
       render()
     end
   end)
@@ -416,11 +688,21 @@ end)
 function update()
   -- second ticks keep the clock/progress moving while a track plays
   pcall(function() desktopWidget.setWantsSecondTicks(true) end)
+  -- Frame ticks drive the karaoke sweep between second boundaries. Only worth
+  -- the frames while something is playing with lyrics on screen and `word_sweep`
+  -- is on: the whole-line highlight repaints on the 150 ms state publish alone.
+  local karaoke = cfgBool("word_sweep", true) and type(snap) == "table"
+    and snap.playing == true and type(snap.lyrics) == "table" and #snap.lyrics > 0
+  pcall(function() desktopWidget.setNeedsFrameTick(karaoke) end)
   render()
 end
 
-function onOpen() -- not a panel, but harmless if the host ever calls it
+-- Smooth karaoke: while frame ticks are on the host calls this every frame and
+-- only `fillProgress` changes between renders, so the re-render is cheap. On a
+-- shell without ui.fillLabel this never matters (the sweep is not drawn there).
+function onFrameTick(_deltaMs)
   render()
 end
 
+-- initial paint (impl is bound by now)
 render()

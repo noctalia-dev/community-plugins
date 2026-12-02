@@ -1,0 +1,53 @@
+id = "emar10/kanshi-profile"
+name = "kanshi Profile"
+version = "0.1.0"
+plugin_api = 56
+author = "Ethan Martin"
+license = "MIT"
+dependencies = ["kanshi"]
+tags = ["panel", "system", "utility"]
+icon = "device-desktop"
+description = "A status widget and profile selector for kanshi."
+
+[[setting]]
+key = "config_path"
+type = "file"
+label_key = "settings.config_path.label"
+description_key = "settings.config_path.description"
+
+[[setting]]
+key = "profiles_override"
+type = "string_list"
+label_key = "settings.profiles_override.label"
+description_key = "settings.profiles_override.description"
+
+[[widget]]
+id = "bar"
+entry = "bar.luau"
+
+[widget.actions]
+left = "panel-toggle emar10/kanshi-profile:panel"
+
+[[widget.setting]]
+key = "label_show"
+type = "bool"
+label_key = "settings.bar.label.show.label"
+description_key = "settings.bar.label.show.desc"
+default = true
+
+[[widget.setting]]
+key = "label_hide_when_unmatched"
+type = "bool"
+label_key = "settings.bar.label.hide_unmatched.label"
+description_key = "settings.bar.label.hide_unmatched.desc"
+default = true
+
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 300
+height = 400

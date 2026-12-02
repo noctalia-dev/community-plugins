@@ -15,16 +15,34 @@ permissions:
   contents: read
 
 jobs:
+  lint:
+    # The shell's own manifest parser is the schema; the Arch package tracks releases.
+    runs-on: ubuntu-latest
+    container: archlinux:latest
+    steps:
+      - name: Install Noctalia
+        run: pacman -Syu --noconfirm --needed git noctalia
+
+      - name: Checkout repository
+        uses: actions/checkout@v7
+
+      - name: Lint plugins
+        run: noctalia plugins lint .
+
   validate:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v7
+
+      - name: Validate plugin manifests
+        uses: noctalia-dev/official-plugins/.github/actions/validate-plugins@03ec8f1f6d9573f82205da4093833fb4cba6510e # main
+        with:
+          profile: community
+          root: ${{ github.workspace }}
+
       - name: Install workflow test dependencies
         run: python3 -m pip install -r .github/workflows/scripts/PyGithub-requirement.txt
 
-      - name: Validate plugin manifests
-        run: python3 .github/workflows/scripts/validate-plugins.py
-
-      - name: Test plugin validator
+      - name: Test community workflow scripts
         run: python3 -m unittest discover -s .github/workflows/scripts -p 'test_*.py'

@@ -1,16 +1,16 @@
 # Lunar Calendar
 
-A Chinese lunisolar calendar for the Noctalia bar. It puts the lunar date next to
-the Gregorian one, marks the 24 solar terms and traditional festivals, and
-overlays the statutory holiday and make-up work day data published by China's
-State Council.
+A Chinese lunisolar calendar for the Noctalia bar, the desktop and a month
+panel. It puts the lunar date next to the Gregorian one, marks the 24 solar terms
+and traditional festivals, and overlays the statutory holiday and make-up work
+day data published by China's State Council.
 
 ## Plugin
 
 | Field | Value |
 | --- | --- |
 | ID | `cwhirly/lunar-calendar` |
-| Entries | Bar widget: `calendar`; panel: `panel`; service: `holiday-sync` |
+| Entries | Bar widget: `calendar`; panel: `panel`; desktop widget: `desktop`; service: `holiday-sync` |
 | Launcher Prefix | none |
 
 ## Requirements
@@ -69,6 +69,30 @@ the selected day in full (lunar date, 干支, zodiac, term, the month's holiday
 ranges, the next day off) and the state of the holiday data. `«` `‹` `今天` `›` `»`
 move by year, by month, or back to today; `✕` closes the panel.
 
+### Desktop widget
+
+The same calendar as a tile on the wallpaper, for people who want the lunar date
+visible without looking at the bar. Place it in **Settings → Desktop → Desktop
+widgets** (or run `noctalia msg desktop-widgets-edit`), then drag, resize and
+rotate it; the tile just renders, its position and size belong to the editor.
+
+Three layouts, picked with `desktop_layout`:
+
+- `compact` (default) - month and 干支 year, today's lunar date in large type,
+  the weekday, the solar term (or `无`), today's festivals, a `休` / `班` row, then
+  the next solar term and the next day off with a countdown.
+- `grid` - the month with a lunar day under every date, plus terms, festivals,
+  holidays and a one-line summary of today. Suits a tall tile.
+- `wide` - the month grid on the left and today's details on the right, for a
+  landscape tile.
+
+Cell widths are fixed, so the lunar labels (up to three characters, e.g. `感恩节`)
+are never truncated: `compact` fits in about 300x240, `grid` wants about 430x340
+and `wide` about 660x380.
+
+Desktop widgets do not show tooltips and take no clicks, so neither is used here;
+the bar widget and the panel remain the interactive surfaces.
+
 ## Settings
 
 Plugin settings live under **Settings → Plugins → the gear on this plugin's row**;
@@ -78,6 +102,7 @@ widget settings are edited with the bar widget itself.
 | --- | --- | --- | --- | --- |
 | `week_start` | plugin | `select` | `monday` | First day of the week in the month panel: `monday`, `sunday` or `saturday`. |
 | `holiday_source` | plugin | `select` | `auto` | Where the holiday data comes from: `auto` (jsDelivr CDN, then GitHub raw), `jsdelivr`, `github`, or `off` to stay offline. |
+| `desktop_layout` | plugin | `select` | `compact` | Desktop widget layout: `compact` for today at a glance, `grid` for the whole month on a tall tile, `wide` for month plus today on a landscape tile. |
 | `primary` | widget | `select` | `solar` | First label: `solar` (`9月16日`), `lunar` (`八月初六`) or `both`. |
 | `secondary` | widget | `select` | `lunar_plus` | Second label: `lunar_plus` (lunar date, plus the event when there is one), `auto` (the event replaces the lunar date), `lunar`, or `none`. |
 | `show_weekday` | widget | `bool` | `true` | Append the weekday to the Gregorian date. |

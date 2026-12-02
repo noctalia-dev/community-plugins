@@ -13,7 +13,14 @@ local DESKTOP_ACTIVE_KEY = shared.DESKTOP_ACTIVE_KEY
 local DEVICE_FILE_NAME = "device.json"
 
 local POLL_INTERVAL_MS = 4000
-local CLI_TIMEOUT_MS = 8000
+-- Spatial audio and codec writes replay the companion app's connect
+-- session first (about 1.5 s), on top of waiting for a poll in flight.
+local CLI_TIMEOUT_MS = 10000
+-- Those two can also wait up to 4 s for a poll in flight and read the
+-- setting back twice; 10 s could kill the helper before it saved its frames.
+local SLOW_WRITE_TIMEOUT_MS = 20000
+-- `bluetoothctl connect` for a device picked in the panel.
+local CONNECT_TIMEOUT_MS = 20000
 local SCAN_TIMEOUT_MS = 6000
 local MONO_DEBOUNCE_POLLS = 2
 
@@ -27,6 +34,45 @@ local POLL_FAILURE_THRESHOLD = 2
 -- hint; the rest goes into Copy details.
 local lastError = nil
 local DIAG_TIMEOUT_MS = 30000
+
+-- A codec switch makes the headphones restart. Failed polls in that window
+-- are expected, so they don't flip the panel to "not connected".
+local RESTART_GRACE_MS = 30000
+local restartUntil = 0
+local restartSawFailure = false
+
+-- Code of the last setting change that failed, shown in the panel until
+-- the next one succeeds. Polls don't clear it: they say nothing about writes.
+local writeError = nil
+
+-- Dragging a custom EQ slider sends a value per step. Only one write runs at
+-- a time; whatever arrives meanwhile is kept, and only the latest is sent.
+local customEqBusy = false
+local customEqQueued = nil
+
+-- Writes still running. Polls wait for them rather than make them queue
+-- for the Bluetooth lock. `writing` holds the value being written per
+-- setting (spatial, codec), so the panel can show it straight away.
+local writesInFlight = 0
+local writing = {}
+-- Finished writes per setting, so the panel knows when the one it asked for
+-- is over even if it never saw `writing` for it.
+local writesDone = {}
+
+-- The codec asked for, checked against what the headphones report once
+-- they're back from the restart (or the restart window ran out without one).
+local codecWanted = nil
+
+-- A device picked in the panel that BlueZ is being asked to connect.
+local connecting = false
+
+-- With "hide when disconnected" on and no earbuds picked yet, look for newly
+-- paired ones every this many update ticks.
+local SCAN_EVERY_N_TICKS = 5
+
+local function restarting()
+	return noctalia.nowMs() < restartUntil
+end
 
 -- When nothing else needs live status (no panel/bar/widget) but the mono
 -- setting is on, poll anyway so single-bud detection keeps working — just
@@ -121,8 +167,22 @@ end
 local function publish(data)
 	if type(data) == "table" then
 		data.mono_active = monoActive
-		data.mono_auto = monoAutoSetting()
+		data.mono_auto = monoAutoSetting() and not (data.model or {}).battery_single
 		data.mono_by_auto = monoActive and monoActivatedByAuto
+		data.restarting = restarting()
+		data.write_error = writeError
+		data.connecting = connecting or nil
+		data.device = deviceMac()
+		local inFlight = {}
+		for k, v in pairs(writing) do
+			inFlight[k] = v
+		end
+		data.writing = inFlight
+		local done = {}
+		for k, v in pairs(writesDone) do
+			done[k] = v
+		end
+		data.writes_done = done
 		noctalia.state.set(STATUS_KEY, data)
 	end
 end
@@ -150,7 +210,7 @@ local function helperFailure(result)
 	}
 end
 
-local function runCtl(args, callback)
+local function runCtl(args, callback, timeoutMs)
 	local mac = deviceMac()
 	if mac == "" then
 		callback(nil)
@@ -175,7 +235,23 @@ local function runCtl(args, callback)
 		else
 			callback(helperFailure(result))
 		end
-	end, CLI_TIMEOUT_MS)
+	end, timeoutMs or CLI_TIMEOUT_MS)
+end
+
+-- BlueZ's own idea of whether the device is connected: true, false, or nil
+-- when bluetoothctl can't say. Only the device-level "Connected:" line
+-- counts (BlueZ 5.88 also lists BREDR./LE.Connected).
+local function linkConnected(mac, callback)
+	noctalia.runAsync({ "bluetoothctl", "info", mac }, function(result)
+		local state = nil
+		for line in ((result and result.stdout) or ""):gmatch("[^\n]+") do
+			local value = line:match("^%s*Connected:%s*(%a+)%s*$")
+			if value ~= nil then
+				state = value == "yes"
+			end
+		end
+		callback(state)
+	end, 5000)
 end
 
 -- mono_switch.py never touches Bluetooth (it only shells out to `pactl`),
@@ -238,13 +314,13 @@ local function singleBudOut(battery)
 	return (type(battery.left) == "table") ~= (type(battery.right) == "table")
 end
 
-local function evaluateMonoAuto(battery)
+local function evaluateMonoAuto(battery, model)
 	if not monoAutoSetting() then
 		monoTriggerPolls = 0
 		monoClearPolls = 0
 		return
 	end
-	if singleBudOut(battery) then
+	if not (model or {}).battery_single and not (battery and type(battery.single) == "table") and singleBudOut(battery) then
 		monoClearPolls = 0
 		monoTriggerPolls += 1
 		if monoTriggerPolls >= MONO_DEBOUNCE_POLLS and not monoActive and not monoAutoSuppressed then
@@ -260,13 +336,33 @@ local function evaluateMonoAuto(battery)
 	end
 end
 
+local function markDisconnected(code)
+	monoTriggerPolls = 0
+	monoClearPolls = 0
+	if monoActive and monoActivatedByAuto then
+		setMono(false, true)
+	end
+	publish({ connected = false, error = code })
+end
+
 local function pollStatus()
 	runCtl({ "status" }, function(parsed)
 		if parsed ~= nil and parsed.connected == true then
 			pollFailures = 0
 			lastError = nil
+			if codecWanted ~= nil and (restartSawFailure or not restarting()) then
+				if parsed.codec ~= nil and parsed.codec ~= codecWanted then
+					writeError = "not_applied"
+				end
+				codecWanted = nil
+			end
+			if restartSawFailure then
+				-- back from the restart
+				restartUntil = 0
+				restartSawFailure = false
+			end
 			if not monoActive then
-				evaluateMonoAuto(parsed.battery)
+				evaluateMonoAuto(parsed.battery, parsed.model)
 				publish(parsed)
 				return
 			end
@@ -279,7 +375,7 @@ local function pollStatus()
 					-- don't switch it straight back on behind the user's back
 					monoAutoSuppressed = true
 				end
-				evaluateMonoAuto(parsed.battery)
+				evaluateMonoAuto(parsed.battery, parsed.model)
 				publish(parsed)
 			end)
 			return
@@ -298,19 +394,23 @@ local function pollStatus()
 		if parsed ~= nil and parsed.error == "busy" then
 			return
 		end
+		if connecting then
+			return
+		end
+		if restarting() then
+			restartSawFailure = true
+			return
+		end
 		if parsed ~= nil then
 			lastError = parsed
 		end
 		-- Only report "not connected" after two failures in a row, so one
-		-- dropped poll doesn't flash the panel to "not connected".
+		-- dropped poll doesn't flash the panel to "not connected"; BlueZ itself
+		-- saying the link is down (or Bluetooth is off) is no dropped poll.
 		pollFailures += 1
-		if pollFailures >= POLL_FAILURE_THRESHOLD then
-			monoTriggerPolls = 0
-			monoClearPolls = 0
-			if monoActive and monoActivatedByAuto then
-				setMono(false, true)
-			end
-			publish({ connected = false, error = lastError and lastError.error or nil })
+		local fromBlueZ = parsed ~= nil and (parsed.error == "not_connected" or parsed.error == "bt_off")
+		if pollFailures >= POLL_FAILURE_THRESHOLD or fromBlueZ then
+			markDisconnected(lastError and lastError.error or nil)
 		end
 	end)
 end
@@ -323,7 +423,16 @@ local function refreshFromCache()
 	end)
 end
 
+local function noteWrite(parsed)
+	if parsed ~= nil and parsed.ok then
+		writeError = nil
+	else
+		writeError = (parsed and parsed.error) or "helper_failed"
+	end
+end
+
 local function applyResultThenRefresh(parsed)
+	noteWrite(parsed)
 	if parsed ~= nil and parsed.ok then
 		-- merge whatever the write handler already learned (fast optimistic update)
 		local current = noctalia.state.get(STATUS_KEY) or {}
@@ -333,8 +442,28 @@ local function applyResultThenRefresh(parsed)
 			end
 		end
 		publish(current)
+	else
+		republishMono()
 	end
 	pollStatus()
+end
+
+-- A setting change: counted so polls hold off meanwhile; with `key`, the
+-- value being written is published so the panel shows it at once.
+local function runWrite(args, callback, key, value, timeoutMs)
+	writesInFlight += 1
+	if key ~= nil then
+		writing[key] = value
+		republishMono()
+	end
+	runCtl(args, function(parsed)
+		writesInFlight = writesInFlight - 1
+		if key ~= nil then
+			writing[key] = nil
+			writesDone[key] = (writesDone[key] or 0) + 1
+		end
+		callback(parsed)
+	end, timeoutMs)
 end
 
 local function setAnc(mode, strength)
@@ -343,16 +472,16 @@ local function setAnc(mode, strength)
 		table.insert(args, "--strength")
 		table.insert(args, strength)
 	end
-	runCtl(args, applyResultThenRefresh)
+	runWrite(args, applyResultThenRefresh)
 end
 
 local function setEq(preset)
-	runCtl({ "set-eq", tostring(preset) }, applyResultThenRefresh)
+	runWrite({ "set-eq", tostring(preset) }, applyResultThenRefresh)
 end
 
 -- level 0 is off; the buds keep the last level for when it's turned back on.
 local function setBass(level)
-	runCtl({ "set-bass", tostring(level) }, applyResultThenRefresh)
+	runWrite({ "set-bass", tostring(level) }, applyResultThenRefresh)
 end
 
 local function setBassEnabled(enabled)
@@ -366,28 +495,115 @@ local function modelPresets()
 end
 
 local function setLatency(enabled)
-	runCtl({ "set-latency", enabled and "1" or "0" }, applyResultThenRefresh)
+	runWrite({ "set-latency", enabled and "1" or "0" }, applyResultThenRefresh)
 end
 
 local function setPersonalAnc(enabled)
-	runCtl({ "set-personal-anc", enabled and "1" or "0" }, applyResultThenRefresh)
+	runWrite({ "set-personal-anc", enabled and "1" or "0" }, applyResultThenRefresh)
 end
 
 local function setSoundProfile(enabled)
-	runCtl({ "set-sound-profile", enabled and "1" or "0" }, applyResultThenRefresh)
+	runWrite({ "set-sound-profile", enabled and "1" or "0" }, applyResultThenRefresh)
+end
+
+local function setSpatial(mode)
+	if type(mode) == "string" and mode ~= "" then
+		runWrite({ "set-spatial", mode }, applyResultThenRefresh, "spatial", mode, SLOW_WRITE_TIMEOUT_MS)
+	end
+end
+
+-- The headphones restart to apply this; hold the panel on "restarting"
+-- rather than "not connected" until they answer again.
+local function setCodec(codec)
+	if type(codec) ~= "string" or codec == "" then
+		return
+	end
+	runWrite({ "set-codec", codec }, function(parsed)
+		noteWrite(parsed)
+		if parsed ~= nil and parsed.ok then
+			restartUntil = noctalia.nowMs() + RESTART_GRACE_MS
+			restartSawFailure = false
+			codecWanted = codec
+		end
+		republishMono()
+		pollStatus()
+	end, "codec", codec, SLOW_WRITE_TIMEOUT_MS)
+end
+
+-- curve is "bass,mid,treble", each -6 to 6.
+local function setCustomEq(curve)
+	if type(curve) ~= "string" or not curve:match("^%-?%d+,%-?%d+,%-?%d+$") then
+		return
+	end
+	if customEqBusy then
+		customEqQueued = curve
+		return
+	end
+	customEqBusy = true
+	runWrite({ "set-custom-eq", curve }, function(parsed)
+		customEqBusy = false
+		local nextCurve = customEqQueued
+		customEqQueued = nil
+		if nextCurve ~= nil and nextCurve ~= curve then
+			noteWrite(parsed)
+			setCustomEq(nextCurve)
+		else
+			applyResultThenRefresh(parsed)
+		end
+	end)
 end
 
 local function cycleAnc()
-	runCtl({ "cycle-anc" }, applyResultThenRefresh)
+	runWrite({ "cycle-anc" }, applyResultThenRefresh)
 end
 
-local function selectDevice(mac)
+-- `bluetoothctl connect`, with "Connecting…" in the panel meanwhile.
+local function connectDevice(mac)
+	connecting = true
+	publish({ connected = false })
+	noctalia.runAsync({ "bluetoothctl", "connect", mac }, function()
+		connecting = false
+		republishMono()
+		-- one failed read is enough to say it didn't work
+		pollFailures = POLL_FAILURE_THRESHOLD - 1
+		pollStatus()
+	end, CONNECT_TIMEOUT_MS)
+end
+
+-- The Connect button on "not connected".
+local function connectPicked()
+	local mac = deviceMac()
+	if mac == "" or connecting then
+		return
+	end
+	linkConnected(mac, function(isConnected)
+		if isConnected == true then
+			pollStatus()
+		else
+			connectDevice(mac)
+		end
+	end)
+end
+
+-- With `connectNow` (a pick in the panel), a device BlueZ reports as
+-- disconnected is also connected, as people expect from clicking it.
+local function selectDevice(mac, connectNow)
 	if type(mac) ~= "string" or mac == "" then
 		return
 	end
 	overrideMac = mac
 	saveOverrideMac(mac)
-	pollStatus()
+	if not connectNow then
+		pollStatus()
+		return
+	end
+	linkConnected(mac, function(isConnected)
+		if isConnected ~= false or deviceMac() ~= mac then
+			pollStatus()
+			return
+		end
+		connectDevice(mac)
+	end)
 end
 
 -- Lists already-paired Bluetooth devices (no pairing/connecting happens here)
@@ -502,6 +718,12 @@ local function executeCommand(cmdObj)
 		setPersonalAnc(shared.toBool(cmdObj.value))
 	elseif cmdObj.action == "set-sound-profile" then
 		setSoundProfile(shared.toBool(cmdObj.value))
+	elseif cmdObj.action == "set-spatial" then
+		setSpatial(cmdObj.value)
+	elseif cmdObj.action == "set-codec" then
+		setCodec(cmdObj.value)
+	elseif cmdObj.action == "set-custom-eq" then
+		setCustomEq(cmdObj.value)
 	elseif cmdObj.action == "cycle-anc" then
 		cycleAnc()
 	elseif cmdObj.action == "refresh" then
@@ -509,7 +731,9 @@ local function executeCommand(cmdObj)
 	elseif cmdObj.action == "scan-devices" then
 		scanDevices(false)
 	elseif cmdObj.action == "select-device" then
-		selectDevice(cmdObj.value)
+		selectDevice(cmdObj.value, true)
+	elseif cmdObj.action == "connect-device" then
+		connectPicked()
 	elseif cmdObj.action == "forget-device" then
 		forgetDevice()
 	elseif cmdObj.action == "copy-details" then
@@ -536,7 +760,11 @@ end
 -- preset list (shared.EQ_PRESETS on an Ear (2)). `set-bass` payload is a
 -- bass boost level 1-5, or 0 for off. `set-latency`,
 -- `set-mono`, `set-personal-anc` and `set-sound-profile` payloads are
--- "0"/"1"/"true"/"false".
+-- "0"/"1"/"true"/"false". `set-spatial` payload is a mode name from the
+-- model's list (concert/cinema/off on a CMF Headphone Pro). `set-codec`
+-- payload is aac or ldac; it restarts the headphones without asking.
+-- `set-custom-eq` payload is "bass,mid,treble" in dB, each -6 to 6; it
+-- edits the custom curve without selecting the custom preset.
 function onIpc(event, payload)
 	if event == "cycle-anc" then
 		cycleAnc()
@@ -571,10 +799,18 @@ function onIpc(event, payload)
 	elseif event == "set-sound-profile" then
 		local text = type(payload) == "string" and payload:lower() or ""
 		setSoundProfile(text == "1" or text == "true" or text == "on")
+	elseif event == "set-spatial" then
+		setSpatial(payload)
+	elseif event == "set-codec" then
+		setCodec(type(payload) == "string" and payload:lower() or nil)
+	elseif event == "set-custom-eq" then
+		setCustomEq(payload)
 	elseif event == "scan-devices" then
 		scanDevices(false)
 	elseif event == "select-device" then
 		selectDevice(payload)
+	elseif event == "connect" then
+		connectPicked()
 	elseif event == "forget-device" then
 		forgetDevice()
 	elseif event == "copy-details" then
@@ -616,12 +852,102 @@ end
 
 noctalia.setUpdateInterval(POLL_INTERVAL_MS)
 
+-- BlueZ announces connects and disconnects on D-Bus, so the bar icon (and
+-- "hide when disconnected") follows them at once instead of a poll or two
+-- later. The loop restarts the monitor if bluetoothd restarts; the polls in
+-- update() stay as the fallback, and the only way without gdbus.
+local LINK_WATCH = "while :; do gdbus monitor --system --dest org.bluez 2>/dev/null"
+	.. " | grep --line-buffered \"org.bluez.Device1', {[^}]*'Connected'\"; sleep 5; done"
+
+-- After a connect, headphones can take a few seconds before their control
+-- channel answers: keep polling a little while until a read gets through.
+local RECONNECT_POLL_MS = 1500
+local RECONNECT_POLLS = 10
+local reconnectGen = 0
+
+local function pollUntilConnected(gen, left)
+	if gen ~= reconnectGen or left <= 0 then
+		return
+	end
+	local current = noctalia.state.get(STATUS_KEY) or {}
+	if current.connected == true and not restarting() then
+		return
+	end
+	if writesInFlight == 0 and not connecting then
+		pollStatus()
+	end
+	noctalia.runAsync({ "sleep", tostring(RECONNECT_POLL_MS / 1000) }, function()
+		pollUntilConnected(gen, left - 1)
+	end, RECONNECT_POLL_MS + 5000)
+end
+
+-- One line per Device1 "Connected" change, e.g.
+-- /org/bluez/hci0/dev_2C_BE_EE_00_11_22: org.freedesktop.DBus.Properties.PropertiesChanged ('org.bluez.Device1', {'Connected': <false>}, @as [])
+local function onLinkEvent(line)
+	local dev, value = line:match("^/org/bluez/hci%d+/dev_([%x_]+): .-'Connected': <(%a+)>")
+	if dev == nil or (dev:gsub("_", ":")):upper() ~= deviceMac():upper() then
+		return
+	end
+	reconnectGen += 1
+	if value == "true" then
+		if restarting() then
+			-- back from a codec switch's restart: the next good read ends it
+			restartSawFailure = true
+		end
+		pollUntilConnected(reconnectGen, RECONNECT_POLLS)
+	elseif value == "false" and not restarting() and writing.codec == nil and not connecting then
+		-- a codec switch's restart (the headphones can drop before the write
+		-- returns) and our own connect attempt have their own handling
+		pollFailures = POLL_FAILURE_THRESHOLD
+		lastError = nil
+		markDisconnected("not_connected")
+	end
+end
+
+if noctalia.commandExists("gdbus") then
+	noctalia.runStream(LINK_WATCH, onLinkEvent)
+end
+
+local function hideWhenDisconnected()
+	return noctalia.getConfig("hide_when_disconnected") == true
+end
+
+-- With nothing showing live status, the bar icon still has to follow
+-- connects and disconnects: ask BlueZ (no Bluetooth traffic), and only read
+-- the device when that changed.
+local linkBusy = false
+local function checkLink()
+	local mac = deviceMac()
+	if linkBusy or mac == "" then
+		return
+	end
+	linkBusy = true
+	linkConnected(mac, function(isConnected)
+		linkBusy = false
+		local current = noctalia.state.get(STATUS_KEY) or {}
+		if isConnected ~= nil and isConnected ~= (current.connected == true) then
+			pollStatus()
+		end
+	end)
+end
+
 function update()
 	tickCount += 1
+	-- The bar icon is hidden while nothing is picked, so nobody would open
+	-- the panel to scan; look for newly paired earbuds now and then.
+	if deviceMac() == "" and hideWhenDisconnected() and tickCount % SCAN_EVERY_N_TICKS == 0 then
+		scanDevices(true)
+		return
+	end
+	if writesInFlight > 0 or connecting then
+		return
+	end
 	if panelOpen or showInBar() or desktopActive then
 		pollStatus()
 	elseif monoAutoSetting() and tickCount % MONO_ONLY_POLL_EVERY_N_TICKS == 0 then
 		pollStatus()
+	else
+		checkLink()
 	end
 end
 

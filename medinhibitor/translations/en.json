@@ -1,0 +1,8 @@
+{
+  "monitoringlabel": "Enable monitoring",
+  "monitoringdescription": "Also can be toggled from the control center shortcut.",
+  "intervallabel": "Monitoring interval",
+  "intervaldescription": "How often Medinhibitor checks for active MPRIS players, in seconds.",
+  "shutdowndisable": "Disable caffeine on shutdown",
+  "shutdowndisabledescription": "If disabled, caffeine will remain in its current state when Medinhibitor is disabled or uninstalled, or when Noctalia is shutting down."
+}

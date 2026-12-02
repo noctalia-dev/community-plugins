@@ -4,6 +4,213 @@ All notable changes to **Media Lyrics** are documented here.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/)
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+## [1.3.0] — 2026-11-29
+
+### Added
+
+- **Cover background (opt-in).** With `cover_background` on, the album art fills
+  the panel behind the interface, dimmed, with the lyrics and controls on top.
+- **Uncropped album art.** Cover images render without cropping: non-square art
+  is shown whole inside its frame (panel, mini panel, desktop widget, bar chip).
+- **Desktop widget follows its box.** The widget reads its own box from the host
+  config — there is no size API — and pins the layout to it: with a fixed size
+  in the widget editor the height no longer jumps when the title wraps, the lyric
+  row budget follows the box, and the cover background works there too.
+  Auto-size mode keeps the content-sized layout.
+
+### Changed
+
+- **Plugin API level 52.** The cover background paints with the declarative
+  compositing transforms of plugin API 52 (Noctalia 5.5.0 — the same release as
+  the previous floor of 51, so no supported host drops out).
+
+## [1.2.0] — 2026-11-28
+
+### Added
+
+- **Save the lyrics as a `.lrc` file.** "Save .lrc" in the panel footer writes the
+  loaded lyrics to a `.lrc` file: `Track.lrc` next to the audio file for local
+  tracks, `Artist - Title.lrc` in the local lyrics folder for streams. An existing
+  file is never overwritten — the notification says so and offers **Show in folder**.
+- **Desktop overlay (opt-in).** With `overlay_enabled` on, a full-screen
+  click-through layer draws the current line with the karaoke word fill and up to
+  two following lines (`overlay_lines`) at the bottom, centre or top of the screen
+  (`overlay_anchor`) while a track plays. It hides on pause and stop and never
+  takes the keyboard.
+- **The shell's offline mode is respected.** With `offline_mode` on, the plugin stops
+  asking the online providers (lrcmux / LRCLIB / NetEase) and works from the cache,
+  the sidecar `.lrc`, the local folder and the embedded text only. The surfaces show
+  "Offline" instead of "No lyrics found".
+- **Pause marker (instrumental gaps).** After a line's sung end, a long gap to the
+  next line shows a marker (`♪♪♪` by default) instead of a stale lyric. Settings:
+  `pause_marker`, `pause_marker_text`, `pause_gap_ms`. Applies to the panel, the mini
+  panel and the desktop widget.
+- **Track-position ring in the mini panel** (`ui.ring`, plugin API 55). Shells
+  without `ui.ring` keep the text-only layout.
+- **Held keys repeat.** Holding `Left`/`Right` (offset) or `Up`/`Down` (cursor) steps
+  continuously (400 ms delay, then 80 ms). The repeat clock runs off the media
+  publish ticks AND frame ticks (verified live on niri and Umbriel).
+  Forward-compatible with the native key
+  repeat of plugin API 57 (`onKey`'s third `repeated` argument).
+
+### Fixed
+
+- **"No lyrics found" is no longer reported as "services unreachable".** One slow
+  provider among honest misses (lrcmux times out at 4 s) used to flip the whole
+  result to a scary network error. "Unreachable" now appears only when every
+  provider fails at the transport level.
+- **yt-music metadata.** When MPRIS folds "Artist - Title" into the title with an
+  empty artist, the pair is split again (community-plugins#1510).
+- **The bar chip's spectrum meter holds its peak.** Bars rise instantly and decay
+  slowly, so a beat stays visible instead of vanishing on the next frame.
+
+
+## [1.1.0] — 2026-11-23
+
+### Added
+
+- **The active line fills word by word (karaoke) in the panel.** The fill follows the
+  real word onsets on word-timed lyrics and sweeps evenly on plain lines. Shells
+  without `ui.fillLabel` keep the current line highlight.
+- **A `.lrc` next to the audio file is picked up automatically.** For local files the
+  sidecar is asked first — before the configured folder and the cache — so the folder
+  layout everyone already uses just works.
+- **The position moves smoothly.** The progress bar and the karaoke fill glide instead
+  of stepping on the 150 ms polling grid.
+- **The lyrics list follows the song** — it scrolls to the active line on its own.
+- **Per-track timing offset.** `-`/`+` (100 ms) and `reset` live in the footer
+  (bottom-right). The footer shows the current effective offset in ms (for example
+  `Offset +300 ms`) and a hover tooltip explains the block. The override is stored
+  in `offsets.json` and survives a plugin restart. `reset` restores the global
+  `offset_ms`. Keyboard: `Right` = +100 ms, `Left` = -100 ms, `Tab` = reset.
+  A `+` value shows lines earlier, a `-` value later.
+
+### Changed
+
+- **The active player comes from the shell itself** (`noctalia.mediaPlayer()`) instead
+  of polling `busctl` twice a second: less CPU, less D-Bus traffic, easier on the
+  battery. Shells without the API keep the poll.
+- Background polling pauses while the system is suspended.
+- The bar widget no longer lights up entirely on hover.
+- **One playback position for every surface.** The panel, mini panel, bar chip and
+  desktop widget all project from the service snapshot's `posAtMs`.
+- **Lyric rows no longer show a "Seek to" tooltip.** Click-to-seek and hover
+  highlight are unchanged. The offset block keeps its own hover tooltip.
+- **Manifest targets plugin API 51** with `layer = "follow"` and
+  `Left`/`Right`/`Tab` key capture declared.
+
+### Fixed
+
+- **Cyrillic weighs about half an em per glyph instead of a full em.** `charAdv` now
+  returns 1.0 only for CJK/emoji (3+ byte sequences) and ~0.58 for other non-ASCII,
+  so Russian lyrics stop being truncated roughly twice too early.
+- **«Loading lyrics...» no longer sticks.** The 40 s watchdog now arms at every
+  point `lyricsStatus` becomes `loading`, and MPRIS metadata drift (title suffix /
+  length fill-in) is treated as the same track via `lyrics_lib.sameClaim`.
+  - **The bar widget no longer splits the title mid-word.** Width is measured with the
+  real per-glyph advance table (shared via lyrics_lib) instead of a flat 0.62 em
+  estimate, and the title label carries a maxWidth with a small slop. Single line,
+  smart truncation with ellipsis, never a wrap.
+- **The panel no longer freezes on one track.** A lost async poll — a burst of track
+  flips could exhaust the host's spawn slots — used to freeze the metadata, lyrics and
+  cover on the walked-past track while the clock kept running past its end. The poll
+  now re-arms itself after 5 s, and a late lyrics callback from an older track can no
+  longer glue the panel to that track.
+- **Cover fallback no longer renders as an empty square.** The fallback box used to
+  carry a `disc` glyph as a child and an `align` prop, which the host does not
+  support on `ui.box` (it dropped the child every tick and spam-logged `box`
+  warnings). The fallback is now a centered `ui.column` container, so the disc glyph
+  shows again and the log stays clean. Applied to panel, panel-mini and desktop entries.
+
+- **Album names with line breaks no longer split the header into stray rows.**
+  The album text is collapsed to one line when the header is drawn, so an album
+  like `A\nlive` cannot push the artist onto a second row.
+- **A player that leaves `xesam:artist` empty no longer loses its lyrics.** Some players
+  `xesam:title` as `Title - Artist`; the title is now split on the last ` - ` when the
+  artist is empty, so the track identifies correctly. Fixes the case reported against
+  yt-music in community-plugins#1510.
+- **The render path no longer burns the host's CPU budget on long lyrics.** Wrapping a
+  lyric line is memoised by text + font size + panel size (and width, for the desktop
+  widget), so the position tick only recomputes fill progress; it no longer re-wraps
+  every line each tick. Fixes the frozen widget / dropped frames seen with 200+ line
+  tracks (regression inherited from 1.0.x).
+- **Large cached lyrics no longer kill the service callback.**
+  `isPlaceholderLyrics` returns early on payloads over 4 KB instead of running
+  expensive full-string sanitise passes inside the host's 25 ms CPU budget; a killed
+  callback used to leave "Loading lyrics..." stuck until the watchdog.
+- **Faster, shorter network failures.** `curl` uses `-m 4 --connect-timeout 2`;
+  two transport failures settle the load with an error instead of walking the
+  whole provider chain. The error text is provider-neutral: "Lyrics services
+  unreachable (network error)".
+
+## [1.0.2] — 2026-11-17
+
+### Fixed
+
+- **The panel no longer hangs on "Loading lyrics...".** An `.lrc` with hundreds of
+  lines sharing one timestamp could exhaust the host's script-callback CPU budget
+  mid-parse: the loader died and the loading state never settled. The parse is
+  linearithmic now, and a load that still fails to finish settles with an error
+  after 45 s instead of hanging until the track changes.
+- **An unusable local `.lrc` no longer blocks the lookup chain.** A broken file in
+  the local lyrics folder is skipped and the other sources are asked.
+- **`plugin_api` is declared as 43** — the colour roles need Noctalia 5.4.0.
+
+## [1.0.1] — 2026-11-10
+
+### Added
+
+- **Word timings for the word-by-word highlight.** `lrcmux` joins the source list
+  and NetEase answers with its word-timed variant — the highlight follows the
+  real word onsets. `source_order` accepts `lrcmux`, `lrclib`, `netease`.
+- Lyrics cached without word timings gain them on their next play: the text
+  stays as it is, only the timings are added.
+
+### Fixed
+
+- **The word-by-word highlight no longer lags behind the singing.**
+
+## [1.0.0] — 2026-11-10
+
+The highlight now sweeps the current line **word by word**, the desktop widget is
+configurable, and a run of display bugs is fixed.
+
+### Added
+
+- **Word-by-word karaoke.** When the lyrics carry word timestamps (enhanced LRC), the
+  highlight moves one word at a time in time with the recording. Without them the sweep
+  is even across the line. Long lines wrap and the sweep follows each wrapped row. The
+  `<mm:ss.xx>` markers used to show up as literal text — they are stripped now.
+- **`word_sweep`** (desktop widget, on by default) — turn the word-by-word progression
+  off: the whole current line is highlighted at once and the highlight steps line by
+  line.
+- **Desktop widget settings** aligned with the official lyrics widget: `font_size`,
+  `color`, `active_color`, `shadow`, `hide_when_no_media`, `hide_when_idle`; `width`
+  now spans 160–4000 px and `lines` goes up to 15.
+- **`source_order`** — which online provider is asked first. Default `lrclib, netease`;
+  write `netease, lrclib` to prefer NetEase. An id left out of the list keeps its
+  default place at the end, so a partial list never drops a provider. A plain (untimed)
+  hit is still kept as a fallback and used only when nothing synced turns up.
+
+### Fixed
+
+- **The lyrics cache never wrote anything.** Cached lyrics are saved again and work
+  offline.
+- **Two Background toggles for one card.** One toggle now controls the widget
+  background — the one in the desktop-widget editor, with its colour, opacity, radius
+  and padding controls.
+- **Empty side fields when settings changed.** The widget now hugs its content at any
+  `width` and `lines` value — no empty margins around the text.
+
+### Changed
+
+- **`plugin_api` is declared as 32.** Tooltips need this level; on older shells they are
+  simply not shown.
+- **Colour roles follow Noctalia 5.4.0**, which retired `surface_variant` and `outline`:
+  they are now `surface_container` and `outline_variant`. The colours are the same.
+
 ## [0.9.8] — 2026-10-13
 
 A **desktop widget** — the now-playing view as a tile pinned to the desktop and shown on

@@ -6,12 +6,12 @@
 
 id = "cwhirly/lunar-calendar"
 name = "Lunar Calendar"
-version = "1.0.0"
+version = "1.1.0"
 plugin_api = 22
 author = "cwhirly"
 license = "MIT"
 icon = "calendar-event"
-tags = ["clock", "time", "bar", "panel", "utility"]
+tags = ["clock", "time", "bar", "panel", "desktop", "utility"]
 dependencies = []
 description = "Chinese lunisolar calendar: Gregorian date, weekday, lunar date, 24 solar terms, festivals and CN statutory holidays."
 
@@ -43,6 +43,18 @@ options = [
   { value = "jsdelivr", label_key = "settings.holiday_source.options.jsdelivr" },
   { value = "github", label_key = "settings.holiday_source.options.github" },
   { value = "off", label_key = "settings.holiday_source.options.off" },
+]
+
+[[setting]]
+key = "desktop_layout"
+type = "select"
+label_key = "settings.desktop_layout.label"
+description_key = "settings.desktop_layout.description"
+default = "compact"
+options = [
+  { value = "compact", label_key = "settings.desktop_layout.options.compact" },
+  { value = "grid", label_key = "settings.desktop_layout.options.grid" },
+  { value = "wide", label_key = "settings.desktop_layout.options.wide" },
 ]
 
 # ---------------------------------------------------------------------------
@@ -113,3 +125,9 @@ open_near_click = true
 [[service]]
 id = "holiday-sync"
 entry = "service.luau"
+
+# Desktop widget: the same information as a tile on the wallpaper. Position,
+# size and rotation belong to the desktop-widgets editor, not to the manifest.
+[[desktop_widget]]
+id = "desktop"
+entry = "desktop.luau"

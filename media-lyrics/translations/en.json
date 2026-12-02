@@ -11,8 +11,11 @@
     "no-media-player": "No media player",
     "no-variants": "No alternative lyrics found",
     "now-playing": "NOW PLAYING",
+    "offset": "Offset",
+    "offset-hint": "Lyric timing offset. -/+ shift by 100 ms, reset restores the global setting.",
+    "offline": "Offline — network lyrics are off",
     "reload-lyrics": "Reload lyrics",
-    "seek-to": "Seek to",
+    "save-lrc": "Save .lrc",
     "synced": "synced",
     "unsynced": "unsynced",
     "variant-default": "Default"
@@ -23,7 +26,7 @@
     "local": "Local"
   },
   "service": {
-    "lyrics-unreachable": "LRCLIB unreachable (network error)"
+    "lyrics-unreachable": "Lyrics services unreachable (network error)"
   },
   "settings": {
     "album_art_only": {
@@ -46,13 +49,25 @@
       "description": "Number of spectrum bands, 1-64.",
       "label": "Spectrum bands"
     },
-    "desktop_background": {
-      "description": "Draw a surface behind the desktop widget. Off by default: like the built-in desktop widgets, the content sits straight on the wallpaper.",
-      "label": "Background"
+    "desktop_active_color": {
+      "description": "Color of the current lyric line and the karaoke word highlight.",
+      "label": "Active line color"
+    },
+    "desktop_color": {
+      "description": "Color of the regular lyric lines.",
+      "label": "Text color"
+    },
+    "desktop_font_size": {
+      "description": "Font size of the lyric lines, 8-96.",
+      "label": "Lyrics font size"
     },
     "desktop_lines": {
       "description": "Minimum lyric lines in the desktop widget; short tracks fill more.",
       "label": "Lyric lines"
+    },
+    "desktop_shadow": {
+      "description": "Drop shadow behind the lyric text; helps on a busy wallpaper.",
+      "label": "Text shadow"
     },
     "desktop_show_artist": {
       "description": "Show the artist line under the title on the desktop widget.",
@@ -62,9 +77,17 @@
       "description": "Show the album artwork on the desktop widget.",
       "label": "Show album art"
     },
+    "desktop_cover_bleed": {
+      "description": "On: the album cover reaches the widget edges, so no frame appears. Corners follow the widget rounding but come out slightly blunter than the radius value. Off: a rounded cover block inside the padding with exactly the radius you set.",
+      "label": "Cover fills the edges"
+    },
     "desktop_width": {
-      "description": "Fixed widget width. Without it the surface resizes with every lyric line.",
+      "description": "Content width in logical pixels. Auto-size mode only: with a fixed box in the widget editor the box width wins and this value is ignored.",
       "label": "Widget width"
+    },
+    "desktop_word_sweep": {
+      "description": "Sweep the highlight word by word through the current line. Off: the whole line is highlighted at once (line by line).",
+      "label": "Word-by-word highlight"
     },
     "hide_album_art": {
       "description": "Hide the artwork and its fallback icon.",
@@ -73,6 +96,10 @@
     "hide_artist": {
       "description": "Show only the track title.",
       "label": "Hide artist"
+    },
+    "hide_when_idle": {
+      "description": "Hide the widget while playback is paused.",
+      "label": "Hide when paused"
     },
     "hide_when_no_media": {
       "description": "Hide the widget when no MPRIS player is active.",
@@ -91,8 +118,20 @@
       "label": "Min length"
     },
     "offset_ms": {
-      "description": "Shift lyric timing: positive values show lines earlier, negative later.",
+      "description": "Shift lyric timing in milliseconds (range -2000 to 2000). Positive values show lines earlier, negative values later.",
       "label": "Lyrics offset (ms)"
+    },
+    "pause_gap_ms": {
+      "description": "Gap between lyric lines (ms) that counts as an instrumental pause.",
+      "label": "Pause gap (ms)"
+    },
+    "pause_marker": {
+      "description": "Replace the lyric line with a marker during long instrumental pauses.",
+      "label": "Pause marker"
+    },
+    "pause_marker_text": {
+      "description": "Marker text shown during instrumental pauses.",
+      "label": "Pause marker text"
     },
     "panel_size": {
       "description": "Size preset of the lyrics panel: compact (440), medium (520), large (640). The bar widget and control-center tile open this preset.",
@@ -125,9 +164,40 @@
         "on_hover": "On hover"
       }
     },
+    "source_order": {
+      "description": "Which online lyric provider to ask first. Comma separated, e.g. \"netease, lrclib\". A provider left out keeps its default place at the end.",
+      "label": "Lyrics source order"
+    },
     "use_cache": {
       "description": "Store fetched lyrics in the plugin data directory for offline reuse.",
       "label": "Cache lyrics"
+    },
+    "overlay_enabled": {
+      "label": "Desktop overlay",
+      "description": "Show the current lyric line over the desktop."
+    },
+    "overlay_lines": {
+      "label": "Overlay lines",
+      "description": "Number of lyric lines shown in the overlay (1-3)."
+    },
+    "overlay_anchor": {
+      "label": "Overlay anchor",
+      "description": "Where the overlay sits on screen.",
+      "options": {
+        "top": "Top",
+        "center": "Center",
+        "bottom": "Bottom"
+      }
+    },
+    "cover_background": {
+      "label": "Cover background",
+      "description": "Draw the album art dimmed behind the panel content and the desktop widget (when the widget box has a fixed size)."
     }
+  },
+  "export": {
+    "success": "Lyrics saved",
+    "already-exists": "The .lrc file already exists",
+    "error": "Could not save the .lrc file",
+    "show-in-folder": "Show in folder"
   }
 }
