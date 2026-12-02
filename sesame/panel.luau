@@ -614,7 +614,7 @@ local function input(key, value, placeholder, focus, on_change, on_submit, extra
   local box = with({ fill = "on_surface/0.08", radius = 8, paddingH = 10, paddingV = 5, border = "outline_variant/0.35", borderWidth = 1, align = "stretch" }, box_extra)
   if reveal == nil then return col({ ui.input(props) }, box) end
   props.password = reveal.value ~= true
-  if box.flex == nil then box.flex = 1 end
+  if box.flexGrow == nil then box.flexGrow = 1 end
   return row({
     col({ ui.input(props) }, box),
     icon(reveal.value == true and "eye-off" or "eye", tr(reveal.value == true and "panel.hide" or "panel.reveal"), reveal.on_toggle,
@@ -833,8 +833,8 @@ local function field_row(key, value, sensitive, copy_value, colors, row_id, on_e
   local icons
   if reveal ~= nil then
     icons = {
-      edit_icon,
       copy_icon,
+      edit_icon,
       icon(reveal.shown == true and "eye-off" or "eye",
         tr(reveal.shown == true and "panel.hide" or "panel.reveal"), reveal.on_toggle),
     }
