@@ -22,6 +22,7 @@ local ACCENT = "primary"
 local usage = noctalia.state.get("usage")
 local status = noctalia.state.get("status")
 local selected = noctalia.state.get("selected_profile") or "all"
+local pinned = ""
 
 local isOpen = false
 local hoveredDay = nil -- 1..7 while the pointer is over a daily bar
@@ -46,6 +47,7 @@ end
 
 local function header(pd)
   local plan = pd and shared.planName(pd.subscription, pd.tier) or ""
+  if pinned ~= "" then plan = pd and `{pinned} · {plan}` or pinned end
   local loading = type(status) == "table" and status.state == "loading"
 
   return ui.row({ gap = 10, align = "center" }, {
@@ -83,8 +85,9 @@ local function selectProfile(name)
 end
 
 local function profileSelector()
+  if pinned ~= "" then return nil end
   local order = shared.profileOrder(usage)
-  if #order <= 2 then return nil end -- "all" + a single profile: nothing to choose
+  if #order <= 2 and selected == "all" and not shared.configuredDir(order[2]) then return nil end
 
   local function label(name)
     return (name == "all") and noctalia.tr("all") or name
@@ -294,15 +297,16 @@ end
 -- ── render ──────────────────────────────────────────────────────────────────
 
 local function notice(glyph, text)
-  panel.render(ui.column({ flexGrow = 1, gap = 12, align = "stretch" }, {
-    header(nil),
-    card({
-      ui.row({ gap = 8, align = "center" }, {
-        ui.glyph({ name = glyph, size = 20, color = "on_surface_variant" }),
-        ui.label({ text = text, color = "on_surface_variant", flexGrow = 1, maxLines = 3 }),
-      }),
+  local sections = { header(nil) }
+  local selector = profileSelector()
+  if selector then table.insert(sections, selector) end
+  table.insert(sections, card({
+    ui.row({ gap = 8, align = "center" }, {
+      ui.glyph({ name = glyph, size = 20, color = "on_surface_variant" }),
+      ui.label({ text = text, color = "on_surface_variant", flexGrow = 1, maxLines = 3 }),
     }),
   }))
+  panel.render(ui.column({ flexGrow = 1, gap = 12, align = "stretch" }, sections))
 end
 
 function render()
@@ -313,17 +317,24 @@ function render()
     return
   end
 
-  local pd = shared.projection(usage, selected)
+  if pinned ~= "" and status and status.state == "error" then
+    notice("robot-off", shared.profileUnavailable(pinned))
+    return
+  end
+
+  local pd
+  if pinned ~= "" then
+    pd = shared.pinnedProfile(usage, pinned)
+  else
+    pd = shared.projection(usage, selected)
+  end
   if not pd then
-    -- Unknown profile (renamed / removed): fall back to the aggregate.
-    if type(usage) == "table" and selected ~= "all" then
-      selected = "all"
-      pd = shared.projection(usage, selected)
-    end
-    if not pd then
+    if type(usage) ~= "table" then
       notice("robot", noctalia.tr("loading"))
-      return
+    else
+      notice("robot-off", shared.profileUnavailable(pinned ~= "" and pinned or selected))
     end
+    return
   end
 
   local rate = usage.usd_eur_rate
@@ -374,6 +385,8 @@ end)
 function onOpen(_context)
   isOpen = true
   hoveredDay = nil
+  pinned = noctalia.state.get("panel_profile_request") or ""
+  noctalia.state.set("panel_profile_request", "")
   usage = noctalia.state.get("usage")
   status = noctalia.state.get("status")
   selected = noctalia.state.get("selected_profile") or "all"
@@ -384,6 +397,7 @@ end
 
 function onClose()
   isOpen = false
+  noctalia.state.set("panel_profile_request", "")
   panel.setWantsSecondTicks(false)
 end
 

@@ -5,9 +5,23 @@ set -eu
 # tests/). Pass --json to emit a single JSON object instead, for the Noctalia plugin
 # (parsed with noctalia.json.decode). The computation is identical either way.
 OUTPUT_JSON=false
-for arg in "$@"; do
-    case "$arg" in
-        --json) OUTPUT_JSON=true ;;
+declare -A CONFIGURED_DIRS=()
+CONFIGURED_NAMES=()
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --json) OUTPUT_JSON=true; shift ;;
+        --profile)
+            [ "$#" -ge 3 ] || exit 2
+            name="$2"
+            if [[ "$name" =~ ^[a-zA-Z0-9][a-zA-Z0-9_.-]*$ && "$name" != default && "$name" != all ]]; then
+                if [[ ! ${CONFIGURED_DIRS[$name]+set} ]]; then
+                    CONFIGURED_NAMES+=("$name")
+                fi
+                CONFIGURED_DIRS["$name"]="$3"
+            fi
+            shift 3
+            ;;
+        *) shift ;;
     esac
 done
 
@@ -269,7 +283,7 @@ count_profile_tokens() {
 
     # Called on the left of ||, so errexit is off inside: a failing step degrades the
     # numbers for one run instead of killing the profile's subshell.
-    { emit_rows_cached "$proj_dir" || emit_rows_direct "$proj_dir"; } \
+    { if [ -d "$proj_dir" ]; then emit_rows_cached "$proj_dir" || emit_rows_direct "$proj_dir"; fi; } \
         | awk -v week_start="$WEEK_START" -v month_start="$MONTH_START" -v today="$TODAY" -v day_dates="$day_dates" -v pricing="$PRICING_AWK" '
         BEGIN {
             split(day_dates, dates, ",")
@@ -380,6 +394,10 @@ token_fingerprint() {
     printf '%s' "$1" | sha256sum 2>/dev/null | cut -c1-16
 }
 
+stored_access_token() {
+    jq -r '.claudeAiOauth.accessToken | strings' "$1" 2>/dev/null || true
+}
+
 # Usage: access_token <credentials_file> <refresh_state_file> [force]
 # Prints a usable access token, refreshing and persisting it when the stored
 # one has expired, or when the caller passes force because the usage endpoint
@@ -392,7 +410,7 @@ access_token() {
     local token expires_at refresh_token now resp new_token new_refresh expires_in tmp fp
     local failed_fp failed_at
 
-    token=$(jq -r '.claudeAiOauth.accessToken // ""' "$creds_file" 2>/dev/null || echo "")
+    token=$(stored_access_token "$creds_file")
     expires_at=$(jq -r '.claudeAiOauth.expiresAt // 0' "$creds_file" 2>/dev/null || echo 0)
     refresh_token=$(jq -r '.claudeAiOauth.refreshToken // ""' "$creds_file" 2>/dev/null || echo "")
     now=$(date +%s)
@@ -514,14 +532,15 @@ usage_request() {
 }
 
 # --- Per-profile credentials + API usage fetcher ---
-# Usage: fetch_profile_usage <credentials_file> <cache_file> <out_tmpfile>
+# Usage: fetch_profile_usage <credentials_file> <cache_file> <out_tmpfile> <legacy_cache>
 # Writes SUBSCRIPTION_TYPE, RATE_LIMIT_TIER, FIVE_HOUR_UTIL, FIVE_HOUR_RESET,
 #        SEVEN_DAY_UTIL, SEVEN_DAY_RESET, EXTRA_USAGE_ENABLED, LIMITS,
-#        FIVE_HOUR_WINDOW to out_tmpfile
+#        FIVE_HOUR_WINDOW, AVAILABLE to out_tmpfile
 fetch_profile_usage() {
     local creds_file="$1"
     local cache_file="$2"
     local out_file="$3"
+    local legacy_cache="$4"
 
     local sub_type="unknown"
     local tier="unknown"
@@ -533,8 +552,6 @@ fetch_profile_usage() {
     local five_window=true
 
     if [ ! -f "$creds_file" ]; then
-        printf 'SUBSCRIPTION_TYPE=%s\nRATE_LIMIT_TIER=%s\nFIVE_HOUR_UTIL=%s\nFIVE_HOUR_RESET=%s\nSEVEN_DAY_UTIL=%s\nSEVEN_DAY_RESET=%s\nEXTRA_USAGE_ENABLED=%s\nLIMITS=%s\nFIVE_HOUR_WINDOW=%s\n' \
-            "$sub_type" "$tier" "$five_util" "$five_reset" "$seven_util" "$seven_reset" "$extra" "$limits" "$five_window" > "$out_file"
         return
     fi
 
@@ -543,19 +560,35 @@ fetch_profile_usage() {
 
     # Check cache freshness
     local api_resp="{}"
-    local use_cache=false
+    local use_cache=false available=false cache_matches=false
+    local token fingerprint="" cached_fp=""
+    token=$(stored_access_token "$creds_file")
+    if [ -n "$token" ]; then
+        fingerprint=$(token_fingerprint "$token")
+    fi
     if [ -f "$cache_file" ]; then
         local cache_ts now_ts age
         cache_ts=$(jq -r '.cached_at // 0' "$cache_file" 2>/dev/null || echo 0)
+        case "$cache_ts" in ''|*[!0-9]*) cache_ts=0 ;; esac
         now_ts=$(date +%s)
         age=$(( now_ts - cache_ts ))
-        [ "$age" -lt "$USAGE_CACHE_TTL" ] && use_cache=true
+        cached_fp=$(jq -r '.token_fingerprint // ""' "$cache_file" 2>/dev/null || true)
+        if [ -n "$fingerprint" ] && [ "$fingerprint" = "$cached_fp" ]; then cache_matches=true; fi
+        if [ "$age" -lt "$USAGE_CACHE_TTL" ] &&
+           { [ "$cache_matches" = true ] || { [ "$legacy_cache" = true ] && [ -z "$cached_fp" ]; }; }; then
+            use_cache=true
+        fi
     fi
 
     if [ "$use_cache" = true ]; then
         api_resp=$(jq -r '.data // {}' "$cache_file" 2>/dev/null || echo '{}')
+        # Older caches are still usable by the implicit default view. A pinned
+        # view must be able to tie the quota to the current sign-in.
+        if [ "$cache_matches" = true ] && is_usage_response "$api_resp"; then
+            available=true
+        fi
     else
-        local token state_file retry_token
+        local state_file retry_token
         state_file="${cache_file%.json}-refresh.json"
         token=$(access_token "$creds_file" "$state_file")
         if [ -n "$token" ]; then
@@ -568,16 +601,29 @@ fetch_profile_usage() {
             if ! is_usage_response "$api_resp"; then
                 retry_token=$(access_token "$creds_file" "$state_file" true)
                 if [ -n "$retry_token" ] && [ "$retry_token" != "$token" ]; then
+                    token="$retry_token"
                     api_resp=$(usage_request "$retry_token")
                 fi
             fi
 
             if is_usage_response "$api_resp"; then
-                jq -n --argjson data "$api_resp" '{cached_at: (now | floor), data: $data}' > "$cache_file" 2>/dev/null || true
-            elif [ -f "$cache_file" ]; then
+                available=true
+                jq -n --argjson data "$api_resp" --arg fp "$(token_fingerprint "$token")" \
+                    '{cached_at: (now | floor), token_fingerprint: $fp, data: $data}' 2>/dev/null > "$cache_file" || true
+            elif [ "$legacy_cache" = true ] && [ -f "$cache_file" ] &&
+                 { [ "$cache_matches" = true ] || [ -z "$cached_fp" ]; }; then
                 api_resp=$(jq -r '.data // {}' "$cache_file" 2>/dev/null || echo '{}')
+            else
+                api_resp='{}'
             fi
         fi
+    fi
+
+    # Claude Code can sign out or replace the login while the request is in
+    # flight. Publish the result only while the same access token is on disk.
+    if [ "$available" = true ] && [ "$token" != "$(stored_access_token "$creds_file")" ]; then
+        available=false
+        api_resp='{}'
     fi
 
     five_util=$(echo "$api_resp" | jq -r '.five_hour.utilization // 0')
@@ -604,19 +650,24 @@ fetch_profile_usage() {
     } ]' 2>/dev/null || echo '[]')
     echo "$limits" | jq -e 'type == "array"' >/dev/null 2>&1 || limits='[]'
 
-    printf 'SUBSCRIPTION_TYPE=%s\nRATE_LIMIT_TIER=%s\nFIVE_HOUR_UTIL=%s\nFIVE_HOUR_RESET=%s\nSEVEN_DAY_UTIL=%s\nSEVEN_DAY_RESET=%s\nEXTRA_USAGE_ENABLED=%s\nLIMITS=%s\nFIVE_HOUR_WINDOW=%s\n' \
-        "$sub_type" "$tier" "$five_util" "$five_reset" "$seven_util" "$seven_reset" "$extra" "$limits" "$five_window" > "$out_file"
+    printf 'SUBSCRIPTION_TYPE=%s\nRATE_LIMIT_TIER=%s\nFIVE_HOUR_UTIL=%s\nFIVE_HOUR_RESET=%s\nSEVEN_DAY_UTIL=%s\nSEVEN_DAY_RESET=%s\nEXTRA_USAGE_ENABLED=%s\nLIMITS=%s\nFIVE_HOUR_WINDOW=%s\nAVAILABLE=%s\n' \
+        "$sub_type" "$tier" "$five_util" "$five_reset" "$seven_util" "$seven_reset" "$extra" "$limits" "$five_window" "$available" > "$out_file"
 }
 
-# --- Collect profile list: default + CCS instances ---
-PROFILE_DIRS=()
+# --- Collect profile list: default + CCS instances + configured directories ---
 PROFILE_NAMES=()
-PROFILE_CREDS=()  # credentials file per profile
+PROFILE_DIRS=()
+PROFILE_CONFIG=()
 
-if [ -d "$PROJECTS_DIR" ]; then
-    PROFILE_DIRS+=("$PROJECTS_DIR")
-    PROFILE_NAMES+=("default")
-    PROFILE_CREDS+=("$CREDENTIALS")
+add_profile() {
+    local directory="$2"
+    PROFILE_NAMES+=("$1")
+    PROFILE_DIRS+=("$directory")
+    PROFILE_CONFIG+=("${3:-}")
+}
+
+if [ -d "$PROJECTS_DIR" ] || { [ "$OUTPUT_JSON" = true ] && [ -f "$CREDENTIALS" ]; }; then
+    add_profile default "$CLAUDE_DIR"
 fi
 
 CCS_INSTANCES_DIR="${HOME}/.ccs/instances"
@@ -624,35 +675,75 @@ if [ -d "$CCS_INSTANCES_DIR" ]; then
     for inst in "$CCS_INSTANCES_DIR"/*/; do
         [ -d "${inst}projects" ] || continue
         name=$(basename "$inst" | tr -d ',|:')
-        [ -z "$name" ] && continue
-        PROFILE_DIRS+=("${inst}projects")
-        PROFILE_NAMES+=("$name")
-        PROFILE_CREDS+=("${inst}.credentials.json")
+        case "$name" in ''|default|all) continue ;; esac
+        [[ ${CONFIGURED_DIRS[$name]+set} ]] && continue
+        add_profile "$name" "${inst%/}"
     done
 fi
+for name in "${CONFIGURED_NAMES[@]}"; do
+    config_dir="${CONFIGURED_DIRS[$name]}"
+    directory="$config_dir"
+    case "$directory" in
+        '~/'*) directory="$HOME/${directory:2}" ;;
+        /*) ;;
+        *) directory="" ;;
+    esac
+    if [ -d "$directory" ]; then
+        directory=$(realpath -e -- "$directory" 2>/dev/null || true)
+    else
+        directory=""
+    fi
+    add_profile "$name" "$directory" "$config_dir"
+done
 
 # --- Run token counting + usage fetch in parallel for each profile ---
 TMPFILES=()      # token stats tmpfile per profile
 USAGE_TMPFILES=() # usage/subscription tmpfile per profile
 PIDS=()
+declare -A JOBS=()
+AGGREGATE=()
 
 for idx in "${!PROFILE_DIRS[@]}"; do
+    directory="${PROFILE_DIRS[$idx]}"
+    pname="${PROFILE_NAMES[$idx]}"
+    if [ -n "$directory" ]; then
+        canonical=$(realpath -e -- "$directory" 2>/dev/null || true)
+        if [[ -n "$canonical" && ${JOBS[$canonical]+set} && ${PROFILE_CONFIG[$idx]} != "" ]]; then
+            # An alias shares the same fetch and history as its original entry.
+            job="${JOBS[$canonical]}"
+            TMPFILES+=("${TMPFILES[$job]}")
+            USAGE_TMPFILES+=("${USAGE_TMPFILES[$job]}")
+            AGGREGATE+=(false)
+            continue
+        fi
+        if [ -n "$canonical" ]; then JOBS["$canonical"]="$idx"; fi
+    fi
+
     tmpf=$(mktemp "$TMPDIR_ROOT/profile_XXXXXX")
     usage_tmpf=$(mktemp "$TMPDIR_ROOT/usage_XXXXXX")
     TMPFILES+=("$tmpf")
     USAGE_TMPFILES+=("$usage_tmpf")
-
-    # Per-profile usage cache: default uses the shared cache, CCS instances get their own
-    pname="${PROFILE_NAMES[$idx]}"
-    if [ "$pname" = "default" ]; then
+    AGGREGATE+=(true)
+    legacy_cache=true
+    if [ -n "$directory" ] && [ -n "${PROFILE_CONFIG[$idx]}" ]; then
+        legacy_cache=false
+        # The key follows the directory when renamed in Noctalia, and an alias
+        # remapped to a different directory starts with that directory's cache.
+        cache_root="${XDG_CACHE_HOME:-$HOME/.cache}/noctalia-claudecode/usage"
+        mkdir -p -- "$cache_root" 2>/dev/null || true
+        cache_key=$(printf '%s' "${canonical:-$directory}" | sha256sum | cut -d' ' -f1)
+        prof_cache="$cache_root/$cache_key.json"
+    elif [ "$pname" = "default" ]; then
         prof_cache="$USAGE_CACHE"
     else
         prof_cache="${CLAUDE_DIR}/usage-cache-${pname}.json"
     fi
 
     (
-        count_profile_tokens "${PROFILE_DIRS[$idx]}" "$tmpf"
-        fetch_profile_usage "${PROFILE_CREDS[$idx]}" "$prof_cache" "$usage_tmpf"
+        count_profile_tokens "${directory:+$directory/projects}" "$tmpf"
+        if [ -n "$directory" ]; then
+            fetch_profile_usage "$directory/.credentials.json" "$prof_cache" "$usage_tmpf" "$legacy_cache"
+        fi
     ) &
     PIDS+=("$!")
 done
@@ -682,6 +773,7 @@ PROF_SEVEN_DAY_UTIL=""
 PROF_FIVE_HOUR_RESET_LIST=""
 PROF_SEVEN_DAY_RESET_LIST=""
 PROF_EXTRA_USAGE_LIST=""
+AGGREGATE_MODELS=""
 PROFILE_JSON=""   # accumulated per-profile JSON objects (only built in --json mode)
 
 for idx in "${!TMPFILES[@]}"; do
@@ -704,8 +796,8 @@ for idx in "${!TMPFILES[@]}"; do
 
     # Read per-profile usage/subscription
     p_sub="unknown"; p_tier="unknown"
-    p_5u=0; p_5r=""; p_7u=0; p_7r=""; p_extra="false"; p_limits="[]"; p_5w="true"
-    if [ -f "$usage_tmpf" ]; then
+    p_5u=0; p_5r=""; p_7u=0; p_7r=""; p_extra="false"; p_limits="[]"; p_5w="true"; p_available="false"
+    if [ -s "$usage_tmpf" ]; then
         p_sub=$(grep "^SUBSCRIPTION_TYPE=" "$usage_tmpf" 2>/dev/null | cut -d= -f2- || echo "unknown")
         p_tier=$(grep "^RATE_LIMIT_TIER=" "$usage_tmpf" 2>/dev/null | cut -d= -f2- || echo "unknown")
         p_5u=$(grep "^FIVE_HOUR_UTIL=" "$usage_tmpf" 2>/dev/null | cut -d= -f2- || echo 0)
@@ -715,6 +807,7 @@ for idx in "${!TMPFILES[@]}"; do
         p_extra=$(grep "^EXTRA_USAGE_ENABLED=" "$usage_tmpf" 2>/dev/null | cut -d= -f2- || echo "false")
         p_limits=$(grep "^LIMITS=" "$usage_tmpf" 2>/dev/null | cut -d= -f2- || echo "[]")
         p_5w=$(grep "^FIVE_HOUR_WINDOW=" "$usage_tmpf" 2>/dev/null | cut -d= -f2- || echo "true")
+        p_available=$(grep "^AVAILABLE=" "$usage_tmpf" 2>/dev/null | cut -d= -f2- || echo "false")
         [ "$p_5w" = "false" ] || p_5w="true"
         # --argjson aborts the whole document on malformed input, so anything that
         # does not parse as an array degrades to an empty one.
@@ -734,30 +827,33 @@ for idx in "${!TMPFILES[@]}"; do
         FIVE_HOUR_WINDOW="$p_5w"
     fi
 
-    # Aggregate token totals
-    WEEK_TOKENS=$(( WEEK_TOKENS + p_wt ))
-    WEEK_MESSAGES=$(( WEEK_MESSAGES + p_wm ))
-    MONTH_TOKENS=$(( MONTH_TOKENS + p_mt ))
-    WEEK_SESSIONS=$(( WEEK_SESSIONS + p_ws ))
+    # Aggregate token totals, counting aliases only once.
+    if [ "${AGGREGATE[$idx]}" = true ]; then
+        WEEK_TOKENS=$(( WEEK_TOKENS + p_wt ))
+        WEEK_MESSAGES=$(( WEEK_MESSAGES + p_wm ))
+        MONTH_TOKENS=$(( MONTH_TOKENS + p_mt ))
+        WEEK_SESSIONS=$(( WEEK_SESSIONS + p_ws ))
+        AGGREGATE_MODELS="${AGGREGATE_MODELS:+${AGGREGATE_MODELS},}$p_models"
 
-    # Aggregate daily arrays (element-wise addition via awk)
-    DAILY=$(echo "$p_daily" | awk -v cur="$(IFS=,; echo "${DAILY_ARR[*]}")" '
-        BEGIN { split(cur, a, ",") }
-        { split($0, b, ","); for(i=1;i<=7;i++) a[i]+=b[i]+0 }
-        END { for(i=1;i<=7;i++) printf "%s%s", (i>1?",":""), a[i]+0; print "" }
-    ')
-    IFS=',' read -ra DAILY_ARR <<< "$DAILY"
+        # Aggregate daily arrays (element-wise addition via awk)
+        DAILY=$(echo "$p_daily" | awk -v cur="$(IFS=,; echo "${DAILY_ARR[*]}")" '
+            BEGIN { split(cur, a, ",") }
+            { split($0, b, ","); for(i=1;i<=7;i++) a[i]+=b[i]+0 }
+            END { for(i=1;i<=7;i++) printf "%s%s", (i>1?",":""), a[i]+0; print "" }
+        ')
+        IFS=',' read -ra DAILY_ARR <<< "$DAILY"
 
-    TODAY_COST=$(awk "BEGIN {printf \"%.2f\", $TODAY_COST + $p_tc}")
-    WEEK_COST=$(awk "BEGIN {printf \"%.2f\", $WEEK_COST + $p_wc}")
-    MONTH_COST=$(awk "BEGIN {printf \"%.2f\", $MONTH_COST + $p_mc}")
+        TODAY_COST=$(awk "BEGIN {printf \"%.2f\", $TODAY_COST + $p_tc}")
+        WEEK_COST=$(awk "BEGIN {printf \"%.2f\", $WEEK_COST + $p_wc}")
+        MONTH_COST=$(awk "BEGIN {printf \"%.2f\", $MONTH_COST + $p_mc}")
 
-    DAILY_COSTS=$(echo "$p_dc" | awk -v cur="$(IFS=,; echo "${DAILY_COSTS_ARR[*]}")" '
-        BEGIN { split(cur, a, ",") }
-        { split($0, b, ","); for(i=1;i<=7;i++) a[i]+=b[i]+0 }
-        END { for(i=1;i<=7;i++) printf "%s%.2f", (i>1?",":""), a[i]+0; print "" }
-    ')
-    IFS=',' read -ra DAILY_COSTS_ARR <<< "$DAILY_COSTS"
+        DAILY_COSTS=$(echo "$p_dc" | awk -v cur="$(IFS=,; echo "${DAILY_COSTS_ARR[*]}")" '
+            BEGIN { split(cur, a, ",") }
+            { split($0, b, ","); for(i=1;i<=7;i++) a[i]+=b[i]+0 }
+            END { for(i=1;i<=7;i++) printf "%s%.2f", (i>1?",":""), a[i]+0; print "" }
+        ')
+        IFS=',' read -ra DAILY_COSTS_ARR <<< "$DAILY_COSTS"
+    fi
 
     # Per-profile token lists
     PROF_WEEK_TOKENS_LIST="${PROF_WEEK_TOKENS_LIST:+${PROF_WEEK_TOKENS_LIST},}${pname}:${p_wt}"
@@ -783,6 +879,7 @@ for idx in "${!TMPFILES[@]}"; do
     if [ "$OUTPUT_JSON" = true ]; then
         prof_obj=$(jq -n \
             --arg name "$pname" --arg sub "$p_sub" --arg tier "$p_tier" \
+            --arg dir "${PROFILE_CONFIG[$idx]}" --arg available "$p_available" \
             --arg wt "$p_wt" --arg mt "$p_mt" --arg wm "$p_wm" --arg ws "$p_ws" \
             --arg tc "$p_tc" --arg wc "$p_wc" --arg mc "$p_mc" \
             --arg fu "$p_5u" --arg su "$p_7u" --arg fr "$p_5r" --arg sr "$p_7r" \
@@ -790,6 +887,7 @@ for idx in "${!TMPFILES[@]}"; do
             --argjson limits "$p_limits" --arg fw "$p_5w" \
             '{
                 name: $name, subscription: $sub, tier: $tier,
+                config_dir: (if $dir == "" then null else $dir end), available: ($available == "true"),
                 week_tokens: ($wt|tonumber? // 0), month_tokens: ($mt|tonumber? // 0),
                 week_messages: ($wm|tonumber? // 0), week_sessions: ($ws|tonumber? // 0),
                 today_cost: ($tc|tonumber? // 0), week_cost: ($wc|tonumber? // 0), month_cost: ($mc|tonumber? // 0),
@@ -803,7 +901,6 @@ for idx in "${!TMPFILES[@]}"; do
         PROFILE_JSON="${PROFILE_JSON:+${PROFILE_JSON},}${prof_obj}"
     fi
 
-    rm -f "$tmpf" "$usage_tmpf"
 done
 
 # --- All-time from stats cache (supplementary) ---
@@ -815,7 +912,7 @@ if [ -f "$STATS_CACHE" ]; then
 fi
 
 # Build final strings
-WEEK_MODELS=$(echo "$PROF_WEEK_MODELS_LIST" | tr '|' '\n' | cut -d: -f2- | tr ',' '\n' | grep '=' | \
+WEEK_MODELS=$(printf '%s\n' "$AGGREGATE_MODELS" | tr ',' '\n' | grep '=' | \
     awk -F= '{ acc[$1]+=$2 } END { first=1; for(m in acc) { printf "%s%s=%d", (first?"":","),(m),(acc[m]+0); first=0 } print "" }')
 DAILY=$(IFS=,; printf '%s' "${DAILY_ARR[*]}")
 DAILY_COSTS=$(IFS=,; printf '%s' "${DAILY_COSTS_ARR[*]}")

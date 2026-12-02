@@ -20,6 +20,7 @@
   },
   "plan": "Plan",
   "profile": "Profile",
+  "profile_unavailable": "Profile {profile} unavailable. Check its config directory and Claude Code sign-in.",
   "rate_windows": "Rate Windows",
   "refresh": "Refresh",
   "refreshing": "Refreshing…",
@@ -68,6 +69,14 @@
         "ring_text": "Ring + percentage"
       }
     },
+    "profile": {
+      "description": "Pin this widget to a name from Profile directories, or enter default. Leave blank for the original default view.",
+      "label": "Profile"
+    },
+    "profile_dirs": {
+      "description": "Map profile names to Claude Code config directories. Use absolute paths or paths starting with ~/.",
+      "label": "Profile directories"
+    },
     "refresh_interval": {
       "description": "How often to fetch usage data (minutes).",
       "label": "Refresh interval"
@@ -98,6 +107,7 @@
   "token_consumption": "Token Consumption",
   "tokens": "tokens",
   "unavailable": "Claude Code Usage unavailable",
+  "unavailable_short": "Unavailable",
   "used": "used",
   "week": "Week",
   "window": {
