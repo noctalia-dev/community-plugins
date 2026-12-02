@@ -1,0 +1,347 @@
+{
+  "panel": {
+    "title": "Clock",
+    "settings": "Plugin settings",
+    "close": "Close"
+  },
+  "tabs": {
+    "alarm": "Alarm",
+    "world": "World",
+    "stopwatch": "Stopwatch",
+    "timer": "Timer"
+  },
+  "alarm": {
+    "add": "Add alarm",
+    "next": "Next alarm",
+    "none": "No alarms scheduled",
+    "your_alarms": "Your alarms",
+    "empty_title": "No alarms yet",
+    "empty_body": "Add an alarm and it will ring even while the panel is closed.",
+    "increase": "Increase",
+    "decrease": "Decrease",
+    "back": "Back",
+    "edit": "Edit alarm",
+    "new": "New alarm",
+    "label": "Label",
+    "label_placeholder": "Wake up, meeting…",
+    "repeat": "Repeat",
+    "once": "Once",
+    "every_day": "Every day",
+    "weekdays": "Weekdays",
+    "weekends": "Weekends",
+    "snooze": "Snooze",
+    "sound": "Sound",
+    "save": "Save alarm",
+    "delete": "Delete alarm",
+    "snoozed_until": "Snoozed until {time}",
+    "select": "Select alarms",
+    "done": "Done",
+    "cancel": "Cancel",
+    "selected_count": "{count} selected",
+    "delete_selected": "Delete {count}",
+    "snooze_times": "{count} times",
+    "snooze_forever": "Always",
+    "preview_sound": "Preview sound",
+    "background": "Background",
+    "edit_mode": "Edit",
+    "move_up": "Move up",
+    "move_down": "Move down",
+    "reorder_hint": "Select one alarm and use the header arrows to reorder it. Tap an alarm to select it for deletion."
+  },
+  "theme": {
+    "midnight": "Midnight",
+    "violet": "Violet",
+    "ocean": "Ocean",
+    "forest": "Forest",
+    "ember": "Ember",
+    "mono": "Mono",
+    "palette": "Palette",
+    "role": {
+      "primary_container": "Primary",
+      "secondary_container": "Secondary",
+      "tertiary_container": "Tertiary",
+      "surface_container": "Surface",
+      "surface_container_high": "Surface high",
+      "surface_container_highest": "Surface highest"
+    }
+  },
+  "alarms": {
+    "default_label": "Alarm"
+  },
+  "days": {
+    "once": "Once",
+    "every_day": "Every day",
+    "weekdays": "Weekdays",
+    "weekends": "Weekends"
+  },
+  "weekday": {
+    "mon": {
+      "short": "Mon"
+    },
+    "tue": {
+      "short": "Tue"
+    },
+    "wed": {
+      "short": "Wed"
+    },
+    "thu": {
+      "short": "Thu"
+    },
+    "fri": {
+      "short": "Fri"
+    },
+    "sat": {
+      "short": "Sat"
+    },
+    "sun": {
+      "short": "Sun"
+    }
+  },
+  "time": {
+    "now": "now",
+    "in_minutes": "in {count} min",
+    "in_hours": "in {hours} h",
+    "in_hours_minutes": "in {hours} h {minutes} min",
+    "in_days": "in {count} d"
+  },
+  "world": {
+    "local_time": "Local time",
+    "cities": "World clock",
+    "add": "Add city",
+    "cancel_add": "Cancel",
+    "search_placeholder": "Search city or timezone",
+    "no_results": "No matching cities",
+    "empty_title": "No cities yet",
+    "empty_body": "Add a city to compare its time with yours.",
+    "remove": "Remove city",
+    "tomorrow": "Tomorrow",
+    "yesterday": "Yesterday",
+    "drag": "Drag to reorder",
+    "convert": "Converter",
+    "convert_tooltip": "Compare a time with another city",
+    "convert_empty": "Add a city to use the time zone converter.",
+    "previous": "Previous city",
+    "next": "Next city",
+    "now": "Now",
+    "now_shift": "Current time"
+  },
+  "stopwatch": {
+    "ready": "Ready",
+    "running": "Running",
+    "paused": "Paused",
+    "start": "Start",
+    "pause": "Pause",
+    "lap": "Lap",
+    "reset": "Reset",
+    "laps": "Laps",
+    "lap_number": "Lap {number}",
+    "empty_title": "No laps yet",
+    "empty_body": "Start the stopwatch and tap Lap to record splits.",
+    "copy": "Copy",
+    "copy_title": "Stopwatch"
+  },
+  "timer": {
+    "start": "Start",
+    "pause": "Pause",
+    "resume": "Resume",
+    "dismiss": "Dismiss",
+    "ringing": "Timer finished",
+    "minutes_short": "{count} min",
+    "timers": "Timers",
+    "new": "New timer",
+    "add": "Add timer",
+    "cancel": "Cancel",
+    "delete": "Delete timer",
+    "ends_at": "Ends at {time}",
+    "running_label": "Running",
+    "paused_label": "Paused",
+    "add_hour": "Add one hour",
+    "add_minute": "Add one minute",
+    "add_second": "Add one second",
+    "empty_title": "No timers running",
+    "empty_body": "Start several timers at once; each one rings on its own.",
+    "limit": "You can run up to 10 timers at the same time."
+  },
+  "ring": {
+    "title": "Clock ringing",
+    "alarm": "Alarm",
+    "timer": "Timer",
+    "timer_message": "Time is up",
+    "snooze_minutes": "Snooze {count} min",
+    "snooze_disabled": "Snooze off",
+    "snooze_left": "{count} left",
+    "stop": "Stop",
+    "dismiss": "Dismiss",
+    "hint": "Snooze keeps the alarm for later; Stop ends it.",
+    "timer_hint": "Dismiss stops the timer."
+  },
+  "widget": {
+    "ringing_alarm": "{label} is ringing",
+    "ringing_timer": "Timer finished",
+    "next_alarm": "Next {time} in {remaining} · {label}",
+    "timer_running": "Timer {time}",
+    "timers_running": "{count} timers · next {time}"
+  },
+  "notify": {
+    "alarm_title": "Alarm",
+    "timer_title": "Timer",
+    "timer_body": "Your countdown reached zero.",
+    "timer_missed_title": "Timer finished",
+    "timer_missed_body": "A timer finished while Clock was not running.",
+    "timer_limit": "You can run up to 10 timers at the same time.",
+    "upcoming_title": "Upcoming alarm",
+    "upcoming_body": "In {minutes} min · {time} · {label}",
+    "error_title": "Clock",
+    "invalid_time": "Use a time like 07:30 or 7:30 PM.",
+    "invalid_duration": "Use a duration like 5:00, 90s or 1h30m.",
+    "invalid_action": "That action is not available.",
+    "invalid_timezone": "That timezone is not valid.",
+    "zone_limit": "You can add up to 30 cities.",
+    "status_title": "Clock status",
+    "status_alarms": "{count} alarms",
+    "status_next": "Next: {time} · {label}",
+    "status_no_next": "No next alarm",
+    "status_timer": "Timer: {time}",
+    "status_timer_paused": "Timer paused: {time}",
+    "status_timers": "{count} timers · next {time}",
+    "status_stopwatch": "Stopwatch: {time}",
+    "custom_sound_invalid": "That file could not be opened.",
+    "custom_sound_format": "Choose a WAV, OGG, MP3 or FLAC file.",
+    "custom_sound_too_large": "That file is larger than 20 MB.",
+    "custom_sound_limit": "You can add up to 20 custom sounds."
+  },
+  "snooze": {
+    "minutes": "{count} min"
+  },
+  "sound": {
+    "chime": "Chime",
+    "beep": "Beep",
+    "bells": "Bells",
+    "pulse": "Pulse",
+    "harp": "Harp",
+    "digital": "Digital",
+    "add_custom": "Add custom sound",
+    "custom": "Custom sound",
+    "picker_title": "Choose an alarm sound",
+    "picker_filter": "Audio files",
+    "picker_unavailable": "Install zenity to choose a custom sound.",
+    "custom_failed": "Custom sound"
+  },
+  "settings": {
+    "default_snooze": {
+      "label": "Default snooze (minutes)",
+      "description": "How long a new alarm snoozes when you tap Snooze."
+    },
+    "ring_timeout": {
+      "label": "Ring timeout (minutes)",
+      "description": "Stop ringing automatically after this many minutes. 0 rings until dismissed."
+    },
+    "default_sound": {
+      "label": "Default alarm sound",
+      "description": "Sound used by new alarms and the timer.",
+      "options": {
+        "chime": "Chime",
+        "beep": "Beep",
+        "bells": "Bells",
+        "pulse": "Pulse",
+        "harp": "Harp",
+        "digital": "Digital"
+      }
+    },
+    "timer_sound": {
+      "label": "Timer sound",
+      "description": "Sound played when any countdown timer finishes.",
+      "options": {
+        "chime": "Chime",
+        "beep": "Beep",
+        "bells": "Bells",
+        "pulse": "Pulse",
+        "harp": "Harp",
+        "digital": "Digital"
+      }
+    },
+    "default_theme": {
+      "label": "Default alarm background",
+      "description": "Background used by the ringing screen for new alarms."
+    },
+    "default_snooze_repeat": {
+      "label": "Snooze limit",
+      "description": "How many times a new alarm can be snoozed before it stops offering Snooze.",
+      "options": {
+        "3": "3 times",
+        "5": "5 times",
+        "0": "No limit"
+      }
+    },
+    "upcoming_alarm": {
+      "label": "Upcoming alarm notification",
+      "description": "Notify before the next alarm; off disables it.",
+      "options": {
+        "0": "Off",
+        "5": "5 min before",
+        "15": "15 min before",
+        "30": "30 min before"
+      }
+    },
+    "time_format": {
+      "label": "Time format",
+      "description": "System follows Noctalia's clock format.",
+      "options": {
+        "system": "System",
+        "24h": "24-hour",
+        "12h": "12-hour"
+      }
+    },
+    "header_seconds": {
+      "label": "Show seconds in the panel header",
+      "description": "Display the live clock with seconds."
+    },
+    "default_tab": {
+      "label": "Default tab",
+      "description": "Tab shown when the panel opens without a request.",
+      "options": {
+        "alarm": "Alarm",
+        "world": "World",
+        "stopwatch": "Stopwatch",
+        "timer": "Timer"
+      }
+    },
+    "default_timer_minutes": {
+      "label": "Default timer (minutes)",
+      "description": "Used when you press Start without typing a duration."
+    },
+    "notify": {
+      "label": "Notifications",
+      "description": "Show a desktop notification when an alarm or timer starts ringing."
+    },
+    "format": {
+      "label": "Bar time format",
+      "description": "System follows Noctalia's clock format.",
+      "options": {
+        "system": "System",
+        "24h": "24-hour",
+        "12h": "12-hour"
+      }
+    },
+    "show_seconds": {
+      "label": "Show seconds in the bar",
+      "description": "Display the clock with seconds."
+    },
+    "show_alarm": {
+      "label": "Show alarm icon",
+      "description": "Show a small alarm icon when an alarm is scheduled."
+    },
+    "show_timer": {
+      "label": "Show running timer",
+      "description": "Show the remaining time next to the clock while the timer runs."
+    },
+    "temperature_unit": {
+      "label": "Temperature unit",
+      "description": "Unit used for temperatures next to each city.",
+      "options": {
+        "celsius": "Celsius",
+        "fahrenheit": "Fahrenheit"
+      }
+    }
+  }
+}
