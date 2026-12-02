@@ -2,9 +2,9 @@
 
 Battery level of wireless mice and keyboards in the Noctalia bar. UPower
 peripherals show up on their own; devices that only report their level over
-vendor HID are read by a small bundled Python helper. Lamzu, Compx/ATK and
-MCHOSE protocols are supported today; each one is a separate driver module, so
-more can be added.
+vendor HID are read by a small bundled Python helper. Lamzu, Compx/ATK,
+MCHOSE and Razer protocols are supported today; each one is a separate driver
+module, so more can be added.
 
 ## Plugin
 
@@ -75,6 +75,7 @@ SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3837", ATTRS{idProduct}=="100b", MODE="06
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="3837", ATTRS{idProduct}=="4018", MODE="0660", TAG+="uaccess"
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="5253", ATTRS{idProduct}=="0031", MODE="0660", TAG+="uaccess"
 SUBSYSTEM=="hidraw", ATTRS{idVendor}=="5253", ATTRS{idProduct}=="1020", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="hidraw", ATTRS{idVendor}=="1532", ATTRS{idProduct}=="009c", MODE="0660", TAG+="uaccess"
 EOF
 sudo udevadm control --reload-rules
 sudo udevadm trigger --subsystem-match=hidraw
@@ -130,6 +131,7 @@ noctalia msg plugin crian/ampere:service all refresh
   90 s apart; a device that sits still is read every 120 s. The panel's refresh
   sends `SIGUSR1` for an immediate read.
 - A device that stops answering keeps its last level, dimmed and marked asleep.
+- Razer mice on AA batteries report a level but no charging state.
 - Cable and receiver collapse into one row when the device reports a serial.
 - Renames and hidden flags are stored in
   `$XDG_STATE_HOME/noctalia/plugins/crian/ampere/devices.json`.
