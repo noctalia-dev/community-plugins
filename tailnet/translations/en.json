@@ -8,6 +8,7 @@
   },
   "panel": {
     "admin": "Open the admin console",
+    "back": "Back",
     "connect": "Connect (tailscale up)",
     "copy-ip": "Copy IP",
     "copy-ip-value": "Copy IP {value}",
@@ -17,16 +18,22 @@
     "exit-node-active": "Exit node: {name}",
     "exit-node-clear": "Disable",
     "exit-node-use": "Use as exit node",
+    "exit-nodes": "Exit nodes",
     "filter": "Filter {online}/{total} hosts…",
+    "filter-mullvad": "Filter by country, city, server or IP…",
     "last-check-info": "Last check: {value}",
     "login": "Log in",
+    "mullvad": "Mullvad",
     "needs-login": "Tailscale needs authentication. Open the login page in the browser.",
+    "no-custom-exit-nodes": "No custom exit nodes available.",
+    "no-mullvad-matches": "No Mullvad exit nodes match.",
     "no-peers": "No peers to show.",
     "ping": "Ping",
     "refresh": "Refresh",
     "ssh": "Open SSH in terminal",
     "taildrop": "Receive Taildrop files",
-    "title": "Tailnet"
+    "title": "Tailnet",
+    "unknown-location": "Unknown location"
   },
   "peer": {
     "last-seen": "seen {value}"
@@ -49,8 +56,8 @@
       "label": "Admin console URL"
     },
     "hide_mullvad": {
-      "description": "Hide Mullvad VPN exit nodes from the peer list.",
-      "label": "Hide Mullvad exit nodes"
+      "description": "Hide Mullvad VPN exit nodes from the panel and launcher peer lists. Find them under Exit nodes.",
+      "label": "Hide Mullvad from peer lists"
     },
     "hide_not_installed": {
       "description": "Hide the widget when Tailscale is not installed.",

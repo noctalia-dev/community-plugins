@@ -27,6 +27,7 @@ plugin to the v5 Luau plugin API.
 | Command | Needed for |
 | --- | --- |
 | `tailscale` | Everything: status polling, up/down, exit nodes, ping, Taildrop receive. |
+| `jq` | Compact status polling for large peer lists, including Mullvad-enabled tailnets. |
 | `ssh` | The panel's per-peer SSH button (opens `ssh <tailscale-ip>` in your terminal). |
 | `xdg-user-dir` | Resolving the default Taildrop download folder when `taildrop_dir` is empty (`xdg-utils`). |
 | `gio` | Opening the daemon's login URL (`glib2`). |
@@ -50,6 +51,8 @@ sudo tailscale set --operator=$USER
   rank first.
 - **Bar widget** (`bar`): add it from the Add-widget picker. Tailscale logo
   with state badge, online/total peer count, and optionally this node's IP.
+  The icon shows the selected Mullvad exit node's country flag, with city
+  emojis for San Francisco, New York, and Tokyo.
   Left click opens the panel, right click toggles `tailscale up`/`down`.
 - **Panel** (`panel`): connect/disconnect, Taildrop receive, admin console, and
   refresh in the header; any warning the daemon reports (expiring key,
@@ -59,6 +62,15 @@ sudo tailscale set --operator=$USER
   IP**, **copy name**, **ping**, **SSH in terminal**, and **use as exit node**
   (on peers that advertise it). When an exit node is active a banner shows it
   with a disable button.
+
+  Select **Exit nodes** next to the filter to see the exit nodes offered by
+  your tailnet. When Mullvad is available, select **Mullvad**, expand a country,
+  then expand a city to see its relays. Use the filter to narrow the list by
+  country, city, server name, or IP. Click anywhere on a route to use it,
+  or click the active route again to disable it.
+  Your tailnet needs the
+  [Tailscale Mullvad add-on](https://tailscale.com/docs/features/exit-nodes/mullvad-exit-nodes)
+  and this device must have access to it.
 
   The toggle row drives `tailscale set`: **shields up**, **accept subnet
   routes**, **Tailscale SSH server**, **advertise as exit node**, **allow LAN
@@ -80,7 +92,7 @@ sudo tailscale set --operator=$USER
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `poll_interval` | `int` | `5` | Status refresh interval in seconds (1–60). |
-| `hide_mullvad` | `bool` | `true` | Hide Mullvad exit nodes from the peer lists. |
+| `hide_mullvad` | `bool` | `true` | Hide Mullvad exit nodes from the panel and launcher peer lists. They remain available under **Exit nodes**. |
 | `hide_offline` | `bool` | `false` | Hide offline peers from the panel and launcher. |
 | `taildrop_dir` | `folder` | `""` | Where Taildrop saves received files. Empty = the XDG download folder (advanced). |
 | `ssh_username` | `string` | `""` | Username for the SSH button. Empty = system default (advanced). |
@@ -102,7 +114,8 @@ noctalia msg panel-toggle rylos/tailnet:panel
 ## Notes
 
 - **Processes**: the service polls `tailscale status --json` and `tailscale
-  debug prefs`; actions spawn `tailscale up|down`, `tailscale set
+  debug prefs`. When `jq` is available, it keeps only the status fields the
+  plugin uses. Actions spawn `tailscale up|down`, `tailscale set
   --exit-node=…`, `tailscale set --<flag>=true|false` for the toggles,
   `tailscale ping -c 3 <ip>`, `tailscale file get <dir>`, and `xdg-user-dir
   DOWNLOAD` (to resolve the default Taildrop folder). The login and admin
