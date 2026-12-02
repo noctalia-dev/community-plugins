@@ -68,6 +68,8 @@ sudo tailscale set --operator=$USER
   then expand a city to see its relays. Use the filter to narrow the list by
   country, city, server name, or IP. Click anywhere on a route to use it,
   or click the active route again to disable it.
+  Star a relay to save it under **Favorites** at the top of the Mullvad menu.
+  Unavailable favorites stay in the list and can still be unstarred.
   Your tailnet needs the
   [Tailscale Mullvad add-on](https://tailscale.com/docs/features/exit-nodes/mullvad-exit-nodes)
   and this device must have access to it.
@@ -129,8 +131,8 @@ noctalia msg panel-toggle rylos/tailnet:panel
   decodes it in-process, keeps the five booleans it needs, and discards the
   rest: nothing from that output is logged, stored, or published to the panel.
 - **Filesystem**: Taildrop receive lists the download directory before and
-  after `tailscale file get` to report exactly which files arrived. Nothing
-  else is written.
+  after `tailscale file get` to report exactly which files arrived. Mullvad
+  favorites are saved in the plugin's local data directory.
 - **Privacy**: host names, IPs, and last-seen times come from your own
   tailnet via the local CLI and are only shown/copied locally.
 - Not ported from v4: Taildrop **send** (the plugin API has no file picker)

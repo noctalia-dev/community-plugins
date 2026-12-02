@@ -7,7 +7,7 @@
 -- noctalia.state under "tn.snapshot", with relays under "tn.mullvad".
 -- Executes commands sent by the UI entries
 -- through "tn.cmd": refresh, up, down, exit-node set/clear, preference
--- toggles, ping, SSH, Taildrop receive.
+-- toggles, Mullvad favorites, ping, SSH, Taildrop receive.
 
 -- A poll spans several subprocesses, so a callback that never fires would
 -- otherwise wedge the poller forever. Every poll carries a generation number:
@@ -22,9 +22,66 @@ local pollAgain = false
 local installed = nil -- nil = unknown, checked on first poll
 local hasJq = false
 local lastMullvad = nil
+local favorites = {}
+local favoritesPath = nil
 
 local function trim(s)
   return noctalia.string.trim(s or "")
+end
+
+local function favoriteEntry(node)
+  if type(node) ~= "table" or type(node.name) ~= "string" or not node.name:match("^[%w%-]+$") then
+    return nil
+  end
+  return {
+    name = node.name,
+    city = type(node.city) == "string" and node.city or "",
+    country = type(node.country) == "string" and node.country or "",
+    countryCode = type(node.countryCode) == "string" and node.countryCode or "",
+  }
+end
+
+local function loadFavorites()
+  local dir = noctalia.pluginDataDir()
+  if dir then
+    favoritesPath = dir .. "/mullvad-favorites.json"
+    local raw = noctalia.readFile(favoritesPath)
+    local saved = raw and noctalia.json.decode(raw)
+    if type(saved) == "table" then
+      for _, node in saved do
+        local entry = favoriteEntry(node)
+        if entry then
+          favorites[entry.name:lower()] = entry
+        end
+      end
+    end
+  end
+  noctalia.state.set("tn.favorites", favorites)
+end
+
+local function setFavorite(node, enabled)
+  local entry = favoriteEntry(node)
+  if not entry then
+    return
+  end
+  local key = entry.name:lower()
+  if (favorites[key] ~= nil) == enabled then
+    return
+  end
+
+  -- The service owns writes from every panel. Publish only after the
+  -- replacement succeeds, so a failed write leaves saved favorites intact.
+  local updated = table.clone(favorites)
+  updated[key] = enabled and entry or nil
+  local data = noctalia.json.encode(updated)
+  local temporary = favoritesPath and favoritesPath .. ".tmp"
+  if not temporary or not data or not noctalia.writeFile(temporary, data)
+    or not noctalia.renameFile(temporary, favoritesPath) then
+    noctalia.notifyError(noctalia.tr("toast.title"), noctalia.tr("toast.favorites-failed"))
+    return
+  end
+  favorites = updated
+  noctalia.state.set("tn.favorites", favorites)
 end
 
 -- The runtime only takes a command *line*, so every dynamic argument has to be
@@ -508,6 +565,8 @@ local PREF_FLAGS = {
   allowLanAccess = { flag = "exit-node-allow-lan-access", label = "allow-lan-access" },
 }
 
+loadFavorites()
+
 noctalia.state.watch("tn.cmd", function(raw)
   local cmd = raw and noctalia.json.decode(raw) or nil
   if not cmd or not cmd.action then
@@ -525,6 +584,8 @@ noctalia.state.watch("tn.cmd", function(raw)
     runThenRefresh(`{bin} set --exit-node={shq(cmd.ip)}`, "toast.exit-node-enabled")
   elseif cmd.action == "exit_clear" then
     runThenRefresh(`{bin} set --exit-node=`, "toast.exit-node-disabled")
+  elseif cmd.action == "favorite_set" then
+    setFavorite(cmd.node, cmd.enabled == true)
   elseif cmd.action == "set_pref" then
     local pref = PREF_FLAGS[cmd.pref or ""]
     if pref then
