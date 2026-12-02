@@ -1,0 +1,52 @@
+id = "superjaba2000/gigactl"
+name = "Gigactl"
+icon = "gauge"
+description = "Gigabyte laptop hardware control"
+author = "superjaba2000"
+version = "1.0.0"
+license = "MIT"
+tags = ["hardware", "system", "service", "utility", "bar", "panel"]
+plugin_api = 43
+dependencies = ["gigactl", "busctl"]
+
+[[widget]]
+id = "gigactl"
+entry = "scripts/widget.luau"
+
+    [[widget.setting]]
+    key = "show_profile_glyph"
+    type = "bool"
+    label_key = "settings.widget.show_profile_glyph.label"
+    description_key = "settings.widget.show_profile_glyph.description"
+    default = false
+
+[[panel]]
+id = "panel"    
+entry = "scripts/panel.luau"
+placement = "attached"
+open_near_click = true
+width = 580
+
+[[service]]
+id = "service"
+entry = "scripts/service.luau"
+
+[[setting]]
+key = "update_interval"
+type = "int"
+label_key = "settings.interval.label"
+description_key = "settings.interval.description"
+default = 800
+min = 100
+max = 5000
+step = 100
+
+[[setting]]
+key = "saturation_multiplier"
+type = "double"
+label_key = "settings.saturation_multiplier.label"
+description_key = "settings.saturation_multiplier.description"
+default = 1.4
+min = 0.7
+max = 3.0
+step = 0.01
