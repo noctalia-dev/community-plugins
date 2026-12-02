@@ -9,6 +9,7 @@
 -- settings does that in a terminal, under the user's eyes.
 
 local diff = require("./lib/diff.luau")
+local view = require("./lib/view.luau")
 
 local RESULT_KEY = "nixos_updates"
 local SYSTEM_KEY = "nixos_updates_system"
@@ -484,10 +485,76 @@ end
 -- last check (then wait SETTLE_S for it to finish).
 noctalia.setUpdateInterval(60 * 1000)
 
--- Restart and storage facts for the panel, cheap enough for every tick: the
--- running and the current system's kernel, initrd and modules (NixOS keeps both
--- under /run), free space of the store's file system, system generations.
+-- Restart and storage facts for the panel: the running and the current
+-- system's kernel, initrd and modules (NixOS keeps both under /run), free space
+-- of the store's file system, system generations. Every tick, but without a
+-- process start where nothing changed: each one forks the whole shell.
 local BOOTED, CURRENT = "/run/booted-system/", "/run/current-system/"
+local system = {}
+-- readlink only after /run changed: switching to another system replaces the
+-- /run/current-system link, which changes the directory; the booted system
+-- stays the same until the next boot.
+local runStamp = nil
+local reading = false
+-- Nothing is published before the first readlink answered, so a pending
+-- restart does not blink on after a moment.
+local rebootRead = false
+
+-- Published only when it changed, so widget and panels do not redraw for
+-- nothing every minute.
+local systemSent = nil
+local function sendSystem()
+	if not rebootRead then
+		return
+	end
+	local reboot = system.reboot
+	-- Free space as the panel shows it: the bytes change all the time.
+	local key = table.concat({
+		system.free ~= nil and view.bytes(system.free) or "",
+		system.size ~= nil and view.bytes(system.size) or "",
+		tostring(system.generations),
+		type(reboot) == "table" and (reboot.running .. "\n" .. reboot.installed) or "",
+	}, "|")
+	if key ~= systemSent then
+		systemSent = key
+		noctalia.state.set(SYSTEM_KEY, {
+			free = system.free,
+			size = system.size,
+			generations = system.generations,
+			reboot = reboot,
+		})
+	end
+end
+
+local function readReboot()
+	local links = {
+		"readlink", "-f",
+		BOOTED .. "kernel", CURRENT .. "kernel",
+		BOOTED .. "initrd", CURRENT .. "initrd",
+		BOOTED .. "kernel-modules", CURRENT .. "kernel-modules",
+	}
+	reading = true
+	local started = noctalia.runAsync(links, function(r)
+		reading = false
+		rebootRead = true
+		local reboot = nil
+		if r.exitCode == 0 then
+			local paths = {}
+			for line in tostring(r.stdout or ""):gmatch("[^\n]+") do
+				table.insert(paths, line)
+			end
+			reboot = diff.reboot(paths)
+		end
+		system.reboot = reboot
+		sendSystem()
+	end)
+	if not started then
+		reading = false
+		rebootRead = true
+		runStamp = nil
+	end
+end
+
 local function refreshSystem()
 	local generations = 0
 	local names = noctalia.listDir("/nix/var/nix/profiles")
@@ -496,32 +563,30 @@ local function refreshSystem()
 			generations += 1
 		end
 	end
-	noctalia.runAsync({ "df", "-B1", "--output=avail,size", "/nix/store" }, function(df)
-		local free, size = tostring(df.stdout or ""):match("\n%s*(%d+)%s+(%d+)")
-		local links = {
-			BOOTED .. "kernel", CURRENT .. "kernel",
-			BOOTED .. "initrd", CURRENT .. "initrd",
-			BOOTED .. "kernel-modules", CURRENT .. "kernel-modules",
-		}
-		table.insert(links, 1, "-f")
-		table.insert(links, 1, "readlink")
-		noctalia.runAsync(links, function(r)
-			local reboot = nil
-			if r.exitCode == 0 then
-				local paths = {}
-				for line in tostring(r.stdout or ""):gmatch("[^\n]+") do
-					table.insert(paths, line)
-				end
-				reboot = diff.reboot(paths)
-			end
-			noctalia.state.set(SYSTEM_KEY, {
-				free = tonumber(free),
-				size = tonumber(size),
-				generations = generations,
-				reboot = reboot,
-			})
+	system.generations = generations
+
+	local run = noctalia.fileInfo("/run")
+	local stamp = run ~= nil and run.mtime or nil
+	if not reading and (stamp == nil or stamp ~= runStamp) then
+		runStamp = stamp
+		readReboot()
+	end
+
+	-- Noctalia's system monitor samples the file system itself (statvfs, the
+	-- same numbers as df); df only where the monitor is not running.
+	local disk = noctalia.diskStats ~= nil and noctalia.diskStats("/nix/store") or nil
+	if disk ~= nil then
+		system.free = disk.availableBytes
+		system.size = disk.totalBytes
+		sendSystem()
+	else
+		noctalia.runAsync({ "df", "-B1", "--output=avail,size", "/nix/store" }, function(df)
+			local free, size = tostring(df.stdout or ""):match("\n%s*(%d+)%s+(%d+)")
+			system.free = tonumber(free)
+			system.size = tonumber(size)
+			sendSystem()
 		end)
-	end)
+	end
 end
 
 function update()

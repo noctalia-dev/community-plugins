@@ -30,7 +30,8 @@ the panel's **Update** button.
   [tack pins](#tack-pins)). Tested with tack 2.0.0.
 - `systemd-run` for the update process scope (part of any systemd-based Linux installation).
 - `systemctl`, `journalctl` and `nix-collect-garbage` for the **Clean up** button (systemd and Nix).
-- `df` for the free space of the Nix store (coreutils).
+- `df` for the free space of the Nix store (coreutils), only where Noctalia's
+  system monitor is not running; otherwise the plugin reads it from there.
 - Optional: `xdg-open` to open changelogs and commit comparisons from the panels.
 
 ## Usage
@@ -65,8 +66,8 @@ Above the lists, when they apply:
 
 - **Restart needed**: the running kernel, initrd or kernel modules are not the
   ones of the current system, so the last update takes full effect only after a
-  restart. Read from `/run/booted-system` and `/run/current-system` once a
-  minute; the widget shows a restart glyph in the highlight color when nothing
+  restart. Read from `/run/booted-system` and `/run/current-system` whenever
+  `/run` changed (checked once a minute, so within a minute of a switch); the widget shows a restart glyph in the highlight color when nothing
   else is pending.
 - **Download estimate**, on request only: **Estimate download size** asks
   `nix build --dry-run` what the updated system needs that is not in the Nix
