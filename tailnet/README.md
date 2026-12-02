@@ -51,8 +51,7 @@ sudo tailscale set --operator=$USER
   rank first.
 - **Bar widget** (`bar`): add it from the Add-widget picker. Tailscale logo
   with state badge, online/total peer count, and optionally this node's IP.
-  The icon shows the selected Mullvad exit node's country flag, with city
-  emojis for San Francisco, New York, and Tokyo.
+  The icon shows the selected Mullvad exit node's country flag/city emoji.
   Left click opens the panel, right click toggles `tailscale up`/`down`.
 - **Panel** (`panel`): connect/disconnect, Taildrop receive, admin console, and
   refresh in the header; any warning the daemon reports (expiring key,
