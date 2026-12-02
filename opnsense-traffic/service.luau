@@ -62,16 +62,36 @@ local function saveHidden()
 	storage.writeJson(p, ids)
 end
 
--- nil when visible, else "panel" or "settings" (where it was hidden).
-local function hiddenBy(id, name, device)
-	local list = noctalia.getConfig("hidden_interfaces")
+-- The entries of a string_list setting, trimmed and lowercased, as a set;
+-- nil when it has none. Read once per poll: getConfig builds a new table for
+-- a list on every call.
+local function nameSet(key)
+	local list = noctalia.getConfig(key)
+	local set = nil
 	for _, entry in ipairs(type(list) == "table" and list or {}) do
 		local wanted = noctalia.string.trim(tostring(entry)):lower()
-		if wanted ~= "" and (wanted == id:lower() or wanted == name:lower() or wanted == device:lower()) then
-			return "settings"
+		if wanted ~= "" then
+			set = set or {}
+			set[wanted] = true
 		end
 	end
-	if panelHidden[id] then
+	return set
+end
+
+-- Whether a set from nameSet names an interface by id, name or device; the
+-- names are lowercased by the caller.
+local function names(set, id, name, device)
+	return set ~= nil and (set[id] or set[name] or set[device]) == true
+end
+
+-- nil when visible, else "panel" or "settings" (where it was hidden).
+-- `hidden` is nameSet("hidden_interfaces"), id/name/device lowercased except
+-- `rawId`, the key of panelHidden.
+local function hiddenBy(hidden, rawId, id, name, device)
+	if names(hidden, id, name, device) then
+		return "settings"
+	end
+	if panelHidden[rawId] then
 		return "panel"
 	end
 	return nil
@@ -264,24 +284,15 @@ end
 -- network behind the interface downloads. WAN side is the wan_interfaces
 -- setting when set, else interfaces with a default route plus any whose
 -- identifier or name contains "wan" (OPNsense's default WAN, PPPoE parents).
-local function isWanSide(id, name, device)
-	local list = noctalia.getConfig("wan_interfaces")
-	local configured = false
-	for _, entry in ipairs(type(list) == "table" and list or {}) do
-		local wanted = noctalia.string.trim(tostring(entry)):lower()
-		if wanted ~= "" then
-			configured = true
-			if wanted == id:lower() or wanted == name:lower() or wanted == device:lower() then
-				return true
-			end
-		end
+-- `wan` is nameSet("wan_interfaces"), id/name/device lowercased except
+-- `rawId`, the key of detected.upstream.
+local function isWanSide(wan, rawId, id, name, device)
+	if wan ~= nil then
+		return names(wan, id, name, device)
 	end
-	if configured then
-		return false
-	end
-	return detected.upstream[id] == true
-		or id:lower():find("wan", 1, true) ~= nil
-		or name:lower():find("wan", 1, true) ~= nil
+	return detected.upstream[rawId] == true
+		or id:find("wan", 1, true) ~= nil
+		or name:find("wan", 1, true) ~= nil
 end
 
 -- Matches the configured name against identifier (opt1), description (WAN) and
@@ -343,10 +354,13 @@ local function handleTraffic(response)
 	local maxGap = math.max(tonumber(config("poll_interval", 2)) or 2, 1) * 5
 	local interfaces = {}
 	local hidden = {}
+	local hiddenSet = nameSet("hidden_interfaces")
+	local wanSet = nameSet("wan_interfaces")
 	for _, base in ipairs(all) do
 		local id = base.id
 		local info = data.interfaces[id]
-		local by = id ~= selectedId and hiddenBy(id, base.name, base.device) or nil
+		local lowId, lowName, lowDevice = id:lower(), base.name:lower(), base.device:lower()
+		local by = id ~= selectedId and hiddenBy(hiddenSet, id, lowId, lowName, lowDevice) or nil
 		local rx = tonumber(info["bytes received"])
 		local tx = tonumber(info["bytes transmitted"])
 		if by ~= nil then
@@ -372,7 +386,7 @@ local function handleTraffic(response)
 				counters[id] = { rx = rx, tx = tx, t = now }
 			end
 			local rate = rates[id] or { rx = 0, tx = 0 }
-			local wanSide = isWanSide(id, base.name, base.device)
+			local wanSide = isWanSide(wanSet, id, lowId, lowName, lowDevice)
 			if not wanSide then
 				rate = { rx = rate.tx, tx = rate.rx }
 			end

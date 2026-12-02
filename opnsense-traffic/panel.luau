@@ -12,6 +12,10 @@ local COMMAND_KEY = "opnsense_command"
 local snapshot = noctalia.state.get(SNAPSHOT_KEY) or {}
 local showHidden = false
 local shownStale = false
+-- A closed panel keeps its script running and keeps getting every snapshot;
+-- it only builds the tree while open. Noctalia calls onOpen again after a
+-- reload of an open panel.
+local isOpen = false
 
 local function isStale()
 	return checks.isStale(snapshot.updatedAt, noctalia.nowMs(), noctalia.getConfig("poll_interval"))
@@ -241,7 +245,9 @@ end
 noctalia.state.watch(SNAPSHOT_KEY, function(value)
 	if type(value) == "table" then
 		snapshot = value
-		render()
+		if isOpen then
+			render()
+		end
 	end
 end)
 
@@ -249,13 +255,18 @@ end)
 noctalia.setUpdateInterval(5000)
 
 function update()
-	if isStale() ~= shownStale then
+	if isOpen and isStale() ~= shownStale then
 		render()
 	end
 end
 
 function onOpen(_context)
+	isOpen = true
 	render()
+end
+
+function onClose()
+	isOpen = false
 end
 
 function onResetPeaksClicked()
