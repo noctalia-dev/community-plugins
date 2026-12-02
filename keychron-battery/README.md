@@ -13,23 +13,22 @@ notification threshold.
 
 ## Requirements
 
-- `upower` on `PATH`. The plugin reads all battery data from `upower --dump`.
 - For a mouse on a Keychron receiver or USB cable: the
   [keychron-battery-dkms](https://github.com/csutcliff/keychron-battery-dkms)
   kernel module. Keychron mice do not report their battery over standard HID;
   the module queries it and exposes it as `/sys/class/power_supply/keychron_mouse`,
-  which UPower picks up. Check it with
+  which the plugin reads directly. Check it with
   `cat /sys/class/power_supply/keychron_mouse/capacity`.
-- Keychron mice over Bluetooth work without the module (standard BLE battery
-  service).
+- For Keychron mice over Bluetooth: `upower` on `PATH`. They work without the
+  module (standard BLE battery service) and only show up in UPower.
 
 ## Usage
 
 Add the bar widget `dmopp/keychron-battery:keychron-battery` to a bar in
 Settings. It shows a mouse icon and the battery percentage. When no battery
 level comes in, it stays in the bar with a crossed-out mouse, `--` and the error
-color, and the tooltip says what is missing; meanwhile the service reads UPower
-every 30 seconds so the level is back soon. Hover it for name and connection;
+color, and the tooltip says what is missing; meanwhile the service reads the
+battery every 30 seconds so the level is back soon. Hover it for name and connection;
 left-click opens the panel with a battery bar per mouse and a refresh button.
 
 ```sh
@@ -47,12 +46,12 @@ mouse charges or climbs back 5% above the threshold.
 | `low_threshold` | `int` | `20` | Percent at which a notification is sent and the bar entry turns red (5–50). |
 | `critical_threshold` | `int` | `10` | Percent for a second, urgent notification (1–30). |
 | `notify` | `bool` | `true` | Send the low and critical notifications. |
-| `poll_interval` | `int` | `60` | Seconds between UPower reads (10–900); at most 30 while no battery level comes in. The kernel module itself refreshes every 5 minutes. |
-| `mouse_name` | `string` | empty | Name shown in tooltip, panel and notifications. Empty uses the UPower model name. |
+| `poll_interval` | `int` | `60` | Seconds between battery reads (10–900); at most 30 while no battery level comes in. The kernel module itself refreshes every 5 minutes. |
+| `mouse_name` | `string` | empty | Name shown in tooltip, panel and notifications. Empty uses the model name. |
 
 ## IPC
 
-Re-read UPower immediately:
+Re-read the battery and UPower immediately:
 
 ```sh
 noctalia msg plugin dmopp/keychron-battery:service all refresh
@@ -60,8 +59,14 @@ noctalia msg plugin dmopp/keychron-battery:service all refresh
 
 ## Notes
 
-- The plugin only spawns `upower --dump`. It makes no network calls and writes
-  no files.
+- The receiver/cable mouse is read from the module's
+  `/sys/class/power_supply/keychron_mouse/uevent`, which costs no process start.
+  `upower --dump` runs only to find Bluetooth mice: on start, when the panel
+  opens or refreshes, on every poll while a Bluetooth mouse is known or no
+  receiver mouse is there, and otherwise every 10 minutes. A Bluetooth mouse
+  connected next to a receiver mouse therefore shows up within 10 minutes, or at
+  once when the panel opens. The plugin spawns nothing else, makes no network
+  calls and writes no files.
 - Supported over receiver or cable: whatever the kernel module binds to,
   currently the Ultra-Link 8K receiver (`3434:d028`) and the wired M5
   (`3434:d048`). The model name comes from the module and can be generic
