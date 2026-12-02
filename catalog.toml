@@ -3308,15 +3308,15 @@ rev = "898108fc6019b406389260df7f4fd9f176257e21"
 [[plugin]]
 id = "luochen1990/niri-ribbon"
 name = "Niri Ribbon"
-version = "0.3.0"
-updated_at = 1794238082
+version = "0.4.0"
+updated_at = 1796255487
 added_at = 1789261589
 author = "luochen1990, thatonecalculator"
 license = "MIT"
 icon = "view-column"
-description = "Viewport position indicator for niri scrollable-tiling layout."
+description = "Viewport position indicator for niri and Umbriel scrolling layouts."
 plugin_api = 43
-tags = ["bar", "indicator", "niri"]
+tags = ["bar", "indicator", "niri", "umbriel"]
 
 [[plugin.release]]
 plugin_api = 3
