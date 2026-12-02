@@ -25,7 +25,7 @@ local function modeButton(mode, label, handler)
   local active = snap.mode == mode
   return ui.button({
     text = label,
-    variant = active and "primary" or "ghost",
+    variant = active and "primary" or "default",
     enabled = snap.writable,
     onClick = handler,
     flexGrow = 1,
@@ -70,7 +70,7 @@ local function render()
     -- Cool down sits beside its target so the label never has to share a third of the row.
     ui.row({ gap = 6, align = "center" }, {
       modeButton("cooldown", noctalia.tr("panel.cooldown"), "onCooldown"),
-      ui.button({ glyph = "minus", variant = "ghost", controlSize = "sm", tooltip = "−1 °C", onClick = "onTargetDown" }),
+      ui.button({ glyph = "minus", variant = "default", controlSize = "sm", tooltip = "−1 °C", onClick = "onTargetDown" }),
       -- ui.input only seeds its text once, so the key changes whenever the target
       -- does (−/+ or a submitted value) to show the new value.
       ui.input({
@@ -82,7 +82,7 @@ local function render()
         onSubmit = "onTargetSubmit",
       }),
       ui.label({ text = "°C", fontSize = 12, color = "on_surface_variant" }),
-      ui.button({ glyph = "plus", variant = "ghost", controlSize = "sm", tooltip = "+1 °C", onClick = "onTargetUp" }),
+      ui.button({ glyph = "plus", variant = "default", controlSize = "sm", tooltip = "+1 °C", onClick = "onTargetUp" }),
     }),
     ui.row({ gap = 8, align = "center" }, {
       ui.label({ text = noctalia.tr("panel.duty"), fontSize = 12, color = "on_surface_variant" }),
