@@ -20,7 +20,6 @@ local pollPending = false
 local pollStartedAt = 0
 local pollAgain = false
 local installed = nil -- nil = unknown, checked on first poll
-local hasJq = false
 local lastMullvad = nil
 local favorites = {}
 local favoritesPath = nil
@@ -125,7 +124,7 @@ local STATUS_FIELDS = [=[
     | sort_by(.country, .city, (.exitNode | not), .name))
 ]=]
 
-local function statusCommand()
+local function statusCommand(hasJq)
   local cmd = `{tsBin()} status --json`
   if hasJq then
     local hideMullvad = noctalia.getConfig("hide_mullvad") ~= false
@@ -200,7 +199,7 @@ local function publish(snapshot, generation, mullvad)
   end
 end
 
-local function buildSnapshot(data, catalog)
+local function buildSnapshot(data, hasJq)
   local snapshot = emptySnapshot("running")
   local backend = data.BackendState or ""
 
@@ -231,7 +230,7 @@ local function buildSnapshot(data, catalog)
     end
   end
 
-  local hideMullvad = noctalia.getConfig("hide_mullvad") ~= false
+  local hideMullvad = not hasJq or noctalia.getConfig("hide_mullvad") ~= false
   local hideOffline = noctalia.getConfig("hide_offline") == true
   local exitStatus = data.ExitNodeStatus
   local activeName = nil
@@ -241,32 +240,20 @@ local function buildSnapshot(data, catalog)
     local dns = trim(peer.DNSName)
     local isMullvad = dns:lower():match("%.mullvad%.ts%.net%.?$") ~= nil
     local active = peer.ExitNode == true or (exitStatus and exitStatus.ID ~= nil and exitStatus.ID == peer.ID)
-    local online = peer.Online == true
-    local ip = firstIPv4(peer.TailscaleIPs)
-    local short = shortName(dns)
-    local name = displayName(peer.HostName, dns)
-
-    if catalog and isMullvad and (peer.ExitNodeOption == true or active) then
-      local location = peer.Location or {}
-      table.insert(catalog, {
-        name = short,
-        ip = ip,
-        country = trim(location.Country),
-        countryCode = trim(location.CountryCode):upper(),
-        city = trim(location.City),
-        cityCode = trim(location.CityCode),
-        online = online,
-        exitNode = active == true,
-      })
-    end
+    local offersExit = peer.ExitNodeOption == true
     if active then
-      activeName = isMullvad and short or name
+      activeName = isMullvad and shortName(dns) or displayName(peer.HostName, dns)
       activeMullvadLocation = isMullvad and peer.Location or nil
     end
-    if hideMullvad and isMullvad then
-      continue
+    if isMullvad then
+      if not hasJq and (offersExit or active) then
+        snapshot.mullvadNeedsJq = true
+      end
+      if hideMullvad then
+        continue
+      end
     end
-    local offersExit = peer.ExitNodeOption == true
+    local online = peer.Online == true
     local customExit = not isMullvad and (offersExit or active)
     if hideOffline and not online and not customExit then
       continue
@@ -279,9 +266,9 @@ local function buildSnapshot(data, catalog)
       lastSeen = ""
     end
     local entry = {
-      name = name,
-      shortName = short,
-      ip = ip,
+      name = displayName(peer.HostName, dns),
+      shortName = shortName(dns),
+      ip = firstIPv4(peer.TailscaleIPs),
       online = online,
       os = trim(peer.OS),
       lastSeen = lastSeen,
@@ -330,19 +317,6 @@ local function buildSnapshot(data, catalog)
     end
     return onlineFirst(a, b)
   end)
-
-  if catalog then
-    table.sort(catalog, function(a, b)
-      if a.country ~= b.country then
-        return a.country < b.country
-      elseif a.city ~= b.city then
-        return a.city < b.city
-      elseif a.exitNode ~= b.exitNode then
-        return a.exitNode
-      end
-      return a.name < b.name
-    end)
-  end
 
   if exitStatus then
     local exitIp = firstIPv4(exitStatus.TailscaleIPs):gsub("/%d+$", "")
@@ -414,15 +388,14 @@ function poll()
     installed = configured ~= ""
       and noctalia.fileExists(noctalia.expandPath(configured))
       or noctalia.commandExists("tailscale")
-    hasJq = noctalia.commandExists("jq")
   end
   if not installed then
     publish(emptySnapshot("not-installed"), generation)
     return
   end
 
-  local projected = hasJq
-  local launched = noctalia.runAsync(statusCommand(), function(result)
+  local projected = noctalia.commandExists("jq")
+  local launched = noctalia.runAsync(statusCommand(projected), function(result)
     if generation ~= pollGeneration then
       return
     end
@@ -445,14 +418,13 @@ function poll()
       publish(emptySnapshot("error", "invalid status JSON"), generation)
       return
     end
-    local catalog = not projected and {} or nil
-    local snapshot = buildSnapshot(data, catalog)
+    local snapshot = buildSnapshot(data, projected)
     if snapshot.state ~= "running" then
       publish(snapshot, generation)
       return
     end
     readPrefs(snapshot, generation, function()
-      publish(snapshot, generation, mullvad or (catalog and #catalog > 0 and noctalia.json.encode(catalog)))
+      publish(snapshot, generation, mullvad)
     end)
   end, 10000)
   if not launched then

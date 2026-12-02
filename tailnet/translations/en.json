@@ -27,6 +27,7 @@
     "last-check-info": "Last check: {value}",
     "login": "Log in",
     "mullvad": "Mullvad",
+    "mullvad-needs-jq": "Install jq to browse Mullvad exit nodes.",
     "needs-login": "Tailscale needs authentication. Open the login page in the browser.",
     "no-custom-exit-nodes": "No custom exit nodes available.",
     "no-favorite-matches": "No favorites match.",

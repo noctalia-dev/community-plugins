@@ -27,7 +27,7 @@ plugin to the v5 Luau plugin API.
 | Command | Needed for |
 | --- | --- |
 | `tailscale` | Everything: status polling, up/down, exit nodes, ping, Taildrop receive. |
-| `jq` | Compact status polling for large peer lists, including Mullvad-enabled tailnets. |
+| `jq` | Browsing Mullvad exit nodes and compact status polling for large peer lists. |
 | `ssh` | The panel's per-peer SSH button (opens `ssh <tailscale-ip>` in your terminal). |
 | `xdg-user-dir` | Resolving the default Taildrop download folder when `taildrop_dir` is empty (`xdg-utils`). |
 | `gio` | Opening the daemon's login URL (`glib2`). |

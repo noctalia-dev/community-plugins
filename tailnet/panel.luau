@@ -454,7 +454,9 @@ local function exitNodeList()
   if #rows == 0 then
     table.insert(rows, emptyListLabel("panel.no-custom-exit-nodes"))
   end
-  if (mullvadRaw and mullvadRaw ~= "[]") or next(favorites) then
+  if snapshot.mullvadNeedsJq then
+    table.insert(rows, emptyListLabel("panel.mullvad-needs-jq"))
+  elseif (mullvadRaw and mullvadRaw ~= "[]") or next(favorites) then
     table.insert(rows, ui.row({
       gap = 8,
       padding = 8,
@@ -668,7 +670,9 @@ function render()
     }))
     push(ui.row({ gap = 8, align = "center" }, heading))
     push(exitNodeRow())
-    if view == "mullvad" then
+    if view == "mullvad" and snapshot.mullvadNeedsJq then
+      push(emptyListLabel("panel.mullvad-needs-jq"))
+    elseif view == "mullvad" then
       push(ui.input({
         key = "mullvad-filter",
         value = filterText,
