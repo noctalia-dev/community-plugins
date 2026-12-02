@@ -4,6 +4,21 @@ All notable changes to this plugin are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the version numbers
 follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.5]
+
+### Fixed
+
+- The panel stays responsive while a reply streams. The in-flight answer is
+  rendered as capped plain text instead of parsing the full markdown and
+  building a code-block node for every chunk; the completed message still
+  renders the full markdown with copy buttons.
+- `trim` short-circuits when the first and last bytes are not whitespace,
+  instead of scanning the whole string with a pattern. This removes the
+  callback CPU-budget overruns that got the panel auto-disabled during long
+  answers.
+- Stream updates are published every 250 ms instead of 120 ms, and non-SSE
+  recovery bodies are capped, so a large payload cannot overrun one callback.
+
 ## [0.2.4]
 
 ### Fixed

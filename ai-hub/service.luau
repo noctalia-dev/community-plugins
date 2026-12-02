@@ -46,10 +46,13 @@ local KEY_TEST = "hub.test"
 local KEY_COMMAND = "hub.cmd"
 
 local MAX_STORED_MESSAGES = 200
-local STREAM_PUBLISH_MS = 120
+local STREAM_PUBLISH_MS = 250
 local IDLE_TIMEOUT_MS = 120000
 local MAX_TOOL_ROUNDS = 8
 local WATCHDOG_MS = 5000
+-- Cap the non-SSE body kept for recovery, so a server that ignores streaming
+-- cannot make one callback decode an arbitrarily large payload.
+local RAW_BODY_LIMIT = 262144
 
 local cfg = nil
 local state = {}
@@ -64,9 +67,16 @@ local function now()
   return noctalia.nowMs()
 end
 
+-- Cheap trim: only reach the pattern engine when the first or last byte is
+-- whitespace. The stream-close path calls this on the whole answer.
+local WHITESPACE = { [9] = true, [10] = true, [11] = true, [12] = true, [13] = true, [32] = true }
 local function trim(s)
   if type(s) ~= "string" then
     return ""
+  end
+  local length = #s
+  if length == 0 or (not WHITESPACE[s:byte(1)] and not WHITESPACE[s:byte(length)]) then
+    return s
   end
   return (s:gsub("^%s*(.-)%s*$", "%1"))
 end
@@ -439,6 +449,8 @@ function perform_request()
   turn.tool_calls = {}
   turn.thought_signature = nil
   turn.raw_lines = {}
+  turn.raw_bytes = 0
+  turn.raw_overflow = nil
   turn.error = nil
   turn.usage = nil
   turn.finish_reason = nil
@@ -504,7 +516,13 @@ function on_stream_line(line, active)
     -- not an SSE line: a server that ignored stream=true may be sending one
     -- whole JSON body, which `recover_body` picks up when the transfer ends
     if type(line) == "string" and trim(line) ~= "" then
-      table.insert(turn.raw_lines, line)
+      local bytes = (turn.raw_bytes or 0) + #line
+      if bytes <= RAW_BODY_LIMIT then
+        table.insert(turn.raw_lines, line)
+        turn.raw_bytes = bytes
+      else
+        turn.raw_overflow = true
+      end
     end
     return
   end
@@ -557,7 +575,7 @@ end
 
 -- A server that answered a "streaming" request with a single JSON object.
 function recover_body()
-  if turn == nil or #turn.raw_lines == 0 then
+  if turn == nil or #turn.raw_lines == 0 or turn.raw_overflow then
     return nil
   end
   if turn.content ~= "" or #turn.tool_calls > 0 then
@@ -601,7 +619,7 @@ function on_stream_close(result, active)
   -- Repeat the same turn once, buffered, instead of leaving an empty bubble.
   if #turn.raw_lines == 0 and #turn.tool_calls == 0 and trim(turn.content) == ""
     and trim(turn.reasoning) == "" and turn.error == nil and turn.finish_reason == nil
-    and not turn.stream_retried then
+    and not turn.stream_retried and not turn.raw_overflow then
     turn.stream_retried = true
     turn.stream = false
     if not stream_retry_notified then
@@ -615,7 +633,7 @@ function on_stream_close(result, active)
   -- A 200 that is neither SSE nor JSON is what a wrong base URL answers with:
   -- a proxy page, a login wall, a captive portal. Say that instead of leaving an
   -- empty bubble behind.
-  if trim(turn.content) == "" and #turn.tool_calls == 0 and #turn.raw_lines > 0 then
+  if trim(turn.content) == "" and #turn.tool_calls == 0 and #turn.raw_lines > 0 and not turn.raw_overflow then
     if text.looks_like_html(table.concat(turn.raw_lines, "\n")) then
       fail_turn(noctalia.tr("error.html_body"))
       return

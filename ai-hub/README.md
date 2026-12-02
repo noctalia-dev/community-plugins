@@ -120,9 +120,11 @@ transcript, state and resolved configuration, but never the API key itself.
   to the newest 200 messages, and is discarded when the service stops or the
   plugin reloads. Only credentials, the selected model and the installation id
   are written to `state.json`.
-- Streaming replies that end abruptly are kept and marked as stopped. The
-  panel renders only the newest messages at first to stay within the plugin
-  callback budget; older ones are loaded on demand with **Show more**.
+- Streaming replies that end abruptly are kept and marked as stopped. While a
+  reply streams it is shown as plain text; the completed message renders
+  markdown and the code-copy buttons. The panel renders only the newest messages
+  at first to stay within the plugin callback budget; older ones are loaded on
+  demand with **Show more**.
 
 ## License
 

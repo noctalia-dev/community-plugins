@@ -48,9 +48,17 @@ local view = {
   filter_tools = false,
 }
 
+-- Cheap trim: skip the pattern engine unless the first or last byte is
+-- whitespace. This runs on every streamed chunk, so a blind gsub over a long
+-- answer is exactly the CPU-budget trap that gets the panel auto-disabled.
+local WHITESPACE = { [9] = true, [10] = true, [11] = true, [12] = true, [13] = true, [32] = true }
 local function trim(s)
   if type(s) ~= "string" then
     return ""
+  end
+  local length = #s
+  if length == 0 or (not WHITESPACE[s:byte(1)] and not WHITESPACE[s:byte(length)]) then
+    return s
   end
   return (s:gsub("^%s*(.-)%s*$", "%1"))
 end
@@ -698,8 +706,15 @@ local function streaming_node()
   local stream = view.stream or {}
   local body_node
   if trim(stream.content or "") ~= "" then
-    -- Streaming content doesn't have a fixed index for code-copy, but we pass 0 and render inline
-    body_node = render_markdown_with_code_copy(stream.content, 0)
+    -- During streaming, render plain text capped to the tail. Parsing markdown
+    -- and building code-block nodes for the full answer on every chunk is what
+    -- overran the 25 ms callback budget; the final message still renders the
+    -- complete markdown once the turn is stored in hub.messages.
+    local shown = stream.content
+    if #shown > 8000 then
+      shown = "…\n" .. shown:sub(-8000)
+    end
+    body_node = ui.label({ text = shown, fontSize = 12 })
   elseif trim(stream.reasoning or "") ~= "" then
     body_node = ui.label({
       text = noctalia.tr("panel.reasoning", { text = text.one_line(stream.reasoning, 240) }),
@@ -825,9 +840,12 @@ end
 -- A cached node is rebuilt only when this signature changes.
 local function message_signature(index, message)
   local usage = message.usage or {}
+  -- Use lengths, not the strings themselves: messages are immutable after they
+  -- are appended, and copying a long answer into a signature on every render is
+  -- avoidable work.
   return table.concat({
-    tostring(index), tostring(message.role), tostring(message.content or ""),
-    tostring(message.reasoning or ""), tostring(message.summary or ""),
+    tostring(index), tostring(message.role), tostring(#(message.content or "")),
+    tostring(#(message.reasoning or "")), tostring(message.summary or ""),
     tostring(message.name or ""), tostring(message.notice or ""),
     tostring(message.stopped), tostring(message.tool_calls ~= nil),
     tostring(usage.total or ""), tostring(usage.cost or ""),
