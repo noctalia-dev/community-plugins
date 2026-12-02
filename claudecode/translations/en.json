@@ -8,6 +8,7 @@
   "daily_activity": "Daily Activity",
   "day_detail": "{day} · {tokens} tokens · {cost}",
   "days": "Mo,Tu,We,Th,Fr,Sa,Su",
+  "default_profile": "Default",
   "loading": "Claude Code Usage — loading…",
   "models_this_week": "Models This Week",
   "month": "Month",
@@ -21,6 +22,7 @@
   "plan": "Plan",
   "profile": "Profile",
   "profile_unavailable": "Profile {profile} unavailable. Check its config directory and Claude Code sign-in.",
+  "quota_left": "{percent}% left",
   "rate_windows": "Rate Windows",
   "refresh": "Refresh",
   "refreshing": "Refreshing…",
@@ -42,7 +44,7 @@
       }
     },
     "pill_extras": {
-      "description": "What to show beside the percentage. Describes the window the bar metric tracks (the 5-hour one under “Both”).",
+      "description": "Extra text for glyph and ring styles. With Both selected, these details describe the 5-hour window.",
       "label": "Bar extras",
       "options": {
         "both": "Time left + pace",
@@ -61,12 +63,14 @@
       }
     },
     "pill_style": {
-      "description": "How the bar pill draws the utilization. The ring tracks the 5-hour window when the metric is “Both”.",
+      "description": "Quota track and Ring with reset marker show allowance remaining. With Both selected, the track stacks two windows and a ring draws the 5-hour window.",
       "label": "Bar style",
       "options": {
         "glyph_text": "Glyph + percentage",
         "ring": "Ring only",
-        "ring_text": "Ring + percentage"
+        "ring_text": "Ring + percentage",
+        "quota_track": "Quota track",
+        "remaining_ring": "Ring with reset marker"
       }
     },
     "profile": {
@@ -98,6 +102,14 @@
     "show_glyph": {
       "description": "Only applies to the glyph + percentage style.",
       "label": "Show glyph"
+    },
+    "show_percentage": {
+      "description": "Show the quota percentage beside the graphic or glyph. Ring only always hides the percentage.",
+      "label": "Show percentages"
+    },
+    "show_profile_name": {
+      "description": "Show the profile name on this pill. The tooltip also identifies pinned profiles.",
+      "label": "Show profile name"
     }
   },
   "settings_tooltip": "Plugin settings",

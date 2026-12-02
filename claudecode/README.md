@@ -54,7 +54,17 @@ tokens with their cost.
 - **Left-click** the pill opens the usage panel.
 - **Right-click** forces a refresh.
 
-`pill_extras` puts more beside the percentage: the time left in the window
+Choose **Quota track** to show allowance remaining on a horizontal track, or
+**Ring with reset marker** to show it in a circle. The fill falls from 100% to 0%
+as you use your allowance. A small marker shows the fraction of the window still
+left before reset. Hover to see the countdown and reset time.
+
+With the **Both** metric, the track stacks the 5-hour window above the weekly
+window. The ring draws the 5-hour window and can show both percentages beside it.
+Turn off **Show profile name** and **Show percentages** for a graphics-only pill.
+Keep the profile name visible to tell pinned accounts apart on the bar.
+
+On the glyph and ring styles, `pill_extras` can also show the time left in the window
 (`17% · 3h 20m`), the pace against the clock (`↓16` is sixteen points under where the
 window says you should be, `↑16` is sixteen over), both, or neither. It describes
 whichever window the bar metric tracks — the 5-hour one under `both`, the same window
@@ -149,17 +159,16 @@ with the widget.
 | `profile_dirs` | `string_map` | Empty | Map profile names to Claude Code config directories. |
 | `profile` | `string` | Empty | Bar widget profile. Use a name from `profile_dirs` or `default`. |
 | `pill_metric` | `select` | `five_hour` | Which window the pill reports: `five_hour`, `seven_day`, or `both`. On an account with no 5-hour window (verified Ultra), `five_hour` and `both` show the weekly window instead. |
-| `pill_style` | `select` | `glyph_text` | Pill appearance: glyph + percentage, a circular ring, or ring + percentage. |
-| `pill_extras` | `select` | `none` | What rides beside the percentage: `countdown`, `pace`, `both` or `none`. |
+| `pill_style` | `select` | `glyph_text` | Glyph and ring usage styles, or `quota_track` and `remaining_ring` for allowance remaining. |
+| `show_percentage` | `bool` | `true` | Show percentages on the pill. The **Ring only** style always hides them. |
+| `show_profile_name` | `bool` | `false` | Show the profile name on the pill. |
+| `pill_extras` | `select` | `none` | Extra text for glyph and ring styles: `countdown`, `pace`, `both` or `none`. |
 | `show_glyph` | `bool` | `true` | Show the Claude glyph next to the percentage. |
 | `ring_size` | `int` | `16` | Ring diameter in pixels (10–28). Keep it under the bar height or it clips. |
 | `ring_thickness` | `int` | `3` | Ring stroke width in pixels (1–6). |
 | `ring_color` | `color` | `#89B4FA` | Ring progress color, used only when a palette role does not resolve. |
 | `ring_track_color` | `color` | `#585B70` | Ring background color, same fallback. |
 | `accent` | `color` | `primary` | Desktop widget accent. |
-
-Under `pill_metric = both` the ring tracks the 5-hour window only — the text still
-carries both numbers. Two concentric rings do not read at bar size.
 
 ### Rate windows
 
@@ -211,6 +220,8 @@ What this plugin touches, so nothing is a surprise:
   model-price table to cost the tokens; Frankfurter (ECB rates) for USD to EUR. All over
   HTTPS, on the refresh interval.
 - **Spawns** `get-claude-usage` through `bash`.
+- **Writes** the ring styles' small SVG images in the plugin data directory. Each
+  account and window has its own image path.
 - **Writes** small caches next to Claude Code's own files: `~/.claude/pricing-cache.json`
   (refreshed daily), `~/.claude/usage-cache*.json` (the last usage response), and
   `~/.claude/usage-cache*-refresh.json` (a remembered refresh failure). When the access

@@ -13,7 +13,7 @@
 
 id = "jrohland/claudecode"
 name = "Claude Code Usage"
-version = "1.2.0"
+version = "1.3.0"
 # Oldest API level this plugin actually needs. The gate is the surface_container and
 # outline_variant role names (API 43) that ring.luau resolves through noctalia.getColor (31).
 # The rest of the surface sits lower: runAsync, require of a relative module (22),
@@ -129,7 +129,23 @@ entry = "widget.luau"
     { value = "glyph_text", label_key = "settings.pill_style.options.glyph_text" },
     { value = "ring", label_key = "settings.pill_style.options.ring" },
     { value = "ring_text", label_key = "settings.pill_style.options.ring_text" },
+    { value = "quota_track", label_key = "settings.pill_style.options.quota_track" },
+    { value = "remaining_ring", label_key = "settings.pill_style.options.remaining_ring" },
   ]
+
+  [[widget.setting]]
+  key = "show_percentage"
+  type = "bool"
+  label_key = "settings.show_percentage.label"
+  description_key = "settings.show_percentage.description"
+  default = true
+
+  [[widget.setting]]
+  key = "show_profile_name"
+  type = "bool"
+  label_key = "settings.show_profile_name.label"
+  description_key = "settings.show_profile_name.description"
+  default = false
 
   # What rides beside the percentage. Describes the window the ring tracks (the
   # 5-hour one when the metric is "both"), so the two never disagree.
