@@ -7,8 +7,8 @@
 #   estimate.sh <out_dir> <flake_dir> <nixos_configuration> [git|path]
 #
 # Same protocol as check.sh (step, fail, done). Result: dry-run.txt, and
-# estimate.lock, a copy of the lock it was made for, so a later check can tell
-# whether the estimate still applies.
+# estimate.lock, the locks it was made for (new.lock, then pins-new.lock.json
+# for tack pins), so a later check can tell whether the estimate still applies.
 
 set -u
 umask 077
@@ -26,14 +26,28 @@ resolve_dir
 [ -n "$cfg" ] || cfg=$(cat /proc/sys/kernel/hostname)
 rm -f "$out/dry-run.txt" "$out/estimate.lock"
 echo "step size"
-if [ ! -f "$out/new.lock" ]; then
+rm -rf "$out/tree"
+# The updated side, as check.sh evaluates it: the new flake.lock if the flake
+# has one, and the copy with the new pins when tack pins changed.
+ref=$(flake_ref)
+set --
+[ ! -f "$out/new.lock" ] || set -- --reference-lock-file "$out/new.lock"
+if [ ! -f "$out/new.lock" ] && [ ! -f "$out/pins-new.lock.json" ]; then
 	echo "fail size no-lock"
-elif run_nix 10 build --dry-run --no-link --no-write-lock-file --reference-lock-file "$out/new.lock" \
-	"$(flake_ref)#nixosConfigurations.\"$cfg\".config.system.build.toplevel" >/dev/null 2>"$err"; then
-	mv "$err" "$out/dry-run.txt"
-	cp "$out/new.lock" "$out/estimate.lock"
-else
+elif tack_changed && ! tack_tree; then
 	fail size
+else
+	[ ! -d "$out/tree" ] || ref="path:$out/tree"
+	if run_nix 10 build --dry-run --no-link --no-write-lock-file "$@" \
+		"$ref#nixosConfigurations.\"$cfg\".config.system.build.toplevel" >/dev/null 2>"$err"; then
+		mv "$err" "$out/dry-run.txt"
+		# What the estimate was made for: both locks of the last check, in the
+		# order the service reads them.
+		cat "$out/new.lock" "$out/pins-new.lock.json" >"$out/estimate.lock" 2>/dev/null
+	else
+		fail size
+	fi
 fi
 rm -f "$err"
+rm -rf "$out/tree"
 echo "done"

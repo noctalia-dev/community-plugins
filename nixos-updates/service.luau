@@ -102,11 +102,12 @@ local function mtime(path)
 	return info ~= nil and math.floor(info.mtime) or 0
 end
 
--- Files that change when the user updates: the flake's lock and Flatpak's
--- per-installation change marker.
+-- Files that change when the user updates: the flake's lock, tack's lock and
+-- Flatpak's per-installation change marker.
 local function stamps()
 	return {
 		lock = flakeDir() ~= "" and mtime(flakeDir() .. "/flake.lock") or 0,
+		pins = flakeDir() ~= "" and mtime(flakeDir() .. "/.tack/pins.lock.json") or 0,
 		flatpakSystem = mtime("/var/lib/flatpak/.changed"),
 		flatpakUser = mtime(noctalia.expandPath("~/.local/share/flatpak/.changed")),
 	}
@@ -165,6 +166,8 @@ local function stepError(name, message)
 		return noctalia.tr("errors.no_lock", { dir = flakeDir() })
 	elseif name == "lock" and (message == "rate-limit" or message == "stale" or message == "bad-token") then
 		return noctalia.tr("errors.lock_" .. message:gsub("%-", "_"))
+	elseif name == "tack" and message == "missing" then
+		return noctalia.tr("errors.tack_missing", { dir = flakeDir() })
 	elseif name == "size" and message == "no-lock" then
 		return noctalia.tr("errors.estimate_no_lock")
 	elseif message:match("^untracked ") ~= nil then
@@ -173,6 +176,12 @@ local function stepError(name, message)
 		return noctalia.tr("errors.token_" .. message:gsub("%-", "_"), { path = tokenFile() })
 	end
 	return noctalia.tr("errors.step_failed", { step = noctalia.tr("steps." .. name), message = message })
+end
+
+-- The updated locks of the last check as estimate.sh records them in
+-- estimate.lock: new.lock, then tack's pins-new.lock.json, each if there.
+local function updatedLocks(dir)
+	return (noctalia.readFile(dir .. "/new.lock") or "") .. (noctalia.readFile(dir .. "/pins-new.lock.json") or "")
 end
 
 -- Replaces the result with what this run found. What a failed step could not
@@ -195,13 +204,24 @@ local function collect()
 		failed[e.step] = true
 	end
 
-	if flakeDir() ~= "" and not failed.lock then
-		local oldLock = readJson(flakeDir() .. "/flake.lock")
-		local newLock = readJson(dir .. "/new.lock")
-		local rows = diff.inputs(oldLock, newLock, config("ignored_inputs", {}))
-		if rows ~= nil then
-			fresh.inputs = rows
+	if flakeDir() ~= "" then
+		-- Flake inputs and tack pins separately: what one kind could not ask
+		-- for new revisions keeps its rows from the last result.
+		local ignored = config("ignored_inputs", {})
+		local inputs, pins
+		if failed.lock then
+			inputs = sameFlake and diff.inputsOfKind(previous.inputs, false) or nil
+		else
+			inputs = diff.inputs(readJson(flakeDir() .. "/flake.lock"), readJson(dir .. "/new.lock"), ignored)
 		end
+		if failed.tack then
+			pins = sameFlake and diff.inputsOfKind(previous.inputs, true) or nil
+		else
+			pins = diff.pins(readJson(flakeDir() .. "/.tack/pins.lock.json"), readJson(dir .. "/pins-new.lock.json"), ignored)
+		end
+		fresh.inputs = diff.mergeInputs(inputs, pins)
+	end
+	if flakeDir() ~= "" and not failed.lock and not failed.tack then
 		if config("check_packages", true) == true and not failed["eval-old"] and not failed["eval-new"] then
 			local oldPkgs = readJson(dir .. "/packages-old.json")
 			local newPkgs = readJson(dir .. "/packages-new.json")
@@ -220,17 +240,20 @@ local function collect()
 	-- the check finds the same one.
 	if previous.estimate ~= nil and sameFlake then
 		local made = noctalia.readFile(dir .. "/estimate.lock")
-		if made ~= nil and made == noctalia.readFile(dir .. "/new.lock") then
+		if made ~= nil and made == updatedLocks(dir) then
 			fresh.estimate = previous.estimate
 		end
 	end
-	if sameFlake and failed.lock then
-		fresh.inputs = previous.inputs
+	if sameFlake and (failed.lock or failed.tack) then
 		fresh.estimate = previous.estimate
 	end
 	-- How long the last estimate took stays, as the expected duration.
 	fresh.estimateMs = previous.estimateMs
-	if config("check_packages", true) == true and sameFlake and (failed.lock or failed["eval-old"] or failed["eval-new"]) then
+	if
+		config("check_packages", true) == true
+		and sameFlake
+		and (failed.lock or failed.tack or failed["eval-old"] or failed["eval-new"])
+	then
 		fresh.packages = previous.packages
 	end
 
@@ -341,7 +364,7 @@ local function estimate()
 	if running or estimating or dir == nil or pluginDir == nil or flake == "" or not validFlakeDir(flake) then
 		return
 	end
-	if not noctalia.fileExists(dir .. "/new.lock") then
+	if not noctalia.fileExists(dir .. "/new.lock") and not noctalia.fileExists(dir .. "/pins-new.lock.json") then
 		return
 	end
 	estimating = true
@@ -411,7 +434,9 @@ local function runUpdate()
 		noctalia.openSettings()
 		return
 	end
-	runInTerminal(cmd)
+	local flake = flakeDir()
+	local tack = flake ~= "" and validFlakeDir(flake) and noctalia.fileExists(flake .. "/.tack/pins.lock.json")
+	runInTerminal(diff.updateCommand(cmd, flake, tack))
 end
 
 -- The plugin's own cleanup script, the same on every system (see its header).
@@ -525,7 +550,11 @@ function update()
 	end
 	local old = result.stamps or {}
 	local current = stamps()
-	local touched = old.lock ~= current.lock or old.flatpakSystem ~= current.flatpakSystem or old.flatpakUser ~= current.flatpakUser
+	-- A result saved before tack support has no pins stamp: 0, as without tack.
+	local touched = old.lock ~= current.lock
+		or (old.pins or 0) ~= current.pins
+		or old.flatpakSystem ~= current.flatpakSystem
+		or old.flatpakUser ~= current.flatpakUser
 	if touched and last > 0 then
 		if changedAt == 0 then
 			changedAt = now

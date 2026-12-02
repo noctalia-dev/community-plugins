@@ -53,6 +53,42 @@ flake_ref() {
 	fi
 }
 
+# tack (github:manic-systems/tack) pins inputs in .tack/pins.lock.json instead
+# of flake.lock, or next to it. Its pins count when that file is there.
+has_tack() {
+	[ -n "$dir" ] && [ -f "$dir/.tack/pins.lock.json" ]
+}
+
+# Whether the last check found newer pins than the ones the flake has now.
+tack_changed() {
+	has_tack && [ -f "$out/pins-new.lock.json" ] &&
+		! cmp -s "$dir/.tack/pins.lock.json" "$out/pins-new.lock.json"
+}
+
+# The flake's source as Nix sees it (in Git mode only the files Git tracks),
+# copied to $out/tree with the updated pins of the last check. Pins are no flake
+# inputs, so --reference-lock-file cannot swap them; evaluating this copy as a
+# path: flake is how the configuration is seen with the updated pins. It holds
+# only what Nix copies to the store for every evaluation anyway.
+tack_tree() {
+	rm -rf "$out/tree"
+	src=$(run_nix 5 flake prefetch --json "$(flake_ref)" 2>"$err" |
+		sed -n 's/.*"storePath":"\(\/nix\/store\/[^"/]*\)".*/\1/p')
+	if [ -z "$src" ]; then
+		rc=1
+		return 1
+	fi
+	if [ ! -d "$src/.tack" ]; then
+		echo "error: .tack is not part of the flake's source; is it tracked by Git?" >"$err"
+		rc=1
+		return 1
+	fi
+	cp -R "$src" "$out/tree" && chmod -R u+w "$out/tree" &&
+		cp "$out/pins-new.lock.json" "$out/tree/.tack/pins.lock.json"
+	rc=$?
+	return "$rc"
+}
+
 # One line for the service, without control characters and cut to a length the
 # stream takes: Nix's last error line, as Nix ends an error with a code frame
 # that says little alone, else the last stderr lines. Output of a failed command
