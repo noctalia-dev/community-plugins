@@ -419,6 +419,7 @@ local function copyEntry(rel)
         rejectRecord(rel)
         return
     end
+    recordSearch(query)
     noctalia.copyToClipboard(path, "text/plain")
     noctalia.notify(shared.tr("title"), shared.tr("copied_entry"))
 end
@@ -431,6 +432,7 @@ local function copyName(rel)
         rejectRecord(rel)
         return
     end
+    recordSearch(query)
     noctalia.copyToClipboard(path:match("[^/]+$") or path, "text/plain")
     noctalia.notify(shared.tr("title"), shared.tr("copied_name"))
 end
@@ -442,6 +444,7 @@ local function revealEntry(rel)
         rejectRecord(rel)
         return
     end
+    recordSearch(query)
     shared.revealPath(path)
 end
 
@@ -1460,6 +1463,7 @@ function onResultMenu(action, context)
         if path == nil then
             rejectRecord(context)
         else
+            recordSearch(query)
             shared.copyFile(path)
         end
     elseif action == "copy_path" then

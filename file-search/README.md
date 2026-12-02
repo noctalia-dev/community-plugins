@@ -121,8 +121,8 @@ generic and its tooltip says why.
 
 When the query box is empty, the panel lists your recent searches, newest
 first. Click one to run it again; ✕ removes one entry and *Clear all* removes
-them all. A search is saved when it led to an action: you opened a result,
-pressed *Search* or picked it from this list. Queries are stored as typed, so
+them all. A search is saved when it led to an action: you opened, copied or
+revealed a result, pressed *Search* or picked it from this list. Queries are stored as typed, so
 fzf operators come back unchanged. The list lives in `history.txt` in the
 plugin data folder; `history_size = 0` turns it off and deletes the file.
 

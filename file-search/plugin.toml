@@ -14,7 +14,7 @@
 
 id = "nightwatch75/file-search"
 name = "File Search"
-version = "0.8.0"
+version = "0.8.1"
 # 56 for noctalia.openPath / revealPath (open and reveal-in-file-manager are
 # host calls, no xdg-open/gdbus spawn). The rest of the floor, all below it:
 # 33 for `revealKey` on ui.scroll: the result list follows the keyboard
