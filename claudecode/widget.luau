@@ -64,7 +64,29 @@ local function labelText(name, text)
   return `{name} · {text}`
 end
 
-local function renderTrack(name, windows, showPercentage)
+local function pillExtras(window, mode)
+  local extras = {}
+  if mode == "countdown" or mode == "both" then
+    local countdown = shared.formatCountdownShort(window.reset)
+    if countdown then table.insert(extras, countdown) end
+  end
+  local delta = window.p.delta
+  if (mode == "pace" or mode == "both") and delta ~= nil then
+    table.insert(extras, (delta >= 0 and "↑" or "↓") .. tostring(round(math.abs(delta))))
+  end
+  return table.concat(extras, " ")
+end
+
+local function extrasLabel(text, color, vertical)
+  return ui.label({
+    text = vertical and text:gsub(" ", "\n") or text,
+    color = color, textAlign = "center",
+    fontSize = vertical and 11 or nil,
+    maxWidth = vertical and 26 or nil, maxLines = vertical and 3 or 1,
+  })
+end
+
+local function renderTrack(name, windows, cfg)
   local vertical = barWidget.isVertical()
   local container = vertical and ui.column or ui.row
   local children = {}
@@ -86,7 +108,7 @@ local function renderTrack(name, windows, showPercentage)
       track = status == "over_quota" and "error/0.55" or "on_surface/0.18",
       width = vertical and 20 or 48, height = #windows == 1 and 5 or 3, radius = 3,
     }))
-    if showPercentage then
+    if cfg.showPercentage then
       if #percentages > 0 and not vertical then
         table.insert(percentages, ui.label({ text = "·", color = "on_surface_variant" }))
       end
@@ -99,6 +121,11 @@ local function renderTrack(name, windows, showPercentage)
   table.insert(children, ui.column({ gap = 5, align = "center" }, tracks))
   if #percentages > 0 then
     table.insert(children, container({ gap = 3, align = "center" }, percentages))
+  end
+  local first = windows[1]
+  local extras = pillExtras(first, cfg.extras)
+  if extras ~= "" then
+    table.insert(children, extrasLabel(extras, quotaColor(first.p.status, "on_surface_variant"), vertical))
   end
   barWidget.render(container({ gap = vertical and 5 or 7, align = "center" }, children))
 end
@@ -157,18 +184,26 @@ local function renderClassic(cfg, profile, name, windows, showRemaining)
       table.insert(percentages, `{round(value)}%`)
     end
   end
-  local extras = {}
-  if showDetails and (cfg.extras == "countdown" or cfg.extras == "both") then
-    local cd = shared.formatCountdownShort(first.reset)
-    if cd then table.insert(extras, cd) end
-  end
+  local extras = showDetails and pillExtras(first, cfg.extras) or ""
   local showsPace = cfg.extras == "pace" or cfg.extras == "both"
-  if showDetails and showsPace and first.p.delta ~= nil then
-    local delta = first.p.delta
-    table.insert(extras, (delta >= 0 and "↑" or "↓") .. tostring(round(math.abs(delta))))
+  local showWarning = not showsPace and (worst == "over" or worst == "over_quota")
+  if showRemaining and extras ~= "" and barWidget.isVertical() then
+    local children = {
+      ringPath and ui.image({ path = ringPath, width = cfg.size, height = cfg.size })
+        or ui.glyph({ name = "robot", size = 14, color = color }),
+    }
+    if name ~= "" then
+      table.insert(children, ui.label({ text = name, color = color, fontSize = 11, maxWidth = 26, maxLines = 1 }))
+    end
+    for _, percentage in percentages do
+      table.insert(children, ui.label({ text = percentage, color = color, fontSize = 11 }))
+    end
+    table.insert(children, extrasLabel(showWarning and extras .. " ↑" or extras, color, true))
+    barWidget.render(ui.column({ gap = 5, align = "center" }, children))
+    return
   end
-  local detail = labelText(table.concat(percentages, " · "), table.concat(extras, " "))
-  if detail ~= "" and not showsPace and (worst == "over" or worst == "over_quota") then
+  local detail = labelText(table.concat(percentages, " · "), extras)
+  if detail ~= "" and showWarning then
     detail ..= " ↑"
   end
   local text = labelText(name, detail)
@@ -264,7 +299,7 @@ local function render()
   end
   local showRemaining = cfg.style == "quota_track" or cfg.style == "remaining_ring"
   if cfg.style == "quota_track" then
-    renderTrack(name, windows, cfg.showPercentage)
+    renderTrack(name, windows, cfg)
   else
     renderClassic(cfg, profile, name, windows, showRemaining)
   end

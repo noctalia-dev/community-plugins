@@ -44,7 +44,7 @@
       }
     },
     "pill_extras": {
-      "description": "Extra text for glyph and ring styles. With Both selected, these details describe the 5-hour window.",
+      "description": "Show the countdown, pace, or both. With the Both metric selected, these details describe the 5-hour window when available.",
       "label": "Bar extras",
       "options": {
         "both": "Time left + pace",

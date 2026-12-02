@@ -156,7 +156,7 @@ entry = "widget.luau"
   label_key = "settings.pill_extras.label"
   description_key = "settings.pill_extras.description"
   default = "none"
-  visible_when = { key = "pill_style", values = ["glyph_text", "ring_text", "remaining_ring"] }
+  visible_when = { key = "pill_style", values = ["glyph_text", "ring_text", "quota_track", "remaining_ring"] }
   options = [
     { value = "none", label_key = "settings.pill_extras.options.none" },
     { value = "countdown", label_key = "settings.pill_extras.options.countdown" },
