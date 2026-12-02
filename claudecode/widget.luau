@@ -10,7 +10,7 @@
 local shared = require("./shared.luau")
 local ring = require("./ring.luau")
 local formatTokens, formatCost = shared.formatTokens, shared.formatCost
-local pace, paceColor = shared.pace, shared.paceColor
+local paceColor = shared.paceColor
 local remaining, quotaColor = shared.remaining, shared.quotaColor
 local round = shared.round
 
@@ -30,6 +30,7 @@ local function config()
   local legacyRingOnly = style == "ring"
   return {
     metric = noctalia.getConfig("pill_metric") or "five_hour",
+    model = (noctalia.getConfig("pill_weekly_model") or ""):match("^%s*(.-)%s*$"),
     style = legacyRingOnly and "ring_text" or style,
     legacyRingOnly = legacyRingOnly,
     showPercentage = noctalia.getConfig("show_percentage") ~= false,
@@ -52,10 +53,10 @@ end
 local function pillExtras(window, cfg)
   local extras = {}
   if cfg.showTimeLeft then
-    local countdown = shared.formatCountdownShort(window.reset)
+    local countdown = shared.formatCountdownShort(window.resetIso)
     if countdown then table.insert(extras, countdown) end
   end
-  local delta = window.p.delta
+  local delta = window.pace.delta
   if cfg.showPace and delta ~= nil then
     table.insert(extras, (delta >= 0 and "↑" or "↓") .. tostring(round(math.abs(delta))))
   end
@@ -85,10 +86,10 @@ local function renderTrack(name, windows, cfg)
   local tracks = {}
   local percentages = {}
   for _, window in windows do
-    local status = window.p.status
+    local status = window.status
     table.insert(tracks, ui.progress({
-      progress = remaining(window.used),
-      marker = shared.resetMarker(window.reset, window.p), markerColor = "on_surface",
+      progress = remaining(window.percent),
+      marker = shared.resetMarker(window.resetIso, window.pace), markerColor = "on_surface",
       fill = quotaColor(status, "on_surface_variant"),
       track = status == "over_quota" and "error/0.55" or "on_surface/0.18",
       width = vertical and 20 or 48, height = #windows == 1 and 5 or 3, radius = 3,
@@ -98,7 +99,7 @@ local function renderTrack(name, windows, cfg)
         table.insert(percentages, ui.label({ text = "·", color = "on_surface_variant" }))
       end
       table.insert(percentages, ui.label({
-        text = `{round(remaining(window.used) * 100)}%`,
+        text = `{round(remaining(window.percent) * 100)}%`,
         color = quotaColor(status, "on_surface"), fontSize = vertical and 11 or nil,
       }))
     end
@@ -110,18 +111,23 @@ local function renderTrack(name, windows, cfg)
   local first = windows[1]
   local extras = pillExtras(first, cfg)
   if extras ~= "" then
-    table.insert(children, extrasLabel(extras, quotaColor(first.p.status, "on_surface_variant"), vertical))
+    table.insert(children, extrasLabel(extras, quotaColor(first.status, "on_surface_variant"), vertical))
   end
   barWidget.render(container({ gap = vertical and 5 or 7, align = "center" }, children))
+end
+
+local function usesNativeRing(cfg)
+  return cfg.style == "remaining_ring" and ui.ring ~= nil
 end
 
 local function renderNotice(cfg, name, glyph, message, tooltip)
   local color = "on_surface_variant"
   barWidget.setTooltip(tooltip)
   local text = labelText(name, message)
-  if cfg.style == "quota_track" then
+  if cfg.style == "quota_track" or usesNativeRing(cfg) then
     local vertical = barWidget.isVertical()
     local container = vertical and ui.column or ui.row
+    if vertical and message ~= "" then text = message end
     barWidget.render(container({ gap = 6, align = "center" }, {
       ui.glyph({ name = glyph, size = 14, color = color }),
       ui.label({ text = text, color = color, fontSize = vertical and 11 or nil, maxLines = 1, maxWidth = vertical and 26 or nil }),
@@ -134,24 +140,71 @@ local function renderNotice(cfg, name, glyph, message, tooltip)
   barWidget.setText(text)
 end
 
+local function renderQuotaRing(cfg, name, windows, color)
+  local vertical = barWidget.isVertical()
+  local container = vertical and ui.column or ui.row
+  local first = windows[1]
+  local graphic = {
+    ui.ring({
+      progress = remaining(first.percent), width = cfg.size, height = cfg.size, thickness = cfg.thickness,
+      fill = quotaColor(first.status, "on_surface_variant"),
+      track = first.status == "over_quota" and "error/0.55" or "on_surface/0.18",
+    }),
+  }
+  local reset = shared.resetMarker(first.resetIso, first.pace)
+  if reset then
+    table.insert(graphic, ui.progress({
+      progress = reset, width = math.min(cfg.size, 20), height = 3, radius = 2,
+      fill = "on_surface/0.45", track = "on_surface/0.18",
+    }))
+  end
+  local children = { ui.column({ gap = 2, align = "center" }, graphic) }
+  if name ~= "" then
+    table.insert(children, ui.label({
+      text = name, color = color, fontSize = vertical and 11 or nil,
+      maxWidth = vertical and 26 or 180, maxLines = 1,
+    }))
+  end
+  if cfg.showPercentage then
+    for index, window in windows do
+      if index > 1 and not vertical then
+        table.insert(children, ui.label({ text = "·", color = "on_surface_variant" }))
+      end
+      table.insert(children, ui.label({
+        text = `{round(remaining(window.percent) * 100)}%`, color = quotaColor(window.status, "on_surface"),
+        fontSize = vertical and 11 or nil,
+      }))
+    end
+  end
+  local extras = pillExtras(first, cfg)
+  if extras ~= "" then table.insert(children, extrasLabel(extras, color, vertical)) end
+  barWidget.render(container({ gap = vertical and 5 or 4, align = "center" }, children))
+end
+
 local function renderClassic(cfg, profile, name, windows, showRemaining)
   local first = windows[1]
   local worst = "unknown"
   for _, window in windows do
-    if shared.SEVERITY[window.p.status] > shared.SEVERITY[worst] then worst = window.p.status end
+    if shared.SEVERITY[window.status] > shared.SEVERITY[worst] then worst = window.status end
   end
   local statusColor = showRemaining and quotaColor or paceColor
   local color = statusColor(worst, "on_surface")
+  if usesNativeRing(cfg) then
+    renderQuotaRing(cfg, name, windows, color)
+    return
+  end
   local ringPath = nil
   if cfg.style ~= "glyph_text" then
+    local windowId = first.kind == "session" and "five_hour" or "seven_day"
+    if first.model ~= "" then windowId = `weekly-{first.model}` end
     ringPath = ring.path({
-      frac = showRemaining and remaining(first.used) or first.used / 100,
-      marker = showRemaining and shared.resetMarker(first.reset, first.p) or nil,
-      exhausted = showRemaining and first.p.status == "over_quota",
-      role = statusColor(first.p.status, showRemaining and "on_surface_variant" or "on_surface"),
+      frac = showRemaining and remaining(first.percent) or first.percent / 100,
+      marker = showRemaining and shared.resetMarker(first.resetIso, first.pace) or nil,
+      exhausted = showRemaining and first.status == "over_quota",
+      role = statusColor(first.status, showRemaining and "on_surface_variant" or "on_surface"),
     }, {
       profile = profile,
-      window = first.key,
+      window = windowId,
       style = cfg.style,
       size = cfg.size,
       thickness = cfg.thickness,
@@ -165,27 +218,12 @@ local function renderClassic(cfg, profile, name, windows, showRemaining)
   local percentages = {}
   if cfg.showPercentage and showDetails then
     for _, window in windows do
-      local value = showRemaining and remaining(window.used) * 100 or window.used
+      local value = showRemaining and remaining(window.percent) * 100 or window.percent
       table.insert(percentages, `{round(value)}%`)
     end
   end
   local extras = showDetails and pillExtras(first, cfg) or ""
   local showWarning = not cfg.showPace and (worst == "over" or worst == "over_quota")
-  if showRemaining and extras ~= "" and barWidget.isVertical() then
-    local children = {
-      ringPath and ui.image({ path = ringPath, width = cfg.size, height = cfg.size })
-        or ui.glyph({ name = "robot", size = 14, color = color }),
-    }
-    if name ~= "" then
-      table.insert(children, ui.label({ text = name, color = color, fontSize = 11, maxWidth = 26, maxLines = 1 }))
-    end
-    for _, percentage in percentages do
-      table.insert(children, ui.label({ text = percentage, color = color, fontSize = 11 }))
-    end
-    table.insert(children, extrasLabel(showWarning and extras .. " ↑" or extras, color, true))
-    barWidget.render(ui.column({ gap = 5, align = "center" }, children))
-    return
-  end
   local detail = labelText(table.concat(percentages, " · "), extras)
   if detail ~= "" and showWarning then
     detail ..= " ↑"
@@ -202,7 +240,7 @@ local function renderClassic(cfg, profile, name, windows, showRemaining)
   barWidget.setColor(color)
 end
 
-local function renderTooltip(data, profile, showRemaining)
+local function renderTooltip(data, profile, showRemaining, windows, tracked)
   -- Summary tooltip. Key/value rows rather than one newline-joined string: the
   -- shell lays those out as a two-column grid, so the labels and the numbers
   -- line up instead of drifting with the width of each line.
@@ -215,6 +253,11 @@ local function renderTooltip(data, profile, showRemaining)
   -- Header: the plan on the right, so it reads as this account's identity.
   if profile ~= "" then row(noctalia.tr("profile"), profile) end
   row(noctalia.tr("plan"), shared.planName(data.subscription or data.subscription_type, data.tier or data.rate_limit_tier))
+  if tracked then
+    local labels = {}
+    for _, window in tracked do table.insert(labels, window.label) end
+    row(noctalia.tr("bar_windows"), table.concat(labels, " · "))
+  end
 
   -- One row per window the API enforces, including a model-scoped week when the
   -- plan has one: "16%  ·  3h 26m (19:29)" — how much is gone, how long is left,
@@ -226,7 +269,7 @@ local function renderTooltip(data, profile, showRemaining)
   -- the pace phrase, which the column was truncating anyway and which the pill's
   -- own color and the panel both still carry, and the weekday in front of the
   -- reset time, which the countdown beside it already tells you.
-  for _, w in shared.windows(data) do
+  for _, w in windows do
     local value = showRemaining
       and noctalia.tr("quota_left", { percent = round(remaining(w.percent) * 100) })
       or `{round(w.percent)}%`
@@ -270,16 +313,12 @@ local function render()
     return
   end
 
-  local windows = {}
-  if cfg.metric ~= "seven_day" and shared.hasFiveHourWindow(data) then
-    local used = tonumber(data.five_hour_util) or 0
-    local reset = data.five_hour_reset
-    table.insert(windows, { key = "five_hour", used = used, reset = reset, p = pace(used, reset, shared.FIVE_HOUR_SECS) })
-  end
-  if cfg.metric ~= "five_hour" or #windows == 0 then
-    local used = tonumber(data.seven_day_util) or 0
-    local reset = data.seven_day_reset
-    table.insert(windows, { key = "seven_day", used = used, reset = reset, p = pace(used, reset, shared.SEVEN_DAY_SECS) })
+  local allWindows = shared.windows(data)
+  local windows = shared.barWindows(data, allWindows, cfg.metric, cfg.model)
+  if not windows then
+    renderNotice(cfg, name, "robot-off", noctalia.tr("unavailable_short"),
+      noctalia.tr("model_window_unavailable", { model = cfg.model }))
+    return
   end
   local showRemaining = shared.showsQuotaRemaining(cfg.style)
   if cfg.style == "quota_track" then
@@ -288,7 +327,8 @@ local function render()
     renderClassic(cfg, profile, name, windows, showRemaining)
   end
 
-  renderTooltip(data, profile, showRemaining)
+  local tracksModel = cfg.metric ~= "five_hour" and cfg.model ~= ""
+  renderTooltip(data, profile, showRemaining, allWindows, tracksModel and windows or nil)
 end
 
 -- ── wiring ─────────────────────────────────────────────────────────────────

@@ -56,13 +56,19 @@ tokens with their cost.
 
 Choose **Quota track** to show allowance remaining on a horizontal track, or
 **Quota ring** to show it in a circle. The fill falls from 100% to 0%
-as you use your allowance. A small marker shows the fraction of the window still
-left before reset. Amber warns that you're using allowance faster than the window
-is passing. Red marks an exhausted allowance, even with percentages hidden. Hover
-to see the countdown and reset time.
+as you use your allowance. A marker on the track or a thin bar under the ring
+shows the fraction of the window still left before reset. Amber marks
+ahead-of-pace usage or a high warning from Claude. Red marks an exhausted allowance
+or a critical warning from Claude, even with percentages hidden. Hover to see the
+countdown and reset time.
 
 With the **Both** metric, the track stacks the 5-hour window above the weekly
 window. The ring draws the 5-hour window and can show both percentages beside it.
+With **7-day window** or **Both** selected, enter a **Weekly model** name as shown
+in the panel (for example, `Fable`) to use that weekly limit. Leave it blank for the
+plan-wide limit. The bar shows at most two windows and goes unavailable if Claude
+stops reporting the selected model limit. The click panel still lists all windows.
+
 Turn off **Show profile name**, **Show percentages**, **Show time left**, and
 **Show pace** for a graphics-only pill.
 Keep the profile name visible to tell pinned accounts apart on the bar.
@@ -181,6 +187,7 @@ with the widget.
 | `profile_dirs` | `string_map` | Empty | Map profile names to Claude Code config directories. |
 | `profile` | `string` | Empty | Bar widget profile. Use a name from `profile_dirs` or `default`. |
 | `pill_metric` | `select` | `five_hour` | Which window the pill reports: `five_hour`, `seven_day`, or `both`. On an account with no 5-hour window (verified Ultra), `five_hour` and `both` show the weekly window instead. |
+| `pill_weekly_model` | `string` | Empty | Model name for the weekly slot in `seven_day` or `both`. Leave empty for the plan-wide week. |
 | `pill_style` | `select` | `glyph_text` | Glyph (`glyph_text`), Usage ring (`ring_text`), Quota track (`quota_track`) or Quota ring (`remaining_ring`). |
 | `show_percentage` | `bool` | `true` | Show percentages on the pill. |
 | `show_profile_name` | `bool` | `false` | Show the profile name on the pill. |
@@ -199,14 +206,15 @@ exactly the cards it is actually metered on: `Session (5h)`, `Weekly (7d)`, and 
 that scope a week to one model, that model's own row — `Fable (7d)`. A window Anthropic
 adds later appears on its own with no change here.
 
-Each card colors by pace, whether quota is running ahead of the clock. Anthropic also
-labels a window `high` or `critical` when it wants attention, and that outranks the pace
-arithmetic, so a card never reads calm while the vendor is calling it urgent.
+The bar and panel combine the local pace estimate with the `severity` field that
+Claude sometimes reports on a rate window. A `high` or `critical` warning can raise
+the color even when local pace is under the limit. The percentage still comes from
+reported usage.
 
 ## How it differs from the DMS version
 
-- `ring.luau` generates an SVG so the bar pill can draw a reset marker on
-  the ring. The panel uses Noctalia's native ring and a separate reset bar.
+- Quota ring uses Noctalia's native ring and a separate reset bar. The bar falls
+  back to an SVG with a reset marker on versions without the native ring.
 - An SVG needs literal hex, so `ring.luau` resolves each palette role with
   `noctalia.getColor` against the active theme, whatever its source.
 - The desktop widget uses linear progress bars (`ui.progress`).
@@ -270,6 +278,8 @@ noctalia msg plugins enable jrohland/claudecode
 
 Run the data-engine tests with `bash tests/test-get-claude-usage.sh`. They mock `curl`,
 so they need no network and no credentials.
+Run `bash tests/test-widget.sh` with the Luau CLI installed to test the widget's
+model selection, warnings, and sign-out transition with a mocked Noctalia runtime.
 
 ## AI assistance
 

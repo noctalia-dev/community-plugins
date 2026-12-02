@@ -119,6 +119,14 @@ entry = "widget.luau"
   ]
 
   [[widget.setting]]
+  key = "pill_weekly_model"
+  type = "string"
+  label_key = "settings.pill_weekly_model.label"
+  description_key = "settings.pill_weekly_model.description"
+  default = ""
+  visible_when = { key = "pill_metric", values = ["seven_day", "both"] }
+
+  [[widget.setting]]
   key = "pill_style"
   type = "select"
   label_key = "settings.pill_style.label"

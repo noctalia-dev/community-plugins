@@ -13,7 +13,7 @@
 
 local shared = require("./shared.luau")
 local formatTokens, formatCost, shortModelName = shared.formatTokens, shared.formatCost, shared.shortModelName
-local formatCountdown, pace, paceLabel, paceColor = shared.formatCountdown, shared.pace, shared.paceLabel, shared.paceColor
+local formatCountdown, paceColor = shared.formatCountdown, shared.paceColor
 local round = shared.round
 
 local accent = noctalia.getConfig("accent")
@@ -145,7 +145,7 @@ local function rateCard(w)
 
   -- "9% under pace · Resets in 3h 59m (19:30)". The clock time saves the reader
   -- doing the arithmetic when the window lands hours or days out.
-  local caption = paceLabel(p)
+  local caption = shared.windowPaceCaption(w)
   local cd = formatCountdown(w.resetIso)
   if cd then
     local clock = shared.formatResetClock(w.resetIso, true)

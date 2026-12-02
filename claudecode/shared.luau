@@ -252,11 +252,8 @@ end
 -- seven_day_*, so those are synthesized when `limits` is absent and the two
 -- shapes reach a renderer identically.
 
-M.SEVERITY_RANK = { normal = 0, high = 1, critical = 2 }
-
 -- The vendor's own severity, mapped onto the pace vocabulary so one comparison
--- covers both. Anthropic calling a window "high" outranks our own arithmetic
--- saying it is merely over pace, and we never read calmer than the vendor does.
+-- covers both. A reported warning can raise the color without changing the quota.
 local function severityStatus(severity)
   if severity == "critical" then return "over_quota" end
   if severity == "high" then return "over" end
@@ -281,6 +278,37 @@ function M.hasFiveHourWindow(proj)
   return type(proj) ~= "table" or proj.five_hour_window ~= false
 end
 
+local function describeWindow(row)
+  row.label = windowLabel(row)
+  row.pace = M.pace(row.percent, row.resetIso, row.durationSecs)
+  local vendor = severityStatus(row.severity)
+  row.status = row.pace.status
+  if vendor and M.SEVERITY[vendor] > M.SEVERITY[row.status] then
+    row.status = vendor
+  end
+  return row
+end
+
+local function legacyWindow(proj, session)
+  local period = session and "five_hour" or "seven_day"
+  return describeWindow({
+    kind = session and "session" or "weekly_all",
+    group = session and "session" or "weekly",
+    model = "",
+    percent = tonumber(proj[period .. "_util"]) or 0,
+    resetIso = proj[period .. "_reset"],
+    durationSecs = session and M.FIVE_HOUR_SECS or M.SEVEN_DAY_SECS,
+    isActive = false,
+  })
+end
+
+function M.windowPaceCaption(window)
+  if window.pace.status == "over_quota" then return M.paceLabel(window.pace) end
+  if window.severity == "high" then return noctalia.tr("pace.claude_high") end
+  if window.severity == "critical" then return noctalia.tr("pace.claude_critical") end
+  return M.paceLabel(window.pace)
+end
+
 -- → { { id, label, percent, resetIso, durationSecs, isActive, pace, status }, … }
 -- `status` is the worse of the pace reading and the vendor's severity, so it
 -- feeds M.paceColor and M.SEVERITY exactly like a plain pace status does.
@@ -292,36 +320,53 @@ function M.windows(proj)
     for _, row in proj.limits do
       if type(row) == "table" then
         local secs = (row.kind == "session") and M.FIVE_HOUR_SECS or M.SEVEN_DAY_SECS
-        table.insert(rows, {
-          kind = row.kind, model = row.model, group = row.group,
+        table.insert(rows, describeWindow({
+          kind = row.kind, model = type(row.model) == "string" and row.model or "", group = row.group,
           percent = tonumber(row.percent) or 0,
           resetIso = row.resets_at, durationSecs = secs,
           severity = row.severity, isActive = row.is_active == true,
-        })
+        }))
       end
     end
   else
     -- Legacy shape: the same two windows, without severity or an active flag.
-    rows = {
-      { kind = "session", group = "session", percent = tonumber(proj.five_hour_util) or 0,
-        resetIso = proj.five_hour_reset, durationSecs = M.FIVE_HOUR_SECS, isActive = false },
-      { kind = "weekly_all", group = "weekly", percent = tonumber(proj.seven_day_util) or 0,
-        resetIso = proj.seven_day_reset, durationSecs = M.SEVEN_DAY_SECS, isActive = false },
-    }
+    if M.hasFiveHourWindow(proj) then table.insert(rows, legacyWindow(proj, true)) end
+    table.insert(rows, legacyWindow(proj, false))
   end
 
   for i, row in rows do
     row.id = `{row.kind or "window"}:{row.model or ""}:{i}`
-    row.label = windowLabel(row)
-    row.pace = M.pace(row.percent, row.resetIso, row.durationSecs)
-    local vendor = severityStatus(row.severity)
-    if vendor and (M.SEVERITY[vendor] or 0) > (M.SEVERITY[row.pace.status] or 0) then
-      row.status = vendor
-    else
-      row.status = row.pace.status
-    end
   end
   return rows
+end
+
+-- Pick at most one session and one weekly window for the pill. A named weekly
+-- window is a pin, so a missing model must never show the plan-wide quota.
+function M.barWindows(proj, windows, metric, model)
+  local session, weekly
+  model = model:lower()
+  local scoped = metric ~= "five_hour" and model ~= ""
+  for _, window in windows do
+    if window.kind == "session" then
+      session = session or window
+    elseif window.group == "weekly" or window.kind == "weekly_all" or window.kind == "weekly_scoped" then
+      local name = (window.model or ""):lower()
+      local matches = scoped and name == model
+      local planWide = not scoped and name == "" and window.kind ~= "weekly_scoped"
+      if matches or planWide then
+        weekly = weekly or window
+      end
+    end
+  end
+  if scoped and not weekly then return nil end
+  if metric ~= "seven_day" and not session and M.hasFiveHourWindow(proj) then
+    session = legacyWindow(proj, true)
+  end
+  if metric == "five_hour" and session then return { session } end
+
+  weekly = weekly or legacyWindow(proj, false)
+  if metric == "seven_day" or not session then return { weekly } end
+  return { session, weekly }
 end
 
 -- The wall-clock time a window resets at, in the shell's own time format.

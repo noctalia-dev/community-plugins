@@ -1,6 +1,7 @@
 {
   "all": "All",
   "all_time": "All-time",
+  "bar_windows": "On the bar",
   "close": "Close",
   "currency": {
     "auto_default": "usd"
@@ -11,9 +12,12 @@
   "default_profile": "Default",
   "loading": "Claude Code Usage — loading…",
   "models_this_week": "Models This Week",
+  "model_window_unavailable": "Claude did not report a weekly limit for {model} on this account.",
   "month": "Month",
   "msgs": "msgs",
   "pace": {
+    "claude_critical": "Claude critical warning",
+    "claude_high": "Claude warning",
     "on": "On pace",
     "over": "over pace",
     "over_quota": "Over quota",
@@ -61,6 +65,10 @@
         "quota_track": "Quota track",
         "remaining_ring": "Quota ring"
       }
+    },
+    "pill_weekly_model": {
+      "description": "Enter a model name from the usage panel, such as Fable. Leave blank for the plan-wide weekly limit.",
+      "label": "Weekly model"
     },
     "profile": {
       "description": "Pin this widget to a name from Profile directories, or enter default. Leave blank for the original default view.",

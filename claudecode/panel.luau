@@ -14,7 +14,7 @@
 
 local shared = require("./shared.luau")
 local formatTokens, formatCost, shortModelName = shared.formatTokens, shared.formatCost, shared.shortModelName
-local formatCountdown, paceLabel, paceColor = shared.formatCountdown, shared.paceLabel, shared.paceColor
+local formatCountdown, paceColor = shared.formatCountdown, shared.paceColor
 local round = shared.round
 
 local ACCENT = "primary"
@@ -128,7 +128,7 @@ end
 -- ── rate window card ────────────────────────────────────────────────────────
 
 local function rateCaption(w)
-  local caption = paceLabel(w.pace)
+  local caption = shared.windowPaceCaption(w)
   local cd = formatCountdown(w.resetIso)
   if cd then
     local clock = shared.formatResetClock(w.resetIso, true)
