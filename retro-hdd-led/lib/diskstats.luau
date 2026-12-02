@@ -10,10 +10,39 @@ local M = {}
 
 M.SECTOR_BYTES = 512
 
--- Returns { [name] = { read = sectors, written = sectors } }.
-function M.parse(text)
+-- After a disk's name: fields 4 and 5, sectors read (6), fields 7 to 9,
+-- sectors written (10).
+local COUNTERS = "^%s+%d+%s+%d+%s+(%d+)%s+%d+%s+%d+%s+%d+%s+(%d+)"
+-- " name " per disk, built once.
+local needles = {}
+
+-- Returns { [name] = { read = sectors, written = sectors } }. With `names`,
+-- only those disks: their lines are found by name and only their counters
+-- read, so a sample costs a few string searches instead of splitting every
+-- line of every partition, loop and zram device.
+function M.parse(text, names)
 	local disks = {}
-	for line in string.gmatch(text or "", "[^\n]+") do
+	text = text or ""
+	if names ~= nil then
+		for _, name in ipairs(names) do
+			local needle = needles[name]
+			if needle == nil then
+				needle = " " .. name .. " "
+				needles[name] = needle
+			end
+			-- The name is the third field, after major and minor, so it always
+			-- has a blank on both sides; " sda " does not find "sda1".
+			local _, last = string.find(text, needle, 1, true)
+			if last ~= nil then
+				local read, written = string.match(text, COUNTERS, last)
+				if read ~= nil then
+					disks[name] = { read = tonumber(read), written = tonumber(written) }
+				end
+			end
+		end
+		return disks
+	end
+	for line in string.gmatch(text, "[^\n]+") do
 		local fields = {}
 		for field in string.gmatch(line, "%S+") do
 			fields[#fields + 1] = field

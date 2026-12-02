@@ -75,11 +75,14 @@ All settings belong to the widget instance.
   (`/sys/block/<name>/device`). Partitions, loop, zram and device-mapper
   devices are skipped by default, so the same I/O is not counted twice. Name
   them in `disks` to watch them anyway.
-- Cost: one read of `/proc/diskstats` per poll interval for all disks
-  together, so the number of disks hardly matters. Measured on a desktop at the
-  default 100 ms, the shell used about 2 ms of CPU time per second more with
-  the widget than without it (about 0.2% of one core); parsing takes about
-  30 µs per poll.
+- Cost: one plain read of `/proc/diskstats` per poll interval for all disks
+  together, and only the lines of the watched disks are looked at, so the
+  number of disks hardly matters. Measured with `perf` in the running shell at
+  the default 100 ms, the widget costs about 1 ms of CPU time per second (about
+  0.1% of one core), most of it Noctalia's own work around each update; the
+  widget's Lua code takes a few µs per poll. Earlier versions split every
+  line of the file and read it asynchronously, which cost about 7 ms per
+  second.
 - Derived colors follow theme changes on the next poll.
 - Kernel names such as `nvme0n1` are not guaranteed to stay the same across
   reboots. Name disks by serial number, WWID or model in `disks`,
