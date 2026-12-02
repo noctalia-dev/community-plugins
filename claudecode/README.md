@@ -57,7 +57,9 @@ tokens with their cost.
 Choose **Quota track** to show allowance remaining on a horizontal track, or
 **Ring with reset marker** to show it in a circle. The fill falls from 100% to 0%
 as you use your allowance. A small marker shows the fraction of the window still
-left before reset. Hover to see the countdown and reset time.
+left before reset. Amber warns that you're using allowance faster than the window
+is passing. Red marks an exhausted allowance, even with percentages hidden. Hover
+to see the countdown and reset time.
 
 With the **Both** metric, the track stacks the 5-hour window above the weekly
 window. The ring draws the 5-hour window and can show both percentages beside it.

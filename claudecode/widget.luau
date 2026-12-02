@@ -50,6 +50,14 @@ local function resetMarker(window)
   return nil
 end
 
+local function quotaColor(status, calm)
+  if status == "over_quota" then return "error" end
+  -- The tertiary palette role can be any hue. Use amber to make an
+  -- ahead-of-pace warning recognizable in light and dark themes.
+  if status == "over" then return noctalia.isDarkMode() and "#E8B64B" or "#8A5E00" end
+  return calm
+end
+
 local function labelText(name, text)
   if name == "" then return text end
   if text == "" then return name end
@@ -70,21 +78,27 @@ local function renderTrack(name, windows, showPercentage)
   local tracks = {}
   local percentages = {}
   for _, window in windows do
+    local status = window.p.status
     table.insert(tracks, ui.progress({
       progress = remaining(window.used),
       marker = resetMarker(window), markerColor = "on_surface",
-      fill = paceColor(window.p.status, "primary"), track = "on_surface/0.18",
+      fill = quotaColor(status, "on_surface_variant"),
+      track = status == "over_quota" and "error/0.55" or "on_surface/0.18",
       width = vertical and 20 or 48, height = #windows == 1 and 5 or 3, radius = 3,
     }))
-    table.insert(percentages, `{round(remaining(window.used) * 100)}%`)
+    if showPercentage then
+      if #percentages > 0 and not vertical then
+        table.insert(percentages, ui.label({ text = "·", color = "on_surface_variant" }))
+      end
+      table.insert(percentages, ui.label({
+        text = `{round(remaining(window.used) * 100)}%`,
+        color = quotaColor(status, "on_surface"), fontSize = vertical and 11 or nil,
+      }))
+    end
   end
   table.insert(children, ui.column({ gap = 5, align = "center" }, tracks))
-  if showPercentage then
-    table.insert(children, ui.label({
-      text = table.concat(percentages, vertical and "\n" or " · "),
-      fontSize = vertical and 11 or nil, textAlign = "center",
-      maxLines = vertical and #windows or 1,
-    }))
+  if #percentages > 0 then
+    table.insert(children, container({ gap = 3, align = "center" }, percentages))
   end
   barWidget.render(container({ gap = vertical and 5 or 7, align = "center" }, children))
 end
@@ -114,13 +128,15 @@ local function renderClassic(cfg, profile, name, windows, showRemaining)
   for _, window in windows do
     if shared.SEVERITY[window.p.status] > shared.SEVERITY[worst] then worst = window.p.status end
   end
-  local color = paceColor(worst, "on_surface")
+  local statusColor = showRemaining and quotaColor or paceColor
+  local color = statusColor(worst, "on_surface")
   local ringPath = nil
   if cfg.style ~= "glyph_text" then
     ringPath = ring.path({
       frac = showRemaining and remaining(first.used) or first.used / 100,
       marker = showRemaining and resetMarker(first) or nil,
-      role = paceColor(first.p.status, showRemaining and "primary" or "on_surface"),
+      exhausted = showRemaining and first.p.status == "over_quota",
+      role = statusColor(first.p.status, showRemaining and "on_surface_variant" or "on_surface"),
     }, {
       profile = profile,
       window = first.key,

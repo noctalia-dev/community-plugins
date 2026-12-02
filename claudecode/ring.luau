@@ -25,6 +25,7 @@ local FALLBACK_TRACK = "#585B70"
 -- Palette role -> hex. `fallback` is the configured color for this slot; a role
 -- name there is resolved too, so "outline_variant" in a color setting keeps working.
 function M.color(role, fallback, isTrack)
+  if role:sub(1, 1) == "#" then return role end
   local color = noctalia.getColor(role)
   if color then return color end
   if type(fallback) == "string" and fallback ~= "" then
@@ -43,10 +44,10 @@ local function num(v)
 end
 
 -- One ring: full-circle track plus an arc sweeping clockwise from 12 o'clock.
-local function ringMarkup(cx, cy, r, lw, frac, track, fill)
+local function ringMarkup(cx, cy, r, lw, frac, track, trackOpacity, fill)
   if r < lw then return "" end -- too small to read as a ring; skip it
   local parts = {
-    `<circle cx="{num(cx)}" cy="{num(cy)}" r="{num(r)}" fill="none" stroke="{track}" stroke-width="{num(lw)}"/>`,
+    `<circle cx="{num(cx)}" cy="{num(cy)}" r="{num(r)}" fill="none" stroke="{track}" stroke-opacity="{trackOpacity}" stroke-width="{num(lw)}"/>`,
   }
   if frac >= 0.999 then
     table.insert(parts, `<circle cx="{num(cx)}" cy="{num(cy)}" r="{num(r)}" fill="none" stroke="{fill}" stroke-width="{num(lw)}"/>`)
@@ -60,12 +61,12 @@ local function ringMarkup(cx, cy, r, lw, frac, track, fill)
   return table.concat(parts, "")
 end
 
-local function buildSvg(size, lw, frac, track, fill, marker, markerColor, markerOutline)
+local function buildSvg(size, lw, frac, track, trackOpacity, fill, marker, markerColor, markerOutline)
   local cx = size / 2
   local r = (size - lw) / 2
   local parts = {
     `<svg xmlns="http://www.w3.org/2000/svg" width="{size}" height="{size}" viewBox="0 0 {size} {size}">`,
-    ringMarkup(cx, cx, r, lw, frac, track, fill),
+    ringMarkup(cx, cx, r, lw, frac, track, trackOpacity, fill),
   }
   if marker then
     local angle = -math.pi / 2 + marker * 2 * math.pi
@@ -97,7 +98,9 @@ function M.path(spec, opts)
   local frac = tonumber(spec.frac) or 0
   if frac < 0 then frac = 0 elseif frac > 1 then frac = 1 end
   local marker = spec.marker and math.round(math.clamp(spec.marker, 0, 1) * 100) / 100 or nil
-  local track = M.color("surface_container", opts.trackColor, true)
+  -- An exhausted allowance has no arc left to color.
+  local track = spec.exhausted and M.color("error", nil, false) or M.color("surface_container", opts.trackColor, true)
+  local trackOpacity = spec.exhausted and 0.55 or 1
   local fill = M.color(spec.role, opts.fillColor, false)
   local markerColor = marker and M.color("on_surface", nil, false) or ""
   local markerOutline = marker and M.color("surface", nil, true) or ""
@@ -118,12 +121,12 @@ function M.path(spec, opts)
   if #filename > 255 then return nil end
   local path = `{dir}/{filename}`
 
-  local key = `{num(frac)}|{marker or ""}|{fill}|{track}|{markerColor}|{markerOutline}`
+  local key = `{num(frac)}|{marker or ""}|{fill}|{track}|{trackOpacity}|{markerColor}|{markerOutline}`
   if key == lastKey and lastPath == path and noctalia.fileExists(path) then
     return path
   end
 
-  local ok = noctalia.writeFile(path, buildSvg(size, lw, frac, track, fill, marker, markerColor, markerOutline))
+  local ok = noctalia.writeFile(path, buildSvg(size, lw, frac, track, trackOpacity, fill, marker, markerColor, markerOutline))
   if not ok then return nil end
   lastKey, lastPath = key, path
   return path
