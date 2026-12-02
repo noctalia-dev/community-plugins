@@ -156,19 +156,13 @@ entry = "widget.luau"
   label_key = "settings.pill_extras.label"
   description_key = "settings.pill_extras.description"
   default = "none"
+  visible_when = { key = "pill_style", values = ["glyph_text", "ring_text", "remaining_ring"] }
   options = [
     { value = "none", label_key = "settings.pill_extras.options.none" },
     { value = "countdown", label_key = "settings.pill_extras.options.countdown" },
     { value = "pace", label_key = "settings.pill_extras.options.pace" },
     { value = "both", label_key = "settings.pill_extras.options.both" },
   ]
-
-  [[widget.setting]]
-  key = "show_glyph"
-  type = "bool"
-  label_key = "settings.show_glyph.label"
-  description_key = "settings.show_glyph.description"
-  default = true
 
   # Ring geometry. Keep the diameter under the bar height or it gets clipped.
   [[widget.setting]]
@@ -179,6 +173,7 @@ entry = "widget.luau"
   default = 16
   min = 10
   max = 28
+  visible_when = { key = "pill_style", values = ["ring", "ring_text", "remaining_ring"] }
 
   [[widget.setting]]
   key = "ring_thickness"
@@ -187,6 +182,7 @@ entry = "widget.luau"
   default = 3
   min = 1
   max = 6
+  visible_when = { key = "pill_style", values = ["ring", "ring_text", "remaining_ring"] }
 
   # Ring colors follow the active palette through noctalia.getColor; these two only
   # apply when a role does not resolve.
@@ -196,12 +192,14 @@ entry = "widget.luau"
   label_key = "settings.ring_color.label"
   description_key = "settings.ring_color.description"
   default = "#89B4FA"
+  visible_when = { key = "pill_style", values = ["ring", "ring_text", "remaining_ring"] }
 
   [[widget.setting]]
   key = "ring_track_color"
   type = "color"
   label_key = "settings.ring_track_color.label"
   default = "#585B70"
+  visible_when = { key = "pill_style", values = ["ring", "ring_text", "remaining_ring"] }
 
 # Click panel: the DMS popout — rate windows, token columns, daily activity with
 # hover detail, per-model breakdown, all-time stats, profile selector. Attached to

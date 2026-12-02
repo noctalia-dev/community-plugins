@@ -72,6 +72,10 @@ Saved **Ring only** widgets keep their original display. Noctalia may show the
 saved style as unknown in the settings editor. Select **Usage ring** and turn off
 **Show percentages** to keep the ring-only look with the current settings.
 
+Ring size, thickness, and fallback colors appear only for ring styles.
+Noctalia's **Show glyph** control under **Content** can hide the icon in the
+**Glyph** style for a text-only pill.
+
 On the glyph and ring styles, `pill_extras` can also show the time left in the window
 (`17% · 3h 20m`), the pace against the clock (`↓16` is sixteen points under where the
 window says you should be, `↑16` is sixteen over), both, or neither. It describes
@@ -171,7 +175,6 @@ with the widget.
 | `show_percentage` | `bool` | `true` | Show percentages on the pill. |
 | `show_profile_name` | `bool` | `false` | Show the profile name on the pill. |
 | `pill_extras` | `select` | `none` | Extra text for glyph and ring styles: `countdown`, `pace`, `both` or `none`. |
-| `show_glyph` | `bool` | `true` | Show the Claude glyph next to the percentage. |
 | `ring_size` | `int` | `16` | Ring diameter in pixels (10–28). Keep it under the bar height or it clips. |
 | `ring_thickness` | `int` | `3` | Ring stroke width in pixels (1–6). |
 | `ring_color` | `color` | `#89B4FA` | Ring progress color, used only when a palette role does not resolve. |

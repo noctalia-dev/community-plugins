@@ -25,16 +25,13 @@ end
 -- Settings are re-read every render so a change in the widget's settings panel
 -- lands on the next tick without a reload.
 local function config()
-  local showGlyph = noctalia.getConfig("show_glyph")
   local style = noctalia.getConfig("pill_style") or "glyph_text"
   local legacyRingOnly = style == "ring"
-  if showGlyph == nil then showGlyph = true end
   return {
     metric = noctalia.getConfig("pill_metric") or "five_hour",
     extras = noctalia.getConfig("pill_extras") or "none",
     style = legacyRingOnly and "ring_text" or style,
     legacyRingOnly = legacyRingOnly,
-    showGlyph = showGlyph,
     showPercentage = noctalia.getConfig("show_percentage") ~= false,
     showProfile = noctalia.getConfig("show_profile_name") == true,
     size = tonumber(noctalia.getConfig("ring_size")) or 16,
@@ -179,7 +176,7 @@ local function renderClassic(cfg, profile, name, windows, showRemaining)
   if ringPath then
     barWidget.setImage(ringPath, true, cfg.size, cfg.size)
   else
-    barWidget.setGlyph((cfg.showGlyph or text == "") and "robot" or "")
+    barWidget.setGlyph("robot")
     barWidget.setGlyphColor(color)
   end
   barWidget.setText(text)
@@ -250,8 +247,7 @@ local function render()
   end
 
   if type(data) ~= "table" then
-    local glyph = (cfg.showGlyph or cfg.style ~= "glyph_text") and "robot" or ""
-    renderNotice(cfg, name, glyph, "…", noctalia.tr("loading"))
+    renderNotice(cfg, name, "robot", "…", noctalia.tr("loading"))
     return
   end
 

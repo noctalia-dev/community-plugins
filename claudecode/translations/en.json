@@ -98,10 +98,6 @@
     "ring_track_color": {
       "label": "Ring track fallback color"
     },
-    "show_glyph": {
-      "description": "Only applies to the Glyph style.",
-      "label": "Show glyph"
-    },
     "show_percentage": {
       "description": "Show percentages beside the graphic or glyph.",
       "label": "Show percentages"
