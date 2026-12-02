@@ -6,6 +6,67 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] — 2026-11-29
+
+### Added
+
+- **Cover background (opt-in).** With `cover_background` on, the album art fills
+  the panel behind the interface, dimmed, with the lyrics and controls on top.
+- **Uncropped album art.** Cover images render without cropping: non-square art
+  is shown whole inside its frame (panel, mini panel, desktop widget, bar chip).
+- **Desktop widget follows its box.** The widget reads its own box from the host
+  config — there is no size API — and pins the layout to it: with a fixed size
+  in the widget editor the height no longer jumps when the title wraps, the lyric
+  row budget follows the box, and the cover background works there too.
+  Auto-size mode keeps the content-sized layout.
+
+### Changed
+
+- **Plugin API level 52.** The cover background paints with the declarative
+  compositing transforms of plugin API 52 (Noctalia 5.5.0 — the same release as
+  the previous floor of 51, so no supported host drops out).
+
+## [1.2.0] — 2026-11-28
+
+### Added
+
+- **Save the lyrics as a `.lrc` file.** "Save .lrc" in the panel footer writes the
+  loaded lyrics to a `.lrc` file: `Track.lrc` next to the audio file for local
+  tracks, `Artist - Title.lrc` in the local lyrics folder for streams. An existing
+  file is never overwritten — the notification says so and offers **Show in folder**.
+- **Desktop overlay (opt-in).** With `overlay_enabled` on, a full-screen
+  click-through layer draws the current line with the karaoke word fill and up to
+  two following lines (`overlay_lines`) at the bottom, centre or top of the screen
+  (`overlay_anchor`) while a track plays. It hides on pause and stop and never
+  takes the keyboard.
+- **The shell's offline mode is respected.** With `offline_mode` on, the plugin stops
+  asking the online providers (lrcmux / LRCLIB / NetEase) and works from the cache,
+  the sidecar `.lrc`, the local folder and the embedded text only. The surfaces show
+  "Offline" instead of "No lyrics found".
+- **Pause marker (instrumental gaps).** After a line's sung end, a long gap to the
+  next line shows a marker (`♪♪♪` by default) instead of a stale lyric. Settings:
+  `pause_marker`, `pause_marker_text`, `pause_gap_ms`. Applies to the panel, the mini
+  panel and the desktop widget.
+- **Track-position ring in the mini panel** (`ui.ring`, plugin API 55). Shells
+  without `ui.ring` keep the text-only layout.
+- **Held keys repeat.** Holding `Left`/`Right` (offset) or `Up`/`Down` (cursor) steps
+  continuously (400 ms delay, then 80 ms). The repeat clock runs off the media
+  publish ticks AND frame ticks (verified live on niri and Umbriel).
+  Forward-compatible with the native key
+  repeat of plugin API 57 (`onKey`'s third `repeated` argument).
+
+### Fixed
+
+- **"No lyrics found" is no longer reported as "services unreachable".** One slow
+  provider among honest misses (lrcmux times out at 4 s) used to flip the whole
+  result to a scary network error. "Unreachable" now appears only when every
+  provider fails at the transport level.
+- **yt-music metadata.** When MPRIS folds "Artist - Title" into the title with an
+  empty artist, the pair is split again (community-plugins#1510).
+- **The bar chip's spectrum meter holds its peak.** Bars rise instantly and decay
+  slowly, so a beat stays visible instead of vanishing on the next frame.
+
+
 ## [1.1.0] — 2026-11-23
 
 ### Added

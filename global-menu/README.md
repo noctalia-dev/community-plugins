@@ -13,10 +13,13 @@ under a » button instead of being cut off.
 | Field | Value |
 | --- | --- |
 | ID | `amancode22/global-menu` |
-| Entries | Bar widget: `menubar`; panel: `menu`; service: `service` |
+| Entries | Bar widget: `menubar`; panel: `menu`; launcher providers: `hud`, `menu-hud`; service: `service` |
+| Launcher Prefix | `/hud`, `/menuhud` |
 
 ## Requirements
 
+- Noctalia with plugin API level 26 or newer, which is needed to read the
+  shell's corner radius. Version 1.6.0 raised this from level 24.
 - `python3` with `python3-dbus` and `python3-gi` on `PATH` (the manifest
   declares exactly these). The plugin spawns its Python companion daemon
   automatically; you never run it by hand.
@@ -29,8 +32,10 @@ under a » button instead of being cut off.
   No compositor-specific IPC (`hyprctl`, `niri msg`, `swaymsg`, ...) is used.
 - For native menus, the application must either register with the AppMenu
   registrar (most Qt, Electron, Chromium and Firefox apps) or export a
-  GTK menubar (GTK 3/4 apps). Applications that do neither fall back to
-  curated shortcut menus or window/session actions.
+  GTK menubar (GTK 3/4 apps). Qt applications that export a menubar but
+  never register it (common on compositors without KDE's appmenu protocol)
+  are found on their own D-Bus connection. Applications that do none of
+  this fall back to curated shortcut menus or window/session actions.
 
 ## Usage
 
@@ -58,6 +63,32 @@ widget to your bar. The widget appears only when a window is focused.
 noctalia msg panel-toggle amancode22/global-menu:menu
 ```
 
+### Menu search (HUD)
+
+Search every item of the focused application's menus by typing, like the
+Unity HUD: type `/hud` in the launcher followed by a few letters of the
+item ("export png", "new tab", "zoom"). Each result shows the item's label,
+its menu path (e.g. *File › Export*) and its accelerator; a checkmark marks
+toggles that are on. Every word you type must appear in the label or the
+path. Activating a result runs the item in the application, exactly like
+clicking it in the popup.
+
+It works without the bar widget, so it is also handy on bars with no room
+for a menu strip. Bind it to a key in your compositor to open it directly:
+
+```sh
+noctalia msg panel-toggle launcher /hud
+```
+
+To browse the menus instead, type `/menuhud`. With nothing typed it lists
+the top-level menus (*File ›*, *Edit ›*, ...); choosing one (Enter or click)
+opens it, and *‹ Back* goes up a level. Typing searches like `/hud`: at the
+top level across every menu, inside a menu only within that menu.
+
+```sh
+noctalia msg panel-toggle launcher /menuhud
+```
+
 ### Custom shortcut menus
 
 Your own per-app mappings override the shipped ones. Drop JSON files with
@@ -81,8 +112,13 @@ plugin row); the two widget settings are edited where the widget is added.
 | `show_app_name` | `bool` | `true` | Show the focused app's name in front of its menus. |
 | `shortcut_menus` | `bool` | `true` | Curated menus for apps that export none; clicks activate GTK actions or send keystrokes (`wtype`). |
 | `fallback_menus` | `bool` | `true` | Window and session actions for apps with no menu at all. |
+| `highlight_color` | `select` | `primary` | Theme color for the open menu's label and the hovered or selected row: `primary`, `secondary` or `tertiary`. |
+| `highlight_style` | `select` | `tint` | `tint` shades the highlight faintly; `solid` fills it with the color and switches the text on it to the matching `on_` color. |
 | `max_menus` | `int` (widget) | `0` | Hard cap on top-level menu labels in the bar; `0` shows every menu. |
 | `bar_max_width` | `int` (widget) | `0` | Max width in px for the app name and menu labels before the rest moves under »; `0` fits to half of the screen width. |
+
+Corner radii of the menu labels and rows follow the shell's roundness setting
+(`shell.corner_radius_scale`), so a square shell gets square menus.
 
 ## IPC
 
@@ -132,9 +168,13 @@ estimates.
 
 ## Troubleshooting
 
-- **Widget never appears.** Check that `python3-dbus` and `python3-gi` are
-  installed; on failure the plugin raises a notification saying exactly that.
-  Plugin log lines carry the `[global-menu]` prefix.
+- **Widget never appears.** Check that `python3`, `python3-dbus` and
+  `python3-gi` are installed and visible to the `python3` on Noctalia's
+  `PATH`. If the daemon cannot start three times in a row, the plugin stops
+  retrying and raises a notification with the daemon's last error line (for
+  example `ModuleNotFoundError: No module named 'dbus'`); reload the plugin
+  after fixing it. Plugin log lines, including the daemon's error output,
+  carry the `[global-menu]` prefix.
 - **"No menu for this window" in the popup.** The focused app exposes neither
   a D-Bus menu nor a GTK menubar and shortcut/fallback menus are disabled (or
   the app has no curated mapping). Try enabling *Shortcut menus* and

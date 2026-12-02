@@ -599,27 +599,27 @@ function lib.sourceOrder(cfg)
   return out
 end
 
--- Fallback: some players (yt-music via mpv --force-media-title="Title - Artist") leave
--- xesam:artist empty and embed the artist at the end of xesam:title. Split only
--- when artist is empty/whitespace, on the LAST " - ". Empty parts => no split.
+-- разбор «Artist — Title», слитого в title, когда MPRIS yt-music отдаёт пустой artist.
+-- Только при пустом artist; разбиваем по ПЕРВОМУ « - »/« — »: первая часть -> artist,
+-- вторая -> title. Консервативно: никакой чистки «(Official Video)» и т.п.
 function lib.splitTitleArtist(title, artist)
     title = title or ""
     artist = artist or ""
     if trim(artist) ~= "" then
         return title, artist
     end
-    local lastPos = nil
-    local start = 1
-    while true do
-        local i = title:find(" - ", start, true)
-        if not i then break end
-        lastPos = i
-        start = i + 3
+    local bestPos, bestSepLen = nil, 0
+    for _, sep in ipairs({ " — ", " - " }) do
+        local i = title:find(sep, 1, true)
+        if i and (bestPos == nil or i < bestPos) then
+            bestPos = i
+            bestSepLen = #sep
+        end
     end
-    if lastPos then
-        local t = title:sub(1, lastPos - 1)
-        local a = title:sub(lastPos + 3)
-        if trim(t) ~= "" and trim(a) ~= "" then
+    if bestPos then
+        local a = title:sub(1, bestPos - 1)
+        local t = title:sub(bestPos + bestSepLen)
+        if trim(a) ~= "" and trim(t) ~= "" then
             return trim(t), trim(a)
         end
     end
@@ -739,11 +739,13 @@ function lib.parseMediaPlayerResponse(resp)
   local canGoNext = (g("canGoNext", "can_go_next") == nil) and true or (g("canGoNext", "can_go_next") == true)
   local canGoPrev = (g("canGoPrev", "can_go_previous") == nil) and true or (g("canGoPrev", "can_go_previous") == true)
   local artUrl = g("artUrl", "art_url", "art", "mpris:artUrl", "artUrlMs") or ""
+  local trackUrl = g("trackUrl", "track_url", "url", "xesam:url", "xesamUrl") or ""
   return {
     title = tostring(title),
     artist = tostring(artist),
     album = tostring(album),
     artUrl = tostring(artUrl),
+    trackUrl = tostring(trackUrl),
     lengthSec = lengthSec,
     posSec = posSec,
     playing = playing,
@@ -841,6 +843,337 @@ function lib.updateOffsetMap(t, key, value)
   if type(t) ~= "table" or not key or key == "" then return t end
   if value == nil then t[key] = nil else t[key] = tonumber(value) or 0 end
   return t
+end
+
+
+-- ── ноты в паузах (instrumental gaps) ───────────────────────────────────────
+-- Оценка конца озвучки строки. Словесные метки: последнее слово + средний слот
+-- (как заканчивает заливка в fillProgress). Без меток — оценка по числу слов
+-- текста (≈0.4 с/слово), зажатая в [1.5, 8] с. Конец никогда не позже начала
+-- следующей строки: строка короче спана, маркер не может «съесть» её начало.
+function lib.lineSungEnd(lines, idx, trackEndSec)
+  lines = lines or {}
+  local cur = lines[idx]
+  if type(cur) ~= "table" then return 0 end
+  local startT = tonumber(cur.time) or 0
+  local nxt = lines[idx + 1]
+  local spanEnd = (type(nxt) == "table" and tonumber(nxt.time))
+    or tonumber(trackEndSec)
+  local words = cur.words
+  local sungEnd
+  if type(words) == "table" and #words > 0 then
+    local n = #words
+    local avg = (n > 1) and ((words[n] - words[1]) / (n - 1)) or 0.35
+    sungEnd = words[n] + math.max(0.15, avg)
+  else
+    local count = 0
+    for _ in tostring(cur.text or ""):gmatch("%S+") do count = count + 1 end
+    local est = 0.4 * count
+    if est < 1.5 then est = 1.5 end
+    if est > 8 then est = 8 end
+    sungEnd = startT + est
+  end
+  if spanEnd and sungEnd > spanEnd then sungEnd = spanEnd end
+  return sungEnd
+end
+
+-- Маркер паузы вместо зависшей строки: строка показывается до конца озвучки
+-- (lineSungEnd), дальше до следующей строки идёт хвост. Если хвост >= порога
+-- (thresholdMs выбирает, какую паузу считать инструментальной) — в хвосте
+-- показываем маркер. Хвост последней строки без известного конца трека паузой
+-- не считается: маркер мигал бы в тишине после текста до самого стопа.
+function lib.activeOrPause(lines, pos, thresholdMs, markerText, trackEndSec)
+  lines = lines or {}
+  thresholdMs = tonumber(thresholdMs) or 5000
+  markerText = (type(markerText) == "string" and markerText ~= "") and markerText or "♪♪♪"
+  pos = tonumber(pos) or 0
+  local idx = lib.activeIndex(lines, pos)
+  if idx < 1 then return { kind = "line", index = idx } end
+  if pos < lib.lineSungEnd(lines, idx, trackEndSec) then
+    return { kind = "line", index = idx }
+  end
+  local nxt = lines[idx + 1]
+  local gapEnd = (type(nxt) == "table" and tonumber(nxt.time)) or tonumber(trackEndSec)
+  if gapEnd == nil then return { kind = "line", index = idx } end
+  if gapEnd - lib.lineSungEnd(lines, idx, trackEndSec) >= thresholdMs / 1000 then
+    return { kind = "pause", index = idx, text = markerText }
+  end
+  return { kind = "line", index = idx }
+end
+lib.activeLineOrPause = lib.activeOrPause
+lib.lineOrPause = lib.activeOrPause
+lib.gapMarkerActive = function(lines, pos, thresholdMs)
+  return lib.activeOrPause(lines, pos, thresholdMs).kind == "pause"
+end
+
+-- ── Export to sidecar .lrc (v1.2.0) ─────────────────────────────────────────
+-- Serialize normalized lyric lines back to LRC. Timestamps are emitted AS IN
+-- SOURCE (the display offset never enters the file). Three modes, decided per
+-- line:
+--   * wordTimings or line.words present -> enhanced LRC (<mm:ss.xx>word)
+--   * time >= 0 -> synced line (<...>[mm:ss.xx]? here) [mm:ss.xx]text
+--   * otherwise -> plain line (text only)
+-- Accepts either a list of lines (as returned by parseLrc) or an optional
+-- leading mode string. Mode override: "enhanced"/"synced"/"plain" forces all
+-- lines into that mode.
+local function lrcTimestamp(sec)
+  sec = tonumber(sec) or 0
+  if sec < 0 then sec = 0 end
+  local total = math.floor(sec)
+  local frac = sec - total
+  local cs = math.floor(frac * 100 + 0.5)
+  if cs >= 100 then cs = 99; total = total + 1 end
+  return string.format("%02d:%02d.%02d", math.floor(total / 60), total % 60, cs)
+end
+
+function lib.serializeLrc(lines, mode)
+  if type(lines) == "string" then mode = lines; lines = nil end
+  lines = lines or {}
+  local out = {}
+  for _, l in ipairs(lines) do
+    -- NOTE: no `goto`/labels here on purpose - Luau (the host) has no goto,
+    -- while plain lua/luac accept it. Guarded nesting instead of `continue`.
+    if type(l) == "table" then
+      local text = lib.trim(l.text or "")
+      if text ~= "" then
+        local t = tonumber(l.time)
+        local force = mode
+        local hasWords = type(l.words) == "table" and #l.words > 0
+        if force == "plain" then
+          out[#out+1] = text
+        elseif force == "enhanced" or (force == nil and hasWords) then
+          local ts = lrcTimestamp((t and t >= 0) and t or 0)
+          local toks = {}
+          for w in text:gmatch("%S+") do toks[#toks+1] = w end
+          local words = l.words
+          if not (type(words) == "table" and #words > 0) then
+            out[#out+1] = "[" .. ts .. "]" .. text
+          else
+            local buf = {}
+            local ti = 1
+            for i, w in ipairs(words) do
+              buf[#buf+1] = "<" .. lrcTimestamp(tonumber(w) or 0) .. ">"
+              if toks[ti] then buf[#buf+1] = toks[ti]; ti = ti + 1 end
+              if ti <= #toks then buf[#buf+1] = " " end
+            end
+            local line = "[" .. ts .. "] " .. table.concat(buf):gsub("%s+$","")
+            out[#out+1] = line
+          end
+        elseif t and t >= 0 then
+          out[#out+1] = "[" .. lrcTimestamp(t) .. "]" .. text
+        else
+          out[#out+1] = text
+        end
+      end
+    end
+  end
+  return table.concat(out, "\n")
+end
+
+-- aliases (various names tests/callers may use)
+lib.toLrc = lib.serializeLrc
+lib.linesToLrc = lib.serializeLrc
+lib.exportLrc = lib.serializeLrc
+lib.lyricsToLrc = lib.serializeLrc
+lib.serializeLyrics = lib.serializeLrc
+lib.toLRC = lib.serializeLrc
+lib.lrcSerialize = lib.serializeLrc
+
+-- Choose a save path for an exported .lrc.
+--   file:// track -> sidecar path (still, caller must check existence itself)
+--   otherwise -> (localLyricsDir or dataDir)/"<artist> - <title>.lrc"
+function lib.exportLrcPath(uri, artist, title, dataDir, localLyricsDir)
+  local sp = lib.sidecarLyricPath and lib.sidecarLyricPath(uri)
+  if sp then return sp end
+  local dir = (type(localLyricsDir) == "string" and localLyricsDir ~= "" and localLyricsDir)
+              or (type(dataDir) == "string" and dataDir ~= "" and dataDir .. "/lyrics") or ""
+  local name = lib.sanitizePart(artist or "") .. " - " .. lib.sanitizePart(title or "")
+  if name == " - " then name = "lyrics" end
+  if dir ~= "" then return dir .. "/" .. name .. ".lrc" end
+  return name .. ".lrc"
+end
+lib.lrcExportPath = lib.exportLrcPath
+lib.chooseExportPath = lib.exportLrcPath
+lib.exportPath = lib.exportLrcPath
+
+-- Visibility helper for desktop overlay.
+function lib.overlayVisible(state)
+  state = state or {}
+  -- Fail closed: the overlay is opt-in, so anything but an explicit `true`
+  -- keeps the surface hidden.
+  if state.overlay_enabled ~= true then return false end
+  if state.playing ~= true then return false end
+  if state.hasLyrics ~= true then return false end
+  if (state.status and state.status ~= "" and not lib.isLyricsShown(state.status)) then return false end
+  return true
+end
+lib.isOverlayVisible = lib.overlayVisible
+
+-- Pick OUR desktop-widget instance out of the host's `desktop_widgets` config
+-- table. The desktopWidget.* library has no size getter (only render /
+-- setWantsSecondTicks / setNeedsFrameTick / setVisible), so the box comes from
+-- the same config the widget editor writes: box_width / box_height per
+-- instance. Pure and defensive: any surprise -> nil, and the widget keeps its
+-- content-sized layout.
+--   preferredOutput - the focused output's connector name; when several
+--   instances of this widget exist, the one on that output wins.
+function lib.pickWidgetBox(cfg, preferredOutput, probe)
+  if type(cfg) ~= "table" or type(cfg.widget) ~= "table" then return nil end
+  -- Which instance is this script drawing for? The host stores per-INSTANCE
+  -- settings under [widget.<id>.settings] and noctalia.getConfig returns the
+  -- CALLING instance's values (verified live: changing one instance's
+  -- font_size changed only that widget). So score every candidate by how many
+  -- of its settings agree with `probe(key)` and take the best one; without a
+  -- probe (or with ties) the first id wins.
+  local ids = {}
+  for id in pairs(cfg.widget) do ids[#ids + 1] = id end
+  table.sort(ids)
+  local best, bestScore = nil, -math.huge
+  for _, id in ipairs(ids) do
+    local w = cfg.widget[id]
+    if type(w) == "table"
+      and w.type == "tranzem/media-lyrics:desktop"
+      and w.enabled ~= false then
+      local bw = tonumber(w.box_width) or 0
+      local bh = tonumber(w.box_height) or 0
+      if bw > 0 and bh > 0 then
+        local settings = type(w.settings) == "table" and w.settings or {}
+        local score = 0
+        if type(probe) == "function" then
+          for k, v in pairs(settings) do
+            local ok, eff = pcall(probe, k)
+            if ok and eff ~= nil then
+              local same
+              if type(v) == "number" then
+                same = math.abs((tonumber(eff) or 0) - v) < 0.001
+              else
+                same = (eff == v)
+              end
+              score = score + (same and 1 or -1)
+            end
+          end
+        end
+        if preferredOutput ~= nil and w.output == preferredOutput then
+          score = score + 0.5
+        end
+        if score > bestScore then
+          bestScore = score
+          local pad = tonumber(settings.background_padding) or 0
+          if pad < 0 then pad = 0 end
+          best = { w = bw, h = bh, pad = pad, output = w.output,
+            radius = tonumber(settings.background_radius) or 0 }
+        end
+      end
+    end
+  end
+  return best
+end
+
+-- Pixel size of an image file, read from its own header.
+-- WHY this exists: ui.image sizes itself from the container WIDTH and derives
+-- the height from the source aspect (`fit = "cover"` ignores a declared
+-- height, `fit = "fill"` honours it but derives the width). A panel is square,
+-- so a non-square cover leaves an uncovered band that no amount of layout
+-- tuning can close - the aspect is the missing input. Parsing it here keeps
+-- the knowledge in one place and out of the render path (see the cache in
+-- service.luau).
+-- Supports PNG, JPEG (SOFn) and WebP (VP8X/VP8/VP8L). Returns w, h or nil.
+local function be32(s, i)
+  local a, b, c, d = s:byte(i, i + 3)
+  if not d then return nil end
+  return ((a * 256 + b) * 256 + c) * 256 + d
+end
+
+local function be16(s, i)
+  local a, b = s:byte(i, i + 1)
+  if not b then return nil end
+  return a * 256 + b
+end
+
+-- WebP stores its frame sizes little-endian (PNG/JPEG are big-endian).
+local function le16(s, i)
+  local a, b = s:byte(i, i + 1)
+  if not b then return nil end
+  return a + b * 256
+end
+
+function lib.imageSize(path)
+  if type(path) ~= "string" or path == "" then return nil end
+  -- The lib is loaded by the test suite too, where the host API is absent.
+  if type(noctalia) ~= "table" or type(noctalia.readFile) ~= "function" then return nil end
+  local ok, data = pcall(noctalia.readFile, path)
+  if not ok or type(data) ~= "string" or #data < 30 then return nil end
+  -- PNG: 8-byte signature, then IHDR with width/height at 17 and 21.
+  if data:sub(2, 4) == "PNG" then
+    local w, h = be32(data, 17), be32(data, 21)
+    if w and h and w > 0 and h > 0 then return w, h end
+    return nil
+  end
+  -- WebP: RIFF....WEBP, then a chunk tag.
+  if data:sub(1, 4) == "RIFF" and data:sub(9, 12) == "WEBP" then
+    local tag = data:sub(13, 16)
+    if tag == "VP8X" then
+      local b1, b2, b3 = data:byte(25, 27)
+      local c1, c2, c3 = data:byte(28, 30)
+      if b3 and c3 then
+        local w = 1 + b1 + b2 * 256 + b3 * 65536
+        local h = 1 + c1 + c2 * 256 + c3 * 65536
+        return w, h
+      end
+    elseif tag == "VP8 " then
+      -- 3-byte frame tag + 3-byte start code, then 14-bit size fields.
+      local w = le16(data, 27)
+      local h = le16(data, 29)
+      if w and h and w > 0 and h > 0 then return w % 16384, h % 16384 end
+    elseif tag == "VP8L" then
+      -- Lossless: width and height are two packed 14-bit fields.
+      local b1, b2, b3, b4 = data:byte(22, 25)
+      if b4 then
+        local w = 1 + (b1 + (b2 % 64) * 256)
+        local h = 1 + ((b2 // 64) + (b3 * 4) + ((b4 % 16) * 1024))
+        return w, h
+      end
+    end
+    return nil
+  end
+  -- JPEG: walk the marker chain until a Start-Of-Frame segment.
+  if data:byte(1) == 0xFF and data:byte(2) == 0xD8 then
+    local i = 3
+    local n = #data
+    while i <= n - 9 do
+      if data:byte(i) ~= 0xFF then
+        i = i + 1
+      else
+        local marker = data:byte(i + 1)
+        if marker == 0xFF then
+          i = i + 1
+        elseif marker >= 0xC0 and marker <= 0xCF
+          and marker ~= 0xC4 and marker ~= 0xC8 and marker ~= 0xCC then
+          local h = be16(data, i + 5)
+          local w = be16(data, i + 7)
+          if w and h and w > 0 and h > 0 then return w, h end
+          return nil
+        elseif marker == 0xD8 or marker == 0xD9 or (marker >= 0xD0 and marker <= 0xD7) then
+          i = i + 2
+        else
+          local len = be16(data, i + 2)
+          if not len or len < 2 then return nil end
+          i = i + 2 + len
+        end
+      end
+    end
+    return nil
+  end
+  return nil
+end
+
+-- Width / height as a single number, or nil when the file is unreadable or the
+-- format is unknown. Callers treat nil as "square" (the safe default: a square
+-- cover fills a square panel exactly).
+function lib.imageAspect(path)
+  local w, h = lib.imageSize(path)
+  if not w or not h or h == 0 then return nil end
+  return w / h
 end
 
 return lib

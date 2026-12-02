@@ -20,8 +20,8 @@ local function whenLabel(ev, today, tomorrow)
 end
 
 local function render()
-    local maxItems = math.max(1, math.floor(tonumber(noctalia.getConfig("max_items")) or 3))
-    local showTitle = noctalia.getConfig("show_title") ~= false
+    local maxItems = 3
+    local showTitle = true
     local today = noctalia.formatTime("%Y-%m-%d")
     local tomorrow = noctalia.formatTime("%Y-%m-%d", (tonumber(noctalia.formatTime("%s")) or 0) + 86400)
     local nowMinutes = store.parseTime(noctalia.formatTime("%H:%M")) or 0

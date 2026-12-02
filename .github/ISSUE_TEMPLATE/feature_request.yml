@@ -28,6 +28,7 @@ body:
         - --- SELECT ---
         - 9router-control
         - 9router-monitor
+        - aerox5-wireless
         - agent-glow
         - agentik
         - agy
@@ -37,6 +38,7 @@ body:
         - alarm-clock
         - als-brightness
         - ambient-sounds
+        - ampere
         - androidconnect
         - anilist
         - aocctl
@@ -110,10 +112,12 @@ body:
         - ds4-color
         - easytier
         - emoji-picker
+        - encobuds
         - eyecare
         - f1
         - file-search
         - flatpak-bg
+        - flexa
         - game-launcher
         - gamepad-display
         - gamer-mode
@@ -156,6 +160,7 @@ body:
         - jalali_calendar
         - jetbrains-provider
         - k8s-status
+        - kanshi-profile
         - keybind-cheatsheet
         - keyboard
         - keyboard-state
@@ -167,6 +172,7 @@ body:
         - kuma-status
         - kumacat
         - kwallet-secrets
+        - lamzu-mouse-battery
         - launcher-pass
         - layout-fix
         - librelinkup
@@ -192,6 +198,7 @@ body:
         - media-island
         - media-lyrics
         - media-player-icon
+        - medinhibitor
         - meeting-bar
         - mic-denoise
         - mihomo-control
@@ -200,12 +207,14 @@ body:
         - misr-quran-radio
         - modernclock
         - monkeytype-activity
+        - motionpaper
         - mullvad
         - murattal
         - mx-control
         - mxmouse
         - nan-usage
         - ncs-visualizer
+        - nectarlink
         - network-control
         - network-monitor
         - network-toolkit
@@ -330,6 +339,7 @@ body:
         - ssh-launcher
         - stdout
         - sticky-notes
+        - storage-manager
         - super-caffeine
         - super-productivity
         - sway-mode
@@ -404,6 +414,7 @@ body:
         - yt-music
         - zakker
         - zed-provider
+        - zellij-provider
 
     validations:
       required: true

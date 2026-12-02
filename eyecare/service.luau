@@ -29,10 +29,8 @@ end
 
 -- Get Noctalia global sound volume (normalized between 0.0 and 1.0)
 local function getSoundVolume()
-    local rawVol = noctalia.getConfig("sound_volume")
-    if rawVol == nil then rawVol = noctalia.getConfig("soundVolume") end
-    if rawVol == nil then rawVol = noctalia.getConfig("audio.sound_volume") end
-    if rawVol == nil and noctalia.sound and type(noctalia.sound.getVolume) == "function" then
+    local rawVol = nil
+    if noctalia.sound and type(noctalia.sound.getVolume) == "function" then
         rawVol = noctalia.sound.getVolume()
     end
     local vol = tonumber(rawVol)
@@ -48,22 +46,6 @@ end
 -- Check whether sound cues are permitted by both plugin and Noctalia global configuration
 local function isSoundAllowed()
     if not settings.enable_sound then
-        return false
-    end
-
-    -- Check Noctalia global sound configuration options
-    local enableSounds = noctalia.getConfig("enable_sounds")
-    if enableSounds == false or enableSounds == "false" then
-        return false
-    end
-
-    local soundEnabled = noctalia.getConfig("sound_enabled")
-    if soundEnabled == false or soundEnabled == "false" then
-        return false
-    end
-
-    local audioEnableSounds = noctalia.getConfig("audio.enable_sounds")
-    if audioEnableSounds == false or audioEnableSounds == "false" then
         return false
     end
 
