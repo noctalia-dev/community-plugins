@@ -93,7 +93,7 @@ sudo tailscale set --operator=$USER
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `poll_interval` | `int` | `5` | Status refresh interval in seconds (1–60). |
-| `hide_mullvad` | `bool` | `true` | Hide Mullvad exit nodes from the panel and launcher peer lists. They remain available under **Exit nodes**. |
+| `hide_mullvad` | `bool` | `true` | Hide Mullvad exit nodes from the panel and launcher peer lists. They remain available under **Exit nodes**. (requires `jq`) |
 | `hide_offline` | `bool` | `false` | Hide offline peers from the panel and launcher. |
 | `taildrop_dir` | `folder` | `""` | Where Taildrop saves received files. Empty = the XDG download folder (advanced). |
 | `ssh_username` | `string` | `""` | Username for the SSH button. Empty = system default (advanced). |
