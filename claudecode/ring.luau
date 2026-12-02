@@ -1,10 +1,8 @@
 --!nonstrict
 -- Circular progress rings for the bar pill.
 --
--- Noctalia's ui.* vocabulary has no arc primitive and barWidget has no drawing
--- surface, but both the bar (barWidget.setImage) and the panels (ui.image) load
--- images through an librsvg-backed loader. So a ring is an SVG we generate here,
--- write to the plugin data dir and hand back as a path.
+-- Noctalia's native ring has no reset-marker prop. The bar loads an SVG we
+-- generate here and write to the plugin data directory.
 --
 -- SVG needs literal hex, so palette roles are resolved with noctalia.getColor
 -- against the active theme, whatever its source. The ring_color /

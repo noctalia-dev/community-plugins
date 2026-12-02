@@ -224,6 +224,27 @@ function M.paceColor(status, calm)
   return calm
 end
 
+function M.showsQuotaRemaining(style)
+  return style == "quota_track" or style == "remaining_ring"
+end
+
+function M.remaining(used)
+  return math.clamp(1 - used / 100, 0, 1)
+end
+
+function M.resetMarker(resetIso, pace)
+  if M.resetEpoch(resetIso) then return 1 - pace.timeFrac end
+  return nil
+end
+
+function M.quotaColor(status, calm)
+  if status == "over_quota" then return "error" end
+  -- The tertiary palette role can be any hue. Use amber to make an
+  -- ahead-of-pace warning recognizable in light and dark themes.
+  if status == "over" then return noctalia.isDarkMode() and "#E8B64B" or "#8A5E00" end
+  return calm
+end
+
 -- ── rate windows ───────────────────────────────────────────────────────────
 -- The API reports every window it enforces in `limits`: the 5-hour session, the
 -- plan-wide week, and — on plans that scope one — a week for a single model

@@ -11,6 +11,7 @@ local shared = require("./shared.luau")
 local ring = require("./ring.luau")
 local formatTokens, formatCost = shared.formatTokens, shared.formatCost
 local pace, paceColor = shared.pace, shared.paceColor
+local remaining, quotaColor = shared.remaining, shared.quotaColor
 local round = shared.round
 
 local PANEL_ID = "jrohland/claudecode:popout"
@@ -39,23 +40,6 @@ local function config()
     fillColor = noctalia.getConfig("ring_color"),
     trackColor = noctalia.getConfig("ring_track_color"),
   }
-end
-
-local function remaining(used)
-  return math.clamp(1 - used / 100, 0, 1)
-end
-
-local function resetMarker(window)
-  if shared.resetEpoch(window.reset) then return 1 - window.p.timeFrac end
-  return nil
-end
-
-local function quotaColor(status, calm)
-  if status == "over_quota" then return "error" end
-  -- The tertiary palette role can be any hue. Use amber to make an
-  -- ahead-of-pace warning recognizable in light and dark themes.
-  if status == "over" then return noctalia.isDarkMode() and "#E8B64B" or "#8A5E00" end
-  return calm
 end
 
 local function labelText(name, text)
@@ -103,7 +87,7 @@ local function renderTrack(name, windows, cfg)
     local status = window.p.status
     table.insert(tracks, ui.progress({
       progress = remaining(window.used),
-      marker = resetMarker(window), markerColor = "on_surface",
+      marker = shared.resetMarker(window.reset, window.p), markerColor = "on_surface",
       fill = quotaColor(status, "on_surface_variant"),
       track = status == "over_quota" and "error/0.55" or "on_surface/0.18",
       width = vertical and 20 or 48, height = #windows == 1 and 5 or 3, radius = 3,
@@ -161,7 +145,7 @@ local function renderClassic(cfg, profile, name, windows, showRemaining)
   if cfg.style ~= "glyph_text" then
     ringPath = ring.path({
       frac = showRemaining and remaining(first.used) or first.used / 100,
-      marker = showRemaining and resetMarker(first) or nil,
+      marker = showRemaining and shared.resetMarker(first.reset, first.p) or nil,
       exhausted = showRemaining and first.p.status == "over_quota",
       role = statusColor(first.p.status, showRemaining and "on_surface_variant" or "on_surface"),
     }, {
@@ -297,7 +281,7 @@ local function render()
     local reset = data.seven_day_reset
     table.insert(windows, { key = "seven_day", used = used, reset = reset, p = pace(used, reset, shared.SEVEN_DAY_SECS) })
   end
-  local showRemaining = cfg.style == "quota_track" or cfg.style == "remaining_ring"
+  local showRemaining = shared.showsQuotaRemaining(cfg.style)
   if cfg.style == "quota_track" then
     renderTrack(name, windows, cfg)
   else
@@ -326,7 +310,10 @@ end
 
 -- Left click: open / close the attached usage panel.
 function onClick()
-  noctalia.state.set("panel_profile_request", widgetProfile())
+  noctalia.state.set("panel_request", {
+    profile = widgetProfile(),
+    style = noctalia.getConfig("pill_style"),
+  })
   noctalia.togglePanel(PANEL_ID)
 end
 

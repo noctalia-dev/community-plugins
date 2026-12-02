@@ -93,16 +93,20 @@ from the machine tokens the credentials file actually stores (`team`,
 current names: a `max` account on the `_5x` tier reads "Claude Max" and on the `_20x`
 tier "Claude Ultra", even though the credentials file still stores the old tokens.
 
-The panel opens attached under the pill and carries the full detail: a card for every
-rate window the plan reports, each with a reset countdown, the wall-clock time it lands
-on, and a pacing bar, token consumption for today, this
-week and this month with estimated cost, a Monday-to-Sunday activity chart you can hover
-for a single day's tokens and cost, a per-model breakdown for the current week, all-time
-session and message stats, and a selector for configured profiles and CCS instances found
-in `~/.ccs/instances/*`. A panel opened from a pinned widget stays on that widget's
-account. Refresh, settings and close buttons sit in its header.
+The panel opens attached under the pill. It shows a card for every rate window the
+plan reports, each with the countdown and local reset time. Open it from
+**Quota track** or **Quota ring** and every card shows the allowance remaining in
+that style. A marker on the track or a thin bar beside the ring shows time until
+reset. Older Noctalia versions without the native ring use quota tracks in the
+panel. The panel also shows token consumption and estimated cost for today,
+this week and this month, a daily activity chart with totals on hover,
+a weekly per-model breakdown, and all-time
+session and message stats. The profile selector includes configured profiles and
+CCS instances found in `~/.ccs/instances/*`. A panel opened from a pinned widget
+stays on that widget's account. Refresh, settings and close buttons sit in its
+header.
 
-Open or close it from a terminal with:
+Open or close the original usage view from a terminal with:
 
 ```sh
 noctalia msg panel-toggle jrohland/claudecode:popout
@@ -195,11 +199,11 @@ arithmetic, so a card never reads calm while the vendor is calling it urgent.
 
 ## How it differs from the DMS version
 
-- Noctalia's `ui.*` has no arc primitive, so `ring.luau` generates an SVG and hands it to
-  `barWidget.setImage`; the image loader rasterizes it through librsvg.
+- `ring.luau` generates an SVG so the bar pill can draw a reset marker on
+  the ring. The panel uses Noctalia's native ring and a separate reset bar.
 - An SVG needs literal hex, so `ring.luau` resolves each palette role with
   `noctalia.getColor` against the active theme, whatever its source.
-- Inside the panel and the desktop widget, progress is still linear (`ui.progress`).
+- The desktop widget uses linear progress bars (`ui.progress`).
 - The panel is a fixed 380×640 and scrolls; the DMS popout auto-sizes.
 
 ## Token counting
