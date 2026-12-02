@@ -127,7 +127,6 @@ entry = "widget.luau"
   default = "glyph_text"
   options = [
     { value = "glyph_text", label_key = "settings.pill_style.options.glyph_text" },
-    { value = "ring", label_key = "settings.pill_style.options.ring" },
     { value = "ring_text", label_key = "settings.pill_style.options.ring_text" },
     { value = "quota_track", label_key = "settings.pill_style.options.quota_track" },
     { value = "remaining_ring", label_key = "settings.pill_style.options.remaining_ring" },
@@ -139,6 +138,8 @@ entry = "widget.luau"
   label_key = "settings.show_percentage.label"
   description_key = "settings.show_percentage.description"
   default = true
+  # A saved Ring only style keeps its original display until a style is selected.
+  visible_when = { key = "pill_style", values = ["glyph_text", "ring_text", "quota_track", "remaining_ring"] }
 
   [[widget.setting]]
   key = "show_profile_name"

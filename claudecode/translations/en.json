@@ -63,14 +63,13 @@
       }
     },
     "pill_style": {
-      "description": "Quota track and Ring with reset marker show allowance remaining. With Both selected, the track stacks two windows and a ring draws the 5-hour window.",
+      "description": "Glyph and Usage ring show allowance used. Quota track and Quota ring show allowance left and time to reset.",
       "label": "Bar style",
       "options": {
-        "glyph_text": "Glyph + percentage",
-        "ring": "Ring only",
-        "ring_text": "Ring + percentage",
+        "glyph_text": "Glyph",
+        "ring_text": "Usage ring",
         "quota_track": "Quota track",
-        "remaining_ring": "Ring with reset marker"
+        "remaining_ring": "Quota ring"
       }
     },
     "profile": {
@@ -100,11 +99,11 @@
       "label": "Ring track fallback color"
     },
     "show_glyph": {
-      "description": "Only applies to the glyph + percentage style.",
+      "description": "Only applies to the Glyph style.",
       "label": "Show glyph"
     },
     "show_percentage": {
-      "description": "Show the quota percentage beside the graphic or glyph. Ring only always hides the percentage.",
+      "description": "Show percentages beside the graphic or glyph.",
       "label": "Show percentages"
     },
     "show_profile_name": {

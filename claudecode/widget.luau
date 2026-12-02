@@ -26,11 +26,14 @@ end
 -- lands on the next tick without a reload.
 local function config()
   local showGlyph = noctalia.getConfig("show_glyph")
+  local style = noctalia.getConfig("pill_style") or "glyph_text"
+  local legacyRingOnly = style == "ring"
   if showGlyph == nil then showGlyph = true end
   return {
     metric = noctalia.getConfig("pill_metric") or "five_hour",
     extras = noctalia.getConfig("pill_extras") or "none",
-    style = noctalia.getConfig("pill_style") or "glyph_text",
+    style = legacyRingOnly and "ring_text" or style,
+    legacyRingOnly = legacyRingOnly,
     showGlyph = showGlyph,
     showPercentage = noctalia.getConfig("show_percentage") ~= false,
     showProfile = noctalia.getConfig("show_profile_name") == true,
@@ -148,21 +151,22 @@ local function renderClassic(cfg, profile, name, windows, showRemaining)
     })
   end
 
+  -- The old Ring only selection kept its text hidden when the image loaded.
+  local showDetails = not cfg.legacyRingOnly or not ringPath
   local percentages = {}
-  if cfg.showPercentage and (cfg.style ~= "ring" or not ringPath) then
+  if cfg.showPercentage and showDetails then
     for _, window in windows do
       local value = showRemaining and remaining(window.used) * 100 or window.used
       table.insert(percentages, `{round(value)}%`)
     end
   end
   local extras = {}
-  local showExtras = cfg.style ~= "ring" or not ringPath
-  if showExtras and (cfg.extras == "countdown" or cfg.extras == "both") then
+  if showDetails and (cfg.extras == "countdown" or cfg.extras == "both") then
     local cd = shared.formatCountdownShort(first.reset)
     if cd then table.insert(extras, cd) end
   end
   local showsPace = cfg.extras == "pace" or cfg.extras == "both"
-  if showExtras and showsPace and first.p.delta ~= nil then
+  if showDetails and showsPace and first.p.delta ~= nil then
     local delta = first.p.delta
     table.insert(extras, (delta >= 0 and "↑" or "↓") .. tostring(round(math.abs(delta))))
   end
