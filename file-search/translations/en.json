@@ -9,8 +9,8 @@
   "cat_packages": "Packages",
   "cat_video": "Video",
   "copied_entry": "Path copied to clipboard",
+  "copied_file": "File copied",
   "copied_name": "Name copied to clipboard",
-  "copied_path": "Search folder path copied to clipboard",
   "counts": "{shown} shown · {total} indexed",
   "counts_disks": " · {disks} external",
   "counts_stale": " · out of date",
@@ -18,29 +18,29 @@
   "err_index": "Failed to index the search folder",
   "err_no_fzf": "fzf not found — install fzf to use this plugin",
   "err_spawn": "Could not run the search command",
+  "history_clear": "Clear all",
+  "history_remove": "Remove from history",
+  "history_title": "Recent searches",
   "index_missing": "External disks are only indexed on demand — press ↻ to index this scope",
   "launcher": {
     "index_missing": "No index for this scope yet",
     "indexing": "Indexing files…",
     "no_results": "No matches",
-    "reindex_done": "Search index dropped — it rebuilds on the next search",
-    "reindex_title": "Rebuild search index",
-    "scope_next": "Switch to: {next}",
-    "scope_title": "Searching: {current}"
+    "reindex_title": "Rebuild search index"
   },
   "menu": {
+    "copy_file": "Copy file",
     "copy_name": "Copy name",
     "copy_path": "Copy full path",
     "open": "Open",
     "reveal": "Show in file manager"
   },
-  "no_external": "No external disk mounted — plug one in, then rebuild the index",
   "no_results": "No matches for \"{query}\"",
   "opt_disks_off": "USB disks: off",
   "opt_disks_on": "USB disks: on",
   "opt_mode": {
-    "folders": "Home + folders",
     "home": "Home only",
+    "folders": "Home + folders",
     "system": "Whole system"
   },
   "opt_ranking": {
@@ -59,13 +59,8 @@
   "root_invalid": "Type a plain absolute path, like /media/data (not / and no .. segments)",
   "root_missing": "{path} does not exist",
   "root_placeholder": "/absolute/path, then Enter",
-  "row_action": {
-    "copy": "copies its path",
-    "reveal": "shows it in the file manager"
-  },
   "scope": {
     "all": "search folder + external disks",
-    "external": "external disks only",
     "folder": "search folder only"
   },
   "search_placeholder": "Type to search files and folders…",
@@ -77,6 +72,10 @@
     "glyph": {
       "description": "Icon shown on the bar.",
       "label": "Glyph"
+    },
+    "history_size": {
+      "description": "How many recent searches the panel remembers. 0 turns the history off and deletes it.",
+      "label": "Search history size"
     },
     "max_results": {
       "description": "How many matches the panel lists at most.",
@@ -103,12 +102,14 @@
       "label": "Space tab: skip network and FUSE mounts"
     },
     "usage_exclude_dirs": {
-      "description": "Folders left out of the disk usage chart, separated by ',' or ';'. A bare name matches anywhere below the search folder; a path (absolute, or starting with ~) matches that one folder. Folders on another filesystem are already skipped.",
-      "label": "Usage chart: excluded folders"
+      "description": "Folders left out of the usage chart and the Space scan, separated by ',' or ';'. A name matches anywhere below the search folder. An absolute or ~ path skips that one folder, e.g. a disk under /mnt.",
+      "label": "Disk usage: excluded folders"
     }
   },
   "space_capped": "Showing the {count} biggest files of this type",
   "space_common_path": "In {path}",
+  "space_done": "Scan of {path} finished",
+  "space_done_open": "Show folder",
   "space_elapsed_reduce": "Building the index… {time}",
   "space_elapsed_scan": "Scanning… {time}",
   "space_err": {
@@ -159,8 +160,8 @@
   "tip_disks_off": "Stop searching removable (USB) disks",
   "tip_disks_on": "Include removable (USB) disks in the search",
   "tip_mode": {
-    "folders": "Search the search folder and the folders you add",
     "home": "Search only the search folder",
+    "folders": "Search the search folder and the folders you add",
     "system": "Search the whole system (/)\nRemote, FUSE and removable disks stay excluded"
   },
   "tip_ranking": "Ranking: {current}\ne.g. \"config\" → .ssh/config, not …/Steam Controller Configs/\nClick to switch to: {next}",
@@ -169,8 +170,6 @@
   "tip_root_add": "Search one more folder next to the search folder",
   "tip_root_add_off": "Switch to Home + folders to add search paths",
   "tip_root_remove": "Stop searching {folder}",
-  "tip_row_action": "Right click on a result {current}\nClick to switch to: {next}",
-  "tip_scope": "Searching: {current}\nClick to search {next}",
   "tip_scope_free": "{free} free across {count} disk(s)",
   "tip_search": "Run the search again",
   "tip_settings": "Plugin settings",
@@ -180,8 +179,6 @@
   "tip_usage_folder_only": "The usage chart only measures the search folder",
   "tip_usage_hide": "Hide the disk usage chart",
   "tip_usage_show": "Show what fills the search folder",
-  "tip_whole_off": "Searching the whole system (/)\nClick to search only the search folder",
-  "tip_whole_on": "Search the whole system (/)\nRemote, FUSE and removable disks stay excluded",
   "title": "File Search",
   "tooltip_closed": "File search — {path}\nClick to search · right-click: folder",
   "tooltip_open": "File search open — {path}\nClick to close",
