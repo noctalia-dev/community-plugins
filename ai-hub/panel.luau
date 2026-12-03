@@ -629,7 +629,7 @@ local function message_node(index, message)
   end
 
   local body = {}
-  local expanded_key = "message-" .. tostring(index)
+  local expanded_key = "message-" .. tostring(message.id or index)
   if is_tool then
     table.insert(body, ui.row({ align = "center", gap = 6 }, {
       ui.label({
@@ -843,13 +843,17 @@ local function message_signature(index, message)
   -- Use lengths, not the strings themselves: messages are immutable after they
   -- are appended, and copying a long answer into a signature on every render is
   -- avoidable work.
+  -- The service assigns each message a stable id. The array index shifts once
+  -- the 200-message window trims, so index + byte lengths can collide for two
+  -- different messages; the id cannot.
   return table.concat({
-    tostring(index), tostring(message.role), tostring(#(message.content or "")),
-    tostring(#(message.reasoning or "")), tostring(message.summary or ""),
-    tostring(message.name or ""), tostring(message.notice or ""),
-    tostring(message.stopped), tostring(message.tool_calls ~= nil),
-    tostring(usage.total or ""), tostring(usage.cost or ""),
-    tostring(view.expanded["message-" .. tostring(index)]),
+    tostring(message.id or index), tostring(index), tostring(message.role),
+    tostring(#(message.content or "")), tostring(#(message.reasoning or "")),
+    tostring(message.summary or ""), tostring(message.name or ""),
+    tostring(message.notice or ""), tostring(message.stopped),
+    tostring(message.tool_calls ~= nil), tostring(usage.total or ""),
+    tostring(usage.cost or ""),
+    tostring(view.expanded["message-" .. tostring(message.id or index)]),
   }, "\1")
 end
 

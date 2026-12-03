@@ -57,6 +57,7 @@ local RAW_BODY_LIMIT = 262144
 local cfg = nil
 local state = {}
 local messages = {}
+local message_seq = 0
 local status = "idle"
 local pending = nil
 local turn = nil
@@ -96,6 +97,12 @@ end
 
 local function append_message(message)
   message.ts = message.ts or now()
+  -- Stable identity across the session. The panel's render cache keys on this
+  -- instead of the array index, which shifts once the 200-message limit trims.
+  if message.id == nil then
+    message_seq = message_seq + 1
+    message.id = message_seq
+  end
   table.insert(messages, message)
   while #messages > MAX_STORED_MESSAGES do
     table.remove(messages, 1)
@@ -368,9 +375,9 @@ function next_tool_call()
   call.parsed = arguments
 
   -- "allow" only auto-approves web_search, which always talks to the same
-  -- DuckDuckGo endpoint. A shell command and web_fetch both go through the
-  -- approval panel: the endpoint (or a fetched page) supplies the text, so an
-  -- unattended fetch or shell would be an injection/SSRF risk.
+  -- DuckDuckGo endpoint. A shell command goes through the approval panel: the
+  -- endpoint supplies the command text, so an unattended shell would be an
+  -- injection risk.
   if cfg.tool_permission == "allow" and call.name == "web_search" then
     execute_tool_call(call)
     return
@@ -1121,6 +1128,7 @@ function clear_conversation()
     stop_turn()
   end
   messages = {}
+  message_seq = 0
   publish_messages()
   publish(KEY_PENDING, nil)
   pending = nil
@@ -1190,18 +1198,20 @@ end)
 function onConfigChanged()
   local previous = cfg
   reload_config()
-  -- Persist keys per provider:
-  --   * provider changed and old key was manually typed → save it
-  --   * same provider but key changed and is non-empty → save the new key
+  -- Persist keys per destination (provider + endpoint):
+  --   * destination changed and old key was manually typed → save it
+  --   * same destination but key changed and is non-empty → save the new key
   if previous ~= nil then
-    local old_provider = previous.provider
-    local new_provider = cfg.provider
+    local old_destination = config.destination(previous.provider, previous.endpoint)
+    local new_destination = config.destination(cfg.provider, cfg.endpoint)
     local old_key = previous.key
     local new_key = cfg.key
-    local old_store = config.store_id(old_provider, previous.key_store_mode)
-    local new_store = config.store_id(new_provider, cfg.key_store_mode)
-    if old_provider ~= new_provider then
-      -- Provider changed: save the old provider's key (only if manual and non-empty)
+    local old_store = config.store_id(old_destination, previous.key_store_mode)
+    local new_store = config.store_id(new_destination, cfg.key_store_mode)
+    if old_destination ~= new_destination then
+      -- Provider or endpoint changed: the old key belongs to the old
+      -- destination and must not be reused by the new one. Keep it there in
+      -- case the user switches back.
       if old_key ~= "" and previous.key_source == "manual" then
         local old_stored = config.load_credential(state, old_store)
         if old_stored == nil or old_stored.key ~= old_key then
@@ -1209,7 +1219,7 @@ function onConfigChanged()
         end
       end
     elseif old_key ~= new_key and new_key ~= "" and previous.key_source == "manual" then
-      -- Same provider, key changed: save the new key
+      -- Same destination, key changed: save the new key
       config.save_credential(state, new_store, new_key, "")
     end
   end

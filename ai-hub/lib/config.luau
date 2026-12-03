@@ -203,10 +203,17 @@ function M.load_credential(state, provider: string)
   return { key = entry.key, auth_provider = entry.auth_provider or "" }
 end
 
--- Global mode keeps one key for every provider; per-provider mode keeps one
--- key per id. Both live in the same credential_store table.
-function M.store_id(provider: string, mode: string?)
-  return mode == "global" and "__global__" or provider
+-- A credential belongs to a provider *and* an endpoint. In per-provider mode a
+-- key typed for https://a.example must not follow the same provider id to a
+-- different base URL; only explicit global mode reuses one key everywhere.
+function M.destination(provider: string, endpoint: string?): string
+  return tostring(provider or "") .. "|" .. tostring(endpoint or "")
+end
+
+-- Global mode keeps one key for every destination; per-provider mode keeps one
+-- key per provider+endpoint. Both live in the same credential_store table.
+function M.store_id(destination: string, mode: string?)
+  return mode == "global" and "__global__" or destination
 end
 
 function M.delete_credential(state, provider: string)
@@ -310,7 +317,8 @@ function M.read()
   local key_store_mode = setting_string("key_store_mode", "per_provider")
   local key, key_origin, key_error = "", "manual", nil
 
-  local stored = M.load_credential(state, M.store_id(resolved.id, key_store_mode))
+  local destination = M.destination(resolved.id, resolved.base)
+  local stored = M.load_credential(state, M.store_id(destination, key_store_mode))
   if key_source == "auth.json" then
     key_origin = "auth.json"
     local auth, auth_error = M.auth_table()
@@ -332,7 +340,6 @@ function M.read()
       forwarded to the new host: that would send provider A's bearer token to
       provider B. Editing the setting re-adopts it for the current destination.
     ]]
-    local destination = resolved.id .. "|" .. tostring(resolved.base or "")
     local setting_key = setting_string("api_key", "")
     local seen = type(state.api_key_seen) == "string" and state.api_key_seen or ""
     local owner = type(state.api_key_owner) == "string" and state.api_key_owner or ""

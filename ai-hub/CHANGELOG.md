@@ -4,6 +4,25 @@ All notable changes to this plugin are recorded here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the version numbers
 follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.6]
+
+### Changed
+
+- Removed the `web_fetch` tool. The host HTTP client resolves hostnames itself
+  and exposes neither the resolved address nor redirect targets, so the plugin
+  cannot enforce a public-only policy; approving a displayed URL does not reveal
+  where the request will connect. `web_search` remains and always talks to the
+  fixed DuckDuckGo endpoint.
+- Saved API keys are scoped to `provider|endpoint` in per-provider mode on both
+  read and write. Changing only the endpoint no longer reuses the previous key
+  there; explicit global mode still reuses one key across destinations.
+
+### Fixed
+
+- The panel's message cache uses a stable per-message id instead of the array
+  index and byte lengths, so two different messages that occupy the same index
+  after the 200-message window trims can no longer share a cache entry.
+
 ## [0.2.5]
 
 ### Fixed
@@ -26,9 +45,10 @@ follow [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 - The approval prompt shows the full command or URL in a scrollable view; it no
   longer truncates at 600 bytes, so the user cannot approve an operation that
   was never displayed.
-- `web_fetch` always requires approval, refuses literal private, loopback,
-  link-local and local hostnames, and no longer follows redirects. A remote
-  provider can no longer use it to read reachable local or private services.
+- `web_fetch` required approval, refused literal private, loopback, link-local
+  and local hostnames, and did not follow redirects. This reduced the unattended
+  fetch surface, but it could not verify the resolved address; the tool was
+  removed in 0.2.6.
 - A key typed in `api_key` is bound to the provider and endpoint it was entered
   for. Switching providers or endpoints no longer forwards the previous bearer
   token to the new host; the panel asks for a key for the new destination.

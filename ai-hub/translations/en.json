@@ -30,7 +30,7 @@
     },
     "tool_permission": {
       "label": "Tools",
-      "description": "Offer run_command, web_fetch and web_search to the model. Off sends no tool definitions at all."
+      "description": "Offer run_command and web_search to the model. Off sends no tool definitions at all."
     },
     "web_search": {
       "label": "Include web_search",
@@ -95,7 +95,7 @@
   "tool_permission": {
     "off": "Off",
     "ask": "Ask me before each call",
-    "allow": "Auto-approve web_search only (commands and pages still ask)"
+    "allow": "Auto-approve web_search only (commands still ask)"
   },
   "status": {
     "idle": "ready",
@@ -213,7 +213,6 @@
   },
   "tool": {
     "run_command": "Run a command",
-    "web_fetch": "Download a page",
     "web_search": "Search the web",
     "unknown": "Unknown tool",
     "unknown_named": "Unknown tool: {name}",
@@ -226,13 +225,6 @@
     "blocked": "Blocked by the pattern \"{pattern}\".",
     "start_failed": "Could not start the process.",
     "no_output": "The command produced no output.",
-    "http_only": "Only http:// and https:// URLs are allowed.",
-    "blocked_url": "Refused: {url} points at a private, loopback or local address.",
-    "redirect_blocked": "The URL redirected (HTTP {status}); redirects are not followed. Paste the final URL instead.",
-    "fetch_failed": "Download failed (HTTP {status}).",
-    "no_readable_text": "The page has no readable text.",
-    "fetch_header": "Content of {url}:",
-    "request_failed": "Could not start the request.",
     "empty_query": "Empty query.",
     "search_failed": "Search failed (HTTP {status}).",
     "no_results": "No readable results for \"{query}\".",
