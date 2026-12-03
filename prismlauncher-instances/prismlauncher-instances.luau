@@ -14,42 +14,35 @@ local CFG_CACHE_SECONDS = 3
 local instanceDirCache = nil
 local instanceDirCacheAt = 0
 
--- Prism stores InstanceDir in its main config file; the name differs per fork.
--- Try the known names first, then any other *.cfg in the data dir.
-local function cfgCandidates(prismPath)
-    local names, seen = {}, {}
-    local function add(name)
-        if name and not seen[name] then
-            seen[name] = true
-            table.insert(names, name)
+local launcherCfgNames = {
+    { "prism", "prismlauncher.cfg" },
+    { "polymc", "polymc.cfg" },
+    { "multimc", "multimc.cfg" },
+}
+
+local function getLauncherCfgName()
+    local command = string.lower(tostring(noctalia.getConfig("launcher_exec_command") or ""))
+    for token in command:gmatch("%S+") do
+        local exe = token:match("([^/]+)$") or token
+        for _, launcher in ipairs(launcherCfgNames) do
+            if exe:find(launcher[1], 1, true) then return launcher[2] end
         end
     end
-    add("prismlauncher.cfg")
-    add("polymc.cfg")
-    add("multimc.cfg")
-    local entries = noctalia.listDir(prismPath)
-    if entries ~= nil then
-        for _, entry in ipairs(entries) do
-            if entry:sub(-4) == ".cfg" then add(entry) end
-        end
-    end
-    local existing = {}
-    for _, name in ipairs(names) do
-        if noctalia.fileExists(prismPath .. "/" .. name) then table.insert(existing, name) end
-    end
-    return existing
+    local exe = command:match("^%s*(%S+)") or ""
+    exe = exe:match("([^/]+)$") or exe
+    if exe ~= "" then return exe .. ".cfg" end
+    return "prismlauncher.cfg"
 end
 
 local function readConfiguredInstanceDir(prismPath)
-    for _, name in ipairs(cfgCandidates(prismPath)) do
-        local value = getCfgValue(prismPath .. "/" .. name, "InstanceDir")
-        if value ~= nil then
-            value = value:gsub("^%s+", ""):gsub("%s+$", "")
-            value = value:gsub('^"(.*)"$', "%1"):gsub("^'(.*)'$", "%1")
-            if value ~= "" then return value end
-        end
-    end
-    return nil
+    local cfgPath = prismPath .. "/" .. getLauncherCfgName()
+    if not noctalia.fileExists(cfgPath) then return nil end
+    local value = getCfgValue(cfgPath, "InstanceDir")
+    if value == nil then return nil end
+    value = value:gsub("^%s+", ""):gsub("%s+$", "")
+    value = value:gsub('^"(.*)"$', "%1"):gsub("^'(.*)'$", "%1")
+    if value == "" then return nil end
+    return value
 end
 
 local function getInstancesDir()
