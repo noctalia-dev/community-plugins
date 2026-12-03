@@ -209,22 +209,16 @@ function Parser:key()
 	end
 end
 
-function Parser:scalar()
-	local tok = match(self.s, "^[%w_%+%-%.:]+", self.i)
-	if not tok then
-		self:fail("expected a value, found '" .. self:peek() .. "'")
-	end
-	-- A date and a time may be separated by a single space.
-	if match(tok, "^%d%d%d%d%-%d%d%-%d%d$") then
-		local rest = match(self.s, "^ (%d%d:[%w_%+%-%.:]+)", self.i + #tok)
-		if rest then
-			tok = tok .. " " .. rest
-		end
-	end
-	self.i += #tok
-
+-- Converts a bare value token (bool, number, date/time) into a node, or returns nil and
+-- the error message.
+local function scalarNode(tok)
 	if tok == "true" or tok == "false" then
 		return { t = "bool", v = tok == "true" }
+	end
+	-- Plain decimal integers are the common case; they need none of the checks below
+	-- (a date or time always has a '-' after four digits or a ':').
+	if match(tok, "^%-?%d+$") then
+		return { t = "int", v = tok }
 	end
 	if match(tok, "^%d%d%d%d%-%d%d%-%d%d") or match(tok, "^%d%d:%d%d") then
 		return { t = "datetime", v = tok }
@@ -240,7 +234,7 @@ function Parser:scalar()
 		if sub(body, 1, 2) == prefix then
 			local n = tonumber(sub(body, 3), base)
 			if not n then
-				self:fail("invalid integer '" .. tok .. "'")
+				return nil, "invalid integer '" .. tok .. "'"
 			end
 			return { t = "int", v = string.format("%d", n) }
 		end
@@ -251,13 +245,47 @@ function Parser:scalar()
 	if match(body, "^%d+%.%d+$") or match(body, "^%d+%.%d+[eE][%+%-]?%d+$") or match(body, "^%d+[eE][%+%-]?%d+$") then
 		return { t = "float", v = neg .. body }
 	end
-	self:fail("invalid value '" .. tok .. "'")
+	return nil, "invalid value '" .. tok .. "'"
 end
+
+function Parser:scalar()
+	local tok = match(self.s, "^[%w_%+%-%.:]+", self.i)
+	if not tok then
+		self:fail("expected a value, found '" .. self:peek() .. "'")
+	end
+	-- A date and a time may be separated by a single space.
+	if match(tok, "^%d%d%d%d%-%d%d%-%d%d$") then
+		local rest = match(self.s, "^ (%d%d:[%w_%+%-%.:]+)", self.i + #tok)
+		if rest then
+			tok = tok .. " " .. rest
+		end
+	end
+	self.i += #tok
+
+	local node, err = scalarNode(tok)
+	if not node then
+		self:fail(err)
+	end
+	return node
+end
+
+-- A plain string element with the separator after it: what skipBlank, basicString and the
+-- `,`/`]` check below read, when there are no comments, escapes or carriage returns.
+local ARRAY_STRING = '^[ \t\n]*"([^"\\\n]*)"[ \t\n]*([,%]])()'
 
 function Parser:array()
 	self.i += 1
 	local node = { t = "array", items = {}, aot = false }
 	while true do
+		local v, sep, nxt = match(self.s, ARRAY_STRING, self.i)
+		if v then
+			table.insert(node.items, { t = "string", v = v })
+			self.i = nxt
+			if sep == "]" then
+				return node
+			end
+			continue
+		end
 		self:skipBlank()
 		if self:peek() == "]" then
 			self.i += 1
@@ -277,6 +305,12 @@ function Parser:array()
 	end
 end
 
+-- Same idea for inline tables: skipBlank, a bare key, a plain string or scalar value,
+-- skipBlank and the separator.
+local INLINE_KEY = "^[ \t\n]*([%w_%-]+)[ \t]*=[ \t]*()"
+local INLINE_STRING = '^"([^"\\\n]*)"[ \t\n]*([,}])()'
+local INLINE_SCALAR = "^([%w_%+%-%.:]+)[ \t\n]*([,}])()"
+
 function Parser:inlineTable()
 	self.i += 1
 	local node = newTable()
@@ -285,7 +319,29 @@ function Parser:inlineTable()
 		self.i += 1
 		return node
 	end
+	local s = self.s
 	while true do
+		-- `key = "plain string"` or `key = scalar`, then the separator.
+		local key, at = match(s, INLINE_KEY, self.i)
+		if key and node.map[key] == nil then
+			local v, sep, nxt, item
+			if string.byte(s, at) == 34 then -- '"'
+				v, sep, nxt = match(s, INLINE_STRING, at)
+				item = v and { t = "string", v = v }
+			else
+				v, sep, nxt = match(s, INLINE_SCALAR, at)
+				item = v and scalarNode(v)
+			end
+			if item then
+				node.map[key] = item
+				table.insert(node.keys, key)
+				self.i = nxt
+				if sep == "}" then
+					return node
+				end
+				continue
+			end
+		end
 		self:skipBlank()
 		self:keyValue(node)
 		self:skipBlank()
@@ -366,7 +422,11 @@ function Parser:header(root)
 		self:fail("unterminated table header")
 	end
 	self.i += aot and 2 or 1
+	return self:openTable(root, keys, aot)
+end
 
+-- Resolves the table a header names (`keys`, `aot` for [[...]]) and returns it.
+function Parser:openTable(root, keys, aot)
 	local tbl = root
 	for n = 1, #keys - 1 do
 		tbl = self:descend(tbl, keys[n])
@@ -396,6 +456,116 @@ function Parser:header(root)
 	return existing
 end
 
+-- Fast paths for the line shapes Noctalia itself writes. Inside Noctalia every Luau call,
+-- loop step and pattern step runs a CPU-budget check (a clock_gettime syscall), so one
+-- anchored match per line is far cheaper than walking it token by token. Each pattern
+-- ends at the newline and returns the position after it; anything else (comments after a
+-- value, escapes, arrays, inline tables, dates with a space, the last line without a
+-- newline, any error) goes through the general parser below, so results and error
+-- messages stay the same.
+local LINE_KEY = "^[ \t]*([%w_%-]+)[ \t]*=[ \t]*()"
+local VALUE_STRING = '^"([^"\\\n]*)"[ \t]*\r?\n()'
+local VALUE_SCALAR = "^([%w_%+%-%.:]+)[ \t]*\r?\n()"
+local LINE_BLANK = "^[ \t]*\r?\n()"
+local HEADER_OPEN = "^[ \t]*()%["
+local SEG_BARE = "^([%w_%-]+)()"
+local SEG_QUOTED = '^"([^"\\\n]*)"()'
+local LINE_REST = "^[ \t]*\r?\n()"
+
+local function fastHeader(p, root)
+	local s = p.s
+	local open = match(s, HEADER_OPEN, p.i)
+	if not open then
+		return nil
+	end
+	local aot = string.byte(s, open + 1) == 91
+	-- Keys: bare or plain "quoted" segments joined by dots, no spaces.
+	local keys = {}
+	local pos = open + (aot and 2 or 1)
+	while true do
+		local seg, after
+		if string.byte(s, pos) == 34 then
+			seg, after = match(s, SEG_QUOTED, pos)
+		else
+			seg, after = match(s, SEG_BARE, pos)
+		end
+		if not seg then
+			return nil
+		end
+		table.insert(keys, seg)
+		pos = after
+		if string.byte(s, pos) ~= 46 then -- "."
+			break
+		end
+		pos += 1
+	end
+	local close = sub(s, pos, pos + (aot and 1 or 0))
+	if close ~= (aot and "]]" or "]") then
+		return nil
+	end
+	pos += #close
+	local nxt = match(s, LINE_REST, pos)
+	if not nxt then
+		return nil
+	end
+	-- openTable reports errors at the end of the header, like the general parser.
+	p.i = pos
+	local tbl = p:openTable(root, keys, aot)
+	p.i = nxt
+	return tbl
+end
+
+local function fastKeyValue(p, current)
+	local s = p.s
+	local key, at = match(s, LINE_KEY, p.i)
+	if not key then
+		return nil
+	end
+	local v, nxt, node
+	if string.byte(s, at) == 34 then -- '"'
+		v, nxt = match(s, VALUE_STRING, at)
+		node = v and { t = "string", v = v }
+	else
+		v, nxt = match(s, VALUE_SCALAR, at)
+		node = v and scalarNode(v)
+	end
+	-- Invalid values and duplicate keys: the general parser reports them.
+	if not node or current.map[key] ~= nil then
+		return nil
+	end
+	current.map[key] = node
+	table.insert(current.keys, key)
+	p.i = nxt
+	return current
+end
+
+-- Tries the fast paths at p.i. Returns the new current table (or `current`) when it
+-- consumed a line, nil when the general parser has to handle it.
+local function fastLine(p, current, root)
+	local c = string.byte(p.s, p.i)
+	if c == 91 then -- "["
+		return fastHeader(p, root)
+	elseif c == 10 or c == 13 then -- blank line
+		local nxt = match(p.s, LINE_BLANK, p.i)
+		if nxt then
+			p.i = nxt
+			return current
+		end
+		return nil
+	end
+	local tbl = fastKeyValue(p, current)
+	if tbl or not (c == 32 or c == 9) then
+		return tbl
+	end
+	-- Indented: a header or a line of only whitespace.
+	local nxt = match(p.s, LINE_BLANK, p.i)
+	if nxt then
+		p.i = nxt
+		return current
+	end
+	return fastHeader(p, root)
+end
+
 -- Parses a TOML document. Returns the root table node, or nil and an error message.
 -- `checkpoint`, when given, is called between statements; the service passes one that
 -- yields its coroutine, so a large file is parsed across several update() calls.
@@ -410,6 +580,11 @@ function M.parse(text, checkpoint)
 		while p.i <= #p.s do
 			if checkpoint then
 				checkpoint()
+			end
+			local fast = fastLine(p, current, root)
+			if fast then
+				current = fast
+				continue
 			end
 			p:skipWs()
 			local c = p:peek()
