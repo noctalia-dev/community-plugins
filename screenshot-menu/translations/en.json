@@ -29,6 +29,10 @@
       "title": "Window"
     }
   },
+  "delay": {
+    "title": "Screenshot",
+    "body": "Capturing in {seconds} s."
+  },
   "error": {
     "body": "{command} failed: {detail}",
     "start": "Could not start {command}.",
@@ -47,8 +51,12 @@
       "label": "Tiles"
     },
     "capture_delay_ms": {
-      "description": "Safety margin after the menu has closed and before the capture starts.",
+      "description": "Safety margin after the menu has closed, before the capture starts.",
       "label": "Extra delay after closing (ms)"
+    },
+    "delay_s": {
+      "description": "Added on top of the margin. Use it to prepare a scene; from one second on, a notification announces the capture.",
+      "label": "Delay (s)"
     },
     "extra_flags": {
       "description": "Appended to every noctalia msg screenshot-* call, e.g. --freeze-screen or --directory \"~/My Pictures\". Values with spaces can be quoted; ~ is expanded at the start of a value and after =.",

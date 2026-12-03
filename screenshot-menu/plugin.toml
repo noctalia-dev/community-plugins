@@ -38,6 +38,16 @@ default = 80
 min = 0
 max = 2000
 
+[[setting]]
+key = "delay_s"
+type = "double"
+label_key = "settings.delay_s.label"
+description_key = "settings.delay_s.description"
+default = 0
+min = 0
+max = 60
+step = 0.5
+
 # Open with: noctalia msg panel-toggle crian/screenshot-menu:panel
 [[panel]]
 id = "panel"
