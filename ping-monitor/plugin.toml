@@ -1,7 +1,7 @@
 # Ping Monitor: pings LAN devices, grouped, with a sound and a notification when one changes state.
 id = "nofiltera1/ping-monitor"
 name = "Ping Monitor"
-version = "1.0.0"
+version = "1.0.1"
 plugin_api = 43
 author = "NoFilterA1"
 license = "MIT"

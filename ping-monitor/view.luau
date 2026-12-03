@@ -61,24 +61,19 @@ local function groupOf(s, d)
   return ""
 end
 
--- chips for choosing a group in a form; `current` is the chosen name, `pick` is called with the new one
+-- dropdown for choosing a group in a form; `current` is the chosen name, `pick` is called with the new one.
+-- (A dropdown never outgrows the card, however many groups there are or how long their names are.)
 local function groupChips(s, prefix, current, pick)
-  local chips = {
-    ui.button({ key = prefix .. "-none", text = noctalia.tr("panel.no_group"), controlSize = "sm",
-      variant = current == "" and "primary" or "outline", onClick = function() pick(""); draw() end }),
-  }
+  local names, options, selected = { "" }, { noctalia.tr("panel.no_group") }, 0
   for i, g in s.groups do
-    table.insert(chips, ui.button({ key = prefix .. "-g" .. i, text = g.name, controlSize = "sm",
-      variant = current == g.name and "primary" or "outline", onClick = function() pick(g.name); draw() end }))
+    table.insert(names, g.name)
+    table.insert(options, g.name)
+    if g.name == current then selected = i end
   end
-  -- chips flow in rows of three
-  local rows = {}
-  for i = 1, #chips, 3 do
-    local row = {}
-    for j = i, math.min(i + 2, #chips) do table.insert(row, chips[j]) end
-    table.insert(rows, ui.row({ gap = 6 }, row))
-  end
-  return ui.column({ gap = 6 }, rows)
+  return ui.select({
+    key = prefix .. "-group", options = options, selectedIndex = selected, controlSize = "sm",
+    onChange = function(i) pick(names[(tonumber(i) or 0) + 1] or "") end,
+  })
 end
 
 -- ---------------------------------------------------------------------------- device card
@@ -441,7 +436,15 @@ draw = function()
   if TALL then
     table.insert(kids, ui.scroll({ gap = 8, flexGrow = 1 }, body))
   else
-    table.insert(kids, ui.column({ gap = 8 }, body))
+    -- compact panel: the list takes the height of its content, but never more than what is left of the panel
+    -- after the header and the open form, and it scrolls beyond that (expanding groups or opening a form
+    -- while the compact panel is open must not push content out of reach)
+    local formH = 0
+    if adding == "pick" then formH = 44 elseif adding == "device" then formH = 200 elseif adding == "group" then formH = 120 end
+    if err ~= "" then formH = formH + 24 end
+    local cols = tonumber(noctalia.getConfig("columns")) or 2
+    local room = math.max(160, 640 - 28 - 90 - formH)
+    table.insert(kids, ui.scroll({ gap = 8, height = math.min(math.max(shared.estimateBody(s, cols), 60), room) }, body))
   end
   panel.render(ui.column(TALL and { gap = 10, padding = 16, height = 640 } or { gap = 10, padding = 16 }, kids))
 end
