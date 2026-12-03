@@ -5979,15 +5979,21 @@ tags = ["bar", "panel", "service", "network"]
 [[plugin]]
 id = "snowballons/grabit"
 name = "Grabit Launcher"
-version = "1.0.0"
-updated_at = 1794499967
+version = "2.0.0"
+updated_at = 1796306169
 added_at = 1794499967
 author = "snowballons"
 license = "MIT"
 icon = "screenshot"
 description = "Launch grabit for screenshots, screen recording, OCR, and uploads."
-plugin_api = 42
+plugin_api = 47
 tags = ["bar", "panel", "shortcut", "service", "recording", "utility", "network", "language"]
+
+[[plugin.release]]
+plugin_api = 42
+version = "1.0.0"
+updated_at = 1794499967
+rev = "3b8c0fcd141ae902a7f08ec0a2c108bc8e9c6a9c"
 
 [[plugin]]
 id = "ooodnakov/handy"
