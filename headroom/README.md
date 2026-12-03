@@ -50,14 +50,13 @@ Add the **Headroom** widget to your bar from Settings → Bar.
 
 ### Bar
 
-Each signed-in provider shows its logo and how much of one window it has used (or has left, if you prefer).
+Each signed-in provider shows its logo and how much of its allowance it has used or has left.
 
-**Quota track** and **Quota ring** always show allowance remaining. The track marks the fraction of time left
-before reset. The ring shows that time in a thin bar below it. Choose **Both** to show the session and weekly
-windows when available. Quota track stacks the two windows. Quota ring draws the first and can show both
-percentages. Switch the percentages, account name, countdown and pace on or off independently. The
-countdown and pace follow the first window. Set **Show amounts as** to **Remaining** to use the same
-direction in the detail panel.
+Choose **Track only** or **Track and percentage** under **Style** to see a meter with a tick for the reset time.
+Choose **Ring with reset bar** under **Ring style** to see that timing in a thin bar below the ring.
+These graphics follow **Show amounts as**. The reset indicator shows time elapsed in **Used** mode and
+time left in **Remaining** mode. **Both** shows the session and weekly windows when available. Tracks stack
+the two windows. The ring with a reset bar draws the first window and can show both percentages beside it.
 
 - Amber means usage passed the warning threshold, or that you're on course to be locked out for a good while before
   the window resets. Red means it passed the critical threshold.
@@ -155,12 +154,8 @@ is a setting of the widget, so two capsules can show different things; middle-cl
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `window` | `select` | `tightest` | Closest to its limit, `session`, `weekly` or `both` for the session and week. |
-| `bar_style` | `select` | `full` | Ring and percentage, percentage only, ring only, `quota_track` or `quota_ring`. |
-| `ring_style` | `select` | `filled` | The gauge: `filled` (modern filled circle) or `hollow` (classic ring). Applies when `bar_style` shows a ring. |
-| `show_percentage` | `bool` | `true` | Show remaining percentages alongside the quota graphic. |
-| `show_account_name` | `bool` | `false` | Show the account name alongside the quota graphic. |
-| `show_time_left` | `bool` | `false` | Show the first window's reset countdown on quota styles. |
-| `show_pace` | `bool` | `false` | Show the first window's pace difference in percentage points on quota styles. |
+| `bar_style` | `select` | `full` | Ring and percentage, percentage only, ring only, track only (`track`) or track and percentage (`track_value`). |
+| `ring_style` | `select` | `filled` | Filled circle, hollow ring, or ring with a reset bar (`reset_bar`). Applies when Style shows a ring. |
 | `bar_accounts` | `select` | `default` | With several accounts: only the `default` one (or the first signed-in one), or `all`. The panel always shows them all. |
 | `max_items` | `int` | `3` | The most items the capsule shows (1–8). If more qualify, it keeps the ones closest to their limits, forecast included. |
 

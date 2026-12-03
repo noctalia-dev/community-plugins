@@ -179,7 +179,8 @@
       "description": "How the usage gauge looks next to the logo.",
       "option": {
         "filled": "Modern (filled circle)",
-        "hollow": "Classic (hollow ring)"
+        "hollow": "Classic (hollow ring)",
+        "reset_bar": "Ring with reset bar"
       }
     },
     "bar_style": {
@@ -187,9 +188,9 @@
       "label": "Style",
       "option": {
         "full": "Ring and percentage",
-        "quota_ring": "Quota ring",
-        "quota_track": "Quota track",
         "ring": "Ring only",
+        "track": "Track only",
+        "track_value": "Track and percentage",
         "value": "Percentage only"
       }
     },
@@ -237,22 +238,6 @@
     "refresh_minutes": {
       "description": "Minutes between fetches for each provider. Failed fetches retry sooner.",
       "label": "Refresh every (minutes)"
-    },
-    "show_account_name": {
-      "description": "Show the account name beside the graphic.",
-      "label": "Show account name"
-    },
-    "show_pace": {
-      "description": "Show how many percentage points you are ahead of pace (↑) or behind (↓).",
-      "label": "Show pace"
-    },
-    "show_percentage": {
-      "description": "Show the remaining percentage for each selected window.",
-      "label": "Show percentages"
-    },
-    "show_time_left": {
-      "description": "Show the countdown for the first selected window.",
-      "label": "Show time left"
     },
     "warn_percent": {
       "description": "Usage at or above this turns the warning color.",

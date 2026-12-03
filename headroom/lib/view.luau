@@ -49,12 +49,11 @@ function M.showsRemaining(): boolean
 end
 
 -- The number shown for a window, 0..100, in the configured direction.
-function M.shownPercent(window, remaining: boolean?): number
+function M.shownPercent(window): number
   if M.isPastReset(window) then
     return 0 -- unknown: an empty meter, not last cycle's value
   end
-  if remaining == nil then remaining = M.showsRemaining() end
-  return if remaining then 100 - window.usedPercent else window.usedPercent
+  return if M.showsRemaining() then 100 - window.usedPercent else window.usedPercent
 end
 
 -- Whole percent, except that rounding never erases a difference: 0.4 is
@@ -70,16 +69,15 @@ function M.roundPercent(value: number): string
 end
 
 -- "38%". With `labelled`, says which side it is: "38% used" / "62% left".
-function M.percent(window, labelled: boolean?, remaining: boolean?): string
+function M.percent(window, labelled: boolean?): string
   if M.isPastReset(window) then
     return "—"
   end
-  if remaining == nil then remaining = M.showsRemaining() end
-  local value = M.roundPercent(M.shownPercent(window, remaining))
+  local value = M.roundPercent(M.shownPercent(window))
   if not labelled then
     return `{value}%`
   end
-  return noctalia.tr(if remaining then "percent.left" else "percent.used", { percent = value })
+  return noctalia.tr(if M.showsRemaining() then "percent.left" else "percent.used", { percent = value })
 end
 
 -- Wall-clock time of a reset in the shell's own time format, with the weekday
@@ -114,7 +112,7 @@ function M.resetsIn(window, now: number): string?
 end
 
 -- Forecast as (text, color role, pace), or nil when it is too early to say.
-function M.pace(window, now: number, remaining: boolean?): (string?, string?, pace.Pace?)
+function M.pace(window, now: number): (string?, string?, pace.Pace?)
   local p = pace.compute(window, now)
   if p == nil then
     return nil, nil, nil
@@ -126,8 +124,7 @@ function M.pace(window, now: number, remaining: boolean?): (string?, string?, pa
     return noctalia.tr("pace.runs_out", { duration = time.duration(p.runsOutIn or 0) }), color, p
   elseif p.status == "projected" then
     local projected = p.projectedPercent or 0
-    if remaining == nil then remaining = M.showsRemaining() end
-    if remaining then
+    if M.showsRemaining() then
       return noctalia.tr("pace.projected_left", { percent = M.roundPercent(100 - projected) }), "on_surface_variant", p
     end
     return noctalia.tr("pace.projected", { percent = M.roundPercent(projected) }), "on_surface_variant", p
