@@ -354,6 +354,14 @@ function M.pinnedProfile(usage, name)
 end
 
 function M.profileUnavailable(name)
+  local dirs = noctalia.getConfig("profile_dirs")
+  if name ~= "default" and type(dirs) == "table" and dirs[name] == nil then
+    for savedName in dirs do
+      if savedName:match("^%s*(.-)%s*$") == name then
+        return noctalia.tr("profile_name_whitespace", { profile = name })
+      end
+    end
+  end
   return noctalia.tr("profile_unavailable", { profile = name })
 end
 

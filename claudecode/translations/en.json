@@ -20,6 +20,7 @@
   },
   "plan": "Plan",
   "profile": "Profile",
+  "profile_name_whitespace": "Remove the spaces around {profile} in Profile directories.",
   "profile_unavailable": "Profile {profile} unavailable. Check its config directory and Claude Code sign-in.",
   "rate_windows": "Rate Windows",
   "refresh": "Refresh",
