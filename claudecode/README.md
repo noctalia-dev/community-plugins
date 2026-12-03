@@ -64,6 +64,11 @@ cue steps aside; the number already says it.
 You can rebind either button in the bar's gesture settings. The built-in left-click
 handler opens the panel for the profile pinned to that pill.
 
+If an upgraded widget opens the **All** view, check its left-click action.
+A saved `panel-toggle jrohland/claudecode:popout` action opens the general panel.
+Remove that action or set `left = "none"` under `[widget.<name>.actions]` to let
+the widget's built-in handler open its pinned profile.
+
 The panel header names the plan the account is on in words — "Claude Team 5x", rebuilt
 from the machine tokens the credentials file actually stores (`team`,
 `default_claude_max_5x`). The same name heads the tooltip. Consumer Max plans use their
