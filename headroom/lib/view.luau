@@ -49,11 +49,12 @@ function M.showsRemaining(): boolean
 end
 
 -- The number shown for a window, 0..100, in the configured direction.
-function M.shownPercent(window): number
+function M.shownPercent(window, remaining: boolean?): number
   if M.isPastReset(window) then
     return 0 -- unknown: an empty meter, not last cycle's value
   end
-  return if M.showsRemaining() then 100 - window.usedPercent else window.usedPercent
+  if remaining == nil then remaining = M.showsRemaining() end
+  return if remaining then 100 - window.usedPercent else window.usedPercent
 end
 
 -- Whole percent, except that rounding never erases a difference: 0.4 is
@@ -69,15 +70,16 @@ function M.roundPercent(value: number): string
 end
 
 -- "38%". With `labelled`, says which side it is: "38% used" / "62% left".
-function M.percent(window, labelled: boolean?): string
+function M.percent(window, labelled: boolean?, remaining: boolean?): string
   if M.isPastReset(window) then
     return "—"
   end
-  local value = M.roundPercent(M.shownPercent(window))
+  if remaining == nil then remaining = M.showsRemaining() end
+  local value = M.roundPercent(M.shownPercent(window, remaining))
   if not labelled then
     return `{value}%`
   end
-  return noctalia.tr(if M.showsRemaining() then "percent.left" else "percent.used", { percent = value })
+  return noctalia.tr(if remaining then "percent.left" else "percent.used", { percent = value })
 end
 
 -- Wall-clock time of a reset in the shell's own time format, with the weekday
@@ -112,7 +114,7 @@ function M.resetsIn(window, now: number): string?
 end
 
 -- Forecast as (text, color role, pace), or nil when it is too early to say.
-function M.pace(window, now: number): (string?, string?, pace.Pace?)
+function M.pace(window, now: number, remaining: boolean?): (string?, string?, pace.Pace?)
   local p = pace.compute(window, now)
   if p == nil then
     return nil, nil, nil
@@ -124,7 +126,8 @@ function M.pace(window, now: number): (string?, string?, pace.Pace?)
     return noctalia.tr("pace.runs_out", { duration = time.duration(p.runsOutIn or 0) }), color, p
   elseif p.status == "projected" then
     local projected = p.projectedPercent or 0
-    if M.showsRemaining() then
+    if remaining == nil then remaining = M.showsRemaining() end
+    if remaining then
       return noctalia.tr("pace.projected_left", { percent = M.roundPercent(100 - projected) }), "on_surface_variant", p
     end
     return noctalia.tr("pace.projected", { percent = M.roundPercent(projected) }), "on_surface_variant", p
@@ -152,10 +155,23 @@ local function isShown(account): boolean
   return account.phase ~= "signed_out" and account.duplicateOf == nil
 end
 
--- What a bar capsule shows: a list of { provider, account, name, window? },
+local function barWindows(windows, preference: string)
+  if preference == "both" then
+    local selected = {}
+    for _, kind in { "session", "weekly" } do
+      local window = model.pick(windows, kind)
+      if window and window.kind == kind then table.insert(selected, window) end
+    end
+    if #selected > 0 then return selected end
+  end
+  local window = model.pick(windows, preference)
+  return if window then { window } else {}
+end
+
+-- What a bar capsule shows: a list of { provider, account, name, windows },
 -- in display order.
 --   shown(id):    whether the user wants this provider in the bar
---   windowPref:   "tightest" | "session" | "weekly"
+--   windowPref:   "tightest" | "session" | "weekly" | "both"
 --   maxItems:     when more match, the most urgent ones are kept
 --                 (forecast-aware severity first, then usage)
 --   allAccounts:  every signed-in account, or one per provider: the default,
@@ -166,14 +182,18 @@ function M.barItems(report, shown: (string) -> boolean, windowPref: string, maxI
     if shown(provider.id) then
       for _, account in provider.accounts do
         if isShown(account) then
-          local window = model.pick(account.snapshot and account.snapshot.windows or {}, windowPref)
+          local windows = barWindows(account.snapshot and account.snapshot.windows or {}, windowPref)
+          local urgency = -1
+          for _, window in windows do
+            urgency = math.max(urgency, RANK[M.severity(window, now)] * 1000 + window.usedPercent)
+          end
           table.insert(items, {
             provider = provider,
             account = account,
             name = M.accountName(provider, account),
-            window = window,
+            windows = windows,
             order = #items + 1,
-            urgency = if window then RANK[M.severity(window, now)] * 1000 + window.usedPercent else -1,
+            urgency = urgency,
           })
           if not allAccounts then
             break

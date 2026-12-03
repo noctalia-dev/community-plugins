@@ -187,6 +187,8 @@
       "label": "Style",
       "option": {
         "full": "Ring and percentage",
+        "quota_ring": "Quota ring",
+        "quota_track": "Quota track",
         "ring": "Ring only",
         "value": "Percentage only"
       }
@@ -236,6 +238,22 @@
       "description": "Minutes between fetches for each provider. Failed fetches retry sooner.",
       "label": "Refresh every (minutes)"
     },
+    "show_account_name": {
+      "description": "Show the account name beside the graphic.",
+      "label": "Show account name"
+    },
+    "show_pace": {
+      "description": "Show how many percentage points you are ahead of pace (↑) or behind (↓).",
+      "label": "Show pace"
+    },
+    "show_percentage": {
+      "description": "Show the remaining percentage for each selected window.",
+      "label": "Show percentages"
+    },
+    "show_time_left": {
+      "description": "Show the countdown for the first selected window.",
+      "label": "Show time left"
+    },
     "warn_percent": {
       "description": "Usage at or above this turns the warning color.",
       "label": "Warning at (%)"
@@ -244,6 +262,7 @@
       "description": "Which usage window each item shows.",
       "label": "Window",
       "option": {
+        "both": "Both (session and weekly)",
         "session": "Session (5-hour)",
         "tightest": "Closest to limit",
         "weekly": "Weekly"
