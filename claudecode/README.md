@@ -79,7 +79,8 @@ Saved **Ring only** widgets keep their original display. Noctalia may show the
 saved style as unknown in the settings editor. Select **Usage ring** and turn off
 **Show percentages** to keep the ring-only look with the current settings.
 
-Ring size, thickness, and fallback colors appear only for ring styles.
+Ring size and thickness appear for both ring styles. The fallback color
+controls appear for **Usage ring**.
 Noctalia's **Show glyph** control under **Content** can hide the icon in the
 **Glyph** style for a text-only pill.
 
