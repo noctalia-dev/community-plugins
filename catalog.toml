@@ -5460,8 +5460,8 @@ tags = ["utility", "system", "hyprland", "music", "launcher"]
 [[plugin]]
 id = "styrish/modernclock"
 name = "Modern Clock"
-version = "1.0.1"
-updated_at = 1793842555
+version = "1.0.2"
+updated_at = 1796256080
 added_at = 1793549106
 author = "styrish"
 license = "GPL-3.0"
