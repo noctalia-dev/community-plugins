@@ -6574,3 +6574,16 @@ icon = "device-desktop"
 description = "A status widget and profile selector for kanshi."
 plugin_api = 56
 tags = ["panel", "system", "utility"]
+
+[[plugin]]
+id = "crian/screenshot-menu"
+name = "Screenshot Menu"
+version = "1.0.0"
+updated_at = 1796256932
+added_at = 1796256932
+author = "crian"
+license = "MIT"
+icon = "screenshot"
+description = "Screenshot chooser panel: region, region with annotation, monitor, window, freeze and annotate."
+plugin_api = 43
+tags = ["panel", "utility"]
