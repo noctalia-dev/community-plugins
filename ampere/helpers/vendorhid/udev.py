@@ -87,6 +87,13 @@ GROUPS = (
             (0x5253, 0x1020),
         ),
     ),
+    (
+        "Razer",
+        ("DeathAdder V2 X HyperSpeed receiver.",),
+        (
+            (0x1532, 0x009C),
+        ),
+    ),
 )
 
 HEADER = """\

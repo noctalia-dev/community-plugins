@@ -9,11 +9,13 @@ transports itself, so Compx only lists the rest.
 from .compx import CompxDriver
 from .lamzu import LamzuDriver
 from .mchose import MchoseDriver
+from .razer import RazerDriver
 
 DRIVERS = [
     LamzuDriver(),
     CompxDriver(),
     MchoseDriver(),
+    RazerDriver(),
 ]
 
 
