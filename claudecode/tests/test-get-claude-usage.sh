@@ -1302,6 +1302,15 @@ profile_value() {
     jq -r --arg name "$1" ".profile_data[] | select(.name == \$name) | $2"
 }
 
+# A fresh pre-upgrade cache must not delay the first verified pinned quota.
+jq -n --argjson now "$(date +%s)" \
+    '{cached_at: $now, data: {five_hour: {utilization: 90}}}' > "$ENV42/.claude/usage-cache.json"
+JSON42=$(run_profiles)
+assert_eq "$(profile_value default '.available, .five_hour_util' <<< "$JSON42")" \
+    $'true\n17' "the default pin refreshes a fresh cache from before the upgrade"
+assert_eq "$(jq -r '.token_fingerprint | type' "$ENV42/.claude/usage-cache.json")" \
+    "string" "the refreshed default cache is tied to the current sign-in"
+
 JSON42=$(run_profiles --profile work "~/Claude's work profile" --profile personal "$ENV42/.claude" \
     --profile missing "$ENV42/nonexistent")
 assert_eq "$(jq -r '.five_hour_util' <<< "$JSON42")" "17" "the implicit default retains its quota"

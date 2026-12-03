@@ -574,16 +574,16 @@ fetch_profile_usage() {
         age=$(( now_ts - cache_ts ))
         cached_fp=$(jq -r '.token_fingerprint // ""' "$cache_file" 2>/dev/null || true)
         if [ -n "$fingerprint" ] && [ "$fingerprint" = "$cached_fp" ]; then cache_matches=true; fi
+        # JSON feeds pinned widgets. Fetch once to bind an older cache to the
+        # current sign-in, even when the previous cache is still fresh.
         if [ "$age" -lt "$USAGE_CACHE_TTL" ] &&
-           { [ "$cache_matches" = true ] || { [ "$legacy_cache" = true ] && [ -z "$cached_fp" ]; }; }; then
+           { [ "$cache_matches" = true ] || { [ "$OUTPUT_JSON" = false ] && [ "$legacy_cache" = true ] && [ -z "$cached_fp" ]; }; }; then
             use_cache=true
         fi
     fi
 
     if [ "$use_cache" = true ]; then
         api_resp=$(jq -r '.data // {}' "$cache_file" 2>/dev/null || echo '{}')
-        # Older caches are still usable by the implicit default view. A pinned
-        # view must be able to tie the quota to the current sign-in.
         if [ "$cache_matches" = true ] && is_usage_response "$api_resp"; then
             available=true
         fi
