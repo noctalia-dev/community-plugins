@@ -313,6 +313,7 @@ body:
         - screen-mirror
         - screen-time
         - screen-toolkit
+        - screenshot-menu
         - scroll-indicator
         - settings-to-nix
         - share-wifi
