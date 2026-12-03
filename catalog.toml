@@ -307,15 +307,21 @@ rev = "681e8ee0576211ce3d1f6bb1de8cb2244bfc20bd"
 [[plugin]]
 id = "nightwatch75/file-search"
 name = "File Search"
-version = "0.6.0"
-updated_at = 1794238246
+version = "0.8.1"
+updated_at = 1796256339
 added_at = 1784296152
 author = "nightwatch75"
 license = "MIT"
 icon = "search"
 description = "Search files and folders as you type, fuzzy-matched with fzf; open results with the system MIME association."
-plugin_api = 33
+plugin_api = 56
 tags = ["bar", "launcher", "panel", "utility", "productivity"]
+
+[[plugin.release]]
+plugin_api = 33
+version = "0.6.0"
+updated_at = 1794238246
+rev = "d82bf49d6714fa373194659c7a04448ffbe9b80e"
 
 [[plugin.release]]
 plugin_api = 28
@@ -650,8 +656,8 @@ rev = "ff289e523fb3dca794979dd3476d336642296463"
 [[plugin]]
 id = "kenn/keybind-cheatsheet"
 name = "Keybind Cheatsheet"
-version = "0.3.4"
-updated_at = 1793319455
+version = "0.3.5"
+updated_at = 1796256187
 added_at = 1784677847
 author = "kenn"
 license = "MIT"
@@ -1896,8 +1902,8 @@ rev = "bc77e4ef1dc366d379a689bb57e3d860c9e92b8f"
 [[plugin]]
 id = "rylos/syncthing"
 name = "Syncthing"
-version = "2.1.2"
-updated_at = 1792983494
+version = "2.2.0"
+updated_at = 1796256173
 added_at = 1786903866
 author = "Marco Ziliani"
 license = "MIT"
@@ -4814,8 +4820,8 @@ tags = ["music", "media", "bar", "panel"]
 [[plugin]]
 id = "dmopp/keychron-battery"
 name = "Keychron Battery"
-version = "1.1.0"
-updated_at = 1794452907
+version = "1.1.1"
+updated_at = 1796256292
 added_at = 1792243561
 author = "dMopp"
 license = "MIT"
@@ -5311,8 +5317,8 @@ tags = ["wallpaper", "animation", "theming", "desktop"]
 [[plugin]]
 id = "dmopp/settings-to-nix"
 name = "Settings to Nix"
-version = "1.0.1"
-updated_at = 1794523162
+version = "1.0.2"
+updated_at = 1796256312
 added_at = 1793111197
 author = "dMopp"
 license = "MIT"
@@ -5337,8 +5343,8 @@ tags = ["ai", "development", "bar", "desktop", "panel", "launcher", "service", "
 [[plugin]]
 id = "dmopp/opnsense-traffic"
 name = "OPNsense Traffic"
-version = "1.1.0"
-updated_at = 1794869428
+version = "1.1.1"
+updated_at = 1796256209
 added_at = 1793112472
 author = "dMopp"
 license = "MIT"
@@ -6247,8 +6253,8 @@ tags = ["bar", "hyprland", "language"]
 [[plugin]]
 id = "dmopp/retro-hdd-led"
 name = "Retro HDD LED"
-version = "1.0.0"
-updated_at = 1795096952
+version = "1.1.0"
+updated_at = 1796256369
 added_at = 1795096952
 author = "dMopp"
 license = "MIT"
@@ -6364,8 +6370,8 @@ tags = ["bar", "indicator", "productivity", "service", "shortcut", "system", "ut
 [[plugin]]
 id = "henriksvensson/beszel-desktop"
 name = "Beszel Desktop"
-version = "0.5.1"
-updated_at = 1795924522
+version = "0.5.2"
+updated_at = 1796256230
 added_at = 1795786088
 author = "henriksvensson"
 license = "MIT"
