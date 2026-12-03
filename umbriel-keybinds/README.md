@@ -1,0 +1,70 @@
+# Umbriel Keybinds
+
+Browse every keybinding in your Umbriel config from one clean, read-only panel.
+Shortcuts keep the groups and order you set in Umbriel Settings, with live search,
+collapsible cards, and optional scanning of included config files.
+
+## Plugin
+
+| Field | Value |
+| --- | --- |
+| ID | `soul/umbriel-keybinds` |
+| Entries | Bar widget: `bar`; panel: `panel` |
+
+## Requirements
+
+- [Umbriel](https://github.com/noctalia-dev/umbriel) with a `config.toml`.
+- Umbriel Settings is optional. When it is present, its saved config path and
+  keybind groups are used automatically.
+
+## Usage
+
+- Add the **Umbriel Keybinds** widget to your bar, then click the keyboard icon.
+- Or open the panel from a shortcut or terminal:
+
+```sh
+noctalia msg panel-toggle soul/umbriel-keybinds:panel
+```
+
+The panel reuses its last read while the config and included files are unchanged,
+so reopening it is instant. When a file changes, the next open reads it again;
+use refresh to force a re-read without closing the panel. Search by shortcut,
+action, program, or group name, and click a group header to collapse it.
+
+## Settings
+
+| Setting | Type | Default | Description |
+| --- | --- | --- | --- |
+| `config_path` | `file` | empty | Config file to read. Leave empty to find it automatically. |
+| `scan_includes` | `bool` | `false` | Also read files listed under `[include]` and `[include.optional]`. |
+| `card_columns` | `int` | `2` | Number of group-card columns, from 1 to 3. |
+| `optimize_column_heights` | `bool` | `true` | Balance card columns by height instead of splitting groups evenly. |
+| `row_columns` | `int` | `1` | Number of shortcut columns inside each card, from 1 to 2. |
+| `wrap_text` | `bool` | `true` | Wrap long actions and split crowded key chords onto two lines. |
+| `compact_entries` | `bool` | `true` | Use tight spacing between shortcuts. Turn off for more padding. |
+
+If `config_path` is empty, the plugin uses the first config it finds:
+
+1. The path saved by Umbriel Settings.
+2. `$XDG_CONFIG_HOME/umbriel/config.toml` (usually `~/.config/umbriel/config.toml`).
+3. `$XDG_CONFIG_DIRS/*/umbriel/config.toml`.
+4. `/usr/share/umbriel/config.toml`.
+
+## Notes
+
+- **Read-only.** The plugin never writes, moves, or deletes your config, included
+  files, or desktop entries.
+- Shortcuts are grouped like Umbriel Settings. Empty groups are hidden, and any
+  shortcuts without a group appear under **Ungrouped**.
+- Consecutive numbered shortcuts are shown as a range, such as
+  `Switch to workspace 1 - 9`.
+- Icons are chosen locally from each action or app; nothing is downloaded.
+  Unknown actions use a keyboard icon.
+- Included files are applied in Umbriel's order; later values win.
+- Missing includes, parse errors, and include cycles appear as warnings in the
+  panel.
+- The shortcut list scrolls inside the panel, so large configs stay usable.
+- The plugin does not poll in the background. It checks for changes when the
+  panel opens and only re-reads files that changed; refresh forces a full read.
+- The last result is cached in the plugin's own data directory. The cache never
+  touches your config, included files, or desktop entries.

@@ -1,0 +1,672 @@
+--!nonstrict
+-- Turns Umbriel keybind actions and chords into short labels, modifier pills,
+-- local Tabler glyphs, and compacted numeric ranges.
+
+local shell = require("./shell.luau")
+
+local M = {}
+
+-- Keep accents independent of layout. Aliases for the same physical key share a color.
+local MODIFIER_ROLES = {
+  Mod = "primary",
+  mod = "primary",
+  Super = "secondary",
+  Logo = "secondary",
+  Win = "secondary",
+  Ctrl = "tertiary",
+  Control = "tertiary",
+  ctrl = "tertiary",
+  Alt = "error",
+  Shift = "on_surface_variant",
+}
+
+local KEY_LABELS = {
+  Return = "Enter",
+  Escape = "Esc",
+  Minus = "−",
+  Equal = "=",
+  Comma = ",",
+  Period = ".",
+  Plus = "+",
+  Space = "Space",
+  Backspace = "Backspace",
+  BackSpace = "Backspace",
+  PageUp = "Page Up",
+  PageDown = "Page Down",
+}
+
+local GROUP_ROLES = { "primary", "secondary", "tertiary" }
+
+local function title(text)
+  text = text:gsub("[\"']", "")
+  text = text:gsub("(%l)(%u)", "%1 %2")
+  text = text:gsub("[-_]", " ")
+  text = text:gsub("%s+", " ")
+  local words = {}
+  for word in text:gmatch("%S+") do
+    words[#words + 1] = word:sub(1, 1):upper() .. word:sub(2)
+  end
+  return table.concat(words, " ")
+end
+
+local function panelTarget(target)
+  local first = target:match('^"([^"]*)"') or target:match("^(%S+)") or target
+  local name = first:match("([^/:]+):[^:]+$") or first:match("([^/]+)$") or first
+  return title(name)
+end
+
+local function noctaliaLabel(command)
+  local panel = command:match("^panel%-toggle%s+(.+)$")
+  if panel then
+    return "Toggle " .. panelTarget(panel)
+  end
+  if command == "settings-toggle" then
+    return "Toggle Settings"
+  elseif command == "bar-toggle" then
+    return "Toggle Bar"
+  end
+
+  local pluginId, tail = command:match("^plugin%s+(%S+)%s+(.*)$")
+  if pluginId then
+    local name = pluginId:match("([^/:]+):") or pluginId:match("([^/:]+)$") or pluginId
+    tail = tail:gsub("^all%s+", "")
+    return title(name) .. " · " .. title(tail)
+  end
+
+  local media = command:match("^media%s+(.+)$")
+  if media then
+    return "Media · " .. title(media)
+  end
+  local session = command:match("^session%s+(.+)$")
+  if session then
+    return "Session · " .. title(session)
+  end
+
+  local known = {
+    ["volume-up"] = "Volume Up",
+    ["volume-down"] = "Volume Down",
+    ["volume-mute"] = "Mute Volume",
+    ["brightness-up"] = "Brightness Up",
+    ["brightness-down"] = "Brightness Down",
+    ["screenshot-region"] = "Screenshot Region",
+    ["screenshot-window"] = "Screenshot Window",
+    ["screenshot-fullscreen"] = "Screenshot Fullscreen",
+  }
+  return known[command] or title(command)
+end
+
+local function shortPath(token)
+  local prefix, path = token:match("^([^=]+=)(.+)$")
+  if not path then prefix, path = "", token end
+  path = path:gsub('^"', ""):gsub('"$', ""):gsub("^'", ""):gsub("'$", "")
+  path = path:gsub("[/\\]+$", "")
+  return (prefix or "") .. (path:match("([^/\\]+)$") or path)
+end
+
+local function trimPaths(text)
+  local words = {}
+  for word in text:gmatch("%S+") do words[#words + 1] = shortPath(word) end
+  return table.concat(words, " ")
+end
+
+-- `spawn` and `spawn-floating` take the rest of the action as a command.
+local function spawnCommand(action)
+  local command = action:match("^spawn%s+(.*)$")
+  if command then return command, false end
+  command = action:match("^spawn%-floating%s+(.*)$")
+  if command then return command, true end
+  return nil, false
+end
+
+local function actionParts(action)
+  local command, floating = spawnCommand(action)
+  if command then
+    if command:sub(1, 13) == "noctalia msg " then
+      return noctaliaLabel(command:sub(14)), nil
+    elseif command:sub(1, 9) == "noctalia " then
+      return noctaliaLabel(command:sub(10)), nil
+    end
+
+    local program, args = command:match("^(%S+)%s*(.*)$")
+    local label = floating and "Run Floating" or "Run"
+    if not program then
+      return label, nil
+    end
+    program = program:match("([^/]+)$") or program
+    args = trimPaths(args or "")
+    return label .. " · " .. title(program), args ~= "" and args or nil
+  end
+
+  local head, args = action:match("^(%S+)%s*(.*)$")
+  if not head then
+    return action, nil
+  end
+
+  if head == "workspace-switch" then
+    if args == "" then return "Switch to workspace", nil end
+    return "Switch to workspace " .. args, nil
+  end
+
+  local words = {}
+  for word in head:gmatch("[^-]+") do
+    words[#words + 1] = word
+  end
+  if #words == 0 then
+    return head, nil
+  elseif #words == 1 then
+    return title(words[1]), args ~= "" and args or nil
+  end
+
+  local label = title(words[1]) .. " · "
+  for index = 2, #words do
+    label = label .. title(words[index])
+    if index < #words then
+      label = label .. " "
+    end
+  end
+  return label, args ~= "" and args or nil
+end
+
+local function starts(text, prefix)
+  return text:sub(1, #prefix) == prefix
+end
+
+-- ---------- spawn/program resolution ----------
+local trim = shell.trim
+local stripQuotes = shell.stripQuotes
+local baseName = shell.baseName
+local tokenize = shell.tokenize
+
+local function joinRest(tokens, first)
+  local out = {}
+  for index = first, #tokens do out[#out + 1] = tokens[index] end
+  return table.concat(out, " ")
+end
+
+local function firstPositional(tokens, first)
+  for index = first, #tokens do
+    local token = stripQuotes(tokens[index] or "")
+    if token == "--" then
+      return stripQuotes(tokens[index + 1] or "")
+    elseif not token:match("^%-") and not token:match("=") and not token:match("^%d+$") then
+      return token
+    end
+  end
+  return ""
+end
+
+local TERMINAL_EMULATORS = {
+  kitty = true, ["kitty-term"] = true, kitten = true, foot = true, footclient = true,
+  alacritty = true, wezterm = true, ghostty = true, konsole = true,
+  ["gnome-terminal"] = true, ["xfce4-terminal"] = true, ["kgx"] = true,
+  ["ptyxis"] = true, xterm = true, urxvt = true, st = true, ["tilix"] = true,
+}
+
+local APP_GLYPHS = {
+  -- terminal emulators
+  kitty = "terminal", ["kitty-term"] = "terminal", kitten = "terminal",
+  foot = "terminal", footclient = "terminal", alacritty = "terminal",
+  wezterm = "terminal", ghostty = "terminal", konsole = "terminal",
+  ["gnome-terminal"] = "terminal", ["xfce4-terminal"] = "terminal",
+  kgx = "terminal", ptyxis = "terminal", xterm = "terminal", urxvt = "terminal",
+  -- browsers
+  firefox = "browser", ["firefox-esr"] = "browser", librewolf = "browser",
+  waterfox = "browser", floorp = "browser", zen = "browser",
+  chromium = "browser", ["chromium-browser"] = "browser", chrome = "browser",
+  ["google-chrome"] = "browser", brave = "browser", ["brave-browser"] = "browser",
+  vivaldi = "browser", qutebrowser = "browser", helium = "browser",
+  ["helium-browser"] = "browser", ["microsoft-edge"] = "browser",
+  -- editors / IDEs
+  nvim = "code", neovim = "code", vim = "code", micro = "code",
+  hx = "code", helix = "code", kak = "code", emacs = "code", code = "code",
+  codium = "code", vscodium = "code", zed = "code", ["zeditor"] = "code",
+  -- file managers
+  yazi = "folder-open", lf = "folder-open", ranger = "folder-open", nnn = "folder-open",
+  dolphin = "folder-open", nautilus = "folder-open", thunar = "folder-open",
+  pcmanfm = "folder-open", ["org.gnome.nautilus"] = "folder-open",
+  -- media
+  mpv = "movie", vlc = "movie", imv = "photo", swayimg = "photo", feh = "photo",
+  -- misc apps
+  obsidian = "notebook", steam = "device-gamepad-2", lutris = "device-gamepad-2",
+  heroic = "device-gamepad-2", pavucontrol = "volume", ["noctalia"] = "app-window",
+}
+
+local function resolveProgram(command, depth)
+  depth = depth or 0
+  if depth > 4 then return baseName(command):lower(), nil end
+
+  local tokens = tokenize(command)
+  if #tokens == 0 then return "", nil end
+
+  local first = baseName(tokens[1]):lower()
+
+  -- shell -c '...'
+  if (first == "sh" or first == "bash" or first == "zsh" or first == "fish" or first == "ksh")
+    and (tokens[2] or ""):lower() == "-c" and tokens[3] then
+    return resolveProgram(tokens[3], depth + 1)
+  end
+
+  -- env [-i] [-u X] VAR=... app ...
+  if first == "env" then
+    local index = 2
+    while tokens[index] and (tokens[index]:sub(1, 1) == "-" or tokens[index]:match("^[%w_]+=")) do
+      index = index + 1
+    end
+    return resolveProgram(joinRest(tokens, index), depth + 1)
+  end
+
+  -- transparent single-token wrappers
+  if first == "nohup" or first == "setsid" or first == "exec" or first == "command"
+    or first == "nice" or first == "stdbuf" or first == "chrt" or first == "ionice" then
+    local index = 2
+    while tokens[index] and tokens[index]:sub(1, 1) == "-" do index = index + 1 end
+    if first == "nice" and tokens[index] and tokens[index]:match("^[+-]?%d+$") then index = index + 1 end
+    return resolveProgram(joinRest(tokens, index), depth + 1)
+  end
+
+  -- uwsm app -- app
+  if first == "uwsm" then
+    for index = 2, #tokens do
+      if tokens[index] == "--" then return resolveProgram(joinRest(tokens, index + 1), depth + 1) end
+    end
+    local index = 2
+    if tokens[index] == "app" or tokens[index] == "run" then index = index + 1 end
+    return resolveProgram(joinRest(tokens, index), depth + 1)
+  end
+
+  -- systemd-run [opts] [--] app
+  if first == "systemd-run" then
+    for index = 2, #tokens do
+      if tokens[index] == "--" then return resolveProgram(joinRest(tokens, index + 1), depth + 1) end
+    end
+    local target = firstPositional(tokens, 2)
+    return target ~= "" and (baseName(target):lower()) or first, nil
+  end
+
+  -- Flatpak apps: flatpak run [opts] app.id ...
+  if first == "flatpak" then
+    local index = 2
+    while tokens[index] and tokens[index]:lower() ~= "run" do index = index + 1 end
+    local appId = firstPositional(tokens, index + 1)
+    return appId ~= "" and appId:lower() or first, nil
+  end
+
+  -- Snap apps: snap run app
+  if first == "snap" and (tokens[2] or ""):lower() == "run" and tokens[3] then
+    return baseName(tokens[3]):lower(), nil
+  end
+
+  -- gtk-launch foo.desktop
+  if first == "gtk-launch" and tokens[2] then
+    return baseName(tokens[2]):lower():gsub("%.desktop$", ""), nil
+  end
+
+  -- gio launch /path/foo.desktop
+  if first == "gio" and (tokens[2] or "") == "launch" and tokens[3] then
+    return baseName(tokens[3]):lower():gsub("%.desktop$", ""), nil
+  end
+
+  -- terminal emulator; prefer the app it runs over the terminal itself
+  if TERMINAL_EMULATORS[first] then
+    local terminal = first
+    for index = 2, #tokens do
+      local token = stripQuotes(tokens[index] or "")
+      local lowerToken = token:lower()
+      if lowerToken == "-e" or lowerToken == "--command" or lowerToken == "-x"
+        or lowerToken == "start" or lowerToken == "--" then
+        local innerFirst = index + 1
+        if (tokens[innerFirst] or "") == "--" then innerFirst = innerFirst + 1 end
+        local inner = joinRest(tokens, innerFirst)
+        if inner ~= "" then
+          local program, innerTerminal = resolveProgram(inner, depth + 1)
+          if program ~= "" then return program, innerTerminal or terminal end
+        end
+      elseif starts(lowerToken, "--command=") then
+        local inner = token:sub(#"--command=" + 1)
+        local program, innerTerminal = resolveProgram(inner, depth + 1)
+        if program ~= "" then return program, innerTerminal or terminal end
+      end
+    end
+    return first, terminal
+  end
+
+  return first, nil
+end
+
+local function iconForCli(program, command)
+  local p = program
+  local cmd = (command or ""):lower()
+
+  if p == "pactl" or p == "wpctl" or p == "amixer" then
+    if cmd:find("set-source", 1, true) or cmd:find("mic", 1, true) then
+      return "microphone"
+    end
+    return "volume"
+  end
+  if p == "playerctl" then
+    if cmd:find("pause", 1, true) then return "player-pause" end
+    if cmd:find("next", 1, true) then return "player-track-next" end
+    if cmd:find("previous", 1, true) or cmd:find("prev", 1, true) then return "player-track-prev" end
+    return "player-play"
+  end
+  if p == "brightnessctl" or p == "light" then return "brightness-up" end
+  if p == "grim" or p == "slurp" or p == "wayshot" or p == "spectacle" or p == "hyprshot"
+    or starts(p, "screenshot") or p == "flameshot" then
+    return "screenshot"
+  end
+  if p == "wl-copy" or p == "xclip" or p == "cliphist" then return "clipboard" end
+  if p == "notify-send" or p == "dunstify" or p == "makoctl" then return "bell" end
+  if p == "nmcli" or p == "iwctl" or p == "impala" then return "wifi" end
+  if p == "bluetoothctl" or p == "blueman-manager" then return "bluetooth" end
+  if p == "powerprofilesctl" then return "battery" end
+  if p == "systemctl" or p == "loginctl" then
+    if cmd:find("suspend", 1, true) or cmd:find("hibernate", 1, true) or cmd:find("poweroff", 1, true)
+      or cmd:find("reboot", 1, true) or cmd:find("logout", 1, true) or cmd:find("lock", 1, true) then
+      return "power"
+    end
+    return "settings"
+  end
+  if p == "swww" or p == "swaybg" or p == "hyprpaper" or p == "mpvpaper" then return "photo" end
+  if p == "xdg-open" then return "app-window" end
+  if p == "htop" or p == "btop" or p == "top" or p == "iotop" or p == "iftop" then return "activity" end
+
+  return nil
+end
+
+local function iconForNoctalia(command)
+  command = command:lower()
+  if starts(command, "panel-toggle launcher") or starts(command, "panel-open launcher")
+    or starts(command, "panel-toggle apps") then
+    return "apps"
+  end
+  if starts(command, "panel-toggle settings") or starts(command, "settings-toggle") then
+    return "settings"
+  end
+  if starts(command, "panel-toggle session") or starts(command, "session-toggle")
+    or starts(command, "session-quit") or starts(command, "session quit") then
+    return "power"
+  end
+  if starts(command, "session lock") or starts(command, "session-lock") or starts(command, "lock") then
+    return "lock"
+  end
+  if starts(command, "session logout") or starts(command, "session-logout") then return "logout" end
+  if starts(command, "bar-toggle") then return "layout-sidebar" end
+  if starts(command, "panel-") or starts(command, "plugin") then return "app-window" end
+
+  if starts(command, "media toggle") or starts(command, "media play") then return "player-play" end
+  if starts(command, "media pause") then return "player-pause" end
+  if starts(command, "media next") then return "player-track-next" end
+  if starts(command, "media previous") then return "player-track-prev" end
+  if starts(command, "volume-up") then return "volume-2" end
+  if starts(command, "volume-down") then return "volume" end
+  if starts(command, "volume-mute") then return "volume-off" end
+  if starts(command, "mic-volume-up") then return "microphone" end
+  if starts(command, "mic-volume-down") or starts(command, "mic-volume-mute") then
+    return "microphone-off"
+  end
+
+  if starts(command, "screenshot") then return "screenshot" end
+  if starts(command, "brightness-up") then return "brightness-up" end
+  if starts(command, "brightness-down") then return "brightness-down" end
+  if starts(command, "keyboard-layout") then return "keyboard" end
+  return "apps"
+end
+
+local function prettyKey(part)
+  local label = KEY_LABELS[part]
+  if label then
+    return label
+  end
+  if part:sub(1, 4) == "XF86" then
+    part = part:sub(5)
+  end
+  return part:gsub("(%l)(%u)", "%1 %2")
+end
+
+-- ---------- compaction ----------
+local function standaloneNumbers(text)
+  local numbers = {}
+  for number in (text or ""):gmatch("%f[%d]%d+%f[%D]") do
+    numbers[#numbers + 1] = tonumber(number)
+  end
+  return numbers
+end
+
+local function numericTemplate(text)
+  return (text or ""):gsub("%f[%d]%d+%f[%D]", "\1")
+end
+
+local function chordText(row)
+  return row.chord_text or row.chord or ""
+end
+
+local function actionText(row)
+  return row.action or row.release or ""
+end
+
+local function sameShape(a, b)
+  if numericTemplate(chordText(a.row)) ~= numericTemplate(chordText(b.row)) then return false end
+  if numericTemplate(a.row.chord or "") ~= numericTemplate(b.row.chord or "") then return false end
+  if numericTemplate(actionText(a.row)) ~= numericTemplate(actionText(b.row)) then return false end
+  if numericTemplate(a.label or "") ~= numericTemplate(b.label or "") then return false end
+  if numericTemplate(a.detail or "") ~= numericTemplate(b.detail or "") then return false end
+  if (a.row.action ~= nil) ~= (b.row.action ~= nil) then return false end
+  if (a.row.release ~= nil) ~= (b.row.release ~= nil) then return false end
+  if a.row.submap ~= b.row.submap then return false end
+  if a.row.source ~= b.row.source then return false end
+  if a.row["repeat"] ~= b.row["repeat"] then return false end
+  if a.row.allow_when_locked ~= b.row.allow_when_locked then return false end
+  if a.row.allow_when_inhibited ~= b.row.allow_when_inhibited then return false end
+  if a.row.cooldown ~= b.row.cooldown then return false end
+  return true
+end
+
+local function numericChange(a, b)
+  local aFields = { chordText(a.row), a.row.chord or "", actionText(a.row), a.label or "", a.detail or "" }
+  local bFields = { chordText(b.row), b.row.chord or "", actionText(b.row), b.label or "", b.detail or "" }
+  local change
+
+  for index = 1, #aFields do
+    local aNumbers = standaloneNumbers(aFields[index])
+    local bNumbers = standaloneNumbers(bFields[index])
+    if #aNumbers ~= #bNumbers then return nil end
+    for numberIndex = 1, #aNumbers do
+      if aNumbers[numberIndex] ~= bNumbers[numberIndex] then
+        local from = aNumbers[numberIndex]
+        local to = bNumbers[numberIndex]
+        if to ~= from + 1 then return nil end
+        if change and (change.from ~= from or change.to ~= to) then return nil end
+        change = { from = from, to = to }
+      end
+    end
+  end
+
+  return change
+end
+
+local function changedNumber(a, b)
+  local aNumbers = standaloneNumbers(a)
+  local bNumbers = standaloneNumbers(b)
+  if #aNumbers ~= #bNumbers then return nil end
+  for index = 1, #aNumbers do
+    if aNumbers[index] ~= bNumbers[index] then
+      return aNumbers[index], bNumbers[index]
+    end
+  end
+  return nil
+end
+
+local function replaceNumber(text, old, replacement)
+  return (text:gsub("%f[%d]" .. tostring(old) .. "%f[%D]", replacement, 1))
+end
+
+local function makeCompact(first, last)
+  local labelStart, labelEnd = changedNumber(first.label or "", last.label or "")
+  local detailStart, detailEnd = changedNumber(first.detail or "", last.detail or "")
+  local keyStart, keyEnd = changedNumber(chordText(first.row), chordText(last.row))
+
+  local label = first.label or ""
+  if labelStart then
+    label = replaceNumber(label, labelStart, tostring(labelStart) .. " - " .. tostring(labelEnd))
+  end
+
+  local detail = first.detail
+  if detailStart and detail then
+    detail = replaceNumber(detail, detailStart, tostring(detailStart) .. " - " .. tostring(detailEnd))
+  end
+
+  local keyChord = chordText(first.row)
+  if keyStart then
+    keyChord = replaceNumber(keyChord, keyStart, tostring(keyStart) .. " - " .. tostring(keyEnd))
+  end
+
+  local row = {}
+  for key, value in pairs(first.row) do row[key] = value end
+  row.chord_text = keyChord
+
+  return {
+    row = row,
+    label = label,
+    detail = detail,
+    key = "bind:" .. (first.row.chord or "") .. "..." .. (last.row.chord or ""),
+  }
+end
+
+-- Compact consecutive rows whose shape differs by exactly one +1 numeric token.
+function M.compact(entries)
+  local out = {}
+  local index = 1
+  while index <= #entries do
+    local first = entries[index]
+    local last = first
+    local count = 1
+    while index + count <= #entries and sameShape(last, entries[index + count])
+      and numericChange(last, entries[index + count]) do
+      count = count + 1
+      last = entries[index + count - 1]
+    end
+
+    if count > 1 then
+      out[#out + 1] = makeCompact(first, last)
+    else
+      out[#out + 1] = first
+    end
+    index = index + count
+  end
+  return out
+end
+
+function M.action(row)
+  local action = row.action or row.release
+  if not action then
+    return "", nil
+  end
+  return actionParts(action)
+end
+
+-- A local Tabler glyph name. Unknown actions stay keyboard; no remote icons.
+-- `resolver`, when supplied, maps a spawned program to a glyph (e.g. a
+-- freedesktop Categories lookup); returning nil falls back safely.
+function M.icon(row, resolver)
+  local actionName = trim(actionText(row)):lower()
+  if actionName == "" then return "keyboard" end
+
+  local command = spawnCommand(actionName)
+  local target = command or actionName
+  if starts(target, "noctalia msg ") then
+    return iconForNoctalia(target:sub(14))
+  elseif starts(target, "noctalia ") then
+    return iconForNoctalia(target:sub(10))
+  end
+
+  if command then
+    local program, terminal = resolveProgram(command)
+    local glyph = APP_GLYPHS[program]
+    if glyph then return glyph end
+
+    local cli = iconForCli(program, command)
+    if cli then return cli end
+
+    if resolver then
+      local resolved = resolver(program)
+      if resolved and resolved ~= "" then return resolved end
+    end
+
+    if terminal or TERMINAL_EMULATORS[program] then return "terminal" end
+    return "apps"
+  end
+
+  if starts(actionName, "window-modify-")
+    or starts(actionName, "window-cycle-primary-extent")
+    or starts(actionName, "window-cycle-secondary-extent")
+    or starts(actionName, "window-set-primary-extent")
+    or starts(actionName, "window-set-secondary-extent") then
+    return "resize"
+  end
+  if starts(actionName, "window-close") or starts(actionName, "close-window") then return "x" end
+  if starts(actionName, "window-toggle-floating") or starts(actionName, "toggle-floating") then
+    return "app-window"
+  end
+  if starts(actionName, "window-toggle-fullscreen") or starts(actionName, "window-fullscreen")
+    or starts(actionName, "fullscreen") then
+    return "maximize"
+  end
+  if starts(actionName, "window-maximize") then return "maximize" end
+  if starts(actionName, "window-minimize") then return "minimize" end
+  if starts(actionName, "window-focus-up") then return "arrow-up" end
+  if starts(actionName, "window-focus-down") then return "arrow-down" end
+  if starts(actionName, "window-focus-left") then return "arrow-left" end
+  if starts(actionName, "window-focus-right") then return "arrow-right" end
+  if starts(actionName, "window-focus-") then return "focus" end
+  if starts(actionName, "window-move-up") then return "arrow-move-up" end
+  if starts(actionName, "window-move-down") then return "arrow-move-down" end
+  if starts(actionName, "window-move-left") then return "arrow-move-left" end
+  if starts(actionName, "window-move-right") then return "arrow-move-right" end
+  if starts(actionName, "window-move-to-scratchpad") then return "arrow-down" end
+  if starts(actionName, "window-restore-from-scratchpad") then return "arrow-up" end
+  if starts(actionName, "window-center") or starts(actionName, "column-center") then return "focus" end
+
+  if starts(actionName, "column-move-to-workspace") then return "layout-grid" end
+  if starts(actionName, "column-move-to-output") then return "device-desktop" end
+  if starts(actionName, "column-move-left") then return "arrow-left" end
+  if starts(actionName, "column-move-right") then return "arrow-right" end
+  if starts(actionName, "column-") then return "layout-columns" end
+
+  if starts(actionName, "workspace-move-to-output") then return "device-desktop" end
+  if starts(actionName, "workspace-") then return "layout-grid" end
+  if starts(actionName, "scratchpad-") then return "layout-board" end
+  if starts(actionName, "overview-") then return "layout-grid" end
+  if starts(actionName, "shortcuts-inhibit-") then return "shield-lock" end
+  if starts(actionName, "cheatsheet-") then return "keyboard" end
+
+  if starts(actionName, "screenshot-") or actionName == "screenshot" or actionName == "print" then
+    return "screenshot"
+  end
+  if starts(actionName, "session-quit") or starts(actionName, "session-logout") then return "power" end
+  if starts(actionName, "session-lock") then return "lock" end
+  if starts(actionName, "session-") then return "power" end
+  if starts(actionName, "lock") then return "lock" end
+  if starts(actionName, "power") then return "power" end
+
+  return "keyboard"
+end
+
+function M.pills(row)
+  local parts = {}
+  for part in (row.chord_text or row.chord or ""):gmatch("[^+]+") do
+    part = part:gsub("^%s+", ""):gsub("%s+$", "")
+    local role = MODIFIER_ROLES[part]
+    parts[#parts + 1] = {
+      text = prettyKey(part),
+      mod = role ~= nil,
+      role = role,
+    }
+  end
+  return parts
+end
+
+function M.groupColor(index)
+  return GROUP_ROLES[((index - 1) % #GROUP_ROLES) + 1]
+end
+
+return M

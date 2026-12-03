@@ -1,0 +1,76 @@
+id = "soul/umbriel-keybinds"
+name = "Umbriel Keybinds"
+version = "1.6.0"
+plugin_api = 43
+author = "soul"
+license = "MIT"
+dependencies = []
+tags = ["umbriel", "bar", "panel", "shortcut", "utility"]
+icon = "keyboard"
+description = "Browse every Umbriel keybinding, grouped like Umbriel Settings, in one read-only panel."
+
+[[widget]]
+id = "bar"
+entry = "bar.luau"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 1600
+height = 800
+placement = "floating"
+position = "center"
+keyboard_focus = "exclusive"
+
+  [[panel.setting]]
+  key = "config_path"
+  type = "file"
+  label_key = "settings.config_path.label"
+  description_key = "settings.config_path.description"
+  default = ""
+
+  [[panel.setting]]
+  key = "scan_includes"
+  type = "bool"
+  label_key = "settings.scan_includes.label"
+  description_key = "settings.scan_includes.description"
+  default = false
+
+  [[panel.setting]]
+  key = "card_columns"
+  type = "int"
+  label_key = "settings.card_columns.label"
+  description_key = "settings.card_columns.description"
+  default = 2
+  min = 1
+  max = 3
+
+  [[panel.setting]]
+  key = "optimize_column_heights"
+  type = "bool"
+  label_key = "settings.optimize_column_heights.label"
+  description_key = "settings.optimize_column_heights.description"
+  default = true
+
+  [[panel.setting]]
+  key = "row_columns"
+  type = "int"
+  label_key = "settings.row_columns.label"
+  description_key = "settings.row_columns.description"
+  default = 1
+  min = 1
+  max = 2
+
+  [[panel.setting]]
+  key = "wrap_text"
+  type = "bool"
+  label_key = "settings.wrap_text.label"
+  description_key = "settings.wrap_text.description"
+  default = true
+
+  [[panel.setting]]
+  key = "compact_entries"
+  type = "bool"
+  label_key = "settings.compact_entries.label"
+  description_key = "settings.compact_entries.description"
+  default = true
