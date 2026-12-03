@@ -1,8 +1,9 @@
 --!nonstrict
 
 -- Reads fan RPM and CPU temperature from sysfs (no privileges needed) and
--- changes the fan through /usr/local/bin/ectool-fan-ctl, a root helper that
--- scripts/setup-fan-control.sh installs together with a sudoers rule for it.
+-- changes the fan through /usr/local/bin/ectool-fan-ctl, a root helper that an
+-- administrator installs together with a sudoers rule for it (see README.md).
+-- The plugin never installs or runs anything as root by itself.
 
 local SNAPSHOT = "fan.snapshot"
 local COMMAND = "fan.command"
@@ -27,10 +28,12 @@ done
 local snapshot = {
   rpm = 0,
   temp = 0, -- °C
+  tempOk = false, -- the last poll read the CPU temperature
   available = false, -- the EC fan is visible in hwmon
   writable = false, -- ectool-fan-ctl may be run through sudo without a password
-  mode = "auto", -- auto / manual / max / cooldown
+  mode = "auto", -- auto / manual / max / cooldown, as last confirmed by the helper
   duty = 100, -- percent; meaningful for manual, max and cooldown
+  pending = false, -- a requested mode has not been confirmed yet
   target = TARGET_DEFAULT, -- °C at which cooldown hands back to auto
   startTemp = 0, -- °C when cooldown began, for the widget's gradient
   maxRpm = 7680, -- RPM at 100% duty, to turn RPM into an approximate duty in auto
@@ -42,10 +45,12 @@ local function publish()
   noctalia.state.set(SNAPSHOT, {
     rpm = snapshot.rpm,
     temp = snapshot.temp,
+    tempOk = snapshot.tempOk,
     available = snapshot.available,
     writable = snapshot.writable,
     mode = snapshot.mode,
     duty = snapshot.duty,
+    pending = snapshot.pending,
     target = snapshot.target,
     startTemp = snapshot.startTemp,
     maxRpm = snapshot.maxRpm,
@@ -84,51 +89,110 @@ local function applyMaxRpm()
   end
 end
 
-local function runHelper(args, onDone)
+-- Fan writes go out one at a time. `desired` is the latest request, `snapshot`
+-- holds what the helper last confirmed; a request made while a write is in
+-- flight replaces any older one and is sent once that write finishes, so a slow
+-- earlier write can never land after a later one.
+local desired = { mode = "auto", duty = 100 }
+local writing = false
+
+local function ecCommand(mode, duty)
+  if mode == "auto" then
+    return { "auto" }
+  end
+  return { "duty", tostring(duty) }
+end
+
+local function sameCommand(a, b)
+  return table.concat(ecCommand(a.mode, a.duty), " ") == table.concat(ecCommand(b.mode, b.duty), " ")
+end
+
+local pump
+
+local function confirm(mode, duty)
+  snapshot.mode = mode
+  snapshot.duty = duty
+end
+
+pump = function()
+  if writing then
+    return
+  end
+  local want = { mode = desired.mode, duty = desired.duty }
+  if sameCommand(want, snapshot) then
+    -- The EC already runs this command (e.g. Max -> Cool down, both 100%).
+    confirm(want.mode, want.duty)
+    snapshot.pending = false
+    publish()
+    return
+  end
+
+  writing = true
+  snapshot.pending = true
+  publish()
+  local args = ecCommand(want.mode, want.duty)
   local argv = { "sudo", "-n", HELPER }
   for _, a in ipairs(args) do
     table.insert(argv, a)
   end
-  noctalia.runAsync(argv, function(res)
-    if res.exitCode ~= 0 then
+  local launched = noctalia.runAsync(argv, function(res)
+    writing = false
+    if res.exitCode == 0 then
+      confirm(want.mode, want.duty)
+    else
       noctalia.log("ectool-fan-ctl " .. table.concat(args, " ") .. " failed: " .. (res.stderr or ""))
       noctalia.notifyError(noctalia.tr("notify.fan_error_title"), noctalia.tr("notify.fan_error_body"))
+      -- Drop the failed request unless a newer one replaced it meanwhile.
+      if desired.mode == want.mode and desired.duty == want.duty then
+        desired = { mode = snapshot.mode, duty = snapshot.duty }
+      end
     end
-    if onDone then
-      onDone(res.exitCode == 0)
-    end
+    pump()
   end, WRITE_TIMEOUT_MS)
+  if not launched then
+    writing = false
+    desired = { mode = snapshot.mode, duty = snapshot.duty }
+    snapshot.pending = false
+    publish()
+  end
 end
 
 local function setMode(mode, duty)
-  local previous = { mode = snapshot.mode, duty = snapshot.duty }
-  snapshot.mode = mode
-  if duty then
-    snapshot.duty = duty
-  end
+  desired = { mode = mode, duty = duty or desired.duty }
   if mode == "cooldown" then
     snapshot.startTemp = snapshot.temp
   end
-  publish() -- optimistic; rolled back if the helper fails
-
-  local args = (mode == "auto") and { "auto" } or { "duty", tostring(snapshot.duty) }
-  runHelper(args, function(ok)
-    if not ok then
-      snapshot.mode = previous.mode
-      snapshot.duty = previous.duty
-      publish()
-    end
-  end)
+  pump()
 end
 
+local function cooling()
+  return desired.mode == "cooldown" or snapshot.mode == "cooldown"
+end
+
+-- Cool down hands back to Auto at the target, and also as soon as the CPU
+-- temperature can no longer be read, so it never stays at 100% blind.
 local function checkCooldown()
-  if snapshot.mode == "cooldown" and snapshot.temp > 0 and snapshot.temp <= snapshot.target then
+  if not cooling() then
+    return
+  end
+  if not snapshot.tempOk then
+    setMode("auto")
+    noctalia.notifyError(noctalia.tr("notify.fan_error_title"), noctalia.tr("notify.no_temp_body"))
+  elseif snapshot.temp <= snapshot.target then
     setMode("auto")
     noctalia.notify(
       noctalia.tr("notify.cooldown_done_title"),
       noctalia.tr("notify.cooldown_done_body", { temp = snapshot.temp })
     )
   end
+end
+
+local function startCooldown()
+  if not snapshot.tempOk then
+    noctalia.notifyError(noctalia.tr("notify.fan_error_title"), noctalia.tr("notify.no_temp_body"))
+    return
+  end
+  setMode("cooldown", 100)
 end
 
 local function parse(out)
@@ -148,6 +212,8 @@ local function parse(out)
   if snapshot.rpm > snapshot.maxRpm then
     snapshot.maxRpm = snapshot.rpm
   end
+  -- A missing reading is reported as such rather than keeping the last value.
+  snapshot.tempOk = temp ~= nil
   if temp then
     snapshot.temp = math.floor(temp / 1000 + 0.5)
   end
@@ -160,7 +226,8 @@ local function readSensors()
   reading = true
   local launched = noctalia.runAsync(READ_CMD, function(res)
     reading = false
-    parse(res.stdout or "")
+    -- A timed-out or failed read counts as no reading.
+    parse((res.exitCode == 0 and res.stdout) or "")
     publish()
     checkCooldown()
   end, READ_TIMEOUT_MS)
@@ -170,39 +237,12 @@ local function readSensors()
 end
 
 -- `sudo -n -l <cmd>` succeeds only when the rule allows the helper without a
--- password, so the panel can point at the setup script instead of failing.
+-- password, so the panel can say that control is not set up instead of failing.
 local function probeWritable()
   noctalia.runAsync({ "sudo", "-n", "-l", HELPER }, function(res)
     snapshot.writable = res.exitCode == 0
     publish()
   end, READ_TIMEOUT_MS)
-end
-
--- After "Run setup" the script finishes in a terminal the plugin cannot watch,
--- so permission is re-checked on each poll for a few minutes (or until granted).
-local SETUP_WATCH_SECONDS = 300
-local setupWatchUntil = 0
-
-local function setupScript()
-  local dir = noctalia.pluginDir()
-  return dir and (dir .. "/scripts/setup-fan-control.sh") or nil
-end
-
-local function shellQuote(s)
-  return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
-end
-
-local function runSetup()
-  local script = setupScript()
-  if not script then
-    return
-  end
-  -- bash runs the script directly, so it works even if the copy lost its exec bit.
-  local cmd = "sudo bash " .. shellQuote(script)
-    .. "; echo; read -r -p 'Press Enter to close this window...' _"
-  if noctalia.runInTerminal(cmd) then
-    setupWatchUntil = os.time() + SETUP_WATCH_SECONDS
-  end
 end
 
 local function handle(action, value)
@@ -211,7 +251,7 @@ local function handle(action, value)
   elseif action == "max" then
     setMode("max", 100)
   elseif action == "cooldown" then
-    setMode("cooldown", 100)
+    startCooldown()
   elseif action == "duty" then
     local n = tonumber(value)
     if n then
@@ -223,8 +263,6 @@ local function handle(action, value)
     if t then
       setTarget(t)
     end
-  elseif action == "setup" then
-    runSetup()
   elseif action == "probe" then
     probeWritable()
   end
@@ -236,16 +274,13 @@ noctalia.state.watch(COMMAND, function(cmd)
   end
 end)
 
--- noctalia msg plugin samxu29/ectool-fan:service all <auto|max|cooldown|duty|target|setup> [value]
+-- noctalia msg plugin samxu29/ectool-fan:service all <auto|max|cooldown|duty|target|probe> [value]
 function onIpc(event, payload)
   handle(event, payload)
 end
 
 function update()
   readSensors()
-  if not snapshot.writable and os.time() < setupWatchUntil then
-    probeWritable()
-  end
 end
 
 function onConfigChanged()
@@ -257,11 +292,23 @@ function onConfigChanged()
 end
 
 -- A fixed duty outliving the shell (or the plugin) would leave the fan pinned,
--- so hand it back to the EC on the way out unless the user opted out.
+-- so hand it back to the EC on the way out unless the user opted out. The
+-- restore runs detached so it outlives the plugin; if a write was still in
+-- flight it repeats Auto once that write has certainly finished or timed out,
+-- so the outstanding write cannot land last.
 function onExit(_signal, _reason)
-  if snapshot.mode ~= "auto" and noctalia.getConfig("restore_auto_on_exit") ~= false then
-    noctalia.runAsync({ "sudo", "-n", HELPER, "auto" })
+  if noctalia.getConfig("restore_auto_on_exit") == false then
+    return
   end
+  if snapshot.mode == "auto" and not writing then
+    return
+  end
+  local auto = "sudo -n " .. HELPER .. " auto"
+  local script = auto
+  if writing then
+    script = script .. "; sleep " .. tostring(math.ceil(WRITE_TIMEOUT_MS / 1000) + 1) .. "; " .. auto
+  end
+  noctalia.runAsync({ "setsid", "-f", "sh", "-c", script })
 end
 
 noctalia.setUpdateInterval(tonumber(noctalia.getConfig("poll_interval_ms")) or 2500)

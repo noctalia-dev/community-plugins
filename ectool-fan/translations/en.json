@@ -8,8 +8,9 @@
   "notify": {
     "cooldown_done_body": "CPU at {temp} °C, fan returned to automatic control.",
     "cooldown_done_title": "Fan cooldown finished",
-    "fan_error_body": "Could not change the fan. Open the panel and click Run setup (see the plugin README).",
-    "fan_error_title": "Fan control"
+    "fan_error_body": "Could not change the fan. Check that ectool-fan-ctl and its sudoers rule are installed (see the plugin README).",
+    "fan_error_title": "Fan control",
+    "no_temp_body": "CPU temperature cannot be read, so Cool down is off and the fan is back on Auto."
   },
   "panel": {
     "auto": "Auto",
@@ -18,8 +19,8 @@
     "duty": "Duty",
     "fan_off_warning": "Fan stopped. The EC still throttles and shuts down if it overheats.",
     "max": "Max",
-    "not_writable": "Fan control needs a one-time setup that asks for your sudo password. Read-only until then.",
-    "run_setup": "Run setup",
+    "no_temp": "CPU temperature unavailable; Cool down is disabled.",
+    "not_writable": "Fan control is not set up yet; see the plugin README. Read-only until then.",
     "title": "Fan control"
   },
   "settings": {

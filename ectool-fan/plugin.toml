@@ -6,7 +6,7 @@ author = "samxu29"
 license = "MIT"
 icon = "car-fan"
 description = "Fan RPM and CPU temperature for ectool-managed ECs, with auto, fixed duty, max, and cool-down modes."
-dependencies = ["sh", "cat", "sudo", "ectool"]
+dependencies = ["sh", "cat", "sudo", "setsid", "ectool"]
 tags = ["bar", "panel", "service", "hardware", "system", "indicator"]
 
 [[setting]]

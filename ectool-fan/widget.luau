@@ -84,7 +84,7 @@ local function render(force)
   local rows = {
     { key = noctalia.tr("tooltip.speed"), value = rpmText() },
     { key = noctalia.tr("tooltip.mode"), value = modeText() },
-    { key = noctalia.tr("tooltip.temperature"), value = (snap.temp or 0) .. " °C" },
+    { key = noctalia.tr("tooltip.temperature"), value = snap.tempOk and ((snap.temp or 0) .. " °C") or "—" },
   }
   local signature = table.concat({
     tostring(isVertical), color, text, rows[1].value, rows[2].value, rows[3].value,

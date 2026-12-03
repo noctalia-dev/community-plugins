@@ -21,12 +21,12 @@ local function dispatch(action, value)
   })
 end
 
-local function modeButton(mode, label, handler)
+local function modeButton(mode, label, handler, enabled)
   local active = snap.mode == mode
   return ui.button({
     text = label,
     variant = active and "primary" or "default",
-    enabled = snap.writable,
+    enabled = snap.writable and enabled ~= false,
     onClick = handler,
     flexGrow = 1,
   })
@@ -41,6 +41,8 @@ end
 local function statusText()
   if not snap.writable then
     return noctalia.tr("panel.not_writable")
+  elseif not snap.tempOk then
+    return noctalia.tr("panel.no_temp")
   elseif snap.mode == "cooldown" then
     return noctalia.tr("panel.cooldown_status", { threshold = snap.target or 60 })
   elseif snap.mode == "manual" and snap.duty == 0 then
@@ -58,7 +60,7 @@ local function render()
       ui.glyph({ name = "car-fan", color = "primary" }),
       ui.label({ text = noctalia.tr("panel.title"), fontWeight = "bold", flexGrow = 1 }),
       ui.label({
-        text = (snap.available and ((snap.rpm or 0) .. " RPM") or "—") .. " · " .. (snap.temp or 0) .. " °C",
+        text = (snap.available and ((snap.rpm or 0) .. " RPM") or "—") .. " · " .. (snap.tempOk and ((snap.temp or 0) .. " °C") or "— °C"),
         fontSize = 12,
         color = "on_surface_variant",
       }),
@@ -69,7 +71,8 @@ local function render()
     }),
     -- Cool down sits beside its target so the label never has to share a third of the row.
     ui.row({ gap = 6, align = "center" }, {
-      modeButton("cooldown", noctalia.tr("panel.cooldown"), "onCooldown"),
+      -- Cool down needs a live CPU temperature to know when to stop.
+      modeButton("cooldown", noctalia.tr("panel.cooldown"), "onCooldown", snap.tempOk == true),
       ui.button({ glyph = "minus", variant = "default", controlSize = "sm", tooltip = "−1 °C", onClick = "onTargetDown" }),
       -- ui.input only seeds its text once, so the key changes whenever the target
       -- does (−/+ or a submitted value) to show the new value.
@@ -106,13 +109,6 @@ local function render()
       fontSize = 12,
       color = (snap.mode == "manual" and snap.duty == 0) and "error" or "on_surface_variant",
     }),
-    ui.button({
-      text = noctalia.tr("panel.run_setup"),
-      glyph = "terminal-2",
-      variant = "primary",
-      visible = not snap.writable,
-      onClick = "onRunSetup",
-    }),
   }))
 end
 
@@ -120,12 +116,10 @@ function onOpen(_context)
   snap = noctalia.state.get(SNAPSHOT) or snap
   draftDuty = nil
   if not snap.writable then
-    dispatch("probe") -- setup may have been run since the service started
+    dispatch("probe") -- control may have been set up since the service started
   end
   render()
 end
-
-function onRunSetup() dispatch("setup") end
 
 noctalia.state.watch(SNAPSHOT, function(value)
   if type(value) == "table" then

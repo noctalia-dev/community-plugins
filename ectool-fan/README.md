@@ -19,40 +19,87 @@ full speed, or full speed until the CPU cools to a target temperature.
   Chromebooks. Developed and tested on a Framework 13 (AMD Ryzen 7040).
 - `ectool` with Framework support on `PATH` (on Arch: `fw-ectool-git` from the
   AUR).
-- `sudo`, `sh` and `cat`.
+- `sudo`, `sh`, `cat`, and `setsid` (util-linux).
 - For the RPM readout, the `cros_ec_hwmon` kernel module (Linux 6.11+). Control
   works without it; the bar then shows `—` instead of an RPM.
 
 ### One-time setup for fan control
 
 `ectool` talks to `/dev/cros_ec`, which only root can open, so changing the fan
-needs a one-time setup. Until it is done the plugin is read-only: RPM and
-temperature work, and the panel's controls are disabled.
+needs a small root helper and a sudoers rule. An administrator installs both by
+hand; the plugin never installs or runs anything as root by itself. Until they
+are in place the plugin is read-only: RPM and temperature work, and the panel's
+controls are disabled.
 
-**From the panel (easiest):** open the panel and click **Run setup**. A terminal
-opens, runs the script with `sudo` (asking for your password), and the panel
-unlocks within a few seconds of it finishing.
-
-**By hand:** the script ships inside the plugin. For a plugin installed from the
-community store it is at:
+**1. Install the helper.** It accepts only `auto` and `duty <0-100>`, and only
+runs an `ectool` that is owned by root and not writable by anyone else. Read it,
+set `ECTOOL` to the absolute path of your `ectool` (`command -v ectool`; the
+AUR package installs `/usr/bin/ectool`), then save it as
+`/usr/local/bin/ectool-fan-ctl`:
 
 ```sh
-sudo bash ~/.local/state/noctalia/plugins/materialized/community/ectool-fan/scripts/setup-fan-control.sh
+sudoedit /usr/local/bin/ectool-fan-ctl    # paste the script below
+sudo chown root:root /usr/local/bin/ectool-fan-ctl
+sudo chmod 0755 /usr/local/bin/ectool-fan-ctl
 ```
 
-(If you set `NOCTALIA_STATE_HOME`, or added this repo as your own source, the
-plugin folder is under that location instead.)
+```sh
+#!/bin/sh
+# ectool-fan-ctl: lets the ectool-fan Noctalia plugin set the fan, and nothing else.
+#   ectool-fan-ctl auto        the EC's automatic fan curve
+#   ectool-fan-ctl duty <N>    a fixed duty, 0..100 percent
+set -eu
 
-It installs `/usr/local/bin/ectool-fan-ctl`, a root-owned helper that accepts
-only `auto` and `duty <0-100>`, and a sudoers rule
-(`/etc/sudoers.d/90-noctalia-ectool-fan`) allowing your user to run that one
-helper without a password. Granting access to `/dev/cros_ec` itself is avoided
-on purpose, since that would allow every EC command, including flashing.
+# Absolute path of ectool. It must be owned by root and writable only by root.
+ECTOOL=/usr/bin/ectool
 
-Undo it by running the same script with `--uninstall`.
+case "$ECTOOL" in
+  /*) ;;
+  *) echo "ectool-fan-ctl: ECTOOL must be an absolute path" >&2; exit 3 ;;
+esac
+if [ -z "$(find "$ECTOOL" -maxdepth 0 -type f -user root ! -perm /022 2>/dev/null)" ]; then
+  echo "ectool-fan-ctl: $ECTOOL is missing, not owned by root, or writable by others" >&2
+  exit 3
+fi
 
-On NixOS, put the helper in your system packages and add the equivalent
-`security.sudo.extraRules` entry for it instead of running the script.
+case "${1:-}" in
+  auto)
+    [ "$#" -eq 1 ] || exit 2
+    exec "$ECTOOL" autofanctrl
+    ;;
+  duty)
+    [ "$#" -eq 2 ] || exit 2
+    case "$2" in '' | *[!0-9]*) exit 2 ;; esac
+    [ "${#2}" -le 3 ] && [ "$2" -le 100 ] || exit 2
+    exec "$ECTOOL" fanduty "$2"
+    ;;
+  *)
+    echo "usage: ectool-fan-ctl auto | duty <0-100>" >&2
+    exit 2
+    ;;
+esac
+```
+
+**2. Allow your user to run that one file without a password.** `visudo`
+checks the rule before saving it:
+
+```sh
+sudo visudo -f /etc/sudoers.d/90-noctalia-ectool-fan
+```
+
+```
+youruser ALL=(root) NOPASSWD: /usr/local/bin/ectool-fan-ctl
+```
+
+Open the panel afterwards; it re-checks and unlocks the controls. Granting
+access to `/dev/cros_ec` itself is avoided on purpose, since that would allow
+every EC command, including flashing.
+
+To undo it:
+
+```sh
+sudo rm /etc/sudoers.d/90-noctalia-ectool-fan /usr/local/bin/ectool-fan-ctl
+```
 
 ## Usage
 
@@ -107,11 +154,11 @@ noctalia msg plugin samxu29/ectool-fan:service all target 55
 ```
 
 ```sh
-noctalia msg plugin samxu29/ectool-fan:service all setup
+noctalia msg plugin samxu29/ectool-fan:service all probe
 ```
 
-`target` sets the **Cool down** temperature in °C (40–90). `setup` opens the
-one-time setup in a terminal, like the panel's **Run setup** button.
+`target` sets the **Cool down** temperature in °C (40–90). `probe` re-checks
+whether fan control is set up.
 
 ## Notes
 
@@ -120,10 +167,17 @@ one-time setup in a terminal, like the panel's **Run setup** button.
   Reading runs `sh` and `cat` every poll interval; nothing is written.
 - Changing the fan runs `sudo -n /usr/local/bin/ectool-fan-ctl …`, which in
   turn runs `ectool autofanctrl` or `ectool fanduty <N>`. The plugin also runs
-  `sudo -n -l /usr/local/bin/ectool-fan-ctl` at start, when the panel opens
-  while control is not set up, and for a few minutes after **Run setup**, to
-  check whether control is set up. **Run setup** opens your terminal with
-  `sudo bash <plugin dir>/scripts/setup-fan-control.sh`.
+  `sudo -n -l /usr/local/bin/ectool-fan-ctl` at start and when the panel opens
+  while control is not set up, to check whether control is set up.
+- Fan changes are sent one at a time; the panel and widget show a mode only
+  once the helper has confirmed it, and a newer request replaces one still
+  waiting to be sent.
+- **Cool down** needs a CPU temperature reading: it cannot start without one,
+  and if readings stop while it runs, the fan goes back to Auto with an error
+  notification.
+- On exit, **Restore auto on exit** runs the helper's `auto` detached (with
+  `setsid`), so it finishes after the shell is gone. If a fan change was still
+  in flight, it sends `auto` again once that change has finished or timed out.
 - The EC does not report which mode it is in, so the plugin assumes Auto when it
   starts. If the shell crashed while a fixed duty was set, pick **Auto** once.
 - The cool-down target is saved to `cooldown_target` in the plugin's data
