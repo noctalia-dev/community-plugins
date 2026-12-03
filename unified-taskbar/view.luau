@@ -119,7 +119,10 @@ function View.new(host, bar, ui, modules)
     local function iconFor(window, foreground)
         local app = window.app_id or ""
         local path = cached("icons", app .. ":20", app, function()
-            if app == "" then return nil end
+            -- The host also accepts file paths; window metadata must supply only an app ID.
+            if app == "" or app == "." or app == ".."
+                or string.find(app, "/", 1, true) or string.find(app, "\\", 1, true)
+                or string.find(app, "[%z\1-\31\127]") then return nil end
             local value = host.appIconPath(app, 20)
             return type(value) == "string" and value ~= "" and value or nil
         end)

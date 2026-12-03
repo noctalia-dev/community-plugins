@@ -6,7 +6,7 @@ Unified Taskbar puts an icon and title for each open window in your Noctalia bar
 
 | Field | Value |
 | --- | --- |
-| ID | `jslandau/noct-unified` |
+| ID | `jslandau/unified-taskbar` |
 | Entries | Bar widget: `taskbar`; service: `niri` |
 
 ## Requirements
@@ -19,8 +19,8 @@ Noctalia selects the session compositor and owns its event connection. The plugi
 
 ## Usage
 
-1. Enable **Unified Taskbar** in Noctalia's plugin settings, or run `noctalia msg plugins enable jslandau/noct-unified` after adding a source that contains it.
-2. In the horizontal bar editor, add **Unified Taskbar** (`jslandau/noct-unified:taskbar`). The `niri` service starts automatically and serves whichever compositor you selected; it is not a separate widget.
+1. Enable **Unified Taskbar** in Noctalia's plugin settings, or run `noctalia msg plugins enable jslandau/unified-taskbar` after adding a source that contains it.
+2. In the horizontal bar editor, add **Unified Taskbar** (`jslandau/unified-taskbar:taskbar`). The `niri` service starts automatically and serves whichever compositor you selected; it is not a separate widget.
 3. Click a window to focus it, or click a workspace label to switch to that workspace on the bar's output. If you're short on space, the taskbar switches to icons only, then shows previous and next controls as needed.
 
 ## Settings
