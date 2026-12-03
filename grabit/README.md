@@ -1,23 +1,25 @@
 # Grabit Launcher
 
-Launch grabit for region screenshots, screen recording, OCR, translation, pins, and uploads from a bar widget, a mode menu, and a control-center shortcut.
+Launch grabit for region screenshots, screen recording, OCR, history, pins, and uploads from a bar widget, a mode menu, and a control-center shortcut.
+
+grabit is a screenshot, screen-recording, OCR, and upload tool for Wayland compositors with `wlr-screencopy` or `ext-image-copy` support (Sway, Hyprland, niri, and others), plus KDE via `kwin-screenshot`. This plugin is a launcher and status mirror for it, not a replacement.
 
 ## Plugin
 
 | Field | Value |
 | --- | --- |
 | ID | `snowballons/grabit` |
-| Entries | Bar widget: `widget`; panels: `menu`, `settings`; shortcut: `shortcut`; services: `service`, `indicator`; layer: `recording` |
+| Entries | Bar widget: `widget`; panels: `menu`, `settings`; shortcut: `shortcut`; service: `service` |
 
 ## Requirements
 
-Install `grabit`, `sleep`, and `xdg-open` on `PATH`.
+Install `grabit` (`>= 0.9.0` recommended) from [heliopolis.live/creations/grabit](https://heliopolis.live/creations/grabit), plus `sleep` and `xdg-open`, on `PATH`.
 
-- `grabit` does every capture, recording, OCR, translation, pin, and upload. Its config is read and written with `grabit set` and `grabit unset`.
+- `grabit` does every capture, recording, OCR, translation, pin, history, and upload. Core capture/recording works on `0.8.0`, while native settings, history, and the upload page require `0.9.0+` (older versions trigger a one-time update notification).
 - `sleep` provides the short delay before a capture so a closing panel is not captured.
-- `xdg-open` opens the grabit config directory from the settings panel.
+- `xdg-open` opens the grabit config directory and log file from the settings hub.
 
-[grabit](https://heliopolis.live/creations/grabit) handles the interactive UI (region selector, annotator, recording control bar). The widget and shortcut are thin clients that mirror the published status and drive grabit through the service.
+[grabit](https://heliopolis.live/creations/grabit) handles the interactive UI (region selector, annotator, recording border/control bar/tray, and native settings). The widget and shortcut are thin clients that mirror the published status and drive grabit through the service.
 
 ## Usage
 
@@ -25,13 +27,13 @@ Add the Grabit widget to a bar in Settings → Bar. Left-click runs the configur
 
 | Gesture | Action |
 | --- | --- |
-| Left click | Default action (`copy`, `save`, or `upload`) |
+| Left click | Default action (`copy`, `save`, `upload`, or `pin`) |
 | Right click | Open the mode menu |
 | Middle click | Capture the last region |
-| Scroll up | Fullscreen capture |
-| Scroll down | Window capture |
+| Scroll up | Window capture |
+| Scroll down | Fullscreen capture |
 
-The mode menu offers region copy/save/upload, fullscreen, window, last region, annotate, OCR, OCR + translate, pin to desktop, grab pins, release pins, unpin all, recording, and settings.
+The mode menu offers region copy/save/upload/delayed (3s), window copy/upload, fullscreen, all monitors, last region, annotate, OCR (`--tesseract`, `--show`, `--translate`), pin to desktop, pin window, pin interactivity toggle, unpin all, context-aware recording (start/monitor/no-upload or pause/resume/stop), upload files, history/OCR history, copy/open last, persistent tray toggle, upload test, and the settings hub.
 
 ![Mode menu](screenshots/menu.webp)
 
@@ -44,7 +46,7 @@ noctalia msg panel-toggle snowballons/grabit:settings
 
 The control-center shortcut mirrors the widget: left-click captures or stops an active recording, right-click opens the menu. Add it in Settings → Control center → Shortcuts.
 
-![Settings panel](screenshots/settings.webp)
+![Settings hub](screenshots/settings.webp)
 
 ## Settings
 
@@ -53,7 +55,7 @@ The control-center shortcut mirrors the widget: left-click captures or stops an 
 | `record_upload` | `bool` | `true` | Upload a finished recording when an upload service is configured. When off, recordings start with `--no-upload`. |
 | `hide_inactive` | `bool` | `false` | Hide the bar widget while no capture or recording is active. |
 
-Everything else lives in grabit's own config, so the plugin and grabit never hold competing copies. The settings panel edits `default_action`, `service`, `capture.cursor` and `recording.cursor`, `also_save`, image `format`, `filename` and `filename_preset`, `recording.fps`, `recording.format`, `recording.crf`, and `translate.target`.
+All grabit configuration (`default_action`, `service`, `capture.*`, `region.*`, `edit.*`, `recording.*`, `uploads`, `ocr.*`, `translate.*`, `history.*`, `keys.*`, `appearance`, `cards`, `plugins`) is managed in grabit's own native settings window (`grabit settings`), opened from the plugin's settings hub.
 
 `default_action` is grabit's key. A plain left-click on the widget or shortcut sends no action flag, so grabit resolves the action itself; the menu's explicit entries pass their own flag.
 
@@ -67,13 +69,24 @@ noctalia msg plugin snowballons/grabit:service all record
 noctalia msg plugin snowballons/grabit:service all pause
 noctalia msg plugin snowballons/grabit:service all resume
 noctalia msg plugin snowballons/grabit:service all stop
+noctalia msg plugin snowballons/grabit:service all settings-native
+noctalia msg plugin snowballons/grabit:service all history
+noctalia msg plugin snowballons/grabit:service all history-ocr
+noctalia msg plugin snowballons/grabit:service all history-copy
+noctalia msg plugin snowballons/grabit:service all history-open
+noctalia msg plugin snowballons/grabit:service all upload-file
+noctalia msg plugin snowballons/grabit:service all sxcu
+noctalia msg plugin snowballons/grabit:service all test-upload
+noctalia msg plugin snowballons/grabit:service all tray
 ```
 
-The `capture` payload is a mode name (`default`, `copy`, `save`, `upload`, `fullscreen`, `window`, `last`, `annotate`, `ocr`, `ocr-translate`, `pin`, `pin-grab`, `pin-release`, `unpin-all`) or a table with `mode` and `delay_ms`. `default` passes no action flag, leaving grabit to apply its `default_action` config. `record` accepts a table with `delay_ms`.
+- `capture` accepts a mode string (`default`, `copy`, `save`, `upload`, `fullscreen`, `fullscreen-all`, `fullscreen-monitor`, `window`, `window-copy`, `window-upload`, `window-save`, `last`, `annotate`, `ocr`, `ocr-show`, `ocr-translate`, `ocr-translate-show`, `ocr-show-nocopy`, `pin`, `pin-window`, `pin-grab`, `pin-release`, `unpin-all`) or a table with `mode` and optional `delay_ms`, `delay_secs`, `service`, `monitor`, `format`, `filename`, `cursor`, `no_last`, `edit`, `chunked`, `show`, `no_copy`.
+- `record` accepts a table with optional `delay_ms`, `monitor`, `no_upload`, `no_tray`, `service`, `chunked`.
+- `settings` toggles the plugin's settings hub panel; `settings-native` opens `grabit settings [page]`.
 
 ## Notes
 
-- Processes spawned: `grabit` (captures, recording, pause, pins, OCR), `sleep` (capture delay), and `xdg-open` (config folder). The plugin makes no network requests itself; uploads are done by grabit only when the chosen action uploads.
-- Files written: the plugin reads grabit's recording pid file in `$XDG_RUNTIME_DIR` and writes grabit config keys through the `grabit` CLI. Screenshots, recordings, and grabit's own log are written by grabit.
-- The plugin only controls recordings it started. `grabit --record` toggles on the pid file, so starting a recording while one started elsewhere is running would stop that one instead; the service checks for a live `grabit --record` first and refuses, leaving the external recording alone.
-- The recording indicator is a click-through `recording` layer shown by the `indicator` service only while recording or paused. The bar widget and shortcut mirror the same state.
+- **Processes spawned:** `grabit` (captures, recording, pause, pins, OCR, history, settings, tray, upload test), `sleep` (panel-close delay), and `xdg-open` (config folder and log file). The plugin makes no network requests itself; uploads are done by grabit.
+- **Files read:** the plugin reads grabit's recording PID file (`$XDG_RUNTIME_DIR/grabit_recording.pid`, falling back to `/tmp/grabit-<uid>/grabit_recording.pid`). It does not read or write grabit's TOML config files; `config.d/*.toml` and `GRABIT_CONFIG` layering are handled natively by `grabit settings`.
+- **Tray & recording UI:** grabit 0.9.0 provides its own recording border, on-screen control bar, recording tray icon, and persistent `--tray` mode (`$XDG_RUNTIME_DIR/grabit-tray.pid`).
+- **Foreign-recording guard:** the plugin only controls recordings it started. `grabit --record` toggles on the PID file, so starting a recording while one started elsewhere (including via `grabit --tray`) is running would stop that one instead; the service checks for a live `grabit --record` first and refuses, leaving the external recording alone.
