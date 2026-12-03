@@ -35,12 +35,16 @@ BATTERY_DATA_SIZE = 0x02
 BATTERY_TRANSACTION_ID = 0x1F
 BATTERY_LEVEL_ARGUMENT = 1
 
-CMD_BUSY = 0x01
 CMD_SUCCESSFUL = 0x02
 
 ATTEMPTS = 5
 READS_PER_ATTEMPT = 8
 READ_DELAY = 0.02
+
+FAST_ATTEMPTS = 2
+FAST_READS_PER_ATTEMPT = 4
+FAILURES_BEFORE_FAST = 2
+FULL_PROBE_EVERY = 5
 
 
 def calculate_crc(report):
@@ -64,44 +68,56 @@ def parse_battery_response(response):
     if response is None or len(response) < BUFFER_SIZE:
         return None
     report = response[1:]
-    if report[REPORT_STATUS] not in (CMD_SUCCESSFUL, CMD_BUSY):
+    if report[REPORT_STATUS] != CMD_SUCCESSFUL:
         return None
     if report[REPORT_COMMAND_CLASS] != BATTERY_CLASS:
         return None
     if report[REPORT_COMMAND_ID] != BATTERY_COMMAND:
         return None
     raw = report[REPORT_ARGUMENTS + BATTERY_LEVEL_ARGUMENT]
-    if raw == 0:
-        return None
     return min(100, round(raw * 100 / 255)), 0
 
 
 class RazerDriver(Driver):
+    """Read the battery, backing off while the mouse keeps missing."""
+
     name = "Razer"
     kind = "mouse"
     vids = frozenset({VENDOR_ID})
     products = frozenset({PRODUCT_ID})
     preferred_interfaces = (0,)
 
+    def __init__(self):
+        self._failures = {}
+
     def read(self, device):
+        failures = self._failures.get(device.key, 0)
+        fast = (
+            failures >= FAILURES_BEFORE_FAST
+            and failures % FULL_PROBE_EVERY != 0
+        )
+        attempts = FAST_ATTEMPTS if fast else ATTEMPTS
+        reads = FAST_READS_PER_ATTEMPT if fast else READS_PER_ATTEMPT
         packet = build_battery_request()
         for node in device.sorted_nodes(self.preferred_interfaces):
             if not can_access(node):
                 warn_permission(node)
                 continue
-            battery = self._query(node, packet)
+            battery = self._query(node, packet, attempts, reads)
             if battery:
+                self._failures[device.key] = 0
                 return battery
+        self._failures[device.key] = failures + 1
         return None
 
-    def _query(self, node, packet):
+    def _query(self, node, packet, attempts, reads):
         try:
             with HidHandle(node.path) as hid:
                 hid.flush()
-                for _ in range(ATTEMPTS):
+                for _ in range(attempts):
                     if not hid.send_feature(packet):
                         return None
-                    for _ in range(READS_PER_ATTEMPT):
+                    for _ in range(reads):
                         time.sleep(READ_DELAY)
                         battery = parse_battery_response(
                             hid.read_feature(BUFFER_SIZE, 0x00)
