@@ -45,12 +45,16 @@ noctalia msg panel-toggle xinghui/scratchpad:pad
   you switch notes.
 - **Data folder** — the folder icon in the editor footer opens the plugin's
   data directory in your file manager (via `xdg-open`).
+- **Colour mode** — set `color_mode` in the plugin settings to `auto` (follow
+  the shell theme), `dark`, or `light`. Pinned modes keep the pad in one
+  palette even when the shell uses the other.
 
 ## Settings
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `label` | string | `Notes` | Text shown on the bar button. |
+| `label` | string | `Scratchpad` | Text shown on the bar button. |
+| `color_mode` | select | `auto` | `auto` follows the shell palette; `dark` / `light` pin the pad to a fixed palette. |
 
 ## IPC
 

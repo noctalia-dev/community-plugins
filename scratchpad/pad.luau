@@ -65,6 +65,39 @@ local ARM_CONFIRM_MS = 400   -- a confirm click sooner than this is a double-cli
 -- (community CI requires translation files; zh-Hans keeps the pad Chinese).
 local tr = noctalia.tr
 
+-- Colour mode: "auto" tracks the shell palette (the default), while "dark"
+-- and "light" pin this pad to a fixed Material-style palette regardless of the
+-- shell. Useful for screenshots and for people who keep the shell in the other
+-- mode but want the note pad to stay in one. Noctalia's semantic colour tokens
+-- already follow the theme in "auto", so there is nothing to override there.
+local COLOR_MODE = noctalia.getConfig and noctalia.getConfig("color_mode") or "auto"
+if COLOR_MODE ~= "dark" and COLOR_MODE ~= "light" then COLOR_MODE = "auto" end
+
+-- token -> { dark, light }. Alpha suffixes (e.g. "primary/0.14") are split and
+-- re-applied to the hex so hover/selection tints keep working in pinned modes.
+local PALETTE = {
+  primary            = { "#c9a2ff", "#6750a4" },
+  on_surface         = { "#e6e1e9", "#1b1b1f" },
+  on_surface_variant = { "#b3aebc", "#55515e" },
+  error              = { "#ffb4ab", "#b3261e" },
+  on_error           = { "#2b0d0a", "#ffffff" },
+  surface            = { "#141317", "#ffffff" },
+  surface_container  = { "#2b2a33", "#f5f3f7" },
+}
+local function pinColor(token)
+  local base, alpha = token:match("^([^/]+)/(%d*%.?%d+)$")
+  if not base then base, alpha = token, nil end
+  local pair = PALETTE[base]
+  if not pair then return token end -- unknown token: let the host resolve it
+  local hex = (COLOR_MODE == "dark") and pair[1] or pair[2]
+  if alpha then return hex .. string.format("%02x", math.floor(tonumber(alpha) * 255 + 0.5)) end
+  return hex
+end
+local function c(token)
+  if COLOR_MODE == "auto" then return token end
+  return pinColor(token)
+end
+
 local render -- forward declaration
 
 local function nowMs() return noctalia.nowMs() end
@@ -428,10 +461,10 @@ render = function()
     local armed   = (pendingDel == id)
     local visible = (hoverRow == id) or (hoverBtn == id)
     local bg
-    if armed then bg = "error/0.16"           -- red-ish tint while awaiting confirmation
-    elseif active then bg = "primary/0.14"
-    elseif visible then bg = "surface_container/0.60"
-    else bg = "surface_container/0.28" end
+    if armed then bg = c("error/0.16")        -- red-ish tint while awaiting confirmation
+    elseif active then bg = c("primary/0.14")
+    elseif visible then bg = c("surface_container/0.60")
+    else bg = c("surface_container/0.28") end
     items[#items + 1] = ui.row({
       key       = "note-" .. id,
       gap       = 8,
@@ -454,7 +487,7 @@ render = function()
         text = noteTitle(item),
         fontSize = 13,
         fontWeight = active and "bold" or "normal",
-        color = active and "on_surface" or "on_surface_variant",
+        color = c(active and "on_surface" or "on_surface_variant"),
         flexGrow = 1,
         maxLines = 1,
       }),
@@ -467,8 +500,8 @@ render = function()
         height = 20,
         radius = 3,
         align  = "center",
-        fill   = armed and "error"
-                 or ((hoverBtn == id) and "error/0.35" or "surface_container/0.55"),
+        fill   = c(armed and "error"
+                 or ((hoverBtn == id) and "error/0.35" or "surface_container/0.55")),
         tooltip = armed and tr("delete_armed_tooltip") or tr("delete_hint"),
         visible = armed or visible,   -- stay visible while awaiting confirmation
         onClick  = function() requestDelete(id) end,
@@ -477,7 +510,7 @@ render = function()
         ui.spacer({ flexGrow = 1 }),
         ui.label({
           text = "×", fontSize = 14, fontWeight = "bold",
-          color = armed and "on_error" or "on_surface_variant",
+          color = c(armed and "on_error" or "on_surface_variant"),
         }),
         ui.spacer({ flexGrow = 1 }),
       }),
@@ -488,7 +521,7 @@ render = function()
       ui.spacer({ flexGrow = 1 }),
       ui.label({
         text = tr("list_heading"),
-        fontSize = 15, fontWeight = "bold", color = "on_surface",
+        fontSize = 15, fontWeight = "bold", color = c("on_surface"),
       }),
       ui.spacer({ flexGrow = 1 }),
     }),
@@ -502,11 +535,11 @@ render = function()
   -- (auto-save is assumed); the footer only speaks when it must.
   local statusText, statusColor
   if saveError then
-    statusText, statusColor = tr("status_save_failed"), "error"
+    statusText, statusColor = tr("status_save_failed"), c("error")
   elseif dirty then
-    statusText, statusColor = tr("status_unsaved"), "primary"
+    statusText, statusColor = tr("status_unsaved"), c("primary")
   else
-    statusText, statusColor = "", "on_surface_variant"
+    statusText, statusColor = "", c("on_surface_variant")
   end
   local editorCol = ui.column({
     flexGrow = 1, padding = 14, gap = 8,
@@ -540,7 +573,7 @@ render = function()
       ui.spacer({ flexGrow = 1 }),
       ui.label({
         text = tr("stats", { chars = charCount(text) }),
-        fontSize = 10, color = "on_surface_variant",
+        fontSize = 10, color = c("on_surface_variant"),
       }),
       ui.button({
         glyph = "folder-open", variant = "ghost", controlSize = "sm", height = 20,
@@ -552,6 +585,9 @@ render = function()
 
   panel.render(ui.column({
     flexGrow = 1,
+    -- In pinned modes the host surface may still be the other theme, so paint
+    -- our own background. "auto" leaves it to the host as before.
+    fill = (COLOR_MODE == "auto") and nil or c("surface"),
     opacity = pageOpacity, translateY = pageY,
   }, {
     -- Body only: no banner, no big title — the content is the hero. Sidebar

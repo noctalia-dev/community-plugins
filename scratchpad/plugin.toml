@@ -3,7 +3,7 @@
 
 id = "xinghui/scratchpad"
 name = "Scratchpad"
-version = "0.9.8"
+version = "0.10.0"
 # 52 = declarative compositing: translateY/opacity for the short in-panel
 # open/switch animations. Still runs on Noctalia 5.5+.
 plugin_api = 52
@@ -36,6 +36,20 @@ persistent = true
 dismiss_on_outside_click = false
 # Panel-focused shortcut: new note. Ordinary Ctrl+V already pastes plain text.
 capture_keys = ["ctrl+n"]
+
+# Colour mode for the pad. auto follows the shell palette; dark/light pin a
+# fixed palette (handy for screenshots or when the shell uses the other mode).
+[[setting]]
+key = "color_mode"
+type = "select"
+label_key = "settings.color_mode.label"
+description_key = "settings.color_mode.description"
+default = "auto"
+options = [
+  { value = "auto", label_key = "settings.color_mode.option.auto" },
+  { value = "dark", label_key = "settings.color_mode.option.dark" },
+  { value = "light", label_key = "settings.color_mode.option.light" },
+]
 
 # Optional bar button. Add "Scratchpad" from the widget picker, click to open.
 [[widget]]

@@ -1,0 +1,31 @@
+{
+  "settings": {
+    "label": {
+      "label": "按钮文字",
+      "description": "显示在栏上按钮的文字。"
+    },
+    "color_mode": {
+      "label": "配色模式",
+      "description": "自动跟随系统主题；深色/浅色则固定使用对应配色。",
+      "option": {
+        "auto": "跟随系统",
+        "dark": "始终深色",
+        "light": "始终浅色"
+      }
+    }
+  },
+  "title": "随手便签",
+  "list_heading": "随 手 便 签",
+  "empty_note": "空空如也～",
+  "status_unsaved": "● 还没存好哦～",
+  "status_save_failed": "● 保存失败了，呜…",
+  "stats": "写了 {chars} 个字啦",
+  "placeholder": "写点什么呀～ 我会自动帮你存好的哦",
+  "open_folder": "打开数据文件夹",
+  "new_note": "新建便签",
+  "close": "关闭",
+  "delete_hint": "删除这张便签",
+  "delete_armed_tooltip": "再点一次确认删除",
+  "notes_listed": "现在有 {count} 张便签哦：{list}",
+  "open_tooltip": "打开随手便签"
+}

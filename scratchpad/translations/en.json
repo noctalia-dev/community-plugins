@@ -3,6 +3,15 @@
     "label": {
       "label": "Button label",
       "description": "Text shown on the bar button."
+    },
+    "color_mode": {
+      "label": "Colour mode",
+      "description": "Auto follows the shell theme; Dark/Light pin this pad to a fixed palette.",
+      "option": {
+        "auto": "Follow shell theme",
+        "dark": "Always dark",
+        "light": "Always light"
+      }
     }
   },
   "title": "Scratchpad",
