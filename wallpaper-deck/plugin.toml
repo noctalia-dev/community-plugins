@@ -1,11 +1,11 @@
 id = "ishan0121/wallpaper-deck"
 name = "Wallpaper Deck"
-version = "1.3.1"
+version = "1.7.1"
 plugin_api = 43
 author = "Ishan0121"
 license = "GPL-3.0"
 icon = "cards"
-description = "Wallpaper picker with Wallhaven built-in, MTG-style animated card-deck."
+description = "Wallpaper picker with Wallhaven built-in, MTG-style card-deck, widget profiles, color search, custom themes & more."
 tags = ["wallpaper", "animation", "theming", "desktop"]
 dependencies = ["ffmpeg", "matugen"]
 
@@ -77,6 +77,25 @@ type = "bool"
 label_key = "settings.animate_selected_card.label"
 description_key = "settings.animate_selected_card.description"
 default = true
+
+[[setting]]
+key = "remember_last_tab"
+type = "bool"
+label_key = "settings.remember_last_tab.label"
+description_key = "settings.remember_last_tab.description"
+default = false
+
+[[setting]]
+key = "default_sort_mode"
+type = "select"
+label_key = "settings.default_sort_mode.label"
+description_key = "settings.default_sort_mode.description"
+default = "name_asc"
+options = [
+  { value = "name_asc", label_key = "settings.default_sort_mode.name_asc" },
+  { value = "colour", label_key = "settings.default_sort_mode.colour" },
+  { value = "newest", label_key = "settings.default_sort_mode.newest" }
+]
 
 [[setting]]
 key = "preview_fit"
@@ -202,7 +221,7 @@ placement = "floating"
 position = "center"
 layer = "overlay"
 keyboard_focus = "exclusive"
-dismiss_on_outside_click = false
+dismiss_on_outside_click = true
 capture_keys = [
   "left", "right", "up", "down",
   "h", "l", "j", "k",

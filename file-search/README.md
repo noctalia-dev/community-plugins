@@ -3,8 +3,8 @@
 A [noctalia](https://github.com/noctalia-dev/noctalia) v5 bar plugin: fuzzy
 search files and folders as you type, matched with
 [fzf](https://github.com/junegunn/fzf). Click the bar glyph to open a search
-panel; picking a result opens it with the system MIME association
-(`xdg-open`) — directories open in the file manager. A `/fs` launcher entry
+panel; picking a result opens it with the system MIME association —
+directories open in the file manager. A `/fs` launcher entry
 gives the same search with native keyboard navigation. The panel can widen
 the search to folders you add and to mounted USB/removable disks, and show a
 disk-usage donut for the search folder. A second panel tab, **Space**, browses disk usage with
@@ -81,6 +81,7 @@ On a result row:
 |------------------------|----------------------------------------------------|
 | Open                   | Same as a left click                              |
 | Show in file manager   | Open the containing folder with the item selected |
+| Copy file              | Copy the file like a file manager does; Ctrl+V pastes it in Thunar, Nautilus, Luciole… |
 | Copy full path         | Put the absolute path on the clipboard            |
 | Copy name              | Put just the file or folder name on the clipboard |
 
@@ -115,6 +116,15 @@ The ranking button switches how matches are scored:
 
 Path-aware needs fzf 0.36 or newer; on an older build the button stays on
 generic and its tooltip says why.
+
+### Search history
+
+When the query box is empty, the panel lists your recent searches, newest
+first. Click one to run it again; ✕ removes one entry and *Clear all* removes
+them all. A search is saved when it led to an action: you opened, copied or
+revealed a result, pressed *Search* or picked it from this list. Queries are stored as typed, so
+fzf operators come back unchanged. The list lives in `history.txt` in the
+plugin data folder; `history_size = 0` turns it off and deletes the file.
 
 ### Where to search
 
@@ -189,7 +199,9 @@ type; a line above the list says when it shows only those 10. When all the
 files listed are in one folder, that folder is shown once above the list. The search button goes back to the Search tab and
 restricts the search to the current folder, if it is inside the search folder;
 for any other folder it shows a notice. Right-click a row of the list for
-open / show in file manager / copy path / copy name.
+open / show in file manager / copy file / copy path / copy name. While a
+scan runs, a ring shows the progress; a scan longer than 30 seconds ends with a
+notification that has a *Show folder* button.
 
 ### Launcher
 
@@ -200,7 +212,7 @@ open / show in file manager / copy path / copy name.
 | Key       | Action                                   |
 |-----------|--------------------------------------------|
 | ↑ / ↓     | Move through the results                  |
-| `Enter`   | Open the selected result (MIME/`xdg-open`) |
+| `Enter`   | Open the selected result (MIME association) |
 
 An empty `/fs` query also offers *Rebuild search index* and the USB disks
 toggle; the index is shared with the panel. *Rebuild search index* walks the
@@ -214,9 +226,11 @@ results whenever the index is out of date.
 - Configurable search folder (defaults to `~`), excluded folder names, hidden
   entries on/off, max results, and bar glyph
 - Folder results are marked with a trailing `/` and a folder glyph
-- Reveal in file manager uses `org.freedesktop.FileManager1.ShowItems`
-  (Thunar, Nautilus, Dolphin, Nemo, Caja, PCManFM-Qt); falls back to opening
-  the containing folder if no file manager implements it
+- Reveal in file manager selects the item in the file manager (Thunar,
+  Nautilus, Dolphin, Nemo, Caja, PCManFM-Qt); it opens the containing folder
+  if no file manager can select it
+- Copy file puts a result on the clipboard like a file manager's Copy
+- Recent searches, with fzf expressions, listed when the query box is empty
 - Panel placement (attached/floating), position and open-near-click are the
   standard per-panel settings noctalia exposes in *Settings → Plugins*
 
@@ -231,21 +245,21 @@ results whenever the index is out of date.
 | `space_enabled` | `bool` | `true` | Show the Space tab. Turn it off to use only the search: the tab bar is hidden and nothing is scanned. The panel keeps its width. |
 | `space_skip_network` | `bool` | `true` | Space tab: do not scan network mounts (NFS, SMB…) and FUSE mounts (rclone, sshfs, OneDrive…). |
 | `space_skip_external` | `bool` | `true` | Space tab: do not scan external (removable) disks. |
+| `history_size` | `int` | `10` | How many recent searches the panel remembers (0–50). `0` turns the history off and deletes it. |
 | `max_results` | `int` | `50` | How many matches the panel lists at most (10–200). |
 | `glyph` (widget) | `glyph` | `search` | Icon shown on the bar. |
 
 ## Requirements
 
-- noctalia with `plugin_api = 33` (the release after v5.2.1 that adds
-  `revealKey` on `ui.scroll`, which keeps the keyboard selection in view; an
-  older shell keeps being served the last version it can load) — also for
-  the row context menu, relative Luau imports (the three entries share
-  `shared.luau`) and direct argv process execution, so `du`, `xdg-open` and
-  the reveal call take their arguments with no shell parsing them
+- noctalia v5.6.0 or newer, providing `plugin_api = 56` (`noctalia.openPath`
+  and `noctalia.revealPath`, which open a result and show it in the file
+  manager with no helper command). An older shell keeps being served the last
+  version it can load. Earlier floors still apply: `revealKey` on
+  `ui.scroll` (33), the row context menu (28), relative Luau imports (22)
+  and direct argv process execution for `du` (24)
 - [`fzf`](https://github.com/junegunn/fzf) — the fuzzy matcher. 0.36 or newer
   for path-aware ranking; older builds work with fzf's default ranking
 - `find` (GNU findutils) — walks the roots into the index
-- `xdg-open` (xdg-utils) — opens results with the MIME association
 - `mktemp`, `mv`, `wc`, `head`, `rm`, `date`, `du` — GNU coreutils, standard
   on any Linux desktop. Missing `du`, the usage chart says so; everything
   else still works
@@ -258,9 +272,6 @@ results whenever the index is out of date.
 - `lsblk` (util-linux) — lists mounted USB/removable volumes, only run when
   USB disks are on. Missing, it falls back to `/proc/mounts` and the
   udisks2 layout (`/run/media/<user>/…`, `/media/…`)
-- `gdbus` (glib2) — reveals a result in the file manager. Missing, or with no
-  file manager implementing `FileManager1`, *Show in file manager* opens the
-  containing folder instead
 
 ## Install
 
@@ -288,7 +299,7 @@ folders are skipped.
 - The Space tab scans your home folder with `ncdu` on its first use; a scan
   of `/` takes about 45 s on a fast PC. `jq` can use up to about 1.5 GB RAM for a moment. Both run at low
   priority. The index is cached for one day; refresh forces a rescan.
-- The Space progress bar is an estimate from the duration of the last scan of
+- The Space progress ring is an estimate from the duration of the last scan of
   the same folder and settings. The first scan shows only the elapsed time.
 - The Space list shows how many files each folder holds (links and symlinks
   count once per name).
@@ -316,7 +327,8 @@ folders are skipped.
   `list-<tag>` is the plain list of paths, `meta-<tag>` the fingerprint
   it was built with, `count-<tag>` its entry count and build time, and
   `scope`/`whole-system`/`folders`/`ranking`/`usage-chart` the one-word header
-  choices and `extra_roots` the added folders. The disk usage
+  choices, `extra_roots` the added folders and `history.txt` the recent
+  searches. The disk usage
   measurement is cached in `usage.json`, rendered as one of two alternating
   SVG files. The Space tab keeps one index per folder and settings
   tag, `space-<root>-<tag>.json`, and its chart in `space-a.svg` / `space-b.svg`. A fingerprint mismatch (a settings change, a mode change, a

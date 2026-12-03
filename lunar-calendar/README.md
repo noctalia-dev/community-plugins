@@ -1,16 +1,16 @@
 # Lunar Calendar
 
-A Chinese lunisolar calendar for the Noctalia bar. It puts the lunar date next to
-the Gregorian one, marks the 24 solar terms and traditional festivals, and
-overlays the statutory holiday and make-up work day data published by China's
-State Council.
+A Chinese lunisolar calendar for the Noctalia bar, the desktop and a month
+panel. It puts the lunar date next to the Gregorian one, marks the 24 solar terms
+and traditional festivals, and overlays the statutory holiday and make-up work
+day data published by China's State Council.
 
 ## Plugin
 
 | Field | Value |
 | --- | --- |
 | ID | `cwhirly/lunar-calendar` |
-| Entries | Bar widget: `calendar`; panel: `panel`; service: `holiday-sync` |
+| Entries | Bar widget: `calendar`; panel: `panel`; desktop widget: `desktop`; service: `holiday-sync` |
 | Launcher Prefix | none |
 
 ## Requirements
@@ -30,9 +30,9 @@ to keep the plugin fully offline.
 | Lunar date | baked-in astronomical tables, 1900-2100 | `八月初六`, `闰六月初一` |
 | 24 solar terms | the same tables, one per day of the year | `白露`, `冬至` |
 | Lunar festivals | lunar calendar rules | `春节` `元宵节` `龙抬头` `端午节` `七夕` `中元节` `中秋节` `重阳节` `腊八节` `小年` `除夕` |
-| Solar festivals | fixed dates, Qingming from the solar term, and nth-weekday rules | `元旦` `情人节` `妇女节` `植树节` `劳动节` `青年节` `儿童节` `建党节` `建军节` `教师节` `国庆节` `万圣节` `平安夜` `圣诞节` `清明节` `母亲节` `父亲节` `感恩节` |
+| Solar festivals | fixed dates, `清明节` from the term, and nth-weekday rules | `元旦` `情人节` `妇女节` `植树节` `劳动节` `青年节` `儿童节` `建党节` `建军节` `教师节` `国庆节` `万圣节` `平安夜` `圣诞节` `清明节` `母亲节` `父亲节` `感恩节` |
 | CN statutory holidays | `holiday-sync`, cached on disk | `国庆节` `休`, `班` |
-| Heavenly stems and earthly branches / zodiac | sexagenary cycle anchored on a known Jiazi day | `丙午年 癸巳日 · 马年` |
+| 干支 / zodiac | sexagenary cycle anchored on a known 甲子 day | `丙午年 癸巳日 · 马年` |
 
 ## Usage
 
@@ -51,7 +51,7 @@ end = ["cwhirly/lunar-calendar:calendar"]
 | Middle click | open this plugin's settings (the host's default binding) |
 | Scroll | free for the bar unless you bind it in the widget's actions |
 
-Hovering shows a tooltip with the Gregorian date, the lunar date, the sexagenary cycle, the next
+Hovering shows a tooltip with the Gregorian date, the lunar date, 干支, the next
 solar term and the next day off with a countdown.
 
 ### Month panel
@@ -63,11 +63,35 @@ noctalia msg panel-toggle cwhirly/lunar-calendar:panel
 ```
 
 Every cell carries its lunar day, and solar terms, festivals and holidays are
-drawn on top: solar terms in the accent colour, festivals in the tertiary colour, days
+drawn on top: 节气 in the accent colour, festivals in the tertiary colour, days
 off in red with the holiday name, and make-up work days as `班`. The footer shows
-the selected day in full (lunar date, sexagenary cycle, zodiac, term, the month's holiday
+the selected day in full (lunar date, 干支, zodiac, term, the month's holiday
 ranges, the next day off) and the state of the holiday data. `«` `‹` `今天` `›` `»`
 move by year, by month, or back to today; `✕` closes the panel.
+
+### Desktop widget
+
+The same calendar as a tile on the wallpaper, for people who want the lunar date
+visible without looking at the bar. Place it in **Settings → Desktop → Desktop
+widgets** (or run `noctalia msg desktop-widgets-edit`), then drag, resize and
+rotate it; the tile just renders, its position and size belong to the editor.
+
+Three layouts, picked with `desktop_layout`:
+
+- `compact` (default) - month and 干支 year, today's lunar date in large type,
+  the weekday, the solar term (or `无`), today's festivals, a `休` / `班` row, then
+  the next solar term and the next day off with a countdown.
+- `grid` - the month with a lunar day under every date, plus terms, festivals,
+  holidays and a one-line summary of today. Suits a tall tile.
+- `wide` - the month grid on the left and today's details on the right, for a
+  landscape tile.
+
+Cell widths are fixed, so the lunar labels (up to three characters, e.g. `感恩节`)
+are never truncated: `compact` fits in about 300x240, `grid` wants about 430x340
+and `wide` about 660x380.
+
+Desktop widgets do not show tooltips and take no clicks, so neither is used here;
+the bar widget and the panel remain the interactive surfaces.
 
 ## Settings
 
@@ -78,6 +102,7 @@ widget settings are edited with the bar widget itself.
 | --- | --- | --- | --- | --- |
 | `week_start` | plugin | `select` | `monday` | First day of the week in the month panel: `monday`, `sunday` or `saturday`. |
 | `holiday_source` | plugin | `select` | `auto` | Where the holiday data comes from: `auto` (jsDelivr CDN, then GitHub raw), `jsdelivr`, `github`, or `off` to stay offline. |
+| `desktop_layout` | plugin | `select` | `compact` | Desktop widget layout: `compact` for today at a glance, `grid` for the whole month on a tall tile, `wide` for month plus today on a landscape tile. |
 | `primary` | widget | `select` | `solar` | First label: `solar` (`9月16日`), `lunar` (`八月初六`) or `both`. |
 | `secondary` | widget | `select` | `lunar_plus` | Second label: `lunar_plus` (lunar date, plus the event when there is one), `auto` (the event replaces the lunar date), `lunar`, or `none`. |
 | `show_weekday` | widget | `bool` | `true` | Append the weekday to the Gregorian date. |
@@ -106,7 +131,7 @@ and `today` on the panel jumps back to the current month.
 countdowns, the month title and the panel's weekday header - follow the shell's
 language (its `general.language` setting, falling back to `LC_ALL`/`LC_TIME`/`LANG`).
 The calendar's vocabulary is Chinese by nature and stays that way: lunar day names,
-the 24 solar terms, the sexagenary cycle, and the statutory holiday names that come from holiday-cn.
+the 24 solar terms, 干支, and the statutory holiday names that come from holiday-cn.
 
 **Network.** Only `holiday-sync` talks to the network: one HTTPS `GET` per tracked
 year (the current one and the next) to `cdn.jsdelivr.net` or
@@ -127,10 +152,10 @@ Nothing is written anywhere else.
 rows of plain day numbers and month lengths, produced by `tools/generate_data.py`
 (shipped in this plugin's `tools/` directory) from
 [lunar_python](https://github.com/6tail/lunar-python), which implements the ShouXing
-astronomical calendar algorithms. The generator round-trips every one of the 73,384 days from
+寿星天文历 algorithms. The generator round-trips every one of the 73,384 days from
 1900-01-31 to 2100-12-31 back through that library before it writes the file, so
 re-running it must leave `lib/data.luau` unchanged. Lunar dates, solar terms and
-the sexagenary cycle are supported for 1900-2100, and the panel's month navigation is clamped to
+干支 are supported for 1900-2100, and the panel's month navigation is clamped to
 that range.
 
 **Declarative UI gotchas** (both hit while building this plugin, both worked around

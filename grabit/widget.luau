@@ -117,12 +117,12 @@ function onRightClick()
 end
 
 function onMiddleClick()
-    if not available or state ~= "idle" then return end
+    if not available or state == "pending" then return end
     send("capture", { mode = "last" })
 end
 
 function onScroll(axis, steps, startsGesture)
-    if not available or state ~= "idle" then return end
+    if not available or state == "pending" then return end
     if not startsGesture then return end
 
     if axis == "vertical" then

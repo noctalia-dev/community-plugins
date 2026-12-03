@@ -46,6 +46,27 @@ local function notifyError(body)
   noctalia.notifyError(tr("title"), body)
 end
 
+-- A drive that was mounted at the last scan and is gone at this one. A file
+-- manager (Dolphin, ryfile, udisksctl…) may have unmounted and powered it off
+-- between two scans, faster than the scan interval: udisks2 logs that power
+-- off, so the warning is only given when its journal shows none for this
+-- drive since it was last seen mounted (`since`, os.time()). Without the
+-- journal (not readable, no systemd) it warns as before.
+local function warnUnsafe(name, title, since)
+  local launched = noctalia.runAsync(
+    { "journalctl", "-u", "udisks2", "--since", `@{since - 1}`, "-o", "cat", "--no-pager", "-q" },
+    function(result)
+      local log = result.exitCode == 0 and not result.timedOut and result.stdout or ""
+      if not log:find(`Powered off /dev/{name} `, 1, true) then
+        notifyError(tr("notify.unsafe", { name = title }))
+      end
+    end
+  )
+  if not launched then
+    notifyError(tr("notify.unsafe", { name = title }))
+  end
+end
+
 -- ── Small readers ────────────────────────────────────────────────────────────
 
 local function read(path)
@@ -441,7 +462,7 @@ local function fullScan(names, mountinfo)
     if known[name] == nil and not firstScan then
       autoMount(drive)
     end
-    known[name] = { title = drive.title, mounted = mounted }
+    known[name] = { title = drive.title, mounted = mounted, at = os.time() }
     if not mounted then
       released[name] = nil -- seen released: a later remount counts again
     end
@@ -453,7 +474,7 @@ local function fullScan(names, mountinfo)
       local wasReleased = released[name]
       released[name] = nil
       if last.mounted and not wasReleased then
-        notifyError(tr("notify.unsafe", { name = last.title }))
+        warnUnsafe(name, last.title, last.at)
       end
     end
   end
@@ -569,6 +590,89 @@ local function cleanError(stderr, fallback)
   return reason ~= "" and reason or fallback
 end
 
+local function isBusy(stderr)
+  local text = stderr or ""
+  return text:find("DeviceBusy", 1, true) ~= nil or text:find("target is busy", 1, true) ~= nil
+end
+
+-- Escapes the glob characters of a mount point for `find -lname`.
+local function globEscape(path)
+  return (path:gsub("[%*%?%[%]\\]", "\\%0"))
+end
+
+local MAX_HOLDERS = 3
+
+-- Which processes keep the given mount points busy: their working directory,
+-- root, executable or an open file is on one of them. One `find` over
+-- /proc/<pid> (only the user's own processes are readable, which is where a
+-- forgotten terminal or player lives). Calls done with a list of
+-- "name (PID n)" strings, empty when nothing could be found.
+local function findHolders(mountPoints, done)
+  if #mountPoints == 0 then
+    done({})
+    return
+  end
+  local script = 'find /proc/[0-9]* -maxdepth 2 \\( -name cwd -o -name root -o -name exe -o -path "/proc/*/fd/*" \\) \\('
+  local argv = { "sh", "-c", "", "sh" }
+  for i, mountPoint in mountPoints do
+    local pattern = globEscape(mountPoint)
+    table.insert(argv, pattern)
+    table.insert(argv, pattern .. "/*")
+    local a, b = 2 * i - 1, 2 * i
+    script ..= (i > 1 and " -o" or "") .. ' -lname "${' .. a .. '}" -o -lname "${' .. b .. '}"'
+  end
+  argv[3] = script .. " \\) -print 2>/dev/null"
+  local launched = noctalia.runAsync(argv, function(result)
+    -- find exits non-zero on the processes it may not read: use what it printed
+    local seen, holders, extra = {}, {}, 0
+    for pid in (result.stdout or ""):gmatch("/proc/(%d+)/") do
+      if not seen[pid] then
+        seen[pid] = true
+        local name = read(`/proc/{pid}/comm`)
+        if name and name ~= "" then
+          if #holders < MAX_HOLDERS then
+            table.insert(holders, `{name} (PID {pid})`)
+          else
+            extra += 1
+          end
+        end
+      end
+    end
+    if extra > 0 then
+      table.insert(holders, tr("error.busy-more", { count = extra }))
+    end
+    done(holders)
+  end)
+  if not launched then
+    done({})
+  end
+end
+
+-- Like cleanError, but a busy volume names the processes that hold it.
+local function explainError(stderr, fallback, mountPoints, done)
+  if not isBusy(stderr) then
+    done(cleanError(stderr, fallback))
+    return
+  end
+  findHolders(mountPoints, function(holders)
+    if #holders == 0 then
+      done(tr("error.busy"))
+    else
+      done(tr("error.busy-by", { holders = table.concat(holders, ", ") }))
+    end
+  end)
+end
+
+local function driveMountPoints(drive)
+  local list = {}
+  for _, volume in drive.volumes do
+    if volume.mountPoint then
+      table.insert(list, volume.mountPoint)
+    end
+  end
+  return list
+end
+
 local function setPending(dev, action)
   pending[dev] = action
   publish()
@@ -633,18 +737,40 @@ local function openFolder(path)
   end
 end
 
+-- mount(8) answers "wrong fs type, bad option, bad superblock" when the kernel
+-- refuses a read-write mount, e.g. ntfs3 on a volume Windows left dirty
+-- (hibernated, Fast Startup, NTFS errors). A read-only mount usually works.
+local function refusedReadWrite(stderr)
+  return (stderr or ""):find("wrong fs type", 1, true) ~= nil
+end
+
 local function mountVolume(dev, title)
   setPending(dev, "mount")
-  noctalia.runAsync({ "udisksctl", "mount", "-b", dev }, function(result)
-    if result.exitCode ~= 0 then
-      notifyError(tr("error.mount", { name = title, reason = cleanError(result.stderr, dev) }))
-    else
-      local path = (result.stdout or ""):match(" at (.-)%.?%s*$")
-      if path and noctalia.getConfig("open_after_mount") == true then
-        openFolder(path)
-      end
+  local function mounted(result)
+    local path = (result.stdout or ""):match(" at (.-)%.?%s*$")
+    if path and noctalia.getConfig("open_after_mount") == true then
+      openFolder(path)
     end
-    clearPending(dev)
+  end
+  noctalia.runAsync({ "udisksctl", "mount", "-b", dev }, function(result)
+    if result.exitCode == 0 then
+      mounted(result)
+      clearPending(dev)
+    elseif refusedReadWrite(result.stderr) then
+      noctalia.runAsync({ "udisksctl", "mount", "-b", dev, "-o", "ro" }, function(ro)
+        if ro.exitCode == 0 then
+          -- always shown: the user asked for a normal mount and got less
+          noctalia.notify(tr("title"), tr("notify.read-only", { name = title }))
+          mounted(ro)
+        else
+          notifyError(tr("error.mount", { name = title, reason = cleanError(result.stderr, dev) }))
+        end
+        clearPending(dev)
+      end)
+    else
+      notifyError(tr("error.mount", { name = title, reason = cleanError(result.stderr, dev) }))
+      clearPending(dev)
+    end
   end)
 end
 
@@ -701,14 +827,17 @@ local function safeRemove(drive, done)
   -- Power-off makes the drive vanish before the next full scan sees it
   -- unmounted: remember the release so it is not reported as unsafe.
   released[drive.name] = true
+  local mountPoints = driveMountPoints(drive)
   runSteps(steps, function(ok, err)
     if not ok then
       released[drive.name] = nil
-      notifyError(tr("error.remove", { name = drive.title, reason = cleanError(err, drive.dev) }))
-      clearPending(drive.dev)
-      if done then
-        done(false)
-      end
+      explainError(err, drive.dev, mountPoints, function(reason)
+        notifyError(tr("error.remove", { name = drive.title, reason = reason }))
+        clearPending(drive.dev)
+        if done then
+          done(false)
+        end
+      end)
       return
     end
     local function finish(success, reason)
@@ -801,10 +930,14 @@ function runAction(cmd)
   elseif action == "unmount" then
     setPending(cmd.dev, "unmount")
     noctalia.runAsync({ "udisksctl", "unmount", "-b", cmd.dev }, function(result)
-      if result.exitCode ~= 0 then
-        notifyError(tr("error.unmount", { name = drive.title, reason = cleanError(result.stderr, cmd.dev) }))
+      if result.exitCode == 0 then
+        clearPending(cmd.dev)
+        return
       end
-      clearPending(cmd.dev)
+      explainError(result.stderr, cmd.dev, { volume.mountPoint }, function(reason)
+        notifyError(tr("error.unmount", { name = drive.title, reason = reason }))
+        clearPending(cmd.dev)
+      end)
     end)
   elseif action == "unlock" then
     unlockVolume(cmd.dev, cmd.passphrase, drive.title)
@@ -816,10 +949,14 @@ function runAction(cmd)
     table.insert(steps, { "udisksctl", "lock", "-b", volume.dev })
     setPending(cmd.dev, "lock")
     runSteps(steps, function(ok, err)
-      if not ok then
-        notifyError(tr("error.lock", { name = drive.title, reason = cleanError(err, cmd.dev) }))
+      if ok then
+        clearPending(cmd.dev)
+        return
       end
-      clearPending(cmd.dev)
+      explainError(err, cmd.dev, { volume.mountPoint }, function(reason)
+        notifyError(tr("error.lock", { name = drive.title, reason = reason }))
+        clearPending(cmd.dev)
+      end)
     end)
   elseif action == "open" then
     if volume.mountPoint then

@@ -1,0 +1,3 @@
+binds {
+    Mod+B hotkey-overlay-title="Browser" { spawn "librewolf"; }
+}

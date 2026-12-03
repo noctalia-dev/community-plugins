@@ -83,7 +83,7 @@ local function render()
     -- Total == 0 (all up to date)
     if updateState.reboot_required then
       barWidget.setVisible(true)
-      barWidget.setGlyph("rotate-cw")
+      barWidget.setGlyph("rotate-clockwise")
       barWidget.setText("")
       barWidget.setTooltip(noctalia.tr("status.reboot_required"))
     elseif showWhenClean then

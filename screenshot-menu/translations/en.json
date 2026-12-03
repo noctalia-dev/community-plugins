@@ -1,0 +1,58 @@
+{
+  "action": {
+    "freeze_annotate": {
+      "description": "Freeze the screen and mark it up",
+      "title": "Freeze screen + annotate"
+    },
+    "monitor": {
+      "description": "Capture the focused monitor",
+      "title": "Whole monitor"
+    },
+    "monitor_pick": {
+      "description": "Pick a monitor interactively, then capture it",
+      "title": "Choose monitor"
+    },
+    "region": {
+      "description": "Select an area with the mouse",
+      "title": "Region"
+    },
+    "region_annotate": {
+      "description": "Select an area, then draw on it",
+      "title": "Region + annotate"
+    },
+    "region_freeze": {
+      "description": "Select an area from a frozen image",
+      "title": "Region (frozen screen)"
+    },
+    "window": {
+      "description": "Capture the focused window",
+      "title": "Window"
+    }
+  },
+  "error": {
+    "body": "{command} failed: {detail}",
+    "start": "Could not start {command}.",
+    "title": "Screenshot failed"
+  },
+  "panel": {
+    "close": "Close",
+    "empty": "No actions configured. Add ids to the \"actions\" setting.",
+    "hint": "arrow keys: select · Enter: take screenshot · Esc: close",
+    "settings": "Settings",
+    "title": "Screenshot"
+  },
+  "settings": {
+    "actions": {
+      "description": "Order and selection of the menu entries. Valid ids: region, region-annotate, monitor, window, freeze-annotate, monitor-pick, region-freeze.",
+      "label": "Tiles"
+    },
+    "capture_delay_ms": {
+      "description": "Safety margin after the menu has closed and before the capture starts.",
+      "label": "Extra delay after closing (ms)"
+    },
+    "extra_flags": {
+      "description": "Appended to every noctalia msg screenshot-* call, e.g. --freeze-screen or --directory \"~/My Pictures\". Values with spaces can be quoted; ~ is expanded at the start of a value and after =.",
+      "label": "Extra flags"
+    }
+  }
+}

@@ -1,10 +1,11 @@
-# Keychron mouse battery for Noctalia. The service reads Keychron mice from
-# UPower (fed by the keychron-battery kernel module or Bluetooth) and owns the
-# low-battery notifications; widget and panel only render the published snapshot.
+# Keychron mouse battery for Noctalia. The service reads the receiver/cable mouse
+# from the keychron-battery kernel module's sysfs entry and Bluetooth mice from
+# UPower, and owns the low-battery notifications; widget and panel only render
+# the published snapshot.
 
 id = "dmopp/keychron-battery"
 name = "Keychron Battery"
-version = "1.1.0"
+version = "1.1.1"
 plugin_api = 42
 author = "dMopp"
 license = "MIT"

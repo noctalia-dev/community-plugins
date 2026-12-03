@@ -1,0 +1,52 @@
+# Screenshot Menu for Noctalia - a tile-based chooser for the shell's own
+# screenshot commands. No extra tools; saving, clipboard and annotation follow
+# your [shell.screenshot] settings.
+
+id = "crian/screenshot-menu"
+name = "Screenshot Menu"
+version = "1.0.0"
+plugin_api = 43
+author = "crian"
+license = "MIT"
+icon = "screenshot"
+description = "Screenshot chooser panel: region, region with annotation, monitor, window, freeze and annotate."
+tags = ["panel", "utility"]
+dependencies = ["noctalia", "sleep"]
+
+# Settings
+
+[[setting]]
+key = "actions"
+type = "string_list"
+label_key = "settings.actions.label"
+description_key = "settings.actions.description"
+default = ["region", "region-annotate", "monitor", "window", "freeze-annotate"]
+
+[[setting]]
+key = "extra_flags"
+type = "string"
+label_key = "settings.extra_flags.label"
+description_key = "settings.extra_flags.description"
+default = ""
+
+[[setting]]
+key = "capture_delay_ms"
+type = "int"
+label_key = "settings.capture_delay_ms.label"
+description_key = "settings.capture_delay_ms.description"
+default = 80
+min = 0
+max = 2000
+
+# Open with: noctalia msg panel-toggle crian/screenshot-menu:panel
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 500
+height = "content"
+max_height = 640
+placement = "floating"
+position = "center"
+open_near_click = false
+keyboard_focus = "exclusive"
+capture_keys = ["Up", "Down", "Left", "Right", "Return", "Enter", "Tab", "Backtab", "Shift+Tab", "Space"]

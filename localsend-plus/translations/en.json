@@ -59,6 +59,7 @@
     "pin_required": "{name} asks for a PIN. Enter it in the panel to send again.",
     "received": "Received {count} file(s) from {name}",
     "sent": "Sent {count} file(s) to {name}",
+    "show_file": "Show file",
     "temp_ended": "Temporary visibility ended. Now: {mode}",
     "text_copied": "Message from {name} copied to the clipboard",
     "title": "LocalSend Plus"
@@ -150,6 +151,10 @@
     "dolphin_menu": {
       "description": "Adds \"Send with LocalSend Plus\" to Dolphin's menu for files and folders. Turning it off removes the entry again.",
       "label": "Dolphin context menu"
+    },
+    "luciole_menu": {
+      "description": "Adds \"Send with LocalSend Plus\" to the Scripts submenu of Luciole for files and folders. Turning it off removes the entry again.",
+      "label": "Luciole context menu"
     },
     "nautilus_menu": {
       "description": "Adds \"Send with LocalSend Plus\" to the Scripts submenu of Nautilus (Files) for files and folders. Turning it off removes the entry again.",

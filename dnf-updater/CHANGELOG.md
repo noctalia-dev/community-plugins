@@ -1,3 +1,8 @@
+## [1.2.1] - 2026-11-30
+
+### Fixed
+- Fixes noctalia-dev/community-plugins#1639: **Reboot-Required Banner & Glyph**: Replaced unsupported `rotate-cw` glyph and `warning` color role with `rotate-clockwise` and `tertiary`.
+
 ## [1.2.0] - 2026-11-12
 
 ### Added

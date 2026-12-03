@@ -9,34 +9,155 @@
 
 local lib = {}
 
+-- Byte-scan trim. The pattern version (two gsubs) allocated a new string on
+-- every call and cost ~40% of parseLrc's time on word-timed lyrics: parseLrc
+-- calls trim 2-3x per line and the host gives a callback only 25 ms of CPU
+-- (kCallBudget). Bytes >= 128 are never whitespace, so UTF-8 passes through
+-- untouched.
 local function trim(s)
   if type(s) ~= "string" then return "" end
-  return s:gsub("^%s+", ""):gsub("%s+$", "")
+  local i, j = 1, #s
+  while i <= j do
+    local b = s:byte(i)
+    if b == 32 or (b >= 9 and b <= 13) then i = i + 1 else break end
+  end
+  while j >= i do
+    local b = s:byte(j)
+    if b == 32 or (b >= 9 and b <= 13) then j = j - 1 else break end
+  end
+  if i == 1 and j == #s then return s end
+  if j < i then return "" end
+  return s:sub(i, j)
 end
 lib.trim = trim
+
+-- ── text measurement (shared with panel.luau / desktop.luau / widget.luau) ──
+local function toChars(text)
+  local chars = {}
+  local i = 1
+  while i <= #text do
+    local byte = text:byte(i)
+    local len = 1
+    if byte >= 0xF0 then len = 4
+    elseif byte >= 0xE0 then len = 3
+    elseif byte >= 0xC0 then len = 2 end
+    chars[#chars + 1] = text:sub(i, i + len - 1)
+    i = i + len
+  end
+  return chars
+end
+
+local function charAdv(c)
+  local o = string.byte(c) or 32
+  if o >= 0x80 then
+    if #c >= 3 then return 1.0 end                     -- CJK / emoji: full width
+    return 0.58                                          -- other non-ASCII (Cyrillic etc)
+  end
+  if c == " " then return 0.28 end
+  if c == "i" or c == "l" or c == "I" then return 0.27 end
+  if c == "m" then return 0.92 end
+  if c == "w" or c == "M" or c == "W" then return 0.80 end
+  if c == "." or c == "," or c == ":" or c == ";" or c == "'" or c == "!"
+     or c == "|" or c == "`" then return 0.28 end
+  if c == "(" or c == ")" or c == "[" or c == "]" or c == "{" or c == "}" then return 0.35 end
+  if c == "j" or c == "t" or c == "f" or c == "r" then return 0.39 end
+  if string.find("ABCDGHNOQRUVXY", c, 1, true) then return 0.64 end
+  return 0.56
+end
+
+local function unitEm(text)
+  local u = 0
+  for _, ch in ipairs(toChars(text)) do u = u + charAdv(ch) end
+  return u
+end
+
+lib.toChars = toChars
+lib.charAdv = charAdv
+lib.unitEm = unitEm
+
+-- Hard-cut to a whole glyph boundary, appending an ellipsis when truncated.
+function lib.truncEm(text, capEm)
+  local out, used = {}, 0
+  for _, ch in ipairs(toChars(text)) do
+    local a = charAdv(ch)
+    if used + a > capEm then
+      return table.concat(out) .. "…"
+    end
+    out[#out + 1] = ch
+    used = used + a
+  end
+  return table.concat(out)
+end
 
 -- ── LRC parsing ─────────────────────────────────────────────────────────────
 
 function lib.fractionalSeconds(frac)
   if not frac or frac == "" then return 0.0 end
   local v = tonumber(frac) or 0
-  local n = #frac
-  if n == 1 then return v / 10.0 end
-  if n == 2 then return v / 100.0 end
-  return v / 1000.0
+  -- Scale by the ACTUAL digit count: "[00:01.0025]" is 25 ms, not 2.5 ms
+  -- (the old /1000 cap silently misread 4+ digit fractions).
+  return v / (10 ^ #frac)
 end
 
 function lib.isMetadataLine(line)
-  local l = line:lower()
-  return l:match("^%[ar%s*:") ~= nil or l:match("^%[ti%s*:") ~= nil
+  local l = (line or ""):lower()
+  local basic = l:match("^%[ar%s*:") ~= nil or l:match("^%[ti%s*:") ~= nil
     or l:match("^%[al%s*:") ~= nil or l:match("^%[by%s*:") ~= nil
     or l:match("^%[re%s*:") ~= nil or l:match("^%[ve%s*:") ~= nil
-    or l:match("^%[offset%s*:") ~= nil
+    or l:match("^%[offset%s*:") ~= nil or l:match("^%[length%s*:") ~= nil
+  if basic then return true end
+  return lib.isNetEaseMetaLine(line)
 end
 
 function lib.looksLikeMalformedTimestamp(line)
   return line:match("^%[%d+%s*:[^%]]+%]") ~= nil
 end
+
+-- Read ONE leading [mm:ss(.fff)] tag starting at (or after spaces from) p.
+-- Returns seconds and the position after the tag, or nil when the text there
+-- is not a timestamp. Byte-level on purpose: parseLrc ran this pattern twice
+-- per tag and rebuilt the tail string with sub() on every iteration, which is
+-- most of the 5-9 ms it cost on a word-timed lyric (host budget: 25 ms).
+local function readTimestamp(text, p)
+  local n = #text
+  while p <= n do
+    local sp = text:byte(p)
+    if sp == 32 or (sp >= 9 and sp <= 13) then p = p + 1 else break end
+  end
+  if text:byte(p) ~= 91 then return nil end -- '['
+  local q = p + 1
+  local min, digits = 0, 0
+  while q <= n do
+    local b = text:byte(q)
+    if b >= 48 and b <= 57 then
+      min = min * 10 + (b - 48); digits = digits + 1; q = q + 1
+    else break end
+  end
+  if digits == 0 or text:byte(q) ~= 58 then return nil end -- ':'
+  q = q + 1
+  local d1 = text:byte(q)
+  if not d1 or d1 < 48 or d1 > 57 then return nil end
+  local sec = d1 - 48
+  q = q + 1
+  local d2 = text:byte(q)
+  if d2 and d2 >= 48 and d2 <= 57 then sec = sec * 10 + (d2 - 48); q = q + 1 end
+  local frac, flen = 0, 0
+  local sep = text:byte(q)
+  if sep == 46 or sep == 58 or sep == 45 then -- '.', ':', '-'
+    local r = q + 1
+    while r <= n do
+      local d = text:byte(r)
+      if d >= 48 and d <= 57 then frac = frac * 10 + (d - 48); flen = flen + 1; r = r + 1
+      else break end
+    end
+    if flen > 0 then q = r end
+  end
+  if text:byte(q) ~= 93 then return nil end -- ']'
+  local val = min * 60 + sec
+  if flen > 0 then val = val + frac / (10 ^ flen) end
+  return val, q + 1
+end
+lib.readTimestamp = readTimestamp
 
 -- Parse an LRC (or plain-text) lyric into a sorted list of { time = sec, text }.
 -- time < 0 marks unsynced lines. Mirrors Lyrics::parseLrc from Clavis.
@@ -55,24 +176,17 @@ function lib.parseLrc(text, offsetMs)
   local extraOffset = (fileOffsetMs - (offsetMs or 0)) / 1000.0
 
   for line in (text .. "\n"):gmatch("([^\r\n]*)\r?\n") do
-    local timestamps = {}
-    local rest = line
+    local timestamps, nts = {}, 0
+    local p = 1
     -- consume every leading [mm:ss(.ttt)] timestamp tag (also accepts : or - ms separators)
     while true do
-      local min, sec, epos
-      local sep, frac
-      -- with fractional part
-      min, sec, sep, frac, epos = rest:match("^%s*%[(%d+):(%d%d?)([%.:%-])(%d+)%]()")
-      if not min then
-        -- plain [mm:ss]
-        min, sec, epos = rest:match("^%s*%[(%d+):(%d%d?)%]()")
-        sep, frac = nil, nil
-      end
-      if not min then break end
-      local ts = tonumber(min) * 60 + tonumber(sec) + lib.fractionalSeconds(frac)
-      timestamps[#timestamps + 1] = ts + extraOffset
-      rest = rest:sub(epos)
+      local ts, np = readTimestamp(line, p)
+      if not ts then break end
+      nts = nts + 1
+      timestamps[nts] = ts + extraOffset
+      p = np
     end
+    local rest = p > 1 and line:sub(p) or line
 
     local lyricText = trim(rest)
     local wordTimes = nil
@@ -98,32 +212,79 @@ function lib.parseLrc(text, offsetMs)
     end
   end
 
-  -- stable sort: synced lines first (by time), unsynced after, preserving order
-  local function keyed(t)
-    for i, v in ipairs(result) do
-      if v == t then return i end
-    end
-    return 0
-  end
+  -- stable sort: synced lines first (by time), unsynced after, preserving order.
+  -- The order map is built ONCE: a tie-break lookup in it is O(1). The previous
+  -- comparator re-scanned the whole list on every tie (O(n^2) on lines sharing
+  -- a timestamp) and burned the host's 25 ms callback budget — the service
+  -- callback died mid-parse and the panel stuck on "Loading lyrics..."
+  -- (community-plugins issue #1494).
+  local ord = {}
+  for i, v in ipairs(result) do ord[v] = i end
   table.sort(result, function(a, b)
     local at, bt = a.time >= 0, b.time >= 0
     if at ~= bt then return at end
+    -- Equal timestamps (including \"no timestamp\" / unsynced lines) tie-break
+    -- on the original file order, so plain lyrics never get reshuffled.
     if at and bt then
       if a.time ~= b.time then return a.time < b.time end
-      return keyed(a) < keyed(b) -- stability
+      return ord[a] < ord[b] -- stability
     end
-    return false
+    -- at != bt: synced lines always sort before unsynced ones.
+    if at ~= bt then return at end
+    return ord[a] < ord[b] -- unsynced / equal plain lines keep file order
   end)
   return result
 end
 
 -- ── NetEase placeholder detection ──────────────────────────────────────────
 
+-- First `n` readable lyric lines of any body, joined with " · ". The variant
+-- picker used to show only "Title — Artist (Album)", so two candidates of the
+-- same song were indistinguishable; the other lyric plugins show a snippet.
+-- Timestamps, word markers, credit rows and blank lines are dropped.
+function lib.previewLines(raw, n)
+  n = tonumber(n) or 2
+  if type(raw) ~= "string" or raw == "" or n < 1 then return "" end
+  local out, k = {}, 0
+  for line in raw:gmatch("[^\r\n]+") do
+    local text = trim(line)
+    if text ~= "" and text:byte(1) ~= 123 then -- '{' = raw JSON credit row
+      local _, np = readTimestamp(text, 1)
+      if np then text = trim(text:sub(np)) end
+      if text ~= "" then text = trim((lib.stripWordTimes(text))) end
+      if text ~= "" and not lib.isNetEaseMetaLine(text) and not lib.isMetadataLine(text) then
+        k = k + 1
+        out[k] = text
+        if k >= n then break end
+      end
+    end
+  end
+  return table.concat(out, " · ")
+end
+
+local PLACEHOLDER_MAX_BYTES = 4096
+lib.PLACEHOLDER_MAX_BYTES = PLACEHOLDER_MAX_BYTES
+
 local NETEASE_PLACEHOLDERS = { "纯音乐请欣赏", "纯音乐版", "暂无歌词",
   "此歌曲为没有填词的纯音乐", "此歌曲为纯音乐请欣赏", "纯音乐" }
 lib.NETEASE_PLACEHOLDERS = NETEASE_PLACEHOLDERS
 
 function lib.isPlaceholderLyrics(raw)
+  raw = raw or ""
+  -- Placeholders are short phrases / a few credit rows; a real LRC is an order of magnitude bigger.
+  -- Whole-string gsubs run in C and used to burn the 25 ms callback budget (log lyrics_lib.luau:208/209).
+  if #raw > PLACEHOLDER_MAX_BYTES then return false end
+  -- A payload made ENTIRELY of metadata/credit rows (raw word-timing JSON,
+  -- 作曲-style credit tags) is not lyrics: drop it and keep the lookup chain
+  -- hunting. Mixed payloads fall through and are filtered per line in parseLrc.
+  local nonEmpty, allMeta = 0, true
+  for line in raw:gmatch("[^\n]+") do
+    if line:match("%S") then
+      nonEmpty = nonEmpty + 1
+      if not lib.isNetEaseMetaLine(line) then allMeta = false break end
+    end
+  end
+  if nonEmpty > 0 and allMeta then return true end
   -- Byte-safe sanitize: multibyte chars must NOT live inside a Lua character
   -- class together with ASCII punctuation — it corrupts UTF-8 bytes. Strip
   -- timestamps + ASCII punctuation first, then full-width chars literally.
@@ -154,20 +315,64 @@ local NETEASE_META = {
 }
 lib.NETEASE_META = NETEASE_META
 
-function lib.stripNetEaseMeta(raw)
-  local out = {}
-  for line in (raw .. "\n"):gmatch("(.-)\n") do
-    local text = trim(line)
-    if text ~= "" then
-      local body = text:gsub("^%[%d+:%d+%.?%d*%]%s*", "")
-      local isMeta = false
-      for _, p in ipairs(NETEASE_META) do
-        if body:match(p) then isMeta = true break end
+-- Hash set of the same keys, so credit detection is ONE table lookup instead
+-- of matching 20 patterns per line (that loop alone measured 9.7 ms of the
+-- 25 ms budget on a word-timed NetEase lyric — issue #1692).
+local NETEASE_META_KEYS = {}
+for _, k in ipairs({ "作词", "作曲", "编曲", "制作人", "混音", "母带", "录音",
+  "监制", "和声", "出品", "发行", "企划", "统筹", "OP", "SP", "Artist",
+  "Album", "Producer", "Composer", "Lyricist" }) do
+  NETEASE_META_KEYS[k] = true
+end
+
+
+function lib.isNetEaseMetaLine(line)
+  if type(line) ~= "string" then return false end
+  local text = trim(line)
+  if text == "" then return false end
+  -- Raw yrc credit rows arrive as JSON objects.
+  if text:byte(1) == 123 then return true end -- '{'
+  -- Strip ONE leading [mm:ss(.ttt)] tag. Plain scan: the old code ran a
+  -- pattern here AND again below, and then matched 20 credit patterns per
+  -- line — that was the single most expensive stage of the NetEase path.
+  if text:byte(1) == 91 then -- '['
+    local close = text:find("]", 1, true)
+    if close then
+      local head = text:sub(2, close - 1)
+      if head:find(":", 1, true) then
+        text = trim(text:sub(close + 1))
+        if text == "" then return false end
       end
-      if not isMeta then out[#out + 1] = text end
     end
   end
-  return table.concat(out, "\n")
+  -- Credit tags like "[4F5C][66F2]: ..." (作曲:) come as bracketed CJK code
+  -- points. Match the OBSERVED shapes (two tags in a row, or one tag followed
+  -- by a colon) - a lone "[Beef]" in a lyric must NOT be eaten.
+  if text:match("^%[%x%x%x%x%]%[%x%x%x%x%]") or text:match("^%[%x%x%x%x%]:") then
+    return true
+  end
+  -- "Key: value" form. Every credit line has a colon; a lyric line almost
+  -- never does, which makes this the cheap reject for the whole loop.
+  local colon = text:find(":", 1, true) or text:find("：", 1, true)
+  if not colon then return false end
+  local key = trim(text:sub(1, colon - 1))
+  -- CJK keys are 3 bytes per char: 8 chars max is plenty for any of them.
+  if key == "" or #key > 24 then return false end
+  return NETEASE_META_KEYS[key] == true
+end
+
+function lib.stripNetEaseMeta(raw)
+  local out, n = {}, 0
+  for line in (raw .. "\n"):gmatch("(.-)\n") do
+    local text = trim(line)
+    -- One predicate call per line. The old code matched the 20 credit
+    -- patterns here AND again inside isNetEaseMetaLine, doubling the cost.
+    if text ~= "" and not lib.isNetEaseMetaLine(text) then
+      n = n + 1
+      out[n] = text
+    end
+  end
+  return table.concat(out, "\n", 1, n)
 end
 
 -- ── NetEase song ranking ──────────────────────────────────────────────────
@@ -227,21 +432,17 @@ end
 -- ── sanitizers ─────────────────────────────────────────────────────────────
 
 function lib.sanitizePart(s)
-  return trim((s or ""):gsub('[%c/\\]', "_"))
-end
-
--- UTF-8 aware glyph count (never splits a sequence).
-function lib.charCount(s)
-  local i, n = 1, 0
-  while i <= #s do
-    local b = s:byte(i)
-    if b >= 0xF0 then i = i + 4
-    elseif b >= 0xE0 then i = i + 3
-    elseif b >= 0xC0 then i = i + 2
-    else i = i + 1 end
-    n = n + 1
+  local out = trim((s or ""):gsub('[%c/\\]', "_"))
+  -- Bound the filename piece: a 300-character title broke cache writes on
+  -- long-path filesystems. Cut at 80 bytes and drop a trailing partial
+  -- UTF-8 sequence so the name stays valid.
+  if #out > 80 then
+    out = out:sub(1, 80)
+    while #out > 0 and out:byte(#out) >= 0x80 do
+      out = out:sub(1, #out - 1)
+    end
   end
-  return n
+  return out
 end
 
 -- ── word timing (enhanced LRC) ─────────────────────────────────────────────
@@ -251,18 +452,19 @@ end
 -- so the renderer can sweep the highlight word by word. Lines without markers
 -- come back with an empty times list and sweep evenly instead.
 function lib.stripWordTimes(text)
+  -- Fast reject: plain scan, no pattern compile. Most lines carry no word
+  -- markers at all, and the old code compiled a pattern per attempt.
+  if not text:find("<", 1, true) then return text, {} end
   local clean, times = {}, {}
-  local pos = 1
-  while true do
-    local fs, fe, min, sec, frac = string.find(text, "<(%d+):(%d%d?)%.?(%d*)>", pos)
-    if not fs then
-      clean[#clean + 1] = string.sub(text, pos)
-      break
-    end
-    clean[#clean + 1] = string.sub(text, pos, fs - 1)
-    times[#times + 1] = tonumber(min) * 60 + tonumber(sec) + lib.fractionalSeconds(frac)
-    pos = fe + 1
+  local pos, k = 1, 0
+  for fs, min, sec, frac, fe in text:gmatch("()<(%d+):(%d%d?)%.?(%d*)>()") do
+    k = k + 1
+    clean[k] = text:sub(pos, fs - 1)
+    times[k] = tonumber(min) * 60 + tonumber(sec) + lib.fractionalSeconds(frac)
+    pos = fe
   end
+  if k == 0 then return text, {} end
+  clean[k + 1] = text:sub(pos)
   return table.concat(clean), times
 end
 
@@ -319,10 +521,18 @@ end
 -- LRC (<mm:ss.xx>word markers), so parseLrc above stays the single reader.
 
 local function lrcTime(ms, open, close)
-  ms = math.max(0, math.floor(tonumber(ms) or 0))
+  ms = tonumber(ms) or 0
+  if ms < 0 then ms = 0 end
+  ms = math.floor(ms)
   local total = math.floor(ms / 1000)
-  return string.format("%s%d:%02d.%02d%s", open, math.floor(total / 60),
-    total % 60, math.floor(ms / 10) % 100, close)
+  local m = math.floor(total / 60)
+  local s = total % 60
+  local cs = math.floor(ms / 10) % 100
+  -- Manual zero padding: string.format was called twice per word (≈570 times
+  -- for a 6 KB yrc) and dominated yrcToLrc's 5.9 ms on the Luau host.
+  local ss = s < 10 and ("0" .. s) or s
+  local cc = cs < 10 and ("0" .. cs) or cs
+  return open .. m .. ":" .. ss .. "." .. cc .. close
 end
 
 -- Word rows in milliseconds (lrcmux shape: text/start/words[{text,start}]) to
@@ -354,28 +564,26 @@ end
 -- (line start+duration in ms, then per-word start+duration+flag and text).
 -- Credit rows arrive as JSON and are skipped.
 function lib.yrcToLrc(yrc)
-  local out = {}
+  local out, n = {}, 0
   for line in tostring(yrc or ""):gmatch("[^\r\n]+") do
     local ls, text = line:match("^%[(%d+),%d+%](.*)$")
-    local lineMs = ls and tonumber(ls) or nil
-    if lineMs and text then
-      local parts, pos = {}, 1
-      while true do
-        local s, _, wstart, after = string.find(text, "%((%d+),%d+,%d+%)()", pos)
-        if not s then break end
-        local ne = string.find(text, "%(%d+,%d+,%d+%)", after)
-        local chunk = string.sub(text, after, (ne or (#text + 1)) - 1)
+    if ls then
+      local parts, k = {}, 0
+      -- One gmatch pass instead of find(second marker) per word: the old
+      -- double-find per marker measured 5.9 ms on a 6 KB yrc.
+      for wstart, chunk in text:gmatch("%((%d+),%d+,%d+%)([^(]*)") do
         if trim(chunk) ~= "" then
-          parts[#parts + 1] = lrcTime(tonumber(wstart) or 0, "<", ">") .. trim(chunk)
+          k = k + 1
+          parts[k] = lrcTime(tonumber(wstart) or 0, "<", ">") .. trim(chunk)
         end
-        pos = ne or (#text + 1)
       end
-      if #parts > 0 then
-        out[#out + 1] = lrcTime(lineMs, "[", "]") .. table.concat(parts, " ")
+      if k > 0 then
+        n = n + 1
+        out[n] = lrcTime(tonumber(ls), "[", "]") .. table.concat(parts, " ", 1, k)
       end
     end
   end
-  return table.concat(out, "\n")
+  return table.concat(out, "\n", 1, n)
 end
 
 -- Conservative accept for third-party matches: the normalized title must be
@@ -393,7 +601,7 @@ function lib.trackMatches(want, got)
   if wd > 0 and gd > 0 and math.abs(wd - gd) > 5 then return false end
   local wa, ga = norm(want.artist), norm(got.artist)
   if wa == "" or ga == "" then return true end
-  return wa == ga or ga:find(wa, 1, true) ~= nil or wa: find(ga, 1, true) ~= nil
+  return wa == ga or ga:find(wa, 1, true) ~= nil or wa:find(ga, 1, true) ~= nil
 end
 
 -- Do two lyric bodies say the same words? The comparison is a word bag —
@@ -431,6 +639,47 @@ end
 -- The cache lives in a `lyrics/` subfolder of the plugin data dir. The host
 -- does not create parent folders on write, so every writer must ask for the
 -- directory explicitly before writing a file into it.
+-- Decode a file:// URI into a local path; non-file schemes (and garbage) are
+-- ignored. Percent-escapes (%XX) are decoded.
+function lib.fileUriToPath(uri)
+  if type(uri) ~= "string" or uri == "" then return nil end
+  local low = uri:lower()
+  if low:sub(1, 7) ~= "file://" then return nil end
+  -- keep the original casing of the path; only the scheme is case-insensitive
+  local path = uri:sub(8)
+  -- a third slash (file:///) is part of the empty authority; collapse it
+  if path:sub(1, 1) == "/" then
+    -- already an absolute path, nothing to do
+  else
+    path = "/" .. path
+  end
+  path = path:gsub("%%(%x%x)", function(h) return string.char(tonumber(h, 16)) end)
+  if path == "" or path == "/" then return nil end
+  return path
+end
+
+-- Candidate sidecar .lrc path next to an audio file given by a file:// URI.
+-- Returns "<dir>/<basename>.lrc" with the audio extension stripped, or nil
+-- for non-file URIs. Read-only: callers must never write to this location.
+function lib.sidecarLyricPath(uri)
+  local path = lib.fileUriToPath(uri)
+  if not path then return nil end
+  local dir = path:match("^(.*)/[^/]+$")
+  local base = path:match("([^/]+)$")
+  if not base then return nil end
+  -- strip the audio extension
+  base = base:gsub("%.[^%.]+$", "")
+  if base == "" then return nil end
+  if dir and dir ~= "" then
+    return dir .. "/" .. base .. ".lrc"
+  end
+  return base .. ".lrc"
+end
+
+-- aliases (various names callers/tests may use)
+-- aliases removed
+
+
 function lib.cachePaths(dataDir, artist, title)
   if not dataDir or dataDir == "" then return nil end
   local dir = dataDir .. "/lyrics"
@@ -461,6 +710,583 @@ function lib.sourceOrder(cfg)
     if not seen[id] then out[#out + 1] = id end
   end
   return out
+end
+
+-- parsing "Artist — Title" merged into title, when MPRIS yt-music reports an empty artist.
+-- Only when artist is empty; split at the FIRST " - "/" — ": the first part -> artist,
+-- the second -> title. Conservative: no cleanup of "(Official Video)" and the like.
+function lib.splitTitleArtist(title, artist)
+    title = title or ""
+    artist = artist or ""
+    if trim(artist) ~= "" then
+        return title, artist
+    end
+    local bestPos, bestSepLen = nil, 0
+    for _, sep in ipairs({ " — ", " - " }) do
+        local i = title:find(sep, 1, true)
+        if i and (bestPos == nil or i < bestPos) then
+            bestPos = i
+            bestSepLen = #sep
+        end
+    end
+    if bestPos then
+        local a = title:sub(1, bestPos - 1)
+        local t = title:sub(bestPos + bestSepLen)
+        if trim(a) ~= "" and trim(t) ~= "" then
+            return trim(t), trim(a)
+        end
+    end
+    return title, artist
+end
+
+-- split aliases removed
+
+-- Smooth position projection: last known position + wall clock.
+-- nowMs / sampleMs in milliseconds, lastPosSec in seconds; playing — bool;
+-- lengthSec — optional upper bound (cap).
+function lib.projectPosition(lastPosSec, sampleMs, nowMsV, playing, lengthSec)
+  lastPosSec = tonumber(lastPosSec) or 0
+  sampleMs = tonumber(sampleMs) or nowMsV or 0
+  nowMsV = tonumber(nowMsV) or sampleMs
+  local len = tonumber(lengthSec) or 0
+  local pos = lastPosSec
+  if playing then
+    local delta = (nowMsV - sampleMs) / 1000.0
+    if delta < 0 then delta = 0 end
+    pos = lastPosSec + delta
+  end
+  -- The display must NEVER exceed the duration (the 3:18 / 3:16 class) -
+  -- clamped on every path, including a stale base while paused.
+  if len > 0 and pos > len then pos = len end
+  return pos
+end
+
+-- Unified position interpolator for every entry (panel/panel-mini/desktop).
+-- Accepts either the state table s or positional arguments
+-- (lastPosSec, sampleMs, nowMs, playing, lengthSec) like projectPosition.
+function lib.interpPos(...)
+  local args = {...}
+  if type(args[1]) == "table" then
+    local s = args[1]
+    local nowOverride = args[2]
+    local nowMsV = nowOverride
+    if type(nowMsV) ~= "number" then
+      nowMsV = 0
+      pcall(function() nowMsV = noctalia.nowMs() end)
+      if type(nowMsV) ~= "number" or nowMsV <= 0 then nowMsV = os.time() * 1000 end
+    end
+    local sampleMs = s.sampleMs or s.posAtMs or s.lastSnapMs or 0
+    if not sampleMs or sampleMs == 0 then sampleMs = nowMsV end
+    return lib.projectPosition(s.posSec or s.position or s.pos or 0, sampleMs, nowMsV, s.playing, s.lengthSec or s.length or s.duration or s.durationSec)
+  end
+  return lib.projectPosition(args[1], args[2], args[3], args[4], args[5])
+end
+
+-- Parsing the noctalia.mediaPlayer() response (plugin_api 51): tolerant, does not break
+-- on schema differences. Returns a normalized table or nil.
+function lib.parseMediaPlayerResponse(resp)
+  if type(resp) ~= "table" then return nil end
+  --(resp may be wrapped as { data = {...} } or bare)
+  local f = resp
+  if type(resp.data) == "table" and type(resp.data.title) ~= nil then f = resp.data end
+  local function g(key, ...)
+    -- try a list of candidate keys
+    for _, k in ipairs({...}) do
+      local v = f[k]
+      if v ~= nil then return v end
+    end
+    return f[key]
+  end
+  local title = g("title", "Title") or ""
+  local artist = g("artist", "Artist", "artists") or ""
+  -- artist may be a list
+  if type(artist) == "table" then
+    local parts = {}
+    for _, a in ipairs(artist) do
+      if type(a) == "string" then parts[#parts+1] = a
+      elseif type(a) == "table" then parts[#parts+1] = a.name or a.text or "" end
+    end
+    artist = table.concat(parts, ", ")
+  end
+  local album = g("album", "Album") or ""
+  -- Units differ across shell versions: lengthSec/durationSec (seconds),
+  -- lengthMs/durationMs (milliseconds), lengthUs/length_us/mpris:length
+  -- (microseconds), or a bare length/duration in ANY of them. Normalize per
+  -- known key first; only the bare fallback uses a magnitude heuristic.
+  -- (A parsed length of 0 showed live as "1:25 / 0:00" on the sync path.)
+  local lengthSec = tonumber(g("lengthSec", "durationSec")) or 0
+  if lengthSec == 0 then
+    lengthSec = (tonumber(g("lengthMs", "durationMs")) or 0) / 1000
+  end
+  if lengthSec == 0 then
+    lengthSec = (tonumber(g("lengthUs", "length_us")) or 0) / 1e6
+  end
+  if lengthSec == 0 then
+    local raw = tonumber(g("length", "Length", "duration", "durationSec"))
+    if raw then
+      if raw > 1e6 then raw = raw / 1e6
+      elseif raw > 1e4 then raw = raw / 1000 end
+      lengthSec = raw
+    end
+  end
+  local posSec = tonumber(g("posSec", "positionSec")) or 0
+  if posSec == 0 then posSec = (tonumber(g("positionMs", "posMs")) or 0) / 1000 end
+  if posSec == 0 then posSec = (tonumber(g("positionUs", "position_us")) or 0) / 1e6 end
+  if posSec == 0 then
+    local raw = tonumber(g("position", "Position"))
+    if raw then
+      if raw > 1e6 then raw = raw / 1e6
+      elseif raw > 1e4 then raw = raw / 1000 end
+      posSec = raw
+    end
+  end
+  local status = g("playback_status", "playbackStatus", "status", "Status") or ""
+  local playing = (tostring(status):lower() == "playing") or (g("playing", "isPlaying") == true)
+  local busName = g("bus_name", "busName", "playerBusName") or ""
+  local ident = g("identity", "playerName", "name") or ""
+  local canSeek = (g("canSeek", "can_seek") == nil) and true or (g("canSeek", "can_seek") == true)
+  -- Transport caps are OPTIONAL in MPRIS and several hosts omit them. Unknown
+  -- means ENABLED (optimistic): Next/Previous are near-universal and the
+  -- command path refreshes the caps after the call. Treating "unknown" as "no"
+  -- silently disabled both buttons on every sync-path player (owner report).
+  local canGoNext = (g("canGoNext", "can_go_next") == nil) and true or (g("canGoNext", "can_go_next") == true)
+  local canGoPrev = (g("canGoPrev", "can_go_previous") == nil) and true or (g("canGoPrev", "can_go_previous") == true)
+  local artUrl = g("artUrl", "art_url", "art", "mpris:artUrl", "artUrlMs") or ""
+  local trackUrl = g("trackUrl", "track_url", "url", "xesam:url", "xesamUrl") or ""
+  return {
+    title = tostring(title),
+    artist = tostring(artist),
+    album = tostring(album),
+    artUrl = tostring(artUrl),
+    trackUrl = tostring(trackUrl),
+    lengthSec = lengthSec,
+    posSec = posSec,
+    playing = playing,
+    status = tostring(status),
+    busName = tostring(busName),
+    identity = tostring(ident),
+    canSeek = canSeek,
+    canGoNext = canGoNext,
+    canGoPrev = canGoPrev,
+  }
+end
+
+-- Index of the active lyric line for a given playback position: the last
+-- line whose timestamp <= pos. Returns -1 when no line has started yet
+-- (intro / before first timestamp). Plain/unsynced lines (time < 0) never
+-- become active here: callers treat -1 as "highlight nothing".
+function lib.activeIndex(lines, pos)
+  local active = -1
+  lines = lines or {}
+  for i = 1, #lines do
+    local t = lines[i] and lines[i].time
+    if type(t) == "number" and t >= 0 then
+      if t <= pos then
+        active = i
+      else
+        break
+      end
+    end
+  end
+  return active
+end
+
+-- Should the lyrics area show loaded lyrics for this status? Single source of
+-- truth for the "ready or choose-with-lyrics" rule every surface re-implemented
+-- (the audits counted three different spellings).
+function lib.isLyricsShown(status)
+  return status == "ready" or status == "choose"
+end
+
+-- Do two track *claims* refer to the same real track despite MPRIS
+-- metadata drift (title "Big Dawgs" -> "Big Dawgs (feat. Kalmi)", length 0 -> 190s)?
+-- Returns true only for the drift we want to collapse, NOT for distinct
+-- remixes: artist change or a non-prefix title change is a different track,
+-- and a suffix added after a known (non-zero) duration is also a different
+-- track.
+function lib.sameClaim(a, b)
+  if type(a) ~= "table" or type(b) ~= "table" then return false end
+  local function field(t, k)
+    local v = t[k]
+    if v == nil then return "" end
+    return tostring(v)
+  end
+  local function dur(t)
+    local d = t.durationSec or t.lengthSec
+    if d == nil and t.lengthUs ~= nil then d = (tonumber(t.lengthUs) or 0) / 1000000 end
+    local n = tonumber(d)
+    if not n or n < 0 then return 0 end
+    return n
+  end
+  local function norm(s) return trim(tostring(s or ""):lower()) end
+  local ta, tb = norm(field(a, "title")), norm(field(b, "title"))
+  local aa, ab = norm(field(a, "artist")), norm(field(b, "artist"))
+  if aa ~= "" and ab ~= "" and aa ~= ab then return false end
+  if ta == "" or tb == "" then return false end
+  if ta == tb then return true end
+  local prefix = (tb:sub(1, #ta) == ta) or (ta:sub(1, #tb) == tb)
+  if not prefix then return false end
+  local da, db = dur(a), dur(b)
+  -- at least one side must have unknown (zero) duration to collapse drift
+  if da ~= 0 and db ~= 0 then return false end
+  return true
+end
+
+-- (lib.normalizePlayer deleted: dead since the service reads the host
+--  response through parseMediaPlayerResponse + the variant shim; both
+--  re-audits flagged the ~80-line duplicate.)
+
+function lib.trackKey(ident, title, artist, lengthUs)
+  return tostring(ident or "") .. "|" .. tostring(title or "") .. "|"
+    .. tostring(artist or "") .. "|"
+    .. tostring(math.floor((tonumber(lengthUs) or 0) + 0.5))
+end
+
+-- Combine the global offset setting with a per-track override. An empty/nil
+-- override means "global only"; a numeric override adds to the global value.
+function lib.effectiveOffsetMs(globalMs, overrideMs)
+  local g = tonumber(globalMs) or 0
+  if type(overrideMs) == "number" then return g + overrideMs end
+  return g
+end
+
+-- Mutate a per-track offsets map (pure; the service owns the IO): a numeric
+-- value sets/replaces the override, nil removes it. Bad values coerce to 0.
+function lib.updateOffsetMap(t, key, value)
+  if type(t) ~= "table" or not key or key == "" then return t end
+  if value == nil then t[key] = nil else t[key] = tonumber(value) or 0 end
+  return t
+end
+
+
+-- ── notes during gaps (instrumental gaps) ────────────────────────────────────
+-- Estimate of when a line stops being sung. Word markers: last word + average slot
+-- (the way the fill ends in fillProgress). Without markers — an estimate from the word
+-- count (≈0.4 s/word), clamped to [1.5, 8] s. The end is never later than the start of
+-- the next line: on a line shorter than its span the marker cannot "eat" its beginning.
+function lib.lineSungEnd(lines, idx, trackEndSec)
+  lines = lines or {}
+  local cur = lines[idx]
+  if type(cur) ~= "table" then return 0 end
+  local startT = tonumber(cur.time) or 0
+  local nxt = lines[idx + 1]
+  local spanEnd = (type(nxt) == "table" and tonumber(nxt.time))
+    or tonumber(trackEndSec)
+  local words = cur.words
+  local sungEnd
+  if type(words) == "table" and #words > 0 then
+    local n = #words
+    local avg = (n > 1) and ((words[n] - words[1]) / (n - 1)) or 0.35
+    sungEnd = words[n] + math.max(0.15, avg)
+  else
+    local count = 0
+    for _ in tostring(cur.text or ""):gmatch("%S+") do count = count + 1 end
+    local est = 0.4 * count
+    if est < 1.5 then est = 1.5 end
+    if est > 8 then est = 8 end
+    sungEnd = startT + est
+  end
+  if spanEnd and sungEnd > spanEnd then sungEnd = spanEnd end
+  return sungEnd
+end
+
+-- Pause marker instead of a stale line: the line is shown until the vocals end
+-- (lineSungEnd), then a tail runs until the next line. If the tail >= the threshold
+-- (thresholdMs decides which pause counts as instrumental) — during the tail
+-- we show the marker. The tail of the last line with an unknown track end does not
+-- count as a pause: the marker would blink in the silence after the text until stop.
+function lib.activeOrPause(lines, pos, thresholdMs, markerText, trackEndSec)
+  lines = lines or {}
+  thresholdMs = tonumber(thresholdMs) or 5000
+  markerText = (type(markerText) == "string" and markerText ~= "") and markerText or "♪♪♪"
+  pos = tonumber(pos) or 0
+  local idx = lib.activeIndex(lines, pos)
+  if idx < 1 then return { kind = "line", index = idx } end
+  if pos < lib.lineSungEnd(lines, idx, trackEndSec) then
+    return { kind = "line", index = idx }
+  end
+  local nxt = lines[idx + 1]
+  local gapEnd = (type(nxt) == "table" and tonumber(nxt.time)) or tonumber(trackEndSec)
+  if gapEnd == nil then return { kind = "line", index = idx } end
+  if gapEnd - lib.lineSungEnd(lines, idx, trackEndSec) >= thresholdMs / 1000 then
+    return { kind = "pause", index = idx, text = markerText }
+  end
+  return { kind = "line", index = idx }
+end
+lib.activeLineOrPause = lib.activeOrPause
+lib.lineOrPause = lib.activeOrPause
+lib.gapMarkerActive = function(lines, pos, thresholdMs)
+  return lib.activeOrPause(lines, pos, thresholdMs).kind == "pause"
+end
+
+-- ── Export to sidecar .lrc (v1.2.0) ─────────────────────────────────────────
+-- Serialize normalized lyric lines back to LRC. Timestamps are emitted AS IN
+-- SOURCE (the display offset never enters the file). Three modes, decided per
+-- line:
+--   * wordTimings or line.words present -> enhanced LRC (<mm:ss.xx>word)
+--   * time >= 0 -> synced line (<...>[mm:ss.xx]? here) [mm:ss.xx]text
+--   * otherwise -> plain line (text only)
+-- Accepts either a list of lines (as returned by parseLrc) or an optional
+-- leading mode string. Mode override: "enhanced"/"synced"/"plain" forces all
+-- lines into that mode.
+local function lrcTimestamp(sec)
+  sec = tonumber(sec) or 0
+  if sec < 0 then sec = 0 end
+  local total = math.floor(sec)
+  local frac = sec - total
+  local cs = math.floor(frac * 100 + 0.5)
+  if cs >= 100 then cs = 99; total = total + 1 end
+  return string.format("%02d:%02d.%02d", math.floor(total / 60), total % 60, cs)
+end
+
+function lib.serializeLrc(lines, mode)
+  if type(lines) == "string" then mode = lines; lines = nil end
+  lines = lines or {}
+  local out = {}
+  for _, l in ipairs(lines) do
+    -- NOTE: no `goto`/labels here on purpose - Luau (the host) has no goto,
+    -- while plain lua/luac accept it. Guarded nesting instead of `continue`.
+    if type(l) == "table" then
+      local text = lib.trim(l.text or "")
+      if text ~= "" then
+        local t = tonumber(l.time)
+        local force = mode
+        local hasWords = type(l.words) == "table" and #l.words > 0
+        if force == "plain" then
+          out[#out+1] = text
+        elseif force == "enhanced" or (force == nil and hasWords) then
+          local ts = lrcTimestamp((t and t >= 0) and t or 0)
+          local toks = {}
+          for w in text:gmatch("%S+") do toks[#toks+1] = w end
+          local words = l.words
+          if not (type(words) == "table" and #words > 0) then
+            out[#out+1] = "[" .. ts .. "]" .. text
+          else
+            local buf = {}
+            local ti = 1
+            for i, w in ipairs(words) do
+              buf[#buf+1] = "<" .. lrcTimestamp(tonumber(w) or 0) .. ">"
+              if toks[ti] then buf[#buf+1] = toks[ti]; ti = ti + 1 end
+              if ti <= #toks then buf[#buf+1] = " " end
+            end
+            local line = "[" .. ts .. "] " .. table.concat(buf):gsub("%s+$","")
+            out[#out+1] = line
+          end
+        elseif t and t >= 0 then
+          out[#out+1] = "[" .. lrcTimestamp(t) .. "]" .. text
+        else
+          out[#out+1] = text
+        end
+      end
+    end
+  end
+  return table.concat(out, "\n")
+end
+
+-- aliases (various names tests/callers may use)
+lib.toLrc = lib.serializeLrc
+lib.linesToLrc = lib.serializeLrc
+lib.exportLrc = lib.serializeLrc
+lib.lyricsToLrc = lib.serializeLrc
+lib.serializeLyrics = lib.serializeLrc
+lib.toLRC = lib.serializeLrc
+lib.lrcSerialize = lib.serializeLrc
+
+-- Choose a save path for an exported .lrc.
+--   file:// track -> sidecar path (still, caller must check existence itself)
+--   otherwise -> (localLyricsDir or dataDir)/"<artist> - <title>.lrc"
+function lib.exportLrcPath(uri, artist, title, dataDir, localLyricsDir)
+  local sp = lib.sidecarLyricPath and lib.sidecarLyricPath(uri)
+  if sp then return sp end
+  local dir = (type(localLyricsDir) == "string" and localLyricsDir ~= "" and localLyricsDir)
+              or (type(dataDir) == "string" and dataDir ~= "" and dataDir .. "/lyrics") or ""
+  local name = lib.sanitizePart(artist or "") .. " - " .. lib.sanitizePart(title or "")
+  if name == " - " then name = "lyrics" end
+  if dir ~= "" then return dir .. "/" .. name .. ".lrc" end
+  return name .. ".lrc"
+end
+lib.lrcExportPath = lib.exportLrcPath
+lib.chooseExportPath = lib.exportLrcPath
+lib.exportPath = lib.exportLrcPath
+
+-- Visibility helper for desktop overlay.
+function lib.overlayVisible(state)
+  state = state or {}
+  -- Fail closed: the overlay is opt-in, so anything but an explicit `true`
+  -- keeps the surface hidden.
+  if state.overlay_enabled ~= true then return false end
+  if state.playing ~= true then return false end
+  if state.hasLyrics ~= true then return false end
+  if (state.status and state.status ~= "" and not lib.isLyricsShown(state.status)) then return false end
+  return true
+end
+lib.isOverlayVisible = lib.overlayVisible
+
+-- Pick OUR desktop-widget instance out of the host's `desktop_widgets` config
+-- table. The desktopWidget.* library has no size getter (only render /
+-- setWantsSecondTicks / setNeedsFrameTick / setVisible), so the box comes from
+-- the same config the widget editor writes: box_width / box_height per
+-- instance. Pure and defensive: any surprise -> nil, and the widget keeps its
+-- content-sized layout.
+--   preferredOutput - the focused output's connector name; when several
+--   instances of this widget exist, the one on that output wins.
+function lib.pickWidgetBox(cfg, preferredOutput, probe)
+  if type(cfg) ~= "table" or type(cfg.widget) ~= "table" then return nil end
+  -- Which instance is this script drawing for? The host stores per-INSTANCE
+  -- settings under [widget.<id>.settings] and noctalia.getConfig returns the
+  -- CALLING instance's values (verified live: changing one instance's
+  -- font_size changed only that widget). So score every candidate by how many
+  -- of its settings agree with `probe(key)` and take the best one; without a
+  -- probe (or with ties) the first id wins.
+  local ids = {}
+  for id in pairs(cfg.widget) do ids[#ids + 1] = id end
+  table.sort(ids)
+  local best, bestScore = nil, -math.huge
+  for _, id in ipairs(ids) do
+    local w = cfg.widget[id]
+    if type(w) == "table"
+      and w.type == "tranzem/media-lyrics:desktop"
+      and w.enabled ~= false then
+      local bw = tonumber(w.box_width) or 0
+      local bh = tonumber(w.box_height) or 0
+      if bw > 0 and bh > 0 then
+        local settings = type(w.settings) == "table" and w.settings or {}
+        local score = 0
+        if type(probe) == "function" then
+          for k, v in pairs(settings) do
+            local ok, eff = pcall(probe, k)
+            if ok and eff ~= nil then
+              local same
+              if type(v) == "number" then
+                same = math.abs((tonumber(eff) or 0) - v) < 0.001
+              else
+                same = (eff == v)
+              end
+              score = score + (same and 1 or -1)
+            end
+          end
+        end
+        if preferredOutput ~= nil and w.output == preferredOutput then
+          score = score + 0.5
+        end
+        if score > bestScore then
+          bestScore = score
+          local pad = tonumber(settings.background_padding) or 0
+          if pad < 0 then pad = 0 end
+          best = { w = bw, h = bh, pad = pad, output = w.output,
+            radius = tonumber(settings.background_radius) or 0 }
+        end
+      end
+    end
+  end
+  return best
+end
+
+-- Pixel size of an image file, read from its own header.
+-- WHY this exists: ui.image sizes itself from the container WIDTH and derives
+-- the height from the source aspect (`fit = "cover"` ignores a declared
+-- height, `fit = "fill"` honours it but derives the width). A panel is square,
+-- so a non-square cover leaves an uncovered band that no amount of layout
+-- tuning can close - the aspect is the missing input. Parsing it here keeps
+-- the knowledge in one place and out of the render path (see the cache in
+-- service.luau).
+-- Supports PNG, JPEG (SOFn) and WebP (VP8X/VP8/VP8L). Returns w, h or nil.
+local function be32(s, i)
+  local a, b, c, d = s:byte(i, i + 3)
+  if not d then return nil end
+  return ((a * 256 + b) * 256 + c) * 256 + d
+end
+
+local function be16(s, i)
+  local a, b = s:byte(i, i + 1)
+  if not b then return nil end
+  return a * 256 + b
+end
+
+-- WebP stores its frame sizes little-endian (PNG/JPEG are big-endian).
+local function le16(s, i)
+  local a, b = s:byte(i, i + 1)
+  if not b then return nil end
+  return a + b * 256
+end
+
+function lib.imageSize(path)
+  if type(path) ~= "string" or path == "" then return nil end
+  -- The lib is loaded by the test suite too, where the host API is absent.
+  if type(noctalia) ~= "table" or type(noctalia.readFile) ~= "function" then return nil end
+  local ok, data = pcall(noctalia.readFile, path)
+  if not ok or type(data) ~= "string" or #data < 30 then return nil end
+  -- PNG: 8-byte signature, then IHDR with width/height at 17 and 21.
+  if data:sub(2, 4) == "PNG" then
+    local w, h = be32(data, 17), be32(data, 21)
+    if w and h and w > 0 and h > 0 then return w, h end
+    return nil
+  end
+  -- WebP: RIFF....WEBP, then a chunk tag.
+  if data:sub(1, 4) == "RIFF" and data:sub(9, 12) == "WEBP" then
+    local tag = data:sub(13, 16)
+    if tag == "VP8X" then
+      local b1, b2, b3 = data:byte(25, 27)
+      local c1, c2, c3 = data:byte(28, 30)
+      if b3 and c3 then
+        local w = 1 + b1 + b2 * 256 + b3 * 65536
+        local h = 1 + c1 + c2 * 256 + c3 * 65536
+        return w, h
+      end
+    elseif tag == "VP8 " then
+      -- 3-byte frame tag + 3-byte start code, then 14-bit size fields.
+      local w = le16(data, 27)
+      local h = le16(data, 29)
+      if w and h and w > 0 and h > 0 then return w % 16384, h % 16384 end
+    elseif tag == "VP8L" then
+      -- Lossless: width and height are two packed 14-bit fields.
+      local b1, b2, b3, b4 = data:byte(22, 25)
+      if b4 then
+        local w = 1 + (b1 + (b2 % 64) * 256)
+        local h = 1 + ((b2 // 64) + (b3 * 4) + ((b4 % 16) * 1024))
+        return w, h
+      end
+    end
+    return nil
+  end
+  -- JPEG: walk the marker chain until a Start-Of-Frame segment.
+  if data:byte(1) == 0xFF and data:byte(2) == 0xD8 then
+    local i = 3
+    local n = #data
+    while i <= n - 9 do
+      if data:byte(i) ~= 0xFF then
+        i = i + 1
+      else
+        local marker = data:byte(i + 1)
+        if marker == 0xFF then
+          i = i + 1
+        elseif marker >= 0xC0 and marker <= 0xCF
+          and marker ~= 0xC4 and marker ~= 0xC8 and marker ~= 0xCC then
+          local h = be16(data, i + 5)
+          local w = be16(data, i + 7)
+          if w and h and w > 0 and h > 0 then return w, h end
+          return nil
+        elseif marker == 0xD8 or marker == 0xD9 or (marker >= 0xD0 and marker <= 0xD7) then
+          i = i + 2
+        else
+          local len = be16(data, i + 2)
+          if not len or len < 2 then return nil end
+          i = i + 2 + len
+        end
+      end
+    end
+    return nil
+  end
+  return nil
+end
+
+-- Width / height as a single number, or nil when the file is unreadable or the
+-- format is unknown. Callers treat nil as "square" (the safe default: a square
+-- cover fills a square panel exactly).
+function lib.imageAspect(path)
+  local w, h = lib.imageSize(path)
+  if not w or not h or h == 0 then return nil end
+  return w / h
 end
 
 return lib

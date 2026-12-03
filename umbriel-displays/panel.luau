@@ -13,8 +13,7 @@ local outputs = {}
 local selectedName = ""
 local status = ""
 local statusIsError = false
--- ui.toggle keeps the state the pointer put it in, so a refused change needs a
--- new node to be drawn from `checked` again rather than from the flip.
+-- A rejected write needs a new toggle key to restore its checked state.
 local powerKey = 0
 
 local render
@@ -28,15 +27,6 @@ local function fail(message)
 end
 
 -- ── Model ──────────────────────────────────────────────────────────────────
-
-local function selected()
-  for _, output in ipairs(outputs) do
-    if output.name == selectedName then
-      return output
-    end
-  end
-  return nil
-end
 
 local function scaleSteps(output)
   local list = {}
@@ -92,7 +82,7 @@ local function load()
       for _, entry in ipairs(outputs) do
         entry.section = displays.sectionFor(sections, entry)
       end
-      if selected() == nil then
+      if displays.findOutput(outputs, selectedName) == nil then
         selectedName = outputs[1] ~= nil and outputs[1].name or ""
       end
     end
@@ -226,7 +216,7 @@ render = function()
     return
   end
 
-  local output = selected()
+  local output = displays.findOutput(outputs, selectedName)
   if output == nil then
     panel.render(ui.column({ flexGrow = 1, gap = 14 }, {
       controls.header(tr("title"), headerButtons()),
@@ -307,7 +297,7 @@ local function enabledCount()
 end
 
 function onEnabledChange(value)
-  local output = selected()
+  local output = displays.findOutput(outputs, selectedName)
   if output == nil then
     return
   end
@@ -331,7 +321,7 @@ local function applyMode(output, mode)
 end
 
 applyRefresh = function(hz)
-  local output = selected()
+  local output = displays.findOutput(outputs, selectedName)
   if output == nil then
     return
   end
@@ -342,7 +332,7 @@ applyRefresh = function(hz)
 end
 
 applyScale = function(label)
-  local output = selected()
+  local output = displays.findOutput(outputs, selectedName)
   local scale = tonumber(string.match(label, "^([%d.]+)"))
   if output == nil or scale == nil then
     return
@@ -354,7 +344,7 @@ applyScale = function(label)
 end
 
 applyWorkspaces = function(count)
-  local output = selected()
+  local output = displays.findOutput(outputs, selectedName)
   if output == nil then
     return
   end
@@ -366,7 +356,7 @@ applyWorkspaces = function(count)
 end
 
 function onResolutionChange(_index, text)
-  local output = selected()
+  local output = displays.findOutput(outputs, selectedName)
   if output == nil then
     return
   end

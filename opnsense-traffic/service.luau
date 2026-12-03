@@ -62,22 +62,52 @@ local function saveHidden()
 	storage.writeJson(p, ids)
 end
 
--- nil when visible, else "panel" or "settings" (where it was hidden).
-local function hiddenBy(id, name, device)
-	local list = noctalia.getConfig("hidden_interfaces")
+-- The entries of a string_list setting, trimmed and lowercased, as a set;
+-- nil when it has none. Read once per poll: getConfig builds a new table for
+-- a list on every call.
+local function nameSet(key)
+	local list = noctalia.getConfig(key)
+	local set = nil
 	for _, entry in ipairs(type(list) == "table" and list or {}) do
 		local wanted = noctalia.string.trim(tostring(entry)):lower()
-		if wanted ~= "" and (wanted == id:lower() or wanted == name:lower() or wanted == device:lower()) then
-			return "settings"
+		if wanted ~= "" then
+			set = set or {}
+			set[wanted] = true
 		end
 	end
-	if panelHidden[id] then
+	return set
+end
+
+-- Whether a set from nameSet names an interface by id, name or device; the
+-- names are lowercased by the caller.
+local function names(set, id, name, device)
+	return set ~= nil and (set[id] or set[name] or set[device]) == true
+end
+
+-- nil when visible, else "panel" or "settings" (where it was hidden).
+-- `hidden` is nameSet("hidden_interfaces"), id/name/device lowercased except
+-- `rawId`, the key of panelHidden.
+local function hiddenBy(hidden, rawId, id, name, device)
+	if names(hidden, id, name, device) then
+		return "settings"
+	end
+	if panelHidden[rawId] then
 		return "panel"
 	end
 	return nil
 end
 
 peaks.load()
+
+-- This PC's own rate from Noctalia's system monitor (show_local), with a
+-- history for the graph. Its scale is the link speed of the network card,
+-- not a measured peak. nil while turned off or the source is unavailable.
+local pc = nil
+local pcHistory = { id = "", rx = {}, tx = {}, sampledAt = nil }
+-- Read once, then again only while unknown (a card that has no link yet at
+-- start), after waking up (renegotiation) or when the interface setting changes.
+local LINK_RETRY_MS = 30 * 1000
+local link = { name = nil, bytesPerSec = 0, at = 0, stale = true }
 loadHidden()
 -- From /api/interfaces/overview: the first interface with a default route
 -- (auto-detect) and every one that has one (WAN side, see isWanSide).
@@ -194,6 +224,7 @@ end
 
 local function publish(snapshot)
 	snapshot.updatedAt = noctalia.nowMs()
+	snapshot.pc = pc
 	noctalia.state.set(SNAPSHOT_KEY, snapshot)
 end
 
@@ -253,24 +284,15 @@ end
 -- network behind the interface downloads. WAN side is the wan_interfaces
 -- setting when set, else interfaces with a default route plus any whose
 -- identifier or name contains "wan" (OPNsense's default WAN, PPPoE parents).
-local function isWanSide(id, name, device)
-	local list = noctalia.getConfig("wan_interfaces")
-	local configured = false
-	for _, entry in ipairs(type(list) == "table" and list or {}) do
-		local wanted = noctalia.string.trim(tostring(entry)):lower()
-		if wanted ~= "" then
-			configured = true
-			if wanted == id:lower() or wanted == name:lower() or wanted == device:lower() then
-				return true
-			end
-		end
+-- `wan` is nameSet("wan_interfaces"), id/name/device lowercased except
+-- `rawId`, the key of detected.upstream.
+local function isWanSide(wan, rawId, id, name, device)
+	if wan ~= nil then
+		return names(wan, id, name, device)
 	end
-	if configured then
-		return false
-	end
-	return detected.upstream[id] == true
-		or id:lower():find("wan", 1, true) ~= nil
-		or name:lower():find("wan", 1, true) ~= nil
+	return detected.upstream[rawId] == true
+		or id:find("wan", 1, true) ~= nil
+		or name:find("wan", 1, true) ~= nil
 end
 
 -- Matches the configured name against identifier (opt1), description (WAN) and
@@ -332,10 +354,13 @@ local function handleTraffic(response)
 	local maxGap = math.max(tonumber(config("poll_interval", 2)) or 2, 1) * 5
 	local interfaces = {}
 	local hidden = {}
+	local hiddenSet = nameSet("hidden_interfaces")
+	local wanSet = nameSet("wan_interfaces")
 	for _, base in ipairs(all) do
 		local id = base.id
 		local info = data.interfaces[id]
-		local by = id ~= selectedId and hiddenBy(id, base.name, base.device) or nil
+		local lowId, lowName, lowDevice = id:lower(), base.name:lower(), base.device:lower()
+		local by = id ~= selectedId and hiddenBy(hiddenSet, id, lowId, lowName, lowDevice) or nil
 		local rx = tonumber(info["bytes received"])
 		local tx = tonumber(info["bytes transmitted"])
 		if by ~= nil then
@@ -361,7 +386,7 @@ local function handleTraffic(response)
 				counters[id] = { rx = rx, tx = tx, t = now }
 			end
 			local rate = rates[id] or { rx = 0, tx = 0 }
-			local wanSide = isWanSide(id, base.name, base.device)
+			local wanSide = isWanSide(wanSet, id, lowId, lowName, lowDevice)
 			if not wanSide then
 				rate = { rx = rate.tx, tx = rate.rx }
 			end
@@ -434,11 +459,100 @@ local function handleTraffic(response)
 	})
 end
 
+-- Link speed in bytes/s from sysfs: the named interface, or the sum over the
+-- physical interfaces that report one (a card that is down or wireless has
+-- none). 0 when unknown.
+local function refreshLink(name)
+	link.name = name
+	link.at = noctalia.nowMs()
+	link.stale = false
+	local candidates = {}
+	if name ~= "" then
+		candidates = { name }
+	else
+		for _, entry in ipairs(noctalia.listDir("/sys/class/net") or {}) do
+			if noctalia.fileExists("/sys/class/net/" .. entry .. "/device") then
+				table.insert(candidates, entry)
+			end
+		end
+	end
+	local pending = #candidates
+	local mbit = 0
+	if pending == 0 then
+		link.bytesPerSec = 0
+		return
+	end
+	local function done()
+		pending -= 1
+		if pending == 0 and link.name == name then
+			link.bytesPerSec = mbit * 125000
+		end
+	end
+	for _, entry in ipairs(candidates) do
+		local accepted = noctalia.readFileAsync("/sys/class/net/" .. entry .. "/speed", function(contents)
+			local value = tonumber(noctalia.string.trim(tostring(contents or "")))
+			if value ~= nil and value > 0 then
+				mbit += value
+			end
+			done()
+		end)
+		if not accepted then
+			done()
+		end
+	end
+end
+
+local function samplePc()
+	if config("show_local", false) ~= true or noctalia.systemStats == nil then
+		pc = nil
+		return
+	end
+	local stats = noctalia.systemStats()
+	if type(stats) ~= "table" or type(stats.net) ~= "table" then
+		pc = nil
+		return
+	end
+	local name = noctalia.string.trim(tostring(config("local_interface", "")))
+	local rates = stats.net
+	if name ~= "" then
+		rates = type(stats.net.interfaces) == "table" and stats.net.interfaces[name] or nil
+	end
+	local rx = type(rates) == "table" and tonumber(rates.rxBytesPerSec) or nil
+	local tx = type(rates) == "table" and tonumber(rates.txBytesPerSec) or nil
+	if rx == nil or tx == nil then
+		pc = nil
+		return
+	end
+	local unknownForAWhile = link.bytesPerSec <= 0 and noctalia.nowMs() - link.at >= LINK_RETRY_MS
+	if link.stale or link.name ~= name or unknownForAWhile then
+		refreshLink(name)
+	end
+	if pcHistory.id ~= name then
+		pcHistory = { id = name, rx = {}, tx = {}, sampledAt = nil }
+	end
+	-- The monitor samples on its own interval; count each sample once.
+	local sampledAt = tonumber(stats.sampledAtMs)
+	if sampledAt == nil or sampledAt ~= pcHistory.sampledAt then
+		pcHistory.sampledAt = sampledAt
+		push(pcHistory.rx, rx)
+		push(pcHistory.tx, tx)
+	end
+	pc = {
+		name = name,
+		rx = rx,
+		tx = tx,
+		rxHistory = pcHistory.rx,
+		txHistory = pcHistory.tx,
+		link = link.bytesPerSec,
+	}
+end
+
 local function poll()
 	if running then
 		return
 	end
 	lastRun = noctalia.nowMs()
+	samplePc()
 	if baseUrl() == "" then
 		publishError(noctalia.tr("errors.no_url"))
 		return
@@ -522,6 +636,7 @@ function update()
 	-- it just woke up, so skip the dead connection right away.
 	local nowSec = os.time()
 	if nowSec - lastTickSec > SLEEP_GAP_S then
+		link.stale = true
 		startFallback()
 		counters = {}
 		rates = {}

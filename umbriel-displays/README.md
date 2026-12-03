@@ -15,8 +15,8 @@ includes: a change applies live and is already persistent, with nothing to save.
 ## Requirements
 
 - [Umbriel](https://github.com/noctalia-dev/umbriel), with `umbriel` on `PATH`
-  and support for the `output-enable` action.
-- Noctalia plugin API 48 or newer, for native Umbriel actions and sleep callbacks.
+  for output queries and config validation.
+- Noctalia plugin API 48 or newer, for sleep callbacks.
 - Two minutes of setup below, done once.
 
 ## Install
@@ -116,9 +116,10 @@ however many there are, rather than the window growing.
 
 ## Notes
 
-- **Files written.** Explicit panel edits write the file named by `outputs_path`.
-  Sections are rewritten in place, and keys the plugin does not manage are
-  preserved. The watchdog never writes display configuration.
+- **Files written.** Panel edits and watchdog recovery write the file named by
+  `outputs_path`. It is the sole source of display settings; the plugin does not
+  create runtime overrides. Sections are rewritten in place, and keys the plugin
+  does not manage are preserved.
 - **Keyed to the display, not the port.** A section is named
   `<make> <model> <serial>`, with `Unknown` filling any field the display leaves
   blank, which is the form Umbriel matches. Settings then follow the monitor
@@ -132,27 +133,27 @@ however many there are, rather than the window growing.
   at service startup, on hotplug and on resume, and `umbriel config validate`
   once per change. There is no
   polling and no network access. Queries execute the CLI directly without a
-  shell. Emergency enablement uses Noctalia's native Umbriel IPC, with no process.
+  shell. All changes are validated and applied through `outputs_path`.
 - **Nothing lands unvalidated.** A change is written to a candidate file beside
   the target and handed to `umbriel config validate` first; only a config the
   running compositor accepts is renamed into place. A key your Umbriel is too
   old for is named back to you and the live file is left alone, so the plugin
   stays usable on an older build than the one it was written against.
 - **Never dark.** The `watchdog` service takes `onOutputsChanged`. If connected
-  displays exist but none is enabled, it temporarily enables the best survivor
-  through Umbriel, preferring the internal panel. Saved `enabled = false`
-  settings remain intact. Umbriel retains temporary enablement across reconnects
-  within the same session, until a changed output policy reapplies configuration.
+  displays exist but none is enabled, it writes `enabled = true` for one available
+  display, preferring the internal panel. With one enabled display, it keeps that
+  display's flag explicitly true. Other displays' flags are untouched. Recovery
+  is persistent, including at startup; there is no temporary state to roll back.
   The service pauses during suspend and queries again on resume. An empty output
   list, including during KVM switching, never triggers recovery. Both surfaces
   refuse to turn off the last enabled display.
+- **Overlap recovery.** When enabled displays overlap, the watchdog writes packed
+  positions to `outputs_path`, preserving row and left-to-right order without
+  changing enabled flags. Non-overlapping layouts are left alone.
 - **Limitations.** No mirroring: Umbriel cannot clone an output. Displays are
   edge to edge within each row, and rows are centered, so a deliberate custom
   pixel offset has to be written by hand. Positions are normalised so the
   top-left of the arrangement sits at `0, 0`; Umbriel accepts negative
   coordinates, but the origin carries no meaning, so a hand-written negative
-  layout is rewritten to the equivalent one on a panel edit. Hotplug alone does
-  not repack or save the arrangement: a config rewrite would clear Umbriel's
-  temporary output overrides. If returning displays overlap, use the arrangement
-  panel to place them. Panel enablement changes are persistent; external
-  output-management tools and Umbriel output actions can make temporary changes.
+  layout is rewritten to the equivalent one on a panel edit. Hotplug overlap
+  repairs and enablement changes are persistent.

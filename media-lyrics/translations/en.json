@@ -11,8 +11,12 @@
     "no-media-player": "No media player",
     "no-variants": "No alternative lyrics found",
     "now-playing": "NOW PLAYING",
+    "offset": "Offset",
+    "offset-hint": "Lyric timing offset. -/+ shift by 100 ms, reset restores the global setting.",
+    "offline": "Offline — network lyrics are off",
     "reload-lyrics": "Reload lyrics",
-    "seek-to": "Seek to",
+    "retry": "Retry lyrics",
+    "save-lrc": "Save .lrc",
     "synced": "synced",
     "unsynced": "unsynced",
     "variant-default": "Default"
@@ -23,7 +27,8 @@
     "local": "Local"
   },
   "service": {
-    "lyrics-unreachable": "LRCLIB unreachable (network error)"
+    "lyrics-unreachable": "Lyrics services unreachable (network error)",
+    "lyrics-unusable": "A lyrics provider answered, but no usable text was returned"
   },
   "settings": {
     "album_art_only": {
@@ -74,8 +79,12 @@
       "description": "Show the album artwork on the desktop widget.",
       "label": "Show album art"
     },
+    "desktop_cover_bleed": {
+      "description": "On: the album cover reaches the widget edges, so no frame appears. Corners follow the widget rounding but come out slightly blunter than the radius value. Off: a rounded cover block inside the padding with exactly the radius you set.",
+      "label": "Cover fills the edges"
+    },
     "desktop_width": {
-      "description": "Content width in logical pixels. Keep the editor box on auto (0) so the surface hugs the content.",
+      "description": "Content width in logical pixels. Auto-size mode only: with a fixed box in the widget editor the box width wins and this value is ignored.",
       "label": "Widget width"
     },
     "desktop_word_sweep": {
@@ -113,6 +122,18 @@
     "offset_ms": {
       "description": "Shift lyric timing in milliseconds (range -2000 to 2000). Positive values show lines earlier, negative values later.",
       "label": "Lyrics offset (ms)"
+    },
+    "pause_gap_ms": {
+      "description": "Gap between lyric lines (ms) that counts as an instrumental pause.",
+      "label": "Pause gap (ms)"
+    },
+    "pause_marker": {
+      "description": "Replace the lyric line with a marker during long instrumental pauses.",
+      "label": "Pause marker"
+    },
+    "pause_marker_text": {
+      "description": "Marker text shown during instrumental pauses.",
+      "label": "Pause marker text"
     },
     "panel_size": {
       "description": "Size preset of the lyrics panel: compact (440), medium (520), large (640). The bar widget and control-center tile open this preset.",
@@ -152,6 +173,33 @@
     "use_cache": {
       "description": "Store fetched lyrics in the plugin data directory for offline reuse.",
       "label": "Cache lyrics"
+    },
+    "overlay_enabled": {
+      "label": "Desktop overlay",
+      "description": "Show the current lyric line over the desktop."
+    },
+    "overlay_lines": {
+      "label": "Overlay lines",
+      "description": "Number of lyric lines shown in the overlay (1-3)."
+    },
+    "overlay_anchor": {
+      "label": "Overlay anchor",
+      "description": "Where the overlay sits on screen.",
+      "options": {
+        "top": "Top",
+        "center": "Center",
+        "bottom": "Bottom"
+      }
+    },
+    "cover_background": {
+      "label": "Cover background",
+      "description": "Draw the album art dimmed behind the panel content and the desktop widget (when the widget box has a fixed size)."
     }
+  },
+  "export": {
+    "success": "Lyrics saved",
+    "already-exists": "The .lrc file already exists",
+    "error": "Could not save the .lrc file",
+    "show-in-folder": "Show in folder"
   }
 }

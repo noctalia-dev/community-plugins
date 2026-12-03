@@ -35,7 +35,7 @@
       "label": "Notify at (%)"
     },
     "mouse_name": {
-      "description": "Name shown. Leave empty to use the model name from UPower, which can be generic (for example \"Keychron Ultra-Link 8K\").",
+      "description": "Name shown. Leave empty to use the model name, which can be generic (for example \"Keychron Ultra-Link 8K\").",
       "label": "Mouse name"
     },
     "notify": {
@@ -43,7 +43,7 @@
       "label": "Notifications"
     },
     "poll_interval": {
-      "description": "How often UPower is read. The kernel module itself updates every 5 minutes.",
+      "description": "How often the battery level is read. The kernel module itself updates every 5 minutes.",
       "label": "Poll interval (seconds)"
     }
   }

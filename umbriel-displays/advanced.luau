@@ -19,8 +19,7 @@ local selectedName = ""
 local status = ""
 local statusIsError = false
 local preview = nil
--- Same as the panel's power switch: a rejected write has to redraw the toggle
--- from the value that stands, not the one the pointer left it at.
+-- A rejected write needs a new toggle key to restore its checked state.
 local toggleKey = 0
 
 local render
@@ -28,15 +27,6 @@ local render
 local tr = noctalia.tr
 
 -- ── Model ──────────────────────────────────────────────────────────────────
-
-local function selected()
-  for _, output in ipairs(outputs) do
-    if output.name == selectedName then
-      return output
-    end
-  end
-  return nil
-end
 
 local function load()
   displays.query(function(result)
@@ -49,7 +39,7 @@ local function load()
       for _, entry in ipairs(outputs) do
         entry.section = displays.sectionFor(sections, entry)
       end
-      if selected() == nil then
+      if displays.findOutput(outputs, selectedName) == nil then
         selectedName = outputs[1] ~= nil and outputs[1].name or ""
       end
     end
@@ -129,7 +119,7 @@ local function workspaceControls(output)
   local modes = { tr("field.dynamic"), tr("field.static") }
   local mode = static ~= nil and modes[2] or modes[1]
 
-  local nodes = {
+  return {
     controls.control(tr("field.workspaces_mode"), controls.chips(modes, mode, function(picked)
       if picked == modes[2] then
         commit(output, { workspaces = tostring(STATIC_DEFAULT), min_workspaces = false })
@@ -137,14 +127,12 @@ local function workspaceControls(output)
         commit(output, { workspaces = false })
       end
     end)),
+    enumControl(output, "workspace_axis", AXIS, "vertical"),
   }
-
-  table.insert(nodes, enumControl(output, "workspace_axis", AXIS, "vertical"))
-  return nodes
 end
 
 local function scrollingControl(output)
-  local current = value(output, "layout.scrolling.default_width_fraction", nil)
+  local current = value(output, "layout.scrolling.default_width_fraction")
   return controls.control(tr("field.scrolling_width"),
     controls.chips(WIDTHS, current or WIDTHS[1], function(picked)
       commit(output, {
@@ -154,7 +142,7 @@ local function scrollingControl(output)
 end
 
 render = function()
-  local output = selected()
+  local output = displays.findOutput(outputs, selectedName)
   local nodes = {
     controls.header(tr("advanced.title"), {
       ui.button({ glyph = "arrow-left", variant = "ghost", controlSize = "sm", tooltip = tr("action.back"), onClick = "onBack" }),

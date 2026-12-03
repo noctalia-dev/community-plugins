@@ -7,6 +7,8 @@
   },
   "error": {
     "busy": "it is in use: close the files and windows that use it",
+    "busy-by": "it is in use by {holders}: close them and try again",
+    "busy-more": "{count} more",
     "lock": "Could not lock {name}: {reason}",
     "mount": "Could not mount {name}: {reason}",
     "no-udisks": "udisksctl is not available: install udisks2",
@@ -18,6 +20,7 @@
     "unmount": "Could not unmount {name}: {reason}"
   },
   "notify": {
+    "read-only": "{name} has filesystem errors and was mounted read-only: repair it with chkdsk on Windows to write to it",
     "safe": "{name} can be removed safely",
     "unsafe": "{name} was unplugged while still mounted: files being written may be lost"
   },

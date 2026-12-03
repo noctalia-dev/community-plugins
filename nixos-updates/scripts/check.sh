@@ -3,7 +3,7 @@
 # the updated lock file goes to the plugin data directory, flake.lock and the
 # installed Flatpaks stay as they are.
 #
-#   check.sh <out_dir> <flake_dir> <nixos_configuration> <packages 0|1> <flatpak 0|1> [<token_file> [<home_configuration>]]
+#   check.sh <out_dir> <flake_dir> <nixos_configuration> <packages 0|1> <flatpak 0|1> [<token_file> [<home_configuration> [git|path]]]
 #
 # Prints one line per event for the service (runStream has no exit callback):
 #   step <name>             a step starts
@@ -11,7 +11,8 @@
 #   done                    finished; the results are in <out_dir>
 #
 # Result files: new.lock (the lock `nix flake update` would write),
-# packages-old.json / packages-new.json (name and version of every
+# pins-new.lock.json (the lock `tack update` would write, for a flake with
+# .tack/pins.lock.json), packages-old.json / packages-new.json (name and version of every
 # environment.systemPackages entry, the kernel and the home.packages of Home
 # Manager users, with changelog and homepage), home-old.json / home-new.json
 # (the same for a standalone Home Manager configuration), flatpak-installed.tsv,
@@ -26,6 +27,7 @@ packages=$4
 flatpak=$5
 tokenfile=${6:-}
 home=${7:-}
+refmode=${8:-git}
 token=""
 
 err="$out/stderr"
@@ -36,6 +38,7 @@ rc=0
 # ignores the TERM: 63 minutes; the service waits longer before it gives a run
 # up.
 . "$(dirname "$0")/lib.sh"
+resolve_dir
 
 # Reads the optional GitHub token, refusing anything that could leak it or
 # smuggle in settings: it must be the user's own file, readable by nobody else,
@@ -92,8 +95,37 @@ update_lock() {
 }extra-access-tokens = github.com=$token"
 			export NIX_CONFIG
 		fi
-		run_nix 10 flake update --flake "$dir" --output-lock-file "$out/new.lock" >/dev/null 2>"$err"
+		run_nix 10 flake update --flake "$(flake_ref)" --output-lock-file "$out/new.lock" >/dev/null 2>"$err"
 	)
+	rc=$?
+	return "$rc"
+}
+
+# tack update on a copy of .tack in $out/tack, pointed at it by TACK_DIR: the
+# user's pins and lock stay as they are, as flake.lock does with nix flake
+# update --output-lock-file. tack's undo history for the copy goes to
+# $out/tack/state, not to the user's. The token as with nix flake update: only
+# in the environment of this one process, where tack reads GITHUB_TOKEN.
+update_tack() {
+	rm -rf "$out/tack"
+	if ! mkdir -p "$out/tack/state" || ! cp -R "$dir/.tack" "$out/tack/.tack"; then
+		rc=1
+		return 1
+	fi
+	(
+		cd "$out/tack" || exit 1
+		TACK_DIR="$out/tack/.tack"
+		XDG_STATE_HOME="$out/tack/state"
+		export TACK_DIR XDG_STATE_HOME
+		if [ -n "$token" ]; then
+			GITHUB_TOKEN=$token
+			export GITHUB_TOKEN
+		fi
+		limit 10 tack update >"$err" 2>&1
+	)
+	rc=$?
+	[ "$rc" = 0 ] || return "$rc"
+	cp "$out/tack/.tack/pins.lock.json" "$out/pins-new.lock.json"
 	rc=$?
 	return "$rc"
 }
@@ -141,12 +173,14 @@ applyHome="c: let
   $pkgexpr
 in builtins.concatMap pkg (list (c.home.packages or [ ]))"
 
-# Evaluates a package list for one lock file into $2: the NixOS configuration,
-# or with $3 = home the standalone Home Manager one. Always both sides with the
-# configuration as it is now, so that an edit of the configuration never looks
-# like an update; Nix's own caches keep this cheap when nothing changed.
+# Evaluates a package list into $2, on the current side (old) or the updated one
+# (new): the NixOS configuration, or with $3 = home the standalone Home Manager
+# one. Always both sides with the configuration as it is now, so that an edit of
+# the configuration never looks like an update; Nix's own caches keep this cheap
+# when nothing changed. The updated side uses the new flake.lock and, when tack
+# pins changed, the copy from tack_tree.
 evaluate() {
-	lock=$1
+	side=$1
 	result=$2
 	if [ "${3:-}" = home ]; then
 		attr="homeConfigurations.\"$home\".config"
@@ -155,8 +189,17 @@ evaluate() {
 		attr="nixosConfigurations.\"$cfg\".config"
 		expr=$apply
 	fi
-	if run_nix 10 eval --json --no-write-lock-file --reference-lock-file "$lock" \
-		"$dir#$attr" --apply "$expr" >"$result.tmp" 2>"$err"; then
+	ref=$(flake_ref)
+	lock="$dir/flake.lock"
+	if [ "$side" = new ]; then
+		lock="$out/new.lock"
+		[ ! -d "$out/tree" ] || ref="path:$out/tree"
+	fi
+	# A flake without inputs of its own (all of them tack pins) has no lock.
+	set --
+	[ ! -f "$lock" ] || set -- --reference-lock-file "$lock"
+	if run_nix 10 eval --json --no-write-lock-file "$@" \
+		"$ref#$attr" --apply "$expr" >"$result.tmp" 2>"$err"; then
 		mv "$result.tmp" "$result"
 		return 0
 	fi
@@ -167,37 +210,72 @@ evaluate() {
 if [ -n "$dir" ]; then
 	echo "step lock"
 	load_token
-	rm -f "$out/new.lock" "$out/packages-old.json" "$out/packages-new.json" \
-		"$out/home-old.json" "$out/home-new.json"
-	if [ ! -f "$dir/flake.lock" ]; then
+	rm -f "$out/new.lock" "$out/pins-new.lock.json" "$out/packages-old.json" \
+		"$out/packages-new.json" "$out/home-old.json" "$out/home-new.json"
+	rm -rf "$out/tree" "$out/tack"
+	# ok when the inputs of that kind could be asked for their latest
+	# revisions, or when the flake has none of that kind.
+	locked=ok
+	if [ -f "$dir/flake.lock" ]; then
+		if ! update_lock; then
+			fail lock
+			locked=failed
+		elif stale_lock; then
+			locked=failed
+		fi
+	elif ! has_tack; then
 		echo "fail lock no-lock"
-	elif ! update_lock; then
-		fail lock
-	elif stale_lock; then
-		:
-	elif [ "$packages" = 1 ]; then
+		locked=failed
+	fi
+	pinned=ok
+	if has_tack; then
+		echo "step tack"
+		if ! command -v tack >/dev/null 2>&1; then
+			echo "fail tack missing"
+			pinned=failed
+		elif ! update_tack; then
+			fail tack
+			pinned=failed
+		fi
+	fi
+	# Nothing to update: same locks, same packages.
+	same=1
+	if [ -f "$dir/flake.lock" ] && ! cmp -s "$dir/flake.lock" "$out/new.lock"; then
+		same=0
+	fi
+	if tack_changed; then
+		same=0
+	fi
+	if [ "$packages" = 1 ] && [ "$locked" = ok ] && [ "$pinned" = ok ]; then
 		[ -n "$cfg" ] || cfg=$(cat /proc/sys/kernel/hostname)
 		echo "step eval-old"
-		if ! evaluate "$dir/flake.lock" "$out/packages-old.json"; then
+		if ! evaluate old "$out/packages-old.json"; then
 			fail eval-old
-		elif cmp -s "$dir/flake.lock" "$out/new.lock"; then
-			# Nothing to update: same lock, same packages.
+		elif [ "$same" = 1 ]; then
 			cp "$out/packages-old.json" "$out/packages-new.json"
 		else
 			echo "step eval-new"
-			evaluate "$out/new.lock" "$out/packages-new.json" || fail eval-new
+			if tack_changed && ! tack_tree; then
+				fail eval-new
+			else
+				evaluate new "$out/packages-new.json" || fail eval-new
+			fi
 		fi
 		if [ -n "$home" ]; then
 			echo "step home"
-			if ! evaluate "$dir/flake.lock" "$out/home-old.json" home; then
+			if ! evaluate old "$out/home-old.json" home; then
 				fail home
-			elif cmp -s "$dir/flake.lock" "$out/new.lock"; then
+			elif [ "$same" = 1 ]; then
 				cp "$out/home-old.json" "$out/home-new.json"
-			elif ! evaluate "$out/new.lock" "$out/home-new.json" home; then
+			elif tack_changed && [ ! -d "$out/tree" ] && ! tack_tree; then
+				fail home
+			elif ! evaluate new "$out/home-new.json" home; then
 				fail home
 			fi
 		fi
 	fi
+	# The copies are only needed for the evaluation; the estimate makes its own.
+	rm -rf "$out/tree" "$out/tack"
 fi
 
 if [ "$flatpak" = 1 ] && command -v flatpak >/dev/null 2>&1; then
