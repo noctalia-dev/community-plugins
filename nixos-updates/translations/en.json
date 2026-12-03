@@ -29,11 +29,12 @@
     "lock_rate_limit": "GitHub's API rate limit is reached, so updates could not be checked. The list shows the last known state. It resets within an hour; a token (see the settings) raises the limit.",
     "lock_stale": "Could not ask every flake input for its latest revision (no network?). The list shows the last known state.",
     "no_flake": "No flake.nix in {dir}",
-    "no_lock": "No flake.lock in {dir}",
+    "no_lock": "No flake.lock or .tack/pins.lock.json in {dir}",
     "no_nix": "nix is not on PATH",
     "not_started": "Could not start the update check",
     "open_failed": "Could not open the link",
     "step_failed": "{step} failed: {message}",
+    "tack_missing": "{dir} pins inputs with tack (.tack/pins.lock.json), but the tack command is not installed. Its pins are not checked; flake inputs are.",
     "token_format": "The first line of the token file is not a GitHub token. Not used: {path}",
     "token_in_flake": "The token file is inside the flake directory, from where Nix could copy it to the world-readable store. Not used: {path}",
     "token_missing": "Token file not found: {path}. Checking without a token.",
@@ -112,6 +113,10 @@
       "description": "Shows a Clean up button in the panel. It runs the system's own Nix cleanup (nix-gc.service and nix-optimise.service where NixOS has them, else only unused store paths, no generations) and removes unused Flatpak runtimes, in a terminal.",
       "label": "Clean up button"
     },
+    "fill_capsule": {
+      "description": "Fill the whole bar capsule with the highlight color instead of coloring glyph and count. Needs a Noctalia version whose plugins can set the capsule fill and a capsule of the widget's own; otherwise glyph and count are colored.",
+      "label": "Fill the capsule with updates"
+    },
     "flake_as_path": {
       "description": "Evaluate path:<flake directory> instead of the Git repository, like nixos-rebuild --flake path:…. Only if your configuration imports files Git does not track and you build it that way anyway: Nix then copies every file of the directory, untracked ones included, to the world-readable Nix store.",
       "label": "Evaluate as path: flake"
@@ -132,7 +137,7 @@
       "label": "Hide when up to date"
     },
     "highlight_color": {
-      "label": "Badge color with updates"
+      "label": "Highlight color with updates"
     },
     "home_configuration": {
       "description": "Name under homeConfigurations in the same flake, for example alice. Its home.packages are compared too. Home Manager as a NixOS module needs nothing here: its users' packages are included anyway. Empty: none.",
@@ -161,7 +166,7 @@
       "label": "Terminal command"
     },
     "update_command": {
-      "description": "Runs in a terminal from the panel's Update button, for example: nix flake update --flake /etc/nixos && sudo nixos-rebuild switch --flake /etc/nixos && flatpak update -y. Empty: no Update button.",
+      "description": "Runs in a terminal from the panel's Update button, for example: nix flake update --flake /etc/nixos && sudo nixos-rebuild switch --flake /etc/nixos && flatpak update -y. With tack pins (.tack in the flake directory) it runs in the flake directory, so a plain tack update finds them. Empty: no Update button.",
       "label": "Update command"
     }
   },
@@ -171,7 +176,8 @@
     "flatpak": "Flatpak",
     "home": "evaluating the Home Manager configuration",
     "lock": "flake update",
-    "size": "estimating the download size"
+    "size": "estimating the download size",
+    "tack": "tack update"
   },
   "widget": {
     "checked": "Checked",

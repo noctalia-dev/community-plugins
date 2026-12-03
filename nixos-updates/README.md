@@ -3,7 +3,7 @@
 Shows what an update would bring, like `apt list --upgradable` on Debian:
 the flake inputs that have new commits, the package versions of your NixOS
 configuration that change with them (`brave 1.97.59 → 1.98.60`), and pending
-Flatpak updates. The bar widget shows the count as a filled badge, the panel
+Flatpak updates. The bar widget shows the count in a highlight color, the panel
 the details.
 
 Checking does not touch your configuration: `flake.lock` stays as it is, nothing
@@ -26,9 +26,12 @@ the panel's **Update** button.
   `readlink`, `rm`, `sed`, `stat`, `tail`, `tr` (a shell, coreutils, diffutils,
   grep, sed).
 - Optional: `flatpak` for the Flatpak list; without it that section is left out.
+- Optional: `tack` for configurations that pin inputs with tack (see
+  [tack pins](#tack-pins)). Tested with tack 2.0.0.
 - `systemd-run` for the update process scope (part of any systemd-based Linux installation).
 - `systemctl`, `journalctl` and `nix-collect-garbage` for the **Clean up** button (systemd and Nix).
-- `df` for the free space of the Nix store (coreutils).
+- `df` for the free space of the Nix store (coreutils), only where Noctalia's
+  system monitor is not running; otherwise the plugin reads it from there.
 - Optional: `xdg-open` to open changelogs and commit comparisons from the panels.
 
 ## Usage
@@ -63,9 +66,9 @@ Above the lists, when they apply:
 
 - **Restart needed**: the running kernel, initrd or kernel modules are not the
   ones of the current system, so the last update takes full effect only after a
-  restart. Read from `/run/booted-system` and `/run/current-system` once a
-  minute; the widget turns into a badge with a restart glyph when nothing else
-  is pending.
+  restart. Read from `/run/booted-system` and `/run/current-system` whenever
+  `/run` changed (checked once a minute, so within a minute of a switch); the widget shows a restart glyph in the highlight color when nothing
+  else is pending.
 - **Download estimate**, on request only: **Estimate download size** asks
   `nix build --dry-run` what the updated system needs that is not in the Nix
   store yet: store paths to download with download and unpacked size, and
@@ -116,10 +119,44 @@ The count is the number of listed rows: package changes, Flatpak updates and
 inputs with new commits. An input counts on its own because a package built
 from it can get new commits without a new version number, so it would not show
 up as a package change. A nixpkgs bump therefore counts as one more on top of
-the packages it changes. While updates are pending the widget is a filled
-badge. An error turns the badge to the error color and crosses out the glyph
-(`package-off`; with a custom glyph, `alert-triangle`), as both colors can be
-alike in a wallpaper theme. The reason shows up in the tooltip and the panel.
+the packages it changes. While updates are pending, glyph and count take the
+highlight color. The widget draws no surface of its own, so it keeps the
+capsule style set for the bar. With **Fill the capsule with updates**, the
+capsule itself takes the color instead, where Noctalia lets plugins set the
+capsule fill (`barWidget.setCapsuleFill`) and the widget has a capsule of its
+own; elsewhere glyph and count are colored. An error turns them to the error color and
+crosses out the glyph (`package-off`; with a custom glyph, `alert-triangle`),
+as both colors can be alike in a wallpaper theme. The reason shows up in the tooltip and the panel.
+
+## tack pins
+
+A configuration can pin its inputs with [tack](https://github.com/manic-systems/tack)
+instead of, or next to, `flake.lock`. When `<flake_dir>/.tack/pins.lock.json`
+exists, the plugin checks those pins too, with nothing to set:
+
+- `tack update` runs on a copy of `.tack` in the plugin data directory
+  (`TACK_DIR` points it there, its undo history goes there too), so your pins,
+  lock and tack history stay as they are. Frozen pins stay frozen, as with
+  `tack update`.
+- Changed pins appear among the inputs, marked `tack` before their source.
+  `ignored_inputs` applies to pin names as well.
+- For the package comparison the updated pins are evaluated from a copy of the
+  flake source as Nix sees it (`nix flake prefetch`; with a Git repository only
+  tracked files), with the new `pins.lock.json`. Pins are no flake inputs, so
+  `--reference-lock-file` cannot swap them.
+- A flake whose inputs are all tack pins needs no `flake.lock`.
+- `tack` has to be installed (`programs.tack.enable = true;`). Without it the
+  panel says so and checks only the flake inputs.
+
+`tack look` shows the same drift, but as text and without a lock to evaluate,
+so the plugin cannot tell from it which package versions change.
+
+Set **Update command** to include `tack update`, for example
+`tack update && sudo nixos-rebuild switch --flake /etc/nixos`. tack looks for
+its pins from the working directory upwards, and the terminal would start in
+your home directory, so with tack pins the **Update** button runs the command
+in `<flake_dir>`. If `.tack` belongs to root, use `sudo tack update` (sudo keeps
+the directory).
 
 ## Settings
 
@@ -134,7 +171,7 @@ Plugin settings:
 | `home_configuration` | `string` | `""` | Advanced. Name under `homeConfigurations` of a standalone Home Manager configuration in the same flake, compared too. Not needed for Home Manager as a NixOS module. |
 | `check_flatpak` | `bool` | `true` | List pending Flatpak updates of the system and user installations. |
 | `check_interval_hours` | `int` | `6` | Hours between two checks (1-168). After a failed check at most 15 minutes. |
-| `update_command` | `string` | `""` | Shell command for the **Update** button, run in a terminal when you press it, never on its own. Empty: the button opens the settings instead. |
+| `update_command` | `string` | `""` | Shell command for the **Update** button, run in a terminal when you press it, never on its own. With [tack pins](#tack-pins) it runs in `flake_dir`. Empty: the button opens the settings instead. |
 | `cleanup_button` | `bool` | `true` | Show the **Clean up** button, see [Cleaning up](#cleaning-up). |
 | `terminal` | `string` | `""` | Terminal command the **Update** and **Clean up** buttons start their command with, e.g. `kitty --class nixos-updates -e`. Include the option your terminal needs to run a command. Give it its own window class or app id, then match that in a compositor window rule to float it without affecting other terminals. Empty: Noctalia's default terminal. |
 | `github_token_file` | `file` | `""` | Optional. Path to a file with a GitHub token, see [GitHub rate limit](#github-rate-limit). The token itself never goes into the settings. |
@@ -149,7 +186,8 @@ Widget settings:
 | `show_count` | `bool` | `true` | Show the number of updates |
 | `show_zero` | `bool` | `false` | Show `0` when up to date |
 | `hide_when_up_to_date` | `bool` | `false` | Hide the widget while nothing is pending and there is no error |
-| `highlight_color` | `color` | `tertiary` | Background of the badge while updates are pending (errors: `error`) |
+| `highlight_color` | `color` | `tertiary` | Color of glyph and count while updates are pending (errors: `error`) |
+| `fill_capsule` | `bool` | `false` | Fill the widget's capsule with that color instead; needs a Noctalia version with `barWidget.setCapsuleFill`, otherwise glyph and count are colored |
 
 ## GitHub rate limit
 
@@ -275,7 +313,9 @@ noctalia msg plugin dmopp/nixos-updates:service all cleanup  # run the cleanup i
   can take longer than the 60 s limit of `runAsync`):
   1. `nix flake update --flake <flake_dir> --output-lock-file <data>/new.lock`
      resolves every input to its latest revision and writes the result to the
-     plugin data directory, not to `flake.lock`.
+     plugin data directory, not to `flake.lock`. With tack pins also
+     `TACK_DIR=<data>/tack/.tack tack update` on a copy of `.tack`, which gives
+     `<data>/pins-new.lock.json` (see [tack pins](#tack-pins)).
   2. `nix eval --json --no-write-lock-file --reference-lock-file <lock> '<flake_dir>#nixosConfigurations."<name>".config' --apply …`
      reads name, version, `meta.changelog` and `meta.homepage` of every
      `environment.systemPackages` entry and of `boot.kernelPackages.kernel`, once
@@ -284,7 +324,10 @@ noctalia msg plugin dmopp/nixos-updates:service all cleanup  # run the cleanup i
      like an update. When both locks are equal the second evaluation is skipped.
      The NixOS module of Home Manager adds `home.packages` of its users; with
      `home_configuration` the same runs for
-     `homeConfigurations."<name>".config.home.packages`.
+     `homeConfigurations."<name>".config.home.packages`. With changed tack
+     pins the second evaluation runs on `path:<data>/tree`, a copy of the flake
+     source from `nix flake prefetch --json <flake_dir>` with the new
+     `pins.lock.json`; the copy is removed after the check.
   3. Only on **Estimate download size** (`scripts/estimate.sh`):
      `nix build --dry-run --no-link … '<flake_dir>#nixosConfigurations."<name>".config.system.build.toplevel'`
      with the `new.lock` of the last check. Nothing is built; Nix asks the
@@ -320,20 +363,27 @@ noctalia msg plugin dmopp/nixos-updates:service all cleanup  # run the cleanup i
 - **CPU:** an evaluation of the NixOS configuration takes a few seconds to a
   minute, depending on the configuration; Nix's own caches make it much
   cheaper when neither the lock nor the configuration changed.
-- **Files read:** `<flake_dir>` through `nix`, directly `flake.lock`, the
+- **tack:** `tack update` fetches the pins' latest revisions the way it does
+  when you run it, with the GitHub token (if set) as `GITHUB_TOKEN` in its
+  environment only. It runs with your `nix.conf`; the overrides above apply to
+  the plugin's own `nix` calls.
+- **Files read:** `<flake_dir>` through `nix`, directly `flake.lock` and
+  `.tack/pins.lock.json` (copied with the rest of `.tack`), the
   optional token file, and
   `/var/lib/flatpak/.changed` and `~/.local/share/flatpak/.changed` (modification
   time only).
 - **Files written:** by the plugin only in its data directory
   (`noctalia.pluginDataDir()`, owner only): `new.lock`, `packages-old.json`,
   `packages-new.json`, `home-old.json`, `home-new.json`, `dry-run.txt`, `estimate.lock`, `flatpak-installed.tsv`, `flatpak-updates.tsv`, `stderr`
-  during a run, and `result.json` with the last result. `nix` also does what
+  during a run, and `result.json` with the last result. With tack pins also
+  `pins-new.lock.json`, and during a run `tack/` (the copy of `.tack` and
+  tack's history for it) and `tree/` (the copy of the flake source). `nix` also does what
   every flake command does: it copies `<flake_dir>` to the world-readable Nix
   store (for a Git repository only tracked files, otherwise the whole directory),
   stores fetched input sources there until the next garbage collection, and uses
   `~/.cache/nix`.
-- **Processes:** `sh scripts/check.sh` (with the `nix` and `flatpak` calls
-  above), `sh scripts/estimate.sh` on **Estimate download size**, `xdg-open <url>` on a click on a row with a changes link, and the
+- **Processes:** `sh scripts/check.sh` (with the `nix`, `tack` and `flatpak`
+  calls above), `sh scripts/estimate.sh` on **Estimate download size**, `xdg-open <url>` on a click on a row with a changes link, and the
   configured update command on **Update** and `sh scripts/cleanup.sh` on
   **Clean up**, each in a terminal (with `terminal` set,
   `systemd-run --user --scope --collect --quiet <terminal> sh -lc '<command>'`).
