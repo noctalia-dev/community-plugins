@@ -95,6 +95,24 @@ function update()
 	local now = noctalia.nowMs()
 	-- One native snapshot read per tick for all monitors and UI entries.
 	local events = noctalia.calendarEvents()
+	if events then
+		-- Feeds can return 1000+ events; copying them all through shared state every tick
+		-- blows the host's 25 ms callback budget. Keep only events the agenda can show.
+		local fromMs = now - 2 * 86400000
+		local untilMs = now + (noctalia.getConfig("days") + 1) * 86400000
+		local trimmed = {}
+		for _, event in ipairs(events) do
+			if
+				type(event.startMs) == "number"
+				and type(event.endMs) == "number"
+				and event.endMs >= fromMs
+				and event.startMs < untilMs
+			then
+				trimmed[#trimmed + 1] = event
+			end
+		end
+		events = trimmed
+	end
 	noctalia.state.set("snapshot", { ready = events ~= nil, events = events or {}, readAt = now })
 	local enabled = noctalia.getConfig("fullscreen_reminders")
 	local active = noctalia.state.get("reminder")
