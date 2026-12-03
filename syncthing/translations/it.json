@@ -1,4 +1,10 @@
 {
+  "colors": {
+    "default": "Predefinito",
+    "primary": "Primario",
+    "secondary": "Secondario",
+    "tertiary": "Terziario"
+  },
   "detail": {
     "no-api-key": "Chiave API mancante. Impostala manualmente o esponila via config.xml.",
     "no-folders": "Nessuna cartella monitorata configurata.",
@@ -53,6 +59,10 @@
     "folders": {
       "description": "ID delle cartelle da monitorare. Vuoto = tutte le cartelle.",
       "label": "ID cartelle monitorate"
+    },
+    "icon_color": {
+      "description": "Colore del logo di Syncthing nella barra. Segue il tema attivo.",
+      "label": "Colore icona"
     },
     "insecure_tls": {
       "description": "Accetta certificati self-signed su URL HTTPS (usa curl -k).",
