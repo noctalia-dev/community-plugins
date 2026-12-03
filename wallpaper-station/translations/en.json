@@ -830,7 +830,11 @@
   "crop": {
     "title": "Crop {name} for {output} ({w}x{h})",
     "hint": "Drag the box to move it, scroll or use the slider to zoom. Apply saves a copy and sets it.",
-    "no_zoom": "Smaller than the monitor: the box is as big as it gets and the copy is scaled up. Drag it to choose the part to keep."
+    "no_zoom": "Smaller than the monitor: the box is as big as it gets and the copy is scaled up. Drag it to choose the part to keep.",
+    "exists_title": "A file with this name already exists",
+    "back": "Back",
+    "save_copy": "Save as new copy",
+    "replace": "Replace"
   },
   "job": {
     "running": "converting",
@@ -930,12 +934,8 @@
     "clear_search": "Clear search",
     "key_none": "No key",
     "key_saved": "Key saved",
-    "key_new": "New key, saved with Save",
-    "key_removed": "Key removed with Save",
-    "key_add": "Add key",
-    "key_change": "Change",
-    "key_remove": "Remove",
-    "key_placeholder": "Paste your API key",
+    "key_manage": "Manage key",
+    "key_manage_tip": "Opens Noctalia's settings for this plugin, where the key is added, changed or removed.",
     "add_placeholder": "Add…",
     "add_monitor_name": "DP-6=Desk",
     "remove_entry": "Remove",
@@ -976,6 +976,7 @@
     "largest_monitor": "Largest monitor",
     "not_connected": "{name} (not connected)",
     "desc": {
+      "api_key": "Optional. Unlocks NSFW, your collections and account defaults. Set it in Noctalia's settings with Manage key. Default: empty.",
       "rotation_enabled": "Change the wallpaper on a schedule. Turning it on also turns off Noctalia's own rotation. Default: off.",
       "categories_default": "Categories selected when the Wallhaven tab opens. Changing them also resets the Wallhaven tab. Default: all three.",
       "color_source_output": "Monitor whose wallpaper sets the shell colors. Only matters with more than one monitor. Default: the largest monitor."

@@ -126,11 +126,16 @@ M.same = same
 -- values: { key = value }. current(key) gives the value in effect. Returns the TOML inline
 -- table of the keys that change (nil when none), the checked values, and a list of
 -- { key, error } for values that were refused.
+-- Secret settings (the API key) are never written here: config-set takes the value as a
+-- command-line argument, which other local processes can read while it runs. They are
+-- entered in Noctalia's own settings page instead.
 function M.delta(values, current)
   local specs = manifest.byKey()
   local keys = {}
   for k in pairs(values or {}) do
-    table.insert(keys, k)
+    if not (specs[k] and specs[k].secret) then
+      table.insert(keys, k)
+    end
   end
   table.sort(keys)
   local parts, checked, refused = {}, {}, {}

@@ -106,7 +106,6 @@ function M.discard(st)
   st.errors = {}
   st.raw = {}
   st.listAdd = {}
-  st.keyEdit = false
   st.saveError = nil
   -- New keys for every field, so they show the saved values again.
   st.genAll = (st.genAll or 0) + 1
@@ -343,58 +342,19 @@ local function textControl(st, spec, rerender)
   return nodes
 end
 
--- Never puts the saved key into the tree: it says whether one is saved, and Change opens an
--- empty password field.
-local function secretControl(st, spec, rerender)
-  local key = spec.key
-  local staged = st.draft[key]
-  local savedSet = (M.saved(key) or "") ~= ""
-  local nodes = {}
-  if st.keyEdit then
-    table.insert(nodes, ui.input({ key = fieldKey(st, key) .. "-edit", value = "", password = true, controlSize = "sm", width = M.CONTROL_W,
-      placeholder = tr("settings_ui.key_placeholder"), focus = st.keyFocus == true,
-      onChange = function(text)
-        text = util.trim(text)
-        if text == "" then
-          st.draft[key] = nil
-        else
-          M.stage(st, key, text)
-        end
-        rerender()
-      end }))
-    st.keyFocus = false
-  end
-  local status
-  if staged ~= nil then
-    status = staged == "" and tr("settings_ui.key_removed") or tr("settings_ui.key_new")
-  else
-    status = savedSet and tr("settings_ui.key_saved") or tr("settings_ui.key_none")
-  end
-  local buttons = { ui.label({ text = status, fontSize = theme.font.small, color = theme.colors.muted, flexGrow = 1 }) }
-  if st.keyEdit then
-    table.insert(buttons, ui.button({ key = "key-cancel", text = tr("action.cancel"), controlSize = "sm", variant = "ghost", onClick = function()
-      st.keyEdit = false
-      st.draft[key] = nil
-      bump(st, key)
-      rerender()
-    end }))
-  else
-    table.insert(buttons, ui.button({ key = "key-change", text = savedSet and tr("settings_ui.key_change") or tr("settings_ui.key_add"), controlSize = "sm", variant = "outline",
-      onClick = function()
-        st.keyEdit = true
-        st.keyFocus = true
-        bump(st, key)
-        rerender()
-      end }))
-    if savedSet and staged ~= "" then
-      table.insert(buttons, ui.button({ key = "key-remove", text = tr("settings_ui.key_remove"), controlSize = "sm", variant = "ghost", onClick = function()
-        M.stage(st, key, "")
-        rerender()
-      end }))
-    end
-  end
-  table.insert(nodes, ui.row({ gap = 6, align = "center", width = M.CONTROL_W }, buttons))
-  return nodes
+-- The key is set in Noctalia's own settings page, never from the panel: the panel saves
+-- through config-set, whose command line other local processes can read. The row says
+-- whether a key is saved and opens that page.
+local function secretControl(st, spec)
+  local savedSet = (M.saved(spec.key) or "") ~= ""
+  return { ui.row({ gap = 6, align = "center", width = M.CONTROL_W }, {
+    ui.label({ text = savedSet and tr("settings_ui.key_saved") or tr("settings_ui.key_none"), fontSize = theme.font.small,
+      color = theme.colors.muted, flexGrow = 1 }),
+    ui.button({ key = "key-manage", text = tr("settings_ui.key_manage"), glyph = "external-link", controlSize = "sm", variant = "outline",
+      tooltip = tr("settings_ui.key_manage_tip"), onClick = function()
+        noctalia.openSettings()
+      end }),
+  }) }
 end
 
 local LIST_CHECK = {
@@ -492,6 +452,7 @@ end
 M.REVEAL_MS = 1500
 
 M.PANEL_DESC = {
+  api_key = "settings_ui.desc.api_key",
   rotation_enabled = "settings_ui.desc.rotation_enabled",
   categories_default = "settings_ui.desc.categories_default",
   color_source_output = "settings_ui.desc.color_source_output",
@@ -554,7 +515,7 @@ local function controlFor(st, spec, rerender)
     return outputControl(st, spec, rerender)
   end
   if spec.secret then
-    return secretControl(st, spec, rerender)
+    return secretControl(st, spec)
   elseif spec.type == "bool" then
     return { ui.toggle({ key = "tg-" .. spec.key, checked = M.current(st, spec.key) == true, onChange = function(v)
       M.stage(st, spec.key, v == "true")
@@ -819,7 +780,6 @@ function M.onSaveResult(st, result)
     st.draft = {}
     st.errors = {}
     st.raw = {}
-    st.keyEdit = false
     st.saveError = nil
     st.savedAt = noctalia.nowMs()
     st.genAll = (st.genAll or 0) + 1

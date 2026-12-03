@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.26.1
+
+- The Wallhaven API key is added, changed or removed in Noctalia's settings; the panel's Manage key button opens them.
+- Cropping a picture again for the same monitor size asks first: Replace the existing file, Save as new copy, or go Back. A crop is never lost or written over another file.
+- Only files inside the plugin's own cache subfolders are ever deleted, also when the cache folder is a shared one. Working files (scan and colour lists) moved to a `work` subfolder.
+- Wallhaven images are downloaded without following redirects, so they only come from Wallhaven's image servers.
+
 ## 0.26.0
 
 - Settings in the panel: a Settings chip opens every setting in tabs (General, Rotation, Library, Sources, Display, Converter, Advanced) with a search across all of them. Changes are staged, marked, counted in a bar, and saved together; the panel opens again on the same tab after Noctalia closes it. Leaving with unsaved changes asks first. The API key is never shown.

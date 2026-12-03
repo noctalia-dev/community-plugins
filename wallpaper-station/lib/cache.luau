@@ -19,15 +19,45 @@ function M.listArgv(root)
   return { "find", root, "-type", "f", "-printf", "%A@\t%s\t%p\n" }
 end
 
--- Startup cleanup: partial downloads anywhere, and anything left in the temp folders.
+local function trimRoot(root)
+  return (string.gsub(root, "/+$", ""))
+end
+
+-- Startup cleanup: partial downloads and leftover temp files, searched for only inside the
+-- plugin's own subfolders. cache_dir can point at a shared folder (Downloads), where other
+-- programs keep their own .part files (store review 1699).
 function M.cleanupArgv(root)
-  return {
-    "find", root, "-type", "f", "(",
-    "-name", "*.part",
-    "-o", "-path", root .. "/crops-tmp/*",
-    "-o", "-path", root .. "/convert-tmp/*",
-    ")", "-delete",
-  }
+  root = trimRoot(root)
+  local argv = { "find", "-P" }
+  for _, c in ipairs(M.CATEGORIES) do
+    table.insert(argv, root .. "/" .. c)
+  end
+  table.insert(argv, root .. "/work")
+  for _, a in ipairs({ "-type", "f", "(", "-name", "*.part",
+    "-o", "-path", root .. "/crops-tmp/*", "-o", "-path", root .. "/convert-tmp/*",
+    "-o", "-path", root .. "/work/colors-list-*", ")", "-delete" }) do
+    table.insert(argv, a)
+  end
+  return argv
+end
+
+-- Whether a path may be deleted: a file inside one of the plugin's own subfolders, with no
+-- "." or ".." parts that could lead out of it.
+function M.owned(root, path)
+  if type(root) ~= "string" or root == "" or type(path) ~= "string" then
+    return false
+  end
+  if string.find(path, "/%.%.?/") or string.find(path, "/%.%.?$") or string.find(path, "//", 1, true) then
+    return false
+  end
+  root = trimRoot(root)
+  for _, c in ipairs(M.CATEGORIES) do
+    local prefix = root .. "/" .. c .. "/"
+    if util.startsWith(path, prefix) and #path > #prefix then
+      return true
+    end
+  end
+  return false
 end
 
 function M.categoryOf(root, path)
@@ -135,13 +165,13 @@ function M.epoch(root)
   return e
 end
 
+-- Overwritten, not deleted: nothing directly in the cache folder is ever deleted.
 function M.renewEpoch(root)
-  epochs[root] = nil
-  local file = util.joinPath(root, "epoch")
-  if noctalia.fileExists(file) then
-    noctalia.removeFile(file)
-  end
-  return M.epoch(root)
+  local e = util.randomToken(8)
+  noctalia.mkdirAll(root)
+  noctalia.writeFile(util.joinPath(root, "epoch"), e)
+  epochs[root] = e
+  return e
 end
 
 -- The epoch file disappears with a deleted cache folder; the next name gets a new token.
@@ -219,6 +249,13 @@ function M.new(opts)
       end
       M.checkEpoch(root())
       self.files, self.totals, self.total = M.parseListing(res.stdout, root(), self.retiredSet())
+      -- Everything the listing found (find does not follow symlinks): the only files a
+      -- delete may touch, together with M.owned.
+      local listed = {}
+      for path in string.gmatch(res.stdout or "", "\t(/[^\n]+)") do
+        listed[path] = true
+      end
+      self.listed = listed
       self.lastRefreshMs = util.nowMs()
       if opts.onChange then
         opts.onChange()
@@ -229,7 +266,17 @@ function M.new(opts)
     end, 30000)
   end
 
-  local function deleteInBatches(paths, done)
+  -- Only files inside the plugin's subfolders that the last listing saw are deleted; anything
+  -- else (a hand-edited retired.json, a path with "..") is skipped and logged.
+  local function deleteInBatches(candidates, done)
+    local paths = {}
+    for _, p in ipairs(candidates) do
+      if M.owned(root(), p) and (self.listed ~= nil and self.listed[p]) then
+        table.insert(paths, p)
+      else
+        util.log("wallpaper-station: not deleting " .. tostring(p) .. " (not a file in the plugin's cache folders)")
+      end
+    end
     local i = 1
     local function step()
       local last = math.min(#paths, i + M.DELETE_BATCH - 1)
@@ -241,12 +288,12 @@ function M.new(opts)
       if i <= #paths then
         opts.timers.after(0, step, "cache-delete")
       elseif done then
-        done()
+        done(#paths)
       end
     end
     if #paths == 0 then
       if done then
-        done()
+        done(0)
       end
       return
     end
@@ -266,12 +313,12 @@ function M.new(opts)
       for _, v in ipairs(victims) do
         table.insert(paths, v.path)
       end
-      deleteInBatches(paths, function()
-        if #paths > 0 then
+      deleteInBatches(paths, function(n)
+        if n > 0 then
           self.refresh()
         end
         if done then
-          done(#paths)
+          done(n)
         end
       end)
     end)
@@ -325,14 +372,24 @@ function M.new(opts)
       end
       return
     end
-    local paths = r.paths
-    retired = { paths = {} }
-    saveRetired()
-    deleteInBatches(paths, function()
-      self.refresh()
-      if done then
-        done(#paths)
+    -- A fresh listing first: the paths come from a file, and only listed ones may go. If it
+    -- cannot run now, the list stays for the next start.
+    self.refresh(function(ok)
+      if not ok then
+        if done then
+          done(0)
+        end
+        return
       end
+      local paths = loadRetired().paths
+      retired = { paths = {} }
+      saveRetired()
+      deleteInBatches(paths, function(n)
+        self.refresh()
+        if done then
+          done(n)
+        end
+      end)
     end)
   end
 
@@ -373,20 +430,21 @@ function M.new(opts)
           onRetire()
         end
       end
-      deleteInBatches(others, function()
+      deleteInBatches(others, function(n)
         self.refresh()
         if done then
-          done(#images + #others, #images)
+          done(#images + n, #images)
         end
       end)
     end)
   end
 
   -- Copies a file into the save folder; cache and library may sit on different filesystems.
-  function self.copyTo(src, folder, name, cb)
+  -- An existing file of that name is kept and returned as is, unless overwrite is set.
+  function self.copyTo(src, folder, name, cb, overwrite)
     noctalia.mkdirAll(folder)
     local dest = util.joinPath(folder, name)
-    if noctalia.fileExists(dest) then
+    if noctalia.fileExists(dest) and not overwrite then
       cb(dest, true)
       return
     end

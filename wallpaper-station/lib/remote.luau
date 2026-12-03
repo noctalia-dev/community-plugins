@@ -13,8 +13,26 @@ M.RETRY_MS = 400
 M.POOL_LOW_WATER = 8
 M.POOL_MAX = 96
 
--- A tiny download pool: noctalia.download into `<dest>.part`, renamed on success.
-local function newPool(slots, timers)
+-- Downloads with noctalia.http, which does not follow redirects (noctalia.download does,
+-- without checking the new host). allowed(url) is the source's own host check, made before
+-- each request; a redirect or any answer other than 200 with a body counts as a failure, so
+-- an image only ever comes from an allowed host. A source whose images need a redirect would
+-- need a host-checked follow here (the plugin API does not return the redirect target).
+-- The body is written to `<dest>.part` and renamed on success.
+local function fetchFile(url, tmp, allowed, cb)
+  if not allowed(url) then
+    return "refused"
+  end
+  local accepted = noctalia.http({ url = url, follow_redirects = false }, function(res)
+    local ok = res ~= nil and res.ok == true and res.status == 200 and type(res.body) == "string" and res.body ~= ""
+    cb(ok and noctalia.writeFile(tmp, res.body) == true)
+  end)
+  return accepted and "started" or "busy"
+end
+M.fetchFile = fetchFile
+
+-- A tiny download pool into `<dest>.part`, renamed on success.
+local function newPool(slots, timers, allowed)
   local pool = { slots = slots, running = 0, queue = {}, waiters = {}, retrying = false }
   local pump
   pump = function()
@@ -22,7 +40,7 @@ local function newPool(slots, timers)
       local job = table.remove(pool.queue, 1)
       pool.running = pool.running + 1
       local tmp = job.dest .. ".part"
-      local accepted = noctalia.download(job.url, tmp, function(ok)
+      local started = fetchFile(job.url, tmp, allowed, function(ok)
         pool.running = pool.running - 1
         local final = nil
         -- An empty body is not a thumbnail; showing it would be remembered as a failure.
@@ -38,7 +56,14 @@ local function newPool(slots, timers)
         end
         pump()
       end)
-      if not accepted then
+      if started == "refused" then
+        pool.running = pool.running - 1
+        local waiters = pool.waiters[job.dest] or {}
+        pool.waiters[job.dest] = nil
+        for _, w in ipairs(waiters) do
+          w(nil, "untrusted_url")
+        end
+      elseif started == "busy" then
         pool.running = pool.running - 1
         -- The host is at its limit of concurrent requests: try again shortly instead of
         -- failing (a failed thumbnail stayed blank until something else rebuilt the card).
@@ -95,8 +120,8 @@ function M.new(opts)
     poolPages = {},
     fetching = {},
     poolErrors = {},
-    thumbs = newPool(M.THUMB_SLOTS, opts.timers),
-    full = newPool(M.FULL_SLOTS, opts.timers),
+    thumbs = newPool(M.THUMB_SLOTS, opts.timers, wallhaven.isAllowedUrl),
+    full = newPool(M.FULL_SLOTS, opts.timers, wallhaven.isAllowedUrl),
   }
   local client = opts.client
   local cache = opts.cache

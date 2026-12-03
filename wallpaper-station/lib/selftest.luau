@@ -128,8 +128,8 @@ function M.run(core, done)
   end
   add("dependencies", #missing == 0, #missing == 0 and "all found" or ("missing: " .. table.concat(missing, ", ")), found.find == true)
 
-  local probe = util.joinPath(core.cacheDir(), ".selftest")
-  noctalia.mkdirAll(core.cacheDir())
+  local probe = util.joinPath(util.joinPath(core.cacheDir(), "work"), ".selftest")
+  noctalia.mkdirAll(util.joinPath(core.cacheDir(), "work"))
   local wrote = noctalia.writeFile(probe, "ok")
   if wrote then
     noctalia.removeFile(probe)

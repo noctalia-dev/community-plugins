@@ -353,8 +353,23 @@ function M.crop(model, view, onClose)
   -- Slider: 0 is the whole image, ZOOM_STEPS the closest zoom.
   local zoomValue = minSize < 1 and math.floor((1 - size) / (1 - minSize) * ZOOM_STEPS + 0.5) or 0
   local width = c.width or 800
+  -- After Apply crop, when the name is taken: a short question instead of the crop view.
+  -- Back returns to the crop as it was.
+  if c.existing then
+    return dialogs.message(tr("crop.exists_title"), c.existing, {
+      { key = "crop-back", text = tr("crop.back"), variant = "ghost", onClick = function()
+        model.send("crop-keep-editing", {})
+      end },
+      { key = "crop-keep-both", text = tr("crop.save_copy"), variant = "outline", onClick = function()
+        model.send("crop-apply", { mode = "keep" })
+      end },
+      { key = "crop-replace", text = tr("crop.replace"), variant = "primary", onClick = function()
+        model.send("crop-apply", { mode = "replace" })
+      end },
+    })
+  end
   -- On the same card as the other dialogs, so the screen behind never shows through.
-  return ui.column({ flexGrow = 1, align = "center", justify = "center" }, { card({
+  local children = {
     ui.row({ width = width, gap = 8, align = "center" }, {
       ui.label({ text = tr("crop.title", { name = c.name or "", output = model.outputLabel(c.output or ""), w = c.outW or 0, h = c.outH or 0 }),
         fontSize = theme.font.title, fontWeight = "bold", maxLines = 1, flexGrow = 1 }),
@@ -362,9 +377,11 @@ function M.crop(model, view, onClose)
         model.send("crop-cancel", {})
         onClose()
       end }),
-      ui.button({ key = "b-media_view-6", text = tr("action.apply_crop"), glyph = "crop", variant = "primary", controlSize = "sm", onClick = function()
+      -- The dialog closes when the core ends the crop, so it can first ask about a name
+      -- that is taken.
+      ui.button({ key = "b-media_view-6", text = tr("action.apply_crop"), glyph = "crop", variant = "primary", controlSize = "sm",
+        onClick = function()
         model.send("crop-apply", {})
-        onClose()
       end }),
     }),
     ui.pixelStream({
@@ -402,7 +419,8 @@ function M.crop(model, view, onClose)
       ui.glyph({ name = "zoom-in", size = 14, color = theme.colors.muted }),
       ui.label({ text = minSize < 1 and tr("crop.hint") or tr("crop.no_zoom"), fontSize = theme.font.body, color = theme.colors.muted, maxLines = 2, flexGrow = 1 }),
     }),
-  }, width + dialogs.CARD_PAD * 2) })
+  }
+  return ui.column({ flexGrow = 1, align = "center", justify = "center" }, { card(children, width + dialogs.CARD_PAD * 2) })
 end
 
 return M

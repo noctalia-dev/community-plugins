@@ -289,6 +289,11 @@ function M.new(opts)
     onChange = opts.onChange,
     timers = opts.timers,
     cacheDir = opts.cacheDir,
+    -- Working files (scan output, size and colour lists) in a subfolder of their own, so
+    -- the plugin never writes or deletes loose files in a shared cache folder.
+    workDir = function()
+      return util.joinPath(opts.cacheDir(), "work")
+    end,
     dataDir = opts.dataDir,
     thumbSize = opts.thumbSize or 400,
     jobs = opts.jobs,
@@ -486,8 +491,8 @@ function M.new(opts)
     self.scanning = true
     self.scanError = nil
     touch()
-    local out = util.joinPath(self.cacheDir(), "library-scan.tsv")
-    noctalia.mkdirAll(self.cacheDir())
+    local out = util.joinPath(self.workDir(), "library-scan.tsv")
+    noctalia.mkdirAll(self.workDir())
     local argv = { "sh", util.joinPath(noctalia.pluginDir() or ".", "scripts/scan.sh"), out, params.recursive and "1" or "0", table.concat(params.formats or {}, ",") }
     for _, f in ipairs(folders) do
       table.insert(argv, f)
@@ -622,8 +627,8 @@ function M.new(opts)
     end
     self.sizing = true
     touch()
-    noctalia.mkdirAll(self.cacheDir())
-    local list = util.joinPath(self.cacheDir(), "sizes-list.txt")
+    noctalia.mkdirAll(self.workDir())
+    local list = util.joinPath(self.workDir(), "sizes-list.txt")
     noctalia.writeFile(list, table.concat(batch, "\n") .. "\n")
     local argv = { "python3", util.joinPath(noctalia.pluginDir() or ".", "scripts/sizes.py"), list }
     util.run(argv, function(res)
@@ -715,8 +720,8 @@ function M.new(opts)
     self.coloring = self.coloring + 1
     self.colorSeq = (self.colorSeq or 0) + 1
     local seq = self.colorSeq
-    noctalia.mkdirAll(self.cacheDir())
-    local list = util.joinPath(self.cacheDir(), "colors-list-" .. seq .. ".txt")
+    noctalia.mkdirAll(self.workDir())
+    local list = util.joinPath(self.workDir(), "colors-list-" .. seq .. ".txt")
     noctalia.writeFile(list, table.concat(batch, "\n") .. "\n")
     local argv = { "sh", util.joinPath(noctalia.pluginDir() or ".", "scripts/colors.sh"), list }
     util.run(argv, function(res)

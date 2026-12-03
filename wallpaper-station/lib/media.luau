@@ -462,7 +462,7 @@ function M.extend(core, h)
     noctalia.state.set("crop", {
       active = true, seq = crop.seq, socket = crop.socket, width = M.CROP_W, height = M.CROP_H,
       output = crop.output, name = util.displayName(crop.path), cx = crop.cx, cy = crop.cy, outW = crop.outW, outH = crop.outH,
-      size = crop.size, minSize = crop.minSize,
+      size = crop.size, minSize = crop.minSize, existing = crop.existing,
     })
   end
 
@@ -579,11 +579,43 @@ function M.extend(core, h)
     endCrop()
   end
 
-  h["crop-apply"] = function()
+  local function cropFolder(c)
+    local folder = util.expand(cfg("save_folder") or "")
+    if folder == "" then
+      folder = util.dirname(c.path)
+    end
+    return folder
+  end
+
+  -- The first free "<stem>-2.png", "<stem>-3.png" ... for Save as new copy. Taken names,
+  -- whoever made them, are skipped, never overwritten.
+  local function freeCropName(folder, stem)
+    local n = 2
+    while noctalia.fileExists(util.joinPath(folder, stem .. "-" .. n .. ".png")) do
+      n = n + 1
+    end
+    return stem .. "-" .. n .. ".png"
+  end
+
+  -- args.mode: nil on the first Apply; "replace" or "keep" once the dialog has asked.
+  h["crop-apply"] = function(args)
     if crop == nil then
       return
     end
     local c = crop
+    local mode = type(args) == "table" and args.mode or nil
+    local folder = cropFolder(c)
+    local stem = string.format("%s-crop-%dx%d", util.stem(util.displayName(c.path)), c.outW, c.outH)
+    local name = stem .. ".png"
+    if mode == nil and noctalia.fileExists(util.joinPath(folder, name)) then
+      -- Ask first: the dialog shows Replace, Save as new copy and Back.
+      c.existing = name
+      publishCrop()
+      return
+    end
+    if mode == "keep" then
+      name = freeCropName(folder, stem)
+    end
     local rect = convert.cropRect(c.imageW, c.imageH, c.outW, c.outH, c.cx, c.cy, c.size)
     local tmp = util.joinPath(core.cache.dir("crops-tmp"), "crop-" .. c.seq .. ".png")
     util.run(convert.cropArgv(c.path, tmp, rect, c.outW, c.outH), function(res)
@@ -591,27 +623,39 @@ function M.extend(core, h)
         core.notifyError(tr("notify.crop_failed"), res and util.trim(res.stderr or "") or "")
         return
       end
-      local folder = util.expand(cfg("save_folder") or "")
-      if folder == "" then
-        folder = util.dirname(c.path)
+      -- A name that was free when Apply was clicked can be taken by the time the crop is
+      -- rendered; then the crop goes to the next free name instead of being dropped.
+      local function save(target)
+        core.cache.copyTo(tmp, folder, target, function(dest, existed)
+          if existed and mode ~= "replace" then
+            save(freeCropName(folder, stem))
+            return
+          end
+          noctalia.removeFile(tmp)
+          if dest == nil then
+            core.notifyError(tr("notify.crop_failed"), target)
+            return
+          end
+          noctalia.notify(tr("notify.crop_saved"), target)
+          local ref = core.localRef(dest)
+          ref.width, ref.height = c.outW, c.outH
+          core.station.applyItem(ref, c.output)
+          core.timers.after(3000, function()
+            core.rescan()
+          end, "rescan-after-keep")
+        end, mode == "replace")
       end
-      local name = string.format("%s-crop-%dx%d.png", util.stem(util.displayName(c.path)), c.outW, c.outH)
-      core.cache.copyTo(tmp, folder, name, function(dest)
-        noctalia.removeFile(tmp)
-        if dest == nil then
-          core.notifyError(tr("notify.crop_failed"), name)
-          return
-        end
-        noctalia.notify(tr("notify.crop_saved"), name)
-        local ref = core.localRef(dest)
-        ref.width, ref.height = c.outW, c.outH
-        core.station.applyItem(ref, c.output)
-        core.timers.after(3000, function()
-          core.rescan()
-        end, "rescan-after-keep")
-      end)
+      save(name)
     end, 60000)
     endCrop()
+  end
+
+  -- Back to the crop from the "already exists" question.
+  h["crop-keep-editing"] = function()
+    if crop then
+      crop.existing = nil
+      publishCrop()
+    end
   end
 
   core.media.cropActive = function()
