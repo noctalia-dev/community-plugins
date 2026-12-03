@@ -6,6 +6,48 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.0] — 2026-12-03
+
+### Fixed
+
+- **Word-timed NetEase lyrics no longer fail on dense tracks (issue #1692).**
+  Converting and parsing a word-timed `yrc` used to run inside the HTTP
+  callback: `yrcToLrc`, the credit-line strip and `parseLrc` together measured
+  24.7 ms against the host's 25 ms per-callback CPU budget, so a dense lyric
+  killed the callback and the chain reported a bogus "Lyrics services
+  unreachable (network error)". The text work now runs in its own callback
+  (clean budget) and the three hot paths are 2-3x faster: byte-scan `trim`,
+  one table lookup instead of 20 credit patterns per line, one `gmatch` pass
+  per word row, a byte-level timestamp reader, and manual zero padding instead
+  of two `string.format` calls per word. Measured on the reporter's track:
+  24.7 ms -> 8.4 ms.
+- **Fallback timeouts fit a slow link.** `curl -m 4 --connect-timeout 2`
+  failed every fallback on a 240-340 ms RTT link, turning a recovered primary
+  provider into "network error". Now `-m 8 --connect-timeout 5`, and the load
+  watchdog follows (65 s).
+- **Honest error text.** When a provider DID return lyric text that no
+  candidate could use, the panel says so instead of blaming the network.
+- **Wrong-recording matches are rejected.** LRCLIB search results must match
+  the title, the artist and the duration (within 5 s); a same-name
+  live/remix version used to win a score-0 tie and desync the track.
+- **A sidecar `.lrc` is checked before it is read** (regular file, at most
+  512 KiB), so a FIFO or a huge file at that path cannot hang the service.
+- **`plugin_api` now declares 56, the level the code actually uses.** The
+  "Save .lrc" toast passes `actions`/`onAction`, which arrived in Noctalia
+  5.6.0; the manifest claimed 52, so on a 5.5.x host the button silently
+  disappeared.
+- **No more "read undeclared setting" log spam** from the desktop widget: the
+  per-instance probe now only asks about keys this plugin declares.
+
+### Added
+
+- **Lyric previews in the variant picker.** Each candidate shows its first
+  lines, so two versions of the same song are no longer identical rows.
+- **Retry button** in the error state - one provider may be down while the
+  next is fine, and the panel no longer leaves the user with nothing to do.
+- **Lyrics are re-fetched after resume** when the previous lookup died with
+  the network or was still loading.
+
 ## [1.3.0] — 2026-11-29
 
 ### Added

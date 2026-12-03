@@ -288,6 +288,17 @@ end
 local HOST_INSET_X, HOST_INSET_Y = 13, 10
 
 local boxCache, boxAt = nil, 0
+-- Keys THIS plugin declares. The host's per-instance settings table also holds
+-- its own keys (background, background_opacity, background_padding,
+-- background_radius); probing those through getConfig logged
+-- "read undeclared setting" on every render. Probe only what we own.
+local PLUGIN_SETTING_KEYS = {
+  show_artist = true, show_cover = true, lines = true, width = true,
+  font_size = true, color = true, active_color = true, word_sweep = true,
+  shadow = true, cover_bleed = true, cover_background = true,
+  hide_when_idle = true, hide_when_no_media = true, pause_marker = true,
+  pause_marker_text = true, pause_gap_ms = true,
+}
 local function widgetBox()
   local now = os.time()
   if boxCache ~= nil and (now - boxAt) < 3 then return boxCache or nil end
@@ -297,7 +308,10 @@ local function widgetBox()
   if okCfg and type(cfg) == "table" then
     local okOut, outName = pcall(function() return noctalia.focusedOutputName() end)
     boxCache = lyrics_lib.pickWidgetBox(cfg, okOut and outName or nil,
-      function(key) return noctalia.getConfig(key) end) or false
+      function(key)
+        if not PLUGIN_SETTING_KEYS[key] then return nil end
+        return noctalia.getConfig(key)
+      end) or false
   end
   return boxCache or nil
 end
@@ -391,11 +405,11 @@ renderImpl = function()
   if artist == "" then artist = noctalia.tr("common.unknown-artist") end
 
   -- ONE line, guaranteed: maxLines = 1 (the label must never fold onto two -
-  -- it shifted the lyric window down: "то названия в две строки, то артисты").
+  -- it shifted the lyric window down: "sometimes the title wraps, sometimes the artist").
   -- The box is an EXPLICIT width= like the panel's textLine pattern - do NOT
   -- use maxWidth here: the host's maxWidth units are not label pixels and it
   -- ellipsised "Swedish House Mafia" at ~16 chars while free space remained
-  -- (owner: "место ещё очень много, а название сокращается"). fit() above only
+  -- (owner: "there is plenty of room left, yet the title gets truncated"). fit() above only
   -- adds the ellipsis on genuine overflow.
   local infoW = textW - (showCover and 66 or 0)  -- header column: minus cover+gap
   local infoKids = {
@@ -438,13 +452,13 @@ renderImpl = function()
     -- activeLine returns 0 until the playhead passes the first timestamp.
     -- The WINDOW anchor clamps to 1 (so the list is anchored during the intro),
     -- but the STYLED line must stay "none": the first line may not glow before
-    -- it is actually sung (owner: "светится с самого начала, а текст ещё не
-    -- начался"). curIdx 0 = nothing is current.
+    -- it is actually sung (owner: "it lights up from the very start, before the text
+    -- has begun"). curIdx 0 = nothing is current.
     local rawActive = activeLine(s, linePos)
     local active = math.min(math.max(rawActive, 1), n)
     local curIdx = (rawActive >= 1) and rawActive or 0
-    -- Ноты в паузах: в хвосте инструментальной паузы активная строка показывает
-    -- маркер вместо зависшего текста (см. lyrics_lib.activeOrPause).
+    -- Notes during gaps: at the tail of an instrumental pause the active line shows
+    -- a marker instead of stale text (see lyrics_lib.activeOrPause).
     local pauseMarker = nil
     if curIdx > 0 and cfgBool("pause_marker", true) then
       local ap = lyrics_lib.activeOrPause(lines, linePos,
@@ -501,8 +515,8 @@ renderImpl = function()
       end
       if i ~= curIdx then wordsBefore = 0 end
       for pi, piece in ipairs(pieces(i)) do
-        -- Маркер паузы заменяет текст строки целиком. Высота строки сохраняется:
-        -- хвостовые подстроки переноса заполняются пробелами (как пустые слоты).
+        -- The pause marker replaces the whole line text. The line height is preserved:
+        -- trailing wrap substrings are padded with spaces (like empty slots).
         if pauseMarker and i == curIdx then
           piece = (pi == 1) and pauseMarker or " "
         end

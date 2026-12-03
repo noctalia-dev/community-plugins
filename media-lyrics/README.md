@@ -139,8 +139,9 @@ The panel shows the active MPRIS player automatically; when nothing is playing i
   per-word timestamps, which the karaoke sweep rides on; a wrong recording is
   refused and the chain moves on.
 - **LRCLIB integration** — exact `/api/get` lookup first, `/api/search` fallback, LRC parsed in pure Luau.
-- **Lyrics variants picker** — the header "list" button (always visible while a track plays) fetches the full LRCLIB search result on demand and lists alternative lyric versions: pick one to switch instantly (the playing lyrics are never interrupted while the list loads), pick **Default** to restore the automatic chain, or switch again at any time — the candidate list stays in memory per track.
+- **Lyrics variants picker** — the header "list" button (always visible while a track plays) fetches the full LRCLIB search result on demand and lists alternative lyric versions, each with a preview of its first lines so two versions of the same song are not identical rows: pick one to switch instantly (the playing lyrics are never interrupted while the list loads), pick **Default** to restore the automatic chain, or switch again at any time — the candidate list stays in memory per track. Only candidates that match this recording (title, artist, duration within 5 s) are offered.
 - **NetEase Cloud Music fallback** — no-auth second source for LRCLIB misses (public endpoints, browser headers only): synced LRC wins, candidates ranked by title/artist + duration, metadata lines stripped; instrumental placeholders are filtered.
+- **Retry without reloading the track** — when a lookup fails, the panel offers **Retry**, and lyrics are fetched again after the machine resumes from suspend.
 - **Local `.lrc` files** — a `.lrc` next to the audio file is picked up first; `Artist - Title.lrc` in the local lyrics folder takes priority over the network.
 - **Marquee titles** — long track/artist names hold for 2 s, then scroll slowly instead of wrapping or clipping. Overlap-free (per-slice node recreation).
 - **Album cover + seekable progress bar** — click to jump, drag to scrub (a real `ui.slider`), interpolated between polls; transport controls (prev / play-pause / next), shuffle and repeat state.
@@ -233,7 +234,7 @@ noctalia msg config-reload
 ## To Do
 
 The authoritative, detailed list lives in
-[docs/ROADMAP.md](https://github.com/TraNzeM/media-lyrics/blob/main/docs/ROADMAP.md). Open items right now:
+[docs/ROADMAP.md](../docs/ROADMAP.md). Open items right now:
 
 - [ ] **Musixmatch / Spotify lyric sources** — the remaining network sources;
       both need API keys or OAuth tokens, so they can only ship as an opt-in
