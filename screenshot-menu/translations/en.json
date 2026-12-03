@@ -62,5 +62,8 @@
       "description": "Appended to every noctalia msg screenshot-* call, e.g. --freeze-screen or --directory \"~/My Pictures\". Values with spaces can be quoted; ~ is expanded at the start of a value and after =.",
       "label": "Extra flags"
     }
+  },
+  "widget": {
+    "tooltip": "Screenshots"
   }
 }

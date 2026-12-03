@@ -48,6 +48,13 @@ min = 0
 max = 60
 step = 0.5
 
+[[widget]]
+id = "button"
+entry = "widget.luau"
+
+  [widget.actions]
+  left = "panel-toggle crian/screenshot-menu:panel"
+
 # Open with: noctalia msg panel-toggle crian/screenshot-menu:panel
 [[panel]]
 id = "panel"

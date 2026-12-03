@@ -10,7 +10,7 @@ and Noctalia's own screenshot backend takes over.
 | Field | Value |
 | --- | --- |
 | ID | `crian/screenshot-menu` |
-| Entries | Panel: `panel` |
+| Entries | Bar widget: `button`; panel: `panel` |
 
 ## Requirements
 
@@ -30,7 +30,11 @@ No extra tools needed. The plugin only runs `noctalia msg screenshot-*`, so
 saving, clipboard, annotation and freeze behaviour come from your
 `[shell.screenshot]` settings.
 
-Open it with
+The easiest way in is the bar widget: add it under Settings → Bar. Left click
+opens the panel, right click opens the widget actions menu where you can rebind
+it. In the config it is the entry `crian/screenshot-menu:button`.
+
+You can also open the panel directly:
 
 ```sh
 noctalia msg panel-toggle crian/screenshot-menu:panel
