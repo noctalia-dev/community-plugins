@@ -10,11 +10,14 @@
 
 id = "tranzem/media-lyrics"
 name = "Media Lyrics"
-version = "1.3.0"
-# plugin_api = 52 (declarative-compositing: paint-only translateY in the panel
-# cover background). Level 52 first shipped in Noctalia 5.5.0 - the SAME
-# release as level 51 - so this drops no host that could run 1.2.0.
-plugin_api = 52
+version = "1.4.0"
+# plugin_api = 56 (Noctalia 5.6.0). The manifest must declare the HIGHEST
+# level the code actually calls: service.luau uses notify options `actions` /
+# `onAction` (level 56) for the "Save .lrc" toast. It was declared 52, so on a
+# 5.5.x host the toast silently lost its button instead of the plugin
+# reporting an honest incompatibility. Level 52 features (paint-only
+# translateY, clip) are all still used and included.
+plugin_api = 56
 author = "tranzem"
 license = "MIT"
 tags = ["media", "music", "panel", "service", "desktop"]

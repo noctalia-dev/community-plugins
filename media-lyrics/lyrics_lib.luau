@@ -9,9 +9,25 @@
 
 local lib = {}
 
+-- Byte-scan trim. The pattern version (two gsubs) allocated a new string on
+-- every call and cost ~40% of parseLrc's time on word-timed lyrics: parseLrc
+-- calls trim 2-3x per line and the host gives a callback only 25 ms of CPU
+-- (kCallBudget). Bytes >= 128 are never whitespace, so UTF-8 passes through
+-- untouched.
 local function trim(s)
   if type(s) ~= "string" then return "" end
-  return s:gsub("^%s+", ""):gsub("%s+$", "")
+  local i, j = 1, #s
+  while i <= j do
+    local b = s:byte(i)
+    if b == 32 or (b >= 9 and b <= 13) then i = i + 1 else break end
+  end
+  while j >= i do
+    local b = s:byte(j)
+    if b == 32 or (b >= 9 and b <= 13) then j = j - 1 else break end
+  end
+  if i == 1 and j == #s then return s end
+  if j < i then return "" end
+  return s:sub(i, j)
 end
 lib.trim = trim
 
@@ -97,6 +113,52 @@ function lib.looksLikeMalformedTimestamp(line)
   return line:match("^%[%d+%s*:[^%]]+%]") ~= nil
 end
 
+-- Read ONE leading [mm:ss(.fff)] tag starting at (or after spaces from) p.
+-- Returns seconds and the position after the tag, or nil when the text there
+-- is not a timestamp. Byte-level on purpose: parseLrc ran this pattern twice
+-- per tag and rebuilt the tail string with sub() on every iteration, which is
+-- most of the 5-9 ms it cost on a word-timed lyric (host budget: 25 ms).
+local function readTimestamp(text, p)
+  local n = #text
+  while p <= n do
+    local sp = text:byte(p)
+    if sp == 32 or (sp >= 9 and sp <= 13) then p = p + 1 else break end
+  end
+  if text:byte(p) ~= 91 then return nil end -- '['
+  local q = p + 1
+  local min, digits = 0, 0
+  while q <= n do
+    local b = text:byte(q)
+    if b >= 48 and b <= 57 then
+      min = min * 10 + (b - 48); digits = digits + 1; q = q + 1
+    else break end
+  end
+  if digits == 0 or text:byte(q) ~= 58 then return nil end -- ':'
+  q = q + 1
+  local d1 = text:byte(q)
+  if not d1 or d1 < 48 or d1 > 57 then return nil end
+  local sec = d1 - 48
+  q = q + 1
+  local d2 = text:byte(q)
+  if d2 and d2 >= 48 and d2 <= 57 then sec = sec * 10 + (d2 - 48); q = q + 1 end
+  local frac, flen = 0, 0
+  local sep = text:byte(q)
+  if sep == 46 or sep == 58 or sep == 45 then -- '.', ':', '-'
+    local r = q + 1
+    while r <= n do
+      local d = text:byte(r)
+      if d >= 48 and d <= 57 then frac = frac * 10 + (d - 48); flen = flen + 1; r = r + 1
+      else break end
+    end
+    if flen > 0 then q = r end
+  end
+  if text:byte(q) ~= 93 then return nil end -- ']'
+  local val = min * 60 + sec
+  if flen > 0 then val = val + frac / (10 ^ flen) end
+  return val, q + 1
+end
+lib.readTimestamp = readTimestamp
+
 -- Parse an LRC (or plain-text) lyric into a sorted list of { time = sec, text }.
 -- time < 0 marks unsynced lines. Mirrors Lyrics::parseLrc from Clavis.
 function lib.parseLrc(text, offsetMs)
@@ -114,24 +176,17 @@ function lib.parseLrc(text, offsetMs)
   local extraOffset = (fileOffsetMs - (offsetMs or 0)) / 1000.0
 
   for line in (text .. "\n"):gmatch("([^\r\n]*)\r?\n") do
-    local timestamps = {}
-    local rest = line
+    local timestamps, nts = {}, 0
+    local p = 1
     -- consume every leading [mm:ss(.ttt)] timestamp tag (also accepts : or - ms separators)
     while true do
-      local min, sec, epos
-      local sep, frac
-      -- with fractional part
-      min, sec, sep, frac, epos = rest:match("^%s*%[(%d+):(%d%d?)([%.:%-])(%d+)%]()")
-      if not min then
-        -- plain [mm:ss]
-        min, sec, epos = rest:match("^%s*%[(%d+):(%d%d?)%]()")
-        sep, frac = nil, nil
-      end
-      if not min then break end
-      local ts = tonumber(min) * 60 + tonumber(sec) + lib.fractionalSeconds(frac)
-      timestamps[#timestamps + 1] = ts + extraOffset
-      rest = rest:sub(epos)
+      local ts, np = readTimestamp(line, p)
+      if not ts then break end
+      nts = nts + 1
+      timestamps[nts] = ts + extraOffset
+      p = np
     end
+    local rest = p > 1 and line:sub(p) or line
 
     local lyricText = trim(rest)
     local wordTimes = nil
@@ -183,6 +238,30 @@ end
 
 -- ── NetEase placeholder detection ──────────────────────────────────────────
 
+-- First `n` readable lyric lines of any body, joined with " · ". The variant
+-- picker used to show only "Title — Artist (Album)", so two candidates of the
+-- same song were indistinguishable; the other lyric plugins show a snippet.
+-- Timestamps, word markers, credit rows and blank lines are dropped.
+function lib.previewLines(raw, n)
+  n = tonumber(n) or 2
+  if type(raw) ~= "string" or raw == "" or n < 1 then return "" end
+  local out, k = {}, 0
+  for line in raw:gmatch("[^\r\n]+") do
+    local text = trim(line)
+    if text ~= "" and text:byte(1) ~= 123 then -- '{' = raw JSON credit row
+      local _, np = readTimestamp(text, 1)
+      if np then text = trim(text:sub(np)) end
+      if text ~= "" then text = trim((lib.stripWordTimes(text))) end
+      if text ~= "" and not lib.isNetEaseMetaLine(text) and not lib.isMetadataLine(text) then
+        k = k + 1
+        out[k] = text
+        if k >= n then break end
+      end
+    end
+  end
+  return table.concat(out, " · ")
+end
+
 local PLACEHOLDER_MAX_BYTES = 4096
 lib.PLACEHOLDER_MAX_BYTES = PLACEHOLDER_MAX_BYTES
 
@@ -192,8 +271,8 @@ lib.NETEASE_PLACEHOLDERS = NETEASE_PLACEHOLDERS
 
 function lib.isPlaceholderLyrics(raw)
   raw = raw or ""
-  -- Плейсхолдеры — короткие фразы/несколько credit-строк; настоящий LRC на порядок больше.
-  -- Полнострочные gsub выполняются в C и убивали 25-мс бюджет колбэка (log lyrics_lib.luau:208/209).
+  -- Placeholders are short phrases / a few credit rows; a real LRC is an order of magnitude bigger.
+  -- Whole-string gsubs run in C and used to burn the 25 ms callback budget (log lyrics_lib.luau:208/209).
   if #raw > PLACEHOLDER_MAX_BYTES then return false end
   -- A payload made ENTIRELY of metadata/credit rows (raw word-timing JSON,
   -- 作曲-style credit tags) is not lyrics: drop it and keep the lookup chain
@@ -236,37 +315,64 @@ local NETEASE_META = {
 }
 lib.NETEASE_META = NETEASE_META
 
+-- Hash set of the same keys, so credit detection is ONE table lookup instead
+-- of matching 20 patterns per line (that loop alone measured 9.7 ms of the
+-- 25 ms budget on a word-timed NetEase lyric — issue #1692).
+local NETEASE_META_KEYS = {}
+for _, k in ipairs({ "作词", "作曲", "编曲", "制作人", "混音", "母带", "录音",
+  "监制", "和声", "出品", "发行", "企划", "统筹", "OP", "SP", "Artist",
+  "Album", "Producer", "Composer", "Lyricist" }) do
+  NETEASE_META_KEYS[k] = true
+end
+
+
 function lib.isNetEaseMetaLine(line)
-  local text = trim(line or "")
+  if type(line) ~= "string" then return false end
+  local text = trim(line)
   if text == "" then return false end
-  if text:match("^%s*{") then return true end
-  local body = text:gsub("^%[%d+:%d+%.?%d*%]%s*", "")
-  for _, pp in ipairs(NETEASE_META) do
-    if body:match(pp) then return true end
+  -- Raw yrc credit rows arrive as JSON objects.
+  if text:byte(1) == 123 then return true end -- '{'
+  -- Strip ONE leading [mm:ss(.ttt)] tag. Plain scan: the old code ran a
+  -- pattern here AND again below, and then matched 20 credit patterns per
+  -- line — that was the single most expensive stage of the NetEase path.
+  if text:byte(1) == 91 then -- '['
+    local close = text:find("]", 1, true)
+    if close then
+      local head = text:sub(2, close - 1)
+      if head:find(":", 1, true) then
+        text = trim(text:sub(close + 1))
+        if text == "" then return false end
+      end
+    end
   end
   -- Credit tags like "[4F5C][66F2]: ..." (作曲:) come as bracketed CJK code
   -- points. Match the OBSERVED shapes (two tags in a row, or one tag followed
   -- by a colon) - a lone "[Beef]" in a lyric must NOT be eaten.
-  if body:match("^%[%x%x%x%x%]%[%x%x%x%x%]") then return true end
-  if body:match("^%[%x%x%x%x%]:") then return true end
-  return false
+  if text:match("^%[%x%x%x%x%]%[%x%x%x%x%]") or text:match("^%[%x%x%x%x%]:") then
+    return true
+  end
+  -- "Key: value" form. Every credit line has a colon; a lyric line almost
+  -- never does, which makes this the cheap reject for the whole loop.
+  local colon = text:find(":", 1, true) or text:find("：", 1, true)
+  if not colon then return false end
+  local key = trim(text:sub(1, colon - 1))
+  -- CJK keys are 3 bytes per char: 8 chars max is plenty for any of them.
+  if key == "" or #key > 24 then return false end
+  return NETEASE_META_KEYS[key] == true
 end
 
 function lib.stripNetEaseMeta(raw)
-  local out = {}
+  local out, n = {}, 0
   for line in (raw .. "\n"):gmatch("(.-)\n") do
     local text = trim(line)
-    if text ~= "" then
-      local body = text:gsub("^%[%d+:%d+%.?%d*%]%s*", "")
-      local isMeta = false
-      for _, p in ipairs(NETEASE_META) do
-        if body:match(p) then isMeta = true break end
-      end
-      if not isMeta and lib.isNetEaseMetaLine(text) then isMeta = true end
-      if not isMeta then out[#out + 1] = text end
+    -- One predicate call per line. The old code matched the 20 credit
+    -- patterns here AND again inside isNetEaseMetaLine, doubling the cost.
+    if text ~= "" and not lib.isNetEaseMetaLine(text) then
+      n = n + 1
+      out[n] = text
     end
   end
-  return table.concat(out, "\n")
+  return table.concat(out, "\n", 1, n)
 end
 
 -- ── NetEase song ranking ──────────────────────────────────────────────────
@@ -346,18 +452,19 @@ end
 -- so the renderer can sweep the highlight word by word. Lines without markers
 -- come back with an empty times list and sweep evenly instead.
 function lib.stripWordTimes(text)
+  -- Fast reject: plain scan, no pattern compile. Most lines carry no word
+  -- markers at all, and the old code compiled a pattern per attempt.
+  if not text:find("<", 1, true) then return text, {} end
   local clean, times = {}, {}
-  local pos = 1
-  while true do
-    local fs, fe, min, sec, frac = string.find(text, "<(%d+):(%d%d?)%.?(%d*)>", pos)
-    if not fs then
-      clean[#clean + 1] = string.sub(text, pos)
-      break
-    end
-    clean[#clean + 1] = string.sub(text, pos, fs - 1)
-    times[#times + 1] = tonumber(min) * 60 + tonumber(sec) + lib.fractionalSeconds(frac)
-    pos = fe + 1
+  local pos, k = 1, 0
+  for fs, min, sec, frac, fe in text:gmatch("()<(%d+):(%d%d?)%.?(%d*)>()") do
+    k = k + 1
+    clean[k] = text:sub(pos, fs - 1)
+    times[k] = tonumber(min) * 60 + tonumber(sec) + lib.fractionalSeconds(frac)
+    pos = fe
   end
+  if k == 0 then return text, {} end
+  clean[k + 1] = text:sub(pos)
   return table.concat(clean), times
 end
 
@@ -414,10 +521,18 @@ end
 -- LRC (<mm:ss.xx>word markers), so parseLrc above stays the single reader.
 
 local function lrcTime(ms, open, close)
-  ms = math.max(0, math.floor(tonumber(ms) or 0))
+  ms = tonumber(ms) or 0
+  if ms < 0 then ms = 0 end
+  ms = math.floor(ms)
   local total = math.floor(ms / 1000)
-  return string.format("%s%d:%02d.%02d%s", open, math.floor(total / 60),
-    total % 60, math.floor(ms / 10) % 100, close)
+  local m = math.floor(total / 60)
+  local s = total % 60
+  local cs = math.floor(ms / 10) % 100
+  -- Manual zero padding: string.format was called twice per word (≈570 times
+  -- for a 6 KB yrc) and dominated yrcToLrc's 5.9 ms on the Luau host.
+  local ss = s < 10 and ("0" .. s) or s
+  local cc = cs < 10 and ("0" .. cs) or cs
+  return open .. m .. ":" .. ss .. "." .. cc .. close
 end
 
 -- Word rows in milliseconds (lrcmux shape: text/start/words[{text,start}]) to
@@ -449,28 +564,26 @@ end
 -- (line start+duration in ms, then per-word start+duration+flag and text).
 -- Credit rows arrive as JSON and are skipped.
 function lib.yrcToLrc(yrc)
-  local out = {}
+  local out, n = {}, 0
   for line in tostring(yrc or ""):gmatch("[^\r\n]+") do
     local ls, text = line:match("^%[(%d+),%d+%](.*)$")
-    local lineMs = ls and tonumber(ls) or nil
-    if lineMs and text then
-      local parts, pos = {}, 1
-      while true do
-        local s, _, wstart, after = string.find(text, "%((%d+),%d+,%d+%)()", pos)
-        if not s then break end
-        local ne = string.find(text, "%(%d+,%d+,%d+%)", after)
-        local chunk = string.sub(text, after, (ne or (#text + 1)) - 1)
+    if ls then
+      local parts, k = {}, 0
+      -- One gmatch pass instead of find(second marker) per word: the old
+      -- double-find per marker measured 5.9 ms on a 6 KB yrc.
+      for wstart, chunk in text:gmatch("%((%d+),%d+,%d+%)([^(]*)") do
         if trim(chunk) ~= "" then
-          parts[#parts + 1] = lrcTime(tonumber(wstart) or 0, "<", ">") .. trim(chunk)
+          k = k + 1
+          parts[k] = lrcTime(tonumber(wstart) or 0, "<", ">") .. trim(chunk)
         end
-        pos = ne or (#text + 1)
       end
-      if #parts > 0 then
-        out[#out + 1] = lrcTime(lineMs, "[", "]") .. table.concat(parts, " ")
+      if k > 0 then
+        n = n + 1
+        out[n] = lrcTime(tonumber(ls), "[", "]") .. table.concat(parts, " ", 1, k)
       end
     end
   end
-  return table.concat(out, "\n")
+  return table.concat(out, "\n", 1, n)
 end
 
 -- Conservative accept for third-party matches: the normalized title must be
@@ -599,9 +712,9 @@ function lib.sourceOrder(cfg)
   return out
 end
 
--- разбор «Artist — Title», слитого в title, когда MPRIS yt-music отдаёт пустой artist.
--- Только при пустом artist; разбиваем по ПЕРВОМУ « - »/« — »: первая часть -> artist,
--- вторая -> title. Консервативно: никакой чистки «(Official Video)» и т.п.
+-- parsing "Artist — Title" merged into title, when MPRIS yt-music reports an empty artist.
+-- Only when artist is empty; split at the FIRST " - "/" — ": the first part -> artist,
+-- the second -> title. Conservative: no cleanup of "(Official Video)" and the like.
 function lib.splitTitleArtist(title, artist)
     title = title or ""
     artist = artist or ""
@@ -628,9 +741,9 @@ end
 
 -- split aliases removed
 
--- Плавная проекция позиции: последнее известное положение + wall clock.
--- nowMs / sampleMs в миллисекундах, lastPosSec — секунды; playing — bool;
--- lengthSec — опциональный верхний предел (cap).
+-- Smooth position projection: last known position + wall clock.
+-- nowMs / sampleMs in milliseconds, lastPosSec in seconds; playing — bool;
+-- lengthSec — optional upper bound (cap).
 function lib.projectPosition(lastPosSec, sampleMs, nowMsV, playing, lengthSec)
   lastPosSec = tonumber(lastPosSec) or 0
   sampleMs = tonumber(sampleMs) or nowMsV or 0
@@ -648,9 +761,9 @@ function lib.projectPosition(lastPosSec, sampleMs, nowMsV, playing, lengthSec)
   return pos
 end
 
--- Унифицированный интерполятор позиции для всех entry (panel/panel-mini/desktop).
--- Принимает либо таблицу состояния s, либо позиционные аргументы
--- (lastPosSec, sampleMs, nowMs, playing, lengthSec) как projectPosition.
+-- Unified position interpolator for every entry (panel/panel-mini/desktop).
+-- Accepts either the state table s or positional arguments
+-- (lastPosSec, sampleMs, nowMs, playing, lengthSec) like projectPosition.
 function lib.interpPos(...)
   local args = {...}
   if type(args[1]) == "table" then
@@ -669,8 +782,8 @@ function lib.interpPos(...)
   return lib.projectPosition(args[1], args[2], args[3], args[4], args[5])
 end
 
--- Разбор ответа noctalia.mediaPlayer() (plugin_api 51): tolerant, не ломается
--- на отличиях схемы. Возвращает нормализованную таблицу или nil.
+-- Parsing the noctalia.mediaPlayer() response (plugin_api 51): tolerant, does not break
+-- on schema differences. Returns a normalized table or nil.
 function lib.parseMediaPlayerResponse(resp)
   if type(resp) ~= "table" then return nil end
   --(resp may be wrapped as { data = {...} } or bare)
@@ -846,11 +959,11 @@ function lib.updateOffsetMap(t, key, value)
 end
 
 
--- ── ноты в паузах (instrumental gaps) ───────────────────────────────────────
--- Оценка конца озвучки строки. Словесные метки: последнее слово + средний слот
--- (как заканчивает заливка в fillProgress). Без меток — оценка по числу слов
--- текста (≈0.4 с/слово), зажатая в [1.5, 8] с. Конец никогда не позже начала
--- следующей строки: строка короче спана, маркер не может «съесть» её начало.
+-- ── notes during gaps (instrumental gaps) ────────────────────────────────────
+-- Estimate of when a line stops being sung. Word markers: last word + average slot
+-- (the way the fill ends in fillProgress). Without markers — an estimate from the word
+-- count (≈0.4 s/word), clamped to [1.5, 8] s. The end is never later than the start of
+-- the next line: on a line shorter than its span the marker cannot "eat" its beginning.
 function lib.lineSungEnd(lines, idx, trackEndSec)
   lines = lines or {}
   local cur = lines[idx]
@@ -877,11 +990,11 @@ function lib.lineSungEnd(lines, idx, trackEndSec)
   return sungEnd
 end
 
--- Маркер паузы вместо зависшей строки: строка показывается до конца озвучки
--- (lineSungEnd), дальше до следующей строки идёт хвост. Если хвост >= порога
--- (thresholdMs выбирает, какую паузу считать инструментальной) — в хвосте
--- показываем маркер. Хвост последней строки без известного конца трека паузой
--- не считается: маркер мигал бы в тишине после текста до самого стопа.
+-- Pause marker instead of a stale line: the line is shown until the vocals end
+-- (lineSungEnd), then a tail runs until the next line. If the tail >= the threshold
+-- (thresholdMs decides which pause counts as instrumental) — during the tail
+-- we show the marker. The tail of the last line with an unknown track end does not
+-- count as a pause: the marker would blink in the silence after the text until stop.
 function lib.activeOrPause(lines, pos, thresholdMs, markerText, trackEndSec)
   lines = lines or {}
   thresholdMs = tonumber(thresholdMs) or 5000

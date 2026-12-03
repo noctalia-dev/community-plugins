@@ -15,6 +15,7 @@
     "offset-hint": "Lyric timing offset. -/+ shift by 100 ms, reset restores the global setting.",
     "offline": "Offline — network lyrics are off",
     "reload-lyrics": "Reload lyrics",
+    "retry": "Retry lyrics",
     "save-lrc": "Save .lrc",
     "synced": "synced",
     "unsynced": "unsynced",
@@ -26,7 +27,8 @@
     "local": "Local"
   },
   "service": {
-    "lyrics-unreachable": "Lyrics services unreachable (network error)"
+    "lyrics-unreachable": "Lyrics services unreachable (network error)",
+    "lyrics-unusable": "A lyrics provider answered, but no usable text was returned"
   },
   "settings": {
     "album_art_only": {

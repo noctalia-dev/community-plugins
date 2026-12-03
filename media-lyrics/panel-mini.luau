@@ -149,8 +149,8 @@ renderImpl = function()
   if idx >= 1 and s.lyrics and s.lyrics[idx] then
     line = s.lyrics[idx].text or ""
   end
-  -- Ноты в паузах: в хвосте инструментальной паузы строка заменяется маркером
-  -- (synced only — plain-строки без таймингов, у них пауза неизвестна).
+  -- Notes during gaps: at the tail of an instrumental pause the line becomes a marker
+  -- (synced only — plain lines have no timings, so their pause is unknown).
   if idx >= 1 and s.synced and cfgBool("pause_marker", true) then
     local ap = lyrics_lib.activeOrPause(s.lyrics, interpPos(s),
       cfgInt("pause_gap_ms", 5000, 500, 60000),
@@ -158,7 +158,7 @@ renderImpl = function()
     if ap.kind == "pause" and ap.index == idx then line = ap.text end
   end
 
-  -- Ring slot: сужает текстовую колонку, чтобы кольцо не наезжало на текст.
+  -- Ring slot: narrows the text column so the ring does not run into the text.
   local ringNode = nil
   local textW = TEXT_W
   if HAS_RING and (tonumber(s.lengthSec) or 0) > 0 then
@@ -179,7 +179,7 @@ renderImpl = function()
     }),
   })
 
-  -- Безусловный состав детей: nil-ребёнок роняет рендер (см. panel.luau).
+  -- Unconditional child composition: a nil child breaks the render (see panel.luau).
   local rootChildren = { buildCover(s), info }
   if ringNode then rootChildren[#rootChildren + 1] = ringNode end
   panel.render(ui.row({ padding = PANEL_PAD, gap = T.gap, align = "center" }, rootChildren))
