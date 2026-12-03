@@ -122,6 +122,10 @@ local weatherQueue = {}
 local weatherQueued = {}
 local weatherInFlight = 0
 local pendingCustomPath = nil
+-- Without zenity there is no file picker to offer, so Add custom sound falls back to a
+-- native path field. The prompt only exists inside the alarm editor.
+local soundPathPrompt = false
+local soundPathDraft = ""
 -- True while the panel itself requested focus on the world-clock search field. The
 -- host does not report focus back to the panel, so this mirrors what the panel asked
 -- for and reset on open/close and when the add-city card goes away.
@@ -280,9 +284,35 @@ local function temperatureText(celsius)
   return string.format("%d°C", math.floor(value + 0.5))
 end
 
+local function closeSoundPathPrompt()
+  soundPathPrompt = false
+  soundPathDraft = ""
+  render()
+end
+
+local function submitSoundPath(value)
+  local path = trim(value or "")
+  if path == "" then
+    return
+  end
+  -- Expand "~" here as the service does, so the customSounds watcher can match the
+  -- stored absolute path. Keep the field open with the typed text until the service
+  -- confirms the sound; the watcher closes it on success and an error notification
+  -- keeps it open so a wrong path can be fixed without retyping it.
+  if path:sub(1, 1) == "~" then
+    path = noctalia.expandPath(path)
+  end
+  soundPathDraft = path
+  pendingCustomPath = path
+  send({ op = "sound.add_custom", path = path })
+  render()
+end
+
 local function addCustomSound()
   if not noctalia.commandExists("zenity") then
-    noctalia.notifyError(tr("sound.custom_failed"), tr("sound.picker_unavailable"))
+    soundPathPrompt = true
+    soundPathDraft = ""
+    render()
     return
   end
   noctalia.runAsync({
@@ -409,6 +439,8 @@ end
 local function beginNew()
   draft = newDraft()
   editing = true
+  soundPathPrompt = false
+  soundPathDraft = ""
   render()
 end
 
@@ -418,6 +450,8 @@ local function beginEdit(id)
       draft = copy(alarms[i])
       draft.days = copy(alarms[i].days or {})
       editing = true
+      soundPathPrompt = false
+      soundPathDraft = ""
       render()
       return
     end
@@ -1225,15 +1259,57 @@ local function alarmEditor()
   }
   if draft.soundEnabled ~= false then
     soundChildren[#soundChildren + 1] = ui.column({ gap = 4 }, soundRows)
-    soundChildren[#soundChildren + 1] = ui.button({
-      key = "alarm-sound-custom",
-      text = tr("sound.add_custom"),
-      glyph = "folder",
-      variant = "ghost",
-      controlSize = "sm",
-      fontSize = 9,
-      onClick = addCustomSound,
-    })
+    if soundPathPrompt then
+      soundChildren[#soundChildren + 1] = ui.column({
+        gap = 4,
+        padding = 8,
+        radius = 12,
+        fill = "surface_container/0.5",
+      }, {
+        small(tr("sound.path_label")),
+        ui.input({
+          key = "alarm-sound-path",
+          value = soundPathDraft,
+          placeholder = tr("sound.path_placeholder"),
+          controlSize = "sm",
+          focus = true,
+          onChange = function(value)
+            soundPathDraft = value
+          end,
+          onSubmit = submitSoundPath,
+        }),
+        ui.row({ gap = 4 }, {
+          ui.button({
+            key = "alarm-sound-path-add",
+            text = tr("sound.path_add"),
+            variant = "secondary",
+            controlSize = "sm",
+            flexGrow = 1,
+            fontSize = 9,
+            onClick = function() submitSoundPath(soundPathDraft) end,
+          }),
+          ui.button({
+            key = "alarm-sound-path-cancel",
+            text = tr("sound.path_cancel"),
+            variant = "outline",
+            controlSize = "sm",
+            flexGrow = 1,
+            fontSize = 9,
+            onClick = closeSoundPathPrompt,
+          }),
+        }),
+      })
+    else
+      soundChildren[#soundChildren + 1] = ui.button({
+        key = "alarm-sound-custom",
+        text = tr("sound.add_custom"),
+        glyph = "folder",
+        variant = "ghost",
+        controlSize = "sm",
+        fontSize = 9,
+        onClick = addCustomSound,
+      })
+    end
   end
   local soundSection = ui.column({ gap = 6 }, soundChildren)
 
@@ -2158,6 +2234,8 @@ noctalia.state.watch(STATE.customSounds, function(value)
         draft.sound = customSounds[i].id
         draft.soundEnabled = true
         pendingCustomPath = nil
+        soundPathPrompt = false
+        soundPathDraft = ""
         break
       end
     end

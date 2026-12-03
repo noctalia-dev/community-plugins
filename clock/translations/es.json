@@ -192,7 +192,7 @@
     "upcoming_title": "Próxima alarma",
     "upcoming_body": "En {minutes} min · {time} · {label}",
     "error_title": "Reloj",
-    "invalid_time": "Usa una hora como 07:30 o 7:30 PM.",
+    "invalid_time": "Usa una hora de 24 horas como 07:30 o 19:45 (07:30 PM también vale).",
     "invalid_duration": "Usa una duración como 5:00, 90s o 1h30m.",
     "invalid_action": "Esa acción no está disponible.",
     "invalid_timezone": "Esa zona horaria no es válida.",
@@ -224,8 +224,10 @@
     "custom": "Sonido personalizado",
     "picker_title": "Elige un sonido de alarma",
     "picker_filter": "Archivos de audio",
-    "picker_unavailable": "Instala zenity para elegir un sonido personalizado.",
-    "custom_failed": "Sonido personalizado"
+    "path_label": "Ruta al archivo de sonido",
+    "path_placeholder": "/ruta/al/sonido.ogg",
+    "path_add": "Añadir",
+    "path_cancel": "Cancelar"
   },
   "settings": {
     "default_snooze": {

@@ -111,8 +111,15 @@ function M.isTwelveHour(mode, systemPattern)
   return pattern:find("%I", 1, true) ~= nil or pattern:find("%p", 1, true) ~= nil
 end
 
+-- Parses "HH:MM", "H:MM" or "HHMM" in 24-hour form. A trailing am/pm (or a.m./p.m.)
+-- is accepted too, so "7:30 PM" means 19:30 rather than 07:30; the caller has to keep
+-- the meridiem out of any label it extracts itself.
 function M.parseClock(text)
-  local value = trim(text or "")
+  local value = trim(text or ""):lower()
+  local clock, meridiem = value:match("^(.-)%s*([ap])%.?m%.?$")
+  if clock then
+    value = clock
+  end
   local hour, minute = value:match("^(%d%d?):(%d%d)$")
   if not hour then
     hour, minute = value:match("^(%d%d)(%d%d)$")
@@ -122,7 +129,20 @@ function M.parseClock(text)
   end
   local h = tonumber(hour)
   local m = tonumber(minute)
-  if not h or not m or h < 0 or h > 23 or m < 0 or m > 59 then
+  if not h or not m or m < 0 or m > 59 then
+    return nil
+  end
+  if meridiem then
+    if h < 1 or h > 12 then
+      return nil
+    end
+    if meridiem == "a" then
+      h = h % 12
+    else
+      h = h % 12 + 12
+    end
+  end
+  if h < 0 or h > 23 then
     return nil
   end
   return h, m

@@ -23,9 +23,9 @@ current workspace until the alarm is stopped or the ringing timer is dismissed.
 Requires Noctalia with plugin API 43 or newer.
 
 `zenity` is the only external program the plugin launches. It draws the file
-picker used by **Add custom sound**; without it, that button reports that the
-picker is unavailable and the six built-in sounds keep working. The package is
-called `zenity` on Arch Linux, Debian/Ubuntu and Fedora.
+picker used by **Add custom sound**; without it, that button opens a text field
+where the path can be typed or pasted instead, and the six built-in sounds keep
+working. The package is called `zenity` on Arch Linux, Debian/Ubuntu and Fedora.
 
 No other external programs or Python packages are needed. Clock uses the Noctalia
 runtime (`noctalia.formatTime`, `noctalia.isValidTimezone`, `noctalia.sound.play`,
@@ -34,7 +34,10 @@ runtime (`noctalia.formatTime`, `noctalia.isValidTimezone`, `noctalia.sound.play
 search list and the coordinates used for world-city weather.
 
 Six short WAV sounds ship with the plugin: `chime`, `bells`, `beep`, `pulse`, `harp`
-and `digital`. Alarms are evaluated in the local time zone; the world clock displays
+and `digital`. They are original synthesized tones created for Clock, not
+third-party samples or a redistributed sound theme, so they need no source or
+attribution beyond the plugin's own MIT license. Alarms are evaluated in the
+local time zone; the world clock displays
 each selected zone with its current offset. Current temperatures come from Noctalia's
 weather cache for the local city and from Open-Meteo for saved world cities.
 
@@ -214,7 +217,24 @@ never change the saved state.
   alarm data or settings leave the machine. Weather is cached for ten minutes and
   failures are retried after five minutes.
 - The only process Clock spawns is `zenity`, when **Add custom sound** opens its file
-  picker. Nothing is downloaded or executed.
+  picker. Without zenity the button opens a native path field instead. Nothing is
+  downloaded or executed.
+
+## Testing
+
+From the repository root:
+
+```sh
+cd clock
+luajit tests/test-units.lua
+luajit tests/test-service.lua
+```
+
+Each suite prints `N passed, N failed`, exits non-zero when a check fails and names
+the failing check. The service suite builds its fixtures (the state file and a custom
+WAV) in a private directory created with `os.tmpname()` (usually under `/tmp`) and
+removes it at the end, so it never writes to fixed paths or touches files it did not
+create.
 
 ## License
 

@@ -1578,14 +1578,42 @@ function onConfigChanged()
   updateTickMode()
 end
 
+-- Splits the alarm IPC argument into a 24-hour time and a label. The optional am/pm
+-- belongs to the time, not to the label: "7:30 PM Gym" is 19:30 with label "Gym" and
+-- "7:30PM Gym" works too. A bare "HH:MM" keeps its 24-hour meaning, so "07:30 Gym"
+-- stays 07:30. A label that merely starts with "am" ("Amsterdam") is not a meridiem.
+local function parseAlarmArgument(argument)
+  local first, other = argument:match("^(%S+)%s*(.*)$")
+  if not first then
+    return nil
+  end
+  local stem, meridiem = first:match("^(.-)([apAP])%.?[mM]%.?$")
+  if not meridiem then
+    local lead, tail = other:match("^([apAP])%.?[mM]%.?%s+(.*)$")
+    if not lead then
+      lead, tail = other:match("^([apAP])%.?[mM]%.?$")
+    end
+    if lead then
+      stem, meridiem, other = first, lead, tail or ""
+    else
+      stem = first
+    end
+  end
+  local clock = meridiem and (stem .. " " .. meridiem .. "m") or stem
+  local hour, minute = Time.parseClock(clock)
+  if not hour then
+    return nil
+  end
+  return hour, minute, trim(other or "")
+end
+
 function onIpc(event, payload)
   local name = tostring(event or ""):lower()
   local argument = trim(payload)
   local nowMs = noctalia.nowMs()
 
   if name == "alarm" then
-    local spec, label = argument:match("^(%S+)%s*(.*)$")
-    local hour, minute = Time.parseClock(spec or "")
+    local hour, minute, label = parseAlarmArgument(argument)
     if not hour then
       commandError(noctalia.tr("notify.invalid_time"))
       return

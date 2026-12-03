@@ -225,8 +225,14 @@ local function send(ctx, command)
   ctx.state.set("clock.cmd", command)
 end
 
-local dataFile = "/tmp/clock.json"
-os.remove(dataFile)
+-- Every fixture lives in a private per-run directory: the test writes clock.json and a
+-- custom sound there and removes the whole directory at the end, so it can never touch
+-- a file it did not create (or another run's fixtures).
+local fixtureDir = os.tmpname()
+os.remove(fixtureDir)
+assert(os.execute("mkdir -p '" .. fixtureDir .. "'") == 0 or os.execute("mkdir -p '" .. fixtureDir .. "'") == true,
+  "could not create " .. fixtureDir)
+local dataFile = fixtureDir .. "/clock.json"
 
 local ctx = newContext(nil, dataFile)
 loadService(ctx)
@@ -313,7 +319,7 @@ check("manual order after move", "Daily", alarms[1].label)
 check("manual order first index", 1, alarms[1].order)
 check("manual order second index", 2, alarms[2].order)
 
-local customSoundPath = "/tmp/clock-custom.wav"
+local customSoundPath = fixtureDir .. "/clock-custom.wav"
 local customSoundFile = io.open(customSoundPath, "wb")
 customSoundFile:write("RIFFtest")
 customSoundFile:close()
@@ -407,6 +413,26 @@ check("reloaded zone id", "Asia/Tokyo", reload.state.get("clock.zones")[1].zone)
 
 onIpc("alarm", "09:30 Standup")
 check("ipc alarm added", 3, #reload.state.get("clock.alarms"))
+check("ipc alarm hour", 9, reload.state.get("clock.alarms")[3].hour)
+check("ipc alarm label", "Standup", reload.state.get("clock.alarms")[3].label)
+onIpc("alarm", "7:30 PM Gym")
+local ipcAlarm = reload.state.get("clock.alarms")[4]
+check("ipc alarm added with meridiem", 4, #reload.state.get("clock.alarms"))
+check("ipc meridiem hour", 19, ipcAlarm.hour)
+check("ipc meridiem minute", 30, ipcAlarm.minute)
+check("ipc meridiem keeps label", "Gym", ipcAlarm.label)
+onIpc("alarm", "7:30PM Late")
+ipcAlarm = reload.state.get("clock.alarms")[5]
+check("ipc meridiem glued hour", 19, ipcAlarm.hour)
+check("ipc meridiem glued label", "Late", ipcAlarm.label)
+onIpc("alarm", "11:45 pm Night")
+ipcAlarm = reload.state.get("clock.alarms")[6]
+check("ipc lowercase meridiem hour", 23, ipcAlarm.hour)
+check("ipc lowercase meridiem label", "Night", ipcAlarm.label)
+local errorCount = #reload.errors
+onIpc("alarm", "13:30 PM Noon")
+check("ipc invalid meridiem rejected", errorCount + 1, #reload.errors)
+check("ipc invalid meridiem adds nothing", 6, #reload.state.get("clock.alarms"))
 onIpc("world", "add Europe/Paris")
 check("ipc zone added", 2, #reload.state.get("clock.zones"))
 onIpc("timer", "2m")
@@ -421,6 +447,8 @@ check("ipc status notification", "Clock status", reload.notifications[#reload.no
 reload.config.default_snooze = 15
 onConfigChanged()
 check("config change snooze", 15, reload.state.get("clock.config").defaultSnooze)
+
+os.execute("rm -rf '" .. fixtureDir .. "'")
 
 io.write(string.format("%d passed, %d failed\n", passed, failed))
 if failed > 0 then

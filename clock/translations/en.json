@@ -192,7 +192,7 @@
     "upcoming_title": "Upcoming alarm",
     "upcoming_body": "In {minutes} min · {time} · {label}",
     "error_title": "Clock",
-    "invalid_time": "Use a time like 07:30 or 7:30 PM.",
+    "invalid_time": "Use a 24-hour time like 07:30 or 19:45 (07:30 PM also works).",
     "invalid_duration": "Use a duration like 5:00, 90s or 1h30m.",
     "invalid_action": "That action is not available.",
     "invalid_timezone": "That timezone is not valid.",
@@ -224,8 +224,10 @@
     "custom": "Custom sound",
     "picker_title": "Choose an alarm sound",
     "picker_filter": "Audio files",
-    "picker_unavailable": "Install zenity to choose a custom sound.",
-    "custom_failed": "Custom sound"
+    "path_label": "Path to a sound file",
+    "path_placeholder": "/path/to/sound.ogg",
+    "path_add": "Add",
+    "path_cancel": "Cancel"
   },
   "settings": {
     "default_snooze": {
