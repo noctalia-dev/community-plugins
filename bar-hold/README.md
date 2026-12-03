@@ -1,7 +1,7 @@
 # Bar Hold
 
 A bar widget that pins a bar in place. While the target bar uses smart
-auto-hide, the pin glyph is dim; clicking it turns smart auto-hide off so the
+auto-hide, the pin glyph is dim; clicking it turns the hide mode off so the
 bar stays always visible, and the pin lights up. Clicking again re-enables
 smart auto-hide.
 
@@ -18,7 +18,9 @@ needs to stay put while you arrange windows.
 ## Requirements
 
 Install `noctalia` on `PATH` (the running shell binary itself — the plugin
-calls `noctalia msg config-get` / `config-set` to read and flip the setting).
+writes the new value through `noctalia msg config-set`, which validates it,
+persists it to `settings.toml`, and hot-reloads). Reading the target bar's
+state uses the native `noctalia.getSetting()` API and spawns no process.
 
 ## Usage
 
@@ -30,13 +32,25 @@ start = [ "launcher", "workspaces", "tomaswade/bar-hold:pin" ]
 ```
 
 The pin usually lives on a regular bar (for example the top bar) and controls
-another bar — by default `bar.dock.smart_auto_hide` — so you can hold a
-lower bar in place from wherever the pin sits. See Settings to point it at a
-different bar or key.
+another bar. By default it targets the bar named `dock`
+(`bar.dock.smart_auto_hide`), so the example above pins a bar defined as
+`[bar.dock]` — not `bar.default` itself. To control a different bar, override
+`config_path` with that bar's hide key:
+
+```toml
+[plugin_settings."tomaswade/bar-hold"]
+config_path = "bar.bottom.smart_auto_hide"
+```
+
+(The override can also be set from the Noctalia settings GUI.)
 
 - Dim pin: the target bar is in smart auto-hide mode.
 - Lit pin (accent color): the bar is pinned and always visible.
 - Click to toggle; a desktop notification confirms each change.
+- A bar running both `smart_auto_hide` and `auto_hide` cannot be pinned:
+  clearing smart auto-hide alone would leave the bar hiding through
+  `auto_hide`. The pin reports that configuration as unsupported instead of
+  lighting up.
 - The widget checks the setting every 2 seconds, so external changes (for
   example from the settings GUI) are reflected automatically.
 
@@ -52,3 +66,5 @@ different bar or key.
 
 The toggle writes through `noctalia msg config-set`, which validates the value,
 persists it to `settings.toml`, and hot-reloads — the change survives restarts.
+Reads go through `noctalia.getSetting()`, so the 2-second poll runs without
+spawning a process.
