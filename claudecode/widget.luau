@@ -91,7 +91,7 @@ local function renderTrack(name, windows, cfg)
       progress = remaining(window.percent),
       marker = shared.resetMarker(window.resetIso, window.pace), markerColor = "on_surface",
       fill = quotaColor(status, "on_surface_variant"),
-      track = status == "over_quota" and "error/0.55" or "on_surface/0.18",
+      track = window.exhausted and "error/0.55" or "on_surface/0.18",
       width = vertical and 20 or 48, height = #windows == 1 and 5 or 3, radius = 3,
     }))
     if cfg.showPercentage then
@@ -148,7 +148,7 @@ local function renderQuotaRing(cfg, name, windows, color)
     ui.ring({
       progress = remaining(first.percent), width = cfg.size, height = cfg.size, thickness = cfg.thickness,
       fill = quotaColor(first.status, "on_surface_variant"),
-      track = first.status == "over_quota" and "error/0.55" or "on_surface/0.18",
+      track = first.exhausted and "error/0.55" or "on_surface/0.18",
     }),
   }
   local reset = shared.resetMarker(first.resetIso, first.pace)
@@ -200,7 +200,7 @@ local function renderClassic(cfg, profile, name, windows, showRemaining)
     ringPath = ring.path({
       frac = showRemaining and remaining(first.percent) or first.percent / 100,
       marker = showRemaining and shared.resetMarker(first.resetIso, first.pace) or nil,
-      exhausted = showRemaining and first.status == "over_quota",
+      exhausted = showRemaining and first.exhausted,
       role = statusColor(first.status, showRemaining and "on_surface_variant" or "on_surface"),
     }, {
       profile = profile,

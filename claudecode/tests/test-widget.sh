@@ -93,6 +93,7 @@ checkProgress(tracks[1], 0.36)
 checkProgress(tracks[2], 0.67)
 assert(tracks[1].fill == "#E8B64B", "Claude's high warning overrides the under-pace estimate")
 assert(tracks[2].fill == "error", "Claude's critical warning is red even with quota remaining")
+assert(tracks[2].track == "on_surface/0.18", "a critical warning leaves the empty part of the track neutral")
 assert(tooltip[3].value == "window.session · window.scoped:Fable")
 local windows = shared.windows(profile)
 assert(shared.windowPaceCaption(windows[1]) == "pace.claude_high")
@@ -127,6 +128,11 @@ update()
 checkProgress(nodes("ring")[1], 0.36)
 assert(#nodes("progress") == 1, "the vertical ring has a reset bar")
 
+profile.limits[1].severity = "critical"
+watchers.usage(usage)
+checkProgress(nodes("ring")[1], 0.36)
+assert(nodes("ring")[1].fill == "error" and nodes("ring")[1].track == "on_surface/0.18")
+
 profile.limits[1].percent = 100
 watchers.usage(usage)
 checkProgress(nodes("ring")[1], 0)
@@ -144,6 +150,7 @@ assert(tree.kind == "row" and nodes("glyph")[1].name == "robot-off")
 
 profile.available = true
 profile.limits[1].percent = 0
+profile.limits[1].severity = "normal"
 watchers.usage(usage)
 checkProgress(nodes("ring")[1], 1)
 

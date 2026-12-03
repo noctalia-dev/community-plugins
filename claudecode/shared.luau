@@ -281,6 +281,7 @@ end
 local function describeWindow(row)
   row.label = windowLabel(row)
   row.pace = M.pace(row.percent, row.resetIso, row.durationSecs)
+  row.exhausted = row.percent >= 100
   local vendor = severityStatus(row.severity)
   row.status = row.pace.status
   if vendor and M.SEVERITY[vendor] > M.SEVERITY[row.status] then

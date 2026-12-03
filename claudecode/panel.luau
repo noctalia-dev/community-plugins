@@ -153,7 +153,7 @@ local function rateCard(w)
     }),
   }
   local marker = quota and shared.resetMarker(w.resetIso, w.pace) or nil
-  local exhausted = quota and w.status == "over_quota"
+  local exhausted = quota and w.exhausted
   local track = exhausted and "error/0.55" or "on_surface/0.14"
   local caption = rateCaption(w)
   if style == "remaining_ring" and ui.ring then
