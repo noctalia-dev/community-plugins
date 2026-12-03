@@ -1,0 +1,168 @@
+# Noctalia Spotify Player
+# Full-featured native Noctalia player for Spotify with dynamic wallpaper-based
+# colors, playlist sidebar, track picker, queue management, search, synced
+# lyrics, bar widget, and /sp launcher provider.
+# Supports both direct local control via Spicetify WebSocket bridge (no Web API)
+# and official Spotify Web API (OAuth 2.0 PKCE) + instant local MPRIS control.
+
+id = "jeffubitsa/spotify-player"
+name = "Spotify Player"
+version = "1.0.0"
+plugin_api = 51
+author = "JeffUbitsa"
+license = "MIT"
+dependencies = ["python3"]
+tags = ["music", "media", "launcher", "panel", "bar", "service"]
+icon = "brand-spotify"
+description = "Native Spotify player with playlists, rich search, queue, track radio, synced lyrics, and dynamic wallpaper colors."
+
+[[setting]]
+key = "backend_mode"
+type = "select"
+label_key = "settings.backend_mode.label"
+description_key = "settings.backend_mode.description"
+default = "auto"
+options = [
+  { value = "auto", label_key = "settings.backend_mode.options.auto" },
+  { value = "spicetify", label_key = "settings.backend_mode.options.spicetify" },
+  { value = "webapi", label_key = "settings.backend_mode.options.webapi" },
+]
+
+[[setting]]
+key = "client_id"
+type = "string"
+label_key = "settings.client_id.label"
+description_key = "settings.client_id.description"
+default = ""
+visible_when = { key = "backend_mode", values = ["auto", "webapi"] }
+
+[[setting]]
+key = "daemon_port"
+type = "int"
+label_key = "settings.daemon_port.label"
+description_key = "settings.daemon_port.description"
+default = 19731
+min = 1024
+max = 65535
+
+[[setting]]
+key = "search_limit"
+type = "int"
+label_key = "settings.search_limit.label"
+description_key = "settings.search_limit.description"
+default = 10
+min = 5
+max = 25
+
+[[setting]]
+key = "playback_engine"
+type = "select"
+label_key = "settings.playback_engine.label"
+description_key = "settings.playback_engine.description"
+default = "soloist"
+options = [
+  { value = "soloist", label_key = "settings.playback_engine.options.soloist" },
+  { value = "spotify_desktop", label_key = "settings.playback_engine.options.spotify_desktop" },
+  { value = "auto", label_key = "settings.playback_engine.options.auto" },
+]
+
+[[setting]]
+key = "soloist_api_key"
+type = "string"
+label_key = "settings.soloist_api_key.label"
+description_key = "settings.soloist_api_key.description"
+default = ""
+visible_when = { key = "playback_engine", values = ["soloist", "auto"] }
+
+[[setting]]
+key = "soloist_name"
+type = "string"
+label_key = "settings.soloist_name.label"
+description_key = "settings.soloist_name.description"
+default = "Noctalia"
+visible_when = { key = "playback_engine", values = ["soloist", "auto"] }
+
+[[setting]]
+key = "auto_launch_spotify"
+type = "bool"
+label_key = "settings.auto_launch_spotify.label"
+description_key = "settings.auto_launch_spotify.description"
+default = true
+visible_when = { key = "playback_engine", values = ["spotify_desktop", "auto"] }
+
+[[setting]]
+key = "key_play_pause"
+type = "string"
+label_key = "settings.key_play_pause.label"
+description_key = "settings.key_play_pause.description"
+default = "space"
+
+[[setting]]
+key = "key_prev_track"
+type = "string"
+label_key = "settings.key_prev_track.label"
+description_key = "settings.key_prev_track.description"
+default = "q"
+
+[[setting]]
+key = "key_next_track"
+type = "string"
+label_key = "settings.key_next_track.label"
+description_key = "settings.key_next_track.description"
+default = "e"
+
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[panel]]
+id = "player"
+entry = "panel.luau"
+width = 960
+height = 660
+placement = "floating"
+position = "center"
+keyboard_focus = "exclusive"
+dismiss_on_outside_click = true
+capture_keys = [
+  "space",
+  "a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l", "m",
+  "n", "o", "p", "q", "r", "s", "t", "u", "v", "w", "x", "y", "z",
+  "0", "1", "2", "3", "4", "5", "6", "7", "8", "9",
+  "left", "right", "up", "down",
+  "comma", "period", "bracketleft", "bracketright", "minus", "equal",
+  "Cyrillic_shorti", "Cyrillic_tse", "Cyrillic_u", "Cyrillic_ka", "Cyrillic_ie",
+  "Cyrillic_en", "Cyrillic_ghe", "Cyrillic_sha", "Cyrillic_shcha", "Cyrillic_ze",
+  "Cyrillic_ef", "Cyrillic_yeru", "Cyrillic_ve", "Cyrillic_a", "Cyrillic_pe",
+  "Cyrillic_er", "Cyrillic_o", "Cyrillic_el", "Cyrillic_de",
+  "Cyrillic_ya", "Cyrillic_che", "Cyrillic_es", "Cyrillic_em", "Cyrillic_i",
+  "Cyrillic_te", "Cyrillic_softsign",
+]
+
+[[widget]]
+id = "bar"
+entry = "widget.luau"
+
+  [[widget.setting]]
+  key = "show_controls"
+  type = "bool"
+  label_key = "settings.show_controls.label"
+  description_key = "settings.show_controls.description"
+  default = true
+
+  [[widget.setting]]
+  key = "max_title_length"
+  type = "int"
+  label_key = "settings.max_title_length.label"
+  description_key = "settings.max_title_length.description"
+  default = 32
+  min = 12
+  max = 64
+
+[[launcher_provider]]
+id = "search"
+entry = "launcher.luau"
+prefix = "sp"
+glyph = "brand-spotify"
+include_in_global_search = false
+debounce_ms = 220

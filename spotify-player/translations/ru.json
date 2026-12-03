@@ -1,0 +1,193 @@
+{
+  "title": "Spotify",
+  "settings": {
+    "backend_mode": {
+      "label": "Режим подключения",
+      "description": "Авто: сначала прямой локальный мост Spicetify (без Web API), при отсутствии — Spotify Web API.",
+      "options": {
+        "auto": "Авто (Spicetify мост -> Web API)",
+        "spicetify": "Локальный мост Spicetify (без Web API)",
+        "webapi": "Spotify Web API (OAuth PKCE)"
+      }
+    },
+    "client_id": {
+      "label": "Spotify Client ID",
+      "description": "Client ID из Spotify Developer Dashboard (для режима Web API). Redirect URI: http://127.0.0.1:<port>/auth/callback"
+    },
+    "daemon_port": {
+      "label": "Порт локального моста",
+      "description": "Локальный порт (127.0.0.1) для фонового демона, моста Spicetify и OAuth-авторизации."
+    },
+    "search_limit": {
+      "label": "Лимит результатов поиска",
+      "description": "Треков за запрос (Web API Dev Mode ограничен 10; Spicetify мост поддерживает до 25)."
+    },
+    "playback_engine": {
+      "label": "Аудио-движок воспроизведения",
+      "description": "Через что воспроизводить звук: официальный фоновый Spotify Soloist (без окна Spotify, PipeWire, Lossless), официальный клиент Spotify (с умным ожиданием запуска) или автовыбор.",
+      "options": {
+        "soloist": "Spotify Soloist (фоновый, без окна, Lossless)",
+        "spotify_desktop": "Официальный Spotify (с умным ожиданием)",
+        "auto": "Авто (активное устройство -> Soloist -> Spotify)"
+      }
+    },
+    "soloist_api_key": {
+      "label": "Spotify Soloist API Key",
+      "description": "Персональный ключ Soloist. Получить ключ: https://developer.spotify.com/documentation/soloist/howtos/authentication (раздел Spotify Soloist API Key в Spotify Developer Dashboard)."
+    },
+    "soloist_name": {
+      "label": "Имя устройства Soloist",
+      "description": "Имя Spotify Connect устройства для встроенного фонового Spotify Soloist."
+    },
+    "auto_launch_spotify": {
+      "label": "Автозапуск официального Spotify",
+      "description": "Запускать клиент Spotify и ждать появления устройства (до 15 с) при старте трека."
+    },
+    "key_play_pause": {
+      "label": "Клавиша паузы / воспроизведения",
+      "description": "Горячая клавиша в панели для Play/Pause (например: space, k, p). Не мешает вводу в поиске."
+    },
+    "key_prev_track": {
+      "label": "Клавиша предыдущего трека",
+      "description": "Горячая клавиша в панели для предыдущего трека (например: q, left, j). Работает и в русской раскладке."
+    },
+    "key_next_track": {
+      "label": "Клавиша следующего трека",
+      "description": "Горячая клавиша в панели для следующего трека (например: e, right, l). Работает и в русской раскладке."
+    },
+    "show_controls": {
+      "label": "Кнопки в баре",
+      "description": "Показывать кнопки паузы и следующего трека прямо в виджете панели."
+    },
+    "max_title_length": {
+      "label": "Макс. длина названия в баре",
+      "description": "Максимум символов для названия трека в верхней панели."
+    }
+  },
+  "nav": {
+    "search": "Поиск",
+    "liked": "Любимые треки",
+    "queue": "Очередь",
+    "lyrics": "Текст песни",
+    "setup": "Подключение",
+    "playlists": "Мои плейлисты"
+  },
+  "search": {
+    "placeholder": "Поиск треков, исполнителей, альбомов...",
+    "empty": "Введите название трека, исполнителя или альбома и нажмите Enter.",
+    "no_results": "Ничего не найдено.",
+    "top_artist": "Исполнитель",
+    "artists": "Исполнители",
+    "tracks": "Треки",
+    "albums": "Альбомы и релизы"
+  },
+  "artist": {
+    "popular": "Популярные треки",
+    "releases": "Альбомы и релизы"
+  },
+  "album": {
+    "type_album": "Альбом",
+    "type_single": "Сингл",
+    "type_compilation": "Сборник"
+  },
+  "common": {
+    "back": "Назад",
+    "loading": "Загрузка...",
+    "refresh": "Обновить"
+  },
+  "tracks": {
+    "play_all": "Слушать",
+    "load_more": "Загрузить ещё",
+    "add_queue": "В очередь",
+    "added_queue": "Добавлено в очередь",
+    "like": "Добавить в любимые",
+    "unlike": "Удалить из любимых",
+    "liked": "Добавлено в любимые",
+    "unliked": "Удалено из любимых",
+    "radio": "Радио по треку",
+    "empty": "В этом списке пока нет треков.",
+    "foreign_playlist_403": "Spotify Web API (Dev Mode) не отдаёт список треков чужих плейлистов. Вы всё равно можете запустить этот плейлист кнопкой «Слушать» сверху, либо подключить локальный мост Spicetify для полного доступа ко всем плейлистам.",
+    "count": "{count} треков"
+  },
+  "radio": {
+    "title": "Радио по треку",
+    "subtitle": "На основе «{track}»",
+    "started": "Запущено радио по треку"
+  },
+  "queue": {
+    "now_playing": "Сейчас играет",
+    "up_next": "Далее в очереди",
+    "empty": "Очередь пуста или недоступна.",
+    "remove": "Удалить из очереди",
+    "removed": "Удалено из очереди"
+  },
+  "lyrics": {
+    "title": "Текст песни",
+    "empty": "Текст для этого трека не найден.",
+    "nothing_playing": "Включите трек в Spotify, чтобы увидеть синхронизированный текст.",
+    "loading": "Загрузка текста...",
+    "synced_hint": "Нажмите на строку для перемотки"
+  },
+  "player": {
+    "idle": "Ничего не играет",
+    "open_spotify": "Запустить Spotify",
+    "shuffle_off": "Перемешивание: выкл",
+    "shuffle_on": "Перемешивание: вкл",
+    "shuffle_smart": "AI-перемешивание (Smart Shuffle)",
+    "repeat_off": "Повтор: выкл",
+    "repeat_playlist": "Повтор: плейлист",
+    "repeat_track": "Повтор: один трек"
+  },
+  "status": {
+    "spicetify": "Spicetify мост",
+    "webapi": "Web API",
+    "offline": "Не подключено",
+    "daemon_starting": "Запуск службы..."
+  },
+  "setup": {
+    "title": "Подключение Spotify",
+    "subtitle": "Soloist отвечает за звук без окна Spotify (PipeWire, Lossless), а Web API — за плейлисты, любимые треки и поиск.",
+    "primary_title": "Spotify Soloist + Web API (основной режим)",
+    "primary_desc": "Официальный фоновый аудио-движок Spotify Soloist (Lossless, без Electron) в паре с Web API для вашей медиатеки.",
+    "soloist_row": "Звук (Soloist):",
+    "webapi_row": "Медиатека (Web API):",
+    "soloist_title": "Аудио-движок: Spotify Soloist (официальный, фоновый, Lossless)",
+    "soloist_desc": "Официальный консольный движок Spotify (PipeWire, до 24-bit/44.1 kHz Lossless, без Electron). Установите бинарник soloist в PATH или ~/.local/bin/soloist.",
+    "soloist_not_installed": "Бинарник soloist не найден в PATH или ~/.local/bin/soloist — установите его по инструкции Spotify.",
+    "soloist_need_key": "Укажите Spotify Soloist API Key в настройках плагина.",
+    "soloist_running": "Работает в фоне как «{name}» ({version})",
+    "soloist_pair_hint": "Для разовой привязки выберите «{name}» в списке устройств Spotify Connect (в приложении Spotify на телефоне или ПК).",
+    "soloist_stopped": "Остановлен (готов к запуску).",
+    "soloist_start": "Запустить",
+    "soloist_stop": "Остановить",
+    "soloist_install_docs": "Установить Soloist",
+    "soloist_get_key": "Получить ключ Soloist",
+    "engine_label": "Текущий аудио-движок: {engine}",
+    "spicetify_title": "Вариант 1: Локальный мост Spicetify (без Web API)",
+    "spicetify_desc": "Отправляет команды напрямую в запущенный Spotify. Не нужен Developer Dashboard и нет лимита в 10 треков.",
+    "spicetify_connected": "Подключено к запущенному Spotify",
+    "spicetify_waiting": "Ожидание моста Spicetify на ws://127.0.0.1:{port}/ws",
+    "copy_install": "Скопировать команду установки",
+    "copied": "Скопировано в буфер",
+    "webapi_title": "Вариант 2: Spotify Web API (OAuth PKCE)",
+    "webapi_desc": "Официальный API без модификации Spotify. Требуется Spotify Premium и бесплатный Client ID.",
+    "webapi_connected": "Авторизовано в Spotify Web API",
+    "webapi_need_id": "Сначала укажите Spotify Client ID в настройках плагина.",
+    "copy_redirect": "Скопировать Redirect URI",
+    "sign_in": "Войти через Spotify",
+    "sign_out": "Выйти",
+    "open_settings": "Настройки плагина",
+    "auth_opened": "Окно авторизации Spotify открыто в браузере."
+  },
+  "menu": {
+    "play": "Включить сейчас",
+    "queue": "Добавить в очередь",
+    "copy_uri": "Скопировать Spotify URI"
+  },
+  "launcher": {
+    "open_player": "Открыть плеер Spotify",
+    "open_subtitle": "Плейлисты, очередь, поиск и текст песен",
+    "hint_queue": "Начните с '+ ' чтобы добавить трек в очередь",
+    "not_connected": "Бэкенд не подключён — откройте плеер для настройки"
+  }
+}

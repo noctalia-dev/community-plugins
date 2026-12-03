@@ -1,0 +1,193 @@
+{
+  "title": "Spotify",
+  "settings": {
+    "backend_mode": {
+      "label": "Connection mode",
+      "description": "Auto prefers direct local Spicetify bridge when connected and falls back to Spotify Web API.",
+      "options": {
+        "auto": "Auto (Spicetify bridge -> Web API)",
+        "spicetify": "Spicetify local bridge (no Web API)",
+        "webapi": "Spotify Web API (OAuth PKCE)"
+      }
+    },
+    "client_id": {
+      "label": "Spotify Client ID",
+      "description": "Client ID from Spotify Developer Dashboard (for Web API mode). Redirect URI: http://127.0.0.1:<port>/auth/callback"
+    },
+    "daemon_port": {
+      "label": "Local bridge port",
+      "description": "Loopback port (127.0.0.1) used by the local Spotify daemon, Spicetify bridge, and OAuth callback."
+    },
+    "search_limit": {
+      "label": "Search result limit",
+      "description": "Tracks per search (Spotify Web API Dev Mode caps at 10; Spicetify bridge supports up to 25)."
+    },
+    "playback_engine": {
+      "label": "Audio playback engine",
+      "description": "Choose where audio plays: official headless Spotify Soloist (no Spotify window, PipeWire, Lossless), official Spotify desktop (smart wait), or Auto.",
+      "options": {
+        "soloist": "Spotify Soloist (headless, Lossless)",
+        "spotify_desktop": "Official Spotify desktop (smart wait)",
+        "auto": "Auto (active device -> Soloist -> Spotify)"
+      }
+    },
+    "soloist_api_key": {
+      "label": "Spotify Soloist API Key",
+      "description": "Personal Soloist key. Get your key at: https://developer.spotify.com/documentation/soloist/howtos/authentication (Spotify Soloist API Key section in Spotify Developer Dashboard)."
+    },
+    "soloist_name": {
+      "label": "Soloist device name",
+      "description": "Spotify Connect device name advertised by the managed Spotify Soloist daemon."
+    },
+    "auto_launch_spotify": {
+      "label": "Auto-launch official Spotify",
+      "description": "Launch the Spotify desktop app and wait up to 15s for the device to register before playing."
+    },
+    "key_play_pause": {
+      "label": "Play / Pause key",
+      "description": "Panel hotkey for Play/Pause (e.g. space, k, p). Ignored while typing in Search."
+    },
+    "key_prev_track": {
+      "label": "Previous track key",
+      "description": "Panel hotkey for Previous track (e.g. q, left, j). Ignored while typing in Search."
+    },
+    "key_next_track": {
+      "label": "Next track key",
+      "description": "Panel hotkey for Next track (e.g. e, right, l). Ignored while typing in Search."
+    },
+    "show_controls": {
+      "label": "Inline bar controls",
+      "description": "Show play/pause and next buttons directly inside the bar widget."
+    },
+    "max_title_length": {
+      "label": "Max bar title length",
+      "description": "Maximum characters shown for the track label in the bar."
+    }
+  },
+  "nav": {
+    "search": "Search",
+    "liked": "Liked Songs",
+    "queue": "Queue",
+    "lyrics": "Lyrics",
+    "setup": "Connection",
+    "playlists": "Playlists"
+  },
+  "search": {
+    "placeholder": "Search tracks, artists, albums...",
+    "empty": "Type a track, artist, or album name and press Enter.",
+    "no_results": "No results found.",
+    "top_artist": "Artist",
+    "artists": "Artists",
+    "tracks": "Tracks",
+    "albums": "Albums & Releases"
+  },
+  "artist": {
+    "popular": "Popular Tracks",
+    "releases": "Albums & Releases"
+  },
+  "album": {
+    "type_album": "Album",
+    "type_single": "Single",
+    "type_compilation": "Compilation"
+  },
+  "common": {
+    "back": "Back",
+    "loading": "Loading...",
+    "refresh": "Refresh"
+  },
+  "tracks": {
+    "play_all": "Play",
+    "load_more": "Load more",
+    "add_queue": "Add to queue",
+    "added_queue": "Added to queue",
+    "like": "Add to Liked Songs",
+    "unlike": "Remove from Liked Songs",
+    "liked": "Added to Liked Songs",
+    "unliked": "Removed from Liked Songs",
+    "radio": "Track Radio",
+    "empty": "No tracks in this list.",
+    "foreign_playlist_403": "Spotify Web API (Dev Mode) restricts reading tracks of playlists owned by other users. You can still play it using the Play button above, or enable the Spicetify local bridge to browse all playlists.",
+    "count": "{count} tracks"
+  },
+  "radio": {
+    "title": "Track Radio",
+    "subtitle": "Based on {track}",
+    "started": "Track Radio started"
+  },
+  "queue": {
+    "now_playing": "Now Playing",
+    "up_next": "Up Next",
+    "empty": "Queue is empty or unavailable.",
+    "remove": "Remove from queue",
+    "removed": "Removed from queue"
+  },
+  "lyrics": {
+    "title": "Lyrics",
+    "empty": "No lyrics found for this track.",
+    "nothing_playing": "Play a track in Spotify to see synced lyrics.",
+    "loading": "Fetching lyrics...",
+    "synced_hint": "Click any line to seek"
+  },
+  "player": {
+    "idle": "Not playing",
+    "open_spotify": "Launch Spotify",
+    "shuffle_off": "Shuffle: Off",
+    "shuffle_on": "Shuffle: On",
+    "shuffle_smart": "Smart Shuffle (AI)",
+    "repeat_off": "Repeat: Off",
+    "repeat_playlist": "Repeat: Playlist",
+    "repeat_track": "Repeat: One Track"
+  },
+  "status": {
+    "spicetify": "Spicetify Bridge",
+    "webapi": "Web API",
+    "offline": "Not connected",
+    "daemon_starting": "Starting helper..."
+  },
+  "setup": {
+    "title": "Connect Spotify",
+    "subtitle": "Soloist handles headless audio (PipeWire, Lossless) while Web API loads your playlists, liked songs, and search.",
+    "primary_title": "Spotify Soloist + Web API (Primary)",
+    "primary_desc": "Official headless Spotify Soloist audio engine (Lossless, no Electron) paired with Web API for your library.",
+    "soloist_row": "Audio (Soloist):",
+    "webapi_row": "Library (Web API):",
+    "soloist_title": "Audio Engine: Spotify Soloist (official, headless, Lossless)",
+    "soloist_desc": "Official Spotify headless engine (PipeWire, up to 24-bit/44.1 kHz Lossless, zero Electron). Install the soloist binary on PATH or in ~/.local/bin/soloist.",
+    "soloist_not_installed": "Soloist binary not found on PATH or ~/.local/bin/soloist — install it from Spotify Developer Docs.",
+    "soloist_need_key": "Set your Spotify Soloist API Key in plugin settings.",
+    "soloist_running": "Running in background as '{name}' ({version})",
+    "soloist_pair_hint": "For one-time pairing, select '{name}' in Spotify Connect (from the Spotify app on phone or desktop).",
+    "soloist_stopped": "Stopped (ready to start).",
+    "soloist_start": "Start",
+    "soloist_stop": "Stop",
+    "soloist_install_docs": "Install Soloist",
+    "soloist_get_key": "Get Soloist Key",
+    "engine_label": "Active audio engine: {engine}",
+    "spicetify_title": "Option 1: Spicetify Local Bridge (No Web API)",
+    "spicetify_desc": "Sends commands directly to the running Spotify app. No Developer Dashboard or 10-track search limit.",
+    "spicetify_connected": "Connected to running Spotify client",
+    "spicetify_waiting": "Waiting for Spicetify bridge on ws://127.0.0.1:{port}/ws",
+    "copy_install": "Copy install command",
+    "copied": "Copied to clipboard",
+    "webapi_title": "Option 2: Spotify Web API (OAuth PKCE)",
+    "webapi_desc": "Official API without modifying Spotify. Requires Spotify Premium and a free Client ID.",
+    "webapi_connected": "Signed in to Spotify Web API",
+    "webapi_need_id": "Set your Spotify Client ID in plugin settings first.",
+    "copy_redirect": "Copy Redirect URI",
+    "sign_in": "Sign in with Spotify",
+    "sign_out": "Sign out",
+    "open_settings": "Plugin Settings",
+    "auth_opened": "Opened Spotify authorization in your browser."
+  },
+  "menu": {
+    "play": "Play now",
+    "queue": "Add to queue",
+    "copy_uri": "Copy Spotify URI"
+  },
+  "launcher": {
+    "open_player": "Open Spotify Player",
+    "open_subtitle": "Playlists, queue, search and synced lyrics",
+    "hint_queue": "Prefix with '+ ' to add to queue instead of playing",
+    "not_connected": "Spotify backend not connected — open Spotify Player to set up"
+  }
+}
