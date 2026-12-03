@@ -1338,9 +1338,14 @@ JSON42=$(run_profiles --profile work "$SECOND42")
 assert_eq "$(profile_value work '.available, .five_hour_util' <<< "$JSON42")" $'false\n0' \
     "an unverified replacement sign-in cannot display the previous quota"
 write_mock_login "$SECOND42" mock-signout
+CACHE42_KEY=$(printf '%s' "$(realpath "$SECOND42")" | sha256sum | cut -d' ' -f1)
+CACHE42="$ENV42/.cache/noctalia-claudecode/usage/$CACHE42_KEY.json"
+BEFORE42=$(sha256sum < "$CACHE42")
 JSON42=$(run_profiles --profile work "$SECOND42")
 assert_eq "$(profile_value work '.available, .five_hour_util' <<< "$JSON42")" $'false\n0' \
     "signing out during a request discards its quota response"
+assert_eq "$(sha256sum < "$CACHE42")" "$BEFORE42" \
+    "a discarded response does not overwrite the previously verified cache"
 
 # ============================================================
 echo ""
