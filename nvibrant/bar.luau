@@ -1,10 +1,12 @@
 --!nonstrict
 -- Bar button: left click opens the panel, right click toggles saturation on/off. The icon is lit only while a
--- saturation is actually applied.
+-- saturation is actually applied; it turns red when only some outputs took the change.
 local core = require("./core.luau")
 
 local function render()
-  barWidget.render(ui.glyph({ name = "contrast", color = core.appliedOn() and "primary" or "on_surface" }))
+  local color = "on_surface"
+  if core.appliedPartial() then color = "error" elseif core.appliedOn() then color = "primary" end
+  barWidget.render(ui.glyph({ name = "contrast", color = color }))
 end
 
 noctalia.state.watch("applied", function() render() end)

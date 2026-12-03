@@ -1,9 +1,12 @@
 --!nonstrict
--- Shared NVibrant logic. Two separate things are kept apart:
---   * the preference (state.json): the level the user picked and whether they want it on;
---   * the applied state (noctalia.state "applied"): what apply.sh actually managed to set this session.
--- The widget and the panel show the applied state, so a failed apply never looks like "on", and the preference
--- "on" is stored only after an apply succeeded, so a failure is not restored at the next session either.
+-- Shared NVibrant logic. Three separate things are kept apart:
+--   * the preference (state.json): only the level the user picked;
+--   * the applied state (noctalia.state "applied"): what apply.sh actually managed to set this session. A partial
+--     result (some outputs took it, some did not) is kept as `partial = true`;
+--   * the live-preview flag (noctalia.state "preview"): session-local, "on" once the user switched the effect on in
+--     this session. It lets the slider preview while the toggle is on, and it is gone after a restart.
+-- The widget and the panel show the applied state, so a failed apply never looks like "on"; nothing about "on" is
+-- stored, so a restart never leaves the panel showing off while the slider still changes the screen.
 local M = {}
 
 local MAX = 1023
@@ -17,13 +20,12 @@ end
 
 function M.load()
   local path = statePath()
-  local state = { enabled = false, level = 512 }
+  local state = { level = 512 }
   if path then
     local text = noctalia.readFile(path)
     if text then
       local ok, data = pcall(noctalia.json.decode, text)
       if ok and type(data) == "table" then
-        state.enabled = data.enabled == true
         state.level = math.clamp(tonumber(data.level) or 512, 0, MAX)
       end
     end
@@ -34,16 +36,34 @@ end
 function M.save(state)
   local path = statePath()
   if path then
-    noctalia.writeFile(path, noctalia.json.encode({ enabled = state.enabled, level = state.level }))
+    noctalia.writeFile(path, noctalia.json.encode({ level = state.level }))
   end
 end
 
--- true while a non-zero saturation is actually applied in this session
-function M.appliedOn()
+local function appliedData()
   local raw = noctalia.state.get("applied")
-  if type(raw) ~= "string" then return false end
+  if type(raw) ~= "string" then return nil end
   local ok, data = pcall(noctalia.json.decode, raw)
-  return ok and type(data) == "table" and data.on == true
+  if ok and type(data) == "table" then return data end
+  return nil
+end
+
+-- true while saturation is applied in this session on at least one output. A partial result counts as on, also
+-- after a partial reset: some output may still be saturated, and switching off then means retrying the reset.
+function M.appliedOn()
+  local data = appliedData()
+  return data ~= nil and (data.on == true or data.partial == true)
+end
+
+-- true when the last apply (or reset) reached only some of the outputs
+function M.appliedPartial()
+  local data = appliedData()
+  return data ~= nil and data.partial == true
+end
+
+-- session-local: the user switched the effect on in this session, so the slider previews it live
+function M.previewOn()
+  return noctalia.state.get("preview") == "1"
 end
 
 local function report(code)
@@ -67,9 +87,10 @@ local function run(value, done)
   local started = noctalia.runAsync({ "bash", noctalia.pluginDir() .. "/apply.sh", tostring(value) }, function(result)
     running = false
     local ok = result.exitCode == 0
+    local partial = result.exitCode == 7
     if ok then
       noctalia.state.set("applied", noctalia.json.encode({ on = value > 0, level = value }))
-    elseif result.exitCode == 7 then
+    elseif partial then
       -- some outputs took the change and some did not: say so instead of showing a clean on/off
       noctalia.state.set("applied", noctalia.json.encode({ on = value > 0, level = value, partial = true }))
       noctalia.notifyError(noctalia.tr("toast.partial.title"), noctalia.tr("toast.partial.body"))
@@ -77,7 +98,7 @@ local function run(value, done)
       report(result.exitCode)
     end
     -- the finished request reports first; only then does the queued one start
-    if done then done(ok) end
+    if done then done(ok, partial) end
     if queued ~= nil then
       local q = queued
       queued = nil
@@ -87,7 +108,7 @@ local function run(value, done)
   if not started then
     running = false
     report(-1)
-    if done then done(false) end
+    if done then done(false, false) end
   end
 end
 
@@ -96,14 +117,12 @@ function M.apply(value, done)
   run(math.clamp(math.floor(value + 0.5), 0, MAX), done)
 end
 
--- Switch on or off. The preference is stored only when the apply succeeded.
+-- Switch on or off. The session-local preview flag follows the toggle once the change reached at least one output
+-- (a partial result still changed the screen); a total failure leaves it as it was.
 function M.setEnabled(on, done)
   local state = M.load()
-  M.apply(on and state.level or 0, function(ok)
-    if ok then
-      state.enabled = on
-      M.save(state)
-    end
+  M.apply(on and state.level or 0, function(ok, partial)
+    if ok or partial then noctalia.state.set("preview", on and "1" or "0") end
     if done then done(ok) end
   end)
 end

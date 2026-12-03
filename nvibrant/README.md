@@ -27,7 +27,7 @@ Add the widget to a bar section as `nofiltera1/nvibrant:bar` (for example `[widg
 noctalia msg panel-toggle nofiltera1/nvibrant:panel
 ```
 
-The level is remembered between sessions. The saturation itself does not survive a restart of the session or the driver, and the bar icon and the toggle show only what is actually applied right now, so after a restart they show it off until you switch it on again. A failed apply never shows as on.
+The level is remembered between sessions. The saturation itself does not survive a restart of the session or the driver, and the bar icon and the toggle show only what is actually applied right now, so after a restart they show it off until you switch it on again, and moving the slider changes nothing until you do. A failed apply never shows as on. If only some outputs took a change (for example, one display did not accept a reset), the toggle stays on, the icon turns red and the panel says so; switching off and on again retries.
 
 ## Settings
 
@@ -60,5 +60,5 @@ Restart the niri session afterwards: the running compositor must be the new buil
 ## Notes
 
 - Runs `apply.sh` from the plugin directory, which calls `nvibrant` and/or `niri msg output ... color-matrix` for every connected output. Saturation is `1 + level / 1023`, computed with Rec. 709 luma weights.
-- Stores the on/off state and level in the plugin data directory (`state.json`).
+- Stores the level (not the on/off state) in the plugin data directory (`state.json`).
 - No network access.

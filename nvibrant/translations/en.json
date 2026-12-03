@@ -1,7 +1,8 @@
 {
   "title": "NVibrant",
   "panel": {
-    "title": "Saturation"
+    "title": "Saturation",
+    "partial": "Only some outputs took the last change. Switch off and on again to retry."
   },
   "toast": {
     "no_display": {

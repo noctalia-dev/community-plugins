@@ -51,11 +51,15 @@ if [ $ctm_found = 1 ]; then
 fi
 
 if [ $nv_found = 0 ] && [ $ctm_found = 0 ]; then exit 3; fi
-# every backend that was found has to succeed for a clean 0; a partial result is reported as 7
-if [ $nv_found = 1 ] && [ $nv_done = 0 ]; then exit ${err:-4}; fi
-if [ $ctm_found = 1 ] && [ $ctm_done = 0 ]; then
-  if [ $nv_done = 1 ]; then exit 7; fi   # NVIDIA took the change, niri did not: partial
-  exit ${err:-6}
-fi
-if [ "${err:-0}" = 7 ] || [ $ctm_failed = 1 ]; then exit 7; fi
-exit 0
+
+# Classify from every attempted backend and output, never from the first failure. A backend is "bad" when it was
+# found and did not take the change on every output.
+nv_bad=0 ctm_bad=0
+if [ $nv_found = 1 ] && [ $nv_done = 0 ]; then nv_bad=1; fi
+if [ $ctm_found = 1 ] && { [ $ctm_done = 0 ] || [ $ctm_failed = 1 ]; }; then ctm_bad=1; fi
+
+if [ $nv_bad = 0 ] && [ $ctm_bad = 0 ]; then exit 0; fi
+# something changed on screen and something did not: partial, whichever backend failed
+if [ $nv_done = 1 ] || [ $ctm_done = 1 ]; then exit 7; fi
+# nothing changed anywhere: the error of the backend that failed (niri's if both did)
+exit ${err:-4}
