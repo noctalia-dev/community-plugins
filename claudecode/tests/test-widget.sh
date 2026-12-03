@@ -146,6 +146,17 @@ profile.available = true
 profile.limits[1].percent = 0
 watchers.usage(usage)
 checkProgress(nodes("ring")[1], 1)
+
+watchers.status({ state = "error", available = true, message = "Fetch failed" })
+assert(#nodes("ring") == 0 and nodes("label")[1].text == "refresh_failed")
+assert(tooltip == "Fetch failed")
+watchers.status(status)
+checkProgress(nodes("ring")[1], 1)
+
+cfg.profile_dirs = { ["tersel "] = profile.config_dir }
+update()
+assert(#nodes("ring") == 0 and tooltip == "profile_name_whitespace")
+
 print("PASS: model selection, shared warning colors, and vertical ring refresh and sign-out")
 LUA
 } > "$script"

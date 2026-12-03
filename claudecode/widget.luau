@@ -297,14 +297,15 @@ local function render()
   local data = usage
   if profile ~= "" then data = shared.pinnedProfile(usage, profile) end
 
-  local failure
-  if status and status.available == false then
-    failure = status.message ~= "" and status.message or noctalia.tr("unavailable")
-  elseif profile ~= "" and (status and status.state == "error" or usage and not data) then
+  local failure = shared.serviceFailure(status)
+  local message = profile ~= "" and noctalia.tr("unavailable_short") or ""
+  if failure and status.available ~= false then
+    message = noctalia.tr("refresh_failed")
+  elseif not failure and profile ~= "" and usage and not data then
     failure = shared.profileUnavailable(profile)
   end
   if failure then
-    renderNotice(cfg, name, "robot-off", profile ~= "" and noctalia.tr("unavailable_short") or "", failure)
+    renderNotice(cfg, name, "robot-off", message, failure)
     return
   end
 

@@ -420,7 +420,22 @@ function M.pinnedProfile(usage, name)
 end
 
 function M.profileUnavailable(name)
+  local dirs = noctalia.getConfig("profile_dirs")
+  if name ~= "default" and type(dirs) == "table" and dirs[name] == nil then
+    for savedName in dirs do
+      if savedName:match("^%s*(.-)%s*$") == name then
+        return noctalia.tr("profile_name_whitespace", { profile = name })
+      end
+    end
+  end
   return noctalia.tr("profile_unavailable", { profile = name })
+end
+
+function M.serviceFailure(status)
+  if type(status) ~= "table" or (status.available ~= false and status.state ~= "error") then
+    return nil
+  end
+  return status.message ~= "" and status.message or noctalia.tr("unavailable")
 end
 
 -- Unify the "all" aggregate (top-level fields) and a single profile object into
