@@ -23,6 +23,7 @@ process runs in the background.
 | `gdbus` | Ejecting a card or a disc (`Drive.Eject` over the system bus, which `udisksctl` has no command for). It ships with `glib2`. |
 | `xdg-open` | Opening a mounted folder when `file_manager` is empty (`xdg-utils`). |
 | `find` | Optional: naming the processes that keep a busy drive in use (`findutils`, part of every base install). Without it the notification only says the drive is in use. |
+| `journalctl` | Optional: telling a drive pulled while mounted from one a file manager unmounted and powered off between two scans (part of systemd). Without it, or when the journal cannot be read, the warning is shown in both cases. |
 
 Nothing else is needed to show the drives: they come from sysfs, procfs and
 `/run/udev/data`.
@@ -132,7 +133,11 @@ so that a passphrase never ends up in a command line or in shell history.
   widget appears and disappears, and most desktops already announce USB
   devices. The plugin notifies when a drive can be removed safely (setting
   `notifications`), when an action fails, and when a drive is pulled while a
-  volume is still mounted.
+  volume is still mounted. A file manager (Dolphin, `udisksctl power-off`…)
+  can unmount and power off a drive faster than the scan interval, so the
+  drive goes from mounted to gone between two scans: before warning, the
+  plugin looks in the udisks2 journal for a power-off of that drive since it
+  was last seen mounted, and stays silent if there is one.
 - **Busy drives**: when a volume is in use, unmounting fails and the
   notification names the processes that hold it (for example
   `zsh (PID 4242)`, a terminal still sitting in a folder of the drive); close
