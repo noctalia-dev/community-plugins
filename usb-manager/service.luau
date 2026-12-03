@@ -46,6 +46,27 @@ local function notifyError(body)
   noctalia.notifyError(tr("title"), body)
 end
 
+-- A drive that was mounted at the last scan and is gone at this one. A file
+-- manager (Dolphin, ryfile, udisksctl…) may have unmounted and powered it off
+-- between two scans, faster than the scan interval: udisks2 logs that power
+-- off, so the warning is only given when its journal shows none for this
+-- drive since it was last seen mounted (`since`, os.time()). Without the
+-- journal (not readable, no systemd) it warns as before.
+local function warnUnsafe(name, title, since)
+  local launched = noctalia.runAsync(
+    { "journalctl", "-u", "udisks2", "--since", `@{since - 1}`, "-o", "cat", "--no-pager", "-q" },
+    function(result)
+      local log = result.exitCode == 0 and not result.timedOut and result.stdout or ""
+      if not log:find(`Powered off /dev/{name} `, 1, true) then
+        notifyError(tr("notify.unsafe", { name = title }))
+      end
+    end
+  )
+  if not launched then
+    notifyError(tr("notify.unsafe", { name = title }))
+  end
+end
+
 -- ── Small readers ────────────────────────────────────────────────────────────
 
 local function read(path)
@@ -441,7 +462,7 @@ local function fullScan(names, mountinfo)
     if known[name] == nil and not firstScan then
       autoMount(drive)
     end
-    known[name] = { title = drive.title, mounted = mounted }
+    known[name] = { title = drive.title, mounted = mounted, at = os.time() }
     if not mounted then
       released[name] = nil -- seen released: a later remount counts again
     end
@@ -453,7 +474,7 @@ local function fullScan(names, mountinfo)
       local wasReleased = released[name]
       released[name] = nil
       if last.mounted and not wasReleased then
-        notifyError(tr("notify.unsafe", { name = last.title }))
+        warnUnsafe(name, last.title, last.at)
       end
     end
   end
