@@ -312,13 +312,9 @@ end
 function render()
   if not isOpen then return end
 
-  if type(status) == "table" and status.available == false then
-    notice("robot-off", status.message ~= "" and status.message or noctalia.tr("unavailable"))
-    return
-  end
-
-  if pinned ~= "" and status and status.state == "error" then
-    notice("robot-off", shared.profileUnavailable(pinned))
+  local failure = shared.serviceFailure(status)
+  if failure then
+    notice("robot-off", failure)
     return
   end
 

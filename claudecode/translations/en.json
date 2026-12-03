@@ -23,6 +23,7 @@
   "profile_unavailable": "Profile {profile} unavailable. Check its config directory and Claude Code sign-in.",
   "rate_windows": "Rate Windows",
   "refresh": "Refresh",
+  "refresh_failed": "Refresh failed",
   "refreshing": "Refreshing…",
   "resets_in": "Resets in",
   "resetting": "Resetting…",

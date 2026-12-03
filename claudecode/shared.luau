@@ -357,6 +357,13 @@ function M.profileUnavailable(name)
   return noctalia.tr("profile_unavailable", { profile = name })
 end
 
+function M.serviceFailure(status)
+  if type(status) ~= "table" or (status.available ~= false and status.state ~= "error") then
+    return nil
+  end
+  return status.message ~= "" and status.message or noctalia.tr("unavailable")
+end
+
 -- Unify the "all" aggregate (top-level fields) and a single profile object into
 -- one shape a renderer can read. nil when usage is missing or the profile is gone.
 function M.projection(usage, selected)
