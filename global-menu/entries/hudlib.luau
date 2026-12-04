@@ -110,8 +110,11 @@ end
 function M.currentMenu(query)
     local menu = noctalia.state.get("menu")
     local app = type(menu) == "table" and (menu.appName or menu.app) or nil
-    if type(menu) ~= "table" or type(menu.tree) ~= "table" or
-            menu.source == nil or menu.source == "none" then
+    -- on an empty desktop the bar widget shows Finder ("finder" state) while
+    -- the snapshot still holds the last app's menu: never activate into it
+    if noctalia.state.get("finder") == true or type(menu) ~= "table" or
+            type(menu.tree) ~= "table" or menu.source == nil or
+            menu.source == "none" then
         M.message(query, "No menu for this window", app)
         return nil
     end

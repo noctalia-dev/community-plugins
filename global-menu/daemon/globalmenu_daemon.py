@@ -22,8 +22,8 @@ Menus come from (in order of preference, per focused application):
                              actions or synthesize keystrokes)
   4. fallback                (window + session actions)
 
-Window tracking uses wlr-foreign-toplevel-management only - no
-compositor-specific IPC anywhere.
+Window tracking uses wlr-foreign-toplevel-management only; the sole
+compositor IPC is Umbriel's, for maximize/fullscreen (see waybridge.py).
 """
 
 import argparse
@@ -54,12 +54,13 @@ from keyer import Keyer                           # noqa: E402
 from menureader import DbusMenuReader, GtkMenuReader  # noqa: E402
 from resolver import Registrar, GtkProbe          # noqa: E402
 from shortcuts import ShortcutStore               # noqa: E402
-from waybridge import WaylandBridge               # noqa: E402
+from waybridge import WaylandBridge, query_umbriel_desktop  # noqa: E402
 
 PROTOCOL = 1
 HEARTBEAT_MS = 4000
 CHUNK_SIZE = 48000
 RESEND_AFTER_ACTIVATE_MS = 300
+WINDOW_STATE_COALESCE_MS = 30
 
 
 class StdoutBridge(object):
@@ -74,9 +75,15 @@ class StdoutBridge(object):
             data = json.dumps(payload)
         except (TypeError, ValueError):
             return
-        with self._lock:
-            sys.stdout.write(data + '\n')
-            sys.stdout.flush()
+        try:
+            with self._lock:
+                sys.stdout.write(data + '\n')
+                sys.stdout.flush()
+        except (BrokenPipeError, OSError):
+            # the plugin that spawned us is gone (shell restart or crash);
+            # an orphan would keep the registrar name and the Wayland
+            # connection forever, so shut down through the SIGTERM path
+            os.kill(os.getpid(), signal.SIGTERM)
 
     def emit_menu(self, app_id, title, source, tree, app_name=''):
         self.tree_seq += 1
@@ -204,7 +211,13 @@ class GlobalMenuDaemon(object):
         self.shortcut_actions = {}
         self.last_tree = []
         self._app_names = {}
+        self._wm_classes = None
         self._last_window_state = None
+        self._last_desktop = None
+        self._window_state_id = 0
+        self._umbriel_desktop = None
+        self._umbriel_query_running = False
+        self._umbriel_query_again = False
 
         self.config = {'shortcutMenus': True, 'fallbackMenus': True}
         self._http = None
@@ -238,10 +251,40 @@ class GlobalMenuDaemon(object):
                 if name:
                     break
         if not name:
-            tail = str(app_id).rsplit('.', 1)[-1]
+            # Wine/Xwayland apps ("robloxstudiobeta.exe") match no desktop id;
+            # their .desktop file names the window class in StartupWMClass
+            name = self._wm_class_names().get(str(app_id).lower(), '')
+        if name:
+            # "Roblox Studio (Vinegar)" -> "Roblox Studio": a trailing
+            # parenthetical names the packaging, not the app
+            name = re.sub(r'\s*\([^()]*\)\s*$', '', name) or name
+        else:
+            base = re.sub(r'\.exe$', '', str(app_id), flags=re.IGNORECASE)
+            tail = base.rsplit('.', 1)[-1]
             name = re.sub(r'[-_]+', ' ', tail).strip().title()
         self._app_names[app_id] = name
         return name
+
+    def _wm_class_names(self):
+        """StartupWMClass (lowercased) -> display name, built once.
+
+        shortcut: apps installed after the daemon started are not indexed
+        until the plugin reloads; rebuild on a miss if that matters.
+        """
+        if self._wm_classes is None:
+            self._wm_classes = {}
+            try:
+                apps = Gio.AppInfo.get_all()
+            except Exception:
+                apps = []
+            for info in apps:
+                get_class = getattr(info, 'get_startup_wm_class', None)
+                wm_class = get_class() if get_class else None
+                if wm_class:
+                    label = info.get_display_name() or info.get_name() or ''
+                    if label:
+                        self._wm_classes.setdefault(wm_class.lower(), label)
+        return self._wm_classes
 
     def setup(self):
         DBusGMainLoop(set_as_default=True)
@@ -334,17 +377,62 @@ class GlobalMenuDaemon(object):
         self.resolve()
 
     def _on_windows_changed(self):
-        GLib.idle_add(self._emit_window_state)
+        # coalesce a burst: a focus switch deactivates the old window and
+        # activates the new one, and split socket reads must not emit the
+        # "nothing activated" moment in between
+        if not self._window_state_id:
+            self._window_state_id = GLib.timeout_add(
+                    WINDOW_STATE_COALESCE_MS, self._flush_window_state)
+
+    def _flush_window_state(self):
+        self._window_state_id = 0
+        if self.wayland is not None and self.wayland.umbriel:
+            self._refresh_umbriel_desktop()
+        return self._emit_window_state()
+
+    def _refresh_umbriel_desktop(self):
+        """Ask Umbriel off the main loop; one query in flight, rerun once if
+        windows changed meanwhile."""
+        if self._umbriel_query_running:
+            self._umbriel_query_again = True
+            return
+        self._umbriel_query_running = True
+
+        def work():
+            result = query_umbriel_desktop()
+            GLib.idle_add(self._umbriel_desktop_answered, result)
+
+        threading.Thread(target=work, name='umbriel-desktop', daemon=True).start()
+
+    def _umbriel_desktop_answered(self, result):
+        self._umbriel_query_running = False
+        if result is not None and result != self._umbriel_desktop:
+            self._umbriel_desktop = result
+            self._emit_window_state()
+        if self._umbriel_query_again:
+            self._umbriel_query_again = False
+            self._refresh_umbriel_desktop()
+        return False
 
     def _emit_window_state(self):
         """Push focused-window state so the panel can reflect it live."""
         if self.wayland is None:
             return False
         state = self.wayland.window_state()
-        if state != self._last_window_state:
+        if self.wayland.umbriel and self._umbriel_desktop is not None:
+            # Umbriel answers per workspace, so a shell panel holding the
+            # keyboard no longer reads as an empty desktop
+            desktop = self._umbriel_desktop
+        else:
+            # no activated toplevel: an empty workspace, or a popup holding
+            # keyboard focus; the widget tells its own popup apart
+            desktop = not self.wayland.any_activated()
+        if state != self._last_window_state or \
+                desktop != self._last_desktop:
             self._last_window_state = dict(state) if state else None
+            self._last_desktop = desktop
             self.out.line({'type': 'window', 'state':
-                           self._last_window_state})
+                           self._last_window_state, 'desktop': desktop})
         return False
 
     def _heartbeat(self):
@@ -661,8 +749,12 @@ class GlobalMenuDaemon(object):
             self._http.shutdown()
             self._http.server_close()
             self._http = None
+        # a newer daemon may own the pid file by now; only remove our own
+        pid_path = os.path.join(self.data_dir, 'daemon.pid')
         try:
-            os.unlink(os.path.join(self.data_dir, 'daemon.pid'))
+            with open(pid_path) as handle:
+                if handle.read().strip() == str(os.getpid()):
+                    os.unlink(pid_path)
         except OSError:
             pass
 

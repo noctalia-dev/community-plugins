@@ -2,7 +2,7 @@
 
 A macOS-style menu bar for Noctalia Shell. The focused application's menus
 move into the top bar: the app name plus one label per top-level menu, with a
-popup that renders the full menu tree — checkmarks, accelerators, submenus and
+popup that renders the full menu tree — checkmarks, icons, submenus and
 keyboard navigation — and activates items in the real application. Clicking
 the app name opens a macOS-style application menu (About, Minimize, Maximize,
 Fullscreen, Resize and Quit), and menu labels that do not fit the bar move
@@ -18,8 +18,9 @@ under a » button instead of being cut off.
 
 ## Requirements
 
-- Noctalia with plugin API level 26 or newer, which is needed to read the
-  shell's corner radius. Version 1.6.0 raised this from level 24.
+- Noctalia with plugin API 42 or newer: the popup sizes itself to its rows
+  (`height = "content"`, capped at 560 px, longer menus scroll), and corner
+  radii follow the shell's roundness (API 26+).
 - `python3` with `python3-dbus` and `python3-gi` on `PATH` (the manifest
   declares exactly these). The plugin spawns its Python companion daemon
   automatically; you never run it by hand.
@@ -29,7 +30,8 @@ under a » button instead of being cut off.
 - Window tracking uses the standard `wlr_foreign_toplevel_management_unstable_v1`
   Wayland protocol, so any compositor that speaks it works identically —
   Hyprland, niri, sway, river, Wayfire, labwc, KWin, MangoWC and others.
-  No compositor-specific IPC (`hyprctl`, `niri msg`, `swaymsg`, ...) is used.
+  The one exception is Umbriel, which ignores the protocol's maximize and
+  fullscreen requests: there those two run `umbriel msg window-toggle-*`.
 - For native menus, the application must either register with the AppMenu
   registrar (most Qt, Electron, Chromium and Firefox apps) or export a
   GTK menubar (GTK 3/4 apps). Qt applications that export a menubar but
@@ -40,21 +42,48 @@ under a » button instead of being cut off.
 ## Usage
 
 Once enabled, open Noctalia's settings and add the **Global Menu** (`menubar`)
-widget to your bar. The widget appears only when a window is focused.
+widget to your bar. With no focused window it shows a Finder-style menu.
 
 - Click a menu label in the bar to open the popup on that menu; click the
   same label again (or re-click the app name) to close it. Switching labels
   while the popup is open closes and reopens it, so it re-anchors under the
-  freshly clicked label like on macOS.
+  freshly clicked label like on macOS. The popup floats centered under the
+  clicked label on Noctalia with plugin API 61 or newer (older shells center
+  it on the pointer), sizes itself to its rows before it shows, and its
+  contents pop in.
+- Click the **logo** (default `brand-apple-filled`) for the system menu:
+  *System Settings...*, *Sleep*, *Restart...*, *Shut Down...*, *Lock Screen* and
+  *Log Out \<user\>...* run `noctalia msg settings-open` / `noctalia msg session
+  ...` on a single click (no confirmation step). Its
+  *About This PC*:
+  `user@hostname`, OS, kernel, CPU, memory and uptime, read from `/proc` and
+  `/etc/os-release`, plus the GPU from `lspci` (shows `-` without it).
 - Click the **application name** to open the app menu: *About \<app\>* (opens
-  an info view with the app id, menu source and window state), *Minimize*,
-  *Maximize*, *Fullscreen* (with live checkmarks), a *Resize* group
-  (*Restore Size*, *Maximize*, *Fullscreen*) and *Quit \<app\>* — which
+  an info view with the app id, menu source and window state) and
+  *Quit \<app\>* — which
   activates the application's own Quit item when it exports one, and
-  otherwise closes every window of the app.
+  otherwise closes every window of the app. A menu the app names after
+  itself (or a GTK app menu) is not repeated in the bar; its items appear
+  in this menu under *About*.
+- Every focused app gets a **Window** menu, like on macOS: *Minimize*,
+  *Maximize* and *Fullscreen* (live checkmarks; choose a checked one again to
+  restore the window) go on top of the app's own Window menu, or a new one
+  is added before *Help*. The app's own copies in other menus are removed.
+- On a workspace with no visible window (empty, or every window minimized)
+  the name reads **Finder**. On Umbriel this is read from its workspace
+  IPC, so opening a shell panel keeps the app behind it; elsewhere it
+  follows window activation; its
+  menu holds *New Finder Window* (`xdg-open ~`, the default file manager),
+  *Preferences...* (`noctalia msg settings-open`) and *Empty Trash...*,
+  which opens the Trash folder in the file manager to empty it there.
+  Decorative *File*, *Edit*, *View*, *Window* and *Help* menus follow it;
+  their items are shown disabled.
+- Popup rows get an icon matched from their label's words (*New Tab*,
+  *Save*, *Quit*, ...; table in `entries/icons.luau`); a checkmark takes its
+  place when the item is toggled on.
 - Inside the popup: `Up`/`Down` move the selection, `Right` enters a submenu,
-  `Left` goes back, `Return` activates. Clicks work too, and a back row with
-  breadcrumbs appears inside submenus.
+  `Left` goes back, `Return` activates. Clicks work too; there is no back
+  row, so leave a submenu with `Left` or by reopening the menu from the bar.
 - Menu labels that do not fit the bar's width budget stay reachable under the
   » button, which opens the popup with the overflowed menus listed.
 - Open or close the popup from a terminal:
@@ -112,8 +141,12 @@ plugin row); the two widget settings are edited where the widget is added.
 | `show_app_name` | `bool` | `true` | Show the focused app's name in front of its menus. |
 | `shortcut_menus` | `bool` | `true` | Curated menus for apps that export none; clicks activate GTK actions or send keystrokes (`wtype`). |
 | `fallback_menus` | `bool` | `true` | Window and session actions for apps with no menu at all. |
-| `highlight_color` | `select` | `primary` | Theme color for the open menu's label and the hovered or selected row: `primary`, `secondary` or `tertiary`. |
-| `highlight_style` | `select` | `tint` | `tint` shades the highlight faintly; `solid` fills it with the color and switches the text on it to the matching `on_` color. |
+| `available_menus_only` | `bool` | `false` | Hide items that are disabled right now, and menus left with none (e.g. a Help menu whose items are all unavailable). The empty-desktop Finder menus always show. |
+| `highlight_color` | `select` | `primary` | Theme color for the app name in the bar and the popup's hovered or selected row: `primary`, `secondary` or `tertiary`. |
+| `highlight_style` | `select` | `tint` | `tint` shades the popup's highlighted row faintly; `solid` fills it with the color and switches the text on it to the matching `on_` color. Bar pills tint on hover only. |
+| `logo_icon` | `glyph` (widget) | `brand-apple-filled` | *Glyph*: icon before the app name that opens *About This PC*; empty (with no custom image) hides it. |
+| `logo_image` | `file` (widget) | `""` | *Custom Image*: picture used instead of the glyph; empty uses the glyph. |
+| `icon_scale` | `double` (widget) | `1.0` | *Icon Scale*: logo glyph or custom image size relative to the default glyph size (0.1 to 2.0, step 0.1). |
 | `max_menus` | `int` (widget) | `0` | Hard cap on top-level menu labels in the bar; `0` shows every menu. |
 | `bar_max_width` | `int` (widget) | `0` | Max width in px for the app name and menu labels before the rest moves under »; `0` fits to half of the screen width. |
 
@@ -143,7 +176,8 @@ Reloads custom shortcut mappings from
 - **Spawned processes.** A `python3` companion daemon (`daemon/globalmenu_daemon.py`)
   is started with the plugin and owns all D-Bus and Wayland work; it is
   stopped when the plugin is disabled, reloaded or uninstalled. Shortcut
-  activation may run `wtype`.
+  activation may run `wtype`; Maximize and Fullscreen run `umbriel msg` on
+  Umbriel; fallback Session items run `noctalia msg session <action>`.
 - **Network.** The Luau entries talk to the daemon over `127.0.0.1` only
   (loopback HTTP on an ephemeral port); no external hosts are contacted.
 - **Files.** Runtime state (pid file, cached menu data) lives under the
