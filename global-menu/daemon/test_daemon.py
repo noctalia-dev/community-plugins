@@ -174,6 +174,82 @@ bridge._maybe_focus(win)
 assert bridge.focused_wid == 7, 'deactivation must keep the last focused app'
 print('non-blocking wayland drain + focus persistence OK')
 
+# --- desktop flag: no activated toplevel (empty workspace) -------------------
+bridge.toplevels = {7: win}
+sent = []
+probe = object.__new__(gmd.GlobalMenuDaemon)
+probe.wayland = bridge
+probe.out = types.SimpleNamespace(line=sent.append)
+probe._last_window_state = None
+probe._last_desktop = None
+probe._umbriel_desktop = None
+bridge.umbriel = False   # the protocol path, whatever this session runs
+probe._emit_window_state()
+assert sent[-1]['desktop'] is True, sent
+win.activated = True
+probe._emit_window_state()
+assert sent[-1]['desktop'] is False, sent
+probe._emit_window_state()
+assert len(sent) == 2, 'unchanged state must not be re-sent'
+print('desktop flag OK')
+
+# Umbriel: desktop = no un-minimized window on the focused workspace, so a
+# shell panel taking the keyboard (window deactivated) is not a desktop
+from waybridge import umbriel_desktop
+ws = [{'id': 'eDP-1:1', 'output': 'eDP-1', 'focused': True},
+      {'id': 'eDP-1:2', 'output': 'eDP-1', 'focused': False}]
+foot = {'workspace': 'eDP-1:1', 'output': 'eDP-1', 'minimized': False}
+elsewhere = {'workspace': 'eDP-1:2', 'output': 'eDP-1', 'minimized': False}
+assert umbriel_desktop([foot, elsewhere], ws) is False
+assert umbriel_desktop([elsewhere], ws) is True, 'empty focused workspace'
+assert umbriel_desktop([dict(foot, minimized=True), elsewhere], ws) is True, \
+    'all minimized counts as empty'
+assert umbriel_desktop([dict(foot, workspace='', scratchpad='term')], ws) is True
+assert umbriel_desktop([{'workspace': '', 'output': 'eDP-1', 'pinned': True}], ws) is False
+assert umbriel_desktop([foot], []) is None, 'no focused workspace: no answer'
+# the daemon prefers Umbriel's answer over "nothing activated"
+probe._last_desktop = None
+probe._umbriel_desktop = False
+bridge.umbriel = True
+win.activated = False
+probe._emit_window_state()
+assert sent[-1]['desktop'] is False, 'panel focus is not a desktop on Umbriel'
+bridge.umbriel = False
+print('umbriel desktop OK')
+
+# --- Umbriel: maximize/fullscreen go through its IPC, the rest stay wire ---
+ipc, wire = [], []
+bridge.umbriel = True
+bridge._umbriel_msg = ipc.append
+bridge._send = lambda wid, opcode, payload=b'': wire.append(opcode)
+bridge.focused_wid = 7
+win.maximized, win.fullscreen = True, True
+assert bridge.window_action('restore') is True
+assert ipc == ['window-toggle-maximize', 'window-toggle-fullscreen'], ipc
+win.maximized, win.fullscreen = False, False
+ipc.clear()
+assert bridge.window_action('restore') is False and ipc == [], ipc
+assert bridge.window_action('fullscreen') is True
+assert ipc == ['window-toggle-fullscreen'] and wire == [], (ipc, wire)
+bridge.window_action('minimize')
+assert wire == [2], 'minimize must stay on foreign-toplevel'
+print('umbriel geometry routing OK')
+
+# Bring All to Front: un-minimize every minimized window, no focus needed
+sent_ids = []
+bridge._send = lambda wid, opcode, payload=b'': sent_ids.append((wid, opcode))
+bridge.focused_wid = None
+a_win, b_win, c_win = Toplevel(11), Toplevel(12), Toplevel(13)
+a_win.minimized, b_win.minimized, c_win.minimized = True, False, True
+bridge.toplevels = {11: a_win, 12: b_win, 13: c_win}
+from waybridge import REQ_UNSET_MINIMIZED
+assert bridge.window_action('unminimize_all') is True
+assert sorted(sent_ids) == [(11, REQ_UNSET_MINIMIZED), (13, REQ_UNSET_MINIMIZED)], sent_ids
+sent_ids.clear()
+a_win.minimized = c_win.minimized = False
+assert bridge.window_action('unminimize_all') is False and sent_ids == []
+print('bring all to front OK')
+
 # --- registrar ownership must fall back to adopting an existing owner ------
 import resolver
 
@@ -265,10 +341,36 @@ print('unregistered menubar discovery OK: tiering, cache, pruning')
 # --- friendly application names -------------------------------------------
 daemon = object.__new__(gmd.GlobalMenuDaemon)
 daemon._app_names = {}
+daemon._wm_classes = None
 assert daemon._display_app_name('org.gnome.Nautilus') == 'Nautilus'
 assert daemon._display_app_name('google-chrome') == 'Google Chrome'
 assert daemon._display_app_name(None) == ''
 print('app display names OK')
+
+# Wine/Xwayland: app id matches no desktop id, but a StartupWMClass does
+class _FakeApp(object):
+    def get_startup_wm_class(self):
+        return 'robloxstudiobeta.exe'
+
+    def get_display_name(self):
+        return 'Roblox Studio (Vinegar)'
+
+    def get_name(self):
+        return 'Roblox Studio (Vinegar)'
+
+
+original_gio = gmd.Gio
+gmd.Gio = types.SimpleNamespace(AppInfo=types.SimpleNamespace(get_all=lambda: [_FakeApp()]))
+try:
+    daemon = object.__new__(gmd.GlobalMenuDaemon)
+    daemon._app_names = {}
+    daemon._wm_classes = None
+    assert daemon._display_app_name('robloxstudiobeta.exe') == 'Roblox Studio'
+    assert daemon._display_app_name('RobloxStudioBeta.exe') == 'Roblox Studio'
+    assert daemon._display_app_name('notepad.exe') == 'Notepad'
+finally:
+    gmd.Gio = original_gio
+print('wm-class app names OK')
 
 # --- hello carries a private token ------------------------------------------
 import re
@@ -406,6 +508,24 @@ recording_dbus = types.SimpleNamespace(
     exceptions=types.SimpleNamespace(DBusException=DBusException))
 original_dbus = fallback.dbus
 
+# the noctalia route: `noctalia msg session <action>`, never run for real
+spawned = []
+original_which, original_popen = fallback.shutil.which, fallback.subprocess.Popen
+fallback.shutil.which = lambda name: '/usr/bin/' + name
+fallback.subprocess.Popen = lambda argv, **kw: spawned.append(argv)
+try:
+    menu = fallback.FallbackMenu(FakeSession(), None)
+    for action in ('lock', 'suspend', 'reboot', 'poweroff'):
+        assert menu._session_action(action) is True
+finally:
+    fallback.subprocess.Popen = original_popen
+assert [argv[-1] for argv in spawned] == \
+    ['lock', 'suspend', 'reboot', 'shutdown'], spawned
+assert spawned[0][:3] == ['noctalia', 'msg', 'session'], spawned
+print('noctalia session route OK')
+# without noctalia on PATH the login1 D-Bus fallback below is exercised
+fallback.shutil.which = lambda name: None
+
 # suspend: system bus + the mandatory boolean argument
 calls = []
 fallback.dbus = recording_dbus
@@ -444,5 +564,6 @@ finally:
 assert [c[1] for c in calls if c[0] == 'manager'] == ['Reboot', 'PowerOff'], calls
 assert [c[1] for c in calls if c[0] == 'bus'] == ['system', 'system'], calls
 print('login1 session actions OK: system bus, correct methods/signatures')
+fallback.shutil.which = original_which
 
 print('ALL DAEMON TESTS PASSED')

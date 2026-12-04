@@ -2,7 +2,7 @@
 -- panel.luau - the popup menu surface for amancode22/global-menu
 --
 -- Renders one menu of the focused application as a ui.* tree: rows with
--- checkmarks, accelerators and submenu chevrons, keyboard navigation via
+-- checkmarks, icons and submenu chevrons, keyboard navigation via
 -- capture_keys, and click-to-enter submenu navigation with a back row.
 -- Activation is sent to the companion daemon over its loopback HTTP
 -- command endpoint; the daemon talks to the application.
@@ -14,6 +14,14 @@
 --   __about__     an information view for the focused application
 --   __overflow__  the menu labels that did not fit in the bar (the »
 --                 button on the right of the strip)
+--   __finder__    the desktop's menu when no window is activated (an
+--                 empty workspace): Settings... opens Noctalia settings
+
+-- entry chunks resolve require from the plugin root, not this folder
+local AppMenu = require("./entries/appmenu.luau")
+local Finder = require("./entries/finder.luau")
+local Icons = require("./entries/icons.luau")
+local MenuTree = require("./entries/menutree.luau")
 
 local PANEL = "amancode22/global-menu:menu"
 
@@ -21,12 +29,14 @@ local MODE_MENU = "menu"
 local MODE_APP = "app"
 local MODE_ABOUT = "about"
 local MODE_OVERFLOW = "overflow"
+local MODE_FINDER = "finder"
+local MODE_LOGO = "logo"
+local MODE_PCINFO = "pcinfo"
 
 local data = nil          -- menu snapshot from the state channel
 local mode = MODE_MENU    -- which surface is showing
 local nav = nil           -- array of child indices from the surface root
-local selIndex = 1        -- keyboard selection within the visible items
-local depthLabels = {}    -- breadcrumb labels for the nav stack
+local selIndex = 0        -- keyboard selection; 0 = none, so menus open unhighlighted like macOS
 local hoverIndex = nil    -- pointer-hovered item within the visible items
 local specialRoot = nil   -- synthetic item list for app/overflow surfaces
 
@@ -80,12 +90,48 @@ local function litForeground()
     return role
 end
 
+-- macOS-style pop-in: on open the content grows from POP_FROM to full size
+-- while it fades in, eased out. scale/opacity only paint (no relayout), so
+-- the content-fitted height is the same on every frame. Follows the shell's
+-- shell.animation.enabled / speed like the shell's own transitions.
+local POP_MS = 160
+local POP_FROM = 0.92
+local popElapsed = nil   -- ms into the pop; nil once settled
+local popDuration = POP_MS
+
+local function shellSetting(key)
+    local ok, value = pcall(noctalia.getSetting, key)
+    return ok and value or nil
+end
+
+local function startPop()
+    if shellSetting("shell.animation.enabled") == false then
+        popElapsed = nil
+        return
+    end
+    local speed = tonumber(shellSetting("shell.animation.speed")) or 1
+    popDuration = POP_MS / math.max(speed, 0.1)
+    popElapsed = 0
+end
+
+-- the root column of every surface, carrying the pop's current frame
+local function popColumn(props, children)
+    if popElapsed ~= nil then
+        local t = math.clamp(popElapsed / popDuration, 0, 1)
+        local eased = 1 - (1 - t) ^ 3
+        props.scale = POP_FROM + (1 - POP_FROM) * eased
+        props.opacity = eased
+    end
+    return ui.column(props, children)
+end
+
 local ROW_HEIGHT = 34
 local ROW_RADIUS = 8
 local ROW_PAD_H = 12
 local ROW_GAP = 10
 local LIST_GAP = 3
-local LABEL_MAX_W = 236
+-- fits a 300 px panel: 248 px row inside, less icon slot and submenu chevron
+local LABEL_MAX_W = 188
 
 -- ---------------------------------------------------------------- helpers
 
@@ -116,6 +162,10 @@ local function postCommand(body)
         },
         body = noctalia.json.encode(body),
     }, function() end)
+end
+
+local function availableOnly()
+    return noctalia.getConfig("available_menus_only") == true
 end
 
 local function features()
@@ -188,49 +238,38 @@ end
 local function buildAppMenu()
     local name = appName() or "Application"
     local feats = features()
-    local win = windowState()
     local tl = feats.toplevels == true
-    local fs = tl and feats.fullscreen == true
-    local maximized = win.maximized == true
-    local fullscreenOn = win.fullscreen == true
 
     local items = {}
     items[#items + 1] = { label = "About " .. name, view = "__about__",
                           fontWeight = "bold" }
     items[#items + 1] = { separator = true }
-    items[#items + 1] = { label = "Minimize",
-                          action = { cmd = "window", action = "minimize" },
-                          enabled = tl and win.minimized ~= true }
-    items[#items + 1] = { label = "Maximize",
-                          action = { cmd = "window", action = "maximize" },
-                          enabled = tl,
-                          toggleType = maximized and "check" or "",
-                          toggleState = maximized }
-    items[#items + 1] = { label = "Fullscreen",
-                          action = { cmd = "window", action = "fullscreen" },
-                          enabled = fs,
-                          toggleType = fullscreenOn and "check" or "",
-                          toggleState = fullscreenOn }
-    items[#items + 1] = { separator = true }
-    -- the resize cluster: everything the foreign-toplevel protocol can
-    -- do to a window's geometry, grouped the way the bar cannot show it
-    items[#items + 1] = { label = "Resize", children = {
-        { label = "Restore Size",
-          action = { cmd = "window", action = "restore" },
-          enabled = tl and (maximized or fullscreenOn) },
-        { label = "Maximize",
-          action = { cmd = "window", action = "maximize" },
-          enabled = tl,
-          toggleType = maximized and "check" or "",
-          toggleState = maximized },
-        { label = "Fullscreen",
-          action = { cmd = "window", action = "fullscreen" },
-          enabled = fs,
-          toggleType = fullscreenOn and "check" or "",
-          toggleState = fullscreenOn },
-    } }
-    items[#items + 1] = { separator = true }
+
+    -- merge the app's own menu (hidden from the bar) right under About;
+    -- its real tree nodes activate through the daemon like any menu item.
+    -- Its Quit is left out: the Quit row below already activates it
     local quitKey = findQuitKey()
+    local merged = false
+    for _, top in ipairs(MenuTree.visible(data ~= nil and data.tree or nil, availableOnly()) or {}) do
+        if AppMenu.isAppMenu(top, data) then
+            -- its window controls belong to the Window menu
+            for _, child in ipairs(MenuTree.stripControls(childItems(top))) do
+                local isQuit = child.separator ~= true and quitKey ~= nil and
+                        (child.key or child.label) == quitKey
+                local dupSeparator = child.separator == true and
+                        (not merged or items[#items].separator == true)
+                if not isQuit and not dupSeparator then
+                    items[#items + 1] = child
+                    merged = true
+                end
+            end
+        end
+    end
+    -- window controls live in the Window menu (MenuTree.withWindow); one
+    -- separator before Quit whether or not the app's own items merged in
+    if items[#items].separator ~= true then
+        items[#items + 1] = { separator = true }
+    end
     if quitKey ~= nil then
         -- let the application quit itself (tray apps, unsaved prompts)
         items[#items + 1] = { label = "Quit " .. name,
@@ -256,13 +295,87 @@ local function buildOverflowMenu()
     return items
 end
 
+-- the Apple-menu equivalent, on Noctalia's own commands. Restart, Shut
+-- Down and Log Out run on the first click (the IPC asks no confirmation);
+-- the "..." in their labels is only the macOS look
+local function session(action)
+    return { "noctalia", "msg", "session", action }
+end
+
+
+local function buildLogoMenu()
+    local user = noctalia.getenv("USER")
+    local logOut = (user ~= nil and user ~= "") and ("Log Out " .. user .. "...") or "Log Out..."
+    return {
+        { label = "About This PC", glyph = "device-desktop", view = "__pcinfo__" },
+        { separator = true },
+        { label = "System Settings...", glyph = "settings",
+          run = { "noctalia", "msg", "settings-open" } },
+        { separator = true },
+        { label = "Sleep", glyph = "moon", run = session("suspend") },
+        { label = "Restart...", glyph = "reload", run = session("reboot") },
+        { label = "Shut Down...", glyph = "power", run = session("shutdown") },
+        { separator = true },
+        { label = "Lock Screen", glyph = "lock", run = session("lock") },
+        { label = logOut, glyph = "user", run = session("logout") },
+    }
+end
+
+-- the freedesktop Trash of the user's home
+local function trashDir()
+    local data = noctalia.getenv("XDG_DATA_HOME")
+    if data == nil or data == "" then
+        data = (noctalia.getenv("HOME") or "") .. "/.local/share"
+    end
+    return data .. "/Trash/files"
+end
+
+local function buildFinderMenu()
+    return {
+        -- the home folder in the user's default file manager (inode/directory)
+        { label = "New Finder Window", glyph = "folder",
+          run = { "xdg-open", noctalia.getenv("HOME") or "." } },
+        { label = "Preferences...", glyph = "settings",
+          run = { "noctalia", "msg", "settings-open" } },
+        { separator = true },
+        -- opens the Trash in the file manager to review and empty it there,
+        -- never deletes from the menu. The folder path, not trash:///, works
+        -- with every file manager (few register the trash: scheme)
+        { label = "Empty Trash...", glyph = "trash", run = { "xdg-open", trashDir() } },
+    }
+end
+
+-- the top-level menus the bar shows: the decorative Finder menus on an
+-- empty desktop (the widget publishes "finder"), else the app's tree
+local function menuTree()
+    -- read through MenuTree so "Available menus only" hides disabled items
+    -- the decorative Finder menus stay even with "Available menus only" on
+    if noctalia.state.get("finder") == true then
+        return Finder.menus
+    end
+    local tree = MenuTree.visible(data ~= nil and data.tree or nil, availableOnly())
+    if tree ~= nil and data ~= nil and (data.app or "") ~= "" then
+        -- the window controls, with live checkmarks, in a Window menu
+        local feats, win = features(), windowState()
+        tree = MenuTree.withWindow(tree, {
+            toplevels = feats.toplevels == true,
+            fullscreenSupported = feats.fullscreen == true,
+            maximized = win.maximized == true,
+            minimized = win.minimized == true,
+            fullscreen = win.fullscreen == true,
+        })
+    end
+    return tree
+end
+
 -- raw position of a top-level menu in the tree, separators included -
 -- the same index space the nav stack and the keyboard selection use
 local function topIndexForLabel(label)
-    if data == nil or data.tree == nil then return 1 end
+    local tree = menuTree()
+    if tree == nil then return 1 end
     if label ~= nil and label ~= "" then
         local seen = 0
-        for _, node in ipairs(data.tree) do
+        for _, node in ipairs(tree) do
             if type(node) == "table" then
                 seen = seen + 1
                 if node.label == label then
@@ -276,15 +389,16 @@ end
 
 -- resolve the current nav stack to the list of visible items
 local function surfaceRoot()
-    if mode == MODE_APP or mode == MODE_OVERFLOW then
+    if mode == MODE_APP or mode == MODE_OVERFLOW or mode == MODE_FINDER or
+            mode == MODE_LOGO then
         return specialRoot
     end
-    return (data ~= nil and data.tree ~= nil) and data.tree or nil
+    return menuTree()
 end
 
 local function currentItems()
     local root = surfaceRoot()
-    if root == nil then return nil, nil end
+    if root == nil then return nil end
     local node = { children = root, label = "" }
     local items = root
     -- nav holds the same raw indices the renderer and the keyboard
@@ -295,19 +409,19 @@ local function currentItems()
         if chosen == nil or chosen.separator == true then
             -- the tree changed under us; clamp back to the top level
             nav = nil
-            depthLabels = {}
             if mode == MODE_APP then specialRoot = buildAppMenu() end
             if mode == MODE_OVERFLOW then specialRoot = buildOverflowMenu() end
+            if mode == MODE_FINDER then specialRoot = buildFinderMenu() end
+            if mode == MODE_LOGO then specialRoot = buildLogoMenu() end
             root = surfaceRoot()
-            if root == nil then return nil, nil end
+            if root == nil then return nil end
             nav = {}
-            return root, ""
+            return root
         end
         node = chosen
         items = childItems(node)
     end
-    local label = depthLabels[#depthLabels] or ""
-    return items, label
+    return items
 end
 
 -- ------------------------------------------------------------- activation
@@ -318,8 +432,7 @@ local function activate(item, index)
     if hasRealChildren(item) then
         -- enter the submenu
         table.insert(nav, selIndex)
-        table.insert(depthLabels, item.label or "")
-        selIndex = 1
+        selIndex = 0
         render()
         return
     end
@@ -336,6 +449,12 @@ local function activate(item, index)
         noctalia.state.set("openMenu", item.openMenuLabel)
         syncFromState()
         render()
+        return
+    end
+    if item.run ~= nil then
+        -- a shell-side command (Settings, session actions)
+        noctalia.runAsync(item.run)
+        panel.close()
         return
     end
     if item.action ~= nil then
@@ -360,9 +479,6 @@ local function renderRow(item, index, items)
     local enabled = item.enabled ~= false
     local selected = index == selIndex
     local hovered = index == hoverIndex
-    -- formatted by the daemon (accelLabel), shared with the HUD
-    local accel = item.accelLabel
-    if accel == "" then accel = nil end
     local navigable = hasRealChildren(item)
 
     -- quiet pill by default, tinted under the pointer or the keyboard
@@ -385,15 +501,24 @@ local function renderRow(item, index, items)
 
     local row = {}
 
+    -- leading slot: a checkmark when toggled on, else an icon matching the
+    -- label; fixed width so every label lines up
+    local lead = nil
     if item.toggleType ~= nil and item.toggleType ~= "" and
             item.toggleState == true then
-        table.insert(row, ui.glyph({
-            name = "check", size = 14,
-            color = enabled and (onSolid and litForeground() or accentRole()) or "on_surface/0.4",
-        }))
+        lead = ui.glyph({ name = "check", size = 14,
+                          color = enabled and (onSolid and litForeground() or accentRole())
+                                  or "on_surface/0.4" })
     else
-        table.insert(row, ui.box({ width = 16 }))
+        local icon = item.glyph or Icons.forLabel(item.label)
+        if icon ~= nil then
+            lead = ui.glyph({ name = icon, size = 14,
+                              color = enabled and (onSolid and (litForeground() .. "/0.8")
+                                      or "on_surface/0.7") or "on_surface/0.3" })
+        end
     end
+    table.insert(row, ui.row({ width = 16, align = "center", justify = "center" },
+                             lead and { lead } or {}))
 
     table.insert(row, ui.label({
         text = item.label or "",
@@ -404,18 +529,9 @@ local function renderRow(item, index, items)
         maxLines = 1,
     }))
 
-    -- push the accelerator and chevron to the row's right edge
-    if accel ~= nil or navigable then
+    -- push the submenu chevron to the row's right edge
+    if navigable then
         table.insert(row, ui.box({ flexGrow = 1 }))
-    end
-
-    if accel ~= nil then
-        table.insert(row, ui.label({
-            text = accel,
-            color = hintColor,
-            fontSize = 12,
-            maxLines = 1,
-        }))
     end
 
     if navigable then
@@ -493,7 +609,7 @@ local function infoRow(keyText, valueText)
         ui.label({ text = keyText, color = "on_surface/0.5", fontSize = 12 }),
         ui.box({ flexGrow = 1 }),
         ui.label({ text = valueText, color = "on_surface", fontSize = 12,
-                   maxLines = 1, maxWidth = 190 }),
+                   maxLines = 1, maxWidth = 170 }),
     })
 end
 
@@ -519,28 +635,6 @@ local function renderAbout()
     local name = appName() or "Application"
 
     local column = {}
-    table.insert(column, ui.row({
-        key = "about-back",
-        height = ROW_HEIGHT,
-        gap = 8,
-        align = "center",
-        radius = getRadius(ROW_RADIUS),
-        fill = accentRole() .. "/0.10",
-        paddingH = ROW_PAD_H,
-        onClick = function()
-            noctalia.state.set("openMenu", "__app__")
-            syncFromState()
-            render()
-        end,
-    }, {
-        ui.glyph({ name = "chevron-left", size = 14, color = accentRole() }),
-        ui.label({ text = "About", fontWeight = "semibold",
-                   color = accentRole(), maxLines = 1 }),
-        ui.box({ flexGrow = 1 }),
-        ui.label({ text = "Back", color = "on_surface/0.45", fontSize = 11 }),
-    }))
-    table.insert(column, ui.separator({ thickness = 1, spacing = 5,
-                                        color = "on_surface/0.12" }))
 
     local body = {}
     local iconPath = appIcon(56)
@@ -558,7 +652,7 @@ local function renderAbout()
     if title ~= nil and title ~= "" and title ~= name then
         body[#body + 1] = ui.label({ text = title, color = "on_surface/0.5",
                                      fontSize = 12, maxLines = 1,
-                                     maxWidth = 260 })
+                                     maxWidth = 240 })
     end
     table.insert(column, ui.column({ key = "about-id", gap = 6,
                                      align = "center", padding = 8 }, body))
@@ -576,7 +670,169 @@ local function renderAbout()
     table.insert(column, ui.scroll({ flexGrow = 1, width = "fill",
                                      gap = LIST_GAP }, rows))
 
-    panel.render(ui.column({ padding = 8, gap = 4 }, column))
+    -- flexGrow bounds the column to the panel height; without it the
+    -- ui.scroll below grows to its content and never scrolls
+    panel.render(popColumn({ flexGrow = 1, gap = 4 }, column))
+end
+
+-- ---------------------------------------------------- About This PC view
+
+local function readTrimmed(path)
+    local text = noctalia.readFile(path)
+    if text == nil then return nil end
+    local value = tostring(text):match("^%s*(.-)%s*$")
+    return value ~= "" and value or nil
+end
+
+-- "AMD Ryzen 7 8840HS w/ Radeon 780M Graphics" -> "AMD Ryzen 7 8840HS"
+-- plus the integrated GPU it names ("Radeon 780M Graphics", or nil);
+-- also drops (R)/(TM), "CPU @ 2.80GHz" and "8-Core Processor" noise
+local function cleanCpu(model)
+    local igpu = model:match(" w/ (.+)$") or model:match(" with (Radeon.+)$")
+    local name = model:gsub(" w/ .+$", ""):gsub(" with Radeon.+$", "")
+    name = name:gsub("%((%a+)%)", function(mark)
+        local lower = mark:lower()
+        if lower == "r" or lower == "tm" then return "" end
+        return nil
+    end)
+    name = name:gsub(" CPU @ .+$", ""):gsub(" @ .+$", "")
+            :gsub(" %d+%-Core Processor$", ""):gsub("%s+", " ")
+    return name:match("^%s*(.-)%s*$"), igpu
+end
+
+-- static facts from /proc and /etc/os-release; nil when unreadable
+local function pcInfo()
+    local info = {}
+    info.host = readTrimmed("/proc/sys/kernel/hostname")
+    local user = noctalia.getenv("USER")
+    if info.host ~= nil and user ~= nil and user ~= "" then
+        info.host = user .. "@" .. info.host
+    end
+    info.kernel = readTrimmed("/proc/sys/kernel/osrelease")
+    local osRelease = tostring(noctalia.readFile("/etc/os-release") or "")
+    info.os = osRelease:match('PRETTY_NAME="?([^"\n]+)')
+    -- Luau runs the VM interrupt (Noctalia's CPU-budget check, a syscall) at
+    -- every pattern step, so a pattern scan over the ~30 KB cpuinfo blows the
+    -- 25 ms callback budget; plain finds plus line-anchored matches do not
+    local cpuinfo = tostring(noctalia.readFile("/proc/cpuinfo") or "")
+    local modelAt = cpuinfo:find("model name", 1, true)
+    local model = modelAt and cpuinfo:match("^model name%s*:%s*([^\n]+)", modelAt)
+    if model ~= nil then
+        info.cpu, info.igpu = cleanCpu(model)
+    end
+    local memKb = tonumber(tostring(noctalia.readFile("/proc/meminfo") or "")
+            :match("MemTotal:%s*(%d+)"))
+    if memKb ~= nil then
+        info.memory = ("%.1f GB"):format(memKb / 1048576)
+    end
+    local up = tonumber(tostring(noctalia.readFile("/proc/uptime") or "")
+            :match("^(%d+)"))
+    if up ~= nil then
+        local days, hours = up // 86400, (up % 86400) // 3600
+        local mins = (up % 3600) // 60
+        info.uptime = days > 0 and ("%dd %dh %dm"):format(days, hours, mins)
+                or ("%dh %dm"):format(hours, mins)
+    end
+    return info
+end
+
+-- GPU names from `lspci -mm`, asked once in the background: nil while it
+-- runs, false when it cannot answer. Lines are cut with plain finds and
+-- matched anchored, for the same CPU-budget reason as cpuinfo above.
+local GPU_CLASSES = { '"VGA compatible controller"', '"3D controller"',
+                      '"Display controller"' }
+local gpuName = nil
+local gpuRequested = false
+
+local function parseGpus(out)
+    local names = {}
+    local pos = 1
+    while pos <= #out do
+        local nl = out:find("\n", pos, true) or (#out + 1)
+        local line = out:sub(pos, nl - 1)
+        pos = nl + 1
+        for _, class in ipairs(GPU_CLASSES) do
+            if line:find(class, 1, true) then
+                local vendor, device = line:match('^%S+ "[^"]*" "([^"]*)" "([^"]*)"')
+                if device ~= nil then
+                    -- "HawkPoint1 [Radeon 760M / 780M Graphics]" -> the marketing name
+                    local short = device:match("%[(.-)%]") or device
+                    local brand = (vendor:find("NVIDIA", 1, true) and "NVIDIA")
+                            or (vendor:find("Intel", 1, true) and "Intel")
+                            or ((vendor:find("AMD", 1, true) or vendor:find("ATI", 1, true))
+                                and "AMD")
+                    names[#names + 1] = brand and (brand .. " " .. short) or short
+                end
+                break
+            end
+        end
+    end
+    return #names > 0 and names or nil
+end
+
+-- lspci names every model sharing the PCI id ("Radeon 760M / 780M
+-- Graphics"); when the CPU names its integrated GPU and that model is one
+-- of the listed ones, show the CPU's name. "/" is not always a list
+-- ("RTX 4060 Max-Q / Mobile"), so anything else stays as lspci says.
+local function resolveGpu(name, igpu)
+    if igpu == nil or not name:find(" / ", 1, true) then return name end
+    local token = igpu:match("%w*%d%w*")
+    if token == nil or not name:find(token, 1, true) then return name end
+    return (name:sub(1, 4) == "AMD " and "AMD " or "") .. igpu
+end
+
+local function requestGpu()
+    if gpuRequested then return end
+    gpuRequested = true
+    local started = noctalia.runAsync({ "lspci", "-mm" }, function(result)
+        gpuName = (result.exitCode == 0 and parseGpus(result.stdout or "")) or false
+        if mode == MODE_PCINFO and noctalia.state.get("panelOpen") == true then
+            render()
+        end
+    end, 5000)
+    if not started then gpuName = false end
+end
+
+local function renderPcInfo()
+    requestGpu()
+    local info = pcInfo()
+    local column = {}
+
+    local body = {
+        ui.glyph({ name = "device-desktop", size = 40, color = accentRole() }),
+        ui.label({ text = info.host or "This PC", fontWeight = "bold",
+                   color = "on_surface", fontSize = 15, maxLines = 1 }),
+    }
+    if info.os ~= nil then
+        body[#body + 1] = ui.label({ text = info.os, color = "on_surface/0.5",
+                                     fontSize = 12, maxLines = 1,
+                                     maxWidth = 240 })
+    end
+    table.insert(column, ui.column({ key = "pc-id", gap = 6,
+                                     align = "center", padding = 8 }, body))
+    table.insert(column, ui.separator({ thickness = 1, spacing = 5,
+                                        color = "on_surface/0.12" }))
+
+    local rows = {}
+    local gpu = nil
+    if gpuName == nil then
+        gpu = "…"
+    elseif gpuName then
+        local shown = {}
+        for _, name in ipairs(gpuName) do
+            shown[#shown + 1] = resolveGpu(name, info.igpu)
+        end
+        gpu = table.concat(shown, ", ")
+    end
+    for _, row in ipairs({ { "Kernel", info.kernel }, { "CPU", info.cpu },
+                           { "GPU", gpu }, { "Memory", info.memory },
+                           { "Uptime", info.uptime } }) do
+        rows[#rows + 1] = infoRow(row[1], row[2] or "-")
+    end
+    table.insert(column, ui.scroll({ flexGrow = 1, width = "fill",
+                                     gap = LIST_GAP }, rows))
+
+    panel.render(popColumn({ flexGrow = 1, gap = 4 }, column))
 end
 
 -- global so early helpers (activate) and event closures all see one render
@@ -586,11 +842,15 @@ function render()
         renderAbout()
         return
     end
+    if mode == MODE_PCINFO then
+        renderPcInfo()
+        return
+    end
 
     local items = currentItems()
     if items == nil or #items == 0 or
-            (mode == MODE_MENU and (data == nil or data.source == nil or
-                    data.source == "none")) then
+            (mode == MODE_MENU and noctalia.state.get("finder") ~= true and
+                    data == nil) then
         local body = {
             ui.glyph({ name = "menu-2", size = 20, color = "on_surface/0.5" }),
         }
@@ -609,47 +869,18 @@ function render()
             color = "on_surface/0.6",
             fontSize = 13,
         }))
-        panel.render(ui.column({ padding = 20, gap = 10, align = "center" },
+        panel.render(popColumn({ padding = 20, gap = 10, align = "center" },
                                body))
         return
     end
 
     local column = {}
 
-    -- identity strip above the synthetic surfaces
-    if mode ~= MODE_MENU and (nav == nil or #nav == 0) then
+    -- identity strip above the synthetic surfaces (not Finder: the menu
+    -- snapshot still names the last focused app)
+    if mode ~= MODE_MENU and mode ~= MODE_FINDER and mode ~= MODE_LOGO and
+            (nav == nil or #nav == 0) then
         table.insert(column, identityHeader())
-        table.insert(column, ui.separator({ thickness = 1, spacing = 5,
-                                            color = "on_surface/0.12" }))
-    end
-
-    -- breadcrumb / back row when inside a submenu
-    if nav ~= nil and #nav > 0 then
-        local label = depthLabels[#depthLabels] or ""
-        local parentLabel = #depthLabels > 1 and depthLabels[#depthLabels - 1]
-                or ""
-        table.insert(column, ui.row({
-            key = "back-row",
-            height = ROW_HEIGHT,
-            gap = 8,
-            align = "center",
-            radius = getRadius(ROW_RADIUS),
-            fill = accentRole() .. "/0.10",
-            paddingH = ROW_PAD_H,
-            onClick = function()
-                table.remove(nav)
-                table.remove(depthLabels)
-                selIndex = 1
-                render()
-            end,
-        }, {
-            ui.glyph({ name = "chevron-left", size = 14, color = accentRole() }),
-            ui.label({ text = label, fontWeight = "semibold",
-                       color = accentRole(), maxLines = 1 }),
-            ui.box({ flexGrow = 1 }),
-            ui.label({ text = parentLabel ~= "" and parentLabel or "Back",
-                       color = "on_surface/0.45", fontSize = 11 }),
-        }))
         table.insert(column, ui.separator({ thickness = 1, spacing = 5,
                                             color = "on_surface/0.12" }))
     end
@@ -664,7 +895,9 @@ function render()
     table.insert(column, ui.scroll({ flexGrow = 1, width = "fill",
                                      gap = LIST_GAP }, rows))
 
-    panel.render(ui.column({ padding = 8, gap = 4 }, column))
+    -- flexGrow bounds the column to the panel height; without it the
+    -- ui.scroll below grows to its content and never scrolls
+    panel.render(popColumn({ flexGrow = 1, gap = 4 }, column))
 end
 
 -- --------------------------------------------------------- keyboard input
@@ -676,7 +909,7 @@ end
 
 function onKey(chord, pressed)
     if not pressed then return end
-    if mode == MODE_ABOUT then
+    if mode == MODE_ABOUT or mode == MODE_PCINFO then
         -- the info view has no selectable rows; Left/Return would land on
         -- the real menu tree underneath, so swallow everything
         return
@@ -690,7 +923,8 @@ function onKey(chord, pressed)
         if next <= #items then selIndex = next end
         render()
     elseif chord == "Up" then
-        local prev = selIndex - 1
+        -- with nothing selected yet, Up starts from the bottom
+        local prev = (selIndex == 0 and #items + 1 or selIndex) - 1
         while prev >= 1 and items[prev].separator == true do
             prev = prev - 1
         end
@@ -706,8 +940,7 @@ function onKey(chord, pressed)
     elseif chord == "Left" then
         if nav ~= nil and #nav > 0 then
             table.remove(nav)
-            table.remove(depthLabels)
-            selIndex = 1
+            selIndex = 0
             render()
         end
     end
@@ -719,6 +952,9 @@ local function modeForLabel(label)
     if label == "__app__" then return MODE_APP end
     if label == "__about__" then return MODE_ABOUT end
     if label == "__overflow__" then return MODE_OVERFLOW end
+    if label == "__finder__" then return MODE_FINDER end
+    if label == "__logo__" then return MODE_LOGO end
+    if label == "__pcinfo__" then return MODE_PCINFO end
     return MODE_MENU
 end
 
@@ -730,22 +966,26 @@ function syncFromState()
     if nextMode ~= mode then
         mode = nextMode
         nav = {}
-        depthLabels = {}
-        selIndex = 1
+        selIndex = 0
         hoverIndex = nil
     end
     if mode == MODE_APP then
         specialRoot = buildAppMenu()
-        if nav == nil then nav = {}; depthLabels = {}; selIndex = 1 end
+        if nav == nil then nav = {}; selIndex = 0 end
     elseif mode == MODE_OVERFLOW then
         specialRoot = buildOverflowMenu()
-        if nav == nil then nav = {}; depthLabels = {}; selIndex = 1 end
+        if nav == nil then nav = {}; selIndex = 0 end
+    elseif mode == MODE_FINDER then
+        specialRoot = buildFinderMenu()
+        if nav == nil then nav = {}; selIndex = 0 end
+    elseif mode == MODE_LOGO then
+        specialRoot = buildLogoMenu()
+        if nav == nil then nav = {}; selIndex = 0 end
     else
         specialRoot = nil
         if nav == nil then
             nav = {}
-            depthLabels = {}
-            selIndex = 1
+            selIndex = 0
         end
         if #nav <= 1 then
             -- at the top level the widget's selected menu is authoritative,
@@ -753,8 +993,7 @@ function syncFromState()
             local index = topIndexForLabel(selection)
             if nav[1] ~= index then
                 nav = { index }
-                depthLabels = {}
-                selIndex = 1
+                selIndex = 0
                 hoverIndex = nil
             end
         end
@@ -762,26 +1001,41 @@ function syncFromState()
     -- clamp selection
     local items = currentItems()
     if items ~= nil and selIndex > #items then
-        selIndex = math.max(1, #items)
+        selIndex = 0
     end
 end
 
 function onOpen(_context)
     noctalia.state.set("panelOpen", true)
     nav = nil
-    depthLabels = {}
-    selIndex = 1
+    selIndex = 0
     hoverIndex = nil
+    startPop()
+    panel.setNeedsFrameTick(popElapsed ~= nil)
     syncFromState()
+    render()
+end
+
+function onFrameTick(deltaMs)
+    if popElapsed == nil then
+        panel.setNeedsFrameTick(false)
+        return
+    end
+    popElapsed = popElapsed + (tonumber(deltaMs) or 16)
+    if popElapsed >= popDuration then
+        popElapsed = nil
+        panel.setNeedsFrameTick(false)
+    end
     render()
 end
 
 function onClose()
     noctalia.state.set("panelOpen", false)
     nav = nil
-    depthLabels = {}
     hoverIndex = nil
     data = nil
+    popElapsed = nil
+    panel.setNeedsFrameTick(false)
 end
 
 noctalia.state.watch("menu", function(_value)
@@ -797,17 +1051,33 @@ noctalia.state.watch("openMenu", function(_value)
     if mode == MODE_MENU and inSubmenu then
         -- an explicit menu switch from the bar resets navigation
         nav = { topIndexForLabel(noctalia.state.get("openMenu")) }
-        depthLabels = {}
-        selIndex = 1
+        selIndex = 0
         hoverIndex = nil
     end
     render()
 end)
 
 noctalia.state.watch("window", function(_value)
-    -- window state drives the app menu's checkmarks and enabled rows
-    if mode == MODE_APP or mode == MODE_ABOUT then
+    -- window state drives the Window menu's checkmarks and enabled rows
+    if data ~= nil and (mode == MODE_MENU or mode == MODE_ABOUT) then
         syncFromState()
         render()
     end
 end)
+
+-- the bar widget is about to open the popup on openMenu: render it now, so
+-- the shell sizes the content-fitted popup from this tree on its first frame
+-- instead of the previous menu's, then tell the widget it may open
+noctalia.state.watch("prepareMenu", function(token)
+    nav = nil
+    selIndex = 0
+    hoverIndex = nil
+    -- the pre-rendered tree is the pop's first frame, not the settled menu
+    startPop()
+    syncFromState()
+    render()
+    noctalia.state.set("panelPrepared", token)
+end)
+
+-- lets the widget know a panel script is running to answer prepareMenu
+noctalia.state.set("panelReady", true)
