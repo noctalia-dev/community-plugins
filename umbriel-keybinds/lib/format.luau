@@ -397,6 +397,48 @@ local function iconForCli(program, command)
   return nil
 end
 
+local PANEL_GLYPHS = {
+  launcher = "apps",
+  apps = "apps",
+  settings = "settings",
+  session = "power",
+  clipboard = "clipboard",
+  wallpaper = "photo",
+  ["control-center"] = "layout-dashboard",
+  ["tray-drawer"] = "layout-navbar",
+  notifications = "bell",
+  calendar = "calendar",
+  audio = "volume",
+  media = "player-play",
+  network = "wifi",
+  bluetooth = "bluetooth",
+  weather = "cloud",
+  monitor = "device-desktop",
+  system = "activity",
+  power = "power",
+  keybinds = "keyboard",
+  keybindings = "keyboard",
+  notes = "notebook",
+  plugins = "puzzle",
+  timer = "clock",
+  ["world-clock"] = "world",
+  theme = "palette",
+}
+
+local CONTROL_CENTER_GLYPHS = {
+  home = "layout-dashboard",
+  audio = "volume",
+  media = "player-play",
+  network = "wifi",
+  bluetooth = "bluetooth",
+  notifications = "bell",
+  calendar = "calendar",
+  system = "activity",
+  power = "power",
+  weather = "cloud",
+  monitor = "device-desktop",
+}
+
 local function iconForNoctalia(command, pluginGlyph)
   command = command:lower()
 
@@ -429,7 +471,47 @@ local function iconForNoctalia(command, pluginGlyph)
     local glyph = pluginGlyph and pluginGlyph(panelId)
     if glyph then return glyph end
   end
+  local panelCommand, panelArgs = command:match("^(panel%-[%w%-]+)%s+(.+)$")
+  if panelCommand then
+    local first, second = panelArgs:match("^(%S+)%s*(%S*)")
+    local glyph
+    if first == "control-center" and second ~= "" then
+      glyph = CONTROL_CENTER_GLYPHS[second] or PANEL_GLYPHS[first]
+    else
+      glyph = PANEL_GLYPHS[first]
+    end
+    if glyph then return glyph end
+  end
   if starts(command, "panel-") then return "app-window" end
+
+  if starts(command, "wifi-disable") then return "wifi-off" end
+  if starts(command, "wifi-") then return "wifi" end
+  if starts(command, "bluetooth-disable") then return "bluetooth-off" end
+  if starts(command, "bluetooth-") then return "bluetooth" end
+  if starts(command, "notification-dnd-") then return "bell-off" end
+  if starts(command, "notification-") then return "bell" end
+  if starts(command, "nightlight-") then return "moon" end
+  if starts(command, "caffeine-") then return "cup" end
+  if starts(command, "clipboard-") then return "clipboard" end
+  if starts(command, "wallpaper-") then return "photo" end
+  if starts(command, "dock-") then return "layout-bottombar" end
+  if starts(command, "dpms-off") then return "device-desktop-off" end
+  if starts(command, "dpms-") then return "device-desktop" end
+  if starts(command, "keyboard-backlight-") or starts(command, "keyboard-layout-") then
+    return "keyboard"
+  end
+  if starts(command, "color-pick") then return "color-picker" end
+  if starts(command, "taskbar-cycle") then return "layout-navbar" end
+  if starts(command, "theme-mode-") then return "palette" end
+  if starts(command, "window-switcher") then return "app-window" end
+  if starts(command, "monitor-selector") then return "device-desktop" end
+  if starts(command, "osd-") then return "adjustments" end
+  if starts(command, "power-") then return "power" end
+  if starts(command, "workspace-") then return "layout-grid" end
+  if starts(command, "suspend") or starts(command, "reboot") or starts(command, "shutdown") then
+    return "power"
+  end
+  if starts(command, "settings-") then return "settings" end
 
   if starts(command, "media toggle") or starts(command, "media play") then return "player-play" end
   if starts(command, "media pause") then return "player-pause" end
@@ -443,11 +525,17 @@ local function iconForNoctalia(command, pluginGlyph)
   if starts(command, "mic-volume-up") or starts(command, "mic-volume-down") then
     return "microphone"
   end
-  if starts(command, "mic-volume-mute") then return "microphone-off" end
+  if starts(command, "mic-volume-mute") or starts(command, "mic-mute") then
+    return "microphone-off"
+  end
 
   if starts(command, "screenshot") then return "screenshot" end
   if starts(command, "brightness-up") then return "brightness-up" end
   if starts(command, "brightness-down") then return "brightness-down" end
+  if starts(command, "brightness-") then return "sun" end
+  if starts(command, "volume-") then return "volume" end
+  if starts(command, "mic-volume-") then return "microphone" end
+  if command == "logout" then return "logout" end
   if starts(command, "keyboard-layout") then return "keyboard" end
   return "apps"
 end
@@ -637,48 +725,179 @@ function M.icon(row, resolver, pluginGlyph)
     return "apps"
   end
 
-  if starts(actionName, "window-modify-")
-    or starts(actionName, "window-cycle-primary-extent")
-    or starts(actionName, "window-cycle-secondary-extent")
-    or starts(actionName, "window-set-primary-extent")
-    or starts(actionName, "window-set-secondary-extent") then
-    return "resize"
-  end
-  if starts(actionName, "window-close") or starts(actionName, "close-window") then return "x" end
-  if starts(actionName, "window-toggle-floating") or starts(actionName, "toggle-floating") then
-    return "app-window"
-  end
+  -- Window actions. More specific rules come before the generic families.
+  if starts(actionName, "window-toggle-maximize-to-edges") then return "arrows-maximize" end
+  if starts(actionName, "window-toggle-maximize") then return "window-maximize" end
+  if starts(actionName, "window-toggle-pinned") then return "pinned" end
+  if starts(actionName, "window-toggle-scratchpad") then return "stack" end
   if starts(actionName, "window-toggle-fullscreen") or starts(actionName, "window-fullscreen")
     or starts(actionName, "fullscreen") then
     return "maximize"
   end
+  if starts(actionName, "window-toggle-floating") or starts(actionName, "toggle-floating") then
+    return "app-window"
+  end
   if starts(actionName, "window-maximize") then return "maximize" end
-  if starts(actionName, "window-minimize") then return "minimize" end
-  if starts(actionName, "window-focus-up") then return "arrow-up" end
-  if starts(actionName, "window-focus-down") then return "arrow-down" end
-  if starts(actionName, "window-focus-left") then return "arrow-left" end
-  if starts(actionName, "window-focus-right") then return "arrow-right" end
-  if starts(actionName, "window-focus-") then return "focus" end
+  if starts(actionName, "window-minimize") then return "window-minimize" end
+  if starts(actionName, "window-kill") then return "skull" end
+  if starts(actionName, "window-close") or starts(actionName, "close-window") then return "x" end
+  if starts(actionName, "window-restore-minimized") then return "restore" end
+
+  if starts(actionName, "window-move-to-scratchpad") then return "stack-push" end
+  if starts(actionName, "window-restore-from-scratchpad") then return "stack-pop" end
+  if starts(actionName, "window-clear-region") then return "marquee-off" end
+  if starts(actionName, "window-set-region") then return "marquee" end
+  if starts(actionName, "window-move-by") then return "arrows-move" end
+  if starts(actionName, "window-move-or-output-up") then return "device-desktop-up" end
+  if starts(actionName, "window-move-or-output-down") then return "device-desktop-down" end
+  if starts(actionName, "window-move-or-output-") then return "device-desktop" end
+  if starts(actionName, "window-move-or-workspace-") then return "layout-grid" end
+  if starts(actionName, "window-move-to-output-next") then return "arrows-exchange" end
+  if starts(actionName, "window-move-to-output-previous") then return "arrows-exchange-2" end
+  if starts(actionName, "window-move-to-output-up") then return "device-desktop-up" end
+  if starts(actionName, "window-move-to-output-down") then return "device-desktop-down" end
+  if starts(actionName, "window-move-to-output") then return "device-desktop" end
+  if starts(actionName, "window-move-to-workspace") then return "layout-grid-add" end
+  if starts(actionName, "window-move-to") then return "target-arrow" end
+  if starts(actionName, "window-swap-up") then return "arrows-up" end
+  if starts(actionName, "window-swap-down") then return "arrows-down" end
+  if starts(actionName, "window-swap-left") then return "arrows-left" end
+  if starts(actionName, "window-swap-right") then return "arrows-right" end
+  if starts(actionName, "window-swap-next") then return "arrows-exchange" end
+  if starts(actionName, "window-swap-previous") then return "arrows-exchange-2" end
+  if starts(actionName, "window-consume-or-expel-left")
+    or starts(actionName, "window-consume-or-expel-right") then
+    return "arrow-bar-both"
+  end
+  if starts(actionName, "window-consume-from-left") then return "arrow-bar-left" end
+  if starts(actionName, "window-consume-from-right") then return "arrow-bar-right" end
+  if starts(actionName, "window-consume-left") then return "arrow-bar-to-left" end
+  if starts(actionName, "window-consume-right") then return "arrow-bar-to-right" end
+
+  if starts(actionName, "window-modify-height-") then return "arrows-vertical" end
+  if starts(actionName, "window-modify-width-") then return "arrows-horizontal" end
+  if starts(actionName, "window-cycle-secondary-extent")
+    or starts(actionName, "window-set-secondary-extent")
+    or starts(actionName, "window-modify-secondary-extent") then
+    return "aspect-ratio"
+  end
+  if starts(actionName, "window-modify-")
+    or starts(actionName, "window-cycle-primary-extent")
+    or starts(actionName, "window-set-primary-extent") then
+    return "resize"
+  end
+
+  if starts(actionName, "window-focus-or-output-up") then return "device-desktop-up" end
+  if starts(actionName, "window-focus-or-output-down") then return "device-desktop-down" end
+  if starts(actionName, "window-focus-or-output-") then return "device-desktop" end
+  if starts(actionName, "window-focus-or-workspace-") then return "layout-grid" end
+  if starts(actionName, "window-focus-switch-floating") then return "app-window" end
+  if starts(actionName, "window-focus-next") then return "arrow-badge-right" end
+  if starts(actionName, "window-focus-previous") then return "arrow-badge-left" end
+  if starts(actionName, "window-focus-last") then return "history" end
+  if starts(actionName, "window-focus-up") then return "arrow-narrow-up" end
+  if starts(actionName, "window-focus-down") then return "arrow-narrow-down" end
+  if starts(actionName, "window-focus-left") then return "arrow-narrow-left" end
+  if starts(actionName, "window-focus-right") then return "arrow-narrow-right" end
+  if starts(actionName, "window-focus-warp") then return "focus-2" end
+  if starts(actionName, "window-focus") then return "focus" end
   if starts(actionName, "window-move-up") then return "arrow-move-up" end
   if starts(actionName, "window-move-down") then return "arrow-move-down" end
   if starts(actionName, "window-move-left") then return "arrow-move-left" end
   if starts(actionName, "window-move-right") then return "arrow-move-right" end
-  if starts(actionName, "window-move-to-scratchpad") then return "arrow-down" end
-  if starts(actionName, "window-restore-from-scratchpad") then return "arrow-up" end
-  if starts(actionName, "window-center") or starts(actionName, "column-center") then return "focus" end
+  if starts(actionName, "window-center") then return "focus-centered" end
 
-  if starts(actionName, "column-move-to-workspace") then return "layout-grid" end
+  -- Columns.
+  if starts(actionName, "column-focus-first") then return "arrow-bar-to-left" end
+  if starts(actionName, "column-focus-last") then return "arrow-bar-to-right" end
+  if starts(actionName, "column-focus-tab-next") then return "chevron-right" end
+  if starts(actionName, "column-focus-tab-previous") then return "chevron-left" end
+  if starts(actionName, "column-focus-tab") then return "browser" end
+  if starts(actionName, "column-move-tab-next") then return "chevron-right" end
+  if starts(actionName, "column-move-tab-previous") then return "chevron-left" end
+  if starts(actionName, "column-move-to-first") then return "arrow-bar-to-left" end
+  if starts(actionName, "column-move-to-last") then return "arrow-bar-to-right" end
+  if starts(actionName, "column-hide-tab-bar") then return "layout-navbar-collapse" end
+  if starts(actionName, "column-show-tab-bar") then return "layout-navbar-expand" end
+  if starts(actionName, "column-toggle-tab-bar") then return "layout-navbar" end
+  if starts(actionName, "column-toggle-tabbed") then return "browser" end
+  if starts(actionName, "column-set-display") then return "device-desktop" end
+  if starts(actionName, "column-move-to-output-up") then return "device-desktop-up" end
+  if starts(actionName, "column-move-to-output-down") then return "device-desktop-down" end
   if starts(actionName, "column-move-to-output") then return "device-desktop" end
+  if starts(actionName, "column-move-to-workspace-next") then return "chevron-right" end
+  if starts(actionName, "column-move-to-workspace-previous") then return "chevron-left" end
+  if starts(actionName, "column-move-to-workspace") then return "layout-grid-add" end
+  if starts(actionName, "column-center") then return "focus-centered" end
   if starts(actionName, "column-move-left") then return "arrow-left" end
   if starts(actionName, "column-move-right") then return "arrow-right" end
   if starts(actionName, "column-") then return "layout-columns" end
 
+  -- Workspaces.
+  if starts(actionName, "workspace-next") then return "chevron-right" end
+  if starts(actionName, "workspace-previous") then return "chevron-left" end
+  if starts(actionName, "workspace-focus-last") then return "history" end
+  if starts(actionName, "workspace-move-up") then return "arrows-up" end
+  if starts(actionName, "workspace-move-down") then return "arrows-down" end
+  if starts(actionName, "workspace-set-layout") then return "layout-dashboard" end
+  if starts(actionName, "workspace-toggle-show-desktop") then return "eye-off" end
+  if starts(actionName, "workspace-move-to-output-next") then return "arrows-exchange" end
+  if starts(actionName, "workspace-move-to-output-previous") then return "arrows-exchange-2" end
+  if starts(actionName, "workspace-move-to-output-up") then return "device-desktop-up" end
+  if starts(actionName, "workspace-move-to-output-down") then return "device-desktop-down" end
   if starts(actionName, "workspace-move-to-output") then return "device-desktop" end
+  if starts(actionName, "workspace-swap-active-output-next") then return "arrows-exchange" end
+  if starts(actionName, "workspace-swap-active-output-previous") then return "arrows-exchange-2" end
+  if starts(actionName, "workspace-swap-active-output-up") then return "device-desktop-up" end
+  if starts(actionName, "workspace-swap-active-output-down") then return "device-desktop-down" end
+  if starts(actionName, "workspace-swap-active-output") then return "device-desktop" end
   if starts(actionName, "workspace-") then return "layout-grid" end
+
+  -- Scratchpads.
+  if starts(actionName, "scratchpads") then return "stack-2" end
+  if starts(actionName, "scratchpad-toggle") then return "stack" end
+  if starts(actionName, "scratchpad-focus-next") then return "stack-forward" end
+  if starts(actionName, "scratchpad-focus-previous") then return "stack-back" end
+  if starts(actionName, "scratchpad-window-show-next") then return "stack-push" end
+  if starts(actionName, "scratchpad-window-show-previous") then return "stack-pop" end
   if starts(actionName, "scratchpad-") then return "layout-board" end
-  if starts(actionName, "overview-") then return "layout-grid" end
+
+  -- Overview, layout and outputs.
+  if starts(actionName, "overview-close") then return "layout-off" end
+  if starts(actionName, "overview-") then return "layout-dashboard" end
+  if starts(actionName, "layout-master-count-increase") then return "plus" end
+  if starts(actionName, "layout-master-count-decrease") then return "minus" end
+  if starts(actionName, "layout-toggle-split") then return "arrows-split" end
+  if starts(actionName, "layout-scroll-up") then return "arrow-big-up" end
+  if starts(actionName, "layout-scroll-down") then return "arrow-big-down" end
+  if starts(actionName, "layout-scroll-left") then return "arrow-big-left" end
+  if starts(actionName, "layout-scroll-right") then return "arrow-big-right" end
+  if starts(actionName, "layout-scroll-drag") then return "mouse" end
+  if starts(actionName, "output-create") then return "device-desktop-plus" end
+  if starts(actionName, "output-destroy") then return "device-desktop-x" end
+  if starts(actionName, "output-enable") then return "device-desktop-check" end
+  if starts(actionName, "output-disable") then return "device-desktop-off" end
+  if starts(actionName, "output-focus-up") then return "device-desktop-up" end
+  if starts(actionName, "output-focus-down") then return "device-desktop-down" end
+  if starts(actionName, "output-focus-next") then return "device-desktop-share" end
+  if starts(actionName, "output-focus-previous") then return "arrows-exchange-2" end
+  if starts(actionName, "output-sdr-white") then return "contrast" end
+  if starts(actionName, "output-") then return "device-desktop" end
+
+  -- Mouse bindings and standalone actions.
+  if starts(actionName, "mouseback") or starts(actionName, "mouseforward")
+    or starts(actionName, "mouseleft") or starts(actionName, "mousemiddle")
+    or starts(actionName, "mouseright") then
+    return "mouse"
+  end
+  if actionName == "focused-window" then return "app-window" end
+  if actionName == "closedir" then return "folder-x" end
+  if actionName == "spawn" then return "apps" end
+
   if starts(actionName, "shortcuts-inhibit-") then return "shield-lock" end
-  if starts(actionName, "cheatsheet-") then return "keyboard" end
+  if starts(actionName, "cheatsheet-") or actionName == "shortcuts" then
+    return "keyboard"
+  end
 
   if starts(actionName, "screenshot-") or actionName == "screenshot" or actionName == "print" then
     return "screenshot"
