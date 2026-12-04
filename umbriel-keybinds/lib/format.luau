@@ -49,16 +49,33 @@ local function title(text)
   return table.concat(words, " ")
 end
 
-local function panelTarget(target)
-  local first = target:match('^"([^"]*)"') or target:match("^(%S+)") or target
+-- Panel commands can target a sub-panel (`control-center notifications`) or
+-- pass an argument that leads somewhere specific (`launcher "/tr "`). Keep
+-- that tail so the label is as specific as the icon resolver.
+local function panelLabel(target)
+  local tokens = shell.tokenize(target)
+  local first = tokens[1] or target
   local name = first:match("([^/:]+):[^:]+$") or first:match("([^/]+)$") or first
-  return title(name)
+  local args = {}
+  for index = 2, #tokens do
+    local token = shell.stripQuotes(tokens[index] or "")
+    if token ~= "" then args[#args + 1] = token end
+  end
+  local label = title(name)
+  if #args > 0 then
+    label = label .. " · " .. title(table.concat(args, " "))
+  end
+  return label
 end
 
 local function noctaliaLabel(command)
-  local panel = command:match("^panel%-toggle%s+(.+)$")
+  local verb, panel = command:match("^(panel%-toggle)%s+(.+)$")
+  if not panel then
+    verb, panel = command:match("^(panel%-open)%s+(.+)$")
+  end
   if panel then
-    return "Toggle " .. panelTarget(panel)
+    local prefix = verb == "panel-open" and "Open " or "Toggle "
+    return prefix .. panelLabel(panel)
   end
   if command == "settings-toggle" then
     return "Toggle Settings"
