@@ -146,17 +146,17 @@ local function parseDesktop(text, sourcePath)
   local entry = { categories = {}, hasEntry = false }
   local id = baseName(sourcePath or ""):gsub("%.desktop$", "")
 
+  -- Match only plain key names. Localised keys such as Name[de] are skipped
+  -- immediately, which matters on large files with hundreds of translations.
   for line in tostring(text or ""):gmatch("[^\r\n]+") do
-    line = trim(line)
-    local section = line:match("^%[([^%]]+)%]$")
+    local section = line:match("^%s*%[([^%]]+)%s*%]%s*$")
     if section then
+      if entry.hasEntry then break end
       inEntry = section == "Desktop Entry"
       if inEntry then entry.hasEntry = true end
-    elseif inEntry and not line:match("^#") then
-      local key, value = line:match("^([^=]+)=(.*)$")
+    elseif inEntry then
+      local key, value = line:match("^%s*([%w_%-]+)%s*=%s*(.-)%s*$")
       if key then
-        key = trim(key)
-        value = trim(value)
         if key == "Type" then
           entry.type = value
         elseif key == "Exec" then
@@ -315,7 +315,11 @@ function M.glyphForProgram(program)
 end
 
 -- Async build using noctalia.readFileAsync (API 23). `onDone` fires once when
--- every queued .desktop read has completed.
+-- every queued .desktop read has completed. The host allows at most four
+-- outstanding reads per runtime, so start the next one as each accepted read
+-- finishes instead of submitting the whole directory and losing rejections.
+local MAX_IN_FLIGHT = 4
+
 function M.ensureAsync(onDone)
   if ready then
     if onDone then onDone() end
@@ -353,20 +357,42 @@ function M.ensureAsync(onDone)
     return done
   end
 
-  for _, path in ipairs(paths) do
-    local started = noctalia.readFileAsync(path, function(contents, _err)
-      if contents then
-        indexEntry(parseDesktop(contents, path))
+  local nextIndex = 1
+  local inFlight = 0
+
+  local pump
+  pump = function()
+    while inFlight < MAX_IN_FLIGHT and nextIndex <= #paths do
+      local path = paths[nextIndex]
+      local started = noctalia.readFileAsync(path, function(contents, _err)
+        inFlight = inFlight - 1
+        asyncPending = asyncPending - 1
+        if contents then
+          indexEntry(parseDesktop(contents, path))
+        end
+        if asyncPending <= 0 then
+          finish()
+        else
+          pump()
+        end
+      end)
+      if started then
+        nextIndex = nextIndex + 1
+        inFlight = inFlight + 1
+      elseif inFlight > 0 then
+        -- A slot is still occupied; its completion will call pump again.
+        break
+      else
+        -- Nothing is in flight, so waiting cannot make progress. Skip this
+        -- path rather than stalling the whole index.
+        nextIndex = nextIndex + 1
+        asyncPending = asyncPending - 1
       end
-      asyncPending = asyncPending - 1
-      if asyncPending <= 0 then finish() end
-    end)
-    if not started then
-      asyncPending = asyncPending - 1
-      if asyncPending <= 0 then finish() end
     end
+    if asyncPending <= 0 then finish() end
   end
 
+  pump()
   return true
 end
 
