@@ -232,9 +232,9 @@ luajit tests/test-service.lua
 
 Each suite prints `N passed, N failed`, exits non-zero when a check fails and names
 the failing check. The service suite builds its fixtures (the state file and a custom
-WAV) in a private directory created with `os.tmpname()` (usually under `/tmp`) and
-removes it at the end, so it never writes to fixed paths or touches files it did not
-create.
+WAV) in a private directory created atomically with `mktemp -d` (usually under
+`/tmp`) and removes only those two files and the empty directory at the end, so it
+never writes to fixed paths or touches files it did not create.
 
 ## License
 

@@ -225,13 +225,19 @@ local function send(ctx, command)
   ctx.state.set("clock.cmd", command)
 end
 
--- Every fixture lives in a private per-run directory: the test writes clock.json and a
--- custom sound there and removes the whole directory at the end, so it can never touch
--- a file it did not create (or another run's fixtures).
-local fixtureDir = os.tmpname()
-os.remove(fixtureDir)
-assert(os.execute("mkdir -p '" .. fixtureDir .. "'") == 0 or os.execute("mkdir -p '" .. fixtureDir .. "'") == true,
-  "could not create " .. fixtureDir)
+-- Every fixture lives in a private per-run directory created atomically with mktemp -d,
+-- so a path that is taken between the name check and the directory creation can never be
+-- accepted as ours. Cleanup removes only the two fixture files and then the empty
+-- directory, never with a recursive delete of whatever happens to be at the path.
+local fixtureDir
+do
+  local handle = assert(io.popen("mktemp -d --tmpdir clock-test.XXXXXX 2>/dev/null"), "could not run mktemp")
+  fixtureDir = (handle:read("*a") or ""):match("^(.-)%s*$")
+  local created = handle:close()
+  assert(created and fixtureDir and fixtureDir:sub(1, 1) == "/" and not fixtureDir:find("'")
+      and not fixtureDir:find("\n", 1, true),
+    "could not create a private test directory")
+end
 local dataFile = fixtureDir .. "/clock.json"
 
 local ctx = newContext(nil, dataFile)
@@ -448,7 +454,12 @@ reload.config.default_snooze = 15
 onConfigChanged()
 check("config change snooze", 15, reload.state.get("clock.config").defaultSnooze)
 
-os.execute("rm -rf '" .. fixtureDir .. "'")
+os.execute("rm -f -- '" .. dataFile .. "' '" .. customSoundPath .. "'")
+local cleanup = os.execute("rmdir -- '" .. fixtureDir .. "'")
+if cleanup ~= 0 and cleanup ~= true then
+  failed = failed + 1
+  io.write("FAIL private test directory cleanup: " .. fixtureDir .. "\n")
+end
 
 io.write(string.format("%d passed, %d failed\n", passed, failed))
 if failed > 0 then
