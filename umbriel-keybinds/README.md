@@ -26,9 +26,10 @@ collapsible cards, and optional scanning of included config files.
 noctalia msg panel-toggle soul/umbriel-keybinds:panel
 ```
 
-The panel reuses its last read while the config and included files are unchanged,
-so reopening it is instant. When a file changes, the next open reads it again;
-use refresh to force a re-read without closing the panel. Search by shortcut,
+The panel caches its last read, so reopening it is instant. On open it checks
+the config, any included files, the config path setting, and whether include
+scanning is enabled; if any of them changed, it re-reads the whole config. Use
+refresh to bypass the cache without closing the panel. Search by shortcut,
 action, program, or group name, and click a group header to collapse it.
 
 ## Settings
@@ -46,25 +47,31 @@ action, program, or group name, and click a group header to collapse it.
 If `config_path` is empty, the plugin uses the first config it finds:
 
 1. The path saved by Umbriel Settings.
-2. `$XDG_CONFIG_HOME/umbriel/config.toml` (usually `~/.config/umbriel/config.toml`).
-3. `$XDG_CONFIG_DIRS/*/umbriel/config.toml`.
+2. `$XDG_CONFIG_HOME/umbriel/config.toml`, then
+   `~/.config/umbriel/config.toml`.
+3. Each `$XDG_CONFIG_DIRS` entry (default `/etc/xdg`).
 4. `/usr/share/umbriel/config.toml`.
 
 ## Notes
 
 - **Read-only.** The plugin never writes, moves, or deletes your config, included
-  files, or desktop entries.
+  files, or desktop entries. Its only write is the cache described below.
 - Shortcuts are grouped like Umbriel Settings. Empty groups are hidden, and any
   shortcuts without a group appear under **Ungrouped**.
 - Consecutive numbered shortcuts are shown as a range, such as
   `Switch to workspace 1 - 9`.
 - Icons are chosen locally from each action or app; nothing is downloaded.
   Unknown actions use a keyboard icon.
-- Included files are applied in Umbriel's order; later values win.
+- **No commands are run.** Actions and programs are only displayed; the plugin
+  never spawns them or launches their desktop entries.
+- Includes are applied in Umbriel's order — required includes, then optional
+  includes — and the including file is applied last, so later values win.
 - Missing includes, parse errors, and include cycles appear as warnings in the
   panel.
 - The shortcut list scrolls inside the panel, so large configs stay usable.
 - The plugin does not poll in the background. It checks for changes when the
-  panel opens and only re-reads files that changed; refresh forces a full read.
-- The last result is cached in the plugin's own data directory. The cache never
-  touches your config, included files, or desktop entries.
+  panel opens and re-reads the whole config if anything it depends on changed;
+  refresh bypasses the cache and forces a full read.
+- The only file written is `keybinds-cache.json` in the plugin's own data
+  directory. The cache never touches your config, included files, or desktop
+  entries.
