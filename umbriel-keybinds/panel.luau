@@ -36,6 +36,7 @@ local query = ""
 local collapsed = {}  -- group key -> true
 local searchRev = 0   -- fresh input key after opening or clearing
 local listRev = 0     -- fresh scroll key whenever the list should start at the top
+local buildJob        -- in-progress incremental render, or nil
 
 local renderPending = false
 local reloadPending = false
@@ -51,11 +52,13 @@ local forceReload = false
 -- budget, so onOpen and input handlers only set flags. onFrameTick reads on one
 -- frame and renders on the next, giving each step a fresh budget.
 local function scheduleRender()
+  buildJob = nil
   renderPending = true
   panel.setNeedsFrameTick(true)
 end
 
 local function scheduleReload(force)
+  buildJob = nil
   reloadPending = true
   renderPending = true
   forceReload = forceReload or force == true
@@ -270,16 +273,20 @@ local function bindRow(entry)
   }, items)
 end
 
-local function rowColumnsFor(rows)
+local function rowColumnsForNodes(nodes)
   local columns = {}
-  for _, part in ipairs(chunk(rows, rowColumns)) do
-    local items = {}
-    for _, entry in ipairs(part) do
-      items[#items + 1] = bindRow(entry)
-    end
-    columns[#columns + 1] = ui.column({ gap = compactEntries and 4 or 8, flexGrow = 1 }, items)
+  for _, part in ipairs(chunk(nodes, rowColumns)) do
+    columns[#columns + 1] = ui.column({ gap = compactEntries and 4 or 8, flexGrow = 1 }, part)
   end
   return ui.row({ gap = 12, align = "start" }, columns)
+end
+
+local function rowColumnsFor(rows)
+  local nodes = {}
+  for _, entry in ipairs(rows) do
+    nodes[#nodes + 1] = bindRow(entry)
+  end
+  return rowColumnsForNodes(nodes)
 end
 
 local function cardLineCount(entry)
@@ -364,35 +371,46 @@ local function packCards(groups, columns)
   return out
 end
 
-local function card(entry)
+local CARD_PROPS = {
+  fill = "surface_container/0.55",
+  radius = 10,
+  border = "outline_variant/0.5",
+  borderWidth = 1,
+  padding = 8,
+  gap = 8,
+}
+
+local function cardHeader(entry)
   local key = entry.group.key
   local hidden = isCollapsed(key) and query == ""
   local color = format.groupColor(entry.index)
-  local children = {
-    ui.row({
-      align = "center",
-      gap = 8,
-      onClick = function() toggle(key); scheduleRender() end,
-      tooltip = hidden and noctalia.tr("panel.expand") or noctalia.tr("panel.collapse"),
-    }, {
-      ui.glyph({ name = hidden and "chevron-right" or "chevron-down", size = 14, color = "on_surface_variant" }),
-      ui.box({ width = 3, height = 16, radius = 2, fill = color }),
-      ui.label({ text = entry.name, fontSize = 13, fontWeight = "semibold", flexGrow = 1 }),
-      ui.label({ text = tostring(#entry.rows), fontSize = 11, color = "on_surface_variant" }),
-    }),
-  }
+  return ui.row({
+    align = "center",
+    gap = 8,
+    onClick = function() toggle(key); scheduleRender() end,
+    tooltip = hidden and noctalia.tr("panel.expand") or noctalia.tr("panel.collapse"),
+  }, {
+    ui.glyph({ name = hidden and "chevron-right" or "chevron-down", size = 14, color = "on_surface_variant" }),
+    ui.box({ width = 3, height = 16, radius = 2, fill = color }),
+    ui.label({ text = entry.name, fontSize = 13, fontWeight = "semibold", flexGrow = 1 }),
+    ui.label({ text = tostring(#entry.rows), fontSize = 11, color = "on_surface_variant" }),
+  })
+end
+
+local function cardProps(entry)
+  local props = {}
+  for key, value in pairs(CARD_PROPS) do props[key] = value end
+  props.key = entry.group.key
+  return props
+end
+
+local function card(entry)
+  local hidden = isCollapsed(entry.group.key) and query == ""
+  local children = { cardHeader(entry) }
   if not hidden then
     children[#children + 1] = rowColumnsFor(entry.rows)
   end
-  return ui.column({
-    key = key,
-    fill = "surface_container/0.55",
-    radius = 10,
-    border = "outline_variant/0.5",
-    borderWidth = 1,
-    padding = 8,
-    gap = 8,
-  }, children)
+  return ui.column(cardProps(entry), children)
 end
 
 local function cards(groups)
@@ -582,7 +600,7 @@ local function search()
   return ui.row({ gap = 8, align = "center" }, items)
 end
 
-local function body(groups)
+local function body(groups, cardsNode)
   local items = {}
   if result then
     local warnings = warningLines()
@@ -604,23 +622,104 @@ local function body(groups)
     })
   else
     items[#items + 1] = ui.scroll({ key = "scroll_" .. listRev, flexGrow = 1 },
-      { cards(groups) })
+      { cardsNode or cards(groups) })
   end
 
   return items
 end
 
-local function render()
+-- Building every row in one callback can cross the host's 25 ms script budget
+-- once a config has enough binds. Build the tree over frames: filter once,
+-- then add rows to the current card until the per-frame row budget is spent.
+-- The finished tree is still submitted with one panel.render().
+local BUILD_ROWS_PER_FRAME = 16
+
+local function newBuildJob()
   local groups, shown = {}, 0
   if result then
     groups, shown = filteredGroups()
   end
+  local parts
+  if optimizeColumnHeights then
+    parts = packCards(groups, cardColumns)
+  else
+    parts = chunk(groups, cardColumns)
+  end
+  local columns = {}
+  for index = 1, #parts do columns[index] = {} end
+  return {
+    groups = groups,
+    shown = shown,
+    parts = parts,
+    columns = columns,
+    partIndex = 1,
+    entryIndex = 1,
+    card = nil,
+  }
+end
 
-  local children = { header(shown), search() }
-  for _, item in ipairs(body(groups)) do
+-- Advance to the next card, skipping past the end of each packed column.
+local function nextCard(job)
+  while job.partIndex <= #job.parts do
+    local part = job.parts[job.partIndex]
+    local entry = part[job.entryIndex]
+    if entry then
+      job.card = {
+        entry = entry,
+        hidden = isCollapsed(entry.group.key) and query == "",
+        rowIndex = 1,
+        rowNodes = {},
+      }
+      return true
+    end
+    job.partIndex = job.partIndex + 1
+    job.entryIndex = 1
+  end
+  return false
+end
+
+-- Returns true when the tree is complete.
+local function advanceBuild(job)
+  local built = 0
+  while true do
+    if job.card == nil and not nextCard(job) then return true end
+    local build = job.card
+    local rows = build.entry.rows
+
+    if not build.hidden then
+      while build.rowIndex <= #rows and built < BUILD_ROWS_PER_FRAME do
+        build.rowNodes[#build.rowNodes + 1] = bindRow(rows[build.rowIndex])
+        build.rowIndex = build.rowIndex + 1
+        built = built + 1
+      end
+      if build.rowIndex <= #rows then return false end
+    end
+
+    local children = { cardHeader(build.entry) }
+    if not build.hidden then
+      children[#children + 1] = rowColumnsForNodes(build.rowNodes)
+    end
+    job.columns[job.partIndex][#job.columns[job.partIndex] + 1] =
+      ui.column(cardProps(build.entry), children)
+    job.card = nil
+    job.entryIndex = job.entryIndex + 1
+    if built >= BUILD_ROWS_PER_FRAME then return false end
+  end
+end
+
+local function assembledCards(job)
+  local columns = {}
+  for _, nodes in ipairs(job.columns) do
+    columns[#columns + 1] = ui.column({ gap = 12, flexGrow = 1 }, nodes)
+  end
+  return ui.row({ gap = 12, align = "start" }, columns)
+end
+
+local function finishBuild(job)
+  local children = { header(job.shown), search() }
+  for _, item in ipairs(body(job.groups, assembledCards(job))) do
     children[#children + 1] = item
   end
-
   panel.render(ui.column({ flexGrow = 1, gap = 12 }, children))
 end
 
@@ -691,11 +790,15 @@ function onFrameTick(_delta)
 
   if desktopPending then
     if not desktop.ready() then
-      desktop.ensureAsync(function() panel.setNeedsFrameTick(true) end)
+      -- Never block the first render on the .desktop index; rows fall back to
+      -- their normal glyphs until the scan finishes, then redraw once.
+      desktop.ensureAsync(function()
+        desktopPending = false
+        scheduleRender()
+      end)
+    else
+      desktopPending = false
     end
-    if desktop.ready() then desktopPending = false end
-    panel.setNeedsFrameTick(true)
-    return
   end
 
   if not renderPending then
@@ -704,11 +807,27 @@ function onFrameTick(_delta)
   end
 
   renderPending = false
-  panel.setNeedsFrameTick(false)
-  render()
+  if buildJob == nil then buildJob = newBuildJob() end
+  if advanceBuild(buildJob) then
+    local job = buildJob
+    buildJob = nil
+    finishBuild(job)
+    panel.setNeedsFrameTick(false)
+  else
+    renderPending = true
+    panel.setNeedsFrameTick(true)
+  end
+end
+
+-- Plugin settings can change while the panel stays alive; re-read them and
+-- rebuild instead of waiting for the next open.
+function onConfigChanged()
+  readSettings()
+  scheduleReload()
 end
 
 function onClose()
+  buildJob = nil
   renderPending = false
   reloadPending = false
   desktopPending = false
