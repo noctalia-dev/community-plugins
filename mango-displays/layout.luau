@@ -1,7 +1,7 @@
 --!nonstrict
 -- Shared monitor logic for the panel and the watcher service.
 --
--- Control goes through mango: `mmsg dispatch` applies and toggles, monitorrule
+-- Control goes through mango: `mmsg dispatch` applies and toggles, monitor_rule
 -- lines in monitors.conf persist, and reload_config does both at once. The one
 -- thing mango cannot answer is which modes a display supports - `mmsg get
 -- all-monitors` reports the current mode only, and sysfs lists resolutions
@@ -40,7 +40,7 @@ local MANAGED_FIELDS = {
 
 local M = {}
 
-M.NON_MONITOR_RULES = "non-monitorrule lines"
+M.NON_MONITOR_RULES = "non-monitor_rule lines"
 
 function M.shellQuote(s)
   return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
@@ -150,7 +150,7 @@ function M.mirrorSource(outputs)
   return fallback
 end
 
--- ── monitorrule persistence ────────────────────────────────────────────────
+-- ── monitor_rule persistence ────────────────────────────────────────────────
 
 local function appendAdvanced(fields, output)
   local extra = type(output.ruleFields) == "table" and output.ruleFields or {}
@@ -179,7 +179,7 @@ local function ruleFor(output, originX, originY)
   if not output.enabled then
     table.insert(fields, "disable:1")
     appendAdvanced(fields, output)
-    return "monitorrule=" .. table.concat(fields, ",")
+    return "monitor_rule=" .. table.concat(fields, ",")
   end
 
   local mode = output.currentMode
@@ -195,12 +195,12 @@ local function ruleFor(output, originX, originY)
   table.insert(fields, string.format("scale:%.4f", output.scale))
   table.insert(fields, "rr:" .. (TRANSFORMS[output.transform] or 0))
   appendAdvanced(fields, output)
-  return "monitorrule=" .. table.concat(fields, ",")
+  return "monitor_rule=" .. table.concat(fields, ",")
 end
 
 local function parseRule(line)
   local fields = {}
-  local body = line:match("^monitorrule=(.*)$")
+  local body = line:match("^monitor_rule=(.*)$")
   if body == nil then
     return nil
   end
