@@ -5985,8 +5985,8 @@ tags = ["bar", "panel", "service", "network"]
 [[plugin]]
 id = "snowballons/grabit"
 name = "Grabit Launcher"
-version = "2.0.0"
-updated_at = 1796306169
+version = "2.0.1"
+updated_at = 1796342935
 added_at = 1794499967
 author = "snowballons"
 license = "MIT"
