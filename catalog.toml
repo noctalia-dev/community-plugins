@@ -6625,3 +6625,16 @@ icon = "sparkles"
 description = "Chat with any OpenAI-compatible provider: local gateways, cheap clouds and the big ones, from one panel."
 plugin_api = 43
 tags = ["ai", "network", "productivity", "utility"]
+
+[[plugin]]
+id = "ashmitw/wallpaper-station"
+name = "Wallpaper Station"
+version = "0.26.2"
+updated_at = 1796392837
+added_at = 1796392837
+author = "ashmitw"
+license = "MIT"
+icon = "photo"
+description = "Wallpaper manager: local library, Wallhaven, weighted rotation, animated GIFs via awww, video to GIF."
+plugin_api = 56
+tags = ["wallpaper", "panel", "service", "bar", "shortcut", "animation", "theming", "hyprland", "fedora"]
