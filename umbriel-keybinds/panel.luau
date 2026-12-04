@@ -152,41 +152,20 @@ local function toggle(key)
 end
 
 -- A row matches when the query appears in its chord, action, detail, submap or group.
-local function filteredGroups()
-  local needle = query:gsub("^%s+", ""):gsub("%s+$", ""):lower()
-  local out = {}
-  local shown = 0
-
-  for index, group in ipairs(result.groups) do
-    local name = group.ungrouped and noctalia.tr("panel.ungrouped") or group.name
-    local rows = {}
-    for _, row in ipairs(group.rows) do
-      local label, detail = format.action(row)
-      local hit = needle == ""
-      if not hit then
-        local fields = {
-          name, row.chord or "", label or "", detail or "", row.submap or "",
-        }
-        for _, field in ipairs(fields) do
-          if field:lower():find(needle, 1, true) then
-            hit = true
-            break
-          end
-        end
-      end
-      if hit then
-        rows[#rows + 1] = { row = row, label = label, detail = detail }
-      end
-    end
-    if #rows > 0 then
-      out[#out + 1] = {
-        group = group, name = name, index = index, rows = format.compact(rows),
-      }
-      shown = shown + #rows
+local function matchRow(needle, name, row)
+  local label, detail = format.action(row)
+  if needle == "" then
+    return { row = row, label = label, detail = detail }
+  end
+  local fields = {
+    name, row.chord or "", label or "", detail or "", row.submap or "",
+  }
+  for _, field in ipairs(fields) do
+    if field:lower():find(needle, 1, true) then
+      return { row = row, label = label, detail = detail }
     end
   end
-
-  return out, shown
+  return nil
 end
 
 -- ---------- UI pieces ----------
@@ -629,16 +608,12 @@ local function body(groups, cardsNode)
 end
 
 -- Building every row in one callback can cross the host's 25 ms script budget
--- once a config has enough binds. Build the tree over frames: filter once,
--- then add rows to the current card until the per-frame row budget is spent.
--- The finished tree is still submitted with one panel.render().
+-- once a config has enough binds. Build the tree over frames: filter a few
+-- rows, then add rows to the current card, until the per-frame row budget is
+-- spent. The finished tree is still submitted with one panel.render().
 local BUILD_ROWS_PER_FRAME = 16
 
-local function newBuildJob()
-  local groups, shown = {}, 0
-  if result then
-    groups, shown = filteredGroups()
-  end
+local function makeCardsJob(groups, shown)
   local parts
   if optimizeColumnHeights then
     parts = packCards(groups, cardColumns)
@@ -648,6 +623,7 @@ local function newBuildJob()
   local columns = {}
   for index = 1, #parts do columns[index] = {} end
   return {
+    phase = "cards",
     groups = groups,
     shown = shown,
     parts = parts,
@@ -656,6 +632,59 @@ local function newBuildJob()
     entryIndex = 1,
     card = nil,
   }
+end
+
+local function newBuildJob()
+  if not result then return makeCardsJob({}, 0) end
+  return {
+    phase = "filter",
+    needle = query:gsub("^%s+", ""):gsub("%s+$", ""):lower(),
+    groupIndex = 1,
+    rowIndex = 1,
+    groups = {},
+    shown = 0,
+    current = nil,
+  }
+end
+
+-- Returns true when filtering is complete.
+local function advanceFilter(job)
+  local built = 0
+  while job.groupIndex <= #result.groups do
+    local group = result.groups[job.groupIndex]
+    if job.current == nil then
+      job.current = {
+        group = group,
+        name = group.ungrouped and noctalia.tr("panel.ungrouped") or group.name,
+        index = job.groupIndex,
+        rows = {},
+      }
+    end
+    local current = job.current
+
+    while job.rowIndex <= #group.rows and built < BUILD_ROWS_PER_FRAME do
+      local entry = matchRow(job.needle, current.name, group.rows[job.rowIndex])
+      if entry then current.rows[#current.rows + 1] = entry end
+      job.rowIndex = job.rowIndex + 1
+      built = built + 1
+    end
+    if job.rowIndex <= #group.rows then return false end
+
+    if #current.rows > 0 then
+      job.groups[#job.groups + 1] = {
+        group = current.group,
+        name = current.name,
+        index = current.index,
+        rows = format.compact(current.rows),
+      }
+      job.shown = job.shown + #current.rows
+    end
+    job.current = nil
+    job.groupIndex = job.groupIndex + 1
+    job.rowIndex = 1
+    if built >= BUILD_ROWS_PER_FRAME then return false end
+  end
+  return true
 end
 
 -- Advance to the next card, skipping past the end of each packed column.
@@ -808,6 +837,17 @@ function onFrameTick(_delta)
 
   renderPending = false
   if buildJob == nil then buildJob = newBuildJob() end
+  if buildJob.phase == "filter" then
+    if not advanceFilter(buildJob) then
+      renderPending = true
+      panel.setNeedsFrameTick(true)
+      return
+    end
+    buildJob = makeCardsJob(buildJob.groups, buildJob.shown)
+    renderPending = true
+    panel.setNeedsFrameTick(true)
+    return
+  end
   if advanceBuild(buildJob) then
     local job = buildJob
     buildJob = nil
