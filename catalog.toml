@@ -6612,3 +6612,16 @@ icon = "view-list-symbolic"
 description = "Horizontal workspace and window taskbar supporting Niri and Umbriel"
 plugin_api = 54
 tags = ["bar", "service", "productivity", "niri"]
+
+[[plugin]]
+id = "robpidev/ai-hub"
+name = "AI Hub"
+version = "0.2.6"
+updated_at = 1796346008
+added_at = 1796346008
+author = "robpidev"
+license = "MIT"
+icon = "sparkles"
+description = "Chat with any OpenAI-compatible provider: local gateways, cheap clouds and the big ones, from one panel."
+plugin_api = 43
+tags = ["ai", "network", "productivity", "utility"]
