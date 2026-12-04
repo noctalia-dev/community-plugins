@@ -49,9 +49,54 @@ local function title(text)
   return table.concat(words, " ")
 end
 
+-- Noctalia's built-in panel surfaces. Keys are the names used in panel targets.
+local PANEL_GLYPHS = {
+  launcher = "apps",
+  apps = "apps",
+  settings = "settings",
+  session = "power",
+  clipboard = "clipboard",
+  wallpaper = "photo",
+  ["control-center"] = "layout-dashboard",
+  ["tray-drawer"] = "layout-navbar",
+  notifications = "bell",
+  calendar = "calendar",
+  audio = "volume",
+  media = "player-play",
+  network = "wifi",
+  bluetooth = "bluetooth",
+  weather = "cloud",
+  monitor = "device-desktop",
+  system = "activity",
+  power = "power",
+  keybinds = "keyboard",
+  keybindings = "keyboard",
+  notes = "notebook",
+  plugins = "puzzle",
+  timer = "clock",
+  ["world-clock"] = "world",
+  theme = "palette",
+}
+
+local CONTROL_CENTER_GLYPHS = {
+  home = "layout-dashboard",
+  audio = "volume",
+  media = "player-play",
+  network = "wifi",
+  bluetooth = "bluetooth",
+  notifications = "bell",
+  calendar = "calendar",
+  system = "activity",
+  power = "power",
+  weather = "cloud",
+  monitor = "device-desktop",
+}
+
 -- Panel commands can target a sub-panel (`control-center notifications`) or
 -- pass an argument that leads somewhere specific (`launcher "/tr "`). Keep
--- that tail so the label is as specific as the icon resolver.
+-- that tail so the label is as specific as the icon resolver. A built-in
+-- surface speaks for itself, so drop the container name: "Toggle Notifications"
+-- rather than "Toggle Control Center · Notifications".
 local function panelLabel(target)
   local tokens = shell.tokenize(target)
   local first = tokens[1] or target
@@ -61,11 +106,21 @@ local function panelLabel(target)
     local token = shell.stripQuotes(tokens[index] or "")
     if token ~= "" then args[#args + 1] = token end
   end
-  local label = title(name)
-  if #args > 0 then
-    label = label .. " · " .. title(table.concat(args, " "))
+  if #args == 0 then
+    return title(name)
   end
-  return label
+
+  local base = name:lower()
+  local key = #args == 1 and args[1]:lower() or nil
+  if key and PANEL_GLYPHS[base] then
+    if key == "home" then
+      return title(name)
+    end
+    if CONTROL_CENTER_GLYPHS[key] or PANEL_GLYPHS[key] then
+      return title(key)
+    end
+  end
+  return title(name) .. " · " .. title(table.concat(args, " "))
 end
 
 local function noctaliaLabel(command)
@@ -413,48 +468,6 @@ local function iconForCli(program, command)
 
   return nil
 end
-
-local PANEL_GLYPHS = {
-  launcher = "apps",
-  apps = "apps",
-  settings = "settings",
-  session = "power",
-  clipboard = "clipboard",
-  wallpaper = "photo",
-  ["control-center"] = "layout-dashboard",
-  ["tray-drawer"] = "layout-navbar",
-  notifications = "bell",
-  calendar = "calendar",
-  audio = "volume",
-  media = "player-play",
-  network = "wifi",
-  bluetooth = "bluetooth",
-  weather = "cloud",
-  monitor = "device-desktop",
-  system = "activity",
-  power = "power",
-  keybinds = "keyboard",
-  keybindings = "keyboard",
-  notes = "notebook",
-  plugins = "puzzle",
-  timer = "clock",
-  ["world-clock"] = "world",
-  theme = "palette",
-}
-
-local CONTROL_CENTER_GLYPHS = {
-  home = "layout-dashboard",
-  audio = "volume",
-  media = "player-play",
-  network = "wifi",
-  bluetooth = "bluetooth",
-  notifications = "bell",
-  calendar = "calendar",
-  system = "activity",
-  power = "power",
-  weather = "cloud",
-  monitor = "device-desktop",
-}
 
 local function iconForNoctalia(command, pluginGlyph)
   command = command:lower()
