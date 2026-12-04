@@ -55,6 +55,32 @@ M.migrations = {
   end,
 }
 
+-- Cache files named in saved state (thumbnails, Wallhaven downloads) are only trusted inside
+-- the current cache: a path into an older version's cache folder is dropped, and the file is
+-- made or fetched again there. Local pictures' own paths are never touched.
+function M.dropForeignCachePaths(state, inCache)
+  local function walk(t, depth)
+    if depth > 6 then
+      return
+    end
+    if type(t.thumb) == "string" and not inCache(t.thumb) then
+      t.thumb = nil
+    end
+    if t.kind == "wallhaven" and type(t.path) == "string" and not inCache(t.path) then
+      t.path = nil
+    end
+    for _, v in pairs(t) do
+      if type(v) == "table" then
+        walk(v, depth + 1)
+      end
+    end
+  end
+  if type(state) == "table" then
+    walk(state, 0)
+  end
+  return state
+end
+
 local function fillDefaults(state, defaults)
   for k, v in pairs(defaults) do
     if state[k] == nil then
@@ -162,6 +188,9 @@ function M.new(dir, name)
 end
 
 function M.readJson(path)
+  if path == nil then
+    return nil
+  end
   local text = noctalia.readFile(path)
   if type(text) ~= "string" or text == "" then
     return nil
@@ -174,6 +203,9 @@ function M.readJson(path)
 end
 
 function M.writeJson(path, value)
+  if path == nil then
+    return false
+  end
   local text = noctalia.json.encode(value)
   if text == nil then
     return false

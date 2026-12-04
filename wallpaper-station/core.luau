@@ -18,7 +18,7 @@ local SETTING_KEYS = {
   "default_layout", "renderer", "include_gifs", "awww_transition", "awww_transition_duration",
   "awww_transition_fps", "awww_filter", "optimize_gifs", "pause_gifs_fullscreen", "rotation_enabled",
   "interval_minutes", "scope", "color_source_output", "pause_fullscreen", "no_repeat_size",
-  "rotation_purity", "library_folders", "recursive", "rescan_hours", "formats", "api_key", "cache_dir",
+  "rotation_purity", "library_folders", "recursive", "rescan_hours", "formats", "api_key",
   "cache_max_mb", "prefetch_count", "history_size", "auto_save", "save_folder", "debug_logging",
   "dry_run", "card_size", "strip_position", "min_resolution", "ratios", "convert_watch_folder",
   "browse_purity_default", "categories_default", "sorting_default", "toplist_range_default",
@@ -41,6 +41,9 @@ local core = { cfg = cfg, features = {} }
 local settings = snapshot()
 local state = store.new(noctalia.pluginDataDir(), "state.json")
 state.load()
+store.dropForeignCachePaths(state.data, function(path)
+  return util.inCache(path)
+end)
 if state.loadIssue == "corrupt" or state.loadIssue == "newer" then
   util.log("wallpaper-station: state file " .. state.loadIssue .. ", starting fresh")
 end
@@ -50,7 +53,7 @@ local timers = util.newTimers()
 local jobs = util.newJobs(timers)
 
 local function cacheDir()
-  return util.expand(cfg("cache_dir") or "~/.cache/wallpaper-station")
+  return util.cacheRoot()
 end
 
 -- Read on nearly every tick; rebuilt when outputs or settings change, and at most a
@@ -563,6 +566,15 @@ function core.protectedPaths()
   for _, path in pairs(renderer.owned) do
     protected[path] = true
   end
+  -- A conversion still being written into the cache; one left by an interruption is not
+  -- protected and goes with the cleanup.
+  if core.media and core.media.runner then
+    for _, j in pairs(core.media.runner.jobs) do
+      if j.state == "running" and j.partFile then
+        protected[j.partFile] = true
+      end
+    end
+  end
   return protected
 end
 
@@ -868,10 +880,6 @@ function onConfigChanged()
       q.wh.topRange = cfg("toplist_range_default")
     end
     state.markDirty()
-  end
-  if changed.cache_dir then
-    cache.ensureDirs()
-    cache.sweepRetired()
   end
   if core.onConfigChanged then
     core.onConfigChanged(changed)

@@ -604,7 +604,9 @@ function M.extend(core, h)
     core.cache.refresh()
   end
   h["open-cache"] = function()
-    noctalia.openPath(core.cacheDir())
+    if core.cacheDir() then
+      noctalia.openPath(core.cacheDir())
+    end
   end
   -- The host closes plugin panels on any plugin settings change, possibly without onClose,
   -- and togglePanel is the only panel call. The open grid reports in every second

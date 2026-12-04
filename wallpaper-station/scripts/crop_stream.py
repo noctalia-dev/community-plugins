@@ -19,6 +19,7 @@ import os
 import shutil
 import signal
 import socket
+import stat
 import struct
 import subprocess
 import sys
@@ -125,26 +126,23 @@ class FrameServer:
         self.last_client = time.monotonic()
         self.ever_connected = False
         self.server = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        bound = False
         try:
-            if self.path.exists():
-                probe = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
-                try:
-                    probe.connect(str(self.path))
-                except OSError:
-                    self.path.unlink(missing_ok=True)
-                finally:
-                    probe.close()
+            self.remove_stale_socket()
             self.server.bind(str(self.path))
+            bound = True
             os.chmod(self.path, 0o600)
             self.identity = self.path.lstat()
             self.server.listen(4)
             self.server.settimeout(0.25)
         except Exception:
             self.server.close()
-            try:
-                self.path.unlink(missing_ok=True)
-            except OSError:
-                pass
+            # Only a socket this run created is removed; whatever was there before is not.
+            if bound:
+                try:
+                    self.path.unlink(missing_ok=True)
+                except OSError:
+                    pass
             raise
         self.thread = threading.Thread(target=self.serve, daemon=True)
         self.thread.start()
@@ -154,6 +152,27 @@ class FrameServer:
             self.latest = frame
             self.version += 1
             self.condition.notify_all()
+
+    def remove_stale_socket(self) -> None:
+        # The socket may sit in the shared runtime folder (a long cache path), so an existing
+        # entry is only removed when it is a dead socket of this user, left by an earlier crop.
+        # Anything else (a file, a link, someone else's socket, a live one) is left alone and
+        # the crop does not start.
+        try:
+            info = self.path.lstat()
+        except FileNotFoundError:
+            return
+        if not stat.S_ISSOCK(info.st_mode) or info.st_uid != os.getuid():
+            raise RuntimeError(f"{self.path} exists and is not a crop socket; not touching it")
+        probe = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        try:
+            probe.connect(str(self.path))
+        except OSError:
+            self.path.unlink()
+            return
+        finally:
+            probe.close()
+        raise RuntimeError(f"{self.path} is in use by another crop")
 
     def receive(self, client: socket.socket, *, deadline: float | None = None) -> tuple[int, int] | None:
         while not self.stopped.is_set():

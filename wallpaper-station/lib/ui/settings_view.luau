@@ -26,7 +26,7 @@ M.TAB_KEYS = {
     "color_source_output", "monitor_names" },
   converter = { "convert_output_folder", "convert_default_seconds", "convert_default_fps", "convert_default_size",
     "convert_custom_width", "convert_watch_folder" },
-  advanced = { "cache_dir", "cache_max_mb", "prefetch_count", "no_repeat_size", "formats", "awww_transition_fps",
+  advanced = { "cache_max_mb", "prefetch_count", "no_repeat_size", "formats", "awww_transition_fps",
     "awww_filter", "gif_ram_warning_mb", "convert_warn_ram_mb", "convert_warn_size_mb", "debug_logging", "dry_run" },
 }
 -- A heading shown before the first row of its section (Sources tab).

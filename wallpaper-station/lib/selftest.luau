@@ -128,13 +128,17 @@ function M.run(core, done)
   end
   add("dependencies", #missing == 0, #missing == 0 and "all found" or ("missing: " .. table.concat(missing, ", ")), found.find == true)
 
-  local probe = util.joinPath(util.joinPath(core.cacheDir(), "work"), ".selftest")
-  noctalia.mkdirAll(util.joinPath(core.cacheDir(), "work"))
-  local wrote = noctalia.writeFile(probe, "ok")
-  if wrote then
-    noctalia.removeFile(probe)
+  local root = core.cacheDir()
+  local wrote = false
+  if root ~= nil then
+    local probe = util.joinPath(util.joinPath(root, "work"), ".selftest")
+    noctalia.mkdirAll(util.joinPath(root, "work"))
+    wrote = noctalia.writeFile(probe, "ok") == true
+    if wrote then
+      noctalia.removeFile(probe)
+    end
   end
-  add("cache writable", wrote == true, core.cacheDir())
+  add("cache writable", wrote, root or "no data folder from Noctalia")
 
   local issue = core.state.loadIssue
   add("state file", issue == nil or issue == "empty", issue and ("load: " .. issue) or "valid", issue == "corrupt")

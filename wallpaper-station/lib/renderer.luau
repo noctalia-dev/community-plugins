@@ -134,12 +134,56 @@ function M.new(opts)
     -- output -> { file = gif, still = png (once drawn) }.
     frozen = {},
     freezeWanted = {},
+    -- The apply each output's caller waits on: output -> { done, file, g (the latest draw
+    -- working on it), after (callbacks for when it has ended) }.
+    requests = {},
     daemon = { state = "unknown", waiters = {}, failures = 0, restartIndex = 0 },
     lastError = nil,
   }
 
   local function cfg()
     return opts.config and opts.config() or {}
+  end
+
+  -- A draw's result ends its request only if it is the request's latest draw. A redraw of
+  -- the same file by the plugin (after fullscreen or an awww restart) makes the draw before
+  -- it report "superseded", which is ignored: the redraw's result counts. A draw of another
+  -- picture starts a new request, so the old one ends "superseded" as before.
+  local function settle(output, req, g)
+    return function(ok, why)
+      if req.ended or g ~= req.g then
+        return
+      end
+      req.ended = true
+      if self.requests[output] == req then
+        self.requests[output] = nil
+      end
+      req.done(ok, why)
+      for _, cb in ipairs(req.after) do
+        cb(ok)
+      end
+    end
+  end
+
+  -- Runs cb(ok) once the apply in progress on output has ended, ok telling whether it was
+  -- drawn; at once with ok = true if none is in progress.
+  function self.afterDraw(output, cb)
+    local req = self.requests[output]
+    if req ~= nil and not req.ended then
+      table.insert(req.after, cb)
+    else
+      cb(true)
+    end
+  end
+
+  -- For a redraw by the plugin itself: continues the open request when it is for this file.
+  local function continueRequest(output, file, g)
+    local req = self.requests[output]
+    if req == nil or req.ended or req.file ~= file then
+      return function() end
+    end
+    req.g = g
+    return settle(output, req, g)
   end
 
   local function dbg(fmt, ...)
@@ -379,7 +423,7 @@ function M.new(opts)
     timers.after(M.RESTART_BACKOFF_MS[d.restartIndex], function()
       for output, file in pairs(util.copy(self.wanted)) do
         self.gen[output] = (self.gen[output] or 0) + 1
-        applyAwww(output, file, self.gen[output], function() end)
+        applyAwww(output, file, self.gen[output], continueRequest(output, file, self.gen[output]))
       end
     end, "daemon-restart")
   end
@@ -544,6 +588,9 @@ function M.new(opts)
     self.gen[output] = (self.gen[output] or 0) + 1
     self.frozen[output] = nil
     local g = self.gen[output]
+    local req = { done = done, file = file, g = g, after = {} }
+    self.requests[output] = req
+    done = settle(output, req, g)
     local before = host.wallpaperPath(output)
     if not applyOpts.skipSet then
       host.setWallpaper(output, file)
@@ -771,16 +818,20 @@ function M.new(opts)
     end)
   end
 
+  -- Clearing frozen[output] already stops a freeze still in progress (it checks the record);
+  -- the draw number only changes when the GIF is drawn again, so a draw in progress on this
+  -- output is not cancelled for nothing.
   local function thaw(output)
     local rec = self.frozen[output]
     self.frozen[output] = nil
-    self.gen[output] = (self.gen[output] or 0) + 1
     if rec == nil or rec.still == nil or self.wanted[output] == nil then
       changed()
       return
     end
     dbg("%s: fullscreen ended; drawing the GIF again", output)
-    applyAwww(output, self.wanted[output], self.gen[output], function() end, { transition = "none" })
+    self.gen[output] = (self.gen[output] or 0) + 1
+    local file = self.wanted[output]
+    applyAwww(output, file, self.gen[output], continueRequest(output, file, self.gen[output]), { transition = "none" })
   end
 
   function self.syncFreeze()

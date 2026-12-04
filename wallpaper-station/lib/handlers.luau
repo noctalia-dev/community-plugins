@@ -37,7 +37,7 @@ function M.build(core)
   function core.keep(ref, done, opts)
     opts = opts or {}
     done = done or function() end
-    if ref == nil or ref.path == nil then
+    if ref == nil or (ref.kind ~= "wallhaven" and ref.path == nil) then
       done(false)
       return
     end
@@ -53,6 +53,24 @@ function M.build(core)
       if not opts.quiet then
         core.notifyError(util.tr("notify.keep_failed"), util.tr("notify.need_save_folder"))
       end
+      done(false)
+      return
+    end
+    -- A Wallhaven picture whose file is not known (an older cache's path was dropped) is
+    -- resolved first: the saved copy, this cache's download, or a fresh one.
+    if ref.kind == "wallhaven" and not (ref.path and noctalia.fileExists(ref.path)) and not opts.resolved then
+      core.remote.fetchItem(ref, function(path)
+        if path == nil then
+          done(false)
+          return
+        end
+        ref.path = path
+        opts.resolved = true
+        core.keep(ref, done, opts)
+      end, true)
+      return
+    end
+    if ref.path == nil then
       done(false)
       return
     end
@@ -313,12 +331,12 @@ function M.build(core)
   -- trimmed or cleared, so it is moved somewhere durable first: the original file for a
   -- scaled copy, otherwise the save folder. Without a save folder it is left and reported.
   h.restore = function()
-    local root = core.cacheDir() .. "/"
+    local root = core.cacheDir()
     local folder = util.expand(cfg("save_folder") or "")
     local todo = {}
     for _, o in ipairs(core.outputsList()) do
       local p = noctalia.wallpaperPath(o.name)
-      if type(p) == "string" and util.startsWith(p, root) then
+      if root ~= nil and type(p) == "string" and util.startsWith(p, root .. "/") then
         table.insert(todo, { output = o.name, path = p, ref = data.current[o.name] })
       end
     end
@@ -349,7 +367,7 @@ function M.build(core)
     end
     for _, t in ipairs(todo) do
       local ref = t.ref
-      if type(ref) == "table" and ref.kind == "local" and ref.path and not util.startsWith(ref.path, root)
+      if type(ref) == "table" and ref.kind == "local" and ref.path and not util.startsWith(ref.path, root .. "/")
         and noctalia.fileExists(ref.path) then
         settle(t, ref.path)
       elseif type(ref) == "table" and ref.kind == "wallhaven" and folder ~= "" then

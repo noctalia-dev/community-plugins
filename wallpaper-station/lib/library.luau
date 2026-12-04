@@ -292,7 +292,8 @@ function M.new(opts)
     -- Working files (scan output, size and colour lists) in a subfolder of their own, so
     -- the plugin never writes or deletes loose files in a shared cache folder.
     workDir = function()
-      return util.joinPath(opts.cacheDir(), "work")
+      local root = opts.cacheDir()
+      return root and util.joinPath(root, "work") or nil
     end,
     dataDir = opts.dataDir,
     thumbSize = opts.thumbSize or 400,
@@ -315,11 +316,15 @@ function M.new(opts)
   }
 
   local function indexPath()
-    return util.joinPath(self.dataDir, "library.json")
+    return self.dataDir and util.joinPath(self.dataDir, "library.json") or nil
   end
 
+  -- nil when there is no cache folder: no thumbnails are made then.
   function self.thumbPath(item)
     local root = self.cacheDir()
+    if root == nil then
+      return nil
+    end
     local key = item.path .. "|" .. tostring(item.mtime) .. "|" .. tostring(self.thumbSize) .. "|" .. cacheLib.epoch(root)
     return util.joinPath(root, "thumbs/" .. util.hash(key) .. ".webp")
   end
@@ -345,6 +350,12 @@ function M.new(opts)
     end
   end
 
+  local function ownThumb(path)
+    local root = self.cacheDir()
+    return root ~= nil and type(path) == "string" and not string.find(path, "/../", 1, true)
+      and util.startsWith(path, util.joinPath(root, "thumbs") .. "/")
+  end
+
   function self.load()
     local data = store.readJson(indexPath())
     if type(data) ~= "table" or data.schema ~= M.INDEX_SCHEMA or type(data.items) ~= "table" then
@@ -363,6 +374,11 @@ function M.new(opts)
           step(32 * 6)
         end
         if type(it) == "table" and type(it.path) == "string" and byPath[it.path] == nil then
+          -- A thumbnail outside the current cache (an older version's cache folder) is made
+          -- again here, so the old folder is never read or kept alive.
+          if it.thumb ~= nil and not ownThumb(it.thumb) then
+            it.thumb = nil
+          end
           table.insert(items, it)
           byPath[it.path] = it
         end
@@ -488,6 +504,12 @@ function M.new(opts)
       done(true)
       return
     end
+    if self.workDir() == nil then
+      self.scanError = "no cache folder"
+      touch()
+      done(false, "no_cache")
+      return
+    end
     self.scanning = true
     self.scanError = nil
     touch()
@@ -581,6 +603,10 @@ function M.new(opts)
     if item.thumb ~= nil and noctalia.fileExists(item.thumb) then
       return
     end
+    if self.cacheDir() == nil then
+      item.thumbFailed = true
+      return
+    end
     self.thumbQueued[item.path] = true
     noctalia.mkdirAll(util.joinPath(self.cacheDir(), "thumbs"))
     if urgent then
@@ -610,7 +636,7 @@ function M.new(opts)
   end
 
   function self.startSizing()
-    if self.sizing or (self.canSize ~= nil and not self.canSize()) then
+    if self.sizing or self.workDir() == nil or (self.canSize ~= nil and not self.canSize()) then
       return
     end
     local batch = {}
@@ -692,7 +718,7 @@ function M.new(opts)
   end
 
   function self.startColors()
-    if self.sizing or self.coloring >= M.COLOR_JOBS or (self.canColor ~= nil and not self.canColor()) then
+    if self.sizing or self.workDir() == nil or self.coloring >= M.COLOR_JOBS or (self.canColor ~= nil and not self.canColor()) then
       return
     end
     local claimed = self.colorClaimed or {}

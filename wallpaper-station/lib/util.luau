@@ -81,15 +81,39 @@ function M.extension(path)
   return string.lower(ext)
 end
 
+-- The cache lives in the plugin's own data folder, which Noctalia creates for this plugin
+-- only (0700). It is not a setting, so it never shares a folder with other programs. nil
+-- when Noctalia cannot give a data folder: then nothing is cached anywhere.
+local cacheRootValue = nil
+function M.cacheRoot()
+  if cacheRootValue == nil then
+    local dir = noctalia.pluginDataDir()
+    if type(dir) == "string" and dir ~= "" then
+      cacheRootValue = M.joinPath(dir, "cache")
+    end
+  end
+  return cacheRootValue
+end
+
+-- Whether path is a file the cache made: inside the cache root (or its subfolder sub).
+-- Paths saved by older versions point into the old cache folder and fail this.
+function M.inCache(path, sub)
+  local root = M.cacheRoot()
+  if root == nil or type(path) ~= "string" or string.find(path, "/../", 1, true) then
+    return false
+  end
+  if sub ~= nil then
+    root = M.joinPath(root, sub)
+  end
+  return M.startsWith(path, root .. "/")
+end
+
 -- The name a person reads or saves: a Wallhaven download in the cache carries a cache token
 -- in its file name ("3qgg83-8eo7hoqw.jpg"), shown as "wallhaven-3qgg83.jpg".
 function M.displayName(path)
   local id, ext = string.match(path or "", "/wallhaven/%a+/(%w+)%-%w+%.(%w+)$")
-  if id ~= nil then
-    local root = M.expand(noctalia.getConfig("cache_dir") or "~/.cache/wallpaper-station")
-    if M.startsWith(path, M.joinPath(root, "wallhaven") .. "/") or string.find(path, "/wallpaper-station/", 1, true) then
-      return "wallhaven-" .. id .. "." .. ext
-    end
+  if id ~= nil and M.inCache(path, "wallhaven") then
+    return "wallhaven-" .. id .. "." .. ext
   end
   return M.basename(path)
 end

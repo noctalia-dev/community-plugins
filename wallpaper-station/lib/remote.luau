@@ -137,11 +137,18 @@ function M.new(opts)
     end
   end
 
+  -- Both nil when there is no cache folder: nothing is downloaded then.
   function self.fullPath(ref)
+    if not cache.available() then
+      return nil
+    end
     return util.joinPath(cache.dir("wallhaven"), "full/" .. ref.whId .. "-" .. cache.epoch() .. "." .. (ref.ext or "jpg"))
   end
 
   function self.thumbPath(ref)
+    if not cache.available() then
+      return nil
+    end
     local ext = ref.thumbUrl and string.match(ref.thumbUrl, "%.(%w+)$") or "jpg"
     return util.joinPath(cache.dir("wallhaven"), "thumbs/" .. ref.whId .. "-" .. cache.epoch() .. "." .. ext)
   end
@@ -166,6 +173,10 @@ function M.new(opts)
       return
     end
     local dest = self.fullPath(ref)
+    if dest == nil then
+      cb(nil, "no_cache")
+      return
+    end
     if noctalia.fileExists(dest) then
       cache.touch(dest)
       cb(dest)
@@ -194,6 +205,10 @@ function M.new(opts)
       return
     end
     local dest = self.thumbPath(ref)
+    if dest == nil then
+      cb(nil)
+      return
+    end
     if util.fileReady(dest) then
       cache.touch(dest)
       cb(dest)

@@ -201,11 +201,12 @@ function M.new(core)
           local saved = util.joinPath(folder, cacheLib.keptName(c))
           c.savedPath = noctalia.fileExists(saved) and saved or nil
         end
+        -- Only this cache's download or the saved copy count as the file. A path from an
+        -- earlier epoch or an older cache folder is dropped and fetched again on apply.
         local full = core.remote.fullPath(c)
         if util.fileReady(full) then
           c.path = full
-        elseif c.path and util.startsWith(c.path, core.cacheDir() .. "/") then
-          -- A download from an earlier cache epoch: not shown, and fetched again on apply.
+        elseif c.path and c.path ~= c.savedPath then
           c.path = nil
         end
       end

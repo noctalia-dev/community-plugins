@@ -35,6 +35,12 @@ function M.extend(core, h)
     return core.cache.dir(cat)
   end
 
+  -- Crops are only ever saved into the save folder: never next to the original (a library
+  -- folder, or the cache for a Wallhaven picture). "" when none is set.
+  local function cropFolder()
+    return util.expand(cfg("save_folder") or "")
+  end
+
   function core.media.scaledPath(file, w, h)
     local info = noctalia.fileInfo(file)
     local key = util.hash(file .. "|" .. tostring(info and info.mtime or 0))
@@ -72,7 +78,7 @@ function M.extend(core, h)
   end
 
   local function optimizing()
-    return cfg("optimize_gifs") == true and feature("converter")
+    return cfg("optimize_gifs") == true and feature("converter") and core.cache.available()
   end
 
   -- Whether a copy for this output would be pointless. Copies only ever shrink a GIF: one
@@ -139,10 +145,17 @@ function M.extend(core, h)
       return
     end
     startScale(file, o.width, o.height, function(ok, path)
-      -- Same picture at another size, so no second transition.
-      if ok and core.renderer.wanted[output] == file then
-        core.renderer.apply(output, path, { skipSet = true, transition = "none" })
+      if not ok then
+        return
       end
+      -- Only once the original's draw has ended: awww reads a large GIF slowly, and drawn
+      -- earlier the copy could be painted over by the original arriving after it.
+      core.renderer.afterDraw(output, function(drawn)
+        -- Same picture at another size, so no second transition.
+        if drawn and core.renderer.wanted[output] == file then
+          core.renderer.apply(output, path, { skipSet = true, transition = "none" })
+        end
+      end)
     end)
     cb(file)
   end
@@ -186,7 +199,7 @@ function M.extend(core, h)
 
   -- First frame of a GIF as a PNG, for freezing it on one output (see renderer freeze).
   function core.gifStill(file, cb)
-    if not feature("converter") or not noctalia.fileExists(file) then
+    if not feature("converter") or not core.cache.available() or not noctalia.fileExists(file) then
       cb(nil)
       return
     end
@@ -243,10 +256,10 @@ function M.extend(core, h)
 
   -- Converter -----------------------------------------------------------------------------
 
-  -- A name no file, no part file and no running job uses: a second conversion of the same
-  -- video while the first still runs got the same name and overwrote it (final check, F8).
+  -- A name no file and no running job uses: a second conversion of the same video while the
+  -- first still runs got the same name and overwrote it (final check, F8).
   local function taken(path)
-    if noctalia.fileExists(path) or noctalia.fileExists(path .. ".part") then
+    if noctalia.fileExists(path) then
       return true
     end
     for _, j in pairs(runner.jobs) do
@@ -257,6 +270,7 @@ function M.extend(core, h)
     return false
   end
 
+  -- Also returns the base name and counter, so the save can go on counting from there.
   local function uniquePath(folder, stem, suffix)
     local path = util.joinPath(folder, stem .. suffix .. ".gif")
     local n = 1
@@ -264,7 +278,7 @@ function M.extend(core, h)
       n = n + 1
       path = util.joinPath(folder, stem .. suffix .. "-" .. n .. ".gif")
     end
-    return path
+    return path, stem .. suffix, n
   end
 
   -- The grid acts on a request once; clearing it keeps it from reopening the dialog later.
@@ -305,8 +319,13 @@ function M.extend(core, h)
         return
       end
       -- A one-second sample tells how well this footage compresses; the dialog's size
-      -- estimate comes from it.
+      -- estimate comes from it. Without a cache folder there is no sample and no estimate.
       local dir = tmpDir("convert-tmp")
+      if dir == nil then
+        probe.sampling = false
+        noctalia.state.set("convert_probe", probe)
+        return
+      end
       core.convertSampleSeq = (core.convertSampleSeq or 0) + 1
       local sample = util.joinPath(dir, "sample-" .. core.convertSampleSeq .. ".gif")
       local seconds = math.min(convert.SAMPLE_SECONDS, math.max(0.2, (info.duration or 1)))
@@ -338,6 +357,10 @@ function M.extend(core, h)
       core.notifyError(tr("notify.convert_failed"), tr("reason.no_ffmpeg"))
       return
     end
+    if not core.cache.available() then
+      core.notifyError(tr("notify.convert_failed"), tr("reason.no_cache"))
+      return
+    end
     local input = util.expand(util.trim(tostring(args.path or "")))
     if not util.isAbsolute(input) or not noctalia.fileExists(input) then
       -- Never there, or gone: "not found" fits both (report 12, T3).
@@ -354,10 +377,17 @@ function M.extend(core, h)
     noctalia.notify(tr("notify.converting_title"), util.basename(input))
     for _, t in ipairs(targets) do
       local suffix = #targets > 1 and string.format("-%dx%d", t.width, t.height) or ""
-      local out = uniquePath(folder, stem, suffix)
+      local out, base, counter = uniquePath(folder, stem, suffix)
       util.log("wallpaper-station: converting " .. input .. " -> " .. out)
       runner.start({
         kind = "convert", label = util.basename(out), output = out, input = input, duration = length, dir = tmpDir("convert-tmp"),
+        -- Never replaces a file in the output folder: a name taken during the conversion
+        -- gives the next free one.
+        saveTo = function(part, done)
+          core.cache.save(part, folder, base, "gif", { start = counter }, function(path)
+            done(path)
+          end)
+        end,
         argvFor = function(part, progress)
           return convert.convertArgv({
             input = input, output = part, start = start, length = length, fps = fps, width = t.width, height = t.height,
@@ -490,6 +520,8 @@ function M.extend(core, h)
       state = util.joinPath(dir, "crop-" .. core.cropSeq .. ".json"),
     }
     writeCropState()
+    -- Detached on purpose: with a callback the host stops a process after at most 60 s. A
+    -- helper that cannot start leaves the preview empty, and Back leaves the crop.
     noctalia.runAsync({
       "python3", util.joinPath(noctalia.pluginDir() or ".", "scripts/crop_stream.py"),
       "--socket", crop.socket, "--state", crop.state, "--image", path,
@@ -510,6 +542,14 @@ function M.extend(core, h)
     end
     if ref.gif then
       noctalia.notify(util.tr("action.crop"), util.tr("reason.crop_gif"))
+      return
+    end
+    if not core.cache.available() then
+      core.notifyError(tr("action.crop"), tr("reason.no_cache"))
+      return
+    end
+    if cropFolder() == "" then
+      core.notifyError(tr("action.crop"), tr("notify.need_save_folder"))
       return
     end
     output = output or outputs.colorSource(core.outputsList(), cfg("color_source_output"))
@@ -579,23 +619,6 @@ function M.extend(core, h)
     endCrop()
   end
 
-  local function cropFolder(c)
-    local folder = util.expand(cfg("save_folder") or "")
-    if folder == "" then
-      folder = util.dirname(c.path)
-    end
-    return folder
-  end
-
-  -- The first free "<stem>-2.png", "<stem>-3.png" ... for Save as new copy. Taken names,
-  -- whoever made them, are skipped, never overwritten.
-  local function freeCropName(folder, stem)
-    local n = 2
-    while noctalia.fileExists(util.joinPath(folder, stem .. "-" .. n .. ".png")) do
-      n = n + 1
-    end
-    return stem .. "-" .. n .. ".png"
-  end
 
   -- args.mode: nil on the first Apply; "replace" or "keep" once the dialog has asked.
   h["crop-apply"] = function(args)
@@ -604,7 +627,12 @@ function M.extend(core, h)
     end
     local c = crop
     local mode = type(args) == "table" and args.mode or nil
-    local folder = cropFolder(c)
+    local folder = cropFolder()
+    if folder == "" then
+      -- Cleared while cropping: the crop stays open, so it can be applied once one is set.
+      core.notifyError(tr("action.crop"), tr("notify.need_save_folder"))
+      return
+    end
     local stem = string.format("%s-crop-%dx%d", util.stem(util.displayName(c.path)), c.outW, c.outH)
     local name = stem .. ".png"
     if mode == nil and noctalia.fileExists(util.joinPath(folder, name)) then
@@ -613,9 +641,6 @@ function M.extend(core, h)
       publishCrop()
       return
     end
-    if mode == "keep" then
-      name = freeCropName(folder, stem)
-    end
     local rect = convert.cropRect(c.imageW, c.imageH, c.outW, c.outH, c.cx, c.cy, c.size)
     local tmp = util.joinPath(core.cache.dir("crops-tmp"), "crop-" .. c.seq .. ".png")
     util.run(convert.cropArgv(c.path, tmp, rect, c.outW, c.outH), function(res)
@@ -623,29 +648,22 @@ function M.extend(core, h)
         core.notifyError(tr("notify.crop_failed"), res and util.trim(res.stderr or "") or "")
         return
       end
-      -- A name that was free when Apply was clicked can be taken by the time the crop is
-      -- rendered; then the crop goes to the next free name instead of being dropped.
-      local function save(target)
-        core.cache.copyTo(tmp, folder, target, function(dest, existed)
-          if existed and mode ~= "replace" then
-            save(freeCropName(folder, stem))
-            return
-          end
-          noctalia.removeFile(tmp)
-          if dest == nil then
-            core.notifyError(tr("notify.crop_failed"), target)
-            return
-          end
-          noctalia.notify(tr("notify.crop_saved"), target)
-          local ref = core.localRef(dest)
-          ref.width, ref.height = c.outW, c.outH
-          core.station.applyItem(ref, c.output)
-          core.timers.after(3000, function()
-            core.rescan()
-          end, "rescan-after-keep")
-        end, mode == "replace")
-      end
-      save(name)
+      -- The save never replaces a file except on Replace: a name taken by the time the crop is
+      -- rendered (or Save as new copy) gives the next free "-2", "-3" ...
+      core.cache.save(tmp, folder, stem, "png", { replace = mode == "replace", start = mode == "keep" and 2 or 1 }, function(dest, err)
+        noctalia.removeFile(tmp)
+        if dest == nil then
+          core.notifyError(tr("notify.crop_failed"), err == "no_name" and tr("notify.no_free_name") or name)
+          return
+        end
+        noctalia.notify(tr("notify.crop_saved"), util.basename(dest))
+        local ref = core.localRef(dest)
+        ref.width, ref.height = c.outW, c.outH
+        core.station.applyItem(ref, c.output)
+        core.timers.after(3000, function()
+          core.rescan()
+        end, "rescan-after-keep")
+      end)
     end, 60000)
     endCrop()
   end

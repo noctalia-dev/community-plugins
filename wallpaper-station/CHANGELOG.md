@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.26.2
+
+- The cache is in the plugin's own data folder (`cache/` in `~/.local/state/noctalia/plugins/data/ashmitw/wallpaper-station`); the Cache folder setting is gone. The old cache folder is no longer used and can be deleted.
+- Saving into your folders (Keep, Download, Auto-save, Save all cached, crops, converted GIFs) never replaces a file there, also one that appears while saving: the file is copied to a hidden staging file and published under the first free name (`-2`, `-3`, ...). Only the crop's Replace replaces a file.
+- The converter writes into the plugin's cache until the GIF is done; nothing half-written is in the output folder.
+- Cropping needs a save folder; crops are no longer saved next to the original picture.
+- A GIF's copy sized for the monitor is drawn only after the GIF itself, so it can no longer be painted over by the full-size GIF arriving late.
+- Fixes: "apply failed" (and the picture not recorded) when a GIF's copy, a fullscreen window closing or an awww restart redrew it while it was still loading; files set aside by Clear were never deleted, because the sweep at start gave up while the cache was being listed; "Crop saved" showed the intended name, not the real one; Keep took a folder named like the picture as the saved picture; a cache or thumbnail path saved by an older version is no longer reused; the crop helper could delete a file at its socket path; the plugin did not start without a data folder from Noctalia; a conversion still running could be removed by the cache limit.
+
 ## 0.26.1
 
 - The Wallhaven API key is added, changed or removed in Noctalia's settings; the panel's Manage key button opens them.

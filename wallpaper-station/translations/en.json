@@ -226,10 +226,6 @@
       "label": "Aspect ratios",
       "description": "auto uses your monitors' ratios, or enter a comma list such as 16x9,21x9. Empty disables the filter. Default: auto."
     },
-    "cache_dir": {
-      "label": "Cache folder",
-      "description": "Thumbnails, Wallhaven downloads and prepared GIFs. Default: ~/.cache/wallpaper-station."
-    },
     "cache_max_mb": {
       "label": "Cache limit (MB)",
       "description": "Least recently used files are removed above this size. The current, queued and lock screen wallpapers are never removed. Default: 2048."
@@ -513,9 +509,11 @@
     "invalid_collection": "Invalid collection",
     "untrusted_url": "Untrusted address",
     "download_failed": "Download failed",
-    "http_403": "Blocked by Wallhaven's bot check"
+    "http_403": "Blocked by Wallhaven's bot check",
+    "no_cache": "No cache folder"
   },
   "reason": {
+    "no_cache": "Noctalia could not create the plugin's data folder, so nothing can be cached.",
     "no_awww": "Install awww to play GIFs.",
     "no_ffmpeg": "Install ffmpeg for this.",
     "no_ffmpeg_thumbs": "Install ffmpeg for fast thumbnails.",
@@ -709,6 +707,7 @@
     "convert_found": "New video to convert",
     "crop_saved": "Crop saved",
     "crop_failed": "Crop failed",
+    "no_free_name": "No free file name in that folder",
     "selftest_title": "Wallpaper Station self-test",
     "gif_ram_title": "Large GIF",
     "gif_ram_body": "awww may use about {mb} MB for this GIF.",

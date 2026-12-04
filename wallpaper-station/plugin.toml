@@ -1,6 +1,6 @@
 id = "ashmitw/wallpaper-station"
 name = "Wallpaper Station"
-version = "0.26.1"
+version = "0.26.2"
 plugin_api = 56
 author = "ashmitw"
 license = "MIT"
@@ -437,14 +437,6 @@ default = 2
 advanced = true
 min = 1
 max = 10
-
-[[setting]]
-key = "cache_dir"
-type = "folder"
-label_key = "settings.cache_dir.label"
-description_key = "settings.cache_dir.description"
-default = "~/.cache/wallpaper-station"
-advanced = true
 
 [[setting]]
 key = "cache_max_mb"

@@ -272,33 +272,60 @@ function M.newRunner(opts)
     return out
   end
 
-  local function finish(job, ok, err)
-    if job.state ~= "running" then
-      return
-    end
-    opts.timers.cancelTag("job-" .. job.id)
-    noctalia.removeFile(job.pidFile)
-    noctalia.removeFile(job.progressFile)
-    if ok and noctalia.fileExists(job.partFile) then
-      noctalia.renameFile(job.partFile, job.output)
-      job.state = "done"
-      job.progress = 1
-    else
-      if noctalia.fileExists(job.partFile) then
-        noctalia.removeFile(job.partFile)
-      end
-      job.state = job.cancelled and "cancelled" or "failed"
-      job.error = err
-    end
+  local function complete(job)
     publish()
     if job.onDone then
       job.onDone(job.state == "done", job)
     end
   end
 
+  local function failed(job, err)
+    if noctalia.fileExists(job.partFile) then
+      noctalia.removeFile(job.partFile)
+    end
+    job.state = job.cancelled and "cancelled" or "failed"
+    job.error = err
+    complete(job)
+  end
+
+  local function finish(job, ok, err)
+    if job.state ~= "running" or job.saving then
+      return
+    end
+    opts.timers.cancelTag("job-" .. job.id)
+    noctalia.removeFile(job.pidFile)
+    noctalia.removeFile(job.progressFile)
+    if not (ok and noctalia.fileExists(job.partFile)) then
+      failed(job, err)
+      return
+    end
+    job.progress = 1
+    if job.saveTo == nil then
+      noctalia.renameFile(job.partFile, job.output)
+      job.state = "done"
+      complete(job)
+      return
+    end
+    -- Into a folder the user owns: published by the caller, which never replaces a file
+    -- there. The job stays "running" meanwhile, so its name stays reserved.
+    job.saving = true
+    publish()
+    job.saveTo(job.partFile, function(path)
+      job.saving = false
+      if path == nil then
+        failed(job, "save failed")
+        return
+      end
+      noctalia.removeFile(job.partFile)
+      job.output = path
+      job.state = "done"
+      complete(job)
+    end)
+  end
+
   local function poll(job)
     opts.timers.after(M.POLL_MS, function()
-      if job.state ~= "running" then
+      if job.state ~= "running" or job.saving then
         return
       end
       local accepted = noctalia.readFileAsync(job.progressFile, function(text)
@@ -332,7 +359,9 @@ function M.newRunner(opts)
   end
 
   -- spec: kind, label, argvFor(partFile, progressFile), output, duration (seconds), dir,
-  -- hidden, onDone(ok, job)
+  -- hidden, onDone(ok, job), saveTo(partFile, done(path or nil)).
+  -- ffmpeg writes into dir (the plugin's cache). Without saveTo the result is renamed to
+  -- output (cache to cache); with it, saveTo publishes it and job.output becomes its path.
   function self.start(spec)
     self.seq = self.seq + 1
     local id = tostring(util.nowMs()) .. "-" .. self.seq
@@ -340,8 +369,8 @@ function M.newRunner(opts)
     noctalia.mkdirAll(dir)
     local job = {
       id = id, kind = spec.kind, label = spec.label, state = "running", progress = 0, output = spec.output, input = spec.input,
-      duration = spec.duration, hidden = spec.hidden, onDone = spec.onDone,
-      partFile = spec.output .. ".part",
+      duration = spec.duration, hidden = spec.hidden, onDone = spec.onDone, saveTo = spec.saveTo,
+      partFile = util.joinPath(dir, id .. ".gif"),
       progressFile = util.joinPath(dir, id .. ".progress"),
       pidFile = util.joinPath(dir, id .. ".pid"),
     }
@@ -362,7 +391,8 @@ function M.newRunner(opts)
 
   function self.cancel(id)
     local job = self.jobs[id]
-    if job == nil or job.state ~= "running" then
+    -- Once ffmpeg is done the GIF is being saved; that takes a moment and is not cancelled.
+    if job == nil or job.state ~= "running" or job.saving then
       return
     end
     job.cancelled = true

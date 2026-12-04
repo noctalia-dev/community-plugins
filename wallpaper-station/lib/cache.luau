@@ -24,8 +24,7 @@ local function trimRoot(root)
 end
 
 -- Startup cleanup: partial downloads and leftover temp files, searched for only inside the
--- plugin's own subfolders. cache_dir can point at a shared folder (Downloads), where other
--- programs keep their own .part files (store review 1699).
+-- plugin's own subfolders of its cache.
 function M.cleanupArgv(root)
   root = trimRoot(root)
   local argv = { "find", "-P" }
@@ -113,7 +112,7 @@ function M.pruneDecision(files, limitBytes, protected, lastAccess)
   end
   local candidates = {}
   for _, f in ipairs(files) do
-    -- Only files in the plugin's own subfolders are ever deleted, whatever cache_dir points at.
+    -- Only files in the plugin's own subfolders are ever deleted.
     if f.category ~= "other" and f.category ~= nil and not (protected and protected[f.path]) then
       table.insert(candidates, f)
     end
@@ -188,7 +187,28 @@ function M.keptName(ref)
   return util.basename(ref.path or "")
 end
 
--- opts: root(), timers, onChange()
+function M.saveArgv(mode, src, folder, stem, ext, start)
+  return { "sh", util.joinPath(noctalia.pluginDir() or ".", "scripts/save.sh"), mode, src, folder, stem, ext or "",
+    tostring(start or 1) }
+end
+
+-- "a.b.png" -> "a.b", "png"; "noext" -> "noext", "".
+function M.splitName(name)
+  local stem, ext = string.match(name, "^(.+)%.([^./]+)$")
+  if stem == nil then
+    return name, ""
+  end
+  return stem, ext
+end
+
+-- The name save.sh used for counter n.
+function M.savedName(stem, ext, n)
+  local base = n == 1 and stem or (stem .. "-" .. tostring(n))
+  return (ext ~= nil and ext ~= "") and (base .. "." .. ext) or base
+end
+
+-- opts: root() (nil when there is no cache folder: every method then does nothing), timers,
+-- onChange()
 function M.new(opts)
   local self = {
     totals = {},
@@ -203,22 +223,30 @@ function M.new(opts)
     return opts.root()
   end
 
+  function self.available()
+    return root() ~= nil
+  end
+
   function self.dir(category)
-    return util.joinPath(root(), category)
+    local r = root()
+    return r and util.joinPath(r, category) or nil
   end
 
   function self.epoch()
-    return M.epoch(root())
+    local r = root()
+    return r and M.epoch(r) or "0"
   end
 
   function self.ensureDirs()
+    if root() == nil then
+      return
+    end
     noctalia.mkdirAll(root())
     for _, c in ipairs(M.CATEGORIES) do
       noctalia.mkdirAll(self.dir(c))
     end
-    -- New dirs follow the umask; only the plugin's own subfolders are made private, so a
-    -- cache_dir pointed at a shared folder keeps its permissions.
-    local argv = { "chmod", "700" }
+    -- New dirs follow the umask; the data folder around them is already owner-only.
+    local argv = { "chmod", "700", root() }
     for _, c in ipairs(M.CATEGORIES) do
       table.insert(argv, self.dir(c))
     end
@@ -231,20 +259,37 @@ function M.new(opts)
     end
   end
 
+  -- A request while a listing runs waits for that listing and gets its result; failing it
+  -- instead made the startup sweep give up on every start, as the plugin lists at start too.
+  local refreshWaiters = {}
   function self.refresh(cb)
-    if self.refreshing then
+    if root() == nil then
       if cb then
         cb(false)
       end
       return
     end
+    if self.refreshing then
+      if cb then
+        table.insert(refreshWaiters, cb)
+      end
+      return
+    end
     self.refreshing = true
+    local function finish(ok)
+      local waiters = refreshWaiters
+      refreshWaiters = {}
+      if cb then
+        cb(ok)
+      end
+      for _, w in ipairs(waiters) do
+        w(ok)
+      end
+    end
     util.run(M.listArgv(root()), function(res)
       self.refreshing = false
       if res == nil or res.exitCode ~= 0 then
-        if cb then
-          cb(false)
-        end
+        finish(false)
         return
       end
       M.checkEpoch(root())
@@ -260,9 +305,7 @@ function M.new(opts)
       if opts.onChange then
         opts.onChange()
       end
-      if cb then
-        cb(true)
-      end
+      finish(true)
     end, 30000)
   end
 
@@ -362,6 +405,12 @@ function M.new(opts)
   -- Deletes the retired files once this is a different shell from the one that retired them
   -- (or, with no shell identity, once they are old).
   function self.sweepRetired(done)
+    if root() == nil then
+      if done then
+        done(0)
+      end
+      return
+    end
     local r = loadRetired()
     local stale = #r.paths > 0 and (
       (self.shellId ~= nil and r.shell ~= nil and r.shell ~= self.shellId)
@@ -406,6 +455,12 @@ function M.new(opts)
 
   -- done(n) gets the number of files taken out: deleted, or retired for image categories.
   function self.clear(category, protected, done, onRetire)
+    if root() == nil then
+      if done then
+        done(0, 0)
+      end
+      return
+    end
     self.refresh(function()
       local images, others = {}, {}
       for _, f in ipairs(self.files) do
@@ -439,25 +494,49 @@ function M.new(opts)
     end)
   end
 
-  -- Copies a file into the save folder; cache and library may sit on different filesystems.
-  -- An existing file of that name is kept and returned as is, unless overwrite is set.
-  function self.copyTo(src, folder, name, cb, overwrite)
+  -- Saves src into a folder the user owns through scripts/save.sh, which never replaces a
+  -- file there, also one that appears while it copies (store review 1699): the copy goes to
+  -- a hidden staging file of its own and is published under the first free name.
+  -- stem, ext: the name (ext without the dot, may be ""). opts.replace: replace stem.ext
+  -- (the crop's Replace only). opts.start: first counter tried (1 = stem.ext, n = stem-n.ext).
+  -- cb(path) with the file saved, or cb(nil, err) with err "no_name" or "failed".
+  function self.save(src, folder, stem, ext, opts, cb)
+    opts = opts or {}
     noctalia.mkdirAll(folder)
-    local dest = util.joinPath(folder, name)
-    if noctalia.fileExists(dest) and not overwrite then
-      cb(dest, true)
-      return
-    end
-    util.run({ "cp", "-f", "--", src, dest .. ".part" }, function(res)
-      if res ~= nil and res.exitCode == 0 and noctalia.renameFile(dest .. ".part", dest) then
-        cb(dest, false)
-      else
-        cb(nil, false)
+    local argv = M.saveArgv(opts.replace and "replace" or "new", src, folder, stem, ext, opts.start or 1)
+    util.run(argv, function(res)
+      local code = res and res.exitCode
+      local n = code == 0 and tonumber(util.trim(res.stdout or "")) or nil
+      if n ~= nil then
+        cb(util.joinPath(folder, M.savedName(stem, ext, n)))
+        return
       end
+      util.log("wallpaper-station: saving " .. tostring(src) .. " into " .. tostring(folder) .. " failed: "
+        .. (res and util.trim(res.stderr or "") or "no answer") .. " (" .. tostring(code) .. ")")
+      cb(nil, code == 4 and "no_name" or "failed")
     end, 60000)
   end
 
+  -- Keep, Download and the like: a file already saved under this name is the saved picture
+  -- and is returned as is (cb(path, true)); anything else with the name (a folder, a broken
+  -- link) is not, and the copy goes to the next free name.
+  function self.copyTo(src, folder, name, cb)
+    local dest = util.joinPath(folder, name)
+    local info = noctalia.fileInfo(dest)
+    if info ~= nil and not info.isDir then
+      cb(dest, true)
+      return
+    end
+    local stem, ext = M.splitName(name)
+    self.save(src, folder, stem, ext, nil, function(path)
+      cb(path, false)
+    end)
+  end
+
   function self.cleanup()
+    if root() == nil then
+      return
+    end
     noctalia.runAsync(M.cleanupArgv(root()))
   end
 
