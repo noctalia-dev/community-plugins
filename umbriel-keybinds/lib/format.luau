@@ -673,6 +673,8 @@ local function makeCompact(first, last)
     label = label,
     detail = detail,
     key = "bind:" .. (first.row.chord or "") .. "..." .. (last.row.chord or ""),
+    -- The first row's cached view still describes the icon and flags.
+    source = first.row,
   }
 end
 

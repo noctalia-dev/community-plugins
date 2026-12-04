@@ -150,18 +150,60 @@ local function toggle(key)
 end
 
 -- A row matches when the query appears in its chord, action, detail, submap or group.
-local function matchRow(needle, name, row)
-  local label, detail = format.action(row)
-  if needle == "" then
-    return { row = row, label = label, detail = detail }
+-- Row text is cached: config loads create fresh row tables, and weak keys let the
+-- old ones go. Icons and pills are filled lazily only when a row is rendered.
+local rowCache = setmetatable({}, { __mode = "k" })
+
+local function rowText(row)
+  local view = rowCache[row]
+  if not view then
+    view = {}
+    rowCache[row] = view
   end
-  local fields = {
-    name, row.chord or "", label or "", detail or "", row.submap or "",
-  }
-  for _, field in ipairs(fields) do
-    if field:lower():find(needle, 1, true) then
-      return { row = row, label = label, detail = detail }
+  if view.search == nil then
+    local label, detail = format.action(row)
+    view.label = label
+    view.detail = detail
+    view.search = table.concat({
+      row.chord or "", label or "", detail or "", row.submap or "",
+    }, "\0"):lower()
+  end
+  return view
+end
+
+local function rowPills(row)
+  local view = rowText(row)
+  if view.pills == nil then
+    local pills = format.pills(row)
+    local wheel = false
+    for _, part in ipairs(pills) do
+      if isWheelKey(part.text) then
+        wheel = true
+        break
+      end
     end
+    view.pills = pills
+    view.wheel = wheel
+  end
+  return view.pills, view.wheel
+end
+
+local function rowIcon(row)
+  local view = rowText(row)
+  if view.icon == nil then
+    view.icon = format.icon(row, desktop.glyphForProgram, plugins.glyphFor)
+  end
+  return view.icon
+end
+
+local function clearRowCache()
+  rowCache = setmetatable({}, { __mode = "k" })
+end
+
+local function matchRow(needle, nameLower, row)
+  local view = rowText(row)
+  if needle == "" or nameLower:find(needle, 1, true) or view.search:find(needle, 1, true) then
+    return { row = row, label = view.label, detail = view.detail }
   end
   return nil
 end
@@ -198,8 +240,9 @@ local function bindRow(entry)
     chord[#chord + 1] = pill(row.submap, "secondary/0.16", "secondary")
   end
   local hasWheel = false
-  for _, part in ipairs(format.pills(row)) do
-    if isWheelKey(part.text) then hasWheel = true end
+  local pills
+  pills, hasWheel = rowPills(row)
+  for _, part in ipairs(pills) do
     if part.mod then
       local role = part.role or "primary"
       chord[#chord + 1] = pill(part.text, role .. "/0.16", role)
@@ -234,7 +277,7 @@ local function bindRow(entry)
   -- Eye-catching keybind glyph; secondary icons (flags, header) stay muted.
   -- wrap_text also lets the action label use up to three lines.
   local items = {
-    ui.glyph({ name = format.icon(row, desktop.glyphForProgram, plugins.glyphFor), size = 14, color = "on_surface" }),
+    ui.glyph({ name = rowIcon(entry.source or row), size = 14, color = "on_surface" }),
     chordNode,
     ui.label({ text = actionText, fontSize = 12, flexGrow = 1, maxLines = wrapText and 3 or 1 }),
   }
@@ -615,9 +658,11 @@ local function advanceFilter(job)
   while job.groupIndex <= #result.groups do
     local group = result.groups[job.groupIndex]
     if job.current == nil then
+      local name = group.ungrouped and noctalia.tr("panel.ungrouped") or group.name
       job.current = {
         group = group,
-        name = group.ungrouped and noctalia.tr("panel.ungrouped") or group.name,
+        name = name,
+        nameLower = name:lower(),
         index = job.groupIndex,
         rows = {},
       }
@@ -625,7 +670,7 @@ local function advanceFilter(job)
     local current = job.current
 
     while job.rowIndex <= #group.rows and built < BUILD_ROWS_PER_FRAME do
-      local entry = matchRow(job.needle, current.name, group.rows[job.rowIndex])
+      local entry = matchRow(job.needle, current.nameLower, group.rows[job.rowIndex])
       if entry then current.rows[#current.rows + 1] = entry end
       job.rowIndex = job.rowIndex + 1
       built = built + 1
@@ -755,6 +800,7 @@ function onFrameTick(_delta)
     if cached then
       result, loadError = cached, nil
     else
+      clearRowCache()
       result, loadError = config.load({
         path = configPath,
         scanIncludes = scanIncludes,
@@ -792,6 +838,7 @@ function onFrameTick(_delta)
       -- their normal glyphs until the scan finishes, then redraw once.
       desktop.ensureAsync(function()
         desktopPending = false
+        clearRowCache()
         scheduleRender()
       end)
     else
