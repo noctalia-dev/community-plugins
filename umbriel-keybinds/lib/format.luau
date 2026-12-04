@@ -422,6 +422,13 @@ local function iconForNoctalia(command, pluginGlyph)
   end
   if starts(command, "session logout") or starts(command, "session-logout") then return "logout" end
   if starts(command, "bar-toggle") then return "layout-sidebar" end
+  -- Plugin panels use `panel-toggle <author>/<plugin>:<panel>`; a slash means
+  -- this is not one of Noctalia's built-in panels.
+  local panelId = command:match("^panel%-[%w%-]+%s+(%S+)")
+  if panelId and panelId:find("/", 1, true) then
+    local glyph = pluginGlyph and pluginGlyph(panelId)
+    if glyph then return glyph end
+  end
   if starts(command, "panel-") then return "app-window" end
 
   if starts(command, "media toggle") or starts(command, "media play") then return "player-play" end
