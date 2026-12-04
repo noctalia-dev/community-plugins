@@ -1,0 +1,121 @@
+# File Options
+
+A multi-tool for files and folders selected in Luciole. It inspects the
+selection, offers only the actions that fit, and writes every result beside its
+source. Nothing you already have is overwritten: most results get a numbered
+suffix when the name is taken, and conversions skip a file whose target name
+already exists.
+
+## How it works
+
+- Run it from Luciole's custom-script menu. With no selection it exits silently.
+- Actions are picked from a `noctalia dmenu` list. Choices you use most often
+  move to the top; the counts are stored under the state folder.
+- Mixed selections are handled by kind: images first, then video and audio,
+  then PDFs. If every selected item is a real folder (symlinks don't count), the
+  folder actions are shown instead.
+- Merge actions appear only when at least two matching files are selected.
+- Tools that can take a while report overall progress in a notification with a
+  **Cancel** button. Cancel and the Trash actions described below need
+  `dbus-monitor` to receive clicks; without it the notifications still appear.
+
+## Images
+
+- **Merge images into PDF** combines two or more images into `merged.pdf` beside
+  the first image, adding a numbered suffix if that name is taken.
+- **Convert images to individual PDFs** writes `<name>.pdf` for each image.
+- **Compress images** re-encodes each image at quality 85 with ImageMagick's
+  `convert`. A result that is not smaller is deleted and counted as skipped.
+- **Convert image format** asks for a format ImageMagick can write, then writes
+  `<name>.<format>`.
+
+## Video and audio
+
+- **Video Tools** first asks what to do:
+  - **Compress** re-encodes to H.264/AAC MP4 as `<name>-compressed.mp4` (CRF 28,
+    128 kbit/s audio, `faststart`). A result that is not smaller is skipped.
+  - **Convert file format** asks for an `ffmpeg` muxer and writes
+    `<name>.<extension>`.
+- **Audio** asks for an `ffmpeg` format and writes `<name>.<extension>`.
+- A conversion is skipped when its target file already exists; nothing is
+  replaced.
+- After a batch, the notification offers **Move originals to Trash** for the
+  files that were converted.
+
+## PDF
+
+- **Merge** joins two or more PDFs into `merged.pdf` beside the first one.
+- **Compress** runs Ghostscript at the level you pick:
+  - `screen` (smallest), `ebook` (balanced), `printer` (high quality), or
+    `prepress` (highest quality).
+  - Writes `<name>-compressed.pdf` and deletes the result when it would not be
+    smaller than the original.
+- **OCR** runs `ocrmypdf --skip-text -l eng` into `<name>-ocr.pdf`; pages that
+  already contain text are left alone. The language is fixed to English at the
+  top of the script (`OCR_LANG`).
+- **Split into images** renders pages into a new `<name>-pages` folder; pick
+  `png`, `jpeg`, or `tiff` and 150, 72, or 300 DPI.
+- **Split into pages** writes one PDF per page into `<name>-pages` with `qpdf`.
+- **Extract pages** asks for a `qpdf` page range such as `1-3,7` and writes
+  `<name>-extract.pdf`.
+- **Rotate** turns every page 90° clockwise, 180°, or 90° counter-clockwise into
+  `<name>-rotated.pdf`.
+- **Extract text** writes a layout-preserving `<name>.txt`; an empty result is
+  removed.
+- **Extract embedded images** saves the images already inside the PDF into
+  `<name>-images`, and is skipped when the PDF has none.
+
+## Folders
+
+Selecting only folders opens a smaller menu:
+
+- **Compress contents** walks every selected folder, finds each image, video,
+  and PDF, and compresses it beside itself:
+  - images at quality 85 (`-compressed.<ext>`),
+  - video to H.264/AAC MP4 (`-compressed.mp4`),
+  - PDFs with Ghostscript's `ebook` level (`-compressed.pdf`).
+
+  Existing results and files that would not shrink are skipped, and the
+  originals are kept. The notification summarises compressed, skipped, and
+  failed counts.
+
+- **Merge folders** (two or more folders) copies the other folders into one
+  destination:
+  - Pick one of the selected folders as the destination, or type a name to
+    create a new folder beside them. Prefix the name with `+` to force creating
+    it when the text would otherwise match a listed folder.
+  - Identical files are skipped, and a different file with the same name gets a
+    `-2`, `-3`, … suffix. A folder that already exists at the target is merged
+    into instead of replaced.
+  - If a selected folder lies inside another selected folder, the merge is
+    refused.
+  - Cancelling removes a destination folder the script had just created. If you
+    merged into an existing folder, partial files may remain, but the originals
+    are untouched.
+  - When everything succeeded, the notification offers **Delete originals**,
+    which moves the source folders to the Trash with `gio`.
+
+## Output names
+
+Results stay next to their source. The common suffixes are `-compressed`,
+`-ocr`, `-extract`, `-rotated`, `-pages`, `-images`, and `merged`; numbered
+variants such as `merged-2.pdf` are used instead of overwriting.
+
+## Requirements
+
+`File Options` needs `sh`, `busctl` for notifications, `noctalia` for its menus,
+and the usual core utilities (`find`, `file`, `stat`, `mktemp`, `setsid`). Each
+action checks for the tools it needs and reports a missing command instead of
+failing silently.
+
+| Task | Commands |
+| --- | --- |
+| Notifications, Cancel, and Trash actions | `busctl`, `dbus-monitor` |
+| Images | `img2pdf`, `convert` (ImageMagick 6), `magick` (ImageMagick 7) |
+| Video and audio | `ffmpeg`, `ffprobe` |
+| PDF | `qpdf`, `pdfinfo`, `gs`, `ocrmypdf`, `pdftoppm`, `pdftotext`, `pdfimages` |
+| Trash | `gio` |
+
+Settings and menu usage counts live under `$XDG_STATE_HOME/luciole` (usually
+`~/.local/state/luciole`). Results are written beside their source, so those
+folders must be writable.

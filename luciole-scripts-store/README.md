@@ -1,0 +1,70 @@
+# Luciole Scripts Store
+
+Enable, disable, and read the documentation for Luciole file-manager scripts from
+a Noctalia panel, without opening the scripts folder by hand.
+
+## Plugin
+
+| Field | Value |
+| --- | --- |
+| ID | `zatan16/luciole-scripts-store` |
+| Entries | Panel: `panel`; bar widget: `widget`; documentation layer: `doc` |
+
+## Requirements
+
+The plugin needs the standard `sh`, `stat`, and `chmod` commands. Opening the
+scripts folder uses `xdg-open` and falls back to `gio` or `luciole`; at least one
+of them must be available.
+
+## Usage
+
+Add the `widget` to the bar, or open the panel with:
+
+```sh
+noctalia msg panel-toggle zatan16/luciole-scripts-store:panel
+```
+
+The list has one row per script:
+
+- **Local scripts** show a `(local)` tag. The toggle runs `chmod` on the file in
+  Luciole's scripts folder.
+- **Plugin scripts** have no tag. Enabling one installs a managed copy into the
+  scripts folder; disabling it removes that copy again.
+
+A managed copy is tracked by the plugin, so editing it turns it into a local
+script. If a file with the same name already exists, that row is shown as a
+collision and its toggle is disabled, so the plugin never overwrites your file.
+
+When a bundled script has a Markdown document in the plugin's `readme/` folder,
+an info button appears at the right edge of its row. Clicking it dims the panel
+and opens the document in a centered card. Close the card with its close button
+or by clicking the dimmed background.
+
+The search field filters by script name. The folder button opens the scripts
+folder, and the refresh button rescans it; with **Watch for changes** turned on,
+the panel also rescans every two seconds while it is open.
+
+## Settings
+
+| Setting | Type | Default | Description |
+| --- | --- | --- | --- |
+| `scripts_dir` | `folder` | empty | Luciole's scripts folder. Empty auto-detects `$XDG_DATA_HOME/luciole/scripts`, then `~/.local/share/luciole/scripts`. |
+| `watch` | `bool` | `true` | Rescan the scripts folder while the panel is open. |
+| `glyph` | `glyph` | `script` | Glyph shown in the bar widget. |
+
+## Notes
+
+- Managed copies are installed atomically with mode `744`. Local scripts are
+  enabled with `chmod u+x,go-w` and disabled with `chmod a-x`.
+- Provenance records live in the plugin data folder and contain the device and
+  inode of each installed copy. A file you paste into the scripts folder
+  yourself stays local even when its name and contents match a bundled script.
+- Documentation files are optional and follow the bundled script's name:
+  `readme/File Options.md`, `readme/Browse KDE Connect Device.md`, and
+  `readme/Send via KDE Connect.md` document the bundled scripts.
+- Luciole hides scripts that are writable by group or others, or owned by
+  another user. It only lists 64 scripts and inspects 1024 folder entries, so the
+  panel warns when those limits are exceeded.
+- The plugin writes only inside the scripts folder and its own plugin data
+  folder. It spawns `sh`, `stat`, and `chmod`, and one of `xdg-open`, `gio`, or
+  `luciole` when you open the folder. It makes no network requests.

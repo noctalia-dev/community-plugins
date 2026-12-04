@@ -1,0 +1,206 @@
+#!/bin/sh
+# Opens a KDE Connect device's files in the Luciole window this script was started from.
+
+# 1 = type the path into the current Luciole window; 0 = open a new Luciole window
+SAME_WINDOW=1
+
+# Without compositor IPC (niri, Hyprland, or Umbriel) the window can't be
+# verified, so the path is only typed if the mount took at most this many
+# seconds (otherwise focus may have moved on)
+MAX_WAIT=3
+
+# notify <summary> <body>: notification via D-Bus, shown as "Luciole"
+notify() {
+  busctl --user -- call org.freedesktop.Notifications /org/freedesktop/Notifications \
+    org.freedesktop.Notifications Notify "susssasa{sv}i" \
+    "Luciole" 0 "" "$1" "$2" 0 0 -1 >/dev/null 2>&1
+  return 0
+}
+
+# ---- window focus verification -------------------------------------------
+#
+# Same-window opening needs to know that keystrokes will land in the right
+# window. niri, Hyprland, and Umbriel each expose the focused window and a way
+# to focus a window by id over their own IPC; the helpers below hide those
+# differences. When none of them is available the script falls back to the
+# MAX_WAIT time limit instead of guessing.
+
+compositor=""
+win_id=""
+why=""
+
+# Print the running compositor's name, or fail when none can be queried.
+# Session variables identify the compositor that is actually running, so an
+# installed-but-unused CLI is never asked about the wrong session. The probes
+# cover launches where those variables are missing (for example from a service).
+detect_compositor() {
+  if [ -n "$NIRI_SOCKET" ] && command -v niri >/dev/null 2>&1; then
+    printf '%s\n' niri
+  elif [ -n "$HYPRLAND_INSTANCE_SIGNATURE" ] && command -v hyprctl >/dev/null 2>&1; then
+    printf '%s\n' hyprland
+  elif [ -n "$UMBRIEL_SOCKET" ] && command -v umbriel >/dev/null 2>&1; then
+    printf '%s\n' umbriel
+  elif command -v niri >/dev/null 2>&1 && niri msg --json focused-window >/dev/null 2>&1; then
+    printf '%s\n' niri
+  elif command -v hyprctl >/dev/null 2>&1 && hyprctl activewindow -j >/dev/null 2>&1; then
+    printf '%s\n' hyprland
+  elif command -v umbriel >/dev/null 2>&1 && umbriel focused-window --json >/dev/null 2>&1; then
+    printf '%s\n' umbriel
+  else
+    return 1
+  fi
+}
+
+# First string value of a key in a single-line JSON reply. The replies are
+# compact and flat enough for grep/sed; this keeps the script free of jq.
+json_string() {
+  printf '%s' "$2" | grep -o "\"$1\": *\"[^\"]*\"" | head -n 1 | sed 's/^[^:]*: *"//; s/"$//'
+}
+
+# First numeric value of a key in a single-line JSON reply (niri window ids).
+json_number() {
+  printf '%s' "$2" | grep -o "\"$1\": *[0-9][0-9]*" | head -n 1 | sed 's/^[^:]*: *//'
+}
+
+focused_json() {
+  case $compositor in
+    niri)     niri msg --json focused-window 2>/dev/null ;;
+    hyprland) hyprctl activewindow -j 2>/dev/null ;;
+    umbriel)  umbriel focused-window --json 2>/dev/null ;;
+  esac
+}
+
+# Application id/class of a window entry.
+window_app() {
+  case $compositor in
+    niri)     json_string app_id "$1" ;;
+    hyprland) json_string class "$1" ;;
+    umbriel)  json_string app_id "$1" ;;
+  esac
+}
+
+# Stable id used to focus the window and to check it again afterwards.
+window_id() {
+  case $compositor in
+    niri)     json_number id "$1" ;;
+    hyprland) json_string address "$1" ;;
+    umbriel)  json_string id "$1" ;;
+  esac
+}
+
+focus_window() {
+  case $compositor in
+    niri)     niri msg action focus-window --id "$win_id" >/dev/null 2>&1 ;;
+    hyprland) hyprctl dispatch "focuswindow address:$win_id" >/dev/null 2>&1 ;;
+    umbriel)  umbriel msg window-focus "$win_id" >/dev/null 2>&1 ;;
+  esac
+}
+
+current_window_id() {
+  window_id "$(focused_json)"
+}
+
+# Remember which window the script was started from, before any picker steals
+# focus. This runs only when same-window opening is requested.
+if [ "$SAME_WINDOW" = 1 ] && compositor=$(detect_compositor); then
+  fw=$(focused_json)
+  app=$(window_app "$fw" | tr '[:upper:]' '[:lower:]')
+  if [ -z "$app" ]; then
+    why="couldn't identify the starting window"
+  else
+    case $app in
+      *luciole*)
+        win_id=$(window_id "$fw")
+        [ -z "$win_id" ] && why="couldn't read the starting window's id"
+        ;;
+      *) why="the window you ran this from isn't Luciole" ;;
+    esac
+  fi
+fi
+
+command -v kdeconnect-cli >/dev/null || { notify "KDE Connect" "kdeconnect-cli not found"; exit 1; }
+
+# Paired and reachable devices, one "id name" per line
+devices=$(kdeconnect-cli -a --id-name-only 2>/dev/null)
+[ -z "$devices" ] && { notify "KDE Connect" "No reachable devices"; exit 1; }
+
+if [ "$(printf '%s\n' "$devices" | wc -l)" -eq 1 ]; then
+  # Exactly one device: use it directly
+  id=${devices%% *}
+else
+  # Several: show names with the id in brackets so duplicate names stay distinct
+  choice=$(printf '%s\n' "$devices" \
+    | awk '{ id = $1; $1 = ""; sub(/^ /, ""); print $0 "  (" id ")" }' \
+    | noctalia dmenu -p "Open device") || exit 0
+  [ -z "$choice" ] && exit 0
+  id=$(printf '%s' "$choice" | sed -n 's/.*(\([^()]*\))$/\1/p')
+fi
+
+# Look the name up by id; empty means the id isn't a real device
+name=$(printf '%s\n' "$devices" | awk -v id="$id" '$1 == id { $1 = ""; sub(/^ /, ""); print; exit }')
+[ -z "$name" ] && { notify "KDE Connect" "Unknown device"; exit 1; }
+
+# ---- mount the device's files (KDE Connect's SFTP plugin) ----
+obj="/modules/kdeconnect/devices/$id/sftp"
+iface=$(busctl --user introspect org.kde.kdeconnect "$obj" 2>/dev/null \
+  | awk '$2 == "interface" && $1 ~ /sftp$/ { print $1; exit }')
+if [ -z "$iface" ]; then
+  notify "KDE Connect" "File access isn't available for $name (enable the filesystem plugin on the phone)"
+  exit 1
+fi
+
+mount_start=$(date +%s)
+res=$(busctl --user call org.kde.kdeconnect "$obj" "$iface" mountAndWait 2>/dev/null)
+case $res in
+  *true*) ;;
+  *) notify "KDE Connect" "Couldn't mount $name (is sshfs installed, and storage access allowed on the phone?)"
+     exit 1 ;;
+esac
+
+mp=$(busctl --user call org.kde.kdeconnect "$obj" "$iface" mountPoint 2>/dev/null \
+  | sed -n 's/^s "\(.*\)"$/\1/p')
+[ -n "$mp" ] && [ -d "$mp" ] || { notify "KDE Connect" "Couldn't find where $name was mounted"; exit 1; }
+
+# Android's main storage; the mount root itself is often not listable
+path=$mp
+[ -d "$mp/storage/emulated/0" ] && path="$mp/storage/emulated/0"
+
+# ---- open it in Luciole ----
+same_ok=0
+if [ "$SAME_WINDOW" = 1 ]; then
+  if ! command -v wtype >/dev/null 2>&1; then
+    why="wtype isn't installed"
+  elif [ -n "$compositor" ]; then
+    if [ -n "$win_id" ]; then
+      # Bring the Luciole window we started from back to the front and check it
+      # is really focused: keystrokes must never land in some other window.
+      focus_window
+      tries=0
+      while [ "$tries" -lt 5 ]; do
+        sleep 0.2
+        [ "$(current_window_id)" = "$win_id" ] && break
+        tries=$((tries + 1))
+      done
+      if [ "$(current_window_id)" = "$win_id" ]; then
+        same_ok=1
+      else
+        why="couldn't focus the Luciole window"
+      fi
+    fi   # (otherwise $why already explains why the starting window can't be used)
+  elif [ $(( $(date +%s) - mount_start )) -le "$MAX_WAIT" ]; then
+    same_ok=1   # no compositor to verify with, but the mount was quick
+  else
+    why="the mount took long enough that focus may have moved"
+  fi
+fi
+
+if [ "$same_ok" = 1 ]; then
+  wtype -M ctrl -k l -m ctrl        # Ctrl+L: edit the location bar
+  wtype -M ctrl -k a -m ctrl        # select what's in it, so typing replaces it
+  wtype -- "$path"
+  wtype -k Return
+  exit 0
+fi
+
+[ "$SAME_WINDOW" = 1 ] && notify "KDE Connect" "Opened a new Luciole window instead: $why"
+luciole "$path" >/dev/null 2>&1 &
