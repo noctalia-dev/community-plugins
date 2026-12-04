@@ -44,6 +44,8 @@ The search field filters by script name. The folder button opens the scripts
 folder, and the refresh button rescans it; with **Watch for changes** turned on,
 the panel also rescans every two seconds while it is open.
 
+**NOTE:** To upload your scripts to the store, clone this repo, add your scripts to `luciole-scripts-store/scripts/` (and add an optional `script.md` file with the same file name as the sript to `luciole-scripts-store/readme`) and make a Pull Request to upstream
+
 ## Settings
 
 | Setting | Type | Default | Description |
