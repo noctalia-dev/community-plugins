@@ -40,7 +40,25 @@ local function expand(path, base)
   return path
 end
 
+-- Noctalia's reader reads to EOF, so check metadata before opening the file.
+-- A directory or an oversized regular file is rejected without being read; the
+-- post-read cap still catches a file that grows between the check and the read.
 local function read(path)
+  local info, infoError = noctalia.fileInfo(path)
+  if type(info) ~= "table" then
+    return nil, infoError or "unreadable"
+  end
+  if info.isDir == true then
+    return nil, "path is a directory"
+  end
+  local size = tonumber(info.size)
+  if size == nil then
+    return nil, "cannot determine file size"
+  end
+  if size > MAX_BYTES then
+    return nil, "file is larger than 1 MiB"
+  end
+
   local text, err = noctalia.readFile(path)
   if not text then
     return nil, err or "unreadable"
