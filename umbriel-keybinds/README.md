@@ -61,7 +61,8 @@ If `config_path` is empty, the plugin uses the first config it finds:
 - Consecutive numbered shortcuts are shown as a range, such as
   `Switch to workspace 1 - 9`.
 - Icons are chosen locally from each action, app, or installed plugin manifest;
-  nothing is downloaded. Unknown actions use a keyboard icon.
+  nothing is downloaded. Unknown actions use a keyboard icon, and spawned
+  programs with no matching desktop entry use a generic app icon.
 - **No commands are run.** Actions and programs are only displayed; the plugin
   never spawns them or launches their desktop entries.
 - Includes are applied in Umbriel's order — required includes, then optional
@@ -72,6 +73,6 @@ If `config_path` is empty, the plugin uses the first config it finds:
 - The plugin does not poll in the background. It checks for changes when the
   panel opens and re-reads the whole config if anything it depends on changed;
   refresh bypasses the cache and forces a full read.
-- The only file written is `keybinds-cache.json` in the plugin's own data
-  directory. The cache never touches your config, included files, or desktop
-  entries.
+- The only persistent file written is `keybinds-cache.json` in the plugin's own
+  data directory; a temporary file is renamed into place when it is updated. The
+  cache never touches your config, included files, or desktop entries.

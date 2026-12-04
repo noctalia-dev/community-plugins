@@ -23,7 +23,7 @@
     "optional_missing": "Optional includes not found: {count}",
     "parse_error": "Could not parse {path}:{line}:{col}: {message}",
     "cycle": "Skipped an include cycle or duplicate: {path}",
-    "limit": "Stopped scanning includes at {path}: too many files or too much data",
+    "limit": "Stopped scanning includes at {path}: too many files",
     "marker": "Ignoring Umbriel Settings groups: {message}",
     "used_fallback": "Showing {path}; no user config was found",
     "more": "{count} more not shown"
