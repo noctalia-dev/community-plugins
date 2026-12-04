@@ -1,0 +1,76 @@
+id = "jslandau/unified-taskbar"
+name = "Unified Taskbar"
+version = "0.3.0"
+plugin_api = 54
+description = "Horizontal workspace and window taskbar supporting Niri and Umbriel"
+
+author = "jslandau"
+license = "MIT"
+icon = "view-list-symbolic"
+tags = ["bar", "service", "productivity", "niri"]
+dependencies = ["niri"]
+
+[[widget]]
+id = "taskbar"
+entry = "widget.luau"
+
+[[widget.setting]]
+key = "max_width"
+type = "int"
+label_key = "settings_max_width_label"
+description_key = "settings_max_width_description"
+default = 800
+min = 160
+max = 4096
+
+[[widget.setting]]
+key = "item_width"
+type = "int"
+label_key = "settings_item_width_label"
+description_key = "settings_item_width_description"
+default = 160
+min = 64
+max = 400
+
+[[widget.setting]]
+key = "item_gap"
+type = "int"
+label_key = "settings_item_gap_label"
+description_key = "settings_item_gap_description"
+default = 4
+min = 0
+max = 24
+
+[[widget.setting]]
+key = "workspace_gap"
+type = "int"
+label_key = "settings_workspace_gap_label"
+description_key = "settings_workspace_gap_description"
+default = 6
+min = 0
+max = 24
+
+[[widget.setting]]
+key = "min_title_width"
+type = "int"
+label_key = "settings_min_title_width_label"
+description_key = "settings_min_title_width_description"
+default = 40
+min = 24
+max = 100
+
+[[widget.setting]]
+key = "workspace_label_mode"
+type = "select"
+label_key = "settings_workspace_label_mode_label"
+description_key = "settings_workspace_label_mode_description"
+default = "numerical"
+options = [
+    { value = "numerical", label_key = "settings_workspace_label_mode_numerical" },
+    { value = "initial", label_key = "settings_workspace_label_mode_initial" },
+    { value = "fullname", label_key = "settings_workspace_label_mode_fullname" },
+]
+
+[[service]]
+id = "niri"
+entry = "service.luau"
