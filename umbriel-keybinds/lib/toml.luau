@@ -32,32 +32,98 @@ local function skipAllSpace(text, pos)
   return string.find(text, "[^ \t\r\n]", pos) or #text + 1
 end
 
+-- Number of newlines consumed by a value, so a multiline string advances the
+-- reported line number instead of re-reading its body as config lines.
+local function countLines(text, fromPos, toPos)
+  local _, count = string.sub(text, fromPos, toPos - 1):gsub("\r\n", "\n"):gsub("\n", "\n")
+  return count
+end
+
+local function parseBasicEscape(text, pos, line, out)
+  local escape = string.sub(text, pos, pos)
+  if ESCAPES[escape] then
+    out[#out + 1] = ESCAPES[escape]
+    return pos + 1
+  elseif escape == "u" or escape == "U" then
+    local digits = escape == "u" and 4 or 8
+    local hex = string.sub(text, pos + 1, pos + digits)
+    local codepoint = #hex == digits and not string.find(hex, "%X") and tonumber(hex, 16)
+    if codepoint == nil or codepoint > 0x10FFFF then
+      fail(line, pos, "invalid unicode escape")
+    end
+    out[#out + 1] = utf8.char(codepoint)
+    return pos + digits + 1
+  end
+  fail(line, pos, "invalid escape sequence")
+end
+
 local function parseString(text, pos, line)
   local quote = string.sub(text, pos, pos)
   local basic = quote == '"'
-  pos = pos + 1
+  local triple = string.sub(text, pos, pos + 2) == string.rep(quote, 3)
   local out = {}
+
+  if triple then
+    pos = pos + 3
+    -- TOML trims one newline immediately after the opening delimiter.
+    if string.sub(text, pos, pos + 1) == "\r\n" then
+      pos = pos + 2
+    elseif string.sub(text, pos, pos) == "\n" or string.sub(text, pos, pos) == "\r" then
+      pos = pos + 1
+    end
+
+    while pos <= #text do
+      local char = string.sub(text, pos, pos)
+      if char == quote then
+        local run = 0
+        while string.sub(text, pos + run, pos + run) == quote do run = run + 1 end
+        if run >= 3 then
+          -- Up to two quotes directly before the closing delimiter belong to
+          -- the value itself (TOML's long-string rule).
+          for _ = 1, run - 3 do out[#out + 1] = quote end
+          return table.concat(out), pos + run
+        end
+        for _ = 1, run do out[#out + 1] = quote end
+        pos = pos + run
+      elseif basic and char == "\\" then
+        local nextChar = string.sub(text, pos + 1, pos + 1)
+        if nextChar == "\n" or nextChar == "\r" then
+          pos = pos + 1
+          while pos <= #text and string.sub(text, pos, pos):match("[ \t\r\n]") do pos = pos + 1 end
+        else
+          local look = pos + 1
+          while string.sub(text, look, look) == " " or string.sub(text, look, look) == "\t" do
+            look = look + 1
+          end
+          local after = string.sub(text, look, look)
+          if nextChar == " " or nextChar == "\t" then
+            if after == "\n" or after == "\r" then
+              pos = look
+              while pos <= #text and string.sub(text, pos, pos):match("[ \t\r\n]") do pos = pos + 1 end
+            else
+              fail(line, pos, "invalid escape sequence")
+            end
+          else
+            pos = parseBasicEscape(text, pos + 1, line, out)
+          end
+        end
+      else
+        out[#out + 1] = char
+        pos = pos + 1
+      end
+    end
+    fail(line, pos, "unterminated string")
+  end
+
+  pos = pos + 1
   while pos <= #text do
     local char = string.sub(text, pos, pos)
     if char == quote then
       return table.concat(out), pos + 1
+    elseif char == "\n" or char == "\r" then
+      fail(line, pos, "unterminated string")
     elseif basic and char == "\\" then
-      local escape = string.sub(text, pos + 1, pos + 1)
-      if ESCAPES[escape] then
-        out[#out + 1] = ESCAPES[escape]
-        pos = pos + 2
-      elseif escape == "u" or escape == "U" then
-        local digits = escape == "u" and 4 or 8
-        local hex = string.sub(text, pos + 2, pos + digits + 1)
-        local codepoint = #hex == digits and not string.find(hex, "%X") and tonumber(hex, 16)
-        if codepoint == nil or codepoint > 0x10FFFF then
-          fail(line, pos, "invalid unicode escape")
-        end
-        out[#out + 1] = utf8.char(codepoint)
-        pos = pos + digits + 2
-      else
-        fail(line, pos, "invalid escape sequence")
-      end
+      pos = parseBasicEscape(text, pos + 1, line, out)
     else
       out[#out + 1] = char
       pos = pos + 1
@@ -184,32 +250,11 @@ local function parseStringArray(text, pos, line)
   end
 end
 
--- True when every bracket in an accumulated files value is closed.
-local function balanced(text)
-  local quote, depth, pos = nil, 0, 1
-  while pos <= #text do
-    local char = string.sub(text, pos, pos)
-    if quote ~= nil then
-      if quote == '"' and char == "\\" then
-        pos = pos + 1
-      elseif char == quote then
-        quote = nil
-      end
-    elseif char == '"' or char == "'" then
-      quote = char
-    elseif char == "#" then
-      pos = string.find(text, "\n", pos, true) or #text
-    elseif char == "[" then
-      depth = depth + 1
-    elseif char == "]" then
-      depth = depth - 1
-    end
-    pos = pos + 1
-  end
-  return quote == nil and depth <= 0
-end
+-- `scanIncludes` defaults to true for direct callers. config.luau passes false
+-- when include scanning is off, so a malformed include cannot block the config.
+function M.read(text, scanIncludes)
+  if scanIncludes == nil then scanIncludes = true end
 
-function M.read(text)
   local section = nil
   local binds = {}
   local required, optional = {}, {}
@@ -217,6 +262,7 @@ function M.read(text)
 
   while pos <= #text do
     line = line + 1
+    local lineStart = pos
     local newline = string.find(text, "\n", pos, true)
     local current = string.sub(text, pos, (newline or #text + 1) - 1)
     if current:sub(-1) == "\r" then
@@ -232,23 +278,24 @@ function M.read(text)
           section = trim(section)
         end
       elseif section == "keybinds" then
-        local ok, key, value = pcall(function()
-          local cursor = skipSpace(current, 1)
+        local ok, key, value, stop = pcall(function()
+          local cursor = skipSpace(text, lineStart)
           local chord
-          chord, cursor = parseKey(current, cursor, line)
-          cursor = skipSpace(current, cursor)
-          if current:sub(cursor, cursor) ~= "=" then
+          chord, cursor = parseKey(text, cursor, line)
+          cursor = skipSpace(text, cursor)
+          if string.sub(text, cursor, cursor) ~= "=" then
             fail(line, cursor, "expected '=' after a key")
           end
-          cursor = skipSpace(current, cursor + 1)
+          cursor = skipSpace(text, cursor + 1)
           local bind
-          bind, cursor = parseValue(current, cursor, line)
-          cursor = skipSpace(current, cursor)
-          local extra = current:sub(cursor, cursor)
-          if extra ~= "" and extra ~= "#" then
+          bind, cursor = parseValue(text, cursor, line)
+          cursor = skipSpace(text, cursor)
+          local extra = string.sub(text, cursor, cursor)
+          if extra ~= "" and extra ~= "#" and extra ~= "\r" and extra ~= "\n" then
             fail(line, cursor, "unexpected text after the value")
           end
-          return chord, bind
+          local endOfLine = string.find(text, "\n", cursor, true)
+          return chord, bind, endOfLine and (endOfLine + 1) or (#text + 1)
         end)
         if not ok then
           local err = key
@@ -258,24 +305,25 @@ function M.read(text)
           return nil, err
         end
         binds[#binds + 1] = { key = key, value = value }
-      elseif section == "include" or section == "include.optional" then
-        local key, rest = current:match("^%s*([%w_%-]+)%s*=%s*(.*)$")
+        local consumed = countLines(text, lineStart, stop)
+        pos = stop
+        line = line + math.max(consumed - 1, 0)
+      elseif scanIncludes and (section == "include" or section == "include.optional") then
+        local key = current:match("^%s*([%w_%-]+)%s*=")
         if key == "files" then
-          while not balanced(rest) do
-            if pos > #text then
-              fail(line, 1, "unterminated array")
+          local equals = string.find(text, "=", lineStart, true)
+          local valueStart = skipSpace(text, equals + 1)
+          local ok, list, stop = pcall(function()
+            local cursor = skipAllSpace(text, valueStart)
+            while string.sub(text, cursor, cursor) == "#" do
+              local commentEnd = string.find(text, "\n", cursor, true)
+              cursor = skipAllSpace(text, commentEnd and (commentEnd + 1) or (#text + 1))
             end
-            line = line + 1
-            newline = string.find(text, "\n", pos, true)
-            rest = rest .. "\n" .. string.sub(text, pos, (newline or #text + 1) - 1)
-            pos = (newline or #text) + 1
-          end
-
-          local start = skipAllSpace(rest, 1)
-          if rest:sub(start, start) ~= "[" then
-            fail(line, start, "expected an array for files")
-          end
-          local ok, list = pcall(parseStringArray, rest, start, line)
+            if string.sub(text, cursor, cursor) ~= "[" then
+              fail(line, cursor, "expected an array for files")
+            end
+            return parseStringArray(text, cursor, line)
+          end)
           if not ok then
             local err = list
             if type(err) ~= "table" then
@@ -288,6 +336,9 @@ function M.read(text)
           for _, entry in ipairs(list) do
             target[#target + 1] = entry
           end
+          local consumed = countLines(text, lineStart, stop)
+          pos = stop
+          line = line + math.max(consumed - 1, 0)
         end
       end
     end
