@@ -399,6 +399,7 @@ body:
         - w-engine
         - wallpaper-brightness
         - wallpaper-deck
+        - wallpaper-station
         - wallpaper-switcher
         - wallpaper-widget
         - warp
