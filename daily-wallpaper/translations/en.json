@@ -36,7 +36,6 @@
   },
   "widget": {
     "loading_short": "Loading…",
-    "panel_launch_failed": "Could not open the Daily Wallpaper panel.",
     "title": "Daily Wallpaper",
     "tooltip_error": "Could not fetch today's wallpaper caption.",
     "tooltip_loading": "Fetching today's wallpaper caption…"
