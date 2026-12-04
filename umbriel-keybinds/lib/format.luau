@@ -333,14 +333,35 @@ local function resolveProgram(command, depth)
   return first, nil
 end
 
+-- Direction of a relative volume/brightness change in a shell command, e.g.
+-- `+5%`, `5%+`, `-5%`, `5%-`, `light -A 5`, `light -U 5`.
+local function commandDirection(cmd)
+  if cmd:find("%d%%%+") or cmd:find("%d%+") or cmd:find("%s%+%d")
+    or cmd:find("%s%-a%s") or cmd:find("%s%-%-inc") then
+    return 1
+  end
+  if cmd:find("%d%%%-") or cmd:find("%d%-") or cmd:find("%s%-%d")
+    or cmd:find("%s%-u%s") or cmd:find("%s%-%-dec") then
+    return -1
+  end
+  return 0
+end
+
 local function iconForCli(program, command)
   local p = program
   local cmd = (command or ""):lower()
 
   if p == "pactl" or p == "wpctl" or p == "amixer" then
-    if cmd:find("set-source", 1, true) or cmd:find("mic", 1, true) then
+    local mic = cmd:find("set-source", 1, true) or cmd:find("source", 1, true)
+      or cmd:find("mic", 1, true) or cmd:find("capture", 1, true)
+    if mic then
+      if cmd:find("mute", 1, true) then return "microphone-off" end
       return "microphone"
     end
+    if cmd:find("mute", 1, true) then return "volume-off" end
+    local direction = commandDirection(cmd)
+    if direction > 0 then return "volume" end
+    if direction < 0 then return "volume-2" end
     return "volume"
   end
   if p == "playerctl" then
@@ -349,7 +370,10 @@ local function iconForCli(program, command)
     if cmd:find("previous", 1, true) or cmd:find("prev", 1, true) then return "player-track-prev" end
     return "player-play"
   end
-  if p == "brightnessctl" or p == "light" then return "brightness-up" end
+  if p == "brightnessctl" or p == "light" then
+    if commandDirection(cmd) < 0 then return "brightness-down" end
+    return "brightness-up"
+  end
   if p == "grim" or p == "slurp" or p == "wayshot" or p == "spectacle" or p == "hyprshot"
     or starts(p, "screenshot") or p == "flameshot" then
     return "screenshot"
@@ -397,13 +421,15 @@ local function iconForNoctalia(command)
   if starts(command, "media pause") then return "player-pause" end
   if starts(command, "media next") then return "player-track-next" end
   if starts(command, "media previous") then return "player-track-prev" end
-  if starts(command, "volume-up") then return "volume-2" end
-  if starts(command, "volume-down") then return "volume" end
+  -- Tabler's names are counter-intuitive: `volume` is the loud speaker and
+  -- `volume-2` is the quiet one.
+  if starts(command, "volume-up") then return "volume" end
+  if starts(command, "volume-down") then return "volume-2" end
   if starts(command, "volume-mute") then return "volume-off" end
-  if starts(command, "mic-volume-up") then return "microphone" end
-  if starts(command, "mic-volume-down") or starts(command, "mic-volume-mute") then
-    return "microphone-off"
+  if starts(command, "mic-volume-up") or starts(command, "mic-volume-down") then
+    return "microphone"
   end
+  if starts(command, "mic-volume-mute") then return "microphone-off" end
 
   if starts(command, "screenshot") then return "screenshot" end
   if starts(command, "brightness-up") then return "brightness-up" end
