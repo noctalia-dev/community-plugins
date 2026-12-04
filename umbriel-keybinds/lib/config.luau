@@ -149,12 +149,7 @@ local function candidatePaths()
     if saved then
       saved = trim(saved)
       if saved ~= "" then
-        if saved == "~" or saved:sub(1, 2) == "~/" then
-          saved = home .. saved:sub(2)
-        elseif saved:sub(1, 1) ~= "/" then
-          saved = home .. "/" .. saved
-        end
-        add(saved, false)
+        add(expand(saved, home), false)
       end
     end
   end
@@ -292,7 +287,12 @@ function M.load(options)
     return true
   end
 
-  mainPath, tested, fromSystem = M.resolve(options)
+  mainPath = options.mainPath
+  tested = options.tested or {}
+  fromSystem = options.fromSystem == true
+  if mainPath == nil then
+    mainPath, tested, fromSystem = M.resolve(options)
+  end
 
   if mainPath == nil then
     return nil, { kind = "missing", tried = tested }

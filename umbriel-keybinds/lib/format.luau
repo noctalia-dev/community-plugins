@@ -78,20 +78,6 @@ local PANEL_GLYPHS = {
   theme = "palette",
 }
 
-local CONTROL_CENTER_GLYPHS = {
-  home = "layout-dashboard",
-  audio = "volume",
-  media = "player-play",
-  network = "wifi",
-  bluetooth = "bluetooth",
-  notifications = "bell",
-  calendar = "calendar",
-  system = "activity",
-  power = "power",
-  weather = "cloud",
-  monitor = "device-desktop",
-}
-
 -- Panel commands can target a sub-panel (`control-center notifications`) or
 -- pass an argument that leads somewhere specific (`launcher "/tr "`). Keep
 -- that tail so the label is as specific as the icon resolver. A built-in
@@ -116,12 +102,23 @@ local function panelLabel(target)
     if key == "home" then
       return title(name)
     end
-    if CONTROL_CENTER_GLYPHS[key] or PANEL_GLYPHS[key] then
+    if PANEL_GLYPHS[key] then
       return title(key)
     end
   end
   return title(name) .. " · " .. title(table.concat(args, " "))
 end
+
+local NOCTALIA_LABELS = {
+  ["volume-up"] = "Volume Up",
+  ["volume-down"] = "Volume Down",
+  ["volume-mute"] = "Mute Volume",
+  ["brightness-up"] = "Brightness Up",
+  ["brightness-down"] = "Brightness Down",
+  ["screenshot-region"] = "Screenshot Region",
+  ["screenshot-window"] = "Screenshot Window",
+  ["screenshot-fullscreen"] = "Screenshot Fullscreen",
+}
 
 local function noctaliaLabel(command)
   local verb, panel = command:match("^(panel%-toggle)%s+(.+)$")
@@ -154,17 +151,7 @@ local function noctaliaLabel(command)
     return "Session · " .. title(session)
   end
 
-  local known = {
-    ["volume-up"] = "Volume Up",
-    ["volume-down"] = "Volume Down",
-    ["volume-mute"] = "Mute Volume",
-    ["brightness-up"] = "Brightness Up",
-    ["brightness-down"] = "Brightness Down",
-    ["screenshot-region"] = "Screenshot Region",
-    ["screenshot-window"] = "Screenshot Window",
-    ["screenshot-fullscreen"] = "Screenshot Fullscreen",
-  }
-  return known[command] or title(command)
+  return NOCTALIA_LABELS[command] or title(command)
 end
 
 local function shortPath(token)
@@ -275,12 +262,6 @@ local TERMINAL_EMULATORS = {
 }
 
 local APP_GLYPHS = {
-  -- terminal emulators
-  kitty = "terminal", ["kitty-term"] = "terminal", kitten = "terminal",
-  foot = "terminal", footclient = "terminal", alacritty = "terminal",
-  wezterm = "terminal", ghostty = "terminal", konsole = "terminal",
-  ["gnome-terminal"] = "terminal", ["xfce4-terminal"] = "terminal",
-  kgx = "terminal", ptyxis = "terminal", xterm = "terminal", urxvt = "terminal",
   -- browsers
   firefox = "browser", ["firefox-esr"] = "browser", librewolf = "browser",
   waterfox = "browser", floorp = "browser", zen = "browser",
@@ -302,6 +283,11 @@ local APP_GLYPHS = {
   obsidian = "notebook", steam = "device-gamepad-2", lutris = "device-gamepad-2",
   heroic = "device-gamepad-2", pavucontrol = "volume", ["noctalia"] = "app-window",
 }
+
+-- Terminal emulators share one glyph; keep the two lists in sync by deriving it.
+for name in pairs(TERMINAL_EMULATORS) do
+  APP_GLYPHS[name] = "terminal"
+end
 
 local function resolveProgram(command, depth)
   depth = depth or 0
@@ -505,8 +491,8 @@ local function iconForNoctalia(command, pluginGlyph)
   if panelCommand then
     local first, second = panelArgs:match("^(%S+)%s*(%S*)")
     local glyph
-    if first == "control-center" and second ~= "" then
-      glyph = CONTROL_CENTER_GLYPHS[second] or PANEL_GLYPHS[first]
+    if first == "control-center" and second ~= "" and second ~= "home" then
+      glyph = PANEL_GLYPHS[second] or PANEL_GLYPHS[first]
     else
       glyph = PANEL_GLYPHS[first]
     end

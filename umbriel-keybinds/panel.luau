@@ -97,12 +97,10 @@ end
 -- A hit skips reading every config/include file and skips TOML parsing. The
 -- memory copy makes repeated panel opens within one runtime file-read free;
 -- the disk copy is only consulted after a plugin reload or shell restart.
-local function cachedResult()
-  if forceReload then return nil end
+local function cachedResult(mainPath)
+  if forceReload or not mainPath then return nil end
 
   local settings = cacheSettings()
-  local mainPath = config.resolve({ path = configPath })
-  if not mainPath then return nil end
 
   if memoryCache and cache.matches(memoryCache, settings, mainPath) then
     return memoryCache.result
@@ -175,16 +173,17 @@ local function pill(text, fill, color)
   })
 end
 
+local FLAG_BADGES = {
+  { field = "allow_when_locked", glyph = "lock", key = "flags.locked" },
+  { field = "allow_when_inhibited", glyph = "shield", key = "flags.inhibited" },
+  { field = "release", glyph = "arrow-up", key = "flags.release" },
+}
+
 local function flags(row)
   local out = {}
-  local badges = {
-    { on = row.allow_when_locked, glyph = "lock", label = noctalia.tr("flags.locked") },
-    { on = row.allow_when_inhibited, glyph = "shield", label = noctalia.tr("flags.inhibited") },
-    { on = row.release, glyph = "arrow-up", label = noctalia.tr("flags.release") },
-  }
-  for _, badge in ipairs(badges) do
-    if badge.on then
-      out[#out + 1] = ui.row({ tooltip = badge.label, align = "center" }, {
+  for _, badge in ipairs(FLAG_BADGES) do
+    if row[badge.field] then
+      out[#out + 1] = ui.row({ tooltip = noctalia.tr(badge.key), align = "center" }, {
         ui.glyph({ name = badge.glyph, size = 12, color = "on_surface_variant" }),
       })
     end
@@ -258,14 +257,6 @@ local function rowColumnsForNodes(nodes)
     columns[#columns + 1] = ui.column({ gap = compactEntries and 4 or 8, flexGrow = 1 }, part)
   end
   return ui.row({ gap = 12, align = "start" }, columns)
-end
-
-local function rowColumnsFor(rows)
-  local nodes = {}
-  for _, entry in ipairs(rows) do
-    nodes[#nodes + 1] = bindRow(entry)
-  end
-  return rowColumnsForNodes(nodes)
 end
 
 local function cardLineCount(entry)
@@ -381,35 +372,6 @@ local function cardProps(entry)
   for key, value in pairs(CARD_PROPS) do props[key] = value end
   props.key = entry.group.key
   return props
-end
-
-local function card(entry)
-  local hidden = isCollapsed(entry.group.key) and query == ""
-  local children = { cardHeader(entry) }
-  if not hidden then
-    children[#children + 1] = rowColumnsFor(entry.rows)
-  end
-  return ui.column(cardProps(entry), children)
-end
-
-local function cards(groups)
-  local parts
-  if optimizeColumnHeights then
-    parts = packCards(groups, cardColumns)
-  else
-    -- Ordered flow: contiguous Umbriel Settings order, split evenly by count.
-    parts = chunk(groups, cardColumns)
-  end
-
-  local columns = {}
-  for _, part in ipairs(parts) do
-    local items = {}
-    for _, entry in ipairs(part) do
-      items[#items + 1] = card(entry)
-    end
-    columns[#columns + 1] = ui.column({ gap = 12, flexGrow = 1 }, items)
-  end
-  return ui.row({ gap = 12, align = "start" }, columns)
 end
 
 -- ---------- status ----------
@@ -601,7 +563,7 @@ local function body(groups, cardsNode)
     })
   else
     items[#items + 1] = ui.scroll({ key = "scroll_" .. listRev, flexGrow = 1 },
-      { cardsNode or cards(groups) })
+      { cardsNode })
   end
 
   return items
@@ -788,11 +750,18 @@ function onFrameTick(_delta)
     listRev = listRev + 1
     readSettings()
 
-    local cached = cachedResult()
+    local mainPath, tested, fromSystem = config.resolve({ path = configPath })
+    local cached = cachedResult(mainPath)
     if cached then
       result, loadError = cached, nil
     else
-      result, loadError = config.load({ path = configPath, scanIncludes = scanIncludes })
+      result, loadError = config.load({
+        path = configPath,
+        scanIncludes = scanIncludes,
+        mainPath = mainPath,
+        tested = tested,
+        fromSystem = fromSystem,
+      })
       if result then
         memoryCache = cache.capture(result, cacheSettings())
         cacheSavePending = memoryCache ~= nil
