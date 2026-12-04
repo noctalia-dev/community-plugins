@@ -273,7 +273,7 @@ function M.load(options)
     files[#files + 1] = path
     if path == mainPath then mainText = text end
 
-    local doc, parseError = toml.read(text)
+    local doc, parseError = toml.read(text, options.scanIncludes == true)
     if not doc then
       warn("parse", {
         path = path,
