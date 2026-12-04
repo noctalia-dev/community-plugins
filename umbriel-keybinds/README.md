@@ -60,8 +60,8 @@ If `config_path` is empty, the plugin uses the first config it finds:
   shortcuts without a group appear under **Ungrouped**.
 - Consecutive numbered shortcuts are shown as a range, such as
   `Switch to workspace 1 - 9`.
-- Icons are chosen locally from each action or app; nothing is downloaded.
-  Unknown actions use a keyboard icon.
+- Icons are chosen locally from each action, app, or installed plugin manifest;
+  nothing is downloaded. Unknown actions use a keyboard icon.
 - **No commands are run.** Actions and programs are only displayed; the plugin
   never spawns them or launches their desktop entries.
 - Includes are applied in Umbriel's order — required includes, then optional

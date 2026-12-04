@@ -7,6 +7,7 @@ local config = require("./lib/config.luau")
 local cache = require("./lib/cache.luau")
 local format = require("./lib/format.luau")
 local desktop = require("./lib/desktop.luau")
+local plugins = require("./lib/plugins.luau")
 
 -- ---------- state ----------
 local configPath = ""
@@ -252,7 +253,7 @@ local function bindRow(entry)
   -- Eye-catching keybind glyph; secondary icons (flags, header) stay muted.
   -- wrap_text also lets the action label use up to three lines.
   local items = {
-    ui.glyph({ name = format.icon(row, desktop.glyphForProgram), size = 14, color = "on_surface" }),
+    ui.glyph({ name = format.icon(row, desktop.glyphForProgram, plugins.glyphFor), size = 14, color = "on_surface" }),
     chordNode,
     ui.label({ text = actionText, fontSize = 12, flexGrow = 1, maxLines = wrapText and 3 or 1 }),
   }

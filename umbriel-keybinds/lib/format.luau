@@ -397,8 +397,15 @@ local function iconForCli(program, command)
   return nil
 end
 
-local function iconForNoctalia(command)
+local function iconForNoctalia(command, pluginGlyph)
   command = command:lower()
+
+  local pluginId = command:match("^plugin%s+(%S+)")
+  if pluginId then
+    local glyph = pluginGlyph and pluginGlyph(pluginId)
+    return glyph or "app-window"
+  end
+
   if starts(command, "panel-toggle launcher") or starts(command, "panel-open launcher")
     or starts(command, "panel-toggle apps") then
     return "apps"
@@ -415,7 +422,7 @@ local function iconForNoctalia(command)
   end
   if starts(command, "session logout") or starts(command, "session-logout") then return "logout" end
   if starts(command, "bar-toggle") then return "layout-sidebar" end
-  if starts(command, "panel-") or starts(command, "plugin") then return "app-window" end
+  if starts(command, "panel-") then return "app-window" end
 
   if starts(command, "media toggle") or starts(command, "media play") then return "player-play" end
   if starts(command, "media pause") then return "player-pause" end
@@ -592,17 +599,18 @@ end
 
 -- A local Tabler glyph name. Unknown actions stay keyboard; no remote icons.
 -- `resolver`, when supplied, maps a spawned program to a glyph (e.g. a
--- freedesktop Categories lookup); returning nil falls back safely.
-function M.icon(row, resolver)
+-- freedesktop Categories lookup); `pluginGlyph` maps a plugin id to the icon
+-- from that plugin's own manifest. Returning nil falls back safely.
+function M.icon(row, resolver, pluginGlyph)
   local actionName = trim(actionText(row)):lower()
   if actionName == "" then return "keyboard" end
 
   local command = spawnCommand(actionName)
   local target = command or actionName
   if starts(target, "noctalia msg ") then
-    return iconForNoctalia(target:sub(14))
+    return iconForNoctalia(target:sub(14), pluginGlyph)
   elseif starts(target, "noctalia ") then
-    return iconForNoctalia(target:sub(10))
+    return iconForNoctalia(target:sub(10), pluginGlyph)
   end
 
   if command then
