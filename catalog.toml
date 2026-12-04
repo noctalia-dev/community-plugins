@@ -6590,8 +6590,8 @@ tags = ["panel", "system", "utility"]
 [[plugin]]
 id = "crian/screenshot-menu"
 name = "Screenshot Menu"
-version = "1.0.0"
-updated_at = 1796256932
+version = "1.1.0"
+updated_at = 1796343300
 added_at = 1796256932
 author = "crian"
 license = "MIT"
