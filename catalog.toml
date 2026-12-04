@@ -6599,3 +6599,16 @@ icon = "screenshot"
 description = "Screenshot chooser panel: region, region with annotation, monitor, window, freeze and annotate."
 plugin_api = 43
 tags = ["panel", "utility"]
+
+[[plugin]]
+id = "jslandau/unified-taskbar"
+name = "Unified Taskbar"
+version = "0.3.0"
+updated_at = 1796342635
+added_at = 1796342635
+author = "jslandau"
+license = "MIT"
+icon = "view-list-symbolic"
+description = "Horizontal workspace and window taskbar supporting Niri and Umbriel"
+plugin_api = 54
+tags = ["bar", "service", "productivity", "niri"]
