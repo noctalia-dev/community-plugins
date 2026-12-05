@@ -588,12 +588,8 @@ function onOpen(_context)
     syncSelectedIndexToActive()
   end
 
-  if #allWallpapers > 0 then
-    displayedIndex = selectedIndex
-    render()
-  else
-    loadWallpapers(false)
-  end
+  displayedIndex = selectedIndex
+  loadWallpapers(true)
 end
 
 function onClose()
