@@ -2,14 +2,14 @@
 
 id = "gonzobonzogit/ollama-chat"
 name = "Ollama Chat"
-version = "1.1.0"
+version = "1.1.2"
 plugin_api = 47 
 author = "gonzobonzogit"
 license = "MIT"
 deprecated = false
 icon = "brain"
 description = "Chat with local ollama models right from the Noctalia bar."
-tags = ["AI", "productivity", "bar"]
+tags = ["ai", "productivity", "bar", "panel"]
 dependencies = ["ollama"]
 
 
