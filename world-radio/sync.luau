@@ -335,8 +335,45 @@ end
 
 -- ---- album cover lookup ----------------------------------------------------
 
+-- string.lower only folds ASCII, but stations often send names like "JUSTĖ"
+-- in capitals while the catalogs spell them "Justė". Fold Latin-1, Latin
+-- Extended-A, Greek and Cyrillic capitals too.
+local function lowerCodepoint(c)
+  if c < 0x80 then
+    return (c >= 0x41 and c <= 0x5A) and c + 0x20 or c
+  elseif c >= 0xC0 and c <= 0xDE and c ~= 0xD7 then
+    return c + 0x20
+  elseif c >= 0x100 and c <= 0x17F then
+    if c == 0x178 then
+      return 0xFF
+    elseif (c <= 0x137 or (c >= 0x14A and c <= 0x177)) and c % 2 == 0 then
+      return c + 1
+    elseif ((c >= 0x139 and c <= 0x148) or c >= 0x179) and c % 2 == 1 then
+      return c + 1
+    end
+  elseif c >= 0x391 and c <= 0x3AB and c ~= 0x3A2 then
+    return c + 0x20
+  elseif c >= 0x410 and c <= 0x42F then
+    return c + 0x20
+  elseif c >= 0x400 and c <= 0x40F then
+    return c + 0x50
+  end
+  return c
+end
+
+local function lowerUtf8(text)
+  if utf8.len(text) == nil then
+    return text:lower()
+  end
+  local out = {}
+  for _, c in utf8.codes(text) do
+    table.insert(out, utf8.char(lowerCodepoint(c)))
+  end
+  return table.concat(out)
+end
+
 local function norm(text)
-  text = tostring(text or ""):lower():gsub("’", "'")
+  text = lowerUtf8(tostring(text or "")):gsub("’", "'")
   text = text:gsub("%b()", " "):gsub("%b[]", " ")
   text = text:gsub("%f[%w]feat%.?%s.*", " "):gsub("%f[%w]ft%.?%s.*", " "):gsub("%f[%w]featuring%s.*", " ")
   text = text:gsub("%p", " "):gsub("%s+", " ")
