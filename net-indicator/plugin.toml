@@ -1,0 +1,88 @@
+# Net Indicator — themed network up/down fill indicators, Noctalia v5
+# plugin.
+#
+# Replaces the built-in `net-down`/`net-up` sysmon widgets (compiled into
+# the shell, unthemeable) with a self-drawn arrow icon that fills with
+# throughput, plus a compact Mbit/Gbit rate readout.
+#
+# One [[service]] samples /proc/net/dev and publishes it via noctalia.state;
+# the one [[widget]] type below is a thin presentation client, instantiated
+# twice (direction = down, direction = up).
+#
+# gauge.luau ports jrohland/claudecode's ring.luau palette-resolution
+# technique to a self-drawn, fixed-size SVG icon instead of a ring. See
+# LICENSE in this directory.
+
+id = "fennstef/net-indicator"
+name = "Net Indicator"
+version = "0.1.0"
+# 26 for noctalia.getSetting (gauge.luau reads theme.source/theme.pure_black_dark
+# through it, same gate ring.luau needed it for).
+plugin_api = 26
+author = "fennstef"
+license = "MIT"
+icon = "arrow-down"
+description = "Themed network up/down fill indicators as fixed-width self-drawn icons."
+tags = ["system", "network", "indicator", "bar", "service"]
+
+# Sampling reads /proc/net/dev directly via noctalia.readFile -- no
+# subprocess, no external command dependencies.
+dependencies = []
+
+# Net fill scale: a configurable fixed ceiling, not autoscale. Fill fraction
+# for both widget instances is min(1, current_mbit / net_max_mbit).
+[[setting]]
+key = "net_max_mbit"
+type = "int"
+label_key = "settings.net_max_mbit.label"
+description_key = "settings.net_max_mbit.description"
+default = 50
+min = 1
+max = 10000
+
+# The two values this plugin's text color/opacity ramp got hand-tuned
+# against during development (see net.luau's textColor) -- exposed as
+# settings instead of baked-in constants so retuning doesn't need a code
+# edit + rebuild.
+[[setting]]
+key = "net_idle_opacity"
+type = "int"
+label_key = "settings.net_idle_opacity.label"
+description_key = "settings.net_idle_opacity.description"
+default = 22
+min = 0
+max = 100
+
+# 100 = linear ramp. Below 100, lower values front-load the ramp more
+# aggressively (opacity rises quickly at low fractions, then tapers off
+# approaching full fill) -- exponent is this / 100.
+[[setting]]
+key = "net_opacity_curve"
+type = "int"
+label_key = "settings.net_opacity_curve.label"
+description_key = "settings.net_opacity_curve.description"
+default = 40
+min = 10
+max = 100
+
+# Headless background service: owns the /proc/net/dev sampler.
+[[service]]
+id = "service"
+entry = "service.luau"
+
+# Network fill indicator: one generic widget type, instantiated twice
+# (direction = down / up), each reading its half of one shared sampler.
+[[widget]]
+id = "net"
+entry = "net.luau"
+
+  [[widget.setting]]
+  key = "direction"
+  type = "select"
+  label_key = "settings.direction.label"
+  description_key = "settings.direction.description"
+  default = "down"
+  options = [
+    { value = "down", label_key = "settings.direction.options.down" },
+    { value = "up", label_key = "settings.direction.options.up" },
+  ]
