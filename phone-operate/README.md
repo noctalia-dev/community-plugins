@@ -93,7 +93,7 @@ that device immediately.
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `state_update_interval` | `int` | `30` | Seconds between KDE Connect device refreshes. `0` disables auto-refresh. |
-| `enable_charging_animation` | `bool` | `true` | Highlight the bar widget while a device is charging. |
+| `enable_charging_animation` | `bool` | `true` | Highlight the bar widget in the primary colour while a device is charging; otherwise it uses the bar colour. |
 | `show_device_name` | `bool` | `false` | Show the selected device's name or alias in the bar widget. |
 | `battery_display` | `select` | `icon_and_percent` | What the bar widget shows: icon, percentage, both, or nothing. |
 | `migrated_notice` | `string` | `` | Informational: device image and name are edited in the panel. |
@@ -131,13 +131,16 @@ without Noctalia, a phone, filesystem writes, or spawned commands:
 
 ```sh
 lua phone-operate/tests/regressions.lua phone-operate widget
+lua phone-operate/tests/regressions.lua phone-operate widget-colors
 lua phone-operate/tests/regressions.lua phone-operate panel
 lua phone-operate/tests/regressions.lua phone-operate service
 ```
 
-They cover the bar widget layout on vertical bars, panel cards and native file
-picker chunking/path resolution (including directories over 256 entries), and
-service `file://` URL encoding and target resolution.
+They cover the bar widget layout on vertical bars, the bar widget's inherited
+colours and charging gate, panel cards (with a charging battery, an unnamed
+favorite contact, and an empty SMS destination), native file picker
+chunking/path resolution (including directories over 256 entries), and service
+`file://` URL encoding and target resolution.
 
 ## Notes
 
