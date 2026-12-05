@@ -1,6 +1,7 @@
 --!nonstrict
 -- Action tiles and the remote typing form share the same explicit command path.
 local palette = require("../palette.luau")
+local sharing = require("../../sharing.luau")
 
 local M = { primaryHeight = 100, secondaryHeight = 62, typingHeight = 86 }
 local gap, padding = 8, 10
@@ -128,13 +129,23 @@ end
 function M.render(context, width, model, components, actions)
   local phone, online, snapshot = context.phone, context.online, model.snapshot
   local id = model.selected
-  local scope = model.actionScope
   local screen = components.activeSession(context.session, "screen")
   local webcam = components.activeSession(context.session, "webcam")
   local ringing = phone and phone.ringing == true
-  local ringKnown = phone and type(phone.ringing) == "boolean"
-  local transfer = online and #snapshot.devices == 1
-  local transferReason = not online and context.unavailable or noctalia.tr("home.select_recipient")
+  local ringKnown = snapshot.extendedApi and phone and type(phone.ringing) == "boolean"
+  local transferBusy = actions.actionBusy("transfer")
+  local transfer = online and not transferBusy and sharing.recipient(snapshot.devices, id, snapshot.extendedApi) ~= nil
+  local share = actions.bindAction("transfer", id)
+  local target = { name = phone and sharing.name(snapshot.devices, phone) or "" }
+  local openApp = snapshot.extendedApi and snapshot.filePickerUnavailable
+  local transferReason = not online and context.unavailable or transferBusy and noctalia.tr("home.waiting")
+    or noctalia.tr(snapshot.extendedApi and "notifications.no_device" or "home.select_recipient")
+  local typingHint = not online and context.unavailable
+    or not snapshot.extendedApi and noctalia.tr("home.update_app")
+    or snapshot.sessionBusy and noctalia.tr("home.waiting")
+    or not context.session and noctalia.tr("controls.unknown")
+    or not context.canSession("keyboard") and noctalia.tr("home.typing_unavailable")
+    or noctalia.tr("home.typing_hint")
   local ringReason = not online and context.unavailable
     or (snapshot.ringBusy and noctalia.tr("home.waiting"))
     or (not ringKnown and noctalia.tr("home.update_app"))
@@ -150,14 +161,18 @@ function M.render(context, width, model, components, actions)
       active = screen, primary = true,
     },
     {
-      key = "files", icon = "folder", onClick = function() actions.openFiles(id, scope) end,
-      title = noctalia.tr("home.files"), caption = noctalia.tr("home.files_caption"),
-      tooltip = transfer and noctalia.tr("home.files_hint") or transferReason, enabled = transfer,
+      key = "files", icon = "folder", onClick = function() share({ action = openApp and "open" or "files" }) end,
+      title = noctalia.tr(openApp and "common.open_app" or "home.files"),
+      caption = noctalia.tr(openApp and "home.files_choose_recipient" or "home.files_caption"),
+      tooltip = transfer and (openApp and noctalia.tr("home.files_fallback")
+        or noctalia.tr(snapshot.extendedApi and "home.files_target" or "home.files_hint", target)) or transferReason,
+      enabled = transfer,
     },
     {
-      key = "clipboard", icon = "clipboard", command = "clipboard",
+      key = "clipboard", icon = "clipboard", onClick = function() share({ action = "clipboard" }) end,
       title = noctalia.tr("home.clipboard"), caption = noctalia.tr("home.clipboard_caption"),
-      tooltip = transfer and noctalia.tr("home.clipboard_hint") or transferReason, enabled = transfer,
+      tooltip = transfer and noctalia.tr(snapshot.extendedApi and "home.clipboard_target" or "home.clipboard_hint", target)
+        or transferReason, enabled = transfer,
     },
     {
       key = "ring", icon = ringing and "player-stop" or "target", command = "ring",
@@ -175,8 +190,9 @@ function M.render(context, width, model, components, actions)
       key = "camera", icon = "camera", command = "camera", device = id,
       title = noctalia.tr(snapshot.cameraBusy and "common.starting" or "home.camera"),
       caption = noctalia.tr("home.camera_caption"),
-      tooltip = not online and context.unavailable or noctalia.tr("home.camera_hint"),
-      enabled = online and not snapshot.cameraBusy,
+      tooltip = not online and context.unavailable
+        or noctalia.tr(snapshot.extendedApi and "home.camera_hint" or "home.update_app"),
+      enabled = online and snapshot.extendedApi and not snapshot.cameraBusy,
     },
     {
       key = "webcam", icon = "video", command = "session",
@@ -188,7 +204,7 @@ function M.render(context, width, model, components, actions)
     {
       key = "typing", icon = "keyboard", command = "session",
       title = noctalia.tr("home.typing"), caption = noctalia.tr("home.typing_caption"),
-      tooltip = noctalia.tr("home.typing_hint"), enabled = context.canSession("keyboard"),
+      tooltip = typingHint, enabled = context.canSession("keyboard"),
       device = id, value = { kind = "keyboard", on = true },
     },
   }, width, true, model, components, actions)

@@ -1,8 +1,8 @@
 {
   "setup": {
     "title": "Connect NectarLink",
-    "intro": "The plugin is installed. Phone features need the separate NectarLink application with this integration's extended API.",
-    "install": "1. Choose a Linux package, then install and start NectarLink for Noctalia.",
+    "intro": "The plugin connects to the NectarLink desktop app. Full phone controls require local API level 2.",
+    "install": "1. Choose a Linux package from the release page, then install and start NectarLink.",
     "api": "2. In the application's settings, enable Local automation API.",
     "pair": "3. Add your phone in NectarLink and confirm pairing on both devices.",
     "instructions": "Linux packages",
@@ -15,8 +15,8 @@
     "unauthorized": "The application rejected authorization. Make sure both programs run as the same user with the same profile, then check again.",
     "auth_changed": "Connection settings changed. Checking the new connection; check the phone before retrying any previously pending action.",
     "no_devices": "Application connected, but no phones were returned. Add or check your phone in NectarLink.",
-    "unsupported": "This API route is unavailable. Check that the extended-API fork is running, not an ordinary upstream build.",
-    "invalid_response": "The application returned an incompatible response. Check that NectarLink for Noctalia is running.",
+    "unsupported": "This feature needs an official NectarLink desktop build with local API level 2.",
+    "invalid_response": "The application returned an incompatible response. Check the running NectarLink build.",
     "permission": "The application denied access. Check feature permissions and settings; this response alone does not identify the cause.",
     "timeout": "Connection check timed out. Check that the application is running, then try checking again."
   },
@@ -44,7 +44,7 @@
     "phone": "Phone",
     "settings": "Plugin settings",
     "open_app": "Open NectarLink",
-    "fork_help": "Open the NectarLink for Noctalia release page",
+    "releases_help": "Open the official NectarLink release page",
     "refresh": "Refresh",
     "refresh_page": "Refresh section",
     "previous_page": "Previous page",
@@ -196,9 +196,13 @@
     "files": "Files",
     "files_caption": "Send to phone",
     "files_hint": "Choose files to send",
+    "files_target": "Send files to {name}",
+    "files_fallback": "Choose the files and recipient in NectarLink",
+    "files_choose_recipient": "Choose recipient",
     "clipboard": "Clipboard",
     "clipboard_caption": "Share clipboard text",
     "clipboard_hint": "Send clipboard text to the phone",
+    "clipboard_target": "Send current clipboard text to {name}",
     "stop_ring": "Stop ringing",
     "find_phone": "Find phone",
     "ring_caption": "Ring the device",
@@ -217,6 +221,7 @@
     "typing": "Text input",
     "typing_caption": "Type from this PC",
     "typing_hint": "Enable text entry on the selected phone",
+    "typing_unavailable": "Remote typing is unavailable. On Android, check NectarLink → Settings → Permissions → Control from your PC → Use your PC’s mouse and keyboard.",
     "notifications": "Notifications · {count}",
     "no_notifications": "No notifications",
     "notifications_failed": "Couldn't load notifications",
@@ -283,7 +288,7 @@
     },
     "unsupported": {
       "title": "API feature unavailable",
-      "body": "Route not found. The extended-API fork is required. The help button opens its installation guide."
+      "body": "Use an official NectarLink desktop build with local API level 2. The help button opens the release page."
     },
     "invalid_response": {
       "title": "Unexpected API response",
@@ -326,6 +331,14 @@
     "launch_failed": "Could not start NectarLink. Check the path and execute permission; run it in a terminal to diagnose missing libraries.",
     "browser_failed": "Could not open the browser. Release page: {url}",
     "action_timeout": "No confirmation. Check the phone/PC before retrying; there is no automatic retry.",
+    "transfer_accepted": "NectarLink accepted the request for {name}.",
+    "transfer_cancelled": "Nothing sent. The selected device or connection changed, or its availability could not be verified.",
+    "transfer_too_large": "Nothing sent. The clipboard text or file list exceeds the size limit.",
+    "clipboard_failed": "Could not read the current clipboard from NectarLink. Nothing sent.",
+    "clipboard_empty": "No shareable text in the current PC clipboard.",
+    "picker_unavailable": "File picker unavailable. Use Open NectarLink on Home to choose the recipient there. Refresh to try the picker again.",
+    "picker_invalid": "Nothing sent. Select regular local files with UTF-8 filenames.",
+    "picker_timeout": "File selection timed out after one minute. Nothing sent.",
     "session_timeout": "No reply to session control. Checking its state.",
     "type_timeout": "No confirmation of delivery. Text remains in the field; there is no automatic retry.",
     "toggle_timeout": "No reply to the toggle request. Checking its state.",
@@ -369,7 +382,7 @@
     },
     "device": {
       "title": "Choosing a phone",
-      "body": "Switch devices on Home. Check the phone name before using its controls. Quick file and clipboard sharing need exactly one online phone."
+      "body": "Select an online device on Home. Files and clipboard text go to that device on API level 2. On older Desktop builds, quick sharing requires a single paired device."
     },
     "messages": {
       "title": "SMS and notifications",
@@ -419,13 +432,13 @@
       "title": "Searching for apps",
       "body": "Press Enter or Search to apply the query. A new search starts on the first page; clear the query and search again to see all apps."
     },
-    "fork": {
-      "title": "Extended-API build required",
-      "body": "The upstream build cannot replace the fork's page/control API. The book icon opens the NectarLink for Noctalia installation guide."
+    "api": {
+      "title": "Local API level 2",
+      "body": "Full phone controls require an official NectarLink desktop build with local API level 2. Older builds still show basic device information."
     },
     "niri": {
-      "title": "Niri: Island intercepts clicks",
-      "body": "The Noctalia build retains the original Island. The separate NectarLink for Niri project documents the workaround; no compositor replacement is needed."
+      "title": "Niri: Nectar Island",
+      "body": "On Niri, NectarLink hides an empty Island so it does not intercept clicks. The official Niri and Noctalia guide shows how to keep it in one place."
     },
     "checks": {
       "title": "Where to start",
