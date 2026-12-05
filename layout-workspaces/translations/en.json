@@ -1,0 +1,65 @@
+{
+  "settings": {
+    "slots": {
+      "label": "Minimum workspaces",
+      "description": "Minimum number of workspaces. On Hyprland, empty slots are shown up to this count. On Umbriel, the bar output's minimum workspace count is set to this value; a fixed workspace inventory is left unchanged."
+    },
+    "gap": {
+      "label": "Spacing",
+      "description": "Gap between workspace slots in pixels."
+    },
+    "persistent_workspaces": {
+      "label": "Persistent workspaces",
+      "description": "Hyprland, single monitor: keep the workspace slots alive even when empty. Ignored on Umbriel or with multiple monitors."
+    },
+    "focused_output_only": {
+      "label": "Focused output only",
+      "description": "Only highlight the active workspace on the monitor that currently has focus; other monitors show it in the occupied color."
+    },
+    "label_source": {
+      "label": "Label source",
+      "description": "Show the workspace number or its name.",
+      "id": "Number",
+      "name": "Name"
+    },
+    "max_label_chars": {
+      "label": "Maximum label characters",
+      "description": "Truncate long workspace names. Numeric labels are never truncated."
+    },
+    "urgent_color": {
+      "label": "Color: urgent",
+      "description": "Color role for workspaces that request attention."
+    },
+    "color_active": {
+      "label": "Color: active",
+      "description": "Color role of the active workspace glyph."
+    },
+    "color_occupied": {
+      "label": "Color: occupied",
+      "description": "Color role of workspaces that contain windows."
+    },
+    "color_empty": {
+      "label": "Color: empty",
+      "description": "Color role of empty workspace slots."
+    },
+    "color": {
+      "primary": "Primary",
+      "secondary": "Secondary",
+      "tertiary": "Tertiary",
+      "on_surface": "Text",
+      "on_surface_variant": "Text (secondary)",
+      "outline_variant": "Outline",
+      "error": "Error"
+    }
+  },
+  "layout": {
+    "dwindle": "Dwindle",
+    "master": "Master",
+    "monocle": "Monocle",
+    "scrolling": "Scrolling",
+    "stacking": "Stacking"
+  },
+  "workspace": {
+    "tooltip": "Workspace {id}"
+  }
+}
