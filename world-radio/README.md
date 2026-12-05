@@ -218,6 +218,28 @@ turns each new id into an MPRIS Next (`dir = 1`) or Previous (`dir = -1`).
   so it stays readable even for streams that would otherwise report a generic
   `stream` title. The mini player reads the current song from the stream's own
   ICY metadata instead, so it does not depend on MPRIS titles.
+- **Discord Rich Presence** (only when `discord_rpc` is on; nothing below
+  happens otherwise):
+  - *Network* - for each new song, `https://itunes.apple.com/search` and, if
+    that misses, `https://api.deezer.com/search` are queried with the artist
+    and title to find an album cover. A cover is only used when both the
+    artist and the title match. The station logo URL is fetched once to check
+    that it is a real image, and when it is missing or dead,
+    `https://www.google.com/s2/favicons` is asked for the station site's
+    favicon. Results are cached in memory. Only image URLs are sent to
+    Discord, which loads them itself.
+  - *Process* - `perl discord-ipc.pl` is started while a station is playing
+    and holds the connection to Discord's local IPC socket
+    (`$XDG_RUNTIME_DIR/discord-ipc-*`, including the Flatpak/Snap/Vesktop
+    locations). It exits when the option is turned off, ~30 s after playback
+    stops, or when Noctalia exits. Process checks use `processMatches`, so no
+    extra commands are spawned.
+  - *Files* - the service writes the activity to
+    `$XDG_RUNTIME_DIR/noctalia-world-radio-discord.txt` (tmpfs) only when it
+    changes, and removes it when the option is turned off. Helper errors go to
+    `$XDG_RUNTIME_DIR/noctalia-world-radio-discord.log`.
+  - Pausing through MPRIS clears the presence (uses `noctalia.mediaPlayer()`,
+    plugin API 51; on older shells the presence just stays until Stop).
 
 ## License
 
