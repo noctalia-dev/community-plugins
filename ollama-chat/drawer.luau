@@ -111,15 +111,15 @@ local function apiKey()
 end
 
 local function requestHeaders(includeContentType)
-	local headers = { ["Accept"] = "application/json" }
+	local headers = { "Accept: application/json" }
 
 	if includeContentType then
-		headers["Content-Type"] = "application/json"
+		table.insert(headers, "Content-Type: application/json")
 	end
 	if isDirectCloud() then
 		local key = apiKey()
 		if key ~= "" then
-			headers["Authorization"] = "Bearer " .. key
+			table.insert(headers, "Authorization: Bearer " .. key)
 		end
 	end
 	return headers
@@ -432,7 +432,8 @@ sendMessage = function()
 	local payload = {
 		model = model,
 		messages = requestMessages(),
-		stream = false,
+		stream = true,
+		think = false,
 	}
 
 	local body, encodeErr = encodeJson(payload)
@@ -454,54 +455,40 @@ sendMessage = function()
 	status = ""
 	render()
 
-	local accepted = noctalia.http({
+	local reply = { role = "assistant", content = "", displayModel = model }
+	table.insert(messages, reply)
+
+	local handle = noctalia.httpStream({
 		url = endpoint("/chat"),
 		method = "POST",
 		headers = requestHeaders(true),
 		body = body,
-	}, function(res)
-		busy = false
-
-		local data = decodeJson(res.body or "")
-
-		local replyText = nil
-		if data and type(data.message) == "table" and type(data.message.content) == "string" then
-			replyText = data.message.content
+	}, function(line)
+		local data = decodeJson(line)
+		if data and type(data.error) == "string" then
+			reply.content = "Error: " .. data.error
+			reply.displayModel = "System"
+		elseif data and type(data.message) == "table" and type(data.message.content) == "string" then
+			reply.content = reply.content .. data.message.content
 		end
-
-		if type(res) == "table" and res.ok and replyText ~= nil and trim(replyText) ~= "" then
-			table.insert(messages, {
-				role = "assistant",
-				content = replyText,
-				displayModel = data.model or model,
-			})
-			status = ""
-		else
-			local reason = responseError(res)
-			if type(res) == "table" and res.ok and (replyText == nil or trim(replyText) == "") then
-				reason = "HTTP " .. tostring(res.status or "unknown")
-			end
-
-			table.insert(messages, {
-				role = "assistant",
-				content = "Error: " .. responseError(res),
-				displayModel = "System",
-			})
+		scrollRevision = scrollRevision + 1
+		render()
+	end, function(result)
+		busy = false
+		if reply.content == "" then
+			reply.content = "Error: HTTP "
+				.. tostring(result and result.status or "?")(" | last line: ")
+				.. shortText(lastLine)
+			reply.displayModel = "System"
 			status = "Last request failed."
 		end
-
-		scrollRevision = scrollRevision + 1
 		render()
 	end)
 
-	if not accepted then
+	if handle == nil then
 		busy = false
-		table.insert(messages, {
-			role = "assistant",
-			content = "Error: could not start chat request.",
-			displayModel = "System",
-		})
-		scrollRevision = scrollRevision + 1
+		reply.content = "Error: could not start chat request."
+		reply.displayModel = "System"
 		render()
 	end
 end
