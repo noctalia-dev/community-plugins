@@ -558,7 +558,8 @@ end
 
 local function runLens()
   shellCapture({ SCRIPT_SHELL, "region-tmp" }, SHELL_TIMEOUT_INTERACTIVE, function(path)
-    noctalia.runAsync({ SCRIPT_LENS, path }, function(res)
+    local provider = cfg("upload-provider") or "auto"
+    noctalia.runAsync({ SCRIPT_LENS, path, provider }, function(res)
       if res.exitCode == 1 then
         noctalia.notifyError(noctalia.tr("messages.missing_dep", { dep = trim(res.stdout or "") }))
       elseif res.exitCode ~= 0 then
@@ -1089,13 +1090,19 @@ local SHARE_EXIT_KEYS = {
 
 -- ── Sharing ────────────────────────────────────────────────────────────────
 
-local function expirySecs(expiry, hasKey)
-  if not hasKey then return 3 * 3600 end
-  if expiry == "1h" then return 3600 end
-  if expiry == "1d" then return 86400 end
-  if expiry == "7d" then return 7 * 86400 end
-  if expiry == "30d" then return 30 * 86400 end
-  return nil
+local function expirySecs(expiry, hasKey, host)
+  if hasKey then
+    if expiry == "1h" then return 3600 end
+    if expiry == "1d" then return 86400 end
+    if expiry == "7d" then return 7 * 86400 end
+    if expiry == "30d" then return 30 * 86400 end
+    return nil
+  end
+  -- Anonymous fallback chain (see share-upload.sh): catbox and pomf links
+  -- are long-lived, tmpfiles.org keeps files ~1h, uguu.se 3h.
+  if host == "catbox" or host == "pomf" then return nil end
+  if host == "tmpfiles" then return 3600 end
+  return 3 * 3600
 end
 
 local function pushShareHistory(entry)
@@ -1121,16 +1128,26 @@ local function shareFile(file)
   end
   local apiKey = cfg("x02-api-key") or ""
   local expiry = cfg("x02-expiry") or "7d"
+  local provider = cfg("upload-provider") or "auto"
   noctalia.runAsync(
-    { SCRIPT_SHARE, file, apiKey, expiry },
+    { SCRIPT_SHARE, file, apiKey, expiry, provider },
     function(res)
       if res.exitCode ~= 0 then
         local msg = SHARE_EXIT_KEYS[res.exitCode]
         noctalia.notifyError(if msg then noctalia.tr(msg) else noctalia.tr("messages.share_unknown_error"))
         return
       end
-      local url = trim(res.stdout or "")
-      if url == "" then
+      local url = nil
+      local host = nil
+      for line in tostring(res.stdout or ""):gmatch("[^\r\n]+") do
+        local h = line:match("^host=(%S+)%s*$")
+        if h then
+          host = trim(h)
+        elseif not url then
+          url = trim(line)
+        end
+      end
+      if url == nil or url == "" then
         noctalia.notifyError(noctalia.tr("messages.share_invalid_response"))
         return
       end
@@ -1140,7 +1157,8 @@ local function shareFile(file)
         file = file,
         time = os.time(),
         expiry = expiry,
-        expirySecs = expirySecs(expiry, apiKey ~= ""),
+        expirySecs = expirySecs(expiry, apiKey ~= "", host),
+        host = host,
       }
       pushShareHistory(entry)
       publish("shareResult", entry)
