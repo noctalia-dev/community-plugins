@@ -1,6 +1,6 @@
 # KumaCat
 
-An animated runner bar widget and hardware telemetry HUD for Noctalia. It curls up and sleeps at 0 FPS when your system is idle, walks as background tasks pick up, and breaks into a full sprint under heavy CPU, memory, or GPU loads.
+An animated 43-runner bar widget and hardware telemetry HUD for Noctalia. It curls up and sleeps at 0 FPS when your system is idle, walks as background tasks pick up, and breaks into a full sprint under heavy CPU, memory, CPU temperature, or GPU loads.
 
 ## Plugin
 
@@ -11,7 +11,7 @@ An animated runner bar widget and hardware telemetry HUD for Noctalia. It curls 
 
 ## Usage
 
-Add the "KumaCat" widget to any bar from Settings -> Bar -> Add Widget. Select the widget to toggle an attached telemetry HUD panel showing CPU, memory, and GPU gauges along with a live synchronized runner and settings shortcut. Select anywhere outside the panel to dismiss it.
+Add the "KumaCat" widget to any bar from Settings -> Bar -> Add Widget. Select the widget to toggle an attached telemetry HUD panel showing CPU, memory, and GPU gauges, a live synchronized runner preview, a 43-runner visual gallery picker, and a direct shortcut to plugin settings. Select anywhere outside the panel to dismiss it.
 
 The panel can also be toggled directly over IPC:
 
@@ -21,25 +21,29 @@ noctalia msg panel-toggle mhdomer/kumacat:panel
 
 ## Settings
 
+All settings live in Plugin Settings (accessible from Settings -> Plugins -> KumaCat or the gear icon inside the HUD panel):
+
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
-| `runner_style` | `select` | `flash-cat` | Choose between sprite packs (`flash-cat`, `cat-tail`) or theme-recolored `classic-cat` vector glyphs. |
+| `runner_style` | `select` | `classic-cat` | Choose from 37 theme-tinted vector runners (bundled in `fonts/kumacat-v2.ttf`) or 6 full-color sprite packs (`dojo-panda`, `flash-cat`, `light-stick-dance`, `spinning-bonfire`, `uhooi`, `wall-breaker`). |
+| `drive_metric` | `select` | `cpu` | Hardware telemetry stream that drives runner speed (`cpu`, `memory`, `temp`, or `gpu`). |
 | `cat_size` | `int` | `24` | Runner height in the bar, in pixels (12 to 48). |
-| `drive_metric` | `select` | `cpu` | Hardware telemetry stream that drives runner speed (`cpu`, `memory`, or `gpu`). |
-| `show_metric_percent` | `bool` | `false` | Display the active metric percentage text next to the runner. |
-| `sleep_threshold` | `int` | `5` | Load percentage below which the runner sleeps at zero FPS and slows timer wakeups to `poll_interval`. |
-| `turbo_threshold` | `int` | `75` | Load percentage at which the runner enters sprint pace. |
+| `speed_multiplier` | `double` | `1.0` | Scale animation speed up or down (0.5x to 2.0x). |
+| `show_metric_percent` | `bool` | `false` | Display the active metric percentage (or temperature in °C) next to the runner. |
+| `sleep_enabled` | `bool` | `true` | Pause animation at zero FPS after 12 seconds below `sleep_threshold`. |
+| `sleep_threshold` | `int` | `5` | Load percentage below which the runner enters idle sleep (0 to 25). |
+| `turbo_threshold` | `int` | `75` | Load percentage at which the runner enters turbo sprint pace (50 to 100). |
+| `enable_overheat_alert` | `bool` | `true` | Send a desktop notification via `noctalia.notify()` if load stays at or above `turbo_threshold` for 30 seconds. |
 | `poll_interval` | `int` | `2` | How often to sample hardware telemetry, in seconds (1 to 10). |
-| `cat_color_mode` | `select` | `theme` | `theme` colors Classic Cat glyphs, bar percentage text, and HUD primary gauge with the palette's `secondary` role; `custom` uses `cat_color`. |
+| `cat_color_mode` | `select` | `theme` | Tint monochrome runners, percentage text, and HUD gauges: `theme` (`secondary`), `primary`, `white`, `error`, `rainbow` (Rainbow Rave), or `custom`. |
 | `cat_color` | `color` | `#E8A24C` | Custom hex color used when `cat_color_mode` is `custom`. |
 
 ## Notes
 
-- **Zero external commands or network calls:** KumaCat reads snapshots exposed by Noctalia's built-in system monitor (`noctalia.systemStats()`, plugin API 12). Apart from loading its bundled font and PNG sprites, no files are read or written, nothing is downloaded, and no subprocesses are spawned.
-- **Zero-FPS idle sleep:** When the active metric drops below `sleep_threshold`, `kumacat.luau` switches `noctalia.setUpdateInterval` from the `80ms` animation tick to `poll_interval` (`2000ms` by default), eliminating animation timer wakeups while idle.
+- **Zero external commands or network calls:** KumaCat reads hardware telemetry exclusively from Noctalia's built-in `noctalia.systemStats()`. No subprocesses are spawned and no network calls are made.
+- **Minimal local storage:** Selecting a runner from the in-panel Runner Gallery writes its ID to `selected_runner.txt` inside `noctalia.pluginDataDir()` so gallery picks persist across restarts. Changing `runner_style` in Plugin Settings clears this override.
+- **Zero-FPS idle sleep with 12s grace period:** When `sleep_enabled` is on and the active metric stays at or below `sleep_threshold` for 12 continuous seconds, `kumacat.luau` switches `noctalia.setUpdateInterval` from the `60ms` animation tick to `poll_interval` (`2000ms` by default), eliminating animation timer wakeups while idle.
 - **GPU power hygiene:** On Noctalia releases supporting explicit GPU monitoring (`noctalia.setGpuMonitoring`, API 46), the bar widget only requests GPU probing when `drive_metric` is set to `gpu`, and the HUD panel requests GPU probing on `onOpen()` and releases it on `onClose()`.
-- **Shared state panel sync:** The attached HUD panel mirrors the bar widget through `noctalia.state` without running an independent sampling loop. Without a KumaCat widget placed on any bar, the panel displays the sleeping sprite at 0%.
 - **Artwork & license credits (`MIT AND Apache-2.0`):**
-  - `runners/flash-cat/*` and `runners/cat-tail/*`: designed by Takuto Nakamura (`@Kyome22`) for [RunCat RunnerGallery](https://github.com/runcat-dev/RunnerGallery), licensed under Apache-2.0.
-  - `runners/sleep.png`: designed by Roy C. Davies (`@reality2-roycdavies`) for [cosmic-runkat](https://github.com/reality2-roycdavies/cosmic-runkat), licensed under MIT.
-  - `fonts/kumacat.otf`: vector cat icon font traced from the [CatWalk](https://store.kde.org/p/2055225) plasmoid by Driglu4it (packaged by DotNetRob in `dotnetrob/cat`), licensed under MIT.
+  - `runners/sleep.png` and `classic-cat` glyphs in `fonts/kumacat-v2.ttf`: Roy C. Davies (`@reality2-roycdavies`), [cosmic-runkat](https://github.com/reality2-roycdavies/cosmic-runkat), MIT.
+  - 37 monochrome runner glyph sets in `fonts/kumacat-v2.ttf` and the 6 color sprite packs (`dojo-panda`, `flash-cat`, `light-stick-dance`, `spinning-bonfire`, `uhooi`, `wall-breaker`): Takuto Nakamura (`@Kyome22`) and contributors, [RunCat RunnerGallery](https://github.com/runcat-dev/RunnerGallery), Apache-2.0 (full text included in `LICENSE`).
