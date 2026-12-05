@@ -128,8 +128,8 @@ ask_range() {
   printf '%s\n' "$r"
 }
 
-unique_file() { p=$1; b=${p%.*}; e=${p##*.}; n=2; while [ -e "$p" ]; do p="$b-$n.$e"; n=$((n + 1)); done; printf '%s\n' "$p"; }
-unique_dir()  { p=$1; n=2; while [ -e "$p" ]; do p="$1-$n"; n=$((n + 1)); done; printf '%s\n' "$p"; }
+unique_file() { p=$1; b=${p%.*}; e=${p##*.}; n=2; while [ -e "$p" ] || [ -L "$p" ]; do p="$b-$n.$e"; n=$((n + 1)); done; printf '%s\n' "$p"; }
+unique_dir()  { p=$1; n=2; while [ -e "$p" ] || [ -L "$p" ]; do p="$1-$n"; n=$((n + 1)); done; printf '%s\n' "$p"; }
 unique_path() {
   _d=${1%/*}; _n=${1##*/}
   case $_n in
@@ -491,14 +491,14 @@ compress_folder_contents() {
       image)
         need convert
         out="$dir/$base-compressed.${f##*.}"
-        [ -e "$out" ] && { skip=$((skip + 1)); continue; }
+        if [ -e "$out" ] || [ -L "$out" ]; then skip=$((skip + 1)); continue; fi
         progress $(( (idx - 1) * 100 / total )) "Compressing $idx/$total" "$label"
         convert "$f" -quality 85 "$out" || { rm -f "$out"; fail=$((fail + 1)); continue; }
         ;;
       video)
         need ffmpeg ffprobe
         out="$dir/$base-compressed.mp4"
-        [ -e "$out" ] && { skip=$((skip + 1)); continue; }
+        if [ -e "$out" ] || [ -L "$out" ]; then skip=$((skip + 1)); continue; fi
         progress $(( (idx - 1) * 100 / total )) "Compressing $idx/$total" "$label"
         av_verb="Compressing"
         convert_av "$f" mp4 "$out" "$idx" "$total" \
@@ -510,7 +510,7 @@ compress_folder_contents() {
       pdf)
         need gs
         out="$dir/$base-compressed.pdf"
-        [ -e "$out" ] && { skip=$((skip + 1)); continue; }
+        if [ -e "$out" ] || [ -L "$out" ]; then skip=$((skip + 1)); continue; fi
         progress $(( (idx - 1) * 100 / total )) "Compressing $idx/$total" "$label"
         log=$(mktemp)
         setsid gs -dNOPAUSE -dBATCH -sDEVICE=pdfwrite -dCompatibilityLevel=1.4 \
@@ -854,8 +854,12 @@ Convert file format") || exit 0
     else
       out="${f%.*}.$ext"
       # av_formats only offers single-file muxers, so this is the only path
-      # FFmpeg will write. Skip rather than overwrite an existing file.
-      [ "$f" = "$out" ] || [ -e "$out" ] && { skip_n=$((skip_n + 1)); continue; }
+      # FFmpeg will write. Skip rather than overwrite an existing file, and
+      # treat a dangling symlink as taken so the write never follows it.
+      if [ "$f" = "$out" ] || [ -e "$out" ] || [ -L "$out" ]; then
+        skip_n=$((skip_n + 1))
+        continue
+      fi
     fi
 
     if [ "$compress_now" = 1 ]; then
@@ -960,6 +964,9 @@ tiff") || exit 0; dpi=$(pick pdf-dpi-usage "Resolution (DPI)" "150
     out=$(unique_file "$(dirname "$1")/merged.pdf")
     log=$(mktemp)
     setsid qpdf --progress --empty --pages "$@" -- "$out" >"$log" 2>&1 &
+    # track() divides by total and reads label; merge is one operation whose
+    # own percentage is the overall percentage.
+    idx=1; total=1; label=$(basename -- "$out")
     track "$!" measure_qpdf; rc=$?
     rm -f "$log"
     qpdf_ok "$rc" && ok=1 || { rm -f "$out"; fail=1; }

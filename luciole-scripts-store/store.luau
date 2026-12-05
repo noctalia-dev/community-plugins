@@ -155,53 +155,49 @@ local function runLoop(paths, script, callback)
 end
 
 -- One `stat` call for every folder entry. Besides owner/type/mode it returns
--- the device and inode pair used as the install provenance record.
+-- the device and inode pair used as the install provenance record. A path that
+-- disappears between listDir and this call gets a placeholder line instead of
+-- failing the whole scan; the caller drops that entry.
+local STAT_SCRIPT = [[
+for p in "$@"; do
+  stat -c '%U|%F|%a|%d|%i' -- "$p" 2>/dev/null || printf '?\n'
+done
+]]
+
 local function statBulk(paths, callback)
   if #paths == 0 then
     callback({}, nil)
     return
   end
-  local argv = { "stat", "-c", "%U|%F|%a|%d|%i", "--" }
-  for _, path in ipairs(paths) do
-    table.insert(argv, path)
-  end
-  local done = false
-  local function finish(infos, err)
-    if done then
+  runLoop(paths, STAT_SCRIPT, function(lines, err)
+    if err ~= nil then
+      callback(nil, err)
       return
     end
-    done = true
-    callback(infos, err)
-  end
-  local started = noctalia.runAsync(argv, function(result)
-    if result.exitCode ~= 0 then
-      finish(nil, result.stderr ~= "" and result.stderr or "stat_failed")
-      return
-    end
-    local lines = splitLines(result.stdout)
     if #lines ~= #paths then
-      finish(nil, "stat_mismatch")
+      callback(nil, "stat_mismatch")
       return
     end
     local infos = {}
     for i, line in ipairs(lines) do
-      local owner, ftype, mode, dev, ino = line:match("^([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)$")
-      if owner == nil then
-        finish(nil, "stat_parse")
-        return
+      if line == "?" then
+        infos[i] = { missing = true }
+      else
+        local owner, ftype, mode, dev, ino = line:match("^([^|]*)|([^|]*)|([^|]*)|([^|]*)|([^|]*)$")
+        if owner == nil then
+          callback(nil, "stat_parse")
+          return
+        end
+        infos[i] = {
+          owner = owner,
+          type = ftype,
+          mode = mode,
+          identity = dev .. "|" .. ino,
+        }
       end
-      infos[i] = {
-        owner = owner,
-        type = ftype,
-        mode = mode,
-        identity = dev .. "|" .. ino,
-      }
     end
-    finish(infos, nil)
-  end, 15000)
-  if not started then
-    finish(nil, "spawn_failed")
-  end
+    callback(infos, nil)
+  end)
 end
 
 -- ── Paths and settings ──────────────────────────────────────────────────────
@@ -754,14 +750,23 @@ function Store.scan(opts, callback)
 
   local user = noctalia.getenv("USER")
   local function finish(infos)
+    -- Drop entries that vanished after listDir; they are simply absent now.
+    local kept = {}
+    local keptPaths = {}
     for i, entry in ipairs(entries) do
       local info = infos[i]
-      entry.identity = info.identity
-      entry.isSymlink = info.type == "symbolic link"
-      entry.targetOwner = info.owner
-      entry.targetType = info.type
-      entry.targetMode = info.mode
+      if not info.missing then
+        entry.identity = info.identity
+        entry.isSymlink = info.type == "symbolic link"
+        entry.targetOwner = info.owner
+        entry.targetType = info.type
+        entry.targetMode = info.mode
+        table.insert(kept, entry)
+        table.insert(keptPaths, entry.path)
+      end
     end
+    entries = kept
+    paths = keptPaths
 
     -- `stat` does not follow links, so symlinks get a second pass that resolves
     -- their target (or reports a broken link) before classification.
@@ -948,8 +953,10 @@ local function installContent(name, content, mode, expected, expectedIdentity, c
         if expected == nil then
           -- A new copy must never replace anything. A hard link is atomic and
           -- fails if the target appeared after the check above; removing the
-          -- temp name leaves the target holding the inode.
-          local linked = noctalia.runAsync({ "ln", "--", tempPath, target }, function(linkResult)
+          -- temp name leaves the target holding the inode. -T keeps a directory
+          -- (or a symlink to one) at the target name from turning the link into
+          -- a file inside it.
+          local linked = noctalia.runAsync({ "ln", "-T", "--", tempPath, target }, function(linkResult)
             if linkResult.exitCode ~= 0 then
               -- Distinguish "the name was taken" from a real link failure.
               Store.captureIdentity(target, function(identity)
