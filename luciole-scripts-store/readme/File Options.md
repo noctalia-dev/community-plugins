@@ -34,9 +34,11 @@ already exists.
 - **Video Tools** first asks what to do:
   - **Compress** re-encodes to H.264/AAC MP4 as `<name>-compressed.mp4` (CRF 28,
     128 kbit/s audio, `faststart`). A result that is not smaller is skipped.
-  - **Convert file format** asks for an `ffmpeg` muxer and writes
-    `<name>.<extension>`.
-- **Audio** asks for an `ffmpeg` format and writes `<name>.<extension>`.
+  - **Convert file format** asks for an `ffmpeg` muxer that writes a single
+    file and writes `<name>.<extension>`. Multi-file and streaming muxers are not
+    offered, so the collision check guards every file FFmpeg can write.
+- **Audio** asks for an `ffmpeg` format that writes a single file and writes
+  `<name>.<extension>`.
 - A conversion is skipped when its target file already exists; nothing is
   replaced.
 - After a batch, the notification offers **Move originals to Trash** for the

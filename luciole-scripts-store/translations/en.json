@@ -27,7 +27,7 @@
   "warning_managed_not_exec": "This managed script is not executable. Turn it on to repair its permissions.",
   "warning_unsafe_mode": "Luciole ignores this script because it is writable by group or others.",
   "warning_unsafe_owner": "Luciole ignores this script because it is not owned by you or root.",
-  "warning_symlink": "This is a symlink. Toggling changes the target's permissions.",
+  "warning_symlink": "This is a symlink, so it is read-only here. Change the link or its target outside the panel.",
   "warning_update_available": "An update is available for this script.",
   "doc_tooltip": "Read documentation for {name}",
   "doc_close": "Close documentation",
@@ -50,6 +50,8 @@
   "update_failed": "Could not update {name}: {error}",
   "changed_on_disk": "The script changed on disk. Refresh and try again.",
   "identity_failed": "Could not record the installed script. Check the plugin data folder.",
+  "symlink_error": "Refusing to change permissions through a symlink.",
+  "not_managed": "This script is no longer managed by the plugin. Refresh and try again.",
   "unknown_error": "Unknown error",
   "settings": {
     "scripts_dir": {
