@@ -17,7 +17,7 @@ Install these on `PATH`:
 
 - `python3` (3.10 or newer, standard library only)
 - `openssl` (creates the device certificate on first start)
-- `zenity` (file and folder pickers)
+- `zenity` (file and folder dialogs, including the Luciole device picker)
 
 Close the official LocalSend app on this computer while the plugin runs: both use port 53317 by default. Change the
 port in the settings if you need both.
@@ -30,6 +30,22 @@ port in the settings if you need both.
    to send the current clipboard text.
 4. When someone sends you something, a notification appears and the panel opens with **Accept** and **Reject**.
    Received files go to the save folder (default `~/Downloads/LocalSend`). Received text can be copied from the panel.
+   Use **Clear history** in the transfer list to remove finished entries. Active transfers and saved files stay in place.
+
+### Luciole context-menu action
+
+Install the script from the repository root:
+
+```sh
+install -Dm755 localsend/luciole-send.py \
+  "${XDG_DATA_HOME:-$HOME/.local/share}/luciole/scripts/Send with LocalSend"
+```
+
+In Luciole, right-click selected files or folders and choose **Scripts → Send with LocalSend**. Select a nearby
+device; the transfer then appears in the LocalSend panel. From a folder-background menu, the script sends the current
+folder. Re-run the install command after updating the script. It uses the plugin's default control port, `53318`; if
+you change that setting, update `CONTROL_PORT` in `luciole-send.py` too. See the
+[Luciole custom scripts guide](https://docs.noctalia.dev/luciole/scripts/) for menu details.
 
 Open the panel from a keybind or script:
 
@@ -53,7 +69,10 @@ noctalia msg panel-toggle mera/localsend:panel
 ```sh
 noctalia msg plugin mera/localsend:widget focused toggle   # open or close the panel
 noctalia msg plugin mera/localsend:service all rescan      # announce again and look for devices
+noctalia msg plugin mera/localsend:service all send '{"fingerprint":"<peer-fingerprint>","paths":["/path/to/file"]}'
 ```
+
+The `send` event accepts JSON with a discovered peer's `fingerprint` and either `paths` (files or folders) or `text`.
 
 ## Notes
 
@@ -66,9 +85,10 @@ noctalia msg plugin mera/localsend:service all rescan      # announce again and 
   to other devices on the LAN. Nothing leaves your network and no remote code is downloaded.
 - **Files.** Writes only to the save folder (names are sanitised and cannot escape it) and to the plugin data directory
   (device certificate, private key and control token, mode 600). Files you pick are read, never modified.
-- **Processes.** `python3` for the daemon, `openssl` once to create the certificate, `zenity` for file pickers.
+- **Processes.** `python3` runs the daemon and Luciole action; `openssl` creates the certificate once; `zenity` picks
+  files and devices.
 - **Security.** Transfers use TLS with a self-signed per-device certificate, as LocalSend does. Without a PIN, anyone on
   your network can send you a request (you still have to accept it unless auto-accept is on).
 - **Limits.** Sending to a device that requires a PIN is not supported yet. Folder sends are capped at 5000 files and
   text messages at 1 MiB.
-- **Tests.** `python3 -m unittest discover -s tests` runs the daemon's integration tests on loopback.
+- **Tests.** From `localsend/`, run `python3 -m unittest discover -s tests` for daemon and Luciole-action tests.
