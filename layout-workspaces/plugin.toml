@@ -1,0 +1,128 @@
+id           = "crian/layout-workspaces"
+name         = "Layout Workspaces"
+version      = "1.0.0"
+plugin_api   = 54
+author       = "crian"
+license      = "MIT"
+description  = "Workspace numbers with the active workspace shown as its layout glyph."
+icon         = "layout-grid"
+tags         = ["bar", "indicator", "utility", "hyprland", "umbriel"]
+dependencies = ["hyprctl", "umbriel"]
+
+[[setting]]
+key         = "slots"
+type        = "int"
+label_key   = "settings.slots.label"
+description_key = "settings.slots.description"
+default     = 5
+min         = 1
+max         = 10
+
+[[setting]]
+key         = "gap"
+type        = "int"
+label_key   = "settings.gap.label"
+description_key = "settings.gap.description"
+default     = 4
+min         = 0
+max         = 20
+
+[[setting]]
+key         = "persistent_workspaces"
+type        = "bool"
+label_key   = "settings.persistent_workspaces.label"
+description_key = "settings.persistent_workspaces.description"
+default     = false
+
+[[setting]]
+key         = "focused_output_only"
+type        = "bool"
+label_key   = "settings.focused_output_only.label"
+description_key = "settings.focused_output_only.description"
+default     = false
+
+[[setting]]
+key         = "label_source"
+type        = "select"
+label_key   = "settings.label_source.label"
+description_key = "settings.label_source.description"
+default     = "id"
+options = [
+  { value = "id", label_key = "settings.label_source.id" },
+  { value = "name", label_key = "settings.label_source.name" },
+]
+
+[[setting]]
+key         = "max_label_chars"
+type        = "int"
+label_key   = "settings.max_label_chars.label"
+description_key = "settings.max_label_chars.description"
+default     = 2
+min         = 1
+max         = 20
+advanced    = true
+
+[[setting]]
+key         = "urgent_color"
+type        = "select"
+label_key   = "settings.urgent_color.label"
+description_key = "settings.urgent_color.description"
+default     = "error"
+options = [
+  { value = "error", label_key = "settings.color.error" },
+  { value = "primary", label_key = "settings.color.primary" },
+  { value = "secondary", label_key = "settings.color.secondary" },
+  { value = "tertiary", label_key = "settings.color.tertiary" },
+  { value = "on_surface", label_key = "settings.color.on_surface" },
+  { value = "on_surface_variant", label_key = "settings.color.on_surface_variant" },
+]
+
+[[setting]]
+key         = "color_active"
+type        = "select"
+label_key   = "settings.color_active.label"
+description_key = "settings.color_active.description"
+default     = "primary"
+options = [
+  { value = "primary", label_key = "settings.color.primary" },
+  { value = "secondary", label_key = "settings.color.secondary" },
+  { value = "tertiary", label_key = "settings.color.tertiary" },
+  { value = "on_surface", label_key = "settings.color.on_surface" },
+  { value = "on_surface_variant", label_key = "settings.color.on_surface_variant" },
+  { value = "error", label_key = "settings.color.error" },
+]
+
+[[setting]]
+key         = "color_occupied"
+type        = "select"
+label_key   = "settings.color_occupied.label"
+description_key = "settings.color_occupied.description"
+default     = "on_surface"
+options = [
+  { value = "primary", label_key = "settings.color.primary" },
+  { value = "secondary", label_key = "settings.color.secondary" },
+  { value = "tertiary", label_key = "settings.color.tertiary" },
+  { value = "on_surface", label_key = "settings.color.on_surface" },
+  { value = "on_surface_variant", label_key = "settings.color.on_surface_variant" },
+  { value = "outline_variant", label_key = "settings.color.outline_variant" },
+]
+
+[[setting]]
+key         = "color_empty"
+type        = "select"
+label_key   = "settings.color_empty.label"
+description_key = "settings.color_empty.description"
+default     = "on_surface"
+options = [
+  { value = "on_surface", label_key = "settings.color.on_surface" },
+  { value = "on_surface_variant", label_key = "settings.color.on_surface_variant" },
+  { value = "outline_variant", label_key = "settings.color.outline_variant" },
+  { value = "primary", label_key = "settings.color.primary" },
+]
+
+[[widget]]
+id    = "workspaces"
+entry = "widget.luau"
+
+  [widget.actions]
+  middle = "settings-open-plugin crian/layout-workspaces"
