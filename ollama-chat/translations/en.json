@@ -1,6 +1,6 @@
 {
   "settings": {
-    "ollama_base_url"{
+    "ollama_base_url": {
       "label": "ollama backend url",
       "description": "server root. use http://127.0.0.1:11434"
     },
