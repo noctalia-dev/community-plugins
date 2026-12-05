@@ -1,85 +1,75 @@
-# Ollama Chat for Noctalia
+# Ollama Chat
 
-Chat with Ollama models straight from your Noctalia bar. Click the bar widget, pick a model, and start talking. It works with local models, with cloud models through your local Ollama server, or directly with the Ollama Cloud API.
+Chat with Ollama models straight from the Noctalia bar. Pick any local or cloud model, give it an optional persona,
+and read replies as they stream in, without leaving your desktop.
 
-## Features
+## Plugin
 
-- **Model picker** that lists every model your Ollama server has (local and `:cloud` models).
-- **Chat drawer** with a scrollable conversation area and Markdown rendering for replies.
-- **Persona support**: point it at a `.txt` or `.md` file and it is sent as the system prompt on every request.
-- **Ollama Cloud API mode** with an API key.
-- **Send / Clear / Refresh** buttons. Clear wipes the conversation (your persona stays), and Refresh reloads the model list.
-- Configurable bar label and glyph.
+| Field | Value |
+| --- | --- |
+| ID | `gonzobonzogit/ollama-chat` |
+| Entries | Bar widget: `bar`; panel: `drawer` |
 
 ## Requirements
 
-- Noctalia v5 (plugin API 47)
-- [Ollama](https://ollama.com) installed, unless you only use the Cloud API
+- `ollama`: a running [Ollama](https://ollama.com) server (`sudo systemctl start ollama` or `ollama serve`). The
+  plugin talks to it over HTTP at `http://127.0.0.1:11434` by default.
+- At least one model, for example `ollama pull gemma3:4b`. Cloud models such as `deepseek-v4.1-flash:cloud` work
+  through the local server after `ollama signin`.
+- Optional: an Ollama API key, only if you want to talk to the Ollama Cloud API directly instead of a local server.
 
-## Installation
+## Usage
 
-1. Copy the plugin folder into your Noctalia plugins directory:
-   ```
-   ollama-chat/
-   ├── plugin.toml
-   ├── drawer.luau
-   ├── widget.luau
-   └── translations/
-       └── en.json
-   ```
-2. Enable **Ollama Chat** under **Settings → Plugins**.
-3. Add the **Ollama Chat** widget to your bar.
+Add the **Ollama Chat** widget to your bar in Settings, then click it to open the chat drawer. You can also toggle
+the drawer from a terminal or a keybind:
 
-## Setup
+```sh
+noctalia msg panel-toggle gonzobonzogit/ollama-chat:drawer
+```
 
-### Local models
+In the drawer:
 
-1. Make sure Ollama is running:
-   ```
-   sudo systemctl start ollama
-   ```
-   or `ollama serve`.
-2. Pull a model, for example:
-   ```
-   ollama pull gemma3:4b
-   ```
-3. Open the drawer. Your models appear in the picker.
+| Control | What it does |
+| --- | --- |
+| Model picker | Lists every model the server reports. Switching models starts a new conversation. |
+| Message box | Type a message and press Enter or **Send**. The reply streams in live and renders Markdown. |
+| **Clear** | Empties the conversation. The persona is kept. |
+| **Refresh** | Reloads the model list, for example after pulling a new model or changing the server URL. |
 
-### Ollama Cloud API
+The header shows **Local Ollama** or **Ollama Cloud API**, so you can see which backend you're using.
 
-1. Create an API key at [ollama.com](https://ollama.com).
-2. In the plugin settings, set:
-   - **Ollama Backend URL** to `https://ollama.com`
-   - **Ollama API key** to your key
-3. Open the drawer and press **Refresh** to load the cloud model list.
+### Using the Ollama Cloud API directly
 
-The header shows **Local Ollama** or **Ollama Cloud API**, so you always know which mode you're in.
-
-### Persona (optional)
-
-Under the advanced settings, choose a persona file. A `.txt` or `.md` file is sent as-is as the system prompt. The drawer shows `Persona: <file name>` when it has loaded. Files over 64 KiB are rejected.
+Set **Ollama Backend URL** to `https://ollama.com`, enter your key in **Ollama API key**, then press **Refresh** in
+the drawer to load the cloud model list.
 
 ## Settings
 
-| Setting | Default | What it does |
-|---|---|---|
-| Ollama Backend URL | `http://127.0.0.1:11434` | Server the plugin talks to |
-| Ollama API key | *(empty)* | Only used when the URL is `https://ollama.com` |
-| Persona file | *(empty)* | System prompt file |
-| Widget label | `Ollama Chat` | Text shown on the bar |
-| Widget glyph | `brain` | Bar icon |
-| Show glyph | on | Show or hide the icon |
+| Setting | Type | Default | Description |
+| --- | --- | --- | --- |
+| `ollama_base_url` | `string` | `http://127.0.0.1:11434` | Ollama server root. A trailing `/api` is optional. Use `https://ollama.com` for the Cloud API. |
+| `api_key` | `string` | empty | Secret. Sent as a Bearer token only when the URL is `https://ollama.com`. |
+| `persona_file` | `file` | empty | Advanced. A `.txt` or `.md` file sent as the system prompt on every request. Maximum 64 KiB. |
+| `label` | `string` | `Ollama Chat` | Bar widget text. Hidden on vertical bars. |
+| `glyph` | `glyph` | `brain` | Bar widget icon. |
+| `show_glyph` | `bool` | `true` | Show or hide the icon. |
 
-## Troubleshooting
+## IPC
 
-| Problem | Fix |
-|---|---|
-| Drawer opens blank | A Luau syntax error. Check your last edit for a stray bracket or a missing `end`. |
-| "Could not load models" | Ollama isn't running, or the URL is wrong. Run `ollama list` to check. |
-| "model not found" | The model list is stale. Press **Refresh**. If Ollama was restarted by hand, check that it uses the same models folder (`OLLAMA_MODELS`). |
-| `HTTP 0` on local models | No response came back, most likely because the request timed out. Large models on CPU are slow, so try a smaller model or enable your GPU. |
-| Cloud API error 401 | The API key is missing or wrong. |
+The bar widget handles two events, sent to the focused output's widget:
 
-## License
+```sh
+noctalia msg plugin gonzobonzogit/ollama-chat:bar focused toggle    # open or close the drawer
+noctalia msg plugin gonzobonzogit/ollama-chat:bar focused settings  # open this plugin's settings
+```
 
-MIT, by gonzobonzogit.
+## Notes
+
+- **Network:** the plugin only makes HTTP requests to the configured server: `GET /api/tags` for the model list and
+  a streaming `POST /api/chat` for replies. Nothing else is contacted.
+- **Files:** it reads the persona file if one is set. It writes no files and spawns no processes.
+- **Privacy:** conversations stay in memory and are lost when the shell restarts. With a local server, nothing
+  leaves your machine except requests to `:cloud` models.
+- Thinking is turned off (`think = false`) so models such as gemma4 answer directly.
+- **"model not found":** press **Refresh**. If you restarted Ollama by hand, make sure it uses the same models
+  folder (`OLLAMA_MODELS`).

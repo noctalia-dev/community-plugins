@@ -20,4 +20,12 @@ local function applyPresentation()
 	end
 end
 
+function onIpc(event, payload)
+	if event == "toggle" then
+		noctalia.togglePanel("gonzobonzogit/ollama-chat:drawer")
+	elseif event == "settings" then
+		noctalia.openSettings()
+	end
+end
+
 applyPresentation()
