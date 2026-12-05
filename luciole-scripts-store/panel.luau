@@ -454,6 +454,9 @@ end
 
 local function onOpenFolder()
   Store.openFolder(function(ok)
+    if not panelOpen then
+      return
+    end
     if not ok then
       setError(tr("open_folder_failed"))
     end
