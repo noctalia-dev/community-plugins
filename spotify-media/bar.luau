@@ -12,9 +12,11 @@ local scrollOffset = 1
 local scrollTick = 0
 local lastDisplayText = ""
 
-local SCROLL_WIDTH = 16
+local SCROLL_WIDTH = noctalia.getConfig("title_width") or 16
 local SCROLL_SPEED_TICKS = 2
 local METADATA_TICKS = 4
+
+local scrollTitle = noctalia.getConfig("scroll_title") ~= false
 
 local dataDir = noctalia.pluginDataDir()
 local spotifyIcon = noctalia.appIconPath("spotify", 18)
@@ -87,6 +89,36 @@ local function scrollingText(value)
   end
 
   return table.concat(output)
+end
+
+
+local function truncatedText(value)
+  local chars = utf8Chars(value)
+  local totalWidth = 0
+
+  for _, char in chars do
+    totalWidth = totalWidth + charWidth(char)
+  end
+
+  if totalWidth <= SCROLL_WIDTH then
+    return value
+  end
+
+  local output = {}
+  local usedWidth = 0
+
+  for _, char in chars do
+    local width = charWidth(char)
+
+    if usedWidth + width > SCROLL_WIDTH - 1 then
+      break
+    end
+
+    table.insert(output, char)
+    usedWidth = usedWidth + width
+  end
+
+  return table.concat(output) .. "…"
 end
 
 
@@ -205,7 +237,7 @@ local function render()
     -- Artwork + song info
     ui.row({
       key = "track-info",
-      gap = 0,
+      gap = scrollTitle and 0 or 6,
       align = "center",
     }, {
       ui.image({
@@ -220,11 +252,11 @@ local function render()
 
       ui.button({
         key = "track",
-        text = scrollingText(displayText),
+        text = scrollTitle and scrollingText(displayText) or truncatedText(displayText),
         variant = "ghost",
         contentAlign = "start",
         height = 22,
-        width = 136,
+        width = scrollTitle and SCROLL_WIDTH * 8.5 or nil,
         tooltip = displayText,
         onClick = "openSpotify",
       }),
@@ -395,7 +427,7 @@ function update()
     scrollOffset = 1
     scrollTick = 0
     render()
-  elseif scrollTick % SCROLL_SPEED_TICKS == 0 then
+  elseif scrollTitle and scrollTick % SCROLL_SPEED_TICKS == 0 then
     scrollOffset = scrollOffset + 1
     render()
   end

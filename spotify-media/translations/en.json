@@ -1,1 +1,12 @@
-{}
+{
+  "settings": {
+    "scroll_title": {
+      "label": "Scroll Title",
+      "description": "Scroll long track titles. When off, they are truncated with an ellipsis."
+    },
+    "title_width": {
+      "label": "Title Width",
+      "description": "Visible title width in characters. Wide characters count as two."
+    }
+  }
+}
