@@ -4,9 +4,10 @@
 -- Polls `tailscale status --json` and `tailscale debug prefs`, normalizes the
 -- result into a compact snapshot (self + sorted peer list with online state +
 -- daemon health + preference flags), and publishes it JSON-encoded to
--- noctalia.state under "tn.snapshot". Executes commands sent by the UI entries
+-- noctalia.state under "tn.snapshot", with relays under "tn.mullvad".
+-- Executes commands sent by the UI entries
 -- through "tn.cmd": refresh, up, down, exit-node set/clear, preference
--- toggles, ping, SSH, Taildrop receive.
+-- toggles, Mullvad favorites, ping, SSH, Taildrop receive.
 
 -- A poll spans several subprocesses, so a callback that never fires would
 -- otherwise wedge the poller forever. Every poll carries a generation number:
@@ -19,9 +20,67 @@ local pollPending = false
 local pollStartedAt = 0
 local pollAgain = false
 local installed = nil -- nil = unknown, checked on first poll
+local lastMullvad = nil
+local favorites = {}
+local favoritesPath = nil
 
 local function trim(s)
   return noctalia.string.trim(s or "")
+end
+
+local function favoriteEntry(node)
+  if type(node) ~= "table" or type(node.name) ~= "string" or not node.name:match("^[%w%-]+$") then
+    return nil
+  end
+  return {
+    name = node.name,
+    city = type(node.city) == "string" and node.city or "",
+    country = type(node.country) == "string" and node.country or "",
+    countryCode = type(node.countryCode) == "string" and node.countryCode or "",
+  }
+end
+
+local function loadFavorites()
+  local dir = noctalia.pluginDataDir()
+  if dir then
+    favoritesPath = dir .. "/mullvad-favorites.json"
+    local raw = noctalia.readFile(favoritesPath)
+    local saved = raw and noctalia.json.decode(raw)
+    if type(saved) == "table" then
+      for _, node in saved do
+        local entry = favoriteEntry(node)
+        if entry then
+          favorites[entry.name:lower()] = entry
+        end
+      end
+    end
+  end
+  noctalia.state.set("tn.favorites", favorites)
+end
+
+local function setFavorite(node, enabled)
+  local entry = favoriteEntry(node)
+  if not entry then
+    return
+  end
+  local key = entry.name:lower()
+  if (favorites[key] ~= nil) == enabled then
+    return
+  end
+
+  -- The service owns writes from every panel. Publish only after the
+  -- replacement succeeds, so a failed write leaves saved favorites intact.
+  local updated = table.clone(favorites)
+  updated[key] = enabled and entry or nil
+  local data = noctalia.json.encode(updated)
+  local temporary = favoritesPath and favoritesPath .. ".tmp"
+  if not temporary or not data or not noctalia.writeFile(temporary, data)
+    or not noctalia.renameFile(temporary, favoritesPath) then
+    noctalia.notifyError(noctalia.tr("toast.title"), noctalia.tr("toast.favorites-failed"))
+    return
+  end
+  favorites = updated
+  noctalia.state.set("tn.favorites", favorites)
 end
 
 -- The runtime only takes a command *line*, so every dynamic argument has to be
@@ -37,6 +96,41 @@ end
 local function tsBin()
   local configured = trim(noctalia.getConfig("tailscale_bin"))
   return configured ~= "" and shq(noctalia.expandPath(configured)) or "tailscale"
+end
+
+-- Emit two compact JSON lines so normal status updates do not decode and
+-- re-encode the Mullvad relay catalog on every poll.
+local STATUS_FIELDS = [=[
+  def mullvad: (.DNSName // "" | test("\\.mullvad\\.ts\\.net\\.?$"; "i"));
+  def active($status):
+    .ExitNode == true or ($status.ExitNodeStatus.ID != null and .ID == $status.ExitNodeStatus.ID);
+  def ip: (.TailscaleIPs // []) | (map(select(startswith("100.")))[0] // .[0] // "");
+  . as $status |
+  [(.Peer // {})[]] as $peers |
+  {
+    BackendState, AuthURL, Health,
+    Self: (.Self | {HostName, DNSName, TailscaleIPs}),
+    ExitNodeStatus,
+    Peer: [$peers[]
+      | select(($hideMullvad and mullvad and (active($status) | not)) | not)
+      | {ID, HostName, DNSName, TailscaleIPs, Online, OS, LastSeen, ExitNodeOption, ExitNode,
+         Location: (.Location | {CountryCode, City})}]
+  },
+  ([$peers[]
+    | select(mullvad and (.ExitNodeOption == true or active($status)))
+    | {name: (.DNSName | split(".")[0]), ip: ip, online: (.Online == true), exitNode: active($status),
+       country: (.Location.Country // ""), countryCode: (.Location.CountryCode // "" | ascii_upcase),
+       city: (.Location.City // ""), cityCode: (.Location.CityCode // "")}]
+    | sort_by(.country, .city, (.exitNode | not), .name))
+]=]
+
+local function statusCommand(hasJq)
+  local cmd = `{tsBin()} status --json`
+  if hasJq then
+    local hideMullvad = noctalia.getConfig("hide_mullvad") ~= false
+    return `status=$({cmd}) && printf '%s' "$status" | jq -ce --argjson hideMullvad {tostring(hideMullvad)} {shq(STATUS_FIELDS)}`
+  end
+  return cmd
 end
 
 -- Tailscale short name: first label of the DNS name ("pc-work.tail1234.ts.net." → "pc-work").
@@ -73,6 +167,7 @@ local function emptySnapshot(state, detail)
     authUrl = "",
     self = { name = "", ip = "", dnsName = "" },
     peers = {},
+    customExitNodes = {},
     online = 0,
     total = 0,
     exitNode = nil,
@@ -81,7 +176,7 @@ local function emptySnapshot(state, detail)
   }
 end
 
-local function publish(snapshot, generation)
+local function publish(snapshot, generation, mullvad)
   -- A late callback from a poll that was already given up on must not clobber
   -- the snapshot a newer poll published.
   if generation and generation ~= pollGeneration then
@@ -89,6 +184,11 @@ local function publish(snapshot, generation)
   end
   pollPending = false
   pollStartedAt = 0
+  mullvad = mullvad or "[]"
+  if mullvad ~= lastMullvad then
+    lastMullvad = mullvad
+    noctalia.state.set("tn.mullvad", mullvad)
+  end
   local encoded = noctalia.json.encode(snapshot)
   if encoded then
     noctalia.state.set("tn.snapshot", encoded)
@@ -99,7 +199,7 @@ local function publish(snapshot, generation)
   end
 end
 
-local function buildSnapshot(data)
+local function buildSnapshot(data, hasJq)
   local snapshot = emptySnapshot("running")
   local backend = data.BackendState or ""
 
@@ -130,16 +230,32 @@ local function buildSnapshot(data)
     end
   end
 
-  local hideMullvad = noctalia.getConfig("hide_mullvad") ~= false
+  local hideMullvad = not hasJq or noctalia.getConfig("hide_mullvad") ~= false
   local hideOffline = noctalia.getConfig("hide_offline") == true
+  local exitStatus = data.ExitNodeStatus
+  local activeName = nil
+  local activeMullvadLocation = nil
 
   for _, peer in (data.Peer or {}) do
     local dns = trim(peer.DNSName)
-    if hideMullvad and dns:find(".mullvad.ts.net", 1, true) then
-      continue
+    local isMullvad = dns:lower():match("%.mullvad%.ts%.net%.?$") ~= nil
+    local active = peer.ExitNode == true or (exitStatus and exitStatus.ID ~= nil and exitStatus.ID == peer.ID)
+    local offersExit = peer.ExitNodeOption == true
+    if active then
+      activeName = isMullvad and shortName(dns) or displayName(peer.HostName, dns)
+      activeMullvadLocation = isMullvad and peer.Location or nil
+    end
+    if isMullvad then
+      if not hasJq and (offersExit or active) then
+        snapshot.mullvadNeedsJq = true
+      end
+      if hideMullvad then
+        continue
+      end
     end
     local online = peer.Online == true
-    if hideOffline and not online then
+    local customExit = not isMullvad and (offersExit or active)
+    if hideOffline and not online and not customExit then
       continue
     end
     -- Last-seen timestamp for offline peers (skip Go zero dates).
@@ -149,16 +265,23 @@ local function buildSnapshot(data)
     else
       lastSeen = ""
     end
-    table.insert(snapshot.peers, {
+    local entry = {
       name = displayName(peer.HostName, dns),
       shortName = shortName(dns),
       ip = firstIPv4(peer.TailscaleIPs),
       online = online,
       os = trim(peer.OS),
       lastSeen = lastSeen,
-      exitNodeOption = peer.ExitNodeOption == true,
-      exitNode = peer.ExitNode == true,
-    })
+      exitNodeOption = offersExit,
+      exitNode = active == true,
+    }
+    if customExit then
+      table.insert(snapshot.customExitNodes, entry)
+    end
+    if hideOffline and not online then
+      continue
+    end
+    table.insert(snapshot.peers, entry)
     snapshot.total += 1
     if online then
       snapshot.online += 1
@@ -175,27 +298,35 @@ local function buildSnapshot(data)
     if nameCount[peer.name] > 1 and peer.shortName ~= "" then
       peer.name = peer.shortName
     end
+    if peer.exitNode then
+      activeName = peer.name
+    end
   end
 
   -- Online hosts first, then alphabetical.
-  table.sort(snapshot.peers, function(a, b)
+  local function onlineFirst(a, b)
     if a.online ~= b.online then
       return a.online
     end
     return a.name:lower() < b.name:lower()
+  end
+  table.sort(snapshot.peers, onlineFirst)
+  table.sort(snapshot.customExitNodes, function(a, b)
+    if a.exitNode ~= b.exitNode then
+      return a.exitNode
+    end
+    return onlineFirst(a, b)
   end)
 
-  local exitStatus = data.ExitNodeStatus
   if exitStatus then
-    local exitIp = firstIPv4(exitStatus.TailscaleIPs)
-    local exitName = exitIp
-    for _, peer in snapshot.peers do
-      if peer.exitNode then
-        exitName = peer.name
-        break
-      end
-    end
-    snapshot.exitNode = { name = exitName, ip = exitIp, online = exitStatus.Online == true }
+    local exitIp = firstIPv4(exitStatus.TailscaleIPs):gsub("/%d+$", "")
+    snapshot.exitNode = {
+      name = activeName and activeName ~= "" and activeName or exitIp,
+      ip = exitIp,
+      online = exitStatus.Online == true,
+      mullvadCountryCode = activeMullvadLocation and trim(activeMullvadLocation.CountryCode):upper(),
+      mullvadCity = activeMullvadLocation and trim(activeMullvadLocation.City),
+    }
   end
 
   return snapshot
@@ -263,7 +394,8 @@ function poll()
     return
   end
 
-  local launched = noctalia.runAsync(`{tsBin()} status --json`, function(result)
+  local projected = noctalia.commandExists("jq")
+  local launched = noctalia.runAsync(statusCommand(projected), function(result)
     if generation ~= pollGeneration then
       return
     end
@@ -275,18 +407,24 @@ function poll()
       publish(emptySnapshot("error", "status output truncated"), generation)
       return
     end
-    local data = noctalia.json.decode(result.stdout)
+    local status, mullvad
+    if projected then
+      status, mullvad = result.stdout:match("^([^\n]+)\n([^\n]+)")
+    else
+      status = result.stdout
+    end
+    local data = status and noctalia.json.decode(status)
     if not data then
       publish(emptySnapshot("error", "invalid status JSON"), generation)
       return
     end
-    local snapshot = buildSnapshot(data)
+    local snapshot = buildSnapshot(data, projected)
     if snapshot.state ~= "running" then
       publish(snapshot, generation)
       return
     end
     readPrefs(snapshot, generation, function()
-      publish(snapshot, generation)
+      publish(snapshot, generation, mullvad)
     end)
   end, 10000)
   if not launched then
@@ -399,6 +537,8 @@ local PREF_FLAGS = {
   allowLanAccess = { flag = "exit-node-allow-lan-access", label = "allow-lan-access" },
 }
 
+loadFavorites()
+
 noctalia.state.watch("tn.cmd", function(raw)
   local cmd = raw and noctalia.json.decode(raw) or nil
   if not cmd or not cmd.action then
@@ -416,6 +556,8 @@ noctalia.state.watch("tn.cmd", function(raw)
     runThenRefresh(`{bin} set --exit-node={shq(cmd.ip)}`, "toast.exit-node-enabled")
   elseif cmd.action == "exit_clear" then
     runThenRefresh(`{bin} set --exit-node=`, "toast.exit-node-disabled")
+  elseif cmd.action == "favorite_set" then
+    setFavorite(cmd.node, cmd.enabled == true)
   elseif cmd.action == "set_pref" then
     local pref = PREF_FLAGS[cmd.pref or ""]
     if pref then

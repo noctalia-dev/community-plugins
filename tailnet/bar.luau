@@ -8,16 +8,48 @@
 local snapshot = nil
 local cmdNonce = 0
 
+local CITY_EMOJIS = {
+  ["san francisco"] = "🌉",
+  ["new york"] = "🗽",
+  tokyo = "🗼",
+}
+
+local function locationBadge(exitNode)
+  if not exitNode then
+    return nil
+  end
+  local city = (exitNode.mullvadCity or ""):lower():gsub(",.*$", "")
+  local emoji = CITY_EMOJIS[city]
+  if emoji then
+    return emoji
+  end
+  local countryCode = exitNode.mullvadCountryCode
+  if countryCode and countryCode:match("^[A-Z][A-Z]$") then
+    -- Regional indicators render as a country flag using Noctalia's emoji font.
+    return utf8.char(0x1F1E6 + countryCode:byte(1) - 65, 0x1F1E6 + countryCode:byte(2) - 65)
+  end
+  return nil
+end
+
 -- Real Tailscale logo, shipped with the plugin: light fill for dark themes,
 -- dark fill for light themes. Problem states add a small colored glyph overlay
 -- since the image itself cannot be tinted.
-local function logo(state)
-  return ui.image({
+local function logo(state, badge)
+  local image = ui.image({
     path = noctalia.isDarkMode() and "icon.svg" or "icon-light.svg",
     width = 16,
     height = 16,
     fit = "contain",
     opacity = state == "running" and 1 or 0.45,
+  })
+  if not badge then
+    return image
+  end
+
+  -- Pull the badge over the logo and align it with the bottom edge.
+  return ui.row({ gap = -10, align = "end" }, {
+    image,
+    ui.label({ text = badge, fontSize = 11, maxLines = 1 }),
   })
 end
 
@@ -54,7 +86,8 @@ local function render()
   end
 
   local color = COLORS[state] or "outline_variant"
-  local children = { logo(state) }
+  local exitNode = state == "running" and snapshot.exitNode
+  local children = { logo(state, locationBadge(exitNode)) }
   local badge = BADGES[state]
   if badge then
     table.insert(children, ui.glyph({ name = badge.glyph, size = 11, color = badge.color }))
