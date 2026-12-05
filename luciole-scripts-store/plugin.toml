@@ -1,0 +1,61 @@
+id = "zatan16/luciole-scripts-store"
+name = "Luciole Scripts Store"
+version = "0.1.0"
+plugin_api = 43
+author = "zatan16"
+license = "MIT"
+dependencies = ["sh", "stat", "chmod", "ln", "luciole"]
+tags = [ "panel", "utility" ]
+icon = "script"
+description = "Enable and manage Luciole file-manager scripts."
+
+[[setting]]
+key = "scripts_dir"
+type = "folder"
+label_key = "settings.scripts_dir.label"
+description_key = "settings.scripts_dir.description"
+default = ""
+
+[[setting]]
+key = "watch"
+type = "bool"
+label_key = "settings.watch.label"
+description_key = "settings.watch.description"
+default = true
+
+# The panel lives in the top layer, one step below the documentation overlay, so
+# the overlay can dim the panel and draw its card above it.
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 640
+height = 540
+placement = "floating"
+position = "center"
+layer = "top"
+dismiss_on_outside_click = true
+
+[[widget]]
+id = "widget"
+entry = "widget.luau"
+
+  [[widget.setting]]
+  key = "glyph"
+  type = "glyph"
+  label_key = "settings.glyph.label"
+  description_key = "settings.glyph.description"
+  default = "script"
+
+# Documentation overlay. The panel shows it when a bundled script has a matching
+# readme/<script name>.md file. width/height 0 stretch the layer across the
+# output so its scrim can dim the panel behind the doc card.
+[[layer]]
+id = "doc"
+entry = "doc_layer.luau"
+layer = "overlay"
+anchors = ["top", "right", "bottom", "left"]
+width = 0
+height = 0
+keyboard = "on_demand"
+click_through = false
+output = "focused"

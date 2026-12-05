@@ -1,0 +1,1059 @@
+#!/bin/sh
+[ $# -eq 0 ] && exit 0
+
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/luciole"
+OCR_LANG="eng"
+BIG=33554432
+
+# ==============================================================================
+# INFRASTRUCTURE & NOTIFICATIONS
+# ==============================================================================
+
+notify() {
+  _t=-1; _r=0; _p=""; _ak=""; _al=""; _i=0
+  while :; do
+    case $1 in
+      -t) _t=$2; shift 2 ;;
+      -r) _r=$2; shift 2 ;;
+      -p) _p=$2; shift 2 ;;
+      -A) _ak=${2%%|*}; _al=${2#*|}; shift 2 ;;
+      -i) _i=1; shift ;;
+      *)  break ;;
+    esac
+  done
+  _s=$1; _b=$2
+  set -- "Luciole" "${_r:-0}" "" "$_s" "$_b"
+  if [ -n "$_ak" ]; then set -- "$@" 2 "$_ak" "$_al"; else set -- "$@" 0; fi
+  if [ -n "$_p" ]; then set -- "$@" 1 value i "$_p"; else set -- "$@" 0; fi
+  _id=$(busctl --user -- call org.freedesktop.Notifications /org/freedesktop/Notifications \
+    org.freedesktop.Notifications Notify "susssasa{sv}i" "$@" "$_t" 2>/dev/null | awk '{ print $2 }')
+  [ "$_i" = 1 ] && printf '%s\n' "${_id:-0}"
+  return 0
+}
+
+nid=0
+dismissed=0
+cancelled=0
+watch=$(mktemp)
+wpid=""
+list=$(mktemp)
+
+if command -v dbus-monitor >/dev/null 2>&1; then
+  dbus-monitor --session "type='signal',interface='org.freedesktop.Notifications'" 2>/dev/null \
+    | awk '
+        /^signal / { mode = ""; n = 0 }
+        /member=NotificationClosed/ { mode = "closed"; next }
+        /member=ActionInvoked/      { mode = "action"; next }
+        mode == "closed" && /uint32/ { n++; if (n == 1) id = $2; if (n == 2) { print "closed", id, $2; fflush() } }
+        mode == "action" && /uint32/ { id = $2 }
+        mode == "action" && /string/ { gsub(/"/, "", $2); print "action", id, $2; fflush() }
+      ' > "$watch" &
+  wpid=$!
+  sleep 0.2
+fi
+
+check_state() {
+  [ "$nid" -gt 0 ] 2>/dev/null || return 0
+  grep -q "^action $nid cancel\$" "$watch" 2>/dev/null && cancelled=1
+  grep -q "^closed $nid 2\$" "$watch" 2>/dev/null && dismissed=1
+  return 0
+}
+
+progress() {
+  check_state
+  [ "$cancelled" = 1 ] && return 0
+  [ "$dismissed" = 1 ] && return 0
+  nid=$(notify -t 0 -i -r "$nid" -p "$1" -A "cancel|Cancel" "$2" "$3")
+  nid=${nid:-0}
+}
+
+close_progress() {
+  if [ "$nid" -gt 0 ] 2>/dev/null && [ "$dismissed" = 0 ]; then
+    busctl --user call org.freedesktop.Notifications /org/freedesktop/Notifications \
+      org.freedesktop.Notifications CloseNotification u "$nid" >/dev/null 2>&1
+  fi
+  nid=0
+}
+
+cleanup() {
+  close_progress
+  [ -n "$wpid" ] && kill "$wpid" 2>/dev/null
+  rm -f "$watch" "$list"
+}
+trap cleanup EXIT
+
+kill_job() {
+  kill -TERM -- "-$1" 2>/dev/null || kill -TERM "$1" 2>/dev/null
+}
+
+need() {
+  for c in "$@"; do
+    command -v "$c" >/dev/null || { notify "$tool_title" "$c not found"; exit 1; }
+  done
+}
+
+# ==============================================================================
+# HELPERS & PICKERS
+# ==============================================================================
+
+pick() {
+  state="$state_dir/$1"
+  mkdir -p "$state_dir"
+  touch "$state"
+
+  ordered=$( { sort -rn "$state" | sed 's/^[0-9]* //'; printf '%s\n' "$3"; } | awk -v opts="$3" 'BEGIN { n = split(opts, a, "\n"); for (i = 1; i <= n; i++) valid[a[i]] = 1 } !seen[$0]++ && valid[$0]' )
+
+  choice=$(printf '%s\n' "$ordered" | noctalia dmenu -p "$2") || return 1
+  [ -z "$choice" ] && return 1
+
+  printf '%s\n' "$3" | grep -Fxq -- "$choice" || {
+    notify "$tool_title" "Unknown option: $choice"
+    return 1
+  }
+
+  awk -v f="$choice" '{ n = $1; sub(/^[0-9]+ /, "") } $0 == f { n++; found = 1 } { print n, $0 } END { if (!found) print 1, f }' "$state" > "$state.tmp" \
+    && mv "$state.tmp" "$state"
+
+  printf '%s\n' "$choice"
+}
+
+ask_range() {
+  hint="Type a page range (qpdf syntax) and press Enter"
+  r=$(printf '%s\n' "$hint" | noctalia dmenu -p "Pages") || return 1
+  [ -z "$r" ] || [ "$r" = "$hint" ] && return 1
+  printf '%s' "$r" | grep -Eq '^[0-9a-zA-Z,:-]+$' || {
+    notify "PDF Tools" "Invalid page range: $r"
+    return 1
+  }
+  printf '%s\n' "$r"
+}
+
+# ask_password <prompt>: read a freeform password from dmenu. Returns 1 when
+# the picker is closed or nothing is typed.
+ask_password() {
+  hint="Type the password and press Enter"
+  p=$(printf '%s\n' "$hint" | noctalia dmenu -p "$1") || return 1
+  case $p in
+    ""|"$hint") return 1 ;;
+  esac
+  printf '%s' "$p"
+}
+
+unique_file() { p=$1; b=${p%.*}; e=${p##*.}; n=2; while [ -e "$p" ] || [ -L "$p" ]; do p="$b-$n.$e"; n=$((n + 1)); done; printf '%s\n' "$p"; }
+unique_dir()  { p=$1; n=2; while [ -e "$p" ] || [ -L "$p" ]; do p="$1-$n"; n=$((n + 1)); done; printf '%s\n' "$p"; }
+unique_path() {
+  _d=${1%/*}; _n=${1##*/}
+  case $_n in
+    .*)  _b=$_n;        _e="" ;;
+    *.*) _b=${_n%.*};   _e=.${_n##*.} ;;
+    *)   _b=$_n;        _e="" ;;
+  esac
+  _i=2
+  _p="$_d/$_b-$_i$_e"
+  while [ -e "$_p" ] || [ -L "$_p" ]; do
+    _i=$((_i + 1))
+    _p="$_d/$_b-$_i$_e"
+  done
+  printf '%s\n' "$_p"
+}
+
+qpdf_ok() { [ "$1" -eq 0 ] || [ "$1" -eq 3 ]; }
+page_count() { pdfinfo "$1" 2>/dev/null | awk '/^Pages:/ { print $2 }'; }
+
+# is_encrypted <pdf>: true when qpdf can read the file and reports it encrypted.
+# qpdf exits 0 for encrypted files and 2 for unencrypted ones.
+is_encrypted() { qpdf --is-encrypted "$1" >/dev/null 2>&1; }
+
+measure_files() {
+  [ "${pages:-0}" -gt 0 ] 2>/dev/null || return 0
+  n=$(ls -A "$folder" 2>/dev/null | wc -l)
+  echo "$((n * 100 / pages)) $n"
+}
+
+measure_gs() {
+  [ "${pages:-0}" -gt 0 ] 2>/dev/null || return 0
+  n=$(grep -o '^Page [0-9]*' "$log" 2>/dev/null | tail -n 1 | tr -dc '0-9')
+  [ -n "$n" ] && echo "$((n * 100 / pages)) $n"
+}
+
+measure_qpdf() {
+  p=$(tr '\r' '\n' < "$log" 2>/dev/null | grep -o '[0-9]*%' | tail -n 1 | tr -d '%')
+  [ -n "$p" ] || return 0
+  if [ "${pages:-0}" -gt 0 ] 2>/dev/null; then
+    echo "$p $((p * pages / 100))"
+  else
+    echo "$p"
+  fi
+}
+
+measure_none() { :; }
+
+track() {
+  last=-1
+  while kill -0 "$1" 2>/dev/null; do
+    check_state
+    if [ "$cancelled" = 1 ]; then
+      kill_job "$1"
+      break
+    fi
+    meas=$($2)
+    mp=${meas%% *}
+    mn=${meas#* }
+    [ "$mn" = "$meas" ] && mn=""
+    if [ -n "$mp" ] && [ "$mp" != "$last" ]; then
+      [ "$mp" -gt 100 ] && mp=100
+      overall=$(( ((idx - 1) * 100 + mp) / total ))
+      if [ -n "$mn" ] && [ "${pages:-0}" -gt 0 ] 2>/dev/null; then
+        detail="$label ($mp%, $mn/$pages pages)"
+      else
+        detail="$label ($mp%)"
+      fi
+      progress "$overall" "$action $idx/$total" "$detail"
+      last=$mp
+    fi
+    sleep 1
+  done
+  wait "$1"
+}
+
+is_pdf() {
+  m=$(file -b --mime-type -- "$1" 2>/dev/null)
+  if [ -z "$m" ]; then
+    case $(printf '%s' "${1##*.}" | tr 'A-Z' 'a-z') in
+      pdf) return 0 ;;
+      *)   return 1 ;;
+    esac
+  fi
+  [ "$m" = application/pdf ]
+}
+
+is_image() {
+  case $(printf '%s' "${1##*.}" | tr 'A-Z' 'a-z') in
+    jpg|jpeg|png|webp|tiff|bmp|gif|heic|avif|svg|ico) return 0 ;;
+    *)
+      m=$(file -b --mime-type -- "$1" 2>/dev/null)
+      case "$m" in
+        image/*) return 0 ;;
+        *) return 1 ;;
+      esac
+      ;;
+  esac
+}
+
+kind_of() {
+  mime=$(file -b --mime-type -- "$1" 2>/dev/null)
+  if [ -z "$mime" ]; then
+    case $(printf '%s' "${1##*.}" | tr 'A-Z' 'a-z') in
+      jpg|jpeg|png|gif|webp|bmp|tif|tiff|avif|heic|svg|ico) echo image ;;
+      mp4|mkv|webm|mov|avi|flv|wmv|m4v|mpg|mpeg) echo video ;;
+      mp3|flac|wav|ogg|opus|m4a|aac|wma|aif|aiff|mka) echo audio ;;
+      pdf) echo pdf ;;
+      *) echo other ;;
+    esac
+    return
+  fi
+  case $mime in
+    image/*) echo image ;;
+    video/*) echo video ;;
+    audio/*) echo audio ;;
+    application/pdf) echo pdf ;;
+    *)       echo other ;;
+  esac
+}
+
+ext_for() {
+  e=$(ffmpeg -hide_banner -h "muxer=$1" 2>/dev/null \
+    | sed -n 's/.*Common extensions: \([^.]*\)\..*/\1/p' | cut -d, -f1)
+  [ -n "$e" ] && echo "$e" || echo "$1"
+}
+
+convert_av() {
+  prog=$(mktemp)
+  dur=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$1" 2>/dev/null)
+  dur_us=$(awk -v d="$dur" 'BEGIN { printf "%d", d * 1000000 }')
+
+  setsid ffmpeg -nostdin -hide_banner -loglevel error -progress "$prog" -nostats \
+    -i "$1" $6 -f "$2" "$3" &
+  pid=$!
+
+  last=-1
+  while kill -0 "$pid" 2>/dev/null; do
+    check_state
+    if [ "$cancelled" = 1 ]; then
+      kill_job "$pid"
+      break
+    fi
+    t=$(grep '^out_time_us=' "$prog" 2>/dev/null | tail -n 1 | cut -d= -f2)
+    [ -z "$t" ] && t=0
+    if [ "$t" -gt 0 ] 2>/dev/null && [ "$dur_us" -gt 0 ]; then
+      pct=$((t * 100 / dur_us))
+      [ "$pct" -gt 100 ] && pct=100
+      overall=$(( (($4 - 1) * 100 + pct) / $5 ))
+      if [ "$overall" != "$last" ]; then
+        progress "$overall" "${av_verb:-Converting} $4/$5" "${1##*/} ($pct%)"
+        last=$overall
+      fi
+    fi
+    sleep 1
+  done
+
+  wait "$pid"
+  rc=$?
+  rm -f "$prog"
+  return $rc
+}
+
+# ==============================================================================
+# ACTIONS & SUB-ROUTINES
+# ==============================================================================
+
+do_compress() {
+  out=$(unique_file "$dir/$base-compressed.pdf")
+  pages=$(page_count "$f")
+  log=$(mktemp)
+  setsid gs -dNOPAUSE -dBATCH -sDEVICE=pdfwrite -dCompatibilityLevel=1.4 \
+    "-dPDFSETTINGS=/$level" "-sOutputFile=$out" "$f" >"$log" 2>&1 &
+  track "$!" measure_gs; rc=$?
+  rm -f "$log"
+  if [ "$rc" -ne 0 ] || [ ! -s "$out" ]; then rm -f "$out"; return 1; fi
+  a=$(stat -c %s "$f"); b=$(stat -c %s "$out")
+  if [ "$b" -ge "$a" ]; then rm -f "$out"; return 2; fi
+  tot_in=$((tot_in + a)); tot_out=$((tot_out + b))
+}
+
+do_ocr() {
+  out=$(unique_file "$dir/$base-ocr.pdf")
+  pages=
+  setsid ocrmypdf --skip-text -l "$OCR_LANG" "$f" "$out" >/dev/null 2>&1 &
+  track "$!" measure_none; rc=$?
+  [ "$rc" -eq 0 ] || { rm -f "$out"; return 1; }
+}
+
+do_images() {
+  folder=$(unique_dir "$dir/$base-pages")
+  mkdir -p "$folder"
+  pages=$(page_count "$f")
+  setsid pdftoppm -r "$dpi" "-$imgfmt" "$f" "$folder/page" &
+  track "$!" measure_files; rc=$?
+  [ "$rc" -eq 0 ] || { rm -rf "$folder"; return 1; }
+}
+
+do_pages() {
+  folder=$(unique_dir "$dir/$base-pages")
+  mkdir -p "$folder"
+  pages=$(page_count "$f")
+  setsid qpdf --split-pages=1 "$f" "$folder/page.pdf" &
+  track "$!" measure_files; rc=$?
+  qpdf_ok "$rc" || { rm -rf "$folder"; return 1; }
+}
+
+do_extract() {
+  out=$(unique_file "$dir/$base-extract.pdf")
+  pages=
+  log=$(mktemp)
+  setsid qpdf --progress "$f" --pages . "$range" -- "$out" >"$log" 2>&1 &
+  track "$!" measure_qpdf; rc=$?
+  rm -f "$log"
+  qpdf_ok "$rc" || { rm -f "$out"; return 1; }
+}
+
+do_rotate() {
+  out=$(unique_file "$dir/$base-rotated.pdf")
+  pages=$(page_count "$f")
+  log=$(mktemp)
+  setsid qpdf --progress "--rotate=$angle" "$f" "$out" >"$log" 2>&1 &
+  track "$!" measure_qpdf; rc=$?
+  rm -f "$log"
+  qpdf_ok "$rc" || { rm -f "$out"; return 1; }
+}
+
+do_encrypt() {
+  is_encrypted "$f" && return 2
+  out=$(unique_file "$dir/$base-encrypted.pdf")
+  pw=$(ask_password "Password for $label") || return 1
+  setsid qpdf --encrypt "$pw" "$pw" 256 -- "$f" "$out" >/dev/null 2>&1 &
+  track "$!" measure_none; rc=$?
+  [ "$rc" -eq 0 ] && [ -s "$out" ] || { rm -f "$out"; return 1; }
+}
+
+do_decrypt() {
+  is_encrypted "$f" || return 2
+  out=$(unique_file "$dir/$base-decrypted.pdf")
+  # PDFs encrypted with an empty user password open without one, so try that
+  # first and only ask when qpdf actually needs a password.
+  if qpdf --password= --decrypt "$f" "$out" >/dev/null 2>&1 && [ -s "$out" ]; then
+    return 0
+  fi
+  rm -f "$out"
+  pw=$(ask_password "Password for $label") || return 1
+  setsid qpdf --password="$pw" --decrypt "$f" "$out" >/dev/null 2>&1 &
+  track "$!" measure_none; rc=$?
+  [ "$rc" -eq 0 ] && [ -s "$out" ] || { rm -f "$out"; return 1; }
+}
+
+do_text() {
+  out=$(unique_file "$dir/$base.txt")
+  pdftotext -layout "$f" "$out" || { rm -f "$out"; return 1; }
+  [ -s "$out" ] || { rm -f "$out"; return 1; }
+}
+
+do_embedded() {
+  folder=$(unique_dir "$dir/$base-images")
+  mkdir -p "$folder"
+  pdfimages -all "$f" "$folder/img" || { rm -rf "$folder"; return 1; }
+  [ -n "$(ls -A "$folder")" ] || { rmdir "$folder"; return 2; }
+}
+
+copy_one() {
+  size=$(stat -c %s -- "$1" 2>/dev/null)
+  size=${size:-0}
+  if [ "$size" -ge "$BIG" ] && [ ! -L "$1" ]; then
+    setsid cp -a -- "$1" "$2" &
+    cpid=$!
+    while kill -0 "$cpid" 2>/dev/null; do
+      check_state
+      if [ "$cancelled" = 1 ]; then
+        kill_job "$cpid"
+        break
+      fi
+      part=$(stat -c %s -- "$2" 2>/dev/null)
+      report $((done_bytes + ${part:-0}))
+      sleep 1
+    done
+    wait "$cpid"
+    rc=$?
+  else
+    cp -a -- "$1" "$2"
+    rc=$?
+  fi
+
+  if [ "$rc" -eq 0 ]; then
+    done_files=$((done_files + 1))
+    done_bytes=$((done_bytes + size))
+  elif [ "$cancelled" = 0 ]; then
+    failed=$((failed + 1))
+  fi
+  tick
+}
+
+copy_into() {
+  for item in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+    [ -e "$item" ] || [ -L "$item" ] || continue
+    [ "$cancelled" = 1 ] && return 0
+    target="$2/${item##*/}"
+    if [ -d "$item" ] && [ ! -L "$item" ]; then
+      if ! { [ -d "$target" ] && [ ! -L "$target" ]; }; then
+        if [ -e "$target" ] || [ -L "$target" ]; then
+          target=$(unique_path "$target")
+          renamed=$((renamed + 1))
+        fi
+        mkdir -- "$target" || { failed=$((failed + 1)); continue; }
+      fi
+      copy_into "$item" "$target"
+    else
+      if [ -e "$target" ] || [ -L "$target" ]; then
+        if [ -f "$item" ] && [ ! -L "$item" ] && [ -f "$target" ] && [ ! -L "$target" ] && cmp -s -- "$item" "$target"; then
+          sz=$(stat -c %s -- "$item" 2>/dev/null)
+          skipped_bytes=$((skipped_bytes + ${sz:-0}))
+          skipped=$((skipped + 1))
+          tick
+          continue
+        fi
+        target=$(unique_path "$target")
+        renamed=$((renamed + 1))
+      fi
+      copy_one "$item" "$target"
+    fi
+  done
+}
+
+report() {
+  _bytes=$(($1 + skipped_bytes))
+  if [ "$total_bytes" -gt 0 ]; then
+    pct=$((_bytes * 100 / total_bytes))
+  elif [ "$total_files" -gt 0 ]; then
+    pct=$(( (done_files + skipped) * 100 / total_files ))
+  else
+    pct=100
+  fi
+  [ "$pct" -gt 100 ] && pct=100
+  left=$((total_files - done_files - skipped))
+  [ "$left" -lt 0 ] && left=0
+  word=files
+  [ "$left" -eq 1 ] && word="file"
+  progress "$pct" "Merging into \"$name\"" "$left $word left ($pct%)"
+}
+
+tick() {
+  now=$(date +%s)
+  [ "$now" = "$last_tick" ] && return 0
+  last_tick=$now
+  check_state
+  [ "$cancelled" = 1 ] && return 0
+  report "$done_bytes"
+}
+
+# compress_folder_contents <folder>...
+# Compresses every image, video and PDF found inside the folders, one file at
+# a time. The originals are kept; each result is written next to its source
+# with a "-compressed" suffix instead of archiving the whole folder.
+compress_folder_contents() {
+  tool_title="Compress contents"
+  files=$(mktemp)
+  for root in "$@"; do
+    find "$root" -type f ! -name '*-compressed*' -print 2>/dev/null
+  done | while IFS= read -r f; do
+    case $(kind_of "$f") in
+      image|video|pdf) printf '%s\n' "$f" ;;
+    esac
+  done > "$files"
+
+  total=$(wc -l < "$files" | tr -d ' ')
+  if [ "$total" -eq 0 ]; then
+    rm -f "$files"
+    notify "$tool_title" "No images, videos or PDFs found"
+    return 0
+  fi
+
+  ok=0; skip=0; fail=0; idx=0
+  while IFS= read -r f; do
+    idx=$((idx + 1))
+    check_state
+    [ "$cancelled" = 1 ] && break
+
+    kind=$(kind_of "$f")
+    dir=$(dirname -- "$f")
+    base=$(basename -- "${f%.*}")
+    label=${f##*/}
+
+    case $kind in
+      image)
+        need convert
+        out="$dir/$base-compressed.${f##*.}"
+        if [ -e "$out" ] || [ -L "$out" ]; then skip=$((skip + 1)); continue; fi
+        progress $(( (idx - 1) * 100 / total )) "Compressing $idx/$total" "$label"
+        convert "$f" -quality 85 "$out" || { rm -f "$out"; fail=$((fail + 1)); continue; }
+        ;;
+      video)
+        need ffmpeg ffprobe
+        out="$dir/$base-compressed.mp4"
+        if [ -e "$out" ] || [ -L "$out" ]; then skip=$((skip + 1)); continue; fi
+        progress $(( (idx - 1) * 100 / total )) "Compressing $idx/$total" "$label"
+        av_verb="Compressing"
+        convert_av "$f" mp4 "$out" "$idx" "$total" \
+          "-c:v libx264 -crf 28 -preset medium -c:a aac -b:a 128k -movflags +faststart"
+        rc=$?
+        if [ "$cancelled" = 1 ]; then rm -f "$out"; break; fi
+        if [ "$rc" -ne 0 ] || [ ! -s "$out" ]; then rm -f "$out"; fail=$((fail + 1)); continue; fi
+        ;;
+      pdf)
+        need gs
+        out="$dir/$base-compressed.pdf"
+        if [ -e "$out" ] || [ -L "$out" ]; then skip=$((skip + 1)); continue; fi
+        progress $(( (idx - 1) * 100 / total )) "Compressing $idx/$total" "$label"
+        log=$(mktemp)
+        setsid gs -dNOPAUSE -dBATCH -sDEVICE=pdfwrite -dCompatibilityLevel=1.4 \
+          -dPDFSETTINGS=/ebook "-sOutputFile=$out" "$f" >"$log" 2>&1 &
+        gpid=$!
+        while kill -0 "$gpid" 2>/dev/null; do
+          check_state
+          if [ "$cancelled" = 1 ]; then kill_job "$gpid"; break; fi
+          sleep 1
+        done
+        wait "$gpid"; rc=$?
+        rm -f "$log"
+        if [ "$cancelled" = 1 ]; then rm -f "$out"; break; fi
+        if [ "$rc" -ne 0 ] || [ ! -s "$out" ]; then rm -f "$out"; fail=$((fail + 1)); continue; fi
+        ;;
+      *)
+        continue
+        ;;
+    esac
+
+    a=$(stat -c %s -- "$f" 2>/dev/null); b=$(stat -c %s -- "$out" 2>/dev/null)
+    a=${a:-0}; b=${b:-0}
+    if [ "$b" -ge "$a" ]; then
+      rm -f "$out"
+      skip=$((skip + 1))
+      continue
+    fi
+    ok=$((ok + 1))
+  done < "$files"
+
+  rm -f "$files"
+  close_progress
+  summary="Compressed $ok, skipped $skip, failed $fail"
+  [ "$cancelled" = 1 ] && summary="Cancelled. $summary"
+  notify "$tool_title" "$summary"
+}
+
+# ==============================================================================
+# DISPATCHER: CHECK IF DIRECTORIES ARE SELECTED FOR MERGING
+# ==============================================================================
+
+all_dirs=1
+for a in "$@"; do
+  if [ ! -d "$a" ] || [ -L "$a" ]; then
+    all_dirs=0
+    break
+  fi
+done
+
+if [ "$all_dirs" -eq 1 ] && [ $# -ge 1 ]; then
+  for a in "$@"; do
+    shift
+    set -- "$@" "$(cd -- "$a" && pwd -P)"
+  done
+
+  tool_title="Folders"
+  folder_actions="Compress contents"
+  [ $# -ge 2 ] && folder_actions="Merge folders
+$folder_actions"
+  folder_action=$(pick folder-action-usage "$tool_title" "$folder_actions") || exit 0
+
+  if [ "$folder_action" = "Compress contents" ]; then
+    compress_folder_contents "$@"
+    exit 0
+  fi
+
+  tool_title="Merge folders"
+  for a in "$@"; do
+    for b in "$@"; do
+      [ "$a" = "$b" ] && continue
+      case "$b/" in
+        "$a/"*) notify "$tool_title" "\"${b##*/}\" is inside \"${a##*/}\""; exit 1 ;;
+      esac
+    done
+  done
+
+  parent=$(dirname -- "$1")
+
+  # Offer the already selected folders as merge targets. Picking one merges the
+  # other folders into it; typing a name that matches nothing creates a new
+  # folder. Prefix a name with "+" to force creating it when the text would
+  # otherwise fuzzy-match one of the listed folders.
+  choice=$(printf '%s\n' "$@" | noctalia dmenu -p "Merge into folder (type +name to force new)") || exit 0
+  choice=$(printf '%s' "$choice" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+  [ -z "$choice" ] && exit 0
+
+  dest=""
+  name=""
+  case $choice in
+    +*)
+      name=${choice#+}
+      ;;
+    *)
+      for a in "$@"; do
+        [ "$a" = "$choice" ] && { dest=$choice; break; }
+      done
+      [ -z "$dest" ] && name=$choice
+      ;;
+  esac
+
+  name=$(printf '%s' "$name" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+
+  created=0
+  if [ -n "$dest" ]; then
+    name=$(basename -- "$dest")
+  else
+    [ -z "$name" ] && { notify "$tool_title" "No folder name given"; exit 1; }
+    case $name in
+      */*|.|..) notify "$tool_title" "Invalid name: $name"; exit 1 ;;
+    esac
+
+    dest="$parent/$name"
+    if [ -e "$dest" ] || [ -L "$dest" ]; then
+      notify "$tool_title" "\"$name\" already exists"
+      exit 1
+    fi
+    created=1
+  fi
+
+  # Drop the destination from the sources so only the other folders are copied.
+  if [ -n "$dest" ]; then
+    dropped=0
+    for a in "$@"; do
+      shift
+      if [ "$a" = "$dest" ] && [ "$dropped" -eq 0 ]; then
+        dropped=1
+        continue
+      fi
+      set -- "$@" "$a"
+    done
+  fi
+
+  total_files=0
+  total_bytes=0
+  for src in "$@"; do
+    c=$(find "$src" ! -type d -printf '%s\n' 2>/dev/null | awk '{ n++; s += $1 } END { print n + 0, s + 0 }')
+    total_files=$((total_files + ${c% *}))
+    total_bytes=$((total_bytes + ${c#* }))
+  done
+
+  if [ "$created" = 1 ]; then
+    mkdir -- "$dest" || { notify "$tool_title" "Couldn't create \"$name\""; exit 1; }
+  fi
+
+  done_files=0
+  done_bytes=0
+  skipped=0
+  skipped_bytes=0
+  renamed=0
+  failed=0
+  last_tick=0
+
+  report 0
+  for src in "$@"; do
+    copy_into "$src" "$dest"
+    [ "$cancelled" = 1 ] && break
+  done
+  check_state
+  close_progress
+
+  if [ "$cancelled" = 1 ]; then
+    if [ "$created" = 1 ]; then
+      rm -rf -- "$dest"
+      notify "$tool_title" "Cancelled. Removed \"$name\"; originals untouched"
+    else
+      notify "$tool_title" "Cancelled. Partial files may remain in \"$name\"; originals untouched"
+    fi
+    exit 0
+  fi
+
+  summary="Merged $# folders into \"$name\": $done_files files copied"
+  [ "$skipped" -gt 0 ] && summary="$summary, $skipped identical skipped"
+  [ "$renamed" -gt 0 ] && summary="$summary, $renamed renamed"
+  [ "$failed" -gt 0 ]  && summary="$summary, $failed failed"
+
+  if [ "$failed" -gt 0 ] || [ "$((done_files + skipped))" -ne "$total_files" ]; then
+    notify "$tool_title" "$summary. Originals kept"
+    exit 1
+  fi
+
+  if [ -n "$wpid" ]; then
+    tid=$(notify -i -A "delete|Delete originals" "$tool_title" "$summary")
+    act=""
+    if [ -n "$tid" ] && [ "$tid" != 0 ]; then
+      while :; do
+        grep -q "^action $tid delete\$" "$watch" 2>/dev/null && { act=delete; break; }
+        grep -q "^closed $tid " "$watch" 2>/dev/null && break
+        sleep 0.5
+      done
+    fi
+    [ "$act" = delete ] && gio trash -- "$@" && notify "$tool_title" "Moved originals to Trash"
+  else
+    notify "$tool_title" "$summary"
+  fi
+  exit 0
+fi
+
+# ==============================================================================
+# FILE-BASED FLOW: ITERATE THROUGH CATEGORIES
+# ==============================================================================
+
+has_pdf=0
+has_img=0
+has_vid=0
+has_aud=0
+
+for f in "$@"; do
+  case $(kind_of "$f") in
+    pdf)   has_pdf=1 ;;
+    image) has_img=1 ;;
+    video) has_vid=1 ;;
+    audio) has_aud=1 ;;
+  esac
+done
+
+# --- 1. PROCESS IMAGES IF PRESENT ---
+process_images() {
+  tool_title="Image Tools"
+  for f in "$@"; do
+    shift
+    if [ "$(kind_of "$f")" = image ]; then
+      set -- "$@" "$f"
+    fi
+  done
+
+  actions="Convert images to individual PDFs
+Compress images
+Convert image format"
+  [ $# -ge 2 ] && actions="Merge images into PDF
+$actions"
+
+  action=$(pick image-tool-usage "$tool_title" "$actions") || exit 0
+
+  case "$action" in
+    "Merge images into PDF"|"Convert images to individual PDFs") need img2pdf ;;
+    "Compress images") need convert ;;
+    "Convert image format")
+      need magick
+      img_formats=$(magick -list format | awk '{ for (i = 2; i <= 3; i++) if ($i ~ /^[r-]w[+-]$/) { f = $1; gsub(/\*/, "", f); print tolower(f); next } }' | sort -u)
+      img_fmt=$(pick image-format-usage "Convert Image to" "$img_formats") || exit 0
+      ;;
+  esac
+
+  ok=0; skip=0; fail=0; tot_in=0; tot_out=0
+  if [ "$action" = "Merge images into PDF" ]; then
+    [ $# -ge 2 ] || { notify "$tool_title" "Select at least 2 images to merge"; exit 1; }
+    progress 0 "Merge Images" "$# files"
+    out=$(unique_file "$(dirname "$1")/merged.pdf")
+    setsid img2pdf "$@" -o "$out" >/dev/null 2>&1 &
+    track "$!" measure_none; rc=$?
+    [ "$rc" -eq 0 ] && [ -s "$out" ] && ok=1 || { rm -f "$out"; fail=1; }
+  else
+    total=$#; idx=0
+    for f in "$@"; do
+      idx=$((idx + 1))
+      check_state; [ "$cancelled" = 1 ] && break
+      dir=$(dirname "$f"); base=$(basename "${f%.*}"); label=${f##*/}
+      progress $(( (idx - 1) * 100 / total )) "$action $idx/$total" "$label"
+
+      case "$action" in
+        "Convert images to individual PDFs")
+          out=$(unique_file "$dir/$base.pdf")
+          img2pdf "$f" -o "$out"
+          ;;
+        "Compress images")
+          out=$(unique_file "$dir/$base-compressed.${f##*.}")
+          a=$(stat -c %s "$f")
+          convert "$f" -quality 85 "$out" || { rm -f "$out"; continue; }
+          b=$(stat -c %s "$out")
+          [ "$b" -ge "$a" ] && { rm -f "$out"; skip=$((skip + 1)); continue; }
+          tot_in=$((tot_in + a)); tot_out=$((tot_out + b))
+          ;;
+        "Convert image format")
+          out=$(unique_file "$dir/$base.$img_fmt")
+          magick "$f" "$img_fmt:$out"
+          ;;
+      esac
+      rc=$?
+      [ "$rc" -eq 0 ] && ok=$((ok + 1)) || { fail=$((fail + 1)); notify "Image failed" "$f"; }
+    done
+  fi
+  close_progress
+  summary="$action: $ok done, $skip skipped, $fail failed"
+  notify "$tool_title" "$summary"
+}
+
+if [ "$has_img" = 1 ]; then
+  process_images "$@"
+fi
+
+# --- 2. PROCESS VIDEOS & AUDIOS IF PRESENT ---
+if [ "$has_vid" = 1 ] || [ "$has_aud" = 1 ]; then
+  tool_title="Media Conversion"
+  need ffmpeg ffprobe
+  # Only offer muxers that write one regular file. Multi-file muxers (image2,
+  # segment, HLS, DASH, ...) derive extra names from the output path, which the
+  # single collision check below cannot see and could overwrite existing files.
+  # Streaming and hash muxers are excluded too because they do not write a file.
+  av_formats=$(ffmpeg -hide_banner -formats 2>/dev/null \
+    | awk '$1 ~ /^D?E$/ && $2 !~ /,/ { print $2 }' \
+    | grep -vxE 'dash|fifo|hds|hls|image2|image2pipe|segment|smoothstreaming|tee|webm_chunk|webm_dash_manifest|ffmetadata|framecrc|framehash|framemd5|hash|md5|streamhash|null|rtp|rtp_mpegts|rtsp|sap|whip' \
+    | sort -u)
+
+  if [ "$has_vid" = 1 ]; then
+    video_action=$(pick video-tool-usage "Video Tools" "Compress
+Convert file format") || exit 0
+    if [ "$video_action" = "Compress" ]; then
+      video_mode="compress"
+    else
+      video_mode="convert"
+      video_fmt=$(pick video-format-usage "Convert Video to" "$av_formats") || exit 0
+      [ -n "$video_fmt" ] && video_ext=$(ext_for "$video_fmt")
+    fi
+  fi
+  if [ "$has_aud" = 1 ]; then
+    audio_fmt=$(pick audio-format-usage "Convert Audio to" "$av_formats") || exit 0
+    [ -n "$audio_fmt" ] && audio_ext=$(ext_for "$audio_fmt")
+  fi
+
+  converted_n=0; skip_n=0; fail_n=0; i=0
+  for f in "$@"; do
+    kind=$(kind_of "$f")
+    compress_now=0
+    if [ "$kind" = video ]; then
+      if [ "$video_mode" = "compress" ]; then
+        fmt=mp4; ext=mp4; vn=""; compress_now=1
+      else
+        fmt=$video_fmt; ext=$video_ext; vn=""
+      fi
+    elif [ "$kind" = audio ]; then
+      fmt=$audio_fmt; ext=$audio_ext; vn="-vn"
+    else
+      continue
+    fi
+
+    i=$((i + 1))
+    check_state; [ "$cancelled" = 1 ] && break
+
+    if [ "$compress_now" = 1 ]; then
+      out=$(unique_file "$(dirname -- "$f")/$(basename -- "${f%.*}")-compressed.mp4")
+    else
+      out="${f%.*}.$ext"
+      # av_formats only offers single-file muxers, so this is the only path
+      # FFmpeg will write. Skip rather than overwrite an existing file, and
+      # treat a dangling symlink as taken so the write never follows it.
+      if [ "$f" = "$out" ] || [ -e "$out" ] || [ -L "$out" ]; then
+        skip_n=$((skip_n + 1))
+        continue
+      fi
+    fi
+
+    if [ "$compress_now" = 1 ]; then
+      av_verb="Compressing"
+      progress $(( (i - 1) * 100 / $# )) "Compressing $i" "${f##*/}"
+      convert_av "$f" "$fmt" "$out" "$i" "$#" "-c:v libx264 -crf 28 -preset medium -c:a aac -b:a 128k -movflags +faststart"
+    else
+      av_verb="Converting"
+      progress $(( (i - 1) * 100 / $# )) "Converting $i" "${f##*/}"
+      convert_av "$f" "$fmt" "$out" "$i" "$#" "$vn"
+    fi
+    rc=$?
+
+    if [ "$cancelled" = 1 ]; then
+      rm -f "$out"; break
+    fi
+
+    if [ "$rc" -eq 0 ] && [ -s "$out" ]; then
+      if [ "$compress_now" = 1 ]; then
+        a=$(stat -c %s -- "$f" 2>/dev/null); b=$(stat -c %s -- "$out" 2>/dev/null)
+        a=${a:-0}; b=${b:-0}
+        if [ "$b" -ge "$a" ]; then
+          rm -f "$out"; skip_n=$((skip_n + 1)); continue
+        fi
+      fi
+      converted_n=$((converted_n + 1))
+      printf '%s\000' "$f" >> "$list"
+    else
+      rm -f "$out"; fail_n=$((fail_n + 1))
+    fi
+  done
+  close_progress
+  media_verb="Converted"
+  [ "$has_vid" = 1 ] && [ "$video_mode" = "compress" ] && [ "$has_aud" = 0 ] && media_verb="Compressed"
+  summary="$media_verb $converted_n, skipped $skip_n, failed $fail_n"
+  if [ -s "$list" ] && [ -n "$wpid" ]; then
+    tid=$(notify -i -A "trash|Move originals to Trash" "Media Convert" "$summary")
+    act=""
+    if [ -n "$tid" ] && [ "$tid" != 0 ]; then
+      while :; do
+        grep -q "^action $tid trash\$" "$watch" 2>/dev/null && { act=trash; break; }
+        grep -q "^closed $tid " "$watch" 2>/dev/null && break
+        sleep 0.5
+      done
+    fi
+    [ "$act" = trash ] && xargs -0 gio trash -- < "$list" 2>/dev/null
+  else
+    notify "Media Convert" "$summary"
+  fi
+fi
+
+# --- 3. PROCESS PDFS IF PRESENT ---
+if [ "$has_pdf" = 1 ]; then
+  tool_title="PDF Tools"
+  for f in "$@"; do
+    shift
+    if is_pdf "$f"; then
+      set -- "$@" "$f"
+    fi
+  done
+  [ $# -eq 0 ] && exit 0
+
+  actions="Compress
+OCR
+Split into images
+Split into pages
+Extract pages
+Rotate
+Extract text
+Extract embedded images"
+  [ $# -ge 2 ] && actions="Merge
+$actions"
+
+  # Offer Encrypt only when at least one selected PDF is still unencrypted, and
+  # Decrypt only when at least one is already encrypted. With a mixed selection
+  # both appear, and each action skips the files it doesn't apply to.
+  if command -v qpdf >/dev/null 2>&1; then
+    any_plain=0; any_enc=0
+    for f in "$@"; do
+      if is_encrypted "$f"; then any_enc=1; else any_plain=1; fi
+    done
+    [ "$any_plain" = 1 ] && actions="$actions
+Encrypt"
+    [ "$any_enc" = 1 ] && actions="$actions
+Decrypt"
+  fi
+
+  action=$(pick pdf-tool-usage "$tool_title" "$actions") || exit 0
+
+  case "$action" in
+    Merge) need qpdf pdfinfo; [ $# -ge 2 ] || { notify "$tool_title" "Select at least 2 PDFs to merge"; exit 1; } ;;
+    Compress) need gs pdfinfo; c=$(pick pdf-compress-usage "Compression level" "screen (smallest)
+ebook (balanced)
+printer (high quality)
+prepress (highest quality)") || exit 0; level=${c%% *} ;;
+    OCR) need ocrmypdf ;;
+    "Split into images") need pdftoppm pdfinfo; imgfmt=$(pick pdf-imgfmt-usage "Image format" "png
+jpeg
+tiff") || exit 0; dpi=$(pick pdf-dpi-usage "Resolution (DPI)" "150
+72
+300") || exit 0 ;;
+    "Split into pages") need qpdf pdfinfo ;;
+    "Extract pages") need qpdf; range=$(ask_range) || exit 0 ;;
+    Rotate) need qpdf pdfinfo; r=$(pick pdf-rotate-usage "Rotate" "90 clockwise
+180
+90 counter-clockwise") || exit 0; case "$r" in "90 clockwise") angle=+90 ;; 180) angle=+180 ;; "90 counter-clockwise") angle=-90 ;; esac ;;
+    "Extract text") need pdftotext ;;
+    "Extract embedded images") need pdfimages ;;
+    Encrypt) need qpdf ;;
+    Decrypt) need qpdf ;;
+  esac
+
+  ok=0; skip=0; fail=0; tot_in=0; tot_out=0
+  if [ "$action" = Merge ]; then
+    progress 0 "Merge" "$# files"
+    pages=0
+    for g in "$@"; do c=$(page_count "$g"); pages=$((pages + ${c:-0})); done
+    out=$(unique_file "$(dirname "$1")/merged.pdf")
+    log=$(mktemp)
+    setsid qpdf --progress --empty --pages "$@" -- "$out" >"$log" 2>&1 &
+    # track() divides by total and reads label; merge is one operation whose
+    # own percentage is the overall percentage.
+    idx=1; total=1; label=$(basename -- "$out")
+    track "$!" measure_qpdf; rc=$?
+    rm -f "$log"
+    qpdf_ok "$rc" && ok=1 || { rm -f "$out"; fail=1; }
+  else
+    total=$#; idx=0
+    for f in "$@"; do
+      idx=$((idx + 1))
+      check_state; [ "$cancelled" = 1 ] && break
+      dir=$(dirname "$f"); base=$(basename "${f%.*}"); label=${f##*/}
+      progress $(( (idx - 1) * 100 / total )) "$action $idx/$total" "$label"
+
+      case "$action" in
+        Compress)                  do_compress ;;
+        OCR)                       do_ocr ;;
+        "Split into images")       do_images ;;
+        "Split into pages")        do_pages ;;
+        "Extract pages")           do_extract ;;
+        Rotate)                    do_rotate ;;
+        "Extract text")            do_text ;;
+        "Extract embedded images") do_embedded ;;
+        Encrypt)                   do_encrypt ;;
+        Decrypt)                   do_decrypt ;;
+      esac
+      rc=$?
+      case $rc in
+        0) ok=$((ok + 1)) ;;
+        2) skip=$((skip + 1)) ;;
+        *) [ "$cancelled" = 1 ] || { fail=$((fail + 1)); notify "$tool_title failed" "$f"; } ;;
+      esac
+    done
+  fi
+  close_progress
+  summary="$action: $ok done, $skip skipped, $fail failed"
+  notify "$tool_title" "$summary"
+fi
