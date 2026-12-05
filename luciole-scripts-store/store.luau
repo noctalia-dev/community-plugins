@@ -951,7 +951,14 @@ local function installContent(name, content, mode, expected, expectedIdentity, c
           -- temp name leaves the target holding the inode.
           local linked = noctalia.runAsync({ "ln", "--", tempPath, target }, function(linkResult)
             if linkResult.exitCode ~= 0 then
-              finish(false, "changed_on_disk")
+              -- Distinguish "the name was taken" from a real link failure.
+              Store.captureIdentity(target, function(identity)
+                if identity ~= nil then
+                  finish(false, "changed_on_disk")
+                else
+                  finish(false, linkResult.stderr ~= "" and linkResult.stderr or "link_failed")
+                end
+              end)
               return
             end
             noctalia.removeFile(tempPath)
