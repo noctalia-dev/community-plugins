@@ -1,0 +1,13 @@
+{
+  "settings.ollama_base_url.label": "Ollama Backend URL",
+  "settings.ollama_base_url.description": "Server root. Use http://127.0.0.1:11434",
+  "settings.api_key.label": "Ollama API key",
+  "settings.api_key.description": "Required for Ollama cloud capabilities.",
+  "settings.persona_file.label": "Chat with a personalized prompt.",
+  "settings.persona_file.description": "You can optionally add a prompt or a personalilty to your desktop assistant",
+  "settings.label.label": "Widget label",
+  "settings.label.description": "Text shown on the bar",
+  "settings.glyph.label": "Widget glyph",
+  "settings.glyph.description": "Bar shortcut glyph",
+  "settings.show_glyph.label": "show glyph"
+}
