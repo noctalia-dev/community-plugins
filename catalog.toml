@@ -6651,3 +6651,16 @@ icon = "alarm"
 description = "Alarms, world clock, stopwatch and timer in one panel and bar widget."
 plugin_api = 43
 tags = ["clock", "time", "countdown", "utility"]
+
+[[plugin]]
+id = "soul/umbriel-keybinds"
+name = "Umbriel Keybinds"
+version = "1.7.1"
+updated_at = 1796436468
+added_at = 1796436468
+author = "soul"
+license = "MIT"
+icon = "keyboard"
+description = "Browse every Umbriel keybinding, grouped like Umbriel Settings, in one read-only panel."
+plugin_api = 43
+tags = ["umbriel", "bar", "panel", "shortcut", "utility"]
