@@ -47,6 +47,70 @@ t.group("bar", function()
     bar.call("update")
     t.eq(#env.find(host.barTree, filled), 1, "filled again")
   end)
+
+  t.test("renders tracks and reset bars in the configured amount direction", function()
+    local host = env.host()
+    host.config.bar_style = "track_value"
+    host.config.window = "both"
+    host.config.display = "remaining"
+    env.codexAuth(host)
+    local payload = env.decode(host, env.fixture("codex_usage.json"))
+    local session = payload.rate_limit.primary_window
+    session.used_percent = 93
+    session.reset_at = host.clock + 9000
+    payload.rate_limit.secondary_window.reset_at = host.clock + 453600
+    env.serve(host, {
+      ["/wham/usage"] = host.globals.noctalia.json.encode(payload),
+    })
+    env.start(host, "service.luau")
+    local bar = env.start(host, "bar.luau")
+    local function nodes(kind)
+      return env.find(host.barTree, function(node) return node.type == kind end)
+    end
+    local bars = nodes("progress")
+    t.eq(#bars, 2)
+    t.eq(bars[1].props.progress, 0.07)
+    t.eq(bars[1].props.marker, 0.5)
+    t.eq(bars[1].props.fill, "error")
+    t.eq(bars[1].props.track, "on_surface/0.18", "critical tone keeps the unused track neutral")
+    t.eq(bars[2].props.progress, 0.92)
+    t.eq(bars[2].props.marker, 0.75)
+    t.eq(host.tooltip[1].value, "7% left")
+
+    local function hasLabel(text)
+      return #env.find(host.barTree, function(node)
+        return node.type == "label" and node.props.text == text
+      end) > 0
+    end
+    t.ok(hasLabel("7%") and hasLabel("92%"))
+    host.config.bar_style = "track"
+    host.config.display = "used"
+    bar.call("update")
+    bars = nodes("progress")
+    t.eq(bars[1].props.progress, 0.93)
+    t.eq(bars[2].props.marker, 0.25)
+    t.eq(host.tooltip[1].value, "93% used")
+    t.eq(#nodes("label"), 0)
+
+    host.config.bar_style = "ring"
+    host.config.ring_style = "reset_bar"
+    host.config.display = "remaining"
+    host.vertical = true
+    bar.call("update")
+    local rings = nodes("ring")
+    t.eq(#rings, 1)
+    t.eq(rings[1].props.progress, 0.07)
+    t.eq(nodes("progress")[1].props.progress, 0.5)
+    t.eq(#nodes("label"), 0)
+    host.config.bar_style = "full"
+    bar.call("update")
+    t.ok(hasLabel("7") and hasLabel("92"), "the existing ring-and-percentage style shows both readings")
+
+    host.clock += 9000
+    bar.call("update")
+    t.eq(nodes("ring")[1].props.progress, 0, "an expired window clears its old reading")
+    t.eq(#nodes("progress"), 0, "an expired window has no reset bar")
+  end)
 end)
 
 t.group("scheduler", function()

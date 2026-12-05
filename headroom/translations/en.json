@@ -179,7 +179,8 @@
       "description": "How the usage gauge looks next to the logo.",
       "option": {
         "filled": "Modern (filled circle)",
-        "hollow": "Classic (hollow ring)"
+        "hollow": "Classic (hollow ring)",
+        "reset_bar": "Ring with reset bar"
       }
     },
     "bar_style": {
@@ -188,6 +189,8 @@
       "option": {
         "full": "Ring and percentage",
         "ring": "Ring only",
+        "track": "Track only",
+        "track_value": "Track and percentage",
         "value": "Percentage only"
       }
     },
@@ -244,6 +247,7 @@
       "description": "Which usage window each item shows.",
       "label": "Window",
       "option": {
+        "both": "Both (session and weekly)",
         "session": "Session (5-hour)",
         "tightest": "Closest to limit",
         "weekly": "Weekly"
