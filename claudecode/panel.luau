@@ -14,7 +14,7 @@
 
 local shared = require("./shared.luau")
 local formatTokens, formatCost, shortModelName = shared.formatTokens, shared.formatCost, shared.shortModelName
-local formatCountdown, pace, paceLabel, paceColor = shared.formatCountdown, shared.pace, shared.paceLabel, shared.paceColor
+local formatCountdown, paceColor = shared.formatCountdown, shared.paceColor
 local round = shared.round
 
 local ACCENT = "primary"
@@ -22,6 +22,8 @@ local ACCENT = "primary"
 local usage = noctalia.state.get("usage")
 local status = noctalia.state.get("status")
 local selected = noctalia.state.get("selected_profile") or "all"
+local pinned = ""
+local style = nil
 
 local isOpen = false
 local hoveredDay = nil -- 1..7 while the pointer is over a daily bar
@@ -46,6 +48,7 @@ end
 
 local function header(pd)
   local plan = pd and shared.planName(pd.subscription, pd.tier) or ""
+  if pinned ~= "" then plan = pd and `{pinned} · {plan}` or pinned end
   local loading = type(status) == "table" and status.state == "loading"
 
   return ui.row({ gap = 10, align = "center" }, {
@@ -83,8 +86,9 @@ local function selectProfile(name)
 end
 
 local function profileSelector()
+  if pinned ~= "" then return nil end
   local order = shared.profileOrder(usage)
-  if #order <= 2 then return nil end -- "all" + a single profile: nothing to choose
+  if #order <= 2 and selected == "all" and not shared.configuredDir(order[2]) then return nil end
 
   local function label(name)
     return (name == "all") and noctalia.tr("all") or name
@@ -122,44 +126,60 @@ local function profileSelector()
 end
 
 -- ── rate window card ────────────────────────────────────────────────────────
--- Usage bar over a thin time-elapsed bar: a fill longer than the clock bar is
--- quota burning ahead of time. Panels stretch children, so no fixed widths.
 
--- `w` is one row of shared.windows(): the 5-hour session, the plan-wide week, or
--- a week scoped to a single model. Its `status` already folds the vendor's own
--- severity into the pace reading, so a window Anthropic calls high never draws
--- calm here.
-local function rateCard(w)
-  local util = w.percent
-  local p = w.pace
-  local fill = paceColor(w.status, ACCENT)
-
-  local rows = {
-    ui.row({ align = "center", justify = "space_between" }, {
-      heading(w.label),
-      ui.label({ text = `{round(util)}% {noctalia.tr("used")}`, fontSize = 14, color = fill }),
-    }),
-    ui.progress({
-      progress = math.max(0, math.min(1, util / 100)),
-      fill = fill, track = "on_surface/0.14", radius = 4, height = 8,
-    }),
-  }
-  if p.timeFrac ~= nil then
-    table.insert(rows, ui.progress({
-      progress = p.timeFrac,
-      fill = "on_surface/0.45", track = "on_surface/0.10", radius = 2, height = 3,
-    }))
-  end
-
-  -- "9% under pace · Resets in 3h 59m (19:30)". The clock time saves the reader
-  -- doing the arithmetic when the window lands hours or days out.
-  local caption = paceLabel(p)
+local function rateCaption(w)
+  local caption = shared.windowPaceCaption(w)
   local cd = formatCountdown(w.resetIso)
   if cd then
     local clock = shared.formatResetClock(w.resetIso, true)
     local resets = `{noctalia.tr("resets_in")} {cd}`
     if clock then resets = `{resets} ({clock})` end
     caption = caption and `{caption} · {resets}` or resets
+  end
+  return caption
+end
+
+local function rateCard(w)
+  local quota = shared.showsQuotaRemaining(style)
+  local frac = quota and shared.remaining(w.percent) or math.clamp(w.percent / 100, 0, 1)
+  -- The window status includes Anthropic's severity as well as local pace.
+  local fill = quota and shared.quotaColor(w.status, "on_surface_variant") or paceColor(w.status, ACCENT)
+  local value = quota and noctalia.tr("quota_left", { percent = round(frac * 100) })
+    or `{round(w.percent)}% {noctalia.tr("used")}`
+  local rows = {
+    ui.row({ align = "center", justify = "space_between" }, {
+      heading(w.label),
+      ui.label({ text = value, fontSize = 14, color = fill }),
+    }),
+  }
+  local marker = quota and shared.resetMarker(w.resetIso, w.pace) or nil
+  local exhausted = quota and w.exhausted
+  local track = exhausted and "error/0.55" or "on_surface/0.14"
+  local caption = rateCaption(w)
+  if style == "remaining_ring" and ui.ring then
+    if marker then
+      table.insert(rows, ui.progress({
+        progress = marker, fill = "on_surface/0.45", track = "on_surface/0.10", radius = 2, height = 3,
+      }))
+    end
+    if caption then table.insert(rows, muted(caption, 11)) end
+    return card({
+      ui.row({ gap = 12, align = "center" }, {
+        ui.ring({ progress = frac, fill = fill, track = track, width = 44, height = 44, thickness = 5 }),
+        ui.column({ gap = 6, flexGrow = 1, align = "stretch" }, rows),
+      }),
+    })
+  end
+
+  table.insert(rows, ui.progress({
+    progress = frac, marker = marker, markerColor = "on_surface",
+    fill = fill, track = track, radius = 4, height = 8,
+  }))
+  if not quota and w.pace.timeFrac ~= nil then
+    table.insert(rows, ui.progress({
+      progress = w.pace.timeFrac,
+      fill = "on_surface/0.45", track = "on_surface/0.10", radius = 2, height = 3,
+    }))
   end
   if caption then table.insert(rows, muted(caption, 11)) end
   return card(rows)
@@ -294,36 +314,40 @@ end
 -- ── render ──────────────────────────────────────────────────────────────────
 
 local function notice(glyph, text)
-  panel.render(ui.column({ flexGrow = 1, gap = 12, align = "stretch" }, {
-    header(nil),
-    card({
-      ui.row({ gap = 8, align = "center" }, {
-        ui.glyph({ name = glyph, size = 20, color = "on_surface_variant" }),
-        ui.label({ text = text, color = "on_surface_variant", flexGrow = 1, maxLines = 3 }),
-      }),
+  local sections = { header(nil) }
+  local selector = profileSelector()
+  if selector then table.insert(sections, selector) end
+  table.insert(sections, card({
+    ui.row({ gap = 8, align = "center" }, {
+      ui.glyph({ name = glyph, size = 20, color = "on_surface_variant" }),
+      ui.label({ text = text, color = "on_surface_variant", flexGrow = 1, maxLines = 3 }),
     }),
   }))
+  panel.render(ui.column({ flexGrow = 1, gap = 12, align = "stretch" }, sections))
 end
 
 function render()
   if not isOpen then return end
 
-  if type(status) == "table" and status.available == false then
-    notice("robot-off", status.message ~= "" and status.message or noctalia.tr("unavailable"))
+  local failure = shared.serviceFailure(status)
+  if failure then
+    notice("robot-off", failure)
     return
   end
 
-  local pd = shared.projection(usage, selected)
+  local pd
+  if pinned ~= "" then
+    pd = shared.pinnedProfile(usage, pinned)
+  else
+    pd = shared.projection(usage, selected)
+  end
   if not pd then
-    -- Unknown profile (renamed / removed): fall back to the aggregate.
-    if type(usage) == "table" and selected ~= "all" then
-      selected = "all"
-      pd = shared.projection(usage, selected)
-    end
-    if not pd then
+    if type(usage) ~= "table" then
       notice("robot", noctalia.tr("loading"))
-      return
+    else
+      notice("robot-off", shared.profileUnavailable(pinned ~= "" and pinned or selected))
     end
+    return
   end
 
   local rate = usage.usd_eur_rate
@@ -374,6 +398,10 @@ end)
 function onOpen(_context)
   isOpen = true
   hoveredDay = nil
+  local request = noctalia.state.get("panel_request") or {}
+  pinned = request.profile or ""
+  style = request.style
+  noctalia.state.set("panel_request", {})
   usage = noctalia.state.get("usage")
   status = noctalia.state.get("status")
   selected = noctalia.state.get("selected_profile") or "all"
@@ -384,6 +412,7 @@ end
 
 function onClose()
   isOpen = false
+  noctalia.state.set("panel_request", {})
   panel.setWantsSecondTicks(false)
 end
 
