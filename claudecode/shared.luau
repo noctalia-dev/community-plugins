@@ -333,6 +333,45 @@ function M.findProfile(usage, name)
   return nil
 end
 
+function M.configuredDir(name)
+  local dirs = noctalia.getConfig("profile_dirs")
+  if name ~= "default" and type(dirs) == "table" then return dirs[name] end
+  return nil
+end
+
+-- Check the path as well as the name: a settings change can arrive while the
+-- shared service is still running a fetch for the previous directory.
+function M.pinnedProfile(usage, name)
+  local expected = M.configuredDir(name)
+  -- Pins refer to the explicit map. Removing a mapping must not turn a pin
+  -- into an automatically discovered CCS entry with the same name.
+  if name ~= "default" and (expected == nil or expected == "") then return nil end
+  local p = M.findProfile(usage, name)
+  if p and p.available == true and p.config_dir == expected then
+    return p
+  end
+  return nil
+end
+
+function M.profileUnavailable(name)
+  local dirs = noctalia.getConfig("profile_dirs")
+  if name ~= "default" and type(dirs) == "table" and dirs[name] == nil then
+    for savedName in dirs do
+      if savedName:match("^%s*(.-)%s*$") == name then
+        return noctalia.tr("profile_name_whitespace", { profile = name })
+      end
+    end
+  end
+  return noctalia.tr("profile_unavailable", { profile = name })
+end
+
+function M.serviceFailure(status)
+  if type(status) ~= "table" or (status.available ~= false and status.state ~= "error") then
+    return nil
+  end
+  return status.message ~= "" and status.message or noctalia.tr("unavailable")
+end
+
 -- Unify the "all" aggregate (top-level fields) and a single profile object into
 -- one shape a renderer can read. nil when usage is missing or the profile is gone.
 function M.projection(usage, selected)
@@ -351,18 +390,10 @@ function M.projection(usage, selected)
     }
   end
   local p = M.findProfile(usage, selected)
-  if not p then return nil end
-  return {
-    subscription = p.subscription, tier = p.tier,
-    five_hour_util = p.five_hour_util, seven_day_util = p.seven_day_util,
-    five_hour_reset = p.five_hour_reset, seven_day_reset = p.seven_day_reset,
-    limits = p.limits, five_hour_window = p.five_hour_window,
-    week_tokens = p.week_tokens, month_tokens = p.month_tokens,
-    week_messages = p.week_messages, week_sessions = p.week_sessions,
-    today_cost = p.today_cost, week_cost = p.week_cost, month_cost = p.month_cost,
-    daily = p.daily, daily_costs = p.daily_costs, week_models = p.week_models,
-    is_all = false,
-  }
+  if p and (p.config_dir ~= nil or M.configuredDir(selected) ~= nil) then
+    return M.pinnedProfile(usage, selected)
+  end
+  return p
 end
 
 -- ["all", <profiles…>] — the cycle / tab order shared by panel and desktop widget.
