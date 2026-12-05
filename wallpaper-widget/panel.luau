@@ -7,6 +7,8 @@ local navToken = 0
 local generatingPending = {}
 local batchRunning = false
 local isOpen = false
+local scannedRootDir = nil
+local scannedDirMtimes = {}
 
 math.randomseed(math.floor((os.clock() * 1000000) % 2147483647) + os.time())
 
@@ -181,6 +183,10 @@ end
 
 local function scanDirRecursive(dir, list, depth)
   if depth > 2 then return end
+  local dirInfo = noctalia.fileInfo(dir)
+  if dirInfo then
+    scannedDirMtimes[dir] = dirInfo.mtime
+  end
   local entries = noctalia.listDir(dir)
   if not entries then return end
 
@@ -203,6 +209,15 @@ local function scanDirRecursive(dir, list, depth)
       end
     end
   end
+end
+
+local function wallpaperDirsChanged()
+  if getWallpaperDir() ~= scannedRootDir then return true end
+  for dirPath, scannedMtime in pairs(scannedDirMtimes) do
+    local dirInfo = noctalia.fileInfo(dirPath)
+    if not dirInfo or dirInfo.mtime ~= scannedMtime then return true end
+  end
+  return false
 end
 
 local function getDisplayedWallpaperAt(offset)
@@ -255,6 +270,8 @@ local function loadWallpapers(forceRescan)
   local dir = getWallpaperDir()
   local list = {}
 
+  scannedRootDir = dir
+  scannedDirMtimes = {}
   scanDirRecursive(dir, list, 0)
 
   if #list == 0 then
@@ -588,11 +605,11 @@ function onOpen(_context)
     syncSelectedIndexToActive()
   end
 
-  if #allWallpapers > 0 then
+  if #allWallpapers > 0 and not wallpaperDirsChanged() then
     displayedIndex = selectedIndex
     render()
   else
-    loadWallpapers(false)
+    loadWallpapers(true)
   end
 end
 
