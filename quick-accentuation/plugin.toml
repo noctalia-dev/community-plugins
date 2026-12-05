@@ -1,0 +1,105 @@
+# Quick Accentuation - PowerToys-style accent selector for Noctalia
+#
+# Architecture (v0.3.0):
+# - panel.luau: centered floating panel. It is a real Noctalia panel, so
+#   Escape and outside-click always dismiss it (host-managed safety nets).
+# - config.luau: dynamic trigger/variant editor, stored in triggers.conf.
+# - service.luau: starts/stops the Python helper with the plugin lifecycle.
+# - helper/: Python daemon that reads /dev/input/event* without grabbing it,
+#   detects the hold + Space gesture, drives the panel over IPC, and injects
+#   the selected accent with wtype.
+#
+# Why a panel and not a layer: layers have no onKey handler. An exclusive
+# layer could therefore take the keyboard with no way to close it. Panels
+# support capture_keys + onKey and keep the host's Escape dismissal.
+
+id = "fagdev07/quick-accentuation"
+name = "Quick Accentuation"
+version = "0.3.0"
+plugin_api = 56
+author = "fagdev07"
+license = "MIT"
+dependencies = ["wtype", "python3"]
+tags = ["utility", "panel", "language"]
+icon = "language"
+description = "Hold a key, press Space, pick an accent from a centered menu. PowerToys Quick Accent for Noctalia."
+
+# --- Plugin settings (configurable in Noctalia; the helper reads them too) ---
+
+[[setting]]
+key = "hold_ms"
+type = "int"
+label_key = "settings.hold_ms.label"
+description_key = "settings.hold_ms.description"
+default = 200
+min = 80
+max = 2000
+
+[[setting]]
+key = "activation_window_ms"
+type = "int"
+label_key = "settings.activation_window_ms.label"
+description_key = "settings.activation_window_ms.description"
+default = 650
+min = 100
+max = 3000
+
+[[setting]]
+key = "activator_key"
+type = "string"
+label_key = "settings.activator_key.label"
+description_key = "settings.activator_key.description"
+default = "space"
+
+[[setting]]
+key = "focus_delay_ms"
+type = "int"
+label_key = "settings.focus_delay_ms.label"
+description_key = "settings.focus_delay_ms.description"
+default = 150
+min = 0
+max = 2000
+
+[[setting]]
+key = "backspace_before_inject"
+type = "bool"
+label_key = "settings.backspace_before_inject.label"
+description_key = "settings.backspace_before_inject.description"
+default = true
+
+# --- Entries ---
+
+# Centered selector. keyboard_focus = "exclusive" grabs the keyboard while
+# open (so Space never reaches the app); capture_keys lists the only chord we
+# consume. Escape stays with the host and always closes the panel.
+[[panel]]
+id = "selector"
+entry = "panel.luau"
+width = 500
+height = "content"
+max_height = 280
+placement = "floating"
+position = "center"
+keyboard_focus = "exclusive"
+capture_keys = ["space"]
+dismiss_on_outside_click = true
+layer = "overlay"
+
+# Trigger & accent configuration panel.
+[[panel]]
+id = "config"
+entry = "config.luau"
+width = 560
+height = "content"
+max_height = 520
+placement = "floating"
+position = "center"
+keyboard_focus = "on_demand"
+dismiss_on_outside_click = true
+layer = "overlay"
+
+# Headless service: starts the Python helper when the plugin loads and stops
+# it on disable / uninstall / shutdown. No UI of its own.
+[[service]]
+id = "helper"
+entry = "service.luau"
