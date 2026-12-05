@@ -156,6 +156,10 @@ end
 -- something to show; removing the file stops it.
 
 local DISCORD_CHECK_MS = 5000
+-- After a station or song change, hold the update until the song, the cover
+-- and the logo are known (at most this long). One complete update instead of
+-- 3-4 partial ones also keeps Discord's rate limit from delaying it.
+local DISCORD_SETTLE_MS = 4000
 local DISCORD_CACHE_MAX = 200
 local FAVICON_SERVICE = "https://www.google.com/s2/favicons?sz=256&domain="
 local MPRIS_BUS_PREFIX = "org.mpris.MediaPlayer2.mpv.World_Radio"
@@ -173,6 +177,8 @@ local discord = {
   helperAlive = false,
   startedKey = nil,
   startedMs = 0,
+  songKey = nil,
+  changedMs = 0,
   covers = {}, -- normalized song -> { url, album } | false
   coverCount = 0,
   logos = {}, -- logo url -> true | false
@@ -313,10 +319,11 @@ local function domainFavicon(url)
   return nil, true
 end
 
+-- Returns url, or nil + true while still checking.
 local function stationImage(station)
   local logo, pending = stationLogo(station)
   if logo ~= nil or pending then
-    return logo
+    return logo, pending
   end
   local sources = {}
   for _, field in ipairs({ "favicon", "cover", "coverAuto", "url" }) do
@@ -327,7 +334,7 @@ local function stationImage(station)
   for _, url in ipairs(sources) do
     local favicon, waiting = domainFavicon(url)
     if favicon ~= nil or waiting then
-      return favicon
+      return favicon, waiting
     end
   end
   return nil
@@ -361,19 +368,39 @@ local function lowerCodepoint(c)
   return c
 end
 
-local function lowerUtf8(text)
+-- Base letters for lowercase U+00E0..U+00FF and U+0100..U+017F, so that
+-- "ROSE" matches "ROSÉ" and "Juste" matches "Justė" ("_" = leave as is).
+local FOLD_LATIN1 = "aaaaaaaceeeeiiiidnooooo_ouuuuyty"
+local FOLD_LATIN_EXT_A = "aaaaaaccccccccddddeeeeeeeeeegggggggghhhhiiiiiiiiiiiijjkkkllllllllllnnnnnnnnnoooooooorrrrrrssssssssttttttuuuuuuuuuuuuwwyyyzzzzzzs"
+
+local function foldCodepoint(c)
+  if c >= 0xE0 and c <= 0xFF then
+    local base = FOLD_LATIN1:sub(c - 0xDF, c - 0xDF)
+    return base ~= "_" and string.byte(base) or c
+  elseif c >= 0x100 and c <= 0x17F then
+    return string.byte(FOLD_LATIN_EXT_A, c - 0xFF)
+  end
+  return c
+end
+
+-- Lowercase, and without diacritics when `fold` is set.
+local function lowerUtf8(text, fold)
   if utf8.len(text) == nil then
     return text:lower()
   end
   local out = {}
   for _, c in utf8.codes(text) do
-    table.insert(out, utf8.char(lowerCodepoint(c)))
+    c = lowerCodepoint(c)
+    if fold then
+      c = foldCodepoint(c)
+    end
+    table.insert(out, utf8.char(c))
   end
   return table.concat(out)
 end
 
 local function norm(text)
-  text = lowerUtf8(tostring(text or "")):gsub("’", "'")
+  text = lowerUtf8(tostring(text or ""), true):gsub("’", "'")
   text = text:gsub("%b()", " "):gsub("%b[]", " ")
   text = text:gsub("%f[%w]feat%.?%s.*", " "):gsub("%f[%w]ft%.?%s.*", " "):gsub("%f[%w]featuring%s.*", " ")
   text = text:gsub("%p", " "):gsub("%s+", " ")
@@ -450,7 +477,7 @@ local function deezerCover(artist, title, cb)
   end)
 end
 
--- Returns { url, album } once found; nil while looking it up or when unknown.
+-- Returns { url, album } once found, nil + true while looking it up, or nil.
 local function songCover(song)
   local artist, title = splitSong(song)
   if artist == nil then
@@ -462,7 +489,7 @@ local function songCover(song)
     return known or nil
   end
   if discord.pending[key] then
-    return nil
+    return nil, true
   end
   discord.pending[key] = true
   local function done(found)
@@ -481,7 +508,7 @@ local function songCover(song)
       deezerCover(artist, title, done)
     end
   end)
-  return nil
+  return nil, true
 end
 
 -- ---- activity ---------------------------------------------------------------
@@ -499,29 +526,55 @@ local function radioPaused()
   return player.busName:sub(1, #MPRIS_BUS_PREFIX) == MPRIS_BUS_PREFIX and player.status ~= "Playing"
 end
 
+-- The current song and the time song.txt was last written (ms, 0 if unknown).
 local function readSong()
-  local raw = noctalia.readFile(getDataDir() .. "/song.txt") or ""
+  local path = getDataDir() .. "/song.txt"
+  local raw = noctalia.readFile(path) or ""
   -- Some stations append tags such as "/2025.10/" to the title.
   raw = raw:gsub("%s*/[^/]*/%s*$", "")
-  return clip(raw)
+  local info = noctalia.fileInfo(path)
+  local mtime = type(info) == "table" and tonumber(info.mtime) or 0
+  return clip(raw), mtime * 1000
 end
 
--- The activity as JSON, or nil when there is nothing to show.
+-- The activity as JSON (nil when there is nothing to show), and whether
+-- something it should contain is still being looked up.
 local function buildActivity()
   local station = currentStation()
   if station == nil or not (discord.mpvAlive or discord.ffplayAlive) or radioPaused() then
     return nil
   end
 
+  local now = math.floor(noctalia.nowMs())
+  local waiting = false
   local name = clip(type(station.name) == "string" and station.name ~= "" and station.name or "Radio")
-  local song = discord.mpvAlive and readSong() or ""
   local flag = flagEmoji(station.countrycode)
   local stationLine = flag ~= "" and (flag .. " " .. name) or name
 
   local key = tostring(station.uuid or name)
   if discord.startedKey ~= key then
     discord.startedKey = key
-    discord.startedMs = math.floor(noctalia.nowMs())
+    discord.startedMs = now
+    discord.changedMs = now
+  end
+
+  local song, songWrittenMs = "", 0
+  if discord.mpvAlive then
+    song, songWrittenMs = readSong()
+  end
+  if now - discord.startedMs < DISCORD_SETTLE_MS then
+    -- Right after a switch song.txt may still hold the previous station's
+    -- song, and the stream's own metadata takes a moment to arrive.
+    if songWrittenMs < discord.startedMs - 1000 then
+      song = ""
+    end
+    if song == "" and discord.mpvAlive then
+      waiting = true
+    end
+  end
+  if song ~= discord.songKey then
+    discord.songKey = song
+    discord.changedMs = now
   end
 
   local fields = {
@@ -538,20 +591,28 @@ local function buildActivity()
     table.insert(fields, '"status_display_type":2')
   end
 
-  local cover = song ~= "" and songCover(song) or nil
+  local cover, coverPending = nil, false
+  if song ~= "" then
+    cover, coverPending = songCover(song)
+  end
+  waiting = waiting or coverPending == true
   if cover ~= nil then
     -- Album cover large; the corner only gets a real station logo, a site
     -- favicon looks bad at that size.
     local assets = '"large_image":' .. jsonString(cover.url) .. ',"large_text":' .. jsonString(clip(cover.album ~= "" and cover.album or song))
-    local logo = stationLogo(station)
+    local logo, logoPending = stationLogo(station)
+    waiting = waiting or logoPending == true
     if logo ~= nil then
       assets ..= ',"small_image":' .. jsonString(logo) .. ',"small_text":' .. jsonString(name)
     end
     table.insert(fields, '"assets":{' .. assets .. "}")
   else
-    local image = stationImage(station)
+    local image, imagePending = stationImage(station)
+    waiting = waiting or imagePending == true
     if image ~= nil then
-      table.insert(fields, '"assets":{"large_image":' .. jsonString(image) .. ',"large_text":' .. jsonString(name) .. "}")
+      -- No large_text here: Discord shows it as a third line, which would
+      -- repeat the station name.
+      table.insert(fields, '"assets":{"large_image":' .. jsonString(image) .. "}")
     end
   end
 
@@ -560,7 +621,7 @@ local function buildActivity()
     table.insert(fields, '"buttons":[{"label":"Open station","url":'
       .. jsonString("https://www.radio-browser.info/history/" .. uuid) .. "}]")
   end
-  return "{" .. table.concat(fields, ",") .. "}"
+  return "{" .. table.concat(fields, ",") .. "}", waiting
 end
 
 -- ---- process checks and helper ---------------------------------------------
@@ -628,7 +689,10 @@ local function syncDiscord()
     refreshProcesses()
   end
 
-  local activity = buildActivity()
+  local activity, waiting = buildActivity()
+  if activity ~= nil and waiting and now - discord.changedMs < DISCORD_SETTLE_MS then
+    return -- keep showing the previous state for a moment
+  end
   local content = clientId .. "\n" .. (activity or "")
   if content ~= discord.content then
     discord.content = content

@@ -22,10 +22,12 @@ use Socket qw(SOCK_STREAM);
 
 my $control = shift @ARGV or die "usage: discord-ipc.pl <control file>\n";
 
-my $POLL_SECONDS = 2;
+my $POLL_SECONDS = 1;
 my $IDLE_SECONDS = 30;
 my $RETRY_SECONDS = 15;
 my $REPLY_TIMEOUT = 5;
+my $IMAGE_RETRY_SECONDS = 10;
+my $IMAGE_RETRIES = 3;
 
 $SIG{PIPE} = 'IGNORE';
 $SIG{TERM} = $SIG{INT} = sub { exit 0 };
@@ -134,21 +136,32 @@ sub connect_discord {
 
 my $nonce = 0;
 
-# False when the connection is gone; Discord-side errors are only logged.
+# Returns undef when the connection is gone, otherwise Discord's reply.
+# Discord-side errors are only logged.
 sub set_activity {
   my ($sock, $activity) = @_;
   $nonce++;
   my $payload = '{"cmd":"SET_ACTIVITY","args":{"pid":' . $$ . ',"activity":'
     . ($activity eq '' ? 'null' : $activity) . qq(},"nonce":"$nonce"});
-  return 0 unless send_frame($sock, 1, $payload);
+  return undef unless send_frame($sock, 1, $payload);
   my ($op, $body) = recv_frame($sock);
-  return 0 unless defined $op && $op != 2;
+  return undef unless defined $op && $op != 2;
   log_msg("SET_ACTIVITY error: $body") if $body =~ /"evt"\s*:\s*"ERROR"/;
-  return 1;
+  return $body;
+}
+
+# Discord turns every image URL into an "mp:external/..." proxy asset. When
+# that fails the card shows a "?" placeholder, so such an update is resent.
+sub images_missing {
+  my ($activity, $reply) = @_;
+  my $wanted = () = $activity =~ /_image":"https?:/g;
+  my $got = () = $reply =~ /mp:external\//g;
+  return $got < $wanted;
 }
 
 my ($sock, $sock_client, $sent) = (undef, '', undef);
 my ($idle_since, $last_try) = (time, 0);
+my ($retry_at, $retries) = (undef, 0);
 my $noctalia = find_noctalia();
 
 while (1) {
@@ -176,15 +189,24 @@ while (1) {
     ($sock, $sent) = (undef, undef);
   }
 
-  if (!defined $sent || $activity ne $sent) {
+  my $resend = defined $retry_at && time >= $retry_at && defined $sent && $activity eq $sent;
+  if (!defined $sent || $activity ne $sent || $resend) {
+    $retries = 0 unless $resend;
+    $retry_at = undef;
     if (!$sock && $activity ne '' && time - $last_try >= $RETRY_SECONDS) {
       $last_try = time;
       $sock = connect_discord($client_id);
       $sock_client = $client_id;
     }
     if ($sock) {
-      if (set_activity($sock, $activity)) {
+      my $reply = set_activity($sock, $activity);
+      if (defined $reply) {
         $sent = $activity;
+        if ($activity ne '' && images_missing($activity, $reply) && $retries < $IMAGE_RETRIES) {
+          $retries++;
+          $retry_at = time + $IMAGE_RETRY_SECONDS;
+          log_msg("Discord did not take an image, retry $retries in ${IMAGE_RETRY_SECONDS}s");
+        }
       } else {
         log_msg('lost the connection to Discord');
         close $sock;
