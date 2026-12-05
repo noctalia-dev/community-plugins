@@ -1,11 +1,32 @@
 --!nonstrict
--- Headless poller: the single owner of `ai-usagebar usage --json`. One call
--- returns every configured vendor, so the capsules and the panel are subscribers
--- of noctalia.state and never spawn a process of their own.
+-- Single quota reader. Subscribers consume the normalized report in state.
 
--- `ai-usagebar` is a declared dependency, so it is expected on PATH.
 local COMMAND = "ai-usagebar usage --json"
 local shared = require("./shared.luau")
+local shuvquota = nil
+local function shuvAdapter()
+    if not shuvquota then shuvquota = require("./shuvquota.luau") end
+    return shuvquota
+end
+
+local function getHeadlessDir()
+    local pluginDir = (type(noctalia.pluginDir) == "function" and noctalia.pluginDir())
+        or (noctalia.expandPath and noctalia.expandPath("~/.config/noctalia/plugins/ai-triage"))
+    return pluginDir and (pluginDir .. "/bin/headless") or nil
+end
+
+local function buildHeadlessCommand(cmd, timeoutMs)
+    local headlessDir = getHeadlessDir()
+    local prefix = (headlessDir and type(headlessDir) == "string")
+        and string.format('export PATH="%s:$PATH" BROWSER=: BROWSER_NO_OPEN=1; ', headlessDir)
+        or 'export BROWSER=: BROWSER_NO_OPEN=1; '
+    if timeoutMs then
+        local marker = "__AI_TRIAGE_EXIT__"
+        return prefix .. "timeout --kill-after=5s " .. tostring(math.floor(timeoutMs / 1000))
+            .. "s " .. cmd .. " 2>&1; code=$?; printf '\\n" .. marker .. "%s\\n' \"$code\""
+    end
+    return prefix .. "exec " .. cmd
+end
 
 local function intervalMs()
     local minutes = tonumber(noctalia.getConfig("refresh_minutes")) or 5
@@ -26,11 +47,10 @@ local function runQuery(callback)
     -- Streams have no host deadline; coreutils timeout bounds the entire CLI
     -- process group, and the final marker reports completion even on failure.
     if type(noctalia.runStream) ~= "function" then
-        return noctalia.runAsync(COMMAND, callback, math.min(timeoutMs, 60000))
+        return noctalia.runAsync(buildHeadlessCommand(COMMAND), callback, math.min(timeoutMs, 60000))
     end
     local marker = "__AI_TRIAGE_EXIT__"
-    local command = "timeout --kill-after=5s " .. tostring(math.floor(timeoutMs / 1000))
-        .. "s " .. COMMAND .. " 2>&1; code=$?; printf '\\n" .. marker .. "%s\\n' \"$code\""
+    local command = buildHeadlessCommand(COMMAND, timeoutMs)
     local document, diagnostics, completed = "", {}, false
     return noctalia.runStream(command, function(line)
         if completed then return end
@@ -184,6 +204,7 @@ end
 -- panel offers an install link for it. 127 is the shell's "command not found".
 local function classify(result)
     if result == nil then return failure("spawn_failed") end
+    if result.backendFailure then return failure(result.backendFailure, result.stderr) end
     if result.timedOut then return failure("timed_out") end
 
     local stderr = tostring(result.stderr or "")
@@ -199,17 +220,64 @@ local function classify(result)
 end
 
 local inFlight = false
+local lastStart = 0
 local pendingRefresh = false
+local retryCount = 0
+local RETRY_BASE_MS = 8000
+local RETRY_MAX_MS = 60000
 
 local weeklyHistory = {}
 local weeklyHistoryPath = nil
 local weeklyDataDir = nil
-pcall(function()
-    weeklyDataDir = noctalia.pluginDataDir()
-    weeklyHistoryPath = weeklyDataDir .. "/weekly-resets.json"
-    local saved = noctalia.json.decode(noctalia.readFile(weeklyHistoryPath) or "")
-    if type(saved) == "table" and saved.version == 1 then weeklyHistory = saved end
-end)
+local cachedReportPath = nil
+local sourceKey, sourceBackend, sourceEndpoint = nil, nil, nil
+local sourceEpoch, requestSerial = 0, 0
+
+local function activateSource()
+    local backend = noctalia.getConfig("quota_backend") == "shuvquota" and "shuvquota" or "ai-usagebar"
+    local endpoint, key = nil, "ai-usagebar"
+    if backend == "shuvquota" then
+        endpoint, key = shuvAdapter().endpoint(noctalia.getConfig("shuvquota_url"))
+        key = key or "shuvquota-invalid"
+    end
+    if key == sourceKey then return end
+    sourceKey, sourceBackend, sourceEndpoint = key, backend, endpoint
+    sourceEpoch, requestSerial = sourceEpoch + 1, requestSerial + 1
+    inFlight, pendingRefresh, retryCount, lastStart = false, false, 0, 0
+    weeklyHistory, weeklyHistoryPath, cachedReportPath, weeklyDataDir = {}, nil, nil, nil
+    noctalia.state.set("report", nil)
+    noctalia.state.set("error", failure(""))
+    noctalia.state.set("polling", false)
+    noctalia.state.set("refresh_queued", false)
+    local suffix = backend == "shuvquota" and ("." .. key) or ""
+    pcall(function()
+        weeklyDataDir = noctalia.pluginDataDir()
+        weeklyHistoryPath = weeklyDataDir .. "/weekly-resets" .. suffix .. ".json"
+        cachedReportPath = weeklyDataDir .. "/last-report" .. suffix .. ".json"
+        local saved = noctalia.json.decode(noctalia.readFile(weeklyHistoryPath) or "")
+        if type(saved) == "table" and saved.version == 1 then weeklyHistory = saved end
+        local savedReport = noctalia.json.decode(noctalia.readFile(cachedReportPath) or "")
+        if type(savedReport) == "table" and savedReport.version == 1
+            and type(savedReport.report) == "table" and type(savedReport.report.entries) == "table"
+            and (savedReport.report.collector_scope == key
+                or (backend == "ai-usagebar" and savedReport.report.collector_scope == nil)) then
+            if backend == "shuvquota" then
+                for _, entry in ipairs(savedReport.report.entries) do
+                    entry.stale, entry.status, entry.error = true, "error", "Cached Shuvquota reading; waiting for refresh"
+                end
+            end
+            noctalia.state.set("report", savedReport.report)
+        end
+    end)
+    weeklyHistory.version = 1
+    weeklyHistory.pending_events = type(weeklyHistory.pending_events) == "table" and weeklyHistory.pending_events or {}
+    if not weeklyHistory.archive_initialized then
+        for _, record in ipairs(type(weeklyHistory.events) == "table" and weeklyHistory.events or {}) do
+            weeklyHistory.pending_events[#weeklyHistory.pending_events + 1] = record
+        end
+        weeklyHistory.archive_initialized = true
+    end
+end
 
 local function historyLog(message)
     if type(noctalia.log) == "function" then pcall(noctalia.log, "AI Triage: " .. message) end
@@ -226,14 +294,6 @@ end
 -- The small working history is not the audit log. Archive each change in its
 -- own JSON file, with a persistent outbox so failed writes are retried. Import
 -- the existing v1 events once, preserving missing legacy fields as unknown.
-weeklyHistory.version = 1
-weeklyHistory.pending_events = type(weeklyHistory.pending_events) == "table" and weeklyHistory.pending_events or {}
-if not weeklyHistory.archive_initialized then
-    for _, record in ipairs(type(weeklyHistory.events) == "table" and weeklyHistory.events or {}) do
-        weeklyHistory.pending_events[#weeklyHistory.pending_events + 1] = record
-    end
-    weeklyHistory.archive_initialized = true
-end
 
 local function archiveWeeklyEvents()
     local pending = {}
@@ -246,6 +306,7 @@ local function archiveWeeklyEvents()
                 weeklyHistory.archive_sequence = (tonumber(weeklyHistory.archive_sequence) or 0) + 1
                 record.archive_id = os.date("!%Y%m%dT%H%M%SZ", record.change.at)
                     .. "-" .. tostring(weeklyHistory.archive_sequence)
+                if sourceBackend == "shuvquota" then record.archive_id = sourceKey .. "-" .. record.archive_id end
             end
             local change = record.change
             local payload = { version = 1, provider = record.provider, window = record.window,
@@ -296,10 +357,34 @@ local function scheduleNextRefresh(report)
     noctalia.setUpdateInterval(delay)
 end
 
+local function scheduleFailureRetry(report)
+    local reportDelay = nil
+    if type(report) == "table" and type(report.entries) == "table" then
+        local now = os.time()
+        for _, entry in ipairs(report.entries) do
+            for _, metric in ipairs(type(entry) == "table" and type(entry.metrics) == "table" and entry.metrics or {}) do
+                local _, weekly = shared.dualMetrics({ metric })
+                local at = weekly and shared.parseIso(weekly.reset_at)
+                if at and at <= now then
+                    reportDelay = 60000
+                    break
+                end
+            end
+            if reportDelay then break end
+        end
+    end
+    if reportDelay then
+        noctalia.setUpdateInterval(reportDelay)
+    else
+        retryCount = retryCount + 1
+        local delayMs = math.min(RETRY_MAX_MS, RETRY_BASE_MS * retryCount)
+        noctalia.setUpdateInterval(delayMs)
+    end
+end
+
 -- A floor between spawns. Opening the panel asks for a read, and a panel opens as
 -- fast as a pointer can click.
 local MIN_GAP_MS = 2000
-local lastStart = 0
 
 local function queueRefresh()
     pendingRefresh = true
@@ -330,6 +415,7 @@ end
 
 local lastAgyCliAt = 0
 local cachedAgyCliQuota = nil
+local pluginStartedAt = os.time()
 
 local function resolveAgyQuota(callback)
     -- 1. Try reading the observation JSON file first (instant, 0ms)
@@ -370,8 +456,16 @@ local function resolveAgyQuota(callback)
         end
     end
 
-    -- Check if we have cached CLI quota from a recent authoritative query
     local now = os.time()
+
+    -- During early boot/login (first 20 seconds), avoid spawning background CLIs:
+    -- NetworkManager (DHCP/WiFi) and Secret Service/keyrings are still settling.
+    if (now - pluginStartedAt) < 20 then
+        callback(observationQuota)
+        return
+    end
+
+    -- Check if we have cached CLI quota from a recent authoritative query
     if cachedAgyCliQuota and cachedAgyCliQuota.gemini_5h and cachedAgyCliQuota.gemini_5h.reset_at then
         local at = shared.parseIso(cachedAgyCliQuota.gemini_5h.reset_at)
         if at and at > now and (now - lastAgyCliAt) < 180 then
@@ -383,9 +477,12 @@ local function resolveAgyQuota(callback)
     -- 2. Fallback: run `agy -p /quota` asynchronously if `agy` is available.
     -- This performs the exact same force-refresh as typing `/usage` in the terminal.
     -- Throttled to at most once every 30 seconds to avoid spawning unnecessary processes.
+    -- Prepend bin/headless to PATH so background CLI queries never spawn interactive
+    -- browser windows if credentials need a refresh while headless.
     if noctalia and noctalia.runAsync and (now - lastAgyCliAt) >= 30 then
         lastAgyCliAt = now
-        local spawned = noctalia.runAsync("agy -p /quota", function(result)
+        local cmd = buildHeadlessCommand("agy -p /quota")
+        local spawned = noctalia.runAsync(cmd, function(result)
             if result and not result.timedOut and result.exitCode == 0 and result.stdout then
                 local quota = shared.parseAgyCliQuota(result.stdout)
                 if quota then
@@ -470,6 +567,7 @@ local function enrichAntigravity(report, callback)
 end
 
 local function refresh()
+    activateSource()
     if inFlight then
         queueRefresh()
         return
@@ -483,36 +581,102 @@ local function refresh()
     pendingRefresh = false
     noctalia.setUpdateInterval(intervalMs())
     inFlight = true
+    requestSerial = requestSerial + 1
+    local serial, epoch = requestSerial, sourceEpoch
     noctalia.state.set("refresh_queued", false)
     noctalia.state.set("polling", true)
 
-    local started = runQuery(function(result)
-        local decoded = result ~= nil and not result.timedOut
-            and noctalia.json.decode(result.stdout or "") or nil
+    local completed = false
+    local function complete(result)
+        if completed or serial ~= requestSerial or epoch ~= sourceEpoch then return end
+        completed = true
+        local decoded = nil
+        if result ~= nil and not result.timedOut and not result.backendFailure then
+            local ok, value = pcall(noctalia.json.decode, result.stdout or "")
+            if ok then decoded = value end
+        end
+        if sourceBackend == "shuvquota" and decoded then
+            local ok, normalized, detail = pcall(shuvAdapter().normalize, decoded, sourceKey, os.time(),
+                math.max(900, intervalMs() / 500))
+            if not ok then normalized, detail = nil, "Invalid collector snapshot" end
+            decoded = normalized
+            if not normalized then result = { backendFailure = "collector_schema", stderr = detail } end
+        elseif sourceBackend == "shuvquota" and result and not result.backendFailure then
+            result = { backendFailure = "collector_schema", stderr = "Invalid collector JSON" }
+        end
         if type(decoded) == "table" and type(decoded.entries) == "table" then
             -- A failed vendor still comes back as an entry with `status = "error"`,
             -- so a non-zero exit is no reason to drop the report.
             local safeReport = scrub(decoded)
-            keepAntigravityReading(safeReport)
-            enrichAntigravity(safeReport, function(finalReport)
+            safeReport.collector_scope = sourceKey
+            local function publish(finalReport)
+                if serial ~= requestSerial or epoch ~= sourceEpoch then return end
                 trackWeeklyResets(finalReport)
+                if cachedReportPath then
+                    pcall(function()
+                        writeHistoryFile(cachedReportPath, noctalia.json.encode({ version = 1, report = finalReport }))
+                    end)
+                end
                 inFlight = false
+                retryCount = 0
                 noctalia.state.set("polling", false)
                 noctalia.state.set("report", finalReport)
                 noctalia.state.set("error", failure(""))
                 scheduleNextRefresh(finalReport)
                 if pendingRefresh then refresh() end
-            end)
+            end
+            if sourceBackend == "shuvquota" then
+                local previous = noctalia.state.get("report")
+                for _, entry in ipairs(safeReport.entries) do
+                    if entry.status == "error" then
+                        for _, old in ipairs(type(previous) == "table" and previous.entries or {}) do
+                            if old.id == entry.id and old.collector_scope == entry.collector_scope
+                                and type(old.metrics) == "table" and #old.metrics > 0 then
+                                entry.metrics, entry.fetched_at, entry.stale = old.metrics, old.fetched_at, true
+                                break
+                            end
+                        end
+                    end
+                end
+                publish(safeReport)
+            else
+                keepAntigravityReading(safeReport)
+                enrichAntigravity(safeReport, publish)
+            end
             return
         else
             inFlight = false
             noctalia.state.set("polling", false)
             noctalia.state.set("error", classify(result))
-            scheduleNextRefresh(noctalia.state.get("report"))
+            scheduleFailureRetry(noctalia.state.get("report"))
         end
 
         if pendingRefresh then refresh() end
-    end)
+    end
+
+    local started
+    if sourceBackend == "shuvquota" then
+        if not sourceEndpoint then
+            complete({ backendFailure = "collector_url" })
+            return
+        end
+        -- Native HTTP currently has a 30-second host deadline. A lightweight
+        -- service tick also releases the guard if a callback is lost.
+        noctalia.setUpdateInterval(1000)
+        if type(noctalia.http) == "function" then
+            local ok, accepted = pcall(noctalia.http, { url = sourceEndpoint, headers = { "Accept: application/json" },
+                follow_redirects = false }, function(response)
+                if not response or not response.ok then
+                    complete({ backendFailure = "collector_unavailable" })
+                elseif response.status ~= 200 then
+                    complete({ backendFailure = "collector_http", stderr = "HTTP " .. tostring(response.status) })
+                elseif type(response.body) ~= "string" or #response.body > 1048576 then
+                    complete({ backendFailure = "collector_schema", stderr = "Invalid or oversized collector response" })
+                else complete({ stdout = response.body }) end
+            end)
+            started = ok and accepted
+        end
+    else started = runQuery(complete) end
 
     -- A refusal to spawn never calls back, and the poller would sit in flight
     -- forever.
@@ -521,28 +685,71 @@ local function refresh()
         pendingRefresh = false
         noctalia.state.set("refresh_queued", false)
         noctalia.state.set("polling", false)
-        noctalia.state.set("error", failure("spawn_failed"))
-        scheduleNextRefresh(noctalia.state.get("report"))
+        noctalia.state.set("error", failure(sourceBackend == "shuvquota" and "collector_unavailable" or "spawn_failed"))
+        scheduleFailureRetry(noctalia.state.get("report"))
     end
 end
 
+-- The data worker can remain healthy after the panel VM exhausts its CPU
+-- budget. Detect that separately; never mislabel fresh provider readings as old.
+local function checkPanelHealth()
+    local health = noctalia.state.get("panel_health")
+    local renderedAt = type(health) == "table" and tonumber(health.rendered_at) or nil
+    local stalled = type(health) == "table" and health.open == true
+        and renderedAt ~= nil and os.time() - renderedAt > 90 or false
+    if stalled ~= (noctalia.state.get("panel_stalled") == true) then
+        noctalia.state.set("panel_stalled", stalled)
+        if stalled and type(noctalia.log) == "function" then
+            noctalia.log("AI Triage panel has not rendered for over 90s; quota polling is independent. Disable and re-enable the plugin to recover its panel runtime.")
+        end
+    end
+end
+
+noctalia.state.watch("panel_health", checkPanelHealth)
+
 noctalia.state.watch("command", function(value)
-    if type(value) == "table" and value.action == "refresh" then refresh() end
+    if type(value) == "table" and value.action == "refresh" then
+        retryCount = 0
+        refresh()
+    end
 end)
 
 function update()
+    checkPanelHealth()
     -- A read in flight answers on its own callback; the tick only starts them.
-    if inFlight then return end
+    if inFlight then
+        if sourceBackend == "shuvquota" and noctalia.nowMs() - lastStart >= 30000 then
+            requestSerial = requestSerial + 1
+            inFlight, pendingRefresh = false, false
+            noctalia.state.set("polling", false)
+            noctalia.state.set("refresh_queued", false)
+            noctalia.state.set("error", failure("collector_timeout"))
+            scheduleFailureRetry(noctalia.state.get("report"))
+        end
+        return
+    end
     refresh()
 end
 
 function onConfigChanged()
+    retryCount = 0
     noctalia.setUpdateInterval(intervalMs())
     refresh()
 end
 
 function onIpc(event, payload)
-    if event == "refresh" then refresh() end
+    if event == "health" and type(noctalia.log) == "function" then
+        local health = noctalia.state.get("panel_health")
+        local at = type(health) == "table" and tonumber(health.rendered_at) or nil
+        noctalia.log(string.format("AI Triage health: polling=%s queued=%s panel_open=%s render_age=%ss stalled=%s",
+            tostring(inFlight), tostring(pendingRefresh), tostring(type(health) == "table" and health.open == true),
+            at and tostring(os.time() - at) or "unknown", tostring(noctalia.state.get("panel_stalled") == true)))
+        return
+    end
+    if event == "refresh" then
+        retryCount = 0
+        refresh()
+    end
     -- `select <provider-id>` points the panel at one provider from a script.
     if event == "select" and type(payload) == "string" and payload ~= "" then
         noctalia.state.set("selected", payload)
@@ -556,6 +763,11 @@ function onIpc(event, payload)
         st[payload] = os.time()
         noctalia.state.set("kickstarted_at", st)
     end
+end
+
+-- Compatibility with callers using onMessage
+function onMessage(action, payload)
+    onIpc(action, payload)
 end
 
 -- Clean up legacy cycle memory file from v1.6.0 if present

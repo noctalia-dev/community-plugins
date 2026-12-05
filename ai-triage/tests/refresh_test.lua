@@ -266,6 +266,26 @@ callbacks[#callbacks]({ exitCode = 0, stdout = "{}" })
 assert(values.error.code == "" and values.report ~= nil, "corrupt history must not break polling")
 corruptHistory = false
 
+-- Fast Boot resilience: progressive retry on initial/transient network failures
+now = now + 2000
+decodedReport = nil
+env.onIpc("refresh")
+callbacks[#callbacks]({ exitCode = 1, stdout = "", stderr = "Could not resolve host" })
+assert(intervals[#intervals] == 8000, "first network failure must retry in 8s")
+callbacks[#callbacks]({ exitCode = 1, stdout = "", stderr = "Could not resolve host" })
+assert(intervals[#intervals] == 8000, "duplicate completion callbacks must not count as another failure")
+now = now + 8000
+env.update()
+callbacks[#callbacks]({ exitCode = 1, stdout = "", stderr = "Could not resolve host" })
+assert(intervals[#intervals] == 16000, "second failure must retry in 16s")
+
+-- A successful refresh resets the retry counter back to 0
+now = now + 2000
+decodedReport = { entries = {} }
+env.onIpc("refresh")
+callbacks[#callbacks]({ exitCode = 0, stdout = "{}" })
+assert(intervals[#intervals] == 300000, "successful poll resets retry counter and restores normal interval")
+
 local sharedEnv = setmetatable({ noctalia = noctalia }, { __index = _G })
 local shared = assert(load(read("shared.luau"), "shared", "t", sharedEnv))()
 local incompleteFailure = shared.asFailure({})
@@ -294,4 +314,15 @@ assert(shared.providerGlyph("anthropic@gmail") == shared.providerGlyph("anthropi
     "an account should inherit the provider's glyph")
 assert(shared.providerGlyph("unknown") == "scale", "an unknown provider falls back")
 
-io.write("ok: refresh queue coalesced, timeouts rejected, provider visuals complete\n")
+state.set("panel_health", { open = true, rendered_at = wallTime - 91 })
+assert(values.panel_stalled == true and logs[#logs]:find("panel has not rendered", 1, true),
+    "a live data worker must detect a separately stalled panel")
+state.set("panel_health", { open = true, rendered_at = wallTime })
+assert(values.panel_stalled == false, "a successful new render must clear the panel-stall diagnostic")
+state.set("panel_health", { open = false, rendered_at = wallTime - 3600 })
+assert(values.panel_stalled == false, "a panel intentionally left closed must not trigger a stall warning")
+env.onIpc("health")
+assert(logs[#logs]:find("AI Triage health:", 1, true) and logs[#logs]:find("panel_open=false", 1, true),
+    "health IPC must expose worker/panel liveness without dumping report contents")
+
+io.write("ok: refresh queue coalesced, timeouts rejected, independent panel health, provider visuals complete\n")

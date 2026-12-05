@@ -16,6 +16,50 @@ notify() {
   fi
 }
 
+pick_agy_model() {
+  local catalog="$1" pattern model name
+  shift
+  for pattern in "$@"; do
+    while IFS=$'\t' read -r model name; do
+      case "$model" in
+        gemini-*-orchestrator*) continue ;;
+      esac
+      if [[ -n "$name" && "$model" == $pattern ]]; then
+        printf '%s\n' "$model"
+        return
+      fi
+    done <<< "$catalog"
+  done
+}
+
+prompt_agy() {
+  "$1" --dangerously-skip-permissions --model "$2" --disable-slash-commands -p "1" </dev/null
+}
+
+start_agy() {
+  local cli="$1" target="$2" catalog model fallback=""
+  catalog="$("$cli" models)" || return
+  if [[ "$target" == gemini ]]; then
+    model="$(pick_agy_model "$catalog" 'gemini-*-flash*-low' 'gemini-*-hydrogen-low' 'gemini-*-low' 'gemini-*')"
+  else
+    fallback="$(pick_agy_model "$catalog" 'claude-sonnet-*-low' 'claude-sonnet-*' 'claude-*-low' 'claude-*')"
+    model="$(pick_agy_model "$catalog" 'gpt-oss-*-low' 'gpt-oss-*')"
+    if [[ -z "$model" ]]; then
+      model="$fallback"
+      fallback=""
+    fi
+  fi
+  if [[ -z "$model" ]]; then
+    printf 'Error: no Antigravity model available for %s.\n' "$target" >&2
+    return 1
+  fi
+  if prompt_agy "$cli" "$model"; then
+    return 0
+  fi
+  [[ -n "$fallback" ]] || return 1
+  prompt_agy "$cli" "$fallback"
+}
+
 case "$TARGET" in
   claude|anthropic)
     CMD="$(command -v claude || echo "$HOME/.local/bin/claude")"
@@ -55,40 +99,30 @@ case "$TARGET" in
     fi
     ;;
 
-  gemini|antigravity:gemini|agy-gemini)
+  gemini|antigravity:gemini|agy-gemini|claude-oss|"claude & gpt oss"|antigravity:claude|agy-claude)
+    case "$TARGET" in
+      gemini|antigravity:gemini|agy-gemini)
+        TARGET=gemini
+        TITLE="Gemini (Antigravity)"
+        ;;
+      *)
+        TARGET=claude-oss
+        TITLE="Claude & GPT OSS (Antigravity)"
+        ;;
+    esac
     CMD="$(command -v agy || echo "/usr/bin/agy")"
     if ! command -v "$CMD" >/dev/null 2>&1 && [ ! -x "$CMD" ]; then
-      notify "Gemini (Antigravity)" "⚠ agy CLI not found on PATH"
+      notify "$TITLE" "⚠ agy CLI not found on PATH"
       exit 1
     fi
-    notify "Gemini (Antigravity)" "Sending minimal ping to start 5h window..."
-    if OUT="$("$CMD" --dangerously-skip-permissions --model gemini-3.8-flash-low --disable-slash-commands -p "1" 2>&1)"; then
-      command -v noctalia >/dev/null 2>&1 && noctalia msg plugin miguelfm/ai-triage:poller all kickstart "gemini" >/dev/null 2>&1 || true
-      notify "Gemini (Antigravity)" "✓ 5h window started! Quota resets in 5 hours."
+    notify "$TITLE" "Sending minimal ping to start 5h window..."
+    if OUT="$(start_agy "$CMD" "$TARGET" 2>&1)"; then
+      command -v noctalia >/dev/null 2>&1 && noctalia msg plugin miguelfm/ai-triage:poller all kickstart "$TARGET" >/dev/null 2>&1 || true
+      notify "$TITLE" "✓ 5h window started! Quota resets in 5 hours."
     else
       ERR_LINE="$(echo "$OUT" | grep -iE "error|429|exhaust" | head -n 1)"
       [ -z "$ERR_LINE" ] && ERR_LINE="$(echo "$OUT" | tail -n 2 | tr '\n' ' ')"
-      notify "Gemini (Antigravity)" "⚠ Failed: ${ERR_LINE:-check agy CLI}"
-      echo "$OUT" >&2
-      exit 1
-    fi
-    ;;
-
-  claude-oss|"claude & gpt oss"|antigravity:claude|agy-claude)
-    CMD="$(command -v agy || echo "/usr/bin/agy")"
-    if ! command -v "$CMD" >/dev/null 2>&1 && [ ! -x "$CMD" ]; then
-      notify "Claude & GPT OSS (Antigravity)" "⚠ agy CLI not found on PATH"
-      exit 1
-    fi
-    notify "Claude & GPT OSS (Antigravity)" "Sending minimal ping to start 5h window..."
-    if OUT="$("$CMD" --dangerously-skip-permissions --model gpt-oss-120b-medium --disable-slash-commands -p "1" 2>&1 || \
-             "$CMD" --dangerously-skip-permissions --model claude-sonnet-4-6 --disable-slash-commands -p "1" 2>&1)"; then
-      command -v noctalia >/dev/null 2>&1 && noctalia msg plugin miguelfm/ai-triage:poller all kickstart "claude-oss" >/dev/null 2>&1 || true
-      notify "Claude & GPT OSS (Antigravity)" "✓ 5h window started! Quota resets in 5 hours."
-    else
-      ERR_LINE="$(echo "$OUT" | grep -iE "error|429|exhaust" | head -n 1)"
-      [ -z "$ERR_LINE" ] && ERR_LINE="$(echo "$OUT" | tail -n 2 | tr '\n' ' ')"
-      notify "Claude & GPT OSS (Antigravity)" "⚠ Failed: ${ERR_LINE:-check agy CLI}"
+      notify "$TITLE" "⚠ Failed: ${ERR_LINE:-check agy CLI}"
       echo "$OUT" >&2
       exit 1
     fi
