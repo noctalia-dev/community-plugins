@@ -6638,3 +6638,16 @@ icon = "photo"
 description = "Wallpaper manager: local library, Wallhaven, weighted rotation, animated GIFs via awww, video to GIF."
 plugin_api = 56
 tags = ["wallpaper", "panel", "service", "bar", "shortcut", "animation", "theming", "hyprland", "fedora"]
+
+[[plugin]]
+id = "faminec/clock"
+name = "Clock"
+version = "1.0.0"
+updated_at = 1796436245
+added_at = 1796436245
+author = "faminec"
+license = "MIT"
+icon = "alarm"
+description = "Alarms, world clock, stopwatch and timer in one panel and bar widget."
+plugin_api = 43
+tags = ["clock", "time", "countdown", "utility"]
