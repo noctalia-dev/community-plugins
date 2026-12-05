@@ -1,6 +1,6 @@
 id           = "salemsayed/codexbar-meter"
 name         = "CodexBar Meter"
-version      = "1.0.1"
+version      = "1.1.0"
 plugin_api   = 43
 author       = "salemsayed"
 license      = "MIT"
@@ -33,6 +33,26 @@ description_key = "settings.bar_provider_limit.description"
 default         = 2
 min             = 1
 max             = 4
+
+[[setting]]
+key             = "barProviderOrder"
+type            = "select"
+label_key       = "settings.bar_provider_order.label"
+description_key = "settings.bar_provider_order.description"
+default         = "recent"
+options         = [
+    { value = "recent", label_key = "settings.bar_provider_order.options.recent" },
+    { value = "lowest", label_key = "settings.bar_provider_order.options.lowest" },
+    { value = "manual", label_key = "settings.bar_provider_order.options.manual" },
+    { value = "default", label_key = "settings.bar_provider_order.options.default" },
+]
+
+[[setting]]
+key             = "barPriorityProviders"
+type            = "string"
+label_key       = "settings.bar_priority_providers.label"
+description_key = "settings.bar_priority_providers.description"
+default         = ""
 
 [[widget]]
 id    = "bar"
