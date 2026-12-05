@@ -31,7 +31,7 @@ only pixel processing and recording need external tools.
 - **`imagemagick`** — image processing
 - **`zbar`** — QR / barcode scanning (`zbarimg`)
 - **`qrencode`** — QR image for shared links (phone handoff); skipped if missing
-- **`curl`** + **`jq`** — image uploads (uguu.se / x02.me) and Google Lens
+- **`curl`** + **`jq`** — image uploads (anonymous fallback chain or x02.me) and Google Lens
 - **`ffmpeg`** + **`ffprobe`** — recording / GIF conversion and thumbnail generation
 - **`stat`** — recording file size
 - **`pkill`** — stopping active recording backends
@@ -160,8 +160,11 @@ depends on the compositor.
 - **QR** decodes a code and copies the text to the clipboard.
 - **Palette** copies the extracted hex colors (one per line) to the clipboard.
 - **Share** uploads the current capture and opens a share card: QR code for
-  phone handoff, expiry countdown, and upload history (uguu.se by default,
-  or up.x02.me with an API key).
+  phone handoff, expiry countdown, and upload history (free anonymous
+  hosts by default — expiring first: uguu.se, tmpfiles.org — then
+  permanent catbox.moe; or up.x02.me with an API key). The Upload
+  Provider setting pins one host (used directly, no fallback) for both
+  Share and Lens.
 
 Results are delivered to the clipboard with a notification — the panel itself
 only holds the tools. Results persist across restarts in the plugin's data
@@ -181,6 +184,7 @@ All settings live in Settings → Plugins (gear on the plugin's row).
 | `selected-ocr-lang` | `string` | `eng` | Tesseract language code; combine with `+` (e.g. `eng+fra`). |
 | `x02-api-key` | `string` | *(empty)* | up.x02.me key for longer-lived, larger uploads. |
 | `x02-expiry` | `select` | `7d` | Link lifetime when an x02 key is set: `1h`, `1d`, `7d`, `30d`, or `permanent`. |
+| `upload-provider` | `select` | `auto` | Which host Share and Lens uploads go to: `auto` (expiring hosts first — uguu.se, tmpfiles.org — then pomf.lain.la, then permanent catbox.moe), or one host directly with no fallback. Lens skips tmpfiles.org (Google can't fetch it). |
 | `share-skip-popover` | `bool` | `false` | Compatibility setting retained from v4. The v5 result panel copies share links directly. |
 | `annotate-keep-raw` | `bool` | `false` | Save the un-annotated capture to the screenshots folder before the annotation editor opens. Off by default: the raw stays in a temporary file and only the editor's Copy / Save output is kept. |
 | `record-audio-out` | `bool` | `false` | Record the desktop's audio output. |
@@ -312,8 +316,8 @@ Summary of every service command:
 - Files are written to your configured screenshot/video directories and the
   plugin's persistent data directory (state, color history). Captures in `/tmp`
   are transient.
-- Network calls: Google Lens upload (uguu.se), share uploads (uguu.se or
-  up.x02.me), and `xdg-open` for search/URL results.
+- Network calls: Google Lens upload, share uploads (anonymous fallback chain
+  or up.x02.me), and `xdg-open` for search/URL results.
 
 ## Development checks
 
