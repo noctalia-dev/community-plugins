@@ -17,6 +17,14 @@ end
 
 -- ── process spawning ─────────────────────────────────────────────────────
 
+-- The shell is often started without ~/.local/bin (where Claude's installer
+-- puts the binary) on PATH, so fall back to that absolute path.
+M.CLAUDE = noctalia.commandExists("claude") and "claude" or noctalia.expandPath("~/.local/bin/claude")
+
+function M.claudeAvailable()
+    return M.CLAUDE == "claude" or noctalia.fileExists(M.CLAUDE)
+end
+
 function M.shellQuote(value)
     return "'" .. value:gsub("'", "'\\''") .. "'"
 end

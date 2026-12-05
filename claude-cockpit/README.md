@@ -29,7 +29,8 @@ widget and the Live and Usage tabs only show what it publishes.
   Every distribution ships them.
   The Sessions scan runs on up to 8 CPUs through `xargs -P` (`nproc` picks the
   count, 4 without it).
-- `claude` on `PATH` for the Skills/Mods tab, and a logged-in Claude Code
+- `claude` on `PATH` (or at `~/.local/bin/claude`, where its installer puts
+  it) for the Skills/Mods tab, and a logged-in Claude Code
   (`~/.claude/.credentials.json`) for the Usage tab.
 - `xdg-open` to open a project page.
 - Optional: `niri`, `hyprctl` (Hyprland) or `umbriel` to focus a session's
