@@ -1,0 +1,30 @@
+{
+  "settings": {
+    "hold_ms": {
+      "label": "Hold duration (ms)",
+      "description": "How long to hold a trigger key before the activation window opens."
+    },
+    "activation_window_ms": {
+      "label": "Activation window (ms)",
+      "description": "Time after the hold is detected to press the activator before the gesture is cancelled."
+    },
+    "activator_key": {
+      "label": "Activator key",
+      "description": "Key pressed while holding a trigger to open the selector. Default: space. Note: the panel only captures Space; other keys work as activator but may leak to the focused app while the panel is open."
+    },
+    "focus_delay_ms": {
+      "label": "Focus delay before inject (ms)",
+      "description": "Wait time after closing the panel before typing the accent, so focus returns to the target app."
+    },
+    "backspace_before_inject": {
+      "label": "Backspace before inject",
+      "description": "Delete the leaked activator and the original trigger character before typing the selected accent."
+    }
+  },
+  "panel": {
+    "title": "Quick Accent",
+    "hint": "Space: next · Release trigger: insert · Esc: cancel",
+    "no_trigger": "No active trigger",
+    "selected": "Selected"
+  }
+}
