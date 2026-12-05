@@ -185,6 +185,14 @@ function M.new()
 
   local function preview(text, limit)
     text = type(text) == "string" and text or ""
+    -- Bound the work before normalization so a clipboard-sized title cannot
+    -- exhaust the panel's callback budget.
+    local maxBytes = 1024
+    local clipped = #text > maxBytes
+    if clipped then
+      local nextByte = utf8.offset(text, 0, maxBytes + 1)
+      text = text:sub(1, nextByte - 1)
+    end
     text = text
       :gsub("\194\133", " ")
       :gsub("\226\128[\168\169]", " ")
@@ -196,7 +204,10 @@ function M.new()
       text = text:gsub("[\128-\255]", "?")
     end
     local cut = utf8.offset(text, limit + 1)
-    return cut and (text:sub(1, cut - 1) .. "…") or text
+    if cut then
+      return text:sub(1, cut - 1) .. "…"
+    end
+    return clipped and (text .. "…") or text
   end
 
   local function label(text, size, color, bold, width)

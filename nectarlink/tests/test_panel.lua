@@ -427,7 +427,8 @@ config.panel_timeline = true
 config.panel_notifications = true
 config.panel_battery = true
 fixture.sessions[one].keyboard = "off"
-local huge = string.rep(
+-- The leading space places the preview byte limit inside a UTF-8 character.
+local huge = " " .. string.rep(
   "Команда 🦀\r\n\tследующая строка\226\128\168ещё строка ",
   300
 )
@@ -438,7 +439,13 @@ fixture.timeline = {
 fixture.notifications =
   { { key = "long", deviceId = one, appName = "App\nname", title = huge, text = huge } }
 fixture.notificationsState = "ready"
+local gsub = string.gsub
+string.gsub = function(text, ...)
+  assert(#text <= 1024, "preview must clip long text before normalization")
+  return gsub(text, ...)
+end
 update(fixture)
+string.gsub = gsub
 assert(tree.props.clip == nil and tree.props.height == 528 and tree.props.padding == 4)
 assert(keyed("dashboard").props.clip == nil and keyed("dashboard").props.height == 520)
 assert(keyed("content").props.clip == nil and keyed("sidebar").props.clip == nil)
@@ -464,6 +471,7 @@ local function noticePreview()
   return keyed("notice-long").children[3].children[3].props.text
 end
 assert(utf8.len(noticePreview()) <= 97)
+assert(noticePreview():find("Команда 🦀", 1, true) == 1)
 assert(fixture.notifications[1].text == huge and fixture.timeline[1].title == huge)
 assert(heightUsed(keyed("content")) == keyed("content").props.height)
 fixture.notifications[1].text = "invalid \255\254 bytes"
