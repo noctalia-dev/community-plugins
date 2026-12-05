@@ -4,16 +4,15 @@
 #
 # Luau has no socket API, so this script only holds the connection to the
 # local Discord client. All the logic (station, song, covers, pause state)
-# lives in sync.luau, which writes a ready-made activity to
-# <data dir>/discord-rpc.txt:
+# lives in sync.luau, which writes a ready-made activity to a small file in
+# $XDG_RUNTIME_DIR (tmpfs, so nothing touches the disk), only when it changes:
 #
-#   line 1: heartbeat counter (changes at least every 10 seconds)
-#   line 2: Discord application ID
-#   line 3: activity JSON, or empty to clear the presence
+#   line 1: Discord application ID
+#   line 2: activity JSON, or empty to clear the presence
 #
 # The script exits, which makes Discord drop the presence, when the file is
-# removed (option turned off), the heartbeat stops (Noctalia quit), or there
-# has been nothing to show for a while. Core Perl modules only.
+# removed (option turned off), Noctalia is gone, or there has been nothing to
+# show for a while. Core Perl modules only.
 
 use strict;
 use warnings;
@@ -21,11 +20,9 @@ use IO::Select;
 use IO::Socket::UNIX;
 use Socket qw(SOCK_STREAM);
 
-my $dir = shift @ARGV or die "usage: discord-ipc.pl <plugin data dir>\n";
-my $control = "$dir/discord-rpc.txt";
+my $control = shift @ARGV or die "usage: discord-ipc.pl <control file>\n";
 
 my $POLL_SECONDS = 2;
-my $STALE_SECONDS = 30;
 my $IDLE_SECONDS = 30;
 my $RETRY_SECONDS = 15;
 my $REPLY_TIMEOUT = 5;
@@ -35,16 +32,39 @@ $SIG{TERM} = $SIG{INT} = sub { exit 0 };
 
 sub log_msg { print STDERR "world-radio discord: @_\n" }
 
+# PID of this user's Noctalia, so the script can exit with it. The helper is
+# detached (its parent is init), so it cannot just watch its parent.
+sub find_noctalia {
+  opendir(my $dh, '/proc') or return undef;
+  for my $pid (grep { /^\d+\z/ } readdir $dh) {
+    my @st = stat "/proc/$pid";
+    next unless @st && $st[4] == $<;
+    open(my $fh, '<', "/proc/$pid/comm") or next;
+    my $comm = <$fh> // '';
+    close $fh;
+    chomp $comm;
+    return $pid if $comm eq 'noctalia';
+  }
+  return undef;
+}
+
+my ($control_mtime, @control_lines) = (-1);
+
+# Re-reads the file only when its mtime changed; () when it is gone.
 sub read_control {
+  my @st = stat $control;
+  return unless @st;
+  return @control_lines if $st[9] == $control_mtime && @control_lines;
   open(my $fh, '<:raw', $control) or return;
   my @lines;
-  for (1 .. 3) {
+  for (1 .. 2) {
     my $line = <$fh>;
     $line = '' unless defined $line;
     $line =~ s/[\r\n]+\z//;
     push @lines, $line;
   }
   close $fh;
+  ($control_mtime, @control_lines) = ($st[9], @lines);
   return @lines;
 }
 
@@ -128,17 +148,13 @@ sub set_activity {
 }
 
 my ($sock, $sock_client, $sent) = (undef, '', undef);
-my ($beat, $beat_at, $idle_since, $last_try) = (undef, time, time, 0);
+my ($idle_since, $last_try) = (time, 0);
+my $noctalia = find_noctalia();
 
 while (1) {
-  my ($heartbeat, $client_id, $activity) = read_control();
-  last unless defined $heartbeat && $client_id =~ /^\d+\z/;
-
-  if (!defined $beat || $heartbeat ne $beat) {
-    ($beat, $beat_at) = ($heartbeat, time);
-  } elsif (time - $beat_at > $STALE_SECONDS) {
-    last;
-  }
+  last if defined $noctalia && !kill(0, $noctalia);
+  my ($client_id, $activity) = read_control();
+  last unless defined $client_id && $client_id =~ /^\d+\z/;
 
   $activity = '' unless $activity =~ /^\{/;
   if ($activity eq '') {

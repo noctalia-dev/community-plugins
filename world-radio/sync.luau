@@ -150,11 +150,11 @@ end
 -- Luau has no socket API, so discord-ipc.pl only holds the connection to the
 -- local Discord client. Everything else happens here: the activity is built
 -- from the playing station, the song radio.lua writes to song.txt, an album
--- cover looked up on iTunes/Deezer and the station logo, then written to
--- discord-rpc.txt (heartbeat, application ID, activity JSON). The helper runs
--- only while there is something to show; removing the file stops it.
+-- cover looked up on iTunes/Deezer and the station logo, then written to a
+-- small file in $XDG_RUNTIME_DIR (tmpfs, no disk writes) only when it changes:
+-- application ID and activity JSON. The helper runs only while there is
+-- something to show; removing the file stops it.
 
-local DISCORD_HEARTBEAT_MS = 10000
 local DISCORD_CHECK_MS = 5000
 local DISCORD_CACHE_MAX = 200
 local FAVICON_SERVICE = "https://www.google.com/s2/favicons?sz=256&domain="
@@ -167,8 +167,6 @@ local discord = {
   enabled = nil,
   badIdLogged = false,
   content = nil, -- last written client id + activity
-  heartbeat = 0,
-  writtenMs = 0,
   checkedMs = nil,
   mpvAlive = false,
   ffplayAlive = false,
@@ -186,8 +184,13 @@ local function shellQuote(s)
   return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
 end
 
+local function runtimeDir()
+  local dir = noctalia.getenv("XDG_RUNTIME_DIR")
+  return (type(dir) == "string" and dir ~= "") and dir or "/tmp"
+end
+
 local function controlPath()
-  return getDataDir() .. "/discord-rpc.txt"
+  return runtimeDir() .. "/noctalia-world-radio-discord.txt"
 end
 
 local function jsonString(s)
@@ -539,7 +542,7 @@ local function refreshProcesses()
   end
   noctalia.processMatches(function(matched)
     discord.helperAlive = matched
-  end, "discord-ipc.pl", getDataDir())
+  end, "discord-ipc.pl", controlPath())
 end
 
 local function startHelper()
@@ -552,8 +555,8 @@ local function startHelper()
     return
   end
   discord.helperAlive = true -- until the next process check says otherwise
-  noctalia.runAsync("exec perl " .. shellQuote(helper) .. " " .. shellQuote(getDataDir())
-    .. " >" .. shellQuote(getDataDir() .. "/discord-rpc.log") .. " 2>&1")
+  noctalia.runAsync("exec perl " .. shellQuote(helper) .. " " .. shellQuote(controlPath())
+    .. " >" .. shellQuote(runtimeDir() .. "/noctalia-world-radio-discord.log") .. " 2>&1")
 end
 
 local function syncDiscord()
@@ -590,11 +593,9 @@ local function syncDiscord()
 
   local activity = buildActivity()
   local content = clientId .. "\n" .. (activity or "")
-  if content ~= discord.content or now - discord.writtenMs >= DISCORD_HEARTBEAT_MS then
+  if content ~= discord.content then
     discord.content = content
-    discord.writtenMs = now
-    discord.heartbeat += 1
-    noctalia.writeFile(controlPath(), tostring(discord.heartbeat) .. "\n" .. content .. "\n")
+    noctalia.writeFile(controlPath(), content .. "\n")
   end
   if activity ~= nil and not discord.helperAlive then
     startHelper()
