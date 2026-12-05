@@ -135,6 +135,20 @@ floating window centered on the screen by default.
 | `glyph`            | `glyph` | `radio`  | Icon shown in the bar for the widget.                   |
 | `show_now_playing` | `bool`  | `false`  | Show the currently playing station name next to the icon (the tooltip always keeps it). |
 
+### Plugin
+
+| Setting             | Type     | Default | Description |
+| ------------------- | -------- | ------- | ----------- |
+| `discord_rpc`       | `bool`   | `false` | Show the station and current song as a "Listening to ..." Discord Rich Presence. |
+| `discord_client_id` | `string` | `""`    | Application ID from <https://discord.com/developers/applications>. Its name is shown in the activity header. |
+
+Discord Rich Presence is opt-in. When enabled, the `sync` service starts
+`discord_rpc.py` (Python 3 standard library only), which talks to the local
+Discord client over its IPC socket. It shows the current song (from the stream
+metadata) or the station name, the country flag, the station logo and an
+"Open station" button. The presence is cleared while playback is stopped or
+paused, and the helper exits when the option is turned off or Noctalia quits.
+
 ## IPC
 
 Panel toggle and station transport:

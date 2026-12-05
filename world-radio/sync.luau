@@ -144,8 +144,97 @@ local function syncPlaying()
   publish(data.station, session, nil)
 end
 
+-- ---------------------------------------------------------------------------
+-- Discord Rich Presence (opt-in, off by default)
+-- ---------------------------------------------------------------------------
+-- discord_rpc.py runs only while the setting is on. It is kept alive by a
+-- control file that this service refreshes; when the setting is turned off
+-- the file says enabled=false and the helper clears the presence and exits.
+-- If Noctalia stops refreshing it, the helper notices and exits on its own.
+
+local DISCORD_REFRESH_MS = 5000
+local discordLastMs = nil
+local discordWasEnabled = nil
+local discordMissingIdLogged = false
+local hasPython = noctalia.commandExists("python3")
+
+local function shellQuote(s)
+  return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
+end
+
+local function discordHelperPath()
+  local ok, dir = pcall(noctalia.pluginDir)
+  if not ok or type(dir) ~= "string" or dir == "" then
+    return nil
+  end
+  local path = dir .. "/discord_rpc.py"
+  return noctalia.fileExists(path) and path or nil
+end
+
+local function writeDiscordControl(enabled, clientId)
+  local ok, encoded = pcall(noctalia.json.encode, {
+    enabled = enabled,
+    client_id = clientId or "",
+  })
+  if ok and encoded ~= nil then
+    noctalia.writeFile(getDataDir() .. "/discord-rpc.json", encoded)
+  end
+end
+
+local function ensureDiscordHelper()
+  local helper = discordHelperPath()
+  if helper == nil or not hasPython then
+    return
+  end
+  local pidFile = getDataDir() .. "/discord-rpc.pid"
+  local cmd = string.format(
+    "pid=$(cat %s 2>/dev/null); "
+      .. "if [ -n \"$pid\" ] && grep -q discord_rpc.py /proc/$pid/cmdline 2>/dev/null; then exit 0; fi; "
+      .. "python3 -I %s %s >%s 2>&1 & echo $! > %s",
+    shellQuote(pidFile),
+    shellQuote(helper),
+    shellQuote(getDataDir()),
+    shellQuote(getDataDir() .. "/discord-rpc.log"),
+    shellQuote(pidFile)
+  )
+  noctalia.runAsync(cmd)
+end
+
+local function syncDiscord()
+  local enabled = noctalia.getConfig("discord_rpc") == true
+  local clientId = noctalia.string.trim(tostring(noctalia.getConfig("discord_client_id") or ""))
+  if enabled and not clientId:match("^%d+$") then
+    if not discordMissingIdLogged then
+      discordMissingIdLogged = true
+      noctalia.log("world-radio: Discord Rich Presence is on but the Discord application ID is empty or invalid")
+    end
+    enabled = false
+  elseif enabled then
+    discordMissingIdLogged = false
+  end
+
+  if not enabled then
+    if discordWasEnabled ~= false then
+      -- Also runs once at startup, so a helper left over from a previous
+      -- session stops even if the option was turned off in between.
+      writeDiscordControl(false, "")
+      discordWasEnabled = false
+    end
+    return
+  end
+
+  local now = noctalia.nowMs()
+  if discordWasEnabled ~= true or discordLastMs == nil or now - discordLastMs >= DISCORD_REFRESH_MS then
+    discordWasEnabled = true
+    discordLastMs = now
+    writeDiscordControl(true, clientId)
+    ensureDiscordHelper()
+  end
+end
+
 function update()
   syncPlaying()
+  pcall(syncDiscord)
 end
 
 -- ---------------------------------------------------------------------------

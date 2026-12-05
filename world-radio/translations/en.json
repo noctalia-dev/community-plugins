@@ -67,6 +67,14 @@
     "show_now_playing": {
       "description": "Show the currently playing station name next to the icon.",
       "label": "Show now playing"
+    },
+    "discord_rpc": {
+      "label": "Discord Rich Presence",
+      "description": "Show the station and current song on your Discord profile, like Spotify. Requires python3 and the Discord desktop app."
+    },
+    "discord_client_id": {
+      "label": "Discord application ID",
+      "description": "Application ID from discord.com/developers/applications. Its name is shown as \"Listening to <name>\"."
     }
   },
   "widget": {

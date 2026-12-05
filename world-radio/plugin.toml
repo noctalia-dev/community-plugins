@@ -10,6 +10,24 @@ tags        = ["audio", "music", "network", "panel", "bar", "utility", "service"
 dependencies = ["mpv", "ffmpeg", "mpv-mpris", "glib2"]
 
 # ---------------------------------------------------------------------------
+# Plugin settings
+# ---------------------------------------------------------------------------
+
+[[setting]]
+key             = "discord_rpc"
+type            = "bool"
+label_key       = "settings.discord_rpc.label"
+description_key = "settings.discord_rpc.description"
+default         = false
+
+[[setting]]
+key             = "discord_client_id"
+type            = "string"
+label_key       = "settings.discord_client_id.label"
+description_key = "settings.discord_client_id.description"
+default         = ""
+
+# ---------------------------------------------------------------------------
 # Bar widget: opens the World Radio panel
 # ---------------------------------------------------------------------------
 
