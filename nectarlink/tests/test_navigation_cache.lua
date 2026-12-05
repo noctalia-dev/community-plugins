@@ -376,7 +376,7 @@ print("PASS: presentation LRU, oversize rejection and complete invalidation")
 -- The service uses the same byte estimator, but owns its own independent LRU.
 local pending
 local visibility = { open = true }
-local snapshot = {}
+local snapshot = { extendedApi = true }
 local pages = require("./service/pages.luau").new(
   visibility,
   { ticks = 0 },
