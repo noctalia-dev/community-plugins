@@ -52,6 +52,7 @@
   "identity_failed": "Could not record the installed script. Check the plugin data folder.",
   "symlink_error": "Refusing to change permissions through a symlink.",
   "not_managed": "This script is no longer managed by the plugin. Refresh and try again.",
+  "link_failed": "Could not create the script without replacing an existing file.",
   "unknown_error": "Unknown error",
   "settings": {
     "scripts_dir": {

@@ -94,6 +94,9 @@ local function actionErrorText(err)
   if err == "not_managed" then
     return tr("not_managed")
   end
+  if err == "link_failed" then
+    return tr("link_failed")
+  end
   return sanitize(err)
 end
 
