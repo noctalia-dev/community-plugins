@@ -84,6 +84,7 @@ body:
         - claude-sessions
         - claudecode
         - clearclock
+        - clock
         - cmd-runner
         - cmf-buds
         - codexbar-meter
