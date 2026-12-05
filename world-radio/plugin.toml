@@ -1,13 +1,13 @@
 id          = "nilsonlinux/world-radio"
 name        = "World Radio"
-version     = "1.3.0"
+version     = "1.4.0"
 plugin_api  = 43
 author      = "Nilsonlinux"
 license     = "MIT"
 icon        = "radio"
 description = "Browse thousands of radio stations from around the world with country flags."
 tags        = ["audio", "music", "network", "panel", "bar", "utility", "service"]
-dependencies = ["mpv", "ffmpeg", "mpv-mpris", "glib2"]
+dependencies = ["mpv", "ffmpeg", "mpv-mpris", "glib2", "perl"]
 
 # ---------------------------------------------------------------------------
 # Plugin settings

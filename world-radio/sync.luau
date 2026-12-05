@@ -147,94 +147,469 @@ end
 -- ---------------------------------------------------------------------------
 -- Discord Rich Presence (opt-in, off by default)
 -- ---------------------------------------------------------------------------
--- discord_rpc.py runs only while the setting is on. It is kept alive by a
--- control file that this service refreshes; when the setting is turned off
--- the file says enabled=false and the helper clears the presence and exits.
--- If Noctalia stops refreshing it, the helper notices and exits on its own.
+-- Luau has no socket API, so discord-ipc.pl only holds the connection to the
+-- local Discord client. Everything else happens here: the activity is built
+-- from the playing station, the song radio.lua writes to song.txt, an album
+-- cover looked up on iTunes/Deezer and the station logo, then written to
+-- discord-rpc.txt (heartbeat, application ID, activity JSON). The helper runs
+-- only while there is something to show; removing the file stops it.
 
-local DISCORD_REFRESH_MS = 5000
-local discordLastMs = nil
-local discordWasEnabled = nil
-local discordMissingIdLogged = false
-local hasPython = noctalia.commandExists("python3")
+local DISCORD_HEARTBEAT_MS = 10000
+local DISCORD_CHECK_MS = 5000
+local DISCORD_CACHE_MAX = 200
+local FAVICON_SERVICE = "https://www.google.com/s2/favicons?sz=256&domain="
+local MPRIS_BUS_PREFIX = "org.mpris.MediaPlayer2.mpv.World_Radio"
+local UUID_PATTERN = "^%x%x%x%x%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%-%x%x%x%x%x%x%x%x%x%x%x%x$"
+
+local hasPerl = noctalia.commandExists("perl")
+
+local discord = {
+  enabled = nil,
+  badIdLogged = false,
+  content = nil, -- last written client id + activity
+  heartbeat = 0,
+  writtenMs = 0,
+  checkedMs = nil,
+  mpvAlive = false,
+  ffplayAlive = false,
+  helperAlive = false,
+  startedKey = nil,
+  startedMs = 0,
+  covers = {}, -- normalized song -> { url, album } | false
+  coverCount = 0,
+  logos = {}, -- logo url -> true | false
+  favicons = {}, -- host -> favicon url | false
+  pending = {},
+}
 
 local function shellQuote(s)
   return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
 end
 
-local function discordHelperPath()
-  local ok, dir = pcall(noctalia.pluginDir)
-  if not ok or type(dir) ~= "string" or dir == "" then
+local function controlPath()
+  return getDataDir() .. "/discord-rpc.txt"
+end
+
+local function jsonString(s)
+  local escaped = tostring(s or ""):gsub('[%c"\\]', function(c)
+    if c == '"' then
+      return '\\"'
+    elseif c == "\\" then
+      return "\\\\"
+    end
+    return string.format("\\u%04x", string.byte(c))
+  end)
+  return '"' .. escaped .. '"'
+end
+
+-- Discord wants 2..128 characters for text fields.
+local function clip(value, limit)
+  limit = limit or 128
+  value = tostring(value or ""):gsub("%s+", " ")
+  value = value:gsub("^ ", ""):gsub(" $", "")
+  local n = utf8.len(value)
+  if n == nil then
+    value = value:sub(1, limit)
+  elseif n > limit then
+    value = value:sub(1, utf8.offset(value, limit) - 1) .. "…"
+  elseif n == 1 then
+    value = value .. " "
+  end
+  return value
+end
+
+local function httpGet(url, cb)
+  local started = noctalia.http({
+    url = url,
+    headers = { "User-Agent: world-radio-discord" },
+    follow_redirects = true,
+  }, cb)
+  if not started then
+    cb(nil)
+  end
+end
+
+-- PNG, JPEG, GIF or WebP; Discord cannot show ICO/SVG favicons.
+local function looksLikeImage(body)
+  if type(body) ~= "string" or #body < 12 then
+    return false
+  end
+  local h = body:sub(1, 12)
+  return h:sub(1, 4) == "\137PNG"
+    or h:sub(1, 3) == "\255\216\255"
+    or h:sub(1, 4) == "GIF8"
+    or (h:sub(1, 4) == "RIFF" and h:sub(9, 12) == "WEBP")
+end
+
+-- Station logos from radio-browser are often dead links, and Discord shows a
+-- "?" for an image it cannot load, so each one is checked once.
+-- Returns url (usable), nil + true (still checking), or nil (none).
+local function stationLogo(station)
+  for _, field in ipairs({ "favicon", "cover", "coverAuto" }) do
+    local url = station[field]
+    if type(url) == "string" and url:match("^https?://") and #url <= 300 then
+      local known = discord.logos[url]
+      if known == true then
+        return url
+      elseif known == nil then
+        if not discord.pending[url] then
+          discord.pending[url] = true
+          httpGet(url, function(r)
+            discord.pending[url] = nil
+            discord.logos[url] = (r ~= nil and r.ok and r.status == 200 and looksLikeImage(r.body)) or false
+          end)
+        end
+        return nil, true
+      end
+    end
+  end
+  return nil
+end
+
+-- Favicon of the site behind a URL (stream.ehr.lt -> ehr.lt first).
+local function domainFavicon(url)
+  local host = tostring(url or ""):match("^%a+://([^/:?#]+)")
+  if host == nil or host:match("^[%d.]+$") then
     return nil
   end
-  local path = dir .. "/discord_rpc.py"
-  return noctalia.fileExists(path) and path or nil
-end
-
-local function writeDiscordControl(enabled, clientId)
-  local ok, encoded = pcall(noctalia.json.encode, {
-    enabled = enabled,
-    client_id = clientId or "",
-  })
-  if ok and encoded ~= nil then
-    noctalia.writeFile(getDataDir() .. "/discord-rpc.json", encoded)
+  local known = discord.favicons[host]
+  if known ~= nil then
+    return known or nil
   end
+  if discord.pending[host] then
+    return nil, true
+  end
+  discord.pending[host] = true
+  local labels = {}
+  for label in host:gmatch("[^.]+") do
+    table.insert(labels, label)
+  end
+  local candidates = {}
+  for i = #labels - 1, 1, -1 do
+    table.insert(candidates, table.concat(labels, ".", i))
+  end
+  local function try(index)
+    local domain = candidates[index]
+    if domain == nil then
+      discord.pending[host] = nil
+      discord.favicons[host] = false
+      return
+    end
+    local favicon = FAVICON_SERVICE .. domain
+    httpGet(favicon, function(r)
+      if r ~= nil and r.ok and r.status == 200 then
+        discord.pending[host] = nil
+        discord.favicons[host] = favicon
+      else
+        -- 404 means the service only has its generic globe for that domain.
+        try(index + 1)
+      end
+    end)
+  end
+  try(1)
+  return nil, true
 end
 
-local function ensureDiscordHelper()
-  local helper = discordHelperPath()
-  if helper == nil or not hasPython then
+local function stationImage(station)
+  local logo, pending = stationLogo(station)
+  if logo ~= nil or pending then
+    return logo
+  end
+  local sources = {}
+  for _, field in ipairs({ "favicon", "cover", "coverAuto", "url" }) do
+    if type(station[field]) == "string" and station[field] ~= "" then
+      table.insert(sources, station[field])
+    end
+  end
+  for _, url in ipairs(sources) do
+    local favicon, waiting = domainFavicon(url)
+    if favicon ~= nil or waiting then
+      return favicon
+    end
+  end
+  return nil
+end
+
+-- ---- album cover lookup ----------------------------------------------------
+
+local function norm(text)
+  text = tostring(text or ""):lower():gsub("’", "'")
+  text = text:gsub("%b()", " "):gsub("%b[]", " ")
+  text = text:gsub("%f[%w]feat%.?%s.*", " "):gsub("%f[%w]ft%.?%s.*", " "):gsub("%f[%w]featuring%s.*", " ")
+  text = text:gsub("%p", " "):gsub("%s+", " ")
+  return (text:gsub("^ ", ""):gsub(" $", ""))
+end
+
+-- "Artist - Title" -> artist, title
+local function splitSong(song)
+  for _, sep in ipairs({ " - ", " – ", " — " }) do
+    local at = string.find(song, sep, 1, true)
+    if at ~= nil then
+      local artist = noctalia.string.trim(song:sub(1, at - 1))
+      local title = noctalia.string.trim(song:sub(at + #sep))
+      if artist ~= "" and title ~= "" then
+        return artist, title
+      end
+    end
+  end
+  return nil
+end
+
+local function contains(a, b)
+  return string.find(a, b, 1, true) ~= nil
+end
+
+local function songMatches(wantArtist, wantTitle, artist, title)
+  local a, t, ga, gt = norm(wantArtist), norm(wantTitle), norm(artist), norm(title)
+  if a == "" or t == "" or ga == "" or gt == "" then
+    return false
+  end
+  local artistOk = contains(ga, a) or contains(a, ga) or a:match("^%S+") == ga:match("^%S+")
+  local titleOk = contains(gt, t) or contains(t, gt)
+  return artistOk and titleOk
+end
+
+local function decodeJson(r)
+  if r == nil or not r.ok or r.status ~= 200 then
+    return nil
+  end
+  local ok, value = pcall(noctalia.json.decode, r.body)
+  return ok and type(value) == "table" and value or nil
+end
+
+local function itunesCover(artist, title, cb)
+  local url = "https://itunes.apple.com/search?entity=song&limit=10&term="
+    .. noctalia.string.urlEncode(artist .. " " .. norm(title))
+  httpGet(url, function(r)
+    local data = decodeJson(r)
+    for _, item in ipairs(data and data.results or {}) do
+      local art = type(item) == "table" and item.artworkUrl100 or nil
+      if type(art) == "string" and songMatches(artist, title, item.artistName, item.trackName) then
+        cb({ url = (art:gsub("100x100bb", "600x600bb")), album = tostring(item.collectionName or "") })
+        return
+      end
+    end
+    cb(nil)
+  end)
+end
+
+local function deezerCover(artist, title, cb)
+  local query = 'artist:"' .. artist .. '" track:"' .. norm(title) .. '"'
+  httpGet("https://api.deezer.com/search?limit=10&q=" .. noctalia.string.urlEncode(query), function(r)
+    local data = decodeJson(r)
+    for _, item in ipairs(data and data.data or {}) do
+      local album = type(item) == "table" and type(item.album) == "table" and item.album or {}
+      local art = album.cover_xl or album.cover_big
+      local itemArtist = type(item.artist) == "table" and item.artist.name or ""
+      if type(art) == "string" and songMatches(artist, title, itemArtist, item.title) then
+        cb({ url = art, album = tostring(album.title or "") })
+        return
+      end
+    end
+    cb(nil)
+  end)
+end
+
+-- Returns { url, album } once found; nil while looking it up or when unknown.
+local function songCover(song)
+  local artist, title = splitSong(song)
+  if artist == nil then
+    return nil
+  end
+  local key = (artist .. "\0" .. title):lower()
+  local known = discord.covers[key]
+  if known ~= nil then
+    return known or nil
+  end
+  if discord.pending[key] then
+    return nil
+  end
+  discord.pending[key] = true
+  local function done(found)
+    discord.pending[key] = nil
+    if discord.coverCount >= DISCORD_CACHE_MAX then
+      discord.covers = {}
+      discord.coverCount = 0
+    end
+    discord.covers[key] = found or false
+    discord.coverCount += 1
+  end
+  itunesCover(artist, title, function(found)
+    if found ~= nil then
+      done(found)
+    else
+      deezerCover(artist, title, done)
+    end
+  end)
+  return nil
+end
+
+-- ---- activity ---------------------------------------------------------------
+
+local currentStation = function()
+  local data = playingData
+  return type(data) == "table" and type(data.station) == "table" and data.station or nil
+end
+
+local function radioPaused()
+  local ok, player = pcall(noctalia.mediaPlayer)
+  if not ok or type(player) ~= "table" or type(player.busName) ~= "string" then
+    return false
+  end
+  return player.busName:sub(1, #MPRIS_BUS_PREFIX) == MPRIS_BUS_PREFIX and player.status ~= "Playing"
+end
+
+local function readSong()
+  local raw = noctalia.readFile(getDataDir() .. "/song.txt") or ""
+  -- Some stations append tags such as "/2025.10/" to the title.
+  raw = raw:gsub("%s*/[^/]*/%s*$", "")
+  return clip(raw)
+end
+
+-- The activity as JSON, or nil when there is nothing to show.
+local function buildActivity()
+  local station = currentStation()
+  if station == nil or not (discord.mpvAlive or discord.ffplayAlive) or radioPaused() then
+    return nil
+  end
+
+  local name = clip(type(station.name) == "string" and station.name ~= "" and station.name or "Radio")
+  local song = discord.mpvAlive and readSong() or ""
+  local flag = flagEmoji(station.countrycode)
+  local stationLine = flag ~= "" and (flag .. " " .. name) or name
+
+  local key = tostring(station.uuid or name)
+  if discord.startedKey ~= key then
+    discord.startedKey = key
+    discord.startedMs = math.floor(noctalia.nowMs())
+  end
+
+  local fields = {
+    '"type":2', -- Listening
+    '"timestamps":{"start":' .. string.format("%d", discord.startedMs) .. "}",
+  }
+  if song ~= "" then
+    table.insert(fields, '"details":' .. jsonString(song))
+    table.insert(fields, '"state":' .. jsonString(clip(stationLine)))
+    table.insert(fields, '"status_display_type":1') -- "Listening to <station>"
+  else
+    table.insert(fields, '"details":' .. jsonString(name))
+    table.insert(fields, '"state":' .. jsonString(clip(flag ~= "" and (flag .. " Live radio") or "Live radio")))
+    table.insert(fields, '"status_display_type":2')
+  end
+
+  local cover = song ~= "" and songCover(song) or nil
+  if cover ~= nil then
+    -- Album cover large; the corner only gets a real station logo, a site
+    -- favicon looks bad at that size.
+    local assets = '"large_image":' .. jsonString(cover.url) .. ',"large_text":' .. jsonString(clip(cover.album ~= "" and cover.album or song))
+    local logo = stationLogo(station)
+    if logo ~= nil then
+      assets ..= ',"small_image":' .. jsonString(logo) .. ',"small_text":' .. jsonString(name)
+    end
+    table.insert(fields, '"assets":{' .. assets .. "}")
+  else
+    local image = stationImage(station)
+    if image ~= nil then
+      table.insert(fields, '"assets":{"large_image":' .. jsonString(image) .. ',"large_text":' .. jsonString(name) .. "}")
+    end
+  end
+
+  local uuid = tostring(station.uuid or "")
+  if uuid:match(UUID_PATTERN) then
+    table.insert(fields, '"buttons":[{"label":"Open station","url":'
+      .. jsonString("https://www.radio-browser.info/history/" .. uuid) .. "}]")
+  end
+  return "{" .. table.concat(fields, ",") .. "}"
+end
+
+-- ---- process checks and helper ---------------------------------------------
+
+local function refreshProcesses()
+  noctalia.processMatches(function(matched)
+    discord.mpvAlive = matched
+  end, "mpv", "--audio-client-name=World Radio")
+  local station = currentStation()
+  if station ~= nil and type(station.url) == "string" and station.url ~= "" then
+    noctalia.processMatches(function(matched)
+      discord.ffplayAlive = matched
+    end, "ffplay", station.url)
+  else
+    discord.ffplayAlive = false
+  end
+  noctalia.processMatches(function(matched)
+    discord.helperAlive = matched
+  end, "discord-ipc.pl", getDataDir())
+end
+
+local function startHelper()
+  local ok, dir = pcall(noctalia.pluginDir)
+  if not ok or type(dir) ~= "string" or dir == "" or not hasPerl then
     return
   end
-  local pidFile = getDataDir() .. "/discord-rpc.pid"
-  local cmd = string.format(
-    "pid=$(cat %s 2>/dev/null); "
-      .. "if [ -n \"$pid\" ] && grep -q discord_rpc.py /proc/$pid/cmdline 2>/dev/null; then exit 0; fi; "
-      .. "python3 -I %s %s >%s 2>&1 & echo $! > %s",
-    shellQuote(pidFile),
-    shellQuote(helper),
-    shellQuote(getDataDir()),
-    shellQuote(getDataDir() .. "/discord-rpc.log"),
-    shellQuote(pidFile)
-  )
-  noctalia.runAsync(cmd)
+  local helper = dir .. "/discord-ipc.pl"
+  if not noctalia.fileExists(helper) then
+    return
+  end
+  discord.helperAlive = true -- until the next process check says otherwise
+  noctalia.runAsync("exec perl " .. shellQuote(helper) .. " " .. shellQuote(getDataDir())
+    .. " >" .. shellQuote(getDataDir() .. "/discord-rpc.log") .. " 2>&1")
 end
 
 local function syncDiscord()
   local enabled = noctalia.getConfig("discord_rpc") == true
   local clientId = noctalia.string.trim(tostring(noctalia.getConfig("discord_client_id") or ""))
   if enabled and not clientId:match("^%d+$") then
-    if not discordMissingIdLogged then
-      discordMissingIdLogged = true
-      noctalia.log("world-radio: Discord Rich Presence is on but the Discord application ID is empty or invalid")
+    if not discord.badIdLogged then
+      discord.badIdLogged = true
+      noctalia.log("world-radio: Discord Rich Presence needs a numeric Discord application ID")
     end
     enabled = false
   elseif enabled then
-    discordMissingIdLogged = false
+    discord.badIdLogged = false
   end
 
   if not enabled then
-    if discordWasEnabled ~= false then
-      -- Also runs once at startup, so a helper left over from a previous
-      -- session stops even if the option was turned off in between.
-      writeDiscordControl(false, "")
-      discordWasEnabled = false
+    if discord.enabled ~= false then
+      -- Also runs once at startup, so a helper left from an earlier session stops.
+      discord.enabled = false
+      discord.content = nil
+      if noctalia.fileExists(controlPath()) then
+        noctalia.removeFile(controlPath())
+      end
     end
     return
   end
+  discord.enabled = true
 
   local now = noctalia.nowMs()
-  if discordWasEnabled ~= true or discordLastMs == nil or now - discordLastMs >= DISCORD_REFRESH_MS then
-    discordWasEnabled = true
-    discordLastMs = now
-    writeDiscordControl(true, clientId)
-    ensureDiscordHelper()
+  if discord.checkedMs == nil or now - discord.checkedMs >= DISCORD_CHECK_MS then
+    discord.checkedMs = now
+    refreshProcesses()
+  end
+
+  local activity = buildActivity()
+  local content = clientId .. "\n" .. (activity or "")
+  if content ~= discord.content or now - discord.writtenMs >= DISCORD_HEARTBEAT_MS then
+    discord.content = content
+    discord.writtenMs = now
+    discord.heartbeat += 1
+    noctalia.writeFile(controlPath(), tostring(discord.heartbeat) .. "\n" .. content .. "\n")
+  end
+  if activity ~= nil and not discord.helperAlive then
+    startHelper()
   end
 end
 
+local discordErrorLogged = false
+
 function update()
   syncPlaying()
-  pcall(syncDiscord)
+  local ok, err = pcall(syncDiscord)
+  if not ok and not discordErrorLogged then
+    discordErrorLogged = true
+    noctalia.log("world-radio: Discord Rich Presence failed: " .. tostring(err))
+  end
 end
 
 -- ---------------------------------------------------------------------------

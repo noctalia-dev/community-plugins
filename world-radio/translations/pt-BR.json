@@ -64,14 +64,6 @@
     "show_now_playing": {
       "description": "Mostrar o nome da estação tocando agora ao lado do ícone.",
       "label": "Mostrar tocando agora"
-    },
-    "discord_rpc": {
-      "label": "Discord Rich Presence",
-      "description": "Mostrar a estação e a música atual no seu perfil do Discord, como o Spotify. Requer python3 e o app do Discord."
-    },
-    "discord_client_id": {
-      "label": "ID do aplicativo do Discord",
-      "description": "ID do aplicativo em discord.com/developers/applications. O nome dele aparece como \"Ouvindo <nome>\"."
     }
   },
   "widget": {

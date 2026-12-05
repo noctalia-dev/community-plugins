@@ -82,6 +82,8 @@ automatically falls back to `ffplay` (provided by `ffmpeg`), also expected on
   media panel keeps saying nothing is playing.
 - `glib2` - provides `gdbus` (declared dependency). The background service uses
   it to call MPRIS Next/Previous on mpv.
+- `perl` - only used by the optional Discord Rich Presence (declared
+  dependency). The bundled `discord-ipc.pl` needs core modules only.
 - **Network** - reaching `radio-browser.info` is required for the country
   list, the stats cards, all station lists and searches. No API key or
   account is needed; the service is a public, free API.
@@ -142,12 +144,14 @@ floating window centered on the screen by default.
 | `discord_rpc`       | `bool`   | `false` | Show the station and current song as a "Listening to ..." Discord Rich Presence. |
 | `discord_client_id` | `string` | `""`    | Application ID from <https://discord.com/developers/applications>. Its name is shown in the activity header. |
 
-Discord Rich Presence is opt-in. When enabled, the `sync` service starts
-`discord_rpc.py` (Python 3 standard library only), which talks to the local
-Discord client over its IPC socket. It shows the current song (from the stream
-metadata) or the station name, the country flag, the station logo and an
-"Open station" button. The presence is cleared while playback is stopped or
-paused, and the helper exits when the option is turned off or Noctalia quits.
+Discord Rich Presence is opt-in. When enabled, the `sync` service builds the
+activity: the current song (from the stream metadata) or the station name, the
+country flag, an album cover looked up on the iTunes Search API with a Deezer
+fallback, the station logo (checked first, since many radio-browser logos are
+dead links) and an "Open station" button. Luau has no socket API, so the bundled
+`discord-ipc.pl` (core Perl modules only) just holds the connection to the
+local Discord client. It runs only while something is playing, and exits when
+the option is turned off, playback stops, or Noctalia quits.
 
 ## IPC
 
