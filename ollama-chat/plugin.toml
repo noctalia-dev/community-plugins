@@ -1,0 +1,85 @@
+# Ollama  quick chat Plugin
+
+id = "gonzobonzogit/ollama-chat"
+name = "Ollama Chat"
+version = "1.1.2"
+plugin_api = 47 
+author = "gonzobonzogit"
+license = "MIT"
+deprecated = false
+icon = "brain"
+description = "Chat with local ollama models right from the Noctalia bar."
+tags = ["ai", "productivity", "bar", "panel"]
+dependencies = ["ollama"]
+
+
+
+[[setting]]
+key = "ollama_base_url"
+type = "string"
+label_key ="settings.ollama_base_url.label"
+description_key = "settings.ollama_base_url.description"
+default = "http://127.0.0.1:11434"
+
+
+[[setting]]
+key = "api_key"
+type = "string"
+label_key = "settings.api_key.label"
+description_key = "settings.api_key.description"
+default = ""
+secret = true
+
+
+
+
+[[setting]]
+key = "persona_file"
+type = "file"
+extensions = [".txt", ".md"]
+label_key = "settings.persona_file.label"
+description_key = "settings.persona_file.description"
+default = ""
+advanced = true
+
+
+
+
+
+[[panel]]
+id = "drawer"
+entry = "drawer.luau"
+width = 300
+height = 600 
+placement = "attached"
+position = "auto"
+open_near_click = true
+keyboard_focus = "exclusive"
+
+
+[[widget]]
+id = "bar"
+entry = "widget.luau"
+  
+
+  [[widget.setting]]
+  key = "label"
+  type ="string"
+  label_key = "settings.label.label"
+  description_key = "settings.label.description"
+  default = "Ollama Chat"
+
+  [[widget.setting]]
+  key = "glyph"
+  type = "glyph"
+  label_key = "settings.glyph.label"
+  description_key = "settings.glyph.description"
+  default = "brain"
+
+  [[widget.setting]]
+  key = "show_glyph"
+  type = "bool"
+  label_key =  "settings.show_glyph.label"
+  default = true
+
+
