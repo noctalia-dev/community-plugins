@@ -441,7 +441,7 @@ report() {
   left=$((total_files - done_files - skipped))
   [ "$left" -lt 0 ] && left=0
   word=files
-  [ "$left" -eq 1 ] && word=file
+  [ "$left" -eq 1 ] && word="file"
   progress "$pct" "Merging into \"$name\"" "$left $word left ($pct%)"
 }
 
@@ -805,7 +805,14 @@ fi
 if [ "$has_vid" = 1 ] || [ "$has_aud" = 1 ]; then
   tool_title="Media Conversion"
   need ffmpeg ffprobe
-  av_formats=$(ffmpeg -hide_banner -formats 2>/dev/null | awk '$1 ~ /^D?E$/ && $2 !~ /,/ { print $2 }' | sort -u)
+  # Only offer muxers that write one regular file. Multi-file muxers (image2,
+  # segment, HLS, DASH, ...) derive extra names from the output path, which the
+  # single collision check below cannot see and could overwrite existing files.
+  # Streaming and hash muxers are excluded too because they do not write a file.
+  av_formats=$(ffmpeg -hide_banner -formats 2>/dev/null \
+    | awk '$1 ~ /^D?E$/ && $2 !~ /,/ { print $2 }' \
+    | grep -vxE 'dash|fifo|hds|hls|image2|image2pipe|segment|smoothstreaming|tee|webm_chunk|webm_dash_manifest|ffmetadata|framecrc|framehash|framemd5|hash|md5|streamhash|null|rtp|rtp_mpegts|rtsp|sap|whip' \
+    | sort -u)
 
   if [ "$has_vid" = 1 ]; then
     video_action=$(pick video-tool-usage "Video Tools" "Compress
@@ -846,6 +853,8 @@ Convert file format") || exit 0
       out=$(unique_file "$(dirname -- "$f")/$(basename -- "${f%.*}")-compressed.mp4")
     else
       out="${f%.*}.$ext"
+      # av_formats only offers single-file muxers, so this is the only path
+      # FFmpeg will write. Skip rather than overwrite an existing file.
       [ "$f" = "$out" ] || [ -e "$out" ] && { skip_n=$((skip_n + 1)); continue; }
     fi
 

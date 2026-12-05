@@ -12,9 +12,9 @@ a Noctalia panel, without opening the scripts folder by hand.
 
 ## Requirements
 
-The plugin needs the standard `sh`, `stat`, and `chmod` commands. Opening the
-scripts folder uses `xdg-open` and falls back to `gio` or `luciole`; at least one
-of them must be available.
+The plugin needs the standard `sh`, `stat`, `chmod`, and `ln` commands. Opening
+the scripts folder tries `xdg-open` first, then `gio open`, then `luciole`; these
+three are alternatives, so only one of them needs to be available.
 
 ## Usage
 
@@ -56,11 +56,15 @@ the panel also rescans every two seconds while it is open.
 
 ## Notes
 
-- Managed copies are installed atomically with mode `744`. Local scripts are
+- Managed copies are installed atomically with mode `744`. New copies use a
+  no-clobber hard link, so an existing file is never replaced. Local scripts are
   enabled with `chmod u+x,go-w` and disabled with `chmod a-x`.
 - Provenance records live in the plugin data folder and contain the device and
   inode of each installed copy. A file you paste into the scripts folder
   yourself stays local even when its name and contents match a bundled script.
+  Updates and removals re-check that device and inode before touching a copy.
+- Symlink rows are read-only: the panel refuses to change permissions through a
+  symlink, because that would affect the link's target.
 - Documentation files are optional and follow the bundled script's name:
   `readme/File Options.md`, `readme/Browse KDE Connect Device.md`, and
   `readme/Send via KDE Connect.md` document the bundled scripts.
@@ -68,5 +72,5 @@ the panel also rescans every two seconds while it is open.
   another user. It only lists 64 scripts and inspects 1024 folder entries, so the
   panel warns when those limits are exceeded.
 - The plugin writes only inside the scripts folder and its own plugin data
-  folder. It spawns `sh`, `stat`, and `chmod`, and one of `xdg-open`, `gio`, or
-  `luciole` when you open the folder. It makes no network requests.
+  folder. It spawns `sh`, `stat`, `chmod`, and `ln`, and one of `xdg-open`,
+  `gio`, or `luciole` when you open the folder. It makes no network requests.

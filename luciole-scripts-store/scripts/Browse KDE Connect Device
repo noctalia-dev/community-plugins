@@ -4,11 +4,6 @@
 # 1 = type the path into the current Luciole window; 0 = open a new Luciole window
 SAME_WINDOW=1
 
-# Without compositor IPC (niri, Hyprland, or Umbriel) the window can't be
-# verified, so the path is only typed if the mount took at most this many
-# seconds (otherwise focus may have moved on)
-MAX_WAIT=3
-
 # notify <summary> <body>: notification via D-Bus, shown as "Luciole"
 notify() {
   busctl --user -- call org.freedesktop.Notifications /org/freedesktop/Notifications \
@@ -22,8 +17,8 @@ notify() {
 # Same-window opening needs to know that keystrokes will land in the right
 # window. niri, Hyprland, and Umbriel each expose the focused window and a way
 # to focus a window by id over their own IPC; the helpers below hide those
-# differences. When none of them is available the script falls back to the
-# MAX_WAIT time limit instead of guessing.
+# differences. When none of them is available the window cannot be verified, so
+# the script never guesses: it opens a new window instead.
 
 compositor=""
 win_id=""
@@ -149,7 +144,6 @@ if [ -z "$iface" ]; then
   exit 1
 fi
 
-mount_start=$(date +%s)
 res=$(busctl --user call org.kde.kdeconnect "$obj" "$iface" mountAndWait 2>/dev/null)
 case $res in
   *true*) ;;
@@ -187,10 +181,8 @@ if [ "$SAME_WINDOW" = 1 ]; then
         why="couldn't focus the Luciole window"
       fi
     fi   # (otherwise $why already explains why the starting window can't be used)
-  elif [ $(( $(date +%s) - mount_start )) -le "$MAX_WAIT" ]; then
-    same_ok=1   # no compositor to verify with, but the mount was quick
   else
-    why="the mount took long enough that focus may have moved"
+    why="no supported compositor to verify the focused window"
   fi
 fi
 

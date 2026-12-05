@@ -88,6 +88,12 @@ local function actionErrorText(err)
   if err == "identity_failed" then
     return tr("identity_failed")
   end
+  if err == "symlink" then
+    return tr("symlink_error")
+  end
+  if err == "not_managed" then
+    return tr("not_managed")
+  end
   return sanitize(err)
 end
 
@@ -179,6 +185,7 @@ local function stateSignature()
       row.state or "",
       table.concat(row.warnings or {}, "+"),
       row.action or "",
+      row.readOnly and "ro" or "",
     }, "|"))
   end
   return table.concat(parts, "\n")
@@ -252,7 +259,7 @@ end
 -- local rows only change the execute bit. Every path ends in a rescan so the
 -- row reflects what actually happened on disk.
 local function onToggle(row, wantEnabled)
-  if pending[row.key] then
+  if pending[row.key] or row.readOnly then
     return
   end
 
@@ -495,8 +502,9 @@ local function rowNode(row)
     key = "toggle:" .. row.key,
     checked = row.enabled,
     -- A collision means another file already owns this name; the switch stays
-    -- greyed out instead of failing when pressed.
-    enabled = pending[row.key] ~= true and row.state ~= "collision",
+    -- greyed out instead of failing when pressed. Symlink rows are read-only
+    -- because toggling them would change the link target's permissions.
+    enabled = pending[row.key] ~= true and row.state ~= "collision" and row.readOnly ~= true,
     onChange = function(value)
       onToggle(row, value == "true")
     end,

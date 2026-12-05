@@ -567,6 +567,8 @@ local function classify(entries, bundled, baselines, managedIdentities, docs, ba
       end
       if entry.isSymlink then
         table.insert(row.warnings, "symlink")
+        -- Toggling a symlink would chmod its target, so the row is read-only.
+        row.readOnly = true
       end
       if not trustedOwner(entry.targetOwner, user) then
         table.insert(row.warnings, "unsafe_owner")
@@ -872,72 +874,112 @@ end
 -- ── Install, update, remove ─────────────────────────────────────────────────
 
 -- Write a managed copy atomically: write a temp file beside the target, set its
--- mode, check that the target did not change while we worked, then rename over
--- it. A failed step removes the temp file. `expected` is the content the target
--- must still have: nil means "the target must not exist yet", a string means
--- "the target must still equal this" (used for updates and removals).
-local function installContent(name, content, mode, expected, callback)
+-- mode, check that the target did not change while we worked, then move it into
+-- place. A failed step removes the temp file. `expected` is the content the
+-- target must still have: nil means "the target must not exist yet", a string
+-- means "the target must still equal this" (used for updates). `expectedIdentity`
+-- is the provenance record the target must still match; updates require it so a
+-- file replaced behind our back is never overwritten.
+local function installContent(name, content, mode, expected, expectedIdentity, callback)
   local dir = currentScriptsDir
   if dir == nil then
     callback(false, "no_scripts_dir")
     return
   end
   local target = join(dir, name)
-  local function matches()
+
+  -- Check content and provenance together. The identity check catches a file
+  -- replaced by a different one with the same bytes; the content check catches
+  -- an in-place edit, which keeps the inode.
+  local function targetMatches(cb)
     if expected == nil then
-      return not noctalia.fileExists(target)
+      cb(not noctalia.fileExists(target))
+      return
     end
-    return noctalia.readFile(target) == expected
-  end
-  if not matches() then
-    callback(false, "changed_on_disk")
-    return
+    if expectedIdentity == nil then
+      cb(false)
+      return
+    end
+    Store.captureIdentity(target, function(identity)
+      if identity == nil or identity ~= expectedIdentity then
+        cb(false)
+        return
+      end
+      cb(noctalia.readFile(target) == expected)
+    end)
   end
 
-  tempCounter += 1
-  local tempPath = join(dir, TEMP_PREFIX .. tostring(noctalia.nowMs()) .. "-" .. tostring(tempCounter))
-  local ok, writeErr = noctalia.writeFile(tempPath, content)
-  if not ok then
-    callback(false, writeErr or "write_failed")
-    return
-  end
+  targetMatches(function(matches)
+    if not matches then
+      callback(false, "changed_on_disk")
+      return
+    end
 
-  local done = false
-  local function finish(success, err)
-    if done then
+    tempCounter += 1
+    local tempPath = join(dir, TEMP_PREFIX .. tostring(noctalia.nowMs()) .. "-" .. tostring(tempCounter))
+    local ok, writeErr = noctalia.writeFile(tempPath, content)
+    if not ok then
+      callback(false, writeErr or "write_failed")
       return
     end
-    done = true
-    if not success then
-      noctalia.removeFile(tempPath)
-    end
-    callback(success, err)
-  end
 
-  local started = noctalia.runAsync({ "chmod", mode, "--", tempPath }, function(result)
-    if result.exitCode ~= 0 then
-      finish(false, result.stderr ~= "" and result.stderr or "chmod_failed")
-      return
+    local done = false
+    local function finish(success, err)
+      if done then
+        return
+      end
+      done = true
+      if not success then
+        noctalia.removeFile(tempPath)
+      end
+      callback(success, err)
     end
-    if not matches() then
-      finish(false, "changed_on_disk")
-      return
+
+    local started = noctalia.runAsync({ "chmod", mode, "--", tempPath }, function(result)
+      if result.exitCode ~= 0 then
+        finish(false, result.stderr ~= "" and result.stderr or "chmod_failed")
+        return
+      end
+      targetMatches(function(stillMatches)
+        if not stillMatches then
+          finish(false, "changed_on_disk")
+          return
+        end
+        if expected == nil then
+          -- A new copy must never replace anything. A hard link is atomic and
+          -- fails if the target appeared after the check above; removing the
+          -- temp name leaves the target holding the inode.
+          local linked = noctalia.runAsync({ "ln", "--", tempPath, target }, function(linkResult)
+            if linkResult.exitCode ~= 0 then
+              finish(false, "changed_on_disk")
+              return
+            end
+            noctalia.removeFile(tempPath)
+            finish(true)
+          end, 10000)
+          if not linked then
+            finish(false, "spawn_failed")
+          end
+          return
+        end
+        local renamed, renameErr = noctalia.renameFile(tempPath, target)
+        if not renamed then
+          finish(false, renameErr or "rename_failed")
+          return
+        end
+        finish(true)
+      end)
+    end, 10000)
+    if not started then
+      finish(false, "spawn_failed")
     end
-    local renamed, renameErr = noctalia.renameFile(tempPath, target)
-    if not renamed then
-      finish(false, renameErr or "rename_failed")
-      return
-    end
-    finish(true)
-  end, 10000)
-  if not started then
-    finish(false, "spawn_failed")
-  end
+  end)
 end
 
 -- Record provenance and baseline after a successful install. The identity must
--- be read from the final file (after the rename), because renames change the
--- inode. If recording fails, the caller rolls the copy back.
+-- be read from the final file (after the rename or hard link), because the temp
+-- name no longer refers to it. If recording fails, the caller rolls the copy
+-- back.
 local function recordInstalled(name, content, callback)
   local dir = currentScriptsDir
   if dir == nil then
@@ -959,10 +1001,10 @@ local function recordInstalled(name, content, callback)
   end)
 end
 
--- Install a bundled script as a new managed copy. Never overwrites anything: if
--- the name is taken, installContent rejects it after the existence check.
+-- Install a bundled script as a new managed copy. Never overwrites anything: a
+-- hard link makes the final move atomic and fails if the name is taken.
 function Store.install(name, content, callback)
-  installContent(name, content, "744", nil, function(ok, err)
+  installContent(name, content, "744", nil, nil, function(ok, err)
     if not ok then
       callback(false, err)
       return
@@ -985,11 +1027,17 @@ function Store.install(name, content, callback)
 end
 
 -- Replace an outdated managed copy with the current bundled content while
--- preserving whether it was enabled. The provenance record is refreshed.
+-- preserving whether it was enabled. Both the content baseline and the recorded
+-- provenance must still match, so a file the user replaced is left alone.
 function Store.updateManaged(update, callback)
+  local expectedIdentity = Store.readManagedIdentity(update.name)
+  if expectedIdentity == nil then
+    callback(false, "not_managed")
+    return
+  end
   Store.isExecutable(update.path, function(isExec)
     local mode = isExec and "744" or "644"
-    installContent(update.name, update.content, mode, update.expected, function(ok, err)
+    installContent(update.name, update.content, mode, update.expected, expectedIdentity, function(ok, err)
       if not ok then
         callback(false, err)
         return
@@ -1006,7 +1054,8 @@ function Store.updateManaged(update, callback)
 end
 
 -- Remove a managed copy, but only when it still has the content the panel
--- showed. A file that changed on disk is left alone and reported back.
+-- showed and the recorded device+inode. A file that changed or was replaced on
+-- disk is left alone and reported back.
 function Store.removeManaged(name, expected, callback)
   local dir = currentScriptsDir
   if dir == nil then
@@ -1014,26 +1063,35 @@ function Store.removeManaged(name, expected, callback)
     return
   end
   local target = join(dir, name)
-  if not noctalia.fileExists(target) then
+  Store.captureIdentity(target, function(identity)
+    if identity == nil then
+      -- The copy is already gone; drop its stale provenance record.
+      Store.removeManagedIdentity(name)
+      callback(true)
+      return
+    end
+    local expectedIdentity = Store.readManagedIdentity(name)
+    if expectedIdentity == nil or identity ~= expectedIdentity then
+      callback(false, "changed_on_disk")
+      return
+    end
+    if noctalia.readFile(target) ~= expected then
+      callback(false, "changed_on_disk")
+      return
+    end
+    local ok, err = noctalia.removeFile(target)
+    if not ok then
+      callback(false, err)
+      return
+    end
     Store.removeManagedIdentity(name)
     callback(true)
-    return
-  end
-  local current = noctalia.readFile(target)
-  if current ~= expected then
-    callback(false, "changed_on_disk")
-    return
-  end
-  local ok, err = noctalia.removeFile(target)
-  if not ok then
-    callback(false, err)
-    return
-  end
-  Store.removeManagedIdentity(name)
-  callback(true)
+  end)
 end
 
 -- Generic chmod used for local scripts, managed copies, and folder fixes.
+-- Symlinks are refused: chmod would follow them and change the target, which may
+-- be outside the scripts folder.
 function Store.chmodPath(path, mode, callback)
   local done = false
   local function finish(ok, err)
@@ -1043,13 +1101,19 @@ function Store.chmodPath(path, mode, callback)
     done = true
     callback(ok, err)
   end
-  local started = noctalia.runAsync({ "chmod", mode, "--", path }, function(result)
-    if result.exitCode == 0 then
-      finish(true)
-    else
-      finish(false, result.stderr ~= "" and result.stderr or "chmod_failed")
-    end
-  end, 10000)
+  local started = noctalia.runAsync(
+    { "sh", "-c", 'if [ -L "$1" ]; then exit 3; fi; chmod "$2" -- "$1"', "sh", path, mode },
+    function(result)
+      if result.exitCode == 0 then
+        finish(true)
+      elseif result.exitCode == 3 then
+        finish(false, "symlink")
+      else
+        finish(false, result.stderr ~= "" and result.stderr or "chmod_failed")
+      end
+    end,
+    10000
+  )
   if not started then
     finish(false, "spawn_failed")
   end

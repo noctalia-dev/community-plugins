@@ -26,15 +26,15 @@ Both switches are variables at the top of the script:
   the compositor which window is focused, remembers it, brings it back after the
   device picker, and checks that it really has focus before typing anything.
   Focus verification uses the running compositor's IPC and works with niri,
-  Hyprland, and Umbriel; when none of them can be queried, it only types if the
-  mount took at most `MAX_WAIT` seconds (default `3`), because focus may have
-  moved on by then. Typing needs `wtype`.
+  Hyprland, and Umbriel. When none of them can be queried the focus cannot be
+  verified, so the script opens a new window instead of typing. Typing needs
+  `wtype`.
 - `SAME_WINDOW=0` always opens a new window and skips the typing logic.
 
 If same-window opening is not possible, the script falls back to
 `luciole "<path>"` and reports the reason with a notification, for example that
-the starting window was not Luciole, that `wtype` is missing, that the focus
-check did not stick, or that the mount was too slow to trust the focus. No
+the starting window was not Luciole, that `wtype` is missing, that no supported
+compositor could verify the focus, or that the focus check did not stick. No
 compositor-specific setup is needed: the running compositor is detected from its
 session variables, with a fallback probe of the compositor CLI.
 
