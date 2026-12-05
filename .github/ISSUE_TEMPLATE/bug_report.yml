@@ -378,6 +378,7 @@ body:
         - um5606_fan_state
         - umami
         - umbriel-displays
+        - umbriel-keybinds
         - umbriel-monitor-control
         - umbriel-scratchpad
         - umbriel-settings
