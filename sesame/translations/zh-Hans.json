@@ -1,0 +1,154 @@
+{
+  "settings": {
+    "history_limit": {
+      "label": "保留的剪贴板条数",
+      "description": "超过这个数量的旧条目会从列表里消失。"
+    },
+    "copy_clear_seconds": {
+      "label": "多少秒后清除复制的密码",
+      "description": "从 gopass 复制的密码在剪贴板里保留的秒数。0 表示不清除。"
+    },
+    "default_action": {
+      "label": "激活条目时",
+      "description": "点击或回车对选中条目执行的动作。",
+      "options": {
+        "copy": "复制到剪贴板",
+        "type": "输入到焦点窗口"
+      }
+    },
+    "persist_history": {
+      "label": "把剪贴板历史存到磁盘",
+      "description": "默认开启。只保存文本，用存放在 gopass 里的密钥加密。关闭此项会删除已保存的历史。"
+    }
+  },
+  "panel": {
+    "title": "Sesame",
+    "tab": {
+      "clipboard": "剪贴板",
+      "secrets": "密码"
+    },
+    "placeholder_clip": "筛选剪贴板...",
+    "placeholder_secret": "筛选密码...",
+    "loading": "正在读取 gopass...",
+    "image": "图片",
+    "text_item": "文本条目",
+    "image_item": "图片条目",
+    "image_missing": "图片缓存已失效。",
+    "truncated": "预览已截断，复制仍是完整内容。",
+    "secret_hidden": "密码默认隐藏",
+    "secret_hint": "默认隐藏。显示后 15 秒自动隐藏，切换条目或关闭面板也会隐藏。截图和录屏仍可能捕获。",
+    "copy": "复制",
+    "paste": "粘贴",
+    "pin": "固定",
+    "unpin": "取消固定",
+    "type": "输入",
+    "delete": "删除",
+    "cancel": "取消",
+    "close": "关闭",
+    "refresh": "重新读取 gopass 条目",
+    "preview_empty_title": "未选择条目",
+    "preview_empty_hint": "在左侧选一项，这里显示预览。",
+    "empty_search": "没有匹配项。",
+    "empty_clipboard": "剪贴板历史是空的。",
+    "empty_hint": "复制点东西就会出现在这里。",
+    "empty_secrets": "gopass 里没有条目。",
+    "empty_secrets_hint": "点下方新建密码，或用 gopass insert 添加。",
+    "error_gopass": "找不到 gopass。",
+    "error_gopass_hint": "安装 gopass 并确认命令在 PATH 里。",
+    "deleted": "已从剪贴板历史删除",
+    "deleted_secret": "{name} 已删除",
+    "created": "{name} 已保存",
+    "delete_secret_confirm": "删除 {name}？此操作无法撤销。",
+    "create_title": "新建 gopass 条目",
+    "create_path_placeholder": "条目路径，例如 work/mail",
+    "create_password_placeholder": "密码",
+    "create_save": "保存",
+    "create_cancel": "取消",
+    "create_error_path": "路径不能以 / 开头，也不能包含 ..。",
+    "create_error_value": "密码不能为空。",
+    "create_error_write": "无法写入临时文件。",
+    "create_error_start": "无法启动 gopass。",
+    "create_error_save": "gopass insert 失败。",
+    "age": {
+      "now": "刚刚",
+      "minutes": "{count} 分钟前",
+      "hours": "{count} 小时前",
+      "days": "{count} 天前"
+    },
+    "meta": {
+      "text": "{age}{size} · {lines} 行",
+      "image_size": "{age} · {width}x{height}",
+      "secret": "{folder} · gopass",
+      "secret_plain": "gopass",
+      "secret_user": "{user} · {folder} · gopass",
+      "secret_user_plain": "{user} · gopass"
+    },
+    "create_error_exists": "{name} 已存在。再按保存会覆盖原条目。",
+    "create_overwrite": "覆盖保存",
+    "create_error_loading": "请等 gopass 列表加载完成后再保存。",
+    "new_secret": "新建密码",
+    "copy_secret": "复制密码",
+    "paste_secret": "粘贴密码（剪贴板）",
+    "type_secret": "输入密码（模拟键盘）",
+    "delete_secret": "删除条目",
+    "reveal": "显示密码",
+    "hide": "隐藏密码",
+    "reveal_hint": "15 秒后自动隐藏",
+    "fields": "字段",
+    "kind": {
+      "key": "密钥",
+      "password": "密码"
+    },
+    "generate": {
+      "password": "生成密码",
+      "key": "生成密钥",
+      "failed": "生成失败，请重试。"
+    },
+    "field": {
+      "copy": "复制字段",
+      "copy_done": "{field} 已复制",
+      "loading": "正在读取字段...",
+      "error": "字段读取失败：{error}",
+      "add": "添加字段",
+      "add_title": "添加字段",
+      "key": "字段名，例如 steamid",
+      "value": "字段值",
+      "save": "保存",
+      "cancel": "取消",
+      "added": "已添加 {key}",
+      "error_key": "字段名只能包含字母、数字、点、横线和下划线。",
+      "error_value": "字段值不能为空。",
+      "error_read": "无法读取条目。",
+      "error_save": "写入字段失败。",
+      "edit": "编辑字段",
+      "edit_title": "编辑字段",
+      "remove": "删除字段",
+      "updated": "已更新 {key}",
+      "deleted": "已删除 {key}",
+      "delete_confirm": "删除字段 {key}？",
+      "delete_warning": "此操作无法撤销。",
+      "error_duplicate": "字段名不能重复。",
+      "delete_failed": "删除字段失败。"
+    },
+    "create": {},
+    "password": {
+      "edit_title": "修改密码",
+      "new_placeholder": "新密码",
+      "hint": "字段保持不变。",
+      "updated": "密码已更新",
+      "error_save": "写入密码失败。"
+    }
+  },
+  "notify": {
+    "read_failed": "读取 gopass 条目失败",
+    "read_failed_body": "{name}：{error}",
+    "empty_secret": "gopass 条目是空的",
+    "delete_failed": "删除 gopass 条目失败",
+    "delete_failed_body": "{name}：{error}",
+    "copy_failed": "写入剪贴板失败",
+    "image_copy_failed": "复制图片失败",
+    "type_failed": "无法写入用于输入法的临时文件",
+    "clear_failed": "无法清空剪贴板",
+    "clear_failed_body": "刚复制的密码可能还留在剪贴板里。"
+  }
+}

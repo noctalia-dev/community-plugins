@@ -1,0 +1,154 @@
+{
+  "settings": {
+    "history_limit": {
+      "label": "Clipboard entries kept",
+      "description": "Old entries drop off the list after this many."
+    },
+    "copy_clear_seconds": {
+      "label": "Clear copied secrets after",
+      "description": "Seconds before a password copied from gopass is removed from the clipboard. 0 keeps it."
+    },
+    "default_action": {
+      "label": "Activating an entry",
+      "description": "What a click or Enter does with the selected entry.",
+      "options": {
+        "copy": "Copy to clipboard",
+        "type": "Type into the focused window"
+      }
+    },
+    "persist_history": {
+      "label": "Save clipboard history to disk",
+      "description": "On by default. Only text is saved, encrypted with a key kept in gopass. Turning this off deletes the saved history."
+    }
+  },
+  "panel": {
+    "title": "Sesame",
+    "tab": {
+      "clipboard": "Clipboard",
+      "secrets": "Passwords"
+    },
+    "placeholder_clip": "Filter clipboard...",
+    "placeholder_secret": "Filter passwords...",
+    "loading": "Reading gopass...",
+    "image": "Image",
+    "text_item": "Text item",
+    "image_item": "Image item",
+    "image_missing": "The cached image is gone.",
+    "truncated": "Preview cut. Copying still uses the full text.",
+    "secret_hidden": "Password hidden by default",
+    "secret_hint": "Hidden by default. It hides after 15 seconds, on switching entries, or on close. Screenshots and screen sharing can still capture it.",
+    "copy": "Copy",
+    "paste": "Paste",
+    "pin": "Pin",
+    "unpin": "Unpin",
+    "type": "Type",
+    "delete": "Delete",
+    "cancel": "Cancel",
+    "close": "Close",
+    "refresh": "Reload gopass entries",
+    "preview_empty_title": "Nothing selected",
+    "preview_empty_hint": "Pick a row on the left to see its preview.",
+    "empty_search": "Nothing matches.",
+    "empty_clipboard": "The clipboard history is empty.",
+    "empty_hint": "Copy something to start the list.",
+    "empty_secrets": "No gopass entries.",
+    "empty_secrets_hint": "Use New password below, or add one with gopass insert.",
+    "error_gopass": "gopass is not available.",
+    "error_gopass_hint": "Install gopass and make sure the command is on PATH.",
+    "deleted": "Clipboard entry removed",
+    "deleted_secret": "{name} deleted",
+    "created": "{name} saved",
+    "delete_secret_confirm": "Delete {name}? This cannot be undone.",
+    "create_title": "New gopass entry",
+    "create_path_placeholder": "Entry path, e.g. work/mail",
+    "create_password_placeholder": "Password",
+    "create_save": "Save",
+    "create_cancel": "Cancel",
+    "create_error_path": "Enter a path with no leading / and no .. segments.",
+    "create_error_value": "The password is empty.",
+    "create_error_write": "Could not write the temporary file.",
+    "create_error_start": "Could not start gopass.",
+    "create_error_save": "gopass insert failed.",
+    "age": {
+      "now": "just now",
+      "minutes": "{count}m ago",
+      "hours": "{count}h ago",
+      "days": "{count}d ago"
+    },
+    "meta": {
+      "text": "{age}{size} · {lines} lines",
+      "image_size": "{age} · {width}x{height}",
+      "secret": "{folder} · gopass",
+      "secret_plain": "gopass",
+      "secret_user": "{user} · {folder} · gopass",
+      "secret_user_plain": "{user} · gopass"
+    },
+    "create_error_exists": "{name} already exists. Save again to overwrite it.",
+    "create_overwrite": "Overwrite",
+    "create_error_loading": "Wait for the gopass list, then save again.",
+    "new_secret": "New password",
+    "copy_secret": "Copy password",
+    "paste_secret": "Paste password (clipboard)",
+    "type_secret": "Type password (keystrokes)",
+    "delete_secret": "Delete entry",
+    "reveal": "Show password",
+    "hide": "Hide password",
+    "reveal_hint": "Hides in 15 seconds",
+    "fields": "Fields",
+    "kind": {
+      "key": "Key",
+      "password": "Password"
+    },
+    "generate": {
+      "password": "Generate password",
+      "key": "Generate key",
+      "failed": "Could not generate a value."
+    },
+    "field": {
+      "copy": "Copy field",
+      "copy_done": "{field} copied",
+      "loading": "Reading fields...",
+      "error": "Could not read fields: {error}",
+      "add": "Add field",
+      "add_title": "Add field",
+      "key": "Field name, e.g. steamid",
+      "value": "Field value",
+      "save": "Save",
+      "cancel": "Cancel",
+      "added": "{key} added",
+      "error_key": "Use letters, digits, dots, dashes, and underscores.",
+      "error_value": "The field value is empty.",
+      "error_read": "Could not read the entry.",
+      "error_save": "Could not write the field.",
+      "edit": "Edit field",
+      "edit_title": "Edit field",
+      "remove": "Remove field",
+      "updated": "{key} updated",
+      "deleted": "{key} deleted",
+      "delete_confirm": "Delete field {key}?",
+      "delete_warning": "This cannot be undone.",
+      "error_duplicate": "Field names must be unique.",
+      "delete_failed": "Could not delete the field."
+    },
+    "create": {},
+    "password": {
+      "edit_title": "Change password",
+      "new_placeholder": "New password",
+      "hint": "Fields stay unchanged.",
+      "updated": "Password updated",
+      "error_save": "Could not write the password."
+    }
+  },
+  "notify": {
+    "read_failed": "Could not read gopass entry",
+    "read_failed_body": "{name}: {error}",
+    "empty_secret": "The gopass entry is empty",
+    "delete_failed": "Could not delete gopass entry",
+    "delete_failed_body": "{name}: {error}",
+    "copy_failed": "Could not write to the clipboard",
+    "image_copy_failed": "Could not copy the image",
+    "type_failed": "Could not write the temporary file for typing",
+    "clear_failed": "Could not clear the clipboard",
+    "clear_failed_body": "The copied password may still be in the clipboard."
+  }
+}
