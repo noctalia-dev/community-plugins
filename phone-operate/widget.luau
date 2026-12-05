@@ -1,14 +1,17 @@
 -- widget.luau
--- bar widget：设备图标 + 可选名称 + 电池状态，颜色按状态
--- （充电 primary / 低电 error / 离线暗）。点击打开面板，右键开设置。
+-- Phone Operate - bar widget: device glyph + optional name + battery status,
+-- in the bar's widget colour (charging -> primary when "Show Charging Fill" is
+-- on, low -> error, offline -> dimmed).
+-- Left-click opens the panel; right-click opens settings.
 
 local common = require("./lib/common.luau")
 
 local t = common.t
 
--- 栏位方向在脚本根部读取一次（pomodoro/procmon 同款模式）：isVertical()
--- 只在入口渲染上下文里有效，从 state.watch 回调里调用返回 false；若每次
--- 渲染都重新读取，垂直栏会在 row/column 间来回切换，部件内容持续抖动。
+-- Read the bar orientation once at script root (same pattern as pomodoro/procmon):
+-- isVertical() is only valid in the entry render context and returns false when
+-- called from a state.watch callback. Re-reading it on every render makes a
+-- vertical bar flip between row and column, so the widget contents jitter.
 local isVertical = barWidget.isVertical()
 
 local function render()
@@ -20,20 +23,22 @@ local function render()
 
 	local children
 	if not d then
-		-- 无设备（无论后端是否可用）：离线图标 + 提示
+		-- no device (regardless of backend availability): offline glyph + status
 		children = {
-			ui.glyph({ name = "phone-off", size = 14, color = "on_surface/0.4" }),
+			ui.glyph({ name = "phone-off", color = "on_surface/0.4" }),
 			ui.label({ text = t("status.no_devices"), fontSize = 10,
 				color = "on_surface/0.5" }),
 		}
 	elseif d.source == "adb" then
-		-- adb 设备：usb/wifi 图标 + 名称（无电池）
-		local glyphColor = d.isReachable and "on_surface" or "on_surface/0.4"
+		-- adb device: usb/wifi glyph + name (no battery)
+		-- unset colour inherits the bar's widget icon colour; dim when offline
+		local glyphColor = nil
+		if not d.isReachable then glyphColor = "on_surface/0.4" end
 		local kids = {
-			ui.glyph({ name = d.transport == "wifi" and "wifi" or "usb", size = 14, color = glyphColor }),
+			ui.glyph({ name = d.transport == "wifi" and "wifi" or "usb", color = glyphColor }),
 		}
 		if showDeviceName then
-			table.insert(kids, ui.label({ text = d.name, fontSize = 11, color = glyphColor }))
+			table.insert(kids, ui.label({ text = d.name, color = glyphColor }))
 		end
 		if not d.isReachable then
 			table.insert(kids, ui.label({ text = t("status.offline"),
@@ -46,33 +51,34 @@ local function render()
 		local charging = d.batteryCharging == true
 		local hasCharge = type(charge) == "number" and charge >= 0
 
-		local glyphColor = "on_surface"
+		-- device glyph: unset colour inherits the bar's widget icon colour;
+		-- primary when charging, dimmed when offline.
+		local glyphColor = nil
 		if reachable and charging and enableCharging then
 			glyphColor = "primary"
 		elseif not reachable then
 			glyphColor = "on_surface/0.4"
 		end
 
-		local kids = { ui.glyph({ name = common.deviceGlyph(d), size = 14, color = glyphColor }) }
+		local kids = { ui.glyph({ name = common.deviceGlyph(d), color = glyphColor }) }
 		if showDeviceName then
 			local aliasMap = noctalia.state.get("pc.aliasMap") or {}
 			local name = aliasMap[d.id] or d.name or "Your-Phone"
-			table.insert(kids, ui.label({ text = name, fontSize = 11, color = glyphColor }))
+			table.insert(kids, ui.label({ text = name, color = glyphColor }))
 		end
 
 		if reachable and hasCharge then
-			local batColor = "on_surface"
-			if charging then batColor = "primary"
+			local batColor = nil
+			if charging and enableCharging then batColor = "primary"
 			elseif charge <= 20 then batColor = "error" end
 
 			if batteryDisplay == "icon_and_percent" or batteryDisplay == "icon" then
 				table.insert(kids, ui.glyph({ name = common.batteryGlyph(charge, charging),
-					size = 12, color = batColor }))
+					color = batColor }))
 			end
 			if batteryDisplay == "icon_and_percent" or batteryDisplay == "percent" then
 				table.insert(kids, ui.label({
-					text = tostring(charge) .. "%", fontSize = 11,
-					fontWeight = "medium", color = batColor,
+					text = tostring(charge) .. "%", color = batColor,
 				}))
 			end
 		elseif not reachable and d.isPaired then

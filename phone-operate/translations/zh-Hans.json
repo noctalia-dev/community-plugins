@@ -113,7 +113,7 @@
       "label": "码率 (Mbps)"
     },
     "enable_charging_animation": {
-      "description": "设备充电时高亮显示栏部件。",
+      "description": "设备充电时以主色高亮显示栏部件；关闭后使用栏部件默认颜色。",
       "label": "充电高亮"
     },
     "enable_clipboard_action": {
