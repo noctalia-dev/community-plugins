@@ -25,7 +25,7 @@ local function sampleNet(netSection)
     end
   end
 
-  local nowMs = os.time() * 1000
+  local nowMs = noctalia.nowMs()
   if not prevNet then
     prevNet = { rx = rx, tx = tx, atMs = nowMs }
     return nil

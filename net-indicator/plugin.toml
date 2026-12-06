@@ -16,9 +16,9 @@
 id = "fennstef/net-indicator"
 name = "Net Indicator"
 version = "0.1.0"
-# 26 for noctalia.getSetting (gauge.luau reads theme.source/theme.pure_black_dark
-# through it, same gate ring.luau needed it for).
-plugin_api = 26
+# 31 for noctalia.getColor (net.luau and gauge.luau resolve theme role
+# colors through it; getSetting alone would only need 26).
+plugin_api = 31
 author = "fennstef"
 license = "MIT"
 icon = "arrow-down"
