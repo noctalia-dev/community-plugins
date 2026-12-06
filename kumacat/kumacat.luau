@@ -15,7 +15,9 @@ local RUN_MIN_MS = 45
 local SLEEP_GRACE_MS = 12000
 local TURBO_ALERT_MS = 30000
 
-local function dataFilePath()
+local VALID_METRICS = { cpu = true, memory = true, temp = true, gpu = true }
+
+local function dataFilePath(name)
   if noctalia.pluginDataDir == nil then
     return nil
   end
@@ -23,12 +25,12 @@ local function dataFilePath()
   if type(dir) ~= "string" or dir == "" then
     return nil
   end
-  return dir .. "/selected_runner.txt"
+  return dir .. "/" .. name
 end
 
--- Stores "selectedId|baseConfigId" so a Settings change always overrides an older gallery pick.
-local function loadPersistedRunner(currentConfigId)
-  local path = dataFilePath()
+-- Stores "selectedValue|baseConfigValue" so a Settings change always overrides an older panel pick.
+local function loadPersistedPair(fileName, currentConfigVal, isValid)
+  local path = dataFilePath(fileName)
   if not path or noctalia.readFile == nil then
     return nil
   end
@@ -37,22 +39,22 @@ local function loadPersistedRunner(currentConfigId)
     return nil
   end
   local trimmed = raw:gsub("^%s+", ""):gsub("%s+$", "")
-  local savedId, savedBase = trimmed:match("^([^|]+)|(.*)$")
-  if savedId and savedBase == currentConfigId and runnersData.byId[savedId] ~= nil then
-    return savedId
+  local savedVal, savedBase = trimmed:match("^([^|]+)|(.*)$")
+  if savedVal and savedBase == currentConfigVal and isValid(savedVal) then
+    return savedVal
   end
   return nil
 end
 
-local function savePersistedRunner(selectedId, baseConfigId)
-  local path = dataFilePath()
+local function savePersistedPair(fileName, selectedVal, baseConfigVal)
+  local path = dataFilePath(fileName)
   if path and noctalia.writeFile ~= nil then
-    pcall(noctalia.writeFile, path, selectedId .. "|" .. (baseConfigId or ""))
+    pcall(noctalia.writeFile, path, selectedVal .. "|" .. (baseConfigVal or ""))
   end
 end
 
-local function clearPersistedRunner()
-  local path = dataFilePath()
+local function clearPersistedPair(fileName)
+  local path = dataFilePath(fileName)
   if path and noctalia.writeFile ~= nil then
     pcall(noctalia.writeFile, path, "")
   end
@@ -63,10 +65,20 @@ if runnersData.byId[configRunnerStyle] == nil then
   configRunnerStyle = "classic-cat"
 end
 
-local runnerStyle = loadPersistedRunner(configRunnerStyle) or configRunnerStyle
+local runnerStyle = loadPersistedPair("selected_runner.txt", configRunnerStyle, function(v)
+  return runnersData.byId[v] ~= nil
+end) or configRunnerStyle
+
+local configDriveMetric = noctalia.getConfig("drive_metric") or "cpu"
+if not VALID_METRICS[configDriveMetric] then
+  configDriveMetric = "cpu"
+end
+
+local driveMetric = loadPersistedPair("selected_metric.txt", configDriveMetric, function(v)
+  return VALID_METRICS[v] == true
+end) or configDriveMetric
 
 local catSize = noctalia.getConfig("cat_size") or 24
-local driveMetric = noctalia.getConfig("drive_metric") or "cpu"
 local speedMultiplier = math.clamp(tonumber(noctalia.getConfig("speed_multiplier")) or 1.0, 0.5, 2.0)
 local showMetricPercent = noctalia.getConfig("show_metric_percent") or false
 local sleepEnabled = noctalia.getConfig("sleep_enabled") ~= false
@@ -189,18 +201,10 @@ end
 
 local function currentVisual(pace)
   local runner = activeRunner()
+  local idx = pace == "sleep" and 1 or (((frameIndex - 1) % #runner.frames) + 1)
   if runner.kind == "sprite" then
-    if pace == "sleep" then
-      return nil, runner.sleep, 1
-    end
-    local idx = ((frameIndex - 1) % #runner.frames) + 1
     return nil, runner.frames[idx], runner.aspect or 1
   end
-
-  if pace == "sleep" then
-    return runner.sleep, nil, 1
-  end
-  local idx = ((frameIndex - 1) % #runner.frames) + 1
   return runner.frames[idx], nil, 1
 end
 
@@ -290,10 +294,23 @@ end
 noctalia.state.watch("kumacat_selected_runner", function(newId)
   if type(newId) == "string" and runnersData.byId[newId] ~= nil and newId ~= runnerStyle then
     runnerStyle = newId
-    savePersistedRunner(newId, configRunnerStyle)
+    savePersistedPair("selected_runner.txt", newId, configRunnerStyle)
     frameIndex = 1
     frameElapsed = 0
     local pace = paceFor(activeValue())
+    render(pace)
+  end
+end)
+
+noctalia.state.watch("kumacat_selected_metric", function(newMetric)
+  if type(newMetric) == "string" and VALID_METRICS[newMetric] and newMetric ~= driveMetric then
+    driveMetric = newMetric
+    savePersistedPair("selected_metric.txt", newMetric, configDriveMetric)
+    idleElapsedMs = 0
+    isSleeping = false
+    syncGpuMonitoring()
+    local pace = paceFor(activeValue())
+    setTickInterval(pace == "sleep" and pollIntervalMs or TICK_MS)
     render(pace)
   end
 end)
@@ -372,11 +389,20 @@ function onConfigChanged()
   if newCfgRunner ~= configRunnerStyle then
     configRunnerStyle = newCfgRunner
     runnerStyle = newCfgRunner
-    clearPersistedRunner()
+    clearPersistedPair("selected_runner.txt")
+  end
+
+  local newCfgMetric = noctalia.getConfig("drive_metric") or "cpu"
+  if not VALID_METRICS[newCfgMetric] then
+    newCfgMetric = "cpu"
+  end
+  if newCfgMetric ~= configDriveMetric then
+    configDriveMetric = newCfgMetric
+    driveMetric = newCfgMetric
+    clearPersistedPair("selected_metric.txt")
   end
 
   catSize = noctalia.getConfig("cat_size") or 24
-  driveMetric = noctalia.getConfig("drive_metric") or "cpu"
   speedMultiplier = math.clamp(tonumber(noctalia.getConfig("speed_multiplier")) or 1.0, 0.5, 2.0)
   showMetricPercent = noctalia.getConfig("show_metric_percent") or false
   sleepEnabled = noctalia.getConfig("sleep_enabled") ~= false

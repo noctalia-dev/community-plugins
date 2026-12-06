@@ -1,6 +1,6 @@
 id           = "mhdomer/kumacat"
 name         = "KumaCat"
-version      = "2.0.0"
+version      = "2.1.0"
 plugin_api   = 43
 author       = "Mhdomer"
 license      = "MIT AND Apache-2.0"
@@ -168,9 +168,10 @@ visible_when     = { key = "cat_color_mode", values = ["custom"] }
 id              = "panel"
 entry           = "kumacat_panel.luau"
 width           = 340
-height          = 480
+height          = 520
 placement       = "attached"
 open_near_click = true
+keyboard_focus  = "on_demand"
 
 [[widget]]
 id    = "kumacat"

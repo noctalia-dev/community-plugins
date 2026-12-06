@@ -1,11 +1,34 @@
 --!nonstrict
--- KumaCat HUD panel: minimal companion header, compact telemetry strip, and
--- visual 43-runner gallery picker.
+-- KumaCat HUD panel: minimal companion header with shuffle, clickable
+-- telemetry strip, and searchable/filterable 43-runner gallery.
 
 local runnersData = require("./runners_data.luau")
 local runnerFont = noctalia.loadFont("fonts/kumacat-v2.ttf")
 
+local FUN_RUNNER_IDS = {
+  ["cow-abduction"] = true,
+  ["dojo-panda"] = true,
+  ["dots"] = true,
+  ["double-crank"] = true,
+  ["escapement"] = true,
+  ["flash-cat"] = true,
+  ["hecken-link"] = true,
+  ["icosahedron"] = true,
+  ["lift-bro"] = true,
+  ["light-stick-dance"] = true,
+  ["record-player"] = true,
+  ["rubber-duck"] = true,
+  ["spinning-bonfire"] = true,
+  ["uhooi"] = true,
+  ["wall-breaker"] = true,
+  ["wankel-engine"] = true,
+  ["wind-chime"] = true,
+}
+
 local snapshot = nil
+local searchQuery = ""
+local activeFilter = "all" -- "all" | "animals" | "fun"
+local searchResetKey = 0
 
 local function selectRunner(runnerId)
   if runnersData.byId[runnerId] == nil then
@@ -14,8 +37,55 @@ local function selectRunner(runnerId)
   noctalia.state.set("kumacat_selected_runner", runnerId)
 end
 
-local function statCell(label, value, sub, isDriving, accentColor)
-  return ui.column({ flexGrow = 1, gap = 2, align = "center" }, {
+local function selectMetric(metricKey)
+  noctalia.state.set("kumacat_selected_metric", metricKey)
+end
+
+local function shuffleRunner()
+  local list = runnersData.list
+  if #list <= 1 then
+    return
+  end
+  local currentId = snapshot and snapshot.runnerStyle or "classic-cat"
+  local idx = math.random(1, #list)
+  if list[idx].id == currentId then
+    idx = (idx % #list) + 1
+  end
+  selectRunner(list[idx].id)
+end
+
+local function matchesFilter(runner)
+  local isFun = runner.kind == "sprite" or FUN_RUNNER_IDS[runner.id] == true
+  if activeFilter == "animals" and isFun then
+    return false
+  elseif activeFilter == "fun" and not isFun then
+    return false
+  end
+
+  local q = searchQuery:gsub("^%s+", ""):gsub("%s+$", ""):lower()
+  if q == "" then
+    return true
+  end
+  return runner.name:lower():find(q, 1, true) ~= nil or runner.id:lower():find(q, 1, true) ~= nil
+end
+
+local function statCell(label, value, sub, isDriving, accentColor, metricKey)
+  return ui.column({
+    key = "stat-" .. metricKey,
+    flexGrow = 1,
+    gap = 2,
+    paddingV = 6,
+    paddingH = 4,
+    radius = 8,
+    align = "center",
+    fill = isDriving and "surface_container" or nil,
+    border = isDriving and "outline_variant" or nil,
+    borderWidth = isDriving and 1 or 0,
+    tooltip = `Click to drive runner with {label}`,
+    onClick = function()
+      selectMetric(metricKey)
+    end,
+  }, {
     ui.label({
       text = label,
       fontSize = 10,
@@ -84,36 +154,114 @@ local function runnerTile(runner, isActive, accentColor)
   })
 end
 
-local function buildGallery(activeId, accentColor)
-  local rows = {}
-  local cols = 3
-  local list = runnersData.list
-  local i = 1
-  while i <= #list do
-    local rowItems = {}
-    for c = 0, cols - 1 do
-      local runner = list[i + c]
-      if runner then
-        table.insert(rowItems, runnerTile(runner, runner.id == activeId, accentColor))
-      else
-        table.insert(rowItems, ui.spacer({ flexGrow = 1 }))
-      end
-    end
-    table.insert(rows, ui.row({ gap = 6, align = "stretch" }, rowItems))
-    i += cols
-  end
+local render
 
-  return ui.column({ gap = 8, align = "stretch", flexGrow = 1 }, {
-    ui.row({ align = "center" }, {
-      ui.label({ text = "Runners", fontSize = 12, fontWeight = "bold" }),
-      ui.spacer({ flexGrow = 1 }),
-      ui.label({ text = `{#list} available`, fontSize = 11, color = "on_surface_variant" }),
-    }),
-    ui.scroll({ key = "kumacat-gallery", flexGrow = 1, gap = 6, align = "stretch" }, rows),
+local function filterTab(id, label)
+  local selected = activeFilter == id
+  return ui.button({
+    text = label,
+    variant = selected and "primary" or "ghost",
+    controlSize = "sm",
+    flexGrow = 1,
+    onClick = function()
+      if activeFilter ~= id then
+        activeFilter = id
+        render()
+      end
+    end,
   })
 end
 
-local function render()
+local function buildGallery(activeId, accentColor)
+  local filtered = {}
+  for _, runner in ipairs(runnersData.list) do
+    if matchesFilter(runner) then
+      table.insert(filtered, runner)
+    end
+  end
+
+  local gridBody
+  if #filtered == 0 then
+    gridBody = ui.column({ flexGrow = 1, gap = 8, padding = 16, align = "center", justify = "center" }, {
+      ui.label({
+        text = `No runners match "{searchQuery}"`,
+        fontSize = 12,
+        color = "on_surface_variant",
+      }),
+      ui.button({
+        text = "Clear search",
+        variant = "outline",
+        controlSize = "sm",
+        onClick = function()
+          searchQuery = ""
+          activeFilter = "all"
+          searchResetKey += 1
+          render()
+        end,
+      }),
+    })
+  else
+    local rows = {}
+    local cols = 3
+    local i = 1
+    while i <= #filtered do
+      local rowItems = {}
+      for c = 0, cols - 1 do
+        local runner = filtered[i + c]
+        if runner then
+          table.insert(rowItems, runnerTile(runner, runner.id == activeId, accentColor))
+        else
+          table.insert(rowItems, ui.spacer({ flexGrow = 1 }))
+        end
+      end
+      table.insert(rows, ui.row({ gap = 6, align = "stretch" }, rowItems))
+      i += cols
+    end
+    gridBody = ui.scroll({ key = "kumacat-gallery-" .. activeFilter, flexGrow = 1, gap = 6, align = "stretch" }, rows)
+  end
+
+  local searchRowChildren = {
+    ui.input({
+      key = "runner-search-" .. tostring(searchResetKey),
+      value = searchQuery,
+      placeholder = "Search runners...",
+      flexGrow = 1,
+      controlSize = "sm",
+      onChange = function(text)
+        searchQuery = text or ""
+        render()
+      end,
+    }),
+  }
+  if searchQuery ~= "" then
+    table.insert(
+      searchRowChildren,
+      ui.button({
+        glyph = "x",
+        variant = "ghost",
+        controlSize = "sm",
+        tooltip = "Clear search",
+        onClick = function()
+          searchQuery = ""
+          searchResetKey += 1
+          render()
+        end,
+      })
+    )
+  end
+
+  return ui.column({ gap = 8, align = "stretch", flexGrow = 1 }, {
+    ui.row({ gap = 6, align = "center" }, searchRowChildren),
+    ui.row({ gap = 4, align = "center" }, {
+      filterTab("all", `All ({#runnersData.list})`),
+      filterTab("animals", "Animals"),
+      filterTab("fun", "Fun & Color"),
+    }),
+    gridBody,
+  })
+end
+
+render = function()
   local runnerStyle = snapshot and snapshot.runnerStyle or "classic-cat"
   local runner = runnersData.byId[runnerStyle] or runnersData.list[1]
   local glyph = snapshot and snapshot.glyph or (runner.kind == "font" and runner.frames[1] or nil)
@@ -137,8 +285,6 @@ local function render()
     paceWord = "Sprinting"
   end
 
-  local statusLine = paceWord
-
   local previewNode
   if imagePath then
     local h = 34
@@ -159,19 +305,20 @@ local function render()
   end
 
   local statCells = {
-    statCell("CPU", `{cpu}%`, cpuTemp and `{math.floor(cpuTemp)}°C` or nil, driveMetric == "cpu" or driveMetric == "temp", color),
+    statCell("CPU", `{cpu}%`, cpuTemp and `{math.floor(cpuTemp)}°C` or nil, driveMetric == "cpu" or driveMetric == "temp", color, "cpu"),
     statCell(
       "RAM",
       `{ramPct}%`,
       ramTotal > 0 and string.format("%.1f/%.0fG", ramUsed, ramTotal) or nil,
       driveMetric == "memory",
-      color
+      color,
+      "memory"
     ),
   }
   if gpu > 0 or gpuTemp ~= nil then
     table.insert(
       statCells,
-      statCell("GPU", `{gpu}%`, gpuTemp and `{math.floor(gpuTemp)}°C` or nil, driveMetric == "gpu", color)
+      statCell("GPU", `{gpu}%`, gpuTemp and `{math.floor(gpuTemp)}°C` or nil, driveMetric == "gpu", color, "gpu")
     )
   end
 
@@ -182,10 +329,17 @@ local function render()
       ui.column({ gap = 2, flexGrow = 1 }, {
         ui.label({ text = titleText, fontSize = 15, fontWeight = "bold", maxLines = 1, ellipsize = true }),
         ui.label({
-          text = statusLine,
+          text = paceWord,
           fontSize = 11,
           color = pace == "sleep" and "on_surface_variant" or color,
         }),
+      }),
+      ui.button({
+        glyph = "arrows-shuffle",
+        variant = "ghost",
+        controlSize = "sm",
+        tooltip = "Random runner",
+        onClick = shuffleRunner,
       }),
       ui.button({
         glyph = "settings",
@@ -198,12 +352,12 @@ local function render()
       }),
     }),
 
-    ui.row({ gap = 6, paddingV = 8, paddingH = 6, radius = 10, fill = "surface_container_low", align = "center" }, statCells),
+    ui.row({ gap = 4, padding = 4, radius = 10, fill = "surface_container_low", align = "center" }, statCells),
 
     buildGallery(runnerStyle, color),
   }
 
-  panel.render(ui.column({ gap = 12, padding = 14, align = "stretch", flexGrow = 1 }, children))
+  panel.render(ui.column({ gap = 10, padding = 14, align = "stretch", flexGrow = 1 }, children))
 end
 
 noctalia.state.watch("kumacat", function(value)
