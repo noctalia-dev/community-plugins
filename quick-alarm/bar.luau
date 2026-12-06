@@ -41,17 +41,14 @@ end
 
 noctalia.state.watch("quick_alarm.status", function(val)
   status = val or "IDLE"
-  render()
 end)
 
 noctalia.state.watch("quick_alarm.closest", function(val)
   closest = val or ""
-  render()
 end)
 
 noctalia.state.watch("quick_alarm.tooltip", function(val)
   tooltip = val or "Quick Alarm"
-  render()
 end)
 
 function update()

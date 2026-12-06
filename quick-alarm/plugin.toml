@@ -1,6 +1,6 @@
 id = "rsmendes/quick-alarm"
 name = "Quick Alarm"
-version = "1.2.0"
+version = "1.2.1"
 plugin_api = 43
 author = "rsmendes"
 license = "MIT"
