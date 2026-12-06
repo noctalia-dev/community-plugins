@@ -6664,3 +6664,16 @@ icon = "keyboard"
 description = "Browse every Umbriel keybinding, grouped like Umbriel Settings, in one read-only panel."
 plugin_api = 43
 tags = ["umbriel", "bar", "panel", "shortcut", "utility"]
+
+[[plugin]]
+id = "mouizahmed/discord-voice-controls"
+name = "Discord Voice Controls"
+version = "0.1.0"
+updated_at = 1796532021
+added_at = 1796532021
+author = "mouizahmed"
+license = "MIT"
+icon = "brand-discord"
+description = "Discord voice and DM calls in your bar: see who you're talking to, mute and deafen inline, scroll for volume."
+plugin_api = 56
+tags = ["audio", "bar", "network", "panel", "service"]
