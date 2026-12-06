@@ -3162,8 +3162,8 @@ rev = "7b1754a22ce76a92edb98fd498ad40aa4a0a3371"
 [[plugin]]
 id = "nightwatch75/claude-cockpit"
 name = "Claude Cockpit"
-version = "1.4.0"
-updated_at = 1794845081
+version = "1.4.1"
+updated_at = 1796569716
 added_at = 1789089483
 author = "nightwatch75"
 license = "MIT"
@@ -5771,8 +5771,8 @@ tags = ["panel", "launcher", "bar", "productivity", "fun"]
 [[plugin]]
 id = "mhdomer/kumacat"
 name = "KumaCat"
-version = "2.0.0"
-updated_at = 1796531242
+version = "2.1.0"
+updated_at = 1796569746
 added_at = 1794060082
 author = "Mhdomer"
 license = "MIT AND Apache-2.0"
