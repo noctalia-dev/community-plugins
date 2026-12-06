@@ -7,6 +7,8 @@
 -- Uses tabctl (https://github.com/slastra/tabctl) via D-Bus to query
 -- and activate tabs across Firefox, Chromium, Brave, Zen, and others.
 
+local shared = require("./lib/browser_shared.luau")
+
 -- Browser name → glyph mapping for result icons.
 local BROWSER_GLYPHS = {
   firefox = "globe",
@@ -19,60 +21,8 @@ local BROWSER_GLYPHS = {
   vivaldi = "globe",
 }
 
--- Favicon cache: download website icons for result rows.
--- Uses the same Google Favicon API as the web-search community plugin.
--- pluginDir() is the (read-only, Nix-store-symlinked on this machine) plugin
--- source directory -- pluginDataDir() is the writable, per-plugin state dir
--- meant for exactly this kind of durable cache.
-local faviconCacheDir: string? = (function(): string?
-  local dir = noctalia.pluginDataDir()
-  if not dir then return nil end
-  return dir .. "/favicons"
-end)()
-local faviconPendingRefresh = false
-
-local function domainFromUrl(url)
-  if not url then return nil end
-  local domain = url:match("^https?://([^/:]+)")
-  return domain and domain:gsub("^www%.", "") or nil
-end
-
-local function faviconPath(domain: string, cacheDir: string)
-  local safe = domain:gsub("[^%w%.%-]", "_")
-  return cacheDir .. "/" .. safe .. ".png"
-end
-
--- Returns the local icon path if cached, or nil and starts an async download.
--- On download completion, calls refresh() to re-render results.
-local function loadFavicon(domain, query, refresh)
-  if not domain or not faviconCacheDir then return nil end
-  local cacheDir = faviconCacheDir
-
-  local path = faviconPath(domain, cacheDir)
-  if noctalia.fileExists(path) then
-    return path
-  end
-
-  -- Don't re-trigger refresh storms: one download per query batch is enough.
-  noctalia.mkdirAll(cacheDir)
-  local url = "https://www.google.com/s2/favicons?sz=64&domain=" .. noctalia.string.urlEncode(domain)
-  noctalia.download(url, path, function(ok)
-    if ok and not faviconPendingRefresh then
-      faviconPendingRefresh = true
-      -- Small delay to batch multiple favicon downloads into one refresh
-      refresh(query)
-      faviconPendingRefresh = false
-    end
-  end)
-  return nil
-end
-
 -- Last query we received; used to discard stale responses.
 local currentQuery = ""
-
-local function hintRow(title, subtitle, glyph)
-  return { id = title, title = title, subtitle = subtitle, glyph = glyph or "globe" }
-end
 
 local function tabRow(tab, query, refresh, score)
   -- tab.id is e.g. "firefox.1.2" — extract browser name from prefix
@@ -93,8 +43,8 @@ local function tabRow(tab, query, refresh, score)
   -- tabctl provides favIconUrl, but we prefer downloading by domain
   -- (cached locally) so we don't serve data: URIs or rely on
   -- the browser-internal URL being reachable from outside.
-  local domain = domainFromUrl(tab.url)
-  local icon = loadFavicon(domain, query, refresh)
+  local domain = shared.domainFromUrl(tab.url)
+  local icon = shared.loadFavicon(domain, query, refresh)
 
   return {
     id = tab.id or "",
@@ -112,10 +62,16 @@ end
 local function matchScore(query, tab)
   local titleScore = noctalia.fuzzyScore(query, tab.title or "")
   local urlScore = noctalia.fuzzyScore(query, tab.url or "")
+  local base
   if titleScore and urlScore then
-    return math.max(titleScore, urlScore)
+    base = math.max(titleScore, urlScore)
+  else
+    base = titleScore or urlScore
   end
-  return titleScore or urlScore
+  if not base then
+    return nil
+  end
+  return shared.applySubstringBonus(base, query, tab.title, tab.url)
 end
 
 -- Returns matching tabs sorted best-match-first, alongside a tab->score map
@@ -159,7 +115,7 @@ local function buildResults(tabs, text, query, refresh)
 
   if #filtered == 0 then
     return {
-      hintRow("No matching tabs", "No open tab matches \"" .. text .. "\"", "search"),
+      shared.hintRow("No matching tabs", "No open tab matches \"" .. text .. "\"", "search"),
     }
   end
 
@@ -177,7 +133,7 @@ function onQuery(query)
   local text = noctalia.string.trim(query)
   if text == "" then
     launcher.setResults(query, {
-      hintRow("Search browser tabs", "Type to search open tabs across all browsers", "globe"),
+      shared.hintRow("Search browser tabs", "Type to search open tabs across all browsers", "globe"),
     })
     return
   end
@@ -192,12 +148,12 @@ function onQuery(query)
   end
 
   if pending then
-    launcher.setResults(query, { hintRow("Searching…", text, "loader") })
+    launcher.setResults(query, { shared.hintRow("Searching…", text, "loader") })
     return
   end
 
   pending = true
-  launcher.setResults(query, { hintRow("Searching…", text, "loader") })
+  launcher.setResults(query, { shared.hintRow("Searching…", text, "loader") })
 
   noctalia.runAsync({ "tabctl", "list", "--format", "json" }, function(res)
     pending = false
@@ -217,7 +173,7 @@ function onQuery(query)
         end
       end
       launcher.setResults(query, {
-        hintRow("No browser tabs available", msg, "alert-triangle"),
+        shared.hintRow("No browser tabs available", msg, "alert-triangle"),
       })
       return
     end
@@ -225,7 +181,7 @@ function onQuery(query)
     local ok, tabs = pcall(noctalia.json.decode, res.stdout)
     if not ok or type(tabs) ~= "table" then
       launcher.setResults(query, {
-        hintRow("Could not parse tab list", "tabctl returned unexpected output", "alert-triangle"),
+        shared.hintRow("Could not parse tab list", "tabctl returned unexpected output", "alert-triangle"),
       })
       return
     end

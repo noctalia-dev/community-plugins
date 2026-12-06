@@ -1,9 +1,14 @@
-# Browser Tabs — search and jump to open browser tabs from the Noctalia launcher.
+# Browser Tabs — search open tabs and Chromium bookmarks from the launcher.
 #
-# Uses tabctl (https://github.com/slastra/tabctl, MIT) to query open tabs
+# /bt uses tabctl (https://github.com/slastra/tabctl, MIT) to query open tabs
 # across all running browsers (Chromium, Firefox, Brave, Zen, etc.) via D-Bus.
 # The plugin calls `tabctl list --format json` on each query and
 # `tabctl activate <id>` when a result is selected.
+#
+# /bb reads Chromium's bookmarks file directly (no tabctl involved in
+# discovery; tabctl has no bookmark support) and opens a match in a new tab
+# via `tabctl open <url>`. Firefox bookmarks aren't read (different storage
+# format, out of scope for now).
 #
 # Requires: tabctl, tabctl-mediator, and the tabctl browser extensions
 # installed in each browser you want to search. Run `tabctl install` once
@@ -11,19 +16,29 @@
 
 id = "fennstef/browser-tabs"
 name = "Browser Tabs"
-version = "0.1.0"
-plugin_api = 3
+version = "0.2.0"
+# 22 for require("./lib/...") -- the two launcher providers below share
+# lib/browser_shared.luau for favicon handling and match scoring.
+plugin_api = 22
 author = "fennstef"
 license = "MIT"
 dependencies = ["tabctl"]
 tags = ["launcher", "productivity", "desktop"]
 icon = "globe"
-description = "Jump to any open tab in any browser, right from the keyboard — no more Alt-Tab hunting. Powered by tabctl."
+description = "Jump to any open tab or Chromium bookmark, right from the keyboard — no more Alt-Tab hunting. Powered by tabctl."
 
 [[launcher_provider]]
 id = "browser-tabs"
 entry = "browser-tabs.luau"
 prefix = "bt"
 glyph = "globe"
+include_in_global_search = true
+debounce_ms = 150
+
+[[launcher_provider]]
+id = "browser-bookmarks"
+entry = "browser-bookmarks.luau"
+prefix = "bb"
+glyph = "bookmark"
 include_in_global_search = true
 debounce_ms = 150
