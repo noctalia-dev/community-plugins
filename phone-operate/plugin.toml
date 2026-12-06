@@ -1,6 +1,6 @@
 id = "icefish/phone-operate"
 name = "Phone Operate"
-version = "1.0.5"
+version = "1.1.0"
 plugin_api = 43
 author = "icefish"
 license = "MIT"
