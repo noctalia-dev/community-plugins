@@ -34,17 +34,17 @@ options = [
 ]
 
 [[setting]]
-key = "show_flatten_toggle"
+key = "show_view_switch"
 type = "bool"
-label_key = "settings.show_flatten_toggle.label"
-description_key = "settings.show_flatten_toggle.description"
+label_key = "settings.show_view_switch.label"
+description_key = "settings.show_view_switch.description"
 default = true
 
 [[setting]]
-key = "open_flattened"
+key = "open_in_list_view"
 type = "bool"
-label_key = "settings.open_flattened.label"
-description_key = "settings.open_flattened.description"
+label_key = "settings.open_in_list_view.label"
+description_key = "settings.open_in_list_view.description"
 default = false
 
 [[setting]]
@@ -90,7 +90,7 @@ id = "launcher"
 entry = "widget.luau"
 
 [[panel]]
-id = "panel"
+id = "library"
 entry = "panel.luau"
 width = 560
 height = 620

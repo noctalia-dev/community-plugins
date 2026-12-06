@@ -8,7 +8,7 @@ local RECENT_LIMIT = 3
 local prompts, loadError = {}, nil
 local recent, rememberedExpanded = {}, {}
 local query, flattened, expanded = "", false, {}
-local selected, openCount = 1, 0
+local selected, openCount, searchReset = 1, 0, 0
 local visibleIds = {}
 local render
 
@@ -164,6 +164,7 @@ local function listRows()
     for _, prompt in ipairs(recents) do table.insert(rows, promptRow(prompt, "recent", 0, true)) end
   end
   if #rows > 0 then
+    table.insert(rows, ui.separator({ key = "all-separator" }))
     table.insert(rows, sectionLabel(tr("sections.all")))
   end
   if flattened then
@@ -195,19 +196,26 @@ local function setAllExpanded(open)
   render()
 end
 
+local function viewButton(glyph, label, list)
+  return ui.button({ key = "view-" .. glyph, glyph = glyph, tooltip = tr(label), variant = "ghost", width = 28,
+    height = 26, selected = flattened == list,
+    onClick = function() flattened = list; selected = 1; render() end })
+end
+
 local function header()
   local searching = noctalia.string.trim(query) ~= ""
   local treeControls = not flattened and not searching and #prompts > 0
   return ui.row({ gap = 6, align = "center", paddingH = 16, paddingV = 12 }, {
     ui.glyph({ name = "prompt", size = 20, color = "on_surface_variant" }),
     ui.label({ text = tr("title"), fontSize = 17, fontWeight = "medium", flexGrow = 1 }),
-    ui.row({ gap = 6, align = "center", visible = setting("show_flatten_toggle", true), tooltip = tr("actions.flatten_tooltip") }, {
-      ui.label({ text = tr("actions.flatten"), fontSize = 12, color = "on_surface_variant" }),
-      ui.toggle({ checked = flattened, onChange = function(value) flattened = value == "true"; selected = 1; render() end }),
+    ui.row({ gap = 2, padding = 2, align = "center", radius = 8, borderWidth = 1, border = "on_surface/0.2",
+      visible = setting("show_view_switch", true) }, {
+      viewButton("list-tree", "actions.tree_view", false),
+      viewButton("list", "actions.list_view", true),
     }),
-    ui.button({ glyph = "chevrons-up", tooltip = tr("actions.collapse_all"), variant = "ghost", width = 32,
+    ui.button({ glyph = "fold", tooltip = tr("actions.collapse_all"), variant = "ghost", width = 32,
       controlSize = "sm", visible = treeControls, onClick = function() setAllExpanded(false) end }),
-    ui.button({ glyph = "chevrons-down", tooltip = tr("actions.expand_all"), variant = "ghost", width = 32,
+    ui.button({ glyph = "selector", tooltip = tr("actions.expand_all"), variant = "ghost", width = 32,
       controlSize = "sm", visible = treeControls, onClick = function() setAllExpanded(true) end }),
     ui.button({ glyph = "plus", tooltip = tr("actions.add"), variant = "ghost", width = 32, controlSize = "sm",
       onClick = function() edit(nil) end }),
@@ -237,12 +245,18 @@ function render()
   panel.render(ui.column({ key = "library", flexGrow = 1, gap = 0 }, {
     header(),
     ui.column({ paddingH = 16, paddingV = 0, gap = 8 }, {
-      ui.input({ key = "search-" .. openCount, value = query, focus = true, placeholder = tr("search"),
-        visible = #prompts > 0, onChange = function(value) query = value; selected = 1; render() end,
-        onSubmit = function()
-          local entry = visibleIds[selected]
-          if entry then activate(entry.prompt, defaultAction()) end
-        end }),
+      ui.row({ gap = 4, align = "center", visible = #prompts > 0 }, {
+        ui.input({ key = "search-" .. openCount .. "-" .. searchReset, value = query, focus = true,
+          placeholder = tr("search"), flexGrow = 1,
+          onChange = function(value) query = value; selected = 1; render() end,
+          onSubmit = function()
+            local entry = visibleIds[selected]
+            if entry then activate(entry.prompt, defaultAction()) end
+          end }),
+        ui.button({ key = "search-clear", glyph = "x", tooltip = tr("actions.clear_search"), variant = "ghost",
+          width = 32, controlSize = "sm", visible = query ~= "",
+          onClick = function() query = ""; searchReset += 1; selected = 1; render() end }),
+      }),
       ui.label({ text = loadError or "", visible = loadError ~= nil, color = "error", fontSize = 12, maxLines = 3 }),
     }),
     body,
@@ -262,7 +276,7 @@ function M.onOpen()
   query, selected = "", 1
   loadState()
   reload()
-  flattened = setting("open_flattened", false) == true
+  flattened = setting("open_in_list_view", false) == true
   local openState = setting("tree_open_state", "collapsed")
   expanded = {}
   if openState == "expanded" then

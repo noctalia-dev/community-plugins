@@ -240,6 +240,25 @@ function M.categoryNames(prompts)
   return names
 end
 
+-- Subcategory names per category, for the editor's dropdowns.
+function M.subcategoryNames(prompts)
+  local names, seen = {}, {}
+  for _, prompt in ipairs(prompts) do
+    if prompt.subcategory ~= "" then
+      names[prompt.category] = names[prompt.category] or {}
+      local key = prompt.category .. "\0" .. prompt.subcategory
+      if not seen[key] then
+        seen[key] = true
+        table.insert(names[prompt.category], prompt.subcategory)
+      end
+    end
+  end
+  for _, list in pairs(names) do
+    table.sort(list, function(a, b) return sortKey(a) < sortKey(b) end)
+  end
+  return names
+end
+
 function M.byId(prompts, ids)
   local index, result = {}, {}
   for _, prompt in ipairs(prompts) do index[prompt.id] = prompt end

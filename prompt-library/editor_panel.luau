@@ -19,7 +19,7 @@ local function backToLibrary(expandPrompt)
     view.expanded = keys
     noctalia.state.set("return_view", view)
   end
-  noctalia.togglePanel("ghillb/prompt-library:panel")
+  noctalia.togglePanel("ghillb/prompt-library:library")
 end
 
 -- Re-reads the file before writing, so a save never drops changes made since
@@ -59,7 +59,9 @@ function render()
 end
 
 function onOpen()
+  -- A request is used once, so opening the editor directly adds a new prompt.
   local request = noctalia.state.get("edit_request") or {}
+  noctalia.state.set("edit_request", nil)
   local prompts, err = library.load(library.path())
   local existing = nil
   for _, prompt in ipairs(prompts or {}) do
@@ -70,7 +72,8 @@ function onOpen()
     session = tostring(sequence), existing = existing ~= nil, id = existing and existing.id or library.newPromptId(),
     title = existing and existing.title or "", category = existing and existing.category or "",
     subcategory = existing and existing.subcategory or "", text = existing and existing.text or "",
-    pinned = existing and existing.pinned or false, categories = library.categoryNames(prompts or {}), errors = {},
+    pinned = existing and existing.pinned or false, categories = library.categoryNames(prompts or {}),
+    subcategories = library.subcategoryNames(prompts or {}), errors = {},
     error = err and tr("errors.save_failed", { error = tostring(err) }) or nil,
   }
   render()

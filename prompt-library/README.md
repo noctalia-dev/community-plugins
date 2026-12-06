@@ -8,7 +8,7 @@ them straight into the window you were working in.
 | Field | Value |
 | --- | --- |
 | ID | `ghillb/prompt-library` |
-| Entries | Bar widget: `launcher`; panels: `panel`, `editor` |
+| Entries | Bar widget: `launcher`; panels: `library`, `editor` |
 
 ## Requirements
 
@@ -21,17 +21,18 @@ Without them, prompts are copied to the clipboard and the paste button is hidden
 ## Usage
 
 Enable the plugin and add its `launcher` widget to your bar. Click the widget,
-then select **Add prompt**. Give the prompt a title and its text and, optionally,
-a category, a subcategory and a pin.
+then select **Add prompt**. Give the prompt a title and its text. Optionally pick
+a category and subcategory, or choose **New…** in either list to name a new one,
+and use the pin button to keep the prompt at the top.
 
 Click a prompt or press Enter to use it. Each row has buttons to copy the prompt,
 paste it into the previous window and edit it. Type to search titles, categories
 and prompt text. Up and Down move the selection; Shift+Enter copies the selected
 prompt.
 
-The **Flat** switch lists every prompt without categories. Collapse all and
-Expand all close or open every category. Pinned prompts and the three most
-recently used prompts appear at the top.
+The **Tree** and **List** buttons switch between categories and one flat list.
+In Tree view, Collapse all and Expand all close or open every category. Pinned
+prompts and the three most recently used prompts appear at the top.
 
 Paste copies the prompt, closes the panel and sends a paste shortcut to the
 window that had focus. By default it uses the shortcut chosen in Noctalia's
@@ -40,7 +41,7 @@ button is hidden while that is off. Choose a shortcut in the plugin settings to
 use paste independently.
 
 ```sh
-noctalia msg panel-toggle ghillb/prompt-library:panel
+noctalia msg panel-toggle ghillb/prompt-library:library
 noctalia msg panel-toggle ghillb/prompt-library:editor   # add a new prompt
 ```
 
@@ -50,8 +51,8 @@ noctalia msg panel-toggle ghillb/prompt-library:editor   # add a new prompt
 | --- | --- | --- | --- |
 | `row_action` | `select` | `insert` | Clicking a prompt or pressing Enter pastes it (`insert`) or copies it (`copy`). Paste falls back to copy when unavailable. |
 | `paste_shortcut` | `select` | `follow` | `follow` uses Noctalia's clipboard auto-paste setting; `ctrl_shift_v`, `ctrl_v` or `shift_insert` choose a shortcut. |
-| `show_flatten_toggle` | `bool` | `true` | Show the Flat switch in the panel header. |
-| `open_flattened` | `bool` | `false` | Open with every prompt in one list. |
+| `show_view_switch` | `bool` | `true` | Show the Tree and List buttons in the panel header. |
+| `open_in_list_view` | `bool` | `false` | Open in List view, with every prompt in one list. |
 | `tree_open_state` | `select` | `collapsed` | Categories open `collapsed`, `expanded`, or as last left (`remember`). |
 | `show_recent` | `bool` | `true` | List the three most recently used prompts at the top. |
 | `paste_delay_ms` | `int` | `150` | Milliseconds to wait after closing the panel before pasting (0–2000). |
