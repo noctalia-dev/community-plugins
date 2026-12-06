@@ -11,7 +11,9 @@ local RECENT_HISTORY = 10
 local prompts, loadError = {}, nil
 local confirmDeleteId = nil
 local actionsKey = nil -- row showing edit/pin/delete instead of copy/paste
-local focusedAction = nil -- id of the Tab-focused button on the highlighted row
+local focusedAction = nil -- id of the Tab-focused button: the highlighted row's or the header's
+local headerActions = {} -- visible header buttons, rebuilt by each render
+local focusOrder
 local recent, rememberedExpanded = {}, {}
 local query, flattened, expanded = "", false, {}
 local selected, openCount, searchReset = 1, 0, 0
@@ -302,13 +304,30 @@ local function setAllExpanded(open)
   render()
 end
 
+function focusOrder()
+  local order, entry = {}, visibleIds[selected]
+  for _, action in ipairs(entry and entry.actions or {}) do table.insert(order, action) end
+  for _, action in ipairs(headerActions) do table.insert(order, action) end
+  return order
+end
+
+local function headerButton(action, props)
+  table.insert(headerActions, action)
+  local spec = { key = action.id, glyph = action.glyph, tooltip = action.tooltip, width = 32, controlSize = "sm",
+    onClick = action.run, variant = focusedAction == action.id and "outline" or "ghost" }
+  for name, value in pairs(props or {}) do spec[name] = value end
+  return ui.button(spec)
+end
+
 local function viewButton(glyph, label, list)
-  return ui.button({ key = "view-" .. glyph, glyph = glyph, tooltip = tr(label), variant = "ghost", width = 28,
-    height = 26, selected = flattened == list,
-    onClick = function() flattened = list; selected = 1; render() end })
+  return headerButton({ id = "h:view-" .. glyph, glyph = glyph, tooltip = tr(label),
+    run = function() flattened = list; selected = 1; render() end },
+    { width = 28, height = 26, selected = flattened == list })
 end
 
 local function header()
+  headerActions = {}
+  local showSwitch = setting("show_view_switch", true)
   local searching = noctalia.string.trim(query) ~= ""
   local treeControls = not flattened and not searching and #prompts > 0
   local anyOpen = false
@@ -320,20 +339,18 @@ local function header()
     ui.label({ text = tr("title"), fontSize = 17, fontWeight = "medium", flexGrow = 1 }),
     -- Comes first so hiding it does not shift the other buttons. Collapses
     -- when anything is open, otherwise expands everything.
-    ui.button({ key = "toggle-all", glyph = "selector", tooltip = tr(anyOpen and "actions.collapse_all" or "actions.expand_all"),
-      variant = "ghost", width = 32, controlSize = "sm", visible = treeControls,
-      onClick = function() setAllExpanded(not anyOpen) end }),
-    ui.button({ glyph = "plus", tooltip = tr("actions.add"), variant = "ghost", width = 32, controlSize = "sm",
-      onClick = function() edit(nil) end }),
-    ui.row({ gap = 2, padding = 2, align = "center", radius = 8, borderWidth = 1, border = "on_surface/0.2",
-      visible = setting("show_view_switch", true) }, {
+    treeControls and headerButton({ id = "h:toggle-all", glyph = "selector",
+      tooltip = tr(anyOpen and "actions.collapse_all" or "actions.expand_all"),
+      run = function() setAllExpanded(not anyOpen) end }) or ui.spacer({ key = "h:toggle-all-gap", width = 0 }),
+    headerButton({ id = "h:add", glyph = "plus", tooltip = tr("actions.add"), run = function() edit(nil) end }),
+    showSwitch and ui.row({ key = "h:views", gap = 2, padding = 2, align = "center", radius = 8, borderWidth = 1,
+      border = "on_surface/0.2" }, {
       viewButton("list-tree", "actions.tree_view", false),
       viewButton("list", "actions.list_view", true),
-    }),
-    ui.button({ glyph = "settings", tooltip = tr("actions.settings"), variant = "ghost", width = 32, controlSize = "sm",
-      onClick = function() noctalia.openSettings() end }),
-    ui.button({ glyph = "x", tooltip = tr("close"), variant = "ghost", width = 32, controlSize = "sm",
-      onClick = function() panel.close() end }),
+    }) or ui.spacer({ key = "h:views-gap", width = 0 }),
+    headerButton({ id = "h:settings", glyph = "settings", tooltip = tr("actions.settings"),
+      run = function() noctalia.openSettings() end }),
+    headerButton({ id = "h:close", glyph = "x", tooltip = tr("close"), run = function() panel.close() end }),
   })
 end
 
@@ -362,8 +379,8 @@ function render()
           onChange = function(value) query = value; selected, focusedAction = 1, nil; render() end,
           onSubmit = function()
             local entry = visibleIds[selected]
-            if entry and entry.actions and focusedAction then
-              for _, action in ipairs(entry.actions) do
+            if focusedAction then
+              for _, action in ipairs(focusOrder()) do
                 if action.id == focusedAction then action.run(); return end
               end
             end
@@ -385,7 +402,10 @@ end
 
 local function move(delta)
   if #visibleIds == 0 then return end
-  selected = math.clamp(selected + delta, 1, #visibleIds)
+  -- Wraps around, so Down on the last entry goes back to the first.
+  local target = (selected - 1 + delta) % #visibleIds + 1
+  if target == selected then return end
+  selected = target
   focusedAction = nil
   render()
 end
@@ -418,15 +438,17 @@ local function stepOut()
   end
 end
 
+-- Tab order: the highlighted row's buttons, then the header's, then around.
 local function cycleAction(step)
   local entry = visibleIds[selected]
   if entry and entry.group then
     setGroupOpen(entry.key, not expanded[entry.key])
     return
   end
-  if not entry or not entry.actions then return end
-  local count, index = #entry.actions, 0
-  for i, action in ipairs(entry.actions) do
+  local order = focusOrder()
+  local count, index = #order, 0
+  if count == 0 then return end
+  for i, action in ipairs(order) do
     if action.id == focusedAction then index = i end
   end
   if index == 0 then
@@ -434,14 +456,14 @@ local function cycleAction(step)
   else
     index = (index - 1 + step) % count + 1
   end
-  focusedAction = entry.actions[index].id
+  focusedAction = order[index].id
   render()
 end
 
 local M = {}
 
 function M.onOpen()
-  actionsKey, focusedAction = nil, nil
+  actionsKey, focusedAction, heldStep = nil, nil, nil
   confirmDeleteId = nil
   openCount += 1
   query, selected = "", 1
@@ -459,11 +481,37 @@ function M.onOpen()
   paste.probe(function() render() end)
 end
 
+-- Noctalia filters key repeat for captured chords, so a held Up or Down
+-- repeats here: one step on press, then steady steps after a short delay.
+local REPEAT_DELAY_MS, REPEAT_EVERY_MS = 350, 45
+local heldStep, heldMs, nextStepMs = nil, 0, 0
+
+local function stopRepeat()
+  heldStep = nil
+  panel.setNeedsFrameTick(false)
+end
+
+function M.onFrameTick(deltaMs)
+  if not heldStep then stopRepeat(); return end
+  heldMs += deltaMs
+  local steps = 0
+  while heldMs >= nextStepMs do
+    steps += 1
+    nextStepMs += REPEAT_EVERY_MS
+  end
+  if steps > 0 then move(heldStep * steps) end
+end
+
 function M.onKey(chord, pressed)
+  if chord == "Down" or chord == "Up" then
+    if not pressed then stopRepeat(); return end
+    heldStep, heldMs, nextStepMs = chord == "Down" and 1 or -1, 0, REPEAT_DELAY_MS
+    move(heldStep)
+    panel.setNeedsFrameTick(true)
+    return
+  end
   if not pressed then return end
-  if chord == "Down" then move(1)
-  elseif chord == "Up" then move(-1)
-  elseif chord == "Tab" then cycleAction(1)
+  if chord == "Tab" then cycleAction(1)
   elseif chord == "shift+Tab" or chord == "shift+ISO_Left_Tab" then cycleAction(-1)
   elseif chord == "Right" then stepIn()
   elseif chord == "Left" then stepOut()

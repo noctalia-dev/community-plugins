@@ -29,8 +29,8 @@ and paste it into the previous window. **More actions** swaps them for edit, pin
 and delete buttons; right-click it for the same actions as a menu. Deleting asks
 for confirmation in the row. Type to search titles, categories
 and prompt text. Up and Down move the selection; Shift+Enter copies the selected
-prompt. Tab and Shift+Tab step through the selected row's buttons, and Enter
-presses the focused one. In Tree view, categories are selectable too: Right opens a category or
+prompt. Tab and Shift+Tab step through the selected row's buttons and then the
+header buttons, and Enter presses the focused one. In Tree view, categories are selectable too: Right opens a category or
 steps into it, Left closes it or steps out, and Enter or Tab toggles it.
 
 The **Tree** and **List** buttons switch between categories and one flat list.
