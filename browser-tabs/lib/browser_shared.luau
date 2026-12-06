@@ -80,4 +80,88 @@ function M.applySubstringBonus(base: number, query: string, title: string?, url:
   return base
 end
 
+-- Map tabctl browser names to Wayland app_id patterns.
+-- Used by compositor-aware focus to find the right window.
+local BROWSER_APP_IDS = {
+  firefox = "firefox",
+  zen = "zen",
+  chromium = "chromium-browser",
+  chrome = "google-chrome",
+  brave = "brave-browser",
+  edge = "microsoft-edge",
+  vivaldi = "vivaldi",
+  helium = "helium",
+}
+
+-- Detect the running compositor once at load time via env vars.
+-- Returns "niri", "hyprland", "sway", or nil (unknown/unsupported).
+local function detectCompositor()
+  -- niri sets NIRI_SOCKET
+  if noctalia.getenv("NIRI_SOCKET") then
+    return "niri"
+  end
+  -- Hyprland sets HYPRLAND_INSTANCE_SIGNATURE
+  if noctalia.getenv("HYPRLAND_INSTANCE_SIGNATURE") then
+    return "hyprland"
+  end
+  -- sway sets SWAYSOCK
+  if noctalia.getenv("SWAYSOCK") then
+    return "sway"
+  end
+  return nil
+end
+
+local compositor = detectCompositor()
+
+-- Focus the browser window in the compositor (switches workspace).
+-- Supports niri, Hyprland, and sway. Falls back gracefully to no-op
+-- on unsupported compositors (tabctl's own window focus still works).
+-- Used after both `tabctl activate` (/bt) and `tabctl open` (/bb) so a newly
+-- focused/opened tab actually brings the browser into view, not just selects
+-- the tab inside a window that stays behind everything else.
+function M.focusBrowserWindow(browserName: string)
+  local appId = BROWSER_APP_IDS[browserName:lower()]
+  if not appId then
+    return
+  end
+
+  if compositor == "niri" then
+    -- niri: list windows as JSON, find by app_id, focus by id
+    noctalia.runAsync({ "niri", "msg", "--json", "windows" }, function(res)
+      if res.exitCode ~= 0 or not res.stdout or res.stdout == "" then
+        return
+      end
+      local ok, windows = pcall(noctalia.json.decode, res.stdout)
+      if not ok or type(windows) ~= "table" then
+        return
+      end
+      for _, win in windows do
+        if win.app_id and win.app_id:lower():find(appId, 1, true) then
+          noctalia.runAsync({ "niri", "msg", "action", "focus-window", "--id", tostring(win.id) }, function() end)
+          return
+        end
+      end
+    end)
+
+  elseif compositor == "hyprland" then
+    -- Hyprland: hyprctl dispatch focuswindow address: by class
+    noctalia.runAsync({ "hyprctl", "dispatch", "focuswindow", appId }, function() end)
+
+  elseif compositor == "sway" then
+    -- sway: swaymsg [app_id="..."] focus
+    local criteria = '[app_id="' .. appId .. '"]'
+    noctalia.runAsync({ "swaymsg", criteria, "focus" }, function() end)
+  end
+
+  -- Unknown compositor: no-op — tabctl's own chrome.windows.update({focused:true})
+  -- is the best we can do, which works if the window is on the current workspace.
+end
+
+-- Extracts the browser name from a tabctl id, e.g. "firefox" from
+-- "firefox.1.2" (tabctl list ids) or "chromium.720086386.720086401"
+-- (tabctl open's printed new-tab id -- same id scheme).
+function M.browserFromTabctlId(id: string): string?
+  return id:match("^([^.]+)")
+end
+
 return M

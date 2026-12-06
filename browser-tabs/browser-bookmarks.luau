@@ -183,7 +183,7 @@ function onActivate(id)
   end
 
   -- Always opens a new tab -- a bookmark is not an open tab, so there is no
-  -- "focus the existing tab" step here (unlike the /bt tab provider).
+  -- "find the existing tab" step here (unlike the /bt tab provider).
   noctalia.runAsync({ "tabctl", "open", id }, function(res)
     if res.exitCode ~= 0 then
       local msg = "Could not open bookmark"
@@ -192,6 +192,16 @@ function onActivate(id)
         msg = stderr:match("Error: (.+)") or msg
       end
       noctalia.notify("Browser Bookmarks", msg)
+      return
+    end
+
+    -- tabctl open prints the new tab's id (same "browser.win.tab" scheme as
+    -- tabctl list), e.g. "chromium.1.2" -- use it to bring the browser window
+    -- into view, same as /bt does after activating an existing tab.
+    local newId = noctalia.string.trim(res.stdout or "")
+    local browserName = shared.browserFromTabctlId(newId)
+    if browserName then
+      shared.focusBrowserWindow(browserName)
     end
   end)
 end
