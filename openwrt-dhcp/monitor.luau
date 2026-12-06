@@ -375,11 +375,19 @@ local function buildSshArgs()
     "ssh",
     "-T",
     "-p", tostring(cfg.port),
+    -- The poll is unattended and only reads a file. Keep forwarding and
+    -- connection sharing from the user's SSH configuration out of it, but
+    -- leave local agent authentication and host-key policy untouched.
+    "-o", "ClearAllForwardings=yes",
+    "-o", "ForwardAgent=no",
+    "-o", "ForwardX11=no",
+    "-o", "ForwardX11Trusted=no",
+    "-o", "ControlMaster=no",
+    "-o", "ControlPath=none",
     "-o", "BatchMode=yes",
     "-o", "ConnectTimeout=8",
     "-o", "ServerAliveInterval=5",
     "-o", "ServerAliveCountMax=2",
-    "-o", "StrictHostKeyChecking=accept-new",
     "-o", "LogLevel=ERROR",
   }
   if cfg.identity_file ~= "" then

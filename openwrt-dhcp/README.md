@@ -30,9 +30,11 @@ ssh -i ~/.ssh/openwrt-dhcp root@192.168.1.1 'cat /tmp/dhcp.leases'
 ```
 
 The plugin uses `BatchMode=yes`, so it never prompts for a password or a host-key
-confirmation. New host keys are accepted on first use (`StrictHostKeyChecking=accept-new`);
-if you prefer to pin the key yourself, connect once with `ssh` before enabling the
-plugin.
+confirmation. It does not override your SSH host-key policy: the router's key must
+already be trusted, so connect once with `ssh` before enabling the plugin to verify
+and pin it, or set your preferred policy (for example `StrictHostKeyChecking accept-new`)
+in `~/.ssh/config`. The lease poll also disables agent, X11, and port forwarding plus
+connection sharing; local SSH agent authentication still works normally.
 
 ## Usage
 
