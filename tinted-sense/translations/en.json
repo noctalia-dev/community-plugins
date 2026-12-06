@@ -1,0 +1,20 @@
+{
+  "settings": {
+    "gpu_status_command": {
+      "label": "GPU status command override",
+      "description": "Optional one-shot command that prints the runtime status. Leave empty to read the power/runtime_status file for the configured PCIe address. The panel polls once per second; do not use watch."
+    },
+    "gpu_pci_address": {
+      "label": "GPU PCIe address",
+      "description": "PCI address used to read runtime power status and detect the GPU name with udevadm, for example 0000:01:00.0."
+    },
+    "prime_run_command": {
+      "label": "Prime-run command",
+      "description": "Command and optional arguments used to launch apps on the GPU, for example prime-run."
+    },
+    "show_all_settings": {
+      "label": "Show all power settings",
+      "description": "Show additional power controls such as battery calibration and USB charging in the panel."
+    }
+  }
+}
