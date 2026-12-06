@@ -1,6 +1,6 @@
 id           = "mhdomer/kumacat"
 name         = "KumaCat"
-version      = "2.0.0"
+version      = "2.0.1"
 plugin_api   = 43
 author       = "Mhdomer"
 license      = "MIT AND Apache-2.0"

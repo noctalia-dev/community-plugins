@@ -189,18 +189,10 @@ end
 
 local function currentVisual(pace)
   local runner = activeRunner()
+  local idx = pace == "sleep" and 1 or (((frameIndex - 1) % #runner.frames) + 1)
   if runner.kind == "sprite" then
-    if pace == "sleep" then
-      return nil, runner.sleep, 1
-    end
-    local idx = ((frameIndex - 1) % #runner.frames) + 1
     return nil, runner.frames[idx], runner.aspect or 1
   end
-
-  if pace == "sleep" then
-    return runner.sleep, nil, 1
-  end
-  local idx = ((frameIndex - 1) % #runner.frames) + 1
   return runner.frames[idx], nil, 1
 end
 

@@ -27,16 +27,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ========================================================================
-2. Third-Party MIT Assets
-========================================================================
-
-- runners/sleep.png and pixel-cat glyphs inside fonts/kumacat-v2.ttf:
-  Copyright (c) Roy C. Davies (@reality2-roycdavies), cosmic-runkat
-  Source: https://github.com/reality2-roycdavies/cosmic-runkat
-  License: MIT License (same terms as Section 1 above)
-
-========================================================================
-3. Third-Party Apache-2.0 Assets
+2. Third-Party Apache-2.0 Assets
 ========================================================================
 
 - 37 monochrome runner glyph sets inside fonts/kumacat-v2.ttf and
