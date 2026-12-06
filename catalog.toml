@@ -6447,13 +6447,13 @@ tags = ["bar", "system", "utility"]
 [[plugin]]
 id = "vladikchi/nectarlink"
 name = "NectarLink"
-version = "0.18.1"
-updated_at = 1795923513
+version = "1.1.0"
+updated_at = 1796531333
 added_at = 1795923513
 author = "vladikchi"
 license = "GPL-3.0-or-later"
 icon = "device-mobile"
-description = "Phone messages, calls, photos and controls through the NectarLink extended-API fork"
+description = "Phone messages, calls, photos and controls through the NectarLink local API"
 plugin_api = 32
 tags = ["bar", "panel", "service", "network"]
 
