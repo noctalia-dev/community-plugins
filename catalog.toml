@@ -6677,3 +6677,16 @@ icon = "brand-discord"
 description = "Discord voice and DM calls in your bar: see who you're talking to, mute and deafen inline, scroll for volume."
 plugin_api = 56
 tags = ["audio", "bar", "network", "panel", "service"]
+
+[[plugin]]
+id = "kallisti5/openwrt-dhcp"
+name = "OpenWrt DHCP Monitor"
+version = "0.1.0"
+updated_at = 1796567969
+added_at = 1796567969
+author = "kallisti5"
+license = "MIT"
+icon = "router"
+description = "Watch an OpenWrt router's DHCP leases and get notified when a new device joins the network."
+plugin_api = 43
+tags = ["bar", "panel", "service", "network", "indicator"]
