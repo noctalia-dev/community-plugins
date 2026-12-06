@@ -29,7 +29,8 @@ widget and the Live and Usage tabs only show what it publishes.
   Every distribution ships them.
   The Sessions scan runs on up to 8 CPUs through `xargs -P` (`nproc` picks the
   count, 4 without it).
-- `claude` on `PATH` for the Skills/Mods tab, and a logged-in Claude Code
+- `claude` on `PATH` (or at `~/.local/bin/claude`, where its installer puts
+  it) for the Skills/Mods tab, and a logged-in Claude Code
   (`~/.claude/.credentials.json`) for the Usage tab.
 - `xdg-open` to open a project page.
 - Optional: `niri`, `hyprctl` (Hyprland) or `umbriel` to focus a session's
@@ -203,6 +204,7 @@ bottom.*
 | `terminal` | `string` | `""` | Terminal to resume a session in. Empty uses `$TERMINAL`, then the usual emulators. |
 | `editor_command` | `string` | `""` | Command to open a CLAUDE.md. Empty tries `code`, then `zed`. |
 | `display_mode` | `select` | `activity` | Widget mode: `activity` (dots, rings, percentages) or `classic` (glyph and percentages). |
+| `orientation` | `select` | `auto` | Widget layout: `auto` detects the bar, `horizontal` is one row, `vertical` stacks it for a left or right bar. |
 | `waiting_badge` | `bool` | `false` | Show a click-through overlay badge (top-right, every output) with the number of sessions waiting for you, visible above fullscreen windows. Keeps the service polling live sessions every 2 s. |
 | `glyph` | `glyph` | `robot` | Widget glyph. |
 | `usage_percent_display` | `select` | `both` | Windows the widget shows, in both modes: `session` (`sNN%`), `weekly` (`wNN%`), `both`, or `none`. |
