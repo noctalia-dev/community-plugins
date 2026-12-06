@@ -701,6 +701,7 @@ local RECENTS_VIEW = "__recents__"
 local PICKER_BATCH_SIZE = 60
 local PICKER_AUTO_LIMIT = 400
 local PICKER_LOAD_STEP = 400
+local PICKER_UI_CHUNK = 100
 local PICKER_RECENTS_STAT = 80
 local PICKER_RECENTS_LIMIT = 40
 local PICKER_TILE_W = 152
@@ -885,11 +886,45 @@ local function previewImageFor(entry)
 	return nil
 end
 
+local function normalizeAbsPath(path)
+	if type(path) ~= "string" or path:sub(1, 1) ~= "/" then return nil end
+	local parts = {}
+	for seg in path:gmatch("[^/]+") do
+		if seg == ".." then
+			if #parts > 0 then table.remove(parts) end
+		elseif seg ~= "." then
+			table.insert(parts, seg)
+		end
+	end
+	return "/" .. table.concat(parts, "/")
+end
+
 local function homeDir()
 	local h = (noctalia.getenv and noctalia.getenv("HOME"))
 		or (noctalia.expandPath and noctalia.expandPath("~")) or "/"
-	if #h > 1 and h:sub(-1) == "/" then h = h:sub(1, -2) end
-	return h
+	return normalizeAbsPath(h) or "/"
+end
+
+local function isReadableDir(path)
+	if type(path) ~= "string" or path:sub(1, 1) ~= "/" then return false end
+	if type(noctalia.fileInfo) ~= "function" then return true end
+	local info = noctalia.fileInfo(path)
+	return info ~= nil and info.isDir == true
+end
+
+local function toAbsLocalPath(path, baseDir)
+	if type(path) ~= "string" or path == "" then return nil end
+	local home = homeDir()
+	if path == "~" then return home end
+	if path:sub(1, 2) == "~/" then
+		return normalizeAbsPath(home .. "/" .. path:sub(3))
+	end
+	if path:sub(1, 1) == "/" then
+		return normalizeAbsPath(path)
+	end
+	local base = (type(baseDir) == "string" and baseDir:sub(1, 1) == "/")
+		and normalizeAbsPath(baseDir) or home
+	return normalizeAbsPath((base == "/" and "" or base) .. "/" .. path)
 end
 
 local function parentDir(dir)
@@ -903,13 +938,18 @@ local function joinPath(dir, name)
 	return (dir == "/" and "" or dir) .. "/" .. name
 end
 
-local function resolveInputDir(raw)
-	local s = (raw or ""):gsub("^%s+", ""):gsub("%s+$", "")
+local function resolveInputDir(raw, baseDir)
 	local home = homeDir()
-	if s == "" or s == "~" then return home end
-	if s:sub(1, 2) == "~/" then s = home .. s:sub(2) end
-	while #s > 1 and s:sub(-1) == "/" do s = s:sub(1, -2) end
-	return s
+	if type(raw) ~= "string" then return home end
+	local s = raw:gsub("^%s+", ""):gsub("%s+$", "")
+	if s == "" then return home end
+	if s ~= raw then
+		local exact = toAbsLocalPath(raw, baseDir)
+		if exact and isReadableDir(exact) then
+			return exact
+		end
+	end
+	return toAbsLocalPath(s, baseDir) or home
 end
 
 local function formatSize(bytes)
@@ -1049,19 +1089,16 @@ local function rememberShareDir(dir)
 	end
 end
 
-local function isReadableDir(path)
-	if type(path) ~= "string" or path == "" then return false end
-	if type(noctalia.fileInfo) ~= "function" then return true end
-	local info = noctalia.fileInfo(path)
-	return info ~= nil and info.isDir == true
-end
-
 local function resolveShareStartDir(home)
 	local startPref = noctalia.getConfig("file_picker_start_dir")
 	if startPref == "home" then return home end
 	if startPref == "last_used" then
 		local last = noctalia.state.get("pc.lastPickerDir")
-		if last == RECENTS_VIEW or isReadableDir(last) then return last end
+		if last == RECENTS_VIEW then return last end
+		if type(last) == "string" and last:sub(1, 1) == "/" then
+			local norm = normalizeAbsPath(last)
+			if norm and isReadableDir(norm) then return norm end
+		end
 	end
 	local downloads = home .. "/Downloads"
 	return isReadableDir(downloads) and downloads or home
@@ -1073,7 +1110,9 @@ local function loadRecents(keepPathRev)
 	local q = (pickerState.filter or ""):lower()
 	local seen, candidates = {}, {}
 	local function addCandidate(p)
-		if type(p) ~= "string" or p == "" or seen[p] then return end
+		if type(p) ~= "string" or p:sub(1, 1) ~= "/" then return end
+		p = normalizeAbsPath(p) or p
+		if seen[p] then return end
 		seen[p] = true
 		local name = p:match("([^/]+)$") or p
 		local hidden = name:sub(1, 1) == "."
@@ -1130,6 +1169,12 @@ end
 local function loadPickerDir(dir, keepPathRev)
 	if not pickerState then return false end
 	if dir == RECENTS_VIEW then return loadRecents(keepPathRev) end
+	local base = (pickerState.dir ~= RECENTS_VIEW) and pickerState.dir or homeDir()
+	dir = toAbsLocalPath(dir, base)
+	if not dir or dir:sub(1, 1) ~= "/" then
+		pickerState.error = "Directory path must be absolute"
+		return false
+	end
 	if type(noctalia.listDir) ~= "function" then
 		pickerState.error = "Directory listing unavailable"
 		return false
@@ -1150,7 +1195,7 @@ local function loadPickerDir(dir, keepPathRev)
 	local q = (pickerState.filter or ""):lower()
 	local candidates = {}
 	for _, name in ipairs(rawNames) do
-		if type(name) == "string" and name ~= "." and name ~= ".." then
+		if type(name) == "string" and name ~= "" and name ~= "." and name ~= ".." and not name:find("/", 1, true) then
 			local hidden = name:sub(1, 1) == "."
 			if (pickerState.showHidden or not hidden)
 				and (q == "" or name:lower():find(q, 1, true) ~= nil) then
@@ -1291,6 +1336,8 @@ end
 
 local function pinSidebarDir(dir)
 	if type(dir) ~= "string" or dir == "" or dir == RECENTS_VIEW then return end
+	dir = toAbsLocalPath(dir, homeDir())
+	if not dir then return end
 	local list = noctalia.state.get("pc.pinnedDirs") or {}
 	local nextList, seen = {}, {}
 	for _, p in ipairs(list) do
@@ -1348,7 +1395,7 @@ local function buildSidebarPlaces(home)
 	if type(cfgDirs) == "table" then
 		for _, raw in ipairs(cfgDirs) do
 			if type(raw) == "string" and raw:gsub("%s+", "") ~= "" then
-				local resolved = resolveInputDir(raw)
+				local resolved = resolveInputDir(raw, home)
 				local label = (resolved == "/") and "/" or (resolved:match("([^/]+)$") or resolved)
 				addPlace(label, "folder", resolved, false)
 			end
@@ -1359,9 +1406,11 @@ local function buildSidebarPlaces(home)
 	if type(pinned) == "table" then
 		for _, raw in ipairs(pinned) do
 			if type(raw) == "string" and raw ~= "" then
-				local resolved = resolveInputDir(raw)
-				local label = (resolved == "/") and "/" or (resolved:match("([^/]+)$") or resolved)
-				addPlace(label, "pin", resolved, true)
+				local resolved = toAbsLocalPath(raw, home)
+				if resolved then
+					local label = (resolved == "/") and "/" or (resolved:match("([^/]+)$") or resolved)
+					addPlace(label, "pin", resolved, true)
+				end
 			end
 		end
 	end
@@ -1370,6 +1419,33 @@ end
 
 local function gridTileRow(items, gap)
 	return ui.row({ gap = gap, align = "start" }, items)
+end
+
+-- Keep every UI node strictly below Noctalia's 256-child truncation cap
+local function groupUiChildren(items, keyPrefix, gap)
+	if type(items) ~= "table" or #items <= PICKER_UI_CHUNK then
+		return items
+	end
+	local level = items
+	local depth = 0
+	while #level > PICKER_UI_CHUNK do
+		depth = depth + 1
+		local grouped = {}
+		for i = 1, #level, PICKER_UI_CHUNK do
+			local chunk = {}
+			local last = math.min(i + PICKER_UI_CHUNK - 1, #level)
+			for j = i, last do
+				table.insert(chunk, level[j])
+			end
+			table.insert(grouped, ui.column({
+				key = keyPrefix .. "-" .. tostring(depth) .. "-" .. tostring(#grouped + 1),
+				gap = gap or 6,
+				align = "stretch",
+			}, chunk))
+		end
+		level = grouped
+	end
+	return level
 end
 
 local function renderGridContent(p, visibleEntries, parent)
@@ -1585,7 +1661,7 @@ local function filePickerView()
 
 	local placeItems = {
 		ui.row({ gap = 4, align = "center", paddingH = 4 }, placesHeaderKids),
-		ui.scroll({ key = "pick-places-scroll", flexGrow = 1, gap = 4 }, placeRows),
+		ui.scroll({ key = "pick-places-scroll", flexGrow = 1, gap = 4 }, groupUiChildren(placeRows, "pick-place-chunk", 4)),
 	}
 
 	local count = #p.selected
@@ -1643,17 +1719,18 @@ local function filePickerView()
 	local scrollItems = (p.viewMode == "grid")
 		and renderGridContent(p, visibleEntries, parent)
 		or renderListContent(p, visibleEntries, parent)
+	local pagingControl = nil
 	if hasMoreAutoScan(p) then
-		table.insert(scrollItems, ui.row({ key = "pick-loading-more", paddingV = 8, justify = "center" }, {
+		pagingControl = ui.row({ key = "pick-loading-more", paddingV = 6, justify = "center" }, {
 			ui.label({
 				text = string.format("Loading items (%d / %d)...", p.scanOffset, math.min(#p.candidates, p.scanCap)),
 				fontSize = 11, color = "on_surface_variant",
 			}),
-		}))
+		})
 	elseif type(p.candidates) == "table" and p.scanOffset < #p.candidates then
 		local remaining = #p.candidates - p.scanOffset
-		table.insert(scrollItems, ui.row({
-			key = "pick-load-more", paddingV = 8, paddingH = 12, radius = 9,
+		pagingControl = ui.row({
+			key = "pick-load-more", paddingV = 6, paddingH = 12, radius = 9,
 			fill = "surface/0.8", border = "outline_variant/0.25", borderWidth = 1,
 			justify = "center", align = "center",
 			onClick = function()
@@ -1667,9 +1744,9 @@ local function filePickerView()
 				text = string.format("Load more (%d remaining)", remaining),
 				fontSize = 12, fontWeight = "medium", color = "primary",
 			}),
-		}))
+		})
 	end
-	if #scrollItems == 0 then
+	if #scrollItems == 0 and not hasMoreAutoScan(p) then
 		table.insert(scrollItems, ui.column({ paddingV = 36, align = "center", justify = "center", flexGrow = 1, gap = 6 }, {
 			ui.glyph({ name = "folder-open", size = 28, color = "on_surface_variant" }),
 			ui.label({ text = tr("panel.no_matches", "No matching files"), fontSize = 12, color = "on_surface_variant" }),
@@ -1684,7 +1761,10 @@ local function filePickerView()
 			mkInput({ key = "pick-path-" .. tostring(p.pathRev), value = p.pathDraft,
 				placeholder = isRecents and "Recents (type path to open)" or "/path/to/folder",
 				flexGrow = 1, onChange = function(v) p.pathDraft = v or "" end,
-				onSubmit = function(v) loadPickerDir(resolveInputDir(v or p.pathDraft), false); render() end }),
+				onSubmit = function(v)
+					loadPickerDir(resolveInputDir(v or p.pathDraft, isRecents and home or p.dir), false)
+					render()
+				end }),
 			mkInput({ key = "pick-filter-" .. tostring(p.sessionRev), value = p.filter,
 				placeholder = "Filter...", width = 145,
 				onChange = function(v) p.filter = v or ""; loadPickerDir(p.dir, true); render() end }),
@@ -1693,7 +1773,10 @@ local function filePickerView()
 	if p.error then
 		table.insert(browserKids, ui.label({ text = p.error, fontSize = 11, color = "error", maxLines = 2 }))
 	end
-	table.insert(browserKids, ui.scroll({ key = "pick-scroll", flexGrow = 1, gap = 6 }, scrollItems))
+	table.insert(browserKids, ui.scroll({ key = "pick-scroll", flexGrow = 1, gap = 6 }, groupUiChildren(scrollItems, "pick-chunk", 6)))
+	if pagingControl then
+		table.insert(browserKids, pagingControl)
+	end
 
 	local footerLeft = {}
 	if count == 1 then

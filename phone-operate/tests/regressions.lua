@@ -1,10 +1,11 @@
--- Regression checks for the phone-operate bar widget and panel.
+-- Regression checks for the phone-operate bar widget, panel, and service.
 -- The plugin uses the Lua-compatible subset of Luau. No processes are spawned.
 -- Run from the repository root, for example:
 --   lua phone-operate/tests/regressions.lua phone-operate widget
 --   lua phone-operate/tests/regressions.lua phone-operate panel
+--   lua phone-operate/tests/regressions.lua phone-operate service
 local directory, mode = arg[1], arg[2]
-assert(directory and mode, "usage: regressions.lua <plugin-dir> <widget|panel>")
+assert(directory and mode, "usage: regressions.lua <plugin-dir> <widget|panel|service>")
 
 local function noop() end
 
@@ -114,11 +115,50 @@ elseif mode == "panel" then
 		["pc.aliasMap"] = {},
 		["pc.trTable"] = {},
 	}
+	local lastTree = nil
 	local rendered = 0
+	local fs = {
+		["/mockhome"] = {isDir = true, entries = {"Downloads", "Pictures", "BigList", "space dir "}},
+		["/mockhome/Downloads"] = {isDir = true, entries = {"sub"}},
+		["/mockhome/Downloads/sub"] = {isDir = true, entries = {}},
+		["/mockhome/Pictures"] = {isDir = true, entries = {"avatar.png"}},
+		["/mockhome/Pictures/avatar.png"] = {isDir = false, size = 512, mtime = 10},
+		["/mockhome/space dir "] = {isDir = true, entries = {"note "}},
+		["/mockhome/space dir /note "] = {isDir = false, size = 5, mtime = 10},
+	}
+	local bigEntries = {}
+	for i = 1, 450 do
+		local name = string.format("file_%03d.txt", i)
+		bigEntries[i] = name
+		fs["/mockhome/BigList/" .. name] = {isDir = false, size = i, mtime = i}
+	end
+	fs["/mockhome/BigList"] = {isDir = true, entries = bigEntries}
+	local listDirCalls = {}
+	local deferredRuns = {}
+
+	local function findNodes(root, pred, acc)
+		acc = acc or {}
+		if type(root) ~= "table" then return acc end
+		if pred(root) then table.insert(acc, root) end
+		if type(root.children) == "table" then
+			for _, child in ipairs(root.children) do findNodes(child, pred, acc) end
+		end
+		return acc
+	end
+	local function assertMaxChildren(root, limit)
+		if type(root) ~= "table" then return end
+		if type(root.children) == "table" then
+			assert(#root.children <= limit,
+				"UI node " .. tostring(root.kind) .. " (" .. tostring(root.props and root.props.key)
+				.. ") exceeded " .. tostring(limit) .. " children: " .. tostring(#root.children))
+			for _, child in ipairs(root.children) do assertMaxChildren(child, limit) end
+		end
+	end
+
 	local env = setmetatable({
 		ui = makeUi(),
 		require = makeRequire(),
-		panel = {render = function() rendered = rendered + 1 end, close = noop},
+		panel = {render = function(tree) rendered = rendered + 1; lastTree = tree end, close = noop},
 		noctalia = {
 			state = {
 				get = function(key) return values[key] end,
@@ -128,8 +168,37 @@ elseif mode == "panel" then
 			getConfig = function(key)
 				return ({language = "en", enable_clipboard_action = true,
 					panel_placement = "attached", show_device_name = false,
-					battery_display = "icon_and_percent"})[key]
+					battery_display = "icon_and_percent",
+					file_picker_default_view = "list",
+					file_picker_start_dir = "downloads",
+					picker_quick_dirs = {"Pictures"}})[key]
 			end,
+			getenv = function(key) return key == "HOME" and "/mockhome" or nil end,
+			expandPath = function(p) return p:gsub("^~", "/mockhome") end,
+			listDir = function(dir)
+				assert(type(dir) == "string" and dir:sub(1, 1) == "/",
+					"listDir called with non-absolute path: " .. tostring(dir))
+				table.insert(listDirCalls, dir)
+				local entry = fs[dir]
+				if not entry or not entry.isDir then return nil, "no such dir" end
+				return entry.entries
+			end,
+			fileInfo = function(p)
+				assert(type(p) == "string" and p:sub(1, 1) == "/",
+					"fileInfo called with non-absolute path: " .. tostring(p))
+				local e = fs[p]
+				if not e then return nil end
+				return {isDir = e.isDir, size = e.size or 0, mtime = e.mtime or 0}
+			end,
+			runAsync = function(argv, cb)
+				if type(argv) == "table" and argv[1] == "true" then
+					table.insert(deferredRuns, cb)
+					return true
+				end
+				return false
+			end,
+			commandExists = function() return false end,
+			mkdirAll = noop,
 			pluginDataDir = function() return "/mock" end,
 			readFile = function() return nil end,
 			fileExists = function() return false end,
@@ -143,7 +212,118 @@ elseif mode == "panel" then
 	assert(loadfile(directory .. "/panel.luau", "t", env))()
 	env.render()
 	assert(rendered == 1, "panel did not render")
-	print("ok: panel builds dense UI child lists for connected/charging devices")
+
+	-- Open picker (starts in Downloads), test child & parent relative resolution, >256-row UI chunking, and external Load more
+	local shareBtn = findNodes(lastTree, function(n) return n.kind == "button" and n.props.key == "t-share" end)
+	shareBtn[1].props.onClick()
+	local pathIn = findNodes(lastTree, function(n) return n.kind == "input" and n.props.key and n.props.key:find("pick-path-", 1, true) end)
+	pathIn[1].props.onSubmit("sub")
+	assert(listDirCalls[#listDirCalls] == "/mockhome/Downloads/sub",
+		"relative child dir must resolve against active directory, got: " .. tostring(listDirCalls[#listDirCalls]))
+	pathIn = findNodes(lastTree, function(n) return n.kind == "input" and n.props.key and n.props.key:find("pick-path-", 1, true) end)
+	pathIn[1].props.onSubmit("../../BigList")
+	assert(listDirCalls[#listDirCalls] == "/mockhome/BigList",
+		"relative parent traversal must normalize cleanly, got: " .. tostring(listDirCalls[#listDirCalls]))
+	while #deferredRuns > 0 do table.remove(deferredRuns, 1)({exitCode = 0}) end
+	assertMaxChildren(lastTree, 256)
+	local scrollNode = findNodes(lastTree, function(n) return n.kind == "scroll" and n.props.key == "pick-scroll" end)
+	assert(#scrollNode == 1)
+	assert(#findNodes(scrollNode[1], function(n) return n.kind == "row" and n.props.key == "pick-load-more" end) == 0,
+		"pick-load-more must sit outside pick-scroll")
+	local loadMore = findNodes(lastTree, function(n) return n.kind == "row" and n.props.key == "pick-load-more" end)
+	assert(#loadMore == 1, "expected pick-load-more outside pick-scroll")
+	assert(#findNodes(lastTree, function(n) return n.kind == "row" and n.props.key and n.props.key:find("pick-file-", 1, true) end) == 400,
+		"expected all 400 initial files rendered in list view")
+	loadMore[1].props.onClick()
+	while #deferredRuns > 0 do table.remove(deferredRuns, 1)({exitCode = 0}) end
+	assertMaxChildren(lastTree, 256)
+	assert(#findNodes(lastTree, function(n) return n.kind == "row" and n.props.key and n.props.key:find("pick-file-", 1, true) end) == 450,
+		"expected all 450 files rendered after Load more")
+	local viewBtn = findNodes(lastTree, function(n) return n.kind == "button" and n.props.key == "pick-view" end)
+	viewBtn[1].props.onClick()
+	assertMaxChildren(lastTree, 256)
+	assert(#findNodes(lastTree, function(n) return n.kind == "column" and n.props.key and n.props.key:find("pick-gtile-", 1, true) end) == 450)
+	pathIn = findNodes(lastTree, function(n) return n.kind == "input" and n.props.key and n.props.key:find("pick-path-", 1, true) end)
+	pathIn[1].props.onSubmit("../space dir ")
+	assert(listDirCalls[#listDirCalls] == "/mockhome/space dir ",
+		"relative path with spaces must resolve cleanly, got: " .. tostring(listDirCalls[#listDirCalls]))
+
+	print("ok: panel builds dense UI child lists for connected/charging devices and handles >256 picker items")
+elseif mode == "service" then
+	local values, watches, asyncCmds, errors = {}, {}, {}, {}
+	local diskFiles = {}
+	local env
+	env = setmetatable({
+		os = setmetatable({time = function() return 1000 end}, {__index = os}),
+		require = function(p)
+			if p:find("adb", 1, true) then
+				return {listDevicesAsync = function(cb) cb({}) end, connectAsync = noop, disconnect = noop, usbMode = noop}
+			elseif p:find("scrcpy", 1, true) then
+				return {isRunning = function(_, cb) cb(false) end, start = function() return true end, stop = noop}
+			elseif p:find("persistence", 1, true) then
+				return {loadHistory = function() return {} end, loadName = function() return nil end, loadParams = function() return {} end, saveParams = noop, addHistory = noop}
+			elseif p:find("shell", 1, true) then
+				return assert(loadfile(directory .. "/lib/shell.luau", "t", env))()
+			elseif p:find("common", 1, true) then
+				return assert(loadfile(directory .. "/lib/common.luau", "t", env))()
+			end
+			error("unexpected require: " .. p)
+		end,
+		noctalia = {
+			state = {
+				get = function(k) return values[k] end,
+				set = function(k, v) values[k] = v; if watches[k] then watches[k](v) end end,
+				watch = function(k, cb) watches[k] = cb end,
+			},
+			getConfig = function(k)
+				if k == "state_update_interval" then return 30 end
+				if k == "poll_interval_ms" then return 3000 end
+				return "en"
+			end,
+			pluginDir = function() return directory end,
+			pluginDataDir = function() return "/mock" end,
+			readFile = function(p) return diskFiles[p] end,
+			writeFile = function(p, c) diskFiles[p] = c end,
+			commandExists = function() return true end,
+			runAsync = function(cmd, cb)
+				table.insert(asyncCmds, cmd)
+				if cmd:find("%.devices") then
+					if cb then cb({exitCode = 0, stdout = "(['dev1'],)", stderr = ""}) end
+				elseif cmd:find("Properties%.GetAll") and cmd:find("org%.kde%.kdeconnect%.device'") then
+					if cb then cb({exitCode = 0, stdout = "({'name': <'Phone'>, 'isPaired': <true>, 'isReachable': <true>},)", stderr = ""}) end
+				elseif cb then
+					cb({exitCode = 0, stdout = "(false,)", stderr = ""})
+				end
+				return true
+			end,
+			runStream = function() return true end,
+			togglePanel = function() return true end,
+			setUpdateInterval = noop,
+			notify = noop,
+			notifyError = function(title, body) table.insert(errors, {title, body}) end,
+			log = noop,
+			json = {encode = function() return "{}" end, decode = function() return {} end},
+		},
+	}, {__index = _G})
+	assert(loadfile(directory .. "/service.luau", "t", env))()
+	asyncCmds = {}
+
+	watches["pc.cmd"]({op = "share_file", device = "", paths = {"/tmp/trailing ", "/tmp/a#b?c%20d.txt"}, seq = 1})
+	assert(#asyncCmds == 1)
+	assert(asyncCmds[1] == "kdeconnect-cli --share 'file:///tmp/trailing%20' 'file:///tmp/a%23b%3Fc%2520d.txt' -d 'dev1'",
+		"expected encoded file:// URLs, got: " .. tostring(asyncCmds[1]))
+	assert(values["pc.recentFiles"][1] == "/tmp/trailing " and values["pc.recentFiles"][2] == "/tmp/a#b?c%20d.txt")
+
+	asyncCmds = {}
+	watches["pc.cmd"]({op = "share_file", device = "dev1", paths = {"relative.txt"}, seq = 2})
+	assert(#asyncCmds == 0 and #errors == 1, "relative share path must be rejected")
+
+	asyncCmds = {}
+	watches["pc.cmd"]({op = "sms_send", device = "dev1", destination = "123", text = "hi", attachment = "/tmp/att #1 ", seq = 3})
+	assert(#asyncCmds == 1 and asyncCmds[1]:find("--attachment 'file:///tmp/att%20%231%20'", 1, true) ~= nil,
+		"expected encoded attachment URL, got: " .. tostring(asyncCmds[1]))
+
+	print("ok: service encodes file:// URLs and rejects relative paths")
 else
 	error("Unknown test case: " .. tostring(mode))
 end

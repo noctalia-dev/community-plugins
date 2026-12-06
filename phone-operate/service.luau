@@ -209,6 +209,17 @@ local function persistField(key, value)
 	saveData(data)
 end
 
+local function filterAbsPaths(tbl)
+	if type(tbl) ~= "table" then return {} end
+	local out = {}
+	for _, p in ipairs(tbl) do
+		if type(p) == "string" and p:sub(1, 1) == "/" then
+			table.insert(out, p)
+		end
+	end
+	return out
+end
+
 do
 	local saved = loadData()
 	if saved.selected and type(saved.selected) == "string" and saved.selected ~= "" then
@@ -216,10 +227,11 @@ do
 	end
 	noctalia.state.set("pc.imageMap", saved.imageMap or {})
 	noctalia.state.set("pc.aliasMap", saved.aliasMap or {})
-	noctalia.state.set("pc.pinnedDirs", type(saved.pinnedDirs) == "table" and saved.pinnedDirs or {})
-	noctalia.state.set("pc.recentFiles", type(saved.recentFiles) == "table" and saved.recentFiles or {})
+	noctalia.state.set("pc.pinnedDirs", filterAbsPaths(saved.pinnedDirs))
+	noctalia.state.set("pc.recentFiles", filterAbsPaths(saved.recentFiles))
 	noctalia.state.set("pc.showHidden", saved.showHidden == true)
-	if type(saved.lastPickerDir) == "string" and saved.lastPickerDir ~= "" then
+	if type(saved.lastPickerDir) == "string"
+		and (saved.lastPickerDir == "__recents__" or saved.lastPickerDir:sub(1, 1) == "/") then
 		noctalia.state.set("pc.lastPickerDir", saved.lastPickerDir)
 	end
 end
@@ -692,6 +704,27 @@ end
 -- stop_all_cast, adb_connect, and usb_mode.
 local MAX_RECENT_FILES = 20
 
+-- Encode absolute local paths as percent-encoded file:// URLs so kdeconnect-cli /
+-- QUrl::fromUserInput cannot trim trailing spaces, resolve relative paths, or split #/?
+local function pathToFileUrl(path)
+	if type(path) ~= "string" or path:sub(1, 1) ~= "/" then return nil end
+	local encoded = path:gsub("([^A-Za-z0-9._~/-])", function(c)
+		return string.format("%%%02X", c:byte())
+	end)
+	return "file://" .. encoded
+end
+
+local function shareArgToUrl(raw)
+	if type(raw) ~= "string" or raw == "" then return nil, false end
+	if raw:sub(1, 1) == "/" then
+		return pathToFileUrl(raw), true
+	end
+	if raw:match("^file://") or raw:match("^https?://") then
+		return raw, false
+	end
+	return nil, false
+end
+
 local function resolveTargetDevice(dev)
 	local function kdeForAdb(serial)
 		for _, id in ipairs(deviceOrder) do
@@ -731,7 +764,7 @@ local function recordRecentFiles(paths)
 	local existing = noctalia.state.get("pc.recentFiles") or {}
 	local nextList, seen = {}, {}
 	local function add(p)
-		if type(p) == "string" and p ~= "" and not seen[p] and #nextList < MAX_RECENT_FILES then
+		if type(p) == "string" and p:sub(1, 1) == "/" and not seen[p] and #nextList < MAX_RECENT_FILES then
 			seen[p] = true
 			table.insert(nextList, p)
 		end
@@ -776,16 +809,30 @@ local function handleCommand(cmd)
 			return
 		end
 		local rawPaths = cmd.paths or (cmd.path and { cmd.path }) or {}
-		local files = {}
+		local displayItems, localFiles, shareUrls, rejected = {}, {}, {}, {}
 		for _, p in ipairs(rawPaths) do
 			if type(p) == "string" and p ~= "" then
-				table.insert(files, p)
+				local url, isLocal = shareArgToUrl(p)
+				if url then
+					table.insert(displayItems, p)
+					table.insert(shareUrls, url)
+					if isLocal then table.insert(localFiles, p) end
+				else
+					table.insert(rejected, p)
+				end
 			end
 		end
-		if #files > 0 then
+		if #rejected > 0 then
+			noctalia.log("[phone-operate] rejected non-absolute share path: " .. table.concat(rejected, ", "))
+			if #shareUrls == 0 then
+				noctalia.notifyError(t("error.share_failed"), "Path must be an absolute local path: " .. rejected[1])
+				return
+			end
+		end
+		if #shareUrls > 0 then
 			local quoted = {}
-			for _, f in ipairs(files) do
-				table.insert(quoted, shellQuote(f))
+			for _, url in ipairs(shareUrls) do
+				table.insert(quoted, shellQuote(url))
 			end
 			noctalia.runAsync(
 				"kdeconnect-cli --share " .. table.concat(quoted, " ")
@@ -795,14 +842,14 @@ local function handleCommand(cmd)
 						noctalia.notifyError(t("error.share_failed"), res.stderr or "")
 					end
 				end)
-			recordRecentFiles(files)
+			recordRecentFiles(localFiles)
 			local detail
-			if #files == 1 then
-				detail = files[1]
-			elseif #files <= 3 then
-				detail = table.concat(files, ", ")
+			if #displayItems == 1 then
+				detail = displayItems[1]
+			elseif #displayItems <= 3 then
+				detail = table.concat(displayItems, ", ")
 			else
-				detail = tostring(#files) .. " files (" .. files[1] .. ", " .. files[2] .. ", ...)"
+				detail = tostring(#displayItems) .. " files (" .. displayItems[1] .. ", " .. displayItems[2] .. ", ...)"
 			end
 			local aliasMap = noctalia.state.get("pc.aliasMap") or {}
 			local devRec = devices[targetDev]
@@ -815,7 +862,7 @@ local function handleCommand(cmd)
 		clearPendingPick()
 		local targetDev = resolveTargetDevice(dev)
 		local p = cmd.path
-		if targetDev ~= "" and type(p) == "string" and p ~= "" then
+		if targetDev ~= "" and type(p) == "string" and p:sub(1, 1) == "/" then
 			local map = noctalia.state.get("pc.imageMap") or {}
 			map[targetDev] = p
 			noctalia.state.set("pc.imageMap", map)
@@ -829,13 +876,13 @@ local function handleCommand(cmd)
 		persistField("showHidden", show)
 	elseif op == "set_last_picker_dir" then
 		local dir = cmd.path
-		if type(dir) == "string" and dir ~= "" then
+		if type(dir) == "string" and (dir == "__recents__" or dir:sub(1, 1) == "/") then
 			noctalia.state.set("pc.lastPickerDir", dir)
 			persistField("lastPickerDir", dir)
 		end
 	elseif op == "add_pinned_dir" then
 		local dir = cmd.path
-		if type(dir) == "string" and dir ~= "" then
+		if type(dir) == "string" and dir:sub(1, 1) == "/" then
 			local list = noctalia.state.get("pc.pinnedDirs") or {}
 			local nextList, seen = {}, {}
 			for _, p in ipairs(list) do
@@ -953,7 +1000,12 @@ local function handleCommand(cmd)
 			.. " --destination " .. shellQuote(cmd.destination or "")
 			.. " -d " .. shellQuote(dev)
 		if cmd.attachment and cmd.attachment ~= "" then
-			args = args .. " --attachment " .. shellQuote(cmd.attachment)
+			local attUrl = shareArgToUrl(cmd.attachment)
+			if not attUrl then
+				noctalia.notifyError(t("error.cli_failed"), "Attachment path must be an absolute local path")
+				return
+			end
+			args = args .. " --attachment " .. shellQuote(attUrl)
 		end
 		runCli(args, function(res)
 			if res and res.exitCode == 0 then
