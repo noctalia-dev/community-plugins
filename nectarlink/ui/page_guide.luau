@@ -16,7 +16,7 @@ local topics = {
     { "navigation", "history" }, { "refresh", "refresh" }, { "reload", "info-circle" }, { "search", "search" },
   } },
   { "compatibility", "device-mobile", {
-    { "fork", "device-mobile" }, { "niri", "info-circle" }, { "checks", "settings" }, { "theme", "palette" },
+    { "api", "device-mobile" }, { "niri", "info-circle" }, { "checks", "settings" }, { "theme", "palette" },
   } },
 }
 
@@ -47,11 +47,11 @@ function M.render(model, components, actions, width)
   end
   tabs[#tabs + 1] = ui.box({ width = tabWidth, height = 1, fill = palette("muted_border", 0.55) })
   tabs[#tabs + 1] = ui.button({
-    key = "help-fork", glyph = "external-link", glyphSize = 16,
-    text = noctalia.tr("setup.instructions"), tooltip = noctalia.tr("common.fork_help"),
+    key = "help-releases", glyph = "external-link", glyphSize = 16,
+    text = noctalia.tr("setup.instructions"), tooltip = noctalia.tr("common.releases_help"),
     width = tabWidth, height = 36, variant = "ghost", contentAlign = "start",
     onClick = function()
-      actions.send("open_fork")
+      actions.send("open_releases")
     end,
   })
   local notes = {}

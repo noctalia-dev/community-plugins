@@ -164,9 +164,9 @@ for i = 1, 5 do
   assert(#key("guide-notes").children == 4)
   assert(key("guide-layout").props.height <= key("page-body").props.height)
 end
-assert(key("help-fork").props.contentAlign == "start")
-key("help-fork").props.onClick()
-assert(last("open_fork"))
+assert(key("help-releases").props.contentAlign == "start")
+key("help-releases").props.onClick()
+assert(last("open_releases"))
 key("nav-messages").props.onClick()
 assert(not key("message-toolbar") and key("new-sms"))
 key("new-sms").props.onClick()
