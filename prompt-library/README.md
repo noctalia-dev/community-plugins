@@ -85,6 +85,9 @@ by hand or kept in Git. Saving writes a temporary file beside it and renames it.
 If the file cannot be read, the panel shows the error and keeps the last valid
 prompts; the editor will not overwrite a file it cannot read.
 
+The editor opens as a floating panel in the centre of the screen. Change its
+position with the `editor` Placement and Position settings.
+
 The plugin also writes `state.json` (recent prompts and expanded categories) to
 its data folder. It runs `wtype -s 1` once to check paste support, and each paste
 runs `sh -c 'sleep …; exec wtype …'` to send the shortcut. There is no network

@@ -124,5 +124,8 @@ id = "editor"
 entry = "editor_panel.luau"
 width = 560
 height = 620
-open_near_click = true
+# Opened from the library, not a bar widget, so there is no click to anchor to.
+placement = "floating"
+position = "center"
+open_near_click = false
 keyboard_focus = "exclusive"
