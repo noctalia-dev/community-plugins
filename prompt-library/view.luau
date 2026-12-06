@@ -3,7 +3,10 @@ local library = require("./library.luau")
 local paste = require("./paste.luau")
 local tr = noctalia.tr
 
-local RECENT_LIMIT = 3
+local RECENT_SHOWN = 3
+-- Keep a longer history than is shown, so Recent stays full when pinned or
+-- deleted prompts are skipped.
+local RECENT_HISTORY = 10
 
 local prompts, loadError = {}, nil
 local recent, rememberedExpanded = {}, {}
@@ -72,7 +75,7 @@ end
 local function remember(prompt)
   local updated = { prompt.id }
   for _, id in ipairs(recent) do
-    if id ~= prompt.id and #updated < RECENT_LIMIT then table.insert(updated, id) end
+    if id ~= prompt.id and #updated < RECENT_HISTORY then table.insert(updated, id) end
   end
   recent = updated
   saveState()
@@ -173,7 +176,13 @@ local function listRows()
     table.insert(rows, sectionLabel(tr("sections.pinned")))
     for _, prompt in ipairs(pinned) do table.insert(rows, promptRow(prompt, "pin", 0, true)) end
   end
-  local recents = setting("show_recent", true) and library.byId(prompts, recent) or {}
+  local recents = {}
+  if setting("show_recent", true) then
+    local skipPinned = setting("recent_skip_pinned", true)
+    for _, prompt in ipairs(library.byId(prompts, recent)) do
+      if #recents < RECENT_SHOWN and not (skipPinned and prompt.pinned) then table.insert(recents, prompt) end
+    end
+  end
   if #recents > 0 then
     table.insert(rows, sectionLabel(tr("sections.recent")))
     for _, prompt in ipairs(recents) do table.insert(rows, promptRow(prompt, "recent", 0, true)) end

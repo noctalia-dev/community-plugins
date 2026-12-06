@@ -32,7 +32,7 @@ prompt.
 The **Tree** and **List** buttons switch between categories and one flat list.
 In Tree view, the expand button opens every category, or closes them all when
 any is open. Pinned prompts and the three most recently used prompts appear at
-the top.
+the top; pinned prompts are left out of Recent unless you turn that off.
 
 Paste copies the prompt, closes the panel and sends a paste shortcut to the
 window that had focus. By default it uses the shortcut chosen in Noctalia's
@@ -56,6 +56,7 @@ noctalia msg panel-toggle ghillb/prompt-library:editor   # add a new prompt
 | `open_in_list_view` | `bool` | `false` | Open in List view, with every prompt in one list. |
 | `tree_open_state` | `select` | `collapsed` | Categories open `collapsed`, `expanded`, or as last left (`remember`). |
 | `show_recent` | `bool` | `true` | List the three most recently used prompts at the top. |
+| `recent_skip_pinned` | `bool` | `true` | Leave pinned prompts out of Recent, since they already appear at the top. |
 | `paste_delay_ms` | `int` | `150` | Milliseconds to wait after closing the panel before pasting (0–2000). |
 | `library_file` | `file` | empty | JSON file that stores prompts. Empty uses `prompts.json` in the plugin data folder. |
 

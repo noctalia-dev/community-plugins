@@ -84,6 +84,10 @@
       "label": "Show recent prompts",
       "description": "List the last three prompts you used at the top."
     },
+    "recent_skip_pinned": {
+      "label": "Leave pinned prompts out of Recent",
+      "description": "Pinned prompts already appear at the top, so Recent lists only unpinned ones."
+    },
     "paste_delay_ms": {
       "label": "Paste delay (ms)",
       "description": "Wait after closing the panel before pasting, so the previous window has focus again."

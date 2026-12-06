@@ -88,6 +88,13 @@ description_key = "settings.show_recent.description"
 default = true
 
 [[setting]]
+key = "recent_skip_pinned"
+type = "bool"
+label_key = "settings.recent_skip_pinned.label"
+description_key = "settings.recent_skip_pinned.description"
+default = true
+
+[[setting]]
 key = "paste_delay_ms"
 type = "int"
 label_key = "settings.paste_delay_ms.label"
