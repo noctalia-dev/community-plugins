@@ -8,18 +8,10 @@ local tr = noctalia.tr
 local form, sequence = nil, 0
 local render
 
-local function backToLibrary(expandPrompt)
-  if expandPrompt and expandPrompt.category ~= "" then
-    local view = noctalia.state.get("return_view") or {}
-    local keys = view.expanded or {}
-    table.insert(keys, "c:" .. expandPrompt.category)
-    if expandPrompt.subcategory ~= "" then
-      table.insert(keys, "s:" .. expandPrompt.category .. "\0" .. expandPrompt.subcategory)
-    end
-    view.expanded = keys
-    noctalia.state.set("return_view", view)
-  end
-  noctalia.togglePanel("ghillb/prompt-library:library")
+-- Plugin code cannot anchor a panel to the bar icon, so reopening the
+-- library from here would land it elsewhere; the editor closes to the bar.
+local function close()
+  panel.close()
 end
 
 -- Re-reads the file before writing, so a save never drops changes made since
@@ -37,20 +29,20 @@ local function save()
   local prompt = library.fromForm(form)
   local ok, err = writeWith(function(prompts) return library.upsert(prompts, prompt) end)
   if not ok then form.error = tr("errors.save_failed", { error = tostring(err) }); render(); return end
-  backToLibrary(prompt)
+  close()
 end
 
 local function delete()
   local ok, err = writeWith(function(prompts) return library.remove(prompts, form.id) end)
   if not ok then form.error = tr("errors.save_failed", { error = tostring(err) }); render(); return end
-  backToLibrary(nil)
+  close()
 end
 
 function render()
   if not form then return end
   panel.render(editor.render(form, {
     changed = function() render() end,
-    cancel = function() backToLibrary(nil) end,
+    cancel = close,
     save = save,
     delete = function() form.confirmDelete = true; render() end,
     cancelDelete = function() form.confirmDelete = nil; render() end,

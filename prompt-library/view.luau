@@ -81,9 +81,6 @@ end
 -- The editor is a separate panel: this one captures arrow keys for the list,
 -- which a multiline text field needs for its caret.
 local function edit(prompt)
-  local keys = {}
-  for key in pairs(expanded) do table.insert(keys, key) end
-  noctalia.state.set("return_view", { query = query, flattened = flattened, expanded = keys })
   noctalia.state.set("edit_request", { id = prompt and prompt.id or nil, nonce = noctalia.nowMs() })
   noctalia.togglePanel("ghillb/prompt-library:editor")
 end
@@ -284,13 +281,6 @@ function M.onOpen()
     expanded = library.groupKeys(prompts)
   elseif openState == "remember" then
     for _, key in ipairs(rememberedExpanded) do expanded[key] = true end
-  end
-  -- Coming back from the editor restores the view the user left.
-  local returning = noctalia.state.get("return_view")
-  if returning then
-    noctalia.state.set("return_view", nil)
-    query, flattened, expanded = returning.query or "", returning.flattened == true, {}
-    for _, key in ipairs(returning.expanded or {}) do expanded[key] = true end
   end
   render()
   paste.probe(function() render() end)

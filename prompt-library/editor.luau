@@ -97,13 +97,13 @@ function M.render(form, callbacks)
 
   return ui.column({ key = "editor-" .. session, flexGrow = 1, gap = 0 }, {
     ui.row({ gap = 8, align = "center", paddingH = 16, paddingV = 12 }, {
-      ui.button({ glyph = "arrow-left", tooltip = tr("back"), variant = "ghost", width = 32, controlSize = "sm",
-        onClick = callbacks.cancel }),
       ui.label({ text = form.existing and tr("editor.edit") or tr("editor.new"), fontSize = 17,
         fontWeight = "medium", flexGrow = 1 }),
       ui.button({ key = "pin", glyph = "pin", tooltip = tr(form.pinned and "editor.unpin" or "editor.pin"),
         variant = "ghost", width = 32, controlSize = "sm", selected = form.pinned,
         onClick = function() form.pinned = not form.pinned; callbacks.changed() end }),
+      ui.button({ key = "close", glyph = "x", tooltip = tr("close"), variant = "ghost", width = 32, controlSize = "sm",
+        onClick = callbacks.cancel }),
     }),
     ui.scroll({ flexGrow = 1 }, { ui.column({ gap = 14, paddingH = 16, paddingV = 4 }, {
       field(tr("editor.title"), ui.input({ key = "title-" .. session, value = form.title, focus = true,
