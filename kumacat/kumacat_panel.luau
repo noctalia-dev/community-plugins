@@ -3,7 +3,7 @@
 -- telemetry strip, and searchable/filterable 43-runner gallery.
 
 local runnersData = require("./runners_data.luau")
-local runnerFont = noctalia.loadFont("fonts/kumacat-runners.ttf")
+local runnerFont = noctalia.loadFont("fonts/kumacat-v2.ttf")
 
 local FUN_RUNNER_IDS = {
   ["cow-abduction"] = true,
