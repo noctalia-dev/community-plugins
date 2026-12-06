@@ -2,3 +2,4 @@
 local view = require("./view.luau")
 function onOpen() view.onOpen() end
 function onKey(chord, pressed) view.onKey(chord, pressed) end
+function onRowMenu(action, id) view.onMenu(action, id) end

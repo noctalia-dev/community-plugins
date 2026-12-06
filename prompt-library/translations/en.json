@@ -15,8 +15,7 @@
     "tree_view": "Tree view",
     "list_view": "List view",
     "clear_search": "Clear search",
-    "pin": "Pin to the top",
-    "unpin": "Unpin"
+    "more": "More actions"
   },
   "sections": {
     "pinned": "Pinned",
@@ -73,6 +72,10 @@
       "ctrl_v": "Ctrl+V",
       "shift_insert": "Shift+Insert"
     },
+    "insert_press_enter": {
+      "label": "Press Enter after pasting",
+      "description": "Send Enter right after the paste shortcut, for example to submit the prompt in a chat box."
+    },
     "tree_open_state": {
       "label": "Categories on open",
       "description": "Whether categories start collapsed, expanded or as you left them.",
@@ -120,5 +123,11 @@
       "label": "Open in list view",
       "description": "Start with every prompt in one scrollable list instead of categories."
     }
+  },
+  "menu": {
+    "pin": "Pin",
+    "unpin": "Unpin",
+    "delete": "Delete…",
+    "delete_confirm": "Delete “{title}”?"
   }
 }

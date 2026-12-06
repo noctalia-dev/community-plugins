@@ -24,10 +24,14 @@ Enable the plugin and add its `launcher` widget to your bar. Click the widget,
 then select **Add prompt**. Give the prompt a title and its text. Optionally pick
 a category and subcategory, or choose **New…** in either list to name a new one.
 
-Click a prompt or press Enter to use it. Each row has buttons to copy the prompt,
-paste it into the previous window, edit it, and pin it to the top. Type to search titles, categories
+Click a prompt or press Enter to use it. Each row has buttons to copy the prompt
+and paste it into the previous window. **More actions** swaps them for edit, pin
+and delete buttons; right-click it for the same actions as a menu. Deleting asks
+for confirmation in the row. Type to search titles, categories
 and prompt text. Up and Down move the selection; Shift+Enter copies the selected
-prompt.
+prompt. Tab and Shift+Tab step through the selected row's buttons, and Enter
+presses the focused one. In Tree view, categories are selectable too: Right opens a category or
+steps into it, Left closes it or steps out, and Enter or Tab toggles it.
 
 The **Tree** and **List** buttons switch between categories and one flat list.
 In Tree view, the expand button opens every category, or closes them all when
@@ -45,12 +49,20 @@ noctalia msg panel-toggle ghillb/prompt-library:library
 noctalia msg panel-toggle ghillb/prompt-library:editor   # add a new prompt
 ```
 
+To open the library next to the bar icon from a keyboard shortcut, bind this
+command in your compositor. It sends the bar widget a `toggle` event:
+
+```sh
+noctalia msg plugin ghillb/prompt-library:launcher focused toggle
+```
+
 ## Settings
 
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `row_action` | `select` | `insert` | Clicking a prompt or pressing Enter pastes it (`insert`) or copies it (`copy`). Paste falls back to copy when unavailable. |
 | `paste_shortcut` | `select` | `follow` | `follow` uses Noctalia's clipboard auto-paste setting; `ctrl_shift_v`, `ctrl_v` or `shift_insert` choose a shortcut. |
+| `insert_press_enter` | `bool` | `false` | Press Enter right after pasting, for example to submit the prompt in a chat box. |
 | `icon` | `select` | `books` | Icon for the bar widget and panel header: `books`, `prompt`, `library`, `message-chatbot`, `sparkles`, `bookmarks`, `quote`, `notes`, `script`, `ai`, `message-circle-bolt` or `clipboard-text`. |
 | `show_view_switch` | `bool` | `true` | Show the Tree and List buttons in the panel header. |
 | `open_in_list_view` | `bool` | `false` | Open in List view, with every prompt in one list. |

@@ -50,6 +50,11 @@ function M.insert(text)
   local delay = tonumber(noctalia.getConfig("paste_delay_ms")) or 150
   local argv = { "sh", "-c", 'sleep "$0"; exec wtype "$@"', string.format("%.3f", math.max(delay, 0) / 1000) }
   for _, arg in ipairs(SHORTCUTS[shortcut]) do table.insert(argv, arg) end
+  -- Some apps read the clipboard asynchronously, so Enter waits briefly
+  -- after the paste shortcut.
+  if noctalia.getConfig("insert_press_enter") == true then
+    for _, arg in ipairs({ "-s", "150", "-k", "Return" }) do table.insert(argv, arg) end
+  end
   panel.close()
   return noctalia.runAsync(argv)
 end

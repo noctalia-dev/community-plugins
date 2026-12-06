@@ -10,6 +10,16 @@ function onConfigChanged()
   applyIcon()
 end
 
-function onClick()
+local function toggleLibrary()
   noctalia.togglePanel("ghillb/prompt-library:library")
+end
+
+function onClick()
+  toggleLibrary()
+end
+
+-- `noctalia msg plugin ghillb/prompt-library:launcher focused toggle` opens the
+-- library from this widget, so a keybind can open it next to the bar icon.
+function onIpc(event)
+  if event == "toggle" then toggleLibrary() end
 end

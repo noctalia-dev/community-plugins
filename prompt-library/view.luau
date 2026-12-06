@@ -9,6 +9,9 @@ local RECENT_SHOWN = 3
 local RECENT_HISTORY = 10
 
 local prompts, loadError = {}, nil
+local confirmDeleteId = nil
+local actionsKey = nil -- row showing edit/pin/delete instead of copy/paste
+local focusedAction = nil -- id of the Tab-focused button on the highlighted row
 local recent, rememberedExpanded = {}, {}
 local query, flattened, expanded = "", false, {}
 local selected, openCount, searchReset = 1, 0, 0
@@ -57,19 +60,30 @@ end
 
 -- Re-reads the file first so a pin never drops edits made elsewhere, and
 -- leaves a library it cannot parse untouched.
-local function togglePin(prompt)
+local function writeLibrary(change)
   local path = library.path()
   local current, err = library.load(path)
   if current then
-    for _, item in ipairs(current) do
-      if item.id == prompt.id then item.pinned = not item.pinned end
-    end
-    local ok, saveErr = library.save(path, current)
+    local ok, saveErr = library.save(path, change(current))
     if not ok then err = saveErr end
   end
   reload()
   if err then loadError = tr("errors.save_failed", { error = tostring(err) }) end
   render()
+end
+
+local function togglePin(id)
+  writeLibrary(function(current)
+    for _, item in ipairs(current) do
+      if item.id == id then item.pinned = not item.pinned end
+    end
+    return current
+  end)
+end
+
+local function deletePrompt(id)
+  confirmDeleteId = nil
+  writeLibrary(function(current) return library.remove(current, id) end)
 end
 
 local function remember(prompt)
@@ -109,11 +123,81 @@ local function indent(depth)
   return ui.row({ width = depth * 18, visible = depth > 0 }, {})
 end
 
-local function promptRow(prompt, section, depth, showPath)
+-- Edit, pin and delete are occasional, so they live in a native menu that
+-- opens from the row's "more" button. Its callback must be a panel global,
+-- so panel.luau forwards it to M.onMenu.
+local function openMenu(prompt)
+  local opened = panel.openContextMenu({
+    items = {
+      { id = "edit", label = tr("actions.edit") },
+      { id = "pin", label = tr(prompt.pinned and "menu.unpin" or "menu.pin") },
+      { kind = "separator" },
+      { id = "delete", label = tr("menu.delete") },
+    },
+    onActivate = "onRowMenu",
+    context = prompt.id,
+  })
+  if not opened then noctalia.log("prompt-library: context menu did not open") end
+end
+
+local function confirmRow(prompt, key, depth)
+  return ui.row({ key = key .. ":confirm", gap = 8, align = "center", paddingH = 8, paddingV = 6, radius = 8,
+    fill = "error/0.08" }, {
+    indent(depth),
+    ui.label({ text = tr("menu.delete_confirm", { title = prompt.title }), color = "error", fontSize = 12,
+      maxLines = 1, flexGrow = 1 }),
+    ui.button({ text = tr("cancel"), variant = "ghost", controlSize = "sm",
+      onClick = function() confirmDeleteId = nil; render() end }),
+    ui.button({ text = tr("delete"), variant = "destructive", controlSize = "sm",
+      onClick = function() deletePrompt(prompt.id) end }),
+  })
+end
+
+-- Noctalia opens its native menu only from a right click, so a left click on
+-- "more" swaps the row's copy/paste buttons for edit, pin and delete instead.
+local function rowActions(prompt, key, showActions)
+  local more = { id = "more", glyph = "dots-vertical", tooltip = tr("actions.more"),
+    run = function() actionsKey = not showActions and key or nil; render() end,
+    props = { selected = showActions, onRightClick = function() openMenu(prompt) end } }
+  if showActions then
+    return {
+      { id = "edit", glyph = "pencil", tooltip = tr("actions.edit"), run = function() actionsKey = nil; edit(prompt) end },
+      { id = "pin", glyph = prompt.pinned and "pin-filled" or "pin", tooltip = tr(prompt.pinned and "menu.unpin" or "menu.pin"),
+        run = function() togglePin(prompt.id) end },
+      { id = "delete", glyph = "trash", tooltip = tr("delete"),
+        run = function() actionsKey = nil; focusedAction = nil; confirmDeleteId = prompt.id; render() end },
+      more,
+    }
+  end
+  local actions = { { id = "copy", glyph = "copy", tooltip = tr("actions.copy"), run = function() activate(prompt, "copy") end } }
+  if paste.insertAvailable() then
+    table.insert(actions, { id = "insert", glyph = "corner-down-left", tooltip = tr("actions.insert"),
+      run = function() activate(prompt, "insert") end })
+  end
+  table.insert(actions, more)
+  return actions
+end
+
+-- Tab moves a focus outline through the highlighted row's buttons only; the
+-- host's own Tab order would walk every button in the list.
+local function rowButtons(actions, key, isSelected)
+  local buttons = {}
+  for _, action in ipairs(actions) do
+    local spec = { key = key .. ":" .. action.id, glyph = action.glyph, tooltip = action.tooltip, width = 28,
+      controlSize = "sm", onClick = action.run,
+      variant = (isSelected and focusedAction == action.id) and "outline" or "ghost" }
+    for name, value in pairs(action.props or {}) do spec[name] = value end
+    table.insert(buttons, ui.button(spec))
+  end
+  return buttons
+end
+
+local function promptRow(prompt, section, depth, showPath, parent)
   local key = section .. ":" .. prompt.id
-  table.insert(visibleIds, { key = key, prompt = prompt })
+  if confirmDeleteId == prompt.id then return confirmRow(prompt, key, depth) end
+  local actions = rowActions(prompt, key, actionsKey == key)
+  table.insert(visibleIds, { key = key, prompt = prompt, parent = parent, actions = actions })
   local isSelected = #visibleIds == selected
-  local insertable = paste.insertAvailable()
   local preview = string.match(prompt.text, "^%s*([^\n]*)") or ""
   local subtitle = showPath and library.pathLabel(prompt) or ""
   return ui.row({ key = key, gap = 6, align = "center", paddingH = 8, paddingV = 6, radius = 8,
@@ -127,25 +211,23 @@ local function promptRow(prompt, section, depth, showPath)
       }),
       ui.label({ text = preview, fontSize = 12, color = "on_surface_variant", maxLines = 1 }),
     }),
-    ui.button({ glyph = "copy", tooltip = tr("actions.copy"), variant = "ghost", width = 28, controlSize = "sm",
-      onClick = function() activate(prompt, "copy") end }),
-    ui.button({ glyph = "corner-down-left", tooltip = tr("actions.insert"), variant = "ghost", width = 28,
-      controlSize = "sm", visible = insertable, onClick = function() activate(prompt, "insert") end }),
-    ui.button({ glyph = "pencil", tooltip = tr("actions.edit"), variant = "ghost", width = 28, controlSize = "sm",
-      onClick = function() edit(prompt) end }),
-    ui.button({ glyph = prompt.pinned and "pin-filled" or "pin", tooltip = tr(prompt.pinned and "actions.unpin" or "actions.pin"),
-      variant = "ghost", width = 28, controlSize = "sm", onClick = function() togglePin(prompt) end }),
+    table.unpack(rowButtons(actions, key, isSelected)),
   })
 end
 
-local function groupRow(key, name, count, depth)
+local function setGroupOpen(key, open)
+  expanded[key] = open or nil
+  if setting("tree_open_state", "collapsed") == "remember" then saveState() end
+  render()
+end
+
+local function groupRow(key, name, count, depth, parent)
   local open = expanded[key] == true
+  table.insert(visibleIds, { key = key, group = true, parent = parent })
+  local index = #visibleIds
   return ui.row({ key = key, gap = 6, align = "center", paddingH = 8, paddingV = 7, radius = 8,
-    onClick = function()
-      expanded[key] = not open or nil
-      if setting("tree_open_state", "collapsed") == "remember" then saveState() end
-      render()
-    end }, {
+    fill = index == selected and "primary/0.12" or "#00000000",
+    onClick = function() selected, focusedAction = index, nil; setGroupOpen(key, not open) end }, {
     indent(depth),
     ui.glyph({ name = open and "chevron-down" or "chevron-right", size = 16, color = "on_surface_variant" }),
     ui.label({ text = name, fontWeight = depth == 0 and "semibold" or "medium", flexGrow = 1, maxLines = 1 }),
@@ -200,12 +282,12 @@ local function listRows()
     local categoryKey = "c:" .. category.name
     table.insert(rows, groupRow(categoryKey, category.name, category.count, 0))
     if expanded[categoryKey] then
-      for _, prompt in ipairs(category.prompts) do table.insert(rows, promptRow(prompt, "all", 1, false)) end
+      for _, prompt in ipairs(category.prompts) do table.insert(rows, promptRow(prompt, "all", 1, false, categoryKey)) end
       for _, sub in ipairs(category.subcategories) do
         local subKey = "s:" .. category.name .. "\0" .. sub.name
-        table.insert(rows, groupRow(subKey, sub.name, #sub.prompts, 1))
+        table.insert(rows, groupRow(subKey, sub.name, #sub.prompts, 1, categoryKey))
         if expanded[subKey] then
-          for _, prompt in ipairs(sub.prompts) do table.insert(rows, promptRow(prompt, "all", 2, false)) end
+          for _, prompt in ipairs(sub.prompts) do table.insert(rows, promptRow(prompt, "all", 2, false, subKey)) end
         end
       end
     end
@@ -277,10 +359,19 @@ function render()
       ui.row({ gap = 4, align = "center", visible = #prompts > 0 }, {
         ui.input({ key = "search-" .. openCount .. "-" .. searchReset, value = query, focus = true,
           placeholder = tr("search"), flexGrow = 1,
-          onChange = function(value) query = value; selected = 1; render() end,
+          onChange = function(value) query = value; selected, focusedAction = 1, nil; render() end,
           onSubmit = function()
             local entry = visibleIds[selected]
-            if entry then activate(entry.prompt, defaultAction()) end
+            if entry and entry.actions and focusedAction then
+              for _, action in ipairs(entry.actions) do
+                if action.id == focusedAction then action.run(); return end
+              end
+            end
+            if entry and entry.group then
+              setGroupOpen(entry.key, not expanded[entry.key])
+            elseif entry then
+              activate(entry.prompt, defaultAction())
+            end
           end }),
         ui.button({ key = "search-clear", glyph = "x", tooltip = tr("actions.clear_search"), variant = "ghost",
           width = 32, controlSize = "sm", visible = query ~= "",
@@ -295,12 +386,63 @@ end
 local function move(delta)
   if #visibleIds == 0 then return end
   selected = math.clamp(selected + delta, 1, #visibleIds)
+  focusedAction = nil
+  render()
+end
+
+-- Tree keys: Right opens a closed group or steps into an open one; Left
+-- closes an open group or steps out to the parent group.
+local function stepIn()
+  local entry = visibleIds[selected]
+  if not entry or not entry.group then return end
+  if not expanded[entry.key] then
+    setGroupOpen(entry.key, true)
+  else
+    move(1)
+  end
+end
+
+local function stepOut()
+  local entry = visibleIds[selected]
+  if not entry then return end
+  if entry.group and expanded[entry.key] then
+    setGroupOpen(entry.key, false)
+    return
+  end
+  for index, candidate in ipairs(visibleIds) do
+    if candidate.key == entry.parent then
+      selected, focusedAction = index, nil
+      render()
+      return
+    end
+  end
+end
+
+local function cycleAction(step)
+  local entry = visibleIds[selected]
+  if entry and entry.group then
+    setGroupOpen(entry.key, not expanded[entry.key])
+    return
+  end
+  if not entry or not entry.actions then return end
+  local count, index = #entry.actions, 0
+  for i, action in ipairs(entry.actions) do
+    if action.id == focusedAction then index = i end
+  end
+  if index == 0 then
+    index = step > 0 and 1 or count
+  else
+    index = (index - 1 + step) % count + 1
+  end
+  focusedAction = entry.actions[index].id
   render()
 end
 
 local M = {}
 
 function M.onOpen()
+  actionsKey, focusedAction = nil, nil
+  confirmDeleteId = nil
   openCount += 1
   query, selected = "", 1
   loadState()
@@ -321,9 +463,26 @@ function M.onKey(chord, pressed)
   if not pressed then return end
   if chord == "Down" then move(1)
   elseif chord == "Up" then move(-1)
+  elseif chord == "Tab" then cycleAction(1)
+  elseif chord == "shift+Tab" or chord == "shift+ISO_Left_Tab" then cycleAction(-1)
+  elseif chord == "Right" then stepIn()
+  elseif chord == "Left" then stepOut()
   elseif chord == "shift+Return" then
     local entry = visibleIds[selected]
-    if entry then activate(entry.prompt, "copy") end
+    if entry and entry.prompt then activate(entry.prompt, "copy") end
+  end
+end
+
+function M.onMenu(action, id)
+  if action == "edit" then
+    for _, prompt in ipairs(prompts) do
+      if prompt.id == id then edit(prompt) end
+    end
+  elseif action == "pin" then
+    togglePin(id)
+  elseif action == "delete" then
+    confirmDeleteId = id
+    render()
   end
 end
 

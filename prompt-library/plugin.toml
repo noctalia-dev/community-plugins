@@ -34,6 +34,13 @@ options = [
 ]
 
 [[setting]]
+key = "insert_press_enter"
+type = "bool"
+label_key = "settings.insert_press_enter.label"
+description_key = "settings.insert_press_enter.description"
+default = false
+
+[[setting]]
 key = "icon"
 type = "select"
 label_key = "settings.icon.label"
@@ -124,7 +131,7 @@ width = 560
 height = 620
 open_near_click = true
 keyboard_focus = "exclusive"
-capture_keys = ["Up", "Down", "shift+Return"]
+capture_keys = ["Up", "Down", "Left", "Right", "Tab", "shift+Tab", "shift+ISO_Left_Tab", "shift+Return"]
 
 [[panel]]
 id = "editor"
