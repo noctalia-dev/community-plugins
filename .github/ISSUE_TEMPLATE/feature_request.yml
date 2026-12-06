@@ -106,6 +106,7 @@ body:
         - desktop-launcher
         - desktop-lyrics
         - discord-voice
+        - discord-voice-controls
         - dnf-updater
         - dns-switcher
         - drive-health
