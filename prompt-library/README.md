@@ -1,0 +1,89 @@
+# Prompt Library
+
+Keep reusable prompts in categories and subcategories, then copy them or paste
+them straight into the window you were working in.
+
+## Plugin
+
+| Field | Value |
+| --- | --- |
+| ID | `ghillb/prompt-library` |
+| Entries | Bar widget: `launcher`; panels: `panel`, `editor` |
+
+## Requirements
+
+Noctalia v5 with plugin API 33 or newer.
+
+Optional: `wtype` on `PATH` and a compositor with the Wayland virtual keyboard
+protocol, such as Hyprland, Sway or niri, to paste into the previous window.
+Without them, prompts are copied to the clipboard and the paste button is hidden.
+
+## Usage
+
+Enable the plugin and add its `launcher` widget to your bar. Click the widget,
+then select **Add prompt**. Give the prompt a title and its text and, optionally,
+a category, a subcategory and a pin.
+
+Click a prompt or press Enter to use it. Each row has buttons to copy the prompt,
+paste it into the previous window and edit it. Type to search titles, categories
+and prompt text. Up and Down move the selection; Shift+Enter copies the selected
+prompt.
+
+The **Flat** switch lists every prompt without categories. Collapse all and
+Expand all close or open every category. Pinned prompts and the three most
+recently used prompts appear at the top.
+
+Paste copies the prompt, closes the panel and sends a paste shortcut to the
+window that had focus. By default it uses the shortcut chosen in Noctalia's
+clipboard auto-paste setting (`[shell] clipboard_auto_paste`), and the paste
+button is hidden while that is off. Choose a shortcut in the plugin settings to
+use paste independently.
+
+```sh
+noctalia msg panel-toggle ghillb/prompt-library:panel
+noctalia msg panel-toggle ghillb/prompt-library:editor   # add a new prompt
+```
+
+## Settings
+
+| Setting | Type | Default | Description |
+| --- | --- | --- | --- |
+| `row_action` | `select` | `insert` | Clicking a prompt or pressing Enter pastes it (`insert`) or copies it (`copy`). Paste falls back to copy when unavailable. |
+| `paste_shortcut` | `select` | `follow` | `follow` uses Noctalia's clipboard auto-paste setting; `ctrl_shift_v`, `ctrl_v` or `shift_insert` choose a shortcut. |
+| `show_flatten_toggle` | `bool` | `true` | Show the Flat switch in the panel header. |
+| `open_flattened` | `bool` | `false` | Open with every prompt in one list. |
+| `tree_open_state` | `select` | `collapsed` | Categories open `collapsed`, `expanded`, or as last left (`remember`). |
+| `show_recent` | `bool` | `true` | List the three most recently used prompts at the top. |
+| `paste_delay_ms` | `int` | `150` | Milliseconds to wait after closing the panel before pasting (0–2000). |
+| `library_file` | `file` | empty | JSON file that stores prompts. Empty uses `prompts.json` in the plugin data folder. |
+
+## Notes
+
+Prompts are stored as JSON:
+
+```json
+{
+  "version": 1,
+  "prompts": [
+    {
+      "id": "root-cause",
+      "title": "Find root cause",
+      "category": "Workflow",
+      "subcategory": "Debugging",
+      "text": "Identify the underlying cause before changing code.",
+      "pinned": true
+    }
+  ]
+}
+```
+
+`category`, `subcategory` and `pinned` are optional; a subcategory needs a
+category. The panel reads the file each time it opens, so it can also be edited
+by hand or kept in Git. Saving writes a temporary file beside it and renames it.
+If the file cannot be read, the panel shows the error and keeps the last valid
+prompts; the editor will not overwrite a file it cannot read.
+
+The plugin also writes `state.json` (recent prompts and expanded categories) to
+its data folder. It runs `wtype -s 1` once to check paste support, and each paste
+runs `sh -c 'sleep …; exec wtype …'` to send the shortcut. There is no network
+access. Removing the plugin leaves your prompts in place.

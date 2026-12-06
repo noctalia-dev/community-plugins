@@ -1,0 +1,101 @@
+{
+  "title": "Prompt Library",
+  "search": "Search prompts…",
+  "close": "Close",
+  "back": "Back",
+  "cancel": "Cancel",
+  "delete": "Delete",
+  "actions": {
+    "copy": "Copy",
+    "insert": "Paste into the previous window",
+    "edit": "Edit",
+    "add": "Add prompt",
+    "settings": "Settings",
+    "flatten": "Flat",
+    "flatten_tooltip": "Show every prompt in one list",
+    "collapse_all": "Collapse all",
+    "expand_all": "Expand all"
+  },
+  "sections": {
+    "pinned": "Pinned",
+    "recent": "Recent",
+    "all": "All prompts"
+  },
+  "empty": {
+    "title": "No prompts yet",
+    "body": "Add a prompt, then copy or paste it from here.",
+    "no_matches": "No prompts match your search."
+  },
+  "editor": {
+    "new": "New prompt",
+    "edit": "Edit prompt",
+    "title": "Title",
+    "title_hint": "e.g. Find root cause",
+    "category": "Category",
+    "subcategory": "Subcategory",
+    "optional": "Optional",
+    "category_hint": "Categories group prompts. A subcategory needs a category.",
+    "category_existing": "Existing categories: {names}",
+    "text": "Prompt",
+    "text_hint": "The text to copy or paste",
+    "pinned": "Pin to the top of the library",
+    "save": "Save prompt",
+    "delete_confirm": "Delete this prompt?"
+  },
+  "validation": {
+    "title": "Enter a title.",
+    "text": "Enter the prompt text.",
+    "subcategory": "Enter a category for this subcategory."
+  },
+  "errors": {
+    "no_data_dir": "The library location is unavailable.",
+    "invalid_json": "The library file is not valid JSON: {error}",
+    "missing_prompts": "The library file has no \"prompts\" list.",
+    "save_failed": "Could not save the library: {error}",
+    "copy_failed": "Could not copy the prompt.",
+    "insert_failed": "Could not paste the prompt. It is still on the clipboard."
+  },
+  "settings": {
+    "row_action": {
+      "label": "Clicking a prompt",
+      "description": "What happens when you click a prompt or press Enter. Paste falls back to copy when it is unavailable.",
+      "insert": "Paste into the previous window",
+      "copy": "Copy to the clipboard"
+    },
+    "paste_shortcut": {
+      "label": "Paste shortcut",
+      "description": "Key combination sent to paste. Follow Noctalia uses the clipboard auto-paste setting; paste is hidden when that is off.",
+      "follow": "Follow Noctalia",
+      "ctrl_shift_v": "Ctrl+Shift+V",
+      "ctrl_v": "Ctrl+V",
+      "shift_insert": "Shift+Insert"
+    },
+    "show_flatten_toggle": {
+      "label": "Show Flat switch",
+      "description": "Show the switch that lists every prompt without categories."
+    },
+    "open_flattened": {
+      "label": "Open as a flat list",
+      "description": "Start with every prompt in one scrollable list."
+    },
+    "tree_open_state": {
+      "label": "Categories on open",
+      "description": "Whether categories start collapsed, expanded or as you left them.",
+      "collapsed": "Collapsed",
+      "expanded": "Expanded",
+      "remember": "As last left"
+    },
+    "show_recent": {
+      "label": "Show recent prompts",
+      "description": "List the last three prompts you used at the top."
+    },
+    "paste_delay_ms": {
+      "label": "Paste delay (ms)",
+      "description": "Wait after closing the panel before pasting, so the previous window has focus again."
+    },
+    "library_file": {
+      "label": "Library file",
+      "description": "JSON file that stores your prompts. Leave empty to use the plugin's data folder."
+    }
+  }
+}

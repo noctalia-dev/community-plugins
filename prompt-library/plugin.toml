@@ -1,0 +1,107 @@
+id = "ghillb/prompt-library"
+name = "Prompt Library"
+version = "0.1.0"
+plugin_api = 33
+author = "ghillb"
+license = "MIT"
+icon = "prompt"
+description = "Organise reusable prompts in categories, then copy or paste them into the focused window."
+tags = ["bar", "panel", "productivity", "ai", "utility"]
+dependencies = ["wtype"]
+
+[[setting]]
+key = "row_action"
+type = "select"
+label_key = "settings.row_action.label"
+description_key = "settings.row_action.description"
+default = "insert"
+options = [
+  { value = "insert", label_key = "settings.row_action.insert" },
+  { value = "copy", label_key = "settings.row_action.copy" },
+]
+
+[[setting]]
+key = "paste_shortcut"
+type = "select"
+label_key = "settings.paste_shortcut.label"
+description_key = "settings.paste_shortcut.description"
+default = "follow"
+options = [
+  { value = "follow", label_key = "settings.paste_shortcut.follow" },
+  { value = "ctrl_shift_v", label_key = "settings.paste_shortcut.ctrl_shift_v" },
+  { value = "ctrl_v", label_key = "settings.paste_shortcut.ctrl_v" },
+  { value = "shift_insert", label_key = "settings.paste_shortcut.shift_insert" },
+]
+
+[[setting]]
+key = "show_flatten_toggle"
+type = "bool"
+label_key = "settings.show_flatten_toggle.label"
+description_key = "settings.show_flatten_toggle.description"
+default = true
+
+[[setting]]
+key = "open_flattened"
+type = "bool"
+label_key = "settings.open_flattened.label"
+description_key = "settings.open_flattened.description"
+default = false
+
+[[setting]]
+key = "tree_open_state"
+type = "select"
+label_key = "settings.tree_open_state.label"
+description_key = "settings.tree_open_state.description"
+default = "collapsed"
+options = [
+  { value = "collapsed", label_key = "settings.tree_open_state.collapsed" },
+  { value = "expanded", label_key = "settings.tree_open_state.expanded" },
+  { value = "remember", label_key = "settings.tree_open_state.remember" },
+]
+
+[[setting]]
+key = "show_recent"
+type = "bool"
+label_key = "settings.show_recent.label"
+description_key = "settings.show_recent.description"
+default = true
+
+[[setting]]
+key = "paste_delay_ms"
+type = "int"
+label_key = "settings.paste_delay_ms.label"
+description_key = "settings.paste_delay_ms.description"
+default = 150
+min = 0
+max = 2000
+advanced = true
+
+[[setting]]
+key = "library_file"
+type = "file"
+label_key = "settings.library_file.label"
+description_key = "settings.library_file.description"
+default = ""
+extensions = [".json"]
+advanced = true
+
+[[widget]]
+id = "launcher"
+entry = "widget.luau"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 560
+height = 620
+open_near_click = true
+keyboard_focus = "exclusive"
+capture_keys = ["Up", "Down", "shift+Return"]
+
+[[panel]]
+id = "editor"
+entry = "editor_panel.luau"
+width = 560
+height = 620
+open_near_click = true
+keyboard_focus = "exclusive"
