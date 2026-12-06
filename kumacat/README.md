@@ -11,7 +11,12 @@ An animated 43-runner bar widget and hardware telemetry HUD for Noctalia. It cur
 
 ## Usage
 
-Add the "KumaCat" widget to any bar from Settings -> Bar -> Add Widget. Select the widget to toggle an attached telemetry HUD panel showing CPU, memory, and GPU gauges, a live synchronized runner preview, a 43-runner visual gallery picker, and a direct shortcut to plugin settings. Select anywhere outside the panel to dismiss it.
+Add the "KumaCat" widget to any bar from Settings -> Bar -> Add Widget. Select the widget to toggle an attached telemetry HUD panel featuring:
+- A live synchronized runner header with a **Random Runner (Shuffle)** button and a direct shortcut to plugin settings.
+- A clickable **CPU / RAM / GPU** telemetry strip: click any stat cell to switch which metric drives the runner on the fly.
+- A searchable, filterable **43-runner gallery** (`All`, `Animals`, `Fun & Color`): click any tile to switch runners immediately.
+
+Select anywhere outside the panel to dismiss it.
 
 The panel can also be toggled directly over IPC:
 
@@ -41,7 +46,7 @@ All settings live in Plugin Settings (accessible from Settings -> Plugins -> Kum
 ## Notes
 
 - **Zero external commands or network calls:** KumaCat reads hardware telemetry exclusively from Noctalia's built-in `noctalia.systemStats()`. No subprocesses are spawned and no network calls are made.
-- **Minimal local storage:** Selecting a runner from the in-panel Runner Gallery writes its ID to `selected_runner.txt` inside `noctalia.pluginDataDir()` so gallery picks persist across restarts. Changing `runner_style` in Plugin Settings clears this override.
+- **Minimal local storage:** Selecting a runner or drive metric from the HUD panel writes `selected_runner.txt` or `selected_metric.txt` inside `noctalia.pluginDataDir()` so panel picks persist across restarts. Changing `runner_style` or `drive_metric` in Plugin Settings clears the corresponding override.
 - **Zero-FPS idle sleep with 12s grace period:** When `sleep_enabled` is on and the active metric stays at or below `sleep_threshold` for 12 continuous seconds, `kumacat.luau` pauses the active runner on its first frame and switches `noctalia.setUpdateInterval` from the `60ms` animation tick to `poll_interval` (`2000ms` by default), eliminating animation timer wakeups while idle.
 - **GPU power hygiene:** On Noctalia releases supporting explicit GPU monitoring (`noctalia.setGpuMonitoring`, API 46), the bar widget only requests GPU probing when `drive_metric` is set to `gpu`, and the HUD panel requests GPU probing on `onOpen()` and releases it on `onClose()`.
 - **Artwork & license credits (`MIT AND Apache-2.0`):**
