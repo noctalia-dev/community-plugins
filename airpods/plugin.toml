@@ -1,25 +1,25 @@
 # AirPods for Noctalia. A port of the Omarchy bar widget by GM (thisisgm):
 #   https://github.com/thisisgm/omarchy-pods
-# The Lua/UI layer here is MIT; the librepods daemon it drives is GPL-3.0 and is
-# NOT bundled with this plugin (see README).
+# The Lua/UI layer here is MIT; the pods daemon it drives is a separate project
+# and is NOT bundled with this plugin (see README).
 
 id = "harveywuk/airpods"
 name = "AirPods"
-version = "1.0.1"
+version = "2.0.0"
 plugin_api = 24
 author = "harveywuk"
 license = "MIT"
 icon = "device-airpods"
 description = "AirPods battery, listening mode, adaptive noise, Conversation Awareness, One-Bud ANC and ear detection in the bar."
 tags = ["audio", "bar", "panel", "service", "hardware", "indicator"]
-dependencies = ["librepods-ctl"]
+dependencies = ["pods"]
 
 # Plugin-level: shared by the service (and every entry). Edited in Settings -> Plugins.
 [[setting]]
-key = "ctl_path"
+key = "pods_path"
 type = "file"
-label_key = "settings.ctl_path.label"
-description_key = "settings.ctl_path.description"
+label_key = "settings.pods_path.label"
+description_key = "settings.pods_path.description"
 default = ""
 
 [[widget]]

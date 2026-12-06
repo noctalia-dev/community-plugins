@@ -4,7 +4,7 @@
     "on": "Вкл."
   },
   "errors": {
-    "ctl_rejected": "librepods-ctl отклонил команду"
+    "pods_rejected": "pods отклонил изменение"
   },
   "panel": {
     "adaptive_noise": "Адаптивное шумоподавление",
@@ -13,7 +13,7 @@
     "charging": "Заряжается",
     "conversation_awareness": "Распознавание разговора",
     "conversation_awareness_caption": "Уменьшать громкость, когда вы начинаете говорить",
-    "daemon_down": "librepods не запущен",
+    "daemon_down": "pods не запущен",
     "ear": {
       "both": "Приостанавливать воспроизведение, когда оба наушника вынуты",
       "headset_on": "Приостанавливать воспроизведение при извлечении",
@@ -23,7 +23,7 @@
     "ear_detection": "Обнаружение наушников",
     "guidance": {
       "connected": "Откройте футляр или подключите AirPods, чтобы увидеть уровень заряда и настройки прослушивания.",
-      "daemon_down": "Запустите фоновую службу librepods, чтобы увидеть уровень заряда и настройки прослушивания."
+      "daemon_down": "Запустите фоновую службу pods, чтобы увидеть уровень заряда и настройки прослушивания."
     },
     "headphones": "Наушники",
     "in_ear": "В ухе",
@@ -46,9 +46,9 @@
     "title": "AirPods"
   },
   "settings": {
-    "ctl_path": {
-      "description": "Оставьте поле пустым, чтобы найти librepods-ctl в PATH.",
-      "label": "Путь к librepods-ctl"
+    "pods_path": {
+      "description": "Оставьте поле пустым, чтобы найти pods в PATH.",
+      "label": "Путь к pods"
     },
     "hide_when_disconnected": {
       "description": "Полностью скрывает значок с панели, если ему нечего отображать.",
@@ -56,7 +56,7 @@
     }
   },
   "widget": {
-    "daemon_down": "librepods не запущен",
+    "daemon_down": "pods не запущен",
     "mode": "Режим",
     "not_connected": "Не подключено"
   }

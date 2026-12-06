@@ -1,8 +1,8 @@
 --!nonstrict
--- AirPods backend. The service is the single owner of the librepods state file
--- and of every librepods-ctl subprocess. The widget and panel read the published
--- snapshot and send commands through the shared state channel, so the control
--- verbs are never spawned from the UI VMs.
+-- AirPods backend. The service is the single owner of the pods state file and
+-- of every `pods set` subprocess. The widget and panel read the published
+-- snapshot and send commands through the shared state channel, so the daemon
+-- is never driven from the UI VMs.
 
 local SNAPSHOT_KEY = "airpods_snapshot"
 local COMMAND_KEY = "airpods_command"
@@ -67,8 +67,8 @@ local function podFrom(raw)
 	return pod
 end
 
--- Port of Model.parseStatus from the Omarchy widget. The daemon publishes one
--- line of JSON at $XDG_STATE_HOME/librepods/status.json and removes the file
+-- Port of Model.parseStatus from the Omarchy widget. The pods daemon publishes
+-- one line of JSON at $XDG_STATE_HOME/pods/status.json and removes the file
 -- when it stops.
 local function parseStatus(raw)
 	local status = {
@@ -99,24 +99,24 @@ local function parseStatus(raw)
 
 	local text = noctalia.string.trim(tostring(raw or ""))
 	if text == "" then
-		status.lastError = "The librepods status file is empty"
+		status.lastError = "The pods status file is empty"
 		return status
 	end
 
 	local parsed = noctalia.json.decode(text)
 	if type(parsed) ~= "table" then
-		status.lastError = "Could not read the librepods status file"
+		status.lastError = "Could not read the pods status file"
 		return status
 	end
 	if parsed.schema_version == nil then
-		status.lastError = "The librepods status file carried no schema_version"
+		status.lastError = "The pods status file carried no schema_version"
 		return status
 	end
 
 	local schemaVersion = intOr(parsed.schema_version, 0)
 	if schemaVersion > SUPPORTED_SCHEMA then
 		status.schemaTooNew = true
-		status.lastError = "librepods speaks status schema " .. tostring(schemaVersion)
+		status.lastError = "pods speaks status schema " .. tostring(schemaVersion)
 			.. ", this plugin reads " .. tostring(SUPPORTED_SCHEMA)
 		return status
 	end
@@ -224,16 +224,16 @@ local stateHome = noctalia.getenv("XDG_STATE_HOME")
 if stateHome == nil or stateHome == "" then
 	stateHome = home .. "/.local/state"
 end
-local statusPath = stateHome .. "/librepods/status.json"
+local statusPath = stateHome .. "/pods/status.json"
 
-local function configuredCtlPath()
-	local p = noctalia.getConfig("ctl_path")
+local function configuredPodsPath()
+	local p = noctalia.getConfig("pods_path")
 	if p == nil or p == "" then
-		return "librepods-ctl"
+		return "pods"
 	end
 	return p
 end
-local ctlPath = configuredCtlPath()
+local podsPath = configuredPodsPath()
 
 local function noiseModeName(mode)
 	if mode == NOISE_OFF then return noctalia.tr("panel.mode.off") end
@@ -294,23 +294,25 @@ local function availableModes()
 	return modes
 end
 
-local function noiseModeVerb(mode)
-	local verbs = {
-		[NOISE_OFF] = "noise:off",
-		[NOISE_ANC] = "noise:anc",
-		[NOISE_TRANSPARENCY] = "noise:transparency",
-		[NOISE_ADAPTIVE] = "noise:adaptive",
+-- The words `pods set noise` takes.
+local function noiseModeValue(mode)
+	local values = {
+		[NOISE_OFF] = "off",
+		[NOISE_ANC] = "anc",
+		[NOISE_TRANSPARENCY] = "transparency",
+		[NOISE_ADAPTIVE] = "adaptive",
 	}
-	return verbs[mode] or ""
+	return values[mode] or ""
 end
 
-local function earDetectionVerb(behavior)
-	local verbs = {
-		[EAR_PAUSE_ONE_OUT] = "ear:one",
-		[EAR_PAUSE_BOTH_OUT] = "ear:both",
-		[EAR_DISABLED] = "ear:off",
+-- The words `pods set ear_detection` takes.
+local function earDetectionValue(behavior)
+	local values = {
+		[EAR_PAUSE_ONE_OUT] = "one",
+		[EAR_PAUSE_BOTH_OUT] = "both",
+		[EAR_DISABLED] = "off",
 	}
-	return verbs[behavior] or ""
+	return values[behavior] or ""
 end
 
 local function applyOptimistic(field, value)
@@ -514,14 +516,15 @@ local function refresh()
 	readStatusFile(true)
 end
 
--- Single slot: a verb sent while another is in flight replaces the queued one
--- rather than being dropped, which is what a slider drag produces.
-local function sendVerb(verb, field, optimistic)
-	if verb == "" then
+-- Runs `pods set <key> <value>`. Single slot: a change sent while another is in
+-- flight replaces the queued one rather than being dropped, which is what a
+-- slider drag produces.
+local function sendChange(key, value, field, optimistic)
+	if value == "" then
 		return
 	end
 	if commandRunning then
-		queued = { verb = verb, field = field, optimistic = optimistic }
+		queued = { key = key, value = value, field = field, optimistic = optimistic }
 		pendingField = field
 		pendingValue = optimistic
 		applyOptimistic(field, optimistic)
@@ -536,16 +539,17 @@ local function sendVerb(verb, field, optimistic)
 	commandRunning = true
 	publish()
 
-	noctalia.runAsync({ ctlPath, verb }, function(result)
+	noctalia.runAsync({ podsPath, "set", key, value }, function(result)
 		commandRunning = false
 		if result.exitCode ~= 0 then
 			-- Clearing the hold also stops the deadline that would have re-read,
 			-- so refresh here to snap back to the daemon's own value.
 			clearPending()
 			refresh()
+			-- `pods set` prints the daemon's refusal on stderr and exits non-zero.
 			local msg = elideError(result.stderr)
 			if msg == "" then
-				msg = noctalia.tr("errors.ctl_rejected")
+				msg = noctalia.tr("errors.pods_rejected")
 			end
 			actionStatus = msg
 			actionStatusDeadline = nowMs() + ACTION_STATUS_MS
@@ -553,7 +557,7 @@ local function sendVerb(verb, field, optimistic)
 		if queued ~= nil then
 			local nextCmd = queued
 			queued = nil
-			sendVerb(nextCmd.verb, nextCmd.field, nextCmd.optimistic)
+			sendChange(nextCmd.key, nextCmd.value, nextCmd.field, nextCmd.optimistic)
 		else
 			publish()
 		end
@@ -564,7 +568,7 @@ local function setNoiseMode(mode)
 	local modes = availableModes()
 	for _, m in ipairs(modes) do
 		if m == mode then
-			sendVerb(noiseModeVerb(mode), "noiseMode", mode)
+			sendChange("noise", noiseModeValue(mode), "noiseMode", mode)
 			return
 		end
 	end
@@ -591,19 +595,19 @@ end
 
 local function setAdaptiveNoiseLevel(level)
 	local clamped = math.max(0, math.min(100, math.floor((tonumber(level) or 0) + 0.5)))
-	sendVerb("adaptive:" .. tostring(clamped), "adaptiveNoiseLevel", clamped)
+	sendChange("adaptive_level", tostring(clamped), "adaptiveNoiseLevel", clamped)
 end
 
 local function setConversationalAwareness(enabled)
-	sendVerb(enabled and "ca:on" or "ca:off", "conversationalAwareness", enabled)
+	sendChange("conversational_awareness", tostring(enabled), "conversationalAwareness", enabled)
 end
 
 local function setOneBudANC(enabled)
-	sendVerb(enabled and "onebud:on" or "onebud:off", "oneBudANC", enabled)
+	sendChange("one_bud_anc", tostring(enabled), "oneBudANC", enabled)
 end
 
 local function setEarDetectionBehavior(behavior)
-	sendVerb(earDetectionVerb(behavior), "earDetectionBehavior", behavior)
+	sendChange("ear_detection", earDetectionValue(behavior), "earDetectionBehavior", behavior)
 end
 
 local function cycleEarDetection()
@@ -648,7 +652,7 @@ noctalia.setUpdateInterval(POLL_INTERVAL_MS)
 
 function update()
 	local now = nowMs()
-	-- Bounds the optimistic hold, and re-reads because a verb that changed nothing
+	-- Bounds the optimistic hold, and re-reads because a change that altered nothing
 	-- leaves the daemon's file untouched, so no state change fires to correct the display.
 	local force = false
 	if pendingField ~= "" and now > settleDeadline then
