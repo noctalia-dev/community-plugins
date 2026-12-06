@@ -1116,8 +1116,8 @@ rev = "12e0501c445c2bd44033e31b7e4b5feeec76ba55"
 [[plugin]]
 id = "icefish/phone-connect"
 name = "Phone Connect"
-version = "0.2.2"
-updated_at = 1794264677
+version = "0.2.3"
+updated_at = 1796530365
 added_at = 1785500232
 author = "icefish"
 license = "MIT"
