@@ -20,7 +20,7 @@ run from anywhere in Luciole.
 
 ## Same window vs. new window
 
-Both switches are variables at the top of the script:
+The switch is a variable at the top of the script:
 
 - `SAME_WINDOW=1` (default) tries to reuse the starting window. The script asks
   the compositor which window is focused, remembers it, brings it back after the

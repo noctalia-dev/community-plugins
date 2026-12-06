@@ -119,5 +119,6 @@ failing silently.
 | Trash | `gio` |
 
 Settings and menu usage counts live under `$XDG_STATE_HOME/luciole` (usually
-`~/.local/state/luciole`). Results are written beside their source, so those
-folders must be writable.
+`~/.local/state/luciole`). `flock` is used when available so concurrent
+invocations do not lose counts, but it is optional. Results are written beside
+their source, so those folders must be writable.

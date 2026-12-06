@@ -88,7 +88,8 @@ local function actionErrorText(err)
   if err == "identity_failed" then
     return tr("identity_failed")
   end
-  if err == "stat_timeout" or err == "stat_failed" or err == "identity_parse" then
+  if err == "stat_timeout" or err == "stat_failed" or err == "identity_parse"
+    or err == "exec_timeout" or err == "exec_failed" then
     return tr("identity_check_failed")
   end
   if err == "symlink" then
@@ -192,6 +193,8 @@ local function stateSignature()
       table.concat(row.warnings or {}, "+"),
       row.action or "",
       row.readOnly and "ro" or "",
+      row.path or "",
+      row.hasDoc and "doc" or "",
     }, "|"))
   end
   return table.concat(parts, "\n")

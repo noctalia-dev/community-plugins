@@ -111,8 +111,23 @@ pick() {
     return 1
   }
 
-  awk -v f="$choice" '{ n = $1; sub(/^[0-9]+ /, "") } $0 == f { n++; found = 1 } { print n, $0 } END { if (!found) print 1, f }' "$state" > "$state.tmp" \
-    && mv "$state.tmp" "$state"
+  # Use a private temporary for the read-modify-write so concurrent invocations
+  # cannot clobber each other's file, and serialize the update with flock when
+  # it is available so usage counts are not lost. Counting is best effort: a
+  # read-only state folder must not stop the chosen action.
+  _tmp=$(mktemp "$state.XXXXXX" 2>/dev/null)
+  if [ -n "$_tmp" ]; then
+    if command -v flock >/dev/null 2>&1; then
+      (
+        flock 9
+        awk -v f="$choice" '{ n = $1; sub(/^[0-9]+ /, "") } $0 == f { n++; found = 1 } { print n, $0 } END { if (!found) print 1, f }' "$state" > "$_tmp" \
+          && mv -- "$_tmp" "$state"
+      ) 9>"$state.lock" || rm -f "$_tmp"
+    else
+      awk -v f="$choice" '{ n = $1; sub(/^[0-9]+ /, "") } $0 == f { n++; found = 1 } { print n, $0 } END { if (!found) print 1, f }' "$state" > "$_tmp" \
+        && mv -- "$_tmp" "$state" || rm -f "$_tmp"
+    fi
+  fi
 
   printf '%s\n' "$choice"
 }
@@ -128,23 +143,80 @@ ask_range() {
   printf '%s\n' "$r"
 }
 
-unique_file() { p=$1; b=${p%.*}; e=${p##*.}; n=2; while [ -e "$p" ] || [ -L "$p" ]; do p="$b-$n.$e"; n=$((n + 1)); done; printf '%s\n' "$p"; }
-unique_dir()  { p=$1; n=2; while [ -e "$p" ] || [ -L "$p" ]; do p="$1-$n"; n=$((n + 1)); done; printf '%s\n' "$p"; }
-unique_path() {
-  _d=${1%/*}; _n=${1##*/}
+# file_stem <path>: basename without its final extension. Unlike ${path%.*}
+# this only looks at the last path component, so a dotted directory never
+# truncates the name, and a dotfile such as .bashrc is left intact.
+file_stem() {
+  _s=${1##*/}
+  case $_s in
+    ?*.*) _s=${_s%.*} ;;
+  esac
+  printf '%s\n' "$_s"
+}
+
+# file_ext <path>: final extension of the name, empty for a dotfile or a name
+# without a dot. Never returns a slash from a dotted directory.
+file_ext() {
+  _s=${1##*/}
+  case $_s in
+    .*) : ;;
+    *.*) printf '%s\n' "${_s##*.}" ;;
+    *) : ;;
+  esac
+}
+
+# unique_file <path>: reserve the first free path by creating it exclusively, so
+# a file that appears in the meantime can never be mistaken for ours and later
+# deleted by a failure path. The number goes before the extension:
+# name-2.pdf, name-2.tar.gz, .name-2.
+unique_file() {
+  _d=${1%/*}; [ "$_d" = "$1" ] && _d="."
+  _n=${1##*/}
   case $_n in
     .*)  _b=$_n;        _e="" ;;
     *.*) _b=${_n%.*};   _e=.${_n##*.} ;;
     *)   _b=$_n;        _e="" ;;
   esac
-  _i=2
-  _p="$_d/$_b-$_i$_e"
-  while [ -e "$_p" ] || [ -L "$_p" ]; do
+  _i=1
+  while :; do
+    if [ "$_i" -eq 1 ]; then
+      _p="$_d/$_n"
+    else
+      _p="$_d/$_b-$_i$_e"
+    fi
+    if ( set -C; : > "$_p" ) 2>/dev/null; then
+      printf '%s\n' "$_p"
+      return 0
+    fi
     _i=$((_i + 1))
-    _p="$_d/$_b-$_i$_e"
+    [ "$_i" -gt 999 ] && return 1
   done
-  printf '%s\n' "$_p"
 }
+
+# unique_dir <path>: create the first free directory exclusively. The caller
+# no longer runs `mkdir -p`, so a symlink appearing at the chosen name cannot
+# redirect the output into its target.
+unique_dir() {
+  _b=$1; _i=1
+  while :; do
+    if [ "$_i" -eq 1 ]; then
+      _p=$_b
+    else
+      _p="$_b-$_i"
+    fi
+    if mkdir -- "$_p" 2>/dev/null; then
+      printf '%s\n' "$_p"
+      return 0
+    fi
+    _i=$((_i + 1))
+    [ "$_i" -gt 999 ] && return 1
+  done
+}
+
+# reserve_file <path>: atomically claim one exact name, refusing an existing
+# file, directory, or dangling symlink. Used where a taken name must be skipped
+# rather than turned into a numbered variant.
+reserve_file() { ( set -C; : > "$1" ) 2>/dev/null; }
 
 qpdf_ok() { [ "$1" -eq 0 ] || [ "$1" -eq 3 ]; }
 page_count() { pdfinfo "$1" 2>/dev/null | awk '/^Pages:/ { print $2 }'; }
@@ -257,7 +329,7 @@ convert_av() {
   dur=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$1" 2>/dev/null)
   dur_us=$(awk -v d="$dur" 'BEGIN { printf "%d", d * 1000000 }')
 
-  setsid ffmpeg -nostdin -hide_banner -loglevel error -progress "$prog" -nostats \
+  setsid ffmpeg -y -nostdin -hide_banner -loglevel error -progress "$prog" -nostats \
     -i "$1" $6 -f "$2" "$3" &
   pid=$!
 
@@ -293,7 +365,7 @@ convert_av() {
 # ==============================================================================
 
 do_compress() {
-  out=$(unique_file "$dir/$base-compressed.pdf")
+  out=$(unique_file "$dir/$base-compressed.pdf") || return 1
   pages=$(page_count "$f")
   log=$(mktemp)
   setsid gs -dNOPAUSE -dBATCH -sDEVICE=pdfwrite -dCompatibilityLevel=1.4 \
@@ -307,60 +379,59 @@ do_compress() {
 }
 
 do_ocr() {
-  out=$(unique_file "$dir/$base-ocr.pdf")
+  out=$(unique_file "$dir/$base-ocr.pdf") || return 1
   pages=
   setsid ocrmypdf --skip-text -l "$OCR_LANG" "$f" "$out" >/dev/null 2>&1 &
   track "$!" measure_none; rc=$?
-  [ "$rc" -eq 0 ] || { rm -f "$out"; return 1; }
+  [ "$rc" -eq 0 ] && [ -s "$out" ] || { rm -f "$out"; return 1; }
 }
 
 do_images() {
-  folder=$(unique_dir "$dir/$base-pages")
-  mkdir -p "$folder"
+  folder=$(unique_dir "$dir/$base-pages") || return 1
   pages=$(page_count "$f")
   setsid pdftoppm -r "$dpi" "-$imgfmt" "$f" "$folder/page" &
   track "$!" measure_files; rc=$?
   [ "$rc" -eq 0 ] || { rm -rf "$folder"; return 1; }
+  [ -n "$(ls -A "$folder")" ] || { rm -rf "$folder"; return 2; }
 }
 
 do_pages() {
-  folder=$(unique_dir "$dir/$base-pages")
-  mkdir -p "$folder"
+  folder=$(unique_dir "$dir/$base-pages") || return 1
   pages=$(page_count "$f")
   setsid qpdf --split-pages=1 "$f" "$folder/page.pdf" &
   track "$!" measure_files; rc=$?
   qpdf_ok "$rc" || { rm -rf "$folder"; return 1; }
+  [ -n "$(ls -A "$folder")" ] || { rm -rf "$folder"; return 2; }
 }
 
 do_extract() {
-  out=$(unique_file "$dir/$base-extract.pdf")
+  out=$(unique_file "$dir/$base-extract.pdf") || return 1
   pages=
   log=$(mktemp)
   setsid qpdf --progress "$f" --pages . "$range" -- "$out" >"$log" 2>&1 &
   track "$!" measure_qpdf; rc=$?
   rm -f "$log"
-  qpdf_ok "$rc" || { rm -f "$out"; return 1; }
+  qpdf_ok "$rc" && [ -s "$out" ] || { rm -f "$out"; return 1; }
 }
 
 do_rotate() {
-  out=$(unique_file "$dir/$base-rotated.pdf")
+  out=$(unique_file "$dir/$base-rotated.pdf") || return 1
   pages=$(page_count "$f")
   log=$(mktemp)
   setsid qpdf --progress "--rotate=$angle" "$f" "$out" >"$log" 2>&1 &
   track "$!" measure_qpdf; rc=$?
   rm -f "$log"
-  qpdf_ok "$rc" || { rm -f "$out"; return 1; }
+  qpdf_ok "$rc" && [ -s "$out" ] || { rm -f "$out"; return 1; }
 }
 
 do_text() {
-  out=$(unique_file "$dir/$base.txt")
+  out=$(unique_file "$dir/$base.txt") || return 1
   pdftotext -layout "$f" "$out" || { rm -f "$out"; return 1; }
   [ -s "$out" ] || { rm -f "$out"; return 1; }
 }
 
 do_embedded() {
-  folder=$(unique_dir "$dir/$base-images")
-  mkdir -p "$folder"
+  folder=$(unique_dir "$dir/$base-images") || return 1
   pdfimages -all "$f" "$folder/img" || { rm -rf "$folder"; return 1; }
   [ -n "$(ls -A "$folder")" ] || { rmdir "$folder"; return 2; }
 }
@@ -404,11 +475,11 @@ copy_into() {
     target="$2/${item##*/}"
     if [ -d "$item" ] && [ ! -L "$item" ]; then
       if ! { [ -d "$target" ] && [ ! -L "$target" ]; }; then
-        if [ -e "$target" ] || [ -L "$target" ]; then
-          target=$(unique_path "$target")
-          renamed=$((renamed + 1))
-        fi
-        mkdir -- "$target" || { failed=$((failed + 1)); continue; }
+        # unique_dir creates the chosen name atomically, so a symlink or file
+        # that appears at the base name can never redirect the merge.
+        _new=$(unique_dir "$target") || { failed=$((failed + 1)); continue; }
+        [ "$_new" != "$target" ] && renamed=$((renamed + 1))
+        target=$_new
       fi
       copy_into "$item" "$target"
     else
@@ -420,8 +491,15 @@ copy_into() {
           tick
           continue
         fi
-        target=$(unique_path "$target")
+        target=$(unique_file "$target") || { failed=$((failed + 1)); continue; }
         renamed=$((renamed + 1))
+      else
+        # Claim the exact name before copying. If another process won the race,
+        # fall back to a numbered name instead of overwriting its file.
+        if ! reserve_file "$target"; then
+          target=$(unique_file "$target") || { failed=$((failed + 1)); continue; }
+          renamed=$((renamed + 1))
+        fi
       fi
       copy_one "$item" "$target"
     fi
@@ -484,14 +562,16 @@ compress_folder_contents() {
 
     kind=$(kind_of "$f")
     dir=$(dirname -- "$f")
-    base=$(basename -- "${f%.*}")
+    base=$(file_stem "$f")
     label=${f##*/}
 
     case $kind in
       image)
         need convert
-        out="$dir/$base-compressed.${f##*.}"
+        ext=$(file_ext "$f")
+        out="$dir/$base-compressed${ext:+.$ext}"
         if [ -e "$out" ] || [ -L "$out" ]; then skip=$((skip + 1)); continue; fi
+        reserve_file "$out" || { skip=$((skip + 1)); continue; }
         progress $(( (idx - 1) * 100 / total )) "Compressing $idx/$total" "$label"
         convert "$f" -quality 85 "$out" || { rm -f "$out"; fail=$((fail + 1)); continue; }
         ;;
@@ -499,6 +579,7 @@ compress_folder_contents() {
         need ffmpeg ffprobe
         out="$dir/$base-compressed.mp4"
         if [ -e "$out" ] || [ -L "$out" ]; then skip=$((skip + 1)); continue; fi
+        reserve_file "$out" || { skip=$((skip + 1)); continue; }
         progress $(( (idx - 1) * 100 / total )) "Compressing $idx/$total" "$label"
         av_verb="Compressing"
         convert_av "$f" mp4 "$out" "$idx" "$total" \
@@ -511,6 +592,7 @@ compress_folder_contents() {
         need gs
         out="$dir/$base-compressed.pdf"
         if [ -e "$out" ] || [ -L "$out" ]; then skip=$((skip + 1)); continue; fi
+        reserve_file "$out" || { skip=$((skip + 1)); continue; }
         progress $(( (idx - 1) * 100 / total )) "Compressing $idx/$total" "$label"
         log=$(mktemp)
         setsid gs -dNOPAUSE -dBATCH -sDEVICE=pdfwrite -dCompatibilityLevel=1.4 \
@@ -691,7 +773,7 @@ $folder_actions"
     exit 1
   fi
 
-  if [ -n "$wpid" ]; then
+  if [ -n "$wpid" ] && command -v gio >/dev/null 2>&1; then
     tid=$(notify -i -A "delete|Delete originals" "$tool_title" "$summary")
     act=""
     if [ -n "$tid" ] && [ "$tid" != 0 ]; then
@@ -701,7 +783,13 @@ $folder_actions"
         sleep 0.5
       done
     fi
-    [ "$act" = delete ] && gio trash -- "$@" && notify "$tool_title" "Moved originals to Trash"
+    if [ "$act" = delete ]; then
+      if gio trash -- "$@"; then
+        notify "$tool_title" "Moved originals to Trash"
+      else
+        notify "$tool_title" "Could not move originals to Trash"
+      fi
+    fi
   else
     notify "$tool_title" "$summary"
   fi
@@ -758,7 +846,8 @@ $actions"
   if [ "$action" = "Merge images into PDF" ]; then
     [ $# -ge 2 ] || { notify "$tool_title" "Select at least 2 images to merge"; exit 1; }
     progress 0 "Merge Images" "$# files"
-    out=$(unique_file "$(dirname "$1")/merged.pdf")
+    out=$(unique_file "$(dirname "$1")/merged.pdf") \
+      || { notify "$tool_title" "Could not choose an output name"; exit 1; }
     setsid img2pdf "$@" -o "$out" >/dev/null 2>&1 &
     track "$!" measure_none; rc=$?
     [ "$rc" -eq 0 ] && [ -s "$out" ] && ok=1 || { rm -f "$out"; fail=1; }
@@ -767,29 +856,38 @@ $actions"
     for f in "$@"; do
       idx=$((idx + 1))
       check_state; [ "$cancelled" = 1 ] && break
-      dir=$(dirname "$f"); base=$(basename "${f%.*}"); label=${f##*/}
+      dir=$(dirname "$f"); base=$(file_stem "$f"); label=${f##*/}
       progress $(( (idx - 1) * 100 / total )) "$action $idx/$total" "$label"
 
       case "$action" in
         "Convert images to individual PDFs")
-          out=$(unique_file "$dir/$base.pdf")
+          out=$(unique_file "$dir/$base.pdf") || { fail=$((fail + 1)); continue; }
           img2pdf "$f" -o "$out"
           ;;
         "Compress images")
-          out=$(unique_file "$dir/$base-compressed.${f##*.}")
+          ext=$(file_ext "$f")
+          out=$(unique_file "$dir/$base-compressed${ext:+.$ext}") \
+            || { fail=$((fail + 1)); continue; }
           a=$(stat -c %s "$f")
-          convert "$f" -quality 85 "$out" || { rm -f "$out"; continue; }
+          convert "$f" -quality 85 "$out" \
+            || { rm -f "$out"; fail=$((fail + 1)); notify "Image failed" "$f"; continue; }
           b=$(stat -c %s "$out")
           [ "$b" -ge "$a" ] && { rm -f "$out"; skip=$((skip + 1)); continue; }
           tot_in=$((tot_in + a)); tot_out=$((tot_out + b))
           ;;
         "Convert image format")
-          out=$(unique_file "$dir/$base.$img_fmt")
+          out=$(unique_file "$dir/$base.$img_fmt") || { fail=$((fail + 1)); continue; }
           magick "$f" "$img_fmt:$out"
           ;;
       esac
       rc=$?
-      [ "$rc" -eq 0 ] && ok=$((ok + 1)) || { fail=$((fail + 1)); notify "Image failed" "$f"; }
+      if [ "$rc" -eq 0 ] && [ -s "$out" ]; then
+        ok=$((ok + 1))
+      else
+        rm -f "$out"
+        fail=$((fail + 1))
+        notify "Image failed" "$f"
+      fi
     done
   fi
   close_progress
@@ -848,18 +946,22 @@ Convert file format") || exit 0
 
     i=$((i + 1))
     check_state; [ "$cancelled" = 1 ] && break
+    dir=$(dirname -- "$f")
 
     if [ "$compress_now" = 1 ]; then
-      out=$(unique_file "$(dirname -- "$f")/$(basename -- "${f%.*}")-compressed.mp4")
+      out=$(unique_file "$dir/$(file_stem "$f")-compressed.mp4") \
+        || { fail_n=$((fail_n + 1)); continue; }
     else
-      out="${f%.*}.$ext"
+      out="$dir/$(file_stem "$f").$ext"
       # av_formats only offers single-file muxers, so this is the only path
       # FFmpeg will write. Skip rather than overwrite an existing file, and
-      # treat a dangling symlink as taken so the write never follows it.
+      # treat a dangling symlink as taken so the write never follows it. The
+      # reserved empty file is ours, so failure cleanup cannot delete user work.
       if [ "$f" = "$out" ] || [ -e "$out" ] || [ -L "$out" ]; then
         skip_n=$((skip_n + 1))
         continue
       fi
+      reserve_file "$out" || { skip_n=$((skip_n + 1)); continue; }
     fi
 
     if [ "$compress_now" = 1 ]; then
@@ -895,7 +997,7 @@ Convert file format") || exit 0
   media_verb="Converted"
   [ "$has_vid" = 1 ] && [ "$video_mode" = "compress" ] && [ "$has_aud" = 0 ] && media_verb="Compressed"
   summary="$media_verb $converted_n, skipped $skip_n, failed $fail_n"
-  if [ -s "$list" ] && [ -n "$wpid" ]; then
+  if [ -s "$list" ] && [ -n "$wpid" ] && command -v gio >/dev/null 2>&1; then
     tid=$(notify -i -A "trash|Move originals to Trash" "Media Convert" "$summary")
     act=""
     if [ -n "$tid" ] && [ "$tid" != 0 ]; then
@@ -905,7 +1007,13 @@ Convert file format") || exit 0
         sleep 0.5
       done
     fi
-    [ "$act" = trash ] && xargs -0 gio trash -- < "$list" 2>/dev/null
+    if [ "$act" = trash ]; then
+      if xargs -0 gio trash -- < "$list" 2>/dev/null; then
+        notify "Media Convert" "Moved originals to Trash"
+      else
+        notify "Media Convert" "Could not move originals to Trash"
+      fi
+    fi
   else
     notify "Media Convert" "$summary"
   fi
@@ -961,7 +1069,8 @@ tiff") || exit 0; dpi=$(pick pdf-dpi-usage "Resolution (DPI)" "150
     progress 0 "Merge" "$# files"
     pages=0
     for g in "$@"; do c=$(page_count "$g"); pages=$((pages + ${c:-0})); done
-    out=$(unique_file "$(dirname "$1")/merged.pdf")
+    out=$(unique_file "$(dirname "$1")/merged.pdf") \
+      || { notify "$tool_title" "Could not choose an output name"; exit 1; }
     log=$(mktemp)
     setsid qpdf --progress --empty --pages "$@" -- "$out" >"$log" 2>&1 &
     # track() divides by total and reads label; merge is one operation whose
@@ -969,13 +1078,13 @@ tiff") || exit 0; dpi=$(pick pdf-dpi-usage "Resolution (DPI)" "150
     idx=1; total=1; label=$(basename -- "$out")
     track "$!" measure_qpdf; rc=$?
     rm -f "$log"
-    qpdf_ok "$rc" && ok=1 || { rm -f "$out"; fail=1; }
+    qpdf_ok "$rc" && [ -s "$out" ] && ok=1 || { rm -f "$out"; fail=1; }
   else
     total=$#; idx=0
     for f in "$@"; do
       idx=$((idx + 1))
       check_state; [ "$cancelled" = 1 ] && break
-      dir=$(dirname "$f"); base=$(basename "${f%.*}"); label=${f##*/}
+      dir=$(dirname "$f"); base=$(file_stem "$f"); label=${f##*/}
       progress $(( (idx - 1) * 100 / total )) "$action $idx/$total" "$label"
 
       case "$action" in

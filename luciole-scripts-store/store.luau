@@ -143,6 +143,10 @@ local function runLoop(paths, script, callback)
     callback(lines, err)
   end
   local started = noctalia.runAsync(argv, function(result)
+    if result.timedOut then
+      finish(nil, "loop_timeout")
+      return
+    end
     if result.exitCode ~= 0 then
       finish(nil, result.stderr ~= "" and result.stderr or "loop_failed")
       return
@@ -888,21 +892,31 @@ function Store.scan(opts, callback)
 end
 
 -- True when the file is executable. Uses `sh` because there is no mode bit
--- accessor in the plugin API.
+-- accessor in the plugin API. A timeout or spawn failure returns (nil, err):
+-- callers must not treat an unknown permission state as "not executable",
+-- because that would silently strip the execute bit during an update.
 function Store.isExecutable(path, callback)
   local done = false
-  local function finish(value)
+  local function finish(value, err)
     if done then
       return
     end
     done = true
-    callback(value)
+    callback(value, err)
   end
   local started = noctalia.runAsync({ "sh", "-c", 'test -x "$1"', "sh", path }, function(result)
-    finish(result.exitCode == 0)
+    if result.timedOut then
+      finish(nil, "exec_timeout")
+    elseif result.exitCode == 0 then
+      finish(true)
+    elseif result.exitCode == 1 then
+      finish(false)
+    else
+      finish(nil, "exec_failed")
+    end
   end, 5000)
   if not started then
-    finish(false)
+    finish(nil, "exec_failed")
   end
 end
 
@@ -937,21 +951,29 @@ local function installContent(name, content, mode, expected, expectedIdentity, c
       return
     end
     if expectedIdentity == nil then
-      cb(false)
+      cb(false, "not_managed")
       return
     end
-    Store.captureIdentity(target, function(identity)
-      if identity == nil or identity ~= expectedIdentity then
-        cb(false)
+    Store.captureIdentity(target, function(identity, identityErr)
+      if identity == nil then
+        cb(false, identityErr or "identity_failed")
         return
       end
-      cb(noctalia.readFile(target) == expected)
+      if identity ~= expectedIdentity then
+        cb(false, "changed_on_disk")
+        return
+      end
+      if noctalia.readFile(target) ~= expected then
+        cb(false, "changed_on_disk")
+        return
+      end
+      cb(true)
     end)
   end
 
-  targetMatches(function(matches)
+  targetMatches(function(matches, matchErr)
     if not matches then
-      callback(false, "changed_on_disk")
+      callback(false, matchErr or "changed_on_disk")
       return
     end
 
@@ -976,6 +998,10 @@ local function installContent(name, content, mode, expected, expectedIdentity, c
     end
 
     local started = noctalia.runAsync({ "chmod", mode, "--", tempPath }, function(result)
+      if result.timedOut then
+        finish(false, "chmod_failed")
+        return
+      end
       if result.exitCode ~= 0 then
         finish(false, result.stderr ~= "" and result.stderr or "chmod_failed")
         return
@@ -985,9 +1011,9 @@ local function installContent(name, content, mode, expected, expectedIdentity, c
           finish(false, identityErr or "identity_failed")
           return
         end
-        targetMatches(function(stillMatches)
+        targetMatches(function(stillMatches, matchErr)
           if not stillMatches then
-            finish(false, "changed_on_disk")
+            finish(false, matchErr or "changed_on_disk")
             return
           end
           if expected == nil then
@@ -997,6 +1023,10 @@ local function installContent(name, content, mode, expected, expectedIdentity, c
             -- directory (or a symlink to one) at the target name from turning
             -- the link into a file inside it.
             local linked = noctalia.runAsync({ "ln", "-T", "--", tempPath, target }, function(linkResult)
+              if linkResult.timedOut then
+                finish(false, "link_failed")
+                return
+              end
               if linkResult.exitCode ~= 0 then
                 -- Distinguish "the name was taken" from a real link failure.
                 Store.captureIdentity(target, function(identity)
@@ -1107,7 +1137,11 @@ function Store.updateManaged(update, callback)
     callback(false, "not_managed")
     return
   end
-  Store.isExecutable(update.path, function(isExec)
+  Store.isExecutable(update.path, function(isExec, execErr)
+    if isExec == nil then
+      callback(false, execErr or "exec_failed")
+      return
+    end
     local mode = isExec and "744" or "644"
     installContent(update.name, update.content, mode, update.expected, expectedIdentity, function(ok, err, stagedIdentity)
       if not ok then
@@ -1182,7 +1216,9 @@ function Store.chmodPath(path, mode, callback)
   local started = noctalia.runAsync(
     { "sh", "-c", 'if [ -L "$1" ]; then exit 3; fi; chmod "$2" -- "$1"', "sh", path, mode },
     function(result)
-      if result.exitCode == 0 then
+      if result.timedOut then
+        finish(false, "chmod_failed")
+      elseif result.exitCode == 0 then
         finish(true)
       elseif result.exitCode == 3 then
         finish(false, "symlink")
@@ -1262,7 +1298,7 @@ function Store.openFolder(callback)
       return
     end
     local started = noctalia.runAsync(cmd, function(result)
-      if result.exitCode == 0 then
+      if not result.timedOut and result.exitCode == 0 then
         callback(true)
       else
         try(cmds, i + 1)
