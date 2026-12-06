@@ -22,11 +22,10 @@ Without them, prompts are copied to the clipboard and the paste button is hidden
 
 Enable the plugin and add its `launcher` widget to your bar. Click the widget,
 then select **Add prompt**. Give the prompt a title and its text. Optionally pick
-a category and subcategory, or choose **New…** in either list to name a new one,
-and use the pin button to keep the prompt at the top.
+a category and subcategory, or choose **New…** in either list to name a new one.
 
 Click a prompt or press Enter to use it. Each row has buttons to copy the prompt,
-paste it into the previous window and edit it. Type to search titles, categories
+paste it into the previous window, edit it, and pin it to the top. Type to search titles, categories
 and prompt text. Up and Down move the selection; Shift+Enter copies the selected
 prompt.
 

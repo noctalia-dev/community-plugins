@@ -14,7 +14,9 @@
     "expand_all": "Expand all",
     "tree_view": "Tree view",
     "list_view": "List view",
-    "clear_search": "Clear search"
+    "clear_search": "Clear search",
+    "pin": "Pin to the top",
+    "unpin": "Unpin"
   },
   "sections": {
     "pinned": "Pinned",
@@ -41,9 +43,7 @@
     "new_option": "New…",
     "new_category": "New category name",
     "new_subcategory": "New subcategory name",
-    "use_existing": "Choose an existing one",
-    "pin": "Pin to the top of the library",
-    "unpin": "Unpin"
+    "use_existing": "Choose an existing one"
   },
   "validation": {
     "title": "Enter a title.",

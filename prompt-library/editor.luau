@@ -99,9 +99,6 @@ function M.render(form, callbacks)
     ui.row({ gap = 8, align = "center", paddingH = 16, paddingV = 12 }, {
       ui.label({ text = form.existing and tr("editor.edit") or tr("editor.new"), fontSize = 17,
         fontWeight = "medium", flexGrow = 1 }),
-      ui.button({ key = "pin", glyph = "pin", tooltip = tr(form.pinned and "editor.unpin" or "editor.pin"),
-        variant = "ghost", width = 32, controlSize = "sm", selected = form.pinned,
-        onClick = function() form.pinned = not form.pinned; callbacks.changed() end }),
       ui.button({ key = "close", glyph = "x", tooltip = tr("close"), variant = "ghost", width = 32, controlSize = "sm",
         onClick = callbacks.cancel }),
     }),

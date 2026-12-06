@@ -52,6 +52,23 @@ local function reload()
   end
 end
 
+-- Re-reads the file first so a pin never drops edits made elsewhere, and
+-- leaves a library it cannot parse untouched.
+local function togglePin(prompt)
+  local path = library.path()
+  local current, err = library.load(path)
+  if current then
+    for _, item in ipairs(current) do
+      if item.id == prompt.id then item.pinned = not item.pinned end
+    end
+    local ok, saveErr = library.save(path, current)
+    if not ok then err = saveErr end
+  end
+  reload()
+  if err then loadError = tr("errors.save_failed", { error = tostring(err) }) end
+  render()
+end
+
 local function remember(prompt)
   local updated = { prompt.id }
   for _, id in ipairs(recent) do
@@ -100,7 +117,6 @@ local function promptRow(prompt, section, depth, showPath)
     fill = isSelected and "primary/0.12" or "#00000000",
     onClick = function() activate(prompt, defaultAction()) end }, {
     indent(depth),
-    ui.glyph({ name = prompt.pinned and "pin" or "message", size = 15, color = "on_surface_variant" }),
     ui.column({ gap = 2, flexGrow = 1 }, {
       ui.row({ gap = 8, align = "center" }, {
         ui.label({ text = prompt.title, fontWeight = "medium", maxLines = 1, flexGrow = 1 }),
@@ -114,6 +130,8 @@ local function promptRow(prompt, section, depth, showPath)
       controlSize = "sm", visible = insertable, onClick = function() activate(prompt, "insert") end }),
     ui.button({ glyph = "pencil", tooltip = tr("actions.edit"), variant = "ghost", width = 28, controlSize = "sm",
       onClick = function() edit(prompt) end }),
+    ui.button({ glyph = prompt.pinned and "pin-filled" or "pin", tooltip = tr(prompt.pinned and "actions.unpin" or "actions.pin"),
+      variant = "ghost", width = 28, controlSize = "sm", onClick = function() togglePin(prompt) end }),
   })
 end
 
