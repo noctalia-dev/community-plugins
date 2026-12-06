@@ -1,6 +1,6 @@
 id = "ghillb/prompt-library"
 name = "Prompt Library"
-version = "0.1.1"
+version = "0.1.2"
 plugin_api = 33
 author = "ghillb"
 license = "MIT"

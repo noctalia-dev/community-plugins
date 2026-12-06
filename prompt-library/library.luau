@@ -40,6 +40,10 @@ function M.path()
   return dir and (dir .. "/prompts.json") or nil
 end
 
+-- Records the plugin cannot read are kept here, keyed by the path they came
+-- from, and written back unchanged so a save never drops them.
+local unreadable = {}
+
 -- Returns prompts, or nil and an error. A missing file is an empty library.
 function M.load(path)
   if not path then return nil, noctalia.tr("errors.no_data_dir") end
@@ -52,15 +56,27 @@ function M.load(path)
   end
   local list = decoded.prompts
   if type(list) ~= "table" then return nil, noctalia.tr("errors.missing_prompts") end
-  local prompts, seen = {}, {}
+  local prompts, skipped, seen = {}, {}, {}
   for _, item in ipairs(list) do
     local prompt = normalize(item, seen)
-    if prompt then table.insert(prompts, prompt) end
+    if prompt then table.insert(prompts, prompt) else table.insert(skipped, item) end
   end
+  unreadable[path] = skipped
   return prompts, nil
 end
 
+-- Picks an unused sibling name; writeFile cannot create a file exclusively, so
+-- a random name keeps the write off files that do not belong to the plugin.
+local function temporaryPath(path)
+  for _ = 1, 10 do
+    local candidate = string.format("%s.%d-%d.tmp", path, noctalia.nowMs(), math.random(100000, 999999))
+    if not noctalia.fileExists(candidate) then return candidate end
+  end
+  return nil
+end
+
 -- Writes atomically so an interrupted save never truncates the library.
+-- Call load(path) first: records it could not read are written back as-is.
 function M.save(path, prompts)
   if not path then return false, noctalia.tr("errors.no_data_dir") end
   local items = {}
@@ -71,13 +87,15 @@ function M.save(path, prompts)
     if prompt.pinned then item.pinned = true end
     table.insert(items, item)
   end
+  for _, item in ipairs(unreadable[path] or {}) do table.insert(items, item) end
   local encoded, encodeError = noctalia.json.encode({ version = FORMAT_VERSION, prompts = items }, true)
   if not encoded then return false, encodeError end
-  local temporary = path .. ".tmp"
+  local temporary = temporaryPath(path)
+  if not temporary then return false, "no free temporary file name" end
   local written, writeError = noctalia.writeFile(temporary, encoded .. "\n")
-  if not written then return false, writeError end
+  if not written then noctalia.removeFile(temporary); return false, writeError end
   local renamed, renameError = noctalia.renameFile(temporary, path)
-  if not renamed then return false, renameError end
+  if not renamed then noctalia.removeFile(temporary); return false, renameError end
   return true, nil
 end
 

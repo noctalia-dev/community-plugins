@@ -9,11 +9,13 @@ local SHORTCUTS = {
   shift_insert = { "-M", "shift", "-k", "Insert", "-m", "shift" },
 }
 
--- "follow" mirrors Noctalia's own [shell] clipboard_auto_paste setting.
+-- "follow" mirrors Noctalia's own [shell] clipboard_auto_paste setting, whose
+-- "auto" mode pastes text with Ctrl+Shift+V.
 function M.shortcut()
   local choice = noctalia.getConfig("paste_shortcut") or "follow"
   if choice == "follow" then
     choice = noctalia.getSetting("shell.clipboard_auto_paste") or "off"
+    if choice == "auto" then choice = "ctrl_shift_v" end
   end
   return SHORTCUTS[choice] and choice or nil
 end

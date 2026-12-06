@@ -44,6 +44,11 @@ clipboard auto-paste setting (`[shell] clipboard_auto_paste`), and the paste
 button is hidden while that is off. Choose a shortcut in the plugin settings to
 use paste independently.
 
+> [!WARNING]
+> Like Noctalia's own auto-paste, the plugin cannot check which window receives
+> the paste. If focus moves during the delay, the prompt (and Enter, with
+> `insert_press_enter` on) goes to that window instead.
+
 ```sh
 noctalia msg panel-toggle ghillb/prompt-library:library
 noctalia msg panel-toggle ghillb/prompt-library:editor   # add a new prompt
