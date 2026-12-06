@@ -358,13 +358,18 @@ local function handleFailure(message, now)
 end
 
 local function validTarget()
-  if cfg.host == "" then
+  -- The target becomes an ssh destination, so reject a leading hyphen that
+  -- could otherwise be parsed as an option.
+  if cfg.host == "" or cfg.host:sub(1, 1) == "-" then
     return false
   end
   if cfg.host:match("^[%w%._:%-]+$") == nil then
     return false
   end
-  if cfg.user == "" or cfg.user:match("^[%w%._%-]+$") == nil then
+  if cfg.user == "" or cfg.user:sub(1, 1) == "-" then
+    return false
+  end
+  if cfg.user:match("^[%w%._%-]+$") == nil then
     return false
   end
   return true
@@ -396,6 +401,7 @@ local function buildSshArgs()
     args[#args + 1] = "-o"
     args[#args + 1] = "IdentitiesOnly=yes"
   end
+  args[#args + 1] = "--"
   args[#args + 1] = cfg.user .. "@" .. cfg.host
   -- Exit 3 distinguishes "neither lease file exists" from a readable but
   -- empty lease file, so an early empty result cannot become a false baseline.
