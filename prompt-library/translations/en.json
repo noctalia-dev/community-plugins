@@ -31,7 +31,7 @@
     "new": "New prompt",
     "edit": "Edit prompt",
     "title": "Title",
-    "title_hint": "e.g. Find root cause",
+    "title_hint": "e.g. Write unit tests",
     "category": "Category",
     "subcategory": "Subcategory",
     "text": "Prompt",

@@ -68,11 +68,11 @@ Prompts are stored as JSON:
   "version": 1,
   "prompts": [
     {
-      "id": "root-cause",
-      "title": "Find root cause",
-      "category": "Workflow",
-      "subcategory": "Debugging",
-      "text": "Identify the underlying cause before changing code.",
+      "id": "unit-tests",
+      "title": "Write unit tests",
+      "category": "Coding",
+      "subcategory": "Testing",
+      "text": "Write unit tests for this function, covering edge cases and error paths.",
       "pinned": true
     }
   ]
