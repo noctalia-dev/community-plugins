@@ -4,7 +4,7 @@ version = "0.1.0"
 plugin_api = 33
 author = "ghillb"
 license = "MIT"
-icon = "prompt"
+icon = "books"
 description = "Organise reusable prompts in categories, then copy or paste them into the focused window."
 tags = ["bar", "panel", "productivity", "ai", "utility"]
 dependencies = ["wtype"]
@@ -31,6 +31,27 @@ options = [
   { value = "ctrl_shift_v", label_key = "settings.paste_shortcut.ctrl_shift_v" },
   { value = "ctrl_v", label_key = "settings.paste_shortcut.ctrl_v" },
   { value = "shift_insert", label_key = "settings.paste_shortcut.shift_insert" },
+]
+
+[[setting]]
+key = "icon"
+type = "select"
+label_key = "settings.icon.label"
+description_key = "settings.icon.description"
+default = "books"
+options = [
+  { value = "books", label_key = "settings.icon.books" },
+  { value = "prompt", label_key = "settings.icon.prompt" },
+  { value = "library", label_key = "settings.icon.library" },
+  { value = "message-chatbot", label_key = "settings.icon.message_chatbot" },
+  { value = "sparkles", label_key = "settings.icon.sparkles" },
+  { value = "bookmarks", label_key = "settings.icon.bookmarks" },
+  { value = "quote", label_key = "settings.icon.quote" },
+  { value = "notes", label_key = "settings.icon.notes" },
+  { value = "script", label_key = "settings.icon.script" },
+  { value = "ai", label_key = "settings.icon.ai" },
+  { value = "message-circle-bolt", label_key = "settings.icon.message_circle_bolt" },
+  { value = "clipboard-text", label_key = "settings.icon.clipboard_text" },
 ]
 
 [[setting]]

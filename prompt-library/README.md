@@ -51,6 +51,7 @@ noctalia msg panel-toggle ghillb/prompt-library:editor   # add a new prompt
 | --- | --- | --- | --- |
 | `row_action` | `select` | `insert` | Clicking a prompt or pressing Enter pastes it (`insert`) or copies it (`copy`). Paste falls back to copy when unavailable. |
 | `paste_shortcut` | `select` | `follow` | `follow` uses Noctalia's clipboard auto-paste setting; `ctrl_shift_v`, `ctrl_v` or `shift_insert` choose a shortcut. |
+| `icon` | `select` | `books` | Icon for the bar widget and panel header: `books`, `prompt`, `library`, `message-chatbot`, `sparkles`, `bookmarks`, `quote`, `notes`, `script`, `ai`, `message-circle-bolt` or `clipboard-text`. |
 | `show_view_switch` | `bool` | `true` | Show the Tree and List buttons in the panel header. |
 | `open_in_list_view` | `bool` | `false` | Open in List view, with every prompt in one list. |
 | `tree_open_state` | `select` | `collapsed` | Categories open `collapsed`, `expanded`, or as last left (`remember`). |

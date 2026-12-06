@@ -93,6 +93,22 @@
       "label": "Library file",
       "description": "JSON file that stores your prompts. Leave empty to use the plugin's data folder."
     },
+    "icon": {
+      "label": "Icon",
+      "description": "Icon for the bar widget and the panel header.",
+      "books": "Books",
+      "prompt": "Terminal prompt",
+      "library": "Stacked pages",
+      "message_chatbot": "Chatbot",
+      "sparkles": "Sparkles",
+      "bookmarks": "Bookmarks",
+      "quote": "Quote",
+      "notes": "Notes",
+      "script": "Script",
+      "ai": "AI",
+      "message_circle_bolt": "Message with bolt",
+      "clipboard_text": "Clipboard"
+    },
     "show_view_switch": {
       "label": "Show view switch",
       "description": "Show the Tree and List buttons in the panel header."

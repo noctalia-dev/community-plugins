@@ -206,17 +206,18 @@ local function header()
   local searching = noctalia.string.trim(query) ~= ""
   local treeControls = not flattened and not searching and #prompts > 0
   return ui.row({ gap = 6, align = "center", paddingH = 16, paddingV = 12 }, {
-    ui.glyph({ name = "prompt", size = 20, color = "on_surface_variant" }),
+    ui.glyph({ name = setting("icon", "books"), size = 20, color = "on_surface_variant" }),
     ui.label({ text = tr("title"), fontSize = 17, fontWeight = "medium", flexGrow = 1 }),
+    -- Collapse/expand come first so hiding them does not shift the view switch.
+    ui.button({ glyph = "fold", tooltip = tr("actions.collapse_all"), variant = "ghost", width = 32,
+      controlSize = "sm", visible = treeControls, onClick = function() setAllExpanded(false) end }),
+    ui.button({ glyph = "selector", tooltip = tr("actions.expand_all"), variant = "ghost", width = 32,
+      controlSize = "sm", visible = treeControls, onClick = function() setAllExpanded(true) end }),
     ui.row({ gap = 2, padding = 2, align = "center", radius = 8, borderWidth = 1, border = "on_surface/0.2",
       visible = setting("show_view_switch", true) }, {
       viewButton("list-tree", "actions.tree_view", false),
       viewButton("list", "actions.list_view", true),
     }),
-    ui.button({ glyph = "fold", tooltip = tr("actions.collapse_all"), variant = "ghost", width = 32,
-      controlSize = "sm", visible = treeControls, onClick = function() setAllExpanded(false) end }),
-    ui.button({ glyph = "selector", tooltip = tr("actions.expand_all"), variant = "ghost", width = 32,
-      controlSize = "sm", visible = treeControls, onClick = function() setAllExpanded(true) end }),
     ui.button({ glyph = "plus", tooltip = tr("actions.add"), variant = "ghost", width = 32, controlSize = "sm",
       onClick = function() edit(nil) end }),
     ui.button({ glyph = "settings", tooltip = tr("actions.settings"), variant = "ghost", width = 32, controlSize = "sm",
@@ -231,7 +232,7 @@ function render()
   local body
   if #prompts == 0 and not loadError then
     body = ui.column({ paddingV = 40, gap = 12, align = "center" }, {
-      ui.glyph({ name = "prompt", size = 30, color = "on_surface_variant" }),
+      ui.glyph({ name = setting("icon", "books"), size = 30, color = "on_surface_variant" }),
       ui.label({ text = tr("empty.title"), fontSize = 15, fontWeight = "medium" }),
       ui.label({ text = tr("empty.body"), fontSize = 12, color = "on_surface_variant", textAlign = "center" }),
       ui.button({ text = tr("actions.add"), glyph = "plus", variant = "default", onClick = function() edit(nil) end }),
