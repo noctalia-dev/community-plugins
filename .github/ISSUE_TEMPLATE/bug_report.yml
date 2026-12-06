@@ -256,6 +256,7 @@ body:
         - opencode-monitor
         - opencodex-bar
         - openvpn3
+        - openwrt-dhcp
         - opnsense
         - opnsense-traffic
         - oppo-pods
