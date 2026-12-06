@@ -128,17 +128,6 @@ ask_range() {
   printf '%s\n' "$r"
 }
 
-# ask_password <prompt>: read a freeform password from dmenu. Returns 1 when
-# the picker is closed or nothing is typed.
-ask_password() {
-  hint="Type the password and press Enter"
-  p=$(printf '%s\n' "$hint" | noctalia dmenu -p "$1") || return 1
-  case $p in
-    ""|"$hint") return 1 ;;
-  esac
-  printf '%s' "$p"
-}
-
 unique_file() { p=$1; b=${p%.*}; e=${p##*.}; n=2; while [ -e "$p" ] || [ -L "$p" ]; do p="$b-$n.$e"; n=$((n + 1)); done; printf '%s\n' "$p"; }
 unique_dir()  { p=$1; n=2; while [ -e "$p" ] || [ -L "$p" ]; do p="$1-$n"; n=$((n + 1)); done; printf '%s\n' "$p"; }
 unique_path() {
@@ -159,10 +148,6 @@ unique_path() {
 
 qpdf_ok() { [ "$1" -eq 0 ] || [ "$1" -eq 3 ]; }
 page_count() { pdfinfo "$1" 2>/dev/null | awk '/^Pages:/ { print $2 }'; }
-
-# is_encrypted <pdf>: true when qpdf can read the file and reports it encrypted.
-# qpdf exits 0 for encrypted files and 2 for unencrypted ones.
-is_encrypted() { qpdf --is-encrypted "$1" >/dev/null 2>&1; }
 
 measure_files() {
   [ "${pages:-0}" -gt 0 ] 2>/dev/null || return 0
@@ -365,30 +350,6 @@ do_rotate() {
   track "$!" measure_qpdf; rc=$?
   rm -f "$log"
   qpdf_ok "$rc" || { rm -f "$out"; return 1; }
-}
-
-do_encrypt() {
-  is_encrypted "$f" && return 2
-  out=$(unique_file "$dir/$base-encrypted.pdf")
-  pw=$(ask_password "Password for $label") || return 1
-  setsid qpdf --encrypt "$pw" "$pw" 256 -- "$f" "$out" >/dev/null 2>&1 &
-  track "$!" measure_none; rc=$?
-  [ "$rc" -eq 0 ] && [ -s "$out" ] || { rm -f "$out"; return 1; }
-}
-
-do_decrypt() {
-  is_encrypted "$f" || return 2
-  out=$(unique_file "$dir/$base-decrypted.pdf")
-  # PDFs encrypted with an empty user password open without one, so try that
-  # first and only ask when qpdf actually needs a password.
-  if qpdf --password= --decrypt "$f" "$out" >/dev/null 2>&1 && [ -s "$out" ]; then
-    return 0
-  fi
-  rm -f "$out"
-  pw=$(ask_password "Password for $label") || return 1
-  setsid qpdf --password="$pw" --decrypt "$f" "$out" >/dev/null 2>&1 &
-  track "$!" measure_none; rc=$?
-  [ "$rc" -eq 0 ] && [ -s "$out" ] || { rm -f "$out"; return 1; }
 }
 
 do_text() {
@@ -972,20 +933,6 @@ Extract embedded images"
   [ $# -ge 2 ] && actions="Merge
 $actions"
 
-  # Offer Encrypt only when at least one selected PDF is still unencrypted, and
-  # Decrypt only when at least one is already encrypted. With a mixed selection
-  # both appear, and each action skips the files it doesn't apply to.
-  if command -v qpdf >/dev/null 2>&1; then
-    any_plain=0; any_enc=0
-    for f in "$@"; do
-      if is_encrypted "$f"; then any_enc=1; else any_plain=1; fi
-    done
-    [ "$any_plain" = 1 ] && actions="$actions
-Encrypt"
-    [ "$any_enc" = 1 ] && actions="$actions
-Decrypt"
-  fi
-
   action=$(pick pdf-tool-usage "$tool_title" "$actions") || exit 0
 
   case "$action" in
@@ -1007,8 +954,6 @@ tiff") || exit 0; dpi=$(pick pdf-dpi-usage "Resolution (DPI)" "150
 90 counter-clockwise") || exit 0; case "$r" in "90 clockwise") angle=+90 ;; 180) angle=+180 ;; "90 counter-clockwise") angle=-90 ;; esac ;;
     "Extract text") need pdftotext ;;
     "Extract embedded images") need pdfimages ;;
-    Encrypt) need qpdf ;;
-    Decrypt) need qpdf ;;
   esac
 
   ok=0; skip=0; fail=0; tot_in=0; tot_out=0
@@ -1042,8 +987,6 @@ tiff") || exit 0; dpi=$(pick pdf-dpi-usage "Resolution (DPI)" "150
         Rotate)                    do_rotate ;;
         "Extract text")            do_text ;;
         "Extract embedded images") do_embedded ;;
-        Encrypt)                   do_encrypt ;;
-        Decrypt)                   do_decrypt ;;
       esac
       rc=$?
       case $rc in

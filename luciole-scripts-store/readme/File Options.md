@@ -66,14 +66,6 @@ already exists.
   removed.
 - **Extract embedded images** saves the images already inside the PDF into
   `<name>-images`, and is skipped when the PDF has none.
-- **Encrypt** appears only when at least one selected PDF is unencrypted. It
-  asks for a password and writes `<name>-encrypted.pdf` with 256-bit AES using
-  `qpdf`; already-encrypted PDFs in a mixed selection are skipped.
-- **Decrypt** appears only when at least one selected PDF is encrypted. It tries
-  an empty password first, since PDFs with an empty user password open without
-  one, and otherwise asks for the password. It writes `<name>-decrypted.pdf`;
-  unencrypted PDFs in a mixed selection are skipped. An output is removed when
-  the password is wrong.
 
 ## Folders
 
@@ -108,9 +100,8 @@ Selecting only folders opens a smaller menu:
 ## Output names
 
 Results stay next to their source. The common suffixes are `-compressed`,
-`-ocr`, `-extract`, `-rotated`, `-encrypted`, `-decrypted`, `-pages`,
-`-images`, and `merged`; numbered variants such as `merged-2.pdf` are used
-instead of overwriting.
+`-ocr`, `-extract`, `-rotated`, `-pages`, `-images`, and `merged`; numbered
+variants such as `merged-2.pdf` are used instead of overwriting.
 
 ## Requirements
 

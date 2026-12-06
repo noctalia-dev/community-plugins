@@ -330,31 +330,61 @@ function Store.removeManagedIdentity(name)
   return noctalia.removeFile(path)
 end
 
--- Read the device and inode of one file. Used right after a rename to record
--- provenance for the copy the plugin just installed.
+-- Print the device and inode of one path, or a distinct marker when the path is
+-- genuinely absent. `missing` must stay separate from a failed lookup: removal
+-- must never treat a stat timeout or spawn failure as "the file is gone".
+local IDENTITY_SCRIPT = [[
+for p in "$@"; do
+  if stat -c '%d|%i' -- "$p" 2>/dev/null; then
+    :
+  elif [ -e "$p" ] || [ -L "$p" ]; then
+    printf 'error\n'
+  else
+    printf 'missing\n'
+  fi
+done
+]]
+
+-- Read the device and inode of one file. Used to capture a staged copy before it
+-- is published and to recheck files before mutation. The second callback
+-- argument is "missing" only when the path is absent; every lookup failure is
+-- reported separately so callers can preserve provenance instead of guessing.
 function Store.captureIdentity(path, callback)
   local done = false
-  local function finish(identity)
+  local function finish(identity, err)
     if done then
       return
     end
     done = true
-    callback(identity)
+    callback(identity, err)
   end
-  local started = noctalia.runAsync({ "stat", "-c", "%d|%i", "--", path }, function(result)
+  local started = noctalia.runAsync({ "sh", "-c", IDENTITY_SCRIPT, "sh", path }, function(result)
+    if result.timedOut then
+      finish(nil, "stat_timeout")
+      return
+    end
     if result.exitCode ~= 0 then
-      finish(nil)
+      finish(nil, result.stderr ~= "" and result.stderr or "stat_failed")
       return
     end
-    local dev, ino = result.stdout:match("^(%d+)|(%d+)")
+    local line = result.stdout:gsub("%s+$", "")
+    if line == "missing" then
+      finish(nil, "missing")
+      return
+    end
+    if line == "error" then
+      finish(nil, "stat_failed")
+      return
+    end
+    local dev, ino = line:match("^(%d+)|(%d+)$")
     if dev == nil then
-      finish(nil)
+      finish(nil, "identity_parse")
       return
     end
-    finish(dev .. "|" .. ino)
+    finish(dev .. "|" .. ino, nil)
   end, 5000)
   if not started then
-    finish(nil)
+    finish(nil, "spawn_failed")
   end
 end
 
@@ -885,6 +915,11 @@ end
 -- means "the target must still equal this" (used for updates). `expectedIdentity`
 -- is the provenance record the target must still match; updates require it so a
 -- file replaced behind our back is never overwritten.
+--
+-- The staged copy's identity is captured before publication and returned to the
+-- caller. Provenance is recorded from that staged identity, never from a fresh
+-- lookup of the final path, so a replacement that happens just after the move
+-- can never be adopted as managed.
 local function installContent(name, content, mode, expected, expectedIdentity, callback)
   local dir = currentScriptsDir
   if dir == nil then
@@ -929,7 +964,7 @@ local function installContent(name, content, mode, expected, expectedIdentity, c
     end
 
     local done = false
-    local function finish(success, err)
+    local function finish(success, err, stagedIdentity)
       if done then
         return
       end
@@ -937,7 +972,7 @@ local function installContent(name, content, mode, expected, expectedIdentity, c
       if not success then
         noctalia.removeFile(tempPath)
       end
-      callback(success, err)
+      callback(success, err, stagedIdentity)
     end
 
     local started = noctalia.runAsync({ "chmod", mode, "--", tempPath }, function(result)
@@ -945,43 +980,49 @@ local function installContent(name, content, mode, expected, expectedIdentity, c
         finish(false, result.stderr ~= "" and result.stderr or "chmod_failed")
         return
       end
-      targetMatches(function(stillMatches)
-        if not stillMatches then
-          finish(false, "changed_on_disk")
+      Store.captureIdentity(tempPath, function(stagedIdentity, identityErr)
+        if stagedIdentity == nil then
+          finish(false, identityErr or "identity_failed")
           return
         end
-        if expected == nil then
-          -- A new copy must never replace anything. A hard link is atomic and
-          -- fails if the target appeared after the check above; removing the
-          -- temp name leaves the target holding the inode. -T keeps a directory
-          -- (or a symlink to one) at the target name from turning the link into
-          -- a file inside it.
-          local linked = noctalia.runAsync({ "ln", "-T", "--", tempPath, target }, function(linkResult)
-            if linkResult.exitCode ~= 0 then
-              -- Distinguish "the name was taken" from a real link failure.
-              Store.captureIdentity(target, function(identity)
-                if identity ~= nil then
-                  finish(false, "changed_on_disk")
-                else
-                  finish(false, linkResult.stderr ~= "" and linkResult.stderr or "link_failed")
-                end
-              end)
-              return
-            end
-            noctalia.removeFile(tempPath)
-            finish(true)
-          end, 10000)
-          if not linked then
-            finish(false, "spawn_failed")
+        targetMatches(function(stillMatches)
+          if not stillMatches then
+            finish(false, "changed_on_disk")
+            return
           end
-          return
-        end
-        local renamed, renameErr = noctalia.renameFile(tempPath, target)
-        if not renamed then
-          finish(false, renameErr or "rename_failed")
-          return
-        end
-        finish(true)
+          if expected == nil then
+            -- A new copy must never replace anything. A hard link is atomic and
+            -- fails if the target appeared after the check above; removing the
+            -- temp name leaves the target holding the inode. -T keeps a
+            -- directory (or a symlink to one) at the target name from turning
+            -- the link into a file inside it.
+            local linked = noctalia.runAsync({ "ln", "-T", "--", tempPath, target }, function(linkResult)
+              if linkResult.exitCode ~= 0 then
+                -- Distinguish "the name was taken" from a real link failure.
+                Store.captureIdentity(target, function(identity)
+                  if identity ~= nil then
+                    finish(false, "changed_on_disk")
+                  else
+                    finish(false, linkResult.stderr ~= "" and linkResult.stderr or "link_failed")
+                  end
+                end)
+                return
+              end
+              noctalia.removeFile(tempPath)
+              finish(true, nil, stagedIdentity)
+            end, 10000)
+            if not linked then
+              finish(false, "spawn_failed")
+            end
+            return
+          end
+          local renamed, renameErr = noctalia.renameFile(tempPath, target)
+          if not renamed then
+            finish(false, renameErr or "rename_failed")
+            return
+          end
+          finish(true, nil, stagedIdentity)
+        end)
       end)
     end, 10000)
     if not started then
@@ -990,20 +1031,32 @@ local function installContent(name, content, mode, expected, expectedIdentity, c
   end)
 end
 
--- Record provenance and baseline after a successful install. The identity must
--- be read from the final file (after the rename or hard link), because the temp
--- name no longer refers to it. If recording fails, the caller rolls the copy
--- back.
-local function recordInstalled(name, content, callback)
+-- Record provenance and baseline after a successful install. `identity` is the
+-- staged copy's identity captured before publication. Re-check that the final
+-- path still has that same inode and content before writing the record; if it
+-- does not, report the change instead of adopting whatever is there now.
+local function recordInstalled(name, content, identity, callback)
   local dir = currentScriptsDir
   if dir == nil then
     callback(false, "no_scripts_dir")
     return
   end
+  if identity == nil then
+    callback(false, "identity_failed")
+    return
+  end
   local target = join(dir, name)
-  Store.captureIdentity(target, function(identity)
-    if identity == nil then
-      callback(false, "identity_failed")
+  Store.captureIdentity(target, function(current, lookupErr)
+    if current == nil then
+      callback(false, lookupErr or "identity_failed")
+      return
+    end
+    if current ~= identity then
+      callback(false, "changed_on_disk")
+      return
+    end
+    if noctalia.readFile(target) ~= content then
+      callback(false, "changed_on_disk")
       return
     end
     if not Store.writeManagedIdentity(name, identity) then
@@ -1018,19 +1071,24 @@ end
 -- Install a bundled script as a new managed copy. Never overwrites anything: a
 -- hard link makes the final move atomic and fails if the name is taken.
 function Store.install(name, content, callback)
-  installContent(name, content, "744", nil, nil, function(ok, err)
+  installContent(name, content, "744", nil, nil, function(ok, err, stagedIdentity)
     if not ok then
       callback(false, err)
       return
     end
-    recordInstalled(name, content, function(recorded, recordErr)
+    recordInstalled(name, content, stagedIdentity, function(recorded, recordErr)
       if not recorded then
         local dir = currentScriptsDir
         if dir ~= nil then
           local target = join(dir, name)
-          if noctalia.readFile(target) == content then
-            noctalia.removeFile(target)
-          end
+          -- Roll back only our own staged copy. A replacement with a different
+          -- inode is user work and must never be deleted, even when its bytes
+          -- match what we installed.
+          Store.captureIdentity(target, function(current)
+            if current ~= nil and current == stagedIdentity and noctalia.readFile(target) == content then
+              noctalia.removeFile(target)
+            end
+          end)
         end
         callback(false, recordErr)
         return
@@ -1051,12 +1109,12 @@ function Store.updateManaged(update, callback)
   end
   Store.isExecutable(update.path, function(isExec)
     local mode = isExec and "744" or "644"
-    installContent(update.name, update.content, mode, update.expected, expectedIdentity, function(ok, err)
+    installContent(update.name, update.content, mode, update.expected, expectedIdentity, function(ok, err, stagedIdentity)
       if not ok then
         callback(false, err)
         return
       end
-      recordInstalled(update.name, update.content, function(recorded, recordErr)
+      recordInstalled(update.name, update.content, stagedIdentity, function(recorded, recordErr)
         if not recorded then
           callback(false, recordErr)
           return
@@ -1077,11 +1135,17 @@ function Store.removeManaged(name, expected, callback)
     return
   end
   local target = join(dir, name)
-  Store.captureIdentity(target, function(identity)
+  Store.captureIdentity(target, function(identity, identityErr)
     if identity == nil then
-      -- The copy is already gone; drop its stale provenance record.
-      Store.removeManagedIdentity(name)
-      callback(true)
+      if identityErr == "missing" then
+        -- The copy is genuinely gone; drop its stale provenance record.
+        Store.removeManagedIdentity(name)
+        callback(true)
+        return
+      end
+      -- A failed lookup is not proof of absence. Keep the provenance record and
+      -- report the error instead of pretending the script was disabled.
+      callback(false, identityErr or "identity_failed")
       return
     end
     local expectedIdentity = Store.readManagedIdentity(name)

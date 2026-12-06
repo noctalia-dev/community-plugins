@@ -88,6 +88,9 @@ local function actionErrorText(err)
   if err == "identity_failed" then
     return tr("identity_failed")
   end
+  if err == "stat_timeout" or err == "stat_failed" or err == "identity_parse" then
+    return tr("identity_check_failed")
+  end
   if err == "symlink" then
     return tr("symlink_error")
   end
