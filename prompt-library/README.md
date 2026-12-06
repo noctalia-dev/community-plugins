@@ -30,8 +30,9 @@ and prompt text. Up and Down move the selection; Shift+Enter copies the selected
 prompt.
 
 The **Tree** and **List** buttons switch between categories and one flat list.
-In Tree view, Collapse all and Expand all close or open every category. Pinned
-prompts and the three most recently used prompts appear at the top.
+In Tree view, the expand button opens every category, or closes them all when
+any is open. Pinned prompts and the three most recently used prompts appear at
+the top.
 
 Paste copies the prompt, closes the panel and sends a paste shortcut to the
 window that had focus. By default it uses the shortcut chosen in Noctalia's

@@ -220,14 +220,18 @@ end
 local function header()
   local searching = noctalia.string.trim(query) ~= ""
   local treeControls = not flattened and not searching and #prompts > 0
+  local anyOpen = false
+  for key in pairs(library.groupKeys(prompts)) do
+    if expanded[key] then anyOpen = true; break end
+  end
   return ui.row({ gap = 6, align = "center", paddingH = 16, paddingV = 12 }, {
     ui.glyph({ name = setting("icon", "books"), size = 20, color = "on_surface_variant" }),
     ui.label({ text = tr("title"), fontSize = 17, fontWeight = "medium", flexGrow = 1 }),
-    -- Collapse/expand come first so hiding them does not shift the other buttons.
-    ui.button({ glyph = "fold", tooltip = tr("actions.collapse_all"), variant = "ghost", width = 32,
-      controlSize = "sm", visible = treeControls, onClick = function() setAllExpanded(false) end }),
-    ui.button({ glyph = "selector", tooltip = tr("actions.expand_all"), variant = "ghost", width = 32,
-      controlSize = "sm", visible = treeControls, onClick = function() setAllExpanded(true) end }),
+    -- Comes first so hiding it does not shift the other buttons. Collapses
+    -- when anything is open, otherwise expands everything.
+    ui.button({ key = "toggle-all", glyph = "selector", tooltip = tr(anyOpen and "actions.collapse_all" or "actions.expand_all"),
+      variant = "ghost", width = 32, controlSize = "sm", visible = treeControls,
+      onClick = function() setAllExpanded(not anyOpen) end }),
     ui.button({ glyph = "plus", tooltip = tr("actions.add"), variant = "ghost", width = 32, controlSize = "sm",
       onClick = function() edit(nil) end }),
     ui.row({ gap = 2, padding = 2, align = "center", radius = 8, borderWidth = 1, border = "on_surface/0.2",
