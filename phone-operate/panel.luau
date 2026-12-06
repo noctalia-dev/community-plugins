@@ -11,6 +11,8 @@ end
 
 local smsDrafts, smsFavorites, mediaDragState, deviceNameEdits, favNameEdits = {}, persistence.loadFavorites(), {}, {}, {}
 local isConnectMode, castPort, castDebugPort, castCode, connectAddr, smsDestRev = false, "", "", "", "", 0
+local pickerState, pickerSessionSeq, lastHandledPickSeq = nil, 0, 0
+local openFilePicker -- forward-declared
 
 local function draftFor(id)
 	id = id or "default"; if not smsDrafts[id] then smsDrafts[id] = { dest = "", msg = "" } end; return smsDrafts[id]
@@ -67,6 +69,40 @@ local function isDeviceConnected(d)
 end
 local function isDeviceOffline(d)
 	return d and d.id ~= "default" and not isDeviceConnected(d) and d.source ~= "adb" and d.isPaired == true or false
+end
+
+local function currentPanelDevice()
+	local devices = noctalia.state.get("pc.devices") or {}
+	local order = noctalia.state.get("pc.order") or {}
+	local visibleOrder = {}
+	for _, id in ipairs(order) do
+		local d = devices[id]
+		if d and not common.adbCoveredByKde(d, devices) then table.insert(visibleOrder, id) end
+	end
+	local sel = noctalia.state.get("pc.selected")
+	if not sel or not devices[sel] or common.adbCoveredByKde(devices[sel], devices) then sel = visibleOrder[1] end
+	local d = (sel and devices[sel]) or { id = "default", name = "Device", source = "kde", isPaired = false, isReachable = false }
+	return d, sel, visibleOrder, devices
+end
+
+local function resolveShareDeviceId(d, devices)
+	if not d or d.id == "default" then return nil end
+	if d.source ~= "adb" then return d.id end
+	local all = devices or (noctalia.state.get("pc.devices") or {})
+	for _, other in pairs(all) do
+		if other.source ~= "adb" and other.adbId and other.adbId == d.adbId then
+			return other.id
+		end
+	end
+	return nil
+end
+
+local function deviceDisplayName(devId, devices)
+	if not devId or devId == "" or devId == "default" then return "" end
+	local all = devices or (noctalia.state.get("pc.devices") or {})
+	local aliasMap = noctalia.state.get("pc.aliasMap") or {}
+	local d = all[devId]
+	return aliasMap[devId] or (d and d.name) or devId
 end
 
 -- Notify with the right error for offline / disconnected; returns true if NOT connected
@@ -132,7 +168,10 @@ local function deviceSidebar(visibleOrder, devices, sel)
 		table.insert(items, ui.row({
 			key = "dev-" .. id, gap = 6, paddingH = 8, paddingV = 6, radius = 8, align = "center",
 			fill = isSel and "primary/0.12" or "surface/0.8", border = isSel and "primary/0.3" or nil, borderWidth = isSel and 1 or 0,
-			onClick = function() sendCmd({ op = "select", device = id }) end,
+			onClick = function()
+				noctalia.state.set("pc.selected", id)
+				sendCmd({ op = "select", device = id })
+			end,
 		}, {
 			ui.column({ gap = 1, flexGrow = 1, minWidth = 0 }, {
 				ui.label({ text = name, fontSize = 13, fontWeight = isSel and "bold" or "normal", color = "on_surface", maxLines = 1 }),
@@ -189,7 +228,21 @@ local function toolsCard(d)
 		table.insert(btns, ui.button({
 			key = def[1], glyph = def[2], variant = "ghost", controlSize = "sm", glyphSize = 18, width = 36, height = 36,
 			tooltip = tr(def[3], def[4]),
-			onClick = function() if not notifyIfDisconnected(d) then sendCmd({ op = def[5], device = d.id }) end end,
+			onClick = function()
+				if not notifyIfDisconnected(d) then
+					if def[5] == "pick_share" then
+						local targetId = resolveShareDeviceId(d)
+						if not targetId then
+							noctalia.notifyError(tr("error.share_failed", "Failed to share"),
+								"Pair this device in KDE Connect to share files.")
+							return
+						end
+						openFilePicker("share", targetId)
+					else
+						sendCmd({ op = def[5], device = d.id })
+					end
+				end
+			end,
 		}))
 	end
 	return ui.row({ key = "tools-card", gap = 2, paddingH = 5, paddingV = 5, radius = 12, fill = "surface_container/0.8", align = "center", justify = "space_between" }, btns)
@@ -208,7 +261,7 @@ local function dashboardCard(d)
 	local glyph = isKde and common.deviceGlyph(d) or (d.transport == "wifi" and "wifi" or "usb")
 
 	local function pickImage()
-		if connected and isKde then sendCmd({ op = "pick_image", device = d.id }) end
+		if connected and isKde then openFilePicker("image", d.id) end
 	end
 	local function commitName(v)
 		local n = (v or ""):gsub("^%s+", ""):gsub("%s+$", "")
@@ -498,7 +551,7 @@ local function messagesCard(d)
 					ui.button({ glyph = "x", variant = "ghost", controlSize = "sm", glyphSize = 10, onClick = function() favNameEdits[num] = nil; render() end }),
 				}))
 			else
-				-- 名字可能为空：用密集列表构建子节点，避免 nil 空洞（Noctalia 逐下标读取 children）
+				-- Name may be empty: build a dense child list with no nil holes (Noctalia indexes children sequentially)
 				local nameKids = {}
 				if fav.name ~= "" then
 					table.insert(nameKids, ui.label({ text = fav.name, fontSize = 11, fontWeight = "bold", color = "on_surface", maxLines = 1 }))
@@ -530,7 +583,7 @@ local function messagesCard(d)
 		end
 	end
 
-	-- dest 为空时不留 nil 空洞：密集列表按需插入清除按钮（Noctalia 逐下标读取 children）
+	-- Omit clear button when dest is empty to avoid nil holes (Noctalia indexes children sequentially)
 	local destKids = {
 		mkInput({ key = "sms-dest-" .. d.id .. "-" .. tostring(smsDestRev), placeholder = tr("panel.phone_placeholder", "1234567890"),
 			tooltip = tr("panel.sms_dest", "Phone number"), value = draft.dest, flexGrow = 1, onChange = function(v) draftFor(d.id).dest = v; render() end,
@@ -643,19 +696,1064 @@ local function mediaBar(d)
 		fill = "surface_container/0.8", align = "center" }, kids)
 end
 
+-- ── Native file picker ──────────────────────────────────────────────────────
+local RECENTS_VIEW = "__recents__"
+local PICKER_BATCH_SIZE = 60
+local PICKER_AUTO_LIMIT = 400
+local PICKER_LOAD_STEP = 400
+local PICKER_RECENTS_STAT = 80
+local PICKER_RECENTS_LIMIT = 40
+local PICKER_TILE_W = 152
+local PICKER_THUMB_W = 142
+local PICKER_THUMB_H = 88
+local THUMB_GEN_W = 192
+local THUMB_GEN_H = 128
+local THUMB_MAX_JOBS = 3
+local DIRECT_IMAGE_MAX_BYTES = 1048576
+
+local IMAGE_EXTS = { png = true, jpg = true, jpeg = true, webp = true, gif = true, bmp = true, svg = true, avif = true }
+local RASTER_EXTS = { png = true, jpg = true, jpeg = true, webp = true, gif = true, bmp = true }
+local VIDEO_EXTS = { mp4 = true, mkv = true, webm = true, mov = true, avi = true, m4v = true }
+local AUDIO_EXTS = { mp3 = true, flac = true, ogg = true, opus = true, wav = true, m4a = true, aac = true }
+local DOC_EXTS = { pdf = true, txt = true, md = true, doc = true, docx = true, csv = true, json = true, log = true }
+local ARCHIVE_EXTS = { zip = true, tar = true, gz = true, xz = true, bz2 = true, zst = true, ["7z"] = true, rar = true }
+
+local function fileExt(name)
+	local ext = type(name) == "string" and name:match("%.([^./]+)$") or nil
+	return ext and ext:lower() or ""
+end
+
+local function isImageName(name) return IMAGE_EXTS[fileExt(name)] == true end
+local function isVideoName(name) return VIDEO_EXTS[fileExt(name)] == true end
+
+local function fileGlyph(name)
+	local ext = fileExt(name)
+	if IMAGE_EXTS[ext] then return "photo" end
+	if VIDEO_EXTS[ext] then return "video" end
+	if AUDIO_EXTS[ext] then return "music" end
+	if ARCHIVE_EXTS[ext] then return "file-zip" end
+	if DOC_EXTS[ext] then return "file-text" end
+	return "file"
+end
+
+-- ── Async thumbnail cache & worker queue ────────────────────────────────────
+local thumbCache, thumbPending, thumbFailed, thumbQueue = {}, {}, {}, {}
+local thumbActive, thumbDirReady = 0, false
+local thumbToolChecked, imageThumbTool, hasFfmpeg = false, nil, false
+
+local function detectThumbTools()
+	if thumbToolChecked then return imageThumbTool, hasFfmpeg end
+	thumbToolChecked = true
+	if type(noctalia.commandExists) ~= "function" then return nil, false end
+	for _, cmd in ipairs({ "magick", "convert", "vipsthumbnail", "ffmpeg" }) do
+		if noctalia.commandExists(cmd) then
+			if not imageThumbTool then imageThumbTool = cmd end
+			if cmd == "ffmpeg" then hasFfmpeg = true end
+		end
+	end
+	return imageThumbTool, hasFfmpeg
+end
+
+local function thumbDirPath()
+	local d = type(noctalia.pluginDataDir) == "function" and noctalia.pluginDataDir() or nil
+	if type(d) ~= "string" or d == "" then return nil end
+	return d .. "/thumbs"
+end
+
+local function thumbHash(s)
+	local h = 5381
+	for i = 1, #s do
+		h = (h * 33 + s:byte(i)) % 4294967296
+	end
+	return string.format("%08x", h)
+end
+
+local function thumbCacheKey(entry)
+	return entry.path .. ":" .. tostring(entry.mtime or 0) .. ":" .. tostring(entry.size or 0)
+end
+
+local function thumbDestFor(key)
+	local dir = thumbDirPath()
+	if not dir then return nil end
+	return dir .. "/" .. thumbHash(key) .. ".jpg"
+end
+
+local function buildThumbArgv(entry, dest)
+	local imgTool, ffmpegOk = detectThumbTools()
+	if isVideoName(entry.name) then
+		if not ffmpegOk then return nil end
+		return {
+			"ffmpeg", "-y", "-loglevel", "error", "-i", entry.path,
+			"-vf", string.format("scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d",
+				THUMB_GEN_W, THUMB_GEN_H, THUMB_GEN_W, THUMB_GEN_H),
+			"-frames:v", "1", dest,
+		}
+	end
+	if not isImageName(entry.name) or not imgTool then return nil end
+	local size = string.format("%dx%d", THUMB_GEN_W, THUMB_GEN_H)
+	if imgTool == "magick" or imgTool == "convert" then
+		local srcArg = (fileExt(entry.name) == "gif") and (entry.path .. "[0]") or entry.path
+		return {
+			imgTool, srcArg, "-auto-orient", "-thumbnail", size .. "^",
+			"-gravity", "center", "-extent", size, "-quality", "82", dest,
+		}
+	elseif imgTool == "vipsthumbnail" then
+		return { "vipsthumbnail", entry.path, "-s", size, "-o", dest }
+	elseif imgTool == "ffmpeg" then
+		return {
+			"ffmpeg", "-y", "-loglevel", "error", "-i", entry.path,
+			"-vf", string.format("scale=%d:%d:force_original_aspect_ratio=increase,crop=%d:%d",
+				THUMB_GEN_W, THUMB_GEN_H, THUMB_GEN_W, THUMB_GEN_H),
+			"-frames:v", "1", dest,
+		}
+	end
+	return nil
+end
+
+local function pumpThumbs()
+	if type(noctalia.runAsync) ~= "function" then return end
+	while thumbActive < THUMB_MAX_JOBS and #thumbQueue > 0 do
+		local job = table.remove(thumbQueue, 1)
+		local key, dest = job.key, job.dest
+		if thumbCache[key] == nil and not thumbPending[key] and not thumbFailed[key] then
+			local argv = buildThumbArgv(job.entry, dest)
+			if argv == nil then
+				thumbFailed[key] = true
+			else
+				thumbPending[key] = true
+				thumbActive = thumbActive + 1
+				local started = noctalia.runAsync(argv, function(res)
+					thumbActive = thumbActive - 1
+					thumbPending[key] = nil
+					if res and res.exitCode == 0 and noctalia.fileExists(dest) then
+						thumbCache[key] = dest
+					else
+						thumbFailed[key] = true
+					end
+					if pickerState and pickerState.entryByPath and pickerState.entryByPath[job.entry.path] then
+						render()
+					end
+					pumpThumbs()
+				end, 15000)
+				if not started then
+					thumbActive = thumbActive - 1
+					thumbPending[key] = nil
+					thumbFailed[key] = true
+				end
+			end
+		end
+	end
+end
+
+local function ensureThumbsForEntries(entries)
+	if not pickerState or type(entries) ~= "table" or #entries == 0 then return end
+	local imgTool, ffmpegOk = detectThumbTools()
+	if not imgTool and not ffmpegOk then return end
+	local dir = thumbDirPath()
+	if not dir then return end
+	if not thumbDirReady then
+		thumbDirReady = true
+		if type(noctalia.mkdirAll) == "function" then noctalia.mkdirAll(dir) end
+	end
+	for _, entry in ipairs(entries) do
+		if not entry.isDir and (isImageName(entry.name) or (ffmpegOk and isVideoName(entry.name))) then
+			local key = thumbCacheKey(entry)
+			if thumbCache[key] == nil and not thumbPending[key] and not thumbFailed[key] then
+				local dest = thumbDestFor(key)
+				if dest then
+					if type(noctalia.fileExists) == "function" and noctalia.fileExists(dest) then
+						thumbCache[key] = dest
+					else
+						table.insert(thumbQueue, { entry = entry, key = key, dest = dest })
+					end
+				end
+			end
+		end
+	end
+	pumpThumbs()
+end
+
+local function previewImageFor(entry)
+	if not entry or entry.isDir then return nil end
+	local key = thumbCacheKey(entry)
+	if thumbCache[key] then return thumbCache[key] end
+	local imgTool = detectThumbTools()
+	if not imgTool and RASTER_EXTS[fileExt(entry.name)]
+		and type(entry.size) == "number" and entry.size > 0 and entry.size <= DIRECT_IMAGE_MAX_BYTES then
+		return entry.path
+	end
+	return nil
+end
+
+local function homeDir()
+	local h = (noctalia.getenv and noctalia.getenv("HOME"))
+		or (noctalia.expandPath and noctalia.expandPath("~")) or "/"
+	if #h > 1 and h:sub(-1) == "/" then h = h:sub(1, -2) end
+	return h
+end
+
+local function parentDir(dir)
+	if not dir or dir == "" or dir == "/" then return "" end
+	local p = dir:match("^(.*)/[^/]+$")
+	if p == nil or p == "" then return "/" end
+	return p
+end
+
+local function joinPath(dir, name)
+	return (dir == "/" and "" or dir) .. "/" .. name
+end
+
+local function resolveInputDir(raw)
+	local s = (raw or ""):gsub("^%s+", ""):gsub("%s+$", "")
+	local home = homeDir()
+	if s == "" or s == "~" then return home end
+	if s:sub(1, 2) == "~/" then s = home .. s:sub(2) end
+	while #s > 1 and s:sub(-1) == "/" do s = s:sub(1, -2) end
+	return s
+end
+
+local function formatSize(bytes)
+	if type(bytes) ~= "number" or bytes < 0 then return "" end
+	if bytes < 1024 then return tostring(bytes) .. " B" end
+	if bytes < 1048576 then return string.format("%.1f KB", bytes / 1024) end
+	if bytes < 1073741824 then return string.format("%.1f MB", bytes / 1048576) end
+	return string.format("%.1f GB", bytes / 1073741824)
+end
+
+local function unescapeXml(s)
+	return (s:gsub("&lt;", "<"):gsub("&gt;", ">"):gsub("&quot;", '"')
+		:gsub("&apos;", "'"):gsub("&#(%d+);", function(n)
+			local c = tonumber(n)
+			return (c and c >= 0 and c <= 255) and string.char(c) or ""
+		end):gsub("&amp;", "&"))
+end
+
+local function decodeFileUri(href)
+	local unescaped = unescapeXml(href or "")
+	return (unescaped:gsub("%%(%x%x)", function(h)
+		return string.char(tonumber(h, 16))
+	end))
+end
+
+local function xbelRecents(home)
+	if type(noctalia.readFile) ~= "function" then return {} end
+	local dataHome = (noctalia.getenv and noctalia.getenv("XDG_DATA_HOME")) or ""
+	if dataHome == "" then dataHome = home .. "/.local/share" end
+	local xbelPath = dataHome .. "/recently-used.xbel"
+	if type(noctalia.fileInfo) == "function" then
+		local info = noctalia.fileInfo(xbelPath)
+		if not info or info.isDir or (info.size or 0) <= 0 or info.size > 1048576 then
+			return {}
+		end
+	end
+	local raw = noctalia.readFile(xbelPath)
+	if type(raw) ~= "string" or raw == "" then return {} end
+
+	local items = {}
+	for attrs in raw:gmatch("<bookmark%s+([^>]+)>") do
+		local href = attrs:match('href="file://([^"]+)"') or attrs:match("href='file://([^']+)'")
+		if href and href ~= "" then
+			local path = decodeFileUri(href)
+			local ts = attrs:match('modified="([^"]*)"')
+				or attrs:match('visited="([^"]*)"')
+				or attrs:match('added="([^"]*)"') or ""
+			if path:sub(1, 1) == "/" then
+				table.insert(items, { path = path, ts = ts })
+				if #items >= 300 then break end
+			end
+		end
+	end
+	table.sort(items, function(a, b) return a.ts > b.ts end)
+	local paths = {}
+	for _, it in ipairs(items) do table.insert(paths, it.path) end
+	return paths
+end
+
+local function shortenHome(dir, home)
+	if dir == home then return "~" end
+	if home ~= "/" and dir:sub(1, #home + 1) == (home .. "/") then
+		return "~" .. dir:sub(#home + 1)
+	end
+	return dir
+end
+
+local scanToken = 0
+local scanInFlight = false
+local scanPickerBatch -- forward-declared
+
+local function hasMoreAutoScan(p)
+	return p ~= nil and p.dir ~= RECENTS_VIEW and type(p.candidates) == "table"
+		and p.scanOffset < math.min(#p.candidates, p.scanCap)
+end
+
+local function scheduleNextScanBatch()
+	if scanInFlight or not hasMoreAutoScan(pickerState) then return end
+	if type(noctalia.runAsync) ~= "function" then return end
+	local myToken = scanToken
+	scanInFlight = true
+	local started = noctalia.runAsync({ "true" }, function()
+		scanInFlight = false
+		if myToken ~= scanToken or not hasMoreAutoScan(pickerState) then return end
+		scanPickerBatch(pickerState)
+		render()
+		scheduleNextScanBatch()
+	end, 5000)
+	if not started then
+		scanInFlight = false
+	end
+end
+
+scanPickerBatch = function(p)
+	if not p or type(p.candidates) ~= "table" then return false end
+	local targetEnd = math.min(#p.candidates, p.scanCap, p.scanOffset + PICKER_BATCH_SIZE)
+	if targetEnd <= p.scanOffset then return false end
+
+	local added = {}
+	for i = p.scanOffset + 1, targetEnd do
+		local name = p.candidates[i]
+		local full = joinPath(p.dir, name)
+		local info = (type(noctalia.fileInfo) == "function") and noctalia.fileInfo(full) or nil
+		local isDir = info ~= nil and info.isDir == true
+		local showEntry = isDir
+			or p.purpose ~= "image"
+			or not p.imagesOnly
+			or isImageName(name)
+		if showEntry then
+			local entry = {
+				name = name,
+				path = full,
+				isDir = isDir,
+				size = (not isDir and info) and info.size or nil,
+				mtime = (not isDir and info) and info.mtime or nil,
+			}
+			table.insert(p.entries, entry)
+			p.entryByPath[full] = entry
+			table.insert(added, entry)
+		end
+	end
+	p.scanOffset = targetEnd
+	table.sort(p.entries, function(a, b)
+		if a.isDir ~= b.isDir then return a.isDir end
+		return a.name:lower() < b.name:lower()
+	end)
+	ensureThumbsForEntries(added)
+	return true
+end
+
+local function rememberShareDir(dir)
+	if not pickerState or pickerState.purpose ~= "share" then return end
+	if type(dir) ~= "string" or dir == "" then return end
+	if noctalia.state.get("pc.lastPickerDir") ~= dir then
+		noctalia.state.set("pc.lastPickerDir", dir)
+		sendCmd({ op = "set_last_picker_dir", path = dir })
+	end
+end
+
+local function isReadableDir(path)
+	if type(path) ~= "string" or path == "" then return false end
+	if type(noctalia.fileInfo) ~= "function" then return true end
+	local info = noctalia.fileInfo(path)
+	return info ~= nil and info.isDir == true
+end
+
+local function resolveShareStartDir(home)
+	local startPref = noctalia.getConfig("file_picker_start_dir")
+	if startPref == "home" then return home end
+	if startPref == "last_used" then
+		local last = noctalia.state.get("pc.lastPickerDir")
+		if last == RECENTS_VIEW or isReadableDir(last) then return last end
+	end
+	local downloads = home .. "/Downloads"
+	return isReadableDir(downloads) and downloads or home
+end
+
+local function loadRecents(keepPathRev)
+	if not pickerState then return false end
+	local home = homeDir()
+	local q = (pickerState.filter or ""):lower()
+	local seen, candidates = {}, {}
+	local function addCandidate(p)
+		if type(p) ~= "string" or p == "" or seen[p] then return end
+		seen[p] = true
+		local name = p:match("([^/]+)$") or p
+		local hidden = name:sub(1, 1) == "."
+		if (pickerState.showHidden or not hidden)
+			and (pickerState.purpose ~= "image" or not pickerState.imagesOnly or isImageName(name))
+			and (q == "" or name:lower():find(q, 1, true) ~= nil) then
+			table.insert(candidates, { path = p, name = name })
+		end
+	end
+
+	local appRecents = noctalia.state.get("pc.recentFiles")
+	if type(appRecents) == "table" then
+		for _, p in ipairs(appRecents) do addCandidate(p) end
+	end
+	for _, p in ipairs(xbelRecents(home)) do addCandidate(p) end
+
+	local entries = {}
+	local limit = math.min(#candidates, PICKER_RECENTS_STAT)
+	for i = 1, limit do
+		local c = candidates[i]
+		local info = (type(noctalia.fileInfo) == "function") and noctalia.fileInfo(c.path) or nil
+		if info and info.isDir == false then
+			local parent = parentDir(c.path)
+			table.insert(entries, {
+				name = c.name,
+				path = c.path,
+				isDir = false,
+				size = info.size,
+				mtime = info.mtime,
+				folderHint = (parent ~= "") and shortenHome(parent, home) or "",
+			})
+			if #entries >= PICKER_RECENTS_LIMIT then break end
+		end
+	end
+
+	scanToken = scanToken + 1
+	scanInFlight = false
+	thumbQueue = {}
+	pickerState.dir = RECENTS_VIEW
+	pickerState.pathDraft = ""
+	if not keepPathRev then pickerState.pathRev = pickerState.pathRev + 1 end
+	pickerState.candidates = {}
+	pickerState.scanOffset = 0
+	pickerState.scanCap = 0
+	pickerState.entries = entries
+	pickerState.entryByPath = {}
+	for _, e in ipairs(entries) do pickerState.entryByPath[e.path] = e end
+	pickerState.error = nil
+	rememberShareDir(RECENTS_VIEW)
+	ensureThumbsForEntries(entries)
+	return true
+end
+
+local function loadPickerDir(dir, keepPathRev)
+	if not pickerState then return false end
+	if dir == RECENTS_VIEW then return loadRecents(keepPathRev) end
+	if type(noctalia.listDir) ~= "function" then
+		pickerState.error = "Directory listing unavailable"
+		return false
+	end
+	if type(noctalia.fileInfo) == "function" then
+		local dirInfo = noctalia.fileInfo(dir)
+		if dirInfo and dirInfo.isDir == false then
+			pickerState.error = "Not a directory: " .. dir
+			return false
+		end
+	end
+	local rawNames, err = noctalia.listDir(dir)
+	if type(rawNames) ~= "table" then
+		pickerState.error = err or ("Cannot open directory: " .. dir)
+		return false
+	end
+
+	local q = (pickerState.filter or ""):lower()
+	local candidates = {}
+	for _, name in ipairs(rawNames) do
+		if type(name) == "string" and name ~= "." and name ~= ".." then
+			local hidden = name:sub(1, 1) == "."
+			if (pickerState.showHidden or not hidden)
+				and (q == "" or name:lower():find(q, 1, true) ~= nil) then
+				table.insert(candidates, name)
+			end
+		end
+	end
+	table.sort(candidates, function(a, b) return a:lower() < b:lower() end)
+
+	scanToken = scanToken + 1
+	scanInFlight = false
+	thumbQueue = {}
+	pickerState.dir = dir
+	pickerState.pathDraft = dir
+	if not keepPathRev then pickerState.pathRev = pickerState.pathRev + 1 end
+	pickerState.candidates = candidates
+	pickerState.scanOffset = 0
+	pickerState.scanCap = PICKER_AUTO_LIMIT
+	pickerState.entries = {}
+	pickerState.entryByPath = {}
+	pickerState.error = nil
+	rememberShareDir(dir)
+	scanPickerBatch(pickerState)
+	scheduleNextScanBatch()
+	return true
+end
+
+openFilePicker = function(purpose, deviceId)
+	local curDev, _, _, devices = currentPanelDevice()
+	local resolvedId = deviceId
+	if type(resolvedId) ~= "string" or resolvedId == "" or resolvedId == "default" then
+		resolvedId = (purpose == "share") and (resolveShareDeviceId(curDev, devices) or curDev.id) or curDev.id
+	elseif purpose == "share" and resolvedId:sub(1, 4) == "adb:" then
+		resolvedId = resolveShareDeviceId(devices[resolvedId], devices) or resolvedId
+	end
+	local devName = deviceDisplayName(resolvedId, devices)
+
+	local home = homeDir()
+	local startDir = home
+	if purpose == "image" then
+		local pic = home .. "/Pictures"
+		if isReadableDir(pic) then startDir = pic end
+	else
+		startDir = resolveShareStartDir(home)
+	end
+	local cfgView = noctalia.getConfig("file_picker_default_view")
+	local defaultView = (purpose == "image") and "grid" or ((cfgView == "grid") and "grid" or "list")
+
+	pickerSessionSeq = pickerSessionSeq + 1
+	pickerState = {
+		purpose = purpose,
+		device = resolvedId,
+		deviceName = devName,
+		dir = startDir,
+		pathDraft = startDir,
+		pathRev = 1,
+		sessionRev = pickerSessionSeq,
+		viewMode = defaultView,
+		filter = "",
+		showHidden = (noctalia.state.get("pc.showHidden") == true),
+		imagesOnly = (purpose == "image"),
+		candidates = {},
+		scanOffset = 0,
+		scanCap = PICKER_AUTO_LIMIT,
+		entries = {},
+		entryByPath = {},
+		selected = {},
+		selectedSet = {},
+		error = nil,
+	}
+	if not loadPickerDir(startDir, false) and startDir ~= home then
+		loadPickerDir(home, false)
+	end
+	render()
+end
+
+local function closePicker()
+	local hadPicker = pickerState ~= nil
+	scanToken = scanToken + 1
+	scanInFlight = false
+	pickerState = nil
+	thumbQueue = {}
+	if hadPicker then
+		noctalia.state.set("pc.pickRequest", nil)
+		sendCmd({ op = "pick_cancel" })
+	end
+	render()
+end
+
+local function setFileSelected(path, wantSelected)
+	if not pickerState then return end
+	if pickerState.purpose == "image" then
+		if wantSelected then
+			pickerState.selected = { path }
+			pickerState.selectedSet = { [path] = true }
+		else
+			pickerState.selected = {}
+			pickerState.selectedSet = {}
+		end
+	else
+		if wantSelected then
+			if not pickerState.selectedSet[path] then
+				pickerState.selectedSet[path] = true
+				table.insert(pickerState.selected, path)
+			end
+		else
+			pickerState.selectedSet[path] = nil
+			for i, p in ipairs(pickerState.selected) do
+				if p == path then table.remove(pickerState.selected, i); break end
+			end
+		end
+	end
+	render()
+end
+
+local function confirmPicker()
+	if not pickerState or #pickerState.selected == 0 then return end
+	local curDev, _, _, devices = currentPanelDevice()
+	local dev = pickerState.device
+	if type(dev) ~= "string" or dev == "" or dev == "default" then
+		dev = (pickerState.purpose == "share") and (resolveShareDeviceId(curDev, devices) or curDev.id) or curDev.id
+	end
+	local purpose = pickerState.purpose
+	local paths = {}
+	for _, p in ipairs(pickerState.selected) do table.insert(paths, p) end
+	scanToken = scanToken + 1
+	scanInFlight = false
+	pickerState = nil
+	thumbQueue = {}
+	noctalia.state.set("pc.pickRequest", nil)
+	if purpose == "share" then
+		sendCmd({ op = "share_file", device = dev, paths = paths })
+	else
+		sendCmd({ op = "set_image", device = dev, path = paths[1] })
+	end
+	render()
+end
+
+local function pinSidebarDir(dir)
+	if type(dir) ~= "string" or dir == "" or dir == RECENTS_VIEW then return end
+	local list = noctalia.state.get("pc.pinnedDirs") or {}
+	local nextList, seen = {}, {}
+	for _, p in ipairs(list) do
+		if type(p) == "string" and p ~= "" and not seen[p] then
+			seen[p] = true
+			table.insert(nextList, p)
+		end
+	end
+	if not seen[dir] then
+		table.insert(nextList, dir)
+		noctalia.state.set("pc.pinnedDirs", nextList)
+		sendCmd({ op = "add_pinned_dir", path = dir })
+	end
+	render()
+end
+
+local function unpinSidebarDir(dir)
+	if type(dir) ~= "string" or dir == "" then return end
+	local list = noctalia.state.get("pc.pinnedDirs") or {}
+	local nextList = {}
+	for _, p in ipairs(list) do
+		if type(p) == "string" and p ~= "" and p ~= dir then
+			table.insert(nextList, p)
+		end
+	end
+	noctalia.state.set("pc.pinnedDirs", nextList)
+	sendCmd({ op = "remove_pinned_dir", path = dir })
+	render()
+end
+
+local function buildSidebarPlaces(home)
+	local places, seen = {}, {}
+	local function addPlace(label, glyph, target, removable)
+		if not target or target == "" or seen[target] then return end
+		seen[target] = true
+		table.insert(places, {
+			label = label, glyph = glyph, target = target, removable = removable == true,
+		})
+	end
+
+	addPlace("Recents", "clock", RECENTS_VIEW, false)
+	for _, spec in ipairs({
+		{ "Home", "home", "" },
+		{ "Downloads", "download", "Downloads" },
+		{ "Pictures", "photo", "Pictures" },
+		{ "Documents", "file-text", "Documents" },
+		{ "Desktop", "device-desktop", "Desktop" },
+		{ "Videos", "video", "Videos" },
+	}) do
+		local target = (spec[3] == "") and home or (home .. "/" .. spec[3])
+		addPlace(spec[1], spec[2], target, false)
+	end
+
+	local cfgDirs = noctalia.getConfig("picker_quick_dirs")
+	if type(cfgDirs) == "table" then
+		for _, raw in ipairs(cfgDirs) do
+			if type(raw) == "string" and raw:gsub("%s+", "") ~= "" then
+				local resolved = resolveInputDir(raw)
+				local label = (resolved == "/") and "/" or (resolved:match("([^/]+)$") or resolved)
+				addPlace(label, "folder", resolved, false)
+			end
+		end
+	end
+
+	local pinned = noctalia.state.get("pc.pinnedDirs")
+	if type(pinned) == "table" then
+		for _, raw in ipairs(pinned) do
+			if type(raw) == "string" and raw ~= "" then
+				local resolved = resolveInputDir(raw)
+				local label = (resolved == "/") and "/" or (resolved:match("([^/]+)$") or resolved)
+				addPlace(label, "pin", resolved, true)
+			end
+		end
+	end
+	return places, seen
+end
+
+local function gridTileRow(items, gap)
+	return ui.row({ gap = gap, align = "start" }, items)
+end
+
+local function renderGridContent(p, visibleEntries, parent)
+	local dirCards, fileCards = {}, {}
+	if parent ~= "" and p.filter == "" then
+		table.insert(dirCards, ui.row({
+			key = "pick-parent", width = PICKER_TILE_W, gap = 6, paddingH = 8, paddingV = 7,
+			radius = 9, fill = "surface/0.8", border = "outline_variant/0.2", borderWidth = 1,
+			align = "center", onClick = function() loadPickerDir(parent, false); render() end,
+		}, {
+			ui.glyph({ name = "arrow-left", size = 15, color = "primary" }),
+			ui.label({ text = "..", fontSize = 12, fontWeight = "medium", color = "on_surface", flexGrow = 1 }),
+		}))
+	end
+
+	for i, entry in ipairs(visibleEntries) do
+		if entry.isDir then
+			table.insert(dirCards, ui.row({
+				key = "pick-gdir-" .. tostring(i) .. "-" .. entry.path,
+				width = PICKER_TILE_W, gap = 6, paddingH = 8, paddingV = 7, radius = 9,
+				fill = "surface/0.8", border = "outline_variant/0.2", borderWidth = 1,
+				align = "center", onClick = function() loadPickerDir(entry.path, false); render() end,
+			}, {
+				ui.glyph({ name = "folder", size = 16, color = "primary" }),
+				ui.label({ text = entry.name, fontSize = 12, color = "on_surface", maxLines = 1, flexGrow = 1 }),
+			}))
+		else
+			local isSel = p.selectedSet[entry.path] == true
+			local thumb = previewImageFor(entry)
+			local previewBox
+			if thumb then
+				previewBox = ui.image({ path = thumb, width = PICKER_THUMB_W, height = PICKER_THUMB_H, radius = 7, fit = "cover" })
+			else
+				local ext = fileExt(entry.name):upper()
+				local previewKids = { ui.glyph({ name = fileGlyph(entry.name), size = 26, color = isSel and "primary" or "on_surface_variant" }) }
+				if ext ~= "" then
+					table.insert(previewKids, ui.label({ text = ext, fontSize = 10, fontWeight = "bold", color = "on_surface_variant" }))
+				end
+				previewBox = ui.column({
+					width = PICKER_THUMB_W, height = PICKER_THUMB_H, radius = 7,
+					fill = "surface_container", align = "center", justify = "center", gap = 2,
+				}, previewKids)
+			end
+			local checkGlyph = (p.purpose == "share") and (isSel and "square-check" or "square") or (isSel and "check" or nil)
+			local capKids = {}
+			if checkGlyph then
+				table.insert(capKids, ui.glyph({ name = checkGlyph, size = 14, color = isSel and "primary" or "on_surface_variant" }))
+			end
+			table.insert(capKids, ui.label({
+				text = entry.name, fontSize = 11, maxLines = 1, flexGrow = 1,
+				fontWeight = isSel and "bold" or "normal",
+				color = isSel and "primary" or "on_surface",
+			}))
+			table.insert(fileCards, ui.column({
+				key = "pick-gtile-" .. tostring(i) .. "-" .. entry.path,
+				width = PICKER_TILE_W, gap = 4, padding = 5, radius = 10, align = "stretch",
+				fill = isSel and "primary/0.14" or "surface/0.8",
+				border = isSel and "primary" or "outline_variant/0.2",
+				borderWidth = isSel and 2 or 1,
+				onClick = function() setFileSelected(entry.path, not isSel) end,
+			}, {
+				previewBox,
+				ui.row({ gap = 4, align = "center", paddingH = 2 }, capKids),
+			}))
+		end
+	end
+
+	local sections = {}
+	local function packRows(cards)
+		local row = {}
+		for _, card in ipairs(cards) do
+			table.insert(row, card)
+			if #row == 3 then
+				table.insert(sections, gridTileRow(row, 8))
+				row = {}
+			end
+		end
+		if #row > 0 then table.insert(sections, gridTileRow(row, 8)) end
+	end
+	packRows(dirCards)
+	packRows(fileCards)
+	return sections
+end
+
+local function renderListContent(p, visibleEntries, parent)
+	local rows = {}
+	if parent ~= "" and p.filter == "" then
+		table.insert(rows, ui.row({
+			key = "pick-parent", gap = 8, paddingH = 8, paddingV = 5, radius = 9,
+			fill = "surface/0.8", border = "outline_variant/0.15", borderWidth = 1,
+			align = "center", onClick = function() loadPickerDir(parent, false); render() end,
+		}, {
+			ui.column({ width = 36, height = 36, radius = 7, fill = "primary/0.12", align = "center", justify = "center" }, {
+				ui.glyph({ name = "arrow-left", size = 16, color = "primary" }),
+			}),
+			ui.column({ gap = 1, flexGrow = 1, minWidth = 0 }, {
+				ui.label({ text = "..", fontSize = 13, fontWeight = "medium", color = "on_surface" }),
+				ui.label({ text = "Parent folder", fontSize = 10, color = "on_surface_variant" }),
+			}),
+		}))
+	end
+
+	for i, entry in ipairs(visibleEntries) do
+		if entry.isDir then
+			table.insert(rows, ui.row({
+				key = "pick-dir-" .. tostring(i) .. "-" .. entry.path,
+				gap = 8, paddingH = 8, paddingV = 5, radius = 9,
+				fill = "surface/0.8", border = "outline_variant/0.15", borderWidth = 1,
+				align = "center", onClick = function() loadPickerDir(entry.path, false); render() end,
+			}, {
+				ui.column({ width = 36, height = 36, radius = 7, fill = "primary/0.12", align = "center", justify = "center" }, {
+					ui.glyph({ name = "folder", size = 18, color = "primary" }),
+				}),
+				ui.column({ gap = 1, flexGrow = 1, minWidth = 0 }, {
+					ui.label({ text = entry.name, fontSize = 13, fontWeight = "medium", color = "on_surface", maxLines = 1 }),
+					ui.label({ text = "Folder", fontSize = 10, color = "on_surface_variant" }),
+				}),
+				ui.glyph({ name = "chevron-right", size = 14, color = "on_surface_variant" }),
+			}))
+		else
+			local isSel = p.selectedSet[entry.path] == true
+			local thumb = previewImageFor(entry)
+			local iconEl
+			if thumb then
+				iconEl = ui.image({ path = thumb, width = 36, height = 36, radius = 7, fit = "cover" })
+			else
+				iconEl = ui.column({
+					width = 36, height = 36, radius = 7,
+					fill = isSel and "primary/0.18" or "surface_container",
+					align = "center", justify = "center",
+				}, {
+					ui.glyph({ name = fileGlyph(entry.name), size = 18, color = isSel and "primary" or "on_surface_variant" }),
+				})
+			end
+			local ext = fileExt(entry.name):upper()
+			local sizeText = formatSize(entry.size)
+			local meta = (ext ~= "" and sizeText ~= "") and (ext .. " · " .. sizeText) or (sizeText ~= "" and sizeText or (ext ~= "" and ext or "File"))
+			if entry.folderHint and entry.folderHint ~= "" then
+				meta = meta .. " · " .. entry.folderHint
+			end
+			local rowKids = {
+				iconEl,
+				ui.column({ gap = 1, flexGrow = 1, minWidth = 0 }, {
+					ui.label({ text = entry.name, fontSize = 13, maxLines = 1,
+						fontWeight = isSel and "bold" or "normal",
+						color = isSel and "primary" or "on_surface" }),
+					ui.label({ text = meta, fontSize = 10, color = "on_surface_variant", maxLines = 1 }),
+				}),
+			}
+			if p.purpose == "share" then
+				table.insert(rowKids, ui.glyph({ name = isSel and "square-check" or "square", size = 17,
+					color = isSel and "primary" or "on_surface_variant" }))
+			elseif isSel then
+				table.insert(rowKids, ui.glyph({ name = "check", size = 16, color = "primary" }))
+			end
+			table.insert(rows, ui.row({
+				key = "pick-file-" .. tostring(i) .. "-" .. entry.path,
+				gap = 8, paddingH = 8, paddingV = 5, radius = 9, align = "center",
+				fill = isSel and "primary/0.12" or "surface/0.6",
+				border = isSel and "primary/0.4" or "outline_variant/0.15", borderWidth = 1,
+				onClick = function() setFileSelected(entry.path, not isSel) end,
+			}, rowKids))
+		end
+	end
+	return rows
+end
+
+local function filePickerView()
+	local p = pickerState
+	local home = homeDir()
+	local isRecents = (p.dir == RECENTS_VIEW)
+	local parent = isRecents and "" or parentDir(p.dir)
+	local visibleEntries = p.entries
+
+	local places, placeSeen = buildSidebarPlaces(home)
+	local canPinCur = (not isRecents) and (p.dir ~= "") and (not placeSeen[p.dir])
+	local placesHeaderKids = {
+		ui.label({ text = "PLACES", fontSize = 11, fontWeight = "bold", color = "on_surface_variant", flexGrow = 1 }),
+	}
+	if canPinCur then
+		table.insert(placesHeaderKids, ui.button({
+			key = "pick-pin-cur", glyph = "plus", variant = "ghost", controlSize = "sm", glyphSize = 13,
+			tooltip = "Pin current folder to sidebar",
+			onClick = function() pinSidebarDir(p.dir) end,
+		}))
+	end
+
+	local placeRows = {}
+	for idx, spec in ipairs(places) do
+		local active = p.dir == spec.target
+		local rowKids = {
+			ui.row({ gap = 7, align = "center", flexGrow = 1, minWidth = 0,
+				onClick = function() loadPickerDir(spec.target, false); render() end }, {
+				ui.glyph({ name = spec.glyph, size = 15, color = active and "primary" or "on_surface_variant" }),
+				ui.label({ text = spec.label, fontSize = 12, fontWeight = active and "bold" or "normal",
+					color = active and "primary" or "on_surface", maxLines = 1, flexGrow = 1 }),
+			}),
+		}
+		if spec.removable then
+			table.insert(rowKids, ui.button({
+				key = "pick-unpin-" .. tostring(idx), glyph = "x", variant = "ghost",
+				controlSize = "sm", glyphSize = 10, tooltip = "Remove from sidebar",
+				onClick = function() unpinSidebarDir(spec.target) end,
+			}))
+		end
+		table.insert(placeRows, ui.row({
+			key = "pick-place-" .. tostring(idx) .. "-" .. spec.target,
+			gap = 4, paddingH = 7, paddingV = 5, radius = 8, align = "center",
+			fill = active and "primary/0.14" or "surface/0.7",
+			border = active and "primary/0.35" or nil, borderWidth = active and 1 or 0,
+		}, rowKids))
+	end
+
+	local placeItems = {
+		ui.row({ gap = 4, align = "center", paddingH = 4 }, placesHeaderKids),
+		ui.scroll({ key = "pick-places-scroll", flexGrow = 1, gap = 4 }, placeRows),
+	}
+
+	local count = #p.selected
+	if count > 0 then
+		table.insert(placeItems, ui.column({
+			gap = 4, padding = 8, radius = 9, fill = "primary/0.10",
+			border = "primary/0.25", borderWidth = 1,
+		}, {
+			ui.label({ text = tostring(count) .. (count == 1 and " item selected" or " items selected"),
+				fontSize = 11, fontWeight = "medium", color = "primary" }),
+			ui.button({ key = "pick-side-clear", text = tr("panel.clear", "Clear"), variant = "ghost",
+				controlSize = "sm", onClick = function() p.selected = {}; p.selectedSet = {}; render() end }),
+		}))
+	end
+
+	local headerRight = {
+		ui.button({
+			key = "pick-view",
+			glyph = (p.viewMode == "grid") and "list" or "layout-grid",
+			variant = "ghost", controlSize = "sm",
+			tooltip = (p.viewMode == "grid") and "List view" or "Grid view",
+			onClick = function()
+				p.viewMode = (p.viewMode == "grid") and "list" or "grid"
+				render()
+			end,
+		}),
+		ui.button({
+			key = "pick-hidden",
+			glyph = p.showHidden and "eye" or "eye-off",
+			variant = p.showHidden and "secondary" or "ghost", controlSize = "sm",
+			tooltip = p.showHidden and "Hide Hidden items" or "Show Hidden items",
+			onClick = function()
+				local nextShow = not p.showHidden
+				p.showHidden = nextShow
+				noctalia.state.set("pc.showHidden", nextShow)
+				sendCmd({ op = "set_show_hidden", show = nextShow })
+				loadPickerDir(p.dir, true)
+				render()
+			end,
+		}),
+	}
+	if p.purpose == "image" then
+		table.insert(headerRight, ui.button({
+			key = "pick-img-only", glyph = "photo",
+			variant = p.imagesOnly and "secondary" or "ghost", controlSize = "sm",
+			tooltip = p.imagesOnly and "Showing images only" or "Showing all files",
+			onClick = function() p.imagesOnly = not p.imagesOnly; loadPickerDir(p.dir, true); render() end,
+		}))
+	end
+	table.insert(headerRight, ui.button({
+		key = "pick-close", glyph = "x", variant = "ghost", controlSize = "sm",
+		tooltip = tr("panel.close", "Close"), onClick = closePicker,
+	}))
+
+	local scrollItems = (p.viewMode == "grid")
+		and renderGridContent(p, visibleEntries, parent)
+		or renderListContent(p, visibleEntries, parent)
+	if hasMoreAutoScan(p) then
+		table.insert(scrollItems, ui.row({ key = "pick-loading-more", paddingV = 8, justify = "center" }, {
+			ui.label({
+				text = string.format("Loading items (%d / %d)...", p.scanOffset, math.min(#p.candidates, p.scanCap)),
+				fontSize = 11, color = "on_surface_variant",
+			}),
+		}))
+	elseif type(p.candidates) == "table" and p.scanOffset < #p.candidates then
+		local remaining = #p.candidates - p.scanOffset
+		table.insert(scrollItems, ui.row({
+			key = "pick-load-more", paddingV = 8, paddingH = 12, radius = 9,
+			fill = "surface/0.8", border = "outline_variant/0.25", borderWidth = 1,
+			justify = "center", align = "center",
+			onClick = function()
+				p.scanCap = p.scanCap + PICKER_LOAD_STEP
+				scanPickerBatch(p)
+				scheduleNextScanBatch()
+				render()
+			end,
+		}, {
+			ui.label({
+				text = string.format("Load more (%d remaining)", remaining),
+				fontSize = 12, fontWeight = "medium", color = "primary",
+			}),
+		}))
+	end
+	if #scrollItems == 0 then
+		table.insert(scrollItems, ui.column({ paddingV = 36, align = "center", justify = "center", flexGrow = 1, gap = 6 }, {
+			ui.glyph({ name = "folder-open", size = 28, color = "on_surface_variant" }),
+			ui.label({ text = tr("panel.no_matches", "No matching files"), fontSize = 12, color = "on_surface_variant" }),
+		}))
+	end
+
+	local browserKids = {
+		ui.row({ gap = 6, align = "center" }, {
+			ui.button({ key = "pick-up", glyph = "arrow-up", variant = "ghost", controlSize = "sm",
+				enabled = parent ~= "", tooltip = "Parent folder",
+				onClick = function() if parent ~= "" then loadPickerDir(parent, false); render() end end }),
+			mkInput({ key = "pick-path-" .. tostring(p.pathRev), value = p.pathDraft,
+				placeholder = isRecents and "Recents (type path to open)" or "/path/to/folder",
+				flexGrow = 1, onChange = function(v) p.pathDraft = v or "" end,
+				onSubmit = function(v) loadPickerDir(resolveInputDir(v or p.pathDraft), false); render() end }),
+			mkInput({ key = "pick-filter-" .. tostring(p.sessionRev), value = p.filter,
+				placeholder = "Filter...", width = 145,
+				onChange = function(v) p.filter = v or ""; loadPickerDir(p.dir, true); render() end }),
+		}),
+	}
+	if p.error then
+		table.insert(browserKids, ui.label({ text = p.error, fontSize = 11, color = "error", maxLines = 2 }))
+	end
+	table.insert(browserKids, ui.scroll({ key = "pick-scroll", flexGrow = 1, gap = 6 }, scrollItems))
+
+	local footerLeft = {}
+	if count == 1 then
+		local selPath = p.selected[1]
+		local selEntry = p.entryByPath and p.entryByPath[selPath] or nil
+		local thumb = selEntry and previewImageFor(selEntry) or nil
+		if thumb then
+			table.insert(footerLeft, ui.image({ path = thumb, width = 24, height = 24, radius = 5, fit = "cover" }))
+		end
+		table.insert(footerLeft, ui.label({ text = selPath, fontSize = 11, color = "on_surface", maxLines = 1, flexGrow = 1 }))
+	else
+		local msg = count == 0 and (p.purpose == "image" and "Select an image" or "Select files to share")
+			or (tostring(count) .. " files selected")
+		table.insert(footerLeft, ui.label({ text = msg, fontSize = 11, color = "on_surface_variant", maxLines = 1, flexGrow = 1 }))
+	end
+
+	local confirmLabel = (p.purpose == "share")
+		and (count > 0 and (tr("action.share", "Share") .. " (" .. tostring(count) .. ")") or tr("action.share", "Share"))
+		or tr("panel.confirm", "OK")
+
+	local dirName = isRecents and "Recents" or (p.dir:match("([^/]+)$") or p.dir)
+	local subtitle = (type(p.deviceName) == "string" and p.deviceName ~= "")
+		and (p.deviceName .. " · " .. dirName) or dirName
+	local confirmTooltip = (p.purpose == "share" and type(p.deviceName) == "string" and p.deviceName ~= "")
+		and ("Share to " .. p.deviceName) or nil
+	return ui.column({ key = "file-picker", gap = 6, padding = 7, flexGrow = 1, align = "stretch" }, {
+		ui.row({ gap = 8, paddingH = 10, paddingV = 7, radius = 12, fill = "surface_container/0.8", align = "center" }, {
+			ui.button({ key = "pick-back", glyph = "arrow-left", variant = "ghost", controlSize = "sm",
+				tooltip = tr("panel.cancel", "Cancel"), onClick = closePicker }),
+			ui.column({ width = 30, height = 30, radius = 8, fill = "primary/0.15", align = "center", justify = "center" }, {
+				ui.glyph({ name = p.purpose == "image" and "photo" or "share", size = 16, color = "primary" }),
+			}),
+			ui.column({ gap = 0, flexGrow = 1, minWidth = 0 }, {
+				ui.label({ text = p.purpose == "image" and "Choose Device Image" or "Share Files",
+					fontSize = 14, fontWeight = "bold", color = "on_surface" }),
+				ui.label({ text = subtitle, fontSize = 11, color = "on_surface_variant", maxLines = 1 }),
+			}),
+			ui.row({ gap = 4, align = "center" }, headerRight),
+		}),
+		ui.row({ gap = 6, flexGrow = 1, align = "stretch" }, {
+			ui.column({ width = 156, gap = 4, padding = 6, radius = 12, fill = "surface_container/0.8", align = "stretch" }, placeItems),
+			ui.column({ flexGrow = 1, minWidth = 0, gap = 6, padding = 8, radius = 12, fill = "surface_container/0.8", align = "stretch" }, browserKids),
+		}),
+		ui.row({ gap = 8, paddingH = 10, paddingV = 7, radius = 12, fill = "surface_container/0.8", align = "center" }, {
+			ui.row({ gap = 6, align = "center", flexGrow = 1, minWidth = 0 }, footerLeft),
+			ui.button({ key = "pick-cancel", text = tr("panel.cancel", "Cancel"), variant = "ghost", controlSize = "sm",
+				onClick = closePicker }),
+			ui.button({ key = "pick-confirm", text = confirmLabel, variant = "primary", controlSize = "sm",
+				tooltip = confirmTooltip, enabled = count > 0, onClick = confirmPicker }),
+		}),
+	})
+end
+
 -- ── Main render ─────────────────────────────────────────────────────────────
 function render()
-	local devices = noctalia.state.get("pc.devices") or {}
-	local order = noctalia.state.get("pc.order") or {}
-	local visibleOrder = {}
-	for _, id in ipairs(order) do
-		local d = devices[id]
-		if d and not common.adbCoveredByKde(d, devices) then table.insert(visibleOrder, id) end
+	if pickerState then
+		panel.render(filePickerView())
+		return
 	end
-	local sel = noctalia.state.get("pc.selected")
-	if not sel or not devices[sel] or common.adbCoveredByKde(devices[sel], devices) then sel = visibleOrder[1] end
-
-	local d = (sel and devices[sel]) or { id = "default", name = "Device", source = "kde", isPaired = false, isReachable = false }
+	local d, sel, visibleOrder, devices = currentPanelDevice()
 
 	local upperKids = { dashboardCard(d) }
 	local cast = castCard(d)
@@ -674,6 +1772,12 @@ end
 -- ── Lifecycle ───────────────────────────────────────────────────────────────
 local lastMediaSync = 0
 function update()
+	if pickerState and hasMoreAutoScan(pickerState) then
+		scanPickerBatch(pickerState)
+		render()
+		scheduleNextScanBatch()
+		return
+	end
 	local sel = noctalia.state.get("pc.selected")
 	local d = sel and (noctalia.state.get("pc.devices") or {})[sel]
 	if d and isDeviceConnected(d) and d.mediaisPlaying == true then
@@ -688,14 +1792,42 @@ function update()
 	end
 end
 
+local function consumePickRequest(req)
+	if type(req) ~= "table" or type(req.device) ~= "string" then return false end
+	if req.purpose ~= "share" and req.purpose ~= "image" then return false end
+	if req.seq ~= nil and req.seq == lastHandledPickSeq then return false end
+	lastHandledPickSeq = req.seq or 0
+	noctalia.state.set("pc.pickRequest", nil)
+	openFilePicker(req.purpose, req.device)
+	return true
+end
+
 function onOpen()
+	noctalia.state.set("pc.panelOpen", true)
 	local sel = noctalia.state.get("pc.selected")
 	local d = sel and (noctalia.state.get("pc.devices") or {})[sel]
 	noctalia.setUpdateInterval((d and d.mediaisPlaying == true) and 500 or 3000)
-	render()
+	if not consumePickRequest(noctalia.state.get("pc.pickRequest")) then
+		render()
+	end
 end
 
-function onClose() noctalia.setUpdateInterval(3000) end
+function onClose()
+	noctalia.state.set("pc.panelOpen", false)
+	if pickerState then
+		scanToken = scanToken + 1
+		scanInFlight = false
+		pickerState = nil
+		thumbQueue = {}
+		noctalia.state.set("pc.pickRequest", nil)
+		sendCmd({ op = "pick_cancel" })
+	end
+	noctalia.setUpdateInterval(3000)
+end
+
+local function renderIfPicker()
+	if pickerState then render() end
+end
 
 noctalia.state.watch("pc.devices", render)
 noctalia.state.watch("pc.order", render)
@@ -705,3 +1837,6 @@ noctalia.state.watch("pc.imageMap", render)
 noctalia.state.watch("pc.trTable", render)
 noctalia.state.watch("pc.aliasMap", render)
 noctalia.state.watch("pc.running", render)
+noctalia.state.watch("pc.pinnedDirs", renderIfPicker)
+noctalia.state.watch("pc.recentFiles", renderIfPicker)
+noctalia.state.watch("pc.pickRequest", consumePickRequest)

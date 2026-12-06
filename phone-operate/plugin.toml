@@ -9,7 +9,7 @@ description = "Mirror and control Android phones via scrcpy, with KDE Connect de
 tags = ["bar", "panel", "service", "launcher", "media", "utility", "niri"]
 dependencies = ["scrcpy", "android-tools", "kdeconnect", "sshfs"]
 
-# ── KDE Connect 设置（来自 phone-connect） ─────────────────────────
+# -- KDE Connect settings (ported from phone-connect) ------------------------
 
 [[setting]]
 key = "state_update_interval"
@@ -84,7 +84,37 @@ options = [
   { value = "widget", label_key = "settings.panel_placement.widget" },
 ]
 
-# ── scrcpy 投屏设置（phone-operate 原有） ─────────────────────────
+[[setting]]
+key = "file_picker_default_view"
+type = "select"
+label_key = "settings.file_picker_default_view.label"
+description_key = "settings.file_picker_default_view.description"
+default = "list"
+options = [
+  { value = "list", label_key = "settings.file_picker_default_view.list" },
+  { value = "grid", label_key = "settings.file_picker_default_view.grid" },
+]
+
+[[setting]]
+key = "file_picker_start_dir"
+type = "select"
+label_key = "settings.file_picker_start_dir.label"
+description_key = "settings.file_picker_start_dir.description"
+default = "downloads"
+options = [
+  { value = "downloads", label_key = "settings.file_picker_start_dir.downloads" },
+  { value = "home", label_key = "settings.file_picker_start_dir.home" },
+  { value = "last_used", label_key = "settings.file_picker_start_dir.last_used" },
+]
+
+[[setting]]
+key = "picker_quick_dirs"
+type = "string_list"
+label_key = "settings.picker_quick_dirs.label"
+description_key = "settings.picker_quick_dirs.description"
+default = []
+
+# -- scrcpy casting settings (original phone-operate) --------------------
 
 [[setting]]
 key = "max_size"
@@ -159,7 +189,7 @@ entry = "widget.luau"
 id = "tile"
 entry = "tile.luau"
 
-# 三面板：attached/悬浮居中/部件下方悬浮（panel_placement 设置选择）
+# Three panels: attached / centered floating / below widget (chosen by panel_placement)
 [[panel]]
 id = "main"
 entry = "panel.luau"
@@ -189,7 +219,7 @@ position = "auto"
 open_near_click = true
 keyboard_focus = "on_demand"
 
-# launcher：ph 前缀搜 adb 设备直接投屏
+# launcher: search adb devices with the ph prefix and cast immediately
 [[launcher_provider]]
 id = "device"
 entry = "launcher.luau"

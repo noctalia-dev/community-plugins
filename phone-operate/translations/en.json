@@ -120,6 +120,19 @@
       "description": "Show a quick action to send the clipboard to the device.",
       "label": "Show Clipboard Action"
     },
+    "file_picker_default_view": {
+      "description": "Default layout when opening the file sharing picker.",
+      "grid": "Grid",
+      "label": "File Picker Default View",
+      "list": "List"
+    },
+    "file_picker_start_dir": {
+      "description": "Initial location when opening the file sharing picker.",
+      "downloads": "Downloads",
+      "home": "Home",
+      "label": "File Picker Start Location",
+      "last_used": "Last used"
+    },
     "language": {
       "description": "Display language",
       "en": "English",
@@ -144,6 +157,10 @@
       "floating": "Floating (center)",
       "label": "Panel Placement",
       "widget": "Below widget (floating)"
+    },
+    "picker_quick_dirs": {
+      "description": "Additional folder paths shown in the file picker sidebar.",
+      "label": "Quick Access Directories"
     },
     "poll_interval": {
       "description": "How often to scan for devices.",

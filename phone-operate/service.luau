@@ -1,10 +1,10 @@
 -- service.luau
--- 合并后端 service：
---   1) phone-connect 的 KDE Connect 逻辑（整体移植，state contract 保持 pc.*）
---   2) phone-operate 的 adb/scrcpy 投屏逻辑（adb 设备并入 pc.devices/pc.order，
---      投屏命令走同一个 pc.cmd 通道，运行状态发布 pc.running）
+-- Combined backend service:
+--   1) KDE Connect logic (ported from phone-connect, keeping the pc.* state contract)
+--   2) adb/scrcpy casting logic (adb devices merged into pc.devices/pc.order,
+--      cast commands via pc.cmd, active state published on pc.running)
 
--- ── require（plugin_api 22 起支持；KDE Connect 命令层仍全内联） ─────────────
+-- -- Dependencies (supported since plugin_api 22) -----------------------------
 local adb = require("./lib/adb.luau")
 local scrcpy = require("./lib/scrcpy.luau")
 local persistence = require("./lib/persistence.luau")
@@ -16,12 +16,12 @@ local shellQuote = shell.quote
 
 -- ── State contract (read by UI entries) ──────────────────────────────────────
 --   noctalia.state "pc.backend"   : { available=bool, name="KDE Connect"|"None" }
---   noctalia.state "pc.devices"   : { [id] = deviceRecord }; id 为 kde 设备 id 或
---                                   "adb:<serial>"；adb 记录带 source="adb"、adbId、transport
+--   noctalia.state "pc.devices"   : { [id] = deviceRecord }; id is KDE device id or
+--                                   "adb:<serial>"; adb records include source="adb", adbId, transport
 --   noctalia.state "pc.order"     : { id, ... } device display order
 --   noctalia.state "pc.selected"  : string  currently selected device id
 --   noctalia.state "pc.cmd"       : { op, device, [args...], seq }  UI -> service
---   noctalia.state "pc.running"   : { [adbId] = true } scrcpy 运行状态
+--   noctalia.state "pc.running"   : { [adbId] = true } active scrcpy sessions
 --
 -- ── KDE Connect DBus surface ──────────────────────────────────────────────────
 --   service   : org.kde.kdeconnect
@@ -49,7 +49,7 @@ local function gdbusGetAll(devPath, iface)
 	}, " ")
 end
 
--- gdbus 返回值解析（一对一 port 自 phone-connect，已验证真实输出）
+-- Parse gdbus output values (ported from phone-connect)
 local function parseGdbusValue(raw)
 	if raw == nil then return nil end
 	raw = raw:gsub("^%s+", ""):gsub("%s+$", "")
@@ -111,23 +111,22 @@ local function parseGdbusVariantDict(raw)
 	return out
 end
 
--- ── 设备数据模型（pc.devices map + pc.order，adb 与 kde 共用） ─────────────────
+-- -- Device model (pc.devices map + pc.order, shared by adb and KDE) ---------
 local devices = {}
 local deviceOrder = {}
 local intervalMs -- forward-declared
 local combinedIntervalMs -- forward-declared
 
--- wifi 序列号形如 "192.168.1.3:5555"，host 即设备 IP；usb 序列号无 IP
+-- Wi-Fi serials look like "192.168.1.3:5555"; USB serials carry no IP
 local function adbIpOf(serial)
 	return serial:match("^(%d+%.%d+%.%d+%.%d+):%d+$")
 end
 
--- 用局域网 IP 判断 adb 与 KDE Connect 是否同一台设备：
--- 给 KDE 设备记录填充 adbId（匹配到的 adb 序列号），使 KDE 设备卡也能发起投屏。
--- 单设备兜底仅当「adb 唯一 且 KDE 设备也唯一」时启用：USB 直连单台手机时，
--- adb 设备无 IP、KDE 设备 IP 匹配不上，兜底关联避免缺少投屏入口。
--- 多 KDE 设备时禁用兜底——否则所有 KDE 设备都会被关联到同一台 adb 设备，
--- 第二台设备点投屏会误投第一台（设备串台）。
+-- Match adb devices to KDE Connect devices by LAN IP and populate adbId so
+-- KDE device cards can launch casting directly.
+-- Single-device fallback applies only when both adb and KDE have one device
+-- (USB-connected phones have no IP in adb devices -l). Disabled when multiple
+-- KDE devices exist to avoid mapping every card to the same adb target.
 local function matchKdeToAdb()
 	local ipToAdb = {}
 	local adbIds = {}
@@ -175,7 +174,7 @@ local function publishDevices()
 	noctalia.state.set("pc.order", deviceOrder)
 end
 
--- ── 持久状态（selected / imageMap / aliasMap） ───────────────────────────────
+-- -- Persistent state (selected / imageMap / aliasMap) ----------------------
 local DATA_FILE
 
 local function dataPath()
@@ -203,7 +202,7 @@ local function saveData(data)
 	if ok and encoded then noctalia.writeFile(p, encoded) end
 end
 
--- 持久化单个字段：{ key = value } 合并进 state.json 后写盘
+-- Persist a single field merged into state.json
 local function persistField(key, value)
 	local data = loadData()
 	data[key] = value
@@ -217,9 +216,15 @@ do
 	end
 	noctalia.state.set("pc.imageMap", saved.imageMap or {})
 	noctalia.state.set("pc.aliasMap", saved.aliasMap or {})
+	noctalia.state.set("pc.pinnedDirs", type(saved.pinnedDirs) == "table" and saved.pinnedDirs or {})
+	noctalia.state.set("pc.recentFiles", type(saved.recentFiles) == "table" and saved.recentFiles or {})
+	noctalia.state.set("pc.showHidden", saved.showHidden == true)
+	if type(saved.lastPickerDir) == "string" and saved.lastPickerDir ~= "" then
+		noctalia.state.set("pc.lastPickerDir", saved.lastPickerDir)
+	end
 end
 
--- ── 翻译加载（嵌套 JSON 压平为 dotted keys 发布到 pc.trTable） ─────────────────
+-- -- Translations (flatten nested JSON to dotted keys in pc.trTable) ----------
 local function flattenTable(tbl, prefix)
 	local out = {}
 	for k, v in pairs(tbl) do
@@ -252,7 +257,7 @@ end
 
 publishTranslations(noctalia.getConfig("language") or "en")
 
--- ── 后端可用性 ───────────────────────────────────────────────────────────────
+-- -- Backend availability ---------------------------------------------------
 local function detectBackend()
 	local hasGdbus = noctalia.commandExists("gdbus")
 	local hasCli = noctalia.commandExists("kdeconnect-cli")
@@ -286,7 +291,7 @@ local function detectBackend()
 	end
 end
 
--- ── KDE 设备属性拉取 ─────────────────────────────────────────────────────────
+-- -- KDE device property queries --------------------------------------------
 local function fetchDeviceProps(id, cb)
 	local devPath = DAEMON_PATH .. "/devices/" .. id
 	noctalia.runAsync(gdbusGetAll(devPath, DEV_IFACE), function(res)
@@ -408,7 +413,7 @@ local function fetchDeviceExtras(id)
 	fetchMpris(id)
 end
 
--- ── KDE 全量刷新 ─────────────────────────────────────────────────────────────
+-- -- KDE full refresh -------------------------------------------------------
 local refreshing = false
 local refreshLockedAt = 0
 local ensureMonitors -- forward-declared
@@ -437,7 +442,7 @@ local function refreshDevices()
 			local ids = parseGdbusStringArray(res.stdout or "")
 			local seen = {}
 			for _, id in ipairs(ids) do seen[id] = true end
-			-- 只清除消失的 kde 设备，保留 "adb:" 条目
+			-- Remove disappeared KDE devices while preserving "adb:" entries
 			for i = #deviceOrder, 1, -1 do
 				local oid = deviceOrder[i]
 				if oid:sub(1, 4) ~= "adb:" and not seen[oid] then
@@ -473,7 +478,7 @@ local function refreshDevices()
 		end)
 end
 
--- ── 实时媒体与电池同步（gdbus monitor，best-effort） ─────────────────────────
+-- -- Real-time media and battery sync (gdbus monitor, best-effort) ----------
 local monitors = {}
 local batteryMonitors = {}
 local daemonMonitorActive = false
@@ -540,68 +545,17 @@ ensureMonitors = function()
 	end
 end
 
--- ── 文件选择器结果轮询 ────────────────────────────────────────────────────────
+-- -- Native file picker request state ---------------------------------------
 local pendingPick = nil
+local pickSeq = 0
 
-local function pollPendingPick()
-	if not pendingPick then return end
-	local statusRaw = noctalia.readFile(pendingPick.statusPath)
-	if not statusRaw or statusRaw == "" then
-		-- 选择器仍处于打开状态，继续等待
-		return
-	end
-
-	local exitCode = tonumber(statusRaw:match("%d+")) or 1
-	local raw = noctalia.readFile(pendingPick.path)
-	if exitCode == 0 and raw and raw ~= "" then
-		local files = {}
-		for part in raw:gmatch("[^\r\n]+") do
-			local f = part:gsub("^%s+", ""):gsub("%s+$", "")
-			if f ~= "" then
-				table.insert(files, f)
-			end
-		end
-		if #files > 0 then
-			if pendingPick.purpose == "share" then
-				local quoted = {}
-				for _, f in ipairs(files) do
-					table.insert(quoted, shellQuote(f))
-				end
-				noctalia.runAsync(
-					"kdeconnect-cli --share " .. table.concat(quoted, " ")
-						.. " -d " .. shellQuote(pendingPick.device),
-					function(res)
-						if res and res.exitCode ~= 0 then
-							noctalia.notifyError(t("error.share_failed"), res.stderr or "")
-						end
-					end)
-				local detail
-				if #files == 1 then
-					detail = files[1]
-				elseif #files <= 3 then
-					detail = table.concat(files, ", ")
-				else
-					detail = tostring(#files) .. " files (" .. files[1] .. ", " .. files[2] .. ", ...)"
-				end
-				noctalia.notify(t("notify.file_shared"), detail)
-			else
-				local p = files[1]
-				local map = noctalia.state.get("pc.imageMap") or {}
-				map[pendingPick.device] = p
-				noctalia.state.set("pc.imageMap", map)
-				persistField("imageMap", map)
-				noctalia.log("[phone-operate] picked image for " .. pendingPick.device .. ": " .. p)
-			end
-		end
-	end
-	noctalia.removeFile(pendingPick.path)
-	noctalia.removeFile(pendingPick.statusPath)
+local function clearPendingPick()
 	pendingPick = nil
-	noctalia.setUpdateInterval(combinedIntervalMs())
+	noctalia.state.set("pc.pickRequest", nil)
 end
 
 
--- ── gdbus 子接口方法 ──────────────────────────────────────────────────────────
+-- -- gdbus sub-interface helpers --------------------------------------------
 local function gdbusDeviceMethod(id, method, cb)
 	local path = DAEMON_PATH .. "/devices/" .. id
 	noctalia.runAsync(
@@ -638,7 +592,7 @@ local function gdbusSubMethodValue(id, sub, method, cb)
 	end)
 end
 
--- ── scrcpy 状态与 adb 轮询 ────────────────────────────────────────────────────
+-- -- scrcpy state and adb polling -------------------------------------------
 local scrcpyRunning = {}
 local lastRunningJson = nil
 
@@ -653,7 +607,7 @@ end
 local function refreshAdbDevices()
 	adb.listDevicesAsync(function(adbList)
 		if adbList == nil then
-			-- adb 命令失败：保留上次的设备列表，避免设备从面板消失
+			-- Preserve the previous device list if adb fails so cards do not flicker
 			return
 		end
 		for id in pairs(devices) do
@@ -681,8 +635,8 @@ local function refreshAdbDevices()
 			table.insert(deviceOrder, "adb:" .. ad.id)
 		end
 		publishDevices()
-		-- USB 设备没有 IP：异步取 WiFi IP（带缓存），用于与 KDE Connect 匹配。
-		-- 无线设备序列号自带 IP，跳过。
+		-- USB devices have no IP in adb devices -l: query Wi-Fi IP asynchronously
+		-- (cached) to match against KDE Connect. Wi-Fi serials already include IP.
 		local now = os.time()
 		for _, ad in ipairs(adbList) do
 			if not adbIpOf(ad.id) and ad.online == true then
@@ -732,12 +686,62 @@ local function pruneRunning()
 	end
 end
 
--- ── 命令执行（pc.cmd 通道） ───────────────────────────────────────────────────
--- 大部分 op 由 UI（panel/widget/launcher）经 pc.cmd 发送。以下 op 当前无 UI
--- 发送方，保留作为外部 IPC（noctalia msg ...）的功能接口：
---   share_text / share_file（分享文本/文件）、accept / reject（接受/拒绝配对）、
---   launch_sms_app（打开短信 App）、stop_all_cast（停止全部投屏）、
---   adb_connect（无线连接）、usb_mode（切回 USB）。
+-- -- Command execution (pc.cmd channel) -------------------------------------
+-- Most ops are sent by the UI via pc.cmd; these are also kept for external IPC
+-- (noctalia msg ...): share_text, share_file, accept, reject, launch_sms_app,
+-- stop_all_cast, adb_connect, and usb_mode.
+local MAX_RECENT_FILES = 20
+
+local function resolveTargetDevice(dev)
+	local function kdeForAdb(serial)
+		for _, id in ipairs(deviceOrder) do
+			local d = devices[id]
+			if d and d.source ~= "adb" and d.adbId == serial then return id end
+		end
+		return nil
+	end
+	if type(dev) == "string" and dev ~= "" then
+		if dev:sub(1, 4) == "adb:" then
+			return kdeForAdb(dev:sub(5)) or dev
+		end
+		return dev
+	end
+	local sel = noctalia.state.get("pc.selected")
+	if type(sel) == "string" and sel ~= "" then
+		if sel:sub(1, 4) == "adb:" then
+			local matched = kdeForAdb(sel:sub(5))
+			if matched then return matched end
+		elseif devices[sel] then
+			return sel
+		end
+	end
+	for _, id in ipairs(deviceOrder) do
+		local d = devices[id]
+		if d and d.source ~= "adb" and d.isPaired and d.isReachable then return id end
+	end
+	for _, id in ipairs(deviceOrder) do
+		local d = devices[id]
+		if d and d.source ~= "adb" then return id end
+	end
+	return ""
+end
+
+local function recordRecentFiles(paths)
+	if type(paths) ~= "table" or #paths == 0 then return end
+	local existing = noctalia.state.get("pc.recentFiles") or {}
+	local nextList, seen = {}, {}
+	local function add(p)
+		if type(p) == "string" and p ~= "" and not seen[p] and #nextList < MAX_RECENT_FILES then
+			seen[p] = true
+			table.insert(nextList, p)
+		end
+	end
+	for _, p in ipairs(paths) do add(p) end
+	for _, p in ipairs(existing) do add(p) end
+	noctalia.state.set("pc.recentFiles", nextList)
+	persistField("recentFiles", nextList)
+end
+
 local function handleCommand(cmd)
 	if type(cmd) ~= "table" then return end
 	local op = cmd.op
@@ -765,13 +769,97 @@ local function handleCommand(cmd)
 	elseif op == "share_text" then
 		runCli("--share-text " .. shellQuote(cmd.text or "") .. " -d " .. shellQuote(dev))
 	elseif op == "share_file" then
-		local paths = cmd.paths or (cmd.path and { cmd.path }) or {}
-		if #paths > 0 then
-			local quoted = {}
-			for _, p in ipairs(paths) do
-				table.insert(quoted, shellQuote(p))
+		clearPendingPick()
+		local targetDev = resolveTargetDevice(dev)
+		if targetDev == "" then
+			noctalia.notifyError(t("error.no_device"), t("error.no_device_hint"))
+			return
+		end
+		local rawPaths = cmd.paths or (cmd.path and { cmd.path }) or {}
+		local files = {}
+		for _, p in ipairs(rawPaths) do
+			if type(p) == "string" and p ~= "" then
+				table.insert(files, p)
 			end
-			runCli("--share " .. table.concat(quoted, " ") .. " -d " .. shellQuote(dev))
+		end
+		if #files > 0 then
+			local quoted = {}
+			for _, f in ipairs(files) do
+				table.insert(quoted, shellQuote(f))
+			end
+			noctalia.runAsync(
+				"kdeconnect-cli --share " .. table.concat(quoted, " ")
+					.. " -d " .. shellQuote(targetDev),
+				function(res)
+					if res and res.exitCode ~= 0 then
+						noctalia.notifyError(t("error.share_failed"), res.stderr or "")
+					end
+				end)
+			recordRecentFiles(files)
+			local detail
+			if #files == 1 then
+				detail = files[1]
+			elseif #files <= 3 then
+				detail = table.concat(files, ", ")
+			else
+				detail = tostring(#files) .. " files (" .. files[1] .. ", " .. files[2] .. ", ...)"
+			end
+			local aliasMap = noctalia.state.get("pc.aliasMap") or {}
+			local devRec = devices[targetDev]
+			local devLabel = aliasMap[targetDev] or (devRec and devRec.name)
+			local body = (type(devLabel) == "string" and devLabel ~= "")
+				and (devLabel .. " — " .. detail) or detail
+			noctalia.notify(t("notify.file_shared"), body)
+		end
+	elseif op == "set_image" then
+		clearPendingPick()
+		local targetDev = resolveTargetDevice(dev)
+		local p = cmd.path
+		if targetDev ~= "" and type(p) == "string" and p ~= "" then
+			local map = noctalia.state.get("pc.imageMap") or {}
+			map[targetDev] = p
+			noctalia.state.set("pc.imageMap", map)
+			persistField("imageMap", map)
+			recordRecentFiles({ p })
+			noctalia.log("[phone-operate] picked image for " .. targetDev .. ": " .. p)
+		end
+	elseif op == "set_show_hidden" then
+		local show = cmd.show == true
+		noctalia.state.set("pc.showHidden", show)
+		persistField("showHidden", show)
+	elseif op == "set_last_picker_dir" then
+		local dir = cmd.path
+		if type(dir) == "string" and dir ~= "" then
+			noctalia.state.set("pc.lastPickerDir", dir)
+			persistField("lastPickerDir", dir)
+		end
+	elseif op == "add_pinned_dir" then
+		local dir = cmd.path
+		if type(dir) == "string" and dir ~= "" then
+			local list = noctalia.state.get("pc.pinnedDirs") or {}
+			local nextList, seen = {}, {}
+			for _, p in ipairs(list) do
+				if type(p) == "string" and p ~= "" and not seen[p] then
+					seen[p] = true
+					table.insert(nextList, p)
+				end
+			end
+			if not seen[dir] then table.insert(nextList, dir) end
+			noctalia.state.set("pc.pinnedDirs", nextList)
+			persistField("pinnedDirs", nextList)
+		end
+	elseif op == "remove_pinned_dir" then
+		local dir = cmd.path
+		if type(dir) == "string" and dir ~= "" then
+			local list = noctalia.state.get("pc.pinnedDirs") or {}
+			local nextList = {}
+			for _, p in ipairs(list) do
+				if type(p) == "string" and p ~= "" and p ~= dir then
+					table.insert(nextList, p)
+				end
+			end
+			noctalia.state.set("pc.pinnedDirs", nextList)
+			persistField("pinnedDirs", nextList)
 		end
 	elseif op == "set_alias" then
 		local map = noctalia.state.get("pc.aliasMap") or {}
@@ -780,44 +868,40 @@ local function handleCommand(cmd)
 		noctalia.state.set("pc.aliasMap", map)
 		persistField("aliasMap", map)
 	elseif op == "pick_image" or op == "pick_share" then
-		if pendingPick then
+		if pendingPick and os.time() - pendingPick.started <= 120 then
 			noctalia.notifyError(t("error.pick_in_progress"))
 		else
-			local picker
-			if op == "pick_share" then
-				if noctalia.commandExists("kdialog") then
-					picker = "kdialog --multiple --separate-output --getopenfilename ~ ''"
-				elseif noctalia.commandExists("zenity") then
-					picker = "zenity --file-selection --multiple --separator='\n'"
-				else
-					noctalia.notifyError(t("error.pick_failed"), "kdialog/zenity not found")
+			local targetDev = resolveTargetDevice(dev)
+			local purpose = (op == "pick_share") and "share" or "image"
+			local started = os.time()
+			pickSeq = pickSeq + 1
+			pendingPick = {
+				device = targetDev,
+				started = started,
+				purpose = purpose,
+			}
+			noctalia.state.set("pc.pickRequest", {
+				device = targetDev,
+				purpose = purpose,
+				started = started,
+				seq = pickSeq,
+			})
+			if not noctalia.state.get("pc.panelOpen") then
+				if type(noctalia.togglePanel) ~= "function" then
+					clearPendingPick()
+					noctalia.notifyError(t("error.pick_failed"), "panel API unavailable")
 					return
 				end
-			else
-				if noctalia.commandExists("kdialog") then
-					picker = "kdialog --getopenfilename ~ ''"
-				elseif noctalia.commandExists("zenity") then
-					picker = "zenity --file-selection"
-				else
-					noctalia.notifyError(t("error.pick_failed"), "kdialog/zenity not found")
+				local ok, toggled = pcall(noctalia.togglePanel, common.panelId())
+				if not ok or toggled == false then
+					clearPendingPick()
+					noctalia.notifyError(t("error.pick_failed"), tostring(toggled or "togglePanel failed"))
 					return
 				end
 			end
-			local tmp = noctalia.pluginDataDir() .. "/pick-" .. tostring(dev) .. ".tmp"
-			local statusTmp = tmp .. ".status"
-			pendingPick = {
-				device = dev,
-				path = tmp,
-				statusPath = statusTmp,
-				started = os.time(),
-				purpose = (op == "pick_share") and "share" or "image",
-			}
-			noctalia.removeFile(tmp)
-			noctalia.removeFile(statusTmp)
-			noctalia.runAsync("(" .. picker .. " > " .. shellQuote(tmp)
-				.. "; printf '%s' $? > " .. shellQuote(statusTmp) .. ") 2>/dev/null &")
-			noctalia.setUpdateInterval(combinedIntervalMs())
 		end
+	elseif op == "pick_cancel" then
+		clearPendingPick()
 	elseif op == "pair" then
 		mutating(function(cb) gdbusDeviceMethod(dev, "requestPairing", cb) end)
 	elseif op == "accept" then
@@ -896,7 +980,7 @@ local function handleCommand(cmd)
 			function()
 				noctalia.runAsync("sleep 0.3", function() refreshDevices() end)
 			end)
-		-- ── scrcpy 操作（source="adb" 的设备） ──
+		-- -- scrcpy operations (source="adb" devices) --
 		elseif op == "cast" then
 			local adbId = cmd.device
 			local params = cmd.params or persistence.loadParams(adbId)
@@ -906,7 +990,7 @@ local function handleCommand(cmd)
 				.. " inList=" .. tostring(devRec ~= nil)
 				.. " online=" .. tostring(devRec and devRec.isReachable))
 			if not devRec or devRec.isReachable ~= true then
-				-- 设备不在 adb 列表或离线：可能是残留的 USB 快照，明确提示
+				-- Not in adb list or offline: stale snapshot, notify clearly
 				noctalia.notifyError(t("error.cast_failed"),
 					t("panel.cast_offline_hint") .. " (" .. tostring(adbId) .. ")")
 				return
@@ -922,8 +1006,8 @@ local function handleCommand(cmd)
 			if params.record then cleanupRecordings() end
 			noctalia.notify(t("notify.started"):gsub("{name}", devRec.name or adbId))
 		elseif op == "pair_and_cast" then
-			-- 无线投屏：先尝试直接 connect（设备可能已配对/已连接过，
-			-- 配对码是一次性的，重复配对会失败）；全部失败才执行 adb pair。
+			-- Wireless casting: try direct connect first (paired devices work directly;
+			-- pairing codes are single-use), and fall back to adb pair on failure.
 			local ip = cmd.address or ""
 			local port = tostring(cmd.port or "")
 			local debugPort = tostring(cmd.debugPort or "")
@@ -936,9 +1020,8 @@ local function handleCommand(cmd)
 				noctalia.notifyError(t("error.pair_failed"), "missing address")
 				return
 			end
-			-- 候选调试端口：用户填的 → 5555。注意：配对端口不是调试端口
-			-- （配对端口一次性，配对后即失效），connect 它会得到 offline/拒绝，
-			-- 所以不作为 connect 候选。
+			-- Candidate debug ports: user-provided -> 5555. Do not try the pairing port
+			-- here because it is one-time and expires right after pairing.
 			local candidates = { debugPort, "5555" }
 
 			local function finishCast(serial)
@@ -966,7 +1049,7 @@ local function handleCommand(cmd)
 					end
 					if not target then
 						if offlineSeen then
-							-- 连上过但设备 offline：是 Wi-Fi 连接问题，配对解决不了
+							-- Connected earlier but went offline: Wi-Fi issue, pairing will not help
 							noctalia.notifyError(t("error.device_offline"), ip)
 						else
 							onAllFail()
@@ -979,19 +1062,19 @@ local function handleCommand(cmd)
 							.. " (" .. tostring(trySerial) .. ")"
 							.. (connOut and (" | " .. connOut:gsub("[\r\n]+", " ")) or ""))
 						if connOk then
-							-- connect 返回 "already connected" 但设备可能 offline
-							-- （无线调试连接在手机休眠后常见）：查状态确认可投屏
+							-- connect may return "already connected" while the device is offline
+							-- (common after sleep); verify actual state before casting
 							adb.deviceStateAsync(trySerial, function(state)
 								noctalia.log("[phone-operate] device state (" .. trySerial .. ") = "
 									.. tostring(state))
 								if state == "device" then
 									finishCast(trySerial)
 								elseif state == "offline" then
-									-- offline 连接无意义：断开后试下一个端口
+									-- Disconnect stale offline link before trying next port
 									adb.disconnect(trySerial)
 									next(true)
 								else
-									-- 不存在或未授权：试下一个端口
+									-- Missing or unauthorized: try next port
 									next(false)
 								end
 							end)
@@ -1003,9 +1086,9 @@ local function handleCommand(cmd)
 				next(false)
 			end
 
-			-- 第一步：直接 connect（已配对过则直接成功，无需重新配对）
+			-- Step 1: try direct connect first
 			tryConnect(candidates, function()
-				-- 全部 connect 失败：需要配对（配对码一次性，需用户提供新的）
+				-- All connect attempts failed: pair using the one-time pairing code
 				if port == "" or code == "" then
 					noctalia.notifyError(t("error.conn_failed"), t("error.conn_hint"))
 					return
@@ -1018,14 +1101,14 @@ local function handleCommand(cmd)
 						return
 					end
 					noctalia.notify(t("notify.pair_success"))
-					-- 配对端口是一次性的，配对后 adb 可能残留 offline 连接；
-					-- 断开它，避免 connect 调试端口时被误判为 already connected。
+					-- Disconnect any leftover offline connection on the pairing port
+					-- before connecting to the debug port
 					adb.disconnect(ip .. ":" .. port)
 					adb.disconnect(ip .. ":" .. debugPort)
 					adb.disconnect(ip .. ":5555")
-					-- 给 adb 一点时间完成配对状态
+					-- Allow adb time to settle pairing state
 					noctalia.runAsync("sleep 1", function()
-						-- 配对成功后再次尝试 connect（只试调试端口 + 5555）
+						-- Retry connect after pairing (debug port + 5555 only)
 						tryConnect(candidates, function()
 							noctalia.notifyError(t("error.conn_failed"), t("error.conn_hint"))
 						end)
@@ -1077,9 +1160,8 @@ local function handleCommand(cmd)
 	end
 end
 
--- ── 轮询间隔合并（kde 与 adb 取较快） ─────────────────────────────────────────
+-- -- Poll interval merging (faster of KDE Connect and adb) -----------------
 intervalMs = function()
-	if pendingPick then return 200 end
 	local secs = tonumber(noctalia.getConfig("state_update_interval")) or 30
 	if secs <= 0 then return 3600000 end
 	for _, d in pairs(devices) do
@@ -1095,17 +1177,18 @@ combinedIntervalMs = function()
 	return poll
 end
 
--- ── 生命周期 ──────────────────────────────────────────────────────────────────
+-- -- Lifecycle ---------------------------------------------------------------
 local reapCounter = 0
 
 function update()
 	local secs = tonumber(noctalia.getConfig("state_update_interval")) or 30
 	noctalia.setUpdateInterval(combinedIntervalMs())
-	pollPendingPick()
-	if pendingPick then return end
+	if pendingPick and os.time() - pendingPick.started > 120 then
+		clearPendingPick()
+	end
 	refreshAdbDevices()
 	if secs <= 0 then
-		-- kde 自动刷新被禁用；adb 仍轮询
+		-- KDE auto-refresh disabled; adb still polls
 	else
 		detectBackend()
 		refreshDevices()
@@ -1139,12 +1222,12 @@ function onIpc(event, payload)
 	end
 end
 
--- 顶层初始化（加载时运行一次）
+-- Top-level initialization (runs once on load)
 detectBackend()
 refreshDevices()
 refreshAdbDevices()
 
--- 启动时自动连接历史无线 adb 设备（单次尝试，失败不重试不打扰）
+-- Auto-connect historical wireless adb devices on startup (single attempt)
 do
 	local history = persistence.loadHistory()
 	for _, entry in ipairs(history) do
