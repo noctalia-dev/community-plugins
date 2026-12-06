@@ -52,7 +52,7 @@ noctalia msg plugin icefish/phone-connect:kde all cmd '{"op":"ring","device":"<i
 | Setting | Default | Description |
 |---------|---------|-------------|
 | State Update Interval | 30 | Seconds between device refreshes |
-| Show Charging Fill | true | Highlight bar widget when charging |
+| Show Charging Fill | true | Highlight the bar widget in the primary colour when charging; otherwise it uses the bar colour |
 | Show Device Name | false | Show the selected device's name or alias |
 | Battery Display | icon_and_percent | Show the battery icon, percentage, both, or neither |
 | Show Clipboard Action | true | Show clipboard button in panel |
