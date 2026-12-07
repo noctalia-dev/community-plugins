@@ -2,7 +2,7 @@
 
 id = "gonzobonzogit/ollama-chat"
 name = "Ollama Chat"
-version = "1.1.2"
+version = "1.1.4"
 plugin_api = 47 
 author = "gonzobonzogit"
 license = "MIT"
@@ -36,7 +36,7 @@ secret = true
 [[setting]]
 key = "persona_file"
 type = "file"
-extensions = [".txt", ".md"]
+extensions = [".txt", ".md", ".json"]
 label_key = "settings.persona_file.label"
 description_key = "settings.persona_file.description"
 default = ""
