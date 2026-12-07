@@ -852,6 +852,96 @@ imagemagick_rotate() {
   fi
 }
 
+# choose_merge_order <image>...: store the images in mo_1..mo_N and set
+# mo_order to a permutation of 1..N. Luciole passes the selection in file-list
+# order, not the order the items were clicked, so merging asks explicitly.
+choose_merge_order() {
+  mo_count=0
+  for mo_f in "$@"; do
+    mo_count=$((mo_count + 1))
+    eval "mo_$mo_count=\$mo_f"
+  done
+  mo_order=""
+  mo_i=1
+  while [ "$mo_i" -le "$mo_count" ]; do
+    mo_order="$mo_order $mo_i"
+    mo_i=$((mo_i + 1))
+  done
+  [ "$mo_count" -le 1 ] && return 0
+
+  mo_choice=$(printf '%s\n' "File list order" "Reverse" "Choose one by one" \
+    | noctalia dmenu -p "Page Order") || return 1
+  [ -n "$mo_choice" ] || return 1
+
+  case $mo_choice in
+    "File list order")
+      return 0
+      ;;
+    "Reverse")
+      mo_order=""
+      mo_i=$mo_count
+      while [ "$mo_i" -ge 1 ]; do
+        mo_order="$mo_order $mo_i"
+        mo_i=$((mo_i - 1))
+      done
+      ;;
+    "Choose one by one")
+      mo_order=""
+      mo_used=" "
+      mo_next=1
+      while [ "$mo_next" -le "$mo_count" ]; do
+        mo_choices=""
+        mo_i=1
+        while [ "$mo_i" -le "$mo_count" ]; do
+          case $mo_used in
+            *" $mo_i "*) ;;
+            *)
+              eval "mo_f=\$mo_$mo_i"
+              mo_disp=$(printf '%s' "${mo_f##*/}" | tr '\n\r\t' '   ')
+              [ -n "$mo_disp" ] || mo_disp="image $mo_i"
+              if [ -z "$mo_choices" ]; then
+                mo_choices="$mo_i: $mo_disp"
+              else
+                mo_choices="$mo_choices
+$mo_i: $mo_disp"
+              fi
+              ;;
+          esac
+          mo_i=$((mo_i + 1))
+        done
+        mo_line=$(printf '%s\n' "$mo_choices" \
+          | noctalia dmenu -p "Page $mo_next/$mo_count") || return 1
+        [ -n "$mo_line" ] || return 1
+        mo_k=${mo_line%%:*}
+        case $mo_k in
+          ''|0*|*[!0-9]*)
+            notify "$tool_title" "Invalid page choice: $mo_line"
+            return 1
+            ;;
+        esac
+        if [ "$mo_k" -lt 1 ] || [ "$mo_k" -gt "$mo_count" ]; then
+          notify "$tool_title" "Invalid page choice: $mo_line"
+          return 1
+        fi
+        case $mo_used in
+          *" $mo_k "*)
+            notify "$tool_title" "Page already chosen: $mo_line"
+            return 1
+            ;;
+        esac
+        mo_order="$mo_order $mo_k"
+        mo_used="$mo_used$mo_k "
+        mo_next=$((mo_next + 1))
+      done
+      ;;
+    *)
+      notify "$tool_title" "Unknown page order: $mo_choice"
+      return 1
+      ;;
+  esac
+  return 0
+}
+
 # rotate_image <path> <angle>: replace the image with its rotated version.
 # Work through a sibling temporary directory so a failed rotation never damages
 # the original. The final move is atomic within the same folder, and the
@@ -922,6 +1012,12 @@ Custom angle") || exit 0
   ok=0; skip=0; fail=0; tot_in=0; tot_out=0
   if [ "$action" = "Merge images into PDF" ]; then
     [ $# -ge 2 ] || { notify "$tool_title" "Select at least 2 images to merge"; exit 1; }
+    choose_merge_order "$@" || exit 0
+    set --
+    for mo_k in $mo_order; do
+      eval "mo_f=\$mo_$mo_k"
+      set -- "$@" "$mo_f"
+    done
     progress 0 "Merge Images" "$# files"
     out=$(unique_file "$(dirname "$1")/merged.pdf") \
       || { notify "$tool_title" "Could not choose an output name"; exit 1; }

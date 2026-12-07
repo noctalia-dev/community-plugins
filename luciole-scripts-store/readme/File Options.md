@@ -23,7 +23,10 @@ conversions skip a file whose target name already exists.
 ## Images
 
 - **Merge images into PDF** combines two or more images into `merged.pdf` beside
-  the first image, adding a numbered suffix if that name is taken.
+  the first page, adding a numbered suffix if that name is taken. It asks for
+  **File list order** (the order Luciole passes, normally the visible file
+  order), **Reverse**, or **Choose one by one**. Luciole does not preserve click
+  order, so use the manual picker for an arbitrary order.
 - **Convert images to individual PDFs** writes `<name>.pdf` for each image.
 - **Compress images** re-encodes each image at quality 85 with ImageMagick's
   `convert`. A result that is not smaller is deleted and counted as skipped.
