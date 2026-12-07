@@ -1,10 +1,11 @@
 # File Options
 
 A multi-tool for files and folders selected in Luciole. It inspects the
-selection, offers only the actions that fit, and writes every result beside its
-source. Nothing you already have is overwritten: most results get a numbered
-suffix when the name is taken, and conversions skip a file whose target name
-already exists.
+selection, offers only the actions that fit, and writes results beside their
+source. **Rotate images** is the one in-place action: it replaces each selected
+image only after a successful rotation. Otherwise nothing you already have is
+overwritten: most results get a numbered suffix when the name is taken, and
+conversions skip a file whose target name already exists.
 
 ## How it works
 
@@ -26,6 +27,10 @@ already exists.
 - **Convert images to individual PDFs** writes `<name>.pdf` for each image.
 - **Compress images** re-encodes each image at quality 85 with ImageMagick's
   `convert`. A result that is not smaller is deleted and counted as skipped.
+- **Rotate images** asks for `90 clockwise`, `90 anticlockwise`, or a custom
+  whole-number angle from -360 to 360 (positive is clockwise, negative is
+  anticlockwise), then replaces each selected image in place. The original is
+  kept if rotation fails, the file mode is preserved, and symlinks are skipped.
 - **Convert image format** asks for a format ImageMagick can write, then writes
   `<name>.<format>`.
 
@@ -101,7 +106,8 @@ Selecting only folders opens a smaller menu:
 
 Results stay next to their source. The common suffixes are `-compressed`,
 `-ocr`, `-extract`, `-rotated`, `-pages`, `-images`, and `merged`; numbered
-variants such as `merged-2.pdf` are used instead of overwriting.
+variants such as `merged-2.pdf` are used instead of overwriting. **Rotate
+images** is the exception: it replaces the original path and keeps its mode.
 
 ## Requirements
 

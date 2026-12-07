@@ -92,6 +92,15 @@ need() {
   done
 }
 
+# ImageMagick 7 provides magick; ImageMagick 6 only provides convert. Accept
+# either for rotation, since either one can perform the operation.
+need_imagemagick() {
+  if ! command -v magick >/dev/null 2>&1 && ! command -v convert >/dev/null 2>&1; then
+    notify "$tool_title" "ImageMagick not found"
+    exit 1
+  fi
+}
+
 # ==============================================================================
 # HELPERS & PICKERS
 # ==============================================================================
@@ -141,6 +150,26 @@ ask_range() {
     return 1
   }
   printf '%s\n' "$r"
+}
+
+ask_angle() {
+  hint="Type an angle in degrees (positive is clockwise, negative is anticlockwise)"
+  a=$(printf '%s\n' "$hint" | noctalia dmenu -p "Angle") || return 1
+  [ -z "$a" ] || [ "$a" = "$hint" ] && return 1
+  printf '%s' "$a" | grep -Eq '^[+-]?[1-9][0-9]{0,2}$' || {
+    notify "$tool_title" "Invalid angle: $a"
+    return 1
+  }
+  case $a in
+    -*) magnitude=${a#-} ;;
+    +*) magnitude=${a#+} ;;
+    *)  magnitude=$a ;;
+  esac
+  if [ "$magnitude" -lt 1 ] || [ "$magnitude" -gt 360 ]; then
+    notify "$tool_title" "Angle must be between -360 and 360: $a"
+    return 1
+  fi
+  printf '%s\n' "$a"
 }
 
 # file_stem <path>: basename without its final extension. Unlike ${path%.*}
@@ -815,6 +844,42 @@ for f in "$@"; do
 done
 
 # --- 1. PROCESS IMAGES IF PRESENT ---
+imagemagick_rotate() {
+  if command -v magick >/dev/null 2>&1; then
+    magick "$1" -rotate "$2" "$3"
+  else
+    convert "$1" -rotate "$2" "$3"
+  fi
+}
+
+# rotate_image <path> <angle>: replace the image with its rotated version.
+# Work through a sibling temporary directory so a failed rotation never damages
+# the original. The final move is atomic within the same folder, and the
+# replacement keeps the original file's mode.
+rotate_image() {
+  _src=$1
+  _angle=$2
+  [ -L "$_src" ] && return 1
+  _dir=$(dirname -- "$_src")
+  _tmpdir=$(mktemp -d "$_dir/.luciole-rotate-XXXXXX") || return 1
+  _out="$_tmpdir/${_src##*/}"
+  if ! imagemagick_rotate "$_src" "$_angle" "$_out" || [ ! -s "$_out" ]; then
+    rm -rf -- "$_tmpdir"
+    return 1
+  fi
+  _mode=$(stat -c %a -- "$_src" 2>/dev/null)
+  if [ -z "$_mode" ] || ! chmod "$_mode" -- "$_out" 2>/dev/null; then
+    rm -rf -- "$_tmpdir"
+    return 1
+  fi
+  if ! mv -f -- "$_out" "$_src"; then
+    rm -rf -- "$_tmpdir"
+    return 1
+  fi
+  rm -rf -- "$_tmpdir"
+  return 0
+}
+
 process_images() {
   tool_title="Image Tools"
   for f in "$@"; do
@@ -826,6 +891,7 @@ process_images() {
 
   actions="Convert images to individual PDFs
 Compress images
+Rotate images
 Convert image format"
   [ $# -ge 2 ] && actions="Merge images into PDF
 $actions"
@@ -835,6 +901,17 @@ $actions"
   case "$action" in
     "Merge images into PDF"|"Convert images to individual PDFs") need img2pdf ;;
     "Compress images") need convert ;;
+    "Rotate images")
+      need_imagemagick
+      rotation=$(pick image-rotate-usage "Rotate Images" "90 clockwise
+90 anticlockwise
+Custom angle") || exit 0
+      case "$rotation" in
+        "90 clockwise")     angle=90 ;;
+        "90 anticlockwise") angle=-90 ;;
+        "Custom angle")     angle=$(ask_angle) || exit 0 ;;
+      esac
+      ;;
     "Convert image format")
       need magick
       img_formats=$(magick -list format | awk '{ for (i = 2; i <= 3; i++) if ($i ~ /^[r-]w[+-]$/) { f = $1; gsub(/\*/, "", f); print tolower(f); next } }' | sort -u)
@@ -874,6 +951,20 @@ $actions"
           b=$(stat -c %s "$out")
           [ "$b" -ge "$a" ] && { rm -f "$out"; skip=$((skip + 1)); continue; }
           tot_in=$((tot_in + a)); tot_out=$((tot_out + b))
+          ;;
+        "Rotate images")
+          if [ -L "$f" ]; then
+            skip=$((skip + 1))
+            notify "$tool_title" "Skipped symlink: $label"
+            continue
+          fi
+          if rotate_image "$f" "$angle"; then
+            ok=$((ok + 1))
+          else
+            fail=$((fail + 1))
+            notify "Image failed" "$f"
+          fi
+          continue
           ;;
         "Convert image format")
           out=$(unique_file "$dir/$base.$img_fmt") || { fail=$((fail + 1)); continue; }
