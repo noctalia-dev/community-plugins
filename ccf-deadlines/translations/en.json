@@ -30,7 +30,6 @@
     "hints": "Click: open panel · Right click: refresh"
   },
   "panel": {
-    "subtitle": "{count} upcoming",
     "tab_all": "All",
     "tab_starred": "Starred",
     "filter": "Filter by name, area, place…",
@@ -41,7 +40,9 @@
     "refresh": "Refresh now",
     "show_more": "Show {count} more",
     "paper_on": "Paper {time}",
-    "row_hint": "Click for timeline, venue and acceptance rates"
+    "row_hint": "Click for timeline, venue and acceptance rates",
+    "subtitle_shown": "{count} shown",
+    "no_stage": "Turn on at least one stage below the tabs"
   },
   "settings": {
     "min_rank": {
@@ -101,7 +102,7 @@
     },
     "prefer_starred": {
       "label": "Prefer starred",
-      "description": "Show the next starred deadline in the bar; fall back to the next deadline overall."
+      "description": "Show the next starred event in the bar: a deadline, or once submission has closed its rebuttal, notification or opening. Falls back to the next deadline overall."
     },
     "urgent_days": {
       "label": "Urgent threshold (days)",
@@ -152,5 +153,12 @@
     "day": "{count} day",
     "days": "{count} days",
     "source_tz": "Times in your local timezone; the conference lists them in {tz}."
+  },
+  "stage": {
+    "abstract": "Rounds whose abstract registration is next",
+    "paper": "Rounds whose paper submission deadline is next",
+    "rebuttal": "Submission closed; the round's rebuttal is next",
+    "decision": "Submission closed; the round's notification (decision) is next. Multi-round conferences have one per round.",
+    "opening": "Decisions are out; the conference opening is next. Rounds leave the list once the conference opens."
   }
 }

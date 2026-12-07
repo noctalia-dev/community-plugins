@@ -1,9 +1,11 @@
 --!nonstrict
--- CCF Deadlines panel: every upcoming submission round that passes the
--- plugin's filters, with search, a starred-only view, and live countdowns.
+-- CCF Deadlines panel: every submission round that passes the plugin's
+-- filters, from its first deadline until the conference opens, with search, a
+-- starred-only view, a filter by stage, and live countdowns.
 --
 -- One row per round: it counts down to the abstract while that is ahead, then
--- to the paper. Click a row for its detail view (timeline, venue, acceptance
+-- to the paper, then (once submission has closed) to the rebuttal, the
+-- notification and the opening. Click a row for its detail view (timeline, venue, acceptance
 -- rates, ranks); the star pins a conference so it always shows first, is
 -- preferred by the bar widget, and gets reminders.
 
@@ -12,6 +14,13 @@ local Common = require("./lib/common.luau")
 local snapshot = nil
 local filterText = ""
 local view = "all" -- "all" | "starred"
+-- Stage chips: a round is in the stage of its next milestone (item.kind). The
+-- submission stages are on by default, so the list starts as upcoming deadlines.
+-- A conference with several rounds (round 1 / round 2, ARR submission /
+-- commitment, journal / conference track) has one row per round, each in its
+-- own stage, so a stage is "the next step of a round", never "the final one".
+local STAGES = { "abstract", "paper", "rebuttal", "decision", "opening" }
+local stages = { abstract = true, paper = true }
 local dirty = true
 -- Building every row each second goes over the script CPU budget, so only the
 -- first `limit` rows are built; "Show more" raises it.
@@ -34,17 +43,48 @@ local function matches(item, query)
   return true
 end
 
+-- Open rounds and rounds whose submission has closed, merged in due order.
+local function allItems()
+  local merged = {}
+  if snapshot == nil then
+    return merged
+  end
+  for _, key in ipairs({ "items", "closed" }) do
+    for _, item in ipairs(type(snapshot[key]) == "table" and snapshot[key] or {}) do
+      table.insert(merged, item)
+    end
+  end
+  table.sort(merged, function(a, b)
+    if a.due ~= b.due then
+      return a.due < b.due
+    end
+    return a.id < b.id
+  end)
+  return merged
+end
+
+-- Rounds per stage under the current tab and text filter, for the chip counts.
+local function stageCounts(now)
+  local counts = {}
+  local query = string.lower(noctalia.string.trim(filterText))
+  for _, item in ipairs(allItems()) do
+    if item.due > now and (view ~= "starred" or item.starred) and matches(item, query) then
+      counts[item.kind] = (counts[item.kind] or 0) + 1
+    end
+  end
+  return counts
+end
+
 local function visibleItems(now)
   local list = {}
-  if snapshot == nil or type(snapshot.items) ~= "table" then
+  if snapshot == nil then
     return list
   end
-  -- Starred conferences first, then the rest; each part stays in deadline
-  -- order (snapshot.items is already sorted by due time).
+  -- Starred conferences first, then the rest; each part stays in due order.
   local query = string.lower(noctalia.string.trim(filterText))
   local rest = {}
-  for _, item in ipairs(snapshot.items) do
-    if item.due > now and (view ~= "starred" or item.starred) and matches(item, query) then
+  for _, item in ipairs(allItems()) do
+    if item.due > now and stages[item.kind] and (view ~= "starred" or item.starred) and matches(item, query) then
       table.insert(if item.starred then list else rest, item)
     end
   end
@@ -88,12 +128,14 @@ local function itemRow(item, now)
     table.insert(badges, rankBadge(noctalia.tr("kind.abstract_short"), "secondary", noctalia.tr("badge.abstract", { paper = paper })))
   end
 
+  -- The round's own name (its comment, e.g. "Round 2") leads, so rounds of
+  -- one conference are told apart.
   local detail = {}
-  if item.kind == "abstract" and item.paperDue ~= nil then
-    table.insert(detail, noctalia.tr("panel.paper_on", { time = noctalia.formatTime("%m-%d", item.paperDue) }))
-  end
   if type(item.comment) == "string" and item.comment ~= "" then
     table.insert(detail, item.comment)
+  end
+  if (item.kind == "abstract" or item.closed) and item.paperDue ~= nil then
+    table.insert(detail, noctalia.tr("panel.paper_on", { time = noctalia.formatTime("%m-%d", item.paperDue) }))
   end
   if type(item.place) == "string" and item.place ~= "" then
     table.insert(detail, item.place)
@@ -160,6 +202,22 @@ local function itemRow(item, now)
   })
 end
 
+local function stageChip(kind, count)
+  local on = stages[kind] == true
+  return ui.button({
+    key = `stage-{kind}`,
+    text = `{noctalia.tr(`milestone_short.{kind}`)} ({count})`,
+    variant = if on then "primary" else "ghost",
+    controlSize = "sm",
+    tooltip = noctalia.tr(`stage.{kind}`),
+    onClick = function()
+      stages[kind] = not on or nil
+      limit = PAGE
+      render()
+    end,
+  })
+end
+
 local function tabButton(label, id)
   return ui.button({
     key = `tab-{id}`,
@@ -197,10 +255,7 @@ end
 -- ---------------------------------------------------------------- detail view
 
 local function findItem(id)
-  if snapshot == nil or type(snapshot.items) ~= "table" then
-    return nil
-  end
-  for _, item in ipairs(snapshot.items) do
+  for _, item in ipairs(allItems()) do
     if item.id == id then
       return item
     end
@@ -465,6 +520,8 @@ render = function()
     local message
     if snapshot == nil or snapshot.phase == "loading" then
       message = noctalia.tr("status.loading")
+    elseif next(stages) == nil then
+      message = noctalia.tr("panel.no_stage")
     elseif view == "starred" and filterText == "" then
       message = noctalia.tr("panel.no_starred")
     else
@@ -477,13 +534,18 @@ render = function()
   end
 
   local status, statusColor = statusLine()
+  local counts = stageCounts(now)
+  local chips = {}
+  for _, kind in ipairs(STAGES) do
+    table.insert(chips, stageChip(kind, counts[kind] or 0))
+  end
 
   panel.render(ui.column({ flexGrow = 1, gap = 10, padding = 4, align = "stretch" }, {
     ui.row({ align = "center", gap = 10 }, {
       ui.glyph({ name = "calendar-due", size = 26, color = "primary" }),
       ui.column({ flexGrow = 1, gap = 0 }, {
         ui.label({ text = noctalia.tr("title"), fontSize = 18, fontWeight = "bold" }),
-        ui.label({ text = noctalia.tr("panel.subtitle", { count = #items }), fontSize = 11, color = "on_surface_variant" }),
+        ui.label({ text = noctalia.tr("panel.subtitle_shown", { count = #items }), fontSize = 11, color = "on_surface_variant" }),
       }),
       ui.button({
         glyph = "external-link",
@@ -527,6 +589,8 @@ render = function()
       }),
     }),
 
+    ui.row({ gap = 4, align = "center" }, chips),
+
     ui.scroll({ key = `scroll-{view}`, flexGrow = 1, gap = 6, align = "stretch" }, rows),
 
     ui.label({ text = status, fontSize = 10, color = statusColor, maxLines = 2 }),
@@ -550,9 +614,9 @@ function onOpen(context)
   selectedId = nil
   snapshot = noctalia.state.get(Common.STATE_KEY) or snapshot
   local wanted = if type(context) == "string" then string.lower(noctalia.string.trim(context)) else ""
-  if wanted ~= "" and snapshot ~= nil and type(snapshot.items) == "table" then
+  if wanted ~= "" and snapshot ~= nil then
     local now = Common.nowSec()
-    for _, item in ipairs(snapshot.items) do
+    for _, item in ipairs(allItems()) do
       if item.due > now and (item.id == wanted or string.lower(item.title) == wanted) then
         selectedId = item.id
         break

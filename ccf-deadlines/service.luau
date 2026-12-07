@@ -16,7 +16,7 @@ local RETRY_BASE_S = 15 * 60
 local CACHE_FILE = "allconf.json"
 local ACC_FILE = "allacc.json"
 -- Bump when TRIM_FILTER or ACC_FILTER changes: forces one full re-download.
-local FILTER_VERSION = 2
+local FILTER_VERSION = 3
 local META_FILE = "meta.json"
 local FAVORITES_FILE = "favorites.json"
 local NOTIFIED_FILE = "notified.json"
@@ -255,6 +255,9 @@ local function prepareStep()
         table.sort(milestones, function(x, y)
           return x.due < y.due
         end)
+        -- A round stays around after its submission closes, until the
+        -- conference opens (or, without an opening date, its last milestone).
+        local endsAt = opening or (#milestones > 0 and milestones[#milestones].due or nil)
         table.insert(preparing.rounds, {
           id = `{edition.id or lower}:{index}`,
           lower = lower,
@@ -273,6 +276,7 @@ local function prepareStep()
           abstractDue = abstract,
           paperDue = paper,
           milestones = milestones,
+          endsAt = endsAt,
         })
       end
     end
@@ -286,12 +290,34 @@ local function prepareStep()
   return false
 end
 
+local function byDue(a, b)
+  if a.due ~= b.due then
+    return a.due < b.due
+  end
+  return a.id < b.id
+end
+
+-- The first milestone after `now` that is not a submission deadline.
+local function nextMilestone(milestones, now)
+  for _, m in ipairs(milestones) do
+    if m.due > now and m.kind ~= "abstract" and m.kind ~= "paper" then
+      return m
+    end
+  end
+  return nil
+end
+
 -- One item per submission round. `due` is the round's next submission
 -- deadline (the abstract while it is ahead, then the paper); `milestones` is
 -- the full timeline for the panel's detail view.
+--
+-- Returns the open rounds and, separately, the closed ones: submission is over
+-- but the conference has not opened yet. A closed round counts down to its next
+-- rebuttal, notification or opening. Closed rounds ignore the look-ahead and
+-- never reach the widget, launcher or reminders.
 local function buildItems()
   if rounds == nil then
-    return {}
+    return {}, {}
   end
   local now = Common.nowSec()
   local horizon = now + (tonumber(noctalia.getConfig("horizon_days")) or 180) * 86400
@@ -300,7 +326,7 @@ local function buildItems()
   local categories, filterCategories = lowerSet("categories")
   local always = lowerSet("always_show")
 
-  local items = {}
+  local items, closed = {}, {}
   for _, r in ipairs(rounds) do
     local starred = favorites[r.lower] == true
     local visible = starred or always[r.lower] == true
@@ -315,8 +341,15 @@ local function buildItems()
       elseif paper == nil and abstract ~= nil and abstract > now then
         due, kind = abstract, "abstract"
       end
-      if due ~= nil and due <= horizon then
-        table.insert(items, {
+      local isClosed = false
+      if due == nil and r.endsAt ~= nil and r.endsAt > now then
+        local m = nextMilestone(r.milestones, now)
+        if m ~= nil then
+          due, kind, isClosed = m.due, m.kind, true
+        end
+      end
+      if due ~= nil and (isClosed or due <= horizon) then
+        table.insert(if isClosed then closed else items, {
           id = r.id,
           title = r.title,
           description = r.description,
@@ -337,17 +370,14 @@ local function buildItems()
           milestones = r.milestones,
           acc = type(acceptRates) == "table" and acceptRates[r.lower] or nil,
           starred = starred,
+          closed = isClosed,
         })
       end
     end
   end
-  table.sort(items, function(a, b)
-    if a.due ~= b.due then
-      return a.due < b.due
-    end
-    return a.id < b.id
-  end)
-  return items
+  table.sort(items, byDue)
+  table.sort(closed, byDue)
+  return items, closed
 end
 
 -- ---------------------------------------------------------------- notify
@@ -414,7 +444,7 @@ end
 -- ---------------------------------------------------------------- publish
 
 local function publish()
-  local items = buildItems()
+  local items, closed = buildItems()
   local starred = {}
   for title in pairs(favorites) do
     table.insert(starred, title)
@@ -428,6 +458,7 @@ local function publish()
     fetchedAt = fetchedAt,
     conferenceCount = type(conferences) == "table" and #conferences or 0,
     items = items,
+    closed = closed,
     favorites = starred,
   })
   notifyDue(items)
@@ -445,13 +476,16 @@ local function parseBody(body)
 end
 
 -- allconf.json is ~800 KB, which a script callback cannot decode within its
--- CPU budget. curl + jq trim it to editions with a deadline from two days ago
--- onward (~50 KB) before the service ever sees it.
+-- CPU budget. curl + jq trim it to rounds with a date from two days ago onward
+-- (a deadline, rebuttal or notification, or the edition's opening) before the
+-- service ever sees it.
 local TRIM_FILTER = [[
 def live: ((. // "") | type == "string" and . >= $cut and . < "A");
 [ .[]
   | .confs = [ (.confs // [])[]
-      | .timeline = [ (.timeline // [])[] | select((.deadline | live) or (.abstract_deadline | live)) ]
+      | (.opening | live) as $open
+      | .timeline = [ (.timeline // [])[] | select($open or (.deadline | live) or (.abstract_deadline | live)
+          or (.rebuttal_deadline | live) or (.decision_deadline | live)) ]
       | select(.timeline | length > 0)
       | {year, id, link, timeline, timezone, date, place, opening} ]
   | select(.confs | length > 0)
@@ -474,7 +508,7 @@ map(select((.accept_rates // []) | length > 0)
 --  * a single encoding, the best this curl decodes: zstd (~114 KB), else br
 --    (~117 KB), else gzip (~124 KB), instead of ~800 KB. Only one is offered
 --    because Cloudflare picks gzip whenever gzip is in the list.
--- then jq trims it to current editions (~50 KB) for the script to decode.
+-- then jq trims it to current rounds (~130 KB) for the script to decode.
 -- Prints "updated <bytes>" or "unchanged 0".
 local FETCH_SCRIPT = [[
 cut=$1 fv=$8
