@@ -64,9 +64,13 @@ The footer shows what is on every monitor, with **Stop video** while a video wal
 ```sh
 noctalia msg plugin v1rus-dev/walleverything:service all next              # next wallpaper (rotation source)
 noctalia msg plugin v1rus-dev/walleverything:service all apply <path>      # set an image or video file on all monitors
-noctalia msg plugin v1rus-dev/walleverything:service all stop-video [DP-1] # stop video wallpapers (all or one monitor)
-noctalia msg plugin v1rus-dev/walleverything:service all reapply           # restart video wallpapers
+noctalia msg plugin v1rus-dev/walleverything:service all stop-video [DP-1] # remove video wallpapers (all or one monitor)
+noctalia msg plugin v1rus-dev/walleverything:service all reapply           # restart the assigned video wallpapers
 ```
+
+`stop-video` removes the video from the monitor and gives it its image wallpaper back; it does not pause.
+`reapply` restarts the videos that are still assigned, for example after `mpvpaper` crashed or a monitor was
+reconnected; a monitor cleared with `stop-video` stays on its image.
 
 ## Notes
 
