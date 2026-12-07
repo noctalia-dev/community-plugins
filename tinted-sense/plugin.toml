@@ -1,6 +1,6 @@
 id = "tintedmage/tinted-sense"
 name = "Tinted Sense"
-version = "1.0.0"
+version = "1.0.1"
 plugin_api = 43
 author = "TintedMage"
 license = "MIT"
