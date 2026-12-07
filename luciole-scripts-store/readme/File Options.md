@@ -34,6 +34,10 @@ conversions skip a file whose target name already exists.
   whole-number angle from -360 to 360 (positive is clockwise, negative is
   anticlockwise), then replaces each selected image in place. The original is
   kept if rotation fails, the file mode is preserved, and symlinks are skipped.
+- **Crop images** opens a small GTK window with the selected image. Drag the
+  area to keep and press **Crop** (or Enter); Escape cancels. The result is
+  written as `<name>-cropped.<ext>` and the original is untouched. Each selected
+  image gets its own dialog; cancelling stops the remaining batch.
 - **Convert image format** asks for a format ImageMagick can write, then writes
   `<name>.<format>`.
 
@@ -108,9 +112,10 @@ Selecting only folders opens a smaller menu:
 ## Output names
 
 Results stay next to their source. The common suffixes are `-compressed`,
-`-ocr`, `-extract`, `-rotated`, `-pages`, `-images`, and `merged`; numbered
-variants such as `merged-2.pdf` are used instead of overwriting. **Rotate
-images** is the exception: it replaces the original path and keeps its mode.
+`-ocr`, `-extract`, `-rotated`, `-cropped`, `-pages`, `-images`, and `merged`;
+numbered variants such as `merged-2.pdf` are used instead of overwriting.
+**Rotate images** is the exception: it replaces the original path and keeps its
+mode.
 
 ## Requirements
 
@@ -123,6 +128,7 @@ failing silently.
 | --- | --- |
 | Notifications, Cancel, and Trash actions | `busctl`, `dbus-monitor` |
 | Images | `img2pdf`, `convert` (ImageMagick 6), `magick` (ImageMagick 7) |
+| Crop images | ImageMagick and `python3` with PyGObject and GTK 3 |
 | Video and audio | `ffmpeg`, `ffprobe` |
 | PDF | `qpdf`, `pdfinfo`, `gs`, `ocrmypdf`, `pdftoppm`, `pdftotext`, `pdfimages` |
 | Trash | `gio` |

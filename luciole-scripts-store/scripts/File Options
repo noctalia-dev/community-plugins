@@ -101,6 +101,23 @@ need_imagemagick() {
   fi
 }
 
+# Cropping uses a small GTK 3 dialog driven by PyGObject, because the shell
+# cannot draw a selection rectangle itself. ImageMagick still performs the crop.
+need_gui_crop() {
+  need_imagemagick
+  command -v python3 >/dev/null 2>&1 \
+    || { notify "$tool_title" "python3 not found"; exit 1; }
+  if ! python3 - >/dev/null 2>&1 <<'PY'
+import gi
+gi.require_version('Gtk', '3.0')
+from gi.repository import Gtk, Gdk, GdkPixbuf
+PY
+  then
+    notify "$tool_title" "Python GTK 3 bindings not found"
+    exit 1
+  fi
+}
+
 # ==============================================================================
 # HELPERS & PICKERS
 # ==============================================================================
@@ -970,6 +987,295 @@ rotate_image() {
   return 0
 }
 
+# crop_gui <preview.png> <width> <height>: show a GTK 3 window with the preview
+# image, let the user drag a rectangle, and print "x y w h" in original pixel
+# coordinates. Exit 3 when the dialog is cancelled.
+crop_gui() {
+  python3 - "$1" "$2" "$3" <<'PY'
+import sys
+try:
+    import gi
+    gi.require_version('Gtk', '3.0')
+    from gi.repository import Gtk, Gdk, GdkPixbuf
+except Exception as exc:
+    print(exc, file=sys.stderr)
+    sys.exit(2)
+
+try:
+    preview, orig_w, orig_h = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+except Exception:
+    sys.exit(2)
+
+try:
+    pixbuf = GdkPixbuf.Pixbuf.new_from_file(preview)
+except Exception as exc:
+    print(exc, file=sys.stderr)
+    sys.exit(2)
+
+pw, ph = pixbuf.get_width(), pixbuf.get_height()
+max_w, max_h = 1100, 750
+display = Gdk.Display.get_default()
+if display is not None:
+    monitor = display.get_primary_monitor() or display.get_monitor(0)
+    if monitor is not None:
+        geometry = monitor.get_workarea()
+        max_w = max(240, min(max_w, geometry.width - 120))
+        max_h = max(180, min(max_h, geometry.height - 200))
+scale = min(1.0, max_w / pw, max_h / ph)
+dw = max(1, int(round(pw * scale)))
+dh = max(1, int(round(ph * scale)))
+shown = pixbuf.scale_simple(dw, dh, GdkPixbuf.InterpType.BILINEAR)
+if shown is None:
+    sys.exit(2)
+
+state = {'start': None, 'end': None}
+result = [None]
+
+
+def clamp(value, low, high):
+    return max(low, min(high, value))
+
+
+def selection_box():
+    if state['start'] is None or state['end'] is None:
+        return None
+    x0, y0 = state['start']
+    x1, y1 = state['end']
+    left, right = sorted((x0, x1))
+    top, bottom = sorted((y0, y1))
+    if right - left < 2 or bottom - top < 2:
+        return None
+    return left, top, right, bottom
+
+
+def selection_pixels():
+    rect = selection_box()
+    if rect is None:
+        return None
+    left, top, right, bottom = rect
+    x0 = clamp(int(round(left * orig_w / dw)), 0, orig_w - 1)
+    y0 = clamp(int(round(top * orig_h / dh)), 0, orig_h - 1)
+    x1 = clamp(int(round(right * orig_w / dw)), x0 + 1, orig_w)
+    y1 = clamp(int(round(bottom * orig_h / dh)), y0 + 1, orig_h)
+    return x0, y0, x1 - x0, y1 - y0
+
+
+def refresh():
+    area.queue_draw()
+    pixels = selection_pixels()
+    crop_button.set_sensitive(pixels is not None)
+    if pixels is None:
+        size_label.set_text('Drag to select the area to keep')
+    else:
+        size_label.set_text('Selection: %d x %d px' % (pixels[2], pixels[3]))
+
+
+def on_press(_widget, event):
+    if event.button != 1:
+        return False
+    if event.x < 0 or event.x > dw or event.y < 0 or event.y > dh:
+        return False
+    state['start'] = (clamp(event.x, 0, dw), clamp(event.y, 0, dh))
+    state['end'] = state['start']
+    refresh()
+    return True
+
+
+def on_motion(_widget, event):
+    if state['start'] is None:
+        return False
+    state['end'] = (clamp(event.x, 0, dw), clamp(event.y, 0, dh))
+    refresh()
+    return True
+
+
+def on_release(_widget, event):
+    if event.button != 1 or state['start'] is None:
+        return False
+    state['end'] = (clamp(event.x, 0, dw), clamp(event.y, 0, dh))
+    refresh()
+    return True
+
+
+def on_draw(_widget, cr):
+    cr.set_source_rgb(0.11, 0.11, 0.12)
+    cr.paint()
+    Gdk.cairo_set_source_pixbuf(cr, shown, 0, 0)
+    cr.paint()
+    rect = selection_box()
+    if rect is not None:
+        left, top, right, bottom = rect
+        cr.set_source_rgba(0, 0, 0, 0.45)
+        cr.rectangle(0, 0, dw, top)
+        cr.rectangle(0, bottom, dw, dh - bottom)
+        cr.rectangle(0, top, left, bottom - top)
+        cr.rectangle(right, top, dw - right, bottom - top)
+        cr.fill()
+        cr.set_source_rgb(1, 1, 1)
+        cr.set_line_width(1)
+        cr.set_dash([4, 3])
+        cr.rectangle(left + 0.5, top + 0.5, right - left - 1, bottom - top - 1)
+        cr.stroke()
+    return False
+
+
+def cancel(*_args):
+    window.destroy()
+
+
+def apply(*_args):
+    pixels = selection_pixels()
+    if pixels is not None:
+        result[0] = pixels
+        window.destroy()
+
+
+def on_key(_widget, event):
+    key = Gdk.keyval_name(event.keyval) or ''
+    if key == 'Escape':
+        cancel()
+        return True
+    if key in ('Return', 'KP_Enter'):
+        apply()
+        return True
+    return False
+
+
+window = Gtk.Window(title='Crop image')
+window.set_resizable(False)
+window.set_border_width(8)
+window.set_position(Gtk.WindowPosition.CENTER)
+window.connect('destroy', lambda *_args: Gtk.main_quit())
+
+area = Gtk.DrawingArea()
+area.set_size_request(dw, dh)
+area.set_halign(Gtk.Align.START)
+area.set_valign(Gtk.Align.START)
+area.add_events(
+    Gdk.EventMask.BUTTON_PRESS_MASK
+    | Gdk.EventMask.BUTTON_RELEASE_MASK
+    | Gdk.EventMask.POINTER_MOTION_MASK
+)
+area.connect('draw', on_draw)
+area.connect('button-press-event', on_press)
+area.connect('motion-notify-event', on_motion)
+area.connect('button-release-event', on_release)
+
+size_label = Gtk.Label(label='Drag to select the area to keep')
+size_label.set_xalign(0.0)
+cancel_button = Gtk.Button(label='Cancel')
+cancel_button.connect('clicked', cancel)
+crop_button = Gtk.Button(label='Crop')
+crop_button.set_sensitive(False)
+crop_button.connect('clicked', apply)
+
+buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+buttons.pack_start(size_label, True, True, 0)
+buttons.pack_start(cancel_button, False, False, 0)
+buttons.pack_start(crop_button, False, False, 0)
+
+box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+box.pack_start(area, False, False, 0)
+box.pack_start(buttons, False, False, 0)
+window.add(box)
+window.connect('key-press-event', on_key)
+window.show_all()
+Gtk.main()
+
+if result[0] is None:
+    sys.exit(3)
+print('%d %d %d %d' % result[0])
+PY
+}
+
+imagemagick_crop() {
+  if command -v magick >/dev/null 2>&1; then
+    magick "$1" -crop "$2" +repage "$3"
+  else
+    convert "$1" -crop "$2" +repage "$3"
+  fi
+}
+
+# imagemagick_identify <args>: use identify directly when present, otherwise
+# fall back to "magick identify" for ImageMagick 7 installs that only ship the
+# main binary.
+imagemagick_identify() {
+  if command -v identify >/dev/null 2>&1; then
+    identify "$@"
+  else
+    magick identify "$@"
+  fi
+}
+
+# crop_output_ext <source>: keep the source extension, or use the detected
+# format for an image whose name has none, so the copy stays openable.
+crop_output_ext() {
+  _co_ext=$(file_ext "$1")
+  if [ -n "$_co_ext" ]; then
+    printf '%s\n' "$_co_ext"
+    return
+  fi
+  _co_ext=$(imagemagick_identify -format '%m' "$1" 2>/dev/null | sed -n '1p' \
+    | tr 'A-Z' 'a-z')
+  [ "$_co_ext" = jpeg ] && _co_ext=jpg
+  printf '%s\n' "$_co_ext"
+}
+
+# crop_image <source> <output>: preview the image in a GTK dialog, map the
+# dragged rectangle back to original pixels, and write the crop. Returns 2 when
+# the dialog is cancelled and 1 for any failure; the source is never modified.
+crop_image() {
+  _ci_src=$1
+  _ci_out=$2
+  _ci_tmp=$(mktemp -d) || return 1
+  _ci_preview="$_ci_tmp/preview.png"
+  _ci_dims=$(imagemagick_identify -format '%w %h\n' "$_ci_src" 2>/dev/null | sed -n '1p')
+  _ci_ow=""; _ci_oh=""
+  IFS=' ' read -r _ci_ow _ci_oh <<EOF
+$_ci_dims
+EOF
+  case $_ci_ow in ''|*[!0-9]*) rm -rf -- "$_ci_tmp"; return 1 ;; esac
+  case $_ci_oh in ''|*[!0-9]*) rm -rf -- "$_ci_tmp"; return 1 ;; esac
+  if [ "$_ci_ow" -lt 1 ] || [ "$_ci_oh" -lt 1 ]; then
+    rm -rf -- "$_ci_tmp"
+    return 1
+  fi
+  if command -v magick >/dev/null 2>&1; then
+    magick "$_ci_src" -delete 1--1 -resize '2200x1500>' "$_ci_preview" \
+      >/dev/null 2>&1 || { rm -rf -- "$_ci_tmp"; return 1; }
+  else
+    convert "$_ci_src" -delete 1--1 -resize '2200x1500>' "$_ci_preview" \
+      >/dev/null 2>&1 || { rm -rf -- "$_ci_tmp"; return 1; }
+  fi
+
+  _ci_geom=$(crop_gui "$_ci_preview" "$_ci_ow" "$_ci_oh")
+  _ci_rc=$?
+  rm -rf -- "$_ci_tmp"
+  [ "$_ci_rc" -eq 3 ] && return 2
+  if [ "$_ci_rc" -ne 0 ] || [ -z "$_ci_geom" ]; then
+    return 1
+  fi
+
+  _ci_x=""; _ci_y=""; _ci_w=""; _ci_h=""
+  IFS=' ' read -r _ci_x _ci_y _ci_w _ci_h <<EOF
+$_ci_geom
+EOF
+  for _ci_v in "$_ci_x" "$_ci_y" "$_ci_w" "$_ci_h"; do
+    case $_ci_v in ''|*[!0-9]*) return 1 ;; esac
+  done
+  if [ "$_ci_w" -lt 1 ] || [ "$_ci_h" -lt 1 ] \
+    || [ "$_ci_x" -ge "$_ci_ow" ] || [ "$_ci_y" -ge "$_ci_oh" ] \
+    || [ $((_ci_x + _ci_w)) -gt "$_ci_ow" ] \
+    || [ $((_ci_y + _ci_h)) -gt "$_ci_oh" ]; then
+    return 1
+  fi
+
+  imagemagick_crop "$_ci_src" \
+    "${_ci_w}x${_ci_h}+${_ci_x}+${_ci_y}" "$_ci_out" || return 1
+  [ -s "$_ci_out" ] || return 1
+  return 0
+}
+
 process_images() {
   tool_title="Image Tools"
   for f in "$@"; do
@@ -982,6 +1288,7 @@ process_images() {
   actions="Convert images to individual PDFs
 Compress images
 Rotate images
+Crop images
 Convert image format"
   [ $# -ge 2 ] && actions="Merge images into PDF
 $actions"
@@ -1002,6 +1309,7 @@ Custom angle") || exit 0
         "Custom angle")     angle=$(ask_angle) || exit 0 ;;
       esac
       ;;
+    "Crop images") need_gui_crop ;;
     "Convert image format")
       need magick
       img_formats=$(magick -list format | awk '{ for (i = 2; i <= 3; i++) if ($i ~ /^[r-]w[+-]$/) { f = $1; gsub(/\*/, "", f); print tolower(f); next } }' | sort -u)
@@ -1059,6 +1367,26 @@ Custom angle") || exit 0
           else
             fail=$((fail + 1))
             notify "Image failed" "$f"
+          fi
+          continue
+          ;;
+        "Crop images")
+          ext=$(crop_output_ext "$f")
+          out=$(unique_file "$dir/$base-cropped${ext:+.$ext}") \
+            || { fail=$((fail + 1)); continue; }
+          crop_image "$f" "$out"
+          rc=$?
+          if [ "$rc" -eq 0 ]; then
+            ok=$((ok + 1))
+          elif [ "$rc" -eq 2 ]; then
+            rm -f "$out"
+            skip=$((skip + 1))
+            notify "$tool_title" "Crop cancelled"
+            break
+          else
+            rm -f "$out"
+            fail=$((fail + 1))
+            notify "$tool_title" "Crop failed: $label"
           fi
           continue
           ;;
