@@ -3562,8 +3562,8 @@ tags = ["launcher", "utility"]
 [[plugin]]
 id = "cwhirly/lunar-calendar"
 name = "Lunar Calendar"
-version = "1.1.0"
-updated_at = 1796087792
+version = "1.1.1"
+updated_at = 1796651728
 added_at = 1789562527
 author = "cwhirly"
 license = "MIT"
