@@ -1070,31 +1070,28 @@ def refresh():
         size_label.set_text('Selection: %d x %d px' % (pixels[2], pixels[3]))
 
 
-def on_press(_widget, event):
-    if event.button != 1:
-        return False
-    if event.x < 0 or event.x > dw or event.y < 0 or event.y > dh:
-        return False
-    state['start'] = (clamp(event.x, 0, dw), clamp(event.y, 0, dh))
+def on_drag_begin(_gesture, start_x, start_y):
+    state['start'] = (clamp(start_x, 0, dw), clamp(start_y, 0, dh))
     state['end'] = state['start']
     refresh()
-    return True
 
 
-def on_motion(_widget, event):
+def on_drag_update(_gesture, offset_x, offset_y):
     if state['start'] is None:
-        return False
-    state['end'] = (clamp(event.x, 0, dw), clamp(event.y, 0, dh))
+        return
+    start_x, start_y = state['start']
+    state['end'] = (clamp(start_x + offset_x, 0, dw),
+                    clamp(start_y + offset_y, 0, dh))
     refresh()
-    return True
 
 
-def on_release(_widget, event):
-    if event.button != 1 or state['start'] is None:
-        return False
-    state['end'] = (clamp(event.x, 0, dw), clamp(event.y, 0, dh))
+def on_drag_end(_gesture, offset_x, offset_y):
+    if state['start'] is None:
+        return
+    start_x, start_y = state['start']
+    state['end'] = (clamp(start_x + offset_x, 0, dw),
+                    clamp(start_y + offset_y, 0, dh))
     refresh()
-    return True
 
 
 def on_draw(_widget, cr):
@@ -1151,15 +1148,26 @@ area = Gtk.DrawingArea()
 area.set_size_request(dw, dh)
 area.set_halign(Gtk.Align.START)
 area.set_valign(Gtk.Align.START)
-area.add_events(
-    Gdk.EventMask.BUTTON_PRESS_MASK
-    | Gdk.EventMask.BUTTON_RELEASE_MASK
-    | Gdk.EventMask.POINTER_MOTION_MASK
-)
 area.connect('draw', on_draw)
-area.connect('button-press-event', on_press)
-area.connect('motion-notify-event', on_motion)
-area.connect('button-release-event', on_release)
+
+
+def on_realize(_widget):
+    display = Gdk.Display.get_default()
+    if display is not None:
+        cursor = Gdk.Cursor.new_for_display(display, Gdk.CursorType.CROSSHAIR)
+        area.get_window().set_cursor(cursor)
+
+
+area.connect('realize', on_realize)
+
+# Gtk.GestureDrag handles the press/drag/release sequence and keeps receiving
+# motion updates while the button is held, which raw button events do not do
+# reliably on every compositor.
+drag = Gtk.GestureDrag.new(area)
+drag.set_button(1)
+drag.connect('drag-begin', on_drag_begin)
+drag.connect('drag-update', on_drag_update)
+drag.connect('drag-end', on_drag_end)
 
 size_label = Gtk.Label(label='Drag to select the area to keep')
 size_label.set_xalign(0.0)
@@ -1191,9 +1199,9 @@ PY
 
 imagemagick_crop() {
   if command -v magick >/dev/null 2>&1; then
-    magick "$1" -crop "$2" +repage "$3"
+    magick "$1" -auto-orient -crop "$2" +repage "$3"
   else
-    convert "$1" -crop "$2" +repage "$3"
+    convert "$1" -auto-orient -crop "$2" +repage "$3"
   fi
 }
 
@@ -1206,6 +1214,19 @@ imagemagick_identify() {
   else
     magick identify "$@"
   fi
+}
+
+# oriented_dims <source>: dimensions after EXIF orientation, matching the
+# preview axes shown by the crop dialog. Without this, a rotated photo would
+# be cropped along the wrong axis.
+oriented_dims() {
+  {
+    if command -v magick >/dev/null 2>&1; then
+      magick "$1" -auto-orient -delete 1--1 -format '%w %h\n' info:
+    else
+      convert "$1" -auto-orient -delete 1--1 -format '%w %h\n' info:
+    fi
+  } 2>/dev/null | sed -n '1p'
 }
 
 # crop_output_ext <source>: keep the source extension, or use the detected
@@ -1230,7 +1251,7 @@ crop_image() {
   _ci_out=$2
   _ci_tmp=$(mktemp -d) || return 1
   _ci_preview="$_ci_tmp/preview.png"
-  _ci_dims=$(imagemagick_identify -format '%w %h\n' "$_ci_src" 2>/dev/null | sed -n '1p')
+  _ci_dims=$(oriented_dims "$_ci_src")
   _ci_ow=""; _ci_oh=""
   IFS=' ' read -r _ci_ow _ci_oh <<EOF
 $_ci_dims
@@ -1242,11 +1263,11 @@ EOF
     return 1
   fi
   if command -v magick >/dev/null 2>&1; then
-    magick "$_ci_src" -delete 1--1 -resize '2200x1500>' "$_ci_preview" \
-      >/dev/null 2>&1 || { rm -rf -- "$_ci_tmp"; return 1; }
+    magick "$_ci_src" -auto-orient -delete 1--1 -resize '2200x1500>' \
+      "$_ci_preview" >/dev/null 2>&1 || { rm -rf -- "$_ci_tmp"; return 1; }
   else
-    convert "$_ci_src" -delete 1--1 -resize '2200x1500>' "$_ci_preview" \
-      >/dev/null 2>&1 || { rm -rf -- "$_ci_tmp"; return 1; }
+    convert "$_ci_src" -auto-orient -delete 1--1 -resize '2200x1500>' \
+      "$_ci_preview" >/dev/null 2>&1 || { rm -rf -- "$_ci_tmp"; return 1; }
   fi
 
   _ci_geom=$(crop_gui "$_ci_preview" "$_ci_ow" "$_ci_oh")

@@ -35,9 +35,10 @@ conversions skip a file whose target name already exists.
   anticlockwise), then replaces each selected image in place. The original is
   kept if rotation fails, the file mode is preserved, and symlinks are skipped.
 - **Crop images** opens a small GTK window with the selected image. Drag the
-  area to keep and press **Crop** (or Enter); Escape cancels. The result is
-  written as `<name>-cropped.<ext>` and the original is untouched. Each selected
-  image gets its own dialog; cancelling stops the remaining batch.
+  area to keep and press **Crop** (or Enter); Escape cancels. EXIF orientation is
+  applied first, so the preview and result appear upright. The result is written
+  as `<name>-cropped.<ext>` and the original is untouched. Each selected image
+  gets its own dialog; cancelling stops the remaining batch.
 - **Convert image format** asks for a format ImageMagick can write, then writes
   `<name>.<format>`.
 
