@@ -8,7 +8,9 @@ and read replies as they stream in, without leaving your desktop.
 | Field | Value |
 | --- | --- |
 | ID | `gonzobonzogit/ollama-chat` |
-| Entries | Bar widget: `bar`; panel: `drawer` |
+| Entries | Bar widget: `gonzobonzogit/olama-chat:bar`; panel: `gonzobonzogit/ollama-chat:drawer` |
+
+- This plugin has no launcher provider,so there is no launcher prefix
 
 ## Requirements
 
@@ -48,7 +50,7 @@ the drawer to load the cloud model list.
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `ollama_base_url` | `string` | `http://127.0.0.1:11434` | Ollama server root. A trailing `/api` is optional. Use `https://ollama.com` for the Cloud API. |
-| `api_key` | `string` | empty | Secret. Sent as a Bearer token only when the URL is `https://ollama.com`. |
+| `api_key` | `string` | empty | Secret. Sent as a Bearer token only when the URL is exactly `https://ollama.com` or `https://ollama.com/api`. |
 | `persona_file` | `file` | empty | Advanced. A `.txt` or `.md` file sent as the system prompt on every request. Maximum 64 KiB. |
 | `label` | `string` | `Ollama Chat` | Bar widget text. Hidden on vertical bars. |
 | `glyph` | `glyph` | `brain` | Bar widget icon. |
@@ -68,8 +70,7 @@ noctalia msg plugin gonzobonzogit/ollama-chat:bar focused settings  # open this 
 - **Network:** the plugin only makes HTTP requests to the configured server: `GET /api/tags` for the model list and
   a streaming `POST /api/chat` for replies. Nothing else is contacted.
 - **Files:** it reads the persona file if one is set. It writes no files and spawns no processes.
-- **Privacy:** conversations stay in memory and are lost when the shell restarts. With a local server, nothing
-  leaves your machine except requests to `:cloud` models.
+- **Privacy:** conversations stay in memory and are lost when the shell restarts. When using the direct Ollama cloud API, prompts and responses are sent to `ollama.com`
 - Thinking is turned off (`think = false`) so models such as gemma4 answer directly.
 - **"model not found":** press **Refresh**. If you restarted Ollama by hand, make sure it uses the same models
   folder (`OLLAMA_MODELS`).
