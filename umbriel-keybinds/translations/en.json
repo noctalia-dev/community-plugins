@@ -1,0 +1,73 @@
+{
+  "widget": {
+    "tooltip": "Umbriel keybinds"
+  },
+  "panel": {
+    "title": "Umbriel Keybinds",
+    "subtitle": "{count} shortcuts · {groups} groups · {files} files · Read-only",
+    "search": "Search shortcuts, actions, programs, or groups",
+    "clear": "Clear search",
+    "refresh": "Reload the config",
+    "close": "Close",
+    "matches": "{shown} of {total}",
+    "read_only": "Read-only",
+    "ungrouped": "Ungrouped",
+    "expand": "Expand group",
+    "collapse": "Collapse group",
+    "no_matches": "No shortcuts match your search.",
+    "no_binds": "This config has no keybinds.",
+    "loading": "Loading shortcuts…"
+  },
+  "notice": {
+    "required_missing": "Required include not found: {path}",
+    "optional_missing": "Optional includes not found: {count}",
+    "parse_error": "Could not parse {path}:{line}:{col}: {message}",
+    "cycle": "Skipped an include cycle or duplicate: {path}",
+    "limit": "Stopped scanning includes at {path}: too many files",
+    "marker": "Ignoring Umbriel Settings groups: {message}",
+    "used_fallback": "Showing {path}; no user config was found",
+    "more": "{count} more not shown"
+  },
+  "empty": {
+    "no_config_title": "Umbriel config not found",
+    "no_config_body": "Set Config path in the plugin settings, or start Umbriel with its default user config.",
+    "parse_title": "Could not read the Umbriel config",
+    "paths": "Looked in:",
+    "open_settings": "Open plugin settings"
+  },
+  "flags": {
+    "locked": "allowed when locked",
+    "inhibited": "allowed when inhibited",
+    "release": "on release"
+  },
+  "settings": {
+    "config_path": {
+      "label": "Config path",
+      "description": "Config file to read. Leave empty to find it automatically."
+    },
+    "scan_includes": {
+      "label": "Scan includes",
+      "description": "Also read files listed under [include] and [include.optional]."
+    },
+    "card_columns": {
+      "label": "Card columns",
+      "description": "Number of group-card columns, from 1 to 3."
+    },
+    "optimize_column_heights": {
+      "label": "Optimize column heights",
+      "description": "Balance card columns by height instead of splitting groups evenly."
+    },
+    "row_columns": {
+      "label": "Shortcut columns per card",
+      "description": "Number of shortcut columns inside each card, from 1 to 2."
+    },
+    "wrap_text": {
+      "label": "Wrap long text",
+      "description": "Wrap long actions and split crowded key chords onto two lines."
+    },
+    "compact_entries": {
+      "label": "Compact shortcuts",
+      "description": "Use tight spacing between shortcuts. Turn off for more padding."
+    }
+  }
+}

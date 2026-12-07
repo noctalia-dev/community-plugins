@@ -38,7 +38,7 @@ function M.render(context, height, model, components, actions, settingsButton)
     })
   end
   local buttons = {
-    button("setup.instructions", "open_fork", "help-fork"),
+    button("setup.instructions", "open_releases", "help-releases"),
     button("setup.open", "open"),
     button("setup.check", "refresh"),
   }

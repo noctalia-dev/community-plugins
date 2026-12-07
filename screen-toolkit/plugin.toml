@@ -8,7 +8,7 @@
 
 id = "alexander/screen-toolkit"
 name = "Screen Toolkit"
-version = "2.1.1"
+version = "2.1.3"
 plugin_api = 43
 author = "alexander"
 license = "MIT"
@@ -126,6 +126,20 @@ options = [
   { value = "7d", label_key = "settings.x02_expiry.options.7d" },
   { value = "30d", label_key = "settings.x02_expiry.options.30d" },
   { value = "permanent", label_key = "settings.x02_expiry.options.permanent" },
+]
+
+[[setting]]
+key = "upload-provider"
+type = "select"
+label_key = "settings.upload_provider.label"
+description_key = "settings.upload_provider.description"
+default = "auto"
+options = [
+  { value = "auto", label_key = "settings.upload_provider.options.auto" },
+  { value = "uguu", label_key = "settings.upload_provider.options.uguu" },
+  { value = "tmpfiles", label_key = "settings.upload_provider.options.tmpfiles" },
+  { value = "pomf", label_key = "settings.upload_provider.options.pomf" },
+  { value = "catbox", label_key = "settings.upload_provider.options.catbox" },
 ]
 
 [[setting]]

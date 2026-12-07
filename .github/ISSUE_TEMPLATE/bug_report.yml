@@ -84,6 +84,7 @@ body:
         - claude-sessions
         - claudecode
         - clearclock
+        - clock
         - cmd-runner
         - cmf-buds
         - codexbar-meter
@@ -105,6 +106,7 @@ body:
         - desktop-launcher
         - desktop-lyrics
         - discord-voice
+        - discord-voice-controls
         - dnf-updater
         - dns-switcher
         - drive-health
@@ -254,6 +256,7 @@ body:
         - opencode-monitor
         - opencodex-bar
         - openvpn3
+        - openwrt-dhcp
         - opnsense
         - opnsense-traffic
         - oppo-pods
@@ -377,6 +380,7 @@ body:
         - um5606_fan_state
         - umami
         - umbriel-displays
+        - umbriel-keybinds
         - umbriel-monitor-control
         - umbriel-scratchpad
         - umbriel-settings

@@ -8,8 +8,12 @@
       "description": "Ignore o popover de compartilhamento e copie o link diretamente para a área de transferência. Uma notificação confirma a ação.",
       "label": "Copiar link diretamente"
     },
+    "upload_provider": {
+      "description": "Para qual host vão os uploads do Share e do Lens. No automático, tenta primeiro os hosts com expiração (uguu.se 3h, tmpfiles.org ~1h), depois pomf.lain.la e o permanente catbox.moe. Um host específico é usado diretamente, sem alternativa, mesmo com chave X02 definida. O Lens pula o tmpfiles.org (o Google não consegue baixá-lo).",
+      "label": "Provedor de upload"
+    },
     "x02_api_key": {
-      "description": "Opcional. Obtenha uma chave gratuita em up.x02.me para links permanentes e arquivos maiores. Sem uma chave, os uploads utilizam o uguu.se (anônimo, 3h, máx. 128 MB)."
+      "description": "Opcional. Obtenha uma chave gratuita em up.x02.me para links permanentes e arquivos maiores. No provedor automático e sem chave, tenta primeiro os hosts com expiração (uguu.se, tmpfiles.org) e depois o permanente catbox.moe — todos gratuitos e anônimos."
     },
     "x02_expiry": {
       "label": "Expiração do link"

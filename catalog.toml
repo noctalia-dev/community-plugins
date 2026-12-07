@@ -1116,8 +1116,8 @@ rev = "12e0501c445c2bd44033e31b7e4b5feeec76ba55"
 [[plugin]]
 id = "icefish/phone-connect"
 name = "Phone Connect"
-version = "0.2.2"
-updated_at = 1794264677
+version = "0.2.3"
+updated_at = 1796530365
 added_at = 1785500232
 author = "icefish"
 license = "MIT"
@@ -1307,8 +1307,8 @@ rev = "b78a83b2b9923be34f24cbc20a9a5531ebdf37c5"
 [[plugin]]
 id = "alexander/screen-toolkit"
 name = "Screen Toolkit"
-version = "2.1.1"
-updated_at = 1795735111
+version = "2.1.3"
+updated_at = 1796530508
 added_at = 1785759728
 author = "alexander"
 license = "MIT"
@@ -3162,8 +3162,8 @@ rev = "7b1754a22ce76a92edb98fd498ad40aa4a0a3371"
 [[plugin]]
 id = "nightwatch75/claude-cockpit"
 name = "Claude Cockpit"
-version = "1.4.0"
-updated_at = 1794845081
+version = "1.4.1"
+updated_at = 1796569716
 added_at = 1789089483
 author = "nightwatch75"
 license = "MIT"
@@ -4186,8 +4186,8 @@ rev = "3f019fa7ee8e618d8949f397e7e17bc0888db96b"
 [[plugin]]
 id = "lfdominguez/claude-sessions"
 name = "Claude Sessions"
-version = "1.7.1"
-updated_at = 1795622039
+version = "1.7.2"
+updated_at = 1796436074
 added_at = 1790894453
 author = "lfdominguez"
 license = "MIT"
@@ -5628,8 +5628,8 @@ tags = ["hyprland", "indicator", "bar"]
 [[plugin]]
 id = "lowcache/dropkitty"
 name = "dropkitty"
-version = "0.2.1"
-updated_at = 1795439473
+version = "0.2.2"
+updated_at = 1796436050
 added_at = 1793800113
 author = "lowcache"
 license = "MIT"
@@ -5771,13 +5771,13 @@ tags = ["panel", "launcher", "bar", "productivity", "fun"]
 [[plugin]]
 id = "mhdomer/kumacat"
 name = "KumaCat"
-version = "1.0.0"
-updated_at = 1794060082
+version = "2.1.0"
+updated_at = 1796569746
 added_at = 1794060082
 author = "Mhdomer"
 license = "MIT AND Apache-2.0"
 icon = "paw"
-description = "Animated runner bar widget and telemetry HUD whose pace tracks system load with zero-FPS idle sleep."
+description = "Minimal animated 43-runner bar widget and telemetry HUD whose pace tracks system load with zero-FPS idle sleep."
 plugin_api = 43
 tags = ["bar", "animation", "system", "hardware", "fun"]
 
@@ -6447,13 +6447,13 @@ tags = ["bar", "system", "utility"]
 [[plugin]]
 id = "vladikchi/nectarlink"
 name = "NectarLink"
-version = "0.18.1"
-updated_at = 1795923513
+version = "1.1.0"
+updated_at = 1796531333
 added_at = 1795923513
 author = "vladikchi"
 license = "GPL-3.0-or-later"
 icon = "device-mobile"
-description = "Phone messages, calls, photos and controls through the NectarLink extended-API fork"
+description = "Phone messages, calls, photos and controls through the NectarLink local API"
 plugin_api = 32
 tags = ["bar", "panel", "service", "network"]
 
@@ -6638,3 +6638,55 @@ icon = "photo"
 description = "Wallpaper manager: local library, Wallhaven, weighted rotation, animated GIFs via awww, video to GIF."
 plugin_api = 56
 tags = ["wallpaper", "panel", "service", "bar", "shortcut", "animation", "theming", "hyprland", "fedora"]
+
+[[plugin]]
+id = "faminec/clock"
+name = "Clock"
+version = "1.0.0"
+updated_at = 1796436245
+added_at = 1796436245
+author = "faminec"
+license = "MIT"
+icon = "alarm"
+description = "Alarms, world clock, stopwatch and timer in one panel and bar widget."
+plugin_api = 43
+tags = ["clock", "time", "countdown", "utility"]
+
+[[plugin]]
+id = "soul/umbriel-keybinds"
+name = "Umbriel Keybinds"
+version = "1.7.1"
+updated_at = 1796436468
+added_at = 1796436468
+author = "soul"
+license = "MIT"
+icon = "keyboard"
+description = "Browse every Umbriel keybinding, grouped like Umbriel Settings, in one read-only panel."
+plugin_api = 43
+tags = ["umbriel", "bar", "panel", "shortcut", "utility"]
+
+[[plugin]]
+id = "mouizahmed/discord-voice-controls"
+name = "Discord Voice Controls"
+version = "0.1.0"
+updated_at = 1796532021
+added_at = 1796532021
+author = "mouizahmed"
+license = "MIT"
+icon = "brand-discord"
+description = "Discord voice and DM calls in your bar: see who you're talking to, mute and deafen inline, scroll for volume."
+plugin_api = 56
+tags = ["audio", "bar", "network", "panel", "service"]
+
+[[plugin]]
+id = "kallisti5/openwrt-dhcp"
+name = "OpenWrt DHCP Monitor"
+version = "0.1.0"
+updated_at = 1796567969
+added_at = 1796567969
+author = "kallisti5"
+license = "MIT"
+icon = "router"
+description = "Watch an OpenWrt router's DHCP leases and get notified when a new device joins the network."
+plugin_api = 43
+tags = ["bar", "panel", "service", "network", "indicator"]

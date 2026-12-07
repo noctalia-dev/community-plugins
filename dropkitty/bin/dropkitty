@@ -5,15 +5,19 @@
 # in the toggle path. All window work is kitty over wlr-layer-shell + remote control;
 # the compositor is only asked for the focused output's size.
 #
-# Settings: $XDG_RUNTIME_DIR/dropkitty/settings, written by the plugin via `_settings`
-# (built-in defaults apply without it). Runtime geometry lives in .../state.
+# Settings: $XDG_STATE_HOME/dropkitty/settings (default ~/.local/state), written by the
+# plugin via `_settings` (built-in defaults apply without it). They are kept out of the
+# runtime dir so the last configured geometry survives a reboot: a keybind can start the
+# terminal before the plugin service has written its copy. Runtime geometry lives in
+# $XDG_RUNTIME_DIR/dropkitty/state.
 set -euo pipefail
 shopt -s inherit_errexit
 
 PLUGIN_TARGET="lowcache/dropkitty:service"
 HERE=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 RUN="${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR is not set}/dropkitty"
-SETTINGS="$RUN/settings"
+SETTINGS_HOME="${XDG_STATE_HOME:-$HOME/.local/state}/dropkitty"
+SETTINGS="$SETTINGS_HOME/settings"
 STATE="$RUN/state"
 SOCK_BASE="$RUN/kitty" # kitty appends -<pid>
 
@@ -23,6 +27,8 @@ GEOMETRY_KEYS="orientation edge_h edge_v size normal_height normal_width"
 die() { echo "dropkitty: $*" >&2; exit 2; }
 
 [ -d "$RUN" ] || mkdir -m 700 "$RUN"
+# shellcheck disable=SC2174 # only dropkitty/ needs 700; parents keep the umask
+[ -d "$SETTINGS_HOME" ] || mkdir -p -m 700 "$SETTINGS_HOME"
 
 # --- settings ------------------------------------------------------------------
 raw_cfg() { [ -f "$SETTINGS" ] || return 0; sed -n "s/^$1=//p" "$SETTINGS" | head -n1; }
