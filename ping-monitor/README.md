@@ -26,13 +26,6 @@ Add the widget to a bar section as `nofiltera1/ping-monitor:bar` (for example `[
 - The Sound toggle in the header mutes every device at once; the bell on a card mutes one.
 - The gear opens the plugin settings.
 
-Open a panel directly with:
-
-```sh
-noctalia msg panel-toggle nofiltera1/ping-monitor:panel
-noctalia msg panel-toggle nofiltera1/ping-monitor:panel_tall
-```
-
 ## Settings
 
 | Setting | Type | Default | Description |
@@ -47,6 +40,19 @@ noctalia msg panel-toggle nofiltera1/ping-monitor:panel_tall
 | `colorize_latency` | `bool` | `true` | Color the latency by value; off shows it in a neutral color. |
 | `columns` | `select` | `2` | Cards per row: 1, 2 or 3. |
 | `glyph` (widget) | `glyph` | `server` | Bar icon while every device is online. |
+
+## IPC
+
+Entries: `nofiltera1/ping-monitor:bar` (bar widget), `nofiltera1/ping-monitor:panel` (compact panel), `nofiltera1/ping-monitor:panel_tall` (tall panel), `nofiltera1/ping-monitor:service` (background service).
+
+Open a panel directly:
+
+```sh
+noctalia msg panel-toggle nofiltera1/ping-monitor:panel
+noctalia msg panel-toggle nofiltera1/ping-monitor:panel_tall
+```
+
+No launcher prefixes.
 
 ## Notes
 
