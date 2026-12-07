@@ -115,8 +115,9 @@ local function deviceCard(s, d, index)
   for i = s.days - 1, 0, -1 do
     local t = now - i * 86400
     local online = d.history[noctalia.formatTime("%Y-%m-%d", t)] == true
-    table.insert(bars, ui.column({ gap = 2, align = "center", width = 14 }, {
-      ui.box({ fill = online and "primary" or "outline_variant", radius = 2, width = 11, height = online and 18 or 5 }),
+    -- cells share the row width (flexGrow), so any number of days fits the card
+    table.insert(bars, ui.column({ gap = 2, align = "center", flexGrow = 1 }, {
+      ui.box({ fill = online and "primary" or "outline_variant", radius = 2, flexGrow = 1, height = online and 18 or 5 }),
       ui.label({ text = noctalia.formatTime("%-d", t), color = "on_surface_variant", fontSize = 7 }),
     }))
   end
@@ -142,7 +143,7 @@ local function deviceCard(s, d, index)
         latencyLabel(d) or ui.label({ text = "", fontSize = 12 }),
       }),
     }),
-    ui.row({ gap = 2, justify = "start" }, bars),
+    ui.row({ gap = 2, align = "end" }, bars),
     ui.label({ text = noctalia.tr("panel.last_ping") .. " " .. fmt(d.lastPing), color = "on_surface_variant", fontSize = 11 }),
     ui.separator({}),
     ui.row({ gap = 4, align = "center" }, {
