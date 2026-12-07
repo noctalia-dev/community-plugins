@@ -59,8 +59,12 @@ local function render()
   end
 
   local tip = summary.total == 0
-    and "Habits — No habits tracked"
-    or string.format("Habits — %d of %d completed (%d%%)", summary.completed, summary.total, percent)
+    and noctalia.tr("widget.tooltip_empty")
+    or noctalia.tr("widget.tooltip_progress", {
+      completed = tostring(summary.completed),
+      total = tostring(summary.total),
+      percent = tostring(percent),
+    })
   barWidget.setTooltip(tip)
 end
 
@@ -69,7 +73,6 @@ noctalia.state.watch("habits_updated", function()
 end)
 
 function update()
-  noctalia.setUpdateInterval(30000)
   render()
 end
 
@@ -81,4 +84,5 @@ function onConfigChanged()
   render()
 end
 
+noctalia.setUpdateInterval(30000)
 render()

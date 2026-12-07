@@ -7,18 +7,18 @@ local DRAG_TYPE = "mumenosman-habit"
 
 local ICON_ROWS = {
   {
-    { id = "none", label = "None", glyph = "circle" },
-    { id = "target", label = "Goal", glyph = "target" },
-    { id = "book", label = "Read", glyph = "book" },
-    { id = "run", label = "Fitness", glyph = "run" },
-    { id = "droplet", label = "Water", glyph = "droplet" },
+    { id = "none", labelKey = "icons.none", glyph = "circle" },
+    { id = "target", labelKey = "icons.target", glyph = "target" },
+    { id = "book", labelKey = "icons.book", glyph = "book" },
+    { id = "run", labelKey = "icons.run", glyph = "run" },
+    { id = "droplet", labelKey = "icons.droplet", glyph = "droplet" },
   },
   {
-    { id = "code", label = "Code", glyph = "code" },
-    { id = "sun", label = "Morning", glyph = "sun" },
-    { id = "moon", label = "Night", glyph = "moon" },
-    { id = "heart", label = "Health", glyph = "heart" },
-    { id = "star", label = "Focus", glyph = "star" },
+    { id = "code", labelKey = "icons.code", glyph = "code" },
+    { id = "sun", labelKey = "icons.sun", glyph = "sun" },
+    { id = "moon", labelKey = "icons.moon", glyph = "moon" },
+    { id = "heart", labelKey = "icons.heart", glyph = "heart" },
+    { id = "star", labelKey = "icons.star", glyph = "star" },
   },
 }
 
@@ -29,26 +29,64 @@ local selectedIcon = "none"
 local inputRev = 0
 local cornerRadiusScale = 1.0
 local pendingDeleteId = nil
+local isOpen = false
+local lastRenderedDate = nil
+local loadError = nil
+local statusError = nil
+local nextIdSeq = 0
 
 local render
 
 local function reload()
-  data = store.load()
+  local loaded, err = store.load()
+  data = loaded
+  loadError = err
+  if err == nil and statusError == noctalia.tr("error.load_failed") then
+    statusError = nil
+  end
+end
+
+local function persistOrRollback(rollbackFn)
+  if loadError ~= nil then
+    rollbackFn()
+    statusError = noctalia.tr("error.load_failed")
+    noctalia.notifyError(noctalia.tr("title"), statusError)
+    return false
+  end
+
+  local ok, _err = store.save(data)
+  if not ok then
+    rollbackFn()
+    statusError = noctalia.tr("error.save_failed")
+    noctalia.notifyError(noctalia.tr("title"), statusError)
+    return false
+  end
+
+  statusError = nil
+  return true
 end
 
 local function toggleHabit(id)
   local today = store.today()
   for _, h in ipairs(data.habits) do
     if h.id == id then
-      if type(h.history) ~= "table" then
+      local hadHistory = type(h.history) == "table"
+      if not hadHistory then
         h.history = {}
       end
-      if h.history[today] == true then
+      local prev = h.history[today]
+      if prev == true then
         h.history[today] = nil
       else
         h.history[today] = true
       end
-      store.save(data)
+      persistOrRollback(function()
+        if not hadHistory then
+          h.history = nil
+        else
+          h.history[today] = prev
+        end
+      end)
       render()
       return
     end
@@ -60,7 +98,8 @@ local function addHabit(name)
   if trimmed == "" then
     return
   end
-  local id = "h_" .. tostring(os.time()) .. "_" .. tostring(#data.habits + 1)
+  nextIdSeq += 1
+  local id = string.format("h_%d_%d", noctalia.nowMs(), nextIdSeq)
   local icon = selectedIcon ~= "none" and selectedIcon or nil
 
   table.insert(data.habits, {
@@ -70,19 +109,25 @@ local function addHabit(name)
     created_at = store.today(),
     history = {},
   })
-  store.save(data)
-  newHabitText = ""
-  selectedIcon = "none"
-  inputRev += 1
-  activeTab = "habits"
+
+  if persistOrRollback(function()
+    table.remove(data.habits)
+  end) then
+    newHabitText = ""
+    selectedIcon = "none"
+    inputRev += 1
+    activeTab = "habits"
+  end
   render()
 end
 
 local function deleteHabit(id)
   for i, h in ipairs(data.habits) do
     if h.id == id then
-      table.remove(data.habits, i)
-      store.save(data)
+      local removed = table.remove(data.habits, i)
+      persistOrRollback(function()
+        table.insert(data.habits, i, removed)
+      end)
       pendingDeleteId = nil
       render()
       return
@@ -101,13 +146,26 @@ local function moveHabitTo(id, insertAt)
   if fromIndex == nil or type(insertAt) ~= "number" then
     return
   end
-  local moved = table.remove(data.habits, fromIndex)
-  if fromIndex < insertAt then
-    insertAt -= 1
+  if fromIndex == insertAt or fromIndex == insertAt - 1 then
+    return
   end
-  insertAt = math.max(1, math.min(insertAt, #data.habits + 1))
-  table.insert(data.habits, insertAt, moved)
-  store.save(data)
+
+  local moved = table.remove(data.habits, fromIndex)
+  local target = insertAt
+  if fromIndex < target then
+    target -= 1
+  end
+  target = math.max(1, math.min(target, #data.habits + 1))
+  if target == fromIndex then
+    table.insert(data.habits, fromIndex, moved)
+    return
+  end
+
+  table.insert(data.habits, target, moved)
+  persistOrRollback(function()
+    table.remove(data.habits, target)
+    table.insert(data.habits, fromIndex, moved)
+  end)
   render()
 end
 
@@ -117,7 +175,10 @@ local function moveHabitUp(index)
   end
   local h = table.remove(data.habits, index)
   table.insert(data.habits, index - 1, h)
-  store.save(data)
+  persistOrRollback(function()
+    table.remove(data.habits, index - 1)
+    table.insert(data.habits, index, h)
+  end)
   render()
 end
 
@@ -127,7 +188,10 @@ local function moveHabitDown(index)
   end
   local h = table.remove(data.habits, index)
   table.insert(data.habits, index + 1, h)
-  store.save(data)
+  persistOrRollback(function()
+    table.remove(data.habits, index + 1)
+    table.insert(data.habits, index, h)
+  end)
   render()
 end
 
@@ -178,7 +242,7 @@ local function completionHeader(summary)
   }, {
     ui.row({ align = "center" }, {
       ui.label({
-        text = "DAILY COMPLETION",
+        text = noctalia.tr("daily_completion"),
         fontSize = 11,
         fontWeight = "bold",
         color = "on_surface_variant",
@@ -211,13 +275,13 @@ local function viewingTab(today, cornerRadius)
     }, {
       ui.glyph({ name = "circle-check", size = 28, color = "on_surface_variant" }),
       ui.label({
-        text = "No habits tracked yet.",
+        text = noctalia.tr("empty_habits_title"),
         fontSize = 13,
         fontWeight = "medium",
         color = "on_surface",
       }),
       ui.label({
-        text = "Switch to the Add tab to create one.",
+        text = noctalia.tr("empty_habits_hint"),
         fontSize = 11,
         color = "on_surface_variant",
       }),
@@ -241,7 +305,7 @@ local function viewingTab(today, cornerRadius)
         height = 18,
         align = "center",
         justify = "center",
-        tooltip = "Drag to reorder",
+        tooltip = noctalia.tr("tooltip.drag_reorder"),
       }, {
         ui.glyph({
           name = "grip-vertical",
@@ -308,7 +372,7 @@ local function addTab(cornerRadius)
         variant = isSelected and "secondary" or "ghost",
         controlSize = "sm",
         flexGrow = 1,
-        tooltip = opt.label,
+        tooltip = noctalia.tr(opt.labelKey),
         onClick = function()
           selectedIcon = opt.id
           render()
@@ -347,11 +411,12 @@ local function addTab(cornerRadius)
     }))
 
     if isPendingDelete then
-      table.insert(itemChildren, ui.label({ text = "Delete?", color = "error", fontSize = 11 }))
+      table.insert(itemChildren, ui.label({ text = noctalia.tr("confirm_delete"), color = "error", fontSize = 11 }))
       table.insert(itemChildren, ui.button({
         glyph = "check",
         variant = "destructive",
         controlSize = "sm",
+        tooltip = noctalia.tr("tooltip.confirm_delete"),
         onClick = function()
           deleteHabit(h.id)
         end,
@@ -360,6 +425,7 @@ local function addTab(cornerRadius)
         glyph = "x",
         variant = "ghost",
         controlSize = "sm",
+        tooltip = noctalia.tr("tooltip.cancel_delete"),
         onClick = function()
           pendingDeleteId = nil
           render()
@@ -371,7 +437,7 @@ local function addTab(cornerRadius)
         variant = "ghost",
         controlSize = "sm",
         enabled = i > 1,
-        tooltip = "Move up",
+        tooltip = noctalia.tr("tooltip.move_up"),
         onClick = function()
           moveHabitUp(i)
         end,
@@ -381,7 +447,7 @@ local function addTab(cornerRadius)
         variant = "ghost",
         controlSize = "sm",
         enabled = i < #data.habits,
-        tooltip = "Move down",
+        tooltip = noctalia.tr("tooltip.move_down"),
         onClick = function()
           moveHabitDown(i)
         end,
@@ -390,7 +456,7 @@ local function addTab(cornerRadius)
         glyph = "trash",
         variant = "ghost",
         controlSize = "sm",
-        tooltip = "Delete habit",
+        tooltip = noctalia.tr("tooltip.delete_habit"),
         onClick = function()
           pendingDeleteId = h.id
           render()
@@ -421,7 +487,7 @@ local function addTab(cornerRadius)
         ui.input({
           key = "new_habit_input_" .. tostring(inputRev),
           value = newHabitText,
-          placeholder = "Habit name...",
+          placeholder = noctalia.tr("input_placeholder"),
           flexGrow = 1,
           onChange = "onNewHabitChange",
           onSubmit = "onNewHabitSubmit",
@@ -429,7 +495,7 @@ local function addTab(cornerRadius)
         ui.button({
           glyph = "plus",
           variant = "primary",
-          tooltip = "Add habit",
+          tooltip = noctalia.tr("add_button"),
           onClick = "onAddClicked",
         }),
       }),
@@ -440,7 +506,7 @@ local function addTab(cornerRadius)
 
     -- Manage Existing Habits Section
     ui.label({
-      text = "MANAGE HABITS",
+      text = noctalia.tr("manage_habits"),
       fontSize = 11,
       fontWeight = "bold",
       color = "on_surface_variant",
@@ -451,7 +517,7 @@ local function addTab(cornerRadius)
       flexGrow = 1,
       gap = 6,
     }, manageRows) or ui.label({
-      text = "No habits created yet.",
+      text = noctalia.tr("no_habits_created"),
       fontSize = 12,
       color = "on_surface_variant",
     }),
@@ -460,6 +526,7 @@ end
 
 render = function()
   local today = store.today()
+  lastRenderedDate = today
   local summary = store.summary(data, today)
 
   local tabBar = ui.row({
@@ -472,7 +539,7 @@ render = function()
   }, {
     ui.button({
       key = "btn_tab_habits",
-      text = "Habits",
+      text = noctalia.tr("tab_habits"),
       variant = activeTab == "habits" and "secondary" or "ghost",
       controlSize = "sm",
       flexGrow = 1,
@@ -485,7 +552,7 @@ render = function()
     }),
     ui.button({
       key = "btn_tab_add",
-      text = "Add",
+      text = noctalia.tr("tab_add"),
       variant = activeTab == "add" and "secondary" or "ghost",
       controlSize = "sm",
       flexGrow = 1,
@@ -520,32 +587,74 @@ render = function()
     })
   end
 
+  local rootChildren = { tabBar }
+  if loadError ~= nil or statusError ~= nil then
+    local bannerChildren = {
+      ui.glyph({ name = "alert-circle", size = 16, color = "on_error_container" }),
+      ui.label({
+        text = statusError or noctalia.tr("error.load_failed"),
+        fontSize = 11,
+        color = "on_error_container",
+        flexGrow = 1,
+        maxLines = 2,
+      }),
+    }
+    if loadError == nil then
+      table.insert(bannerChildren, ui.button({
+        glyph = "x",
+        variant = "ghost",
+        controlSize = "sm",
+        tooltip = noctalia.tr("tooltip.dismiss"),
+        onClick = function()
+          statusError = nil
+          render()
+        end,
+      }))
+    end
+    table.insert(rootChildren, ui.row({
+      key = "error_banner",
+      gap = 8,
+      align = "center",
+      padding = 8,
+      paddingH = 10,
+      fill = "error_container",
+      radius = 6 * cornerRadiusScale,
+    }, bannerChildren))
+  end
+  table.insert(rootChildren, tabBody)
+
   panel.render(ui.column({
     key = "root_panel_column",
     flexGrow = 1,
     gap = 12,
     align = "stretch",
     padding = 16,
-  }, {
-    tabBar,
-    tabBody,
-  }))
+  }, rootChildren))
 end
 
 function onOpen(_context)
+  isOpen = true
   cornerRadiusScale = noctalia.getSetting("shell.corner_radius_scale") or 1.0
   pendingDeleteId = nil
   activeTab = "habits"
+  noctalia.setUpdateInterval(30000)
   reload()
   render()
 end
 
 function onClose()
+  isOpen = false
   pendingDeleteId = nil
+  noctalia.setUpdateInterval(0)
 end
 
 function update()
-  render()
+  if not isOpen then
+    return
+  end
+  if store.today() ~= lastRenderedDate then
+    render()
+  end
 end
 
 reload()
