@@ -6,6 +6,11 @@ AI Triage is an intelligent AI quota monitoring, smart routing, and rolling sess
 
 Using [ai-usagebar](https://github.com/akitaonrails/ai-usagebar) by default, AI Triage elevates quota numbers into actionable routing decisions, real-time pace analysis, and automated session priming. An optional [Shuvquota](https://github.com/shuv1337/shuvquota) backend reads the shared local collector API.
 
+**Version 1.13.1 recovers Antigravity quota when ai-usagebar cannot read it.**
+The default account can use recent Herdr telemetry or structured output from the
+local Antigravity CLI, including during ai-usagebar's cooldown after a failed read.
+See the [incident and recovery checks](docs/ai_usagebar_compatibility.md#antigravity-quota-recovery-in-1131).
+
 **Version 1.13.0 fixes Start 5h for Antigravity.**
 The helper looks up the current `agy` model catalog at click time and selects an
 available model from the quota group for the Gemini or Claude & GPT OSS button.
@@ -60,7 +65,7 @@ See [Claude's reset documentation](https://support.claude.com/en/articles/170074
 for the distinction between restoring Fable usage and restoring all weekly usage.
 
 **Version 1.8.5 adds Headless Browser Shielding and Graduated 72h Harvesting.**
-- **Headless background query isolation**: Transparently wraps `ai-usagebar usage --json` and fallback `agy -p /quota` executions with a headless sandbox (`bin/headless/` interceptors for `xdg-open`, `gio`, `x-www-browser`, `default-browser`, and an `agy` wrapper). Prevents transient network disconnects, cold boot unreadiness, or expired sessions from triggering interactive browser OAuth login popups on the desktop.
+- **Headless background query isolation**: Runs `ai-usagebar usage --json` and local `agy` quota queries with browser launch interceptors in `bin/headless/`. This prevents background queries from opening an interactive OAuth sign-in window.
 - **Two-stage weekly sprint with gearing-aware harvesting (up to 72h)**: Replaces the binary 24h sprint with a continuous two-stage urgency curve. High-gearing models (e.g. Gemini with $K_m = 8$) begin graduating harvest urgency up to 72 hours (3 days) before weekly reset with relaxed pace smoothing (up to 12% over-pace tolerance), preventing cognitive and token bottlenecks. Low-gearing models ($K_m \le 3.5$) maintain protected 48h windows to safeguard early-week capacity.
 - **Cold boot settling grace period**: Introduces a 20-second startup grace period after desktop login before background CLI queries are dispatched, giving NetworkManager, Wi-Fi, and Secret Service/keyrings ample time to initialize while serving immediate UI metrics from the persistent disk cache.
 See the [compatibility audit](docs/ai_usagebar_compatibility.md#headless-background-query-isolation-and-browser-suppression-in-185) and [mathematical model](docs/mathematical_model.md#124-dynamic-urgency-additives).
@@ -155,7 +160,11 @@ When the CLI is missing or provider dashboards are clicked, the panel opens URLs
 with `xdg-open`. Install `xdg-open` alongside `ai-usagebar`.
 
 > [!NOTE]
-> **Antigravity & Gemini Quota Endpoint & Telemetry Reconciliation**: For Google Antigravity to report Gemini quotas (both 5-hour session and 7-day weekly limits), `ai-usagebar` must query the production Cloud Code endpoint (`https://cloudcode-pa.googleapis.com`). Because Google's individual Cloud Code API fallback often returns synthetic 0% utilization for Gemini CLI sessions, AI Triage transparently reconciles Antigravity readings with the active local session telemetry (`agy-statusline` observation / `agy -p /quota`), accurately reflecting real 5-hour rolling session progress, true reset deadlines, and weekly utilization.
+> With ai-usagebar selected, AI Triage can recover a failed or stale Antigravity
+> reading for the default account. It checks recent Herdr status-line telemetry
+> and can query `agy usage --json` (`agy -p /quota --output-format json` on older
+> CLIs). The recovered report uses the local reading's timestamp and includes
+> only available windows. Named accounts keep their collector readings.
 
 The plugin requires Noctalia 5.4 or newer (plugin API 43) for the current color
 roles and content-sized panel. The panel adapts its height automatically to content
@@ -176,7 +185,7 @@ Install the respective CLI on `PATH` for any backend provider you wish to prime.
 - **Model Quota Gearing Ratios ($K_m$)**: Couples weekly quotas with 5h session limits based on how many full sessions fit in a weekly quota ($K_m = L_{\text{weekly}} / L_{\text{session}}$). Differentiates low-gearing models (e.g. Claude & GPT OSS, $K \approx 2.5$, where 1 session burns ~40% of the week) which require strict weekly conservation early in the cycle, from moderate-gearing models (e.g. Codex, $K \approx 6.3$, where 1 full session burns ~15.9%) that need pacing across both session and weekly quotas.
 - **Rounded Session Estimates**: The panel displays estimated sessions as whole numbers for every provider. Calculations and automatic calibration retain the underlying decimal precision.
 - **Multi-Provider & Antigravity Model Separation**: Full independent tracking for all supported providers, including dedicated cards and individual triage scoring for Antigravity's **Gemini** (Gemini 2.5 Pro / Flash) and **Claude & GPT OSS** (Claude 3.7 Sonnet, GPT-OSS) tiers.
-- **Antigravity Local Session Telemetry Reconciliation**: Seamlessly bridges the gap between remote Cloud Code API defaults and active CLI sessions. When remote endpoints emit synthetic idle readings (0% utilization with floating 5h timers awaiting kickstart), the poller automatically enriches Antigravity metrics using local `agy` session status (from `agy-statusline` observation or `agy -p /quota`). This ensures active 5h rolling sessions are immediately detected, countdown timers reflect authentic reset moments, and triage burn urgency is calculated with precision.
+- **Antigravity Cloud Code reconciliation**: The poller checks local quota when the collector's Google API fallback omits Gemini's 5h window or reports an idle window. Active local readings can supply the actual utilization and reset time.
 - **Mathematical Triage & Prioritization Engine**: Dynamically ranks providers using a continuous optimization model that balances 5-hour rolling session exhaustion against 7-day weekly pace. Implements a Graduated Multi-Stage Weekly Sprint (gearing-aware harvesting opening up to 72h / 3 days for high-throughput models like Gemini to eliminate human cognitive bottlenecks, with relaxed pace tolerance during pre-sprint, followed by critical sprint in the last 24 hours), couples 5h session rush urgency with weekly remaining horizon and quota headroom (damping session panic when an entire week remains with low consumption, while accelerating burn when weekly reset approaches or session slots are scarce), and enforces hard lockouts for exhausted quotas.
 - **Interactive Session Priming (`ai-kickstart`)**: Providers with rolling windows (Claude, Codex, Antigravity) start their countdown when the first prompt is sent. The panel displays a `[⚡ Start 5h]` button to prime sessions at the start of your workday with a single click. Priming automatically persists in Noctalia state, immediately unlocks the active expiration clock (rather than an unstarted `--:--` placeholder), and is automatically suppressed for providers whose weekly quotas are already depleted.
 - **Robust Rolling Window Detection**: Real-time detection of active rolling session clocks across all supported providers, ensuring countdowns and needle markers begin immediately upon usage.

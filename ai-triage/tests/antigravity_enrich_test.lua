@@ -111,6 +111,28 @@ assert(qCli.gemini_weekly.percent == 74, "qCli gemini_weekly percent should be 7
 assert(qCli.third_party_weekly.percent == 1, "qCli third_party_weekly percent should be 1")
 assert(qCli.third_party_5h.percent == 0, "qCli third_party_5h percent should be 0")
 
+local utcQuota = shared.parseAgyCliQuota(
+    "Gemini Models\tWeekly Limit Remaining\t98%\t2026-12-13T08:44:53Z")
+assert(utcQuota.gemini_weekly.reset_at == "2026-12-13T08:44:53Z"
+    and utcQuota.gemini_weekly.percent == 2, "print output can carry an ISO reset")
+
+local buckets = {
+    { id = "gemini-weekly", remaining_fraction = 0.9754464, reset_time = "2026-12-13T08:44:53Z" },
+    { id = "gemini-5h", remaining_fraction = 1, disabled = true },
+    { id = "3p-weekly", remaining_fraction = "invalid" },
+    { id = "3p-5h", remaining_fraction = 1, reset_time = "1970-01-01T00:00:00Z" },
+    { id = "gemini-new-pool-weekly", remaining_fraction = 0.1 },
+}
+local cliJson = { status = "SUCCESS", command = { data = { groups = { { buckets = buckets } } } } }
+local qJson = shared.parseAgyQuotaJson(cliJson)
+assert(qJson.gemini_weekly.percent == 2 and qJson.gemini_5h == nil and qJson.third_party_weekly == nil)
+assert(qJson.third_party_5h.percent == 0 and qJson.third_party_5h.reset_at == nil
+    and qJson.third_party_5h.started == false, "an idle epoch reset is unscheduled")
+buckets[#buckets + 1] = { id = "gemini-weekly", remaining_fraction = 0.2 }
+assert(shared.parseAgyQuotaJson(cliJson).gemini_weekly == nil, "duplicate buckets are ambiguous")
+cliJson.status = "ERROR"
+assert(shared.parseAgyQuotaJson(cliJson) == nil, "a failed response cannot supply metrics")
+
 print("--- Testing enrichAntigravityEntry ---")
 
 local dummyAntigravity = {
@@ -242,5 +264,13 @@ assert(insertedGemini5h.window_secs == 18000, "Should be 5h window")
 assert(insertedGemini5h.percent == 1, "Should have 1% used")
 assert(insertedGemini5h.started == true, "Should be started")
 assert(shared.isSessionStarted(insertedGemini5h) == true, "Inserted Gemini 5h must be started")
+
+local modelPool = { label = "Gemini 4 Argon", model_pool = true, percent = 92, window_secs = 604800 }
+local partial = { metrics = { modelPool } }
+shared.enrichAntigravityEntry(partial, qJson)
+assert(#partial.metrics == 3 and modelPool.percent == 92
+    and partial.metrics[2].label == "Gemini" and partial.metrics[2].window_secs == 604800
+    and partial.metrics[3].label == "Claude & GPT OSS" and partial.metrics[3].reset_at == nil,
+    "partial shared quotas should be inserted without overwriting model-pool readings")
 
 print("ok: all Antigravity enrichment tests passed!")

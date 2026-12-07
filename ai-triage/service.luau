@@ -413,154 +413,138 @@ local function keepAntigravityReading(report)
     end
 end
 
-local lastAgyCliAt = 0
-local cachedAgyCliQuota = nil
-local pluginStartedAt = os.time()
+local AGY_QUOTA_COMMAND = [[timeout --kill-after=2s 45s sh -c '
+    export AGY_CLI_DISABLE_AUTO_UPDATE=true
+    case "$(agy help usage 2>&1)" in
+        *"Usage: agy usage"*) exec agy --log-file /dev/null usage --json ;;
+        *) exec agy -p /quota --output-format json --log-file /dev/null ;;
+    esac
+' </dev/null]]
+local AGY_MAX_BYTES = 256 * 1024
+local AGY_OBSERVATION_MAX_AGE = 300
+local AGY_RETRY_SECONDS = 60
+local AGY_CACHE_SECONDS = 120
+local lastAgyAttempt, cachedAgyReading, cachedAgyEpoch
 
-local function resolveAgyQuota(callback)
-    -- 1. Try reading the observation JSON file first (instant, 0ms)
-    local obsPath = noctalia and noctalia.expandPath
-        and noctalia.expandPath("~/.local/state/herdr/plugins/herdr-agent-usage/agy-statusline.observation.json")
-    local observationQuota = nil
-    if obsPath then
-        local raw = nil
-        if noctalia and noctalia.readFile then
-            local ok, content = pcall(noctalia.readFile, obsPath)
-            if ok and type(content) == "string" and content ~= "" then
-                raw = content
-            end
-        end
-        if not raw and io and io.open then
-            local ok, f = pcall(io.open, obsPath, "r")
-            if ok and f then
-                raw = f:read("*a")
-                f:close()
-            end
-        end
-        if raw and raw ~= "" then
-            local ok, data = pcall(noctalia.json.decode, raw)
-            if ok and type(data) == "table" then
-                local quota = shared.parseAgyStatuslineObservation(data)
-                if quota and quota.gemini_5h and quota.gemini_5h.reset_at then
-                    local at = shared.parseIso(quota.gemini_5h.reset_at)
-                    if at and at > os.time() then
-                        -- If the observation file shows an actively started session, return it immediately (0ms)
-                        if (quota.gemini_5h.percent and quota.gemini_5h.percent > 0) or quota.gemini_5h.started then
-                            callback(quota)
-                            return
-                        end
-                        observationQuota = quota
-                    end
-                end
-            end
-        end
+local function freshAgyReading(quota, at, now, maxAge)
+    if not quota or not at or not (at > 0 and at <= now + 5 and now - at <= maxAge) then return nil end
+    local usable = {}
+    for key, window in pairs(quota) do
+        local reset = shared.parseIso(window.reset_at)
+        if not reset or reset > now then usable[key] = window end
     end
+    if next(usable) then return { quota = usable, at = at } end
+    return nil
+end
 
+local function decodeAgy(raw)
+    if type(raw) ~= "string" or raw == "" or #raw > AGY_MAX_BYTES then return nil end
+    local ok, value = pcall(noctalia.json.decode, raw)
+    return ok and type(value) == "table" and value or nil
+end
+
+local function readAgyObservation(now)
+    if type(noctalia.readFile) ~= "function" then return nil end
+    local ok, raw = pcall(noctalia.readFile,
+        "~/.local/state/herdr/plugins/herdr-agent-usage/agy-statusline.observation.json")
+    local data = ok and decodeAgy(raw)
+    if not data or type(data.snapshot) ~= "table" then return nil end
+    return freshAgyReading(shared.parseAgyStatuslineObservation(data),
+        tonumber(data.snapshot.fetched_at_unix), now, AGY_OBSERVATION_MAX_AGE)
+end
+
+local function resolveAgyQuota(allowObservation, recovering, callback)
     local now = os.time()
-
-    -- During early boot/login (first 20 seconds), avoid spawning background CLIs:
-    -- NetworkManager (DHCP/WiFi) and Secret Service/keyrings are still settling.
-    if (now - pluginStartedAt) < 20 then
-        callback(observationQuota)
+    local observation = allowObservation and readAgyObservation(now) or nil
+    local observedSession = observation and observation.quota.gemini_5h
+    if observedSession and ((recovering and observation.quota.gemini_weekly)
+        or (not recovering and observedSession.started)) then
+        callback(observation)
         return
     end
 
-    -- Check if we have cached CLI quota from a recent authoritative query
-    if cachedAgyCliQuota and cachedAgyCliQuota.gemini_5h and cachedAgyCliQuota.gemini_5h.reset_at then
-        local at = shared.parseIso(cachedAgyCliQuota.gemini_5h.reset_at)
-        if at and at > now and (now - lastAgyCliAt) < 180 then
-            callback(cachedAgyCliQuota)
-            return
-        end
+    local epoch = sourceEpoch
+    if cachedAgyEpoch ~= epoch then
+        lastAgyAttempt, cachedAgyReading, cachedAgyEpoch = nil, nil, epoch
+    end
+    local cached = cachedAgyReading and freshAgyReading(cachedAgyReading.quota, cachedAgyReading.at, now, AGY_CACHE_SECONDS)
+    if cached or not noctalia.runAsync or (lastAgyAttempt and now - lastAgyAttempt < AGY_RETRY_SECONDS) then
+        callback(cached or observation)
+        return
     end
 
-    -- 2. Fallback: run `agy -p /quota` asynchronously if `agy` is available.
-    -- This performs the exact same force-refresh as typing `/usage` in the terminal.
-    -- Throttled to at most once every 30 seconds to avoid spawning unnecessary processes.
-    -- Prepend bin/headless to PATH so background CLI queries never spawn interactive
-    -- browser windows if credentials need a refresh while headless.
-    if noctalia and noctalia.runAsync and (now - lastAgyCliAt) >= 30 then
-        lastAgyCliAt = now
-        local cmd = buildHeadlessCommand("agy -p /quota")
-        local spawned = noctalia.runAsync(cmd, function(result)
-            if result and not result.timedOut and result.exitCode == 0 and result.stdout then
-                local quota = shared.parseAgyCliQuota(result.stdout)
-                if quota then
-                    cachedAgyCliQuota = quota
-                end
-                callback(quota or observationQuota)
-            else
-                callback(observationQuota)
-            end
-        end, 8000)
-        if not spawned then
-            callback(observationQuota)
+    lastAgyAttempt = now
+    local accepted = noctalia.runAsync(buildHeadlessCommand(AGY_QUOTA_COMMAND), function(result)
+        if epoch ~= sourceEpoch then return end
+        local at = os.time()
+        local reading
+        local raw = result and result.stdout
+        if result and not result.timedOut and result.exitCode == 0
+            and type(raw) == "string" and #raw <= AGY_MAX_BYTES then
+            local data = decodeAgy(raw)
+            local quota = data and shared.parseAgyQuotaJson(data)
+            if not data then quota = shared.parseAgyCliQuota(raw) end
+            reading = freshAgyReading(quota, at, at, AGY_CACHE_SECONDS)
+            if reading then cachedAgyReading = reading end
         end
-    else
-        callback(cachedAgyCliQuota or observationQuota)
-    end
+        callback(reading or (observation and freshAgyReading(
+            observation.quota, observation.at, at, AGY_OBSERVATION_MAX_AGE)))
+    end, 50000)
+    if not accepted then callback(observation) end
 end
 
 local function enrichAntigravity(report, callback)
-    if type(report) ~= "table" or type(report.entries) ~= "table" then
-        callback(report)
-        return
-    end
-
-    local agyEntry = nil
+    local defaultEntry, hasNamedAccount
     for _, entry in ipairs(report.entries) do
-        -- A local agy observation belongs to the default login. Named-account
-        -- readings from ai-usagebar must never be overwritten with its quota.
-        if type(entry) == "table" and entry.id == "antigravity" then
-            agyEntry = entry
-            break
+        if type(entry) == "table" and shared.baseProvider(entry.id) == "antigravity" then
+            if entry.id == "antigravity" then defaultEntry = entry else hasNamedAccount = true end
         end
     end
+    if not defaultEntry then callback(report) return end
 
-    if not agyEntry or shared.unavailable(agyEntry) then
+    local issue = shared.diagnostic(defaultEntry)
+    local recovering = issue ~= nil or defaultEntry.stale == true
+    if issue and (issue.code == "authentication" or issue.code == "signed_out" or issue.code == "permission"
+        or issue.code == "missing_key" or issue.code == "credentials" or issue.code == "rate_limited") then
         callback(report)
         return
     end
-
-    -- Newer ai-usagebar reads agy/statusline itself and preserves its dated
-    -- snapshot on failures. Only the Cloud Code fallback needs reconciliation.
-    local cloudFallback = false
-    for _, section in ipairs(type(agyEntry.sections) == "table" and agyEntry.sections or {}) do
-        if type(section) == "table" and section.type == "text"
-            and section.label == "Source" and section.value == "Google API" then
-            cloudFallback = true
+    if not recovering then
+        -- A fresh collector reading wins. Reconcile only the fallback that
+        -- can return a floating, idle Gemini reset even during an active run.
+        local cloudFallback
+        for _, section in ipairs(type(defaultEntry.sections) == "table" and defaultEntry.sections or {}) do
+            if type(section) == "table" and section.type == "text"
+                and section.label == "Source" and section.value == "Google API" then
+                cloudFallback = true
+                break
+            end
         end
-    end
-    if not cloudFallback then callback(report) return end
+        if not cloudFallback then callback(report) return end
 
-    -- Check if Gemini is missing, or at 0% (synthetic floating reset awaiting kickstart)
-    local hasGemini5h = false
-    local gemini5hZero = false
-    if type(agyEntry.metrics) == "table" then
-        for _, m in ipairs(agyEntry.metrics) do
-            if type(m) == "table" and type(m.label) == "string" and m.label:lower():find("gemini") then
-                local window = tonumber(m.window_secs) or 0
-                if window <= 43200 then
-                    hasGemini5h = true
-                    if (tonumber(m.percent) or 0) == 0 and m.started ~= true then
-                        gemini5hZero = true
-                    end
-                    break
-                end
+        for _, metric in ipairs(type(defaultEntry.metrics) == "table" and defaultEntry.metrics or {}) do
+            if type(metric) == "table" and type(metric.label) == "string" and metric.label:lower() == "gemini"
+                and metric.model_pool ~= true and (tonumber(metric.window_secs) or 0) <= 43200
+                and ((tonumber(metric.percent) or 0) > 0 or metric.started == true) then
+                callback(report)
+                return
             end
         end
     end
 
-    local needsEnrich = (not hasGemini5h) or gemini5hZero
-
-    if not needsEnrich then
-        callback(report)
-        return
-    end
-
-    resolveAgyQuota(function(quota)
-        if quota then
-            shared.enrichAntigravityEntry(agyEntry, quota)
+    -- Herdr has a single observation file. With named accounts in the report,
+    -- use the default CLI login to establish which session supplies the quota.
+    resolveAgyQuota(not hasNamedAccount, recovering, function(reading)
+        if reading then
+            if recovering then
+                defaultEntry.metrics = {}
+                defaultEntry.sections = { { type = "text", label = "Source", value = "Local agy session" } }
+                defaultEntry.status, defaultEntry.error, defaultEntry.stale = "ready", nil, false
+                defaultEntry.fetched_at = os.date("!%Y-%m-%dT%H:%M:%SZ", math.floor(reading.at))
+            elseif type(defaultEntry.metrics) ~= "table" then
+                defaultEntry.metrics = {}
+            end
+            shared.enrichAntigravityEntry(defaultEntry, reading.quota)
         end
         callback(report)
     end)
@@ -640,8 +624,11 @@ local function refresh()
                 end
                 publish(safeReport)
             else
-                keepAntigravityReading(safeReport)
-                enrichAntigravity(safeReport, publish)
+                enrichAntigravity(safeReport, function(report)
+                    if serial ~= requestSerial or epoch ~= sourceEpoch then return end
+                    keepAntigravityReading(report)
+                    publish(report)
+                end)
             end
             return
         else

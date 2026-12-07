@@ -229,7 +229,8 @@ function M.diagnostic(entry)
         code = "rate_limited"
     elseif status and status >= 500 then
         code = "server"
-    elseif has("no local server found", "requires a csrf token", "no usable local server") then
+    elseif has("no local server found", "requires a csrf token", "no usable local server")
+        or (M.baseProvider(entry.id) == "antigravity" and has("did not return a quota reading")) then
         code = "local_server"
     elseif has("timed out", "timeout", "time out") then
         code = "timeout"
@@ -652,280 +653,165 @@ function M.modelDisplayName(label)
     return tostring(label or "")
 end
 
--- Parse quota from agy statusline observation JSON (e.g. agy-statusline.observation.json)
+local AGY_WINDOWS = {
+    { id = "gemini-5h", key = "gemini_5h", label = "Gemini", seconds = 18000 },
+    { id = "gemini-weekly", key = "gemini_weekly", label = "Gemini", seconds = 604800 },
+    { id = "3p-5h", key = "third_party_5h", label = "Claude & GPT OSS", seconds = 18000 },
+    { id = "3p-weekly", key = "third_party_weekly", label = "Claude & GPT OSS", seconds = 604800 },
+}
+
+local function agyWindow(fraction, reset, isSession, remainingSecs)
+    local remaining = tonumber(fraction)
+    if not remaining or not (remaining >= 0 and remaining <= 1) then return nil end
+    local used = (1 - remaining) * 100
+    local percent = math.floor(used + 0.5)
+    local started = isSession and remaining < 0.9999
+    local at = M.parseIso(reset)
+    local item = {
+        percent = started and math.max(1, percent) or percent,
+        -- The CLI uses the Unix epoch when a window has no scheduled reset.
+        reset_at = at and at > 0 and reset or nil,
+        remaining_secs = at and at > 0 and tonumber(remainingSecs) or nil,
+    }
+    if isSession then item.started = item.percent > 0 end
+    return item
+end
+
+local function agyQuotaFromBuckets(buckets)
+    local quota = {}
+    for _, window in ipairs(AGY_WINDOWS) do
+        local bucket = buckets[window.id]
+        if type(bucket) == "table" and bucket.disabled ~= true then
+            local item = agyWindow(bucket.remaining_fraction, bucket.reset_time,
+                window.seconds == 18000, bucket.reset_in_seconds)
+            quota[window.key] = item
+        end
+    end
+    return next(quota) and quota or nil
+end
+
+-- Both agy usage --json and the older agy -p /quota --output-format json
+-- return the same command envelope. Match stable bucket IDs across groups.
+function M.parseAgyQuotaJson(data)
+    if type(data) ~= "table" or data.status ~= "SUCCESS" or type(data.command) ~= "table"
+        or type(data.command.data) ~= "table" or type(data.command.data.groups) ~= "table" then
+        return nil
+    end
+    local buckets = {}
+    for _, group in ipairs(data.command.data.groups) do
+        for _, bucket in ipairs(type(group) == "table" and type(group.buckets) == "table" and group.buckets or {}) do
+            if type(bucket) == "table" and type(bucket.id) == "string" and bucket.disabled ~= true then
+                if buckets[bucket.id] == nil then
+                    buckets[bucket.id] = bucket
+                else
+                    buckets[bucket.id] = false -- Ambiguous readings cannot supply this window.
+                end
+            end
+        end
+    end
+    return agyQuotaFromBuckets(buckets)
+end
+
 function M.parseAgyStatuslineObservation(data)
     if type(data) ~= "table" then return nil end
+    if type(data.payload) == "table" and type(data.payload.quota) == "table" and next(data.payload.quota) then
+        return agyQuotaFromBuckets(data.payload.quota)
+    end
+    if type(data.snapshot) ~= "table" or type(data.snapshot.windows) ~= "table" then return nil end
     local quota = {}
-
-    local q = (type(data.payload) == "table" and type(data.payload.quota) == "table") and data.payload.quota or nil
-    if q then
-        if type(q["gemini-5h"]) == "table" then
-            local rem = tonumber(q["gemini-5h"].remaining_fraction) or 1
-            local rawUsed = (1 - rem) * 100
-            local used = math.max(0, math.min(100, math.floor(rawUsed + 0.5)))
-            local started = rem < 0.9999 or rawUsed > 0.001
-            if started and used == 0 then
-                used = 1
-            end
-            quota.gemini_5h = {
-                percent = used,
-                reset_at = q["gemini-5h"].reset_time,
-                remaining_secs = tonumber(q["gemini-5h"].reset_in_seconds),
-                started = started,
-            }
-        end
-        if type(q["gemini-weekly"]) == "table" then
-            local rem = tonumber(q["gemini-weekly"].remaining_fraction) or 1
-            local rawUsed = (1 - rem) * 100
-            local used = math.max(0, math.min(100, math.floor(rawUsed + 0.5)))
-            quota.gemini_weekly = {
-                percent = used,
-                reset_at = q["gemini-weekly"].reset_time,
-                remaining_secs = tonumber(q["gemini-weekly"].reset_in_seconds),
-            }
-        end
-        if type(q["3p-5h"]) == "table" then
-            local rem = tonumber(q["3p-5h"].remaining_fraction) or 1
-            local rawUsed = (1 - rem) * 100
-            local used = math.max(0, math.min(100, math.floor(rawUsed + 0.5)))
-            local started = rem < 0.9999 or rawUsed > 0.001
-            if started and used == 0 then
-                used = 1
-            end
-            quota.third_party_5h = {
-                percent = used,
-                reset_at = q["3p-5h"].reset_time,
-                remaining_secs = tonumber(q["3p-5h"].reset_in_seconds),
-                started = started,
-            }
-        end
-        if type(q["3p-weekly"]) == "table" then
-            local rem = tonumber(q["3p-weekly"].remaining_fraction) or 1
-            local rawUsed = (1 - rem) * 100
-            local used = math.max(0, math.min(100, math.floor(rawUsed + 0.5)))
-            quota.third_party_weekly = {
-                percent = used,
-                reset_at = q["3p-weekly"].reset_time,
-                remaining_secs = tonumber(q["3p-weekly"].reset_in_seconds),
-            }
+    for _, window in ipairs(data.snapshot.windows) do
+        if type(window) == "table" and (window.kind == "five_hour" or window.kind == "weekly") then
+            local used = tonumber(window.used_percent)
+            local remaining = used and 100 - used or tonumber(window.remaining_percent)
+            local at = tonumber(window.resets_at)
+            local reset = at and at > 0 and at <= 253402300799
+                and os.date("!%Y-%m-%dT%H:%M:%SZ", math.floor(at)) or nil
+            local isSession = window.kind == "five_hour"
+            quota[isSession and "gemini_5h" or "gemini_weekly"] =
+                agyWindow(remaining and remaining / 100, reset, isSession)
         end
     end
-
-    if not quota.gemini_5h and type(data.snapshot) == "table" and type(data.snapshot.windows) == "table" then
-        for _, w in ipairs(data.snapshot.windows) do
-            if type(w) == "table" then
-                local kind = w.kind
-                local rawUsed = tonumber(w.used_percent)
-                if rawUsed == nil and w.remaining_percent ~= nil then
-                    rawUsed = 100 - tonumber(w.remaining_percent)
-                end
-                local used = math.max(0, math.min(100, math.floor((rawUsed or 0) + 0.5)))
-                local started = (rawUsed and rawUsed > 0.001) or (w.remaining_percent and tonumber(w.remaining_percent) < 99.99)
-                if started and used == 0 then
-                    used = 1
-                end
-                local resetIso = nil
-                local remSecs = nil
-                if w.resets_at then
-                    local ts = tonumber(w.resets_at)
-                    if ts then
-                        resetIso = os.date("!%Y-%m-%dT%H:%M:%SZ", ts)
-                        remSecs = math.max(0, ts - os.time())
-                    end
-                end
-                if kind == "five_hour" then
-                    quota.gemini_5h = {
-                        percent = used,
-                        reset_at = resetIso,
-                        remaining_secs = remSecs,
-                        started = started,
-                    }
-                elseif kind == "weekly" then
-                    quota.gemini_weekly = {
-                        percent = used,
-                        reset_at = resetIso,
-                        remaining_secs = remSecs,
-                    }
-                end
-            end
-        end
-    end
-
-    if quota.gemini_5h or quota.gemini_weekly then
-        return quota
-    end
-    return nil
+    return next(quota) and quota or nil
 end
 
--- Parse quota output from `agy -p /quota`
+-- Text output from older agy versions, including local time and UTC formats.
 function M.parseAgyCliQuota(text)
-    if type(text) ~= "string" or text == "" then return nil end
+    if type(text) ~= "string" then return nil end
     local quota = {}
-
     for line in text:gmatch("[^\r\n]+") do
         local isGemini = line:find("Gemini", 1, true) ~= nil
-        local is3p = line:find("Claude", 1, true) ~= nil or line:find("GPT", 1, true) ~= nil
-        local is5h = line:find("Five Hour", 1, true) ~= nil
+        local isThirdParty = line:find("Claude", 1, true) or line:find("GPT", 1, true)
+        local isSession = line:find("Five Hour", 1, true) ~= nil
         local isWeekly = line:find("Weekly", 1, true) ~= nil
-        local remPct, y, mo, d, h, mi = line:match("(%d+)%%%s+(%d%d%d%d)%-(%d%d)%-(%d%d)%s+(%d%d):(%d%d)")
-        if (isGemini or is3p) and (is5h or isWeekly) and remPct then
-            local remaining = tonumber(remPct) or 100
-            local used = math.max(0, math.min(100, 100 - remaining))
-            local localTs = os.time({
-                year = tonumber(y), month = tonumber(mo), day = tonumber(d),
-                hour = tonumber(h), min = tonumber(mi), sec = 0,
-            })
-            local iso = os.date("!%Y-%m-%dT%H:%M:%SZ", localTs)
-            local item = {
-                percent = used,
-                reset_at = iso,
-                remaining_secs = math.max(0, localTs - os.time()),
-                started = used > 0,
-            }
-            if isGemini and is5h then
-                quota.gemini_5h = item
-            elseif isGemini and isWeekly then
-                quota.gemini_weekly = item
-            elseif is3p and is5h then
-                quota.third_party_5h = item
-            elseif is3p and isWeekly then
-                quota.third_party_weekly = item
+        if (isGemini or isThirdParty) and (isSession or isWeekly) then
+            local remaining, reset = line:match("(%d+)%%%s+(%d%d%d%d%-%d%d%-%d%dT%d%d:%d%d:%d%d[%.%d]*Z)")
+            if not remaining then
+                local y, mo, d, h, mi
+                remaining, y, mo, d, h, mi = line:match("(%d+)%%%s+(%d%d%d%d)%-(%d%d)%-(%d%d)%s+(%d%d):(%d%d)")
+                if remaining then
+                    local localTime = os.time({ year = tonumber(y), month = tonumber(mo), day = tonumber(d),
+                        hour = tonumber(h), min = tonumber(mi), sec = 0 })
+                    reset = os.date("!%Y-%m-%dT%H:%M:%SZ", localTime)
+                end
+            end
+            local item = agyWindow(remaining and tonumber(remaining) / 100, reset, isSession)
+            if item then
+                local prefix = isGemini and "gemini" or "third_party"
+                quota[prefix .. (isSession and "_5h" or "_weekly")] = item
             end
         end
     end
-
-    if quota.gemini_5h or quota.gemini_weekly then
-        return quota
-    end
-    return nil
+    return next(quota) and quota or nil
 end
 
--- Enrich Antigravity entry with real local session quota
-function M.enrichAntigravityEntry(entry, quotaData)
-    if type(entry) ~= "table" or type(quotaData) ~= "table" then return end
-    if type(entry.metrics) ~= "table" then return end
+-- Match the shared windows without assigning their values to per-model pools.
+local function agyMetricKey(metric)
+    if type(metric) ~= "table" or metric.model_pool == true or type(metric.label) ~= "string" then return nil end
+    local label = metric.label:lower()
+    local prefix
+    if label == "gemini" or label == "gemini models" then
+        prefix = "gemini"
+    elseif label == "claude & gpt oss" or label == "claude and gpt models" then
+        prefix = "third_party"
+    end
+    return prefix and (prefix .. ((tonumber(metric.window_secs) or 0) <= 43200 and "_5h" or "_weekly"))
+end
 
-    local function applyUpdate(m, qd)
-        if not qd then return end
-        if qd.percent ~= nil then
-            m.percent = qd.percent
-            m.value = string.format("%.0f%%", qd.percent)
-            if qd.percent >= 90 then
-                m.severity = "critical"
-            elseif qd.percent >= 75 then
-                m.severity = "high"
-            elseif qd.percent >= 50 then
-                m.severity = "mid"
-            else
-                m.severity = "low"
-            end
+function M.enrichAntigravityEntry(entry, quota)
+    if type(entry) ~= "table" or type(entry.metrics) ~= "table" or type(quota) ~= "table" then return end
+
+    local function apply(metric, reading)
+        if not reading then return end
+        local percent = reading.percent
+        metric.percent, metric.value = percent, string.format("%.0f%%", percent)
+        metric.severity = percent >= 90 and "critical" or percent >= 75 and "high"
+            or percent >= 50 and "mid" or "low"
+        metric.reset_at, metric.started = reading.reset_at, reading.started
+        metric.detail = reading.reset_at and ("Resets in " .. M.countdown(reading)) or nil
+    end
+
+    local found = {}
+    for _, metric in ipairs(entry.metrics) do
+        local key = agyMetricKey(metric)
+        if key then
+            found[key] = true
+            apply(metric, quota[key])
         end
-        if qd.reset_at then
-            m.reset_at = qd.reset_at
-            local remainingText = M.countdown({ reset_at = qd.reset_at })
-            if remainingText ~= "" then
-                m.detail = "Resets in " .. remainingText
-            else
-                m.detail = "Resets now"
-            end
-        end
-        if qd.started ~= nil then
-            m.started = qd.started
+    end
+    for index, window in ipairs(AGY_WINDOWS) do
+        if not found[window.key] and quota[window.key] then
+            local metric = { label = window.label, window_secs = window.seconds, headline = "percent" }
+            apply(metric, quota[window.key])
+            table.insert(entry.metrics, math.min(index, #entry.metrics + 1), metric)
         end
     end
 
-    local foundGemini5h = false
-    local foundGeminiWeekly = false
-
-    for _, m in ipairs(entry.metrics) do
-        if type(m) == "table" and type(m.label) == "string" then
-            local label = m.label:lower()
-            local window = tonumber(m.window_secs) or 0
-            if label:find("gemini") then
-                if window <= 43200 then
-                    foundGemini5h = true
-                    applyUpdate(m, quotaData.gemini_5h)
-                else
-                    foundGeminiWeekly = true
-                    applyUpdate(m, quotaData.gemini_weekly)
-                end
-            elseif label:find("claude") or label:find("gpt") or label:find("oss") then
-                if window <= 43200 then
-                    applyUpdate(m, quotaData.third_party_5h)
-                else
-                    applyUpdate(m, quotaData.third_party_weekly)
-                end
-            end
-        end
-    end
-
-    local function makeMetric(label, windowSecs, qd)
-        if not qd then return nil end
-        local remainingText = qd.reset_at and M.countdown({ reset_at = qd.reset_at }) or ""
-        local detail = remainingText ~= "" and ("Resets in " .. remainingText) or "Resets now"
-        local pct = qd.percent or 0
-        local sev = "low"
-        if pct >= 90 then sev = "critical"
-        elseif pct >= 75 then sev = "high"
-        elseif pct >= 50 then sev = "mid"
-        end
-        return {
-            detail = detail,
-            headline = "percent",
-            label = label,
-            percent = pct,
-            reset_at = qd.reset_at,
-            severity = sev,
-            value = string.format("%.0f%%", pct),
-            window_secs = windowSecs,
-            started = qd.started,
-        }
-    end
-
-    if not foundGemini5h and quotaData.gemini_5h then
-        local m = makeMetric("Gemini", 18000, quotaData.gemini_5h)
-        if m then
-            table.insert(entry.metrics, 1, m)
-            foundGemini5h = true
-        end
-    end
-
-    if not foundGeminiWeekly and quotaData.gemini_weekly then
-        local m = makeMetric("Gemini", 604800, quotaData.gemini_weekly)
-        if m then
-            local insertPos = 2
-            for idx, item in ipairs(entry.metrics) do
-                if item.label == "Gemini" and (tonumber(item.window_secs) or 0) <= 43200 then
-                    insertPos = idx + 1
-                    break
-                end
-            end
-            table.insert(entry.metrics, insertPos, m)
-            foundGeminiWeekly = true
-        end
-    end
-
-    if type(entry.sections) == "table" then
-        for _, s in ipairs(entry.sections) do
-            if type(s) == "table" and s.type == "metric" and type(s.label) == "string" then
-                local label = s.label:lower()
-                local window = tonumber(s.window_secs) or 0
-                if label:find("gemini") then
-                    if window <= 43200 then
-                        applyUpdate(s, quotaData.gemini_5h)
-                    else
-                        applyUpdate(s, quotaData.gemini_weekly)
-                    end
-                elseif label:find("claude") or label:find("gpt") or label:find("oss") then
-                    if window <= 43200 then
-                        applyUpdate(s, quotaData.third_party_5h)
-                    else
-                        applyUpdate(s, quotaData.third_party_weekly)
-                    end
-                end
-            elseif type(s) == "table" and s.label == "Source" and type(s.value) == "string" then
-                s.value = "Local agy session"
-            end
+    for _, section in ipairs(type(entry.sections) == "table" and entry.sections or {}) do
+        if type(section) == "table" and section.type == "metric" then
+            local key = agyMetricKey(section)
+            if key then apply(section, quota[key]) end
+        elseif type(section) == "table" and section.label == "Source" and type(section.value) == "string" then
+            section.value = "Local agy session"
         end
     end
 end

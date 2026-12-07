@@ -1,6 +1,6 @@
 id = "miguelfm/ai-triage"
 name = "AI Triage"
-version = "1.13.0"
+version = "1.13.1"
 plugin_api = 43
 author = "miguelfm"
 license = "MIT"
@@ -10,9 +10,8 @@ tags = ["bar", "panel", "ai", "indicator", "utility"]
 # Quota credentials belong to the selected external collector. AIUsageBar is the
 # default; Shuvquota is an optional local HTTP backend. Validate the selected
 # backend at runtime instead of requiring both collectors for every install.
-# Optional backend CLIs for `bin/ai-kickstart`: `claude`, `codex`, `agy`.
-# Note: ai-usagebar must query production `cloudcode-pa.googleapis.com` to report
-# Antigravity's Gemini quota buckets alongside Claude & GPT OSS.
+# Optional CLIs for `bin/ai-kickstart`: `claude`, `codex`, `agy`.
+# The ai-usagebar backend can also read Antigravity quota through local agy.
 dependencies = ["xdg-open", "timeout"]
 
 # ── Plugin-level settings (shared by the poller, every capsule and the panel) ──

@@ -30,6 +30,46 @@ rate-limit backoff. The plugin consumes the report without modifying credentials
 See upstream's [report projection](https://github.com/akitaonrails/ai-usagebar/blob/v1.43.0/src/report.rs)
 and [Antigravity CLI deadlines](https://github.com/akitaonrails/ai-usagebar/blob/v1.43.0/src/antigravity/agy.rs).
 
+## Antigravity quota recovery in 1.13.1
+
+Investigated on 2026-12-07 with ai-usagebar 1.57.2, Antigravity CLI 1.5.22 and
+Noctalia 5.6.0 on Hyprland. The collector exited successfully and returned a
+valid report whose Antigravity entry reported `agy did not return a quota reading`
+without metrics. AI Triage rendered that entry as **Usage unavailable**.
+
+An isolated cache with the collector's failure marker reproduced the error.
+Removing the marker from that copy allowed the same query to return both Gemini
+windows. Direct `agy usage --json` also returned both windows. ai-usagebar 1.57.2
+waits ten minutes before retrying its CLI quota read after any failure. The
+collector does not expose the original reason for that failed attempt.
+[ai-usagebar cooldown and CLI result handling](https://github.com/akitaonrails/ai-usagebar/blob/v1.57.2/src/antigravity/agy.rs#L116-L125)
+
+The poller can recover failed or stale entries for the default Antigravity
+account using Herdr's status-line observation or the local Antigravity CLI.
+A usable Herdr observation is at most five minutes old. When an observation is
+missing or incomplete, the poller can run the official `agy usage --json`
+command, with the older JSON print command available for CLIs lacking that
+subcommand. Local CLI queries have a 45-second deadline and run at most once
+per minute. Successful CLI readings can be reused for two minutes with their
+original timestamp. The recovered entry includes the valid, unexpired windows
+that were actually present.
+[Antigravity CLI 1.5.22 release](https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.22)
+
+Fresh collector readings take precedence, with the existing reconciliation for
+idle or missing Gemini session readings from the optional Google API fallback.
+Authentication and rate-limit errors remain visible. Named accounts keep their
+collector readings. When a report contains named accounts, the poller uses the
+default CLI login for recovery because the Herdr observation is shared.
+
+Regression coverage in `antigravity_enrich_test.lua`, `refresh_test.lua` and
+`diagnostics_test.lua` covers partial and expired windows, account isolation,
+timeouts and retention of the original observation timestamp. An isolated
+cooldown test recovered both Gemini windows through the installed `agy` and the
+poller's headless command. Noctalia hot-reloaded the local plugin, and the next
+refresh showed both Gemini windows. Plugin lint passed. The full suite passed
+14 of 15 suites. The existing catalog check still detects differences between
+the installed ai-usagebar 1.57.2 provider list and the recorded 1.47 catalog.
+
 ## Claude account quota selection in 1.12.1
 
 Investigated 2026-11-12 on Noctalia 5.4.1 with both collector report formats.
@@ -315,7 +355,7 @@ Sources: [1.44 release](https://github.com/akitaonrails/ai-usagebar/releases/tag
 | Accounts | Antigravity model selectors honor account suffixes. Local default-login observations do not overwrite named-account reports. Reset inventories, advice, calibration and schedule rows retain separate account identities. A named account never receives a kickstart button that would silently use the CLI's default login. |
 | Reset inventory | Structured `reset_credits` is authoritative, including `available: 0`. Count-only inventories remain visible without invented expiration dates; absent weekly quota or unknown expiration produces no automatic claim recommendation. Legacy text-only inventories remain supported. |
 | Failures and stale data | HTTP diagnostics remain visible in pinned tooltips; stale HTTP-error readings are not treated as live quota. Successful reads replace failures. Existing redaction tests continue to pass. |
-| Antigravity reconciliation | The plugin only enriches default-account Cloud Code fallback readings (`Source: Google API`). It preserves newer upstream `agy`/statusline readings instead of querying the default account again. |
+| Antigravity reconciliation | The plugin preserves fresh local collector readings and reconciles idle or missing Gemini session readings from the Cloud Code fallback (`Source: Google API`). Version 1.13.1 also recovers failed or stale default-account readings from local Antigravity telemetry. |
 | Weekly renewal observations | Provider dates remain authoritative. A bounded local history explains early renewals and date-only changes without inventing another renewal calendar. Old or expired schedules cannot trigger weekly sprint or reset-credit recommendations. |
 
 ## Availability and reset-credit deadlines in 1.7.3
