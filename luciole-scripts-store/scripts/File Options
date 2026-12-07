@@ -1180,6 +1180,7 @@ box.pack_start(buttons, False, False, 0)
 window.add(box)
 window.connect('key-press-event', on_key)
 window.show_all()
+window.present()
 Gtk.main()
 
 if result[0] is None:
