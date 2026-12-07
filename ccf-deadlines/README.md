@@ -14,8 +14,8 @@ conference has a detail view with its full timeline, venue and recent acceptance
 
 ## Requirements
 
-- `curl`, `jq` and `bash` to download and trim the deadline data, with `grep`, `mv`, `rm` and `touch` used by the
-  same download script.
+- `curl`, `jq` and `bash` to download and trim the deadline data, with `grep`, `mv`, `rm`, `stat` and `touch` used
+  by the same download script.
 - `xdg-open` to open conference websites in your browser.
 - Network access to `ccfddl.com`.
 
@@ -39,7 +39,8 @@ noctalia msg panel-toggle samxu29/ccf-deadlines:panel
   for what it means. Filter by name, area or place, or switch to **Starred**. Click ☆ to follow a conference.
 - **Stage chips** below the tabs filter rounds by their next step: **Abstract**, **Paper**, **Rebuttal**,
   **Notification** and **Opening**, each with its count in brackets. Abstract and Paper are on by default, so the
-  list starts as upcoming deadlines; turn on the others to find rounds whose submission has closed. Conferences with
+  list starts as upcoming deadlines; turn on the others to browse rounds whose submission has closed. Starred
+  conferences are always listed whatever their stage, and typing in the filter searches every stage. Conferences with
   several rounds (round 1 / round 2, an ARR submission and its commitment, a journal and a conference track) have a
   row per round, labelled with the round's name, each in its own stage.
 - **Click a row** for its detail view: description, recent acceptance rates, CCF / CORE / THCPL ranks, dates and

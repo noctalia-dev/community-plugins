@@ -520,8 +520,11 @@ esac
 # get NAME URL FILTER OUT -> prints "NAME updated|unchanged BYTES"
 get() {
   local name=$1 url=$2 filter=$3 out=$4
-  local stamp="$out.v$fv.stamp" dl="$out.download" res code size status cond=()
-  [ -s "$out" ] || rm -f "$stamp"
+  local stamp="$out.v$fv.stamp" mark="$out.v$fv.mark" dl="$out.download" res code size status cond=()
+  # The mark records the trimmed file this version wrote. If anything else
+  # rewrote it since (another plugin version), "unchanged" would keep a file
+  # trimmed differently, so fetch in full.
+  [ -s "$out" ] && [ -e "$mark" ] && [ "$(< "$mark")" = "$(stat -c '%s %Y' "$out")" ] || rm -f "$stamp"
   # The stamp holds the URL it was made for: a different source is fetched in full.
   [ -e "$stamp" ] && [ "$(< "$stamp")" = "$url" ] && cond=(-z "$stamp")
   [ -n "$url" ] || return 2
@@ -534,7 +537,8 @@ get() {
     echo "$name unchanged 0"
     return 0
   fi
-  jq -c --arg cut "$cut" "$filter" "$dl" > "$out.tmp" && mv -f "$out.tmp" "$out" && printf '%s' "$url" > "$stamp" && touch -r "$dl" "$stamp"
+  jq -c --arg cut "$cut" "$filter" "$dl" > "$out.tmp" && mv -f "$out.tmp" "$out" && printf '%s' "$url" > "$stamp" && touch -r "$dl" "$stamp" \
+    && stat -c '%s %Y' "$out" > "$mark"
   status=$?
   rm -f "$dl" "$out.tmp"
   [ $status = 0 ] && echo "$name updated $size"

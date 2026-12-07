@@ -84,7 +84,10 @@ local function visibleItems(now)
   local query = string.lower(noctalia.string.trim(filterText))
   local rest = {}
   for _, item in ipairs(allItems()) do
-    if item.due > now and stages[item.kind] and (view ~= "starred" or item.starred) and matches(item, query) then
+    -- Chips narrow browsing only: a starred round, or one searched for by
+    -- name, shows whatever its stage.
+    local inStage = stages[item.kind] or item.starred or query ~= ""
+    if item.due > now and inStage and (view ~= "starred" or item.starred) and matches(item, query) then
       table.insert(if item.starred then list else rest, item)
     end
   end
