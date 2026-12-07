@@ -40,14 +40,51 @@ function M.path()
   return dir and (dir .. "/prompts.json") or nil
 end
 
--- Records the plugin cannot read are kept here, keyed by the path they came
--- from, and written back unchanged so a save never drops them.
-local unreadable = {}
+-- What a load saw beyond the prompts, keyed by path, so a save writes the file
+-- back without losing anything: the original records (unknown fields and
+-- records the plugin cannot read included) and other top-level keys.
+local loaded = {}
+
+-- Noctalia decodes JSON null as nil, which drops object fields and cuts lists
+-- short, so a null outside a string means the file cannot be saved unchanged.
+local function hasNull(raw)
+  local inString, escaped = false, false
+  for i = 1, #raw do
+    local byte = string.byte(raw, i)
+    if inString then
+      if escaped then escaped = false
+      elseif byte == 92 then escaped = true -- backslash
+      elseif byte == 34 then inString = false end -- quote
+    elseif byte == 34 then
+      inString = true
+    elseif byte == 110 and string.sub(raw, i, i + 3) == "null" then
+      return true
+    end
+  end
+  return false
+end
+
+-- Noctalia encodes an empty table as an object, so empty lists would change.
+local function hasEmptyTable(value)
+  if type(value) ~= "table" then return false end
+  if next(value) == nil then return true end
+  for _, child in pairs(value) do
+    if hasEmptyTable(child) then return true end
+  end
+  return false
+end
+
+local function holdsEmptyTable(container)
+  for _, child in pairs(container) do
+    if hasEmptyTable(child) then return true end
+  end
+  return false
+end
 
 -- Returns prompts, or nil and an error. A missing file is an empty library.
 function M.load(path)
   if not path then return nil, noctalia.tr("errors.no_data_dir") end
-  if not noctalia.fileExists(path) then return {}, nil end
+  if not noctalia.fileExists(path) then loaded[path] = nil; return {}, nil end
   local raw, readError = noctalia.readFile(path)
   if not raw then return nil, readError end
   local decoded, decodeError = noctalia.json.decode(raw)
@@ -56,12 +93,24 @@ function M.load(path)
   end
   local list = decoded.prompts
   if type(list) ~= "table" then return nil, noctalia.tr("errors.missing_prompts") end
-  local prompts, skipped, seen = {}, {}, {}
+  local top = table.clone(decoded)
+  top.prompts = nil
+  local prompts, originals, unreadable, seen = {}, {}, {}, {}
   for _, item in ipairs(list) do
     local prompt = normalize(item, seen)
-    if prompt then table.insert(prompts, prompt) else table.insert(skipped, item) end
+    if prompt then
+      table.insert(prompts, prompt)
+      originals[prompt.id] = item
+    else
+      table.insert(unreadable, item)
+    end
   end
-  unreadable[path] = skipped
+  loaded[path] = {
+    top = top,
+    originals = originals,
+    unreadable = unreadable,
+    readOnly = hasNull(raw) or holdsEmptyTable(top) or holdsEmptyTable(list),
+  }
   return prompts, nil
 end
 
@@ -76,19 +125,25 @@ local function temporaryPath(path)
 end
 
 -- Writes atomically so an interrupted save never truncates the library.
--- Call load(path) first: records it could not read are written back as-is.
+-- Call load(path) first; save keeps what it saw and refuses files it cannot
+-- write back unchanged.
 function M.save(path, prompts)
   if not path then return false, noctalia.tr("errors.no_data_dir") end
+  local previous = loaded[path] or { top = {}, originals = {}, unreadable = {} }
+  if previous.readOnly then return false, noctalia.tr("errors.read_only") end
   local items = {}
   for _, prompt in ipairs(prompts) do
-    local item = { id = prompt.id, title = prompt.title, text = prompt.text }
-    if prompt.category ~= "" then item.category = prompt.category end
-    if prompt.subcategory ~= "" then item.subcategory = prompt.subcategory end
-    if prompt.pinned then item.pinned = true end
+    local item = table.clone(previous.originals[prompt.id] or {})
+    item.id, item.title, item.text = prompt.id, prompt.title, prompt.text
+    item.category = prompt.category ~= "" and prompt.category or nil
+    item.subcategory = prompt.subcategory ~= "" and prompt.subcategory or nil
+    item.pinned = prompt.pinned or nil
     table.insert(items, item)
   end
-  for _, item in ipairs(unreadable[path] or {}) do table.insert(items, item) end
-  local encoded, encodeError = noctalia.json.encode({ version = FORMAT_VERSION, prompts = items }, true)
+  for _, item in ipairs(previous.unreadable) do table.insert(items, item) end
+  local document = table.clone(previous.top)
+  document.version, document.prompts = FORMAT_VERSION, items
+  local encoded, encodeError = noctalia.json.encode(document, true)
   if not encoded then return false, encodeError end
   local temporary = temporaryPath(path)
   if not temporary then return false, "no free temporary file name" end

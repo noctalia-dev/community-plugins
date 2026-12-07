@@ -9,7 +9,7 @@ local SHORTCUTS = {
   shift_insert = { "-M", "shift", "-k", "Insert", "-m", "shift" },
 }
 
--- "follow" mirrors Noctalia's own [shell] clipboard_auto_paste setting, whose
+-- Paste is off unless the user picks a shortcut. "follow" mirrors Noctalia's own [shell] clipboard_auto_paste setting, whose
 -- "auto" mode pastes text with Ctrl+Shift+V.
 function M.shortcut()
   local choice = noctalia.getConfig("paste_shortcut") or "follow"
@@ -24,7 +24,9 @@ local supported = nil
 local probing = false
 
 -- wtype exits non-zero when the compositor lacks the virtual keyboard protocol.
+-- Nothing runs while paste is off.
 function M.probe(onDone)
+  if M.shortcut() == nil then onDone(false); return end
   if supported ~= nil then onDone(supported); return end
   if not noctalia.commandExists("wtype") then supported = false; onDone(false); return end
   if probing then return end

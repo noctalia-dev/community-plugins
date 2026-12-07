@@ -54,6 +54,7 @@
     "invalid_json": "The library file is not valid JSON: {error}",
     "missing_prompts": "The library file has no \"prompts\" list.",
     "save_failed": "Could not save the library: {error}",
+    "read_only": "the file contains null values or empty lists, which the plugin cannot save without changing them. Remove them to edit prompts here.",
     "copy_failed": "Could not copy the prompt.",
     "insert_failed": "Could not paste the prompt. It is still on the clipboard."
   },
@@ -66,7 +67,8 @@
     },
     "paste_shortcut": {
       "label": "Paste shortcut",
-      "description": "Key combination sent to paste. Follow Noctalia uses the clipboard auto-paste setting; paste is hidden when that is off.",
+      "description": "Off hides paste. Any other choice pastes into whichever window has focus after the panel closes. Follow Noctalia uses the clipboard auto-paste setting.",
+      "off": "Off",
       "follow": "Follow Noctalia",
       "ctrl_shift_v": "Ctrl+Shift+V",
       "ctrl_v": "Ctrl+V",
@@ -74,7 +76,7 @@
     },
     "insert_press_enter": {
       "label": "Press Enter after pasting",
-      "description": "Send Enter right after the paste shortcut, for example to submit the prompt in a chat box."
+      "description": "With paste turned on, send Enter right after the paste shortcut, for example to submit the prompt in a chat box. Enter also goes to whichever window has focus."
     },
     "tree_open_state": {
       "label": "Categories on open",
