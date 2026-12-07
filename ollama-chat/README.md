@@ -8,7 +8,7 @@ and read replies as they stream in, without leaving your desktop.
 | Field | Value |
 | --- | --- |
 | ID | `gonzobonzogit/ollama-chat` |
-| Entries | Bar widget: `gonzobonzogit/olama-chat:bar`; panel: `gonzobonzogit/ollama-chat:drawer` |
+| Entries | Bar widget: `bar`; panel: `drawer` |
 
 - This plugin has no launcher provider,so there is no launcher prefix
 
