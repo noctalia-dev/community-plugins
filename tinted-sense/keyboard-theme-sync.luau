@@ -13,9 +13,12 @@ local ZONES_PATH = SharedUtils.ZONES_PATH
 
 -- These guards keep overlapping palette events, sysfs writes, and profile saves from racing.
 local enabled = false
+local enabledGeneration = 0
 local lightness = 50
 local syncBusy = false
 local syncAgain = false
+local writeBusy = false
+local writeQueue = {}
 local dataPath
 local lightnessPath
 local keyboardSettingsPath
@@ -108,8 +111,8 @@ local function persistLightness()
 	end
 end
 
--- Write the driver's lighting attributes one at a time; a failed write does not block the rest.
-local function writeSequence(updates, index, succeeded, onComplete)
+-- Serialize complete driver update batches so a restore cannot overlap a theme sync.
+local function runWriteSequence(updates, index, succeeded, onComplete)
 	local update = updates[index]
 	if not update then
 		onComplete(succeeded)
@@ -127,12 +130,34 @@ local function writeSequence(updates, index, succeeded, onComplete)
 		if not writeSucceeded then
 			noctalia.log("Could not update keyboard lighting: " .. trim(result.stderr))
 		end
-		writeSequence(updates, index + 1, succeeded and writeSucceeded, onComplete)
+		runWriteSequence(updates, index + 1, succeeded and writeSucceeded, onComplete)
 	end, 5000)
 	if not accepted then
 		noctalia.log("Could not start a keyboard lighting write.")
-		writeSequence(updates, index + 1, false, onComplete)
+		runWriteSequence(updates, index + 1, false, onComplete)
 	end
+end
+
+local startNextWriteSequence
+startNextWriteSequence = function()
+	if writeBusy then
+		return
+	end
+	local request = table.remove(writeQueue, 1)
+	if not request then
+		return
+	end
+	writeBusy = true
+	runWriteSequence(request.updates, 1, true, function(succeeded)
+		request.onComplete(succeeded)
+		writeBusy = false
+		startNextWriteSequence()
+	end)
+end
+
+local function writeSequence(updates, onComplete)
+	table.insert(writeQueue, { updates = updates, onComplete = onComplete })
+	startNextWriteSequence()
 end
 
 -- Palette notifications may arrive while sysfs writes are in progress. Finish the current
@@ -147,7 +172,7 @@ end
 
 local function writeThemeUpdates(updates, color)
 	-- Publish the color only when every requested sysfs write succeeded.
-	writeSequence(updates, 1, true, function(allSucceeded)
+	writeSequence(updates, function(allSucceeded)
 		if allSucceeded then
 			noctalia.state.set(COLOR_KEY, color)
 		end
@@ -155,7 +180,12 @@ local function writeThemeUpdates(updates, color)
 	end)
 end
 
-local function buildAndWriteUpdates(themeColor, targetLightness, effectText, zonesText)
+local function buildAndWriteUpdates(themeColor, targetLightness, effectText, zonesText, generation)
+	if not enabled or generation ~= enabledGeneration then
+		finishSync()
+		return
+	end
+
 	local hex, red, green, blue = SharedUtils.normalizeColor(themeColor, targetLightness)
 	if not hex then
 		noctalia.log("No valid primary color is available from the active Noctalia palette.")
@@ -192,16 +222,24 @@ local function buildAndWriteUpdates(themeColor, targetLightness, effectText, zon
 	writeThemeUpdates(updates, "#" .. hex)
 end
 
-local function applySavedKeyboardSettings(settings, onComplete)
+local function applySavedKeyboardSettings(settings, onComplete, generation)
 	if not settings then
 		if onComplete then
 			onComplete(false)
 		end
 		return
 	end
+	generation = generation or enabledGeneration
 
 	-- Apply only settings supported by the current driver's readable attributes.
 	local function buildUpdates(effectText, zonesText)
+		if generation ~= enabledGeneration then
+			if onComplete then
+				onComplete(false)
+			end
+			return
+		end
+
 		local currentEffect = SharedUtils.parseEffect(effectText)
 		local currentZones = SharedUtils.parseZones(zonesText)
 		local updates = {}
@@ -254,7 +292,7 @@ local function applySavedKeyboardSettings(settings, onComplete)
 			end
 			return
 		end
-		writeSequence(updates, 1, true, function(success)
+		writeSequence(updates, function(success)
 			if onComplete then
 				onComplete(success)
 			end
@@ -289,6 +327,8 @@ syncThemeColor = function()
 		return
 	end
 	syncBusy = true
+	syncAgain = false
+	local generation = enabledGeneration
 	-- Read the palette once per batch so both supported attributes use the same color.
 	local sourceColor = noctalia.getColor("primary")
 	if not sourceColor then
@@ -300,18 +340,18 @@ syncThemeColor = function()
 
 	local accepted = noctalia.readFileAsync(EFFECT_PATH, function(effectText)
 		local acceptedZones = noctalia.readFileAsync(ZONES_PATH, function(zonesText)
-			buildAndWriteUpdates(sourceColor, targetLightness, effectText, zonesText)
+			buildAndWriteUpdates(sourceColor, targetLightness, effectText, zonesText, generation)
 		end)
 		if not acceptedZones then
-			buildAndWriteUpdates(sourceColor, targetLightness, effectText, nil)
+			buildAndWriteUpdates(sourceColor, targetLightness, effectText, nil, generation)
 		end
 	end)
 	if not accepted then
 		local acceptedZones = noctalia.readFileAsync(ZONES_PATH, function(zonesText)
-			buildAndWriteUpdates(sourceColor, targetLightness, nil, zonesText)
+			buildAndWriteUpdates(sourceColor, targetLightness, nil, zonesText, generation)
 		end)
 		if not acceptedZones then
-			buildAndWriteUpdates(sourceColor, targetLightness, nil, nil)
+			buildAndWriteUpdates(sourceColor, targetLightness, nil, nil, generation)
 		end
 	end
 end
@@ -350,11 +390,12 @@ noctalia.state.watch(ENABLED_KEY, function(value)
 		return
 	end
 	enabled = value
+	enabledGeneration = enabledGeneration + 1
 	persistEnabled()
 	if enabled then
 		syncThemeColor()
 	else
-		applySavedKeyboardSettings(keyboardSettings)
+		applySavedKeyboardSettings(keyboardSettings, nil, enabledGeneration)
 	end
 end)
 
@@ -395,7 +436,7 @@ if keyboardSettings then
 		if enabled then
 			syncThemeColor()
 		end
-	end)
+	end, enabledGeneration)
 elseif enabled then
 	syncThemeColor()
 end
