@@ -17,7 +17,7 @@ license = "MIT"
 dependencies = ["umbriel"]
 tags = ["bar", "panel", "service", "shortcut", "system", "utility", "hardware", "umbriel"]
 icon = "device-desktop"
-description = "Umbriel: drag monitors into place (they snap together); set resolution, refresh rate and rotation; saved to config."
+description = "Umbriel: drag monitors into place (they snap together); set resolution, refresh rate, rotation and brightness."
 
 [[setting]]
 key = "config_path"

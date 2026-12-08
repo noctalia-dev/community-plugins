@@ -5,6 +5,7 @@
   "notify": {
     "apply_failed": "Could not apply change",
     "bad_transform": "Unknown rotation value",
+    "brightness_failed": "Could not set brightness",
     "reload_failed": "Config saved but the compositor reload failed",
     "revert_failed": "No previous config backup to restore",
     "saved_no_reload": "Saved. Live apply is off, so it lands on the next session.",
@@ -13,6 +14,8 @@
   "panel": {
     "apply": "Apply mode",
     "apply_position": "Set this exact position (logical pixels)",
+    "brightness": "Brightness",
+    "brightness_unavailable": "Brightness can't be read on this monitor.",
     "busy": "Applying...",
     "drag_hint": "Drag a monitor to move it - the outline shows where it snaps. Click one to edit it.",
     "flipped": "flipped",

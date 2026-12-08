@@ -34,6 +34,12 @@ local outputs = {}
 local busy = false
 local lastError = nil
 
+-- connector -> { percent = 0..100, backend = "backlight" | "ddc" } once read,
+-- or { unavailable = true } when the output has no brightness control we can
+-- read. Filled on demand (the panel asks for the selected monitor), since a
+-- DDC read talks to the monitor over I2C.
+local brightness = {}
+
 local function publish()
   noctalia.state.set("monitor.state", {
     available = available,
@@ -42,8 +48,65 @@ local function publish()
     error = lastError,
     config_path = configPath,
     focused = noctalia.focusedOutputName(),
+    brightness = brightness,
     now = os.time(),
   })
+end
+
+-- ── brightness ───────────────────────────────────────────────────────────────
+--
+-- Setting goes through the shell's own `noctalia msg brightness-set`, so the
+-- shell's backlight / ddcutil handling, floors and per-monitor overrides all
+-- apply. The shell has no command to read a level back, so the current value
+-- comes from the same places it uses: the sysfs backlight whose device is
+-- this connector (laptop panels), else VCP 0x10 over DDC/CI on the I2C bus
+-- `ddcutil detect` reports for this connector. The connector name travels as
+-- a positional argument, never spliced into the script.
+local READ_BRIGHTNESS = [[
+c="$1"
+for d in /sys/class/backlight/*; do
+  [ -e "$d/device" ] || continue
+  case "$(readlink -f "$d/device")" in
+    *-"$c") echo "backlight $(cat "$d/brightness") $(cat "$d/max_brightness")"; exit 0 ;;
+  esac
+done
+command -v ddcutil >/dev/null 2>&1 || { echo none; exit 0; }
+bus=$(ddcutil detect --terse 2>/dev/null | awk -v c="-$c" '
+  /I2C bus:/ { b = $3; sub(".*i2c-", "", b) }
+  /DRM connector:/ { n = length(c); if (substr($3, length($3) - n + 1) == c) { print b; exit } }')
+[ -n "$bus" ] || { echo none; exit 0; }
+set -- $(ddcutil getvcp 10 --bus "$bus" --brief 2>/dev/null)
+if [ "$1" = VCP ] && [ -n "$5" ]; then echo "ddc $4 $5"; else echo none; fi
+]]
+
+local BRIGHTNESS_TIMEOUT_MS = 6000
+
+local function readBrightness(name)
+  noctalia.runAsync({ "sh", "-c", READ_BRIGHTNESS, "sh", name }, function(result)
+    local backend, current, maximum = string.match(result.stdout or "", "^(%a+) (%d+) (%d+)")
+    current, maximum = tonumber(current), tonumber(maximum)
+    if result.exitCode == 0 and current ~= nil and maximum ~= nil and maximum > 0 then
+      brightness[name] = { percent = math.floor(current * 100 / maximum + 0.5), backend = backend }
+    else
+      brightness[name] = { unavailable = true }
+    end
+    publish()
+  end, BRIGHTNESS_TIMEOUT_MS)
+end
+
+local function setBrightness(name, percent)
+  percent = math.floor(math.min(math.max(tonumber(percent) or 0, 0), 100) + 0.5)
+  local known = brightness[name]
+  if known ~= nil and not known.unavailable then
+    known.percent = percent
+  end
+  publish()
+  noctalia.runAsync({ "noctalia", "msg", "brightness-set", name, `{percent}%` }, function(result)
+    if result.exitCode ~= 0 then
+      noctalia.notifyError(noctalia.tr("notify.brightness_failed"), noctalia.string.trim(result.stderr ~= "" and result.stderr or result.stdout))
+      readBrightness(name)
+    end
+  end, BRIGHTNESS_TIMEOUT_MS)
 end
 
 -- ── inventory ────────────────────────────────────────────────────────────────
@@ -158,6 +221,16 @@ local function handleRequest(value)
   end
   if value.action == "refresh" then
     refresh()
+    return
+  end
+  -- Brightness never touches the config file, so it is not held back by an
+  -- apply in flight.
+  if value.action == "brightness-read" and type(value.name) == "string" then
+    readBrightness(value.name)
+    return
+  end
+  if value.action == "brightness-set" and type(value.name) == "string" and tonumber(value.percent) ~= nil then
+    setBrightness(value.name, value.percent)
     return
   end
   if busy then

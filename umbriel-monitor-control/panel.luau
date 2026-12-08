@@ -62,6 +62,14 @@ local mapFrame = nil
 -- monitor there straight away instead of waiting for the reload.
 local pendingMove = nil
 
+-- Brightness: the service reads a monitor's level on request (a DDC read is
+-- not free, so only for the monitor being shown); `brightnessAsked` keeps that
+-- to one request per monitor per opening. While the slider is being dragged,
+-- `brightnessDraft` holds { name, percent } so the label follows the thumb and
+-- a republish does not snap it back; release applies it.
+local brightnessAsked = {}
+local brightnessDraft = nil
+
 -- A stable colour per output, by its place in the compositor's list, so a
 -- monitor keeps its colour on the map and on its chip.
 local function colorFor(name)
@@ -241,6 +249,43 @@ local function sectionTitle(text)
   return ui.label({ text = text, fontWeight = "bold", fontSize = 13 })
 end
 
+-- One row: a sun glyph, a 0-100 slider applied on release, and the level.
+local function brightnessRow(output)
+  local known = (snapshot.brightness or {})[output.name]
+  if known == nil and not brightnessAsked[output.name] then
+    brightnessAsked[output.name] = true
+    request({ action = "brightness-read", name = output.name })
+  end
+  if known ~= nil and known.unavailable == true then
+    return ui.row({ gap = 6, align = "center" }, {
+      ui.glyph({ name = "sun", size = 16, color = "on_surface_variant" }),
+      ui.label({ text = tr("panel.brightness_unavailable"), color = "on_surface_variant", fontSize = 11, flexGrow = 1 }),
+    })
+  end
+  local percent = known ~= nil and known.percent or nil
+  if brightnessDraft ~= nil and brightnessDraft.name == output.name then
+    percent = brightnessDraft.percent
+  end
+  return ui.row({ gap = 6, align = "center" }, {
+    ui.row({ tooltip = tr("panel.brightness"), padding = 0, gap = 0 }, {
+      ui.glyph({ name = "sun", size = 16, color = "on_surface_variant" }),
+    }),
+    ui.slider({
+      key = "brightness-" .. output.name,
+      min = 0, max = 100, step = 1,
+      value = percent or 0,
+      flexGrow = 1,
+      enabled = percent ~= nil and output.enabled == true,
+      onChange = "onBrightnessChange",
+      onDragEnd = "onBrightnessCommit",
+    }),
+    ui.label({
+      text = percent ~= nil and `{percent}%` or "…",
+      color = "on_surface_variant", fontSize = 11, width = 36,
+    }),
+  })
+end
+
 local function outputCard(output)
   local modes = output.modes or {}
   local draft = draftFor(output)
@@ -410,6 +455,8 @@ local function outputCard(output)
         end,
       }),
     }),
+
+    brightnessRow(output),
 
     transformRow,
   }
@@ -685,6 +732,23 @@ function onMonitorDrop(payload, value)
   request({ action = "place", name = name, x = x, y = y })
 end
 
+function onBrightnessChange(value)
+  local percent = tonumber(value)
+  if selected == nil or percent == nil then
+    return
+  end
+  brightnessDraft = { name = selected, percent = math.floor(percent + 0.5) }
+  render()
+end
+
+function onBrightnessCommit()
+  local draft = brightnessDraft
+  brightnessDraft = nil
+  if draft ~= nil then
+    request({ action = "brightness-set", name = draft.name, percent = draft.percent })
+  end
+end
+
 function onRefresh()
   request({ action = "refresh" })
 end
@@ -700,6 +764,8 @@ function onOpen(_context)
   selected = nil
   mapFrame = nil
   pendingMove = nil
+  brightnessAsked = {}
+  brightnessDraft = nil
   request({ action = "refresh" })
   render()
 end

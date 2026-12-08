@@ -2,9 +2,9 @@
 
 Place and tune your monitors from the Noctalia bar: drag displays around an
 arrangement map and let them snap together, and change a monitor's
-resolution, refresh rate and rotation. Every change is written into the
-Umbriel config file (validated before it lands, restored if invalid) and
-reloaded live, so settings persist across reboots. The same panel is one click
+resolution, refresh rate, rotation and brightness. Every layout change is
+written into the Umbriel config file (validated before it lands, restored if
+invalid) and reloaded live, so settings persist across reboots. The same panel is one click
 away from the control center, through the plugin's `display` tile.
 
 **Umbriel only.** This plugin drives the Umbriel compositor through its CLI and
@@ -24,6 +24,9 @@ compositor, and hides its widget outside an Umbriel session.
   the plugin hides its widget outside Umbriel).
 - `[output.*]` sections are managed in the file at the `config_path` setting
   (default `~/.config/umbriel/config.toml`).
+- Optional, for the brightness of external monitors: `ddcutil` (DDC/CI), with
+  Noctalia's own DDC support on (`[brightness] enable_ddcutil = true`). Laptop
+  panels use the kernel backlight and need nothing extra.
 
 ## Usage
 
@@ -56,16 +59,21 @@ is open, and leaves room around the arrangement for every snap spot.
 select it. Only the selected monitor's settings are shown. The panel opens on
 the focused output, and the selected monitor is outlined on the map.
 
-The selected monitor's card has a resolution dropdown, a refresh-rate
-dropdown and an Apply button, and a rotation dropdown. The rotation dropdown lists Umbriel's eight
-transforms - 0°, 90°, 180°, 270°, and the same four flipped - and applies on
-the pick: which variant is right is only visible on screen, and the select
-always shows the transform the compositor is actually using.
+The selected monitor's card has three rows:
 
-Below them, a **Position** row takes the two coordinates by hand — logical
-pixels, `x` then `y` (`mode size / scale`; negative `y` is above the
-origin). Enter in either box or the crosshair button applies them. A drag on
-the map updates the fields to wherever the monitor snapped.
+- **Mode**: a resolution dropdown, a refresh-rate dropdown and an Apply button.
+- **Brightness**: a slider with the current level, applied when you let go
+  (or per wheel / arrow-key step). It goes through the shell's own
+  `noctalia msg brightness-set`, so Noctalia's backlight/DDC handling and its
+  brightness floor apply. Monitors whose level cannot be read say so instead.
+- **Rotation and position**: the rotation dropdown lists Umbriel's eight
+  transforms - 0°, 90°, 180°, 270°, and the same four flipped - and applies on
+  the pick, since which variant is right is only visible on screen; it always
+  shows the transform the compositor is actually using. Next to it, the two
+  position fields take the coordinates by hand — logical pixels, `x` then `y`
+  (`mode size / scale`; negative `y` is above the origin). Enter in either box
+  or the crosshair button applies them, and a drag on the map updates them to
+  wherever the monitor snapped.
 
 ## Settings
 
@@ -90,7 +98,12 @@ noctalia msg panel-toggle muhammadessam/umbriel-monitor-control:panel
   fails `umbriel config validate` or for the revert request.
 - **Commands spawned**: `umbriel outputs --json` (inventory),
   `umbriel config validate -c <file>` (pre-reload gate),
-  `umbriel msg config-reload` (live apply). No network access.
+  `umbriel msg config-reload` (live apply),
+  `noctalia msg brightness-set <connector> <n>%` (brightness), and a small
+  `sh` reader for the current brightness of the selected monitor: the sysfs
+  backlight whose device is that connector, else `ddcutil detect --terse` +
+  `ddcutil getvcp 10 --bus <n> --brief`. Brightness is never written to the
+  Umbriel config. No network access.
 - Resolution/refresh options come from the modes the display advertises, so
   the dropdowns only ever offer something the monitor can do. Umbriel falls
   back to the preferred mode if a saved mode cannot be applied later.
