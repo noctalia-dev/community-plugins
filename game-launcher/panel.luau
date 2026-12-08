@@ -146,6 +146,14 @@ local function filterGames(text)
   filtered = sort.apply(result)
 end
 
+-- First paint reuses the last scan from a sibling entry; the scan below then
+-- refreshes it from the scanner's own cache.
+local function seedGames()
+  if #games > 0 then return end
+  local ok, cached = pcall(noctalia.state.get, "games")
+  if ok and type(cached) == "table" then games = cached end
+end
+
 -- Initial highlight: the most recently played game, whatever the sort order.
 local function selectLastPlayed()
   local newest = sort.newest(filtered)
@@ -561,7 +569,7 @@ local function buildBinary()
     if res.exitCode == 0 then
       loading = false
       markBuilt()
-      scanGames()
+      scanGames(true)
     else
       loading = false
       errorMsg = "Failed to build gamelauncher. Install gcc. (exit " .. (res.exitCode or "?") .. ")"
@@ -577,13 +585,13 @@ local function buildBinary()
   end
 end
 
-function scanGames()
+function scanGames(force)
   if loading or building then return end
   if not binaryReady() then
     buildBinary()
     return
   end
-  loading = true
+  loading = #games == 0
   errorMsg = ""
   scanCounter = scanCounter + 1
   searchText = ""
@@ -592,7 +600,8 @@ function scanGames()
   if isRunnerEnabled("steam") then flags = flags .. " --steam" end
   if isRunnerEnabled("lutris") then flags = flags .. " --lutris" end
   if isRunnerEnabled("heroic") then flags = flags .. " --heroic" end
-  local ok = noctalia.runAsync(binary .. flags .. " --force", function(res)
+  if force then flags = flags .. " --force" end
+  local ok = noctalia.runAsync(binary .. flags, function(res)
     local ok3, err3 = pcall(function()
       loading = false
       if res.exitCode == 0 and res.stdout and #res.stdout > 0 then
@@ -680,10 +689,11 @@ function onOpen(context)
   end
   noctalia.state.set("o_open", false)
   computeLayout()
+  seedGames()
   filterGames(searchText)
   selectLastPlayed()
   render()
-  scanGames()
+  scanGames(false)
 end
 
 function onClose()
@@ -691,7 +701,7 @@ function onClose()
 end
 
 function onRescan()
-  scanGames()
+  scanGames(true)
 end
 
 function onCycleSort()

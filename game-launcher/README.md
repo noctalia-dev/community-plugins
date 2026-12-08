@@ -77,6 +77,6 @@ The plugin addresses all findings from Noctalia's security audit:
 ## Notes
 
 - Scans all detected Steam library folders, Lutris SQLite databases, and Heroic store caches (Legendary, GOG, Nile).
-- Results are cached in `~/.cache/gamelauncher/games.json` and rescanned on click if sources changed.
+- Results are cached in `~/.cache/gamelauncher/games.json` and rescanned on click if sources changed. Opening a panel reuses that cache; the **Rescan** button forces a full scan.
 - Launches through the plugin are recorded in the plugin data dir (`recent.json`, newest 30) and shared live between the panels and the `/g` provider, so a freshly started game stays on top everywhere. With `use_launcher_history` enabled, the scanner also reads Steam's `localconfig.vdf`, Lutris' `pga.db` and Heroic's `store/timestamp.json`.
 - No external CLI tools (curl, wget, python3, grep) are invoked anywhere in the plugin.
