@@ -154,12 +154,15 @@ end
 
 local function applyImage(path, outputs)
   for _, name in ipairs(targets(outputs)) do
+    -- Set the path before re-enabling: enabling creates Noctalia's wallpaper instance from
+    -- the stored path, and a path change that lands while that instance is still loading
+    -- is lost (the old image comes back after a video).
+    noctalia.setWallpaper(name, path)
     if videos[name] then
       videos[name] = nil
       stopVideo(name)
     end
     noctalia.setWallpaperEnabled(name, true)
-    noctalia.setWallpaper(name, path)
   end
   persist()
   publish()

@@ -57,7 +57,8 @@
     "timeout": "The helper script took too long and was stopped",
     "download": "Download failed",
     "no_mpvpaper": "mpvpaper is not installed",
-    "file_missing": "Wallpaper file not found"
+    "file_missing": "Wallpaper file not found",
+    "crop": "Crop failed"
   },
   "settings": {
     "image_dir": {
@@ -123,5 +124,13 @@
     "glyph": {
       "label": "Bar icon"
     }
-  }
+  },
+  "crop": "Crop",
+  "crop_tooltip": "Choose the visible part and zoom before setting",
+  "crop_zoom": "Zoom",
+  "crop_x": "Horizontal",
+  "crop_y": "Vertical",
+  "crop_reset": "Reset",
+  "crop_loading": "Reading image size…",
+  "crop_working": "Cropping…"
 }

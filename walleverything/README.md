@@ -15,7 +15,8 @@ video wallpaper plugin is needed, and wallpapers can rotate on a timer.
 ## Requirements
 
 - `python3` runs the helper script `walls.py` (standard library only).
-- `ffmpeg` and `ffprobe` make thumbnails of local files, read video sizes and cut video previews into frames.
+- `ffmpeg` and `ffprobe` make thumbnails of local files, read video sizes, cut video previews into frames and crop
+  images.
 - `mpvpaper` plays video wallpapers (version 1.9 or newer for the window-based pause modes).
 - `mpv` opens a video preview in a window ("Open in mpv").
 
@@ -38,6 +39,10 @@ Left click on the bar widget opens the browser, right click switches to the next
 3. Click a wallpaper to open it. Videos start playing as a preview, GitHub images load a larger version.
 4. Choose **All monitors** or one monitor and press **Set wallpaper**. Remote wallpapers are downloaded into
    your image or video folder first; **Download** only saves them. The star adds a wallpaper to favorites.
+5. For images, **Crop** chooses the visible part first: the frame has the shape of the selected monitor, the
+   sliders set the zoom (1–4×) and the horizontal and vertical position, and the preview shows exactly what
+   will be on the screen. **Set wallpaper** saves the cropped copy (scaled to the monitor width) and sets it;
+   the original file is not changed. The frame position is remembered per image.
 
 The footer shows what is on every monitor, with **Stop video** while a video wallpaper plays.
 
@@ -82,8 +87,9 @@ reconnected; a monitor cleared with `stop-video` stays on its image.
   and loaded from `media.githubusercontent.com`.
   GitHub thumbnails are resized by the public image proxy `wsrv.nl`, which therefore sees the URLs of those
   public images.
-- **Files.** Downloads go to `image_dir` / `video_dir`. Favorites, the list of downloads and the video
-  assignments are stored in the plugin data folder. Thumbnails, preview frames, GitHub file lists and image
+- **Files.** Downloads go to `image_dir` / `video_dir`. Favorites, the list of downloads, the video
+  assignments, the remembered crop frames and the last 30 cropped images (`cropped/`) are stored in the plugin
+  data folder. Thumbnails, preview frames, GitHub file lists and image
   sizes are cached in `~/.cache/noctalia/walleverything`; preview frames are deleted when the preview is
   closed. Once a day thumbnails not shown for 30 days are removed, then the oldest while the folder is
   over 200 MB.

@@ -902,6 +902,55 @@ def cmd_frames():
     out({"ok": True, "dir": ARGS.out, "count": count, "fps": ARGS.fps})
 
 
+# =============================================================================== crop
+
+CROP_KEEP = 30  # cropped files kept in <data-dir>/cropped (the newest ones; older are deleted)
+
+
+def cmd_dims():
+    """Pixel size of a local image: header bytes first, ffprobe as the fallback."""
+    with open(ARGS.path, "rb") as f:
+        wh = image_dims(f.read(512 * 1024))
+    wh = wh or video_dims(ARGS.path)
+    if not wh:
+        raise Fail("cannot read the image size")
+    out({"ok": True, "w": int(wh[0]), "h": int(wh[1])})
+
+
+def cmd_crop():
+    """Cut x:y:w:h out of a local image with ffmpeg, scaled down to at most --width pixels wide.
+    The result is a new file in <data-dir>/cropped; the original is never touched."""
+    m = re.match(r"^(\d+):(\d+):(\d+):(\d+)$", ARGS.rect or "")
+    if not m:
+        raise Fail("bad crop rectangle")
+    x, y, w, hh = (int(v) for v in m.groups())
+    if w < 16 or hh < 16:
+        raise Fail("crop area too small")
+    src = ARGS.path
+    stem = os.path.splitext(safe_name(src))[0][:60]
+    tag = hashlib.sha1(f"{src}|{ARGS.rect}|{ARGS.width}".encode()).hexdigest()[:10]
+    dest_dir = os.path.join(ARGS.data_dir, "cropped")
+    os.makedirs(dest_dir, exist_ok=True)
+    dest = os.path.join(dest_dir, f"{stem}-{tag}.jpg")
+    vf = f"crop={w}:{hh}:{x}:{y}"
+    if ARGS.width and w > ARGS.width:
+        vf += f",scale={ARGS.width}:-2:flags=lanczos"
+    tmp = dest + ".part.jpg"
+    r = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-y", "-i", src, "-vf", vf, "-frames:v", "1",
+                        "-q:v", "2", tmp], capture_output=True, timeout=60)
+    if r.returncode != 0 or not os.path.exists(tmp):
+        raise Fail("ffmpeg: " + r.stderr.decode("utf-8", "replace").strip()[-300:])
+    os.replace(tmp, dest)
+    os.utime(dest)
+    files = sorted((os.path.join(dest_dir, f) for f in os.listdir(dest_dir)), key=os.path.getmtime, reverse=True)
+    for old in files[CROP_KEEP:]:
+        try:
+            os.remove(old)
+        except OSError:
+            pass
+    out({"ok": True, "path": dest})
+
+
 # =============================================================================== random (rotation)
 
 def cmd_random():
@@ -924,7 +973,7 @@ def cmd_random():
 def main():
     global ARGS
     p = argparse.ArgumentParser()
-    p.add_argument("cmd", choices=["list", "categories", "fetch", "preview", "frames", "random", "reset-gh"])
+    p.add_argument("cmd", choices=["list", "categories", "fetch", "preview", "frames", "random", "reset-gh", "dims", "crop"])
     p.add_argument("--source", default="library")
     p.add_argument("--page", type=int, default=1)
     p.add_argument("--query", default="")
@@ -946,10 +995,13 @@ def main():
     p.add_argument("--fps", type=int, default=10)
     p.add_argument("--width", type=int, default=640)
     p.add_argument("--exclude", action="append")
+    p.add_argument("--path", default="")
+    p.add_argument("--rect", default="")
     ARGS = p.parse_args()
     try:
         {"list": cmd_list, "categories": cmd_categories, "fetch": cmd_fetch, "preview": cmd_preview,
-         "frames": cmd_frames, "random": cmd_random, "reset-gh": cmd_reset_gh}[ARGS.cmd]()
+         "frames": cmd_frames, "random": cmd_random, "reset-gh": cmd_reset_gh,
+         "dims": cmd_dims, "crop": cmd_crop}[ARGS.cmd]()
     except Fail as e:
         out({"ok": False, "error": str(e)})
     except Exception as e:  # network errors, site layout changes

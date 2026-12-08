@@ -14,6 +14,7 @@ local CACHE_DIR = (noctalia.getenv("XDG_CACHE_HOME") or ((noctalia.getenv("HOME"
 local THUMB_DIR = CACHE_DIR .. "/thumbs"
 local FRAMES_DIR = CACHE_DIR .. "/frames"
 local PROGRESS_FILE = CACHE_DIR .. "/download.json"
+local CROPS_FILE = DATA_DIR .. "/crops.json"
 
 local PANEL_WIDTH = 960
 local PANEL_PADDING = 28
@@ -24,6 +25,7 @@ local THUMB_MAX_CONCURRENT = 16
 local PREVIEW_HEIGHT = 540
 local POLL_MS = 250
 local DETAIL_WIDTH = 1280 -- wsrv.nl width for the detail image of GitHub items
+local CROP_MAX_ZOOM = 4
 
 local BUILTIN_SOURCES = { "library", "favorites", "moewalls", "motionbgs", "wallhaven" }
 local MIN_RES = { "", "1920x1080", "2560x1440", "3840x2160" }
@@ -68,7 +70,9 @@ local current = {}        -- output -> { kind, path } from the service
 local preview = nil       -- item in the detail view
 local detailImage = nil   -- larger image for the detail view (GitHub)
 local targetIndex = 0     -- 0 = all outputs
-local download = nil      -- { item, done, total, applyAfter }
+local download = nil      -- { item, done, total, applyAfter = true | "crop" }
+local crop = nil          -- { item, w, h, aspect, outW, zoom, px, py, busy } while cropping
+local savedCrops = nil    -- item id -> { zoom, px, py }, loaded on first use
 local pollMs = 0
 
 local anim = nil          -- { id, dir, count, fps, index, accMs }
@@ -76,6 +80,7 @@ local animLoading = false
 local animSeq = 0
 
 local render
+local enterCrop
 
 -- ---------------------------------------------------------------- small helpers
 
@@ -482,6 +487,7 @@ local function openDetail(item)
 end
 
 local function closeDetail()
+  crop = nil
   if preview ~= nil then
     preview = nil
     detailImage = nil
@@ -537,7 +543,11 @@ local function finishDownload(state)
     if favorites[d.item.id] then
       favorites[d.item.id].path = state.path
     end
-    if d.applyAfter then
+    if d.applyAfter == "crop" then
+      if preview and preview.id == d.item.id then
+        enterCrop(d.item)
+      end
+    elseif d.applyAfter then
       applyItem(d.item)
     else
       noctalia.notify("WallEverything", tr("downloaded") .. ": " .. d.item.title)
@@ -574,6 +584,131 @@ local function setWallpaper(item)
   else
     startDownload(item, true)
   end
+end
+
+
+-- ---------------------------------------------------------------- crop
+
+-- The crop frame has the target output's aspect ratio. At zoom 1 it is the largest such frame that
+-- fits the image; zoom z shrinks it by z. px/py (0..1) place it inside the room left over.
+
+local function targetOutput()
+  local outs = noctalia.outputs() or {}
+  if targetIndex > 0 and outs[targetIndex] then
+    return outs[targetIndex]
+  end
+  for _, o in ipairs(outs) do
+    if o.focused then
+      return o
+    end
+  end
+  return outs[1]
+end
+
+local function loadCrops()
+  if savedCrops == nil then
+    local text = noctalia.fileExists(CROPS_FILE) and noctalia.readFile(CROPS_FILE) or nil
+    local data = text and noctalia.json.decode(text) or nil
+    savedCrops = if type(data) == "table" then data else {}
+  end
+  return savedCrops
+end
+
+local function cropRect(c)
+  local w, h = c.w, c.h
+  local cw, ch
+  if w / h > c.aspect then
+    ch = h
+    cw = h * c.aspect
+  else
+    cw = w
+    ch = w / c.aspect
+  end
+  cw /= c.zoom
+  ch /= c.zoom
+  return (w - cw) * c.px, (h - ch) * c.py, cw, ch
+end
+
+local function cropTarget()
+  local o = targetOutput()
+  local ow, oh = 16, 9
+  local outW = 3840
+  if o and (tonumber(o.width) or 0) > 0 and (tonumber(o.height) or 0) > 0 then
+    ow, oh = o.width, o.height
+    outW = math.floor(o.width * (tonumber(o.scale) or 1) + 0.5)
+  end
+  return ow / oh, outW
+end
+
+enterCrop = function(item)
+  local aspect, outW = cropTarget()
+  local saved = loadCrops()[item.id] or {}
+  crop = { item = item, w = 0, h = 0, aspect = aspect, outW = outW,
+    zoom = tonumber(saved.zoom) or 1, px = tonumber(saved.px) or 0.5, py = tonumber(saved.py) or 0.5, busy = true }
+  stopAnim()
+  local argv = helperArgs("dims")
+  table.insert(argv, "--path")
+  table.insert(argv, item.path)
+  noctalia.runAsync(argv, function(res)
+    if crop == nil or crop.item.id ~= item.id then
+      return
+    end
+    local data = decodeResult(res)
+    if data.ok and (tonumber(data.w) or 0) > 0 and (tonumber(data.h) or 0) > 0 then
+      crop.w, crop.h, crop.busy = data.w, data.h, false
+    else
+      noctalia.notifyError("WallEverything", tr("errors.crop") .. ": " .. tostring(data.error))
+      crop = nil
+    end
+    render()
+  end, HELPER_TIMEOUT_MS)
+  render()
+end
+
+local function leaveCrop()
+  crop = nil
+end
+
+local function startCrop(item)
+  if item.path and item.path ~= "" then
+    enterCrop(item)
+  else
+    startDownload(item, "crop")
+  end
+end
+
+local function applyCrop()
+  local c = crop
+  if c == nil or c.busy then
+    return
+  end
+  local x, y, cw, ch = cropRect(c)
+  x, y, cw, ch = math.floor(x), math.floor(y), math.floor(cw), math.floor(ch)
+  local crops = loadCrops()
+  crops[c.item.id] = { zoom = c.zoom, px = c.px, py = c.py }
+  noctalia.writeFile(CROPS_FILE, noctalia.json.encode(crops))
+  c.busy = true
+  render()
+  local argv = helperArgs("crop")
+  table.insert(argv, "--path")
+  table.insert(argv, c.item.path)
+  table.insert(argv, "--rect")
+  table.insert(argv, `{x}:{y}:{cw}:{ch}`)
+  table.insert(argv, "--width")
+  table.insert(argv, tostring(c.outW))
+  noctalia.runAsync(argv, function(res)
+    local data = decodeResult(res)
+    if crop == c then
+      c.busy = false
+    end
+    if data.ok and type(data.path) == "string" then
+      sendCommand({ action = "apply", path = data.path, kind = "image", outputs = outputTargets() })
+      noctalia.notify("WallEverything", tr("applied") .. ": " .. c.item.title)
+    else
+      noctalia.notifyError("WallEverything", tr("errors.crop") .. ": " .. tostring(data.error))
+    end
+    render()
+  end, HELPER_TIMEOUT_MS)
 end
 
 local function openInMpv(item)
@@ -776,7 +911,78 @@ local function targetLabels()
   return out
 end
 
+local function cropSlider(key, label, value, min, max, step, enabled, onChange)
+  return ui.column({ gap = 4, align = "stretch", flexGrow = 1 }, {
+    ui.label({ text = label, fontSize = 12, color = "on_surface_variant" }),
+    ui.slider({ key = key, min = min, max = max, step = step, value = value, enabled = enabled, onChange = onChange }),
+  })
+end
+
+local function cropView()
+  local c = crop
+  local item = c.item
+  local maxW, maxH = PANEL_WIDTH - PANEL_PADDING, PREVIEW_HEIGHT
+  local vw = math.min(maxW, maxH * c.aspect)
+  local vh = vw / c.aspect
+  local viewport
+  if c.w > 0 then
+    local x, y, cw, ch = cropRect(c)
+    local s = vw / cw
+    viewport = ui.column({ key = "cropview", width = vw, height = vh, clip = true, radius = TILE_RADIUS, fill = "surface_container" }, {
+      ui.image({ key = "cropimg", path = item.path, width = c.w * s, height = c.h * s, fit = "stretch",
+        translateX = -x * s, translateY = -y * s }),
+    })
+  else
+    viewport = ui.box({ width = vw, height = vh, fill = "surface_container", radius = TILE_RADIUS })
+  end
+  -- room to move: at zoom 1 one axis always fills the frame
+  local roomX, roomY = false, false
+  if c.w > 0 then
+    local _, _, cw, ch = cropRect(c)
+    roomX = c.w - cw >= 1
+    roomY = c.h - ch >= 1
+  end
+  local ready = not c.busy and c.w > 0
+
+  local status = if c.w == 0 then tr("crop_loading") elseif c.busy then tr("crop_working") else `{c.w}×{c.h} · {string.format("%.2f", c.zoom)}×`
+
+  return ui.column({ key = "crop", flexGrow = 1, gap = 12, align = "stretch" }, {
+    ui.row({ justify = "center" }, { viewport }),
+    ui.row({ gap = 16, align = "center" }, {
+      cropSlider("cropzoom", tr("crop_zoom"), c.zoom, 1, CROP_MAX_ZOOM, 0.05, ready, function(v)
+        c.zoom = tonumber(v) or 1
+        render()
+      end),
+      cropSlider("cropx", tr("crop_x"), c.px * 100, 0, 100, 1, ready and roomX, function(v)
+        c.px = (tonumber(v) or 50) / 100
+        render()
+      end),
+      cropSlider("cropy", tr("crop_y"), c.py * 100, 0, 100, 1, ready and roomY, function(v)
+        c.py = (tonumber(v) or 50) / 100
+        render()
+      end),
+    }),
+    ui.row({ gap = 8, align = "center" }, {
+      ui.label({ text = item.title, fontSize = 15, fontWeight = "bold", color = "on_surface", maxLines = 1, flexGrow = 1 }),
+      ui.label({ text = status, color = "on_surface_variant", fontSize = 12, maxLines = 1 }),
+    }),
+    ui.row({ align = "center", gap = 8 }, {
+      ui.button({ key = "cropback", text = tr("back"), glyph = "chevron-left", variant = "ghost",
+        onClick = function() leaveCrop(); render() end }),
+      ui.box({ flexGrow = 1 }),
+      ui.button({ key = "cropreset", text = tr("crop_reset"), glyph = "refresh", variant = "ghost", enabled = ready,
+        onClick = function() c.zoom, c.px, c.py = 1, 0.5, 0.5; render() end }),
+      ui.select({ key = "target", options = targetLabels(), selectedIndex = targetIndex, onChange = "onTargetChange", width = 190 }),
+      ui.button({ key = "cropapply", glyph = "wallpaper", variant = "primary", text = tr("set_wallpaper"), enabled = ready,
+        onClick = applyCrop }),
+    }),
+  })
+end
+
 local function detailView()
+  if crop ~= nil and preview and crop.item.id == preview.id then
+    return cropView()
+  end
   local item = preview
   local busyHere = download ~= nil and download.item.id == item.id
   local local_ = item.path ~= nil and item.path ~= ""
@@ -795,6 +1001,11 @@ local function detailView()
   else
     table.insert(actions, ui.button({ key = "download", glyph = "download", variant = "outline", text = tr("download"),
       enabled = download == nil, onClick = function() startDownload(item, false) end }))
+  end
+  if item.kind == "image" then
+    table.insert(actions, ui.button({ key = "crop", glyph = "crop", variant = "outline", text = tr("crop"),
+      tooltip = tr("crop_tooltip"), enabled = download == nil or local_,
+      onClick = function() startCrop(item) end }))
   end
   table.insert(actions, ui.select({ key = "target", options = targetLabels(), selectedIndex = targetIndex,
     onChange = "onTargetChange", width = 190 }))
@@ -1005,6 +1216,9 @@ end
 
 function onTargetChange(index, _text)
   targetIndex = tonumber(index) or 0
+  if crop ~= nil then
+    crop.aspect, crop.outW = cropTarget()
+  end
   render()
 end
 
