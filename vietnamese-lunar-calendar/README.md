@@ -11,7 +11,9 @@ It provides:
 - Can Chi year name
 - common Vietnamese traditional festivals
 - selectable dates with solar and lunar details in the footer
-- an optional bar widget showing the Gregorian date as `17 Sep`
+- a per-day checklist with add, done and delete actions
+- an optional bar widget showing the next checklist items (or a calendar glyph
+  when there are none)
 
 ## Plugin
 
@@ -51,7 +53,9 @@ noctalia msg panel-toggle notoxus/vietnamese-lunar-calendar:calendar
 ```
 
 Click any date in the calendar to inspect its lunar date. Use the arrow buttons
-to change month and **Today** to return to the current date.
+to change month and **Today** to return to the current date. The checklist
+button in the footer opens that day's todos; the badge shows how many are still
+open.
 
 ## Settings
 
@@ -66,7 +70,8 @@ Settings → Plugins → Vietnamese Lunar Calendar
 | `show_festivals` | `bool` | `true` | Show common Vietnamese traditional festivals. |
 | `show_can_chi` | `bool` | `true` | Show the Can Chi year name. Available under Advanced settings. |
 | `accent_weekends` | `bool` | `true` | Accent weekend dates in the calendar. Available under Advanced settings. |
-| `show_timezone` | `bool` | `true` | Show the UTC+7 lunar-calculation label. Available under Advanced settings. |
+| `font_scale` | `double` | `1.0` | Scale the calendar and desktop widget text. |
+| `max_events` | `int` | `4` | How many upcoming checklist items the desktop widget lists. |
 
 ## Nix / Home Manager
 
