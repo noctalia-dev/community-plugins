@@ -110,13 +110,15 @@ local function deviceCard(s, d, index)
     })
   end
 
-  -- day graph: the cell width follows the number of days and the cards per row, so 30 days still fit the card
-  -- (panel width 680, 16 px padding, 10 px between cards, 12 px inside a card); labels thin out when cells get narrow
+  -- day graph: the cell width follows the number of days and the cards per row, so 30 days still fit the card.
+  -- The panel is at most 680 px wide but is measured a little narrower on screen, so the budget is conservative:
+  -- 640 px, minus 32 px panel padding, 10 px between cards, 24 px card padding and an 8 px safety margin.
+  -- The cells touch each other (no row gap); the bar inside a cell is narrower by 2 px. Labels thin out when narrow.
   local cols = tonumber(noctalia.getConfig("columns")) or 2
-  local inner = math.floor((680 - 32 - 10 * (cols - 1)) / cols) - 24
-  local cell = math.max(5, math.min(14, math.floor(inner / math.max(s.days, 1))))
-  local barW = math.max(3, cell - 3)
-  local labelEvery = math.ceil(10 / cell)
+  local inner = math.floor((640 - 32 - 10 * (cols - 1)) / cols) - 24 - 8
+  local cell = math.max(4, math.min(14, math.floor(inner / math.max(s.days, 1))))
+  local barW = math.max(2, cell - 2)
+  local labelEvery = math.ceil(12 / cell)
   local bars = {}
   local now = math.floor(noctalia.nowMs() / 1000)
   for i = s.days - 1, 0, -1 do
@@ -150,7 +152,7 @@ local function deviceCard(s, d, index)
         latencyLabel(d) or ui.label({ text = "", fontSize = 12 }),
       }),
     }),
-    ui.row({ gap = 2, justify = "start" }, bars),
+    ui.row({ gap = 0, justify = "start" }, bars),
     ui.label({ text = noctalia.tr("panel.last_ping") .. " " .. fmt(d.lastPing), color = "on_surface_variant", fontSize = 11 }),
     ui.separator({}),
     ui.row({ gap = 4, align = "center" }, {
