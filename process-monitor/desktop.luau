@@ -19,6 +19,7 @@ local grouped = S.bool(S.cfg("desktop_group_by_app", false), false)
 local showTotals = S.bool(S.cfg("desktop_show_totals", true), true)
 local showGraph = S.bool(S.cfg("desktop_show_graph", true), true)
 local showIcons = S.bool(S.cfg("desktop_show_icons", true), true)
+local showUptime = S.bool(S.cfg("desktop_show_uptime", true), true)
 local title = S.cfg("desktop_title", "Processes")
 local showHeader = title ~= ""
 
@@ -167,15 +168,33 @@ local function row(r)
     })
 end
 
+-- "up 2d 4h", "up 3h 12m", "up 12m", from /proc/uptime (re-read each render).
+local function uptimeText()
+    local raw = noctalia.readFile("/proc/uptime")
+    local secs = raw and tonumber(string.match(raw, "^(%d+)"))
+    if not secs then return nil end
+    local d, h, m = secs // 86400, (secs % 86400) // 3600, (secs % 3600) // 60
+    local t
+    if d > 0 then
+        t = string.format("%dd %dh", d, h)
+    elseif h > 0 then
+        t = string.format("%dh %dm", h, m)
+    else
+        t = string.format("%dm", m)
+    end
+    return tr("ui.uptime", { time = t })
+end
+
 local function header()
+    local count = grouped and tr("ui.count_apps", { count = #(snap.apps or {}) }) or tr("ui.count_processes", { count = snap.nprocs or 0 })
+    local up = showUptime and uptimeText() or nil
     return ui.row({
         key = "title", gap = S.SM, align = "center",
         onClick = function() S.openPanel() end,
     }, {
         ui.glyph({ name = "device-desktop-analytics", size = S.GLYPH_SIZE, color = "primary" }),
         ui.label({ text = title, fontSize = S.F_TITLE, fontWeight = "bold", flexGrow = 1 }),
-        ui.label({ text = grouped and tr("ui.count_apps", { count = #(snap.apps or {}) }) or tr("ui.count_processes", { count = snap.nprocs or 0 }),
-            fontSize = S.F_MINI, color = "on_surface_variant" }),
+        ui.label({ text = up and (up .. " · " .. count) or count, fontSize = S.F_MINI, color = "on_surface_variant" }),
     })
 end
 
