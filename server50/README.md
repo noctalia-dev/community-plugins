@@ -190,7 +190,7 @@ Plugin settings (Settings → Plugins → Server Monitor):
 | `poll_seconds` | `10` | poll interval (minimum 3) |
 | `warn_temp_c` | `80` | temperature threshold |
 | `warn_ram_pct` | `90` | RAM threshold |
-| `accent_color` | empty | icon and metric color (empty = theme) |
+| `accent_color` | empty | icon and metric color: hex (`#rrggbb`) or a palette role (empty = theme) |
 | `card_button_count` | `6` | how many card buttons to show (0 hides all) |
 | `card_buttons` | AdGuard, Cockpit, Jellyfin, Nextcloud, NPM, qBittorrent | names and order of the card buttons |
 | `services` | AdGuard, Cockpit, Jellyfin, Nextcloud, NPM, qBittorrent, Seerr | `name → URL` catalog for buttons and panel |

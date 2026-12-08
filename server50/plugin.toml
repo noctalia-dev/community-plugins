@@ -67,16 +67,16 @@ max = 100
 label_key = "settings.warn_ram_pct.label"
 description_key = "settings.warn_ram_pct.description"
 
-# Cor de destaque do widget e do cartão. Vazio usa o tema.
+# Accent color for the widget and the card. Empty uses the theme.
 [[setting]]
 key = "accent_color"
-type = "color"
+type = "string"
 default = ""
 label_key = "settings.accent_color.label"
 description_key = "settings.accent_color.description"
 
-# Quantidade e seleção dos botões do cartão.
-# Ficam antes do catálogo para aparecerem sem precisar rolar o mapa.
+# Card button count and selection.
+# Declared before the catalog so they show up without scrolling the map.
 [[setting]]
 key = "card_button_count"
 type = "int"
@@ -94,8 +94,8 @@ label_key = "settings.card_buttons.label"
 description_key = "settings.card_buttons.description"
 default = [ "AdGuard", "Cockpit", "Jellyfin", "Nextcloud", "NPM", "qBittorrent" ]
 
-# Catálogo de serviços: nome exibido -> URL aberta no navegador.
-# O cartão usa os nomes escolhidos acima; o painel lista o catálogo inteiro.
+# Service catalog: display name -> URL opened in the browser.
+# The card uses the names picked above; the panel lists the whole catalog.
 [[setting]]
 key = "services"
 type = "string_map"

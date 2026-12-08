@@ -30,7 +30,7 @@
     },
     "accent_color": {
       "label": "Accent color",
-      "description": "Color of the icon and metrics. Leave empty to use the theme."
+      "description": "Color of the icon and metrics. Leave empty to use the theme. Hex (#rrggbb) or palette role; empty keeps the layout color."
     },
     "glyph": {
       "label": "Glyph",
