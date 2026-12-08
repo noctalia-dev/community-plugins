@@ -14,7 +14,7 @@
 #define MAX_STR 1024
 #define MAX_PATH 8192
 #define MAX_RUN_CMD 4096
-#define CACHE_VERSION 2
+#define CACHE_VERSION 3
 
 typedef struct {
     char id[MAX_STR];
@@ -1234,7 +1234,7 @@ void scan_heroic() {
     kv_free(&titles); kv_free(&covers); kv_free(&times);
 }
 
-int cache_valid() {
+int cache_valid(int flags) {
     char ts_path[MAX_PATH];
     snprintf(ts_path, sizeof(ts_path), "%s/gamelauncher/cache_ts", get_xdg_cache_home());
     FILE *f = fopen(ts_path, "r");
@@ -1258,6 +1258,17 @@ int cache_valid() {
         return 0;
     }
     fclose(vf);
+
+    /* Runner selection changes what a scan produces, so the cache only
+       applies to the same set of enabled sources. */
+    char flags_path[MAX_PATH];
+    snprintf(flags_path, sizeof(flags_path), "%s/gamelauncher/cache_flags", get_xdg_cache_home());
+    FILE *ff = fopen(flags_path, "r");
+    if (!ff) return 0;
+    int cached_flags = -1;
+    if (fscanf(ff, "%d", &cached_flags) != 1) { fclose(ff); return 0; }
+    fclose(ff);
+    if (cached_flags != flags) return 0;
 
     struct stat st;
     const char *data_home = get_xdg_data_home();
@@ -1362,7 +1373,7 @@ int load_cached_games() {
     return wrote;
 }
 
-void write_cache() {
+void write_cache(int flags) {
     char dir[MAX_PATH];
     snprintf(dir, sizeof(dir), "%s/gamelauncher", get_xdg_cache_home());
     mkdir(dir, 0755);
@@ -1382,6 +1393,11 @@ void write_cache() {
     snprintf(ver_path, sizeof(ver_path), "%s/cache_version", dir);
     f = fopen(ver_path, "w");
     if (f) { fprintf(f, "%d\n", CACHE_VERSION); fclose(f); }
+
+    char flags_path[MAX_PATH];
+    snprintf(flags_path, sizeof(flags_path), "%s/cache_flags", dir);
+    f = fopen(flags_path, "w");
+    if (f) { fprintf(f, "%d\n", flags); fclose(f); }
 
     char games_path[MAX_PATH];
     snprintf(games_path, sizeof(games_path), "%s/games.json", dir);
@@ -1454,7 +1470,8 @@ int main(int argc, char *argv[]) {
         if (strcmp(argv[i], "--force") == 0) force = 1;
     }
 
-    if (!force && cache_valid()) {
+    int flags = (use_steam ? 1 : 0) | (use_heroic ? 2 : 0) | (use_lutris ? 4 : 0);
+    if (!force && cache_valid(flags)) {
         if (load_cached_games()) return 0;
     }
 
@@ -1464,7 +1481,7 @@ int main(int argc, char *argv[]) {
     if (use_heroic) { scan_heroic(); }
     qsort(ga.games, ga.count, sizeof(Game), compare_names);
     print_json();
-    write_cache();
+    write_cache(flags);
     free_games();
     return 0;
 }
