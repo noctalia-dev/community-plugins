@@ -1,6 +1,6 @@
 id = "miguelfm/ai-triage"
 name = "AI Triage"
-version = "1.13.1"
+version = "1.13.2"
 plugin_api = 43
 author = "miguelfm"
 license = "MIT"
@@ -278,6 +278,10 @@ options = [
   { value = "muse-code", label_key = "settings.vendor.option.muse_code" },
   { value = "cline", label_key = "settings.vendor.option.cline" },
   { value = "droid", label_key = "settings.vendor.option.droid" },
+  { value = "explabs", label_key = "settings.vendor.option.explabs" },
+  { value = "fireworks", label_key = "settings.vendor.option.fireworks" },
+  { value = "martllm", label_key = "settings.vendor.option.martllm" },
+  { value = "mistral", label_key = "settings.vendor.option.mistral" },
   { value = "deeprelay", label_key = "settings.vendor.option.deeprelay" },
 ]
 

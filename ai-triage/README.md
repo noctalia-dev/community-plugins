@@ -6,6 +6,10 @@ AI Triage is an intelligent AI quota monitoring, smart routing, and rolling sess
 
 Using [ai-usagebar](https://github.com/akitaonrails/ai-usagebar) by default, AI Triage elevates quota numbers into actionable routing decisions, real-time pace analysis, and automated session priming. An optional [Shuvquota](https://github.com/shuv1337/shuvquota) backend reads the shared local collector API.
 
+**Version 1.13.2 supports the 36-provider ai-usagebar 1.58 catalogue.**
+The selector also offers Experiential Labs, Fireworks, MartLLM and Mistral,
+with translated labels, glyphs and dashboard links.
+
 **Version 1.13.1 recovers Antigravity quota when ai-usagebar cannot read it.**
 The default account can use recent Herdr telemetry or structured output from the
 local Antigravity CLI, including during ai-usagebar's cooldown after a failed read.

@@ -165,6 +165,10 @@
         "muse_code": "Muse Code",
         "cline": "Cline",
         "droid": "Droid",
+        "explabs": "Experiential Labs",
+        "fireworks": "Fireworks",
+        "martllm": "MartLLM",
+        "mistral": "Mistral",
         "deeprelay": "DeepRelay"
       }
     },
