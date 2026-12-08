@@ -10,14 +10,14 @@
 
 id = "tranzem/media-lyrics"
 name = "Media Lyrics"
-version = "1.4.0"
-# plugin_api = 56 (Noctalia 5.6.0). The manifest must declare the HIGHEST
-# level the code actually calls: service.luau uses notify options `actions` /
-# `onAction` (level 56) for the "Save .lrc" toast. It was declared 52, so on a
-# 5.5.x host the toast silently lost its button instead of the plugin
-# reporting an honest incompatibility. Level 52 features (paint-only
-# translateY, clip) are all still used and included.
-plugin_api = 56
+version = "1.4.1"
+# plugin_api = 58 (Noctalia 5.7.0). The manifest must declare the HIGHEST level
+# the code actually calls. This one is held by service.luau's `[[service]]`
+# `onSuspend()` / `onResume()` hooks (level 48): without the declaration a host
+# may not deliver them, and the poll keeps running through suspend. Lower
+# levels in use: notify options `actions` / `onAction` (56) for the "Save .lrc"
+# toast, noctalia.mediaPlayer() (51), paint-only translateY and clip (52).
+plugin_api = 58
 author = "tranzem"
 license = "MIT"
 tags = ["media", "music", "panel", "service", "desktop"]
