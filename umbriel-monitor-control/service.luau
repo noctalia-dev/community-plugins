@@ -150,38 +150,6 @@ local function applyConfig(name, fields)
   return true
 end
 
--- ── placement geometry ───────────────────────────────────────────────────────
-
--- side: "left" | "right" | "up" | "down" - dock the named output on that side of
--- the other enabled outputs: it lands just outside their edge, level with them
--- on the other axis (see layout.dock, which holds the maths and its tests).
-local function arrangeFields(name, side)
-  local target = nil
-  local neighbours = {}
-  for _, output in ipairs(outputs) do
-    if output.name == name then
-      target = output
-    elseif output.enabled == true then
-      table.insert(neighbours, output)
-    end
-  end
-  if target == nil then
-    return nil, "unknown output"
-  end
-  local w, h = layout.logicalSize(target)
-  if w == nil then
-    return nil, name .. ": no active mode"
-  end
-
-  local position = target.position or {}
-  return layout.dock({
-    x = position.x or 0,
-    y = position.y or 0,
-    w = w,
-    h = h,
-  }, layout.rects(neighbours), side)
-end
-
 -- ── request handling ─────────────────────────────────────────────────────────
 
 local function handleRequest(value)
@@ -219,13 +187,6 @@ local function handleRequest(value)
       return
     end
     fields = { x = x, y = y }
-  elseif action == "arrange" then
-    local placed, reason = arrangeFields(value.name, value.side)
-    if placed == nil then
-      noctalia.notifyError(noctalia.tr("notify.apply_failed"), tostring(reason))
-      return
-    end
-    fields = placed
   elseif action == "reload" then
     noctalia.runAsync({ "umbriel", "msg", "config-reload" }, function(result)
       if result.exitCode ~= 0 then

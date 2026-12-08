@@ -1,11 +1,11 @@
 # Umbriel Monitor Control
 
-Place and tune your monitors from the Noctalia bar: move a display left,
-right, above or below the others, and change its resolution, refresh rate and
-rotation. Every change is written into the Umbriel config file (validated
-before it lands, restored if invalid) and reloaded live, so settings persist
-across reboots. The same panel is one click away from the control center,
-through the plugin's `display` tile.
+Place and tune your monitors from the Noctalia bar: drag displays around an
+arrangement map and let them snap together, and change a monitor's
+resolution, refresh rate and rotation. Every change is written into the
+Umbriel config file (validated before it lands, restored if invalid) and
+reloaded live, so settings persist across reboots. The same panel is one click
+away from the control center, through the plugin's `display` tile.
 
 **Umbriel only.** This plugin drives the Umbriel compositor through its CLI and
 its config file; it does nothing under niri, Hyprland, Sway or any other
@@ -40,27 +40,32 @@ with the focused output's resolution and opens the panel when clicked.
 
 The panel opens with an **arrangement map**: every enabled output drawn as a
 rectangle where the compositor actually has it, scaled to keep its real
-proportions, with a legend row per monitor (name, mode, `x, y` in logical
-pixels). An output placed above another draws above it, side-by-side displays
-draw in one row. The focused output's rectangle carries the thicker border.
+proportions. An output placed above another draws above it, side-by-side
+displays draw in one row.
 
-In the panel, each monitor card has a resolution dropdown, a refresh-rate
-dropdown and an Apply button, plus four placement buttons (left / right / up /
-down) and a rotation dropdown. The rotation dropdown lists Umbriel's eight
+**Drag and snap.** Drag a monitor on the map to move it. While you drag, a
+highlighted outline shows where it will land: flush against a side of another
+monitor, lined up with that monitor's start, centre or end edge, never
+overlapping and never leaving a gap. The outline jumps to the snap spot
+nearest the pointer; let go and the monitor lands exactly there, is written
+to the config and reloaded right away. The map keeps its scale while the panel
+is open, and leaves room around the arrangement for every snap spot.
+
+**One monitor at a time.** Below the map, a row of chips lists every output
+(disabled ones included); click a chip, or click a monitor on the map, to
+select it. Only the selected monitor's settings are shown. The panel opens on
+the focused output, and the selected monitor is outlined on the map.
+
+The selected monitor's card has a resolution dropdown, a refresh-rate
+dropdown and an Apply button, and a rotation dropdown. The rotation dropdown lists Umbriel's eight
 transforms - 0°, 90°, 180°, 270°, and the same four flipped - and applies on
 the pick: which variant is right is only visible on screen, and the select
 always shows the transform the compositor is actually using.
 
-A placement moves one axis only: the monitor lands just outside the others'
-edge on that side and level with them on the other axis, so left/right produce
-a row and up/down a column. With the other monitors at the origin that is the
-plain `-x` / `+x` / `-y` / `+y` move (y stays 0, x stays 0).
-
 Below them, a **Position** row takes the two coordinates by hand — logical
-pixels, `x` then `y`, as the legend and the map show them (`mode size / scale`;
-negative `y` is above the origin). Enter in either box or the crosshair button
-applies them. The placement buttons stay the coarse move: press one and the
-fields update to whatever it landed on.
+pixels, `x` then `y` (`mode size / scale`; negative `y` is above the
+origin). Enter in either box or the crosshair button applies them. A drag on
+the map updates the fields to wherever the monitor snapped.
 
 ## Settings
 
@@ -97,6 +102,11 @@ noctalia msg panel-toggle muhammadessam/umbriel-monitor-control:panel
   fields work in.
 - Placement uses logical layout coordinates (mode size divided by scale),
   matching Umbriel's own `position` semantics.
+- Dragging needs a pointer; without one, use the Position fields. A drag only
+  offers edge-to-edge snap spots - for any other offset, type it into the
+  Position fields.
+- Requires Noctalia v5.5.0 or newer (`plugin_api = 52`, for the paint-only
+  transforms the snap markers are layered with).
 - Known limitation: `[output.*]` headers with the quoted monitor-name form are
   matched case-insensitively like Umbriel, but the plugin writes sections keyed
   by connector name (the `umbriel outputs` `name` field).

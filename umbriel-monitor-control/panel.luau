@@ -1,6 +1,7 @@
 --!nonstrict
--- Monitor Control panel - pick a monitor, set its resolution, refresh rate and
--- rotation, and place it left/right/above/below the others.
+-- Monitor Control panel - arrange monitors by dragging them on the map (they
+-- snap to each other's edges), then pick one and set its resolution, refresh
+-- rate, rotation and exact position. Only the selected monitor's card shows.
 --
 -- Every change becomes one "monitor.request" on the plugin's shared state: the
 -- service patches the Umbriel config, validates and reloads it, and answers
@@ -20,7 +21,7 @@ local drafts = {}
 
 -- connector -> { x, y, seedX, seedY, gen, invalid } exact-position fields.
 -- ui.input seeds from `value` once per `key`, so a field that the live geometry
--- moves underneath (a placement button, an apply, another tool) has to change
+-- moves underneath (a drag on the map, an apply, another tool) has to change
 -- its key to take the new value - while an untouched-at-the-time re-render must
 -- not eat what is being typed. `gen` carries that, `seedX/seedY` decide whether
 -- the field is still untouched.
@@ -38,11 +39,81 @@ local config = require("./config.luau")
 
 -- Canvas the arrangement is drawn into, and the palette that ties a map
 -- rectangle to its legend row.
-local MAP_WIDTH, MAP_HEIGHT = 400, 150
+local MAP_WIDTH, MAP_HEIGHT = 390, 240
+-- Margin kept free around everything drawn on the map.
+local MAP_INSET = 6
+-- Snap markers: an invisible line this thick through the centre of each slot
+-- a monitor can land in, reachable from this far away (logical px, the
+-- host's maximum). See layoutMap.
+local MARKER_PX = 4
+local MARKER_REACH = 128
 local MONITOR_COLORS = { "#7aa2f7", "#bb9af7", "#9ece6a", "#f7768e", "#e0af68", "#7dcfff" }
 
-local function monitorColor(index)
-  return MONITOR_COLORS[((index - 1) % #MONITOR_COLORS) + 1]
+-- The monitor whose settings card is shown; picked on the map or the chips,
+-- seeded with the focused output when the panel opens.
+local selected = nil
+
+-- The map's frame (scale + offset) for as long as the panel is open, so the
+-- arrangement does not rescale under the pointer after every move; refitted
+-- only when something would fall off the canvas.
+local mapFrame = nil
+
+-- A drop that the service is still applying: { name, x, y }. The map draws the
+-- monitor there straight away instead of waiting for the reload.
+local pendingMove = nil
+
+-- A stable colour per output, by its place in the compositor's list, so a
+-- monitor keeps its colour on the map and on its chip.
+local function colorFor(name)
+  for index, output in ipairs(snapshot.outputs or {}) do
+    if output.name == name then
+      return MONITOR_COLORS[((index - 1) % #MONITOR_COLORS) + 1]
+    end
+  end
+  return MONITOR_COLORS[1]
+end
+
+local function findOutput(name)
+  for _, output in ipairs(snapshot.outputs or {}) do
+    if output.name == name then
+      return output
+    end
+  end
+  return nil
+end
+
+-- Keep `selected` pointing at an output that exists: the focused one first,
+-- then the first enabled one, then anything.
+local function ensureSelection()
+  local outputs = snapshot.outputs or {}
+  if selected ~= nil and findOutput(selected) ~= nil then
+    return
+  end
+  selected = nil
+  local focused = snapshot.focused
+  if noctalia.focusedOutputName ~= nil then
+    focused = noctalia.focusedOutputName() or focused
+  end
+  if focused ~= nil and findOutput(focused) ~= nil then
+    selected = focused
+    return
+  end
+  for _, output in ipairs(outputs) do
+    if output.enabled == true then
+      selected = output.name
+      return
+    end
+  end
+  if outputs[1] ~= nil then
+    selected = outputs[1].name
+  end
+end
+
+local function selectMonitor(name)
+  if name ~= selected and findOutput(name) ~= nil then
+    selected = name
+    render()
+  end
 end
 
 local function tr(key, subst)
@@ -170,13 +241,6 @@ local function sectionTitle(text)
   return ui.label({ text = text, fontWeight = "bold", fontSize = 13 })
 end
 
-local PLACE_BUTTONS = {
-  { side = "left", glyph = "arrow-bar-to-left", key = "panel.place_left" },
-  { side = "right", glyph = "arrow-bar-to-right", key = "panel.place_right" },
-  { side = "up", glyph = "arrow-bar-to-up", key = "panel.place_up" },
-  { side = "down", glyph = "arrow-bar-to-down", key = "panel.place_down" },
-}
-
 local function outputCard(output)
   local modes = output.modes or {}
   local draft = draftFor(output)
@@ -205,20 +269,6 @@ local function outputCard(output)
     end
   end
 
-  local placeRow = {}
-  for _, button in ipairs(PLACE_BUTTONS) do
-    table.insert(placeRow, ui.button({
-      glyph = button.glyph,
-      tooltip = tr(button.key),
-      variant = "outline",
-      flexGrow = 1,
-      enabled = snapshot.busy ~= true,
-      onClick = function()
-        request({ action = "arrange", name = output.name, side = button.side })
-      end,
-    }))
-  end
-
   -- Rotation: one pick, applied at once (see the header note). The key carries
   -- the live transform, so a select left showing a value whose request the
   -- service dropped re-seeds from the compositor's own answer.
@@ -240,8 +290,8 @@ local function outputCard(output)
   })
 
   -- Exact position: the two logical-pixel coordinates Umbriel stores in the
-  -- config, editable by hand next to the placement buttons. Enter or the
-  -- crosshair sends them; the buttons stay the coarse move.
+  -- config, editable by hand. Enter or the crosshair sends them; dragging on
+  -- the map stays the coarse move.
   local position = positionDraft(output)
   local positionRow = ui.row({ gap = 6, align = "center" }, {
     ui.label({ text = tr("panel.position"), color = "on_surface_variant", fontSize = 11, width = 54 }),
@@ -356,8 +406,6 @@ local function outputCard(output)
       }),
     }),
 
-    ui.row({ gap = 6 }, placeRow),
-
     rotateRow,
 
     positionRow,
@@ -372,23 +420,121 @@ local function outputCard(output)
   return ui.column({ gap = 8, padding = 10, radius = 8, border = "outline_variant/0.4", borderWidth = 1 }, children)
 end
 
--- The arrangement itself: every enabled output as a rectangle at its real
--- position, scaled to fit MAP_WIDTH x MAP_HEIGHT. Umbriel's y grows downward,
--- so an output placed above another draws above it, and a side-by-side pair
--- draws in one row. Boxes cannot hold text, so the legend underneath repeats
--- each monitor's name, mode and coordinates.
-local function layoutMap(outputs)
+-- Drag type of one monitor: each monitor's snap markers accept only its own
+-- drag, so the markers of every monitor can sit on the map at once.
+local function dragTypeOf(name)
+  return "umbriel-monitor:" .. name
+end
+
+-- Enabled outputs as rects, with a move still being applied already in place.
+local function currentRects(outputs)
   local rects = layout.rects(outputs)
+  if pendingMove ~= nil then
+    for _, rect in ipairs(rects) do
+      if rect.name == pendingMove.name then
+        rect.x, rect.y = pendingMove.x, pendingMove.y
+      end
+    end
+  end
+  return rects
+end
+
+-- One monitor on the map: a coloured, labelled rectangle that is its own drag
+-- source. Clicking it (a press released before the drag threshold) selects it.
+local function monitorBox(item, color, isSelected)
+  return ui.dragSource({
+    key = "map:" .. item.name,
+    dragType = dragTypeOf(item.name),
+    payload = item.name,
+    previewAncestor = 0,
+    enabled = snapshot.busy ~= true,
+    tooltip = item.name,
+    width = item.w, height = item.h, flexGrow = 0,
+    justify = "center", align = "center", padding = 0, gap = 0,
+    radius = 4,
+    fill = color .. (isSelected and "DD" or "88"),
+    border = isSelected and "on_surface" or color,
+    borderWidth = isSelected and 2 or 1,
+    onClick = function()
+      selectMonitor(item.name)
+    end,
+  }, {
+    ui.label({
+      text = item.name, fontSize = 10, fontWeight = isSelected and "bold" or "normal",
+      color = "on_surface", maxWidth = math.max(item.w - 6, 1), maxLines = 1,
+    }),
+  })
+end
+
+-- Snap markers, one per slot (layout.slots) per monitor. Each is a thin
+-- ui.dropZone line through the slot's centre that accepts only that monitor's
+-- drag. While dragging, the host targets the accepting marker nearest the
+-- pointer (hitSlop) and, because of expandOnDrag, grows it to the dragged
+-- monitor's own size about its centre - the primary-coloured highlight is the
+-- exact spot the monitor will land in, and it jumps from slot to slot as the
+-- pointer moves. That is the snap preview; the host gives scripts no pointer
+-- events during a drag, so it has to be done with zones.
+--
+-- Every marker sits in its own full-canvas column, painted over the canvas
+-- with translateY (paint-only, hit-testing follows; plugin_api 52), because the
+-- host only considers a zone whose ancestors all contain the pointer.
+-- `firstLayer` is how many canvas-high layers precede these in layout.
+local function snapMarkers(rects, frame, firstLayer)
+  local layers = {}
+  local layerIndex = firstLayer
+  for _, rect in ipairs(rects) do
+    local others = {}
+    for _, other in ipairs(rects) do
+      if other.name ~= rect.name then
+        table.insert(others, other)
+      end
+    end
+    for _, slot in ipairs(layout.slots(rect, others)) do
+      local placed = layout.place(slot, frame.scale, frame.offsetX, frame.offsetY)
+      local centerX = placed.x + placed.w / 2
+      local centerY = placed.y + placed.h / 2
+      local horizontal = slot.axis == "h"
+      table.insert(layers, ui.column({
+        key = `snap-layer-{rect.name}-{slot.x}-{slot.y}`,
+        width = MAP_WIDTH, height = MAP_HEIGHT, flexGrow = 0,
+        gap = 0, padding = 0, justify = "center", align = "center",
+        translateY = -layerIndex * MAP_HEIGHT,
+      }, {
+        ui.dropZone({
+          key = `snap-{rect.name}-{slot.x}-{slot.y}`,
+          accepts = { dragTypeOf(rect.name) },
+          value = `{rect.name}|{slot.x}|{slot.y}`,
+          onDrop = "onMonitorDrop",
+          enabled = snapshot.busy ~= true,
+          hitSlop = MARKER_REACH,
+          expandOnDrag = true,
+          radius = 4,
+          width = horizontal and placed.w or MARKER_PX,
+          height = horizontal and MARKER_PX or placed.h,
+          flexGrow = 0,
+          translateX = centerX - MAP_WIDTH / 2,
+          translateY = centerY - MAP_HEIGHT / 2,
+        }),
+      }))
+      layerIndex += 1
+    end
+  end
+  return layers
+end
+
+-- The arrangement itself: every enabled output as a rectangle at its real
+-- position, drawn in a frame that also leaves room for every snap slot.
+-- Umbriel's y grows downward, so an output placed above another draws above
+-- it, and a side-by-side pair draws in one row.
+local function layoutMap(outputs)
+  local rects = currentRects(outputs)
   if #rects == 0 then
     return {}
   end
-  local map = layout.map(rects, MAP_WIDTH, MAP_HEIGHT)
-  local focused = noctalia.focusedOutputName and noctalia.focusedOutputName() or nil
-
-  local colorOf = {}
-  for index, rect in ipairs(rects) do
-    colorOf[rect.name] = monitorColor(index)
+  if not layout.frameHolds(mapFrame, rects, MAP_WIDTH, MAP_HEIGHT) then
+    mapFrame = layout.frame(rects, MAP_WIDTH, MAP_HEIGHT, MAP_INSET)
   end
+  local map = layout.map(rects, MAP_WIDTH, MAP_HEIGHT, MAP_INSET, mapFrame)
 
   local cells = {}
   local plan = layout.plan(map)
@@ -401,50 +547,63 @@ local function layoutMap(outputs)
       if item.offsetX > 0 then
         table.insert(rowChildren, ui.spacer({ width = item.offsetX, flexGrow = 0 }))
       end
-      local color = colorOf[item.name] or "primary"
       local stack = {}
       if item.offsetY > 0 then
         table.insert(stack, ui.spacer({ height = item.offsetY, flexGrow = 0 }))
       end
-      table.insert(stack, ui.box({
-        key = "map:" .. item.name,
-        width = item.w,
-        height = item.h,
-        radius = 4,
-        fill = color .. "AA",
-        border = color,
-        borderWidth = (item.name == focused) and 2 or 1,
-      }))
-      table.insert(rowChildren, ui.column({ gap = 0, padding = 0, width = item.w, height = row.height }, stack))
+      table.insert(stack, monitorBox(item, colorFor(item.name), item.name == selected))
+      table.insert(rowChildren, ui.column({ gap = 0, padding = 0, width = item.w, height = row.height, flexGrow = 0 }, stack))
     end
-    table.insert(cells, ui.row({ gap = 0, padding = 0, height = row.height, align = "start" }, rowChildren))
+    table.insert(cells, ui.row({ gap = 0, padding = 0, height = row.height, align = "start", flexGrow = 0 }, rowChildren))
   end
 
-  local legend = {}
-  for index, rect in ipairs(rects) do
-    local color = monitorColor(index)
-    local mode = ""
-    if rect.mode_width ~= nil then
-      mode = `{rect.mode_width}x{rect.mode_height}`
-      if rect.refresh_mhz ~= nil then
-        mode = mode .. ` @ {hzText(rect.refresh_mhz)}Hz`
-      end
-    end
-    table.insert(legend, ui.row({ gap = 8, align = "center" }, {
-      ui.box({ width = 12, height = 12, radius = 3, fill = color .. "AA", border = color, borderWidth = 1 }),
-      ui.label({ text = rect.name, fontSize = 11, fontWeight = "bold" }),
-      ui.label({ text = mode, color = "on_surface_variant", fontSize = 11, flexGrow = 1 }),
-      ui.label({ text = `{rect.x}, {rect.y}`, color = "on_surface_variant", fontSize = 11 }),
-    }))
-  end
+  -- Markers first, monitors last: later siblings paint and hit-test on top,
+  -- and the monitors must get the press that starts a drag. The markers do not
+  -- need to be on top - the host finds them by distance, not by hit-testing.
+  local canvas = snapMarkers(rects, mapFrame, 0)
+  table.insert(canvas, ui.column({
+    key = "monitor-layer",
+    gap = 0, padding = 0,
+    width = MAP_WIDTH, height = MAP_HEIGHT, flexGrow = 0,
+    translateY = -#canvas * MAP_HEIGHT,
+  }, cells))
 
   return {
     ui.column({
-      width = MAP_WIDTH, height = MAP_HEIGHT, gap = 0, padding = 0, radius = 8,
+      key = "arrangement",
+      width = MAP_WIDTH, height = MAP_HEIGHT, gap = 0, padding = 0, radius = 8, clip = true,
       fill = "surface_container/0.3", border = "outline_variant/0.4", borderWidth = 1,
-    }, cells),
-    ui.column({ gap = 4 }, legend),
+    }, canvas),
+    ui.label({ text = tr("panel.drag_hint"), color = "on_surface_variant", fontSize = 10 }),
   }
+end
+
+-- Monitor picker: one chip per output (disabled ones too - they are not on the
+-- map), the selected one highlighted. Only the selected monitor's card shows.
+local function monitorChips(outputs)
+  local chips = {}
+  for _, output in ipairs(outputs) do
+    local isSelected = output.name == selected
+    local color = output.enabled == true and colorFor(output.name) or "#808080"
+    table.insert(chips, ui.row({
+      key = "chip:" .. output.name,
+      gap = 6, align = "center", paddingH = 10, paddingV = 5, radius = 12,
+      fill = isSelected and "primary/0.18" or "surface_container/0.35",
+      border = isSelected and "primary" or "outline_variant/0.4",
+      borderWidth = 1,
+      tooltip = (output.enabled ~= true) and tr("panel.off") or nil,
+      onClick = function()
+        selectMonitor(output.name)
+      end,
+    }, {
+      ui.box({ width = 10, height = 10, radius = 3, fill = color .. "AA", border = color, borderWidth = 1 }),
+      ui.label({
+        text = output.name, fontSize = 11, fontWeight = isSelected and "bold" or "normal",
+        color = isSelected and "primary" or "on_surface",
+      }),
+    }))
+  end
+  return ui.row({ gap = 6, align = "center" }, chips)
 end
 
 function render()
@@ -479,14 +638,14 @@ function render()
     table.insert(children, node)
   end
 
-  table.insert(children, sectionTitle(tr("panel.monitors")))
-  local shown = 0
-  for _, output in ipairs(snapshot.outputs or {}) do
-    table.insert(children, outputCard(output))
-    shown += 1
-  end
-  if shown == 0 then
+  ensureSelection()
+  local current = selected ~= nil and findOutput(selected) or nil
+  if current == nil then
     table.insert(children, ui.label({ text = tr("panel.no_outputs"), color = "on_surface_variant", fontSize = 12 }))
+  else
+    table.insert(children, sectionTitle(tr("panel.monitor")))
+    table.insert(children, monitorChips(snapshot.outputs or {}))
+    table.insert(children, outputCard(current))
   end
 
   table.insert(children, ui.label({
@@ -494,6 +653,33 @@ function render()
   }))
 
   panel.render(ui.scroll({ flexGrow = 1, gap = 10, padding = 10 }, children))
+end
+
+-- A monitor was dropped on one of its snap markers: payload is its name,
+-- value "<name>|<x>|<y>" the slot it lands in, in logical pixels.
+function onMonitorDrop(payload, value)
+  if snapshot.busy == true then
+    return
+  end
+  local name, x, y = string.match(tostring(value), "^(.+)|(%-?%d+)|(%-?%d+)$")
+  if name == nil or name ~= tostring(payload) then
+    return
+  end
+  local output = findOutput(name)
+  if output == nil then
+    return
+  end
+  x, y = tonumber(x), tonumber(y)
+  selected = name
+  local position = output.position or {}
+  if x == math.floor((tonumber(position.x) or 0) + 0.5) and y == math.floor((tonumber(position.y) or 0) + 0.5) then
+    render() -- dropped back where it was
+    return
+  end
+  -- Land it on the map now; the service's answer replaces this.
+  pendingMove = { name = name, x = x, y = y }
+  render()
+  request({ action = "place", name = name, x = x, y = y })
 end
 
 function onRefresh()
@@ -508,6 +694,9 @@ function onOpen(_context)
   snapshot = noctalia.state.get("monitor.state") or snapshot
   drafts = {}
   positionDrafts = {}
+  selected = nil
+  mapFrame = nil
+  pendingMove = nil
   request({ action = "refresh" })
   render()
 end
@@ -517,8 +706,10 @@ noctalia.state.watch("monitor.state", function(value)
     local wasBusy = snapshot.busy
     snapshot = value
     if wasBusy == true and value.busy ~= true then
-      -- An apply landed (or failed): re-read drafts from the new live state.
+      -- An apply landed (or failed): re-read drafts from the new live state,
+      -- and draw the real position instead of the one a drop predicted.
       drafts = {}
+      pendingMove = nil
     end
     render()
   end

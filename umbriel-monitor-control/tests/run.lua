@@ -294,20 +294,27 @@ local upsideDownRect = layout.rects({ output("DP-1", 0, 0, 2560, 1440, true, 1.0
 check("180 keeps the extents", upsideDownRect.w == 2560 and upsideDownRect.h == 1440)
 local normalRect = layout.rects({ output("DP-1", 0, 0, 2560, 1440, true, 1.0, "normal") })[1]
 check("normal keeps the extents", normalRect.w == 2560 and normalRect.h == 1440)
--- a rotated output and its rotated neighbour tile correctly: the dock maths and
+-- a rotated output and its rotated neighbour tile correctly: the snap slots and
 -- the map both work in the rotated (swapped) space
 local portraitStack = layout.rects({
   output("DP-1", 0, -2560, 2560, 1440, true, 1.0, "90"),
   output("eDP-1", 0, 0, 1920, 1080),
 })
-check("a rotated monitor docks against swapped extents", portraitStack[1].w == 1440 and portraitStack[1].h == 2560)
--- a rotated monitor docks against its own swapped extents: a 2560x1440 panel
--- turned on its side is 1440 wide and 2560 tall, so docking above a 1080-tall
--- laptop puts it at -2560, not -1440
-local portraitDock = layout.dock(
-  { x = 0, y = 0, w = portraitStack[1].w, h = portraitStack[1].h },
-  { { x = 0, y = 0, w = 1920, h = 1080 } }, "up")
-check("dock uses the rotated height", portraitDock.y == -2560 and portraitDock.x == 0)
+check("a rotated monitor is measured in swapped extents", portraitStack[1].w == 1440 and portraitStack[1].h == 2560)
+-- a rotated monitor snaps against its own swapped extents: a 2560x1440 panel
+-- turned on its side is 1440 wide and 2560 tall, so the slot above a
+-- 1080-tall laptop is at -2560, not -1440
+local portraitSlots = layout.slots(
+  { x = 0, y = -2560, w = portraitStack[1].w, h = portraitStack[1].h },
+  { { x = 0, y = 0, w = 1920, h = 1080 } })
+check("snap slots use the rotated height", (function()
+  for _, slot in ipairs(portraitSlots) do
+    if slot.x == 0 and slot.y == -2560 and slot.h == 2560 then
+      return true
+    end
+  end
+  return false
+end)())
 
 local map = layout.map(rects, 400, 150)
 check("stacked arrangement is two bands", #map.bands == 2)
@@ -392,55 +399,6 @@ local gappedPlan = layout.plan(layout.map(gapped, 1000, 100))
 check("a gap between monitors becomes a spacer", gappedPlan.rows[1].items[2].offsetX == 50)
 check("gapped plan replays to the map positions", replayPlan(gappedPlan))
 
--- ── docking: where a placement button puts the monitor ───────────────────────
-
-local DP1 = { x = 0, y = -1440, w = 2560, h = 1440 }
-local EDP1 = { x = 0, y = 0, w = 1920, h = 1080 }
-local ORIGIN = { { x = 0, y = 0, w = 2560, h = 1440 } }
-
--- the neighbour sits at the origin: the move is one axis only, the off-axis
--- coordinate comes out 0
-local right = layout.dock(EDP1, ORIGIN, "right")
-check("right docks past the neighbour's right edge", right.x == 2560)
-check("right keeps y at 0 against an origin neighbour", right.y == 0)
-local left = layout.dock(EDP1, ORIGIN, "left")
-check("left docks before the neighbour's left edge", left.x == -1920)
-check("left keeps y at 0 against an origin neighbour", left.y == 0)
-local up = layout.dock(EDP1, ORIGIN, "up")
-check("up docks above the neighbour's top", up.y == -1080)
-check("up keeps x at 0 against an origin neighbour", up.x == 0)
-local down = layout.dock(EDP1, ORIGIN, "down")
-check("down docks below the neighbour's bottom", down.y == 1440)
-check("down keeps x at 0 against an origin neighbour", down.x == 0)
-
--- the live stack (DP-1 above eDP-1, both at x = 0): a side placement must land
--- level with the monitor it docks against, not stay in its own band
-local liveRight = layout.dock(EDP1, { DP1 }, "right")
-check("right lands level with the neighbour", liveRight.x == 2560 and liveRight.y == DP1.y)
-check("right is adjacent to the neighbour", liveRight.x == DP1.x + DP1.w)
-local liveLeft = layout.dock(EDP1, { DP1 }, "left")
-check("left lands level with the neighbour", liveLeft.x == -EDP1.w and liveLeft.y == DP1.y)
-check("left is adjacent to the neighbour", liveLeft.x + EDP1.w == DP1.x)
-local liveUp = layout.dock(DP1, { EDP1 }, "up")
-check("up lands straight above the neighbour", liveUp.x == EDP1.x and liveUp.y == EDP1.y - DP1.h)
-local liveDown = layout.dock(DP1, { EDP1 }, "down")
-check("down lands straight below the neighbour", liveDown.x == EDP1.x and liveDown.y == EDP1.y + EDP1.h)
-
--- multiple neighbours: the placement clears the whole arrangement
-local wide = layout.dock(EDP1, { DP1, { x = 2560, y = -1440, w = 1920, h = 1080 } }, "right")
-check("right clears every neighbour's right edge", wide.x == 4480)
-check("right still lines up with the top of the arrangement", wide.y == -1440)
-
-check("a lone monitor returns to the origin", (function()
-  local lone = layout.dock(EDP1, {}, "right")
-  return lone.x == 0 and lone.y == 0
-end)())
-local badSide, badReason = layout.dock(EDP1, { DP1 }, "sideways")
-check("an unknown side is refused", badSide == nil and badReason ~= nil)
-
-local frac = layout.dock({ x = 0.4, y = 0.4, w = 1000.5, h = 700.5 }, { { x = 10.5, y = -0.5, w = 1000.5, h = 700.4 } }, "right")
-check("dock returns whole pixels", frac.x == 1011 and frac.y == 0)
-
 -- ── typed coordinates: only whole numbers ever reach the config ──────────────
 
 check("coordinate accepts an integer", layout.coordinate("1440") == 1440)
@@ -461,6 +419,119 @@ check("coordinate reasons are returned", (select(2, layout.coordinate("left"))) 
 check("coordinateText canonicalises a value", layout.coordinateText(15) == "15")
 check("coordinateText normalises negative zero", layout.coordinateText("-0") == "0")
 check("coordinateText falls back to 0", layout.coordinateText("nonsense") == "0")
+
+-- ── drag and snap: the slots a dragged monitor can land in ────────────────────
+
+local function hasSlot(list, x, y)
+  for _, slot in ipairs(list) do
+    if slot.x == x and slot.y == y then
+      return slot
+    end
+  end
+  return nil
+end
+
+local function overlapsAny(slot, others)
+  for _, other in ipairs(others) do
+    if slot.x < other.x + other.w and other.x < slot.x + slot.w
+      and slot.y < other.y + other.h and other.y < slot.y + slot.h then
+      return true
+    end
+  end
+  return false
+end
+
+-- the live machine: HDMI-A-1 (2560x1440) stacked above eDP-1 (1920x1080)
+local liveHdmi = { name = "HDMI-A-1", x = 1560, y = -2880, w = 2560, h = 1440 }
+local liveEdp = { name = "eDP-1", x = 1560, y = -1440, w = 1920, h = 1080 }
+local hdmiSlots = layout.slots(liveHdmi, { liveEdp })
+
+check("the current spot is kept as the stay slot", (function()
+  local stay = hasSlot(hdmiSlots, 1560, -2880)
+  return stay ~= nil and stay.stay == true
+end)())
+check("right of the laptop, tops level", hasSlot(hdmiSlots, 3480, -1440) ~= nil)
+check("right of the laptop, centred", hasSlot(hdmiSlots, 3480, -1620) ~= nil)
+check("right of the laptop, bottoms level", hasSlot(hdmiSlots, 3480, -1800) ~= nil)
+check("left of the laptop, tops level", hasSlot(hdmiSlots, -1000, -1440) ~= nil)
+check("above the laptop, centred", hasSlot(hdmiSlots, 1240, -2880) ~= nil)
+check("above the laptop, right edges level", hasSlot(hdmiSlots, 920, -2880) ~= nil)
+check("below the laptop, left edges level", hasSlot(hdmiSlots, 1560, -360) ~= nil)
+check("side slots are marked h, stacked ones v", (function()
+  return hasSlot(hdmiSlots, 3480, -1440).axis == "h" and hasSlot(hdmiSlots, 1560, -360).axis == "v"
+end)())
+check("no slot overlaps the neighbour", (function()
+  for _, slot in ipairs(hdmiSlots) do
+    if not slot.stay and overlapsAny(slot, { liveEdp }) then
+      return false
+    end
+  end
+  return true
+end)())
+check("every slot carries the dragged monitor's size", (function()
+  for _, slot in ipairs(hdmiSlots) do
+    if slot.w ~= 2560 or slot.h ~= 1440 then
+      return false
+    end
+  end
+  return true
+end)())
+
+-- same-size monitors: the three alignments collapse into one slot per side
+local twin = layout.slots({ x = 0, y = 0, w = 1920, h = 1080 }, { { x = 1920, y = 0, w = 1920, h = 1080 } })
+check("same-size neighbours give one slot per side plus the stay slot", #twin == 4)
+
+-- three monitors in a row: a slot that would sit on the third one is dropped
+local rowOthers = { { x = 0, y = 0, w = 1920, h = 1080 }, { x = 1920, y = 0, w = 1920, h = 1080 } }
+local rowSlots = layout.slots({ x = 5000, y = 5000, w = 1920, h = 1080 }, rowOthers)
+check("slots between two monitors are dropped", hasSlot(rowSlots, 1920, 0) == nil)
+check("no slot overlaps any other monitor", (function()
+  for _, slot in ipairs(rowSlots) do
+    if not slot.stay and overlapsAny(slot, rowOthers) then
+      return false
+    end
+  end
+  return true
+end)())
+check("slots are whole pixels", (function()
+  local odd = layout.slots({ x = 0, y = 0, w = 1001, h = 701 }, { { x = 0, y = 701, w = 1920, h = 1080 } })
+  for _, slot in ipairs(odd) do
+    if slot.x ~= math.floor(slot.x) or slot.y ~= math.floor(slot.y) then
+      return false
+    end
+  end
+  return true
+end)())
+check("a lone monitor only has its stay slot", #layout.slots({ x = 0, y = 0, w = 10, h = 10 }, {}) == 1)
+
+-- ── the map frame: room for every slot, and stable while it still fits ───────
+
+local liveRects = { liveHdmi, liveEdp }
+local frame = layout.frame(liveRects, 390, 240, 8)
+check("frame fits every slot inside the canvas", (function()
+  for _, rect in ipairs(liveRects) do
+    local others = {}
+    for _, other in ipairs(liveRects) do
+      if other ~= rect then
+        table.insert(others, other)
+      end
+    end
+    if not layout.frameHolds(frame, layout.slots(rect, others), 390, 240) then
+      return false
+    end
+  end
+  return true
+end)())
+check("frameHolds sees a rect pushed off the canvas",
+  not layout.frameHolds(frame, { { x = 100000, y = 0, w = 10, h = 10 } }, 390, 240))
+check("a fixed frame overrides fitting", (function()
+  local fixed = layout.map(liveRects, 390, 240, 0, { scale = 0.05, offsetX = 10, offsetY = 200 })
+  return fixed.scale == 0.05 and fixed.offsetX == 10
+end)())
+
+local insetMap = layout.map({ { name = "A", x = 0, y = 0, w = 2560, h = 1440 } }, 400, 200, 30)
+check("an inset map leaves a margin on the limiting axis",
+  insetMap.items[1].x >= 30 and insetMap.items[1].x + insetMap.items[1].w <= 370)
 
 print(("\n%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)
