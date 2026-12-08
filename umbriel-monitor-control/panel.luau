@@ -272,34 +272,40 @@ local function outputCard(output)
   -- Rotation: one pick, applied at once (see the header note). The key carries
   -- the live transform, so a select left showing a value whose request the
   -- service dropped re-seeds from the compositor's own answer.
-  local rotateRow = ui.row({ gap = 6, align = "center" }, {
-    ui.label({ text = tr("panel.rotation"), color = "on_surface_variant", fontSize = 11, width = 54 }),
-    ui.select({
-      key = `rot-{output.name}-{liveTransform}`,
-      options = rotationOptions(),
-      selectedIndex = config.rotationIndex(liveTransform),
-      flexGrow = 1,
-      enabled = snapshot.busy ~= true,
-      onChange = function(index, _text)
-        local value = config.TRANSFORMS[tonumber(index) + 1]
-        if value ~= nil and value ~= liveTransform then
-          request({ action = "rotate", name = output.name, transform = value })
-        end
-      end,
-    }),
+  local rotateSelect = ui.select({
+    key = `rot-{output.name}-{liveTransform}`,
+    options = rotationOptions(),
+    selectedIndex = config.rotationIndex(liveTransform),
+    flexGrow = 1,
+    enabled = snapshot.busy ~= true,
+    onChange = function(index, _text)
+      local value = config.TRANSFORMS[tonumber(index) + 1]
+      if value ~= nil and value ~= liveTransform then
+        request({ action = "rotate", name = output.name, transform = value })
+      end
+    end,
   })
 
   -- Exact position: the two logical-pixel coordinates Umbriel stores in the
   -- config, editable by hand. Enter or the crosshair sends them; dragging on
   -- the map stays the coarse move.
   local position = positionDraft(output)
-  local positionRow = ui.row({ gap = 6, align = "center" }, {
-    ui.label({ text = tr("panel.position"), color = "on_surface_variant", fontSize = 11, width = 54 }),
+  -- Rotation and position share one row: a glyph (named by its tooltip) in
+  -- front of each, the rotation select taking whatever width is left.
+  local function rowGlyph(name, tooltip)
+    return ui.row({ tooltip = tooltip, padding = 0, gap = 0 }, {
+      ui.glyph({ name = name, size = 16, color = "on_surface_variant" }),
+    })
+  end
+  local transformRow = ui.row({ gap = 6, align = "center" }, {
+    rowGlyph("rotate", tr("panel.rotation")),
+    rotateSelect,
+    rowGlyph("arrows-move", tr("panel.position")),
     ui.input({
       key = `posx-{output.name}-{position.gen}`,
       value = position.x,
       placeholder = tr("panel.position_x"),
-      width = 80,
+      width = 64,
       controlSize = "sm",
       enabled = snapshot.busy ~= true,
       submitOnEnter = true,
@@ -315,7 +321,7 @@ local function outputCard(output)
       key = `posy-{output.name}-{position.gen}`,
       value = position.y,
       placeholder = tr("panel.position_y"),
-      width = 80,
+      width = 64,
       controlSize = "sm",
       enabled = snapshot.busy ~= true,
       submitOnEnter = true,
@@ -336,7 +342,6 @@ local function outputCard(output)
         submitPosition(output)
       end,
     }),
-    ui.label({ text = tr("panel.position_unit"), color = "on_surface_variant", fontSize = 10 }),
   })
 
   local children = {
@@ -406,9 +411,7 @@ local function outputCard(output)
       }),
     }),
 
-    rotateRow,
-
-    positionRow,
+    transformRow,
   }
 
   if position.invalid == true then

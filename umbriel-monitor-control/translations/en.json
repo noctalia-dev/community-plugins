@@ -12,7 +12,7 @@
   },
   "panel": {
     "apply": "Apply mode",
-    "apply_position": "Set this exact position",
+    "apply_position": "Set this exact position (logical pixels)",
     "busy": "Applying...",
     "drag_hint": "Drag a monitor to move it - the outline shows where it snaps. Click one to edit it.",
     "flipped": "flipped",
@@ -23,7 +23,6 @@
     "persist_note": "Changes are written to the Umbriel config file and survive reboots.",
     "position": "Position",
     "position_invalid": "Position needs whole numbers in logical pixels.",
-    "position_unit": "px",
     "position_x": "x",
     "position_y": "y",
     "refresh": "Hz",
