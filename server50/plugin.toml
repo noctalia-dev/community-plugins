@@ -1,6 +1,6 @@
 id = "pietro/server50"
 name = "Server Monitor"
-version = "1.4.1"
+version = "1.4.2"
 plugin_api = 43
 author = "pietrohansel"
 license = "MIT"
