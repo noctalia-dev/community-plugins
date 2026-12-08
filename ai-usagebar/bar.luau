@@ -127,15 +127,22 @@ local function shown()
         return primary ~= nil
             and (tostring(entry.id) == primary or baseProvider(entry.id) == primary)
     end
+    local sortKey = {}
+    for _, entry in ipairs(ready) do
+        local entryRank, entryPct = rank(entry)
+        sortKey[entry] = {
+            rank = entryRank,
+            pct = entryPct,
+            primary = isPrimary(entry),
+            id = tostring(entry.id),
+        }
+    end
     table.sort(ready, function(a, b)
-        local aRank, aPct = rank(a)
-        local bRank, bPct = rank(b)
-        if aRank ~= bRank then return aRank > bRank end
-        if aPct ~= bPct then return aPct > bPct end
-        local aPrimary = isPrimary(a)
-        local bPrimary = isPrimary(b)
-        if aPrimary ~= bPrimary then return aPrimary end
-        return tostring(a.id) < tostring(b.id)
+        local ka, kb = sortKey[a], sortKey[b]
+        if ka.rank ~= kb.rank then return ka.rank > kb.rank end
+        if ka.pct ~= kb.pct then return ka.pct > kb.pct end
+        if ka.primary ~= kb.primary then return ka.primary end
+        return ka.id < kb.id
     end)
 
     if scrollTargetId ~= nil then
