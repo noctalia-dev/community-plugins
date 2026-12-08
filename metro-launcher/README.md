@@ -1,7 +1,11 @@
 # Metro Launcher
 
-A hybrid Windows 7 / Windows 8.1 style launcher for Noctalia Shell. It provides a searchable app list on the left and a fixed-slot tile grid on the right.
+A Metro-Esque launcher for Noctalia Shell. It provides a searchable app list on the left and a fixed-slot tile grid on the right.
 
+## Ai Disclosure
+This plugin was primarily for my own messing around and was heavily assisted by AI, Ive reviewed the code, and had a few other users review the code as well, No code review was done by ai.
+
+The thumbnail is made by me, im not having Ai generate art when a shitty icon works fine.
 ## Plugin
 
 | Field | Value |
