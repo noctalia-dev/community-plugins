@@ -13,7 +13,7 @@ Browse and launch games from Steam, Lutris, and Heroic Games Launcher directly f
 
 ## Requirements
 
-Requires `xdg-utils` (provides `xdg-open`) and `gcc` on PATH.
+Requires `cc` (a C compiler; the plugin runs `cc` to build the scanner) and `xdg-utils` (provides `xdg-open`) on `PATH`.
 
 ```sh
 # Debian/Ubuntu
@@ -47,11 +47,16 @@ From the launcher, type `/g` followed by a game name to search. Activate a resul
 
 In the panel: Up/Down moves the highlight and keeps it in view, the mouse wheel scrolls, and Enter launches the highlighted game. Both panels show the full game list or grid in a scroll. The side panel (`browser`) is 400 px wide and docks on the right by default; the original panel (`original`) is 680 × 560 and centered. To dock the side panel on the left instead, change its Position under Settings → Plugins.
 
+## Screenshots
+
+![Grid view with cover art, game names and runner badges](screenshots/grid.webp)
+
 ## Settings
 
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `glyph` | `glyph` | `device-gamepad-2` | Bar widget icon |
+| `panel_mode` | `select` | `original` | Panel opened by the bar widget: `original` (680 × 560 center box) or `side` (400 px sidebar dock) |
 | `sort_mode` | `select` | `last_played` | `last_played` (recent first) or `name` (A–Z) |
 | `use_launcher_history` | `bool` | `false` | Also use the play history of Steam, Lutris and Heroic; off means only plugin launches count |
 | `steampoacher_enabled` | `bool` | `false` | Enable steampoacher proxy for Steam cover art |
