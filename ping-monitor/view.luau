@@ -110,15 +110,22 @@ local function deviceCard(s, d, index)
     })
   end
 
+  -- day graph: the cell width follows the number of days and the cards per row, so 30 days still fit the card
+  -- (panel width 680, 16 px padding, 10 px between cards, 12 px inside a card); labels thin out when cells get narrow
+  local cols = tonumber(noctalia.getConfig("columns")) or 2
+  local inner = math.floor((680 - 32 - 10 * (cols - 1)) / cols) - 24
+  local cell = math.max(5, math.min(14, math.floor(inner / math.max(s.days, 1))))
+  local barW = math.max(3, cell - 3)
+  local labelEvery = math.ceil(10 / cell)
   local bars = {}
   local now = math.floor(noctalia.nowMs() / 1000)
   for i = s.days - 1, 0, -1 do
     local t = now - i * 86400
     local online = d.history[noctalia.formatTime("%Y-%m-%d", t)] == true
-    -- cells share the row width (flexGrow), so any number of days fits the card
-    table.insert(bars, ui.column({ gap = 2, align = "center", flexGrow = 1 }, {
-      ui.box({ fill = online and "primary" or "outline_variant", radius = 2, flexGrow = 1, height = online and 18 or 5 }),
-      ui.label({ text = noctalia.formatTime("%-d", t), color = "on_surface_variant", fontSize = 7 }),
+    local showLabel = (i % labelEvery) == 0
+    table.insert(bars, ui.column({ gap = 2, align = "center", width = cell }, {
+      ui.box({ fill = online and "primary" or "outline_variant", radius = 2, width = barW, height = online and 18 or 5 }),
+      ui.label({ text = showLabel and noctalia.formatTime("%-d", t) or " ", color = "on_surface_variant", fontSize = 7 }),
     }))
   end
 
@@ -143,7 +150,7 @@ local function deviceCard(s, d, index)
         latencyLabel(d) or ui.label({ text = "", fontSize = 12 }),
       }),
     }),
-    ui.row({ gap = 2, align = "end" }, bars),
+    ui.row({ gap = 2, justify = "start" }, bars),
     ui.label({ text = noctalia.tr("panel.last_ping") .. " " .. fmt(d.lastPing), color = "on_surface_variant", fontSize = 11 }),
     ui.separator({}),
     ui.row({ gap = 4, align = "center" }, {
