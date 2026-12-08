@@ -1,0 +1,1161 @@
+-- Metro Launcher (hybrid Win7 list + Win8.1 tiles) - fixed-slot grid
+local apps = {}
+local appsLoaded = false
+local loading = false
+local loadError = nil
+local query = ""
+local selectedIndex = 1
+local openCount = 0
+local scanRequested = false
+local iconCache = {}
+local menuAppId = ""
+local listSelectedAppId = ""
+local listEditName = ""
+local listEditIcon = ""
+local listEditArgs = ""
+local hiddenApps = {}
+local showHidden = false
+local listActionSize = 24
+
+local pending = {}
+local pendingIndex = 1
+local seen = {}
+
+-- Fixed-slot grid model
+local gridCols = 4
+local gridRows = 4
+local cells = {} -- row-major: index = (r-1)*gridCols + c, value = nil or {kind="app",id,label,size} or {kind="separator",label}
+local selectedCell = 0
+local renameText = ""
+local editIconText = ""
+local editArgsText = ""
+local arrangeMode = false
+local lastClickCell = 0
+local lastClickMs = 0
+
+local function trim(s)
+  if s == nil then return "" end
+  return (string.gsub(s, "^%s*(.-)%s*$", "%1"))
+end
+local function lower(s) return string.lower(s or "") end
+local function contains(hay, needle)
+  if needle == "" then return true end
+  local ok, res = pcall(function() return string.find(lower(hay), lower(needle), 1, true) ~= nil end)
+  return ok and res
+end
+local function splitLines(s)
+  local t = {}
+  for line in string.gmatch((s or "") .. "\n", "(.-)\n") do table.insert(t, line) end
+  return t
+end
+
+local function cachePath()
+  local dir = noctalia.pluginDataDir()
+  if not dir then return nil end
+  return dir .. "/apps-cache.json"
+end
+local function gridPath()
+  local dir = noctalia.pluginDataDir()
+  if not dir then return nil end
+  return dir .. "/grid.json"
+end
+
+local function hiddenPath()
+  local dir = noctalia.pluginDataDir()
+  if not dir then return nil end
+  return dir .. "/hidden.json"
+end
+
+local function saveHidden()
+  local path = hiddenPath()
+  if not path then return end
+  local list = {}
+  for k,v in pairs(hiddenApps) do if v then table.insert(list, k) end end
+  table.sort(list)
+  local ok, encoded = pcall(function() return noctalia.json.encode({ version = 1, hidden = list }) end)
+  if ok and type(encoded) == "string" then pcall(function() noctalia.writeFile(path, encoded) end) end
+end
+
+local function loadHidden()
+  local path = hiddenPath()
+  if not path then return end
+  local raw = noctalia.readFile(path)
+  if type(raw) ~= "string" or raw == "" then return end
+  local ok, data = pcall(function() return noctalia.json.decode(raw) end)
+  if not ok or type(data) ~= "table" or type(data.hidden) ~= "table" then return end
+  hiddenApps = {}
+  for _, id in ipairs(data.hidden) do
+    if type(id) == "string" and id ~= "" then hiddenApps[id] = true end
+  end
+end
+
+local function isHiddenApp(id)
+  return hiddenApps[tostring(id or "")] == true
+end
+
+function toggleHideListApp()
+  local id = listSelectedAppId
+  if id == "" then return end
+  if hiddenApps[id] then hiddenApps[id] = nil else hiddenApps[id] = true end
+  pcall(function() saveHidden() end)
+  render()
+end
+
+function toggleHideAppById(id)
+  id = tostring(id or "")
+  if id == "" then return end
+  if hiddenApps[id] then hiddenApps[id] = nil else hiddenApps[id] = true end
+  pcall(function() saveHidden() end)
+  render()
+end
+
+function toggleShowHidden()
+  showHidden = not showHidden
+  render()
+end
+
+local function totalCells() return gridCols * gridRows end
+local function cellIndex(row, col) return (row - 1) * gridCols + col end
+local function cellRowCol(i)
+  local r = math.floor((i - 1) / gridCols) + 1
+  local c = ((i - 1) % gridCols) + 1
+  return r, c
+end
+
+local function ensureCells()
+  local n = totalCells()
+  for i = 1, n do
+    if cells[i] == nil then cells[i] = false end
+  end
+  for i = n + 1, #cells do cells[i] = nil end
+end
+
+local function normalizeCell(t)
+  if type(t) ~= "table" then return false end
+  local kind = t.kind or "app"
+  if kind == "separator" then
+    return { kind = "separator", label = tostring(t.label or "Group") }
+  end
+  if kind ~= "app" then return false end
+  if type(t.id) ~= "string" or t.id == "" then return false end
+  local size = t.size or "medium"
+  if size ~= "small" and size ~= "medium" and size ~= "wide" then size = "medium" end
+  return { kind = "app", id = t.id, label = tostring(t.label or ""), size = size, icon = tostring(t.icon or ""), args = tostring(t.args or "") }
+end
+
+local function saveGrid()
+  local path = gridPath()
+  if not path then return end
+  local out = { version = 2, cols = gridCols, rows = gridRows, cells = {} }
+  for i = 1, totalCells() do
+    local v = cells[i]
+    if type(v) == "table" then out.cells[i] = v else out.cells[i] = false end
+  end
+  local ok, encoded = pcall(function() return noctalia.json.encode(out) end)
+  if ok and type(encoded) == "string" then pcall(function() noctalia.writeFile(path, encoded) end) end
+end
+
+local function loadGrid()
+  local path = gridPath()
+  if path then
+    local raw = noctalia.readFile(path)
+    if type(raw) == "string" and raw ~= "" then
+      local ok, data = pcall(function() return noctalia.json.decode(raw) end)
+      if ok and type(data) == "table" and type(data.cells) == "table" then
+        gridCols = tonumber(data.cols) or 4
+        gridRows = tonumber(data.rows) or 4
+        if gridCols < 2 then gridCols = 2 end
+        if gridCols > 8 then gridCols = 8 end
+        if gridRows < 1 then gridRows = 1 end
+        if gridRows > 20 then gridRows = 20 end
+        cells = {}
+        for i = 1, totalCells() do
+          cells[i] = normalizeCell(data.cells[i])
+        end
+        ensureCells()
+        return
+      end
+    end
+  end
+  -- migrate old tiles.json (list) into fixed grid
+  local oldPath = noctalia.pluginDataDir()
+  if oldPath then oldPath = oldPath .. "/tiles.json" end
+  cells = {}
+  gridRows = 4
+  ensureCells()
+  if oldPath then
+    local raw = noctalia.readFile(oldPath)
+    if type(raw) == "string" and raw ~= "" then
+      local ok, data = pcall(function() return noctalia.json.decode(raw) end)
+      if ok and type(data) == "table" and type(data.tiles) == "table" then
+        local r, c = 1, 1
+        for _, t in ipairs(data.tiles) do
+          local nt = normalizeCell(t)
+          if nt then
+            if nt.kind == "separator" then
+              -- place separator at start of next row
+              if c ~= 1 then r = r + 1; c = 1 end
+              if r > gridRows then gridRows = r; ensureCells() end
+              cells[cellIndex(r, c)] = nt
+              r = r + 1; c = 1
+              if r > gridRows then gridRows = r; ensureCells() end
+            else
+              local span = (nt.size == "wide") and 2 or 1
+              if c + span - 1 > gridCols then r = r + 1; c = 1 end
+              if r > gridRows then gridRows = r; ensureCells() end
+              cells[cellIndex(r, c)] = nt
+              c = c + span
+              if c > gridCols then r = r + 1; c = 1 end
+              if r > gridRows then gridRows = r; ensureCells() end
+            end
+          end
+        end
+        pcall(function() saveGrid() end)
+        return
+      end
+    end
+  end
+  -- migrate pinned setting
+  local okp, pinnedIds = pcall(function() return noctalia.getConfig("pinned") end)
+  if okp and type(pinnedIds) == "table" then
+    local i = 1
+    for _, id in ipairs(pinnedIds) do
+      if type(id) == "string" and id ~= "" and i <= totalCells() then
+        cells[i] = { kind = "app", id = id, label = "", size = "medium" }
+        i = i + 1
+      end
+    end
+  end
+  pcall(function() saveGrid() end)
+end
+
+local function parseDesktop(content, desktopId)
+  local inDesktop = false
+  local name, generic, exec, nodisplay, hidden = nil, nil, nil, false, false
+  for _, line in ipairs(splitLines(content)) do
+    line = trim(line)
+    if line == "[Desktop Entry]" then inDesktop = true
+    elseif string.match(line, "^%[") then
+      if inDesktop then break end
+      inDesktop = false
+    elseif inDesktop and line ~= "" and not string.match(line, "^#") then
+      local eq = string.find(line, "=", 1, true)
+      if eq then
+        local k = string.sub(line, 1, eq - 1)
+        local v = trim(string.sub(line, eq + 1))
+        if k == "Name" and not name then name = v
+        elseif k == "GenericName" and not generic then generic = v
+        elseif k == "Exec" and not exec then exec = v
+        elseif k == "NoDisplay" then nodisplay = (lower(v) == "true")
+        elseif k == "Hidden" then hidden = (lower(v) == "true") end
+      end
+    end
+  end
+  if not name or name == "" or not exec or exec == "" then return nil end
+  if nodisplay or hidden then return nil end
+  return { id = desktopId, name = name, generic = generic or "" }
+end
+
+local function buildPending()
+  pending = {}
+  pendingIndex = 1
+  seen = {}
+  local home = noctalia.getenv("HOME") or ""
+  local dirs = { "/usr/share/applications", "/usr/local/share/applications", home .. "/.local/share/applications", home .. "/Applications", home .. "/.local/share/flatpak/exports/share/applications", "/var/lib/flatpak/exports/share/applications", "/var/lib/snapd/desktop/applications" }
+  for _, dir in ipairs(dirs) do
+    if dir ~= "" then
+      local ok, files = pcall(function() return noctalia.listDir(dir) end)
+      if ok and type(files) == "table" then
+        for _, f in ipairs(files) do
+          if type(f) == "string" and string.match(f, "%.desktop$") then
+            table.insert(pending, { dir = dir, file = f })
+          end
+        end
+      end
+    end
+  end
+end
+
+local function loadCache()
+  local path = cachePath()
+  if not path then return false end
+  local raw = noctalia.readFile(path)
+  if type(raw) ~= "string" or raw == "" then return false end
+  local ok, data = pcall(function() return noctalia.json.decode(raw) end)
+  if not ok or type(data) ~= "table" or type(data.apps) ~= "table" then return false end
+  apps = data.apps
+  pendingIndex = tonumber(data.pendingIndex) or 1
+  buildPending()
+  appsLoaded = true
+  seen = {}
+  for _, a in ipairs(apps) do
+    if type(a) == "table" and type(a.id) == "string" then seen[a.id] = true end
+  end
+  return #apps > 0
+end
+
+local function saveCache()
+  local path = cachePath()
+  if not path then return end
+  local payload = { version = 1, pendingIndex = pendingIndex, pendingTotal = #pending, apps = apps }
+  local ok, encoded = pcall(function() return noctalia.json.encode(payload) end)
+  if ok and type(encoded) == "string" then pcall(function() noctalia.writeFile(path, encoded) end) end
+end
+
+local function stepLoad(batch)
+  local n = 0
+  while pendingIndex <= #pending and n < batch do
+    local item = pending[pendingIndex]
+    pendingIndex = pendingIndex + 1
+    n = n + 1
+    local f = item.file
+    local id = string.gsub(f, "%.desktop$", "")
+    if not seen[id] then
+      local ok, content = pcall(function() return noctalia.readFile(item.dir .. "/" .. f) end)
+      if ok and type(content) == "string" then
+        local ok2, app = pcall(function() return parseDesktop(content, id) end)
+        if ok2 and app then seen[id] = true; table.insert(apps, app) end
+      end
+    end
+  end
+end
+
+local function startBackgroundScan()
+  if scanRequested then return end
+  local path = cachePath()
+  if not path then return end
+  scanRequested = true
+  local py = [[import os,json,sys,re
+home=os.path.expanduser('~')
+dirs=['/usr/share/applications','/usr/local/share/applications',os.path.join(home,'.local/share/applications'),
+      os.path.join(home,'Applications'),
+      os.path.join(home,'.local/share/flatpak/exports/share/applications'),
+      '/var/lib/flatpak/exports/share/applications',
+      '/var/lib/snapd/desktop/applications']
+# also include XDG_DATA_DIRS
+xdg=os.environ.get('XDG_DATA_DIRS','/usr/local/share:/usr/share')
+for base in xdg.split(':'):
+    base=base.strip()
+    if base:
+        d=os.path.join(base,'applications')
+        if d not in dirs: dirs.append(d)
+seen=set(); apps=[]
+for d in dirs:
+    try: files=os.listdir(d)
+    except: continue
+    for f in sorted(files):
+        if not f.endswith('.desktop'): continue
+        did=f[:-8]
+        if did in seen: continue
+        p=os.path.join(d,f)
+        try:
+            with open(p,'r',errors='ignore') as fh: lines=fh.read().splitlines()
+        except: continue
+        in_de=False; name=''; generic=''; execv=''; nod=False; hid=False
+        for ln in lines:
+            ln=ln.strip()
+            if ln=='[Desktop Entry]': in_de=True; continue
+            if ln.startswith('[') and in_de: break
+            if not in_de or not ln or ln.startswith('#') or '=' not in ln: continue
+            k,v=ln.split('=',1); v=v.strip()
+            if k=='Name' and not name: name=v
+            elif k=='GenericName' and not generic: generic=v
+            elif k=='Exec' and not execv: execv=v
+            elif k=='NoDisplay': nod=v.lower()=='true'
+            elif k=='Hidden': hid=v.lower()=='true'
+        if not name or not execv or nod or hid: continue
+        seen.add(did); apps.append({'id':did,'name':name,'generic':generic})
+# AppImages
+appimage_dirs=[os.path.join(home,'Applications'), os.path.join(home,'AppImages'), os.path.join(home,'.local/bin')]
+for d in appimage_dirs:
+    try: files=os.listdir(d)
+    except: continue
+    for f in sorted(files):
+        if not (f.lower().endswith('.appimage')): continue
+        p=os.path.join(d,f)
+        if not os.path.isfile(p): continue
+        did='appimage:'+p
+        if did in seen: continue
+        name=f
+        # clean up name
+        name=re.sub(r'(?i)\.appimage$','',name)
+        name=re.sub(r'-x86_64.*$','',name)
+        name=re.sub(r'-amd64.*$','',name)
+        name=re.sub(r'[-_][0-9]+(\.[0-9]+).*$', '', name)
+        name=name.replace('-',' ').replace('_',' ').strip() or f
+        seen.add(did); apps.append({'id':did,'name':name,'generic':'AppImage','exec':p})
+apps.sort(key=lambda a:a['name'].lower())
+out={'version':1,'pendingIndex':999999,'pendingTotal':len(apps),'apps':apps}
+path=sys.argv[1]
+os.makedirs(os.path.dirname(path),exist_ok=True)
+tmp=path+'.tmp'
+with open(tmp,'w') as fh: json.dump(out,fh)
+os.replace(tmp,path)
+print('ok')
+]]
+  noctalia.runAsync({"python3", "-c", py, path}, function(result)
+    scanRequested = false
+    if result and result.exitCode == 0 then
+      local cached = false
+      pcall(function() cached = loadCache() end)
+      if cached then
+        appsLoaded = true
+        loading = false
+        pendingIndex = #pending + 1
+        pcall(function() render() end)
+      end
+    else
+      pcall(function() render() end)
+    end
+  end)
+end
+
+local function startLoading()
+  if appsLoaded or loading then return end
+  loading = true
+  loadError = nil
+  apps = {}
+  buildPending()
+  for i = 1, 4 do
+    if pendingIndex > #pending then break end
+    pcall(function() stepLoad(5) end)
+  end
+  table.sort(apps, function(a, b) return lower(a.name) < lower(b.name) end)
+  startBackgroundScan()
+end
+
+function rescanApps()
+  apps = {}
+  appsLoaded = false
+  loading = false
+  scanRequested = false
+  pending = {}
+  pendingIndex = 1
+  seen = {}
+  iconCache = {}
+  local path = cachePath()
+  if path then pcall(function() noctalia.removeFile(path) end) end
+  startLoading()
+  render()
+end
+
+local function appById(id)
+  for _, a in ipairs(apps) do if a.id == id then return a end end
+  return nil
+end
+
+local function iconFor(appId, size)
+  local key = tostring(appId) .. "@" .. tostring(size)
+  if iconCache[key] ~= nil then
+    if iconCache[key] == false then return nil end
+    return iconCache[key]
+  end
+  local p = nil
+  local ok, res = pcall(function() return noctalia.appIconPath(appId, size) end)
+  if ok and type(res) == "string" and res ~= "" then p = res end
+  iconCache[key] = p or false
+  return p
+end
+
+local function displayNameForCell(t)
+  if not t then return "" end
+  if t.kind == "separator" then return t.label or "Group" end
+  if t.label and t.label ~= "" then return t.label end
+  local a = appById(t.id)
+  return a and a.name or t.id
+end
+
+local function filteredApps()
+  local q = trim(query)
+  local maxResults = 10
+  local ok, mr = pcall(function() return noctalia.getConfig("max_results") end)
+  if ok and tonumber(mr) then maxResults = tonumber(mr) end
+  local limit = (q == "") and 120 or maxResults
+  local out = {}
+  for _, a in ipairs(apps) do
+    local hidden = isHiddenApp(a.id)
+    if (showHidden or not hidden) and (q == "" or contains(a.name, q) or contains(a.generic, q) or contains(a.id, q)) then
+      table.insert(out, a)
+      if #out >= limit then break end
+    end
+  end
+  return out
+end
+
+local function appPath(app)
+  if not app then return nil end
+  local id = tostring(app.id or "")
+  if string.match(id, "^appimage:") then return string.sub(id, 10) end
+  local home = noctalia.getenv("HOME") or ""
+  local candidates = {
+    home .. "/.local/share/applications/" .. id .. ".desktop",
+    "/usr/share/applications/" .. id .. ".desktop",
+    "/usr/local/share/applications/" .. id .. ".desktop",
+    home .. "/.local/share/flatpak/exports/share/applications/" .. id .. ".desktop",
+    "/var/lib/flatpak/exports/share/applications/" .. id .. ".desktop",
+  }
+  for _, p in ipairs(candidates) do
+    if noctalia.fileExists(p) then return p end
+  end
+  return nil
+end
+
+local function launchApp(app)
+  if not app then return end
+  local id = tostring(app.id or "")
+  local extra = trim(app.args or "")
+  if string.match(id, "^appimage:") then
+    local path = string.sub(id, 10)
+    if extra ~= "" then
+      -- simple split by spaces
+      local cmd = {"sh","-lc", string.format('%q', path) .. " " .. extra}
+      pcall(function() noctalia.runAsync(cmd) end)
+    else
+      pcall(function() noctalia.runAsync({path}) end)
+    end
+  else
+    if extra ~= "" then
+      local path = appPath(app)
+      if path then
+        pcall(function() noctalia.runAsync({"sh","-lc", "gtk-launch " .. string.format('%q', id) .. " " .. extra}) end)
+      else
+        pcall(function() noctalia.runAsync({"gtk-launch", id}) end)
+      end
+    else
+      pcall(function() noctalia.runAsync({"gtk-launch", id}) end)
+    end
+  end
+  panel.close()
+end
+
+local function canPlaceAppAt(index, size)
+  local r, c = cellRowCol(index)
+  local span = (size == "wide") and 2 or 1
+  if c + span - 1 > gridCols then return false end
+  for i = 0, span - 1 do
+    local idx = index + i
+    if idx < 1 or idx > totalCells() then return false end
+  end
+  return true
+end
+
+local function placeAppAt(index, appId, size)
+  size = size or "medium"
+  if not canPlaceAppAt(index, size) then return false end
+  local span = (size == "wide") and 2 or 1
+  -- clear target slots (including wide second slot occupant)
+  for i = 0, span - 1 do
+    local idx = index + i
+    local ex = cells[idx]
+    if type(ex) == "table" and ex.kind == "app" and ex.size == "wide" and i == 0 then
+      -- handled
+    end
+    cells[idx] = false
+  end
+  -- if placing into second half of a wide tile, clear its origin
+  local prev = cells[index]
+  cells[index] = { kind = "app", id = appId, label = "", size = size }
+  if span == 2 then
+    cells[index + 1] = { kind = "wide_skip" }
+  end
+  return true
+end
+
+local function findFirstFreeSlot(size)
+  local span = (size == "wide") and 2 or 1
+  for i = 1, totalCells() do
+    local r, c = cellRowCol(i)
+    if c + span - 1 <= gridCols then
+      local ok = true
+      for j = 0, span - 1 do
+        local v = cells[i + j]
+        if type(v) == "table" then ok = false; break end
+      end
+      if ok then return i end
+    end
+  end
+  return nil
+end
+
+local function clearWideSkipOrOrigin(index)
+  local v = cells[index]
+  if type(v) == "table" and v.kind == "wide_skip" then
+    -- find origin to left
+    if index > 1 then
+      local left = cells[index - 1]
+      if type(left) == "table" and left.kind == "app" and left.size == "wide" then
+        cells[index - 1] = false
+      end
+    end
+    cells[index] = false
+    return
+  end
+  if type(v) == "table" and v.kind == "app" and v.size == "wide" then
+    local r, c = cellRowCol(index)
+    if c < gridCols then cells[index + 1] = false end
+  end
+  cells[index] = false
+end
+
+local function addAppTile(appId)
+  local idx = findFirstFreeSlot("medium")
+  if not idx then
+    -- add a row
+    gridRows = gridRows + 1
+    ensureCells()
+    idx = findFirstFreeSlot("medium")
+  end
+  if idx then
+    placeAppAt(idx, appId, "medium")
+    selectedCell = idx
+    pcall(function() saveGrid() end)
+  end
+  render()
+end
+
+local function setSelectedCellSize(size)
+  local idx = selectedCell
+  if idx < 1 or idx > totalCells() then return end
+  local v = cells[idx]
+  if type(v) ~= "table" or v.kind ~= "app" then return end
+  local id = v.id
+  local label = v.label or ""
+  clearWideSkipOrOrigin(idx)
+  if not canPlaceAppAt(idx, size) then
+    -- try to place nearby (left) for wide
+    local placed = false
+    if size == "wide" then
+      local r,c = cellRowCol(idx)
+      if c > 1 and canPlaceAppAt(idx - 1, "wide") then
+        idx = idx - 1
+        clearWideSkipOrOrigin(idx)
+        placed = canPlaceAppAt(idx, "wide")
+      end
+    end
+    if not placed then
+      -- fallback
+      cells[idx] = { kind="app", id=id, label=label, size="medium" }
+      pcall(function() saveGrid() end)
+      render()
+      return
+    end
+  end
+  cells[idx] = { kind="app", id=id, label=label, size=size }
+  if size == "wide" then cells[idx + 1] = { kind="wide_skip" } end
+  selectedCell = idx
+  pcall(function() saveGrid() end)
+  render()
+end
+
+local function renameSelectedCell()
+  local idx = selectedCell
+  if idx < 1 or idx > totalCells() then return end
+  local v = cells[idx]
+  if type(v) ~= "table" then return end
+  if v.kind == "app" then v.label = trim(renameText)
+  elseif v.kind == "separator" then v.label = trim(renameText) end
+  pcall(function() saveGrid() end)
+  render()
+end
+
+local function applySelectedIconArgs()
+  local idx = selectedCell
+  if idx < 1 or idx > totalCells() then return end
+  local v = cells[idx]
+  if type(v) ~= "table" or v.kind ~= "app" then return end
+  v.icon = trim(editIconText)
+  v.args = trim(editArgsText)
+  -- clear icon cache for this id so new icon can be picked up
+  for k,_ in pairs(iconCache) do
+    if string.find(k, tostring(v.id) .. "@", 1, true) == 1 then iconCache[k] = nil end
+  end
+  pcall(function() saveGrid() end)
+  render()
+end
+
+local function openSelectedLocation()
+  local idx = selectedCell
+  if idx < 1 or idx > totalCells() then return end
+  local v = cells[idx]
+  if type(v) ~= "table" or v.kind ~= "app" then return end
+  local p = appPath({ id = v.id })
+  if p then
+    pcall(function() noctalia.runAsync({"sh","-lc", "xdg-open " .. string.format('%q', (p:match('(.*/)') or p))}) end)
+  end
+end
+
+local function removeSelectedCell()
+  local idx = selectedCell
+  if idx < 1 or idx > totalCells() then return end
+  clearWideSkipOrOrigin(idx)
+  pcall(function() saveGrid() end)
+  render()
+end
+
+local function addSeparatorRow()
+  gridRows = gridRows + 1
+  ensureCells()
+  local first = cellIndex(gridRows, 1)
+  cells[first] = { kind="separator", label="New group" }
+  selectedCell = first
+  renameText = "New group"
+  pcall(function() saveGrid() end)
+  render()
+end
+
+function onTileDrop(payload, value, dragType)
+  if type(payload) ~= "string" or payload == "" then return end
+  local to = tonumber(tostring(value or ""))
+  if not to or to < 1 or to > totalCells() then return end
+  local dt = tostring(dragType or "")
+
+  if dt == "tile" or string.match(payload, "^tile:") then
+    local from = tonumber(string.match(payload, "^tile:(%d+)$")) or tonumber(string.match(payload, "^(%d+)$"))
+    if not from or from < 1 or from > totalCells() then return end
+    if from == to then return end
+    local src = cells[from]
+    if type(src) ~= "table" or src.kind == "wide_skip" then return end
+    -- remove source
+    clearWideSkipOrOrigin(from)
+    local size = (src.kind == "app" and src.size) or "medium"
+    if src.kind == "separator" then
+      -- separators occupy one cell; place into target
+      clearWideSkipOrOrigin(to)
+      cells[to] = src
+    else
+      if not canPlaceAppAt(to, size) then
+        -- put back
+        placeAppAt(from, src.id, size)
+        cells[from].label = src.label or ""
+        render(); return
+      end
+      clearWideSkipOrOrigin(to)
+      cells[to] = { kind="app", id=src.id, label=src.label or "", size=size }
+      if size == "wide" then cells[to+1] = { kind="wide_skip" } end
+    end
+    selectedCell = to
+    pcall(function() saveGrid() end)
+    render()
+    return
+  end
+
+  -- app from list
+  local size = "medium"
+  if not canPlaceAppAt(to, size) then
+    local free = findFirstFreeSlot(size)
+    if not free then
+      gridRows = gridRows + 1; ensureCells(); free = findFirstFreeSlot(size)
+    end
+    to = free or to
+  end
+  if to and canPlaceAppAt(to, size) then
+    clearWideSkipOrOrigin(to)
+    cells[to] = { kind="app", id=payload, label="", size="medium" }
+    selectedCell = to
+    pcall(function() saveGrid() end)
+  end
+  render()
+end
+
+function onTileRenameChange(v)
+  renameText = tostring(v or "")
+end
+function onTileIconChange(v)
+  editIconText = tostring(v or "")
+end
+function onTileArgsChange(v)
+  editArgsText = tostring(v or "")
+end
+
+function onAppMenuAction(actionId, appId)
+  local id = tostring(appId or menuAppId or "")
+  if id == "" then return end
+  if actionId == "add" then
+    addAppTile(id)
+  elseif actionId == "open_location" then
+    local p = appPath({ id = id })
+    if p then
+      pcall(function() noctalia.runAsync({"sh","-lc", "xdg-open " .. string.format('%q', (p:match('(.*/)') or p))}) end)
+    else
+      pcall(function() noctalia.notify("Metro", "No file path found for " .. id) end)
+    end
+  elseif actionId == "copy_path" then
+    local p = appPath({ id = id }) or id
+    pcall(function() noctalia.copyToClipboard(p, "text/plain") end)
+    noctalia.notify("Metro", "Copied path")
+  end
+end
+
+function selectListApp(appId)
+  listSelectedAppId = tostring(appId or "")
+  local a = appById(listSelectedAppId)
+  listEditName = a and (a.name or "") or ""
+  listEditIcon = ""
+  listEditArgs = ""
+  render()
+end
+
+function onListNameChange(v) listEditName = tostring(v or "") end
+function onListIconChange(v) listEditIcon = tostring(v or "") end
+function onListArgsChange(v) listEditArgs = tostring(v or "") end
+
+function openListAppLocation()
+  local id = listSelectedAppId
+  if id == "" then return end
+  local p = appPath({ id = id })
+  if p then
+    pcall(function() noctalia.runAsync({"sh","-lc", "xdg-open " .. string.format('%q', (p:match('(.*/)') or p))}) end)
+  else
+    pcall(function() noctalia.notify("Metro", "No file path found for " .. id) end)
+  end
+end
+
+function copyListAppPath()
+  local id = listSelectedAppId
+  if id == "" then return end
+  local p = appPath({ id = id }) or id
+  pcall(function() noctalia.copyToClipboard(p, "text/plain") end)
+  pcall(function() noctalia.notify("Metro", "Copied: " .. p) end)
+end
+
+function addListAppToTiles()
+  if listSelectedAppId == "" then return end
+  local id = listSelectedAppId
+  local idx = findFirstFreeSlot("medium")
+  if not idx then
+    gridRows = gridRows + 1
+    ensureCells()
+    idx = findFirstFreeSlot("medium")
+  end
+  if idx then
+    placeAppAt(idx, id, "medium")
+    cells[idx].label = trim(listEditName)
+    cells[idx].icon = trim(listEditIcon)
+    cells[idx].args = trim(listEditArgs)
+    if cells[idx].label == (appById(id) and appById(id).name or "") then cells[idx].label = "" end
+    selectedCell = idx
+    pcall(function() saveGrid() end)
+  end
+  render()
+end
+
+function openAppMenu(appId)
+  -- Select app and show inline editor (reliable). Also try context menu (needs pointer context).
+  selectListApp(appId)
+  menuAppId = tostring(appId or "")
+  pcall(function()
+    panel.openContextMenu({
+      items = {
+        { id = "add", label = "Add to tiles" },
+        { id = "open_location", label = "Open file location" },
+        { id = "copy_path", label = "Copy path" },
+      },
+      onActivate = "onAppMenuAction",
+      context = menuAppId,
+    })
+  end)
+end
+
+local function makeAppRow(app, index)
+  local selected = (index == selectedIndex)
+  local props = { key = "app-" .. tostring(app.id), gap = 8, align = "center", paddingH = 10, paddingV = 8, radius = 8 }
+  if selected then props.fill = "primary/0.18" end
+  local iconPath = iconFor(app.id, 32)
+  local iconNode
+  if iconPath then
+    iconNode = ui.image({ path = iconPath, width = 22, height = 22, radius = 4, fit = "contain" })
+  else
+    iconNode = ui.glyph({ name = "app-window", size = 18, color = "on_surface/0.8" })
+  end
+  local hidden = isHiddenApp(app.id)
+  local nameText = app.name .. (hidden and " (hidden)" or "")
+  local actionSize = listActionSize or 24
+  local actionGlyph = math.max(10, math.floor(actionSize * 0.55))
+  return ui.row(props, {
+    ui.dragSource({ dragType = "app", payload = app.id, gap = 8, align = "center", flexGrow = 1, onClick = function() launchApp(app) end }, {
+      iconNode,
+      ui.column({ gap = 2, flexGrow = 1 }, {
+        ui.label({ text = nameText, fontSize = 13, fontWeight = selected and "bold" or "normal", maxLines = 1, color = hidden and "on_surface/0.45" or nil }),
+        ui.label({ text = (app.generic ~= "" and app.generic or app.id), fontSize = 10, color = "on_surface/0.6", maxLines = 1 }),
+      }),
+    }),
+    ui.row({ gap = 2, align = "center" }, {
+      ui.button({ glyph = hidden and "eye" or "eye-off", variant = "ghost", glyphSize = actionGlyph, height = actionSize, width = actionSize, tooltip = hidden and "Unhide" or "Hide", onClick = function() toggleHideAppById(app.id) end }),
+      ui.button({ glyph = "dots-vertical", variant = "ghost", glyphSize = actionGlyph, height = actionSize, width = actionSize, tooltip = "Details / edit", onClick = function() selectListApp(app.id) end }),
+    }),
+  })
+end
+
+local function makeCell(index)
+  local v = cells[index]
+  if type(v) == "table" and v.kind == "wide_skip" then
+    return nil -- rendered as part of wide tile
+  end
+
+  local isSel = (index == selectedCell)
+  if type(v) == "table" and v.kind == "separator" then
+    local sepProps = { key = "sep-" .. tostring(index), gap = 8, align = "center", paddingH = 6, paddingV = 4, radius = 6 }
+    if isSel then sepProps.fill = "primary/0.12" end
+    local sepRow = ui.row(sepProps, {
+      ui.label({ text = (v.label ~= "" and v.label or "Group"), fontSize = 12, fontWeight = "bold", color = "on_surface/0.8" }),
+      ui.separator({ thickness = 1, color = "outline_variant/0.5", flexGrow = 1 }),
+    })
+    return ui.dropZone({ accepts = {"app","tile"}, value = tostring(index), onDrop = "onTileDrop", direction = "row", flexGrow = 1 }, {
+      ui.dragSource({ dragType = "tile", payload = "tile:" .. tostring(index), flexGrow = 1, onClick = function() selectedCell = index; renameText = v.label or ""; render() end }, { sepRow })
+    })
+  end
+
+  if type(v) == "table" and v.kind == "app" then
+    local w, h = 120, 110
+    if v.size == "small" then h = 84 end
+    if v.size == "wide" then w = 250 end
+    local name = displayNameForCell(v)
+    local iconPath = nil
+    if v.icon and v.icon ~= "" then iconPath = v.icon else iconPath = iconFor(v.id, 64) end
+    local iconNode
+    if iconPath then
+      iconNode = ui.image({ path = iconPath, width = (v.size == "small" and 28 or 40), height = (v.size == "small" and 28 or 40), radius = 8, fit = "contain" })
+    else
+      iconNode = ui.glyph({ name = "app-window", size = (v.size == "small" and 24 or 30), color = "primary" })
+    end
+    local props = {
+      key = "tile-" .. tostring(index) .. "-" .. tostring(v.id),
+      width = w, height = h, gap = 8, align = "center", justify = "center", radius = 10,
+      fill = isSel and "primary/0.18" or "surface_container/0.55",
+      border = isSel and "primary/0.8" or "outline_variant/0.35",
+      borderWidth = 1, padding = 10,
+      tooltip = name .. " (click to select, click again to launch)",
+    }
+    local tile = ui.column(props, {
+      iconNode,
+      ui.label({ text = name, fontSize = 11, maxLines = 2, textAlign = "center", maxWidth = w - 16 }),
+    })
+    return ui.dropZone({ accepts = {"app","tile"}, value = tostring(index), onDrop = "onTileDrop", direction = "column" }, {
+      ui.dragSource({ dragType = "tile", payload = "tile:" .. tostring(index), onClick = function()
+        local now = 0
+        pcall(function() now = noctalia.nowMs() or 0 end)
+        local isDouble = (selectedCell == index and lastClickCell == index and now > 0 and (now - lastClickMs) <= 450)
+        lastClickCell = index
+        lastClickMs = now
+        if isDouble then
+          local app = appById(v.id)
+          if app then launchApp(app) end
+          return
+        end
+        selectedCell = index
+        renameText = v.label or ""
+        editIconText = v.icon or ""
+        editArgsText = v.args or ""
+        render()
+      end }, { tile })
+    })
+  end
+
+  -- empty slot
+  local showSlot = arrangeMode
+  local box = ui.box({
+    width = 120, height = 110, radius = 10,
+    fill = showSlot and "surface_container/0.12" or "surface_container/0.01",
+    border = showSlot and "outline_variant/0.15" or "outline_variant/0.01",
+    borderWidth = 1,
+  })
+  return ui.dropZone({ accepts = {"app","tile"}, value = tostring(index), onDrop = "onTileDrop", direction = "column" }, {
+    ui.dragSource({ dragType = "tile", payload = "tile:" .. tostring(index), onClick = function() selectedCell = index; render() end }, { box })
+  })
+end
+
+function render()
+  local okAs, as = pcall(function() return noctalia.getConfig("list_action_size") end)
+  if okAs and tonumber(as) then listActionSize = tonumber(as) else listActionSize = 24 end
+  local results = filteredApps()
+  if selectedIndex > #results then selectedIndex = 1 end
+  if selectedIndex < 1 then selectedIndex = 1 end
+
+  local listChildren = {}
+  if loading or scanRequested then
+    table.insert(listChildren, ui.label({ text = "Scanning apps in background... " .. tostring(#apps) .. " found so far", color = "on_surface/0.7", fontSize = 12 }))
+  end
+  if #results == 0 and not loading and not scanRequested then
+    table.insert(listChildren, ui.label({ text = "No apps found", color = "on_surface/0.6", fontSize = 13 }))
+  else
+    for i, app in ipairs(results) do table.insert(listChildren, makeAppRow(app, i)) end
+  end
+
+  local leftChildren = {
+    ui.row({ gap = 8, align = "center" }, {
+      ui.glyph({ name = "search", size = 16, color = "on_surface/0.7" }),
+      ui.input({ key = "search-" .. tostring(openCount), value = "", placeholder = "Search programs and files...", flexGrow = 1, focus = true,
+        onChange = function(v) query = tostring(v or ""); selectedIndex = 1; render() end,
+        onSubmit = function() local r = filteredApps(); if #r >= 1 then launchApp(r[selectedIndex] or r[1]) end end,
+      }),
+    }),
+    ui.separator({ thickness = 1, color = "outline_variant/0.5" }),
+    ui.label({ text = (trim(query) == "" and "All apps" or "Search results") .. " (drag or + to place)", fontSize = 11, color = "on_surface/0.6" }),
+  }
+
+  if listSelectedAppId ~= "" then
+    local a = appById(listSelectedAppId)
+    local p = appPath({ id = listSelectedAppId }) or listSelectedAppId
+    table.insert(leftChildren, ui.column({ gap = 6, padding = 8, radius = 8, fill = "surface_container/0.35", border = "outline_variant/0.3", borderWidth = 1 }, {
+      ui.row({ gap = 6, align = "center" }, {
+        ui.label({ text = (a and a.name or listSelectedAppId), fontSize = 12, fontWeight = "bold", flexGrow = 1, maxLines = 1 }),
+        ui.button({ text = "Add to tiles", variant = "ghost", onClick = function() addListAppToTiles() end }),
+        ui.button({ text = "X", variant = "ghost", onClick = function() listSelectedAppId = ""; render() end }),
+      }),
+      ui.label({ text = p, fontSize = 10, color = "on_surface/0.6", maxLines = 2 }),
+      ui.input({ key = "lname-" .. tostring(openCount), value = listEditName, placeholder = "Tile name override", onChange = "onListNameChange" }),
+      ui.input({ key = "licon-" .. tostring(openCount), value = listEditIcon, placeholder = "Icon path (optional)", onChange = "onListIconChange" }),
+      ui.input({ key = "largs-" .. tostring(openCount), value = listEditArgs, placeholder = "Launch args", onChange = "onListArgsChange" }),
+      ui.row({ gap = 6, align = "center" }, {
+        ui.button({ text = "Open location", variant = "ghost", onClick = "openListAppLocation" }),
+        ui.button({ text = "Copy path", variant = "ghost", onClick = "copyListAppPath" }),
+        ui.button({ text = (isHiddenApp(listSelectedAppId) and "Unhide" or "Hide"), variant = "ghost", onClick = "toggleHideListApp" }),
+      }),
+    }))
+  end
+
+  table.insert(leftChildren, ui.scroll({ flexGrow = 1 }, listChildren))
+  table.insert(leftChildren, ui.separator({ thickness = 1, color = "outline_variant/0.5" }))
+  table.insert(leftChildren, ui.row({ gap = 8, align = "center", justify = "space_between" }, {
+    ui.label({ text = tostring(#apps) .. " apps", fontSize = 10, color = "on_surface/0.5", flexGrow = 1 }),
+    ui.button({ text = (showHidden and "Hide hidden" or "Show hidden"), variant = "ghost", onClick = "toggleShowHidden" }),
+    ui.button({ text = "Rescan", variant = "ghost", onClick = "rescanApps" }),
+    ui.button({ text = "Close", variant = "ghost", onClick = function() panel.close() end }),
+  }))
+
+  local left = ui.column({ gap = 10, flexGrow = 1, minWidth = 340, padding = 14 }, leftChildren)
+
+  -- grid
+  local gridChildren = {}
+  for r = 1, gridRows do
+    local rowChildren = {}
+    local c = 1
+    while c <= gridCols do
+      local idx = cellIndex(r, c)
+      local v = cells[idx]
+      if type(v) == "table" and v.kind == "separator" then
+        if #rowChildren > 0 then
+          -- flush partial row before separator
+          while #rowChildren < gridCols do
+            local fillIdx = cellIndex(r, #rowChildren + 1)
+            local cell = makeCell(fillIdx)
+            if cell then table.insert(rowChildren, cell) end
+            break
+          end
+        end
+        -- separator takes full row
+        if #rowChildren > 0 then
+          table.insert(gridChildren, ui.row({ gap = 10, align = "start" }, rowChildren))
+          rowChildren = {}
+        end
+        table.insert(gridChildren, makeCell(idx))
+        c = gridCols + 1
+      else
+        local cell = makeCell(idx)
+        if cell then table.insert(rowChildren, cell) end
+        if type(v) == "table" and v.kind == "app" and v.size == "wide" then
+          c = c + 2
+        else
+          c = c + 1
+        end
+      end
+    end
+    if #rowChildren > 0 then
+      table.insert(gridChildren, ui.row({ gap = 10, align = "start" }, rowChildren))
+    end
+  end
+
+  local editRow1 = {
+    ui.label({ text = arrangeMode and "Arrange mode" or "Tiles", fontSize = 12, color = "on_surface/0.7", flexGrow = 1 }),
+    ui.button({ text = "+ Sep row", variant = "ghost", onClick = function() addSeparatorRow() end }),
+    ui.button({ text = (arrangeMode and "Done" or "Arrange"), variant = arrangeMode and "primary" or "ghost", onClick = function() arrangeMode = not arrangeMode; render() end }),
+  }
+  local editRow2 = nil
+  local editRow3 = nil
+  if selectedCell >= 1 and selectedCell <= totalCells() then
+    local v = cells[selectedCell]
+    if type(v) == "table" and (v.kind == "app" or v.kind == "separator") then
+      editRow2 = {
+        ui.input({ key = "rename-" .. tostring(selectedCell) .. "-" .. tostring(openCount), value = v.label or "", placeholder = "Name", width = 140, onChange = "onTileRenameChange" }),
+        ui.button({ text = "Rename", variant = "ghost", onClick = function() renameSelectedCell() end }),
+      }
+      if v.kind == "app" then
+        table.insert(editRow2, ui.button({ text = "S", variant = "ghost", onClick = function() setSelectedCellSize("small") end }))
+        table.insert(editRow2, ui.button({ text = "M", variant = "ghost", onClick = function() setSelectedCellSize("medium") end }))
+        table.insert(editRow2, ui.button({ text = "W", variant = "ghost", onClick = function() setSelectedCellSize("wide") end }))
+      end
+      table.insert(editRow2, ui.button({ text = "Remove", variant = "ghost", onClick = function() removeSelectedCell() end }))
+    end
+    if type(v) == "table" and v.kind == "app" then
+      local p = appPath({ id = v.id }) or tostring(v.id)
+      editRow3 = {
+        ui.input({ key = "icon-" .. tostring(selectedCell) .. "-" .. tostring(openCount), value = v.icon or "", placeholder = "Icon path (optional)", width = 170, onChange = "onTileIconChange" }),
+        ui.input({ key = "args-" .. tostring(selectedCell) .. "-" .. tostring(openCount), value = v.args or "", placeholder = "Launch args", width = 120, onChange = "onTileArgsChange" }),
+        ui.button({ text = "Apply", variant = "ghost", onClick = function() applySelectedIconArgs() end }),
+        ui.button({ text = "Open location", variant = "ghost", onClick = function() openSelectedLocation() end }),
+      }
+    end
+  end
+
+  local rightChildren = {
+    ui.row({ gap = 8, align = "center", justify = "space_between" }, {
+      ui.label({ text = "Start", fontSize = 28, fontWeight = "light" }),
+      ui.label({ text = "Tiles", fontSize = 12, color = "on_surface/0.7" }),
+    }),
+    ui.row({ gap = 6, align = "center" }, editRow1),
+  }
+  if editRow2 then table.insert(rightChildren, ui.row({ gap = 6, align = "center" }, editRow2)) end
+  if editRow3 then table.insert(rightChildren, ui.row({ gap = 6, align = "center" }, editRow3)) end
+  table.insert(rightChildren, ui.scroll({ flexGrow = 1 }, { ui.column({ gap = 10 }, gridChildren) }))
+  table.insert(rightChildren, ui.row({ gap = 6, align = "center", justify = "end" }, {
+    ui.button({ glyph = "settings", variant = "ghost", tooltip = "Settings", onClick = function() panel.close(); pcall(function() noctalia.runAsync({"noctalia","msg","settings-open"}) end) end }),
+    ui.button({ glyph = "power", variant = "ghost", tooltip = "Power", onClick = function() pcall(function() noctalia.togglePanel("session") end); panel.close() end }),
+  }))
+
+  local right = ui.column({ gap = 10, width = 560, padding = 14 }, rightChildren)
+
+  panel.render(ui.row({ gap = 0, padding = 6, flexGrow = 1 }, {
+    left,
+    ui.separator({ orientation = "vertical", thickness = 1, color = "outline_variant/0.4", spacing = 4 }),
+    right,
+  }))
+end
+
+function onOpen(context)
+  query = ""
+  selectedIndex = 1
+  selectedCell = 0
+  renameText = ""
+  editIconText = ""
+  editArgsText = ""
+  openCount = openCount + 1
+  pcall(function() loadGrid() end)
+  pcall(function() loadHidden() end)
+  if not appsLoaded and not loading then
+    local cached = false
+    pcall(function() cached = loadCache() end)
+    if cached then
+      pcall(function() noctalia.setUpdateInterval(60000) end)
+    else
+      startLoading()
+      for i = 1, 5 do
+        if pendingIndex > #pending then break end
+        pcall(function() stepLoad(5) end)
+      end
+      appsLoaded = true
+      loading = false
+      pcall(function() noctalia.setUpdateInterval(60000) end)
+      table.sort(apps, function(a, b) return lower(a.name) < lower(b.name) end)
+      pcall(function() saveCache() end)
+    end
+  end
+  render()
+end
+
+function onClose()
+  pcall(function() saveGrid() end)
+  pcall(function() saveCache() end)
+end
+
+function update()
+end

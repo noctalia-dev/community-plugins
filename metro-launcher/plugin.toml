@@ -1,0 +1,75 @@
+id = "dae/metro-launcher"
+name = "Metro"
+version = "0.1.0"
+plugin_api = 43
+author = "me"
+license = "MIT"
+icon = "layout-grid"
+description = "A hybrid Windows 7/8.1 style launcher: search + app list on the left, pinned tiles on the right."
+tags = ["launcher", "panel", "bar", "utility"]
+dependencies = ["python3", "gtk-launch", "xdg-open"]
+
+[[setting]]
+key = "pinned"
+type = "string_list"
+label_key = "settings.pinned.label"
+description_key = "settings.pinned.description"
+default = ["firefox", "org.kde.dolphin", "kitty", "code", "discord"]
+
+[[setting]]
+key = "tile_columns"
+type = "number"
+label_key = "settings.tile_columns.label"
+description_key = "settings.tile_columns.description"
+default = 4
+min = 2
+max = 8
+step = 1
+
+[[setting]]
+key = "max_results"
+type = "number"
+label_key = "settings.max_results.label"
+description_key = "settings.max_results.description"
+default = 10
+min = 5
+max = 30
+step = 1
+
+[[setting]]
+key = "list_action_size"
+type = "number"
+label_key = "settings.list_action_size.label"
+description_key = "settings.list_action_size.description"
+default = 24
+min = 18
+max = 40
+step = 1
+
+[[widget]]
+id = "metro"
+entry = "bar.luau"
+
+  [[widget.setting]]
+  key = "glyph"
+  type = "glyph"
+  label_key = "settings.glyph.label"
+  default = "layout-grid"
+
+  [[widget.setting]]
+  key = "label"
+  type = "string"
+  label_key = "settings.label.label"
+  description_key = "settings.label.description"
+  default = ""
+
+[[panel]]
+id = "mlauncher"
+entry = "panel.luau"
+width = 1040
+height = 680
+placement = "floating"
+position = "center"
+open_near_click = false
+dismiss_on_outside_click = true
+keyboard_focus = "exclusive"
