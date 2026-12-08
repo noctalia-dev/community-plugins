@@ -1,4 +1,4 @@
-id = "imKruma/cookie-clock"
+id = "imkruma/cookie-clock"
 name = "Cookie Clock"
 version = "2.0.0"
 plugin_api = 52
@@ -13,7 +13,7 @@ tags = ["desktop", "clock"]
 id = "clock"
 entry = "clock.luau"
 
-  [[desktop_widget.setting]]
+[[desktop_widget.setting]]
 key = "sides"
 type = "int"
 label_key = "settings.sides.label"
@@ -46,9 +46,9 @@ type = "select"
 label_key = "settings.hour_hand.label"
 default = "classic"
 options = [
- { value = "fill", label_key = "settings.style.fill" },
- { value = "classic", label_key = "settings.style.classic" },
- { value = "hide", label_key = "settings.style.hide" },
+  { value = "fill", label_key = "settings.style.fill" },
+  { value = "classic", label_key = "settings.style.classic" },
+  { value = "hide", label_key = "settings.style.hide" },
 ]
 
 [[desktop_widget.setting]]
@@ -57,10 +57,10 @@ type = "select"
 label_key = "settings.minute_hand.label"
 default = "medium"
 options = [
- { value = "bold", label_key = "settings.style.bold" },
- { value = "medium", label_key = "settings.style.medium" },
- { value = "thin", label_key = "settings.style.thin" },
- { value = "hide", label_key = "settings.style.hide" },
+  { value = "bold", label_key = "settings.style.bold" },
+  { value = "medium", label_key = "settings.style.medium" },
+  { value = "thin", label_key = "settings.style.thin" },
+  { value = "hide", label_key = "settings.style.hide" },
 ]
 
 [[desktop_widget.setting]]
@@ -69,9 +69,9 @@ type = "select"
 label_key = "settings.second_hand.label"
 default = "line"
 options = [
- { value = "dot", label_key = "settings.style.dot" },
- { value = "line", label_key = "settings.style.line" },
- { value = "hide", label_key = "settings.style.hide" },
+  { value = "dot", label_key = "settings.style.dot" },
+  { value = "line", label_key = "settings.style.line" },
+  { value = "hide", label_key = "settings.style.hide" },
 ]
 
 [[desktop_widget.setting]]
@@ -80,7 +80,7 @@ type = "select"
 label_key = "settings.date_style.label"
 default = "bubble"
 options = [
- { value = "bubble", label_key = "settings.date_style.bubble" },
- { value = "rect", label_key = "settings.date_style.rect" },
- { value = "hide", label_key = "settings.style.hide" },
+  { value = "bubble", label_key = "settings.date_style.bubble" },
+  { value = "rect", label_key = "settings.date_style.rect" },
+  { value = "hide", label_key = "settings.style.hide" },
 ]
