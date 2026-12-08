@@ -27,7 +27,7 @@ local function render()
     local hour = tonumber(os.date("%I", now)) % 12
     local minute = tonumber(os.date("%M", now))
     local second = tonumber(os.date("%S", now))
-    local face = "surface_variant"
+    local face = "surface_container"
     local ink = "on_surface_variant"
     local children = {ui.image({key="face", path="faces/"..tostring(sides)..".svg", width=size, height=size})}
 

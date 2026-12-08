@@ -2,11 +2,12 @@ id = "imKruma/cookie-clock"
 name = "Cookie Clock"
 version = "2.0.0"
 plugin_api = 52
-author = "ImKruma"
+author = "imkruma"
 license = "GPL-3.0-or-later"
 icon = "clock"
 description = "A cookie-shaped analog desktop clock for Noctalia v5."
-tags = ["desktop", "clock", "cookie"]
+dependencies = []
+tags = ["desktop", "clock"]
 
 [[desktop_widget]]
 id = "clock"

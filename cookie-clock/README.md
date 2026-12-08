@@ -2,11 +2,25 @@
 
 A desktop analog clock inspired by the original Cookie Clock widget. This port uses Noctalia v5's `plugin.toml`, Luau entry scripts, desktop widget settings, and declarative UI.
 
-## Install locally
+## Plugin
 
-Copy this directory to `$XDG_DATA_HOME/noctalia/plugins/cookie-clock` (normally `~/.local/share/noctalia/plugins/cookie-clock`), then enable **Cookie Clock** under Settings → Plugins and add its desktop widget.
+- Manifest ID: `imKruma/cookie-clock`
+- Desktop widget entry: `clock` (`clock.luau`)
+- Dependencies: none
 
-Settings let you enable the second hand, switch between dots and numbered hour marks, show a digital time, and resize the widget.
+## Usage
+
+Copy this directory to `$XDG_DATA_HOME/noctalia/plugins/cookie-clock` (normally `~/.local/share/noctalia/plugins/cookie-clock`). Enable **Cookie Clock** under Settings → Plugins, then add the **clock** desktop widget.
+
+## Settings
+
+- **Sides**: choose the cookie face shape, from 3 to 20 sides.
+- **Show seconds**: show or hide the second hand.
+- **Dial style**: choose dots, numbers, a full dial, or no hour marks.
+- **Hour hand style**: choose fill, classic, or hide.
+- **Minute hand style**: choose bold, medium, thin, or hide.
+- **Second hand style**: choose a dot, line, or hide.
+- **Date style**: choose a bubble, rectangle, or hide.
 
 ## Notes
 
