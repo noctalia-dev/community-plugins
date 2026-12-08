@@ -78,7 +78,7 @@ end
 
 -- ---------------------------------------------------------------------------- device card
 
-local function deviceCard(s, d, index)
+local function deviceCard(s, d, index, cols)
   local color = shared.color(d.status)
   local intervalOptions = {}
   for _, v in store.INTERVALS do
@@ -110,25 +110,32 @@ local function deviceCard(s, d, index)
     })
   end
 
-  -- day graph: the cell width follows the number of days and the cards per row, so 30 days still fit the card.
-  -- The panel is at most 680 px wide but is measured a little narrower on screen, so the budget is conservative:
-  -- 640 px, minus 32 px panel padding, 10 px between cards, 24 px card padding and an 8 px safety margin.
-  -- The cells touch each other (no row gap); the bar inside a cell is narrower by 2 px. Labels thin out when narrow.
-  local cols = tonumber(noctalia.getConfig("columns")) or 2
+  -- day graph: the cell width follows the number of days and the cards per row (cols of THIS group), so 30 days still
+  -- fit the card. The budget is conservative: 640 px, minus 32 px panel padding, 10 px between cards, 24 px card
+  -- padding and an 8 px safety margin. Cells touch each other; the bar is 2 px narrower than its cell.
+  -- Day numbers are a separate row of blocks that span several cells, so a label is never squeezed into one cell.
   local inner = math.floor((640 - 32 - 10 * (cols - 1)) / cols) - 24 - 8
   local cell = math.max(4, math.min(14, math.floor(inner / math.max(s.days, 1))))
   local barW = math.max(2, cell - 2)
   local labelEvery = math.ceil(12 / cell)
-  local bars = {}
+  local bars, labels = {}, {}
   local now = math.floor(noctalia.nowMs() / 1000)
   for i = s.days - 1, 0, -1 do
     local t = now - i * 86400
     local online = d.history[noctalia.formatTime("%Y-%m-%d", t)] == true
-    local showLabel = (i % labelEvery) == 0
-    table.insert(bars, ui.column({ gap = 2, align = "center", width = cell }, {
+    table.insert(bars, ui.column({ width = cell, align = "center", justify = "end" }, {
       ui.box({ fill = online and "primary" or "outline_variant", radius = 2, width = barW, height = online and 18 or 5 }),
-      ui.label({ text = showLabel and noctalia.formatTime("%-d", t) or " ", color = "on_surface_variant", fontSize = 7 }),
     }))
+  end
+  local j = 0
+  while j < s.days do
+    local cnt = math.min(labelEvery, s.days - j)
+    local t = now - (s.days - 1 - j) * 86400
+    local text = (cnt * cell >= 10) and noctalia.formatTime("%-d", t) or ""
+    table.insert(labels, ui.row({ width = cnt * cell, justify = "start" }, {
+      ui.label({ text = text, color = "on_surface_variant", fontSize = 7 }),
+    }))
+    j = j + labelEvery
   end
 
   local key = "d:" .. index
@@ -152,7 +159,7 @@ local function deviceCard(s, d, index)
         latencyLabel(d) or ui.label({ text = "", fontSize = 12 }),
       }),
     }),
-    ui.row({ gap = 0, justify = "start" }, bars),
+    ui.column({ gap = 2 }, { ui.row({ gap = 0, justify = "start", align = "end" }, bars), ui.row({ gap = 0, justify = "start" }, labels) }),
     ui.label({ text = noctalia.tr("panel.last_ping") .. " " .. fmt(d.lastPing), color = "on_surface_variant", fontSize = 11 }),
     ui.separator({}),
     ui.row({ gap = 4, align = "center" }, {
@@ -318,13 +325,14 @@ local function ungroupedHeader(count)
 end
 
 local function cardsRows(s, list, prefix)
-  local cols = tonumber(noctalia.getConfig("columns")) or 2
+  -- never more columns than the group has cards: two cards with "3 per row" fill the row like "2 per row"
+  local cols = math.max(1, math.min(tonumber(noctalia.getConfig("columns")) or 2, #list))
   local rows, row = {}, {}
   for _, e in list do
     table.insert(row, ui.dropZone({
       key = "drop-" .. e.d.ip, accepts = { "device" }, value = "before:" .. e.d.ip, direction = "column", flexGrow = 1,
       onDrop = function(payload, value) dropDeviceBefore(payload, string.sub(value, 8)) end,
-    }, { deviceCard(s, e.d, e.i) }))
+    }, { deviceCard(s, e.d, e.i, cols) }))
     if #row == cols then table.insert(rows, ui.row({ key = prefix .. "-r" .. e.i, gap = 10, align = "start" }, row)); row = {} end
   end
   if #row > 0 then
