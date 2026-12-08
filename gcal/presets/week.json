@@ -1,0 +1,35 @@
+{
+  "version": 1,
+  "width": 380,
+  "padding": 18,
+  "gap": 10,
+  "radius": 18,
+  "fill": "surface_container/0.55",
+  "border": "outline_variant/0.2",
+  "borderWidth": 1,
+  "colors": {
+    "text": "on_surface",
+    "muted": "on_surface_variant",
+    "accent": "primary",
+    "event": "primary",
+    "border": "outline_variant/0.25",
+    "card": "surface_container/0.55"
+  },
+  "items": [
+    {
+      "type": "monthNav",
+      "showToday": true,
+      "showEventCount": true
+    },
+    {
+      "type": "agenda",
+      "scope": "week",
+      "limit": 12,
+      "groupByDay": true,
+      "showDayHeaders": true,
+      "separatorBetweenDays": true,
+      "showLocation": false,
+      "height": 300
+    }
+  ]
+}

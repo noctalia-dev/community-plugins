@@ -1,0 +1,152 @@
+{
+  "calendar": {
+    "all_day": "All day",
+    "untitled": "Untitled event",
+    "syncing": "Waiting for Google Calendar sync...",
+    "no_events": "No events",
+    "today": "Today",
+    "open_event": "Open event",
+    "prev_month": "Previous month",
+    "next_month": "Next month",
+    "event_count": {
+      "one": "{n} event this month",
+      "other": "{n} events this month"
+    }
+  },
+  "relative": {
+    "now": "now",
+    "minutes": "in {n} min",
+    "hours": "in {n} h",
+    "hours_minutes": "in {n} h {m} min",
+    "days": "in {n} d"
+  },
+  "layout": {
+    "error": {
+      "title": "Layout error"
+    },
+    "open_settings": "Open settings"
+  },
+  "settings": {
+    "refresh_seconds": {
+      "label": "Refresh interval",
+      "description": "How often the widget re-reads the synced calendar, in seconds."
+    },
+    "week_start": {
+      "label": "First day of the week",
+      "description": "Which weekday starts the month grid.",
+      "monday": "Monday",
+      "sunday": "Sunday",
+      "saturday": "Saturday"
+    },
+    "time_format": {
+      "label": "Time format",
+      "description": "Clock style used for event times.",
+      "system": "System",
+      "24h": "24-hour",
+      "12h": "12-hour"
+    },
+    "date_format": {
+      "label": "Date format",
+      "description": "strftime pattern for day headers and dates. Leave empty to use the shell date format."
+    },
+    "max_events": {
+      "label": "Maximum events",
+      "description": "Default limit for agenda lists. A layout node can override it."
+    },
+    "days_ahead": {
+      "label": "Days ahead",
+      "description": "How far ahead upcoming events are searched."
+    },
+    "include_calendars": {
+      "label": "Include calendars",
+      "description": "Only show calendars whose name matches one of these entries. Supports * wildcards. Empty includes all calendars."
+    },
+    "exclude_calendars": {
+      "label": "Exclude calendars",
+      "description": "Hide calendars whose name matches one of these entries. Supports * wildcards."
+    },
+    "hide_past": {
+      "label": "Hide past events",
+      "description": "Hide events that have already ended."
+    },
+    "show_all_day": {
+      "label": "Show all-day events",
+      "description": "Include all-day events in agendas and the bar widget."
+    },
+    "color_mode": {
+      "label": "Layout colours",
+      "description": "Keep the theme palette, or choose custom colours for the layout.",
+      "theme": "Theme palette",
+      "custom": "Custom colours"
+    },
+    "accent_color": {
+      "label": "Accent",
+      "description": "Highlighted day, today marker, event dots and navigation."
+    },
+    "text_color": {
+      "label": "Text",
+      "description": "Primary text such as day numbers and titles."
+    },
+    "muted_color": {
+      "label": "Muted text",
+      "description": "Secondary text, other-month days and metadata."
+    },
+    "border_color": {
+      "label": "Borders",
+      "description": "Separators, outlines and the widget border."
+    },
+    "card_color": {
+      "label": "Cards",
+      "description": "Event cards and nested surfaces."
+    },
+    "event_color": {
+      "label": "Events",
+      "description": "Fallback colour for events that do not carry a calendar colour."
+    },
+    "background_color": {
+      "label": "Background",
+      "description": "Root surface behind the whole layout."
+    },
+    "layout_preset": {
+      "label": "Layout preset",
+      "description": "Pick a built-in layout, or Custom to use a layout file / inline JSON.",
+      "month": "Month + selected day",
+      "week": "Next 7 days",
+      "agenda": "Upcoming agenda",
+      "minimal": "Minimal (next event)",
+      "custom": "Custom"
+    },
+    "layout_file": {
+      "label": "Layout file",
+      "description": "Path to a JSON layout document. Overrides the preset. Relative paths resolve from the plugin folder."
+    },
+    "layout_json": {
+      "label": "Inline layout JSON",
+      "description": "A JSON layout document typed here. Overrides both the preset and the layout file."
+    },
+    "bar_format": {
+      "label": "Bar text format",
+      "description": "Placeholders: {time}, {time_range}, {title}, {calendar}, {in}, {count}, {date}."
+    },
+    "bar_glyph": {
+      "label": "Bar glyph",
+      "description": "Icon shown before the bar text."
+    },
+    "bar_show_glyph": {
+      "label": "Show bar glyph",
+      "description": "Show the calendar icon in the bar."
+    },
+    "bar_hide_when_empty": {
+      "label": "Hide when empty",
+      "description": "Hide the bar widget when there are no upcoming events."
+    },
+    "bar_max_length": {
+      "label": "Maximum bar length",
+      "description": "Truncate the bar text to this many characters."
+    },
+    "bar_tooltip_count": {
+      "label": "Tooltip events",
+      "description": "How many upcoming events to list in the hover tooltip."
+    }
+  }
+}

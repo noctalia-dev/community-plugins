@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "width": 260,
+  "padding": 12,
+  "gap": 6,
+  "radius": 14,
+  "fill": "surface_container/0.55",
+  "border": "outline_variant/0.2",
+  "borderWidth": 1,
+  "items": [
+    {
+      "type": "row",
+      "align": "center",
+      "gap": 8,
+      "items": [
+        {
+          "type": "glyph",
+          "name": "brand-google",
+          "size": 16,
+          "color": "$accent"
+        },
+        {
+          "type": "column",
+          "flexGrow": 1,
+          "gap": 0,
+          "items": [
+            {
+              "type": "label",
+              "text": "{{next.title}}",
+              "fontSize": 13,
+              "fontWeight": "medium",
+              "maxLines": 1
+            },
+            {
+              "type": "label",
+              "text": "{{next.time}} {{next.in}}",
+              "fontSize": 10,
+              "color": "$muted",
+              "maxLines": 1
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,46 @@
+{
+  "version": 1,
+  "width": 400,
+  "padding": 18,
+  "gap": 10,
+  "radius": 18,
+  "fill": "surface_container/0.55",
+  "border": "outline_variant/0.2",
+  "borderWidth": 1,
+  "colors": {
+    "text": "on_surface",
+    "muted": "on_surface_variant",
+    "accent": "primary",
+    "event": "primary",
+    "border": "outline_variant/0.25",
+    "card": "surface_container/0.55"
+  },
+  "items": [
+    {
+      "type": "monthNav",
+      "showToday": true,
+      "showEventCount": true
+    },
+    {
+      "type": "monthGrid",
+      "cellHeight": 38,
+      "cellHeightFixed": true,
+      "showEventDots": true,
+      "maxDots": 3,
+      "cellFillColor": "",
+      "cellBorderColor": ""
+    },
+    {
+      "type": "separator",
+      "spacing": 6
+    },
+    {
+      "type": "agenda",
+      "scope": "selected",
+      "limit": 4,
+      "groupByDay": false,
+      "showLocation": false,
+      "height": 180
+    }
+  ]
+}
