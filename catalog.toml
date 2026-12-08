@@ -150,8 +150,8 @@ tags = ["gaming", "launcher"]
 [[plugin]]
 id = "avivbintangaringga/nix-monitor"
 name = "Nix Monitor"
-version = "1.3.2"
-updated_at = 1792983494
+version = "1.3.3"
+updated_at = 1796770097
 added_at = 1784003560
 author = "avivbintangaringga"
 license = "MIT"
