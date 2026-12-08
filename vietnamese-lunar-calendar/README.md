@@ -20,7 +20,7 @@ It provides:
 | Field | Value |
 | --- | --- |
 | ID | `notoxus/vietnamese-lunar-calendar` |
-| Entries | Bar widget: `lunar`; desktop widget: `calendar-desktop`; panel: `calendar`; shortcut: `calendar-shortcut` |
+| Entries | Bar widget: `lunar`; desktop widget: `calendar-desktop`; panel: `calendar`; shortcut: `calendar-shortcut`; service: `service`|
 | Time zone used for lunar calculation | UTC+7 |
 
 ## Usage
