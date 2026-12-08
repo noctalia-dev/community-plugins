@@ -1,12 +1,13 @@
 id = "anddevel/home-drawer"
 name = "Home Drawer"
 version = "1.0.0"
-plugin_api = 38
+plugin_api = 43
 author = "anddevel"
 license = "MIT"
 icon = "apps"
 description = "Pinned desktop app grid with folders, drag-and-drop editor, and fullscreen app drawer."
 tags = ["desktop", "launcher", "panel"]
+dependencies = []
 
 [[setting]]
 key = "use_app_finder"
