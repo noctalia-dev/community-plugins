@@ -1,0 +1,109 @@
+{
+  "plugin": {
+    "title": "Liuguang",
+    "error": {
+      "not_installed": "liuguangctl 未找到：请先安装 liuguang（zig-rebase）到 ~/.local/bin",
+      "spawn_failed": "无法启动 liuguangctl",
+      "timed_out": "liuguangctl 响应超时",
+      "failed": "liuguangctl 执行失败",
+      "no_data": "liuguangctl 未返回数据",
+      "too_large": "返回数据过大"
+    }
+  },
+  "widget": {
+    "waiting": "等待 liuguang 状态…",
+    "state": "状态",
+    "media": "媒体",
+    "decoder": "解码路径",
+    "output": "输出",
+    "uptime": "运行时长",
+    "dmabuf": "DMA-BUF",
+    "error": "错误"
+  },
+  "panel": {
+    "close": "关闭",
+    "title": "Liuguang 控制台",
+    "page": {
+      "status": "总览",
+      "library": "媒体库",
+      "outputs": "显示器",
+      "settings": "设置",
+      "workshop": "Workshop"
+    },
+    "waiting": "等待 liuguang 状态…",
+    "state": "状态",
+    "media": "媒体",
+    "decoder": "解码路径",
+    "output": "输出",
+    "mode": "模式",
+    "uptime": "运行时长",
+    "video_fps": "帧率",
+    "video_presented": "已呈现帧",
+    "video_dropped": "丢帧 / 失败",
+    "pause": "暂停",
+    "resume": "恢复",
+    "next": "下一张",
+    "refresh": "刷新",
+    "rescan": "重新扫描",
+    "reload_config": "重载配置",
+    "transition": "切换转场",
+    "no_library": "未找到媒体库目录（~/视频、~/Videos 等）",
+    "no_media": "该目录暂无受支持媒体",
+    "media_count": "{count} 项",
+    "no_outputs": "没有检测到输出",
+    "applied": "已应用：{name}",
+    "apply_failed": "应用失败：{detail}",
+    "prev_page": "Previous",
+    "next_page": "Next",
+    "telemetry": "TELEMETRY",
+    "backend": "Backend",
+    "move": "Move",
+    "apply": "Apply",
+    "maintenance": "MAINTENANCE"
+  },
+  "settings": {
+    "poll_interval": {
+      "label": "轮询间隔（秒）",
+      "description": "多久向 liuguangctl 查询一次状态"
+    },
+    "glyph": {
+      "label": "胶囊图标",
+      "description": "Bar 上显示的状态图标"
+    },
+    "show_media": {
+      "label": "显示媒体名",
+      "description": "胶囊上显示当前媒体文件名"
+    },
+    "show_fps": {
+      "label": "显示帧率",
+      "description": "胶囊上显示当前 fps"
+    },
+    "steam_api_key": {
+      "label": "Steam Web API key (advanced)",
+      "description": "Create one at steamcommunity.com/dev/apikey; used to subscribe/unsubscribe workshop items for your account. Stored in plain text."
+    }
+  },
+  "workshop": {
+    "search": "Search",
+    "search_placeholder": "Search the Wallpaper Engine workshop…",
+    "type": "TYPE",
+    "tag_video": "Video",
+    "tag_scene": "Scene",
+    "tag_web": "Web",
+    "tag_all": "All",
+    "sort_trend": "Trending",
+    "sort_new": "Newest",
+    "sort_top": "Top rated",
+    "loading": "Loading workshop…",
+    "load_failed": "Could not load the workshop",
+    "empty": "Nothing here",
+    "download": "Download",
+    "downloading": "Downloading…",
+    "retry": "Retry",
+    "not_playable": "not playable by liuguang",
+    "downloaded": "Workshop item {id} downloaded",
+    "subscribe": "Subscribe",
+    "unsubscribe": "Unsubscribe",
+    "no_api_key": "Set steam_api_key to subscribe/unsubscribe from the app"
+  }
+}

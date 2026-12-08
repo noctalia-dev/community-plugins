@@ -1,0 +1,101 @@
+id = "lovesion/liuguang"
+name = "Liuguang Control"
+version = "0.1.0"
+plugin_api = 43
+author = "lovesion"
+license = "MIT"
+icon = "movie"
+description = "Control Liuguang live wallpapers from a bar capsule and a five-page console, with Steam Workshop browsing and downloads."
+tags = ["bar", "panel", "wallpaper", "video", "media"]
+# liuguangctl is provided by the Liuguang project (https://github.com/suluoMISS/liuguang).
+dependencies = ["liuguangctl", "ffmpeg", "python3", "curl", "steamcmd"]
+
+# ── Plugin settings ───────────────────────────────────────────────────────────
+
+[[setting]]
+key = "poll_interval"
+type = "int"
+label_key = "settings.poll_interval.label"
+description_key = "settings.poll_interval.description"
+default = 2
+min = 1
+max = 60
+
+[[setting]]
+key = "glyph"
+type = "glyph"
+label_key = "settings.glyph.label"
+description_key = "settings.glyph.description"
+default = "movie"
+
+[[setting]]
+key = "steamcmd_path"
+type = "string"
+label_key = "settings.steamcmd_path.label"
+description_key = "settings.steamcmd_path.description"
+default = "~/.local/share/steamcmd/steamcmd.sh"
+
+[[setting]]
+key = "steam_user"
+type = "string"
+label_key = "settings.steam_user.label"
+description_key = "settings.steam_user.description"
+default = ""
+
+[[setting]]
+key = "steam_password"
+type = "string"
+advanced = true
+label_key = "settings.steam_password.label"
+description_key = "settings.steam_password.description"
+default = ""
+
+[[setting]]
+key = "steam_guard"
+type = "string"
+advanced = true
+label_key = "settings.steam_guard.label"
+description_key = "settings.steam_guard.description"
+default = ""
+
+[[setting]]
+key = "steam_api_key"
+type = "string"
+advanced = true
+label_key = "settings.steam_api_key.label"
+description_key = "settings.steam_api_key.description"
+default = ""
+
+# ── Entries ───────────────────────────────────────────────────────────────────
+
+# Headless poller: the only place that runs liuguangctl.
+[[service]]
+id = "service"
+entry = "service.luau"
+
+# Bar capsule: state dot + media name + fps.
+[[widget]]
+id = "liuguang"
+entry = "widget.luau"
+
+[[widget.setting]]
+key = "show_media"
+type = "bool"
+label_key = "settings.show_media.label"
+description_key = "settings.show_media.description"
+default = true
+
+[[widget.setting]]
+key = "show_fps"
+type = "bool"
+label_key = "settings.show_fps.label"
+description_key = "settings.show_fps.description"
+default = true
+
+# Console panel: status / library / outputs / settings / workshop.
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 560
+height = 520
+capture_keys = ["escape", "up", "down", "left", "right", "return", "p", "n", "r"]
