@@ -2593,8 +2593,8 @@ tags = ["desktop", "utility"]
 [[plugin]]
 id = "aabidk20/yt-music"
 name = "YouTube Music"
-version = "0.4.5"
-updated_at = 1794868674
+version = "0.4.6"
+updated_at = 1796770463
 added_at = 1788315521
 author = "Aabid"
 license = "MIT"
@@ -3492,8 +3492,8 @@ tags = ["ai", "wallpaper", "desktop"]
 [[plugin]]
 id = "nilsonlinux/world-radio"
 name = "World Radio"
-version = "1.3.0"
-updated_at = 1795308583
+version = "1.4.0"
+updated_at = 1796770823
 added_at = 1789561212
 author = "Nilsonlinux"
 license = "MIT"
@@ -5797,8 +5797,8 @@ tags = ["bar", "panel", "service", "shortcut", "network", "privacy"]
 [[plugin]]
 id = "kaler/synced-lyrics"
 name = "Synced Lyrics"
-version = "1.1.5"
-updated_at = 1795208034
+version = "1.2.3"
+updated_at = 1796770799
 added_at = 1794237263
 author = "kaler"
 license = "MIT"
@@ -6291,8 +6291,8 @@ tags = ["umbriel", "bar", "indicator", "service"]
 [[plugin]]
 id = "samxu29/ccf-deadlines"
 name = "CCF Deadlines"
-version = "0.4.6"
-updated_at = 1795309991
+version = "0.5.0"
+updated_at = 1796770720
 added_at = 1795309991
 author = "samxu29"
 license = "MIT"
@@ -6525,8 +6525,8 @@ tags = ["audio"]
 [[plugin]]
 id = "nirikshak01/flexa"
 name = "Flexa"
-version = "0.1.0"
-updated_at = 1795925808
+version = "0.1.1"
+updated_at = 1796770755
 added_at = 1795925808
 author = "nirikshak01"
 license = "MIT"
