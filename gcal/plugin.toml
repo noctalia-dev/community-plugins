@@ -10,7 +10,7 @@
 
 id = "pietro/gcal"
 name = "Google Calendar"
-version = "1.1.1"
+version = "1.1.2"
 plugin_api = 43
 author = "pietrohansel"
 license = "MIT"
