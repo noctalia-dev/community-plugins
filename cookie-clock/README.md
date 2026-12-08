@@ -4,7 +4,7 @@ A desktop analog clock inspired by the original Cookie Clock widget. This port u
 
 ## Plugin
 
-- Manifest ID: `imKruma/cookie-clock`
+- Manifest ID: `imkruma/cookie-clock`
 - Desktop widget entry: `clock` (`clock.luau`)
 - Dependencies: none
 
