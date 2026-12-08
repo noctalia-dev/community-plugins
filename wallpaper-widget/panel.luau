@@ -227,6 +227,13 @@ local function getDisplayedWallpaperAt(offset)
   return allWallpapers[idx], idx
 end
 
+local function clampIndices()
+  local total = #allWallpapers
+  if total == 0 then return end
+  selectedIndex = math.max(1, math.min(selectedIndex, total))
+  displayedIndex = math.max(1, math.min(displayedIndex, total))
+end
+
 local function syncSelectedIndexToActive()
   if currentWallpaper == "" or #allWallpapers == 0 then return end
   for i, wp in ipairs(allWallpapers) do
@@ -294,6 +301,7 @@ local function loadWallpapers(forceRescan)
           return a.sortKey < b.sortKey
         end)
         allWallpapers = fallbackList
+        clampIndices()
         triggerBatchThumbnails()
       else
         allWallpapers = {}
@@ -310,6 +318,7 @@ local function loadWallpapers(forceRescan)
       return a.sortKey < b.sortKey
     end)
     allWallpapers = list
+    clampIndices()
     isScanning = false
     triggerBatchThumbnails()
     refreshActiveWallpaper(function()
