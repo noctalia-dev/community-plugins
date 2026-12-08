@@ -187,6 +187,9 @@ Click the widget to open the panel.
 | `event_color` | empty | Fallback for events without a calendar color |
 | `background_color` | empty | Root surface background of the layout |
 
+Color fields accept a hex value (`#rrggbb`) or a palette role such as
+`primary`; leave them empty to keep the theme color.
+
 ### Desktop widget and panel
 
 | Key | Default | Description |

@@ -81,31 +81,31 @@
     },
     "accent_color": {
       "label": "Accent",
-      "description": "Highlighted day, today marker, event dots and navigation."
+      "description": "Highlighted day, today marker, event dots and navigation. Hex (#rrggbb) or palette role; empty keeps the layout color."
     },
     "text_color": {
       "label": "Text",
-      "description": "Primary text such as day numbers and titles."
+      "description": "Primary text such as day numbers and titles. Hex (#rrggbb) or palette role; empty keeps the layout color."
     },
     "muted_color": {
       "label": "Muted text",
-      "description": "Secondary text, other-month days and metadata."
+      "description": "Secondary text, other-month days and metadata. Hex (#rrggbb) or palette role; empty keeps the layout color."
     },
     "border_color": {
       "label": "Borders",
-      "description": "Separators, outlines and the widget border."
+      "description": "Separators, outlines and the widget border. Hex (#rrggbb) or palette role; empty keeps the layout color."
     },
     "card_color": {
       "label": "Cards",
-      "description": "Event cards and nested surfaces."
+      "description": "Event cards and nested surfaces. Hex (#rrggbb) or palette role; empty keeps the layout color."
     },
     "event_color": {
       "label": "Events",
-      "description": "Fallback colour for events that do not carry a calendar colour."
+      "description": "Fallback colour for events that do not carry a calendar colour. Hex (#rrggbb) or palette role; empty keeps the layout color."
     },
     "background_color": {
       "label": "Background",
-      "description": "Root surface behind the whole layout."
+      "description": "Root surface behind the whole layout. Hex (#rrggbb) or palette role; empty keeps the layout color."
     },
     "layout_preset": {
       "label": "Layout preset",

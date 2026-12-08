@@ -145,7 +145,7 @@ default = "theme"
 
 [[setting]]
 key = "accent_color"
-type = "color"
+type = "string"
 label_key = "settings.accent_color.label"
 description_key = "settings.accent_color.description"
 default = ""
@@ -153,7 +153,7 @@ visible_when = { key = "color_mode", values = ["custom"] }
 
 [[setting]]
 key = "text_color"
-type = "color"
+type = "string"
 label_key = "settings.text_color.label"
 description_key = "settings.text_color.description"
 default = ""
@@ -161,7 +161,7 @@ visible_when = { key = "color_mode", values = ["custom"] }
 
 [[setting]]
 key = "muted_color"
-type = "color"
+type = "string"
 label_key = "settings.muted_color.label"
 description_key = "settings.muted_color.description"
 default = ""
@@ -169,7 +169,7 @@ visible_when = { key = "color_mode", values = ["custom"] }
 
 [[setting]]
 key = "border_color"
-type = "color"
+type = "string"
 label_key = "settings.border_color.label"
 description_key = "settings.border_color.description"
 default = ""
@@ -177,7 +177,7 @@ visible_when = { key = "color_mode", values = ["custom"] }
 
 [[setting]]
 key = "card_color"
-type = "color"
+type = "string"
 label_key = "settings.card_color.label"
 description_key = "settings.card_color.description"
 default = ""
@@ -185,7 +185,7 @@ visible_when = { key = "color_mode", values = ["custom"] }
 
 [[setting]]
 key = "event_color"
-type = "color"
+type = "string"
 label_key = "settings.event_color.label"
 description_key = "settings.event_color.description"
 default = ""
@@ -193,7 +193,7 @@ visible_when = { key = "color_mode", values = ["custom"] }
 
 [[setting]]
 key = "background_color"
-type = "color"
+type = "string"
 label_key = "settings.background_color.label"
 description_key = "settings.background_color.description"
 default = ""
