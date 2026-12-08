@@ -874,8 +874,8 @@ tags = ["utility", "productivity", "bar", "panel"]
 [[plugin]]
 id = "nightwatch75/topgrade-wrapper"
 name = "Topgrade Wrapper"
-version = "0.1.0"
-updated_at = 1788534428
+version = "0.1.1"
+updated_at = 1796770224
 added_at = 1785089703
 author = "nightwatch75"
 license = "MIT"
