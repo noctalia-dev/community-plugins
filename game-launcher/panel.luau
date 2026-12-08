@@ -10,9 +10,17 @@ local selectedIndex = 0
 
 local recent = require("./recent.luau")
 local sort = require("./sort.luau")
+local view = require("./view.luau")
 
 local COVER_W = 56
 local COVER_H = 80
+
+local GRID_COLS = 3
+local GRID_W = 120
+local GRID_PAD = 4
+local GRID_COVER_W = GRID_W - GRID_PAD * 2
+local GRID_COVER_H = 160
+local GRID_H = GRID_COVER_H + 45
 
 local steamCoverDir = ""
 local heroicCoverDir = ""
@@ -298,6 +306,7 @@ local CONTROL_H = 32
 local function renderSearchBar()
   return ui.row({ align = "center", gap = 8 }, {
     ui.input({ key = "search_" .. scanCounter, placeholder = "Search games…", onChange = "onSearch", onSubmit = "onSubmitSearch", value = searchText, flexGrow = 1, height = CONTROL_H, focus = true }),
+    ui.button({ glyph = view.isGrid() and "list" or "layout-grid", variant = "ghost", onClick = "onToggleView", tooltip = view.isGrid() and "List view" or "Grid view", width = CONTROL_H, height = CONTROL_H }),
     ui.button({ glyph = "arrows-sort", variant = "ghost", onClick = "onCycleSort", tooltip = "Sort: " .. sort.label(), width = CONTROL_H, height = CONTROL_H }),
     ui.button({ glyph = "reload", variant = "ghost", onClick = "onRescan", tooltip = "Rescan", width = CONTROL_H, height = CONTROL_H }),
   })
@@ -414,6 +423,78 @@ local function renderGameList()
   return rows
 end
 
+local function renderGameCard(g, index, isLastPlayed, lastTs)
+  local meta = runnerMeta[g.runner] or { glyph = "app-window", color = "on_surface_variant" }
+  local isSelected = (index - 1) == selectedIndex
+  local cp = (g.cover and #g.cover > 0) and g.cover or nil
+  if not cp then
+    if g.runner == "steam" then
+      cp = steamCoverDir .. "/" .. g.id .. ".jpg"
+    elseif g.runner == "heroic" then
+      cp = heroicCoverDir .. "/" .. g.id .. ".jpg"
+    end
+  end
+  local coverWidget
+  if cp and noctalia.fileExists(cp) then
+    coverWidget = ui.image({ path = cp, width = GRID_COVER_W, height = GRID_COVER_H, radius = 6, fit = "cover" })
+  else
+    coverWidget = ui.box({ width = GRID_COVER_W, height = GRID_COVER_H, radius = 6, fill = "surface_container" })
+  end
+  local metaWidget
+  if isLastPlayed then
+    local when = relativeTime(lastTs)
+    metaWidget = ui.row({ align = "center", gap = 4 }, {
+      ui.glyph({ name = "clock", size = 11, color = "primary" }),
+      ui.label({ text = when ~= "" and when or "Last played", fontSize = 10, color = "primary", maxLines = 1 }),
+    })
+  else
+    metaWidget = ui.row({ align = "center", gap = 4 }, {
+      ui.glyph({ name = meta.glyph, size = 11, color = meta.color }),
+      ui.label({ text = g.runner, fontSize = 10, color = "on_surface_variant", maxLines = 1 }),
+    })
+  end
+  return ui.column({
+    key = g.id .. "_" .. index,
+    width = GRID_W,
+    height = GRID_H,
+    gap = 4,
+    padding = GRID_PAD,
+    radius = 8,
+    align = "start",
+    fill = isSelected and "surface_container" or nil,
+    border = isSelected and "primary" or nil,
+    borderWidth = isSelected and 2 or 0,
+    onClick = function() launchGame(g.id) end,
+    tooltip = g.name,
+  }, {
+    coverWidget,
+    ui.label({ text = g.name, fontWeight = "bold", fontSize = 12, maxLines = 1 }),
+    metaWidget,
+  })
+end
+
+local function renderGameGrid()
+  local rows = {}
+  local lastId, lastTs = nil, 0
+  if searchText == "" then
+    local newest, ts = sort.newest(filtered)
+    if newest then lastId, lastTs = newest.id, ts end
+  end
+  local cards = {}
+  for i = 1, #filtered do
+    local g = filtered[i]
+    table.insert(cards, renderGameCard(g, i, lastId ~= nil and g.id == lastId, lastTs))
+    if #cards == GRID_COLS then
+      table.insert(rows, ui.row({ key = "grid_row_" .. #rows, align = "start", gap = 8 }, cards))
+      cards = {}
+    end
+  end
+  if #cards > 0 then
+    table.insert(rows, ui.row({ key = "grid_row_" .. #rows, align = "start", gap = 8 }, cards))
+  end
+  return rows
+end
+
 local function renderBody(content)
   if loading then
     return ui.label({ text = "Scanning for games…", color = "on_surface_variant" })
@@ -446,7 +527,7 @@ local function render()
       return
     end
     computeLayout()
-    local body = renderBody(renderGameList())
+    local body = renderBody(view.isGrid() and renderGameGrid() or renderGameList())
     local bodyWidget
     if loading or errorMsg ~= "" or #filtered == 0 then
       bodyWidget = ui.column({ flexGrow = 1, gap = 6, padding = 8 }, body)
@@ -617,6 +698,11 @@ function onCycleSort()
   sort.cycle()
   filterGames(searchText)
   selectLastPlayed()
+  render()
+end
+
+function onToggleView()
+  view.toggle()
   render()
 end
 

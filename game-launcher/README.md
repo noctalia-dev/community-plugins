@@ -34,6 +34,8 @@ Add the bar widget `alexander/game-launcher:launcher` to your bar. The widget sh
 
 In the panel, use the search bar to filter by name or runner. Click **Launch** on any game to start it. By default, only games launched from this plugin count as recently played: the last one stays on top with a Last played badge and the rest follows alphabetically. Enable **Use launcher play history** to also use Steam's, Lutris' and Heroic's own play history, newest first, with never-played games following alphabetically. A game launched from the panel jumps to the top immediately. The button next to **Rescan** toggles between **Last played** and **Name (A–Z)**; the default comes from the `sort_mode` setting.
 
+The grid button next to the sort button switches the panel between the scrolling list and a cover grid; clicking a cover launches the game. The chosen view is remembered across restarts and shared by both panels.
+
 To open the panel via IPC:
 
 ```sh
@@ -43,7 +45,7 @@ noctalia msg panel-toggle alexander/game-launcher:original
 
 From the launcher, type `/g` followed by a game name to search. Activate a result to launch the game.
 
-In the panel: Up/Down moves the highlight and keeps it in view, the mouse wheel scrolls the list, and Enter launches the highlighted game. Both panels show the full game list in a scroll. The side panel (`browser`) is 400 px wide and docks on the right by default; the original panel (`original`) is 680 × 560 and centered. To dock the side panel on the left instead, change its Position under Settings → Plugins.
+In the panel: Up/Down moves the highlight and keeps it in view, the mouse wheel scrolls, and Enter launches the highlighted game. Both panels show the full game list or grid in a scroll. The side panel (`browser`) is 400 px wide and docks on the right by default; the original panel (`original`) is 680 × 560 and centered. To dock the side panel on the left instead, change its Position under Settings → Plugins.
 
 ## Settings
 
