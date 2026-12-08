@@ -11,8 +11,12 @@ for applications that export no menu at all.
   org.freedesktop.login1 on the system bus for suspend, reboot and
   power off.
 
-No compositor-specific call is involved.
+No compositor-specific call is involved, except Umbriel's IPC for
+maximize (see waybridge.py).
 """
+
+import shutil
+import subprocess
 
 import dbus
 
@@ -52,6 +56,10 @@ def _window_tree(window_actions):
              'enabled': True, 'toggleType': '', 'toggleState': False},
         ]
     return [window]
+
+
+NOCTALIA_SESSION = {'lock': 'lock', 'suspend': 'suspend',
+                    'reboot': 'reboot', 'poweroff': 'shutdown'}
 
 
 class FallbackMenu(object):
@@ -129,6 +137,20 @@ class FallbackMenu(object):
         return False
 
     def _session_action(self, action):
+        # Noctalia's own session actions first: its lock screen (nothing
+        # else may own one: Noctalia's org.freedesktop.ScreenSaver has no
+        # Lock and login1 LockSessions needs admin auth) and the power
+        # commands the user configured. D-Bus below is the fallback.
+        command = NOCTALIA_SESSION.get(action)
+        if command and shutil.which('noctalia'):
+            try:
+                subprocess.Popen(['noctalia', 'msg', 'session', command],
+                                 stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.DEVNULL,
+                                 stderr=subprocess.DEVNULL)
+                return True
+            except OSError as exc:
+                GLib.idle_add(self._log_error, str(exc))
         try:
             if action == 'lock':
                 for service, path in (
@@ -162,7 +184,8 @@ class FallbackMenu(object):
                 return False
             return True
         except dbus.exceptions.DBusException as exc:
-            GLib.idle_add(lambda: self._log_error(exc))
+            # bind now: Python unbinds exc when the except block ends
+            GLib.idle_add(self._log_error, str(exc))
             return False
 
     @staticmethod

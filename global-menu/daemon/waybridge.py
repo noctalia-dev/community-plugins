@@ -8,7 +8,8 @@ zwlr_foreign_toplevel_management_unstable_v1 protocol by hand over the
 session Wayland socket. The protocol is supported by every compositor
 Noctalia runs on (Hyprland, niri, sway, river, Wayfire, labwc, MangoWC,
 KWin, Umbriel, ...), so no compositor-specific IPC (hyprctl, niri msg,
-swaymsg, ...) is used anywhere.
+swaymsg, ...) is used - except Umbriel's for maximize/fullscreen, which
+its foreign-toplevel handles do not implement.
 
 Wire protocol notes:
   * every message: u32 object id, u32 (size u16 | opcode u16), args
@@ -18,10 +19,63 @@ Wire protocol notes:
     by the server are >= 0xff000000
 """
 
+import json
 import os
+import shutil
 import socket
 import struct
+import subprocess
 import threading
+
+# Umbriel ignores foreign-toplevel maximize/fullscreen requests (it only
+# handles activate, close and minimize), so on Umbriel those two go through
+# its own IPC. Its window actions target the workspace's remembered focus
+# while a layer surface such as our popup holds the keyboard.
+UMBRIEL_GEOMETRY_ACTIONS = {
+    'maximize': 'window-toggle-maximize',
+    'fullscreen': 'window-toggle-fullscreen',
+}
+
+
+def umbriel_desktop(windows, workspaces):
+    """True when the focused workspace shows no window.
+
+    Umbriel knows workspaces, which the foreign-toplevel protocol does not:
+    a shell panel taking keyboard focus deactivates the app window without
+    leaving its workspace, so "nothing activated" is no proof of an empty
+    desktop there. Minimized and scratchpad windows do not count; pinned
+    windows count on their output.
+    """
+    focused = next((w for w in workspaces if w.get('focused')), None)
+    if focused is None:
+        return None
+    for win in windows:
+        if win.get('minimized') or win.get('scratchpad'):
+            continue
+        if win.get('workspace') == focused.get('id') or (
+                win.get('pinned') and win.get('output') == focused.get('output')):
+            return False
+    return True
+
+
+def query_umbriel_desktop():
+    """umbriel_desktop() from the live IPC; None when it cannot answer.
+    Blocking (two short subprocesses): call it off the main loop."""
+    try:
+        found = []
+        for what in ('windows', 'workspaces'):
+            out = subprocess.run(['umbriel', what, '--json'], capture_output=True,
+                                 timeout=2, check=True).stdout
+            data = json.loads(out)
+            found.append(data.get('data', data) if isinstance(data, dict) else data)
+        return umbriel_desktop(*found)
+    except (OSError, subprocess.SubprocessError, ValueError, AttributeError):
+        return None
+
+
+def is_umbriel():
+    desktops = os.environ.get('XDG_CURRENT_DESKTOP', '').lower().split(':')
+    return 'umbriel' in desktops and shutil.which('umbriel') is not None
 
 MANAGER_IFACE = 'zwlr_foreign_toplevel_manager_v1'
 
@@ -121,6 +175,7 @@ class WaylandBridge(object):
         self.focused_wid = None
         self.manager_id = None
         self.manager_version = 0
+        self.umbriel = is_umbriel()
 
         self._rfd, self._wfd = os.pipe()
         # drain() is called from the GLib main loop and must never block:
@@ -428,11 +483,37 @@ class WaylandBridge(object):
                 'maximized': win.maximized, 'minimized': win.minimized,
                 'fullscreen': win.fullscreen}
 
+    def any_activated(self):
+        """False when no toplevel holds activation (e.g. an empty workspace)."""
+        return any(t.activated for t in self.toplevels.values())
+
     def window_action(self, action):
+        if action == 'unminimize_all':
+            # "Bring All to Front": needs no focused window (an empty desktop
+            # has none); every compositor speaking the protocol restores them
+            restored = False
+            for other_id, other in list(self.toplevels.items()):
+                if other.minimized:
+                    self._send(other_id, REQ_UNSET_MINIMIZED)
+                    restored = True
+            return restored
         win = self.focused_window()
         if win is None:
             return False
         wid = win.wid
+        if self.umbriel:
+            toggles = {
+                'maximize': ['maximize'],
+                'unmaximize': ['maximize'] if win.maximized else [],
+                'fullscreen': ['fullscreen'],
+                'unset_fullscreen': ['fullscreen'] if win.fullscreen else [],
+                'restore': ((['maximize'] if win.maximized else []) +
+                            (['fullscreen'] if win.fullscreen else [])),
+            }.get(action)
+            if toggles is not None:
+                for toggle in toggles:
+                    self._umbriel_msg(UMBRIEL_GEOMETRY_ACTIONS[toggle])
+                return bool(toggles)
         if action == 'minimize':
             self._send(wid, REQ_SET_MINIMIZED)
         elif action == 'unminimize':
@@ -468,6 +549,17 @@ class WaylandBridge(object):
         else:
             return False
         return True
+
+    def _umbriel_msg(self, action):
+        # fire-and-forget: this runs on the GLib loop and must not block;
+        # finished children are reaped by the next Popen
+        try:
+            subprocess.Popen(['umbriel', 'msg', action],
+                             stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL)
+        except OSError as exc:
+            self._log('umbriel msg %s failed: %s' % (action, exc))
 
     def _quit_app(self, app_id):
         if not app_id:

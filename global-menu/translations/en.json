@@ -8,13 +8,17 @@
       "label": "Shortcut menus",
       "description": "Show curated menus for applications that export none. Clicking an item sends its keyboard shortcut to the window (needs wtype)."
     },
+    "available_menus_only": {
+      "label": "Available menus only",
+      "description": "Hide menu items that cannot be used right now, and menus with none left."
+    },
     "fallback_menus": {
       "label": "Fallback menus",
       "description": "Show window and session actions when the application exports no menu at all."
     },
     "highlight_color": {
       "label": "Highlight color",
-      "description": "Theme color used for the open menu's label and the hovered or selected menu row.",
+      "description": "Theme color used for the application name in the bar and the hovered or selected menu row.",
       "option": {
         "primary": "Primary",
         "secondary": "Secondary",
@@ -23,11 +27,23 @@
     },
     "highlight_style": {
       "label": "Highlight style",
-      "description": "Tint shades the highlight faintly with the color; Solid fills it completely and switches the text on it to a contrasting color.",
+      "description": "Tint shades the popup's hovered or selected row faintly with the color; Solid fills it completely and switches the text on it to a contrasting color.",
       "option": {
         "tint": "Tint",
         "solid": "Solid"
       }
+    },
+    "logo_icon": {
+      "label": "Glyph",
+      "description": "Icon glyph name"
+    },
+    "logo_image": {
+      "label": "Custom Image",
+      "description": "Path to a custom image; leave empty to use the icon glyph"
+    },
+    "icon_scale": {
+      "label": "Icon Scale",
+      "description": "Scale of the logo glyph or custom image relative to its default size"
     },
     "max_menus": {
       "label": "Menu labels in the bar",
@@ -36,6 +52,10 @@
     "bar_max_width": {
       "label": "Menu bar width budget",
       "description": "Maximum width in px for the app name and menu labels before the rest moves under the » button; 0 fits to half of the screen width."
+    },
+    "menu_spacing": {
+      "label": "Menu spacing",
+      "description": "Space in px between the app name and each menu label."
     }
   }
 }
