@@ -66,37 +66,50 @@ local function tempColor(c)
     return "error/0.7"
 end
 
-local function stat(id, value, fraction, sub, tempC, tempGlyph)
+-- Below this column width the temperature drops its glyph, so "100%" and
+-- "100°C" still fit on one line next to each other.
+local TEMP_GLYPH_MIN_W = 120
+
+-- Each stat gets the same fixed width (see totals()), so the gauges have equal
+-- lengths and line up. The value never wraps: a wrapped "%" made the stat
+-- taller and pushed its gauge below the others (issue #1678).
+local function stat(id, width, value, fraction, sub, tempC, tempGlyph)
     local top = {
         ui.glyph({ name = S.GLYPH[id], size = S.GLYPH_SIZE, color = S.COLOR[id] }),
-        ui.label({ text = value, fontSize = S.F_BODY, fontWeight = "bold", color = S.COLOR[id], flexGrow = 1 }),
+        ui.label({ text = value, fontSize = S.F_BODY, fontWeight = "bold", color = S.COLOR[id], maxLines = 1, flexGrow = 1 }),
     }
     if tempC then
-        table.insert(top, ui.glyph({ name = tempGlyph, size = 13, color = tempColor(tempC) }))
-        table.insert(top, ui.label({ text = string.format("%.0f°C", tempC), fontSize = S.F_CAPTION, color = tempColor(tempC) }))
+        if width >= TEMP_GLYPH_MIN_W then
+            table.insert(top, ui.glyph({ name = tempGlyph, size = 13, color = tempColor(tempC) }))
+        end
+        table.insert(top, ui.label({
+            text = string.format("%.0f°C", tempC), fontSize = S.F_CAPTION, color = tempColor(tempC), maxLines = 1,
+        }))
     end
-    return ui.column({ key = "stat-" .. id, flexGrow = 1, gap = S.XS }, {
+    return ui.column({ key = "stat-" .. id, width = width, gap = S.XS }, {
         ui.row({ gap = S.XS, align = "center" }, top),
         ui.progress({ progress = math.clamp(fraction or 0, 0, 1), fill = S.COLOR[id], height = 3, radius = S.radius(2) }),
         ui.label({ text = sub or "", fontSize = S.F_MINI, color = "on_surface_variant", maxLines = 1 }),
     })
 end
 
-local function totals()
+local function totals(contentWidth)
     local mem = snap.mem or {}
     local gpu = snap.gpu or {}
     local stats = noctalia.systemStats and noctalia.systemStats() or nil
     local cpuTemp = stats and stats.cpu and stats.cpu.tempC
     local gpuTemp = stats and stats.gpu and stats.gpu.tempC
     local cpuPct = snap.cpu and snap.cpu.pct or 0
+    local n = gpu.pct ~= nil and 3 or 2
+    local w = math.floor((contentWidth - S.MD * 2 - S.MD * (n - 1)) / n)
     local items = {
-        stat("cpu", S.pct(cpuPct), cpuPct / 100, tr("ui.desk_cpu_sub", { procs = snap.nprocs or 0 }),
+        stat("cpu", w, S.pct(cpuPct), cpuPct / 100, tr("ui.desk_cpu_sub", { procs = snap.nprocs or 0 }),
             cpuTemp, "cpu-temperature"),
-        stat("ram", S.bytes(mem.used), (mem.total or 0) > 0 and mem.used / mem.total or 0,
+        stat("ram", w, S.bytes(mem.used), (mem.total or 0) > 0 and mem.used / mem.total or 0,
             tr("ui.desk_ram_sub", { total = S.bytes(mem.total) })),
     }
     if gpu.pct ~= nil then
-        table.insert(items, stat("gpu", S.pct(gpu.pct), gpu.pct / 100,
+        table.insert(items, stat("gpu", w, S.pct(gpu.pct), gpu.pct / 100,
             gpu.vramUsed and tr("ui.desk_gpu_sub", { vram = S.bytes(gpu.vramUsed) }) or S.metricLabel("gpu"), gpuTemp, "temperature"))
     end
     return ui.row({ key = "totals", gap = S.MD }, items)
@@ -257,12 +270,13 @@ local function boxAspect()
     return n > 0 and sum / n or nil
 end
 
+local MIN_WIDTH = 360 -- narrowest content: three stats of "100%" + "100°C" each
 local lastAspect = nil
 local function fitWidth()
     local aspect = boxAspect()
     if aspect then lastAspect = aspect end
     if not lastAspect then return WIDTH end
-    return math.clamp(math.floor(contentHeight() * lastAspect), 340, 1200)
+    return math.clamp(math.floor(contentHeight() * lastAspect), MIN_WIDTH, 1200)
 end
 
 -- ── Render ───────────────────────────────────────────────────────────────────
@@ -283,9 +297,10 @@ function render()
         return
     end
 
+    local width = fitWidth()
     local children = {}
     if showHeader then table.insert(children, header()) end
-    if showTotals then table.insert(children, totals()) end
+    if showTotals then table.insert(children, totals(width)) end
     if showGraph then
         local hist = noctalia.state.get("history") or {}
         table.insert(children, ui.graph({
@@ -324,7 +339,7 @@ function render()
     end
     table.insert(children, ui.column({ key = "rows", gap = 2 }, list))
 
-    desktopWidget.render(ui.column({ width = fitWidth(), gap = S.SM, padding = S.MD }, children))
+    desktopWidget.render(ui.column({ width = width, gap = S.SM, padding = S.MD }, children))
     S.endRender()
 end
 
