@@ -1,0 +1,37 @@
+id = "anddevel/home-drawer"
+name = "Home Drawer"
+version = "1.0.0"
+plugin_api = 38
+author = "anddevel"
+license = "MIT"
+icon = "apps"
+description = "Pinned desktop app grid with folders, drag-and-drop editor, and fullscreen app drawer."
+tags = ["desktop", "launcher", "panel"]
+
+[[setting]]
+key = "use_app_finder"
+type = "bool"
+label_key = "settings.use_app_finder.label"
+description_key = "settings.use_app_finder.description"
+default = false
+
+[[setting]]
+key = "use_uwsm"
+type = "bool"
+label_key = "settings.use_uwsm.label"
+description_key = "settings.use_uwsm.description"
+default = false
+
+[[desktop_widget]]
+id = "widget"
+entry = "home_widget.luau"
+
+[[panel]]
+id = "drawer"
+entry = "launcher_panel.luau"
+width = "fill"
+height = "fill"
+placement = "floating"
+position = "center"
+keyboard_focus = "exclusive"
+capture_keys = ["Left", "Right", "Up", "Down", "Page_Up", "Page_Down", "Return"]
