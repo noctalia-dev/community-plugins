@@ -5,8 +5,8 @@
       "description": "Desktop entry IDs to show as tiles (e.g. firefox, org.kde.dolphin, kitty)."
     },
     "tile_columns": {
-      "label": "Tile columns",
-      "description": "Number of tile columns in the right pane."
+      "label": "Initial tile columns",
+      "description": "Tile columns used when creating a new layout. Existing saved layouts keep their saved column count."
     },
     "max_results": {
       "label": "Max search results",
@@ -14,7 +14,7 @@
     },
     "list_action_size": {
       "label": "List action button size",
-      "description": "Height (px) of the small Hide/Edit buttons in the app list."
+      "description": "Size (px) of the small Hide/Edit buttons in the app list and the tile menu buttons."
     },
     "glyph": { "label": "Bar icon" },
     "label": {

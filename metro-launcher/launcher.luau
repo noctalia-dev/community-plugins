@@ -1,7 +1,9 @@
 --!nonstrict
 
 local apps = {}
-local loaded = false
+local cacheSig = nil
+local scanRequested = false
+local lastQuery = ""
 
 local function trim(s)
   if s == nil then return "" end
@@ -16,16 +18,29 @@ local function cachePath()
   return dir .. "/apps-cache.json"
 end
 
-local function loadApps()
-  if loaded then return end
+-- Reload the app cache when it has changed on disk (size/mtime), so a
+-- panel Rescan is picked up without reloading the provider. The stat
+-- itself is cheap; the JSON is only decoded when the signature differs.
+local function loadAppsIfChanged(force)
   local path = cachePath()
-  if not path then return end
+  if not path then return false end
+  local info = nil
+  local okInfo, res = pcall(function() return noctalia.fileInfo(path) end)
+  if okInfo then info = res end
+  local sig = nil
+  if type(info) == "table" then
+    sig = tostring(info.size) .. ":" .. tostring(info.mtime)
+  end
+  if not force and sig ~= nil and sig == cacheSig and #apps > 0 then
+    return true
+  end
   local raw = noctalia.readFile(path)
-  if type(raw) ~= "string" or raw == "" then return end
+  if type(raw) ~= "string" or raw == "" then return false end
   local ok, data = pcall(function() return noctalia.json.decode(raw) end)
-  if not ok or type(data) ~= "table" or type(data.apps) ~= "table" then return end
+  if not ok or type(data) ~= "table" or type(data.apps) ~= "table" then return false end
   apps = data.apps
-  loaded = true
+  cacheSig = sig
+  return true
 end
 
 local function iconFor(appId)
@@ -45,8 +60,7 @@ local function launchApp(app)
   end
 end
 
-local function makeResults(query)
-  loadApps()
+local function buildResults(query)
   local q = trim(query)
   local out = {}
   for _, a in ipairs(apps) do
@@ -82,8 +96,30 @@ local function makeResults(query)
   return limited
 end
 
+-- Start the shared background scan (scan_apps.py) when there is no usable
+-- cache yet, e.g. on a fresh install before the panel was ever opened.
+-- Results are refreshed for the current query once it finishes.
+local function ensureScan()
+  if scanRequested then return end
+  local path = cachePath()
+  if not path then return end
+  local okDir, dir = pcall(function() return noctalia.pluginDir() end)
+  if not okDir or type(dir) ~= "string" or dir == "" then return end
+  scanRequested = true
+  noctalia.runAsync({"python3", dir .. "/scan_apps.py", path}, function(result)
+    scanRequested = false
+    if result and result.exitCode == 0 then
+      pcall(function() loadAppsIfChanged(true) end)
+    end
+    launcher.setResults(lastQuery, buildResults(lastQuery))
+  end)
+end
+
 function onQuery(query)
-  launcher.setResults(query, makeResults(query))
+  lastQuery = tostring(query or "")
+  pcall(function() loadAppsIfChanged(false) end)
+  if #apps == 0 then ensureScan() end
+  launcher.setResults(query, buildResults(query))
 end
 
 function onActivate(id)

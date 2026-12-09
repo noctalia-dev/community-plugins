@@ -334,76 +334,12 @@ local function startBackgroundScan()
   if scanRequested then return end
   local path = cachePath()
   if not path then return end
+  local okDir, dir = pcall(function() return noctalia.pluginDir() end)
+  if not okDir or type(dir) ~= "string" or dir == "" then return end
   scanRequested = true
-  local py = [[import os,json,sys,re
-home=os.path.expanduser('~')
-dirs=['/usr/share/applications','/usr/local/share/applications',os.path.join(home,'.local/share/applications'),
-      os.path.join(home,'Applications'),
-      os.path.join(home,'.local/share/flatpak/exports/share/applications'),
-      '/var/lib/flatpak/exports/share/applications',
-      '/var/lib/snapd/desktop/applications']
-# also include XDG_DATA_DIRS
-xdg=os.environ.get('XDG_DATA_DIRS','/usr/local/share:/usr/share')
-for base in xdg.split(':'):
-    base=base.strip()
-    if base:
-        d=os.path.join(base,'applications')
-        if d not in dirs: dirs.append(d)
-seen=set(); apps=[]
-for d in dirs:
-    try: files=os.listdir(d)
-    except: continue
-    for f in sorted(files):
-        if not f.endswith('.desktop'): continue
-        did=f[:-8]
-        if did in seen: continue
-        p=os.path.join(d,f)
-        try:
-            with open(p,'r',errors='ignore') as fh: lines=fh.read().splitlines()
-        except: continue
-        in_de=False; name=''; generic=''; execv=''; nod=False; hid=False
-        for ln in lines:
-            ln=ln.strip()
-            if ln=='[Desktop Entry]': in_de=True; continue
-            if ln.startswith('[') and in_de: break
-            if not in_de or not ln or ln.startswith('#') or '=' not in ln: continue
-            k,v=ln.split('=',1); v=v.strip()
-            if k=='Name' and not name: name=v
-            elif k=='GenericName' and not generic: generic=v
-            elif k=='Exec' and not execv: execv=v
-            elif k=='NoDisplay': nod=v.lower()=='true'
-            elif k=='Hidden': hid=v.lower()=='true'
-        if not name or not execv or nod or hid: continue
-        seen.add(did); apps.append({'id':did,'name':name,'generic':generic})
-# AppImages
-appimage_dirs=[os.path.join(home,'Applications'), os.path.join(home,'AppImages'), os.path.join(home,'.local/bin')]
-for d in appimage_dirs:
-    try: files=os.listdir(d)
-    except: continue
-    for f in sorted(files):
-        if not (f.lower().endswith('.appimage')): continue
-        p=os.path.join(d,f)
-        if not os.path.isfile(p): continue
-        did='appimage:'+p
-        if did in seen: continue
-        name=f
-        # clean up name
-        name=re.sub(r'(?i)\.appimage$','',name)
-        name=re.sub(r'-x86_64.*$','',name)
-        name=re.sub(r'-amd64.*$','',name)
-        name=re.sub(r'[-_][0-9]+(\.[0-9]+).*$', '', name)
-        name=name.replace('-',' ').replace('_',' ').strip() or f
-        seen.add(did); apps.append({'id':did,'name':name,'generic':'AppImage','exec':p})
-apps.sort(key=lambda a:a['name'].lower())
-out={'version':1,'pendingIndex':999999,'pendingTotal':len(apps),'apps':apps}
-path=sys.argv[1]
-os.makedirs(os.path.dirname(path),exist_ok=True)
-tmp=path+'.tmp'
-with open(tmp,'w') as fh: json.dump(out,fh)
-os.replace(tmp,path)
-print('ok')
-]]
-  noctalia.runAsync({"python3", "-c", py, path}, function(result)
+  -- The scan itself (scan_apps.py, shared with the /m launcher provider)
+  -- runs outside Luau so it does not count against the script CPU budget.
+  noctalia.runAsync({"python3", dir .. "/scan_apps.py", path}, function(result)
     scanRequested = false
     if result and result.exitCode == 0 then
       local cached = false
@@ -510,29 +446,158 @@ local function appPath(app)
   return nil
 end
 
-local function launchApp(app)
-  if not app then return end
-  local id = tostring(app.id or "")
-  local extra = trim(app.args or "")
-  if string.match(id, "^appimage:") then
-    local path = string.sub(id, 10)
-    if extra ~= "" then
-      -- pass path as argv to avoid shell interpolation of file names
-      local cmd = {"sh", "-c", 'exec "$1" ' .. extra, "sh", path}
-      pcall(function() noctalia.runAsync(cmd) end)
-    else
-      pcall(function() noctalia.runAsync({path}) end)
-    end
-  else
-    if extra ~= "" then
-      local path = appPath(app)
-      if path then
-        pcall(function() noctalia.runAsync({"sh", "-c", 'exec gtk-launch "$1" ' .. extra, "sh", id}) end)
+-- Split an argument string into argv tokens. Single/double quotes group
+-- words and backslash escapes the next character (outside single quotes).
+-- No shell expansion is performed: $, ;, |, >, ` etc. stay literal.
+local function splitArgs(text)
+  local tokens = {}
+  local buf = {}
+  local inToken = false
+  local quote = nil
+  local s = tostring(text or "")
+  local i = 1
+  while i <= #s do
+    local ch = string.sub(s, i, i)
+    if quote == "'" then
+      if ch == "'" then
+        quote = nil
       else
-        pcall(function() noctalia.runAsync({"gtk-launch", id}) end)
+        table.insert(buf, ch)
+      end
+    elseif quote == '"' then
+      if ch == '"' then
+        quote = nil
+      elseif ch == "\\" and i < #s then
+        i = i + 1
+        table.insert(buf, string.sub(s, i, i))
+      else
+        table.insert(buf, ch)
+      end
+    elseif ch == "'" or ch == '"' then
+      quote = ch
+      inToken = true
+    elseif ch == "\\" and i < #s then
+      i = i + 1
+      table.insert(buf, string.sub(s, i, i))
+      inToken = true
+    elseif ch == " " or ch == "\t" then
+      if inToken then
+        table.insert(tokens, table.concat(buf))
+        buf = {}
+        inToken = false
       end
     else
+      table.insert(buf, ch)
+      inToken = true
+    end
+    i = i + 1
+  end
+  if inToken then table.insert(tokens, table.concat(buf)) end
+  return tokens
+end
+
+-- Expand a desktop Exec= token list for a plain launch (no files/URLs):
+-- drop %f/%F/%u/%U, expand %i/%c/%k, and turn %% into %.
+local function expandExecTokens(tokens, appName, iconName, desktopPath)
+  local out = {}
+  local sentinel = "METROPERCENTMARKER"
+  for _, token in ipairs(tokens) do
+    if token == "%f" or token == "%F" or token == "%u" or token == "%U" then
+      -- No files/URLs are being passed, so drop the placeholder.
+    elseif token == "%i" then
+      if iconName and iconName ~= "" then
+        table.insert(out, "--icon")
+        table.insert(out, iconName)
+      end
+    elseif token == "%c" then
+      if appName and appName ~= "" then table.insert(out, appName) end
+    elseif token == "%k" then
+      if desktopPath and desktopPath ~= "" then table.insert(out, desktopPath) end
+    else
+      local t = string.gsub(token, "%%%%", sentinel)
+      t = string.gsub(t, "%%[fFuUi]", "")
+      t = string.gsub(t, "%%c", function() return appName or "" end)
+      t = string.gsub(t, "%%k", function() return desktopPath or "" end)
+      t = string.gsub(t, sentinel, "%%")
+      table.insert(out, t)
+    end
+  end
+  return out
+end
+
+-- Read Exec=/Terminal=/Icon= from a .desktop file.
+-- Returns argv tokens (or nil), whether Terminal=true, and the icon name.
+local function parseDesktopExec(path)
+  local ok, content = pcall(function() return noctalia.readFile(path) end)
+  if not ok or type(content) ~= "string" then return nil, false, "" end
+  local inDesktop = false
+  local execLine = nil
+  local terminal = false
+  local iconName = ""
+  for _, line in ipairs(splitLines(content)) do
+    line = trim(line)
+    if line == "[Desktop Entry]" then
+      inDesktop = true
+    elseif string.match(line, "^%[") then
+      if inDesktop then break end
+      inDesktop = false
+    elseif inDesktop and line ~= "" and not string.match(line, "^#") then
+      local eq = string.find(line, "=", 1, true)
+      if eq then
+        local k = string.sub(line, 1, eq - 1)
+        local v = trim(string.sub(line, eq + 1))
+        if k == "Exec" and not execLine then
+          execLine = v
+        elseif k == "Terminal" then
+          terminal = (lower(v) == "true")
+        elseif k == "Icon" and iconName == "" then
+          iconName = v
+        end
+      end
+    end
+  end
+  if not execLine or execLine == "" then return nil, terminal, iconName end
+  return splitArgs(execLine), terminal, iconName
+end
+
+-- Launch an app. argsText is the tile's saved launch arguments (nil for
+-- list/search launches, whose discovered records carry no arguments of
+-- their own). It is split into an argv vector and passed as arguments,
+-- never through a shell.
+local function launchApp(app, argsText)
+  if not app then return end
+  local id = tostring(app.id or "")
+  local extraArgs = splitArgs(argsText or "")
+  if string.match(id, "^appimage:") then
+    local path = string.sub(id, 10)
+    local argv = {path}
+    for _, a in ipairs(extraArgs) do table.insert(argv, a) end
+    pcall(function() noctalia.runAsync(argv) end)
+  elseif #extraArgs == 0 then
+    pcall(function() noctalia.runAsync({"gtk-launch", id}) end)
+  else
+    -- gtk-launch treats extra words as URIs for %f/%u substitution, so it
+    -- cannot carry arbitrary flags. Resolve the desktop file's Exec=
+    -- ourselves and run that argv directly instead.
+    local path = appPath(app)
+    local argv = nil
+    if path then
+      local execTokens, isTerminal, iconName = parseDesktopExec(path)
+      if execTokens and #execTokens > 0 and not isTerminal then
+        argv = expandExecTokens(execTokens, app.name or app.generic or id, iconName, path)
+      end
+    end
+    if argv and #argv > 0 then
+      -- Env assignments at the front of Exec= need `env` to take effect
+      -- when running argv directly (no shell).
+      if string.match(argv[1], "^[A-Za-z_][A-Za-z0-9_]*=") then
+        table.insert(argv, 1, "env")
+      end
+      for _, a in ipairs(extraArgs) do table.insert(argv, a) end
+      pcall(function() noctalia.runAsync(argv) end)
+    else
       pcall(function() noctalia.runAsync({"gtk-launch", id}) end)
+      pcall(function() noctalia.notify("Metro", "Launch args could not be applied for " .. id) end)
     end
   end
   panel.close()
@@ -630,6 +695,8 @@ local function setSelectedCellSize(size)
   if type(v) ~= "table" or v.kind ~= "app" then return end
   local id = v.id
   local label = v.label or ""
+  local icon = v.icon or ""
+  local args = v.args or ""
   clearWideSkipOrOrigin(idx)
   if not canPlaceAppAt(idx, size) then
     -- try to place nearby (left) for wide
@@ -644,13 +711,13 @@ local function setSelectedCellSize(size)
     end
     if not placed then
       -- fallback
-      cells[idx] = { kind="app", id=id, label=label, size="medium" }
+      cells[idx] = { kind="app", id=id, label=label, size="medium", icon=icon, args=args }
       pcall(function() saveGrid() end)
       render()
       return
     end
   end
-  cells[idx] = { kind="app", id=id, label=label, size=size }
+  cells[idx] = { kind="app", id=id, label=label, size=size, icon=icon, args=args }
   if size == "wide" then cells[idx + 1] = { kind="wide_skip" } end
   selectedCell = idx
   pcall(function() saveGrid() end)
@@ -737,10 +804,12 @@ function onTileDrop(payload, value, dragType)
         -- put back
         placeAppAt(from, src.id, size)
         cells[from].label = src.label or ""
+        cells[from].icon = src.icon or ""
+        cells[from].args = src.args or ""
         render(); return
       end
       clearWideSkipOrOrigin(to)
-      cells[to] = { kind="app", id=src.id, label=src.label or "", size=size }
+      cells[to] = { kind="app", id=src.id, label=src.label or "", size=size, icon=src.icon or "", args=src.args or "" }
       if size == "wide" then cells[to+1] = { kind="wide_skip" } end
     end
     selectedCell = to
@@ -891,9 +960,26 @@ local function makeAppRow(app, index)
     }),
     ui.row({ gap = 2, align = "center" }, {
       ui.button({ glyph = hidden and "eye" or "eye-off", variant = "ghost", glyphSize = actionGlyph, height = actionSize, width = actionSize, tooltip = hidden and "Unhide" or "Hide", onClick = function() toggleHideAppById(app.id) end }),
-      ui.button({ glyph = "dots-vertical", variant = "ghost", glyphSize = actionGlyph, height = actionSize, width = actionSize, tooltip = "Details / edit", onClick = function() selectListApp(app.id) end }),
+      ui.button({ glyph = "dots", variant = "ghost", glyphSize = actionGlyph, height = actionSize, width = actionSize, tooltip = "Details / edit", onClick = function() selectListApp(app.id) end }),
     }),
   })
+end
+
+local function selectCellForEdit(index, cell)
+  selectedCell = index
+  renameText = cell.label or ""
+  editIconText = cell.icon or ""
+  editArgsText = cell.args or ""
+  render()
+end
+
+local function makeDotsButton(index, cell, translateX, translateY)
+  local actionSize = listActionSize or 24
+  local actionGlyph = math.max(10, math.floor(actionSize * 0.55))
+  local props = { glyph = "dots", variant = "ghost", glyphSize = actionGlyph, height = actionSize, width = actionSize, tooltip = "Edit tile", onClick = function() selectCellForEdit(index, cell) end }
+  if translateX ~= nil then props.translateX = translateX end
+  if translateY ~= nil then props.translateY = translateY end
+  return ui.button(props)
 end
 
 local function makeCell(index)
@@ -907,12 +993,15 @@ local function makeCell(index)
     local sepProps = { key = "sep-" .. tostring(index), gap = 8, align = "center", paddingH = 6, paddingV = 4, radius = 6 }
     if isSel then sepProps.fill = "primary/0.12" end
     local sepRow = ui.row(sepProps, {
-      ui.label({ text = (v.label ~= "" and v.label or "Group"), fontSize = 12, fontWeight = "bold", color = "on_surface/0.8" }),
-      ui.separator({ thickness = 1, color = "outline_variant/0.5", flexGrow = 1 }),
+      ui.dragSource({ dragType = "tile", payload = "tile:" .. tostring(index), flexGrow = 1, tooltip = "Edit group", onClick = function() selectCellForEdit(index, v) end }, {
+        ui.row({ gap = 8, align = "center", flexGrow = 1 }, {
+          ui.label({ text = (v.label ~= "" and v.label or "Group"), fontSize = 12, fontWeight = "bold", color = "on_surface/0.8" }),
+          ui.separator({ thickness = 1, color = "outline_variant/0.5", flexGrow = 1 }),
+        }),
+      }),
+      makeDotsButton(index, v),
     })
-    return ui.dropZone({ accepts = {"app","tile"}, value = tostring(index), onDrop = "onTileDrop", direction = "row", flexGrow = 1 }, {
-      ui.dragSource({ dragType = "tile", payload = "tile:" .. tostring(index), flexGrow = 1, onClick = function() selectedCell = index; renameText = v.label or ""; render() end }, { sepRow })
-    })
+    return ui.dropZone({ accepts = {"app","tile"}, value = tostring(index), onDrop = "onTileDrop", direction = "row", flexGrow = 1 }, { sepRow })
   end
 
   if type(v) == "table" and v.kind == "app" then
@@ -928,37 +1017,40 @@ local function makeCell(index)
     else
       iconNode = ui.glyph({ name = "app-window", size = (v.size == "small" and 24 or 30), color = "primary" })
     end
+    local actionSize = listActionSize or 24
     local props = {
       key = "tile-" .. tostring(index) .. "-" .. tostring(v.id),
-      width = w, height = h, gap = 8, align = "center", justify = "center", radius = 10,
+      width = w, height = h, radius = 10,
       fill = isSel and "primary/0.18" or "surface_container/0.55",
       border = isSel and "primary/0.8" or "outline_variant/0.35",
-      borderWidth = 1, padding = 10,
-      tooltip = name .. " (click to select, click again to launch)",
+      borderWidth = 1,
     }
-    local tile = ui.column(props, {
+    local tileContent = ui.column({ gap = 8, align = "center", justify = "center", flexGrow = 1, height = h, padding = 10 }, {
       iconNode,
       ui.label({ text = name, fontSize = 11, maxLines = 2, textAlign = "center", maxWidth = w - 16 }),
     })
-    return ui.dropZone({ accepts = {"app","tile"}, value = tostring(index), onDrop = "onTileDrop", direction = "column" }, {
-      ui.dragSource({ dragType = "tile", payload = "tile:" .. tostring(index), onClick = function()
+    -- The menu button floats over the tile's bottom-right corner: it sits
+    -- in a zero-height overlay row after the (full-size) content, and
+    -- paint-only translate props (plugin API 52) inset it 6px from the
+    -- corner without taking any layout space from the tile.
+    local tile = ui.column(props, {
+      ui.dragSource({ dragType = "tile", payload = "tile:" .. tostring(index), flexGrow = 1, tooltip = name .. " (click to select, double-click to launch)", onClick = function()
         local now = 0
         pcall(function() now = noctalia.nowMs() or 0 end)
         local isDouble = (selectedCell == index and lastClickCell == index and now > 0 and (now - lastClickMs) <= 450)
         lastClickCell = index
         lastClickMs = now
         if isDouble then
-          local app = appById(v.id)
-          if app then launchApp(app) end
+          launchApp({ id = v.id, name = displayNameForCell(v) }, v.args or "")
           return
         end
-        selectedCell = index
-        renameText = v.label or ""
-        editIconText = v.icon or ""
-        editArgsText = v.args or ""
-        render()
-      end }, { tile })
+        selectCellForEdit(index, v)
+      end }, { tileContent }),
+      ui.row({ height = 0, justify = "end" }, {
+        makeDotsButton(index, v, -6, -6),
+      }),
     })
+    return ui.dropZone({ accepts = {"app","tile"}, value = tostring(index), onDrop = "onTileDrop", direction = "column" }, { tile })
   end
 
   -- empty slot
