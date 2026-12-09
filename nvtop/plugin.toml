@@ -1,7 +1,7 @@
 id = "tordex/nvtop"
 name = "NVTOP"
-version = "2.3.1"
-plugin_api = 43
+version = "3.0.0"
+plugin_api = 55
 author = "tordex"
 license = "MIT"
 dependencies = ["nvtop", "python3", "pkill", "kill"]
@@ -52,6 +52,175 @@ type = "bool"
 label_key = "settings.show_tips.label"
 description_key = "settings.show_tips.description"
 default = false
+
+
+[[setting]]
+key = "color_light_gpu_fill"
+type = "color"
+label_key = "settings.color_light_gpu_fill.label"
+description_key = "settings.color_light_gpu_fill.description"
+default = "primary"
+advanced = true
+
+[[setting]]
+key = "color_dark_gpu_fill"
+type = "color"
+label_key = "settings.color_dark_gpu_fill.label"
+description_key = "settings.color_dark_gpu_fill.description"
+default = "primary"
+advanced = true
+
+[[setting]]
+key = "color_light_mem_fill"
+type = "color"
+label_key = "settings.color_light_mem_fill.label"
+description_key = "settings.color_light_mem_fill.description"
+default = "primary"
+advanced = true
+
+[[setting]]
+key = "color_dark_mem_fill"
+type = "color"
+label_key = "settings.color_dark_mem_fill.label"
+description_key = "settings.color_dark_mem_fill.description"
+default = "primary"
+advanced = true
+
+
+[[setting]]
+key = "color_light_gpu_track"
+type = "color"
+label_key = "settings.color_light_gpu_track.label"
+description_key = "settings.color_light_gpu_track.description"
+default = "surface"
+advanced = true
+
+[[setting]]
+key = "color_dark_gpu_track"
+type = "color"
+label_key = "settings.color_dark_gpu_track.label"
+description_key = "settings.color_dark_gpu_track.description"
+default = "surface"
+advanced = true
+
+[[setting]]
+key = "color_light_mem_track"
+type = "color"
+label_key = "settings.color_light_mem_track.label"
+description_key = "settings.color_light_mem_track.description"
+default = "surface"
+advanced = true
+
+[[setting]]
+key = "color_dark_mem_track"
+type = "color"
+label_key = "settings.color_dark_mem_track.label"
+description_key = "settings.color_dark_mem_track.description"
+default = "surface"
+advanced = true
+
+
+
+
+[[setting]]
+key = "color_light_gpu_value"
+type = "color"
+label_key = "settings.color_light_gpu_value.label"
+description_key = "settings.color_light_gpu_value.description"
+default = "on_surface"
+advanced = true
+
+[[setting]]
+key = "color_dark_gpu_value"
+type = "color"
+label_key = "settings.color_dark_gpu_value.label"
+description_key = "settings.color_dark_gpu_value.description"
+default = "on_surface"
+advanced = true
+
+[[setting]]
+key = "color_light_mem_value"
+type = "color"
+label_key = "settings.color_light_mem_value.label"
+description_key = "settings.color_light_mem_value.description"
+default = "on_surface"
+advanced = true
+
+[[setting]]
+key = "color_dark_mem_value"
+type = "color"
+label_key = "settings.color_dark_mem_value.label"
+description_key = "settings.color_dark_mem_value.description"
+default = "on_surface"
+advanced = true
+
+
+[[setting]]
+key = "color_light_gpu_label"
+type = "color"
+label_key = "settings.color_light_gpu_label.label"
+description_key = "settings.color_light_gpu_label.description"
+default = "on_primary_container"
+advanced = true
+
+[[setting]]
+key = "color_dark_gpu_label"
+type = "color"
+label_key = "settings.color_dark_gpu_label.label"
+description_key = "settings.color_dark_gpu_label.description"
+default = "on_primary_container"
+advanced = true
+
+[[setting]]
+key = "color_light_mem_label"
+type = "color"
+label_key = "settings.color_light_mem_label.label"
+description_key = "settings.color_light_mem_label.description"
+default = "on_primary_container"
+advanced = true
+
+[[setting]]
+key = "color_dark_mem_label"
+type = "color"
+label_key = "settings.color_dark_mem_label.label"
+description_key = "settings.color_dark_mem_label.description"
+default = "on_primary_container"
+advanced = true
+
+
+
+[[setting]]
+key = "color_light_gpu_subtext"
+type = "color"
+label_key = "settings.color_light_gpu_subtext.label"
+description_key = "settings.color_light_gpu_subtext.description"
+default = "on_surface_variant"
+advanced = true
+
+[[setting]]
+key = "color_dark_gpu_subtext"
+type = "color"
+label_key = "settings.color_dark_gpu_subtext.label"
+description_key = "settings.color_dark_gpu_subtext.description"
+default = "on_surface_variant"
+advanced = true
+
+[[setting]]
+key = "color_light_mem_subtext"
+type = "color"
+label_key = "settings.color_light_mem_subtext.label"
+description_key = "settings.color_light_mem_subtext.description"
+default = "on_surface_variant"
+advanced = true
+
+[[setting]]
+key = "color_dark_mem_subtext"
+type = "color"
+label_key = "settings.color_dark_mem_subtext.label"
+description_key = "settings.color_dark_mem_subtext.description"
+default = "on_surface_variant"
+advanced = true
+
 
 [[widget]]
 id = "widget"
