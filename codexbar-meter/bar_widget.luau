@@ -9,6 +9,7 @@
 local codexbarPath = noctalia.getConfig("codexbarPath") or "codexbar"
 local refreshIntervalSec = tonumber(noctalia.getConfig("refreshIntervalSec")) or 60
 local barProviderLimit = tonumber(noctalia.getConfig("barProviderLimit")) or 2
+local barWindowMode = tostring(noctalia.getConfig("barWindowMode") or "exhausted")
 
 local providers = {}
 local errorMsg = ""
@@ -201,14 +202,68 @@ local function creditsFor(provider)
     return nil
 end
 
+local function roundedPercent(value)
+    if value == nil then return nil end
+    return math.floor(value + 0.5)
+end
+
+local function isLongerWindow(a, b)
+    local aMinutes = tonumber(a.window and a.window.windowMinutes) or 0
+    local bMinutes = tonumber(b.window and b.window.windowMinutes) or 0
+    if aMinutes ~= bMinutes then return aMinutes > bMinutes end
+    return a.rank > b.rank
+end
+
+local function selectSummaryWindow(windows)
+    if #windows == 0 then return nil end
+
+    if barWindowMode == "lowest" then
+        local chosen = windows[1]
+        local chosenRemaining = remainingPercent(chosen.window) or 100
+        local chosenRounded = roundedPercent(chosenRemaining) or 100
+        for index = 2, #windows do
+            local candidate = windows[index]
+            local candidateRemaining = remainingPercent(candidate.window) or 100
+            local candidateRounded = roundedPercent(candidateRemaining) or 100
+            if candidateRemaining < chosenRemaining then
+                chosen = candidate
+                chosenRemaining = candidateRemaining
+                chosenRounded = candidateRounded
+            elseif candidateRounded <= 0 and chosenRounded <= 0 and isLongerWindow(candidate, chosen) then
+                chosen = candidate
+                chosenRemaining = candidateRemaining
+                chosenRounded = candidateRounded
+            end
+        end
+        return chosen
+    end
+
+    -- Default ("exhausted"): keep the primary window unless another window is
+    -- exhausted (0% remaining), in which case surface the longest exhausted
+    -- limiter (e.g. 7d 0% instead of 5h 100%).
+    local exhausted = nil
+    for _, candidate in ipairs(windows) do
+        local remaining = roundedPercent(remainingPercent(candidate.window))
+        if remaining ~= nil and remaining <= 0 then
+            if exhausted == nil or isLongerWindow(candidate, exhausted) then
+                exhausted = candidate
+            end
+        end
+    end
+    return exhausted or windows[1]
+end
+
 local function summaryFor(provider)
     local windows = windowsFor(provider)
-    if #windows > 0 then
-        local window = windows[1].window
+    local chosen = selectSummaryWindow(windows)
+    if chosen ~= nil then
+        local window = chosen.window
+        local remaining = remainingPercent(window)
         return {
             window = window,
-            label = windows[1].title .. " " .. string.format("%d%%", math.floor((remainingPercent(window) or 0) + 0.5)),
-            remaining = remainingPercent(window),
+            title = chosen.title,
+            label = chosen.title .. " " .. string.format("%d%%", roundedPercent(remaining) or 0),
+            remaining = remaining,
         }
     end
 
@@ -271,7 +326,7 @@ local function providerSegment(entry)
     end
 
     children[#children + 1] = ui.label({
-        text = summary.window ~= nil and (windowLabel(summary.window) .. " " .. percentText(summary.remaining)) or summary.label,
+        text = summary.window ~= nil and ((summary.title or windowLabel(summary.window)) .. " " .. percentText(summary.remaining)) or summary.label,
         fontSize = 11,
         fontWeight = "semibold",
         color = "on_surface",
