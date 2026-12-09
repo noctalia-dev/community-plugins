@@ -11,6 +11,8 @@
     "delete_tooltip": "Sil",
     "drag_tooltip": "Sıralamak için sürükle veya bir klasörün içine bırak",
     "drop_out_of_folder": "Ana panele göndermek için buraya bırak",
+    "drop_to_home": "Ana Dizine Taşı",
+    "drop_to_parent": "Üst Klasöre Taşı",
     "edit_tooltip": "Düzenle",
     "hide_controls_tooltip": "Sıralama/düzenleme/silme kontrollerini gizle",
     "show_controls_tooltip": "Sıralama/düzenleme/silme kontrollerini göster"
@@ -67,9 +69,11 @@
   "folder_name_field": "Klasör ismi",
   "glyph_field": "Simge (ör. bookmark)",
   "hide_controls_tooltip": "Sıralama/düzenleme/silme kontrollerini gizle",
+  "home_button": "Ana Dizin",
   "info": {
     "cmd_line": "Komut: {cmd}",
-    "description_line": "Açıklama: {description}"
+    "description_line": "Açıklama: {description}",
+    "path_line": "Klasör: {path}"
   },
   "info_cmd_line": "Komut: {cmd}",
   "info_description_line": "Açıklama: {description}",
@@ -98,15 +102,24 @@
     },
     "enable_bk_provider": {
       "description": "Başlatıcıya, yer imlerini fuzzy-aramak ve çalıştırmak için \"/bk\" komutunu ekler.",
-      "label": "Enable /bk launcher provider"
+      "label": "/bk başlatıcı sağlayıcısını etkinleştir"
+    },
+    "folders_first": {
+      "description": "Panel listesinde klasörleri yer imlerinin üstünde gösterir.",
+      "label": "Klasörleri üstte göster"
     },
     "glyph": {
       "description": "Çubuk aracının simgesi (ör. bookmark)",
       "label": "Simge"
     },
-    "show_info_button": {
-      "description": "Yer imlerinde (klasörlerde değil) üzerine gelindiğinde açıklamalarını ve komutlarını görüntülemek için bir \"?\" düğmesi göster.",
-      "label": "Bilgi butonunu göster"
+    "sort_by": {
+      "description": "Yer imlerinin ve klasörlerin panelde nasıl sıralanacağını belirler.",
+      "label": "Sıralama düzeni",
+      "options": {
+        "alpha_asc": "Alfabetik (A–Z)",
+        "alpha_desc": "Alfabetik (Z–A)",
+        "manual": "Özel sıralama"
+      }
     },
     "text": {
       "description": "Çubuk aracının etiketi. Çubukta sadece simgenin görünmesi için boş bırakın.",
