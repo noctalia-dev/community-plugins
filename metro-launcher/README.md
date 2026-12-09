@@ -14,6 +14,8 @@ A hybrid Windows 7 / Windows 8.1 style launcher for Noctalia Shell. It provides 
 
 - `python3` is used to scan desktop entries and AppImage files in the background.
 - `gtk-launch` is used to launch desktop applications.
+- `xdg-open` is used to launch games (protocol URLs) imported from alexander/game-launcher's cache.
+- `cc` is used only to build alexander/game-launcher's scanner binary on first game scan, if it has not been built yet.
 
 ## Usage
 
@@ -40,12 +42,13 @@ Example Umbriel bind:
 - Drag an app to the tile grid to place it.
 - Use `Edit` to open app details (path, name/icon/args overrides, add to tiles, open location, copy path, hide/unhide).
 - Use `H` to hide/unhide an app from the list.
-- Use `Rescan` to rebuild the app cache.
+- Use `Rescan` to rebuild the app cache. Rescan has a 4-second cooldown: after a rescan the button is disabled and shows a countdown (`Rescan (Ns)`) until it can be used again.
+- Use `Remove duplicates` to hide entries that duplicate another visible entry under the same normalized name, preferring Steam game entries over Lutris/Heroic games, desktop apps, and AppImages. The count in the button label shows how many would be removed. Removed entries are hidden (not deleted) and can be restored with `Show hidden` + `Unhide`.
 
 ### Tiles (right)
 
 - Tiles use a fixed-slot grid.
-- Click a tile to select it; double-click to launch. Each tile also has a small `⋮` menu button that selects it and opens its edit controls.
+- Click a tile to select it (this does not open editing); double-click to launch. Each tile also has a small `…` menu button in its bottom-right corner that opens its edit controls (click it again to close them).
 - Drag tiles to move them to a specific slot.
 - Use `Arrange` to show empty grid slots.
 - Selected tile controls: rename, resize (`S`/`M`/`W`), remove, icon path, launch args, open location.
@@ -63,6 +66,7 @@ Example Umbriel bind:
 ## Notes
 
 - App discovery scans common desktop entry locations (`/usr/share/applications`, `/usr/local/share/applications`, `~/.local/share/applications`, Flatpak/Snap export dirs, and XDG data dirs) and AppImages in `~/Applications`, `~/AppImages`, and `~/.local/bin`.
+- Games from [alexander/game-launcher](https://noctalia.dev/plugins/community/game-launcher) also appear in the list, tiles, and `/m` results when its scanner cache (`$XDG_CACHE_HOME/gamelauncher/games.json`, written after you first open Game Launcher or search `/g` in the built-in launcher) is present. There is no API for a panel to query other plugins' launcher providers directly, so Metro reads that cache file and launches the validated `steam://` / `lutris:` / `heroic://` URLs it contains. Run **Rescan** after Game Launcher's library changes to refresh them. If Game Launcher is installed, a **Scan games** button also appears in Metro's footer: it builds the Game Launcher scanner with `cc` on first use, runs it to regenerate the cache, then automatically rescans Metro. Custom tile launch args do not apply to game protocol launches.
 - The plugin writes cache/layout state in its plugin data directory (`apps-cache.json`, `grid.json`, `hidden.json`).
 - No network calls are made by the plugin.
 - The panel uses `noctalia msg settings-open` for the settings button and toggles the built-in `session` panel for the power button.

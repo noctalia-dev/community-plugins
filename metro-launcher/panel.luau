@@ -7,6 +7,7 @@ local query = ""
 local selectedIndex = 1
 local openCount = 0
 local scanRequested = false
+local pendingRender = false
 local iconCache = {}
 local menuAppId = ""
 local listSelectedAppId = ""
@@ -26,6 +27,7 @@ local gridCols = 4
 local gridRows = 4
 local cells = {} -- row-major: index = (r-1)*gridCols + c, value = nil or {kind="app",id,label,size} or {kind="separator",label}
 local selectedCell = 0
+local editingCell = 0
 local renameText = ""
 local editIconText = ""
 local editArgsText = ""
@@ -121,6 +123,71 @@ end
 function toggleShowHidden()
   showHidden = not showHidden
   render()
+end
+
+local function normalizeNameForDedupe(name)
+  local s = lower(tostring(name or ""))
+  s = string.gsub(s, "[^%w]", " ")
+  s = string.gsub(s, "%s+", " ")
+  return trim(s)
+end
+
+-- Lower wins: a Steam game entry is preferred over the same game from
+-- another runner or as a plain desktop entry.
+local function entryPriority(app)
+  local id = tostring(app.id or "")
+  if string.match(id, "^game:steam:") then return 1 end
+  if string.match(id, "^game:lutris:") then return 2 end
+  if string.match(id, "^game:") then return 3 end
+  if string.match(id, "^appimage:") then return 5 end
+  return 4
+end
+
+local function duplicateLosers()
+  local groups = {}
+  local order = {}
+  for _, a in ipairs(apps) do
+    if type(a) == "table" and type(a.id) == "string" and not isHiddenApp(a.id) then
+      local key = normalizeNameForDedupe(a.name)
+      if key ~= "" then
+        if not groups[key] then
+          groups[key] = {}
+          table.insert(order, key)
+        end
+        table.insert(groups[key], a)
+      end
+    end
+  end
+  local losers = {}
+  for _, key in ipairs(order) do
+    local group = groups[key]
+    if #group > 1 then
+      local winner = group[1]
+      for _, a in ipairs(group) do
+        if entryPriority(a) < entryPriority(winner) then winner = a end
+      end
+      for _, a in ipairs(group) do
+        if a ~= winner then table.insert(losers, a) end
+      end
+    end
+  end
+  return losers
+end
+
+local function removeDuplicates()
+  local losers = duplicateLosers()
+  if #losers == 0 then
+    pcall(function() noctalia.notify("Metro", "No duplicate entries found") end)
+    return
+  end
+  for _, a in ipairs(losers) do hiddenApps[a.id] = true end
+  pcall(function() saveHidden() end)
+  pcall(function() noctalia.notify("Metro", "Removed " .. tostring(#losers) .. " duplicate entries") end)
+  -- Refresh on the next tick instead of rendering in this callback: a full
+  -- render here can exceed the CPU budget, which discards the tree patch
+  -- and leaves the stale list on screen until the next interaction.
+  pendingRender = true
+  pcall(function() panel.setWantsSecondTicks(true) end)
 end
 
 local function totalCells() return gridCols * gridRows end
@@ -348,7 +415,11 @@ local function startBackgroundScan()
         appsLoaded = true
         loading = false
         pendingIndex = #pending + 1
-        pcall(function() render() end)
+        -- Defer the render to the next tick: doing loadCache() and a full
+        -- render in this one callback can exceed the 25ms CPU budget and,
+        -- repeated, gets the plugin auto-disabled.
+        pendingRender = true
+        pcall(function() panel.setWantsSecondTicks(true) end)
       end
     else
       pcall(function() render() end)
@@ -370,7 +441,33 @@ local function startLoading()
   startBackgroundScan()
 end
 
+local RESCAN_COOLDOWN_MS = 4000
+local rescanReadyAtMs = 0
+
+local function metroNowMs()
+  local t = 0
+  local ok, v = pcall(function() return noctalia.nowMs() end)
+  if ok and tonumber(v) then t = tonumber(v) end
+  return t
+end
+
+local function rescanCooldownLeftMs()
+  local now = metroNowMs()
+  if now <= 0 then return 0 end
+  local left = rescanReadyAtMs - now
+  if left < 0 then return 0 end
+  return left
+end
+
 function rescanApps()
+  if rescanCooldownLeftMs() > 0 then
+    render()
+    return
+  end
+  local now = metroNowMs()
+  if now > 0 then rescanReadyAtMs = now + RESCAN_COOLDOWN_MS end
+  pcall(function() panel.setWantsSecondTicks(true) end)
+  pcall(function() noctalia.setUpdateInterval(250) end)
   apps = {}
   appsLoaded = false
   loading = false
@@ -378,11 +475,88 @@ function rescanApps()
   pending = {}
   pendingIndex = 1
   seen = {}
-  iconCache = {}
+  -- Keep iconCache: it is keyed by app id, and clearing it forces ~120
+  -- appIconPath() resolutions into the scan-completion render, which
+  -- blows the per-callback CPU budget and auto-disables the plugin.
   local path = cachePath()
   if path then pcall(function() noctalia.removeFile(path) end) end
   startLoading()
   render()
+end
+
+-- Optional alexander/game-launcher integration: detect its installed
+-- (materialized) copy and, on request, build/run its scanner so the
+-- games cache Metro reads actually exists. Detection is cached per
+-- panel session and reset on open.
+local gameLauncherDirCache = nil
+local gameLauncherChecked = false
+local gameScanRequested = false
+
+local function detectGameLauncher()
+  if gameLauncherChecked then return gameLauncherDirCache end
+  gameLauncherChecked = true
+  gameLauncherDirCache = nil
+  local home = noctalia.getenv("HOME") or ""
+  if home == "" then return nil end
+  local root = home .. "/.local/state/noctalia/plugins/materialized"
+  local ok, subs = pcall(function() return noctalia.listDir(root) end)
+  if not ok or type(subs) ~= "table" then return nil end
+  for _, sub in ipairs(subs) do
+    local dir = root .. "/" .. tostring(sub) .. "/game-launcher"
+    if noctalia.fileExists(dir .. "/gamelauncher.c") then
+      gameLauncherDirCache = dir
+      return dir
+    end
+  end
+  return nil
+end
+
+local function runGameScanner(dir)
+  local binary = dir .. "/gamelauncher"
+  local function doScan()
+    noctalia.runAsync({binary, "--steam", "--lutris", "--heroic", "--force"}, function(result)
+      gameScanRequested = false
+      if result and result.exitCode == 0 then
+        -- Refresh Metro bypassing the rescan cooldown: the user explicitly
+        -- asked for a game scan, so surface the fresh cache right away.
+        rescanReadyAtMs = 0
+        rescanApps()
+      else
+        pcall(function() noctalia.notify("Metro", "Game scan failed") end)
+        render()
+      end
+    end)
+  end
+  if noctalia.fileExists(binary) then
+    doScan()
+  else
+    noctalia.runAsync({"cc", "-O2", "-o", binary, dir .. "/gamelauncher.c", dir .. "/sqlite_reader.c"}, function(result)
+      if result and result.exitCode == 0 then
+        doScan()
+      else
+        gameScanRequested = false
+        pcall(function() noctalia.notify("Metro", "Failed to build game scanner (cc)") end)
+        render()
+      end
+    end)
+  end
+end
+
+local function onScanGamesClick()
+  if gameScanRequested or scanRequested then
+    pcall(function() noctalia.notify("Metro", "A scan is already in progress") end)
+    return
+  end
+  local dir = detectGameLauncher()
+  if not dir then
+    pcall(function() noctalia.notify("Metro", "Game Launcher plugin not found") end)
+    return
+  end
+  gameScanRequested = true
+  pcall(function() panel.setWantsSecondTicks(true) end)
+  pcall(function() noctalia.setUpdateInterval(250) end)
+  render()
+  runGameScanner(dir)
 end
 
 local function appById(id)
@@ -560,6 +734,27 @@ local function parseDesktopExec(path)
   return splitArgs(execLine), terminal, iconName
 end
 
+-- Validate a game launch URL from the game-launcher cache before handing
+-- it to xdg-open: only the known runner protocols with a conservative
+-- character allowlist (mirrors alexander/game-launcher's own checks).
+local function validGameUrl(url)
+  url = tostring(url or "")
+  if string.find(url, "..", 1, true) then return false end
+  if string.match(url, "^steam://rungameid/%d+$") then return true end
+  if string.match(url, "^lutris:rungame/[%w_%-%.%/]+$") then return true end
+  if string.match(url, "^heroic://launch/[%w_%-%.%/]+$") then return true end
+  return false
+end
+
+local function coverIconFor(appId)
+  local a = appById(appId)
+  if a and type(a.icon) == "string" and a.icon ~= "" then
+    local ok, exists = pcall(function() return noctalia.fileExists(a.icon) end)
+    if ok and exists then return a.icon end
+  end
+  return ""
+end
+
 -- Launch an app. argsText is the tile's saved launch arguments (nil for
 -- list/search launches, whose discovered records carry no arguments of
 -- their own). It is split into an argv vector and passed as arguments,
@@ -568,7 +763,20 @@ local function launchApp(app, argsText)
   if not app then return end
   local id = tostring(app.id or "")
   local extraArgs = splitArgs(argsText or "")
-  if string.match(id, "^appimage:") then
+  if string.match(id, "^game:") then
+    -- Game from alexander/game-launcher's cache: launch its protocol URL
+    -- directly (custom tile args do not apply to protocol launches).
+    local url = tostring(app.url or "")
+    if url == "" then
+      local rec = appById(id)
+      if rec then url = tostring(rec.url or "") end
+    end
+    if validGameUrl(url) then
+      pcall(function() noctalia.runAsync({"xdg-open", url}) end)
+    else
+      pcall(function() noctalia.notify("Metro", "Invalid game launch URL for " .. id) end)
+    end
+  elseif string.match(id, "^appimage:") then
     local path = string.sub(id, 10)
     local argv = {path}
     for _, a in ipairs(extraArgs) do table.insert(argv, a) end
@@ -682,7 +890,9 @@ local function addAppTile(appId)
   end
   if idx then
     placeAppAt(idx, appId, "medium")
+    cells[idx].icon = coverIconFor(appId)
     selectedCell = idx
+    editingCell = 0
     pcall(function() saveGrid() end)
   end
   render()
@@ -765,6 +975,7 @@ local function removeSelectedCell()
   local idx = selectedCell
   if idx < 1 or idx > totalCells() then return end
   clearWideSkipOrOrigin(idx)
+  editingCell = 0
   pcall(function() saveGrid() end)
   render()
 end
@@ -775,6 +986,7 @@ local function addSeparatorRow()
   local first = cellIndex(gridRows, 1)
   cells[first] = { kind="separator", label="New group" }
   selectedCell = first
+  editingCell = first
   renameText = "New group"
   pcall(function() saveGrid() end)
   render()
@@ -813,6 +1025,7 @@ function onTileDrop(payload, value, dragType)
       if size == "wide" then cells[to+1] = { kind="wide_skip" } end
     end
     selectedCell = to
+    editingCell = 0
     pcall(function() saveGrid() end)
     render()
     return
@@ -829,8 +1042,9 @@ function onTileDrop(payload, value, dragType)
   end
   if to and canPlaceAppAt(to, size) then
     clearWideSkipOrOrigin(to)
-    cells[to] = { kind="app", id=payload, label="", size="medium" }
+    cells[to] = { kind="app", id=payload, label="", size="medium", icon=coverIconFor(payload) }
     selectedCell = to
+    editingCell = 0
     pcall(function() saveGrid() end)
   end
   render()
@@ -910,9 +1124,11 @@ function addListAppToTiles()
     placeAppAt(idx, id, "medium")
     cells[idx].label = trim(listEditName)
     cells[idx].icon = trim(listEditIcon)
+    if cells[idx].icon == "" then cells[idx].icon = coverIconFor(id) end
     cells[idx].args = trim(listEditArgs)
     if cells[idx].label == (appById(id) and appById(id).name or "") then cells[idx].label = "" end
     selectedCell = idx
+    editingCell = 0
     pcall(function() saveGrid() end)
   end
   render()
@@ -939,7 +1155,12 @@ local function makeAppRow(app, index)
   local selected = (index == selectedIndex)
   local props = { key = "app-" .. tostring(app.id), gap = 8, align = "center", paddingH = 10, paddingV = 8, radius = 8 }
   if selected then props.fill = "primary/0.18" end
-  local iconPath = iconFor(app.id, 32)
+  local iconPath = nil
+  if type(app.icon) == "string" and app.icon ~= "" then
+    local okFile, exists = pcall(function() return noctalia.fileExists(app.icon) end)
+    if okFile and exists then iconPath = app.icon end
+  end
+  if not iconPath then iconPath = iconFor(app.id, 32) end
   local iconNode
   if iconPath then
     iconNode = ui.image({ path = iconPath, width = 22, height = 22, radius = 4, fit = "contain" })
@@ -967,6 +1188,7 @@ end
 
 local function selectCellForEdit(index, cell)
   selectedCell = index
+  editingCell = index
   renameText = cell.label or ""
   editIconText = cell.icon or ""
   editArgsText = cell.args or ""
@@ -976,7 +1198,14 @@ end
 local function makeDotsButton(index, cell, translateX, translateY)
   local actionSize = listActionSize or 24
   local actionGlyph = math.max(10, math.floor(actionSize * 0.55))
-  local props = { glyph = "dots", variant = "ghost", glyphSize = actionGlyph, height = actionSize, width = actionSize, tooltip = "Edit tile", onClick = function() selectCellForEdit(index, cell) end }
+  local props = { glyph = "dots", variant = "ghost", glyphSize = actionGlyph, height = actionSize, width = actionSize, tooltip = "Edit tile", onClick = function()
+    if editingCell == index then
+      editingCell = 0
+      render()
+    else
+      selectCellForEdit(index, cell)
+    end
+  end }
   if translateX ~= nil then props.translateX = translateX end
   if translateY ~= nil then props.translateY = translateY end
   return ui.button(props)
@@ -993,7 +1222,7 @@ local function makeCell(index)
     local sepProps = { key = "sep-" .. tostring(index), gap = 8, align = "center", paddingH = 6, paddingV = 4, radius = 6 }
     if isSel then sepProps.fill = "primary/0.12" end
     local sepRow = ui.row(sepProps, {
-      ui.dragSource({ dragType = "tile", payload = "tile:" .. tostring(index), flexGrow = 1, tooltip = "Edit group", onClick = function() selectCellForEdit(index, v) end }, {
+      ui.dragSource({ dragType = "tile", payload = "tile:" .. tostring(index), flexGrow = 1, tooltip = "Edit group", onClick = function() selectedCell = index; editingCell = 0; render() end }, {
         ui.row({ gap = 8, align = "center", flexGrow = 1 }, {
           ui.label({ text = (v.label ~= "" and v.label or "Group"), fontSize = 12, fontWeight = "bold", color = "on_surface/0.8" }),
           ui.separator({ thickness = 1, color = "outline_variant/0.5", flexGrow = 1 }),
@@ -1010,7 +1239,11 @@ local function makeCell(index)
     if v.size == "wide" then w = 250 end
     local name = displayNameForCell(v)
     local iconPath = nil
-    if v.icon and v.icon ~= "" then iconPath = v.icon else iconPath = iconFor(v.id, 64) end
+    if v.icon and v.icon ~= "" then
+      local okFile, exists = pcall(function() return noctalia.fileExists(v.icon) end)
+      if okFile and exists then iconPath = v.icon end
+    end
+    if not iconPath then iconPath = iconFor(v.id, 64) end
     local iconNode
     if iconPath then
       iconNode = ui.image({ path = iconPath, width = (v.size == "small" and 28 or 40), height = (v.size == "small" and 28 or 40), radius = 8, fit = "contain" })
@@ -1044,7 +1277,9 @@ local function makeCell(index)
           launchApp({ id = v.id, name = displayNameForCell(v) }, v.args or "")
           return
         end
-        selectCellForEdit(index, v)
+        selectedCell = index
+        editingCell = 0
+        render()
       end }, { tileContent }),
       ui.row({ height = 0, justify = "end" }, {
         makeDotsButton(index, v, -6, -6),
@@ -1062,7 +1297,7 @@ local function makeCell(index)
     borderWidth = 1,
   })
   return ui.dropZone({ accepts = {"app","tile"}, value = tostring(index), onDrop = "onTileDrop", direction = "column" }, {
-    ui.dragSource({ dragType = "tile", payload = "tile:" .. tostring(index), onClick = function() selectedCell = index; render() end }, { box })
+    ui.dragSource({ dragType = "tile", payload = "tile:" .. tostring(index), onClick = function() selectedCell = index; editingCell = 0; render() end }, { box })
   })
 end
 
@@ -1074,7 +1309,7 @@ function render()
   if selectedIndex < 1 then selectedIndex = 1 end
 
   local listChildren = {}
-  if loading or scanRequested then
+  if loading or scanRequested or gameScanRequested then
     table.insert(listChildren, ui.label({ text = "Scanning apps in background... " .. tostring(#apps) .. " found so far", color = "on_surface/0.7", fontSize = 12 }))
   end
   if #results == 0 and not loading and not scanRequested then
@@ -1117,13 +1352,6 @@ function render()
   end
 
   table.insert(leftChildren, ui.scroll({ flexGrow = 1 }, listChildren))
-  table.insert(leftChildren, ui.separator({ thickness = 1, color = "outline_variant/0.5" }))
-  table.insert(leftChildren, ui.row({ gap = 8, align = "center", justify = "space_between" }, {
-    ui.label({ text = tostring(#apps) .. " apps", fontSize = 10, color = "on_surface/0.5", flexGrow = 1 }),
-    ui.button({ text = (showHidden and "Hide hidden" or "Show hidden"), variant = "ghost", onClick = "toggleShowHidden" }),
-    ui.button({ text = "Rescan", variant = "ghost", onClick = "rescanApps" }),
-    ui.button({ text = "Close", variant = "ghost", onClick = function() panel.close() end }),
-  }))
 
   local left = ui.column({ gap = 10, flexGrow = 1, minWidth = 340, padding = 14 }, leftChildren)
 
@@ -1170,12 +1398,12 @@ function render()
   local editRow1 = {
     ui.label({ text = arrangeMode and "Arrange mode" or "Tiles", fontSize = 12, color = "on_surface/0.7", flexGrow = 1 }),
     ui.button({ text = "+ Sep row", variant = "ghost", onClick = function() addSeparatorRow() end }),
-    ui.button({ text = (arrangeMode and "Done" or "Arrange"), variant = arrangeMode and "primary" or "ghost", onClick = function() arrangeMode = not arrangeMode; render() end }),
   }
+  table.insert(editRow1, ui.button({ text = (arrangeMode and "Done" or "Arrange"), variant = arrangeMode and "primary" or "ghost", onClick = function() arrangeMode = not arrangeMode; render() end }))
   local editRow2 = nil
   local editRow3 = nil
-  if selectedCell >= 1 and selectedCell <= totalCells() then
-    local v = cells[selectedCell]
+  if editingCell >= 1 and editingCell == selectedCell and editingCell <= totalCells() then
+    local v = cells[editingCell]
     if type(v) == "table" and (v.kind == "app" or v.kind == "separator") then
       editRow2 = {
         ui.input({ key = "rename-" .. tostring(selectedCell) .. "-" .. tostring(openCount), value = v.label or "", placeholder = "Name", width = 140, onChange = "onTileRenameChange" }),
@@ -1209,24 +1437,55 @@ function render()
   if editRow2 then table.insert(rightChildren, ui.row({ gap = 6, align = "center" }, editRow2)) end
   if editRow3 then table.insert(rightChildren, ui.row({ gap = 6, align = "center" }, editRow3)) end
   table.insert(rightChildren, ui.scroll({ flexGrow = 1 }, { ui.column({ gap = 10 }, gridChildren) }))
-  table.insert(rightChildren, ui.row({ gap = 6, align = "center", justify = "end" }, {
-    ui.button({ glyph = "settings", variant = "ghost", tooltip = "Settings", onClick = function() panel.close(); pcall(function() noctalia.runAsync({"noctalia","msg","settings-open"}) end) end }),
-    ui.button({ glyph = "power", variant = "ghost", tooltip = "Power", onClick = function() pcall(function() noctalia.togglePanel("session") end); panel.close() end }),
-  }))
 
   local right = ui.column({ gap = 10, width = 560, padding = 14 }, rightChildren)
 
-  panel.render(ui.row({ gap = 0, padding = 6, flexGrow = 1 }, {
-    left,
-    ui.separator({ orientation = "vertical", thickness = 1, color = "outline_variant/0.4", spacing = 4 }),
-    right,
+  -- One shared footer across the apps and tiles panes.
+  local cooldownLeft = rescanCooldownLeftMs()
+  local rescanText = "Rescan"
+  if cooldownLeft > 0 then
+    rescanText = "Rescan (" .. tostring(math.ceil(cooldownLeft / 1000)) .. "s)"
+  end
+  local footerChildren = {
+    ui.label({ text = tostring(#apps) .. " apps", fontSize = 10, color = "on_surface/0.5", flexGrow = 1 }),
+    ui.button({ text = (showHidden and "Hide hidden" or "Show hidden"), variant = "ghost", onClick = "toggleShowHidden" }),
+  }
+  if detectGameLauncher() then
+    table.insert(footerChildren, ui.button({ text = "Scan games", variant = "ghost", enabled = not gameScanRequested and not scanRequested, tooltip = "Scan games via Game Launcher", onClick = function() onScanGamesClick() end }))
+  end
+  local dupeCount = #duplicateLosers()
+  local dupeText = "Remove duplicates"
+  if dupeCount > 0 then dupeText = "Remove duplicates (" .. tostring(dupeCount) .. ")" end
+  table.insert(footerChildren, ui.button({ text = dupeText, variant = "ghost", tooltip = "Hide duplicate entries, preferring Steam games", onClick = function() removeDuplicates() end }))
+  table.insert(footerChildren, ui.button({ text = rescanText, variant = "ghost", enabled = cooldownLeft <= 0, tooltip = cooldownLeft > 0 and "Rescan available soon" or "Rescan apps", onClick = "rescanApps" }))
+  table.insert(footerChildren, ui.button({ text = "Close", variant = "ghost", onClick = function() panel.close() end }))
+  table.insert(footerChildren, ui.button({ glyph = "settings", variant = "ghost", tooltip = "Settings", onClick = function() panel.close(); pcall(function() noctalia.runAsync({"noctalia","msg","settings-open"}) end) end }))
+  table.insert(footerChildren, ui.button({ glyph = "power", variant = "ghost", tooltip = "Power", onClick = function() pcall(function() noctalia.togglePanel("session") end); panel.close() end }))
+
+  panel.render(ui.column({ padding = 6, flexGrow = 1 }, {
+    ui.row({ gap = 0, flexGrow = 1 }, {
+      left,
+      ui.separator({ orientation = "vertical", thickness = 1, color = "outline_variant/0.4", spacing = 4 }),
+      right,
+    }),
+    ui.separator({ thickness = 1, color = "outline_variant/0.4", spacing = 4 }),
+    ui.row({ gap = 8, align = "center", justify = "space_between", paddingH = 8, paddingV = 4 }, footerChildren),
   }))
 end
 
 function onOpen(context)
+  pcall(function() panel.setWantsSecondTicks(true) end)
+  -- The runtime throttles update() to this interval; it must stay well
+  -- below the 1s tick or the rescan countdown would never refresh.
+  pcall(function() noctalia.setUpdateInterval(250) end)
   query = ""
   selectedIndex = 1
   selectedCell = 0
+  editingCell = 0
+  pendingRender = false
+  gameLauncherChecked = false
+  gameLauncherDirCache = nil
+  gameScanRequested = false
   renameText = ""
   editIconText = ""
   editArgsText = ""
@@ -1237,7 +1496,7 @@ function onOpen(context)
     local cached = false
     pcall(function() cached = loadCache() end)
     if cached then
-      pcall(function() noctalia.setUpdateInterval(60000) end)
+      pcall(function() noctalia.setUpdateInterval(250) end)
     else
       startLoading()
       for i = 1, 5 do
@@ -1246,7 +1505,7 @@ function onOpen(context)
       end
       appsLoaded = true
       loading = false
-      pcall(function() noctalia.setUpdateInterval(60000) end)
+      pcall(function() noctalia.setUpdateInterval(250) end)
       table.sort(apps, function(a, b) return lower(a.name) < lower(b.name) end)
       pcall(function() saveCache() end)
     end
@@ -1255,9 +1514,23 @@ function onOpen(context)
 end
 
 function onClose()
+  pcall(function() panel.setWantsSecondTicks(false) end)
   pcall(function() saveGrid() end)
   pcall(function() saveCache() end)
 end
 
 function update()
+  if pendingRender then
+    pendingRender = false
+    render()
+    return
+  end
+  if rescanCooldownLeftMs() > 0 then
+    render()
+  elseif rescanReadyAtMs ~= 0 then
+    -- Cooldown just expired: clear it and render once so the button
+    -- switches back from the countdown label to plain "Rescan".
+    rescanReadyAtMs = 0
+    render()
+  end
 end

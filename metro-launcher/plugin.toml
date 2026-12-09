@@ -7,7 +7,7 @@ license = "MIT"
 icon = "layout-grid"
 description = "A hybrid Windows 7/8.1 style launcher: search + app list on the left, pinned tiles on the right."
 tags = ["launcher", "panel", "bar", "utility"]
-dependencies = ["python3", "gtk-launch"]
+dependencies = ["python3", "gtk-launch", "xdg-open", "cc"]
 
 [[setting]]
 key = "pinned"
