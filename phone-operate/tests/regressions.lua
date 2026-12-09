@@ -2,9 +2,10 @@
 -- The plugin uses the Lua-compatible subset of Luau. No processes are spawned.
 -- Run from the repository root, for example:
 --   lua phone-operate/tests/regressions.lua phone-operate widget
+--   lua phone-operate/tests/regressions.lua phone-operate widget-colors
 --   lua phone-operate/tests/regressions.lua phone-operate panel
 local directory, mode = arg[1], arg[2]
-assert(directory and mode, "usage: regressions.lua <plugin-dir> <widget|panel>")
+assert(directory and mode, "usage: regressions.lua <plugin-dir> <widget|widget-colors|panel>")
 
 local function noop() end
 
@@ -99,6 +100,78 @@ if mode == "widget" then
 			"render " .. index .. " flip-flopped to " .. node.kind .. " on a vertical bar")
 	end
 	print("ok: widget keeps a steady column layout on vertical bars")
+elseif mode == "widget-colors" then
+	-- The bar widget must inherit the bar's widget style: no fixed size/fontSize,
+	-- and no fixed colour apart from the state cues. The battery's primary colour
+	-- is gated on the "Show Charging Fill" setting (enable_charging_animation).
+	local device = {
+		id = "kdephone", name = "Test phone", type = "phone", source = "kde",
+		isPaired = true, isReachable = true, batteryCharge = 45, batteryCharging = true,
+	}
+	local chargingSetting = true
+	local rendered = {}
+	local env = setmetatable({
+		ui = makeUi(),
+		require = makeRequire(),
+		barWidget = {
+			isVertical = function() return false end,
+			render = function(node) table.insert(rendered, node) end,
+		},
+		noctalia = {
+			state = {get = function() return nil end, set = noop, watch = noop},
+			getConfig = function(key)
+				return ({language = "en", show_device_name = false,
+					battery_display = "icon_and_percent",
+					enable_charging_animation = chargingSetting})[key]
+			end,
+			setUpdateInterval = noop,
+		},
+	}, {__index = _G})
+	commonMock.selectedDevice = function() return device end
+	assert(loadfile(directory .. "/widget.luau", "t", env))()
+
+	local function glyphsAndLabel()
+		local node = rendered[#rendered]
+		local glyphs, label = {}, nil
+		for _, child in ipairs(node.children) do
+			if child.props and child.props.name then
+				table.insert(glyphs, child.props)
+			elseif child.props and type(child.props.text) == "string"
+				and child.props.text:match("%%$") then
+				label = child.props
+			end
+		end
+		return glyphs, label
+	end
+
+	env.update()
+	local glyphs, label = glyphsAndLabel()
+	assert(#glyphs == 2, "expected a device glyph and a battery glyph")
+	assert(glyphs[1].color == "primary", "device glyph should be primary while charging")
+	assert(glyphs[2].color == "primary", "battery glyph should be primary while charging")
+	assert(label.color == "primary", "battery label should be primary while charging")
+	assert(glyphs[1].size == nil and glyphs[2].size == nil,
+		"glyph size must be unset so it inherits the bar style")
+	assert(label.fontSize == nil, "label fontSize must be unset so it inherits the bar style")
+
+	chargingSetting = false
+	env.update()
+	glyphs, label = glyphsAndLabel()
+	assert(glyphs[1].color == nil, "device glyph should inherit the bar colour")
+	assert(glyphs[2].color == nil, "battery glyph must not use primary with the fill off")
+	assert(label.color == nil, "battery label must not use primary with the fill off")
+
+	device.batteryCharge = 12
+	env.update()
+	glyphs, label = glyphsAndLabel()
+	assert(glyphs[2].color == "error", "low battery should stay error with the fill off")
+	assert(label.color == "error", "low battery label should stay error with the fill off")
+
+	device.isReachable = false
+	env.update()
+	glyphs = glyphsAndLabel()
+	assert(glyphs[1].color == "on_surface/0.4", "offline device glyph should be dimmed")
+	print("ok: widget inherits the bar style and gates the battery colour on the setting")
 elseif mode == "panel" then
 	local devices = {kdephone = {
 		id = "kdephone", name = "Test phone", type = "phone", source = "kde",

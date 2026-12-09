@@ -113,7 +113,7 @@
       "label": "Bitrate (Mbps)"
     },
     "enable_charging_animation": {
-      "description": "Highlight the bar widget when the device is charging.",
+      "description": "Highlight the bar widget in the primary colour when the device is charging; otherwise it uses the bar colour.",
       "label": "Show Charging Fill"
     },
     "enable_clipboard_action": {
