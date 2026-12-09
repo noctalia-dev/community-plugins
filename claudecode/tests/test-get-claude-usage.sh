@@ -1266,6 +1266,88 @@ assert_eq "$(echo "$OUTPUT41" | grep "^SEVEN_DAY_UTIL=" | cut -d= -f2)" "34" "th
 assert_eq "$(echo "$OUTPUT41" | grep "^FIVE_HOUR_WINDOW=" | cut -d= -f2)" "true" "an all-null payload does not report the 5-hour window as gone"
 
 # ============================================================
+echo "=== Test 42: configured profiles are isolated from each other and CCS ==="
+# ============================================================
+ENV42=$(setup_env "test42")
+MOCK42="$ENV42/bin"
+SECOND42="$ENV42/Claude's work profile"
+mkdir -p "$MOCK42" "$SECOND42" "$ENV42/.ccs/instances/work/projects"
+FUTURE42=$(( ($(date +%s) + 3600) * 1000 ))
+write_mock_login() {
+    jq -n --arg token "$2" --argjson expires "$FUTURE42" \
+        '{claudeAiOauth: {accessToken: $token, expiresAt: $expires}}' > "$1/.credentials.json"
+}
+write_mock_login "$ENV42/.claude" mock-default
+write_mock_login "$SECOND42" mock-work
+write_mock_login "$ENV42/.ccs/instances/work" mock-ccs
+cat > "$MOCK42/curl" << 'CURLEOF'
+#!/usr/bin/env bash
+case "$*" in
+    *"Bearer mock-default"*) echo '{"five_hour":{"utilization":17},"seven_day":{"utilization":29}}' ;;
+    *"Bearer mock-work"*) echo '{"five_hour":{"utilization":64},"seven_day":{"utilization":82}}' ;;
+    *"Bearer mock-ccs"*) echo '{"five_hour":{"utilization":95}}' ;;
+    *"Bearer mock-signout"*)
+        printf '{}\n' > "$MOCK_SIGNOUT_FILE"
+        echo '{"five_hour":{"utilization":71}}'
+        ;;
+    *) echo '{}' ;;
+esac
+CURLEOF
+chmod +x "$MOCK42/curl"
+
+run_profiles() {
+    HOME="$ENV42" PATH="$MOCK42:$PATH" MOCK_SIGNOUT_FILE="$SECOND42/.credentials.json" bash "$SCRIPT" --json "$@"
+}
+profile_value() {
+    jq -r --arg name "$1" ".profile_data[] | select(.name == \$name) | $2"
+}
+
+# A fresh pre-upgrade cache must not delay the first verified pinned quota.
+jq -n --argjson now "$(date +%s)" \
+    '{cached_at: $now, data: {five_hour: {utilization: 90}}}' > "$ENV42/.claude/usage-cache.json"
+JSON42=$(run_profiles)
+assert_eq "$(profile_value default '.available, .five_hour_util' <<< "$JSON42")" \
+    $'true\n17' "the default pin refreshes a fresh cache from before the upgrade"
+assert_eq "$(jq -r '.token_fingerprint | type' "$ENV42/.claude/usage-cache.json")" \
+    "string" "the refreshed default cache is tied to the current sign-in"
+
+JSON42=$(run_profiles --profile work "~/Claude's work profile" --profile personal "$ENV42/.claude" \
+    --profile missing "$ENV42/nonexistent")
+assert_eq "$(jq -r '.five_hour_util' <<< "$JSON42")" "17" "the implicit default retains its quota"
+assert_eq "$(profile_value personal '.available, .five_hour_util, .seven_day_util' <<< "$JSON42")" \
+    $'true\n17\n29' "an explicit alias has the default account's verified quotas"
+assert_eq "$(profile_value work '.available, .five_hour_util, .seven_day_util' <<< "$JSON42")" \
+    $'true\n64\n82' "the other directory has distinct quotas, even without project history"
+assert_eq "$(profile_value missing '.available' <<< "$JSON42")" "false" "a missing directory is unavailable"
+assert_eq "$(jq -r '[.profile_data[] | select(.name == "work")] | length' <<< "$JSON42")" "1" \
+    "the configured name takes precedence over a same-name CCS instance"
+
+JSON42=$(run_profiles --profile work "$ENV42/nonexistent")
+assert_eq "$(profile_value work '.available' <<< "$JSON42")" "false" \
+    "remapping a name cannot reuse its previous quota or the CCS quota"
+JSON42=$(run_profiles)
+assert_eq "$(profile_value work '.available, .five_hour_util' <<< "$JSON42")" $'true\n95' \
+    "CCS discovery still works without an override"
+
+printf '{}\n' > "$SECOND42/.credentials.json"
+JSON42=$(run_profiles --profile work "$SECOND42")
+assert_eq "$(profile_value work '.available, .five_hour_util' <<< "$JSON42")" $'false\n0' \
+    "a signed-out profile cannot display its fresh cached quota"
+write_mock_login "$SECOND42" mock-rejected
+JSON42=$(run_profiles --profile work "$SECOND42")
+assert_eq "$(profile_value work '.available, .five_hour_util' <<< "$JSON42")" $'false\n0' \
+    "an unverified replacement sign-in cannot display the previous quota"
+write_mock_login "$SECOND42" mock-signout
+CACHE42_KEY=$(printf '%s' "$(realpath "$SECOND42")" | sha256sum | cut -d' ' -f1)
+CACHE42="$ENV42/.cache/noctalia-claudecode/usage/$CACHE42_KEY.json"
+BEFORE42=$(sha256sum < "$CACHE42")
+JSON42=$(run_profiles --profile work "$SECOND42")
+assert_eq "$(profile_value work '.available, .five_hour_util' <<< "$JSON42")" $'false\n0' \
+    "signing out during a request discards its quota response"
+assert_eq "$(sha256sum < "$CACHE42")" "$BEFORE42" \
+    "a discarded response does not overwrite the previously verified cache"
+
+# ============================================================
 echo ""
 echo "Results: $PASS passed, $FAIL failed"
 [ "$FAIL" -eq 0 ] || exit 1
