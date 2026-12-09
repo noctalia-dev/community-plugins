@@ -45,7 +45,9 @@ The menu has one card per sensor:
 
 - **Camera** shows a live preview while an app uses the camera, the apps using it, and
   which camera it is. With several cameras, pick the one to preview. While no app uses the
-  camera, **Show Preview** turns it on for as long as the menu stays open.
+  camera, **Show Preview** turns it on for as long as the menu stays open. There is no
+  preview while an app opens the camera directly instead of through PipeWire, as Chromium
+  browsers do: opening it a second time can freeze that app's video.
 - **Microphone** lists the apps using it, lets you pick the input device, mute it, and set
   its input volume.
 - **Screen Sharing** lists the apps capturing your screen, each with a **Stop Sharing**
@@ -66,7 +68,7 @@ menu.
 | `camera_color` | `color` | `#34C759` | Indicator color while the camera is in use. |
 | `mic_color` | `color` | `#FF9F0A` | Indicator color while the microphone is in use. |
 | `screen_color` | `color` | `#AF52DE` | Indicator color while the screen is being shared. |
-| `scan_v4l2` | `bool` | `true` | Every 3 seconds, look for apps that open `/dev/video*` directly instead of through PipeWire. |
+| `scan_v4l2` | `bool` | `true` | Every 3 seconds, look for apps that open `/dev/video*` directly instead of through PipeWire. It also keeps the preview off a camera held that way. |
 | `hide_when_idle` | `bool` | `true` | Widget setting: hide the bar widget while nothing is captured. |
 
 ## IPC

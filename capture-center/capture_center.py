@@ -164,6 +164,14 @@ class AppSet:
         return [dict(a, sources=sorted(a["sources"])) for a in apps]
 
 
+def held_directly(p, held):
+    """Whether an app holds this camera's /dev/video* outside PipeWire."""
+    if p.get("api.v4l2.path"):
+        return p["api.v4l2.path"] in held
+    # libcamera does not name the /dev/video* nodes it uses, so any direct holder counts.
+    return bool(held) and "api.libcamera.path" in p
+
+
 def snapshot(objects, direct_camera):
     camera, mic, screen = AppSet(), AppSet(), AppSet()
 
@@ -187,8 +195,10 @@ def snapshot(objects, direct_camera):
         elif in_class == "Stream/Input/Video" and out_class == "Video/Source":
             (camera if is_camera_source(op) else screen).add(app, out["id"])
 
+    held = set()
     for app in direct_camera:
-        camera.add(app)
+        held.update(app["devices"])
+        camera.add({k: v for k, v in app.items() if k != "devices"})
 
     default_source = default_target(objects, "default.audio.source")
     sources, cameras, default = [], [], None
@@ -217,6 +227,7 @@ def snapshot(objects, direct_camera):
                 "description": p.get("node.description") or p.get("node.name") or str(node["id"]),
                 "path": p.get("api.v4l2.path"),
                 "state": (node.get("info") or {}).get("state"),
+                "heldDirectly": held_directly(p, held),
             })
     sources.sort(key=lambda s: s["description"].lower())
     cameras.sort(key=lambda c: c["id"])
@@ -243,15 +254,15 @@ def scan_direct_camera():
             fds = os.listdir(fd_dir)
         except OSError:
             continue  # gone, or another user's process
-        holds_camera = False
+        devices = set()
         for fd in fds:
             try:
-                if os.readlink(f"{fd_dir}/{fd}").startswith("/dev/video"):
-                    holds_camera = True
-                    break
+                target = os.readlink(f"{fd_dir}/{fd}")
             except OSError:
                 continue
-        if not holds_camera:
+            if target.startswith("/dev/video"):
+                devices.add(target)
+        if not devices:
             continue
         try:
             with open(f"/proc/{entry}/comm", encoding="utf-8", errors="replace") as f:
@@ -261,7 +272,10 @@ def scan_direct_camera():
         if comm in PIPEWIRE_DAEMONS:
             continue
         pid = int(entry)
-        found.append({"key": f"pid:{pid}", "name": comm, "binary": comm, "pid": pid, "icon": comm})
+        # `devices` marks the held cameras, which the panel keeps its preview off: a second
+        # opener through PipeWire can stall the device for this app (seen with apple-isp).
+        found.append({"key": f"pid:{pid}", "name": comm, "binary": comm, "pid": pid, "icon": comm,
+                      "devices": sorted(devices)})
     found.sort(key=lambda a: a["pid"])
     return found
 

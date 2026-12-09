@@ -16,6 +16,7 @@
     "no_camera": "No camera found",
     "no_microphone": "No microphone found",
     "not_in_use": "Not in use",
+    "preview_held": "No preview while an app uses this camera directly. Opening it a second time can freeze the app's video.",
     "preview_starting": "Starting camera…",
     "preview_unavailable": "Preview unavailable: {detail}",
     "show_preview": "Show Preview",

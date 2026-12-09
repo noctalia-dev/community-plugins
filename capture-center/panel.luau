@@ -125,7 +125,16 @@ end
 local function syncPreview()
   local cam = section("camera")
   local device = previewDevice(cam)
-  if isOpen and device ~= nil and preview.socket == nil and preview.status ~= "error" and wantsPreview(cam) then
+  -- Never open a camera another app holds outside PipeWire: on some drivers (apple-isp)
+  -- the second opener stalls the device for that app, freezing its video.
+  if
+    isOpen
+    and device ~= nil
+    and not device.heldDirectly
+    and preview.socket == nil
+    and preview.status ~= "error"
+    and wantsPreview(cam)
+  then
     startPreview(device)
   end
 end
@@ -141,6 +150,17 @@ local function previewNodes(cam)
         text = noctalia.tr("panel.preview_unavailable", { detail = preview.detail or "?" }),
         fontSize = 12,
         color = "error",
+        maxLines = 2,
+      }),
+    }
+  end
+  if preview.socket == nil and previewDevice(cam).heldDirectly then
+    return {
+      ui.label({
+        key = "preview-held",
+        text = noctalia.tr("panel.preview_held"),
+        fontSize = 12,
+        color = "on_surface_variant",
         maxLines = 2,
       }),
     }
