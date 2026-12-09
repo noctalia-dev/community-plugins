@@ -1,0 +1,169 @@
+# Antigravity CLI (agy) quota on the bar: the remaining share of the five-hour
+# and weekly limits for each model group, read from `agy usage --json`. One
+# headless service runs the command; the capsule and panel read the state it
+# publishes.
+id = "omertahaoztop/agy-usage"
+name = "Antigravity Usage"
+version = "1.0.0"
+plugin_api = 24
+author = "omertahaoztop"
+license = "MIT"
+icon = "sparkles"
+description = "Remaining Antigravity CLI five-hour and weekly quota on the bar, with a breakdown panel."
+tags = ["bar", "panel", "service", "ai", "indicator", "productivity"]
+dependencies = ["agy"]
+
+[[setting]]
+key = "agy_path"
+type = "string"
+label_key = "settings.agy_path.label"
+description_key = "settings.agy_path.description"
+default = ""
+
+[[setting]]
+key = "refresh_interval_sec"
+type = "int"
+label_key = "settings.refresh_interval_sec.label"
+description_key = "settings.refresh_interval_sec.description"
+default = 300
+min = 60
+max = 86400
+
+[[setting]]
+key = "warn_percent"
+type = "int"
+label_key = "settings.warn_percent.label"
+description_key = "settings.warn_percent.description"
+default = 70
+min = 1
+max = 99
+
+[[setting]]
+key = "critical_percent"
+type = "int"
+label_key = "settings.critical_percent.label"
+description_key = "settings.critical_percent.description"
+default = 90
+min = 1
+max = 100
+
+[[setting]]
+key = "ok_color"
+type = "select"
+label_key = "settings.ok_color.label"
+description_key = "settings.ok_color.description"
+default = "primary"
+options = [
+  { value = "primary", label_key = "colors.primary" },
+  { value = "secondary", label_key = "colors.secondary" },
+  { value = "tertiary", label_key = "colors.tertiary" },
+  { value = "on_surface", label_key = "colors.neutral" },
+]
+
+[[setting]]
+key = "warn_color"
+type = "select"
+label_key = "settings.warn_color.label"
+description_key = "settings.warn_color.description"
+default = "secondary"
+options = [
+  { value = "secondary", label_key = "colors.secondary" },
+  { value = "tertiary", label_key = "colors.tertiary" },
+  { value = "error", label_key = "colors.error" },
+  { value = "primary", label_key = "colors.primary" },
+]
+
+[[setting]]
+key = "display_mode"
+type = "select"
+label_key = "settings.display_mode.label"
+description_key = "settings.display_mode.description"
+default = "remaining"
+options = [
+  { value = "remaining", label_key = "settings.display_mode.option.remaining" },
+  { value = "used", label_key = "settings.display_mode.option.used" },
+]
+
+[[service]]
+id = "poller"
+entry = "service.luau"
+
+[[widget]]
+id = "bar"
+entry = "bar.luau"
+
+  [[widget.setting]]
+  key = "group"
+  type = "string"
+  label_key = "settings.group.label"
+  description_key = "settings.group.description"
+  default = "Gemini"
+
+  [[widget.setting]]
+  key = "bar_mode"
+  type = "select"
+  label_key = "settings.bar_mode.label"
+  description_key = "settings.bar_mode.description"
+  default = "both"
+  options = [
+    { value = "both", label_key = "settings.bar_mode.option.both" },
+    { value = "tightest", label_key = "settings.bar_mode.option.tightest" },
+    { value = "5h", label_key = "settings.bar_mode.option.five_hour" },
+    { value = "weekly", label_key = "settings.bar_mode.option.weekly" },
+    { value = "none", label_key = "settings.bar_mode.option.none" },
+  ]
+
+  [[widget.setting]]
+  key = "show_icon"
+  type = "bool"
+  label_key = "settings.show_icon.label"
+  description_key = "settings.show_icon.description"
+  default = true
+
+  [[widget.setting]]
+  key = "show_window_labels"
+  type = "bool"
+  label_key = "settings.show_window_labels.label"
+  description_key = "settings.show_window_labels.description"
+  default = true
+
+  [[widget.setting]]
+  key = "show_bar"
+  type = "bool"
+  label_key = "settings.show_bar.label"
+  description_key = "settings.show_bar.description"
+  default = true
+
+  [[widget.setting]]
+  key = "bar_width"
+  type = "int"
+  label_key = "settings.bar_width.label"
+  description_key = "settings.bar_width.description"
+  default = 44
+  min = 24
+  max = 80
+
+  [[widget.setting]]
+  key = "show_percent"
+  type = "bool"
+  label_key = "settings.show_percent.label"
+  description_key = "settings.show_percent.description"
+  default = true
+
+  [[widget.setting]]
+  key = "show_reset"
+  type = "bool"
+  label_key = "settings.show_reset.label"
+  description_key = "settings.show_reset.description"
+  default = true
+
+[[panel]]
+id = "usage"
+entry = "panel.luau"
+width = 380
+height = 420
+placement = "floating"
+position = "auto"
+open_near_click = true
+keyboard_focus = "on_demand"
+dismiss_on_outside_click = true
