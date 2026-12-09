@@ -1,0 +1,31 @@
+id           = "deadduck-09/manga"
+name         = "Manga Reader"
+version      = "1.3.0"
+plugin_api   = 43
+author       = "deadduck-09"
+license      = "GPL-3.0-or-later"
+icon         = "book"
+description  = "Browse, search, save, and read manga and manhwa from WeebCentral in a Noctalia panel."
+tags         = ["panel", "fun", "media"]
+dependencies = ["python3", "python-curl_cffi", "python-requests", "python-pillow", "xdg-user-dir"]
+
+[[setting]]
+key             = "python"
+type            = "string"
+label_key       = "settings.python.label"
+description_key = "settings.python.description"
+default         = "python3"
+
+[[panel]]
+id        = "reader"
+entry     = "panel.luau"
+width     = 860
+height    = "fill"
+placement = "floating"
+dismiss_on_outside_click = false
+capture_keys = [
+  "j", "k", "d", "b", "l", "s", "c", "f", "h",
+  "ctrl+plus", "ctrl+shift+plus", "ctrl+equal", "ctrl+shift+equal", "ctrl+KP_Add",
+  "ctrl+minus", "ctrl+KP_Subtract", "ctrl+0",
+  "ctrl+Left", "ctrl+Right",
+]
