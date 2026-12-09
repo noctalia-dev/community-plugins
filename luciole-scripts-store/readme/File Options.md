@@ -29,8 +29,10 @@ conversions skip a file whose target name already exists.
   grid, click the thumbnails in the order they should appear; each click adds
   the next number in the top-left corner, clicking a numbered image removes it
   and renumbers the rest, and **Merge** is enabled once every image is selected.
-  **Cancel** or Escape aborts. Luciole does not preserve click order, so use one
-  of the choose options for an arbitrary order.
+  The grid is resizable: widening shows more thumbnails per row, and narrowing
+  wraps them onto more rows. **Cancel** or Escape aborts. Luciole does not
+  preserve click order, so use one of the choose options for an arbitrary
+  order.
 - **Convert images to individual PDFs** writes `<name>.pdf` for each image.
 - **Compress images** re-encodes each image at quality 85 with ImageMagick's
   `convert`. A result that is not smaller is deleted and counted as skipped.

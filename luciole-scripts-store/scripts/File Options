@@ -918,7 +918,7 @@ except Exception as exc:
 THUMB_W, THUMB_H = 180, 140
 CELL_W = 190
 CELL_H = THUMB_H + 38
-COLS = 4
+DEFAULT_COLS = 4
 SPACING = 10
 BORDER = 12
 
@@ -1029,6 +1029,10 @@ def make_tile(index, name):
     button = Gtk.Button()
     button.set_relief(Gtk.ReliefStyle.NONE)
     button.set_size_request(CELL_W, CELL_H)
+    # Let the FlowBox child own keyboard focus. If the button also enters the
+    # focus chain, GTK sometimes leaves focus on the wrapper, where Space does
+    # nothing. on_flow_key handles Space for the focused child instead.
+    button.set_can_focus(False)
     button.add(inner)
     button.connect('clicked', lambda _button, i=index: toggle(i))
     return button
@@ -1043,6 +1047,19 @@ def apply(*_args):
     if len(order) == count:
         result[0] = list(order)
         window.destroy()
+
+
+def on_flow_key(_widget, event):
+    key = Gdk.keyval_name(event.keyval) or ''
+    if key == 'space':
+        focus = Gtk.Window.get_focus(window)
+        if isinstance(focus, Gtk.FlowBoxChild):
+            toggle(focus.get_index())
+            return True
+    if key in ('Return', 'KP_Enter'):
+        apply()
+        return True
+    return False
 
 
 def on_key(_widget, event):
@@ -1061,27 +1078,41 @@ window.set_resizable(True)
 window.set_position(Gtk.WindowPosition.CENTER)
 window.connect('destroy', lambda *_args: Gtk.main_quit())
 
-cols = min(COLS, count)
-rows = (count + COLS - 1) // COLS
+cols = min(DEFAULT_COLS, count)
+rows = (count + cols - 1) // cols
 view_h = min(rows, 3) * CELL_H + (min(rows, 3) - 1) * SPACING
-window.set_default_size(cols * CELL_W + (cols - 1) * SPACING + BORDER * 2,
-                        view_h + 150)
+window.set_default_size(
+    cols * CELL_W + (cols - 1) * SPACING + BORDER * 2,
+    view_h + 150,
+)
 
 header = Gtk.Label(label='Click the images in merge order. Click again to remove one.')
 header.set_xalign(0.0)
+header.set_line_wrap(True)
 
-grid = Gtk.Grid()
-grid.set_row_spacing(SPACING)
-grid.set_column_spacing(SPACING)
+# A FlowBox reflows by itself as the window grows or shrinks. A Grid cannot:
+# its minimum width is the width of the current row, so the window refuses to
+# become narrow enough for the reflow logic to remove a column.
+flow = Gtk.FlowBox()
+flow.set_selection_mode(Gtk.SelectionMode.NONE)
+flow.set_activate_on_single_click(False)
+flow.set_homogeneous(False)
+flow.set_column_spacing(SPACING)
+flow.set_row_spacing(SPACING)
+flow.set_min_children_per_line(1)
+flow.set_max_children_per_line(count)
+flow.set_valign(Gtk.Align.START)
+flow.connect('key-press-event', on_flow_key)
 for index, name in enumerate(names):
     tile = make_tile(index, name)
     tiles.append(tile)
-    grid.attach(tile, index % COLS, index // COLS, 1, 1)
+    flow.add(tile)
 
 scrolled = Gtk.ScrolledWindow()
-scrolled.set_policy(Gtk.PolicyType.AUTOMATIC, Gtk.PolicyType.AUTOMATIC)
-scrolled.set_size_request(cols * CELL_W + (cols - 1) * SPACING, view_h)
-scrolled.add(grid)
+scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+scrolled.set_hexpand(True)
+scrolled.set_size_request(CELL_W, view_h)
+scrolled.add(flow)
 
 status = Gtk.Label(label='Click images in the order they should appear.')
 status.set_xalign(0.0)
@@ -1096,22 +1127,26 @@ merge_button.connect('clicked', apply)
 merge_button.set_sensitive(False)
 
 buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-buttons.pack_start(status, True, True, 0)
 buttons.pack_start(reset_button, False, False, 0)
 buttons.pack_start(cancel_button, False, False, 0)
 buttons.pack_start(merge_button, False, False, 0)
+buttons.set_halign(Gtk.Align.END)
+
+footer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+footer.pack_start(status, False, False, 0)
+footer.pack_start(buttons, False, False, 0)
 
 box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
 box.set_border_width(BORDER)
 box.pack_start(header, False, False, 0)
 box.pack_start(scrolled, True, True, 0)
-box.pack_start(buttons, False, False, 0)
+box.pack_start(footer, False, False, 0)
 window.add(box)
 window.connect('key-press-event', on_key)
 window.show_all()
 refresh()
 window.present()
-GLib.idle_add(lambda: (tiles[0].grab_focus(), False)[1])
+GLib.idle_add(lambda: (flow.get_child_at_index(0).grab_focus(), False)[1])
 Gtk.main()
 
 if result[0] is None:
