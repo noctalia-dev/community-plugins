@@ -290,6 +290,7 @@ body:
         - processes
         - procmon
         - profile-switcher
+        - prompt-library
         - proton-pass
         - proton-wireguard
         - pulsar-mouse
