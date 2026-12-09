@@ -20,6 +20,7 @@ key = "profiles_override"
 type = "string_list"
 label_key = "settings.profiles_override.label"
 description_key = "settings.profiles_override.description"
+default = []
 
 [[widget]]
 id = "bar"
