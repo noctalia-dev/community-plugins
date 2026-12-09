@@ -14,9 +14,17 @@
 local PANEL_HEIGHT = 540
 
 local snapshot = nil
+local mullvadRaw = nil
+local mullvadNodes = nil
+local favorites = {}
 local isOpen = false
 local cmdNonce = 0
 local filterText = ""
+local view = "peers"
+local expandedCountry = nil
+local expandedCity = nil
+local expandedFavorites = false
+local render
 
 local OS_GLYPHS = {
   linux = "device-desktop",
@@ -369,6 +377,229 @@ local function peerList()
   return ui.scroll({ gap = 6, flexGrow = 1 }, rows)
 end
 
+local function exitOption(node, canFavorite)
+  local ip = node.ip or ""
+  local available = node.online and ip ~= ""
+  local unavailable = canFavorite and not available
+  local activate = nil
+  if node.exitNode or available then
+    activate = function()
+      togglePeerExitNode(node)
+    end
+  end
+
+  local children = {
+    ui.column({ gap = 1, flexGrow = 1 }, {
+      ui.label({
+        text = node.name,
+        fontWeight = "bold",
+        fontSize = 13,
+        color = unavailable and "on_surface/0.65" or nil,
+        maxLines = 1,
+      }),
+      ui.label({
+        text = unavailable and tr("panel.exit-node-unavailable") or ip,
+        fontSize = 11,
+        color = "on_surface/0.65",
+        maxLines = 1,
+      }),
+    }),
+    ui.glyph({
+      name = node.exitNode and "check" or "world",
+      size = 14,
+      color = node.exitNode and "primary" or (unavailable and "on_surface/0.45" or "on_surface"),
+    }),
+  }
+  if canFavorite then
+    local starred = favorites[node.name:lower()] ~= nil
+    table.insert(children, ui.button({
+      glyph = starred and "star-filled" or "star",
+      variant = "ghost",
+      controlSize = "sm",
+      selected = starred,
+      tooltip = tr(starred and "panel.remove-favorite" or "panel.add-favorite"),
+      onClick = function()
+        sendCmd("favorite_set", {
+          enabled = not starred,
+          node = { name = node.name, city = node.city, country = node.country, countryCode = node.countryCode },
+        })
+      end,
+    }))
+  end
+  return ui.row({
+    key = `exit-{node.shortName or node.name}-{ip}`,
+    gap = 8,
+    padding = 8,
+    align = "center",
+    fill = node.exitNode and "primary/0.16" or "surface_container/0.5",
+    radius = 8,
+    opacity = not canFavorite and not node.online and 0.6 or 1,
+    onClick = activate,
+  }, children)
+end
+
+local function menuButton(text, glyph, onClick)
+  return ui.button({ text = text, glyph = glyph, contentAlign = "start", variant = "outline", onClick = onClick })
+end
+
+local function emptyListLabel(key)
+  return ui.label({ text = tr(key), fontSize = 12, color = "on_surface/0.6" })
+end
+
+local function exitNodeList()
+  local rows = {}
+  for _, node in (snapshot.customExitNodes or {}) do
+    table.insert(rows, exitOption(node))
+  end
+  if #rows == 0 then
+    table.insert(rows, emptyListLabel("panel.no-custom-exit-nodes"))
+  end
+  if snapshot.mullvadNeedsJq then
+    table.insert(rows, emptyListLabel("panel.mullvad-needs-jq"))
+  elseif (mullvadRaw and mullvadRaw ~= "[]") or next(favorites) then
+    table.insert(rows, ui.row({
+      gap = 8,
+      padding = 8,
+      align = "center",
+      fill = "surface_container/0.5",
+      radius = 8,
+      onClick = "onOpenMullvad",
+    }, {
+      ui.label({ text = tr("panel.mullvad"), flexGrow = 1 }),
+      ui.glyph({ name = "chevron-right", size = 14 }),
+    }))
+  end
+  return ui.scroll({ key = "exit-node-list", gap = 6, flexGrow = 1 }, rows)
+end
+
+local function countryLabel(country, code)
+  local label = country ~= "" and country or tr("panel.unknown-location")
+  if code:match("^[A-Z][A-Z]$") then
+    -- Regional indicator letters combine into the country's flag emoji.
+    local flag = utf8.char(0x1F1E6 + code:byte(1) - 65, 0x1F1E6 + code:byte(2) - 65)
+    return `{flag} {label}`
+  end
+  return label
+end
+
+local function indented(rows)
+  return ui.row({ gap = 8 }, {
+    ui.box({ width = 6 }),
+    ui.column({ gap = 5, flexGrow = 1 }, rows),
+  })
+end
+
+local function mullvadList()
+  if not mullvadNodes then
+    mullvadNodes = (mullvadRaw and noctalia.json.decode(mullvadRaw)) or {}
+  end
+  local needle = filterText:lower()
+  local usSearch = needle == "america" or needle == "usa"
+  local americaPrefix = ("america"):find(needle, 1, true) == 1
+  local function matches(node)
+    local code = node.countryCode or ""
+    if usSearch then
+      return code == "US"
+    end
+    if needle == "" or (code == "US" and americaPrefix) then
+      return true
+    end
+    local haystack = (`{node.country} {code} {node.city} {node.name} {node.ip or ""}`):lower()
+    return haystack:find(needle, 1, true) ~= nil
+  end
+
+  local countries, countryByKey = {}, {}
+  local discoveredFavorites = {}
+  for _, node in mullvadNodes do
+    local name = node.name:lower()
+    if favorites[name] then
+      discoveredFavorites[name] = node
+    end
+    if not matches(node) then
+      continue
+    end
+    local code = node.countryCode or ""
+
+    local key = code ~= "" and code or node.country
+    local country = countryByKey[key]
+    if not country then
+      country = { key = key, label = countryLabel(node.country, code), cities = {}, cityByKey = {} }
+      countryByKey[key] = country
+      table.insert(countries, country)
+    end
+    if expandedCountry == key then
+      local cityKey = node.cityCode and node.cityCode ~= "" and node.cityCode or node.city
+      local city = country.cityByKey[cityKey]
+      if not city then
+        city = { key = cityKey, label = node.city ~= "" and node.city or tr("panel.unknown-location"), nodes = {} }
+        country.cityByKey[cityKey] = city
+        table.insert(country.cities, city)
+      end
+      table.insert(city.nodes, node)
+    end
+  end
+
+  local matchingFavorites = {}
+  for name, saved in favorites do
+    local node = discoveredFavorites[name] or saved
+    if matches(node) then
+      table.insert(matchingFavorites, node)
+    end
+  end
+  local favoriteTitle = `⭐ {tr("panel.favorites")}`
+  local favoriteGroup = { menuButton(favoriteTitle, expandedFavorites and "chevron-down" or "chevron-right", function()
+    expandedFavorites = not expandedFavorites
+    render()
+  end) }
+  if expandedFavorites then
+    local favoriteRows = {}
+    table.sort(matchingFavorites, function(a, b)
+      return a.name < b.name
+    end)
+    for _, node in matchingFavorites do
+      table.insert(favoriteRows, exitOption(node, true))
+    end
+    if #favoriteRows == 0 then
+      local key = next(favorites) and "panel.no-favorite-matches" or "panel.no-favorites"
+      table.insert(favoriteRows, emptyListLabel(key))
+    end
+    table.insert(favoriteGroup, indented(favoriteRows))
+  end
+
+  local rows = { ui.column({ key = "mullvad-favorites", gap = 5 }, favoriteGroup) }
+  for _, country in countries do
+    local open = expandedCountry == country.key
+    local group = { menuButton(country.label, open and "chevron-down" or "chevron-right", function()
+      expandedCountry = if open then nil else country.key
+      expandedCity = nil
+      render()
+    end) }
+    if open then
+      local cities = {}
+      for _, city in country.cities do
+        local cityOpen = expandedCity == city.key
+        table.insert(cities, menuButton(city.label, cityOpen and "chevron-down" or "chevron-right", function()
+          expandedCity = if cityOpen then nil else city.key
+          render()
+        end))
+        if cityOpen then
+          local relays = {}
+          for _, node in city.nodes do
+            table.insert(relays, exitOption(node, true))
+          end
+          table.insert(cities, indented(relays))
+        end
+      end
+      table.insert(group, indented(cities))
+    end
+    table.insert(rows, ui.column({ key = `country-{country.key}`, gap = 5 }, group))
+  end
+  if #countries == 0 and #matchingFavorites == 0 then
+    table.insert(rows, emptyListLabel("panel.no-mullvad-matches"))
+  end
+  return ui.scroll({ key = "mullvad-countries", gap = 6, flexGrow = 1 }, rows)
+end
+
 local function needsLoginBox()
   if stateOf() ~= "needs-login" then
     return nil
@@ -385,36 +616,75 @@ local function needsLoginBox()
   })
 end
 
-local function render()
+function render()
   if not isOpen then
     return
   end
-  local children = { header() }
-  -- Each of these returns nil when it has nothing to show, and a nil in the
-  -- middle of an array literal would truncate the siblings after it.
+  local children = {}
   local function push(node)
     if node then
       table.insert(children, node)
     end
   end
-  push(needsLoginBox())
-  push(healthBox())
-  push(selfRow())
-  push(prefsRow())
-  push(exitNodeRow())
-  if snapshot and stateOf() == "running" then
-    table.insert(children, ui.row({ gap = 6, align = "center" }, {
-      ui.input({
-        key = "filter",
+  local running = snapshot and stateOf() == "running"
+  if not running or view == "peers" then
+    push(header())
+    push(needsLoginBox())
+    push(healthBox())
+    push(selfRow())
+    push(prefsRow())
+    push(exitNodeRow())
+    if running then
+      push(ui.row({ gap = 6, align = "center" }, {
+        ui.input({
+          key = "filter",
+          value = filterText,
+          placeholder = tr("panel.filter", { online = snapshot.online, total = snapshot.total }),
+          controlSize = "sm",
+          onChange = "onFilter",
+          flexGrow = 1,
+        }),
+        ui.button({
+          text = tr("panel.exit-nodes"),
+          variant = "outline",
+          controlSize = "sm",
+          onClick = "onOpenExitNodes",
+        }),
+      }))
+    end
+    push(peerList())
+  else
+    local heading = {
+      ui.button({
+        glyph = "chevron-left",
+        variant = "ghost",
+        controlSize = "sm",
+        tooltip = tr("panel.back"),
+        onClick = "onBack",
+      }),
+    }
+    table.insert(heading, ui.label({
+      text = tr(view == "mullvad" and "panel.mullvad" or "panel.exit-nodes"),
+      fontSize = 16,
+      fontWeight = "bold",
+    }))
+    push(ui.row({ gap = 8, align = "center" }, heading))
+    push(exitNodeRow())
+    if view == "mullvad" and snapshot.mullvadNeedsJq then
+      push(emptyListLabel("panel.mullvad-needs-jq"))
+    elseif view == "mullvad" then
+      push(ui.input({
+        key = "mullvad-filter",
         value = filterText,
-        placeholder = tr("panel.filter", { online = snapshot.online, total = snapshot.total }),
+        placeholder = tr("panel.filter-mullvad"),
         controlSize = "sm",
         onChange = "onFilter",
-        flexGrow = 1,
-      }),
-    }))
+      }))
+      push(mullvadList())
+    else
+      push(exitNodeList())
+    end
   end
-  table.insert(children, peerList())
   if snapshot then
     table.insert(children, ui.label({
       text = tr("panel.last-check-info", { value = snapshot.checkedAt }),
@@ -434,10 +704,31 @@ noctalia.state.watch("tn.snapshot", function(encoded)
   render()
 end)
 
+noctalia.state.watch("tn.mullvad", function(encoded)
+  mullvadRaw = encoded
+  mullvadNodes = nil
+  if view ~= "peers" then
+    render()
+  end
+end)
+
+noctalia.state.watch("tn.favorites", function(saved)
+  favorites = saved or {}
+  if view ~= "peers" then
+    render()
+  end
+end)
+
 function onOpen(_context)
   isOpen = true
   local encoded = noctalia.state.get("tn.snapshot")
   snapshot = encoded and noctalia.json.decode(encoded) or nil
+  favorites = noctalia.state.get("tn.favorites") or {}
+  local catalog = noctalia.state.get("tn.mullvad")
+  if catalog ~= mullvadRaw then
+    mullvadRaw = catalog
+    mullvadNodes = nil
+  end
   render()
   sendCmd("refresh")
 end
@@ -448,6 +739,26 @@ end
 
 function onFilter(value)
   filterText = noctalia.string.trim(value)
+  render()
+end
+
+function onOpenExitNodes()
+  view = "exit-nodes"
+  filterText = ""
+  render()
+end
+
+function onOpenMullvad()
+  view = "mullvad"
+  expandedCountry = nil
+  expandedCity = nil
+  expandedFavorites = next(favorites) ~= nil
+  render()
+end
+
+function onBack()
+  view = view == "mullvad" and "exit-nodes" or "peers"
+  filterText = ""
   render()
 end
 
