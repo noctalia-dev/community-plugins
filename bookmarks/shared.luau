@@ -70,24 +70,29 @@ function M.saveBookmarks(bookmarks)
 	return true, nil
 end
 
--- Flat list of { entry, path } across root and one level of folders,
--- bookmarks only (folders themselves aren't launchable results).
-function M.flatten(bookmarks)
-	local flat = {}
-	if type(bookmarks) ~= "table" then
-		return flat
+-- Recursively flattens bookmarks across root and arbitrarily nested folders,
+-- bookmarks only (folders themselves aren't launchable results). `path` is nil
+-- for root bookmarks, or "Folder / Subfolder" for nested ones.
+local function flattenInto(list, prefixPath, out)
+	if type(list) ~= "table" then
+		return
 	end
-	for _, entry in ipairs(bookmarks) do
+	for _, entry in ipairs(list) do
 		if M.entryType(entry) == "folder" then
-			for _, subEntry in ipairs(entry.items or {}) do
-				if M.entryType(subEntry) ~= "folder" then
-					table.insert(flat, { entry = subEntry, path = entry.label or "" })
-				end
-			end
+			local label = entry.label or ""
+			local nextPath = (prefixPath ~= nil and prefixPath ~= "")
+					and (prefixPath .. " / " .. label)
+				or label
+			flattenInto(entry.items, nextPath, out)
 		else
-			table.insert(flat, { entry = entry, path = nil })
+			table.insert(out, { entry = entry, path = prefixPath })
 		end
 	end
+end
+
+function M.flatten(bookmarks)
+	local flat = {}
+	flattenInto(bookmarks, nil, flat)
 	return flat
 end
 
@@ -124,7 +129,7 @@ local function scoreItem(tokens, item)
 end
 
 -- Fuzzy-searches bookmark labels, descriptions, and folder names across root
--- and one level of folders, using Noctalia's native matcher. Space-separated
+-- and nested folders, using Noctalia's native matcher. Space-separated
 -- tokens are matched independently (AND semantics, order-independent, and
 -- able to span fields). Description-only (0.7) and folder-only (0.5) matches
 -- are weighted below label matches. When query is empty, returns all

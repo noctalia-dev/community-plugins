@@ -11,6 +11,8 @@
     "delete_tooltip": "Delete",
     "drag_tooltip": "Drag to reorder, or onto a folder to file it inside",
     "drop_out_of_folder": "Drop here to move back to the main panel",
+    "drop_to_home": "Move to Home",
+    "drop_to_parent": "Move Up",
     "edit_tooltip": "Edit",
     "hide_controls_tooltip": "Hide reorder/edit/delete controls",
     "show_controls_tooltip": "Show reorder/edit/delete controls"
@@ -67,9 +69,11 @@
   "folder_name_field": "Folder name",
   "glyph_field": "Glyph name (e.g. bookmark)",
   "hide_controls_tooltip": "Hide reorder/edit/delete controls",
+  "home_button": "Home",
   "info": {
     "cmd_line": "Command: {cmd}",
-    "description_line": "Description: {description}"
+    "description_line": "Description: {description}",
+    "path_line": "Folder: {path}"
   },
   "info_cmd_line": "Command: {cmd}",
   "info_description_line": "Description: {description}",
@@ -100,13 +104,22 @@
       "description": "Adds a \"/bk\" launcher command to fuzzy-search and run your bookmarks.",
       "label": "Enable /bk launcher provider"
     },
+    "folders_first": {
+      "description": "Display folders above bookmarks in the panel list.",
+      "label": "Show folders first"
+    },
     "glyph": {
       "description": "Bar widget's glyph",
       "label": "Glyph"
     },
-    "show_info_button": {
-      "description": "Show a \"?\" button on bookmarks (not folders) to view their description and command on hover.",
-      "label": "Show info button"
+    "sort_by": {
+      "description": "How bookmarks and folders are ordered in the panel.",
+      "label": "Sort order",
+      "options": {
+        "alpha_asc": "Alphabetical (A–Z)",
+        "alpha_desc": "Alphabetical (Z–A)",
+        "manual": "Custom order"
+      }
     },
     "text": {
       "description": "Bar widget's label. Leave empty to display only the glyph.",
