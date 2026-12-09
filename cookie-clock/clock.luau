@@ -41,9 +41,22 @@ local function render()
                 textAlign="center", baseline="inkCentered", translateX=x, translateY=y}))
         elseif dialStyle == "dots" then
             table.insert(children, circle("mark-"..i,size*.035,ink,x,y))
-        elseif dialStyle == "full" then
-            table.insert(children, circle("mark-"..i,size*.035,ink,x,y))
-        end
+elseif dialStyle == "full" then
+    local lineWidth = size * .012
+    local lineHeight = size * .065
+    local rotation = math.deg(a) + 90
+
+    table.insert(children, ui.box({
+        key = "mark-"..i,
+        width = lineWidth,
+        height = lineHeight,
+        radius = lineWidth,
+        fill = ink,
+        rotation = rotation,
+        translateX = x,
+        translateY = y
+    }))
+end
     end
 
     local ha, ma, sa = (hour+minute/60)*30, (minute+second/60)*6, second*6

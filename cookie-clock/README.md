@@ -4,7 +4,7 @@ A desktop analog clock inspired by the original Cookie Clock widget. This port u
 
 ## Plugin
 
-- Manifest ID: `imkruma/cookie-clock`
+- Manifest ID: `imKruma/cookie-clock`
 - Desktop widget entry: `clock` (`clock.luau`)
 - Dependencies: none
 
@@ -24,7 +24,9 @@ Copy this directory to `$XDG_DATA_HOME/noctalia/plugins/cookie-clock` (normally 
 
 ## Notes
 
-Noctalia v5 plugin UI is declarative rather than QML. The cookie silhouette is rendered as the system cookie emoji; the hands, hub, and hour marks are native UI elements. The old QML settings page and Qt-only drop shadow are replaced with the manifest-driven v5 settings editor.
+Noctalia v5 plugin UI is declarative rather than QML. The cookie face is rendered using bundled SVG assets selected according to the configured number of sides. The hands, hub, and hour marks are rendered using native UI elements. The old QML settings page and Qt-only drop shadow are replaced with the manifest-driven v5 settings editor.
+
+This port is based on the original Cookie Clock by **elrondforwin** and incorporates work from **end-4's Illogical Impulse**.
 
 ## License
 
