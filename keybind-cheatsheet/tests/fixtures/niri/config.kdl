@@ -10,3 +10,6 @@ binds {
         close-window;
     }
 }
+
+// Included after the binds above, so its Mod+B replaces theirs.
+include "./late.kdl"

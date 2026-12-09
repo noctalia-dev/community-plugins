@@ -77,6 +77,7 @@ Desktop widget settings:
 | `desktop_group_by_app` | `bool` | `false` | Add up processes of the same executable into one row. |
 | `desktop_show_totals` | `bool` | `true` | Show the CPU, RAM and GPU totals. |
 | `desktop_show_graph` | `bool` | `true` | Show the CPU and GPU usage graph (last 60 samples). |
+| `desktop_show_uptime` | `bool` | `true` | Show the system uptime in the header row, next to the process count. |
 | `desktop_show_icons` | `bool` | `true` | Show app icons in front of names. |
 
 ## IPC

@@ -35,8 +35,8 @@ mpv-mpris.
   station's thumbnail in the list and as its logo in the media widget. Each
   one can be edited later (name, URL or cover), played, favorited, or
   removed; they persist across restarts in a separate file.
-- **Playback via mpv** - stations are played through `mpv` at 85% volume
-  (falls back to `ffplay` when mpv is missing; station switching needs mpv).
+- **Playback via mpv** - stations are played through `mpv` (85% volume by
+  default; falls back to `ffplay` when mpv is missing; station switching needs mpv).
   Starting a station gives mpv the whole source list as a playlist, so the
   panel's mini player and Noctalia's native media controls can move between
   stations with Next/Previous. The mini player shows a pulsing green live icon
@@ -82,6 +82,8 @@ automatically falls back to `ffplay` (provided by `ffmpeg`), also expected on
   media panel keeps saying nothing is playing.
 - `glib2` - provides `gdbus` (declared dependency). The background service uses
   it to call MPRIS Next/Previous on mpv.
+- `perl` - only used by the optional Discord Rich Presence (declared
+  dependency). The bundled `discord-ipc.pl` needs core modules only.
 - **Network** - reaching `radio-browser.info` is required for the country
   list, the stats cards, all station lists and searches. No API key or
   account is needed; the service is a public, free API.
@@ -122,7 +124,9 @@ floating window centered on the screen by default.
    logo, and the bar for the now-playing name. Scroll up/down over the bar
    widget to move to the next/previous station, or press Next/Previous in the
    media widget; both work with the panel closed. The panel's mini player has
-   its own previous/next buttons as well.
+   its own previous/next buttons as well, plus a volume slider and a mute
+   button that change the playing stream instantly (the level is remembered
+   for the next station and across restarts).
 
 ## Settings
 
@@ -132,6 +136,22 @@ floating window centered on the screen by default.
 | ------------------ | ------- | -------- | ------------------------------------------------------- |
 | `glyph`            | `glyph` | `radio`  | Icon shown in the bar for the widget.                   |
 | `show_now_playing` | `bool`  | `false`  | Show the currently playing station name next to the icon (the tooltip always keeps it). |
+
+### Plugin
+
+| Setting             | Type     | Default | Description |
+| ------------------- | -------- | ------- | ----------- |
+| `discord_rpc`       | `bool`   | `false` | Show the station and current song as a "Listening to ..." Discord Rich Presence. |
+| `discord_client_id` | `string` | `""`    | Application ID from <https://discord.com/developers/applications>. Its name is shown in the activity header. |
+
+Discord Rich Presence is opt-in. When enabled, the `sync` service builds the
+activity: the current song (from the stream metadata) or the station name, the
+country flag, an album cover looked up on the iTunes Search API with a Deezer
+fallback, the station logo (checked first, since many radio-browser logos are
+dead links) and an "Open station" button. Luau has no socket API, so the bundled
+`discord-ipc.pl` (core Perl modules only) just holds the connection to the
+local Discord client. It runs only while something is playing, and exits when
+the option is turned off, playback stops, or Noctalia quits.
 
 ## IPC
 
@@ -177,7 +197,8 @@ turns each new id into an MPRIS Next (`dir = 1`) or Previous (`dir = -1`).
   reloads: `countries.json` and `stats.json` (4h cache), `favorites.json`,
   `custom-stations.json`, `playing.json` (mini player state + session),
   `queue.m3u` / `covers.txt` (mpv playlist and per-entry logos), `now.json`
-  (current playlist position written by the mpv helper), `thumbs/` (downloaded
+  (current playlist position written by the mpv helper), `volume.txt`
+  (mini player volume and mute, picked up live by the mpv helper), `thumbs/` (downloaded
   favicons) and `player.pid`. All of them can be safely deleted to force a
   refresh. Favicon file names derive from a sanitised station id (non
   `[A-Za-z0-9_-]` characters are stripped) and downloads only accept
@@ -197,6 +218,28 @@ turns each new id into an MPRIS Next (`dir = 1`) or Previous (`dir = -1`).
   so it stays readable even for streams that would otherwise report a generic
   `stream` title. The mini player reads the current song from the stream's own
   ICY metadata instead, so it does not depend on MPRIS titles.
+- **Discord Rich Presence** (only when `discord_rpc` is on; nothing below
+  happens otherwise):
+  - *Network* - for each new song, `https://itunes.apple.com/search` and, if
+    that misses, `https://api.deezer.com/search` are queried with the artist
+    and title to find an album cover. A cover is only used when both the
+    artist and the title match. The station logo URL is fetched once to check
+    that it is a real image, and when it is missing or dead,
+    `https://www.google.com/s2/favicons` is asked for the station site's
+    favicon. Results are cached in memory. Only image URLs are sent to
+    Discord, which loads them itself.
+  - *Process* - `perl discord-ipc.pl` is started while a station is playing
+    and holds the connection to Discord's local IPC socket
+    (`$XDG_RUNTIME_DIR/discord-ipc-*`, including the Flatpak/Snap/Vesktop
+    locations). It exits when the option is turned off, ~30 s after playback
+    stops, or when Noctalia exits. Process checks use `processMatches`, so no
+    extra commands are spawned.
+  - *Files* - the service writes the activity to
+    `$XDG_RUNTIME_DIR/noctalia-world-radio-discord.txt` (tmpfs) only when it
+    changes, and removes it when the option is turned off. Helper errors go to
+    `$XDG_RUNTIME_DIR/noctalia-world-radio-discord.log`.
+  - Pausing through MPRIS clears the presence (uses `noctalia.mediaPlayer()`,
+    plugin API 51; on older shells the presence just stays until Stop).
 
 ## License
 

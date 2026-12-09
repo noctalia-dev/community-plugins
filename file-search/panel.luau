@@ -3,7 +3,7 @@
 --
 -- Walks the active roots with `find` into a cache file, then runs
 -- `fzf --filter=<query>` over it on every keystroke. A click or Enter opens the
--- result with xdg-open; right-click raises a context menu (open, reveal, copy
+-- result with noctalia.openPath; right-click raises a context menu (open, reveal, copy
 -- path, copy name). Up/Down move the selection. Tabs: Search (this file) and
 -- Space (space.luau); the usage donut comes from usage.luau.
 --
@@ -120,6 +120,68 @@ end
 
 local function maxResults()
     return math.max(10, math.min(200, tonumber(noctalia.getConfig("max_results")) or 50))
+end
+
+-- Recent queries, newest first, one per line in <dataDir>/history.txt. The text
+-- is stored as typed, so fzf operators come back as they were.
+local history = {}
+local MIN_HISTORY_CHARS = 2
+
+local function historySize()
+    return math.max(0, math.min(50, tonumber(noctalia.getConfig("history_size")) or 10))
+end
+
+local function writeHistory()
+    local dir = shared.dataDir()
+    if dir == nil then
+        return
+    end
+    if #history == 0 then
+        noctalia.removeFile(dir .. "/history.txt")
+        return
+    end
+    local ok, err = noctalia.writeFile(dir .. "/history.txt", table.concat(history, "\n") .. "\n")
+    if not ok then
+        noctalia.log("file-search: could not persist the search history: " .. tostring(err))
+    end
+end
+
+local function loadHistory()
+    history = {}
+    local dir = shared.dataDir()
+    local size = historySize()
+    if dir == nil then
+        return
+    end
+    if size == 0 then
+        noctalia.removeFile(dir .. "/history.txt")
+        return
+    end
+    for line in (noctalia.readFile(dir .. "/history.txt") or ""):gmatch("[^\n]+") do
+        if #history < size and line:find("%c") == nil then
+            table.insert(history, line)
+        end
+    end
+end
+
+-- Called when a query led to an action (opened a result, Search button, picked
+-- from the list). A repeat moves to the top.
+local function recordSearch(text)
+    local size = historySize()
+    text = shared.trim(text or "")
+    if size == 0 or #text < MIN_HISTORY_CHARS or text:find("%c") ~= nil then
+        return
+    end
+    for i = #history, 1, -1 do
+        if history[i] == text then
+            table.remove(history, i)
+        end
+    end
+    table.insert(history, 1, text)
+    while #history > size do
+        table.remove(history)
+    end
+    writeHistory()
 end
 
 -- Code-point slices. Byte offsets would split a multi-byte character and
@@ -345,6 +407,7 @@ local function openEntry(rel)
         rejectRecord(rel)
         return
     end
+    recordSearch(query)
     shared.openPath(path)
     panel.close()
 end
@@ -356,6 +419,7 @@ local function copyEntry(rel)
         rejectRecord(rel)
         return
     end
+    recordSearch(query)
     noctalia.copyToClipboard(path, "text/plain")
     noctalia.notify(shared.tr("title"), shared.tr("copied_entry"))
 end
@@ -368,6 +432,7 @@ local function copyName(rel)
         rejectRecord(rel)
         return
     end
+    recordSearch(query)
     noctalia.copyToClipboard(path:match("[^/]+$") or path, "text/plain")
     noctalia.notify(shared.tr("title"), shared.tr("copied_name"))
 end
@@ -379,6 +444,7 @@ local function revealEntry(rel)
         rejectRecord(rel)
         return
     end
+    recordSearch(query)
     shared.revealPath(path)
 end
 
@@ -393,6 +459,7 @@ local function openResultMenu(rel)
             { id = "open", label = shared.tr("menu.open") },
             { id = "reveal", label = shared.tr("menu.reveal") },
             { kind = "separator" },
+            { id = "copy_file", label = shared.tr("menu.copy_file") },
             { id = "copy_path", label = shared.tr("menu.copy_path") },
             { id = "copy_name", label = shared.tr("menu.copy_name") },
         },
@@ -609,6 +676,44 @@ local function extrasSection()
     return ui.column({ key = "extras", gap = 2, align = "stretch" }, rows)
 end
 
+-- The history takes the place of the result list while nothing is typed.
+local function showingHistory()
+    return #history > 0 and shared.trim(query) == "" and usageFilter == nil
+end
+
+-- The "Recent searches" list shown while the query box is empty.
+local function historyView()
+    local rows = {
+        ui.row({ key = "hist-head", gap = 6, align = "center" }, {
+            ui.label({ key = "hist-title", text = shared.tr("history_title"), fontSize = 11,
+                color = "on_surface_variant", flexGrow = 1 }),
+            ui.button({ key = "hist-clear", text = shared.tr("history_clear"), variant = "ghost", controlSize = "sm",
+                onClick = function() history = {} writeHistory() render() end }),
+        }),
+    }
+    for index, text in ipairs(history) do
+        table.insert(rows, ui.row({ key = "hist-" .. index, gap = 2, align = "center" }, {
+            ui.button({ key = "hist-use-" .. index, glyph = "history", text = text, variant = "ghost",
+                contentAlign = "start", flexGrow = 1,
+                onClick = function()
+                    query = text
+                    inputRev += 1
+                    recordSearch(text)
+                    runSearch()
+                    render()
+                end }),
+            ui.button({ key = "hist-del-" .. index, glyph = "close", variant = "ghost", controlSize = "sm",
+                tooltip = shared.tr("history_remove"),
+                onClick = function()
+                    table.remove(history, index)
+                    writeHistory()
+                    render()
+                end }),
+        }))
+    end
+    return ui.scroll({ key = "history", flexGrow = 1, gap = 2 }, rows)
+end
+
 -- The query input with its two buttons: Search re-runs the search, and "add
 -- search path" opens the path input below. That one stays on screen but is
 -- disabled outside the "home + folders" mode, the only one the list applies to.
@@ -627,7 +732,7 @@ local function queryRow()
         ui.button({ key = "search-go", glyph = "search", text = shared.tr("opt_search"),
             variant = "secondary", controlSize = "sm",
             tooltip = shared.tr("tip_search"),
-            onClick = function() runSearch() end }),
+            onClick = function() recordSearch(query) runSearch() end }),
         ui.button({ key = "root-add", glyph = "plus", text = shared.tr("root_add"),
             variant = addingRoot and "secondary" or "ghost", controlSize = "sm", enabled = canAdd,
             tooltip = shared.tr(canAdd and "tip_root_add" or "tip_root_add_off"),
@@ -1013,6 +1118,8 @@ render = function()
             color = "on_surface_variant",
             flexGrow = 1,
         })
+    elseif showingHistory() then
+        body = historyView()
     else
         local rows = {}
         for index, rel in ipairs(results) do
@@ -1129,6 +1236,7 @@ function onOpen(_context)
         shared.folders = shared.readFolders(dir)
         shared.ranking = shared.readRanking(dir)
         showUsage = readShowUsage(dir)
+        loadHistory()
         -- Load the last usage measurement.
         if usage.load(dir) then
             usage.writeSvg(
@@ -1223,7 +1331,7 @@ end
 -- until an arrow key has moved it.
 function onOpenSelected(value)
     query = value
-    if results[sel] ~= nil then
+    if results[sel] ~= nil and not showingHistory() then
         openEntry(results[sel])
     end
 end
@@ -1350,6 +1458,14 @@ function onResultMenu(action, context)
         openEntry(context)
     elseif action == "reveal" then
         revealEntry(context)
+    elseif action == "copy_file" then
+        local path = shared.absolutePath(context)
+        if path == nil then
+            rejectRecord(context)
+        else
+            recordSearch(query)
+            shared.copyFile(path)
+        end
     elseif action == "copy_path" then
         copyEntry(context)
     elseif action == "copy_name" then
@@ -1363,6 +1479,13 @@ function onSpaceMenu(action, context)
         return
     end
     space.menuAction(action, context)
+end
+
+-- Action button of the "scan finished" notification.
+function onSpaceNotify(action, context)
+    if action == "reveal" and type(context) == "string" and context:sub(1, 1) == "/" then
+        shared.revealPath(context)
+    end
 end
 
 -- Opens the settings window on this plugin's own page.

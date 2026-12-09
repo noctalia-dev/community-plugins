@@ -720,6 +720,16 @@ local function searchView()
 	})
 end
 
+local function onboardingCard()
+	return uiOnboarding.card({
+		openUrl = openUrl,
+	})
+end
+
+local function helpView()
+	return uiHelp.view()
+end
+
 local function body()
 	if mode == "help" then
 		return helpView()

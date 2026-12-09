@@ -1,0 +1,1069 @@
+{
+  "settings": {
+    "default_layout": {
+      "label": "Default layout",
+      "description": "Layout opened by the bar widget and the `open` IPC verb without arguments. Default: Grid.",
+      "options": {
+        "grid": "Grid panel",
+        "deck": "Coverflow deck",
+        "strip": "Filmstrip",
+        "gallery": "Fullscreen gallery"
+      }
+    },
+    "grid_columns": {
+      "label": "Grid columns",
+      "description": "Number of columns in grid views. 0 picks a count from the card size. Default: 0."
+    },
+    "card_size": {
+      "label": "Card size",
+      "description": "Target card width in logical pixels. Thumbnails are generated at twice this size. Default: 200."
+    },
+    "card_rounding": {
+      "label": "Card rounding",
+      "description": "Corner radius in pixels for cards, panels and dialogs. -1 follows the shell corner radius. Default: -1."
+    },
+    "accent_role": {
+      "label": "Accent color",
+      "description": "Theme color role used for selection and borders. Default: Primary.",
+      "options": {
+        "primary": "Primary",
+        "secondary": "Secondary",
+        "tertiary": "Tertiary"
+      }
+    },
+    "animation_speed": {
+      "label": "Animation speed",
+      "description": "Multiplier for layout animations. 0 turns animations off. Default: 1."
+    },
+    "show_gif_badges": {
+      "label": "Show GIF badges",
+      "description": "Mark animated wallpapers with a GIF badge. Default: on."
+    },
+    "color_ribbon": {
+      "label": "Color ribbon",
+      "description": "Show a hue strip in the Grid and Gallery to filter wallpapers by dominant color. Default: on."
+    },
+    "strip_position": {
+      "label": "Filmstrip position",
+      "description": "Screen edge the filmstrip layout docks to. Default: bottom.",
+      "options": {
+        "bottom": "Bottom",
+        "top": "Top"
+      }
+    },
+    "notify_on_change": {
+      "label": "Notify on change",
+      "description": "Show a notification with Keep, Skip and Open buttons whenever rotation changes the wallpaper. Errors always notify. Default: off."
+    },
+    "renderer": {
+      "label": "Renderer",
+      "description": "Hybrid draws stills with Noctalia and GIFs with awww. awww draws everything. Noctalia draws everything and shows only the first frame of GIFs. Hybrid and awww need `awww` installed, otherwise they fall back to Noctalia. Default: Hybrid.",
+      "options": {
+        "hybrid": "Hybrid (Noctalia + awww for GIFs)",
+        "awww": "awww only",
+        "noctalia": "Noctalia only"
+      }
+    },
+    "include_gifs": {
+      "label": "Include GIFs",
+      "description": "Show animated GIFs while browsing and let rotation pick them. Default: on."
+    },
+    "awww_transition": {
+      "label": "awww transition",
+      "description": "Transition awww uses when it draws a wallpaper. Default: Fade.",
+      "options": {
+        "none": "None",
+        "simple": "Simple",
+        "fade": "Fade",
+        "left": "Left",
+        "right": "Right",
+        "top": "Top",
+        "bottom": "Bottom",
+        "wipe": "Wipe",
+        "wave": "Wave",
+        "grow": "Grow",
+        "center": "Center",
+        "any": "Any",
+        "outer": "Outer",
+        "random": "Random"
+      }
+    },
+    "awww_transition_duration": {
+      "label": "awww transition duration",
+      "description": "Transition length in seconds. Default: 1."
+    },
+    "awww_transition_fps": {
+      "label": "awww transition FPS",
+      "description": "Frame rate of awww transitions. Default: 60."
+    },
+    "awww_filter": {
+      "label": "awww scaling filter",
+      "description": "Filter awww uses when it scales images. Default: Lanczos3.",
+      "options": {
+        "nearest": "Nearest",
+        "bilinear": "Bilinear",
+        "catmullrom": "CatmullRom",
+        "mitchell": "Mitchell",
+        "lanczos3": "Lanczos3"
+      }
+    },
+    "optimize_gifs": {
+      "label": "Optimize GIFs per monitor",
+      "description": "Before awww plays a GIF, create a copy cropped to each monitor's exact pixel size, which lowers awww memory use. Needs `ffmpeg`. Default: on."
+    },
+    "gif_ram_warning_mb": {
+      "label": "GIF memory warning (MB)",
+      "description": "Warn when the estimated awww memory for a GIF exceeds this many megabytes. Default: 1500."
+    },
+    "pause_gifs_fullscreen": {
+      "label": "Freeze GIFs under fullscreen windows",
+      "description": "Stop a GIF from animating on a monitor while it shows a fullscreen window, to save CPU. Only that monitor freezes; the others keep animating. Leaving fullscreen starts that GIF again from its first frame. Needs Hyprland and ffmpeg. Default: off."
+    },
+    "rotation_enabled": {
+      "label": "Rotation",
+      "description": "Change the wallpaper on a schedule. Turning it on also turns off Noctalia's own rotation. Every setting is also in the panel under Settings, with tabs and search. Default: off."
+    },
+    "interval_minutes": {
+      "label": "Interval",
+      "description": "Minutes between wallpaper changes. Minimum 1. Default: 10."
+    },
+    "scope": {
+      "label": "Scope",
+      "description": "All monitors shows one wallpaper everywhere; Per monitor picks one for each monitor that matches its aspect ratio. Only matters with more than one monitor. Default: All monitors.",
+      "options": {
+        "all": "All monitors",
+        "per-monitor": "Per monitor"
+      }
+    },
+    "color_source_output": {
+      "label": "Color source monitor",
+      "description": "Monitor whose wallpaper sets the shell colors: a connector name (for example DP-6) or a monitor name such as Left. Only matters with more than one monitor. Default: empty, the largest monitor."
+    },
+    "change_on_login": {
+      "label": "Change on login",
+      "description": "Pick a new wallpaper when the shell starts. When off, the previous wallpaper stays. Default: off."
+    },
+    "pause_fullscreen": {
+      "label": "Pause while fullscreen",
+      "description": "Hold a due change until no fullscreen window is open. Needs Hyprland. Default: on."
+    },
+    "no_repeat_size": {
+      "label": "No-repeat memory",
+      "description": "How many recent wallpapers rotation avoids while alternatives exist. Default: 500."
+    },
+    "rotation_purity": {
+      "label": "Rotation purity",
+      "description": "Wallhaven purity allowed in rotation, checked on every result. Sketchy and NSFW need an API key. Default: SFW.",
+      "options": {
+        "sfw": "SFW",
+        "sfw_sketchy": "SFW and Sketchy",
+        "all": "SFW, Sketchy and NSFW"
+      }
+    },
+    "library_folders": {
+      "label": "Library folders",
+      "description": "Folders scanned for wallpapers. Default: ~/Pictures/Wallpapers."
+    },
+    "recursive": {
+      "label": "Scan subfolders",
+      "description": "Include subfolders of each library folder. Subfolder names become tags. Default: on."
+    },
+    "rescan_hours": {
+      "label": "Rescan interval (hours)",
+      "description": "Rescan the library this often. 0 rescans only at startup and on demand. Default: 6."
+    },
+    "formats": {
+      "label": "File formats",
+      "description": "File extensions treated as wallpapers. Default: jpg, jpeg, png, webp, gif, bmp, jxl, avif."
+    },
+    "api_key": {
+      "label": "Wallhaven API key",
+      "description": "Optional. Unlocks NSFW, your collections and account defaults. Sent only in the X-API-Key header. Default: empty."
+    },
+    "browse_purity_default": {
+      "label": "Browse purity",
+      "description": "Purity chips selected when the Wallhaven tab opens. Default: SFW. Changing it also resets the Wallhaven tab to it.",
+      "options": {
+        "sfw": "SFW",
+        "sfw_sketchy": "SFW and Sketchy",
+        "all": "SFW, Sketchy and NSFW"
+      }
+    },
+    "categories_default": {
+      "label": "Browse categories",
+      "description": "Three digits for General, Anime and People, 1 = on. Default: 111. Changing it also resets the Wallhaven tab to it."
+    },
+    "sorting_default": {
+      "label": "Browse sorting",
+      "description": "Sorting used when the Wallhaven tab opens. Default: Toplist. Changing it also resets the Wallhaven tab to it.",
+      "options": {
+        "date_added": "Date added",
+        "relevance": "Relevance",
+        "random": "Random",
+        "views": "Views",
+        "favorites": "Favorites",
+        "toplist": "Toplist"
+      }
+    },
+    "toplist_range_default": {
+      "label": "Toplist range",
+      "description": "Time range for Toplist sorting. Default: 1 month. Changing it also resets the Wallhaven tab to it.",
+      "options": {
+        "1d": "1 day",
+        "3d": "3 days",
+        "1w": "1 week",
+        "1mo": "1 month",
+        "3mo": "3 months",
+        "6mo": "6 months",
+        "1y": "1 year"
+      }
+    },
+    "min_resolution": {
+      "label": "Minimum resolution",
+      "description": "auto uses the largest monitor, or enter WIDTHxHEIGHT such as 2560x1440. Empty disables the filter. Default: auto."
+    },
+    "ratios": {
+      "label": "Aspect ratios",
+      "description": "auto uses your monitors' ratios, or enter a comma list such as 16x9,21x9. Empty disables the filter. Default: auto."
+    },
+    "cache_max_mb": {
+      "label": "Cache limit (MB)",
+      "description": "Least recently used files are removed above this size. The current, queued and lock screen wallpapers are never removed. Default: 2048."
+    },
+    "prefetch_count": {
+      "label": "Prefetch count",
+      "description": "Upcoming wallpapers prepared in advance per monitor, so a change never waits on the network. Default: 2."
+    },
+    "history_size": {
+      "label": "History size",
+      "description": "Applied wallpapers kept for Previous and the History tab. Default: 30."
+    },
+    "auto_save": {
+      "label": "Auto-save rotated wallpapers",
+      "description": "Copy wallpapers into the save folder when they are shown, both by rotation and when you apply one yourself. Default: off.",
+      "options": {
+        "off": "Off",
+        "wallhaven": "Wallhaven only",
+        "all": "All"
+      }
+    },
+    "save_folder": {
+      "label": "Save folder",
+      "description": "Where Keep, Download, crops and auto-save copy wallpapers. Add it to Library folders to browse and rotate those copies too. Default: ~/Pictures/Wallpapers/Wallhaven."
+    },
+    "convert_output_folder": {
+      "label": "Converter output folder",
+      "description": "Where converted GIFs are written. Default: ~/Pictures/Wallpapers/GIFs."
+    },
+    "convert_watch_folder": {
+      "label": "Converter watch folder",
+      "description": "New videos in this folder are offered for conversion. Empty turns it off. Default: empty."
+    },
+    "convert_default_seconds": {
+      "label": "Converter length (seconds)",
+      "description": "Default clip length. Default: 6."
+    },
+    "convert_default_fps": {
+      "label": "Converter FPS",
+      "description": "Default GIF frame rate. Default: 15."
+    },
+    "convert_default_size": {
+      "label": "Converter size",
+      "description": "Per monitor writes one GIF per output at its pixel size. Default: Largest monitor.",
+      "options": {
+        "per_monitor": "Per monitor",
+        "largest": "Largest monitor",
+        "custom": "Custom width"
+      }
+    },
+    "convert_custom_width": {
+      "label": "Converter custom width",
+      "description": "Width in pixels when the size is Custom; height follows 16:9. Default: 1920."
+    },
+    "convert_warn_ram_mb": {
+      "label": "Converter memory warning (MB)",
+      "description": "Estimated awww memory above which the converter warns. Default: 1500."
+    },
+    "convert_warn_size_mb": {
+      "label": "Converter size warning (MB)",
+      "description": "Estimated GIF file size (high end of the range) above which the converter warns. Default: 250."
+    },
+    "debug_logging": {
+      "label": "Debug logging",
+      "description": "Write detailed logs. The API key is always redacted. Default: off."
+    },
+    "dry_run": {
+      "label": "Dry run",
+      "description": "Rotation and Apply log what they would do instead of changing the wallpaper or starting awww. Useful for a first test. Default: off."
+    },
+    "wallhaven_username": {
+      "label": "Wallhaven username",
+      "description": "Your Wallhaven username, needed to read your own collections as a rotation source. Default: empty."
+    },
+    "monitor_names": {
+      "label": "Monitor names",
+      "description": "Fixed names for monitors, each entry as CONNECTOR=Name (for example DP-6=Desk). Without them, names follow position (Left, Right, Monitor 2) and change when a monitor is added or moved. Commands accept these names as well as connector names. Default: none."
+    }
+  },
+  "action": {
+    "add": "Add",
+    "apply": "Apply",
+    "apply_to": "Apply to {output}",
+    "cancel": "Cancel",
+    "clear": "Clear",
+    "confirm": "Confirm",
+    "convert": "Convert video…",
+    "crop": "Crop to monitor",
+    "details": "Details",
+    "download": "Download",
+    "saved_show": "Saved • Show in folder",
+    "favorite": "Favorite",
+    "unfavorite": "Remove favorite",
+    "how_to_fix": "How to fix",
+    "keep": "Keep",
+    "never": "Never show",
+    "next": "Next",
+    "prev": "Previous",
+    "open": "Open",
+    "open_cache": "Open cache folder",
+    "open_settings": "Open settings",
+    "open_wallhaven": "Open on Wallhaven",
+    "pause": "Pause",
+    "resume": "Resume",
+    "pick": "Add to Picks",
+    "unpick": "Remove from Picks",
+    "plugin_settings": "Plugin settings",
+    "remove": "Remove",
+    "rescan": "Rescan library",
+    "reveal": "Show in folder",
+    "save": "Save",
+    "save_cached": "Save all cached wallpapers",
+    "save_search": "Save this search",
+    "selftest": "Run self-test",
+    "similar": "Find similar",
+    "skip": "Skip",
+    "toggle_preview": "Toggle preview",
+    "set_wallpaper": "Set as wallpaper",
+    "show_in_folder": "Show in folder",
+    "start": "Convert",
+    "stop": "Cancel conversion",
+    "apply_crop": "Apply crop",
+    "close": "Close",
+    "peek": "Full screen preview",
+    "search": "Search",
+    "unhide": "Show again",
+    "dismiss": "Dismiss",
+    "turn_off_noctalia_rotation": "Turn off Noctalia rotation",
+    "retry": "Try again",
+    "identify": "Identify monitors",
+    "identify_tip": "Show each monitor its name for two seconds",
+    "rename_monitors": "Rename…",
+    "rename_monitors_tip": "Open the plugin settings: Monitor names sets a fixed name per connector",
+    "undo": "Undo",
+    "change": "Change",
+    "trash": "Move to Trash…"
+  },
+  "tab": {
+    "local": "Local",
+    "wallhaven": "Wallhaven",
+    "favorites": "Favorites",
+    "picks": "Picks",
+    "history": "History",
+    "rotation": "Rotation",
+    "status": "Status",
+    "hidden": "Hidden",
+    "settings": "Settings",
+    "picks_tip": "Wallpapers you added by hand. They rotate along with your folders."
+  },
+  "preset": {
+    "local": "Local",
+    "wallhaven": "Wallhaven",
+    "mixed": "Mixed",
+    "custom": "Custom",
+    "picks": "Picks only"
+  },
+  "card": {
+    "actions": "Actions",
+    "tooltip": "{name} · click again to apply · . for actions",
+    "select": "Select (s). Click more cards to select several.",
+    "unselect": "Unselect",
+    "tooltip_selecting": "{name} · click to select or unselect"
+  },
+  "category": {
+    "general": "General",
+    "anime": "Anime",
+    "people": "People"
+  },
+  "purity": {
+    "sketchy": "Sketchy"
+  },
+  "sort": {
+    "name": "Name",
+    "date": "Date added",
+    "random": "Random",
+    "recent": "Recently used",
+    "color": "Color"
+  },
+  "whsort": {
+    "toplist": "Toplist",
+    "date_added": "Latest",
+    "relevance": "Relevance",
+    "random": "Random",
+    "views": "Views",
+    "favorites": "Favorites"
+  },
+  "filter": {
+    "all": "All",
+    "still": "Stills",
+    "gif": "GIFs",
+    "show_gifs": "Show GIFs",
+    "clear_color": "Color",
+    "fit_monitors": "Fit my monitors",
+    "fit_short": "Fit",
+    "fit_monitors_tip": "Only aspect ratios that match your monitors (the minimum size comes from the Minimum resolution setting)",
+    "similar": "Similar",
+    "orientation": {
+      "any": "Any shape",
+      "landscape": "Landscape",
+      "portrait": "Portrait",
+      "square": "Square"
+    },
+    "keep_one_purity": "Wallhaven needs at least one purity; turn another on first.",
+    "keep_one_category": "Wallhaven needs at least one category; turn another on first."
+  },
+  "search": {
+    "local": "Search names and folders",
+    "wallhaven": "Search Wallhaven (Enter)"
+  },
+  "ribbon": {
+    "tooltip": "Filter by color"
+  },
+  "fit": {
+    "perfect": "Fits",
+    "upscaled": "Fits, upscaled",
+    "cropped": "Cropped to fill",
+    "unknown": "Size unknown"
+  },
+  "preview": {
+    "empty": "Select a wallpaper",
+    "resolution": "Resolution",
+    "size": "Size",
+    "source": "Source",
+    "tags": "Tags",
+    "uploader": "Uploader",
+    "apply_to": "Apply to one monitor",
+    "fit": "Fit",
+    "apply_here": "Apply here",
+    "apply_here_tip": "Apply to the monitor chosen on the left only"
+  },
+  "queue": {
+    "pending": "waiting",
+    "preparing": "preparing",
+    "ready": "ready",
+    "failed": "failed"
+  },
+  "cache": {
+    "thumbs": "Library thumbnails",
+    "wallhaven": "Wallhaven images and thumbnails",
+    "gif-scaled": "Prepared GIFs and still frames",
+    "crops-tmp": "Crop temp files",
+    "convert-tmp": "Converter temp files",
+    "other": "Other files",
+    "retired": "Cleared, deleted on restart"
+  },
+  "empty": {
+    "no_folders": "No folders yet. Add a library folder in settings.",
+    "no_results": "No results. Try loosening the filters.",
+    "colors_pending": "Colors are still being read: known for {known} of {total} pictures. More match as the rest are read.",
+    "no_picks": "Picks is your own hand-made set. Use Add to Picks (or p) on any wallpaper. Picks rotate along with your folders; choose Picks only on the Rotation screen to rotate just these.",
+    "no_history": "Nothing applied yet.",
+    "no_key": "No API key. Paste one in settings to unlock NSFW and collections.",
+    "offline": "Offline mode is on, so Wallhaven is unavailable.",
+    "network": "Wallhaven cannot be reached right now.",
+    "auth": "Wallhaven rejected the API key. Check it in settings.",
+    "rate_limited": "Wallhaven asked us to slow down. Trying again shortly.",
+    "action": {
+      "no_results": "Clear filters",
+      "open_similar": "Open on wallhaven.cc",
+      "clear_search": "Clear search"
+    },
+    "loading": "Loading…",
+    "no_favorites": "No favorites yet. Use Favorite (or f) on any wallpaper.",
+    "http_403": "Wallhaven blocked this search (its bot check). Try again later or open it on wallhaven.cc.",
+    "error": "Wallhaven returned an error ({code}). Try again later.",
+    "no_hidden": "Nothing is hidden. Never show (x) hides a wallpaper; it shows up here so you can bring it back.",
+    "query_failed": "This list could not be built. The details are in the log.",
+    "no_match": "Nothing matches \"{text}\"."
+  },
+  "error": {
+    "network": "Network error",
+    "offline": "Offline",
+    "auth": "API key rejected",
+    "rate_limited": "Rate limited, backing off",
+    "no_key": "No API key",
+    "busy": "Busy",
+    "malformed": "Unexpected response",
+    "invalid_id": "Invalid id",
+    "http_404": "Not found",
+    "http_500": "Wallhaven server error",
+    "invalid_collection": "Invalid collection",
+    "untrusted_url": "Untrusted address",
+    "download_failed": "Download failed",
+    "http_403": "Blocked by Wallhaven's bot check",
+    "no_cache": "No cache folder"
+  },
+  "reason": {
+    "no_cache": "Noctalia could not create the plugin's data folder, so nothing can be cached.",
+    "no_awww": "Install awww to play GIFs.",
+    "no_ffmpeg": "Install ffmpeg for this.",
+    "no_ffmpeg_thumbs": "Install ffmpeg for fast thumbnails.",
+    "no_python": "Install python3 to crop.",
+    "no_find": "The find command is missing (findutils).",
+    "no_hyprctl": "hyprctl is missing, so only the event stream is used.",
+    "compositor_unsupported": "Fullscreen detection supports Hyprland only for now.",
+    "no_key": "Needs a Wallhaven API key in settings.",
+    "offline": "Offline mode is on.",
+    "crop_gif": "GIFs cannot be cropped here; use the converter.",
+    "gif_first_frame": "Without awww, GIFs show their first frame only. Install awww or switch the renderer to Hybrid.",
+    "no_gio": "Needs gio (glib2) to move files to the Trash."
+  },
+  "rotation": {
+    "sources": "Sources",
+    "queue": "Up next",
+    "subfolders": "Subfolders",
+    "fetching": "Fetching…",
+    "scanning": "Scanning…",
+    "weight_down": "Lower weight (less often)",
+    "weight_up": "Higher weight (more often)",
+    "items": {
+      "one": "{count} picture",
+      "other": "{count} pictures"
+    },
+    "all_outputs": "All monitors",
+    "queue_empty": "Nothing queued.",
+    "folder_path": "Folder path, e.g. ~/Pictures/More",
+    "add_folder": "Add folder",
+    "add_search": "Add current search",
+    "add_search_tip": "Adds the Wallhaven tab's current search as a source",
+    "add_collection": "Add collection",
+    "picks_locked": "Built in. Local and Wallhaven presets use only the picks of their kind, Mixed uses all. Switch it off to stop using picks; remove single picks from the Picks tab.",
+    "folder_in_settings": "From the Library folders setting. Remove it there (opens Settings → Library).",
+    "restore_custom": "Bring back the source switches and weights you set before choosing a preset",
+    "skip_tip": "Drop it from Up next. It counts as recently shown, so it will not be picked again soon.",
+    "no_collections": "This account has no collections.",
+    "on": "Rotation on",
+    "off": "Rotation off",
+    "every": "every",
+    "interval_minutes": "{n} min",
+    "interval_hours": "{n} h",
+    "interval_days": {
+      "one": "{n} day",
+      "other": "{n} days"
+    },
+    "what_rotates": "What rotates:",
+    "explain": "Rotation picks from every source that's on, using each source's weight. Folders include all their pictures; Picks are the ones you added by hand.",
+    "preset_tip": {
+      "local": "Your folders and your local picks",
+      "wallhaven": "Saved Wallhaven searches and collections, plus your Wallhaven picks",
+      "mixed": "Every source, equal weights",
+      "picks": "Only the wallpapers you added to Picks",
+      "custom": "The switches and weights you set below"
+    },
+    "weight_tip": "How often this source is chosen compared with the other sources that are on. 100 is twice as often as 50. It doesn't depend on how many pictures the source has.",
+    "picks_tip": "Picks are wallpapers you add by hand with Add to Picks (or p). They rotate along with your folders. To rotate only them, choose Picks only.",
+    "off_hint": "Rotation is off. Turn it on with the switch on the left.",
+    "conflict_fixed": "Noctalia's own rotation was on, so it was turned off to keep two rotations from fighting.",
+    "nothing_on": "Nothing is on, so rotation has nothing to pick. Turn a source on, or choose a preset.",
+    "colors_from": "Theme colors come from {monitor}.",
+    "folder_missing": "Folder not found"
+  },
+  "save_search": {
+    "title": "Save this search",
+    "body": "The search becomes a rotation source: rotation picks from its results, and the Rotation screen lists it, where it can be switched off or removed. Purity in rotation follows the Rotation purity setting.",
+    "name": "Name",
+    "add_to_rotation": "Add to rotation"
+  },
+  "firstrun": {
+    "title": "Welcome to Wallpaper Station",
+    "tools": "Tools: {tools}",
+    "done": "Get started",
+    "notice_title": "Wallpaper Station is ready",
+    "notice_body": "Open it from its bar widget or control center tile, or bind a key to it. The welcome card in the panel shows how.",
+    "notice_open": "Open",
+    "notice_later": "Later",
+    "step_pictures": "Your pictures",
+    "step_what": "What rotates",
+    "step_rotation": "Rotation",
+    "step_open": "Open it next time",
+    "found": {
+      "one": "{count} picture found",
+      "other": "{count} pictures found"
+    },
+    "looking": "Looking for pictures…",
+    "folder_missing": "That folder doesn't exist yet. Choose the folder your wallpapers are in.",
+    "none_found": "No pictures found there yet.",
+    "change_folder": "Change folder",
+    "rotation_note": "Off by default, so nothing changes until you turn it on. Turning it on also turns off Noctalia's own rotation.",
+    "open_how": "Add the Wallpaper Station widget to your bar (Noctalia Settings → Bar), add its tile to the control center, or bind a key to this command:",
+    "copy": "Copy",
+    "copied": "Copied",
+    "all_settings": "All settings",
+    "no_awww": "GIFs show as stills",
+    "no_ffmpeg": "no thumbnails or converter",
+    "no_python": "no crop",
+    "no_hyprctl": "no fullscreen pause",
+    "no_gio": "no Move to Trash"
+  },
+  "status": {
+    "starting": "Starting…",
+    "rotation_off": "Rotation off",
+    "paused": "Paused",
+    "next_in": "Next in {time}",
+    "dry_run": "DRY RUN",
+    "scanning": "Scanning library…",
+    "loading": "Loading…",
+    "scroll_more": "Scroll for more",
+    "waiting": {
+      "fullscreen": "Waiting: fullscreen window",
+      "paused": "Paused",
+      "network": "Waiting for network",
+      "locked": "Waiting: screen locked",
+      "disabled": "Rotation off",
+      "library": "Reading the library…",
+      "preparing": "Preparing next wallpaper…"
+    },
+    "found": "found",
+    "missing": "missing",
+    "install": "missing · {cmd}",
+    "compositor": "Compositor",
+    "no_events": "no event stream",
+    "renderer": "Renderer",
+    "renderer_setting": "Renderer setting",
+    "renderer_used": "Renderer in use",
+    "awww_daemon": "awww namespace",
+    "ram_estimate": "awww RAM estimate",
+    "last_error": "Last error",
+    "cache": "Cache",
+    "cache_total": "Cache in use",
+    "wallhaven_reach": "Reachability",
+    "api_key": "API key",
+    "key_rejected": "rejected",
+    "key_set": "set",
+    "key_none": "not set",
+    "ok": "OK",
+    "unknown": "unknown",
+    "library": "Library",
+    "library_count": {
+      "one": "{count} wallpaper",
+      "other": "{count} wallpapers"
+    },
+    "conflict": "Noctalia rotation",
+    "no_conflict": "No conflict",
+    "scan_error": "Scan error",
+    "self_test": "Self-test",
+    "dependencies": "Dependencies",
+    "general": "General",
+    "missing_file": "The file no longer exists.",
+    "nothing_available": "No wallpaper available from the enabled sources.",
+    "selftest_age": "last run {minutes} min ago",
+    "selftest_just_now": "last run just now",
+    "awww_idle": "idle (no GIF shown)",
+    "gif_frozen": "frozen while fullscreen: {outputs}",
+    "hidden_key": "Hidden wallpapers",
+    "nothing_on": "Nothing to pick"
+  },
+  "notify": {
+    "changed_title": "Wallpaper changed",
+    "changed_on_title": "Wallpaper changed on {output}",
+    "awww_failed_title": "awww is not working",
+    "awww_failed_body": "Wallpaper Station could not start or reach awww-daemon and fell back to Noctalia.",
+    "conflict_title": "Noctalia's own rotation is on and will fight Wallpaper Station",
+    "conflict_body": "Turn off Noctalia's wallpaper automation to let Wallpaper Station rotate.",
+    "conflict_howto": "Open Noctalia Settings → Wallpaper → Automation and switch it off.",
+    "cache_cleared": "Cache cleared",
+    "files_removed": {
+      "one": "{count} file removed.",
+      "other": "{count} files removed."
+    },
+    "saved_cached": "Save all cached wallpapers",
+    "nothing_to_save": "No downloaded Wallhaven wallpapers to save.",
+    "files_saved": {
+      "one": "{count} file copied to the save folder.",
+      "other": "{count} files copied to the save folder."
+    },
+    "folder_invalid": "Not a folder",
+    "keep_failed": "Could not save the wallpaper",
+    "kept_title": "Saved to your library",
+    "need_username": "Wallhaven username needed",
+    "need_username_body": "Set your Wallhaven username in settings to use your collections.",
+    "scan_failed_title": "Library scan failed",
+    "url_copied": "Link copied",
+    "wallhaven_auth_title": "Wallhaven rejected the API key",
+    "wallhaven_auth_body": "Wallhaven sources are paused until the key changes.",
+    "wallhaven_failed": "Wallhaven request failed",
+    "wallhaven_no_such_id": "There is no Wallhaven wallpaper with id {id}.",
+    "convert_done": "GIF ready",
+    "convert_failed": "Conversion failed",
+    "convert_found": "New video to convert",
+    "crop_saved": "Crop saved",
+    "crop_failed": "Crop failed",
+    "no_free_name": "No free file name in that folder",
+    "selftest_title": "Wallpaper Station self-test",
+    "gif_ram_title": "Large GIF",
+    "gif_ram_body": "awww may use about {mb} MB for this GIF.",
+    "restore_cache_title": "Wallpaper left in the plugin cache",
+    "restore_cache_body": "Noctalia still points at {files} in the plugin cache. Set a save folder, or pick another wallpaper before clearing the cache.",
+    "hidden_title": "Hidden from rotation and browsing",
+    "no_prev_title": "No earlier wallpaper",
+    "no_prev_body": "Previous goes back through History, and there is nothing older in it.",
+    "no_custom_title": "No custom setup to restore",
+    "no_custom_body": "Custom brings back the source switches you set by hand before choosing a preset; none were saved.",
+    "search_added_title": "Search added to rotation",
+    "search_exists_title": "This search is already in rotation",
+    "keep_local_title": "Already in your library",
+    "already_kept_title": "Already saved",
+    "need_save_folder": "Set a save folder in the plugin settings first.",
+    "file_missing": "{name} no longer exists.",
+    "file_not_found_title": "File not found",
+    "conflict_fixed_title": "Noctalia rotation is off",
+    "conflict_fixed_body": "Wallpaper Station now rotates on its own. Turn it back on in Noctalia Settings → Wallpaper → Automation if you change your mind.",
+    "favorited_title": "Added to favorites",
+    "unfavorited_title": "Removed from favorites",
+    "unhidden_title": "Shown again",
+    "not_hidden_title": "Nothing to show again",
+    "not_hidden": "{name} isn't hidden.",
+    "none_hidden": "No wallpapers are hidden.",
+    "unhidden_count": {
+      "one": "{count} hidden wallpaper is back.",
+      "other": "{count} hidden wallpapers are back."
+    },
+    "restored_title": "Handed back to Noctalia",
+    "restored_body": "Noctalia draws the wallpaper on every monitor again; awww is stopped.",
+    "collection_added_title": "Collection added to rotation",
+    "collection_exists_title": "This collection is already in rotation",
+    "ambiguous_monitor": "Several monitors are called \"{name}\": {monitors}. Use one of those.",
+    "no_such_monitor": "There is no monitor called \"{name}\". Monitors: {monitors}.",
+    "converting_title": "Converting to GIF",
+    "preparing_title": "Preparing the next wallpaper",
+    "nothing_title": "Nothing to change to",
+    "preparing_body": "It is downloading or being picked; it will be shown as soon as it is ready.",
+    "scan_running_title": "Already scanning",
+    "scan_running": "The library scan that is running covers this.",
+    "scan_queued": "The folders changed since it started, so it scans again when it ends.",
+    "bulk_saved_title": {
+      "one": "Saved {count} wallpaper",
+      "other": "Saved {count} wallpapers"
+    },
+    "bulk_saved_body": "They are in your save folder and show up in Local.",
+    "retired_note": "Pictures Noctalia has shown are deleted when it restarts."
+  },
+  "widget": {
+    "current": "Current",
+    "resolution": "Resolution",
+    "preset": "Preset",
+    "next": "Next change",
+    "click": "Click",
+    "click_value": "Open",
+    "right_click": "Right-click",
+    "right_click_value": "Next wallpaper",
+    "scroll": "Scroll",
+    "scroll_value": "Next or previous"
+  },
+  "layer": {
+    "keys_hint": "Enter applies · Tab to × and Enter closes",
+    "next_tab": "Next tab",
+    "prev_card": "Previous card",
+    "next_card": "Next card",
+    "peek_close": "Press Enter or type any key to close the preview",
+    "search_browse": "Search (. and , browse)",
+    "position": "{n} of {total}"
+  },
+  "convert": {
+    "title": "Convert video to GIF",
+    "path": "Video file, e.g. ~/Videos/clip.mp4",
+    "probe": "Read file",
+    "no_info": "Pick a video to see its size, frame rate and length.",
+    "pick_first": "Pick a video first to see the estimate.",
+    "need_read": "Read the video first (Enter or Read file).",
+    "show_file": "Show {name} in its folder",
+    "apply_file": "Apply {name}",
+    "probe_failed": "Could not read this file.",
+    "file_missing": "File not found. Check the path.",
+    "older_jobs": {
+      "one": "{count} earlier GIF is in the output folder.",
+      "other": "{count} earlier GIFs are in the output folder."
+    },
+    "start": "Start {s} s",
+    "length": "Length {s} s",
+    "fps": "{fps} fps",
+    "size_label": "Size",
+    "width": "Width (px)",
+    "position": "Crop position",
+    "quality": "Dithering",
+    "loop": "Smooth the loop",
+    "frames": {
+      "one": "{count} frame",
+      "other": "{count} frames"
+    },
+    "ram": "awww about {mb} MB",
+    "suggest": "Large for awww. Try {s} s at {fps} fps.",
+    "positions": {
+      "center": "Center",
+      "top": "Top",
+      "bottom": "Bottom",
+      "left": "Left",
+      "right": "Right"
+    },
+    "dithers": {
+      "sierra2_4a": "Sierra (smooth)",
+      "bayer": "Bayer (pattern)",
+      "none": "None (banding)"
+    },
+    "ram_all": "awww about {mb} MB per monitor, {all} MB on all",
+    "size_measured": "About {size}, at most {high} (measured on a 1 s sample)",
+    "size_sampling": "May reach {high} (measuring a sample…)",
+    "size_max": "May reach {high} (busy footage; most clips are far smaller)",
+    "need_path": "Enter a video file path first",
+    "estimate": "Estimate"
+  },
+  "crop": {
+    "title": "Crop {name} for {output} ({w}x{h})",
+    "hint": "Drag the box to move it, scroll or use the slider to zoom. Apply saves a copy and sets it.",
+    "no_zoom": "Smaller than the monitor: the box is as big as it gets and the copy is scaled up. Drag it to choose the part to keep.",
+    "exists_title": "A file with this name already exists",
+    "back": "Back",
+    "save_copy": "Save as new copy",
+    "replace": "Replace"
+  },
+  "job": {
+    "running": "converting",
+    "done": "done",
+    "failed": "failed",
+    "cancelled": "cancelled"
+  },
+  "selftest": {
+    "other_tools": "Also running: {tools}. It can cover or hide this plugin's wallpaper; stop it, then use restore."
+  },
+  "tile": {
+    "rotation_off": "Rotation off"
+  },
+  "hint": {
+    "peek_close": "Space or click to close · Esc closes the panel",
+    "menu_close": "Press . again to close · Esc closes the panel"
+  },
+  "monitor": {
+    "only": "Monitor",
+    "left": "Left",
+    "right": "Right",
+    "middle": "Middle",
+    "top": "Top",
+    "bottom": "Bottom",
+    "number": "Monitor {n}"
+  },
+  "identify": {
+    "hint": "Names follow position and can change when a monitor is added. Give fixed names under Monitor names in the plugin settings."
+  },
+  "ipc": {
+    "title": "Wallpaper Station",
+    "no_args": "\"{verb}\" takes nothing after it.",
+    "one_monitor": "\"{verb}\" takes one monitor name at most, for example \"left\" or \"DP-6\".",
+    "bad_monitor": "That is not a monitor name. Use a name such as \"left\" or a connector such as \"DP-6\".",
+    "need_target": "Give a picture: a full path, a path starting with ~/, or wallhaven:<id>.",
+    "bad_wallhaven_id": "\"{id}\" is not a Wallhaven id.",
+    "bad_path": "That path is not valid.",
+    "need_full_path": "\"{path}\" is not a full path. Use a full path, a path starting with ~/, or wallhaven:<id>.",
+    "usage_open": "Use: open [grid|deck|strip|gallery] [tab].",
+    "unknown_layout": "Unknown layout \"{name}\". Use grid, deck, strip or gallery.",
+    "unknown_tab": "Unknown tab \"{name}\". Use local, wallhaven, favorites, picks, history, hidden, rotation or status.",
+    "usage_preset": "Use: preset local, wallhaven, mixed, picks or custom.",
+    "unknown_preset": "Unknown preset \"{name}\". Use local, wallhaven, mixed, picks or custom.",
+    "usage_apply": "Use: apply <path or wallhaven:id> [monitor].",
+    "usage_convert": "Use: convert <video file> [start].",
+    "convert_file": "convert takes a video file, not a Wallhaven id.",
+    "usage_unhide": "Use: unhide <path, wallhaven:id or all>.",
+    "unknown_cache": "Unknown cache \"{name}\". Use {names}, or nothing for all.",
+    "no_verb": "No command given.",
+    "unknown_verb": "Unknown command \"{verb}\". The README lists every command."
+  },
+  "renderer": {
+    "output_gone": "{output} is no longer connected.",
+    "img_failed": "awww could not draw on {output}; Noctalia shows it instead.",
+    "not_confirmed": "awww did not show the picture on {output}; Noctalia shows it instead.",
+    "daemon_failed": "awww could not be started.",
+    "daemon_failing": "awww keeps stopping; Noctalia draws every monitor."
+  },
+  "reason_short": {
+    "crop_gif": "not for GIFs",
+    "no_key": "needs an API key",
+    "unavailable": "unavailable",
+    "gifs_cant_crop": "GIFs can't be cropped."
+  },
+  "settings_ui": {
+    "search": "Search settings",
+    "open_page": "Noctalia's page",
+    "open_page_tip": "Open Noctalia's settings page for this plugin: the same settings, as one long list",
+    "tab": {
+      "general": "General",
+      "rotation": "Rotation",
+      "library": "Library",
+      "sources": "Sources",
+      "display": "Display",
+      "converter": "Converter",
+      "advanced": "Advanced"
+    },
+    "section": {
+      "wallhaven": "Wallhaven"
+    },
+    "unsaved": {
+      "one": "{count} unsaved change",
+      "other": "{count} unsaved changes"
+    },
+    "discard": "Discard",
+    "save": "Save",
+    "saving": "Saving…",
+    "saved": "Saved",
+    "changed": "Changed",
+    "reset_tip": "Reset to {value}",
+    "on": "on",
+    "off": "off",
+    "empty": "empty",
+    "less": "Less",
+    "more": "More",
+    "no_match": "No setting matches \"{text}\".",
+    "clear_search": "Clear search",
+    "key_none": "No key",
+    "key_saved": "Key saved",
+    "key_manage": "Manage key",
+    "key_manage_tip": "Opens Noctalia's settings for this plugin, where the key is added, changed or removed.",
+    "add_placeholder": "Add…",
+    "add_monitor_name": "DP-6=Desk",
+    "remove_entry": "Remove",
+    "folder_placeholder": "~/Pictures/…",
+    "folder_found": "Folder found",
+    "folder_missing": "Not found yet; it is created when needed",
+    "folder_not_dir": "This is a file, not a folder",
+    "error": {
+      "whole": "Use a whole number from {min} to {max}",
+      "number": "Use a number from {min} to {max}",
+      "categories": "Use three digits of 0 and 1, such as 110 (not 000)",
+      "resolution": "Use auto, WIDTHxHEIGHT such as 2560x1440, or leave it empty",
+      "ratios": "Use auto, a list such as 16x9,21x9 (no spaces), or leave it empty",
+      "monitor_names": "Use CONNECTOR=Name, such as DP-6=Desk"
+    },
+    "fix_errors": "Some values can't be used. Fix the rows marked in red ({tabs}).",
+    "invalid": "Some values can't be saved. Fix the rows marked in red.",
+    "no_cli": "Noctalia's command-line tool wasn't found, so settings can't be saved from here. Use Noctalia's page.",
+    "save_failed": "Couldn't save: {reason}",
+    "leave_title": "Save your changes?",
+    "leave_body": {
+      "one": "{count} setting is changed but not saved yet.",
+      "other": "{count} settings are changed but not saved yet."
+    },
+    "keep_editing": "Keep editing",
+    "unit": {
+      "min": "min",
+      "mb": "MB",
+      "s": "s",
+      "px": "px",
+      "h": "h",
+      "fps": "fps",
+      "times": "×"
+    },
+    "refused_generic": "Noctalia refused the new values.",
+    "cant_save": "This value can't be saved",
+    "automation_failed": "Couldn't turn off Noctalia's own rotation, so rotation stayed off. Turn it off in Noctalia's settings (Wallpaper → Automation), then try again.",
+    "largest_monitor": "Largest monitor",
+    "not_connected": "{name} (not connected)",
+    "desc": {
+      "api_key": "Optional. Unlocks NSFW, your collections and account defaults. Set it in Noctalia's settings with Manage key. Default: empty.",
+      "rotation_enabled": "Change the wallpaper on a schedule. Turning it on also turns off Noctalia's own rotation. Default: off.",
+      "categories_default": "Categories selected when the Wallhaven tab opens. Changing them also resets the Wallhaven tab. Default: all three.",
+      "color_source_output": "Monitor whose wallpaper sets the shell colors. Only matters with more than one monitor. Default: the largest monitor."
+    },
+    "special": {
+      "auto": "auto",
+      "shell": "as shell",
+      "off": "off",
+      "startup": "at start only"
+    },
+    "at_min": "Already at the lowest value, {value}.",
+    "at_max": "Already at the highest value, {value}."
+  },
+  "bulk": {
+    "selected": {
+      "one": "{count} selected",
+      "other": "{count} selected"
+    },
+    "clear": "Clear",
+    "clear_selection": "Clear selection",
+    "and_more": "and {count} more",
+    "select_all": {
+      "one": "Select all {count}",
+      "other": "Select all {count}"
+    },
+    "select_range": "Select up to here",
+    "hint": "Click cards to add or remove them. Shift with the arrow keys selects a range, a selects all, and f, p or x act on the whole selection.",
+    "action": {
+      "favorite-add": "Favorite",
+      "favorite-remove": "Remove from favorites",
+      "pick-add": "Add to Picks",
+      "pick-remove": "Remove from Picks",
+      "hide": "Never show",
+      "unhide": "Show again",
+      "download": "Save to library",
+      "trash": "Move to Trash"
+    },
+    "trash_title": {
+      "one": "Move {count} file to the Trash?",
+      "other": "Move {count} files to the Trash?"
+    },
+    "trash_body": "They leave your library and can be restored from the Trash. A wallpaper on screen stays until the next change.",
+    "done": {
+      "favorite-add": {
+        "one": "Added {count} to favorites",
+        "other": "Added {count} to favorites"
+      },
+      "favorite-remove": {
+        "one": "Removed {count} from favorites",
+        "other": "Removed {count} from favorites"
+      },
+      "pick-add": {
+        "one": "Added {count} to Picks",
+        "other": "Added {count} to Picks"
+      },
+      "pick-remove": {
+        "one": "Removed {count} from Picks",
+        "other": "Removed {count} from Picks"
+      },
+      "hide": {
+        "one": "Hid {count} wallpaper",
+        "other": "Hid {count} wallpapers"
+      },
+      "unhide": {
+        "one": "{count} wallpaper shows again",
+        "other": "{count} wallpapers show again"
+      },
+      "download": {
+        "one": "Saving {count} wallpaper",
+        "other": "Saving {count} wallpapers"
+      },
+      "trash": {
+        "one": "Moved {count} file to the Trash",
+        "other": "Moved {count} files to the Trash"
+      },
+      "download-done": {
+        "one": "Saved {count} wallpaper to your library",
+        "other": "Saved {count} wallpapers to your library"
+      }
+    },
+    "picks_full": "Picks is full (500). Added {added} of {total}.",
+    "error": {
+      "no_gio": "Needs gio (glib2) to move files to the Trash.",
+      "trash_failed": "Couldn't move {failed} of {total} to the Trash. The details are in the log.",
+      "trash_failed_reason": "Couldn't move {failed} of {total} to the Trash: {reason}",
+      "too_many": "Save at most 100 wallpapers at a time.",
+      "failed": "That didn't work. The details are in the log.",
+      "download_failed": "Saved {count}; {failed} couldn't be downloaded."
+    }
+  }
+}

@@ -69,14 +69,10 @@ Anything that looks like it is hiding what it does will be rejected, regardless 
 
 The [plugin development docs](https://docs.noctalia.dev/noctalia/plugins/development/) are the reference: the
 [manifest](https://docs.noctalia.dev/noctalia/plugins/development/manifest/), the
-[entry types](https://docs.noctalia.dev/noctalia/plugins/development/entries/) (`[[widget]]`, `[[panel]]`, `[[shortcut]]`,
-`[[service]]`, `[[desktop_widget]]`, `[[launcher_provider]]`), the
+[entry types](https://docs.noctalia.dev/noctalia/plugins/development/entries/), the
 [declarative UI](https://docs.noctalia.dev/noctalia/plugins/development/declarative-ui/) vocabulary, the
 [runtime API](https://docs.noctalia.dev/noctalia/plugins/development/runtime-api/), and the
 [workflow](https://docs.noctalia.dev/noctalia/plugins/development/workflow/) for developing and testing locally.
-
-Panel entries may declare `layer = "top"` or `layer = "overlay"` with `plugin_api >= 30`.
-The default is `"top"`. This selects the floating panel's layer; attached panels follow their host bar's layer.
 
 The fastest start is to read
 [`noctalia/example`](https://github.com/noctalia-dev/official-plugins/tree/main/example) in the official repo. It
@@ -141,13 +137,18 @@ not proof of English. Reviewers also check short labels, ASCII-only foreign pros
 
 ### Manifest validation
 
-The canonical validator, its dependencies, and tests for both `official` and `community` profiles live in
-[`official-plugins/.github/actions/validate-plugins`](https://github.com/noctalia-dev/official-plugins/tree/main/.github/actions/validate-plugins).
-This repository calls that action at an exact commit with the `community` profile; it does not maintain a copy.
-The community profile additionally enforces English descriptions/READMEs, file-count limits, and rejection of
-gitlinks and committed `.gitmodules`. Both profiles share manifest schemas, including layer entries for plugin API 36+.
+CI runs two checks:
 
-To run exactly the version pinned in this repository's workflow, start at the community-plugins repository root
+- **Noctalia plugin lint**: the shell's own manifest parser, plus a cross-check of `getConfig()` calls against
+  declared settings. Pull requests lint only changed plugins; pushes to `main` and manual runs lint all plugins.
+  CI uses the current Noctalia release from Arch's `extra` repo, so a plugin can only target plugin API levels
+  that are already released. Run `noctalia plugins lint .` locally to lint all plugins.
+- **Repository policy**, from the shared validator in
+  [`official-plugins/.github/actions/validate-plugins`](https://github.com/noctalia-dev/official-plugins/tree/main/.github/actions/validate-plugins),
+  called at an exact commit with the `community` profile: English descriptions/READMEs, README structure, thumbnail,
+  tags, file-count limits, and rejection of gitlinks and committed `.gitmodules`.
+
+To run exactly the policy validator version pinned in this repository's workflow, start at the community-plugins repository root
 with Git and Python 3.11 or newer installed. This creates an isolated temporary checkout and virtual environment; no sibling
 checkout is needed:
 
@@ -238,6 +239,10 @@ that is not obvious from its description.
 The plugin directory is yours. Someone else's PR changing your plugin is not merged without your sign-off, unless it
 fixes something that is broken or is a mechanical change applied across the whole repo. Maintainers will @-mention you
 on PRs and issues that touch it.
+
+If a PR is labeled `waiting-for-plugin-author`, the bot warns after seven days without activity and closes it
+after seven more. Reply on the PR to take it out of that queue. If it has already closed, reply there so a
+maintainer can reopen it.
 
 If you stop maintaining a plugin, set `deprecated = true` in its `plugin.toml` rather than deleting the directory. The
 store keeps working for people who already installed it, but it stops being offered to new users. Plugins that are

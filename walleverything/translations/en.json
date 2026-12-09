@@ -1,0 +1,136 @@
+{
+  "widget_tooltip": "Wallpapers (right click: next)",
+  "sources": {
+    "library": "My library",
+    "favorites": "Favorites",
+    "moewalls": "MoeWalls (video)",
+    "motionbgs": "MotionBGS (video)",
+    "wallhaven": "Wallhaven"
+  },
+  "kinds": {
+    "any": "Images and videos",
+    "image": "Images",
+    "video": "Videos"
+  },
+  "min_res": {
+    "any": "Any resolution",
+    "1920x1080": "≥ 1920×1080",
+    "2560x1440": "≥ 2560×1440",
+    "3840x2160": "≥ 3840×2160"
+  },
+  "sorts": {
+    "new": "Newest",
+    "name": "Name",
+    "size": "Largest",
+    "res": "Highest resolution",
+    "random": "Random",
+    "date": "Newest",
+    "toplist": "Top",
+    "views": "Most viewed",
+    "favorites": "Most favorited"
+  },
+  "category_all": "All categories",
+  "search": "Search",
+  "search_placeholder": "Search by name or tag…",
+  "loading": "Loading…",
+  "indexing": "Reading image sizes of this collection (first time only):",
+  "refresh_repo": "Reload this repository (file list and image sizes are cached until you do)",
+  "empty": "Nothing found.",
+  "page": "Page",
+  "back": "Back",
+  "favorite": "Favorite",
+  "open_mpv": "Open in mpv",
+  "show_folder": "Show in folder",
+  "download": "Download",
+  "downloading": "Downloading…",
+  "downloaded": "Downloaded",
+  "set_wallpaper": "Set wallpaper",
+  "applied": "Wallpaper set",
+  "all_monitors": "All monitors",
+  "preview_loading": "Loading preview…",
+  "stop_video": "Stop video",
+  "rotate_now": "Next wallpaper",
+  "settings_button": "Settings",
+  "errors": {
+    "helper": "The helper script failed (see the Noctalia log)",
+    "probe_stuck": "Could not read image sizes from GitHub (network or rate limit). Try again later.",
+    "timeout": "The helper script took too long and was stopped",
+    "download": "Download failed",
+    "no_mpvpaper": "mpvpaper is not installed",
+    "file_missing": "Wallpaper file not found",
+    "crop": "Crop failed"
+  },
+  "settings": {
+    "image_dir": {
+      "label": "Image folder",
+      "description": "Your image wallpapers; downloaded images go here. Empty = XDG Pictures folder."
+    },
+    "video_dir": {
+      "label": "Video folder",
+      "description": "Your video wallpapers; downloaded videos go here. Empty = XDG Videos folder."
+    },
+    "github_repos": {
+      "label": "GitHub collections",
+      "description": "Repositories shown as sources: owner/name or a GitHub link. Thumbnails are resized by wsrv.nl."
+    },
+    "wallhaven_api_key": {
+      "label": "Wallhaven API key",
+      "description": "Optional. Raises Wallhaven's rate limit."
+    },
+    "motionbgs_quality": {
+      "label": "MotionBGS quality",
+      "description": "MotionBGS offers 4K (3840×2160) and HD (1920×1080) files.",
+      "options": {
+        "4k": "4K",
+        "hd": "HD"
+      }
+    },
+    "video_mute": {
+      "label": "Mute video wallpapers"
+    },
+    "video_hwdec": {
+      "label": "Hardware video decoding",
+      "description": "Lets the GPU decode video wallpapers (mpv hwdec=auto)."
+    },
+    "video_auto_pause": {
+      "label": "Pause video wallpapers",
+      "description": "Pause playback to save GPU/CPU when the wallpaper is covered.",
+      "options": {
+        "off": "Never",
+        "hidden": "When fully hidden",
+        "full": "When a window is fullscreen",
+        "max": "When a window is maximized or fullscreen"
+      }
+    },
+    "rotation_enabled": {
+      "label": "Change wallpaper on a timer"
+    },
+    "rotation_minutes": {
+      "label": "Interval (minutes)"
+    },
+    "rotation_source": {
+      "label": "Pick from",
+      "options": {
+        "favorites": "Favorites (downloaded)",
+        "library": "Whole library",
+        "images": "Library images",
+        "videos": "Library videos"
+      }
+    },
+    "rotation_per_output": {
+      "label": "Different wallpaper per monitor",
+      "description": "Pick a separate wallpaper for every monitor instead of one for all."
+    },
+    "glyph": {
+      "label": "Bar icon"
+    }
+  },
+  "crop": "Crop",
+  "crop_tooltip": "Choose the visible part and zoom before setting",
+  "crop_zoom": "Zoom",
+  "crop_x": "Horizontal",
+  "crop_y": "Vertical",
+  "crop_reset": "Reset",
+  "crop_loading": "Reading image size…",
+  "crop_working": "Cropping…"
+}

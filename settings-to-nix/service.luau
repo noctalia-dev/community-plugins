@@ -34,6 +34,11 @@ local function fileSignature(path)
 	return `{info.mtime}:{info.size}`
 end
 
+-- What update() compares: settings.toml, the target file and the configured path.
+local function signature(sourceSignature, target)
+	return sourceSignature .. "|" .. fileSignature(exporter.targetPath(target)) .. "|" .. tostring(target)
+end
+
 local function publish(plan, err)
 	noctalia.state.set(STATUS_KEY, {
 		pending = plan ~= nil and plan.content ~= plan.current,
@@ -73,7 +78,8 @@ local function checkpoint()
 	end
 end
 
-local function write(plan, manual)
+-- `source` is settings.toml's signature from when the job started.
+local function write(plan, manual, source, target)
 	busy = true
 	exporter.write(plan, function(ok, writeErr)
 		busy = false
@@ -83,7 +89,10 @@ local function write(plan, manual)
 			return
 		end
 		succeeded()
-		lastSignature = nil
+		-- The target now holds this content: remember its new signature, so update() does
+		-- not build the file again only to find it unchanged. A settings.toml changed since
+		-- the job started still differs from `source` and starts a new job.
+		lastSignature = signature(source, target)
 		plan.current = plan.content
 		publish(plan)
 		if manual then
@@ -95,12 +104,12 @@ local function write(plan, manual)
 	end)
 end
 
-local function finish(plan, err, manual)
+local function finish(plan, err, manual, source, target)
 	publish(plan, err)
 	if not plan then
 		failed(err, manual)
 	elseif plan.content ~= plan.current then
-		write(plan, manual)
+		write(plan, manual, source, target)
 	else
 		succeeded()
 		if manual then
@@ -115,12 +124,12 @@ local function step()
 	if coroutine.status(job.co) ~= "dead" then
 		return
 	end
-	local manual = job.manual
+	local done = job
 	job = nil
 	if not ok then
 		plan, err = nil, tostring(plan)
 	end
-	finish(plan, err, manual)
+	finish(plan, err, done.manual, done.source, done.target)
 end
 
 -- Starts building the file; a request while a job runs only marks it manual.
@@ -135,6 +144,8 @@ local function start(manual)
 	local cfg = config()
 	job = {
 		manual = manual,
+		source = fileSignature(exporter.settingsPath()),
+		target = cfg.target,
 		co = coroutine.create(function()
 			return exporter.plan(cfg, checkpoint)
 		end),
@@ -147,13 +158,9 @@ function update()
 		step()
 	elseif not busy then
 		local cfg = config()
-		local signature = fileSignature(exporter.settingsPath())
-			.. "|"
-			.. fileSignature(exporter.targetPath(cfg.target))
-			.. "|"
-			.. tostring(cfg.target)
-		if signature ~= lastSignature then
-			lastSignature = signature
+		local current = signature(fileSignature(exporter.settingsPath()), cfg.target)
+		if current ~= lastSignature then
+			lastSignature = current
 			start(false)
 		elseif retryAt ~= nil and os.time() >= retryAt then
 			retryAt = nil

@@ -2,14 +2,11 @@
 #
 # grabit handles the interactive UI (region selector, annotator, recording control bar);
 # this plugin provides a bar button, a mode menu, and recording-state mirroring.
-#
-# 42 is the floor: both panels use height = "content", which needs 42.
-# (Layer entries need 36; no other capability used here is newer than 42.)
-plugin_api = 42
+plugin_api = 47
 
 id = "snowballons/grabit"
 name = "Grabit Launcher"
-version = "1.0.0"
+version = "2.0.1"
 author = "snowballons"
 license = "MIT"
 dependencies = ["grabit", "sleep", "xdg-open"]
@@ -58,27 +55,11 @@ id = "menu"
 entry = "menu.luau"
 width = 460
 height = "content"
-max_height = 500
+max_height = 690
 
 [[panel]]
 id = "settings"
 entry = "settings.luau"
-width = 420
+width = 460
 height = "content"
-max_height = 600
-
-# ── Recording indicator ─────────────────────────────────────────
-# The layer is lazy, so the indicator service shows it while recording or
-# paused and hides it again on stop.
-
-[[service]]
-id = "indicator"
-entry = "indicator.luau"
-
-[[layer]]
-id = "recording"
-entry = "recording_layer.luau"
-layer = "overlay"
-anchors = ["top", "bottom", "left", "right"]
-keyboard = "none"
-click_through = true
+max_height = 650

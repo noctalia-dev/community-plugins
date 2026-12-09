@@ -1,48 +1,105 @@
 {
   "settings": {
     "cat_color": {
-      "description": "Used when accent color mode is set to custom.",
+      "description": "Hex color used when Color Mode is set to Custom Color.",
       "label": "Custom Color"
     },
     "cat_color_mode": {
-      "description": "Color Classic Cat glyphs, bar percentage text, and HUD primary gauge using the theme palette or a custom color.",
-      "label": "Accent Color",
-      "option_custom": "Custom",
-      "option_theme": "Match Theme"
+      "description": "Tint monochrome runners, percentage text, and HUD accent.",
+      "label": "Color Mode",
+      "option_custom": "Custom Color",
+      "option_error": "Alert / Error Red",
+      "option_primary": "Primary Theme Accent",
+      "option_rainbow": "Rainbow Rave",
+      "option_theme": "Secondary Theme Accent",
+      "option_white": "Pure White"
     },
     "cat_size": {
       "description": "Runner height in the bar, in pixels.",
       "label": "Runner Size"
     },
     "drive_metric": {
-      "description": "Hardware telemetry stream that drives runner speed.",
+      "description": "Hardware telemetry stream that controls runner speed.",
       "label": "Drive Metric",
-      "option_cpu": "CPU Usage",
-      "option_gpu": "GPU Usage",
-      "option_memory": "Memory (RAM) Usage"
+      "option_cpu": "CPU Usage (%)",
+      "option_gpu": "GPU Usage (%)",
+      "option_memory": "Memory (RAM) Usage (%)",
+      "option_temp": "CPU Temperature (C)"
+    },
+    "enable_overheat_alert": {
+      "description": "Send a notification when load stays at or above the turbo threshold for 30 seconds.",
+      "label": "Sustained Turbo Alert"
     },
     "poll_interval": {
       "description": "How often to sample hardware telemetry, in seconds.",
       "label": "Poll Interval"
     },
     "runner_style": {
-      "description": "Choose between sprite packs (Flash Cat, Cat's Tail) or theme-recolored Classic Cat vector glyphs.",
-      "label": "Runner Style",
+      "description": "Choose from 37 theme-tinted vector runners or 6 full-color sprite packs.",
+      "label": "Active Runner",
+      "option_beagle": "Beagle",
+      "option_bird": "Bird",
+      "option_border_collie": "Border Collie",
       "option_cat_tail": "Cat's Tail",
-      "option_classic_cat": "Classic Cat (Theme Tinted)",
-      "option_flash_cat": "Flash Cat"
+      "option_chicken": "Chicken",
+      "option_chihuahua": "Chihuahua",
+      "option_classic_cat": "Classic Cat",
+      "option_cow_abduction": "Cow Abduction",
+      "option_dachshund": "Dachshund",
+      "option_deer": "Deer",
+      "option_dinosaur": "Dinosaur",
+      "option_dojo_panda": "Dojo Panda (Color)",
+      "option_dolphin": "Dolphin",
+      "option_dots": "Dots",
+      "option_double_crank": "Double Crank",
+      "option_escapement": "Escapement",
+      "option_fishman": "Fishman",
+      "option_flash_cat": "Flash Cat (Color)",
+      "option_fox": "Fox",
+      "option_frog": "Frog",
+      "option_golden_retriever": "Golden Retriever",
+      "option_greyhound": "Greyhound",
+      "option_hecken_link": "Hecken Link",
+      "option_horse": "Horse",
+      "option_icosahedron": "Icosahedron",
+      "option_jack_russell_terrier": "Jack Russell Terrier",
+      "option_lift_bro": "Lift Bro",
+      "option_light_stick_dance": "Light Stick Dance (Color)",
+      "option_otter": "Otter",
+      "option_rabbit": "Rabbit",
+      "option_record_player": "Record Player",
+      "option_rubber_duck": "Rubber Duck",
+      "option_shiba_inu": "Shiba Inu",
+      "option_spinning_bonfire": "Spinning Bonfire (Color)",
+      "option_squirrel": "Squirrel",
+      "option_swift_bird": "Swift Bird",
+      "option_toy_poodle": "Toy Poodle",
+      "option_turtle": "Turtle",
+      "option_uhooi": "Uhooi (Color)",
+      "option_wall_breaker": "Wall Breaker (Color)",
+      "option_wankel_engine": "Wankel Engine",
+      "option_welsh_corgi": "Welsh Corgi",
+      "option_wind_chime": "Wind Chime"
     },
     "show_metric_percent": {
       "description": "Display the active metric percentage next to the runner.",
-      "label": "Show Percentage"
+      "label": "Show Percentage Badge"
+    },
+    "sleep_enabled": {
+      "description": "Pause animation at zero FPS after 12 seconds below the sleep threshold.",
+      "label": "Enable Idle Sleep"
     },
     "sleep_threshold": {
-      "description": "Load percentage below which the runner sleeps at zero FPS.",
+      "description": "Load percentage below which the runner enters idle sleep.",
       "label": "Sleep Threshold"
     },
+    "speed_multiplier": {
+      "description": "Scale animation speed up or down (0.5x to 2.0x).",
+      "label": "Speed Multiplier"
+    },
     "turbo_threshold": {
-      "description": "Load percentage at which the runner enters sprint pace.",
-      "label": "Sprint Threshold"
+      "description": "Load percentage at which the runner enters turbo sprint pace.",
+      "label": "Turbo Sprint Threshold"
     }
   },
   "title": "KumaCat"

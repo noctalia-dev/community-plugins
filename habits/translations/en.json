@@ -1,0 +1,49 @@
+{
+  "title": "Habits",
+  "tab_habits": "Habits",
+  "tab_add": "Add",
+  "daily_completion": "DAILY COMPLETION",
+  "empty_habits": "No habits yet. Switch to Add tab to create one.",
+  "empty_habits_title": "No habits tracked yet.",
+  "empty_habits_hint": "Switch to the Add tab to create one.",
+  "manage_habits": "MANAGE HABITS",
+  "no_habits_created": "No habits created yet.",
+  "input_placeholder": "Habit name...",
+  "add_button": "Add Habit",
+  "confirm_delete": "Delete?",
+  "tooltip": {
+    "drag_reorder": "Drag to reorder",
+    "move_up": "Move up",
+    "move_down": "Move down",
+    "delete_habit": "Delete habit",
+    "confirm_delete": "Confirm delete",
+    "cancel_delete": "Cancel",
+    "dismiss": "Dismiss"
+  },
+  "icons": {
+    "none": "None",
+    "target": "Goal",
+    "book": "Read",
+    "run": "Fitness",
+    "droplet": "Water",
+    "code": "Code",
+    "sun": "Morning",
+    "moon": "Night",
+    "heart": "Health",
+    "star": "Focus"
+  },
+  "widget": {
+    "tooltip_empty": "Habits — No habits tracked",
+    "tooltip_progress": "Habits — {completed} of {total} completed ({percent}%)"
+  },
+  "error": {
+    "save_failed": "Could not save habits. Changes were reverted.",
+    "load_failed": "Could not read habits.json. Saving is paused to protect existing data."
+  },
+  "settings": {
+    "show_count": {
+      "label": "Show Count in Bar",
+      "description": "Show the number of completed habits (e.g. 1/2) next to the icon."
+    }
+  }
+}

@@ -1,0 +1,267 @@
+{
+  "settings": {
+    "provider": {
+      "label": "Provider",
+      "description": "Which OpenAI-compatible endpoint to talk to. OmniRoute and Ollama are local and need no key."
+    },
+    "endpoint": {
+      "label": "Endpoint",
+      "description": "Optional. Overrides the provider's base URL; a pasted .../chat/completions or trailing slash is normalised."
+    },
+    "api_key": {
+      "label": "API key",
+      "description": "Sent as a Bearer token. An empty key sends no Authorization header at all."
+    },
+    "key_source": {
+      "label": "Where the key comes from",
+      "description": "Type a key here, or reuse one already stored by OpenCode."
+    },
+    "auth_provider": {
+      "label": "Provider name in auth.json",
+      "description": "Name of the credential inside ~/.local/share/opencode/auth.json. Leave empty when only one is usable."
+    },
+    "model": {
+      "label": "Model",
+      "description": "Default model id. The panel's picker overrides it and remembers the choice."
+    },
+    "stream": {
+      "label": "Stream responses",
+      "description": "Show the answer as it arrives. Falls back to a buffered request when streaming is unavailable."
+    },
+    "tool_permission": {
+      "label": "Tools",
+      "description": "Offer run_command and web_search to the model. Off sends no tool definitions at all."
+    },
+    "web_search": {
+      "label": "Include web_search",
+      "description": "Adds a web_search tool backed by DuckDuckGo's HTML endpoint. Requires tools to be on."
+    },
+    "tool_blocklist": {
+      "label": "Blocked command patterns",
+      "description": "Substring patterns that are refused before and after approval, case-insensitive."
+    },
+    "max_tokens": {
+      "label": "Max tokens",
+      "description": "0 leaves the ceiling to the provider, which is the safer default for reasoning models."
+    },
+    "max_history": {
+      "label": "History sent",
+      "description": "How many transcript entries are sent to the model on each turn."
+    },
+    "system_prompt": {
+      "label": "System prompt",
+      "description": "Optional instructions prepended to every request."
+    },
+    "key_store_mode": {
+      "label": "Key storage mode",
+      "description": "How API keys are stored: per provider (recommended) or a single global key.",
+      "global": "Single key for everything",
+      "per_provider": "A different key per provider"
+    },
+    "widget": {
+      "glyph": {
+        "label": "Glyph"
+      }
+    }
+  },
+  "provider": {
+    "omniroute": "OmniRoute (local gateway)",
+    "cheaperinference": "CheaperInference",
+    "gemini": "Google Gemini (OpenAI-compatible)",
+    "groq": "Groq",
+    "openrouter": "OpenRouter",
+    "ollama": "Ollama / LM Studio (local)",
+    "zen": "OpenCode Zen / Go",
+    "custom": "Custom (OpenAI-compatible)",
+    "note": {
+      "omniroute": "Local keyless gateway with hundreds of models, including free `auto/*:free` and `cline/*:free`.",
+      "cheaperinference": "Requires a key. Model list and chat are signed with Bearer.",
+      "gemini": "`/models` ids carry a `models/` prefix; it is stripped for display and sent without the prefix (both forms are accepted).",
+      "groq": "Fast inference on open models (Llama, Mixtral, Gemma). Requires a key.",
+      "openrouter": "Requires an inference key. A management/provisioning key authenticates to /key but chat returns 401.",
+      "ollama": "Local keyless server. LM Studio uses port 1234 by default.",
+      "zen": "The Go plan is paid: `*free` models are free within the plan, not without a credential.",
+      "custom": "Any endpoint speaking /chat/completions. Enter the base URL in \"Endpoint\"."
+    },
+    "label": {
+      "gemini": "Google Gemini (OpenAI-compatible)",
+      "custom": "Custom (OpenAI-compatible)"
+    }
+  },
+  "key_source": {
+    "manual": "Typed here",
+    "auth": "From OpenCode's auth.json"
+  },
+  "tool_permission": {
+    "off": "Off",
+    "ask": "Ask me before each call",
+    "allow": "Auto-approve web_search only (commands still ask)"
+  },
+  "status": {
+    "idle": "ready",
+    "thinking": "waiting for the provider",
+    "streaming": "writing",
+    "waiting": "waiting for your approval"
+  },
+  "role": {
+    "user": "You",
+    "assistant": "Model",
+    "error": "Error",
+    "notice": "Notice",
+    "tool": "Tool"
+  },
+  "badge": {
+    "free": "free",
+    "tools": "tools"
+  },
+  "panel": {
+    "load_models": "Load the model list",
+    "test": "Test the connection",
+    "test_all_providers": "Test all providers",
+    "settings": "Plugin settings",
+    "clear": "Clear the conversation",
+    "close": "Close",
+    "copy": "Copy the message",
+    "copy_code_block": "Copy code block",
+    "copied": "Copied",
+    "copied_body": "The message is on the clipboard.",
+    "code_copied": "The last code block is on the clipboard.",
+    "copy_failed": "Could not copy",
+    "copy_failed_body": "The clipboard refused the text.",
+    "no_code": "No code block",
+    "no_code_body": "The last answer has no code block to copy.",
+    "show": "Show",
+    "hide": "Hide",
+    "reasoning": "Reasoning: {text}",
+    "stopped": "(stopped)",
+    "tool_calls": "{count} tool call(s)",
+    "no_model_selected": "No model selected — pick one",
+    "no_models": "No list yet. Use the refresh button, or type an id and press \"Use this text\".",
+    "no_matches": "Nothing matches that filter.",
+    "more_matches": "{count} more results are hidden; narrow the filter.",
+    "history_truncated": "{count} earlier messages hidden.",
+    "show_more": "Show more",
+    "loading": "Loading...",
+    "filter_placeholder": "Filter models...",
+    "use_typed": "Use this text",
+    "use_typed_tooltip": "Uses the text in the filter as the model id, exactly as written.",
+    "filter_free": "Free only",
+    "filter_tools": "With tools",
+    "test_all_models": "Test all",
+    "refresh_hint": "Enter selects · Ctrl+Enter submits",
+    "approve": "Run",
+    "deny": "Deny",
+    "blocked": "Blocked by the pattern \"{pattern}\". Edit the blocklist in the settings to allow it.",
+    "test_result": "Connection test",
+    "placeholder": "Ask something...",
+    "placeholder_busy": "Waiting for the answer...",
+    "waiting_tokens": "waiting for the first tokens...",
+    "stop": "Stop",
+    "send": "Send",
+    "composer_hint": "Enter sends, Shift+Enter adds a line",
+    "composer_waiting": "a tool call is waiting",
+    "empty_title": "No messages yet",
+    "empty_body": "Pick a model above, then write below. Nothing is stored outside this plugin's data directory."
+  },
+  "warning": {
+    "no_endpoint": "Set the provider's endpoint in the plugin settings.",
+    "no_key": "This provider needs an API key; add one in the plugin settings."
+  },
+  "error": {
+    "no_endpoint": "No endpoint is configured for this provider.",
+    "no_key": "No API key is available for this provider.",
+    "no_model": "No model is selected yet: open the panel and pick one.",
+    "busy": "A request is already in flight. Stop it first.",
+    "timeout": "The provider stopped sending data; the request was cancelled.",
+    "bad_json": "The provider answered with something that is not JSON.",
+    "html_body": "The endpoint answered with an HTML page instead of a model response. Check the base URL: is it pointing at the right server and at /v1?",
+    "request_failed": "The request could not be started.",
+    "empty_response": "The provider sent an empty response.",
+    "unauthorized": "The provider rejected the credential (401/403).",
+    "not_found": "The endpoint or model does not exist (404). Check the base URL.",
+    "rate_limited": "The provider is rate limiting this key (429).",
+    "unreachable": "Nothing answered at {endpoint}. Is the local server running?",
+    "server": "The provider failed on its side (HTTP {status}).",
+    "http": "The provider answered HTTP {status}.",
+    "nothing_to_retry": "There is no user message to retry.",
+    "encode_request": "Could not encode the request: {error}",
+    "no_data_dir": "No data directory"
+  },
+  "notice": {
+    "length_empty": "The answer was cut off by the token ceiling before producing any text. Raise Max tokens or disable the limit.",
+    "reasoning_only": "The model spent the whole answer on its reasoning trace and returned no text.",
+    "tools_disabled": "The model asked to use tools, but tools are turned off in the settings.",
+    "tool_limit": "Stopped after several tool rounds in a row.",
+    "stopped_empty": "Stopped before the model produced anything."
+  },
+  "notify": {
+    "error_title": "AI Hub",
+    "models_failed": "Could not load the model list",
+    "models_ok": "Model list updated",
+    "models_count": "{count} models",
+    "stream_ignored": "The provider ignored streaming; the request was repeated without it.",
+    "test_ok": "Connection OK",
+    "test_failed": "Connection failed",
+    "ping": "Alive"
+  },
+  "test": {
+    "models": "/models answered with {count} models",
+    "key": "/key answered: {label} (limit {limit})",
+    "key_unnamed": "unnamed",
+    "management_key": "This is a management/provisioning key: it authenticates but cannot run inference.",
+    "credits": "/credits: {credits} credits, {usage} used"
+  },
+  "tool": {
+    "run_command": "Run a command",
+    "web_search": "Search the web",
+    "unknown": "Unknown tool",
+    "unknown_named": "Unknown tool: {name}",
+    "result": "{name} returned",
+    "failed": "The tool failed.",
+    "denied": "The user denied this call.",
+    "bad_arguments": "The model sent arguments that are not valid JSON: {error}",
+    "bad_json": "Invalid tool arguments: {error}",
+    "empty_command": "The model sent an empty command.",
+    "blocked": "Blocked by the pattern \"{pattern}\".",
+    "start_failed": "Could not start the process.",
+    "no_output": "The command produced no output.",
+    "empty_query": "Empty query.",
+    "search_failed": "Search failed (HTTP {status}).",
+    "no_results": "No readable results for \"{query}\".",
+    "search_start_failed": "Could not start the search.",
+    "search_no_results": "No results for \"{query}\". Try another query.",
+    "search_header": "Results for: {query}",
+    "stopped": "The tool call was stopped."
+  },
+  "widget": {
+    "provider": "Provider",
+    "model": "Model",
+    "status": "Status",
+    "no_model": "no model selected"
+  },
+  "dump": {
+    "title": "AI Hub",
+    "written": "Bug report written to {path}"
+  },
+  "credential": {
+    "no_providers": "auth.json does not contain a provider object.",
+    "no_key": "Credential '{name}' in auth.json has no usable key.",
+    "not_found": "auth.json has no credential named '{name}'.",
+    "available_hint": " Available: {names}.",
+    "useless_hint": " Entries without a usable key: {names}.",
+    "empty_hint": " The file is empty.",
+    "none_usable": "auth.json has no usable credential.",
+    "multiple": "There are several credentials in auth.json ({names}): select one in 'auth.json credential'.",
+    "read_failed": "Could not read {path}.",
+    "bad_json": "auth.json is not valid JSON: {error}",
+    "other_provider": "The API key in settings belongs to a different provider or endpoint. Enter it again for this provider, or switch back."
+  },
+  "response": {
+    "not_object": "The response is not a JSON object.",
+    "no_choices": "The response has no 'choices'.",
+    "no_data": "The response has no 'data' list."
+  },
+  "text": {
+    "truncated": "… truncated, {count} characters omitted …"
+  }
+}

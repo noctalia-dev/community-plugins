@@ -2,4 +2,6 @@ binds {
     // #"Workspaces"
     Mod+1 hotkey-overlay-title="Workspace 1" { focus-workspace 1; }
     Mod+WheelScrollDown cooldown-ms=150 { focus-workspace-down; }
+    // Replaced by config.kdl, which binds Mod+T after including this file.
+    Mod+T hotkey-overlay-title="Replaced terminal" { spawn "xterm"; }
 }

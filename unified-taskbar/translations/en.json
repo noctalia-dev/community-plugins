@@ -1,0 +1,17 @@
+{
+  "settings_max_width_label": "Maximum taskbar width",
+  "settings_max_width_description": "Total logical-pixel budget for the taskbar content and paging controls.",
+  "settings_item_width_label": "Preferred window width",
+  "settings_item_width_description": "Preferred logical-pixel width of each window pill before equal shrinking.",
+  "settings_item_gap_label": "Window gap",
+  "settings_item_gap_description": "Logical-pixel gap between window pills in a workspace.",
+  "settings_workspace_gap_label": "Workspace gap",
+  "settings_workspace_gap_description": "Logical-pixel gap between workspace groups.",
+  "settings_min_title_width_label": "Minimum title width",
+  "settings_min_title_width_description": "Smallest title budget kept before every window switches to icon-only mode.",
+  "settings_workspace_label_mode_label": "Workspace label",
+  "settings_workspace_label_mode_description": "Choose the number, initial, or full name shown for each workspace.",
+  "settings_workspace_label_mode_numerical": "Workspace number",
+  "settings_workspace_label_mode_initial": "Workspace initial",
+  "settings_workspace_label_mode_fullname": "Workspace full name"
+}

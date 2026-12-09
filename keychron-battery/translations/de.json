@@ -35,7 +35,7 @@
       "label": "Benachrichtigen ab (%)"
     },
     "mouse_name": {
-      "description": "Angezeigter Name. Leer lassen, um den Modellnamen aus UPower zu nehmen; der kann allgemein sein (zum Beispiel „Keychron Ultra-Link 8K“).",
+      "description": "Angezeigter Name. Leer lassen, um den Modellnamen zu nehmen; der kann allgemein sein (zum Beispiel „Keychron Ultra-Link 8K“).",
       "label": "Name der Maus"
     },
     "notify": {
@@ -43,7 +43,7 @@
       "label": "Benachrichtigungen"
     },
     "poll_interval": {
-      "description": "Wie oft UPower abgefragt wird. Das Kernelmodul selbst aktualisiert alle 5 Minuten.",
+      "description": "Wie oft der Akkustand gelesen wird. Das Kernelmodul selbst aktualisiert alle 5 Minuten.",
       "label": "Abfrageintervall (Sekunden)"
     }
   }

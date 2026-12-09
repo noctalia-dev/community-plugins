@@ -73,7 +73,7 @@ case "$ACTION" in
     [ -f "$INPUT"  ] || { echo "ERROR: convert-mp4: file not found: $INPUT"   >&2; exit 2; }
     _require ffmpeg
     if [ "$RECODE" = "--recode" ]; then
-        ffmpeg -y -i "$INPUT" \
+        ffmpeg -nostdin -y -i "$INPUT" \
             -c:v copy -c:a aac -b:a 128k -movflags +faststart \
             "$OUTPUT" 2>/dev/null \
         || { echo "ERROR: convert-mp4: ffmpeg recode failed" >&2; exit 4; }
@@ -96,11 +96,11 @@ case "$ACTION" in
     if [ -n "$MAXSEC" ] && [ "$MAXSEC" -gt 0 ] 2>/dev/null; then
         DURATION="-t $MAXSEC"
     fi
-    ffmpeg -y $DURATION -i "$INPUT" \
+    ffmpeg -nostdin -y $DURATION -i "$INPUT" \
         -vf 'fps=15,scale=trunc(iw/2)*2:trunc(ih/2)*2:flags=bilinear,palettegen=stats_mode=diff' \
         "$PALETTE" 2>/dev/null \
     || { echo "ERROR: convert-gif: palettegen pass failed" >&2; exit 4; }
-    ffmpeg -y $DURATION -i "$INPUT" -i "$PALETTE" \
+    ffmpeg -nostdin -y $DURATION -i "$INPUT" -i "$PALETTE" \
         -lavfi 'fps=15,scale=trunc(iw/2)*2:trunc(ih/2)*2:flags=bilinear[x];[x][1:v]paletteuse=dither=bayer:bayer_scale=5' \
         "$OUTPUT" 2>/dev/null \
     || { echo "ERROR: convert-gif: paletteuse pass failed" >&2; exit 4; }
@@ -114,7 +114,7 @@ case "$ACTION" in
     [ -n "$OUTPUT" ] || { echo "ERROR: convert-mov: missing <output>"         >&2; exit 1; }
     [ -f "$INPUT"  ] || { echo "ERROR: convert-mov: file not found: $INPUT"   >&2; exit 2; }
     _require ffmpeg
-    ffmpeg -y -i "$INPUT" -c copy -movflags +faststart "$OUTPUT" 2>/dev/null \
+    ffmpeg -nostdin -y -i "$INPUT" -c copy -movflags +faststart "$OUTPUT" 2>/dev/null \
         || { echo "ERROR: convert-mov: ffmpeg failed" >&2; exit 4; }
     rm -f "$INPUT"
     _thumb "$OUTPUT"
