@@ -38,6 +38,9 @@ jobs:
             exit
           fi
 
+          # checkout's safe.directory does not persist; the container user does not own the workspace.
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
           declare -A linted
 
           # The first parent of the PR merge commit is the base branch tip.
