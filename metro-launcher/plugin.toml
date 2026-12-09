@@ -1,7 +1,7 @@
 id = "dae/metro-launcher"
 name = "Metro"
 version = "0.1.0"
-plugin_api = 43
+plugin_api = 52
 author = "dae"
 license = "MIT"
 icon = "layout-grid"
@@ -80,4 +80,5 @@ entry = "launcher.luau"
 prefix = "m"
 glyph = "layout-grid"
 include_in_global_search = true
+debounce_ms = 100
 
