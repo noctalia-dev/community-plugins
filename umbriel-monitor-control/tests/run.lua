@@ -184,45 +184,165 @@ check("isTransform rejects an unknown value", config.isTransform("clockwise") ==
 check("isTransform rejects nil", config.isTransform(nil) == false)
 check("isTransform rejects a number", config.isTransform(90) == false)
 
--- select mapping: rotationIndex is zero-based, and nothing known falls back to
--- the no-rotation slot
-check("rotationIndex normal is 0", config.rotationIndex("normal") == 0)
-check("rotationIndex 90 is 1", config.rotationIndex("90") == 1)
-check("rotationIndex flipped-270 is 7", config.rotationIndex("flipped-270") == 7)
-check("rotationIndex nil is 0", config.rotationIndex(nil) == 0)
-check("rotationIndex of an unknown value is 0", config.rotationIndex("clockwise") == 0)
-check("every transform has its own select slot", (function()
-  local seen = {}
+-- rotation buttons + flip toggle: a transform splits into degrees and a mirror
+-- flag, and composes back to exactly the same value
+local function parts(value)
+  local degrees, flipped = config.transformParts(value)
+  return tostring(degrees) .. (flipped and "f" or "")
+end
+check("parts: normal is 0", parts("normal") == "0")
+check("parts: 90 is 90", parts("90") == "90")
+check("parts: 270 is 270", parts("270") == "270")
+check("parts: flipped is 0 mirrored", parts("flipped") == "0f")
+check("parts: flipped-180 is 180 mirrored", parts("flipped-180") == "180f")
+check("parts: nil reads as 0", parts(nil) == "0")
+check("parts: an unknown value reads as 0", parts("clockwise") == "0")
+check("compose: 0 is normal", config.composeTransform(0, false) == "normal")
+check("compose: 0 mirrored is flipped", config.composeTransform(0, true) == "flipped")
+check("compose: 90 is 90", config.composeTransform(90, false) == "90")
+check("compose: 270 mirrored is flipped-270", config.composeTransform(270, true) == "flipped-270")
+check("compose: an odd angle is refused", config.composeTransform(45, false) == nil)
+check("compose: a missing angle is refused", config.composeTransform(nil, false) == nil)
+check("every transform round-trips through its parts", (function()
   for _, value in ipairs(config.TRANSFORMS) do
-    local index = config.rotationIndex(value)
-    if index < 0 or index > #config.TRANSFORMS - 1 or seen[index] then
+    local degrees, flipped = config.transformParts(value)
+    if config.composeTransform(degrees, flipped) ~= value then
       return false
     end
-    seen[index] = true
   end
   return true
+end)())
+check("rotations x flip cover all eight transforms", (function()
+  local seen, count = {}, 0
+  for _, degrees in ipairs(config.ROTATIONS) do
+    for _, flipped in ipairs({ false, true }) do
+      local value = config.composeTransform(degrees, flipped)
+      if not config.isTransform(value) or seen[value] then
+        return false
+      end
+      seen[value] = true
+      count = count + 1
+    end
+  end
+  return count == #config.TRANSFORMS
 end)())
 
--- select labels: a human degree reading per transform, and never the raw value
-check("label: normal reads 0°", config.rotationLabel("normal", "flipped") == "0°")
-check("label: 90 reads 90°", config.rotationLabel("90", "flipped") == "90°")
-check("label: 180 reads 180°", config.rotationLabel("180", "flipped") == "180°")
-check("label: 270 reads 270°", config.rotationLabel("270", "flipped") == "270°")
-check("label: flipped reads 0° flipped", config.rotationLabel("flipped", "flipped") == "0° flipped")
-check("label: flipped-90 reads 90° flipped", config.rotationLabel("flipped-90", "flipped") == "90° flipped")
-check("label: flipped-180 reads 180° flipped", config.rotationLabel("flipped-180", "flipped") == "180° flipped")
-check("label: flipped-270 reads 270° flipped", config.rotationLabel("flipped-270", "flipped") == "270° flipped")
-check("label: the flipped word is the caller's", config.rotationLabel("flipped-90", "gespiegelt") == "90° gespiegelt")
-check("label: an unknown value falls through", config.rotationLabel("clockwise", "flipped") == "clockwise")
-check("label: every transform reads as something other than its value", (function()
-  for _, value in ipairs(config.TRANSFORMS) do
-    local label = config.rotationLabel(value, "flipped")
-    if type(label) ~= "string" or label == "" or label == value then
-      return false
-    end
-  end
-  return true
+-- scale: Umbriel's range, short labels, TOML floats, and the live value kept
+check("isScale accepts 1.25", config.isScale(1.25))
+check("isScale accepts the bounds", config.isScale(0.25) and config.isScale(4))
+check("isScale rejects out of range", not config.isScale(0.2) and not config.isScale(4.5))
+check("isScale rejects a string", not config.isScale("2"))
+check("isScale rejects NaN", not config.isScale(0 / 0))
+check("scaleText 1 is 1", config.scaleText(1) == "1")
+check("scaleText 1.5 is 1.5", config.scaleText(1.5) == "1.5")
+check("scaleText 1.25 is 1.25", config.scaleText(1.25) == "1.25")
+check("scaleToml 2 is 2.0", config.scaleToml(2) == "2.0")
+check("scaleToml 1.75 is 1.75", config.scaleToml(1.75) == "1.75")
+check("scaleSteps: a 1080p panel stops at 1.5", (function()
+  local steps = config.scaleSteps(1, 1920, 1080)
+  return #steps == 3 and steps[1] == 1 and steps[3] == 1.5
 end)())
+check("scaleSteps: a 4K panel goes to 3", (function()
+  local steps = config.scaleSteps(1, 3840, 2160)
+  return steps[#steps] == 3 and #steps == #config.SCALE_PRESETS
+end)())
+check("scaleSteps: a rotated panel counts its short side", #config.scaleSteps(1, 1080, 1920) == 3)
+check("scaleSteps keeps an odd live scale, in order", (function()
+  local steps = config.scaleSteps(1.6, 2560, 1440)
+  return #steps == 5 and steps[4] == 1.6 and steps[3] == 1.5 and steps[5] == 2
+end)())
+check("scaleSteps keeps a live scale the size would hide", (function()
+  local steps = config.scaleSteps(2, 1920, 1080)
+  return steps[#steps] == 2
+end)())
+check("scaleSteps without a size offers up to 2", (function()
+  local steps = config.scaleSteps(1, nil, nil)
+  return steps[#steps] == 2
+end)())
+check("patch writes a scale float", (function()
+  local out = config.patchConfig("[output.eDP-1]\nmode = \"1920x1080@60\"", "eDP-1", { scale = 2 })
+  return out ~= nil and string.find(out, "scale = 2.0", 1, true) ~= nil
+end)())
+check("patch refuses an out-of-range scale", (function()
+  local out = config.patchConfig("[output.eDP-1]", "eDP-1", { scale = 9 })
+  return out ~= nil and string.find(out, "scale", 1, true) == nil
+end)())
+
+-- slider steps, curated: the HDMI monitor and laptop panel from a real
+-- `umbriel outputs --json` (an AOC CQ32G4 that also takes 4K, and a 1080p
+-- 120 Hz panel)
+local function m(w, h, mhz, flags)
+  local mode = { width = w, height = h, refresh_mhz = mhz }
+  for key, value in pairs(flags or {}) do
+    mode[key] = value
+  end
+  return mode
+end
+local AOC = {
+  m(640, 480, 59929), m(640, 480, 59940), m(640, 480, 120008), m(720, 576, 50000),
+  m(800, 600, 60317), m(1024, 768, 60004), m(1280, 720, 59943), m(1280, 1024, 60020),
+  m(1280, 1440, 59913), m(1920, 1080, 50000), m(1920, 1080, 59939), m(1920, 1080, 60000),
+  m(1920, 1080, 119879), m(2560, 1440, 60000, { preferred = true, current = true }),
+  m(2560, 1440, 120000), m(2560, 1440, 144001), m(3840, 2160, 50000), m(3840, 2160, 59940),
+}
+local res = config.resolutionSteps(AOC)
+check("resolutionSteps keeps the native shape from 1080p up", #res == 3)
+check("resolutionSteps smallest first", res[1].key == "1920x1080" and res[2].key == "2560x1440"
+  and res[3].key == "3840x2160")
+check("resolutionSteps of nothing is empty", #config.resolutionSteps(nil) == 0)
+check("resolutionSteps keeps an odd current size", (function()
+  local modes = { m(2560, 1440, 60000, { preferred = true }), m(1920, 1080, 60000), m(1280, 1024, 60020, { current = true }) }
+  local list = config.resolutionSteps(modes)
+  return #list == 3 and list[1].key == "1280x1024"
+end)())
+check("resolutionSteps of a small display offers its native size", (function()
+  local list = config.resolutionSteps({ m(1366, 768, 60000, { preferred = true }), m(1024, 768, 60000) })
+  return #list == 1 and list[1].key == "1366x768"
+end)())
+check("resolutionSteps stops at the limit", (function()
+  local modes = {}
+  for _, h in ipairs({ 1080, 1152, 1440, 1620, 1800, 2160, 2880 }) do
+    table.insert(modes, m(h * 16 / 9, h, 60000))
+  end
+  return #config.resolutionSteps(modes) == config.RESOLUTION_LIMIT
+end)())
+check("resolutionLabel names 4K", config.resolutionLabel("3840x2160") == "4K")
+check("resolutionLabel names 1440p", config.resolutionLabel("2560x1440") == "1440p")
+check("resolutionLabel names an ultrawide 5K2K", config.resolutionLabel("5120x2160") == "5K2K")
+check("resolutionLabel passes junk through", config.resolutionLabel("wide") == "wide")
+
+local hz = config.refreshSteps(AOC, "2560x1440")
+check("refreshSteps slowest first", #hz == 3 and hz[1].label == "60" and hz[2].label == "120" and hz[3].label == "144")
+check("refreshSteps keep the mode line", hz[3].mode.refresh_mhz == 144001)
+local hd = config.refreshSteps(AOC, "1920x1080")
+check("refreshSteps merge 59.94 into 60 and drop 50", #hd == 2 and hd[1].mode.refresh_mhz == 60000)
+local uhd = config.refreshSteps(AOC, "3840x2160")
+check("refreshSteps: 59.94 alone is one 60 Hz step", #uhd == 1 and uhd[1].label == "60")
+check("refreshSteps fall back to slow rates when that is all", (function()
+  local list = config.refreshSteps({ m(1920, 1080, 50000), m(1920, 1080, 30000) }, "1920x1080")
+  return #list == 2 and list[1].label == "30"
+end)())
+check("refreshSteps of an unknown size is empty", #config.refreshSteps(AOC, "800x601") == 0)
+check("nearestRefresh keeps an offered rate", config.nearestRefresh(hz, 120000) == 2)
+check("nearestRefresh picks the closest", config.nearestRefresh(hz, 143998) == 3)
+check("nearestRefresh of an empty list is nil", config.nearestRefresh({}, 60000) == nil)
+check("modeId spells WxH@Hz", config.modeId(hz[1].mode) == "2560x1440@60")
+
+-- what to call a display, and its specs line
+check("title: a laptop panel is the built-in display",
+  config.displayTitle({ name = "eDP-1", make = "AU Optronics", model = "0xED8F" }, "Built-in Display") == "Built-in Display")
+check("title: LVDS and DSI are built in too", config.isBuiltIn("LVDS-1") and config.isBuiltIn("DSI-1"))
+check("title: an external is its model", config.displayTitle({ name = "HDMI-A-1", make = "AOC", model = "CQ32G4" }) == "CQ32G4")
+check("title: a hex model falls back to the make", config.displayTitle({ name = "DP-1", make = "BOE", model = "0x0BCA" }) == "BOE")
+check("title: nothing known is the connector", config.displayTitle({ name = "DP-2", make = "", model = "" }) == "DP-2")
+check("ppi of the laptop panel", config.pixelDensity(1920, 1080, 340, 190) == 144)
+check("ppi of the AOC", config.pixelDensity(2560, 1440, 700, 390) == 93)
+check("ppi without a size is nil", config.pixelDensity(1920, 1080, 0, 0) == nil)
+check("ppi of a size with the wrong shape is nil", config.pixelDensity(1920, 1080, 160, 160) == nil)
+check("ppi of a TV's made-up size is nil", config.pixelDensity(1920, 1080, 16, 9) == nil)
+check("specs line", config.displaySpecs(m(1920, 1080, 120213), { width_mm = 340, height_mm = 190 })
+  == "1920×1080 · 120 Hz · 144 ppi")
+check("specs line without a size", config.displaySpecs(m(1920, 1080, 59940), nil) == "1920×1080 · 60 Hz")
 
 -- mode, position and transform together, on a fresh section
 out = config.patchConfig(FIXTURE, "HDMI-A-1", { mode = "3840x2160@60", x = -2160, y = -2160, transform = "90" })
@@ -416,9 +536,6 @@ check("coordinate rejects trailing junk", (select(1, layout.coordinate("12px")))
 check("coordinate rejects out of range", (select(1, layout.coordinate("100001"))) == nil)
 check("coordinate rejects a fractional number", (select(1, layout.coordinate(12.5))) == nil)
 check("coordinate reasons are returned", (select(2, layout.coordinate("left"))) ~= nil)
-check("coordinateText canonicalises a value", layout.coordinateText(15) == "15")
-check("coordinateText normalises negative zero", layout.coordinateText("-0") == "0")
-check("coordinateText falls back to 0", layout.coordinateText("nonsense") == "0")
 
 -- ── drag and snap: the slots a dragged monitor can land in ────────────────────
 

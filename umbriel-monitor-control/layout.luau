@@ -276,7 +276,7 @@ function M.frameHolds(frame, rects, width, height)
   return true
 end
 
--- A position coordinate typed into the panel: an integer, optionally signed,
+-- A position coordinate (a drop, or a value read back): an integer, optionally signed,
 -- in logical pixels. Returns the number, or nil plus why it was rejected, so
 -- the caller can keep a bad value out of the config.
 M.COORDINATE_LIMIT = 100000
@@ -310,17 +310,6 @@ function M.coordinate(text)
     return nil, "out of range"
   end
   return value
-end
-
--- The text a coordinate field is seeded with. Zero is spelled "0" whatever the
--- host's number model does with negative zero (Lua 5.1 keeps -0.0, so tostring
--- would print "-0").
-function M.coordinateText(value)
-  local number = M.coordinate(value)
-  if number == nil or number == 0 then
-    return "0"
-  end
-  return tostring(number)
 end
 
 -- Drawing plan: the map as rows of offsets, so a flex layout can reproduce

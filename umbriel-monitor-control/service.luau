@@ -250,8 +250,16 @@ local function handleRequest(value)
       return
     end
     fields = { transform = value.transform }
+  elseif action == "scale" and type(value.name) == "string" then
+    -- 0.25 to 4.0, Umbriel's range; anything else never reaches the file.
+    local scale = tonumber(value.scale)
+    if not config.isScale(scale) then
+      noctalia.notifyError(noctalia.tr("notify.apply_failed"), noctalia.tr("notify.bad_scale"))
+      return
+    end
+    fields = { scale = scale }
   elseif action == "place" and type(value.name) == "string" then
-    -- Exact position typed in the panel. Validated here as well as there, since
+    -- A snap spot the monitor was dropped on in the panel. Validated here, since
     -- the same request can arrive over IPC without the panel involved.
     local x, xReason = layout.coordinate(value.x)
     local y, yReason = layout.coordinate(value.y)

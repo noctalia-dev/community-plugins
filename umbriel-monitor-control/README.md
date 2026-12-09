@@ -2,7 +2,7 @@
 
 Place and tune your monitors from the Noctalia bar: drag displays around an
 arrangement map and let them snap together, and change a monitor's
-resolution, refresh rate, rotation and brightness. Every layout change is
+resolution, refresh rate, scale, rotation and brightness. Every layout change is
 written into the Umbriel config file (validated before it lands, restored if
 invalid) and reloaded live, so settings persist across reboots. The same panel is one click
 away from the control center, through the plugin's `display` tile.
@@ -41,39 +41,50 @@ The control center can carry a way into the same panel: add the `display` tile
 in **Settings → Control Center → Shortcuts**. It is the display glyph captioned
 with the focused output's resolution and opens the panel when clicked.
 
-The panel opens with an **arrangement map**: every enabled output drawn as a
-rectangle where the compositor actually has it, scaled to keep its real
-proportions. An output placed above another draws above it, side-by-side
-displays draw in one row.
+The panel shows **one monitor at a time**, starting with the focused one. Its
+header names the monitor - "Built-in Display" for a laptop panel, else its
+model - with its live mode and pixel density (`2560×1440 · 144 Hz · 93 ppi`;
+the density is left out when the EDID size cannot be trusted). On the right,
+one small display icon per output (disabled ones included) switches between
+them: the shown one in the accent colour, a laptop icon for a built-in panel.
 
-**Drag and snap.** Drag a monitor on the map to move it. While you drag, a
-highlighted outline shows where it will land: flush against a side of another
-monitor, lined up with that monitor's start, centre or end edge, never
-overlapping and never leaving a gap. The outline jumps to the snap spot
-nearest the pointer; let go and the monitor lands exactly there, is written
-to the config and reloaded right away. The map keeps its scale while the panel
-is open, and leaves room around the arrangement for every snap spot.
+Below come the selected monitor's settings. Every setting is one line - an icon (named in its
+tooltip), its slider or buttons, and the value it stands at. Resolution,
+refresh rate and scale show only when there is more than one to pick from
+(the header already shows the mode):
 
-**One monitor at a time.** Below the map, a row of chips lists every output
-(disabled ones included); click a chip, or click a monitor on the map, to
-select it. Only the selected monitor's settings are shown. The panel opens on
-the focused output, and the selected monitor is outlined on the map.
+- **Brightness**: a slider, applied when you let go (or per wheel / arrow-key
+  step). It goes through the shell's own `noctalia msg brightness-set`, so
+  Noctalia's backlight/DDC handling and its brightness floor apply. Monitors
+  whose level cannot be read or set leave the section out.
+- **Resolution and refresh rate**: two stepped sliders - smallest size and
+  slowest rate on the left. The sizes are the obvious ones: the display's
+  native size and the others with the same shape down to 1080p (at most five,
+  so legacy 640×480-style modes and stretched shapes stay out; the current
+  size always shows). Rates are one per whole number (59.94 and 60 are one
+  step) from 60 Hz up. The row shows the exact size; hovering it gives the short name (`1440p`). Moving them
+  only drafts a mode (the value turns highlighted); a "Switch to ...?" line
+  then offers **Apply** or going back to the current mode, so sliding through
+  sizes never re-modes a live display. Changing the size keeps the refresh
+  rate you picked when the new size offers it.
+- **Scale**: 1×, 1.25×, 1.5×, 2× and 3×, limited to the ones that leave the
+  screen at least 720 logical pixels on its short side - a 1080p panel stops
+  at 1.5×, 1440p at 2×, 4K goes to 3× - plus the live scale when it is
+  something else. A press applies it.
+- **Rotation**: four buttons - 0°, 90°, 180°, 270° - and a mirror toggle,
+  which together cover Umbriel's eight transforms. A press applies at once,
+  since which variant is right is only visible on screen, and the highlighted
+  buttons always show the transform the compositor is actually using.
 
-The selected monitor's card has three rows:
-
-- **Mode**: a resolution dropdown, a refresh-rate dropdown and an Apply button.
-- **Brightness**: a slider with the current level, applied when you let go
-  (or per wheel / arrow-key step). It goes through the shell's own
-  `noctalia msg brightness-set`, so Noctalia's backlight/DDC handling and its
-  brightness floor apply. Monitors whose level cannot be read say so instead.
-- **Rotation and position**: the rotation dropdown lists Umbriel's eight
-  transforms - 0°, 90°, 180°, 270°, and the same four flipped - and applies on
-  the pick, since which variant is right is only visible on screen; it always
-  shows the transform the compositor is actually using. Next to it, the two
-  position fields take the coordinates by hand — logical pixels, `x` then `y`
-  (`mode size / scale`; negative `y` is above the origin). Enter in either box
-  or the crosshair button applies them, and a drag on the map updates them to
-  wherever the monitor snapped.
+**Layout.** With two or more displays on, a map at the bottom draws every enabled output where the
+compositor has it, at its real relative size (mode / scale, rotated). Click a
+monitor to select it. Drag one to move it: while you drag, a highlighted
+outline shows where it will land - flush against a side of another monitor,
+lined up with that monitor's start, centre or end edge, never overlapping and
+never leaving a gap. The outline jumps to the snap spot nearest the pointer;
+let go and the monitor lands exactly there, is written to the config and
+reloaded right away. The map keeps its scale while the panel is open, and
+leaves room around the arrangement for every snap spot.
 
 ## Settings
 
@@ -105,19 +116,19 @@ noctalia msg panel-toggle muhammadessam/umbriel-monitor-control:panel
   `ddcutil getvcp 10 --bus <n> --brief`. Brightness is never written to the
   Umbriel config. No network access.
 - Resolution/refresh options come from the modes the display advertises, so
-  the dropdowns only ever offer something the monitor can do. Umbriel falls
+  the sliders only ever offer something the monitor can do. Umbriel falls
   back to the preferred mode if a saved mode cannot be applied later.
+- Scale is written as `scale` (a float, 0.25 to 4.0, Umbriel's range); a
+  value outside it is refused before the file is touched.
 - Rotation is written as `transform` in the output's section, limited to
   Umbriel's vocabulary (`normal`, `90`, `180`, `270`, `flipped`, `flipped-90`,
   `flipped-180`, `flipped-270`); anything else is refused before the file is
   touched. A 90°/270° transform (flipped or not) swaps the output's logical
-  width and height, which is the space the arrangement map and the position
-  fields work in.
+  width and height, which is the space the arrangement map works in.
 - Placement uses logical layout coordinates (mode size divided by scale),
   matching Umbriel's own `position` semantics.
-- Dragging needs a pointer; without one, use the Position fields. A drag only
-  offers edge-to-edge snap spots - for any other offset, type it into the
-  Position fields.
+- Dragging needs a pointer. A drag only offers edge-to-edge snap spots; any
+  other offset has to be set in the Umbriel config by hand.
 - Requires Noctalia v5.5.0 or newer (`plugin_api = 52`, for the paint-only
   transforms the snap markers are layered with).
 - Known limitation: `[output.*]` headers with the quoted monitor-name form are
