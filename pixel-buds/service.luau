@@ -72,7 +72,7 @@ local function defaultSnapshot()
 		leftMeta = "",
 		rightMeta = "",
 		caseMeta = "",
-		primaryText = "",
+		primaryLevel = nil,
 		primaryState = "normal",
 		anc = "unknown",
 		ancName = "",
@@ -347,10 +347,10 @@ local function publish()
 	end
 
 	if primary == nil then
-		snapshot.primaryText = ""
+		snapshot.primaryLevel = nil
 		snapshot.primaryState = "normal"
 	else
-		snapshot.primaryText = levelText(primary.level)
+		snapshot.primaryLevel = primary.level
 		if primary.charging then
 			snapshot.primaryState = "charging"
 		elseif primary.level <= LOW_LEVEL then
