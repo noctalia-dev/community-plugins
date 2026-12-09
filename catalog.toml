@@ -6825,3 +6825,16 @@ icon = "apps"
 description = "Pinned desktop app grid with folders, drag-and-drop editor, and fullscreen app drawer."
 plugin_api = 43
 tags = ["desktop", "launcher", "panel"]
+
+[[plugin]]
+id = "xhelliom/service-toggles"
+name = "Service Toggles"
+version = "0.2.1"
+updated_at = 1796826717
+added_at = 1796826717
+author = "xhelliom"
+license = "MIT"
+icon = "settings-automation"
+description = "Bar button opening a panel with a curated list of systemd units, each with a start/stop toggle."
+plugin_api = 32
+tags = ["bar", "system", "utility"]
