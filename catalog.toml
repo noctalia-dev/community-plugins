@@ -6742,3 +6742,16 @@ icon = "books"
 description = "Organise reusable prompts in categories, then copy or paste them into the focused window."
 plugin_api = 33
 tags = ["bar", "panel", "productivity", "ai", "utility"]
+
+[[plugin]]
+id = "fennstef/net-indicator"
+name = "Net Indicator"
+version = "0.1.0"
+updated_at = 1796777138
+added_at = 1796777138
+author = "fennstef"
+license = "MIT"
+icon = "arrow-down"
+description = "Themed network up/down fill indicators as fixed-width self-drawn icons."
+plugin_api = 31
+tags = ["system", "network", "indicator", "bar", "service"]
