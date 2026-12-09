@@ -6768,3 +6768,16 @@ icon = "clock"
 description = "A cookie-shaped analog desktop clock for Noctalia v5."
 plugin_api = 52
 tags = ["desktop", "clock"]
+
+[[plugin]]
+id = "v1rus-dev/walleverything"
+name = "WallEverything"
+version = "0.1.0"
+updated_at = 1796780583
+added_at = 1796780583
+author = "v1rus-dev"
+license = "MIT"
+icon = "photo"
+description = "One browser for image and video wallpapers: local library, favorites, Wallhaven, MoeWalls, MotionBGS, GitHub."
+plugin_api = 56
+tags = ["wallpaper", "video", "panel", "service"]
