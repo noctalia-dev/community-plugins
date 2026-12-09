@@ -221,6 +221,7 @@ body:
         - nan-usage
         - ncs-visualizer
         - nectarlink
+        - net-indicator
         - network-control
         - network-monitor
         - network-toolkit
