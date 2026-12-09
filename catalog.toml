@@ -567,8 +567,8 @@ rev = "00da2cd2910b2c562ceebd9b3f72829884b16946"
 [[plugin]]
 id = "alexander/game-launcher"
 name = "Game Launcher"
-version = "1.7.2"
-updated_at = 1796086251
+version = "1.7.3"
+updated_at = 1796776722
 added_at = 1784595753
 author = "Alexander"
 license = "MIT"
@@ -3975,8 +3975,8 @@ rev = "e6c0ef7dda45020c8b470f87f798374900bb7c82"
 [[plugin]]
 id = "notoxus/vietnamese-lunar-calendar"
 name = "Vietnamese Lunar Calendar"
-version = "1.1.4"
-updated_at = 1795922596
+version = "1.1.5"
+updated_at = 1796776771
 added_at = 1790341835
 author = "notoxus"
 license = "MIT"
@@ -5706,8 +5706,8 @@ tags = ["bar", "panel", "service", "time", "clock", "countdown", "utility", "pro
 [[plugin]]
 id = "yahya637/process-monitor"
 name = "System Monitor Expanded"
-version = "1.0.3"
-updated_at = 1794003606
+version = "1.0.4"
+updated_at = 1796776677
 added_at = 1793926212
 author = "yahya637"
 license = "MIT"
@@ -6716,3 +6716,16 @@ icon = "layout-grid"
 description = "Workspace numbers with the active workspace shown as its layout glyph."
 plugin_api = 54
 tags = ["bar", "indicator", "utility", "hyprland", "umbriel"]
+
+[[plugin]]
+id = "sebastianll28/llkanban"
+name = "Kanban"
+version = "1.0.0"
+updated_at = 1796776835
+added_at = 1796776835
+author = "sebastianll28"
+license = "MIT"
+icon = "layout-kanban"
+description = "Kanban board with workspaces, custom columns, subtasks and markdown details."
+plugin_api = 43
+tags = ["productivity", "utility", "bar", "panel"]
