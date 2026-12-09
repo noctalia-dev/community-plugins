@@ -785,7 +785,7 @@ function onAppMenuAction(actionId, appId)
   elseif actionId == "open_location" then
     local p = appPath({ id = id })
     if p then
-      pcall(function() noctalia.runAsync({"sh","-lc", "xdg-open " .. string.format('%q', (p:match('(.*/)') or p))}) end)
+      pcall(function() noctalia.revealPath(p) end)
     else
       pcall(function() noctalia.notify("Metro", "No file path found for " .. id) end)
     end
