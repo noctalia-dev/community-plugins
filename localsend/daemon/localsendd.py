@@ -9,6 +9,7 @@ and exposes a small loopback-only HTTP API that the Noctalia plugin drives:
   POST /accept  {session}
   POST /reject  {session}
   POST /cancel  {session}
+  POST /clear-history
   POST /rescan
   POST /quit
 
@@ -45,6 +46,7 @@ STALL_TIMEOUT = 120
 CHUNK = 256 * 1024
 MAX_TEXT = 1024 * 1024
 MAX_FILES = 5000
+TERMINAL_STATUSES = ("done", "rejected", "failed", "cancelled")
 
 lock = threading.RLock()
 cfg = None
@@ -218,7 +220,7 @@ def maintenance():
             for fp in [f for f, p in peers.items() if now - p["lastSeen"] > PEER_TTL]:
                 del peers[fp]
             for sid in [s for s, v in sessions.items()
-                        if v["status"] in ("done", "rejected", "failed", "cancelled")
+                        if v["status"] in TERMINAL_STATUSES
                         and now - v["updated"] > 300]:
                 del sessions[sid]
 
@@ -605,6 +607,12 @@ class Control(BaseHTTPRequestHandler):
         try:
             n = int(self.headers.get("Content-Length") or 0)
             body = json.loads(self.rfile.read(n) or b"{}")
+            if self.path == "/clear-history":
+                with lock:
+                    ids = [sid for sid, s in sessions.items() if s["status"] in TERMINAL_STATUSES]
+                    for sid in ids:
+                        del sessions[sid]
+                return self.reply(200, {"cleared": len(ids)})
             if self.path == "/send":
                 with lock:
                     peer = dict(peers[body["fingerprint"]])
