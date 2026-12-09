@@ -25,8 +25,12 @@ conversions skip a file whose target name already exists.
 - **Merge images into PDF** combines two or more images into `merged.pdf` beside
   the first page, adding a numbered suffix if that name is taken. It asks for
   **File list order** (the order Luciole passes, normally the visible file
-  order), **Reverse**, or **Choose one by one**. Luciole does not preserve click
-  order, so use the manual picker for an arbitrary order.
+  order), **Reverse**, **Choose in a grid**, or **Choose one by one**. In the
+  grid, click the thumbnails in the order they should appear; each click adds
+  the next number in the top-left corner, clicking a numbered image removes it
+  and renumbers the rest, and **Merge** is enabled once every image is selected.
+  **Cancel** or Escape aborts. Luciole does not preserve click order, so use one
+  of the choose options for an arbitrary order.
 - **Convert images to individual PDFs** writes `<name>.pdf` for each image.
 - **Compress images** re-encodes each image at quality 85 with ImageMagick's
   `convert`. A result that is not smaller is deleted and counted as skipped.
@@ -129,7 +133,7 @@ failing silently.
 | --- | --- |
 | Notifications, Cancel, and Trash actions | `busctl`, `dbus-monitor` |
 | Images | `img2pdf`, `convert` (ImageMagick 6), `magick` (ImageMagick 7) |
-| Crop images | ImageMagick and `python3` with PyGObject and GTK 3 |
+| Crop images or choose merge order in a grid | ImageMagick and `python3` with PyGObject and GTK 3 |
 | Video and audio | `ffmpeg`, `ffprobe` |
 | PDF | `qpdf`, `pdfinfo`, `gs`, `ocrmypdf`, `pdftoppm`, `pdftotext`, `pdfimages` |
 | Trash | `gio` |
