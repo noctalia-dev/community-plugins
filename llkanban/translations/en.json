@@ -1,0 +1,123 @@
+{
+  "board": {
+    "title": "Kanban",
+    "default_workspace": "Default",
+    "column_todo": "To do",
+    "column_in_progress": "In progress",
+    "column_done": "Done",
+    "add_placeholder": "Add a task and press Enter",
+    "save_failed": "Kanban: could not save your tasks",
+    "load_failed": "Could not read the workspace \"%s\". Its file was kept: %s",
+    "index_recovered": "The workspace list could not be read, so it was rebuilt from your workspace files. The old list was kept as %s",
+    "index_locked": "The workspace list could not be read or moved aside, so changes to it may not be saved",
+    "cancel": "Cancel",
+    "delete": "Delete",
+    "rename": "Rename",
+    "edit_column": "Edit column",
+    "move_left": "Move left",
+    "move_right": "Move right",
+    "add_column": "Add column",
+    "column_placeholder": "Column name, then press Enter",
+    "delete_column": "Delete column",
+    "delete_column_blocked": "Empty this column first, or turn on Force delete in settings",
+    "add_workspace": "Add workspace",
+    "workspace_placeholder": "Workspace name, then press Enter",
+    "rename_workspace": "Rename workspace",
+    "delete_workspace": "Delete workspace",
+    "delete_workspace_blocked": "Delete its tasks first, or turn on Force delete in settings",
+    "delete_column_force": "Delete column and its tasks",
+    "closed_column": "Closed",
+    "closed_column_hint": "Tasks here count as finished or discarded, not pending",
+    "delete_workspace_force": "Delete workspace and all its tasks",
+    "select_tasks": "Select tasks to hide or delete",
+    "selected_count": "%d/%d",
+    "select_all": "Select all",
+    "hide_selected": "Hide selected",
+    "show_selected": "Show selected again",
+    "delete_selected": "Delete selected",
+    "delete_selected_confirm": {
+      "one": "Delete {count} task?",
+      "other": "Delete {count} tasks?"
+    },
+    "delete_with_tasks": {
+      "one": "Delete \"{name}\" and its {count} task?",
+      "other": "Delete \"{name}\" and its {count} tasks?"
+    },
+    "column_with_hidden": "%s (%d + %d hidden)",
+    "show_hidden": "Show %d hidden",
+    "hide_hidden": "Hide them again"
+  },
+  "list": {
+    "title": "All tasks",
+    "show": "Show task list",
+    "show_board": "Show board",
+    "search_placeholder": "Filter by title",
+    "all_workspaces": "All workspaces",
+    "empty": "No tasks found"
+  },
+  "detail": {
+    "delete_confirm": "Delete \"%s\"?",
+    "back": "Back",
+    "move_up": "Move up",
+    "move_down": "Move down",
+    "subtasks": "Subtasks",
+    "description": "Description",
+    "description_placeholder": "Write markdown here. Ctrl+Enter saves.",
+    "description_empty": "No description yet",
+    "edit": "Edit description",
+    "preview": "Preview markdown",
+    "add_placeholder": "Add a subtask and press Enter",
+    "progress": "%d left of %d",
+    "all_done": "All done"
+  },
+  "transfer": {
+    "title": "Import and export",
+    "show": "Import and export",
+    "hint": "Export writes every workspace to one JSON file. Import adds the workspaces of such a file as new ones and never changes the existing ones.",
+    "path_placeholder": "~/llkanban-export.json",
+    "export": "Export",
+    "import": "Import",
+    "export_exists": "%s already exists and will be replaced.",
+    "export_skips": "These workspaces cannot be read and will be left out: %s.",
+    "export_anyway": "Export anyway",
+    "exported_partly": {
+      "one": "Exported {count} workspace to {path}, without: {skipped}",
+      "other": "Exported {count} workspaces to {path}, without: {skipped}"
+    },
+    "exported": {
+      "one": "Exported {count} workspace to {path}",
+      "other": "Exported {count} workspaces to {path}"
+    },
+    "imported": {
+      "one": "Imported {count} workspace with {tasks}",
+      "other": "Imported {count} workspaces with {tasks}"
+    },
+    "task_count": {
+      "one": "{count} task",
+      "other": "{count} tasks"
+    },
+    "error_path": "Use an absolute path or one starting with ~/",
+    "error_write": "Could not write the file: %s",
+    "error_read": "Could not read the file: %s",
+    "error_size": "The file is too large to import (the limit is %d MB)",
+    "error_format": "This is not a Kanban export file",
+    "error_version": "This export was made by a newer version of the plugin",
+    "error_empty": "The file has no workspaces",
+    "wipe_title": "Delete all data",
+    "wipe_hint": "Removes every workspace and task and leaves an empty {workspace} workspace, for example before importing a backup. Export first if you may need them. Type {word} to confirm.",
+    "wipe_word": "delete",
+    "wipe_placeholder": "Type {word}",
+    "wipe": "Delete everything",
+    "wiped": "All data deleted"
+  },
+  "widget": {
+    "title": "Kanban",
+    "pending": "%d pending"
+  },
+  "settings": {
+    "force_delete": {
+      "label": "Force delete",
+      "description": "Delete columns and workspaces together with their tasks instead of requiring them to be empty first."
+    }
+  }
+}
