@@ -6755,3 +6755,16 @@ icon = "arrow-down"
 description = "Themed network up/down fill indicators as fixed-width self-drawn icons."
 plugin_api = 31
 tags = ["system", "network", "indicator", "bar", "service"]
+
+[[plugin]]
+id = "imkruma/cookie-clock"
+name = "Cookie Clock"
+version = "2.0.0"
+updated_at = 1796779789
+added_at = 1796779789
+author = "imkruma"
+license = "GPL-3.0-or-later"
+icon = "clock"
+description = "A cookie-shaped analog desktop clock for Noctalia v5."
+plugin_api = 52
+tags = ["desktop", "clock"]
