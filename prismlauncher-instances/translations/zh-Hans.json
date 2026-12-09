@@ -1,0 +1,16 @@
+{
+  "no_instances": {
+    "subtitle": "筛选：",
+    "title": "未找到实例"
+  },
+  "settings": {
+    "launcher_exec_command": {
+      "description": "启动 PrismLauncher 或指定的分支版本",
+      "label": "Prism 可执行文件"
+    },
+    "prismlauncher_path": {
+      "description": "PrismLauncher 的路径",
+      "label": "PrismLauncher 路径"
+    }
+  }
+}

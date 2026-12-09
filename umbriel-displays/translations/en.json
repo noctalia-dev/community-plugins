@@ -34,7 +34,8 @@
     "workspaces_mode": "Workspace inventory"
   },
   "rescue": {
-    "body": "{name} was temporarily enabled because all connected displays were off.",
+    "blind": "No display was reported. Every output was re-enabled.",
+    "body": "{name} was re-enabled: it is the only display left.",
     "title": "Displays"
   },
   "settings": {

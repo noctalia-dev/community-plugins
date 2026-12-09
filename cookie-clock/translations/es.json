@@ -1,1 +1,41 @@
-{"settings": {"show_seconds": {"label": "Mostrar segundero"}, "dial_style": {"label": "Estilo de la esfera", "dots": "Puntos", "numbers": "Números", "full": "Líneas horarias", "none": "Ninguno"}, "sides": {"label": "Curvas de la galleta"}, "hour_hand": {"label": "Aguja horaria"}, "minute_hand": {"label": "Minutero"}, "second_hand": {"label": "Segundero"}, "date_style": {"label": "Burbujas de fecha", "bubble": "Burbujas", "rect": "Rectángulos"}, "style": {"fill": "Rellena", "classic": "Clásica", "hide": "Oculta", "bold": "Gruesa", "medium": "Media", "thin": "Fina", "dot": "Punto", "line": "Línea"}}}
+{
+  "settings": {
+    "date_style": {
+      "bubble": "Burbujas",
+      "label": "Burbujas de fecha",
+      "rect": "Rectángulos"
+    },
+    "dial_style": {
+      "dots": "Puntos",
+      "full": "Líneas horarias",
+      "label": "Estilo de la esfera",
+      "none": "Ninguno",
+      "numbers": "Números"
+    },
+    "hour_hand": {
+      "label": "Aguja horaria"
+    },
+    "minute_hand": {
+      "label": "Minutero"
+    },
+    "second_hand": {
+      "label": "Segundero"
+    },
+    "show_seconds": {
+      "label": "Mostrar segundero"
+    },
+    "sides": {
+      "label": "Curvas de la galleta"
+    },
+    "style": {
+      "bold": "Gruesa",
+      "classic": "Clásica",
+      "dot": "Punto",
+      "fill": "Rellena",
+      "hide": "Oculta",
+      "line": "Línea",
+      "medium": "Media",
+      "thin": "Fina"
+    }
+  }
+}

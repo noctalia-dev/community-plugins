@@ -13,7 +13,7 @@
       "label": "Provedor de upload"
     },
     "x02_api_key": {
-      "description": "Opcional. Obtenha uma chave gratuita em up.x02.me para links permanentes e arquivos maiores. No provedor automático e sem chave, tenta primeiro os hosts com expiração (uguu.se, tmpfiles.org) e depois o permanente catbox.moe — todos gratuitos e anônimos."
+      "description": "Opcional. Obtenha uma chave gratuita em up.x02.me para links permanentes e arquivos maiores. Sem uma chave, os uploads utilizam o uguu.se (anônimo, 3h, máx. 128 MB)."
     },
     "x02_expiry": {
       "label": "Expiração do link"

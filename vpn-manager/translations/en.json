@@ -68,14 +68,14 @@
     "refresh": "Refresh now",
     "trust_add": "Add this network to the trusted list",
     "trust_current": "+ Trust '{name}'",
-    "trust_placeholder": "SSID, Ethernet or cellular connection name",
+    "trust_placeholder": "SSID or Ethernet connection name",
     "trusted_networks": "Trusted networks",
     "trusted_none": "None yet. VPN auto-connect (if enabled in Settings) treats every network as untrusted until you add one.",
     "use_as_default": "Use as auto-connect default"
   },
   "settings": {
     "auto_connect_enabled": {
-      "description": "When enabled, connects your default VPN whenever you join a Wi-Fi, Ethernet or cellular network that isn't in your trusted list.",
+      "description": "When enabled, connects your default VPN whenever you join a Wi-Fi or Ethernet network that isn't in your trusted list.",
       "label": "Auto-connect on untrusted networks"
     },
     "auto_disconnect_on_trusted": {

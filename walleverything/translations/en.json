@@ -1,105 +1,69 @@
 {
-  "widget_tooltip": "Wallpapers (right click: next)",
-  "sources": {
-    "library": "My library",
-    "favorites": "Favorites",
-    "moewalls": "MoeWalls (video)",
-    "motionbgs": "MotionBGS (video)",
-    "wallhaven": "Wallhaven"
+  "all_monitors": "All monitors",
+  "applied": "Wallpaper set",
+  "back": "Back",
+  "category_all": "All categories",
+  "crop": "Crop",
+  "crop_loading": "Reading image size…",
+  "crop_reset": "Reset",
+  "crop_tooltip": "Choose the visible part and zoom before setting",
+  "crop_working": "Cropping…",
+  "crop_x": "Horizontal",
+  "crop_y": "Vertical",
+  "crop_zoom": "Zoom",
+  "download": "Download",
+  "downloaded": "Downloaded",
+  "downloading": "Downloading…",
+  "empty": "Nothing found.",
+  "errors": {
+    "crop": "Crop failed",
+    "download": "Download failed",
+    "file_missing": "Wallpaper file not found",
+    "helper": "The helper script failed (see the Noctalia log)",
+    "no_mpvpaper": "mpvpaper is not installed",
+    "probe_stuck": "Could not read image sizes from GitHub (network or rate limit). Try again later.",
+    "timeout": "The helper script took too long and was stopped"
   },
+  "favorite": "Favorite",
+  "indexing": "Reading image sizes of this collection (first time only):",
   "kinds": {
     "any": "Images and videos",
     "image": "Images",
     "video": "Videos"
   },
+  "loading": "Loading…",
   "min_res": {
-    "any": "Any resolution",
     "1920x1080": "≥ 1920×1080",
     "2560x1440": "≥ 2560×1440",
-    "3840x2160": "≥ 3840×2160"
+    "3840x2160": "≥ 3840×2160",
+    "any": "Any resolution"
   },
-  "sorts": {
-    "new": "Newest",
-    "name": "Name",
-    "size": "Largest",
-    "res": "Highest resolution",
-    "random": "Random",
-    "date": "Newest",
-    "toplist": "Top",
-    "views": "Most viewed",
-    "favorites": "Most favorited"
-  },
-  "category_all": "All categories",
+  "open_mpv": "Open in mpv",
+  "page": "Page",
+  "preview_loading": "Loading preview…",
+  "refresh_repo": "Reload this repository (file list and image sizes are cached until you do)",
+  "rotate_now": "Next wallpaper",
   "search": "Search",
   "search_placeholder": "Search by name or tag…",
-  "loading": "Loading…",
-  "indexing": "Reading image sizes of this collection (first time only):",
-  "refresh_repo": "Reload this repository (file list and image sizes are cached until you do)",
-  "empty": "Nothing found.",
-  "page": "Page",
-  "back": "Back",
-  "favorite": "Favorite",
-  "open_mpv": "Open in mpv",
-  "show_folder": "Show in folder",
-  "download": "Download",
-  "downloading": "Downloading…",
-  "downloaded": "Downloaded",
   "set_wallpaper": "Set wallpaper",
-  "applied": "Wallpaper set",
-  "all_monitors": "All monitors",
-  "preview_loading": "Loading preview…",
-  "stop_video": "Stop video",
-  "rotate_now": "Next wallpaper",
-  "settings_button": "Settings",
-  "errors": {
-    "helper": "The helper script failed (see the Noctalia log)",
-    "probe_stuck": "Could not read image sizes from GitHub (network or rate limit). Try again later.",
-    "timeout": "The helper script took too long and was stopped",
-    "download": "Download failed",
-    "no_mpvpaper": "mpvpaper is not installed",
-    "file_missing": "Wallpaper file not found",
-    "crop": "Crop failed"
-  },
   "settings": {
-    "image_dir": {
-      "label": "Image folder",
-      "description": "Your image wallpapers; downloaded images go here. Empty = XDG Pictures folder."
-    },
-    "video_dir": {
-      "label": "Video folder",
-      "description": "Your video wallpapers; downloaded videos go here. Empty = XDG Videos folder."
-    },
     "github_repos": {
-      "label": "GitHub collections",
-      "description": "Repositories shown as sources: owner/name or a GitHub link. Thumbnails are resized by wsrv.nl."
+      "description": "Repositories shown as sources: owner/name or a GitHub link. Thumbnails are resized by wsrv.nl.",
+      "label": "GitHub collections"
     },
-    "wallhaven_api_key": {
-      "label": "Wallhaven API key",
-      "description": "Optional. Raises Wallhaven's rate limit."
+    "glyph": {
+      "label": "Bar icon"
+    },
+    "image_dir": {
+      "description": "Your image wallpapers; downloaded images go here. Empty = XDG Pictures folder.",
+      "label": "Image folder"
     },
     "motionbgs_quality": {
-      "label": "MotionBGS quality",
       "description": "MotionBGS offers 4K (3840×2160) and HD (1920×1080) files.",
+      "label": "MotionBGS quality",
       "options": {
         "4k": "4K",
         "hd": "HD"
-      }
-    },
-    "video_mute": {
-      "label": "Mute video wallpapers"
-    },
-    "video_hwdec": {
-      "label": "Hardware video decoding",
-      "description": "Lets the GPU decode video wallpapers (mpv hwdec=auto)."
-    },
-    "video_auto_pause": {
-      "label": "Pause video wallpapers",
-      "description": "Pause playback to save GPU/CPU when the wallpaper is covered.",
-      "options": {
-        "off": "Never",
-        "hidden": "When fully hidden",
-        "full": "When a window is fullscreen",
-        "max": "When a window is maximized or fullscreen"
       }
     },
     "rotation_enabled": {
@@ -108,29 +72,65 @@
     "rotation_minutes": {
       "label": "Interval (minutes)"
     },
+    "rotation_per_output": {
+      "description": "Pick a separate wallpaper for every monitor instead of one for all.",
+      "label": "Different wallpaper per monitor"
+    },
     "rotation_source": {
       "label": "Pick from",
       "options": {
         "favorites": "Favorites (downloaded)",
-        "library": "Whole library",
         "images": "Library images",
+        "library": "Whole library",
         "videos": "Library videos"
       }
     },
-    "rotation_per_output": {
-      "label": "Different wallpaper per monitor",
-      "description": "Pick a separate wallpaper for every monitor instead of one for all."
+    "video_auto_pause": {
+      "description": "Pause playback to save GPU/CPU when the wallpaper is covered.",
+      "label": "Pause video wallpapers",
+      "options": {
+        "full": "When a window is fullscreen",
+        "hidden": "When fully hidden",
+        "max": "When a window is maximized or fullscreen",
+        "off": "Never"
+      }
     },
-    "glyph": {
-      "label": "Bar icon"
+    "video_dir": {
+      "description": "Your video wallpapers; downloaded videos go here. Empty = XDG Videos folder.",
+      "label": "Video folder"
+    },
+    "video_hwdec": {
+      "description": "Lets the GPU decode video wallpapers (mpv hwdec=auto).",
+      "label": "Hardware video decoding"
+    },
+    "video_mute": {
+      "label": "Mute video wallpapers"
+    },
+    "wallhaven_api_key": {
+      "description": "Optional. Raises Wallhaven's rate limit.",
+      "label": "Wallhaven API key"
     }
   },
-  "crop": "Crop",
-  "crop_tooltip": "Choose the visible part and zoom before setting",
-  "crop_zoom": "Zoom",
-  "crop_x": "Horizontal",
-  "crop_y": "Vertical",
-  "crop_reset": "Reset",
-  "crop_loading": "Reading image size…",
-  "crop_working": "Cropping…"
+  "settings_button": "Settings",
+  "show_folder": "Show in folder",
+  "sorts": {
+    "date": "Newest",
+    "favorites": "Most favorited",
+    "name": "Name",
+    "new": "Newest",
+    "random": "Random",
+    "res": "Highest resolution",
+    "size": "Largest",
+    "toplist": "Top",
+    "views": "Most viewed"
+  },
+  "sources": {
+    "favorites": "Favorites",
+    "library": "My library",
+    "moewalls": "MoeWalls (video)",
+    "motionbgs": "MotionBGS (video)",
+    "wallhaven": "Wallhaven"
+  },
+  "stop_video": "Stop video",
+  "widget_tooltip": "Wallpapers (right click: next)"
 }

@@ -60,6 +60,14 @@
     "unmute_tooltip": "Unmute"
   },
   "settings": {
+    "discord_client_id": {
+      "description": "Application ID from discord.com/developers/applications. Its name is shown as \"Listening to <name>\".",
+      "label": "Discord application ID"
+    },
+    "discord_rpc": {
+      "description": "Show the station and current song on your Discord profile, like Spotify. Requires perl and the Discord desktop app.",
+      "label": "Discord Rich Presence"
+    },
     "glyph": {
       "description": "Icon shown in the bar for this widget.",
       "label": "Icon"
@@ -67,14 +75,6 @@
     "show_now_playing": {
       "description": "Show the currently playing station name next to the icon.",
       "label": "Show now playing"
-    },
-    "discord_rpc": {
-      "label": "Discord Rich Presence",
-      "description": "Show the station and current song on your Discord profile, like Spotify. Requires perl and the Discord desktop app."
-    },
-    "discord_client_id": {
-      "label": "Discord application ID",
-      "description": "Application ID from discord.com/developers/applications. Its name is shown as \"Listening to <name>\"."
     }
   },
   "widget": {

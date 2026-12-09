@@ -21,7 +21,7 @@
     "saved_to": "Saved: {path}",
     "share_bad_args": "Share failed: no file specified.",
     "share_file_not_found": "Share failed: file not found.",
-    "share_file_too_large": "File too large for anonymous upload (200 MB max). Add an X02 API key for larger files.",
+    "share_file_too_large": "File too large for anonymous upload (128 MB max). Add an X02 API key for larger files.",
     "share_invalid_response": "Upload failed: unexpected server response.",
     "share_missing_dep": "Share failed: missing dependency (curl/jq).",
     "share_request_failed": "Upload request failed.",
@@ -203,7 +203,7 @@
       "label": "Video Path"
     },
     "x02_api_key": {
-      "description": "Optional. Get a free key at up.x02.me for permanent links and larger files. With the Auto provider and no key, uploads try expiring hosts first (uguu.se, tmpfiles.org), then permanent catbox.moe — all free and anonymous.",
+      "description": "Optional. Get a free key at up.x02.me for permanent links and larger files. Without a key, uploads use uguu.se (anonymous, 3h, 128 MB max).",
       "label": "X02 API Key"
     },
     "x02_expiry": {

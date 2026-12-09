@@ -1,22 +1,22 @@
 {
   "entries": {
+    "bar": "Brilho do Papel de Parede",
     "panel": "Brilho do Papel de Parede",
-    "shortcut": "Brilho do Papel de Parede",
-    "bar": "Brilho do Papel de Parede"
+    "shortcut": "Brilho do Papel de Parede"
+  },
+  "panel": {
+    "applying": "Aplicando alterações...",
+    "open_settings": "Configurações",
+    "original_restored": "Brilho original (100%)",
+    "presets": "Ajustes Rápidos",
+    "reset": "Padrão (100%)",
+    "subtitle": "Ajuste o nível de brilho do seu papel de parede ativo",
+    "title": "Brilho do Papel de Parede"
   },
   "settings": {
     "brightness": {
-      "label": "Brilho do Papel de Parede (%)",
-      "description": "Ajusta o nível de brilho do papel de parede atual (100% mantém a imagem original)."
+      "description": "Ajusta o nível de brilho do papel de parede atual (100% mantém a imagem original).",
+      "label": "Brilho do Papel de Parede (%)"
     }
-  },
-  "panel": {
-    "title": "Brilho do Papel de Parede",
-    "subtitle": "Ajuste o nível de brilho do seu papel de parede ativo",
-    "reset": "Padrão (100%)",
-    "presets": "Ajustes Rápidos",
-    "open_settings": "Configurações",
-    "original_restored": "Brilho original (100%)",
-    "applying": "Aplicando alterações..."
   }
 }
