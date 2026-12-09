@@ -1,27 +1,25 @@
 # Metro Launcher
 
-A Metro-Esque launcher for Noctalia Shell. It provides a searchable app list on the left and a fixed-slot tile grid on the right.
+A hybrid Windows 7 / Windows 8.1 style launcher for Noctalia Shell. It provides a searchable app list on the left and a fixed-slot tile grid on the right.
 
-## Ai Disclosure
-This plugin was primarily for my own messing around and was heavily assisted by AI, Ive reviewed the code, and had a few other users review the code as well, No code review was done by ai.
-
-The thumbnail is made by me, im not having Ai generate art when a shitty icon works fine.
 ## Plugin
 
 | Field | Value |
 | --- | --- |
 | ID | `dae/metro-launcher` |
-| Entries | Bar widget: `metro`; panel: `mlauncher` |
+| Entries | Bar widget: `metro`; panel: `mlauncher`; launcher provider: `apps` |
+| Launcher Prefix | `/m` |
 
 ## Requirements
 
 - `python3` is used to scan desktop entries and AppImage files in the background.
 - `gtk-launch` is used to launch desktop applications.
-- `xdg-open` is used by the "Open location" action.
 
 ## Usage
 
 Add the bar widget `dae/metro-launcher:metro` to your bar to toggle the launcher.
+
+The launcher provider also appears in Noctalia's normal launcher search (`include_in_global_search = true`). You can also use the `/m` prefix to search apps from this plugin.
 
 Open the panel from a command/keybind:
 
