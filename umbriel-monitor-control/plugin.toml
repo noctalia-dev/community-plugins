@@ -10,14 +10,14 @@
 
 id = "muhammadessam/umbriel-monitor-control"
 name = "Umbriel Monitor Control"
-version = "0.3.2"
-plugin_api = 43
+version = "0.4.0"
+plugin_api = 52
 author = "muhammadessam"
 license = "MIT"
 dependencies = ["umbriel"]
 tags = ["bar", "panel", "service", "shortcut", "system", "utility", "hardware", "umbriel"]
 icon = "device-desktop"
-description = "Umbriel: place monitors left/right/above/below and set resolution, refresh rate and rotation; saved to the config."
+description = "Umbriel: drag monitors into place (they snap together); set resolution, refresh rate, scale, rotation, brightness."
 
 [[setting]]
 key = "config_path"
@@ -70,6 +70,7 @@ entry = "shortcut.luau"
 id = "panel"
 entry = "panel.luau"
 width = 460
-height = 640
+height = "content"
+max_height = 760
 placement = "floating"
 position = "center"

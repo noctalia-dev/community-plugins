@@ -90,14 +90,19 @@ end
 
 -- Scales the whole arrangement into width x height keeping its aspect ratio,
 -- then centres it. Returns scale and the canvas-space origin of logical (0, 0).
-function M.fit(rects, width, height)
+-- inset (canvas pixels, default 0) keeps that much empty margin on every side,
+-- so there is room to drop a monitor beyond the current outer edges.
+function M.fit(rects, width, height, inset)
   local minX, minY, maxX, maxY = M.bounds(rects)
   if minX == nil then
     return nil
   end
+  inset = math.max(tonumber(inset) or 0, 0)
+  local innerW = math.max(width - 2 * inset, 1)
+  local innerH = math.max(height - 2 * inset, 1)
   local spanX = math.max(maxX - minX, 1)
   local spanY = math.max(maxY - minY, 1)
-  local scale = math.min(width / spanX, height / spanY)
+  local scale = math.min(innerW / spanX, innerH / spanY)
   local offsetX = (width - spanX * scale) / 2 - minX * scale
   local offsetY = (height - spanY * scale) / 2 - minY * scale
   return scale, offsetX, offsetY
@@ -123,8 +128,16 @@ end
 -- positioning. Rectangles that overlap vertically share a band (side-by-side
 -- monitors), stacked ones get a band each. Bands and their items come back
 -- sorted top-to-bottom, left-to-right.
-function M.map(rects, width, height)
-  local scale, offsetX, offsetY = M.fit(rects, width, height)
+-- frame (optional): { scale, offsetX, offsetY } to draw with instead of fitting
+-- rects - the panel keeps one frame while it is open so nothing rescales
+-- under the pointer.
+function M.map(rects, width, height, inset, frame)
+  local scale, offsetX, offsetY
+  if frame ~= nil then
+    scale, offsetX, offsetY = frame.scale, frame.offsetX, frame.offsetY
+  else
+    scale, offsetX, offsetY = M.fit(rects, width, height, inset)
+  end
   if scale == nil then
     return { bands = {}, items = {}, width = width, height = height, scale = 1, offsetX = 0, offsetY = 0 }
   end
@@ -167,42 +180,103 @@ function M.map(rects, width, height)
   }
 end
 
--- ── placement ────────────────────────────────────────────────────────────────
+-- ── drag and snap ────────────────────────────────────────────────────────────
 
--- Where a monitor lands when it is docked on a side of the others. One axis
--- moves: the target goes just outside the neighbours' edge on the side asked
--- for, and its other coordinate goes onto that same edge, so it lands level
--- with them (straight above, straight beside) instead of staying in whatever
--- band it happened to sit in. With the neighbours at the origin - the usual
--- case - that off-axis coordinate comes out 0, i.e. the plain -x / +x / -y / +y
--- move. An empty arrangement puts the monitor back at the origin.
--- target: { x, y, w, h } of the monitor being placed; others: the same for every
--- other enabled monitor. Returns whole logical pixels, as the config wants them.
-function M.dock(target, others, side)
-  local minX, minY, maxRight, maxBottom = math.huge, math.huge, -math.huge, -math.huge
-  for _, other in ipairs(others or {}) do
-    minX = math.min(minX, other.x)
-    minY = math.min(minY, other.y)
-    maxRight = math.max(maxRight, other.x + other.w)
-    maxBottom = math.max(maxBottom, other.y + other.h)
-  end
-
-  if minX == math.huge then
-    return { x = 0, y = 0 }
-  end
-  if side == "left" then
-    return { x = round(minX - target.w), y = round(minY) }
-  elseif side == "right" then
-    return { x = round(maxRight), y = round(minY) }
-  elseif side == "up" then
-    return { x = round(minX), y = round(minY - target.h) }
-  elseif side == "down" then
-    return { x = round(minX), y = round(maxBottom) }
-  end
-  return nil, "unknown side"
+local function overlaps(a, b)
+  return a.x < b.x + b.w and b.x < a.x + a.w
+    and a.y < b.y + b.h and b.y < a.y + a.h
 end
 
--- A position coordinate typed into the panel: an integer, optionally signed,
+-- Every place a dragged monitor can snap to: flush against each side of each
+-- other enabled monitor, lined up with that neighbour's start, centre or end
+-- along the shared edge. target: { x, y, w, h } of the monitor being dragged
+-- (its current spot is always kept as a "stay" slot, so a short drag that ends
+-- where it started changes nothing); others: { x, y, w, h } of the rest.
+-- Slots that would overlap another monitor are dropped, duplicates merged.
+-- Each slot says which way its alternatives differ: "h" for a left/right slot
+-- (the options differ in y, so the panel marks it with a horizontal line
+-- through its centre), "v" for an above/below one (they differ in x).
+-- Whole logical pixels, as the config wants them.
+function M.slots(target, others)
+  local w, h = target.w, target.h
+  local list, seen = {}, {}
+  local function add(x, y, axis, stay)
+    x, y = round(x), round(y)
+    local key = x .. "," .. y
+    if seen[key] then
+      return
+    end
+    local slot = { x = x, y = y, w = w, h = h, axis = axis, stay = stay == true }
+    if not slot.stay then
+      for _, other in ipairs(others or {}) do
+        if overlaps(slot, other) then
+          return
+        end
+      end
+    end
+    seen[key] = true
+    table.insert(list, slot)
+  end
+
+  add(target.x or 0, target.y or 0, "h", true)
+  for _, other in ipairs(others or {}) do
+    local alongY = { other.y, other.y + (other.h - h) / 2, other.y + other.h - h }
+    for _, y in ipairs(alongY) do
+      add(other.x - w, y, "h")
+      add(other.x + other.w, y, "h")
+    end
+    local alongX = { other.x, other.x + (other.w - w) / 2, other.x + other.w - w }
+    for _, x in ipairs(alongX) do
+      add(x, other.y - h, "v")
+      add(x, other.y + other.h, "v")
+    end
+  end
+  return list
+end
+
+-- The canvas frame for the whole map: every monitor plus every slot any of
+-- them could snap to, so a drop target is never off the edge of the map.
+-- Returns { scale, offsetX, offsetY } or nil when there is nothing to draw.
+function M.frame(rects, width, height, inset)
+  local boxes = {}
+  for _, rect in ipairs(rects) do
+    table.insert(boxes, rect)
+    local others = {}
+    for _, other in ipairs(rects) do
+      if other.name ~= rect.name then
+        table.insert(others, other)
+      end
+    end
+    for _, slot in ipairs(M.slots(rect, others)) do
+      table.insert(boxes, slot)
+    end
+  end
+  local scale, offsetX, offsetY = M.fit(boxes, width, height, inset)
+  if scale == nil then
+    return nil
+  end
+  return { scale = scale, offsetX = offsetX, offsetY = offsetY }
+end
+
+-- Whether every rect still lies inside a frame drawn on a width x height
+-- canvas (the panel refits only when a move pushed something off the map).
+function M.frameHolds(frame, rects, width, height)
+  if frame == nil then
+    return false
+  end
+  for _, rect in ipairs(rects) do
+    local x0 = rect.x * frame.scale + frame.offsetX
+    local y0 = rect.y * frame.scale + frame.offsetY
+    local x1 = (rect.x + rect.w) * frame.scale + frame.offsetX
+    local y1 = (rect.y + rect.h) * frame.scale + frame.offsetY
+    if x0 < -0.5 or y0 < -0.5 or x1 > width + 0.5 or y1 > height + 0.5 then
+      return false
+    end
+  end
+  return true
+end
+
+-- A position coordinate (a drop, or a value read back): an integer, optionally signed,
 -- in logical pixels. Returns the number, or nil plus why it was rejected, so
 -- the caller can keep a bad value out of the config.
 M.COORDINATE_LIMIT = 100000
@@ -236,17 +310,6 @@ function M.coordinate(text)
     return nil, "out of range"
   end
   return value
-end
-
--- The text a coordinate field is seeded with. Zero is spelled "0" whatever the
--- host's number model does with negative zero (Lua 5.1 keeps -0.0, so tostring
--- would print "-0").
-function M.coordinateText(value)
-  local number = M.coordinate(value)
-  if number == nil or number == 0 then
-    return "0"
-  end
-  return tostring(number)
 end
 
 -- Drawing plan: the map as rows of offsets, so a flex layout can reproduce

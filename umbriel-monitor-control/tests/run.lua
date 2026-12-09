@@ -184,45 +184,165 @@ check("isTransform rejects an unknown value", config.isTransform("clockwise") ==
 check("isTransform rejects nil", config.isTransform(nil) == false)
 check("isTransform rejects a number", config.isTransform(90) == false)
 
--- select mapping: rotationIndex is zero-based, and nothing known falls back to
--- the no-rotation slot
-check("rotationIndex normal is 0", config.rotationIndex("normal") == 0)
-check("rotationIndex 90 is 1", config.rotationIndex("90") == 1)
-check("rotationIndex flipped-270 is 7", config.rotationIndex("flipped-270") == 7)
-check("rotationIndex nil is 0", config.rotationIndex(nil) == 0)
-check("rotationIndex of an unknown value is 0", config.rotationIndex("clockwise") == 0)
-check("every transform has its own select slot", (function()
-  local seen = {}
+-- rotation buttons + flip toggle: a transform splits into degrees and a mirror
+-- flag, and composes back to exactly the same value
+local function parts(value)
+  local degrees, flipped = config.transformParts(value)
+  return tostring(degrees) .. (flipped and "f" or "")
+end
+check("parts: normal is 0", parts("normal") == "0")
+check("parts: 90 is 90", parts("90") == "90")
+check("parts: 270 is 270", parts("270") == "270")
+check("parts: flipped is 0 mirrored", parts("flipped") == "0f")
+check("parts: flipped-180 is 180 mirrored", parts("flipped-180") == "180f")
+check("parts: nil reads as 0", parts(nil) == "0")
+check("parts: an unknown value reads as 0", parts("clockwise") == "0")
+check("compose: 0 is normal", config.composeTransform(0, false) == "normal")
+check("compose: 0 mirrored is flipped", config.composeTransform(0, true) == "flipped")
+check("compose: 90 is 90", config.composeTransform(90, false) == "90")
+check("compose: 270 mirrored is flipped-270", config.composeTransform(270, true) == "flipped-270")
+check("compose: an odd angle is refused", config.composeTransform(45, false) == nil)
+check("compose: a missing angle is refused", config.composeTransform(nil, false) == nil)
+check("every transform round-trips through its parts", (function()
   for _, value in ipairs(config.TRANSFORMS) do
-    local index = config.rotationIndex(value)
-    if index < 0 or index > #config.TRANSFORMS - 1 or seen[index] then
+    local degrees, flipped = config.transformParts(value)
+    if config.composeTransform(degrees, flipped) ~= value then
       return false
     end
-    seen[index] = true
   end
   return true
+end)())
+check("rotations x flip cover all eight transforms", (function()
+  local seen, count = {}, 0
+  for _, degrees in ipairs(config.ROTATIONS) do
+    for _, flipped in ipairs({ false, true }) do
+      local value = config.composeTransform(degrees, flipped)
+      if not config.isTransform(value) or seen[value] then
+        return false
+      end
+      seen[value] = true
+      count = count + 1
+    end
+  end
+  return count == #config.TRANSFORMS
 end)())
 
--- select labels: a human degree reading per transform, and never the raw value
-check("label: normal reads 0°", config.rotationLabel("normal", "flipped") == "0°")
-check("label: 90 reads 90°", config.rotationLabel("90", "flipped") == "90°")
-check("label: 180 reads 180°", config.rotationLabel("180", "flipped") == "180°")
-check("label: 270 reads 270°", config.rotationLabel("270", "flipped") == "270°")
-check("label: flipped reads 0° flipped", config.rotationLabel("flipped", "flipped") == "0° flipped")
-check("label: flipped-90 reads 90° flipped", config.rotationLabel("flipped-90", "flipped") == "90° flipped")
-check("label: flipped-180 reads 180° flipped", config.rotationLabel("flipped-180", "flipped") == "180° flipped")
-check("label: flipped-270 reads 270° flipped", config.rotationLabel("flipped-270", "flipped") == "270° flipped")
-check("label: the flipped word is the caller's", config.rotationLabel("flipped-90", "gespiegelt") == "90° gespiegelt")
-check("label: an unknown value falls through", config.rotationLabel("clockwise", "flipped") == "clockwise")
-check("label: every transform reads as something other than its value", (function()
-  for _, value in ipairs(config.TRANSFORMS) do
-    local label = config.rotationLabel(value, "flipped")
-    if type(label) ~= "string" or label == "" or label == value then
-      return false
-    end
-  end
-  return true
+-- scale: Umbriel's range, short labels, TOML floats, and the live value kept
+check("isScale accepts 1.25", config.isScale(1.25))
+check("isScale accepts the bounds", config.isScale(0.25) and config.isScale(4))
+check("isScale rejects out of range", not config.isScale(0.2) and not config.isScale(4.5))
+check("isScale rejects a string", not config.isScale("2"))
+check("isScale rejects NaN", not config.isScale(0 / 0))
+check("scaleText 1 is 1", config.scaleText(1) == "1")
+check("scaleText 1.5 is 1.5", config.scaleText(1.5) == "1.5")
+check("scaleText 1.25 is 1.25", config.scaleText(1.25) == "1.25")
+check("scaleToml 2 is 2.0", config.scaleToml(2) == "2.0")
+check("scaleToml 1.75 is 1.75", config.scaleToml(1.75) == "1.75")
+check("scaleSteps: a 1080p panel stops at 1.5", (function()
+  local steps = config.scaleSteps(1, 1920, 1080)
+  return #steps == 3 and steps[1] == 1 and steps[3] == 1.5
 end)())
+check("scaleSteps: a 4K panel goes to 3", (function()
+  local steps = config.scaleSteps(1, 3840, 2160)
+  return steps[#steps] == 3 and #steps == #config.SCALE_PRESETS
+end)())
+check("scaleSteps: a rotated panel counts its short side", #config.scaleSteps(1, 1080, 1920) == 3)
+check("scaleSteps keeps an odd live scale, in order", (function()
+  local steps = config.scaleSteps(1.6, 2560, 1440)
+  return #steps == 5 and steps[4] == 1.6 and steps[3] == 1.5 and steps[5] == 2
+end)())
+check("scaleSteps keeps a live scale the size would hide", (function()
+  local steps = config.scaleSteps(2, 1920, 1080)
+  return steps[#steps] == 2
+end)())
+check("scaleSteps without a size offers up to 2", (function()
+  local steps = config.scaleSteps(1, nil, nil)
+  return steps[#steps] == 2
+end)())
+check("patch writes a scale float", (function()
+  local out = config.patchConfig("[output.eDP-1]\nmode = \"1920x1080@60\"", "eDP-1", { scale = 2 })
+  return out ~= nil and string.find(out, "scale = 2.0", 1, true) ~= nil
+end)())
+check("patch refuses an out-of-range scale", (function()
+  local out = config.patchConfig("[output.eDP-1]", "eDP-1", { scale = 9 })
+  return out ~= nil and string.find(out, "scale", 1, true) == nil
+end)())
+
+-- slider steps, curated: the HDMI monitor and laptop panel from a real
+-- `umbriel outputs --json` (an AOC CQ32G4 that also takes 4K, and a 1080p
+-- 120 Hz panel)
+local function m(w, h, mhz, flags)
+  local mode = { width = w, height = h, refresh_mhz = mhz }
+  for key, value in pairs(flags or {}) do
+    mode[key] = value
+  end
+  return mode
+end
+local AOC = {
+  m(640, 480, 59929), m(640, 480, 59940), m(640, 480, 120008), m(720, 576, 50000),
+  m(800, 600, 60317), m(1024, 768, 60004), m(1280, 720, 59943), m(1280, 1024, 60020),
+  m(1280, 1440, 59913), m(1920, 1080, 50000), m(1920, 1080, 59939), m(1920, 1080, 60000),
+  m(1920, 1080, 119879), m(2560, 1440, 60000, { preferred = true, current = true }),
+  m(2560, 1440, 120000), m(2560, 1440, 144001), m(3840, 2160, 50000), m(3840, 2160, 59940),
+}
+local res = config.resolutionSteps(AOC)
+check("resolutionSteps keeps the native shape from 1080p up", #res == 3)
+check("resolutionSteps smallest first", res[1].key == "1920x1080" and res[2].key == "2560x1440"
+  and res[3].key == "3840x2160")
+check("resolutionSteps of nothing is empty", #config.resolutionSteps(nil) == 0)
+check("resolutionSteps keeps an odd current size", (function()
+  local modes = { m(2560, 1440, 60000, { preferred = true }), m(1920, 1080, 60000), m(1280, 1024, 60020, { current = true }) }
+  local list = config.resolutionSteps(modes)
+  return #list == 3 and list[1].key == "1280x1024"
+end)())
+check("resolutionSteps of a small display offers its native size", (function()
+  local list = config.resolutionSteps({ m(1366, 768, 60000, { preferred = true }), m(1024, 768, 60000) })
+  return #list == 1 and list[1].key == "1366x768"
+end)())
+check("resolutionSteps stops at the limit", (function()
+  local modes = {}
+  for _, h in ipairs({ 1080, 1152, 1440, 1620, 1800, 2160, 2880 }) do
+    table.insert(modes, m(h * 16 / 9, h, 60000))
+  end
+  return #config.resolutionSteps(modes) == config.RESOLUTION_LIMIT
+end)())
+check("resolutionLabel names 4K", config.resolutionLabel("3840x2160") == "4K")
+check("resolutionLabel names 1440p", config.resolutionLabel("2560x1440") == "1440p")
+check("resolutionLabel names an ultrawide 5K2K", config.resolutionLabel("5120x2160") == "5K2K")
+check("resolutionLabel passes junk through", config.resolutionLabel("wide") == "wide")
+
+local hz = config.refreshSteps(AOC, "2560x1440")
+check("refreshSteps slowest first", #hz == 3 and hz[1].label == "60" and hz[2].label == "120" and hz[3].label == "144")
+check("refreshSteps keep the mode line", hz[3].mode.refresh_mhz == 144001)
+local hd = config.refreshSteps(AOC, "1920x1080")
+check("refreshSteps merge 59.94 into 60 and drop 50", #hd == 2 and hd[1].mode.refresh_mhz == 60000)
+local uhd = config.refreshSteps(AOC, "3840x2160")
+check("refreshSteps: 59.94 alone is one 60 Hz step", #uhd == 1 and uhd[1].label == "60")
+check("refreshSteps fall back to slow rates when that is all", (function()
+  local list = config.refreshSteps({ m(1920, 1080, 50000), m(1920, 1080, 30000) }, "1920x1080")
+  return #list == 2 and list[1].label == "30"
+end)())
+check("refreshSteps of an unknown size is empty", #config.refreshSteps(AOC, "800x601") == 0)
+check("nearestRefresh keeps an offered rate", config.nearestRefresh(hz, 120000) == 2)
+check("nearestRefresh picks the closest", config.nearestRefresh(hz, 143998) == 3)
+check("nearestRefresh of an empty list is nil", config.nearestRefresh({}, 60000) == nil)
+check("modeId spells WxH@Hz", config.modeId(hz[1].mode) == "2560x1440@60")
+
+-- what to call a display, and its specs line
+check("title: a laptop panel is the built-in display",
+  config.displayTitle({ name = "eDP-1", make = "AU Optronics", model = "0xED8F" }, "Built-in Display") == "Built-in Display")
+check("title: LVDS and DSI are built in too", config.isBuiltIn("LVDS-1") and config.isBuiltIn("DSI-1"))
+check("title: an external is its model", config.displayTitle({ name = "HDMI-A-1", make = "AOC", model = "CQ32G4" }) == "CQ32G4")
+check("title: a hex model falls back to the make", config.displayTitle({ name = "DP-1", make = "BOE", model = "0x0BCA" }) == "BOE")
+check("title: nothing known is the connector", config.displayTitle({ name = "DP-2", make = "", model = "" }) == "DP-2")
+check("ppi of the laptop panel", config.pixelDensity(1920, 1080, 340, 190) == 144)
+check("ppi of the AOC", config.pixelDensity(2560, 1440, 700, 390) == 93)
+check("ppi without a size is nil", config.pixelDensity(1920, 1080, 0, 0) == nil)
+check("ppi of a size with the wrong shape is nil", config.pixelDensity(1920, 1080, 160, 160) == nil)
+check("ppi of a TV's made-up size is nil", config.pixelDensity(1920, 1080, 16, 9) == nil)
+check("specs line", config.displaySpecs(m(1920, 1080, 120213), { width_mm = 340, height_mm = 190 })
+  == "1920×1080 · 120 Hz · 144 ppi")
+check("specs line without a size", config.displaySpecs(m(1920, 1080, 59940), nil) == "1920×1080 · 60 Hz")
 
 -- mode, position and transform together, on a fresh section
 out = config.patchConfig(FIXTURE, "HDMI-A-1", { mode = "3840x2160@60", x = -2160, y = -2160, transform = "90" })
@@ -294,20 +414,27 @@ local upsideDownRect = layout.rects({ output("DP-1", 0, 0, 2560, 1440, true, 1.0
 check("180 keeps the extents", upsideDownRect.w == 2560 and upsideDownRect.h == 1440)
 local normalRect = layout.rects({ output("DP-1", 0, 0, 2560, 1440, true, 1.0, "normal") })[1]
 check("normal keeps the extents", normalRect.w == 2560 and normalRect.h == 1440)
--- a rotated output and its rotated neighbour tile correctly: the dock maths and
+-- a rotated output and its rotated neighbour tile correctly: the snap slots and
 -- the map both work in the rotated (swapped) space
 local portraitStack = layout.rects({
   output("DP-1", 0, -2560, 2560, 1440, true, 1.0, "90"),
   output("eDP-1", 0, 0, 1920, 1080),
 })
-check("a rotated monitor docks against swapped extents", portraitStack[1].w == 1440 and portraitStack[1].h == 2560)
--- a rotated monitor docks against its own swapped extents: a 2560x1440 panel
--- turned on its side is 1440 wide and 2560 tall, so docking above a 1080-tall
--- laptop puts it at -2560, not -1440
-local portraitDock = layout.dock(
-  { x = 0, y = 0, w = portraitStack[1].w, h = portraitStack[1].h },
-  { { x = 0, y = 0, w = 1920, h = 1080 } }, "up")
-check("dock uses the rotated height", portraitDock.y == -2560 and portraitDock.x == 0)
+check("a rotated monitor is measured in swapped extents", portraitStack[1].w == 1440 and portraitStack[1].h == 2560)
+-- a rotated monitor snaps against its own swapped extents: a 2560x1440 panel
+-- turned on its side is 1440 wide and 2560 tall, so the slot above a
+-- 1080-tall laptop is at -2560, not -1440
+local portraitSlots = layout.slots(
+  { x = 0, y = -2560, w = portraitStack[1].w, h = portraitStack[1].h },
+  { { x = 0, y = 0, w = 1920, h = 1080 } })
+check("snap slots use the rotated height", (function()
+  for _, slot in ipairs(portraitSlots) do
+    if slot.x == 0 and slot.y == -2560 and slot.h == 2560 then
+      return true
+    end
+  end
+  return false
+end)())
 
 local map = layout.map(rects, 400, 150)
 check("stacked arrangement is two bands", #map.bands == 2)
@@ -392,55 +519,6 @@ local gappedPlan = layout.plan(layout.map(gapped, 1000, 100))
 check("a gap between monitors becomes a spacer", gappedPlan.rows[1].items[2].offsetX == 50)
 check("gapped plan replays to the map positions", replayPlan(gappedPlan))
 
--- ── docking: where a placement button puts the monitor ───────────────────────
-
-local DP1 = { x = 0, y = -1440, w = 2560, h = 1440 }
-local EDP1 = { x = 0, y = 0, w = 1920, h = 1080 }
-local ORIGIN = { { x = 0, y = 0, w = 2560, h = 1440 } }
-
--- the neighbour sits at the origin: the move is one axis only, the off-axis
--- coordinate comes out 0
-local right = layout.dock(EDP1, ORIGIN, "right")
-check("right docks past the neighbour's right edge", right.x == 2560)
-check("right keeps y at 0 against an origin neighbour", right.y == 0)
-local left = layout.dock(EDP1, ORIGIN, "left")
-check("left docks before the neighbour's left edge", left.x == -1920)
-check("left keeps y at 0 against an origin neighbour", left.y == 0)
-local up = layout.dock(EDP1, ORIGIN, "up")
-check("up docks above the neighbour's top", up.y == -1080)
-check("up keeps x at 0 against an origin neighbour", up.x == 0)
-local down = layout.dock(EDP1, ORIGIN, "down")
-check("down docks below the neighbour's bottom", down.y == 1440)
-check("down keeps x at 0 against an origin neighbour", down.x == 0)
-
--- the live stack (DP-1 above eDP-1, both at x = 0): a side placement must land
--- level with the monitor it docks against, not stay in its own band
-local liveRight = layout.dock(EDP1, { DP1 }, "right")
-check("right lands level with the neighbour", liveRight.x == 2560 and liveRight.y == DP1.y)
-check("right is adjacent to the neighbour", liveRight.x == DP1.x + DP1.w)
-local liveLeft = layout.dock(EDP1, { DP1 }, "left")
-check("left lands level with the neighbour", liveLeft.x == -EDP1.w and liveLeft.y == DP1.y)
-check("left is adjacent to the neighbour", liveLeft.x + EDP1.w == DP1.x)
-local liveUp = layout.dock(DP1, { EDP1 }, "up")
-check("up lands straight above the neighbour", liveUp.x == EDP1.x and liveUp.y == EDP1.y - DP1.h)
-local liveDown = layout.dock(DP1, { EDP1 }, "down")
-check("down lands straight below the neighbour", liveDown.x == EDP1.x and liveDown.y == EDP1.y + EDP1.h)
-
--- multiple neighbours: the placement clears the whole arrangement
-local wide = layout.dock(EDP1, { DP1, { x = 2560, y = -1440, w = 1920, h = 1080 } }, "right")
-check("right clears every neighbour's right edge", wide.x == 4480)
-check("right still lines up with the top of the arrangement", wide.y == -1440)
-
-check("a lone monitor returns to the origin", (function()
-  local lone = layout.dock(EDP1, {}, "right")
-  return lone.x == 0 and lone.y == 0
-end)())
-local badSide, badReason = layout.dock(EDP1, { DP1 }, "sideways")
-check("an unknown side is refused", badSide == nil and badReason ~= nil)
-
-local frac = layout.dock({ x = 0.4, y = 0.4, w = 1000.5, h = 700.5 }, { { x = 10.5, y = -0.5, w = 1000.5, h = 700.4 } }, "right")
-check("dock returns whole pixels", frac.x == 1011 and frac.y == 0)
-
 -- ── typed coordinates: only whole numbers ever reach the config ──────────────
 
 check("coordinate accepts an integer", layout.coordinate("1440") == 1440)
@@ -458,9 +536,119 @@ check("coordinate rejects trailing junk", (select(1, layout.coordinate("12px")))
 check("coordinate rejects out of range", (select(1, layout.coordinate("100001"))) == nil)
 check("coordinate rejects a fractional number", (select(1, layout.coordinate(12.5))) == nil)
 check("coordinate reasons are returned", (select(2, layout.coordinate("left"))) ~= nil)
-check("coordinateText canonicalises a value", layout.coordinateText(15) == "15")
-check("coordinateText normalises negative zero", layout.coordinateText("-0") == "0")
-check("coordinateText falls back to 0", layout.coordinateText("nonsense") == "0")
+
+-- ── drag and snap: the slots a dragged monitor can land in ────────────────────
+
+local function hasSlot(list, x, y)
+  for _, slot in ipairs(list) do
+    if slot.x == x and slot.y == y then
+      return slot
+    end
+  end
+  return nil
+end
+
+local function overlapsAny(slot, others)
+  for _, other in ipairs(others) do
+    if slot.x < other.x + other.w and other.x < slot.x + slot.w
+      and slot.y < other.y + other.h and other.y < slot.y + slot.h then
+      return true
+    end
+  end
+  return false
+end
+
+-- the live machine: HDMI-A-1 (2560x1440) stacked above eDP-1 (1920x1080)
+local liveHdmi = { name = "HDMI-A-1", x = 1560, y = -2880, w = 2560, h = 1440 }
+local liveEdp = { name = "eDP-1", x = 1560, y = -1440, w = 1920, h = 1080 }
+local hdmiSlots = layout.slots(liveHdmi, { liveEdp })
+
+check("the current spot is kept as the stay slot", (function()
+  local stay = hasSlot(hdmiSlots, 1560, -2880)
+  return stay ~= nil and stay.stay == true
+end)())
+check("right of the laptop, tops level", hasSlot(hdmiSlots, 3480, -1440) ~= nil)
+check("right of the laptop, centred", hasSlot(hdmiSlots, 3480, -1620) ~= nil)
+check("right of the laptop, bottoms level", hasSlot(hdmiSlots, 3480, -1800) ~= nil)
+check("left of the laptop, tops level", hasSlot(hdmiSlots, -1000, -1440) ~= nil)
+check("above the laptop, centred", hasSlot(hdmiSlots, 1240, -2880) ~= nil)
+check("above the laptop, right edges level", hasSlot(hdmiSlots, 920, -2880) ~= nil)
+check("below the laptop, left edges level", hasSlot(hdmiSlots, 1560, -360) ~= nil)
+check("side slots are marked h, stacked ones v", (function()
+  return hasSlot(hdmiSlots, 3480, -1440).axis == "h" and hasSlot(hdmiSlots, 1560, -360).axis == "v"
+end)())
+check("no slot overlaps the neighbour", (function()
+  for _, slot in ipairs(hdmiSlots) do
+    if not slot.stay and overlapsAny(slot, { liveEdp }) then
+      return false
+    end
+  end
+  return true
+end)())
+check("every slot carries the dragged monitor's size", (function()
+  for _, slot in ipairs(hdmiSlots) do
+    if slot.w ~= 2560 or slot.h ~= 1440 then
+      return false
+    end
+  end
+  return true
+end)())
+
+-- same-size monitors: the three alignments collapse into one slot per side
+local twin = layout.slots({ x = 0, y = 0, w = 1920, h = 1080 }, { { x = 1920, y = 0, w = 1920, h = 1080 } })
+check("same-size neighbours give one slot per side plus the stay slot", #twin == 4)
+
+-- three monitors in a row: a slot that would sit on the third one is dropped
+local rowOthers = { { x = 0, y = 0, w = 1920, h = 1080 }, { x = 1920, y = 0, w = 1920, h = 1080 } }
+local rowSlots = layout.slots({ x = 5000, y = 5000, w = 1920, h = 1080 }, rowOthers)
+check("slots between two monitors are dropped", hasSlot(rowSlots, 1920, 0) == nil)
+check("no slot overlaps any other monitor", (function()
+  for _, slot in ipairs(rowSlots) do
+    if not slot.stay and overlapsAny(slot, rowOthers) then
+      return false
+    end
+  end
+  return true
+end)())
+check("slots are whole pixels", (function()
+  local odd = layout.slots({ x = 0, y = 0, w = 1001, h = 701 }, { { x = 0, y = 701, w = 1920, h = 1080 } })
+  for _, slot in ipairs(odd) do
+    if slot.x ~= math.floor(slot.x) or slot.y ~= math.floor(slot.y) then
+      return false
+    end
+  end
+  return true
+end)())
+check("a lone monitor only has its stay slot", #layout.slots({ x = 0, y = 0, w = 10, h = 10 }, {}) == 1)
+
+-- ── the map frame: room for every slot, and stable while it still fits ───────
+
+local liveRects = { liveHdmi, liveEdp }
+local frame = layout.frame(liveRects, 390, 240, 8)
+check("frame fits every slot inside the canvas", (function()
+  for _, rect in ipairs(liveRects) do
+    local others = {}
+    for _, other in ipairs(liveRects) do
+      if other ~= rect then
+        table.insert(others, other)
+      end
+    end
+    if not layout.frameHolds(frame, layout.slots(rect, others), 390, 240) then
+      return false
+    end
+  end
+  return true
+end)())
+check("frameHolds sees a rect pushed off the canvas",
+  not layout.frameHolds(frame, { { x = 100000, y = 0, w = 10, h = 10 } }, 390, 240))
+check("a fixed frame overrides fitting", (function()
+  local fixed = layout.map(liveRects, 390, 240, 0, { scale = 0.05, offsetX = 10, offsetY = 200 })
+  return fixed.scale == 0.05 and fixed.offsetX == 10
+end)())
+
+local insetMap = layout.map({ { name = "A", x = 0, y = 0, w = 2560, h = 1440 } }, 400, 200, 30)
+check("an inset map leaves a margin on the limiting axis",
+  insetMap.items[1].x >= 30 and insetMap.items[1].x + insetMap.items[1].w <= 370)
 
 print(("\n%d passed, %d failed"):format(passed, failed))
 os.exit(failed == 0 and 0 or 1)
