@@ -5,6 +5,7 @@
     "deleted": "Moved to trash",
     "delete_failed": "Could not delete",
     "delete_outside": "the file is outside the wallpaper folder",
+    "delete_not_file": "the target is a folder, not a wallpaper file",
     "no_realpath": "realpath is not installed"
   },
   "settings": {

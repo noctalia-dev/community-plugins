@@ -410,19 +410,21 @@ local function scanDir(dir, list, depth)
   for _, name in ipairs(entries) do
     if name ~= "." and name ~= ".." and name:sub(1, 1) ~= "." then
       local full = dir .. "/" .. name
+      local info = noctalia.fileInfo(full)
       if isImage(name) then
-        local clean = name:gsub("%.%w+$", "")
-        list[#list + 1] = {
-          path = full,
-          filename = name,
-          name = clean,
-          sortKey = naturalKey(clean),
-        }
-      else
-        local info = noctalia.fileInfo(full)
-        if info and info.isDir then
-          scanDir(full, list, depth + 1)
+        -- A symlink with an image suffix is followed by fileInfo, so a link to
+        -- a directory never becomes a card and never reaches the delete.
+        if info and not info.isDir then
+          local clean = name:gsub("%.%w+$", "")
+          list[#list + 1] = {
+            path = full,
+            filename = name,
+            name = clean,
+            sortKey = naturalKey(clean),
+          }
         end
+      elseif info and info.isDir then
+        scanDir(full, list, depth + 1)
       end
     end
   end
@@ -598,21 +600,26 @@ local function realPaths(paths, cb)
 end
 
 local function insideRoot(target, root)
-  if target == root then return true end
+  -- The folder itself is not a wallpaper. A symlink with an image suffix that
+  -- points back at it resolves to the root, and a delete would then move the
+  -- whole folder instead of one image, so only a path strictly below counts.
+  if target == root then return false end
   local prefix = root:sub(-1) == "/" and root or (root .. "/")
   return target:sub(1, #prefix) == prefix
 end
 
--- The rename that parks a wallpaper without gio. mv -n claims the destination
--- with a no-replace rename, so a name that already exists -- including a
--- dangling symlink, which fileExists does not see -- is never replaced and no
--- check of ours can be overtaken by another writer. mv -n also reports success
--- when it skipped the move, so the source is checked afterwards: only a source
+-- The rename that parks a wallpaper without gio. -T keeps the parked name a
+-- name: without it mv treats an existing directory or a symlink to one as the
+-- destination folder and moves the wallpaper inside it, which can leave the
+-- wallpaper folder entirely. With -T an occupied name is skipped, so a name
+-- that already exists -- including a dangling symlink, which fileExists does
+-- not see -- is never replaced and nothing is moved into it. mv -n also reports
+-- success when it skipped, so the source is checked afterwards: only a source
 -- that is gone means the name was claimed.
 local function parkFile(target, n, cb)
   local parked = n == 0 and (target .. ".trashed") or string.format("%s.trashed.%d", target, n)
 
-  local started = noctalia.runAsync({ "mv", "-n", "--", target, parked }, function(result)
+  local started = noctalia.runAsync({ "mv", "-n", "-T", "--", target, parked }, function(result)
     if result.exitCode ~= 0 then
       local message = trim(result.stderr)
       cb(false, message ~= "" and message or "mv failed")
@@ -645,8 +652,22 @@ local function trashFile(path, root, cb)
       return
     end
     local target, folder = resolved[1], resolved[2]
+    if target == folder then
+      -- A symlink with an image suffix can point back at the folder itself.
+      cb(false, tr("notify.delete_not_file"))
+      return
+    end
     if not insideRoot(target, folder) then
       cb(false, tr("notify.delete_outside"))
+      return
+    end
+
+    -- Below the root a resolved path can still be a folder: a symlink with an
+    -- image suffix pointing at a subdirectory resolves inside the root, and a
+    -- move would take the folder rather than one image.
+    local info = noctalia.fileInfo(target)
+    if not info or info.isDir then
+      cb(false, tr("notify.delete_not_file"))
       return
     end
 
