@@ -17,10 +17,9 @@ No external commands. A personal access token from [developer.tibber.com](https:
 
 ## Usage
 
-Install the plugin from the Noctalia plugin store, or add this repository as a source:
+Install the plugin from the Noctalia plugin store:
 
 ```sh
-noctalia msg plugins source add neoscaler git https://github.com/neoscaler/noctalia-plugins
 noctalia msg plugins enable neoscaler/tibber
 ```
 

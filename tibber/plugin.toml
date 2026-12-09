@@ -6,7 +6,7 @@ author = "neoscaler"
 license = "MIT"
 icon = "bolt"
 description = "Tibber electricity prices in the bar, panel and desktop widget, with cheapest and most expensive times."
-tags = ["network", "panel", "bar", "service", "demo"]
+tags = ["network", "panel", "bar", "service", "desktop"]
 dependencies = []
 
 # Personal access token from https://developer.tibber.com. Empty = public demo
