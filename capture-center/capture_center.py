@@ -176,7 +176,8 @@ def snapshot(objects, direct_camera):
     camera, mic, screen = AppSet(), AppSet(), AppSet()
 
     for link in objects.values():
-        if link.get("type") != LINK or not link.get("info"):
+        # Only active links carry media; paused, negotiating, or failed ones do not.
+        if link.get("type") != LINK or not link.get("info") or link["info"].get("state") != "active":
             continue
         out = objects.get(link["info"].get("output-node-id"))
         sink = objects.get(link["info"].get("input-node-id"))
@@ -371,7 +372,7 @@ PROTOCOL_VERSION = 1
 # No client for this long after the last one left (or since start): exit.
 PREVIEW_IDLE_EXIT_S = 3.0
 PREVIEW_FIRST_CLIENT_S = 10.0
-# The camera has this long to deliver the first frame.
+# The camera has this long to deliver the first frame, and later each next one.
 PREVIEW_FIRST_FRAME_S = 8.0
 
 
@@ -476,7 +477,13 @@ class Preview:
                 # is enough: it is only written between a REQUEST and the FRAME answering it.
                 while self.receive(client) == (MSG_REQUEST, 0):
                     with self.condition:
+                        # A stalled camera keeps gst-launch alive without frames, and this wait
+                        # would never notice the shell leaving; give up so the camera turns off.
+                        stall = time.monotonic() + PREVIEW_FIRST_FRAME_S
                         while not self.stopped.is_set() and (self.latest is None or self.version == sent):
+                            if time.monotonic() >= stall:
+                                self.fail("The camera stopped delivering frames")
+                                return
                             self.condition.wait(0.5)
                         if self.stopped.is_set():
                             return

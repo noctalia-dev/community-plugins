@@ -125,6 +125,11 @@ end
 local function syncPreview()
   local cam = section("camera")
   local device = previewDevice(cam)
+  -- An app took the camera outside PipeWire after the preview started: unmounting the
+  -- stream lets the companion exit, so the app gets the camera to itself.
+  if preview.socket ~= nil and device ~= nil and device.heldDirectly then
+    preview.socket, preview.status, preview.detail = nil, "off", nil
+  end
   -- Never open a camera another app holds outside PipeWire: on some drivers (apple-isp)
   -- the second opener stalls the device for that app, freezing its video.
   if
@@ -196,7 +201,6 @@ local function previewNodes(cam)
       width = PREVIEW_W,
       height = PREVIEW_H,
       radius = 10,
-      fit = "cover",
     }),
   }
 end

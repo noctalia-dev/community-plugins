@@ -18,9 +18,10 @@ microphone, switch inputs, and stop a screen share from one menu.
 - `python3` runs the bundled `capture_center.py` helper (standard library only).
 - `pw-dump`, `pw-cli`, and `wpctl` from PipeWire and WirePlumber. Most distributions ship
   them in `pipewire` / `pipewire-utils` and `wireplumber`.
-- `gst-launch-1.0` with the GStreamer PipeWire plugin (`pipewiresrc`) and the base
-  plugins, for the camera preview. Packages are usually `gstreamer1-plugins-base` /
-  `gst-plugins-base` plus `pipewire-gstreamer` / `gst-plugin-pipewire`. Everything else
+- `gst-launch-1.0` with the GStreamer PipeWire plugin (`pipewiresrc`) and the base and
+  good plugins (`videoflip` mirrors the preview), for the camera preview. Packages are
+  usually `gstreamer1-plugins-base` / `gst-plugins-base`, `gstreamer1-plugins-good` /
+  `gst-plugins-good`, plus `pipewire-gstreamer` / `gst-plugin-pipewire`. Everything else
   works without it.
 - A PipeWire session. Screen sharing is detected through the screencast streams that
   xdg-desktop-portal backends create, so it works on any compositor with a PipeWire

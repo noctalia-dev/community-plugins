@@ -10,7 +10,7 @@ local M = {}
 local TIMEOUT_MS = 5000
 
 local function run(argv, onDone)
-  noctalia.runAsync(argv, function(result)
+  local started = noctalia.runAsync(argv, function(result)
     if result.exitCode ~= 0 then
       local detail = noctalia.string.trim(result.stderr ~= "" and result.stderr or result.stdout)
       noctalia.log(`capture-center: {table.concat(argv, " ")} failed ({result.exitCode}): {detail}`)
@@ -20,6 +20,9 @@ local function run(argv, onDone)
       onDone(result.exitCode == 0)
     end
   end, TIMEOUT_MS)
+  if not started and onDone then
+    onDone(false) -- lets callers such as the volume slider leave their busy state
+  end
 end
 
 local function nodeId(id)
