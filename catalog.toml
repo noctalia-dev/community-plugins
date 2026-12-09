@@ -6174,8 +6174,8 @@ tags = ["gaming", "hardware", "desktop", "indicator"]
 [[plugin]]
 id = "genuinemoron/rog-control"
 name = "ROG Control"
-version = "1.0.0"
-updated_at = 1794844331
+version = "1.3.1"
+updated_at = 1796787037
 added_at = 1794844331
 author = "GenuineMoron"
 license = "MIT"
