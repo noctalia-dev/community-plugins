@@ -31,17 +31,19 @@ qBittorrent…).
 - Configurable service buttons on the card and in the panel
 - Explicit `offline` state that keeps the layout, with `—` placeholders and the
   last error in the tooltip
-- English and Brazilian Portuguese translations
+- English translation
 
 ## Requirements
 
 - Noctalia with plugin support (`plugin_api = 43`)
-- `openssh` — the plugin runs `ssh` in batch mode to poll the server
-- `jq` on the local machine; the remote collector also uses `jq` to build the snapshot
-- On the server: access to the Docker socket (user in the `docker` group) if you
-  want the container count — otherwise the field shows `—`
-- A passwordless SSH key for the configured host (the widget runs without a
-  terminal)
+- `openssh` on the local machine — the plugin runs `ssh` in batch mode to poll the server
+- On the monitored server: `jq` (used by `scripts/server-metrics.sh` to build the JSON snapshot)
+- On the monitored server: access to the Docker socket (user in the `docker` group) if you want the container count — otherwise the field shows `—`
+- A passwordless SSH key for the configured host (the widget runs without a terminal)
+
+Optional local commands:
+
+- `brave` and `hyprctl` — only used when "Open Cockpit in a dedicated window" is enabled on Hyprland to focus/reuse an existing Cockpit app window. Falls back to `xdg-open` when unavailable.
 
 ## Installation
 

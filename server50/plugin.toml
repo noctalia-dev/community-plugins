@@ -35,7 +35,7 @@ description_key = "settings.cockpit_url.description"
 [[setting]]
 key = "cockpit_app_window"
 type = "bool"
-default = true
+default = false
 label_key = "settings.cockpit_app_window.label"
 description_key = "settings.cockpit_app_window.description"
 
