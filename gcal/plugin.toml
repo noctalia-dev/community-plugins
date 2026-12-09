@@ -15,7 +15,7 @@ plugin_api = 43
 author = "pietrohansel"
 license = "MIT"
 icon = "calendar"
-description = "Calendar with a fully customizable JSON layout: desktop widget, popup panel and bar widget. Works with any calendar account configured in Noctalia."
+description = "Customizable calendar widget, panel and bar entry for accounts configured in Noctalia."
 tags = ["time", "productivity", "desktop", "panel", "bar"]
 dependencies = []
 

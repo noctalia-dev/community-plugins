@@ -46,15 +46,16 @@ While the first sync has not finished, the widget shows "Waiting for calendar sy
 
 To choose which calendars are visible, edit the account calendar list in Noctalia settings, or use the plugin filters `include_calendars` and `exclude_calendars` (wildcards supported, for example `*family*`).
 
-## Entries
+## Plugin
 
-| Entry | Kind | Description |
-| --- | --- | --- |
-| `calendar_desktop` | Desktop widget | Renders the selected layout preset or a custom layout document. |
-| `calendar_panel` | Panel | Floating panel with month navigation, day selection and agenda. |
-| `agenda_bar` | Bar widget | Compact next-event label with tooltip and panel toggle on click. |
+| Field | Value |
+| --- | --- |
+| ID | `pietro/gcal` |
+| Desktop widget | `calendar_desktop` |
+| Panel | `calendar_panel` |
+| Bar widget | `agenda_bar` |
 
-## IPC / commands
+## Usage
 
 Open or close the panel:
 
@@ -62,7 +63,7 @@ Open or close the panel:
 noctalia msg panel-toggle pietro/gcal:calendar_panel
 ```
 
-## Desktop widget
+### Desktop widget
 
 Add it from the UI (**Settings -> Desktop -> Enable editor -> Add widget**) or declare it in `~/.config/noctalia/config.toml`:
 
