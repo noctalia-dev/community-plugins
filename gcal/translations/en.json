@@ -2,7 +2,7 @@
   "calendar": {
     "all_day": "All day",
     "untitled": "Untitled event",
-    "syncing": "Waiting for Google Calendar sync...",
+    "syncing": "Waiting for calendar sync...",
     "no_events": "No events",
     "today": "Today",
     "open_event": "Open event",

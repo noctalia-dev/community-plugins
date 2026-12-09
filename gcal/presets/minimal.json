@@ -15,7 +15,7 @@
       "items": [
         {
           "type": "glyph",
-          "name": "brand-google",
+          "name": "calendar-event",
           "size": 16,
           "color": "$accent"
         },

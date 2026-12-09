@@ -162,7 +162,7 @@
       "items": [
         {
           "type": "label",
-          "text": "Próximo: {{next.title}}",
+          "text": "Next: {{next.title}}",
           "fontSize": 10,
           "color": "$muted",
           "maxLines": 1,
