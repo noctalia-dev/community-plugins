@@ -17,7 +17,7 @@ local depsOk = noctalia.commandExists("jq") and noctalia.commandExists("curl")
 -- history takes longer than that to scan. 60 s is the host's maximum.
 local FETCH_TIMEOUT_MS = 60000
 local fetching = false
-local started = false
+local refetchAfterConfigChange = false
 
 local function publishStatus(state, message)
   noctalia.state.set("status", { state = state, available = depsOk, message = message or "" })
@@ -44,8 +44,26 @@ local function fetch()
   fetching = true
   publishStatus("loading")
 
-  local launched = noctalia.runAsync(`bash '{scriptPath}' --json`, function(result)
+  local args = { "bash", scriptPath, "--json" }
+  local dirs = noctalia.getConfig("profile_dirs")
+  if type(dirs) == "table" then
+    local names = {}
+    for name in dirs do table.insert(names, name) end
+    table.sort(names)
+    for _, name in names do
+      table.insert(args, "--profile")
+      table.insert(args, name)
+      table.insert(args, dirs[name])
+    end
+  end
+
+  local launched = noctalia.runAsync(args, function(result)
     fetching = false
+    if refetchAfterConfigChange then
+      refetchAfterConfigChange = false
+      fetch()
+      return
+    end
 
     if type(result) ~= "table" or result.success == false or result.exitCode ~= 0 then
       noctalia.log("claudecode: get-claude-usage failed")
@@ -74,13 +92,12 @@ end
 -- DMS "refresh on start, then every N minutes" behavior for free.
 function update()
   noctalia.setUpdateInterval(intervalMs())
-  if not started then
-    started = true
-    if not depsOk then
-      publishStatus("error", "jq and curl are required")
-    end
-  end
   fetch()
+end
+
+function onConfigChanged()
+  if fetching then refetchAfterConfigChange = true end
+  update()
 end
 
 -- The bar widget bumps this nonce on click to force an out-of-band refresh.

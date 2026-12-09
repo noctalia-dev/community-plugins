@@ -1,6 +1,7 @@
 {
   "all": "All",
   "all_time": "All-time",
+  "bar_windows": "On the bar",
   "close": "Close",
   "currency": {
     "auto_default": "usd"
@@ -8,11 +9,15 @@
   "daily_activity": "Daily Activity",
   "day_detail": "{day} · {tokens} tokens · {cost}",
   "days": "Mo,Tu,We,Th,Fr,Sa,Su",
+  "default_profile": "Default",
   "loading": "Claude Code Usage — loading…",
   "models_this_week": "Models This Week",
+  "model_window_unavailable": "Claude did not report a weekly limit for {model} on this account.",
   "month": "Month",
   "msgs": "msgs",
   "pace": {
+    "claude_critical": "Claude critical warning",
+    "claude_high": "Claude warning",
     "on": "On pace",
     "over": "over pace",
     "over_quota": "Over quota",
@@ -20,8 +25,12 @@
   },
   "plan": "Plan",
   "profile": "Profile",
+  "profile_name_whitespace": "Remove the spaces around {profile} in Profile directories.",
+  "profile_unavailable": "Profile {profile} unavailable. Check its config directory and Claude Code sign-in.",
+  "quota_left": "{percent}% left",
   "rate_windows": "Rate Windows",
   "refresh": "Refresh",
+  "refresh_failed": "Refresh failed",
   "refreshing": "Refreshing…",
   "resets_in": "Resets in",
   "resetting": "Resetting…",
@@ -40,16 +49,6 @@
         "usd": "USD ($)"
       }
     },
-    "pill_extras": {
-      "description": "What to show beside the percentage. Describes the window the bar metric tracks (the 5-hour one under “Both”).",
-      "label": "Bar extras",
-      "options": {
-        "both": "Time left + pace",
-        "countdown": "Time left",
-        "none": "Nothing",
-        "pace": "Pace (↑/↓ points)"
-      }
-    },
     "pill_metric": {
       "description": "Which rate window the bar pill shows.",
       "label": "Bar metric",
@@ -60,13 +59,26 @@
       }
     },
     "pill_style": {
-      "description": "How the bar pill draws the utilization. The ring tracks the 5-hour window when the metric is “Both”.",
+      "description": "Glyph and Usage ring show allowance used. Quota track and Quota ring show allowance left and time to reset.",
       "label": "Bar style",
       "options": {
-        "glyph_text": "Glyph + percentage",
-        "ring": "Ring only",
-        "ring_text": "Ring + percentage"
+        "glyph_text": "Glyph",
+        "ring_text": "Usage ring",
+        "quota_track": "Quota track",
+        "remaining_ring": "Quota ring"
       }
+    },
+    "pill_weekly_model": {
+      "description": "Enter a model name from the usage panel, such as Fable. Leave blank for the plan-wide weekly limit.",
+      "label": "Weekly model"
+    },
+    "profile": {
+      "description": "Pin this widget to a name from Profile directories, or enter default. Leave blank for the original default view.",
+      "label": "Profile"
+    },
+    "profile_dirs": {
+      "description": "Map profile names to Claude Code config directories. Use absolute paths or paths starting with ~/.",
+      "label": "Profile directories"
     },
     "refresh_interval": {
       "description": "How often to fetch usage data (minutes).",
@@ -86,9 +98,21 @@
     "ring_track_color": {
       "label": "Ring track fallback color"
     },
-    "show_glyph": {
-      "description": "Only applies to the glyph + percentage style.",
-      "label": "Show glyph"
+    "show_pace": {
+      "description": "Show how many percentage points you are ahead of pace (↑) or behind (↓).",
+      "label": "Show pace"
+    },
+    "show_percentage": {
+      "description": "Show percentages beside the graphic or glyph.",
+      "label": "Show percentages"
+    },
+    "show_profile_name": {
+      "description": "Show the profile name on this pill. The tooltip also identifies pinned profiles.",
+      "label": "Show profile name"
+    },
+    "show_time_left": {
+      "description": "Show the countdown to the next reset.",
+      "label": "Show time left"
     }
   },
   "settings_tooltip": "Plugin settings",
@@ -98,6 +122,7 @@
   "token_consumption": "Token Consumption",
   "tokens": "tokens",
   "unavailable": "Claude Code Usage unavailable",
+  "unavailable_short": "Unavailable",
   "used": "used",
   "week": "Week",
   "window": {
