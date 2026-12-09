@@ -483,7 +483,7 @@ local function monitorBox(item, isSelected)
     justify = "center", align = "center", padding = 0, gap = 0,
     radius = 4,
     fill = isSelected and "primary/0.22" or "surface_container_high/0.9",
-    border = isSelected and "primary" or "outline/0.7",
+    border = isSelected and "primary" or "outline_variant",
     borderWidth = isSelected and 2 or 1,
     onClick = function()
       selectMonitor(item.name)
