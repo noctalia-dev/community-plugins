@@ -6781,3 +6781,16 @@ icon = "photo"
 description = "One browser for image and video wallpapers: local library, favorites, Wallhaven, MoeWalls, MotionBGS, GitHub."
 plugin_api = 56
 tags = ["wallpaper", "video", "panel", "service"]
+
+[[plugin]]
+id = "mhdomer/vanish-cam"
+name = "VanishCam"
+version = "2.0.0"
+updated_at = 1796780983
+added_at = 1796780983
+author = "Mohamed Makhlouf (Mhdomer)"
+license = "MIT"
+icon = "video-off"
+description = "Virtual webcam studio for VanishCam with live mode hot-swap, freeze, blur, mirror, Snap excuses, and virtual BGs."
+plugin_api = 43
+tags = ["bar", "panel", "media", "privacy"]
