@@ -6729,3 +6729,16 @@ icon = "layout-kanban"
 description = "Kanban board with workspaces, custom columns, subtasks and markdown details."
 plugin_api = 43
 tags = ["productivity", "utility", "bar", "panel"]
+
+[[plugin]]
+id = "ghillb/prompt-library"
+name = "Prompt Library"
+version = "0.1.3"
+updated_at = 1796776936
+added_at = 1796776936
+author = "ghillb"
+license = "MIT"
+icon = "books"
+description = "Organise reusable prompts in categories, then copy or paste them into the focused window."
+plugin_api = 33
+tags = ["bar", "panel", "productivity", "ai", "utility"]
