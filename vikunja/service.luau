@@ -1251,16 +1251,16 @@ local function fullTaskBody(raw, changes)
   return body
 end
 
--- Calls back with the POST response, or with (nil, error) if the task
--- couldn't be read first.
-local function updateTask(taskId, changes, callback)
+-- Reads the task, then POSTs it back with makeChanges(raw) applied. Calls back
+-- with (nil, error) if the read fails, else with the POST response.
+local function updateTask(taskId, makeChanges, callback)
   apiRequest("GET", "tasks/" .. taskId, nil, function(res)
     local raw, err = decodeBody(res)
     if type(raw) ~= "table" or raw.id == nil then
       callback(nil, err or "could not read the task")
       return
     end
-    apiRequest("POST", "tasks/" .. taskId, fullTaskBody(raw, changes), function(res2)
+    apiRequest("POST", "tasks/" .. taskId, fullTaskBody(raw, makeChanges(raw)), function(res2)
       callback(res2, nil)
     end)
   end)
@@ -1280,13 +1280,19 @@ local function completeTask(command)
   publishSnapshot()
   -- The button is the only way back from done, so it toggles.
   local target = task.done ~= true
-  updateTask(task.id, { done = target }, function(res, readErr)
+  updateTask(task.id, function()
+    return { done = target }
+  end, function(res, readErr)
+    if readErr ~= nil then
+      finishAction(command, false, noctalia.tr("result.failed", { error = readErr }))
+      return
+    end
     local data, err = decodeBody(res)
     local ok = data ~= nil and (res.status == nil or res.status < 400)
     if ok then
       finishAction(command, true, noctalia.tr(target and "result.completed" or "result.reopened", { title = task.title }))
     else
-      finishAction(command, false, noctalia.tr("result.failed", { error = readErr or err or "complete failed" }))
+      finishAction(command, false, noctalia.tr("result.failed", { error = err or "complete failed" }))
     end
   end)
 end
@@ -1306,38 +1312,31 @@ local function postponeTask(command)
 
   setBusy(true)
   publishSnapshot()
-  -- Re-read the task so a due date changed elsewhere is respected.
-  apiRequest("GET", "tasks/" .. task.id, nil, function(res)
-    local raw, err = decodeBody(res)
-    if type(raw) ~= "table" or raw.id == nil then
-      finishAction(command, false, noctalia.tr("result.failed", {
-        error = err or "could not read the task",
-      }))
-      return
-    end
+  -- The due date comes from the fresh read, so a change made elsewhere is respected.
+  local target
+  updateTask(task.id, function(raw)
     local due = parseDue(raw.due_date) or task.due
     local base = due and startOfLocalDay(due) or startOfLocalDay()
-    local target = dayShift(base, days)
-    do
-      local dueString = dueStringFor(target)
-      apiRequest("POST", "tasks/" .. task.id, fullTaskBody(raw, { due_date = dueString }), function(res2)
-        local data2, err2 = decodeBody(res2)
-        local ok = data2 ~= nil and (res2.status == nil or res2.status < 400)
-        if not ok then
-          finishAction(command, false, noctalia.tr("result.failed", {
-            error = err2 or err or "postpone failed",
-          }))
-          return
-        end
-        -- A comment keeps the history readable in Vikunja itself.
-        apiRequest("PUT", `tasks/{task.id}/comments`, { comment = `+{days}d (Noctalia)` }, function()
-          finishAction(command, true, noctalia.tr("result.postponed", {
-            title = task.title,
-            date = dateLabel(target),
-          }))
-        end)
-      end)
+    target = dayShift(base, days)
+    return { due_date = dueStringFor(target) }
+  end, function(res, readErr)
+    if readErr ~= nil then
+      finishAction(command, false, noctalia.tr("result.failed", { error = readErr }))
+      return
     end
+    local data, err = decodeBody(res)
+    local ok = data ~= nil and (res.status == nil or res.status < 400)
+    if not ok then
+      finishAction(command, false, noctalia.tr("result.failed", { error = err or "postpone failed" }))
+      return
+    end
+    -- A comment keeps the history readable in Vikunja itself.
+    apiRequest("PUT", `tasks/{task.id}/comments`, { comment = `+{days}d (Noctalia)` }, function()
+      finishAction(command, true, noctalia.tr("result.postponed", {
+        title = task.title,
+        date = dateLabel(target),
+      }))
+    end)
   end)
 end
 
