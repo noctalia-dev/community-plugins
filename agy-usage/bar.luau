@@ -207,9 +207,9 @@ local function render()
 		for i, b in ipairs(windows) do
 			if i > 1 then
 				if isVertical then
-					table.insert(children, ui.box({ width = 18, height = 1, radius = 1, fill = "outline/0.35" }))
+					table.insert(children, ui.box({ width = 18, height = 1, radius = 1, fill = "outline_variant/0.35" }))
 				else
-					table.insert(children, ui.box({ width = 1, height = 12, radius = 1, fill = "outline/0.40" }))
+					table.insert(children, ui.box({ width = 1, height = 12, radius = 1, fill = "outline_variant/0.40" }))
 				end
 			end
 			table.insert(children, windowView(b, opts, isVertical))

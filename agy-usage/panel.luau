@@ -74,7 +74,7 @@ local function body()
 	local out = {}
 	for _, group in ipairs(groups) do
 		if #out > 0 then
-			table.insert(out, ui.separator({ spacing = 11, color = "outline/0.35" }))
+			table.insert(out, ui.separator({ spacing = 11, color = "outline_variant/0.35" }))
 		end
 		table.insert(out, groupSection(group))
 	end
