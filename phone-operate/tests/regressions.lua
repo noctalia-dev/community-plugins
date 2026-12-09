@@ -114,18 +114,40 @@ elseif mode == "panel" then
 		["pc.imageMap"] = {},
 		["pc.aliasMap"] = {},
 		["pc.trTable"] = {},
+		["pc.recentFiles"] = {},
 	}
 	local lastTree = nil
 	local rendered = 0
+	local sentCmds = {}
+	local symlinks = {["/mockhome/link"] = "/mnt/photos/album"}
 	local fs = {
-		["/mockhome"] = {isDir = true, entries = {"Downloads", "Pictures", "BigList", "space dir "}},
+		["/mockhome"] = {isDir = true, entries = {"Downloads", "Pictures", "BigList", "space dir ", "photo.jpg"}},
+		["/mockhome/photo.jpg"] = {isDir = false, size = 111, mtime = 5},
 		["/mockhome/Downloads"] = {isDir = true, entries = {"sub"}},
 		["/mockhome/Downloads/sub"] = {isDir = true, entries = {}},
 		["/mockhome/Pictures"] = {isDir = true, entries = {"avatar.png"}},
 		["/mockhome/Pictures/avatar.png"] = {isDir = false, size = 512, mtime = 10},
 		["/mockhome/space dir "] = {isDir = true, entries = {"note "}},
 		["/mockhome/space dir /note "] = {isDir = false, size = 5, mtime = 10},
+		["/mnt"] = {isDir = true, entries = {"photos"}},
+		["/mnt/photos"] = {isDir = true, entries = {"album", "photo.jpg"}},
+		["/mnt/photos/photo.jpg"] = {isDir = false, size = 999, mtime = 20},
+		["/mnt/photos/album"] = {isDir = true, entries = {"inside.jpg"}},
+		["/mnt/photos/album/inside.jpg"] = {isDir = false, size = 333, mtime = 21},
 	}
+	local function resolveMockFs(p)
+		if type(p) ~= "string" or p:sub(1, 1) ~= "/" then return p end
+		local cur = ""
+		for seg in p:gmatch("[^/]+") do
+			if seg == ".." then
+				cur = cur:match("^(.*)/[^/]+$") or ""
+			elseif seg ~= "." then
+				cur = cur .. "/" .. seg
+				if symlinks[cur] then cur = symlinks[cur] end
+			end
+		end
+		return (cur == "") and "/" or cur
+	end
 	local bigEntries = {}
 	for i = 1, 450 do
 		local name = string.format("file_%03d.txt", i)
@@ -134,7 +156,12 @@ elseif mode == "panel" then
 	end
 	fs["/mockhome/BigList"] = {isDir = true, entries = bigEntries}
 	local listDirCalls = {}
+	local fileInfoCalls = {}
 	local deferredRuns = {}
+
+	local commonPanelMock = {}
+	for k, v in pairs(commonMock) do commonPanelMock[k] = v end
+	commonPanelMock.sendCmd = function(cmd) table.insert(sentCmds, cmd) end
 
 	local function findNodes(root, pred, acc)
 		acc = acc or {}
@@ -157,7 +184,11 @@ elseif mode == "panel" then
 
 	local env = setmetatable({
 		ui = makeUi(),
-		require = makeRequire(),
+		require = function(path)
+			if path:find("common", 1, true) then return commonPanelMock end
+			if path:find("persistence", 1, true) then return persistenceMock end
+			error("unexpected require: " .. tostring(path))
+		end,
 		panel = {render = function(tree) rendered = rendered + 1; lastTree = tree end, close = noop},
 		noctalia = {
 			state = {
@@ -179,14 +210,15 @@ elseif mode == "panel" then
 				assert(type(dir) == "string" and dir:sub(1, 1) == "/",
 					"listDir called with non-absolute path: " .. tostring(dir))
 				table.insert(listDirCalls, dir)
-				local entry = fs[dir]
+				local entry = fs[resolveMockFs(dir)]
 				if not entry or not entry.isDir then return nil, "no such dir" end
 				return entry.entries
 			end,
 			fileInfo = function(p)
 				assert(type(p) == "string" and p:sub(1, 1) == "/",
 					"fileInfo called with non-absolute path: " .. tostring(p))
-				local e = fs[p]
+				table.insert(fileInfoCalls, p)
+				local e = fs[resolveMockFs(p)]
 				if not e then return nil end
 				return {isDir = e.isDir, size = e.size or 0, mtime = e.mtime or 0}
 			end,
@@ -213,7 +245,7 @@ elseif mode == "panel" then
 	env.render()
 	assert(rendered == 1, "panel did not render")
 
-	-- Open picker (starts in Downloads), test child & parent relative resolution, >256-row UI chunking, and external Load more
+	-- Open picker and verify .. is preserved across symlinks in path bar, parent navigation, and Recents
 	local shareBtn = findNodes(lastTree, function(n) return n.kind == "button" and n.props.key == "t-share" end)
 	shareBtn[1].props.onClick()
 	local pathIn = findNodes(lastTree, function(n) return n.kind == "input" and n.props.key and n.props.key:find("pick-path-", 1, true) end)
@@ -221,9 +253,49 @@ elseif mode == "panel" then
 	assert(listDirCalls[#listDirCalls] == "/mockhome/Downloads/sub",
 		"relative child dir must resolve against active directory, got: " .. tostring(listDirCalls[#listDirCalls]))
 	pathIn = findNodes(lastTree, function(n) return n.kind == "input" and n.props.key and n.props.key:find("pick-path-", 1, true) end)
-	pathIn[1].props.onSubmit("../../BigList")
-	assert(listDirCalls[#listDirCalls] == "/mockhome/BigList",
-		"relative parent traversal must normalize cleanly, got: " .. tostring(listDirCalls[#listDirCalls]))
+	pathIn[1].props.onSubmit("/mockhome/link/../album")
+	assert(listDirCalls[#listDirCalls] == "/mockhome/link/../album",
+		"must preserve .. across symlinks, got: " .. tostring(listDirCalls[#listDirCalls]))
+	assert(#findNodes(lastTree, function(n) return n.kind == "row" and n.props.key and n.props.key:find("inside.jpg", 1, true) end) == 1,
+		"symlink traversal must list /mnt/photos/album")
+	-- Navigating up from .../album goes to .../link/.., and up again appends /.. rather than descending into /link
+	local upBtn = findNodes(lastTree, function(n) return n.kind == "button" and n.props.key == "pick-up" end)
+	upBtn[1].props.onClick()
+	assert(listDirCalls[#listDirCalls] == "/mockhome/link/..",
+		"up from /mockhome/link/../album expected /mockhome/link/.., got: " .. tostring(listDirCalls[#listDirCalls]))
+	upBtn = findNodes(lastTree, function(n) return n.kind == "button" and n.props.key == "pick-up" end)
+	upBtn[1].props.onClick()
+	assert(listDirCalls[#listDirCalls] == "/mockhome/link/../..",
+		"up from .../.. must append /.. rather than strip it, got: " .. tostring(listDirCalls[#listDirCalls]))
+
+	-- Recents must keep .. in recent file paths so fileInfo/share target /mnt/photos/photo.jpg instead of /mockhome/photo.jpg
+	values["pc.recentFiles"] = {"/mockhome/link/../photo.jpg"}
+	local recentsPlace = findNodes(lastTree, function(n)
+		return n.kind == "row" and n.props.key and n.props.key:find("__recents__", 1, true)
+	end)
+	recentsPlace[1].children[1].props.onClick()
+	assert(fileInfoCalls[#fileInfoCalls] == "/mockhome/link/../photo.jpg",
+		"Recents must preserve .. before fileInfo, got: " .. tostring(fileInfoCalls[#fileInfoCalls]))
+	local recentRow = findNodes(lastTree, function(n)
+		return n.kind == "row" and n.props.key and n.props.key:find("/mockhome/link/../photo.jpg", 1, true)
+	end)
+	assert(#recentRow == 1, "expected recent entry with preserved .. path")
+	local sizeLabels = findNodes(recentRow[1], function(n)
+		return n.kind == "label" and type(n.props.text) == "string" and n.props.text:find("999 B", 1, true) ~= nil
+	end)
+	assert(#sizeLabels == 1, "Recents must resolve /mockhome/link/../photo.jpg to /mnt/photos/photo.jpg (999 B)")
+	recentRow[1].props.onClick()
+	local confirmBtn = findNodes(lastTree, function(n) return n.kind == "button" and n.props.key == "pick-confirm" end)
+	confirmBtn[1].props.onClick()
+	assert(sentCmds[#sentCmds].op == "share_file" and sentCmds[#sentCmds].paths[1] == "/mockhome/link/../photo.jpg")
+
+	-- Reopen picker, navigate via relative path, test >256-row UI chunking + external Load more + trailing spaces
+	shareBtn = findNodes(lastTree, function(n) return n.kind == "button" and n.props.key == "t-share" end)
+	shareBtn[1].props.onClick()
+	pathIn = findNodes(lastTree, function(n) return n.kind == "input" and n.props.key and n.props.key:find("pick-path-", 1, true) end)
+	pathIn[1].props.onSubmit("../BigList")
+	assert(listDirCalls[#listDirCalls] == "/mockhome/Downloads/../BigList",
+		"relative parent traversal must preserve .. cleanly, got: " .. tostring(listDirCalls[#listDirCalls]))
 	while #deferredRuns > 0 do table.remove(deferredRuns, 1)({exitCode = 0}) end
 	assertMaxChildren(lastTree, 256)
 	local scrollNode = findNodes(lastTree, function(n) return n.kind == "scroll" and n.props.key == "pick-scroll" end)
@@ -245,8 +317,8 @@ elseif mode == "panel" then
 	assert(#findNodes(lastTree, function(n) return n.kind == "column" and n.props.key and n.props.key:find("pick-gtile-", 1, true) end) == 450)
 	pathIn = findNodes(lastTree, function(n) return n.kind == "input" and n.props.key and n.props.key:find("pick-path-", 1, true) end)
 	pathIn[1].props.onSubmit("../space dir ")
-	assert(listDirCalls[#listDirCalls] == "/mockhome/space dir ",
-		"relative path with spaces must resolve cleanly, got: " .. tostring(listDirCalls[#listDirCalls]))
+	assert(listDirCalls[#listDirCalls] == "/mockhome/Downloads/../BigList/../space dir ",
+		"relative path with spaces must resolve cleanly and preserve .., got: " .. tostring(listDirCalls[#listDirCalls]))
 
 	print("ok: panel builds dense UI child lists for connected/charging devices and handles >256 picker items")
 elseif mode == "service" then
@@ -322,6 +394,11 @@ elseif mode == "service" then
 	watches["pc.cmd"]({op = "sms_send", device = "dev1", destination = "123", text = "hi", attachment = "/tmp/att #1 ", seq = 3})
 	assert(#asyncCmds == 1 and asyncCmds[1]:find("--attachment 'file:///tmp/att%20%231%20'", 1, true) ~= nil,
 		"expected encoded attachment URL, got: " .. tostring(asyncCmds[1]))
+
+	asyncCmds = {}
+	watches["pc.cmd"]({op = "share_file", device = "dev1", paths = {"/mockhome/link/../photo.jpg"}, seq = 4})
+	assert(#asyncCmds == 1 and asyncCmds[1] == "kdeconnect-cli --share 'file:///mockhome/link/../photo.jpg' -d 'dev1'",
+		"expected file:// URL preserving .. segments, got: " .. tostring(asyncCmds[1]))
 
 	print("ok: service encodes file:// URLs and rejects relative paths")
 else

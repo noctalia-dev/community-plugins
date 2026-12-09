@@ -886,12 +886,14 @@ local function previewImageFor(entry)
 	return nil
 end
 
+-- Collapse repeated slashes, "." segments, and trailing slashes while preserving ".."
+-- after non-root segments so symlinks resolve through the filesystem.
 local function normalizeAbsPath(path)
 	if type(path) ~= "string" or path:sub(1, 1) ~= "/" then return nil end
 	local parts = {}
 	for seg in path:gmatch("[^/]+") do
 		if seg == ".." then
-			if #parts > 0 then table.remove(parts) end
+			if #parts > 0 then table.insert(parts, "..") end
 		elseif seg ~= "." then
 			table.insert(parts, seg)
 		end
@@ -929,6 +931,10 @@ end
 
 local function parentDir(dir)
 	if not dir or dir == "" or dir == "/" then return "" end
+	local last = dir:match("([^/]+)$")
+	if last == ".." then
+		return dir .. "/.."
+	end
 	local p = dir:match("^(.*)/[^/]+$")
 	if p == nil or p == "" then return "/" end
 	return p
