@@ -2,12 +2,12 @@ id = "dae/metro-launcher"
 name = "Metro"
 version = "0.1.0"
 plugin_api = 43
-author = "me"
+author = "dae"
 license = "MIT"
 icon = "layout-grid"
 description = "A hybrid Windows 7/8.1 style launcher: search + app list on the left, pinned tiles on the right."
 tags = ["launcher", "panel", "bar", "utility"]
-dependencies = ["python3", "gtk-launch", "xdg-open"]
+dependencies = ["python3", "gtk-launch"]
 
 [[setting]]
 key = "pinned"
@@ -18,7 +18,7 @@ default = ["firefox", "org.kde.dolphin", "kitty", "code", "discord"]
 
 [[setting]]
 key = "tile_columns"
-type = "number"
+type = "int"
 label_key = "settings.tile_columns.label"
 description_key = "settings.tile_columns.description"
 default = 4
@@ -28,7 +28,7 @@ step = 1
 
 [[setting]]
 key = "max_results"
-type = "number"
+type = "int"
 label_key = "settings.max_results.label"
 description_key = "settings.max_results.description"
 default = 10
@@ -38,7 +38,7 @@ step = 1
 
 [[setting]]
 key = "list_action_size"
-type = "number"
+type = "int"
 label_key = "settings.list_action_size.label"
 description_key = "settings.list_action_size.description"
 default = 24
@@ -73,3 +73,11 @@ position = "center"
 open_near_click = false
 dismiss_on_outside_click = true
 keyboard_focus = "exclusive"
+
+[[launcher_provider]]
+id = "apps"
+entry = "launcher.luau"
+prefix = "m"
+glyph = "layout-grid"
+include_in_global_search = true
+

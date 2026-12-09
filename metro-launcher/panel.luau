@@ -33,6 +33,15 @@ local arrangeMode = false
 local lastClickCell = 0
 local lastClickMs = 0
 
+local function configuredCols()
+  local cols = 4
+  local ok, v = pcall(function() return noctalia.getConfig("tile_columns") end)
+  if ok and tonumber(v) then cols = tonumber(v) end
+  if cols < 2 then cols = 2 end
+  if cols > 8 then cols = 8 end
+  return cols
+end
+
 local function trim(s)
   if s == nil then return "" end
   return (string.gsub(s, "^%s*(.-)%s*$", "%1"))
@@ -162,7 +171,7 @@ local function loadGrid()
     if type(raw) == "string" and raw ~= "" then
       local ok, data = pcall(function() return noctalia.json.decode(raw) end)
       if ok and type(data) == "table" and type(data.cells) == "table" then
-        gridCols = tonumber(data.cols) or 4
+        gridCols = tonumber(data.cols) or configuredCols()
         gridRows = tonumber(data.rows) or 4
         if gridCols < 2 then gridCols = 2 end
         if gridCols > 8 then gridCols = 8 end
@@ -181,6 +190,7 @@ local function loadGrid()
   local oldPath = noctalia.pluginDataDir()
   if oldPath then oldPath = oldPath .. "/tiles.json" end
   cells = {}
+  gridCols = configuredCols()
   gridRows = 4
   ensureCells()
   if oldPath then
@@ -507,8 +517,8 @@ local function launchApp(app)
   if string.match(id, "^appimage:") then
     local path = string.sub(id, 10)
     if extra ~= "" then
-      -- simple split by spaces
-      local cmd = {"sh","-lc", string.format('%q', path) .. " " .. extra}
+      -- pass path as argv to avoid shell interpolation of file names
+      local cmd = {"sh", "-c", 'exec "$1" ' .. extra, "sh", path}
       pcall(function() noctalia.runAsync(cmd) end)
     else
       pcall(function() noctalia.runAsync({path}) end)
@@ -517,7 +527,7 @@ local function launchApp(app)
     if extra ~= "" then
       local path = appPath(app)
       if path then
-        pcall(function() noctalia.runAsync({"sh","-lc", "gtk-launch " .. string.format('%q', id) .. " " .. extra}) end)
+        pcall(function() noctalia.runAsync({"sh", "-c", 'exec gtk-launch "$1" ' .. extra, "sh", id}) end)
       else
         pcall(function() noctalia.runAsync({"gtk-launch", id}) end)
       end
@@ -680,7 +690,7 @@ local function openSelectedLocation()
   if type(v) ~= "table" or v.kind ~= "app" then return end
   local p = appPath({ id = v.id })
   if p then
-    pcall(function() noctalia.runAsync({"sh","-lc", "xdg-open " .. string.format('%q', (p:match('(.*/)') or p))}) end)
+    pcall(function() noctalia.revealPath(p) end)
   end
 end
 
@@ -804,7 +814,7 @@ function openListAppLocation()
   if id == "" then return end
   local p = appPath({ id = id })
   if p then
-    pcall(function() noctalia.runAsync({"sh","-lc", "xdg-open " .. string.format('%q', (p:match('(.*/)') or p))}) end)
+    pcall(function() noctalia.revealPath(p) end)
   else
     pcall(function() noctalia.notify("Metro", "No file path found for " .. id) end)
   end
