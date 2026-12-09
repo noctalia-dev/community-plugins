@@ -6690,3 +6690,16 @@ icon = "router"
 description = "Watch an OpenWrt router's DHCP leases and get notified when a new device joins the network."
 plugin_api = 43
 tags = ["bar", "panel", "service", "network", "indicator"]
+
+[[plugin]]
+id = "mumenosman/habits"
+name = "Habits"
+version = "1.0.0"
+updated_at = 1796774433
+added_at = 1796774433
+author = "MumenOsman"
+license = "MIT"
+icon = "circle-check"
+description = "Minimalist habit tracker with progressive completion ring."
+plugin_api = 43
+tags = ["bar", "panel", "productivity"]
