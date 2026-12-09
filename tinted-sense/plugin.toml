@@ -1,0 +1,54 @@
+id = "tintedmage/tinted-sense"
+name = "Tinted Sense"
+version = "1.0.1"
+plugin_api = 43
+author = "TintedMage"
+license = "MIT"
+dependencies = ["cat", "mv", "prime-run", "sh", "udevadm"]
+tags = ["hardware", "system", "panel", "shortcut", "service", "theming"]
+icon = "device-laptop"
+description = "Control Linuwu Sense features on supported Acer Predator and Nitro laptops."
+
+[[setting]]
+key = "gpu_status_command"
+type = "string"
+label_key = "settings.gpu_status_command.label"
+description_key = "settings.gpu_status_command.description"
+default = ""
+
+[[setting]]
+key = "gpu_pci_address"
+type = "string"
+label_key = "settings.gpu_pci_address.label"
+description_key = "settings.gpu_pci_address.description"
+default = "0000:01:00.0"
+
+[[setting]]
+key = "prime_run_command"
+type = "string"
+label_key = "settings.prime_run_command.label"
+description_key = "settings.prime_run_command.description"
+default = "prime-run"
+
+[[setting]]
+key = "show_all_settings"
+type = "bool"
+label_key = "settings.show_all_settings.label"
+description_key = "settings.show_all_settings.description"
+default = false
+
+[[shortcut]]
+id = "open-panel"
+entry = "shortcut.luau"
+
+[[service]]
+id = "theme-sync"
+entry = "keyboard-theme-sync.luau"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 920
+height = 760
+placement = "floating"
+position = "center"
