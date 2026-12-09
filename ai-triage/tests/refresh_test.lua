@@ -11,6 +11,7 @@ local values, watchers = {}, {}
 local commands, callbacks = {}, {}
 local notifications = {}
 local decodedReport = { entries = {} }
+local allowAgy, agyObservation, agyOutput = false, nil, nil
 local now = 5000
 local intervals = {}
 local savedHistory, corruptHistory = nil, false
@@ -40,12 +41,18 @@ local noctalia = {
     getConfig = function(key) return key == "refresh_minutes" and 5 or nil end,
     setUpdateInterval = function(ms) intervals[#intervals + 1] = ms end,
     runAsync = function(command, callback)
+        if command:find("agy help usage", 1, true) and not allowAgy then return false end
         commands[#commands + 1] = command
         callbacks[#callbacks + 1] = callback
         return true
     end,
     pluginDataDir = function() return "/test" end,
-    readFile = function() return savedHistory and "history" or "" end,
+    readFile = function(path)
+        if path:find("agy-statusline.observation.json", 1, true) then
+            return agyObservation and "agy observation" or nil
+        end
+        return savedHistory and "history" or ""
+    end,
     writeFile = function(path, value)
         if path:find("weekly-reset-event-", 1, true) then
             if failArchive then return nil, "disk full" end
@@ -63,6 +70,8 @@ local noctalia = {
     log = function(message) logs[#logs + 1] = message end,
     json = {
         decode = function(raw)
+            if raw == "agy observation" then return clone(agyObservation) end
+            if raw == "agy JSON" then return clone(agyOutput) end
             if raw == "history" then
                 if corruptHistory then error("invalid JSON") end
                 return clone(savedHistory)
@@ -266,6 +275,26 @@ callbacks[#callbacks]({ exitCode = 0, stdout = "{}" })
 assert(values.error.code == "" and values.report ~= nil, "corrupt history must not break polling")
 corruptHistory = false
 
+-- Fast Boot resilience: progressive retry on initial/transient network failures
+now = now + 2000
+decodedReport = nil
+env.onIpc("refresh")
+callbacks[#callbacks]({ exitCode = 1, stdout = "", stderr = "Could not resolve host" })
+assert(intervals[#intervals] == 8000, "first network failure must retry in 8s")
+callbacks[#callbacks]({ exitCode = 1, stdout = "", stderr = "Could not resolve host" })
+assert(intervals[#intervals] == 8000, "duplicate completion callbacks must not count as another failure")
+now = now + 8000
+env.update()
+callbacks[#callbacks]({ exitCode = 1, stdout = "", stderr = "Could not resolve host" })
+assert(intervals[#intervals] == 16000, "second failure must retry in 16s")
+
+-- A successful refresh resets the retry counter back to 0
+now = now + 2000
+decodedReport = { entries = {} }
+env.onIpc("refresh")
+callbacks[#callbacks]({ exitCode = 0, stdout = "{}" })
+assert(intervals[#intervals] == 300000, "successful poll resets retry counter and restores normal interval")
+
 local sharedEnv = setmetatable({ noctalia = noctalia }, { __index = _G })
 local shared = assert(load(read("shared.luau"), "shared", "t", sharedEnv))()
 local incompleteFailure = shared.asFailure({})
@@ -294,4 +323,102 @@ assert(shared.providerGlyph("anthropic@gmail") == shared.providerGlyph("anthropi
     "an account should inherit the provider's glyph")
 assert(shared.providerGlyph("unknown") == "scale", "an unknown provider falls back")
 
-io.write("ok: refresh queue coalesced, timeouts rejected, provider visuals complete\n")
+state.set("panel_health", { open = true, rendered_at = wallTime - 91 })
+assert(values.panel_stalled == true and logs[#logs]:find("panel has not rendered", 1, true),
+    "a live data worker must detect a separately stalled panel")
+state.set("panel_health", { open = true, rendered_at = wallTime })
+assert(values.panel_stalled == false, "a successful new render must clear the panel-stall diagnostic")
+state.set("panel_health", { open = false, rendered_at = wallTime - 3600 })
+assert(values.panel_stalled == false, "a panel intentionally left closed must not trigger a stall warning")
+env.onIpc("health")
+assert(logs[#logs]:find("AI Triage health:", 1, true) and logs[#logs]:find("panel_open=false", 1, true),
+    "health IPC must expose worker/panel liveness without dumping report contents")
+
+local function iso(at) return os.date("!%Y-%m-%dT%H:%M:%SZ", at) end
+local function agyFailure(id, detail)
+    return { id = id, status = "error", metrics = {},
+        error = detail or "Antigravity: `agy` did not return a quota reading (oauth_fallback is disabled)" }
+end
+local function agyReport(entry)
+    return { entries = { entry or agyFailure("antigravity") } }
+end
+
+allowAgy = true
+agyObservation = {
+    snapshot = { fetched_at_unix = wallTime - 17 },
+    payload = { quota = {
+        ["gemini-5h"] = { remaining_fraction = 1, reset_time = iso(wallTime + 17000) },
+        ["gemini-weekly"] = { remaining_fraction = 0.97, reset_time = iso(wallTime + 604800) },
+    } },
+}
+local queryCount = #callbacks
+complete(agyReport())
+local recovered = values.report.entries[1]
+assert(#callbacks == queryCount + 1 and not values.polling
+    and not shared.unavailable(recovered) and recovered.fetched_at == iso(wallTime - 17)
+    and recovered.metrics[1].percent == 0 and recovered.metrics[2].percent == 3,
+    "a recent Herdr reading must recover a collector error, including an idle Gemini session")
+
+-- A fresh collector reading wins over the available observation.
+complete(agyReport({ id = "antigravity", status = "ready", metrics = { { label = "Gemini", percent = 55 } } }))
+assert(values.report.entries[1].metrics[1].percent == 55)
+queryCount = #callbacks
+complete(agyReport(agyFailure("antigravity", "HTTP 401: authentication rejected")))
+assert(#callbacks == queryCount + 1 and shared.unavailable(values.report.entries[1]),
+    "signed-out or rejected accounts must keep their diagnostic")
+queryCount = #callbacks
+complete(agyReport(agyFailure("antigravity@work")))
+assert(#callbacks == queryCount + 1 and shared.unavailable(values.report.entries[1]),
+    "a named account must not recover with a default-login quota")
+
+-- Expired observation windows are removed before any fallback. A timeout
+-- may still leave a valid weekly window in a recent observation.
+agyObservation.payload.quota["gemini-5h"].reset_time = iso(wallTime - 1)
+agyOutput = {
+    status = "SUCCESS",
+    command = { data = { groups = { { buckets = {
+        { id = "gemini-weekly", remaining_fraction = 0.76, reset_time = iso(wallTime + 604800) },
+    } } } } },
+}
+queryCount = #callbacks
+complete(agyReport())
+assert(#callbacks == queryCount + 2 and values.polling
+    and commands[#commands]:find("usage --json", 1, true)
+    and commands[#commands]:find("BROWSER_NO_OPEN=1", 1, true),
+    "a partial observation should allow the noninteractive CLI query")
+callbacks[#callbacks]({ timedOut = true, exitCode = 0, stdout = "agy JSON" })
+recovered = values.report.entries[1]
+assert(not values.polling and #recovered.metrics == 1
+    and recovered.metrics[1].window_secs == 604800 and recovered.metrics[1].percent == 3,
+    "timed-out output and expired windows cannot replace a usable weekly reading")
+
+agyObservation.snapshot.fetched_at_unix = wallTime - 301
+queryCount = #callbacks
+complete(agyReport())
+assert(#callbacks == queryCount + 1 and shared.unavailable(values.report.entries[1]),
+    "an old observation must not resurrect stale quotas or bypass the CLI cooldown")
+
+wallTime = wallTime + 60
+agyObservation.snapshot.fetched_at_unix = wallTime
+agyObservation.payload.quota["gemini-5h"].reset_time = iso(wallTime + 17000)
+local mixed = agyReport()
+mixed.entries[2] = agyFailure("antigravity@work")
+queryCount = #callbacks
+complete(mixed)
+assert(#callbacks == queryCount + 2 and values.polling,
+    "the global Herdr snapshot is ambiguous when named accounts are present")
+callbacks[#callbacks]({ exitCode = 0, stdout = "agy JSON" })
+recovered = values.report.entries[1]
+assert(not shared.unavailable(recovered) and not values.polling and recovered.fetched_at == iso(wallTime)
+    and #recovered.metrics == 1 and recovered.metrics[1].percent == 24
+    and shared.unavailable(values.report.entries[2]),
+    "recover only the default account and only the windows present in agy's JSON")
+
+wallTime = wallTime + 1
+agyObservation = nil
+queryCount = #callbacks
+complete(agyReport())
+assert(#callbacks == queryCount + 1 and values.report.entries[1].fetched_at == iso(wallTime - 1),
+    "a reused CLI reading must retain its original timestamp")
+
+io.write("ok: refresh queue coalesced, timeouts rejected, independent panel health, provider visuals complete\n")

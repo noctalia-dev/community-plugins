@@ -15,10 +15,6 @@
         "normal": "Normal (%100)"
       }
     },
-    "query_timeout_seconds": {
-      "description": "Tüm sağlayıcılar için en uzun bekleme süresi. Çok sayıda hesap veya yavaş Antigravity başlangıcı için artırın.",
-      "label": "Kota sorgusu zaman aşımı (saniye)"
-    },
     "style": {
       "description": "Bu kapsülün çubukta nasıl görüneceği.",
       "label": "Stil",
@@ -37,74 +33,74 @@
         "anthropic_api": "Anthropic API",
         "antigravity": "Antigravity",
         "auto": "Otomatik (birincil)",
-        "claude_oss": "Claude & GPT OSS",
-        "cline": "Cline",
-        "commandcode": "Command Code",
-        "copilot": "GitHub Copilot",
         "cursor": "Cursor",
-        "deepinfra": "DeepInfra",
         "deepseek": "DeepSeek",
-        "devin": "Devin",
-        "droid": "Droid",
-        "gemini": "Gemini",
         "grok": "Grok",
-        "grokbot": "Grok Bot",
         "kilo": "Kilo",
         "kimi": "Kimi",
         "kiro": "Kiro",
-        "lyceum": "Lyceum",
         "minimax": "MiniMax",
-        "modelstudio": "Model Studio",
         "moonshot": "Moonshot",
-        "muse_code": "Muse Code",
-        "nous": "Nous Research",
         "novita": "Novita",
-        "ollama": "Ollama Cloud",
         "openai": "Codex",
-        "opencode_go": "OpenCode Go",
         "openrouter": "OpenRouter",
-        "orcarouter": "OrcaRouter",
         "supergrok": "SuperGrok",
+        "zai": "Z.AI",
+        "deepinfra": "DeepInfra",
         "synthetic": "Synthetic",
-        "zai": "Z.AI"
+        "grokbot": "Grok Bot",
+        "ollama": "Ollama Cloud",
+        "orcarouter": "OrcaRouter",
+        "modelstudio": "Model Studio",
+        "lyceum": "Lyceum",
+        "devin": "Devin",
+        "muse_code": "Muse Code",
+        "cline": "Cline",
+        "droid": "Droid",
+        "explabs": "Experiential Labs",
+        "fireworks": "Fireworks",
+        "martllm": "MartLLM",
+        "mistral": "Mistral",
+        "deeprelay": "DeepRelay",
+        "claude_oss": "Claude & GPT OSS",
+        "commandcode": "Command Code",
+        "copilot": "GitHub Copilot",
+        "gemini": "Gemini",
+        "nous": "Nous Research",
+        "opencode_go": "OpenCode Go"
       }
+    },
+    "query_timeout_seconds": {
+      "label": "Kota sorgusu zaman aşımı (saniye)",
+      "description": "AIUsageBar raporu için en uzun bekleme (30–600 saniye). Shuvquota HTTP okumalarının süresi 30 saniyedir."
+    },
+    "show_claude_fable": {
+      "label": "Fable kullanımını göster",
+      "description": "Panelde Claude yanında ve Claude araç ipucunda Fable kullanımını gösterir. Beş saatlik oturum ortaktır; bildirildiğinde haftalık değer Fable’a özeldir."
+    },
+    "quota_backend": {
+      "label": "Kota kaynağı",
+      "description": "Kota toplayıcısını seçin. Shuvquota paylaşılan yerel HTTP hizmetini kullanır.",
+      "option": {
+        "ai_usagebar": "AIUsageBar (varsayılan)",
+        "shuvquota": "Shuvquota (deneysel)"
+      }
+    },
+    "shuvquota_url": {
+      "label": "Shuvquota toplayıcı URL adresi",
+      "description": "localhost, 127.0.0.1 veya [::1] kullanan, isteğe bağlı bağlantı noktalı yerel HTTP temel adresi."
+    },
+    "account": {
+      "label": "Hesap etiketi",
+      "description": "Seçilen toplayıcıdaki isteğe bağlı hesap etiketi. Sağlayıcı seçimi için boş bırakın; Otomatik modda yok sayılır."
+    },
+    "refresh_minutes": {
+      "label": "Yenileme aralığı (dakika)",
+      "description": "Seçilen toplayıcının sorgulanma sıklığı. Geri sayımlar okumalar arasında yerel olarak ilerler."
     }
   },
   "ui": {
     "details": "Ayrıntılar",
-    "diagnostic": {
-      "action": {
-        "credentials": "ai-usagebar içindeki kayıtlı kimlik bilgilerini ve dosya izinlerini kontrol edin ve yenileyin.",
-        "local_server": "Antigravity veya bir agy oturumu açın, gerekirse oturum açın ve yenileyin.",
-        "login": "Terminalden oturum açın, ardından yenileyin:",
-        "missing_key": "ai-usagebar içindeki sağlayıcı API anahtarını kontrol edin ve yenileyin.",
-        "named_account": "ai-usagebar içindeki {account} hesabını yeniden bağlayın, ardından yenileyin.",
-        "network": "İnternet bağlantısını, VPN veya proxy ayarlarını kontrol edin ve yenileyin.",
-        "permission": "Hesap izinlerini ve aboneliği kontrol edin, ardından yenileyin.",
-        "rate_limited": "Yeniden deneme süresini bekleyin. Sonraki otomatik yenileme tekrar deneyecek.",
-        "reconnect": "Sağlayıcının uygulamasında veya CLI aracında yeniden oturum açın ve yenileyin.",
-        "schema": "ai-usagebar uygulamasını güncelleyin ve yenileyin. Sorun sürerse yanıt biçimi hatasını bildirin.",
-        "server": "Sağlayıcının düzelmesini bekleyin, ardından yenileyin.",
-        "timeout": "Bağlantıyı ve sağlayıcının durumunu kontrol edin ve yenileyin. Sorun sürerse sorgu zaman aşımını artırın.",
-        "unknown": "Yenileyin; sorun sürerse sağlayıcının durumunu kontrol edin."
-      },
-      "cause": {
-        "authentication": "Kimlik doğrulama başarısız",
-        "credentials": "Kimlik bilgisi sorunu",
-        "local_server": "Antigravity oturumu kullanılamıyor",
-        "missing_key": "API anahtarı eksik",
-        "network": "Bağlantı başarısız",
-        "permission": "Erişim reddedildi",
-        "rate_limited": "İstek sınırına ulaşıldı",
-        "schema": "Kullanım yanıtı anlaşılamadı",
-        "server": "Sağlayıcı sunucusu hatası",
-        "signed_out": "Oturum açılması gerekiyor",
-        "timeout": "Kota sorgusu zaman aşımına uğradı",
-        "unknown": "Kullanım bilgisi alınamıyor"
-      },
-      "copy_command": "Oturum açma komutunu kopyala",
-      "recommended_action": "Önerilen işlem"
-    },
     "elapsed": "Aralığın %{percent}'i geçti",
     "error": {
       "failed": "Kullanım bilgisi okunamadı",
@@ -116,14 +112,24 @@
       "spawn_failed": "ai-usagebar başlatılamadı",
       "spawn_failed_hint": "ai-usagebar başlatılamadı",
       "timed_out": "ai-usagebar yanıt vermedi",
-      "timed_out_hint": "ai-usagebar yanıt vermedi"
+      "timed_out_hint": "Bağlantıyı ve sağlayıcının durumunu kontrol edip yeniden deneyin. Sorgular yavaş kalırsa ayarlardaki kota sorgusu zaman aşımını artırın.",
+      "collector_unavailable": "Shuvquota kullanılamıyor",
+      "collector_unavailable_hint": "Toplayıcıyı systemctl --user start shuvquota.service ile başlatın ve URL adresini kontrol edin.",
+      "collector_http": "Shuvquota bir HTTP hatası döndürdü",
+      "collector_http_hint": "Hizmet günlüklerini kontrol edip yeniden deneyin. Kota kaynağı değiştirilmedi.",
+      "collector_schema": "Desteklenmeyen veya geçersiz Shuvquota raporu",
+      "collector_schema_hint": "Uyumlu bir Shuvquota hizmetinden tamamlanmış şema 2 raporu kullanın.",
+      "collector_url": "Geçersiz Shuvquota URL adresi",
+      "collector_url_hint": "http://127.0.0.1:4789 gibi bir HTTP geri döngü adresi kullanın.",
+      "collector_timeout": "Shuvquota isteği zaman aşımına uğradı",
+      "collector_timeout_hint": "Yerel toplayıcı 30 saniyede tamamlamadı. Hizmeti kontrol edip yeniden deneyin."
     },
     "hidden_label": "Gösterilmiyor",
     "hidden_value": "{count} tane daha, paneli açmak için tıklayın",
     "loading": "Yükleniyor…",
     "no_providers": "Yapılandırılmış veya erişilebilir sağlayıcı yok",
     "no_usage": "Kullanım bildirilmedi",
-    "not_configured": "`{vendor}` ai-usagebar içinde yapılandırılmamış",
+    "not_configured": "`{vendor}` seçilen toplayıcıda yapılandırılmamış",
     "now": "şimdi",
     "retry": "Tekrar dene",
     "stale": "güncel değil",
@@ -131,6 +137,41 @@
     "title": "Yapay Zeka Kullanımı",
     "unavailable": "Kullanılamıyor",
     "updated": "Güncellendi",
-    "updated_ago": "{minutes} dakika önce güncellendi\n"
+    "updated_ago": "{minutes} dakika önce güncellendi\n",
+    "diagnostic": {
+      "cause": {
+        "signed_out": "Oturum açılması gerekiyor",
+        "authentication": "Kimlik doğrulama başarısız",
+        "missing_key": "API anahtarı eksik",
+        "permission": "Erişim reddedildi",
+        "rate_limited": "İstek sınırına ulaşıldı",
+        "server": "Sağlayıcı sunucusu hatası",
+        "timeout": "Kota sorgusu zaman aşımına uğradı",
+        "network": "Bağlantı başarısız",
+        "schema": "Kullanım yanıtı anlaşılamadı",
+        "local_server": "Antigravity oturumu kullanılamıyor",
+        "credentials": "Kimlik bilgisi sorunu",
+        "unknown": "Kullanım bilgisi alınamıyor"
+      },
+      "action": {
+        "login": "Terminalden oturum açın, ardından yenileyin:",
+        "named_account": "ai-usagebar içindeki {account} hesabını yeniden bağlayın, ardından yenileyin.",
+        "missing_key": "ai-usagebar içindeki sağlayıcı API anahtarını kontrol edin ve yenileyin.",
+        "reconnect": "Sağlayıcının uygulamasında veya CLI aracında yeniden oturum açın ve yenileyin.",
+        "permission": "Hesap izinlerini ve aboneliği kontrol edin, ardından yenileyin.",
+        "rate_limited": "Yeniden deneme süresini bekleyin. Sonraki otomatik yenileme tekrar deneyecek.",
+        "server": "Sağlayıcının düzelmesini bekleyin, ardından yenileyin.",
+        "timeout": "Bağlantıyı ve sağlayıcının durumunu kontrol edin ve yenileyin. Sorun sürerse sorgu zaman aşımını artırın.",
+        "network": "İnternet bağlantısını, VPN veya proxy ayarlarını kontrol edin ve yenileyin.",
+        "schema": "ai-usagebar uygulamasını güncelleyin ve yenileyin. Sorun sürerse yanıt biçimi hatasını bildirin.",
+        "local_server": "Antigravity veya bir agy oturumu açın, gerekirse oturum açın ve yenileyin.",
+        "credentials": "ai-usagebar içindeki kayıtlı kimlik bilgilerini ve dosya izinlerini kontrol edin ve yenileyin.",
+        "unknown": "Yenileyin; sorun sürerse sağlayıcının durumunu kontrol edin.",
+        "shuvquota": "{account} hesabında Shuvquota CLI ile yeniden oturum açın.",
+        "collector_schema": "Shuvquota uygulamasını güncelleyip yenileyin. Hata sürerse yanıt biçimini kontrol edin."
+      },
+      "copy_command": "Oturum açma komutunu kopyala",
+      "recommended_action": "Önerilen işlem"
+    }
   }
 }

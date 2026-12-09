@@ -399,7 +399,7 @@ local function chip(entry, flagged, isVert, typo)
                 end
                 if showValue then
                     rowChildren[#rowChildren + 1] = ui.label({
-                        text = string.format("%d%%", mPct),
+                        text = string.format("%.0f%%", mPct),
                         fontSize = fs(11),
                         fontWeight = "semibold",
                         color = mTint,
@@ -470,7 +470,7 @@ local function chip(entry, flagged, isVert, typo)
     if not glyphAfter then add(glyph) end
     add(name)
     if visualization == "gauge" and not hasSubmodels then
-        local mShort, mWeekly = dualMetrics(entry.metrics)
+        local mShort, mWeekly = dualMetrics(shared.providerMetrics(entry))
         local barNode = bars(mShort, mWeekly, 32, typo)
         if barNode == nil and percent ~= nil then
             barNode = bars({ percent = percent, severity = metric and metric.severity }, nil, 32, typo)
@@ -603,13 +603,22 @@ local function tooltip(picked, hidden)
                     end
                 end
             else
-                local metrics = type(entry.metrics) == "table" and entry.metrics or {}
+                local metrics = shared.providerMetrics(entry)
                 local mShort, mWeekly = dualMetrics(metrics)
                 local val, left = formatDualMetric(mShort, mWeekly)
                 if val ~= "" then
                     rows[#rows + 1] = { key = title, value = val }
                     if left ~= "" then
                         rows[#rows + 1] = { key = "Reset", value = left }
+                    end
+                    local detail = shared.claudeFableDetail({ entry = entry, providerId = entry.id,
+                        sessionMetric = mShort, weeklyMetric = mWeekly })
+                    if detail then
+                        local detailValue = formatDualMetric(detail.sessionMetric, detail.weeklyMetric)
+                        if detailValue ~= "" then
+                            rows[#rows + 1] = { key = detail.sharedSession and "Fable (shared 5h / weekly)" or "Fable",
+                                value = detailValue }
+                        end
                     end
                 else
                     -- A balance-only provider carries no metric: the tooltip shows
@@ -634,6 +643,9 @@ local function tooltip(picked, hidden)
     end
     if hidden > 0 then
         rows[#rows + 1] = { key = noctalia.tr("ui.hidden_label"), value = noctalia.tr("ui.hidden_value", { count = hidden }) }
+    end
+    if noctalia.state.get("panel_stalled") == true then
+        rows[#rows + 1] = { key = "Panel", value = "Panel stopped updating. Disable and re-enable AI Triage to reload it." }
     end
     if #rows == 0 then
         rows[#rows + 1] = { key = noctalia.tr("ui.title"), value = noctalia.tr("ui.no_usage") }
