@@ -1,0 +1,100 @@
+id = "billy-lack/minimalistic-media-bar"
+name = "Minimalistic Media Bar"
+description = "Minimal now-playing bar widget: Artist - Song with state colors, color animation, and scrolling long titles."
+version = "0.3.0"
+plugin_api = 52
+author = "billy-lack"
+license = "MIT"
+dependencies = []
+icon = "music"
+tags = ["bar", "media", "music"]
+
+[[widget]]
+id = "bar"
+entry = "bar.luau"
+
+  # Gesture defaults, shown under Actions in the widget's settings editor and
+  # handled by the shell. Scrolling stays a script callback (see bar.luau).
+  [widget.actions]
+  left = "media toggle"
+  right = "panel-toggle control-center media"
+
+  [[widget.setting]]
+  key = "playing_color"
+  type = "color"
+  label_key = "settings.playing_color.label"
+  description_key = "settings.playing_color.description"
+  default = "on_surface"
+
+  [[widget.setting]]
+  key = "idle_color"
+  type = "color"
+  label_key = "settings.idle_color.label"
+  description_key = "settings.idle_color.description"
+  default = "on_surface_variant"
+
+  [[widget.setting]]
+  key = "hide_when_idle"
+  type = "bool"
+  label_key = "settings.hide_when_idle.label"
+  description_key = "settings.hide_when_idle.description"
+  default = false
+
+  [[widget.setting]]
+  key = "hide_when_no_media"
+  type = "bool"
+  label_key = "settings.hide_when_no_media.label"
+  description_key = "settings.hide_when_no_media.description"
+  default = true
+
+  [[widget.setting]]
+  key = "color_animation"
+  type = "select"
+  label_key = "settings.color_animation.label"
+  description_key = "settings.color_animation.description"
+  default = "glow"
+  options = [
+    { value = "none", label_key = "settings.color_animation.options.none" },
+    { value = "glow", label_key = "settings.color_animation.options.glow" },
+    { value = "rainbow", label_key = "settings.color_animation.options.rainbow" },
+  ]
+
+  [[widget.setting]]
+  key = "glow_color"
+  type = "color"
+  label_key = "settings.glow_color.label"
+  description_key = "settings.glow_color.description"
+  default = "hover"
+  visible_when = { key = "color_animation", values = ["glow"] }
+
+  [[widget.setting]]
+  key = "min_width"
+  type = "int"
+  label_key = "settings.min_width.label"
+  description_key = "settings.min_width.description"
+  default = 0
+  min = 0
+  max = 600
+
+  [[widget.setting]]
+  key = "max_width"
+  type = "int"
+  label_key = "settings.max_width.label"
+  description_key = "settings.max_width.description"
+  default = 300
+  min = 60
+  max = 600
+
+  [[widget.setting]]
+  key = "scroll_text"
+  type = "bool"
+  label_key = "settings.scroll_text.label"
+  description_key = "settings.scroll_text.description"
+  default = true
+
+  [[widget.setting]]
+  key = "scroll_skip"
+  type = "bool"
+  label_key = "settings.scroll_skip.label"
+  description_key = "settings.scroll_skip.description"
+  default = true
