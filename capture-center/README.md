@@ -1,0 +1,110 @@
+# Capture Center
+
+See at a glance which apps are using your camera, microphone, and screen, the way the
+macOS menu bar does. Check yourself in a live camera preview, mute or adjust the
+microphone, switch inputs, and stop a screen share from one menu.
+
+![The Capture Center menu with the camera, microphone, and screen all in use](screenshots/menu.webp)
+
+## Plugin
+
+| Field | Value |
+| --- | --- |
+| ID | `voltcrash/capture-center` |
+| Entries | Bar widget: `indicator`; panel: `panel`; service: `service`; shortcut: `mic-mute` |
+
+## Requirements
+
+- `python3` runs the bundled `capture_center.py` helper (standard library only).
+- `pw-dump`, `pw-cli`, and `wpctl` from PipeWire and WirePlumber. Most distributions ship
+  them in `pipewire` / `pipewire-utils` and `wireplumber`.
+- `gst-launch-1.0` with the GStreamer PipeWire plugin (`pipewiresrc`) and the base
+  plugins, for the camera preview. Packages are usually `gstreamer1-plugins-base` /
+  `gst-plugins-base` plus `pipewire-gstreamer` / `gst-plugin-pipewire`. Everything else
+  works without it.
+- A PipeWire session. Screen sharing is detected through the screencast streams that
+  xdg-desktop-portal backends create, so it works on any compositor with a PipeWire
+  screencast portal.
+
+## Usage
+
+Add the **Capture Center** widget (`indicator`) to a bar. It shows a dot for each
+sensor in use: green for the camera, orange for the microphone, and purple for screen
+sharing. Hover it to see which apps are capturing. While nothing is in use the widget
+hides itself, unless you turn off **Hide when idle**.
+
+![The bar widget while the camera, microphone, and screen are in use](screenshots/bar.webp)
+
+Click the widget to open the menu, or toggle it from a keybind:
+
+```sh
+noctalia msg panel-toggle voltcrash/capture-center:panel
+```
+
+The menu has one card per sensor:
+
+- **Camera** shows a live preview while an app uses the camera, the apps using it, and
+  which camera it is. With several cameras, pick the one to preview. While no app uses the
+  camera, **Show Preview** turns it on for as long as the menu stays open.
+- **Microphone** lists the apps using it, lets you pick the input device, mute it, and set
+  its input volume.
+- **Screen Sharing** lists the apps capturing your screen, each with a **Stop Sharing**
+  button.
+
+Add the **Mic on / Mic muted** tile (`mic-mute`) from Settings → Control Center
+shortcuts to mute the default microphone with one tap. Right-click the tile to open the
+menu.
+
+## Settings
+
+| Setting | Type | Default | Description |
+| --- | --- | --- | --- |
+| `notify_on_use` | `bool` | `true` | Show a notification when an app starts using the camera, microphone, or screen. An app has to keep the device for 1.5 seconds first, so quick device probes stay quiet. Screen sharing notifications include a **Stop Sharing** button. |
+| `ignored_apps` | `string_list` | `[]` | App names or executables to leave out everywhere, for example `easyeffects`. Case-insensitive. |
+| `camera_preview` | `select` | `in_use` | When the menu shows the live preview: `in_use` while an app uses the camera, `always` every time the menu opens, or `never`. Showing the preview turns the camera on. |
+| `mirror_preview` | `bool` | `true` | Flip the preview horizontally, like a mirror. Apps still receive the unflipped image. |
+| `camera_color` | `color` | `#34C759` | Indicator color while the camera is in use. |
+| `mic_color` | `color` | `#FF9F0A` | Indicator color while the microphone is in use. |
+| `screen_color` | `color` | `#AF52DE` | Indicator color while the screen is being shared. |
+| `scan_v4l2` | `bool` | `true` | Every 3 seconds, look for apps that open `/dev/video*` directly instead of through PipeWire. |
+| `hide_when_idle` | `bool` | `true` | Widget setting: hide the bar widget while nothing is captured. |
+
+## IPC
+
+```sh
+noctalia msg plugin voltcrash/capture-center:service all toggle-mic-mute
+noctalia msg plugin voltcrash/capture-center:service all stop-sharing
+noctalia msg plugin voltcrash/capture-center:service all dump
+```
+
+- `toggle-mic-mute` mutes or unmutes the default microphone.
+- `stop-sharing` ends every active screen share.
+- `dump` writes the current detection snapshot to the Noctalia log, which is useful for
+  bug reports.
+
+## Notes
+
+- **Processes.** The service runs one long-lived `python3 capture_center.py monitor`
+  process, which runs `pw-dump --monitor`. It reads the PipeWire graph and, when
+  `scan_v4l2` is on, the `/proc/<pid>/fd` links of your own processes. It prints a small
+  JSON snapshot whenever something changes. Noctalia stops it when the plugin reloads or
+  is disabled.
+- **Camera preview.** While the menu shows the preview, it runs `python3
+  capture_center.py preview`, which runs `gst-launch-1.0` to read the camera through
+  PipeWire, so the app already using the camera keeps working. Frames go to Noctalia
+  over a Unix socket at `$XDG_RUNTIME_DIR/capture-center/preview-<time>.sock`, only
+  accessible to your user, and are never saved. The helper removes the socket and exits
+  a few seconds after the menu closes. The preview's own camera stream does not count
+  as an app using the camera.
+- **Actions.** Muting, volume, and input selection run `wpctl set-mute`, `wpctl
+  set-volume`, and `wpctl set-default`. **Stop Sharing** runs `pw-cli destroy` on the
+  screencast stream the app reads from, which ends the share; the app sees its stream
+  end, as if the share had been stopped from the portal.
+- **No network access.** Nothing leaves your machine. The preview socket is the only
+  file the plugin creates.
+- **Camera settings** such as zoom or exposure are not offered: apps choose those
+  themselves, and some cameras (Apple Silicon's FaceTime camera on Asahi Linux) expose
+  none.
+- An app counts as capturing while its PipeWire stream is running. A stream that is open
+  but corked, such as a muted call, does not light the indicator. Filter chains, loopbacks,
+  and level meters are not apps and never appear.

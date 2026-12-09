@@ -1,0 +1,76 @@
+{
+  "errors": {
+    "action_failed": "Capture Center action failed",
+    "missing_command": "{command} is not installed, so capture activity cannot be detected.",
+    "monitor_failed": "Could not start the PipeWire monitor."
+  },
+  "notify": {
+    "camera": "{app} is using your camera",
+    "mic": "{app} is using your microphone",
+    "screen": "{app} is sharing your screen"
+  },
+  "panel": {
+    "choose_input": "Choose an input",
+    "in_use": "In use",
+    "mute": "Mute microphone",
+    "no_camera": "No camera found",
+    "no_microphone": "No microphone found",
+    "not_in_use": "Not in use",
+    "preview_starting": "Starting camera…",
+    "preview_unavailable": "Preview unavailable: {detail}",
+    "show_preview": "Show Preview",
+    "stop_sharing": "Stop Sharing",
+    "title": "Capture Center",
+    "unmute": "Unmute microphone"
+  },
+  "sensors": {
+    "camera": "Camera",
+    "mic": "Microphone",
+    "screen": "Screen Sharing"
+  },
+  "settings": {
+    "camera_color": {
+      "label": "Camera indicator color"
+    },
+    "camera_preview": {
+      "always": "Every time the menu opens",
+      "description": "When the menu shows a live camera preview. Showing it turns the camera on.",
+      "in_use": "While an app uses the camera",
+      "label": "Camera preview",
+      "never": "Never"
+    },
+    "mirror_preview": {
+      "description": "Flip the preview horizontally, like a mirror. Apps still receive the unflipped image.",
+      "label": "Mirror the preview"
+    },
+    "hide_when_idle": {
+      "description": "Hide the widget while no app uses the camera, microphone, or screen.",
+      "label": "Hide when idle"
+    },
+    "ignored_apps": {
+      "description": "App names or executables to leave out, for example easyeffects. Case-insensitive.",
+      "label": "Ignored apps"
+    },
+    "mic_color": {
+      "label": "Microphone indicator color"
+    },
+    "notify_on_use": {
+      "description": "Show a notification when an app starts using the camera, microphone, or screen.",
+      "label": "Notify when an app starts capturing"
+    },
+    "scan_v4l2": {
+      "description": "Every few seconds, look for apps that open /dev/video* directly instead of through PipeWire.",
+      "label": "Detect direct camera access"
+    },
+    "screen_color": {
+      "label": "Screen sharing indicator color"
+    }
+  },
+  "shortcut": {
+    "live": "Mic on",
+    "muted": "Mic muted"
+  },
+  "widget": {
+    "idle": "No app is using the camera, microphone, or screen"
+  }
+}
