@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.3.1 (2026-12-06)
+
+- The panel scrolls when its sections are taller than the panel's maximum height. Before, everything below that height (on a 16" laptop at 1.25 scale, most of Sensors) was cut off with no way to reach it. The header stays in place.
+- `version` in `plugin.toml` now matches this changelog; it had stayed at 1.0.0.
+
 ## 1.3.0 (2026-11-16)
 
 Fixes from review, and laptops other than the one it was built on:

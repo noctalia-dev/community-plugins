@@ -39,7 +39,9 @@ function M.new(snapshot, requests, clock, visibility, dependencies)
     if receipt and snapshot.pageActionRequestId == receipt then return end
     if receipt then snapshot.pageActionRequestId = receipt end
     local busy = snapshot.pageActionBusy
-    if busy or not visibility.open or (action.action ~= "deck" and not onlineDevice(command.device)) then
+    if busy or not snapshot.extendedApi or not visibility.open
+      or (action.action == "photo" and snapshot.privateMessages == false)
+      or (action.action ~= "deck" and not onlineDevice(command.device)) then
       if receipt then
         noctalia.notifyError("NectarLink", noctalia.tr(busy and "notifications.action_busy" or "notifications.action_failed"))
         publish()
@@ -69,6 +71,9 @@ function M.new(snapshot, requests, clock, visibility, dependencies)
       -- Unconfirmed does not mean unexecuted. Never retry automatically.
       if not ok then
         local code = type(data) == "table" and data.error
+        if action.action == "photo" and status == 403 and code == "not_allowed" then
+          dependencies.privateDenied()
+        end
         local notice = code == "request_limit_restart_required" and "action_limit"
           or code == "busy" and "action_busy"
           or (code == "uncertain_check_phone" or status == 0 or status == 504) and "action_timeout"
@@ -106,7 +111,7 @@ function M.new(snapshot, requests, clock, visibility, dependencies)
     -- poll completing cannot acknowledge a newly requested session transition.
     local value = command.value
     local session = snapshot.sessions and snapshot.sessions[command.device]
-    if not session or snapshot.sessionBusy or type(value.on) ~= "boolean" then
+    if not snapshot.extendedApi or not session or snapshot.sessionBusy or type(value.on) ~= "boolean" then
       return
     end
     local known = false
@@ -165,7 +170,8 @@ function M.new(snapshot, requests, clock, visibility, dependencies)
   local function handleTextInput(command)
     local session = snapshot.sessions and snapshot.sessions[command.device]
     if
-      snapshot.typeBusy
+      not snapshot.extendedApi
+      or snapshot.typeBusy
       or not onlineDevice(command.device)
       or not session
       or session.keyboard ~= "enabled"
@@ -228,7 +234,8 @@ function M.new(snapshot, requests, clock, visibility, dependencies)
       end
     end
     local busy = snapshot.controlBusy
-    if busy or not allowed or (value.id == "wifi" and value.on == false and value.confirm_disconnect ~= true) then
+    if busy or not snapshot.extendedApi or not allowed
+      or (value.id == "wifi" and value.on == false and value.confirm_disconnect ~= true) then
       if receipt then
         noctalia.notifyError("NectarLink", noctalia.tr(busy and "notifications.action_busy" or "notifications.toggle_failed"))
         publish()
@@ -265,7 +272,7 @@ function M.new(snapshot, requests, clock, visibility, dependencies)
   end
 
   local function handleCameraCommand(command)
-    if snapshot.cameraBusy then
+    if not snapshot.extendedApi or snapshot.cameraBusy then
       return
     end
     requests.camera.generation = requests.camera.generation + 1
@@ -286,7 +293,7 @@ function M.new(snapshot, requests, clock, visibility, dependencies)
   end
 
   local function handleRingCommand(command)
-    if snapshot.ringBusy then
+    if not snapshot.extendedApi or snapshot.ringBusy then
       return
     end
     requests.ring.generation = requests.ring.generation + 1

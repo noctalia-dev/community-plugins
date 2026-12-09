@@ -139,9 +139,10 @@ not proof of English. Reviewers also check short labels, ASCII-only foreign pros
 
 CI runs two checks:
 
-- **`noctalia plugins lint .`**: the shell's own manifest parser, plus a cross-check of `getConfig()` calls against
-  declared settings. It uses the current Noctalia release from Arch's `extra` repo, so a plugin can only target
-  plugin API levels that are already released. Run it locally with your installed `noctalia`.
+- **Noctalia plugin lint**: the shell's own manifest parser, plus a cross-check of `getConfig()` calls against
+  declared settings. Pull requests lint only changed plugins; pushes to `main` and manual runs lint all plugins.
+  CI uses the current Noctalia release from Arch's `extra` repo, so a plugin can only target plugin API levels
+  that are already released. Run `noctalia plugins lint .` locally to lint all plugins.
 - **Repository policy**, from the shared validator in
   [`official-plugins/.github/actions/validate-plugins`](https://github.com/noctalia-dev/official-plugins/tree/main/.github/actions/validate-plugins),
   called at an exact commit with the `community` profile: English descriptions/READMEs, README structure, thumbnail,

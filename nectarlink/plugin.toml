@@ -1,13 +1,13 @@
 id = "vladikchi/nectarlink"
 name = "NectarLink"
-version = "0.18.1"
+version = "1.1.0"
 plugin_api = 32
 author = "vladikchi"
 license = "GPL-3.0-or-later"
-description = "Phone messages, calls, photos and controls through the NectarLink extended-API fork"
+description = "Phone messages, calls, photos and controls through the NectarLink local API"
 icon = "device-mobile"
 tags = ["bar", "panel", "service", "network"]
-dependencies = ["nectarlink-desktop", "xdg-open"]
+dependencies = ["nectarlink-desktop", "xdg-open", "python3", "PyGObject", "libportal", "xdg-desktop-portal"]
 
 [[setting]]
 key = "apps_display"

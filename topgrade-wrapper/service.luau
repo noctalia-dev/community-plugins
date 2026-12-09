@@ -314,10 +314,11 @@ local function buildArgv(dry)
         table.insert(argv, id)
     end
     if dry then
-        -- --no-self-update keeps the count from doing a release check it would
+        -- --disable self_update keeps the count from doing a release check it would
         -- never act on in dry mode.
         table.insert(argv, "--dry-run")
-        table.insert(argv, "--no-self-update")
+        table.insert(argv, "--disable")
+        table.insert(argv,"self_update")
     else
         if cfg("assume_yes") == true then
             table.insert(argv, "--yes")

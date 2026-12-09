@@ -1,0 +1,35 @@
+{
+  "settings": {
+    "cat_color": {
+      "description": "当猫咪颜色设置为自定义时使用",
+      "label": "自定义颜色"
+    },
+    "cat_color_mode": {
+      "description": "使用当前主题颜色，或在下方自定义颜色",
+      "label": "猫咪颜色",
+      "option_custom": "自定义",
+      "option_theme": "匹配系统主题"
+    },
+    "cat_size": {
+      "description": "猫咪在状态栏中的显示尺寸（像素）",
+      "label": "猫咪大小"
+    },
+    "poll_interval": {
+      "description": "CPU 使用率采样间隔（秒）",
+      "label": "CPU 检测间隔"
+    },
+    "run_threshold": {
+      "description": "CPU 使用率达到此阈值时，猫咪会开始奔跑",
+      "label": "奔跑阈值"
+    },
+    "show_cpu_percent": {
+      "description": "在猫咪旁边显示 CPU 使用率",
+      "label": "显示 CPU 使用率"
+    },
+    "walk_threshold": {
+      "description": "CPU 使用率达到此阈值时，猫咪会醒来并开始走动",
+      "label": "步行阈值"
+    }
+  },
+  "title": "Cat"
+}

@@ -1,0 +1,12 @@
+{
+  "settings": {
+    "use_app_finder": {
+      "description": "Use the external app-finder binary for faster application scanning (must be installed separately).",
+      "label": "Use app-finder binary"
+    },
+    "use_uwsm": {
+      "description": "Run launched applications as systemd user scopes via uwsm-app instead of direct exec.",
+      "label": "Launch apps with uwsm-app"
+    }
+  }
+}

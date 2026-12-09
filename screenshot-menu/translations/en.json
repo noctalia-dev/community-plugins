@@ -30,8 +30,8 @@
     }
   },
   "delay": {
-    "title": "Screenshot",
-    "body": "Capturing in {seconds} s."
+    "body": "Capturing in {seconds} s.",
+    "title": "Screenshot"
   },
   "error": {
     "body": "{command} failed: {detail}",

@@ -2,9 +2,11 @@
   "errors": {
     "helper_missing": "scripts/kwallet-nm-agent.py is missing from the plugin directory.",
     "procps_missing": "pkill was not found on PATH (install procps-ng).",
+    "python_missing": "python3 was not found on PATH.",
     "python_path_unusable": "The Python interpreter set in the plugin settings ({path}) cannot import dbus and gi. Install dbus-python and PyGObject for it, or clear the setting.",
     "python_unusable": "No Python interpreter with dbus-python and PyGObject was found (tried {tried}). Install your distro's python-dbus and python-gobject packages, or set the Python interpreter in the plugin settings.",
-    "setsid_missing": "setsid was not found on PATH (install util-linux)."
+    "setsid_missing": "setsid was not found on PATH (install util-linux).",
+    "systemd_cat_missing": "systemd-cat was not found on PATH (install systemd)."
   },
   "settings": {
     "app_id": {
@@ -12,7 +14,7 @@
       "label": "Application id"
     },
     "debug_logging": {
-      "description": "Log every lookup (to the journal under the tag noctalia-kwallet-secrets, or ~/.local/state/noctalia-kwallet-secrets/agent.log without systemd). Secret values are never logged.",
+      "description": "Log every lookup to the journal (tag noctalia-kwallet-secrets). Secret values are never logged.",
       "label": "Verbose logging"
     },
     "folder_name": {

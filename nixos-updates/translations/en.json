@@ -29,7 +29,7 @@
     "lock_rate_limit": "GitHub's API rate limit is reached, so updates could not be checked. The list shows the last known state. It resets within an hour; a token (see the settings) raises the limit.",
     "lock_stale": "Could not ask every flake input for its latest revision (no network?). The list shows the last known state.",
     "no_flake": "No flake.nix in {dir}",
-    "no_lock": "No flake.lock or .tack/pins.lock.json in {dir}",
+    "no_lock": "No flake.lock in {dir}",
     "no_nix": "nix is not on PATH",
     "not_started": "Could not start the update check",
     "open_failed": "Could not open the link",
@@ -137,7 +137,7 @@
       "label": "Hide when up to date"
     },
     "highlight_color": {
-      "label": "Highlight color with updates"
+      "label": "Badge color with updates"
     },
     "home_configuration": {
       "description": "Name under homeConfigurations in the same flake, for example alice. Its home.packages are compared too. Home Manager as a NixOS module needs nothing here: its users' packages are included anyway. Empty: none.",
@@ -166,7 +166,7 @@
       "label": "Terminal command"
     },
     "update_command": {
-      "description": "Runs in a terminal from the panel's Update button, for example: nix flake update --flake /etc/nixos && sudo nixos-rebuild switch --flake /etc/nixos && flatpak update -y. With tack pins (.tack in the flake directory) it runs in the flake directory, so a plain tack update finds them. Empty: no Update button.",
+      "description": "Runs in a terminal from the panel's Update button, for example: nix flake update --flake /etc/nixos && sudo nixos-rebuild switch --flake /etc/nixos && flatpak update -y. Empty: no Update button.",
       "label": "Update command"
     }
   },

@@ -1,7 +1,7 @@
 id = "tordex/processes"
 name = "Processes"
-version = "2.1.1"
-plugin_api = 43
+version = "3.0.0"
+plugin_api = 55
 author = "tordex"
 license = "MIT"
 dependencies = ["python", "kill", "pkill"]
@@ -59,6 +59,174 @@ type = "bool"
 label_key = "settings.show_processes.label"
 description_key = "settings.show_processes.description"
 default = true
+
+[[setting]]
+key = "color_light_cpu_fill"
+type = "color"
+label_key = "settings.color_light_cpu_fill.label"
+description_key = "settings.color_light_cpu_fill.description"
+default = "primary"
+advanced = true
+
+[[setting]]
+key = "color_dark_cpu_fill"
+type = "color"
+label_key = "settings.color_dark_cpu_fill.label"
+description_key = "settings.color_dark_cpu_fill.description"
+default = "primary"
+advanced = true
+
+[[setting]]
+key = "color_light_mem_fill"
+type = "color"
+label_key = "settings.color_light_mem_fill.label"
+description_key = "settings.color_light_mem_fill.description"
+default = "primary"
+advanced = true
+
+[[setting]]
+key = "color_dark_mem_fill"
+type = "color"
+label_key = "settings.color_dark_mem_fill.label"
+description_key = "settings.color_dark_mem_fill.description"
+default = "primary"
+advanced = true
+
+
+[[setting]]
+key = "color_light_cpu_track"
+type = "color"
+label_key = "settings.color_light_cpu_track.label"
+description_key = "settings.color_light_cpu_track.description"
+default = "surface"
+advanced = true
+
+[[setting]]
+key = "color_dark_cpu_track"
+type = "color"
+label_key = "settings.color_dark_cpu_track.label"
+description_key = "settings.color_dark_cpu_track.description"
+default = "surface"
+advanced = true
+
+[[setting]]
+key = "color_light_mem_track"
+type = "color"
+label_key = "settings.color_light_mem_track.label"
+description_key = "settings.color_light_mem_track.description"
+default = "surface"
+advanced = true
+
+[[setting]]
+key = "color_dark_mem_track"
+type = "color"
+label_key = "settings.color_dark_mem_track.label"
+description_key = "settings.color_dark_mem_track.description"
+default = "surface"
+advanced = true
+
+
+
+
+[[setting]]
+key = "color_light_cpu_value"
+type = "color"
+label_key = "settings.color_light_cpu_value.label"
+description_key = "settings.color_light_cpu_value.description"
+default = "on_surface"
+advanced = true
+
+[[setting]]
+key = "color_dark_cpu_value"
+type = "color"
+label_key = "settings.color_dark_cpu_value.label"
+description_key = "settings.color_dark_cpu_value.description"
+default = "on_surface"
+advanced = true
+
+[[setting]]
+key = "color_light_mem_value"
+type = "color"
+label_key = "settings.color_light_mem_value.label"
+description_key = "settings.color_light_mem_value.description"
+default = "on_surface"
+advanced = true
+
+[[setting]]
+key = "color_dark_mem_value"
+type = "color"
+label_key = "settings.color_dark_mem_value.label"
+description_key = "settings.color_dark_mem_value.description"
+default = "on_surface"
+advanced = true
+
+
+[[setting]]
+key = "color_light_cpu_label"
+type = "color"
+label_key = "settings.color_light_cpu_label.label"
+description_key = "settings.color_light_cpu_label.description"
+default = "on_primary_container"
+advanced = true
+
+[[setting]]
+key = "color_dark_cpu_label"
+type = "color"
+label_key = "settings.color_dark_cpu_label.label"
+description_key = "settings.color_dark_cpu_label.description"
+default = "on_primary_container"
+advanced = true
+
+[[setting]]
+key = "color_light_mem_label"
+type = "color"
+label_key = "settings.color_light_mem_label.label"
+description_key = "settings.color_light_mem_label.description"
+default = "on_primary_container"
+advanced = true
+
+[[setting]]
+key = "color_dark_mem_label"
+type = "color"
+label_key = "settings.color_dark_mem_label.label"
+description_key = "settings.color_dark_mem_label.description"
+default = "on_primary_container"
+advanced = true
+
+
+
+[[setting]]
+key = "color_light_cpu_subtext"
+type = "color"
+label_key = "settings.color_light_cpu_subtext.label"
+description_key = "settings.color_light_cpu_subtext.description"
+default = "on_surface_variant"
+advanced = true
+
+[[setting]]
+key = "color_dark_cpu_subtext"
+type = "color"
+label_key = "settings.color_dark_cpu_subtext.label"
+description_key = "settings.color_dark_cpu_subtext.description"
+default = "on_surface_variant"
+advanced = true
+
+[[setting]]
+key = "color_light_mem_subtext"
+type = "color"
+label_key = "settings.color_light_mem_subtext.label"
+description_key = "settings.color_light_mem_subtext.description"
+default = "on_surface_variant"
+advanced = true
+
+[[setting]]
+key = "color_dark_mem_subtext"
+type = "color"
+label_key = "settings.color_dark_mem_subtext.label"
+description_key = "settings.color_dark_mem_subtext.description"
+default = "on_surface_variant"
+advanced = true
+
 
 [[widget]]
 id = "widget"

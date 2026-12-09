@@ -1,0 +1,66 @@
+{
+  "panel": {
+    "error": {
+      "copy_failed": "échec de la copie du code QR.",
+      "generate_failed": "échec de la génération du code QR.",
+      "missing_qrencode": "qrencode n'est pas installé."
+    },
+    "placeholder": "Saisissez du texte ou une URL...",
+    "status": {
+      "copied": "Code QR copié dans le presse-papiers.",
+      "error": "Erreur: {message}",
+      "generating": "Génération en cours...",
+      "idle": "Saisissez du texte, puis clickez sur Générer.",
+      "idlebis": "Saisissez du texte, puis appuyez sur Entrée.",
+      "ready": "Code QR prêt. Scannez le ici ou clickez dessus pour le copier."
+    }
+  },
+  "settings": {
+    "close_on_copy": {
+      "description": "Fermer le panneau lors de la copie du code QR.",
+      "label": "Fermer après la copie"
+    },
+    "correction_level": {
+      "description": "Définir le niveau de correction d'erreur.",
+      "h": "Le plus élevé",
+      "l": "Le plus faible",
+      "label": "Niveau de correction",
+      "m": "Moyen",
+      "q": "Elevé"
+    },
+    "generate_button": {
+      "description": "Désactiver cette option lance la génération en appuyant sur Entrée.",
+      "label": "Afficher le bouton Générer"
+    },
+    "keep_on_close": {
+      "description": "Conserver le texte saisi, le code QR, le status, etc. lors de la fermeture du panneau.",
+      "label": "Conserver à la fermeture"
+    },
+    "notify": {
+      "all": "Toutes",
+      "description": "Gérer les notifications. Le mode minimal affiche uniquement une notification lorsque l'option Fermer après la copie est utilisée.",
+      "label": "Notifications",
+      "minimal": "Minimales",
+      "none": "Aucune"
+    },
+    "size": {
+      "description": "Définir la taille des modules en points (pixels).",
+      "label": "Taille du code QR"
+    },
+    "titlebar": {
+      "description": "Afficher le nom du panneau et les boutons tels que les paramètres et la fermeture.",
+      "label": "Afficher la barre de titre"
+    }
+  },
+  "widget": {
+    "custom_image": {
+      "description": "Chemin d'accès à une image personnalisée; laissez vide pour utiliser le glyphe de l'icône.",
+      "label": "Image personnalisée"
+    },
+    "glyph": {
+      "description": "Nom du glyphe de l'icône",
+      "label": "Glyphe"
+    },
+    "tooltip": "Générer un code QR"
+  }
+}

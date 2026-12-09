@@ -1,6 +1,6 @@
 id              = "avivbintangaringga/nix-monitor"
 name            = "Nix Monitor"
-version         = "1.3.2"
+version         = "1.3.3"
 plugin_api      = 43
 icon            = "package"
 author          = "avivbintangaringga"
@@ -94,6 +94,7 @@ options         = [
     { value = "master", label_key = "setting.option.branch.master" },
     { value = "nixos-unstable", label_key = "setting.option.branch.nixos_unstable" },
     { value = "nixos-unstable-small", label_key = "setting.option.branch.nixos_unstable_small" },
+    { value = "nixos-26.11", label_key = "setting.option.branch.nixos_26_11" },
     { value = "nixos-26.05", label_key = "setting.option.branch.nixos_26_05" },
     { value = "nixos-25.11", label_key = "setting.option.branch.nixos_25_11" },
     { value = "nixos-25.05", label_key = "setting.option.branch.nixos_25_05" },
@@ -101,6 +102,7 @@ options         = [
     { value = "nixos-24.05", label_key = "setting.option.branch.nixos_24_05" },
     { value = "nixos-23.11", label_key = "setting.option.branch.nixos_23_11" },
     { value = "nixos-23.05", label_key = "setting.option.branch.nixos_23_05" },
+    { value = "nixos-26.11-small", label_key = "setting.option.branch.nixos_26_11_small" },
     { value = "nixos-26.05-small", label_key = "setting.option.branch.nixos_26_05_small" },
     { value = "nixos-25.11-small", label_key = "setting.option.branch.nixos_25_11_small" },
     { value = "nixos-25.05-small", label_key = "setting.option.branch.nixos_25_05_small" },

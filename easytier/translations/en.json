@@ -54,13 +54,13 @@
   "panel_public": "Public",
   "panel_refresh": "Read again",
   "panel_relay": "Relay",
-  "panel_servers": "Servers",
-  "panel_servers_toggle": "Click to show or hide server nodes",
   "panel_retry": "Retry",
   "panel_route_failed": "Route table failed: %s",
   "panel_routes": "Routes",
   "panel_routes_toggle": "Click to show or hide the route table",
   "panel_rpc_line": "RPC portal: %s",
+  "panel_servers": "Servers",
+  "panel_servers_toggle": "Click to show or hide server nodes",
   "panel_show": "Show",
   "panel_source": "Source: %s (read-only, EasyTier config is never modified)",
   "panel_status_code": "status %d",
@@ -117,10 +117,6 @@
       "description": "How many peers the panel lists before collapsing the rest behind an expand button.",
       "label": "Peer list limit"
     },
-    "server_prefix": {
-      "description": "Hostnames containing any of these prefixes are treated as shared server nodes: grouped separately and collapsed by default. Separate prefixes with commas.",
-      "label": "Server node prefixes"
-    },
     "notify_state_change": {
       "description": "Send a notification when the mesh goes from working to unreachable (and back).",
       "label": "Notify on state change"
@@ -136,6 +132,10 @@
     "rpc_portal": {
       "description": "RPC portal of easytier-core, 127.0.0.1:15888 by default; leave empty for the default.",
       "label": "RPC portal"
+    },
+    "server_prefix": {
+      "description": "Hostnames containing any of these prefixes are treated as shared server nodes: grouped separately and collapsed by default. Separate prefixes with commas.",
+      "label": "Server node prefixes"
     },
     "show_glyph": {
       "description": "Turn off to keep the text only.",
@@ -163,13 +163,13 @@
   "tt_network": "Network",
   "tt_peers": "Peers",
   "tt_peers_value": "%d (direct %d · relay %d)",
+  "tt_portal": "RPC portal",
+  "tt_public_ip": "Public address",
   "tt_servers": "Servers",
   "tt_servers_down": "all %d unreachable",
   "tt_servers_none": "none",
   "tt_servers_ok": "all %d healthy",
   "tt_servers_partial": "%d/%d healthy (%d unreachable)",
-  "tt_portal": "RPC portal",
-  "tt_public_ip": "Public address",
   "tt_status": "Status",
   "tt_traffic": "Traffic",
   "tt_version": "Version"

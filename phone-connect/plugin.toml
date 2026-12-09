@@ -12,7 +12,7 @@
 
 id = "icefish/phone-connect"
 name = "Phone Connect"
-version = "0.2.2"
+version = "0.2.3"
 plugin_api = 16
 author = "icefish"
 license = "MIT"

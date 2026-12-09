@@ -1,15 +1,18 @@
 --!nonstrict
--- service.luau (Phase 1)
+-- service.luau
 -- The only entry that talks to Todoist. Owns the token, the command queue
 -- (one request in flight, FIFO) and the published snapshot that the panel,
 -- launcher and widget read.
---
--- Phase 1 is read-only plus quick capture: refresh views, serve cached views
--- to the UI, and POST natural-language text to Todoist Quick Add. No edit,
--- complete or delete yet.
 local api = require("./lib/api.luau")
 local cache = require("./lib/cache.luau")
-local dates = require("./lib/dates.luau")
+local tokenLib = require("./lib/token.luau")
+local reconcile = require("./lib/reconcile.luau")
+local snapshotLib = require("./lib/snapshot.luau")
+local batchOpsModule = require("./lib/batch_ops.luau")
+local reminderEngineModule = require("./lib/reminder_engine.luau")
+local entityOpsModule = require("./lib/entity_ops.luau")
+local outboxModule = require("./lib/outbox.luau")
+local offlineModule = require("./lib/offline.luau")
 
 local SCHEMA = 1
 local WATCHDOG_MS = 30000 -- documented http() has no timeout
@@ -17,6 +20,12 @@ local RETRY_DELAY_MS = 2000
 local RATE_LIMIT_DELAY_MS = 10000 -- 429: no Retry-After header accessible, use fixed backoff
 local VIEW_TTL_MS = 60 * 1000
 local PROJECTS_TTL_MS = 5 * 60 * 1000
+-- One request feeds every reminder trigger: a timed due, the overdue digest
+-- and the optional tomorrow preview.
+local REMINDER_QUERY = "overdue | today | tomorrow"
+-- Longest search term forwarded to the API. The filter query itself is capped
+-- at 1024 characters; anything near this is already past useful.
+local SEARCH_MAX_QUERY = 120
 
 noctalia.setUpdateInterval(1000)
 
@@ -33,59 +42,8 @@ local function maxRetries()
 	return math.floor(n)
 end
 
--- ── token ───────────────────────────────────────────────────────
--- Order: TODOIST_API_TOKEN -> token_file -> token setting (Lunatask order).
--- Never logged, never published, never written to the cache file.
---
--- A token file is often just the token, but saving the whole environment line
--- ("TODOIST_API_TOKEN = xxx", "export TODOIST_API_TOKEN=xxx") is common enough
--- to unwrap: the first non-comment line wins, an optional "export " and an
--- optional NAME= prefix are stripped, and one layer of quotes is removed.
-local function parseTokenText(raw)
-	if type(raw) ~= "string" then
-		return nil
-	end
-	for line in raw:gmatch("[^\r\n]+") do
-		local t = noctalia.string.trim(line)
-		if t ~= "" and t:sub(1, 1) ~= "#" then
-			t = t:gsub("^export%s+", "")
-			local value = t:match("^[A-Za-z_][A-Za-z0-9_]*%s*=%s*(.+)$")
-			if value ~= nil then
-				t = value
-			end
-			t = t:gsub('^"%s*(.*)%s*"$', "%1")
-			t = t:gsub("^'%s*(.*)%s*'$", "%1")
-			t = noctalia.string.trim(t)
-			if t ~= "" then
-				return t
-			end
-		end
-	end
-	return nil
-end
-
-local function readTokenFile(path)
-	if type(path) ~= "string" or noctalia.string.trim(path) == "" then
-		return nil
-	end
-	local raw = noctalia.readFile(noctalia.expandPath(noctalia.string.trim(path)))
-	return parseTokenText(raw)
-end
-
 local function resolveToken()
-	local env = noctalia.getenv("TODOIST_API_TOKEN")
-	if type(env) == "string" and noctalia.string.trim(env) ~= "" then
-		return noctalia.string.trim(env), "env"
-	end
-	local fromFile = readTokenFile(cfg("token_file"))
-	if fromFile then
-		return fromFile, "file"
-	end
-	local s = cfg("token")
-	if type(s) == "string" and noctalia.string.trim(s) ~= "" then
-		return noctalia.string.trim(s), "setting"
-	end
-	return nil, nil
+	return tokenLib.resolve(cfg)
 end
 
 -- ── data dir hardening ──────────────────────────────────────────
@@ -118,8 +76,17 @@ local snapshot = {
 	defaults = {},
 	labels = {},
 	labels_at = nil,
+	search = nil, -- { query, tasks, count, fetched_at } — latest server search
 	sections = {}, -- project_id -> { { id, name, child_order } }
 	sections_at = {}, -- project_id -> stamp
+	-- Reminder inputs are kept apart from snapshot.views so the panel's TTL
+	-- logic can never evict them. { tasks, fetched_at }
+	reminders = nil,
+	-- Inferred connectivity (there is no network-state API) plus the number of
+	-- writes waiting in the outbox.
+	network = { online = true, known = false, last_ok_at = nil, last_err_at = nil, err_kind = nil, queued = 0, mode = "read" },
+	-- A queued write the server refused; the panel reports it once.
+	outbox_error = nil,
 	error = nil,
 }
 
@@ -127,10 +94,93 @@ local function publish()
 	noctalia.state.set("todoist", snapshot)
 end
 
+local function projectNameOf(id)
+	return snapshotLib.projectName(snapshot, id)
+end
+
+-- The engine owns the ledger and the notification policy; the service only
+-- supplies settings, a clock, the notifier and the panel id.
+local reminderEngine = reminderEngineModule.new({
+	cfg = cfg,
+	nowMs = noctalia.nowMs,
+	notify = function(title, body, options)
+		noctalia.notify(title, body, options)
+	end,
+	openPanel = function()
+		noctalia.togglePanel("snowballons/todoist-manager:manager")
+	end,
+})
+
+-- Create-project / -section / -label, used by the composer pickers.
+local entityOps = entityOpsModule.new({
+	getSnapshot = function()
+		return snapshot
+	end,
+	publish = publish,
+	resolveToken = resolveToken,
+})
+
+-- Offline state and the persisted queue of writes made while offline.
+local net = offlineModule.new(noctalia.nowMs())
+local outboxItems = outboxModule.load()
+
+local function offlineMode()
+	local m = cfg("offline_mode")
+	if m ~= "queue" and m ~= "off" then
+		return "read"
+	end
+	return m
+end
+
+local function canQueue()
+	return offlineMode() == "queue"
+end
+
+local function publishNetwork()
+	local s = net.state()
+	snapshot.network = {
+		online = s.online,
+		known = s.known,
+		last_ok_at = s.last_ok_at,
+		last_err_at = s.last_err_at,
+		err_kind = s.err_kind,
+		queued = #outboxItems,
+		mode = offlineMode(),
+	}
+end
+
+-- Pending creates render above the server rows. They are copies, never part of
+-- snapshot.views, so a refresh can replace a view without leaking a temp task
+-- into the cache.
+local function pendingRows()
+	local rows = {}
+	for _, item in ipairs(outboxItems) do
+		if item.op == "create" then
+			rows[#rows + 1] = outboxModule.pendingTask(item)
+		end
+	end
+	return rows
+end
+
+local function saveOutbox()
+	outboxModule.save(outboxItems)
+	publishNetwork()
+end
+
 local function setActiveView(key)
 	snapshot.view = key
 	local v = snapshot.views[key]
-	snapshot.tasks = (type(v) == "table" and v.tasks) or {}
+	local tasks = (type(v) == "table" and v.tasks) or {}
+	if key ~= "completed" and #outboxItems > 0 then
+		-- Copy before prepending: snapshot.tasks must not alias the view, or a
+		-- sync would leave a temp row behind in the cached view.
+		local merged = pendingRows()
+		for _, t in ipairs(tasks) do
+			merged[#merged + 1] = t
+		end
+		tasks = merged
+	end
+	snapshot.tasks = tasks
 end
 
 local function readDefaults()
@@ -142,67 +192,10 @@ local function readDefaults()
 end
 
 -- ── normalization ───────────────────────────────────────────────
-local function normTask(t)
-	return {
-		id = t.id,
-		content = t.content or "",
-		description = t.description,
-		project_id = t.project_id,
-		section_id = t.section_id,
-		parent_id = t.parent_id,
-		labels = t.labels or {},
-		priority = t.priority, -- raw API 1..4 (4 = very urgent)
-		p = api.priorityFromApi(t.priority), -- client 1..4 (1 highest)
-		due = t.due,
-		deadline = t.deadline,
-		checked = t.checked == true,
-		added_at = t.added_at,
-		child_order = t.child_order,
-		url = "https://app.todoist.com/app/task/" .. tostring(t.id),
-	}
-end
-
-local function normProject(p)
-	return {
-		id = p.id,
-		name = p.name or "",
-		color = p.color,
-		parent_id = p.parent_id,
-		inbox = p.inbox_project == true,
-		shared = p.is_shared == true or p.shared == true,
-		child_order = p.child_order,
-	}
-end
-
-local function sortTasks(items)
-	table.sort(items, function(a, b)
-		local ka = dates.dueSortKey(a.due)
-		local kb = dates.dueSortKey(b.due)
-		if ka ~= kb then
-			return ka < kb
-		end
-		local pa = a.p or 5
-		local pb = b.p or 5
-		if pa ~= pb then
-			return pa < pb
-		end
-		return (a.child_order or 0) < (b.child_order or 0)
-	end)
-end
-
-local function findInboxId(projects)
-	for _, p in ipairs(projects) do
-		if p.inbox then
-			return p.id
-		end
-	end
-	for _, p in ipairs(projects) do
-		if string.lower(p.name) == "inbox" then
-			return p.id
-		end
-	end
-	return nil
-end
+local normTask = reconcile.normTask
+local normProject = reconcile.normProject
+local sortTasks = reconcile.sortTasks
+local findInboxId = reconcile.findInboxId
 
 -- ── queue ───────────────────────────────────────────────────────
 local queue = {}
@@ -230,7 +223,12 @@ end
 
 -- ── retry ───────────────────────────────────────────────────────
 local function delay(ms, fn)
-	retryTimers[#retryTimers + 1] = { at = noctalia.nowMs() + ms, fn = fn }
+	local job = current
+	local at = noctalia.nowMs() + ms
+	if job ~= nil and not job.settled then
+		job.deadline = math.max(job.deadline, at + WATCHDOG_MS)
+	end
+	retryTimers[#retryTimers + 1] = { at = at, job = job, fn = fn }
 end
 
 -- Reads and idempotent mutations (update/move/close/reopen/delete) may be
@@ -238,7 +236,11 @@ end
 -- second task. Create stays single-shot and reconciles instead.
 local function retryTransient(fn, cb, attempt)
 	attempt = attempt or 0
+	local job = current
 	fn(function(r)
+		if job ~= nil and job.settled then
+			return
+		end
 		local kind = r.err and r.err.kind
 		if r.ok or not api.isTransient(kind) or attempt >= maxRetries() then
 			cb(r)
@@ -247,6 +249,9 @@ local function retryTransient(fn, cb, attempt)
 			-- headers so the Retry-After value is not readable.
 			local ms = (kind == "rate_limit") and RATE_LIMIT_DELAY_MS or RETRY_DELAY_MS
 			delay(ms, function()
+				if job ~= nil and job.settled then
+					return
+				end
 				retryTransient(fn, cb, attempt + 1)
 			end)
 		end
@@ -329,6 +334,33 @@ local function fetchView(token, key, spec, cb)
 	end
 end
 
+-- Reminder inputs: one combined filter. Not part of the refresh chain's
+-- success contract — a reminder refresh must never fail the panel's refresh.
+local function fetchReminders(token, cb)
+	retryTransient(function(c)
+		api.filterTasks(token, REMINDER_QUERY, c)
+	end, function(r)
+		if not r.ok then
+			cb(false, r.err)
+			return
+		end
+		local items = {}
+		for _, t in ipairs(r.items or {}) do
+			if t.is_deleted ~= true then
+				items[#items + 1] = normTask(t)
+			end
+		end
+		sortTasks(items)
+		snapshot.reminders = { tasks = items, fetched_at = noctalia.nowMs() }
+		reminderEngine.markRefreshed(noctalia.nowMs())
+		-- Evaluate right after the fetch so a due reminder is not delayed by up
+		-- to a tick; the ledger makes a redundant evaluation harmless.
+		reminderEngine.evaluate(items, projectNameOf)
+		publish()
+		cb(true)
+	end)
+end
+
 -- Completed tasks from the last 7 days. The completed endpoint returns a
 -- different shape: items have task_id (the real task id) instead of id, and
 -- there is no is_deleted flag. Builds normTask-compatible objects with
@@ -391,14 +423,21 @@ end
 
 -- Sequential runner: stops at the first failure.
 local function chain(steps, done)
+	local job = current
 	local i = 0
 	local function next_()
+		if job ~= nil and job.settled then
+			return
+		end
 		i = i + 1
 		if i > #steps then
 			done(nil)
 			return
 		end
 		steps[i](function(ok, err)
+			if job ~= nil and job.settled then
+				return
+			end
 			if not ok then
 				done(err)
 				return
@@ -472,6 +511,17 @@ local function refreshAll(done)
 		end,
 		function(cb)
 			fetchView(token, "inbox", { kind = "inbox" }, cb)
+		end,
+		function(cb)
+			if not reminderEngine.enabled() then
+				cb(true)
+				return
+			end
+			-- Auxiliary: swallow the error so a reminder read cannot mark the
+			-- whole snapshot as failed.
+			fetchReminders(token, function()
+				cb(true)
+			end)
 		end,
 	}, function(err)
 		snapshot.loading = false
@@ -549,15 +599,6 @@ local function fetchOne(view, projectId, force, done)
 		return
 	end
 
-	local existing = snapshot.views[key]
-	if not force and type(existing) == "table" and existing.fetched_at
-		and (noctalia.nowMs() - existing.fetched_at) < VIEW_TTL_MS then
-		setActiveView(key)
-		publish()
-		done({ ok = true })
-		return
-	end
-
 	if view == "inbox" and snapshot.inbox_project_id == nil and #snapshot.projects == 0 then
 		-- need projects before the inbox id is known
 		fetchProjects(token, function(ok, err)
@@ -594,99 +635,24 @@ local function fetchOne(view, projectId, force, done)
 end
 
 -- ── local reconcile ─────────────────────────────────────────────
--- A completed task leaves every view we hold: the filter views because it no
--- longer matches them, and the project/inbox views because the panel lists
--- actionable work only. Reopening is the reverse, but a filter view cannot be
--- recomputed locally, so the caller re-fetches instead of guessing.
-
-local function dropFromView(v, id)
-	local kept, hit = {}, false
-	for _, t in ipairs(v.tasks) do
-		if t.id == id then
-			hit = true
-		else
-			kept[#kept + 1] = t
-		end
-	end
-	if hit then
-		v.tasks = kept
-		v.count = #kept
-	end
-	return hit
-end
-
 local function removeFromViews(id)
-	local any = false
-	for _, v in pairs(snapshot.views) do
-		if type(v) == "table" and type(v.tasks) == "table" then
-			if dropFromView(v, id) then
-				any = true
-			end
-		end
-	end
-	-- The view arrays were replaced, so re-point the published active list;
-	-- otherwise the panel keeps rendering the removed task.
-	if any then
-		setActiveView(snapshot.view)
-	end
-	return any
+	return reconcile.removeFromViews(snapshot, setActiveView, id)
 end
 
--- Swap a task for the object the server just returned. The row keeps its
--- position inside each view, so no re-sort and no membership guess.
 local function replaceInViews(t)
-	local any = false
-	for _, v in pairs(snapshot.views) do
-		if type(v) == "table" and type(v.tasks) == "table" then
-			for i, cur in ipairs(v.tasks) do
-				if cur.id == t.id then
-					v.tasks[i] = t
-					any = true
-				end
-			end
-		end
-	end
-	if any then
-		setActiveView(snapshot.view)
-	end
-	return any
+	return reconcile.replaceInViews(snapshot, setActiveView, t)
 end
 
--- After a move, a task no longer belongs to the cached view of any other
--- project (or to inbox). Filter views and the destination are left alone.
 local function dropFromForeignProjectViews(id, pid)
-	local any = false
-	for key, v in pairs(snapshot.views) do
-		if type(v) == "table" and type(v.tasks) == "table" then
-			local owner = key:match("^project:(.+)$")
-			if key == "inbox" then
-				owner = snapshot.inbox_project_id
-			end
-			if owner ~= nil and owner ~= pid and dropFromView(v, id) then
-				any = true
-			end
-		end
-	end
-	if any then
-		setActiveView(snapshot.view)
-	end
+	reconcile.dropFromForeignProjectViews(snapshot, setActiveView, id, pid)
+end
+
+local function removeWithDescendants(id)
+	reconcile.removeWithDescendants(snapshot, setActiveView, id)
 end
 
 local function patchInViews(id, patch)
-	local any = false
-	for _, v in pairs(snapshot.views) do
-		if type(v) == "table" and type(v.tasks) == "table" then
-			for _, t in ipairs(v.tasks) do
-				if t.id == id then
-					for k, val in pairs(patch) do
-						t[k] = val
-					end
-					any = true
-				end
-			end
-		end
-	end
-	return any
+	return reconcile.patchInViews(snapshot, id, patch)
 end
 
 -- Re-fetch whatever the panel is showing: a filter view, inbox, or the
@@ -708,6 +674,21 @@ end
 -- ── ops ─────────────────────────────────────────────────────────
 local enqueueInternal
 
+local function opRemindersRefresh(done)
+	if not reminderEngine.enabled() then
+		done({ ok = true })
+		return
+	end
+	local token = resolveToken()
+	if token == nil then
+		done({ ok = false, err = { kind = "config", status = 0, message = "missing token" } })
+		return
+	end
+	fetchReminders(token, function(ok, err)
+		done({ ok = ok, err = err })
+	end)
+end
+
 local function opPing(done)
 	local token = resolveToken()
 	if token == nil then
@@ -723,6 +704,69 @@ local function opPing(done)
 	end)
 end
 
+-- Server-side search. The panel debounces before calling this, so one pause
+-- costs one request. Results are kept in snapshot.search rather than in
+-- snapshot.views: the search text must not end up in the on-disk task cache,
+-- and the published snapshot must not grow by a view per query.
+local function opTasksSearch(args, done)
+	local raw = args and args.query
+	if type(raw) ~= "string" then
+		done({ ok = false, err = { kind = "validation", status = 0, message = "query" } })
+		return
+	end
+	local query = noctalia.string.trim((raw:gsub("%s+", " ")))
+	if query == "" then
+		snapshot.search = nil
+		publish()
+		done({ ok = true, data = { query = "", count = 0 } })
+		return
+	end
+	if #query > SEARCH_MAX_QUERY then
+		query = query:sub(1, SEARCH_MAX_QUERY)
+	end
+	local token = resolveToken()
+	if token == nil then
+		done({ ok = false, err = { kind = "config", status = 0, message = "missing token" } })
+		return
+	end
+	retryTransient(function(c)
+		api.searchTasks(token, query, c)
+	end, function(r)
+		if not r.ok then
+			done({ ok = false, err = r.err })
+			return
+		end
+		local items = {}
+		for _, t in ipairs(r.items or {}) do
+			if t.is_deleted ~= true then
+				items[#items + 1] = normTask(t)
+			end
+		end
+		sortTasks(items)
+		snapshot.search = {
+			query = query,
+			tasks = items,
+			count = #items,
+			fetched_at = noctalia.nowMs(),
+		}
+		publish()
+		done({ ok = true, data = { query = query, count = #items } })
+	end)
+end
+
+-- Fields Quick Add's natural-language parser cannot express. When any of them
+-- is present the op takes the structured POST /tasks path instead, which is
+-- exact: nothing is guessed from the text. A due date still travels as
+-- due_string, which the API parses itself.
+local STRUCTURED_CREATE_FIELDS = {
+	parent_id = true,
+	project_id = true,
+	section_id = true,
+	priority = true,
+	labels = true,
+	due_string = true,
+}
+
 local function opTaskCreate(args, done)
 	local text = noctalia.string.trim(tostring((args and args.text) or ""))
 	if text == "" then
@@ -735,17 +779,64 @@ local function opTaskCreate(args, done)
 		return
 	end
 	local note = args and (args.note or args.description)
-	-- POST is never retried: a lost response may still have created the task.
-	api.quickAdd(token, text, note, function(r)
+	local structured = false
+	local fields = {}
+	if args ~= nil then
+		for k in pairs(STRUCTURED_CREATE_FIELDS) do
+			if args[k] ~= nil then
+				fields[k] = args[k]
+				structured = true
+			end
+		end
+	end
+	-- Offline queue. The reply is successful on purpose: from the user's point
+	-- of view the task exists, and the panel marks the row as pending. Anything
+	-- that cannot be replayed later (no queue mode, full queue) falls through
+	-- to the ordinary error path.
+	if net.isOffline() and canQueue() then
+		local queued = { content = text, description = note }
+		for k, v in pairs(fields) do
+			queued[k] = v
+		end
+		local item, why = outboxModule.addCreate(outboxItems, queued, noctalia.nowMs())
+		if item ~= nil then
+			saveOutbox()
+			setActiveView(snapshot.view)
+			publish()
+			done({ ok = true, data = { queued = true, uuid = item.uuid } })
+			return
+		end
+		if why == "full" then
+			done({ ok = false, err = { kind = "outbox_full", status = 0, message = "queue full" } })
+			return
+		end
+	end
+
+	-- POST is never retried either way: a lost response may still have created
+	-- the task, so the panel is told the outcome is unknown.
+	local function finish(r)
 		if r.ok then
-			done({ ok = true })
+			done({ ok = true, data = type(r.data) == "table" and { id = r.data.id } or nil })
 			enqueueInternal("tasks.refresh", {})
+			-- A project view is not part of refreshAll, so re-read whichever
+			-- view the panel is actually showing (a new sub-task lands there).
+			enqueueInternal("tasks.refetch", {})
 		elseif r.err and api.isTransient(r.err.kind) then
 			done({ ok = false, unknown_outcome = true, err = r.err })
 		else
 			done({ ok = false, err = r.err })
 		end
-	end)
+	end
+
+	if not structured then
+		api.quickAdd(token, text, note, finish)
+		return
+	end
+	fields.content = text
+	if note ~= nil then
+		fields.description = note
+	end
+	api.createTask(token, fields, finish)
 end
 
 -- Idempotent, so it is retried; if the answer is still unknown the confirming
@@ -762,11 +853,28 @@ local function opTaskComplete(args, done)
 		return
 	end
 	local function applied(reconciled)
-		removeFromViews(id)
+		removeWithDescendants(id)
 		refreshCounts()
 		publish()
 		persist()
 		done({ ok = true, data = { id = id, checked = true, reconciled = reconciled } })
+	end
+
+	if net.isOffline() and canQueue() then
+		local item, why = outboxModule.addComplete(outboxItems, id, noctalia.nowMs())
+		if item ~= nil then
+			saveOutbox()
+			removeWithDescendants(id)
+			refreshCounts()
+			publish()
+			persist()
+			done({ ok = true, data = { id = id, checked = true, queued = true } })
+			return
+		end
+		if why == "full" then
+			done({ ok = false, err = { kind = "outbox_full", status = 0, message = "queue full" } })
+			return
+		end
 	end
 	retryTransient(function(c)
 		api.closeTask(token, id, c)
@@ -856,7 +964,7 @@ local function opTaskDelete(args, done)
 		return
 	end
 	local function applied(reconciled)
-		removeFromViews(id)
+		removeWithDescendants(id)
 		refreshCounts()
 		publish()
 		persist()
@@ -1136,6 +1244,133 @@ local function opTaskMove(args, done)
 	end)
 end
 
+local batchOps = batchOpsModule.new({
+	resolveToken = resolveToken,
+	retryTransient = retryTransient,
+	currentJob = function()
+		return current
+	end,
+	getSnapshot = function()
+		return snapshot
+	end,
+	setActiveView = setActiveView,
+	refreshCounts = refreshCounts,
+	publish = publish,
+	persist = persist,
+	enqueueInternal = function(op, args)
+		enqueueInternal(op, args)
+	end,
+})
+
+local function replacePending(uuid, realId)
+	reconcile.replacePending(snapshot, uuid, realId)
+end
+
+-- One queued item per service turn: the command queue already serialises
+-- requests, and stopping at the first transient failure keeps strict FIFO.
+local function opOutboxDrain(done)
+	local item = outboxModule.first(outboxItems)
+	if item == nil then
+		publishNetwork()
+		done({ ok = true })
+		return
+	end
+	local token = resolveToken()
+	if token == nil then
+		done({ ok = false, err = { kind = "config", status = 0, message = "missing token" } })
+		return
+	end
+	item.attempts = (item.attempts or 0) + 1
+
+	local function landed(realId)
+		replacePending(item.uuid, realId)
+		if item.op == "create" and type(realId) == "string" and realId ~= "" then
+			local temp = "tmp-" .. item.uuid
+			for _, queued in ipairs(outboxItems) do
+				if queued.op == "complete" and type(queued.args) == "table" and queued.args.id == temp then
+					queued.args.id = realId
+				elseif queued.op == "create" and type(queued.args) == "table" and queued.args.parent_id == temp then
+					queued.args.parent_id = realId
+				end
+			end
+		end
+		outboxModule.drop(outboxItems, item.uuid)
+		saveOutbox()
+		setActiveView(snapshot.view)
+		publish()
+		done({ ok = true, data = { uuid = item.uuid, id = realId } })
+		if #outboxItems > 0 then
+			enqueueInternal("outbox.drain", {})
+		end
+	end
+
+	local function refused(r)
+		-- Permanent: keep the rest of the queue moving, and remember the failure
+		-- so the panel can say which write was lost.
+		snapshot.outbox_error = {
+			op = item.op,
+			err = r.err,
+			content = item.args.content,
+		}
+		if item.op == "create" then
+			local temp = "tmp-" .. item.uuid
+			for i = #outboxItems, 1, -1 do
+				local queued = outboxItems[i]
+				if queued.op == "complete" and type(queued.args) == "table" and queued.args.id == temp then
+					table.remove(outboxItems, i)
+				end
+			end
+		end
+		outboxModule.drop(outboxItems, item.uuid)
+		saveOutbox()
+		setActiveView(snapshot.view)
+		publish()
+		done({ ok = false, err = r.err })
+		if #outboxItems > 0 then
+			enqueueInternal("outbox.drain", {})
+		end
+	end
+
+	if item.op == "create" then
+		api.syncCommands(token, { outboxModule.syncCommand(item) }, function(r)
+			if r.ok then
+				local data = type(r.data) == "table" and r.data or {}
+				local mapping = type(data.temp_id_mapping) == "table" and data.temp_id_mapping or {}
+				landed(type(mapping[item.uuid]) == "string" and mapping[item.uuid] or nil)
+				enqueueInternal("tasks.refetch", {})
+			elseif r.err ~= nil and api.isTransient(r.err.kind) then
+				item.last_error = r.err.kind
+				saveOutbox()
+				done({ ok = false, err = r.err })
+			else
+				refused(r)
+			end
+		end)
+		return
+	end
+
+	-- A queued complete. Closing twice is harmless, and a task already gone is
+	-- the outcome the user asked for, so `not_found` counts as success.
+	local id = item.args.id
+	retryTransient(function(c)
+		api.closeTask(token, id, c)
+	end, function(r)
+		if r.ok then
+			removeWithDescendants(id)
+			refreshCounts()
+			landed(nil)
+		elseif r.err ~= nil and api.isTransient(r.err.kind) then
+			item.last_error = r.err.kind
+			saveOutbox()
+			done({ ok = false, err = r.err })
+		elseif r.err ~= nil and r.err.kind == "not_found" then
+			landed(nil)
+		else
+			refused(r)
+		end
+	end)
+end
+
 local function handleOp(op, args, done)
 	if op == "ping" then
 		opPing(done)
@@ -1145,6 +1380,16 @@ local function handleOp(op, args, done)
 		fetchOne((args and args.view) or "today", args and args.project_id, args and args.force, done)
 	elseif op == "tasks.refetch" then
 		refetchActive(done)
+	elseif op == "tasks.search" then
+		opTasksSearch(args, done)
+	elseif op == "reminders.refresh" then
+		opRemindersRefresh(done)
+	elseif op == "project.create" then
+		entityOps.createProject(args, done)
+	elseif op == "section.create" then
+		entityOps.createSection(args, done)
+	elseif op == "label.create" then
+		entityOps.createLabel(args, done)
 	elseif op == "meta.load" then
 		opMetaLoad(args, done)
 	elseif op == "task.create" then
@@ -1159,6 +1404,12 @@ local function handleOp(op, args, done)
 		opTaskReopen(args, done)
 	elseif op == "task.delete" then
 		opTaskDelete(args, done)
+	elseif op == "tasks.complete_many" then
+		batchOps.completeMany(args, done)
+	elseif op == "tasks.reopen_many" then
+		batchOps.reopenMany(args, done)
+	elseif op == "outbox.drain" then
+		opOutboxDrain(done)
 	else
 		done({ ok = false, err = { kind = "validation", status = 0, message = "unknown op" } })
 	end
@@ -1220,6 +1471,24 @@ local function enqueue(sender, msg)
 	enqueueJob(sender, msg.seq, msg.op, msg.args)
 end
 
+-- Every request reports its outcome here. A transition back online drains the
+-- outbox; the transition itself is what matters, not each successful request.
+api.onResult = function(r)
+	if current ~= nil and not current.settled then
+		current.deadline = math.max(current.deadline, noctalia.nowMs() + WATCHDOG_MS)
+	end
+	local wasOnline = snapshot.network.online
+	local wasKnown = snapshot.network.known
+	local cameOnline = net.note(r, noctalia.nowMs())
+	publishNetwork()
+	if snapshot.network.online ~= wasOnline or wasKnown ~= true or cameOnline then
+		publish()
+	end
+	if cameOnline and #outboxItems > 0 then
+		enqueueInternal("outbox.drain", {})
+	end
+end
+
 enqueueInternal = function(op, args)
 	lastSeq.internal = (lastSeq.internal or 0) + 1
 	table.insert(queue, {
@@ -1254,6 +1523,7 @@ do
 		snapshot.view = cached.view or "today"
 		setActiveView(snapshot.view)
 	end
+	publishNetwork()
 	publish()
 end
 
@@ -1268,6 +1538,8 @@ end)
 -- next scheduled refresh.
 function onConfigChanged()
 	readDefaults()
+	publishNetwork()
+	publish()
 	enqueueInternal("tasks.refresh", {})
 end
 
@@ -1276,14 +1548,42 @@ local booted = false
 function update()
 	local now = noctalia.nowMs()
 
+	-- Reminder scheduling. Disabled means no polling and no toasts at all.
+	if reminderEngine.enabled() then
+		if snapshot.reminders ~= nil then
+			reminderEngine.evaluate(snapshot.reminders.tasks, projectNameOf)
+		end
+		-- The first tick's tasks.refresh also loads reminders, so only schedule a
+		-- dedicated combined request after boot has run.
+		if booted and reminderEngine.refreshDue(now) then
+			-- Mark first: a queued refresh that fails should not be retried on
+			-- every tick. The next window is five minutes away.
+			reminderEngine.markRefreshed(now)
+			enqueueInternal("reminders.refresh", {})
+		end
+	end
+
+	-- While offline, probe with the cheapest request the API has; each failure
+	-- pushes the next probe further out (5 s, 15 s, 60 s, 5 min).
+	if net.isOffline() and net.probeDue(now) then
+		net.markProbe(now)
+		enqueueInternal("ping", {})
+	end
+
 	if busy and current ~= nil and now > current.deadline then
+		if snapshot.loading then
+			snapshot.loading = false
+			publish()
+		end
 		finishJob(current, { ok = false, err = { kind = "timeout", status = 0, message = "deadline" } })
 	end
 
 	for i = #retryTimers, 1, -1 do
 		if retryTimers[i].at <= now then
 			local t = table.remove(retryTimers, i)
-			t.fn()
+			if t.job == nil or not t.job.settled then
+				t.fn()
+			end
 		end
 	end
 
@@ -1291,6 +1591,31 @@ function update()
 		booted = true
 		enqueueInternal("tasks.refresh", {})
 	end
+end
+
+-- Notification buttons name this function in `onAction`; Noctalia looks it up
+-- in the entry that posted the toast.
+function onReminderAction(id, context)
+	if id == "complete" then
+		enqueueInternal("task.complete", { id = tostring(context) })
+	elseif id == "snooze" then
+		reminderEngine.snooze(context)
+	elseif id == "open" then
+		noctalia.togglePanel("snowballons/todoist-manager:manager")
+	end
+end
+
+function onSuspend()
+	-- Nothing to release: the ledger is already on disk and requests are
+	-- single-shot. The hook exists so a future timer stays symmetrical.
+end
+
+function onResume()
+	-- Wall-clock time jumped by the whole sleep. Refresh now instead of
+	-- waiting for the next five-minute window, then let update() evaluate the
+	-- catch-up; the ledger keeps already-announced occurrences silent.
+	reminderEngine.invalidate()
+	enqueueInternal("tasks.refresh", {})
 end
 
 -- Test hook: noctalia msg plugin snowballons/todoist-manager:core all ping|refresh

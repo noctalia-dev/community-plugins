@@ -159,6 +159,11 @@ function M.new(onCredentialsChanged)
       finish(false, 0, nil, "request_failed")
       return
     end
+    -- Desktop caps the HTTP body at 256 KiB, including JSON escaping.
+    if path == "/v1/send" and type(encoded) == "string" and #encoded > 256 * 1024 then
+      finish(false, 0, nil, "payload_too_large")
+      return
+    end
     local started = dispatch({
       url = "http://127.0.0.1:" .. tostring(cfg.port) .. path,
       method = body and "POST" or "GET",
