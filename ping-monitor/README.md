@@ -23,7 +23,7 @@ Add the widget to a bar section as `nofiltera1/ping-monitor:bar` (for example `[
 - `+` in the header adds a device (a name, and an IP, host name or full link: scheme, port and path are dropped) or a group.
 - Groups: the header of a group folds it (the state is remembered), renames it with the pencil, or deletes it; the devices of a deleted group fall back to "No group".
 - Dragging: drag a card by its handle onto a group header (or into an empty group) to move it there, or onto another card to put it in front of that one. Drag a group by its handle onto another group's header to put it in front.
-- The Sound toggle in the header mutes every device at once; the bell on a card mutes one.
+- The Sound toggle in the header mutes every device at once; the bell on a card mutes one. Muted means quiet: no sound and no notification for that change of state (the notification options in the settings apply to devices that are not muted).
 - The gear opens the plugin settings.
 
 ## Settings

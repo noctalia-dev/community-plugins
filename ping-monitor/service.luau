@@ -93,10 +93,12 @@ local function check(d)
       r.status = new
       r.since = now
       local label = (d.name and d.name ~= "") and (d.name .. " (" .. d.ip .. ")") or d.ip
-      if up and r.checkedOnce and noctalia.getConfig("notify_on_recovery") ~= false then
-        if d.sound ~= false and not cfg.muted then playSound() end
+      -- muted (the header toggle, or the bell of this device) means quiet: neither sound nor notification
+      local quiet = cfg.muted or d.sound == false
+      if up and r.checkedOnce and noctalia.getConfig("notify_on_recovery") ~= false and not quiet then
+        playSound()
         noctalia.notify(noctalia.tr("title"), noctalia.tr("online") .. ": " .. label)
-      elseif not up and r.checkedOnce and noctalia.getConfig("notify_on_down") ~= false then
+      elseif not up and r.checkedOnce and noctalia.getConfig("notify_on_down") ~= false and not quiet then
         noctalia.notifyError(noctalia.tr("title"), noctalia.tr("offline") .. ": " .. label)
       end
     end
