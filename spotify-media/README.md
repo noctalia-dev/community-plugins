@@ -26,7 +26,7 @@ Enable `azokyen/spotify-media` in Noctalia and add its `bar` widget to a Noctali
 When Spotify is running, the widget displays:
 
 * Album artwork
-* Continuously scrolling `Artist – Title`
+* `Artist – Title`, scrolling or truncated (see Settings)
 * Previous track
 * Play / pause
 * Next track
@@ -39,6 +39,13 @@ Click the album artwork or track text to open Spotify:
 * If Spotify is not running, `spotify-launcher` is started.
 
 When Spotify is closed, the widget collapses to a Spotify icon.
+
+## Settings
+
+| Setting        | Type   | Default | Description                                                              |
+| -------------- | ------ | ------- | ------------------------------------------------------------------------ |
+| `scroll_title` | `bool` | `true`  | Scroll long track titles. When off, they are truncated with an ellipsis. |
+| `title_width`  | `int`  | `16`    | Visible title width in characters (4–64). Wide characters count as two.  |
 
 ## Notes
 
@@ -64,6 +71,6 @@ spotify-launcher
 
 Album artwork URLs are obtained from Spotify's MPRIS metadata. Remote artwork is downloaded into the plugin data directory and cached using two alternating cover image files.
 
-The widget polls metadata approximately once per second. The marquee animation updates separately at a 250 ms interval.
+The widget polls metadata approximately once per second. When `scroll_title` is on, the marquee animation updates separately at a 250 ms interval.
 
 The current version is Spotify-specific and Hyprland-specific.
