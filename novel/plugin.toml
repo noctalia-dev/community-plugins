@@ -1,0 +1,28 @@
+id           = "deadduck-09/novel"
+name         = "Novel Reader"
+version      = "1.0.0"
+plugin_api   = 43
+author       = "deadduck-09"
+license      = "GPL-3.0-or-later"
+icon         = "book"
+description  = "Browse and read novels from FreeWebNovel, Chikari, and NovelArrow in a distraction-free panel."
+tags         = ["panel", "fun", "media"]
+dependencies = ["python3", "python-curl_cffi", "python-requests", "python-pillow"]
+
+[[setting]]
+key             = "python"
+type            = "string"
+label_key       = "settings.python.label"
+description_key = "settings.python.description"
+default         = "python3"
+
+[[panel]]
+id        = "reader"
+entry     = "panel.luau"
+width     = 860
+height    = "fill"
+placement = "floating"
+dismiss_on_outside_click = false
+capture_keys = [
+  "b", "l", "s", "c", "n", "p", "j", "k", "m", "equal", "minus",
+]
