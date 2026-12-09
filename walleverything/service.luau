@@ -15,7 +15,15 @@ local HELPER_TIMEOUT_MS = 120000
 local DATA_DIR = noctalia.pluginDataDir()
 local STATE_FILE = DATA_DIR .. "/state.json"
 local CACHE_DIR = (noctalia.getenv("XDG_CACHE_HOME") or ((noctalia.getenv("HOME") or "") .. "/.cache")) .. "/noctalia/walleverything"
-local RUN_DIR = CACHE_DIR .. "/run" -- mpvpaper pid files, one per output
+-- mpvpaper pid files, one per output. XDG_RUNTIME_DIR is cleared at logout and reboot, so a
+-- pid file left by a crash cannot outlive the session (fallback: the cache dir).
+local RUNTIME_DIR = noctalia.getenv("XDG_RUNTIME_DIR") or ""
+local RUN_DIR = if RUNTIME_DIR ~= "" then RUNTIME_DIR .. "/noctalia-walleverything" else CACHE_DIR .. "/run"
+-- Kill the pid in file $1 only if it still is an mpvpaper: after a crash the pid may have
+-- been reused by an unrelated process. Removes the pid file either way.
+local KILL_SCRIPT = 'if [ -f "$1" ]; then p=$(cat "$1"); '
+  .. 'if [ -n "$p" ] && [ "$(cat "/proc/$p/comm" 2>/dev/null)" = mpvpaper ]; then kill "$p" 2>/dev/null; fi; '
+  .. 'rm -f "$1"; fi'
 
 local videos = {}      -- output -> video path (persisted)
 local running = {}     -- output -> true while our mpvpaper runs there
@@ -107,7 +115,7 @@ end
 local function stopVideo(name, done)
   running[name] = nil
   -- kill by the pid we recorded at launch; never pkill by pattern (could hit other mpvpapers)
-  noctalia.runAsync({ "sh", "-c", 'if [ -f "$1" ]; then kill "$(cat "$1")" 2>/dev/null; rm -f "$1"; fi', "walleverything", pidFile(name) },
+  noctalia.runAsync({ "sh", "-c", KILL_SCRIPT, "walleverything", pidFile(name) },
     function()
       if done then
         done()
@@ -328,7 +336,7 @@ function onExit()
   -- Detached kills (no callback) so they finish after this VM is gone; give the
   -- outputs their Noctalia wallpaper back in case only the plugin is being disabled.
   for name in pairs(running) do
-    noctalia.runAsync({ "sh", "-c", 'if [ -f "$1" ]; then kill "$(cat "$1")" 2>/dev/null; rm -f "$1"; fi', "walleverything", pidFile(name) })
+    noctalia.runAsync({ "sh", "-c", KILL_SCRIPT, "walleverything", pidFile(name) })
     noctalia.setWallpaperEnabled(name, true)
   end
 end

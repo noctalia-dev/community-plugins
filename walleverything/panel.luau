@@ -15,6 +15,8 @@ local THUMB_DIR = CACHE_DIR .. "/thumbs"
 local FRAMES_DIR = CACHE_DIR .. "/frames"
 local PROGRESS_FILE = CACHE_DIR .. "/download.json"
 local CROPS_FILE = DATA_DIR .. "/crops.json"
+local KEY_FILE = DATA_DIR .. "/wallhaven.key" -- written by helperArgs, read by walls.py
+local writtenKey = nil -- key last written to KEY_FILE this session (nil: not yet)
 
 local PANEL_WIDTH = 960
 local PANEL_PADDING = 28
@@ -155,10 +157,19 @@ local function helperArgs(cmd)
     table.insert(argv, "--video-dir")
     table.insert(argv, noctalia.expandPath(videoDir))
   end
+  -- The API key goes through a file in the private data dir (0700), never on the command
+  -- line, where any local process could read it from /proc/<pid>/cmdline.
   local key = cfgString("wallhaven_api_key")
   if key ~= "" then
-    table.insert(argv, "--wallhaven-key")
-    table.insert(argv, key)
+    if key ~= writtenKey then
+      noctalia.writeFile(KEY_FILE, key)
+      writtenKey = key
+    end
+    table.insert(argv, "--wallhaven-key-file")
+    table.insert(argv, KEY_FILE)
+  elseif writtenKey ~= "" then
+    noctalia.removeFile(KEY_FILE)
+    writtenKey = ""
   end
   table.insert(argv, "--quality")
   table.insert(argv, if cfgString("motionbgs_quality") == "hd" then "hd" else "4k")

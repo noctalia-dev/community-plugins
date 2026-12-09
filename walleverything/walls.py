@@ -11,7 +11,7 @@ Every command prints exactly one JSON object on stdout: {"ok": true, ...} or {"o
   categories --source S                         category list of a source
 
 Sources: library, favorites, moewalls, motionbgs, wallhaven, gh:<owner>/<repo>
-Common options: --image-dir --video-dir --cache-dir --data-dir [--wallhaven-key] [--quality 4k|hd]
+Common options: --image-dir --video-dir --cache-dir --data-dir [--wallhaven-key-file F] [--quality 4k|hd]
 
 Unified item: {id, source, kind, title, category, res "WxH" or "4K", w, h, size, mtime,
                thumb (URL or local path), url (download/page URL), path (local file, if any), fav, downloaded}
@@ -986,7 +986,8 @@ def main():
     p.add_argument("--video-dir", dest="video_dir", default="")
     p.add_argument("--cache-dir", dest="cache_dir", default=os.path.expanduser("~/.cache/noctalia/walleverything"))
     p.add_argument("--data-dir", dest="data_dir", default=os.path.expanduser("~/.local/state/noctalia/walleverything"))
-    p.add_argument("--wallhaven-key", dest="wallhaven_key", default="")
+    # a file, not the key itself: argv is readable by any local process
+    p.add_argument("--wallhaven-key-file", dest="wallhaven_key_file", default="")
     p.add_argument("--quality", default="4k", choices=["4k", "hd"])
     p.add_argument("--item", default="{}")
     p.add_argument("--progress", default="")
@@ -998,6 +999,14 @@ def main():
     p.add_argument("--path", default="")
     p.add_argument("--rect", default="")
     ARGS = p.parse_args()
+    ARGS.wallhaven_key = ""
+    if ARGS.wallhaven_key_file:
+        try:
+            with open(ARGS.wallhaven_key_file, encoding="utf-8") as f:
+                ARGS.wallhaven_key = f.read().strip()
+            os.chmod(ARGS.wallhaven_key_file, 0o600)
+        except OSError:
+            pass
     try:
         {"list": cmd_list, "categories": cmd_categories, "fetch": cmd_fetch, "preview": cmd_preview,
          "frames": cmd_frames, "random": cmd_random, "reset-gh": cmd_reset_gh,
