@@ -1,7 +1,7 @@
 id = "snowballons/todoist-manager"
 name = "Todoist Manager"
-version = "1.1.1"
-plugin_api = 43
+version = "1.4.0"
+plugin_api = 56
 author = "snowballons"
 license = "MIT"
 icon = "checklist"
@@ -12,6 +12,7 @@ dependencies = ["chmod", "xdg-open"]
 [[setting]]
 key = "token"
 type = "string"
+secret = true
 label_key = "settings.token.label"
 description_key = "settings.token.description"
 default = ""
@@ -51,10 +52,66 @@ options = [
 ]
 
 [[setting]]
+key = "apply_defaults"
+type = "bool"
+label_key = "settings.apply_defaults.label"
+description_key = "settings.apply_defaults.description"
+default = false
+
+[[setting]]
+key = "offline_mode"
+type = "select"
+label_key = "settings.offline_mode.label"
+description_key = "settings.offline_mode.description"
+default = "read"
+options = [
+  { value = "off", label_key = "settings.offline_mode.off" },
+  { value = "read", label_key = "settings.offline_mode.read" },
+  { value = "queue", label_key = "settings.offline_mode.queue" },
+]
+
+[[setting]]
 key = "cache_tasks"
 type = "bool"
 label_key = "settings.cache_tasks.label"
 description_key = "settings.cache_tasks.description"
+default = false
+
+[[setting]]
+key = "reminders_enabled"
+type = "bool"
+label_key = "settings.reminders_enabled.label"
+description_key = "settings.reminders_enabled.description"
+default = false
+
+[[setting]]
+key = "reminder_lead_minutes"
+type = "int"
+label_key = "settings.reminder_lead_minutes.label"
+description_key = "settings.reminder_lead_minutes.description"
+default = 15
+min = 0
+max = 1440
+
+[[setting]]
+key = "daily_digest"
+type = "bool"
+label_key = "settings.daily_digest.label"
+description_key = "settings.daily_digest.description"
+default = true
+
+[[setting]]
+key = "digest_time"
+type = "string"
+label_key = "settings.digest_time.label"
+description_key = "settings.digest_time.description"
+default = "09:00"
+
+[[setting]]
+key = "tomorrow_preview"
+type = "bool"
+label_key = "settings.tomorrow_preview.label"
+description_key = "settings.tomorrow_preview.description"
 default = false
 
 [[setting]]
@@ -63,6 +120,13 @@ type = "bool"
 label_key = "settings.confirm_delete.label"
 description_key = "settings.confirm_delete.description"
 default = true
+
+[[setting]]
+key = "quick_add_description"
+type = "bool"
+label_key = "settings.quick_add_description.label"
+description_key = "settings.quick_add_description.description"
+default = false
 
 [[setting]]
 key = "max_retries"
@@ -84,8 +148,8 @@ width = 560
 height = 680
 placement = "floating"
 position = "center"
-keyboard_focus = "exclusive"
-dismiss_on_outside_click = false
+keyboard_focus = "on_demand"
+dismiss_on_outside_click = true
 
 [[launcher_provider]]
 id = "capture"
