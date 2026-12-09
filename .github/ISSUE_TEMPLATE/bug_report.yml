@@ -179,6 +179,7 @@ body:
         - lamzu-mouse-battery
         - launcher-pass
         - layout-fix
+        - layout-workspaces
         - librelinkup
         - lid-guard
         - link-ip-monitor
