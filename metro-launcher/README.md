@@ -19,7 +19,7 @@ A hybrid Windows 7 / Windows 8.1 style launcher for Noctalia Shell. It provides 
 
 Add the bar widget `dae/metro-launcher:metro` to your bar to toggle the launcher.
 
-The launcher provider also appears in Noctalia's normal launcher search (`include_in_global_search = true`). You can also use the `/m` prefix to search apps from this plugin.
+The launcher provider also appears in Noctalia's normal launcher search (`include_in_global_search = true`). You can also use the `/m` prefix to search apps from this plugin. It works on a fresh install too: if no app cache exists yet, it starts the same background scan the panel uses (`scan_apps.py`) and refreshes its results when the scan finishes. It also reloads the cache when it changes on disk, so a panel **Rescan** is picked up by `/m` without reloading anything.
 
 Open the panel from a command/keybind:
 
@@ -45,7 +45,7 @@ Example Umbriel bind:
 ### Tiles (right)
 
 - Tiles use a fixed-slot grid.
-- Click a tile to select it; double-click to launch.
+- Click a tile to select it; double-click to launch. Each tile also has a small `⋮` menu button that selects it and opens its edit controls.
 - Drag tiles to move them to a specific slot.
 - Use `Arrange` to show empty grid slots.
 - Selected tile controls: rename, resize (`S`/`M`/`W`), remove, icon path, launch args, open location.
@@ -56,9 +56,9 @@ Example Umbriel bind:
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `pinned` | string list | `["firefox", "org.kde.dolphin", "kitty", "code", "discord"]` | Legacy/default pinned app IDs used for initial migration when no grid layout exists. |
-| `tile_columns` | number | `4` | Number of tile columns in the grid. |
-| `max_results` | number | `10` | Maximum number of apps shown in the left list while filtering. |
-| `list_action_size` | number | `24` | Size (px) of the small Hide/Edit buttons in the app list. |
+| `tile_columns` | int | `4` | Initial tile columns used when creating a new layout. Existing saved layouts keep their saved column count; changing this does not rearrange a saved layout. |
+| `max_results` | int | `10` | Maximum number of apps shown in the left list while filtering. |
+| `list_action_size` | int | `24` | Size (px) of the small Hide/Edit buttons in the app list and the tile menu (`⋮`) buttons. |
 
 ## Notes
 
@@ -66,3 +66,4 @@ Example Umbriel bind:
 - The plugin writes cache/layout state in its plugin data directory (`apps-cache.json`, `grid.json`, `hidden.json`).
 - No network calls are made by the plugin.
 - The panel uses `noctalia msg settings-open` for the settings button and toggles the built-in `session` panel for the power button.
+- Tile launch args are split into an argv vector (single/double quotes group words) and passed as arguments to the app — for desktop apps the `.desktop` file's `Exec=` line is resolved and run directly, because `gtk-launch` treats extra words as URIs. Args are never run through a shell, so characters like `$`, `;` and `|` are literal. They are not applied to `Terminal=true` apps.
