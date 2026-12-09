@@ -1233,6 +1233,39 @@ local function toggleDone(command)
   end
 end
 
+-- POST /tasks/{id} replaces the whole task: a field missing from the body is
+-- cleared (repeat interval, description, reminders, priority, start date...).
+-- So every update sends the task as Vikunja returned it, with the changes on top.
+local function fullTaskBody(raw, changes)
+  local body = {}
+  for key, value in pairs(raw) do
+    -- An empty JSON array decodes to an empty table, which would encode back
+    -- as an object; leaving it out means the same thing to Vikunja.
+    if type(value) ~= "table" or next(value) ~= nil then
+      body[key] = value
+    end
+  end
+  for key, value in pairs(changes) do
+    body[key] = value
+  end
+  return body
+end
+
+-- Calls back with the POST response, or with (nil, error) if the task
+-- couldn't be read first.
+local function updateTask(taskId, changes, callback)
+  apiRequest("GET", "tasks/" .. taskId, nil, function(res)
+    local raw, err = decodeBody(res)
+    if type(raw) ~= "table" or raw.id == nil then
+      callback(nil, err or "could not read the task")
+      return
+    end
+    apiRequest("POST", "tasks/" .. taskId, fullTaskBody(raw, changes), function(res2)
+      callback(res2, nil)
+    end)
+  end)
+end
+
 local function completeTask(command)
   if actionBusy then
     actionResult(command, false, noctalia.tr("result.busy"))
@@ -1247,13 +1280,13 @@ local function completeTask(command)
   publishSnapshot()
   -- The button is the only way back from done, so it toggles.
   local target = task.done ~= true
-  apiRequest("POST", "tasks/" .. task.id, { done = target }, function(res)
+  updateTask(task.id, { done = target }, function(res, readErr)
     local data, err = decodeBody(res)
     local ok = data ~= nil and (res.status == nil or res.status < 400)
     if ok then
       finishAction(command, true, noctalia.tr(target and "result.completed" or "result.reopened", { title = task.title }))
     else
-      finishAction(command, false, noctalia.tr("result.failed", { error = err or "complete failed" }))
+      finishAction(command, false, noctalia.tr("result.failed", { error = readErr or err or "complete failed" }))
     end
   end)
 end
@@ -1276,15 +1309,18 @@ local function postponeTask(command)
   -- Re-read the task so a due date changed elsewhere is respected.
   apiRequest("GET", "tasks/" .. task.id, nil, function(res)
     local raw, err = decodeBody(res)
-    local due = task.due
-    if type(raw) == "table" then
-      due = parseDue(raw.due_date) or due
+    if type(raw) ~= "table" or raw.id == nil then
+      finishAction(command, false, noctalia.tr("result.failed", {
+        error = err or "could not read the task",
+      }))
+      return
     end
+    local due = parseDue(raw.due_date) or task.due
     local base = due and startOfLocalDay(due) or startOfLocalDay()
     local target = dayShift(base, days)
     do
       local dueString = dueStringFor(target)
-      apiRequest("POST", "tasks/" .. task.id, { due_date = dueString }, function(res2)
+      apiRequest("POST", "tasks/" .. task.id, fullTaskBody(raw, { due_date = dueString }), function(res2)
         local data2, err2 = decodeBody(res2)
         local ok = data2 ~= nil and (res2.status == nil or res2.status < 400)
         if not ok then
