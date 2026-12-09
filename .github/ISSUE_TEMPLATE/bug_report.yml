@@ -184,6 +184,7 @@ body:
         - lid-guard
         - link-ip-monitor
         - llamanager
+        - llkanban
         - localcheck
         - localsend
         - localsend-plus
