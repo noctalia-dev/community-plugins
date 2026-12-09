@@ -6794,3 +6794,16 @@ icon = "video-off"
 description = "Virtual webcam studio for VanishCam with live mode hot-swap, freeze, blur, mirror, Snap excuses, and virtual BGs."
 plugin_api = 43
 tags = ["bar", "panel", "media", "privacy"]
+
+[[plugin]]
+id = "anddevel/home-drawer"
+name = "Home Drawer"
+version = "1.0.0"
+updated_at = 1796781107
+added_at = 1796781107
+author = "anddevel"
+license = "MIT"
+icon = "apps"
+description = "Pinned desktop app grid with folders, drag-and-drop editor, and fullscreen app drawer."
+plugin_api = 43
+tags = ["desktop", "launcher", "panel"]
