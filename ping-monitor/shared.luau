@@ -33,4 +33,24 @@ function M.label(d)
   return d.ip
 end
 
+-- Estimated height (px) of the device list: a header per group plus card rows (~168 px per row of cards).
+function M.estimateBody(s, cols)
+  cols = cols or 2
+  local known, count = {}, {}
+  for _, g in s.groups or {} do known[g.name] = true; count[g.name] = 0 end
+  local loose = 0
+  for _, d in s.devices do
+    if d.group and d.group ~= "" and known[d.group] then count[d.group] = count[d.group] + 1 else loose = loose + 1 end
+  end
+  local est = 0
+  for _, g in s.groups or {} do
+    est = est + 34
+    if g.collapsed ~= true then
+      est = est + (count[g.name] == 0 and 44 or math.ceil(count[g.name] / cols) * 168)
+    end
+  end
+  if loose > 0 then est = est + ((#(s.groups or {}) > 0) and 34 or 0) + math.ceil(loose / cols) * 168 end
+  return est
+end
+
 return M
