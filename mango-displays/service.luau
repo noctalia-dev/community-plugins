@@ -1,5 +1,5 @@
 --!nonstrict
--- Saves the layout as mango monitorrule lines on its own, so an arrangement made
+-- Saves the layout as mango monitor_rule lines on its own, so an arrangement made
 -- in wdisplays survives a reboot without anyone opening the panel.
 --
 -- The compositor is the event source: `mmsg watch all-monitors` emits a line

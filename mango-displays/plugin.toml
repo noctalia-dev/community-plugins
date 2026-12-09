@@ -1,5 +1,5 @@
 # Per-output resolution, refresh rate and scale, applied through mango.
-# monitorrule lines in monitors.conf persist; reload_config applies them live.
+# monitor_rule lines in monitors.conf persist; reload_config applies them live.
 
 id = "prponkshe/mango-displays"
 name = "Mango Displays"

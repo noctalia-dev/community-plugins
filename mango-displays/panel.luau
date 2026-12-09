@@ -1,7 +1,7 @@
 --!nonstrict
 -- Resolution, refresh rate and scale for one output at a time.
 --
--- Each control writes mango monitorrule lines and reloads the compositor config,
+-- Each control writes mango monitor_rule lines and reloads the compositor config,
 -- which is both how the change lands and how it survives a reboot. wlr-randr is read
 -- once for the mode lists and the make/model/serial the rules match on; mango
 -- reports neither. Arrangement stays with wdisplays, and service.luau saves it
