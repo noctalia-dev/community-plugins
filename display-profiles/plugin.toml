@@ -1,0 +1,85 @@
+id = "tiehung23/display-profiles"
+name = "Display Profiles"
+version = "1.4.0"
+plugin_api = 56
+author = "TieHung23"
+license = "MIT"
+dependencies = ["niri"]
+tags = ["bar", "niri", "panel", "service", "system", "utility"]
+icon = "device-desktop"
+description = "Saves a monitor layout per set of displays and restores it on hotplug; new ones get max refresh and DPI scale."
+
+[[setting]]
+key = "auto_refresh"
+type = "bool"
+label_key = "settings.auto_refresh.label"
+description_key = "settings.auto_refresh.description"
+default = true
+
+[[setting]]
+key = "auto_scale"
+type = "bool"
+label_key = "settings.auto_scale.label"
+description_key = "settings.auto_scale.description"
+default = true
+
+[[setting]]
+key = "external_ppi"
+type = "int"
+label_key = "settings.external_ppi.label"
+description_key = "settings.external_ppi.description"
+default = 110
+min = 70
+max = 250
+
+[[setting]]
+key = "internal_ppi"
+type = "int"
+label_key = "settings.internal_ppi.label"
+description_key = "settings.internal_ppi.description"
+default = 140
+min = 70
+max = 300
+
+[[setting]]
+key = "rules"
+type = "string_list"
+label_key = "settings.rules.label"
+description_key = "settings.rules.description"
+default = []
+
+[[setting]]
+key = "notify"
+type = "bool"
+label_key = "settings.notify.label"
+default = true
+
+[[service]]
+id = "profiles"
+entry = "service.luau"
+
+[[widget]]
+id = "bar"
+entry = "bar.luau"
+
+  [[widget.setting]]
+  key = "glyph"
+  type = "glyph"
+  label_key = "settings.glyph.label"
+  default = "device-desktop"
+
+  [[widget.setting]]
+  key = "show_text"
+  type = "bool"
+  label_key = "settings.show_text.label"
+  description_key = "settings.show_text.description"
+  default = true
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 460
+height = 560
+placement = "attached"
+position = "auto"
+open_near_click = true
