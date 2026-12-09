@@ -49,10 +49,32 @@ local function iconFor(appId)
   return nil
 end
 
+local function validGameUrl(url)
+  url = tostring(url or "")
+  if string.find(url, "..", 1, true) then return false end
+  if string.match(url, "^steam://rungameid/%d+$") then return true end
+  if string.match(url, "^lutris:rungame/[%w_%-%.%/]+$") then return true end
+  if string.match(url, "^heroic://launch/[%w_%-%.%/]+$") then return true end
+  return false
+end
+
+local function findApp(appId)
+  for _, a in ipairs(apps) do
+    if a.id == appId then return a end
+  end
+  return nil
+end
+
 local function launchApp(app)
   if not app then return end
   local id = tostring(app.id or "")
-  if string.match(id, "^appimage:") then
+  if string.match(id, "^game:") then
+    local rec = findApp(id)
+    local url = tostring(app.url or (rec and rec.url) or "")
+    if validGameUrl(url) then
+      pcall(function() noctalia.runAsync({"xdg-open", url}) end)
+    end
+  elseif string.match(id, "^appimage:") then
     local path = string.sub(id, 10)
     pcall(function() noctalia.runAsync({path}) end)
   else
@@ -77,7 +99,12 @@ local function buildResults(query)
         score = s
       end
       if score ~= nil then
-        local icon = iconFor(a.id)
+        local icon = nil
+        if type(a.icon) == "string" and a.icon ~= "" then
+          local okFile, exists = pcall(function() return noctalia.fileExists(a.icon) end)
+          if okFile and exists then icon = a.icon end
+        end
+        if not icon then icon = iconFor(a.id) end
         table.insert(out, {
           id = "app:" .. a.id,
           title = a.name,

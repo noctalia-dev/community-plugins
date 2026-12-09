@@ -87,6 +87,52 @@ def clean_appimage_name(filename):
     return name.replace("-", " ").replace("_", " ").strip() or filename
 
 
+def collect_games(home):
+    """Games from alexander/game-launcher's scanner cache, if it exists.
+
+    That plugin's launcher provider cannot be queried from another
+    plugin (no such API), but its scanner writes a plain JSON cache at
+    $XDG_CACHE_HOME/gamelauncher/games.json with run_command protocol
+    URLs (steam://rungameid/<id>, lutris:rungame/<slug>,
+    heroic://launch/<id>). Metro surfaces those entries alongside
+    desktop apps; launch URLs are re-validated in Luau before use.
+    """
+    cache_home = os.environ.get("XDG_CACHE_HOME") or os.path.join(home, ".cache")
+    path = os.path.join(cache_home, "gamelauncher", "games.json")
+    try:
+        with open(path, "r") as handle:
+            raw = json.load(handle)
+    except (OSError, ValueError):
+        return []
+    if not isinstance(raw, list):
+        return []
+
+    labels = {"steam": "Steam game", "lutris": "Lutris game", "heroic": "Heroic game"}
+    games = []
+    for entry in raw:
+        if not isinstance(entry, dict):
+            continue
+        name = str(entry.get("name") or "").strip()
+        runner = str(entry.get("runner") or "").strip()
+        run_command = str(entry.get("run_command") or "").strip()
+        game_id = str(entry.get("id") or "").strip()
+        if not name or not runner or not run_command or not game_id:
+            continue
+        cover = str(entry.get("cover") or "")
+        if cover and not os.path.isfile(cover):
+            cover = ""
+        games.append(
+            {
+                "id": f"game:{runner}:{game_id}",
+                "name": name,
+                "generic": labels.get(runner, runner + " game"),
+                "url": run_command,
+                "icon": cover,
+            }
+        )
+    return games
+
+
 def collect_apps(home):
     seen = set()
     apps = []
@@ -138,6 +184,11 @@ def collect_apps(home):
                     "exec": path,
                 }
             )
+
+    for game in collect_games(home):
+        if game["id"] not in seen:
+            seen.add(game["id"])
+            apps.append(game)
 
     apps.sort(key=lambda app: app["name"].lower())
     return apps
