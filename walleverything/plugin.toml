@@ -1,6 +1,6 @@
 id = "v1rus-dev/walleverything"
 name = "WallEverything"
-version = "0.1.0"
+version = "0.1.1"
 plugin_api = 56
 author = "v1rus-dev"
 license = "MIT"
