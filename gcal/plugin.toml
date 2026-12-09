@@ -1,0 +1,364 @@
+# Calendar for Noctalia
+#
+# A calendar desktop widget, pop-up panel and bar widget fed by the calendars
+# configured in Noctalia under Settings -> Calendar. The plugin never performs
+# OAuth itself: Noctalia owns the accounts, token refresh and sync, and exposes
+# the merged read-only view through noctalia.calendarEvents().
+#
+# Every pixel of the calendar is described by a JSON layout document, so the
+# widget can be rearranged without touching Luau. See docs/LAYOUT.md.
+
+id = "pietro/gcal"
+name = "Calendar"
+version = "1.1.3"
+plugin_api = 43
+author = "pietrohansel"
+license = "MIT"
+icon = "calendar"
+description = "Customizable calendar widget, panel and bar entry for accounts configured in Noctalia."
+tags = ["time", "productivity", "desktop", "panel", "bar"]
+dependencies = []
+
+# ---------------------------------------------------------------------------
+# Shared calendar behaviour (plugin level, seeded into every entry)
+# ---------------------------------------------------------------------------
+
+[[setting]]
+key = "refresh_seconds"
+type = "int"
+label_key = "settings.refresh_seconds.label"
+description_key = "settings.refresh_seconds.description"
+default = 60
+min = 15
+max = 3600
+step = 5
+
+[[setting]]
+key = "week_start"
+type = "select"
+label_key = "settings.week_start.label"
+description_key = "settings.week_start.description"
+default = "monday"
+
+  [[setting.options]]
+  value = "monday"
+  label_key = "settings.week_start.monday"
+
+  [[setting.options]]
+  value = "sunday"
+  label_key = "settings.week_start.sunday"
+
+  [[setting.options]]
+  value = "saturday"
+  label_key = "settings.week_start.saturday"
+
+[[setting]]
+key = "time_format"
+type = "select"
+label_key = "settings.time_format.label"
+description_key = "settings.time_format.description"
+default = "system"
+
+  [[setting.options]]
+  value = "system"
+  label_key = "settings.time_format.system"
+
+  [[setting.options]]
+  value = "24h"
+  label_key = "settings.time_format.24h"
+
+  [[setting.options]]
+  value = "12h"
+  label_key = "settings.time_format.12h"
+
+[[setting]]
+key = "date_format"
+type = "string"
+label_key = "settings.date_format.label"
+description_key = "settings.date_format.description"
+default = ""
+
+[[setting]]
+key = "max_events"
+type = "int"
+label_key = "settings.max_events.label"
+description_key = "settings.max_events.description"
+default = 8
+min = 1
+max = 50
+
+[[setting]]
+key = "days_ahead"
+type = "int"
+label_key = "settings.days_ahead.label"
+description_key = "settings.days_ahead.description"
+default = 30
+min = 1
+max = 365
+
+[[setting]]
+key = "include_calendars"
+type = "string_list"
+label_key = "settings.include_calendars.label"
+description_key = "settings.include_calendars.description"
+default = []
+
+[[setting]]
+key = "exclude_calendars"
+type = "string_list"
+label_key = "settings.exclude_calendars.label"
+description_key = "settings.exclude_calendars.description"
+default = []
+
+[[setting]]
+key = "hide_past"
+type = "bool"
+label_key = "settings.hide_past.label"
+description_key = "settings.hide_past.description"
+default = true
+
+[[setting]]
+key = "show_all_day"
+type = "bool"
+label_key = "settings.show_all_day.label"
+description_key = "settings.show_all_day.description"
+default = true
+
+# ---------------------------------------------------------------------------
+# Colours
+# ---------------------------------------------------------------------------
+
+[[setting]]
+key = "color_mode"
+type = "select"
+label_key = "settings.color_mode.label"
+description_key = "settings.color_mode.description"
+default = "theme"
+
+  [[setting.options]]
+  value = "theme"
+  label_key = "settings.color_mode.theme"
+
+  [[setting.options]]
+  value = "custom"
+  label_key = "settings.color_mode.custom"
+
+[[setting]]
+key = "accent_color"
+type = "string"
+label_key = "settings.accent_color.label"
+description_key = "settings.accent_color.description"
+default = ""
+visible_when = { key = "color_mode", values = ["custom"] }
+
+[[setting]]
+key = "text_color"
+type = "string"
+label_key = "settings.text_color.label"
+description_key = "settings.text_color.description"
+default = ""
+visible_when = { key = "color_mode", values = ["custom"] }
+
+[[setting]]
+key = "muted_color"
+type = "string"
+label_key = "settings.muted_color.label"
+description_key = "settings.muted_color.description"
+default = ""
+visible_when = { key = "color_mode", values = ["custom"] }
+
+[[setting]]
+key = "border_color"
+type = "string"
+label_key = "settings.border_color.label"
+description_key = "settings.border_color.description"
+default = ""
+visible_when = { key = "color_mode", values = ["custom"] }
+
+[[setting]]
+key = "card_color"
+type = "string"
+label_key = "settings.card_color.label"
+description_key = "settings.card_color.description"
+default = ""
+visible_when = { key = "color_mode", values = ["custom"] }
+
+[[setting]]
+key = "event_color"
+type = "string"
+label_key = "settings.event_color.label"
+description_key = "settings.event_color.description"
+default = ""
+visible_when = { key = "color_mode", values = ["custom"] }
+
+[[setting]]
+key = "background_color"
+type = "string"
+label_key = "settings.background_color.label"
+description_key = "settings.background_color.description"
+default = ""
+visible_when = { key = "color_mode", values = ["custom"] }
+
+# ---------------------------------------------------------------------------
+# Desktop widget
+# ---------------------------------------------------------------------------
+
+[[desktop_widget]]
+id = "calendar_desktop"
+entry = "desktop_widget.luau"
+
+  [[desktop_widget.setting]]
+  key = "layout_preset"
+  type = "select"
+  label_key = "settings.layout_preset.label"
+  description_key = "settings.layout_preset.description"
+  default = "month"
+
+    [[desktop_widget.setting.options]]
+    value = "month"
+    label_key = "settings.layout_preset.month"
+
+    [[desktop_widget.setting.options]]
+    value = "week"
+    label_key = "settings.layout_preset.week"
+
+    [[desktop_widget.setting.options]]
+    value = "agenda"
+    label_key = "settings.layout_preset.agenda"
+
+    [[desktop_widget.setting.options]]
+    value = "minimal"
+    label_key = "settings.layout_preset.minimal"
+
+    [[desktop_widget.setting.options]]
+    value = "custom"
+    label_key = "settings.layout_preset.custom"
+
+  [[desktop_widget.setting]]
+  key = "layout_file"
+  type = "file"
+  label_key = "settings.layout_file.label"
+  description_key = "settings.layout_file.description"
+  default = ""
+  extensions = [".json"]
+
+  [[desktop_widget.setting]]
+  key = "layout_json"
+  type = "string"
+  label_key = "settings.layout_json.label"
+  description_key = "settings.layout_json.description"
+  default = ""
+  advanced = true
+
+# ---------------------------------------------------------------------------
+# Pop-up panel
+# ---------------------------------------------------------------------------
+
+[[panel]]
+id = "calendar_panel"
+entry = "panel.luau"
+width = 440
+height = "content"
+max_height = 780
+placement = "floating"
+position = "auto"
+open_near_click = true
+keyboard_focus = "exclusive"
+capture_keys = ["left", "right", "t"]
+
+  [[panel.setting]]
+  key = "layout_preset"
+  type = "select"
+  label_key = "settings.layout_preset.label"
+  description_key = "settings.layout_preset.description"
+  default = "month"
+
+    [[panel.setting.options]]
+    value = "month"
+    label_key = "settings.layout_preset.month"
+
+    [[panel.setting.options]]
+    value = "week"
+    label_key = "settings.layout_preset.week"
+
+    [[panel.setting.options]]
+    value = "agenda"
+    label_key = "settings.layout_preset.agenda"
+
+    [[panel.setting.options]]
+    value = "minimal"
+    label_key = "settings.layout_preset.minimal"
+
+    [[panel.setting.options]]
+    value = "custom"
+    label_key = "settings.layout_preset.custom"
+
+  [[panel.setting]]
+  key = "layout_file"
+  type = "file"
+  label_key = "settings.layout_file.label"
+  description_key = "settings.layout_file.description"
+  default = ""
+  extensions = [".json"]
+
+  [[panel.setting]]
+  key = "layout_json"
+  type = "string"
+  label_key = "settings.layout_json.label"
+  description_key = "settings.layout_json.description"
+  default = ""
+  advanced = true
+
+# ---------------------------------------------------------------------------
+# Bar widget
+# ---------------------------------------------------------------------------
+
+[[widget]]
+id = "agenda_bar"
+entry = "bar_widget.luau"
+
+  [[widget.setting]]
+  key = "bar_format"
+  type = "string"
+  label_key = "settings.bar_format.label"
+  description_key = "settings.bar_format.description"
+  default = "{time} {title}"
+
+  [[widget.setting]]
+  key = "bar_glyph"
+  type = "glyph"
+  label_key = "settings.bar_glyph.label"
+  description_key = "settings.bar_glyph.description"
+  default = "calendar-event"
+
+  [[widget.setting]]
+  key = "bar_show_glyph"
+  type = "bool"
+  label_key = "settings.bar_show_glyph.label"
+  description_key = "settings.bar_show_glyph.description"
+  default = true
+
+  [[widget.setting]]
+  key = "bar_hide_when_empty"
+  type = "bool"
+  label_key = "settings.bar_hide_when_empty.label"
+  description_key = "settings.bar_hide_when_empty.description"
+  default = false
+
+  [[widget.setting]]
+  key = "bar_max_length"
+  type = "int"
+  label_key = "settings.bar_max_length.label"
+  description_key = "settings.bar_max_length.description"
+  default = 48
+  min = 1
+  max = 200
+
+  [[widget.setting]]
+  key = "bar_tooltip_count"
+  type = "int"
+  label_key = "settings.bar_tooltip_count.label"
+  description_key = "settings.bar_tooltip_count.description"
+  default = 3
+  min = 1
+  max = 10

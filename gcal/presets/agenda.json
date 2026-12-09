@@ -1,0 +1,68 @@
+{
+  "version": 1,
+  "width": 340,
+  "padding": 16,
+  "gap": 10,
+  "radius": 18,
+  "fill": "surface_container/0.55",
+  "border": "outline_variant/0.2",
+  "borderWidth": 1,
+  "colors": {
+    "text": "on_surface",
+    "muted": "on_surface_variant",
+    "accent": "primary",
+    "event": "primary",
+    "border": "outline_variant/0.25",
+    "card": "surface_container/0.55"
+  },
+  "items": [
+    {
+      "type": "row",
+      "align": "center",
+      "gap": 8,
+      "items": [
+        {
+          "type": "glyph",
+          "name": "calendar-event",
+          "size": 18,
+          "color": "$accent"
+        },
+        {
+          "type": "column",
+          "flexGrow": 1,
+          "gap": 0,
+          "items": [
+            {
+              "type": "label",
+              "text": "{{today.date}}",
+              "fontSize": 15,
+              "fontWeight": "bold",
+              "maxLines": 1
+            },
+            {
+              "type": "label",
+              "text": "{{tr.event_count}}",
+              "fontSize": 10,
+              "color": "$muted",
+              "maxLines": 1
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "separator",
+      "spacing": 5
+    },
+    {
+      "type": "agenda",
+      "scope": "upcoming",
+      "limit": 8,
+      "groupByDay": true,
+      "showDayHeaders": true,
+      "separatorBetweenDays": true,
+      "showLocation": false,
+      "height": 320
+    }
+  ]
+}
