@@ -2124,15 +2124,21 @@ tags = ["hardware", "bar", "system", "indicator"]
 [[plugin]]
 id = "tordex/nvtop"
 name = "NVTOP"
-version = "2.3.1"
-updated_at = 1792983494
+version = "3.0.0"
+updated_at = 1796824565
 added_at = 1787608918
 author = "tordex"
 license = "MIT"
 icon = "cpu"
 description = "Monitor real-time information about your GPU status and running processes with nvtop."
-plugin_api = 43
+plugin_api = 55
 tags = ["panel", "system"]
+
+[[plugin.release]]
+plugin_api = 43
+version = "2.3.1"
+updated_at = 1792983494
+rev = "bbf33787769a5c93ba02a8d17bd5faac43c4f9ba"
 
 [[plugin.release]]
 plugin_api = 32
@@ -3428,15 +3434,21 @@ rev = "8d1e9fcc56f8ca3ba62bf8b28f46e19f9eefc710"
 [[plugin]]
 id = "tordex/processes"
 name = "Processes"
-version = "2.1.1"
-updated_at = 1792983494
+version = "3.0.0"
+updated_at = 1796824637
 added_at = 1789389846
 author = "tordex"
 license = "MIT"
 icon = "device-desktop-analytics"
 description = "Monitor processes CPU, Memory, Disk read/write metrics"
-plugin_api = 43
+plugin_api = 55
 tags = ["panel", "service", "system"]
+
+[[plugin.release]]
+plugin_api = 43
+version = "2.1.1"
+updated_at = 1792983494
+rev = "bbf33787769a5c93ba02a8d17bd5faac43c4f9ba"
 
 [[plugin.release]]
 plugin_api = 24
@@ -5189,15 +5201,21 @@ rev = "7425de59ced15f4da3c2f2217250a642f889f47e"
 [[plugin]]
 id = "snowballons/todoist-manager"
 name = "Todoist Manager"
-version = "1.3.0"
-updated_at = 1795622367
+version = "1.4.0"
+updated_at = 1796824616
 added_at = 1792938235
 author = "snowballons"
 license = "MIT"
 icon = "checklist"
 description = "Todoist tasks in Noctalia"
-plugin_api = 47
+plugin_api = 56
 tags = ["productivity", "panel", "launcher", "bar"]
+
+[[plugin.release]]
+plugin_api = 47
+version = "1.3.0"
+updated_at = 1795622367
+rev = "9c5900b2da87dfe3d75bbb96780a5d7f4e68ea7d"
 
 [[plugin.release]]
 plugin_api = 43
