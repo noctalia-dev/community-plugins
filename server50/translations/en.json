@@ -1,0 +1,125 @@
+{
+  "settings": {
+    "ssh_host": {
+      "label": "SSH host",
+      "description": "Alias from ~/.ssh/config (or user@address) used to reach the server."
+    },
+    "remote_script": {
+      "label": "Metrics script",
+      "description": "Path to the read-only collector executed over SSH."
+    },
+    "cockpit_url": {
+      "label": "Cockpit URL",
+      "description": "Opened on left click."
+    },
+    "cockpit_app_window": {
+      "label": "Dedicated Cockpit window",
+      "description": "Opens Cockpit in a standalone Brave window and focuses the existing one instead of opening duplicates. Keep that window open to stay logged in."
+    },
+    "poll_seconds": {
+      "label": "Refresh interval",
+      "description": "Seconds between SSH polls."
+    },
+    "warn_temp_c": {
+      "label": "Temperature warning",
+      "description": "CPU temperature at which the widget turns red."
+    },
+    "warn_ram_pct": {
+      "label": "RAM warning",
+      "description": "RAM usage percentage at which the widget turns red."
+    },
+    "accent_color": {
+      "label": "Accent color",
+      "description": "Color of the icon and metrics. Leave empty to use the theme. Hex (#rrggbb) or palette role; empty keeps the layout color."
+    },
+    "glyph": {
+      "label": "Glyph",
+      "description": "Icon shown when the server is reachable."
+    },
+    "show_temp": {
+      "label": "Show temperature",
+      "description": "Draw the CPU temperature in the bar."
+    },
+    "show_cpu": {
+      "label": "Show CPU usage",
+      "description": "Draw the CPU usage percentage next to the temperature."
+    },
+    "show_ram": {
+      "label": "Show RAM",
+      "description": "Draw the RAM percentage in the bar."
+    },
+    "show_load": {
+      "label": "Show load",
+      "description": "Draw the 1-minute load average in the bar."
+    },
+    "show_disk": {
+      "label": "Show disk",
+      "description": "Include /srv usage in the desktop tile."
+    },
+    "show_battery": {
+      "label": "Show battery",
+      "description": "Include the notebook battery percentage in the desktop tile."
+    },
+    "show_containers": {
+      "label": "Show containers",
+      "description": "Include the running container count in the desktop tile."
+    },
+    "show_uptime": {
+      "label": "Show uptime",
+      "description": "Include the server uptime in the desktop tile."
+    },
+    "services": {
+      "label": "Service buttons",
+      "description": "Name → URL catalog. Card buttons use the names selected under “Card buttons”; the panel lists the whole catalog."
+    },
+    "show_services": {
+      "label": "Show service buttons",
+      "description": "Shows shortcuts to the configured services."
+    },
+    "card_buttons": {
+      "label": "Card buttons",
+      "description": "Service names in display order. Add or remove rows to choose which services and how many appear on the desktop card. Names must match the service list exactly."
+    },
+    "card_button_count": {
+      "label": "Number of buttons",
+      "description": "How many card buttons to show, starting from the top of the list. 0 hides them."
+    }
+  },
+  "widget": {
+    "offline": "offline",
+    "stale": "stale"
+  },
+  "tip": {
+    "error": "Error",
+    "last_ok": "Last data",
+    "online": "online",
+    "cpu": "CPU",
+    "ram": "RAM",
+    "swap": "Swap",
+    "disk": "Disk",
+    "containers": "Containers",
+    "running": "running",
+    "uptime": "Uptime",
+    "left_click": "Left click",
+    "open_cockpit": "Open Cockpit",
+    "right_click": "Right click",
+    "refresh": "Refresh now"
+  },
+  "desktop": {
+    "offline": "server offline",
+    "offline_hint": "no data — check the service SSH",
+    "cpu": "CPU",
+    "ram": "RAM",
+    "battery": "Battery"
+  },
+  "services": {
+    "title": "Services",
+    "open": "Services",
+    "more": "see all",
+    "empty": "No services configured. Add name → URL pairs in Settings → Plugins → Server Monitor.",
+    "cockpit": "Open Cockpit",
+    "refresh": "Refresh now",
+    "close": "Close",
+    "status_offline": "server offline"
+  }
+}

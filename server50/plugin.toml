@@ -1,0 +1,205 @@
+id = "pietro/server50"
+name = "Server Monitor"
+version = "1.4.2"
+plugin_api = 43
+author = "pietrohansel"
+license = "MIT"
+icon = "server"
+description = "Server health in the bar: CPU temperature and usage, RAM, load and containers, with one click to open Cockpit."
+tags = ["system", "hardware", "bar", "desktop", "panel", "utility"]
+dependencies = ["openssh", "jq"]
+
+# ── Settings (plugin-level: shared by the widget and the service) ────────────
+
+[[setting]]
+key = "ssh_host"
+type = "string"
+default = "myserver"
+label_key = "settings.ssh_host.label"
+description_key = "settings.ssh_host.description"
+
+[[setting]]
+key = "remote_script"
+type = "string"
+default = "/usr/local/bin/server-metrics.sh"
+label_key = "settings.remote_script.label"
+description_key = "settings.remote_script.description"
+
+[[setting]]
+key = "cockpit_url"
+type = "string"
+default = "http://localhost:9090"
+label_key = "settings.cockpit_url.label"
+description_key = "settings.cockpit_url.description"
+
+[[setting]]
+key = "cockpit_app_window"
+type = "bool"
+default = false
+label_key = "settings.cockpit_app_window.label"
+description_key = "settings.cockpit_app_window.description"
+
+[[setting]]
+key = "poll_seconds"
+type = "int"
+default = 10
+min = 3
+max = 300
+step = 1
+label_key = "settings.poll_seconds.label"
+description_key = "settings.poll_seconds.description"
+
+[[setting]]
+key = "warn_temp_c"
+type = "int"
+default = 80
+min = 40
+max = 110
+label_key = "settings.warn_temp_c.label"
+description_key = "settings.warn_temp_c.description"
+
+[[setting]]
+key = "warn_ram_pct"
+type = "int"
+default = 90
+min = 50
+max = 100
+label_key = "settings.warn_ram_pct.label"
+description_key = "settings.warn_ram_pct.description"
+
+# Accent color for the widget and the card. Empty uses the theme.
+[[setting]]
+key = "accent_color"
+type = "string"
+default = ""
+label_key = "settings.accent_color.label"
+description_key = "settings.accent_color.description"
+
+# Card button count and selection.
+# Declared before the catalog so they show up without scrolling the map.
+[[setting]]
+key = "card_button_count"
+type = "int"
+default = 6
+min = 0
+max = 12
+step = 1
+label_key = "settings.card_button_count.label"
+description_key = "settings.card_button_count.description"
+
+[[setting]]
+key = "card_buttons"
+type = "string_list"
+label_key = "settings.card_buttons.label"
+description_key = "settings.card_buttons.description"
+default = [ "AdGuard", "Cockpit", "Jellyfin", "Nextcloud", "NPM", "qBittorrent" ]
+
+# Service catalog: display name -> URL opened in the browser.
+# The card uses the names picked above; the panel lists the whole catalog.
+[[setting]]
+key = "services"
+type = "string_map"
+label_key = "settings.services.label"
+description_key = "settings.services.description"
+default = { "AdGuard" = "https://adguard.example.com", "Cockpit" = "https://cockpit.example.com", "Jellyfin" = "https://jellyfin.example.com", "Nextcloud" = "https://nextcloud.example.com", "qBittorrent" = "https://qbittorrent.example.com", "Seerr" = "https://seerr.example.com", "NPM" = "https://npm.example.com" }
+
+# ── Entries ──────────────────────────────────────────────────────────────────
+
+[[service]]
+id = "monitor"
+entry = "service.luau"
+
+[[desktop_widget]]
+id = "desktop"
+entry = "desktop_widget.luau"
+
+  [[desktop_widget.setting]]
+  key = "show_disk"
+  type = "bool"
+  default = true
+  label_key = "settings.show_disk.label"
+  description_key = "settings.show_disk.description"
+
+  [[desktop_widget.setting]]
+  key = "show_battery"
+  type = "bool"
+  default = true
+  label_key = "settings.show_battery.label"
+  description_key = "settings.show_battery.description"
+
+  [[desktop_widget.setting]]
+  key = "show_containers"
+  type = "bool"
+  default = true
+  label_key = "settings.show_containers.label"
+  description_key = "settings.show_containers.description"
+
+  [[desktop_widget.setting]]
+  key = "show_uptime"
+  type = "bool"
+  default = true
+  label_key = "settings.show_uptime.label"
+  description_key = "settings.show_uptime.description"
+
+  [[desktop_widget.setting]]
+  key = "show_services"
+  type = "bool"
+  default = true
+  label_key = "settings.show_services.label"
+  description_key = "settings.show_services.description"
+
+[[widget]]
+id = "widget"
+entry = "widget.luau"
+
+  [[widget.setting]]
+  key = "glyph"
+  type = "glyph"
+  default = "server"
+  label_key = "settings.glyph.label"
+  description_key = "settings.glyph.description"
+
+  [[widget.setting]]
+  key = "show_temp"
+  type = "bool"
+  default = true
+  label_key = "settings.show_temp.label"
+  description_key = "settings.show_temp.description"
+
+  [[widget.setting]]
+  key = "show_cpu"
+  type = "bool"
+  default = true
+  label_key = "settings.show_cpu.label"
+  description_key = "settings.show_cpu.description"
+
+  [[widget.setting]]
+  key = "show_ram"
+  type = "bool"
+  default = true
+  label_key = "settings.show_ram.label"
+  description_key = "settings.show_ram.description"
+
+  [[widget.setting]]
+  key = "show_load"
+  type = "bool"
+  default = false
+  label_key = "settings.show_load.label"
+  description_key = "settings.show_load.description"
+
+  [[widget.setting]]
+  key = "show_services"
+  type = "bool"
+  default = true
+  label_key = "settings.show_services.label"
+  description_key = "settings.show_services.description"
+
+[[panel]]
+id = "services"
+entry = "panel.luau"
+width = 360
+height = 600
+placement = "floating"
+position = "center"
+open_near_click = false
+dismiss_on_outside_click = true
