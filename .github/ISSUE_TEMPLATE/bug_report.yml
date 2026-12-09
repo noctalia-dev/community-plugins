@@ -93,6 +93,7 @@ body:
         - config-swap
         - contact-sounds
         - containers
+        - cookie-clock
         - crashes
         - currency-exchange
         - cursor
