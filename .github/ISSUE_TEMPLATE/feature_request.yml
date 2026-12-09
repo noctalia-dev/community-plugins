@@ -326,6 +326,7 @@ body:
         - screen-toolkit
         - screenshot-menu
         - scroll-indicator
+        - service-toggles
         - settings-to-nix
         - share-wifi
         - sharednd
