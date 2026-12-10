@@ -144,31 +144,36 @@ def find_recording(ignored):
 # ── Driving the LED while the mic is live ────────────────────────────────────
 
 
-class NoiseFloor:
-    """The room's noise level, for thresholds that adapt to it.
+class Levels:
+    """The room's noise level and the speaker's loud level, so the LED's range
+    fits the mic and the voice instead of fixed dB values.
 
-    Moves down fast and up slowly, so it settles near a low percentile of the
-    input level: the quiet gaps between words, not the speech itself. Kept for
-    the life of the helper, so each live period starts from what it learned.
+    The noise floor moves down fast and up slowly, so it settles in the quiet
+    gaps between words. The loud level jumps up to loud blocks and sinks
+    slowly, so it holds the voice's recent peaks. Kept for the life of the
+    helper, so each live period starts from what it learned.
     """
 
-    DOWN, UP = 0.04, 0.004  # per 20 ms block: falls within ~0.5 s, rises over ~5 s
+    DOWN, UP = 0.04, 0.004  # noise floor, per 20 ms block: falls in ~0.5 s, rises over ~5 s
+    PEAK_UP, PEAK_DOWN = 0.2, 0.0005  # loud level: rises within ~0.1 s, sinks over ~40 s
+    LOWEST_DB = -70  # gated mics send digital silence between words; stop there
     MARGIN_DB = 8  # the LED starts rising this far above the noise floor
-    SPAN_DB = 14  # and reaches full brightness this far above that
+    HEADROOM_DB = 4  # full brightness this far under the loud level, so loud words reach it
+    MIN_SPAN_DB = 16  # and at least this far above where the LED starts rising
 
     def __init__(self):
-        self.db = -50.0
-
-    LOWEST_DB = -70  # gated mics send digital silence between words; stop there
+        self.noise = -50.0
+        self.loud = -20.0
 
     def thresholds(self, db):
         db = max(db, self.LOWEST_DB)
-        self.db += (db - self.db) * (self.DOWN if db < self.db else self.UP)
-        quiet = self.db + self.MARGIN_DB
-        return quiet, quiet + self.SPAN_DB
+        self.noise += (db - self.noise) * (self.DOWN if db < self.noise else self.UP)
+        self.loud += (db - self.loud) * (self.PEAK_UP if db > self.loud else self.PEAK_DOWN)
+        quiet = self.noise + self.MARGIN_DB
+        return quiet, max(self.loud - self.HEADROOM_DB, quiet + self.MIN_SPAN_DB)
 
 
-NOISE = NoiseFloor()
+LEVELS = Levels()
 
 
 class Session:
@@ -215,6 +220,13 @@ class Session:
     def fileno(self):
         return self.proc.stdout.fileno()
 
+    GAMMA = 2.2  # eyes see low LED levels as much brighter than they are
+
+    def perceived(self, t):
+        """LED value for t in 0..1, evenly spaced in apparent brightness."""
+        lo, hi = ((v / self.led.max) ** (1 / self.GAMMA) for v in (self.floor, self.peak))
+        return self.led.max * (lo + (hi - lo) * t) ** self.GAMMA
+
     def drive(self, value):
         if self.overridden:
             return
@@ -251,9 +263,9 @@ class Session:
             s = array.array("h", chunk)
             rms = math.sqrt(sum(x * x for x in s) / len(s)) or 1e-9
             db = 20 * math.log10(rms / 32768)
-            quiet, loud = NOISE.thresholds(db) if a.adaptive else (a.quiet_db, a.loud_db)
+            quiet, loud = LEVELS.thresholds(db) if a.adaptive else (a.quiet_db, a.loud_db)
             t = min(max((db - quiet) / (loud - quiet), 0.0), 1.0)
-            target = self.floor + (self.peak - self.floor) * t ** 0.75  # lift quiet speech
+            target = self.perceived(t)
             k = a.attack if target > self.level else a.release
             self.level += (target - self.level) * k
             self.drive(self.level)
@@ -398,7 +410,7 @@ def parse_args():
     p.add_argument("--quiet-db", type=float, default=-41)
     p.add_argument("--loud-db", type=float, default=-30)
     p.add_argument("--attack", type=float, default=0.6)
-    p.add_argument("--release", type=float, default=0.12)
+    p.add_argument("--release", type=float, default=0.3)
     p.add_argument("--ignore", action="append", default=[], help="app name to ignore")
     p.add_argument("--pause-file", default="")
     p.add_argument("--restore-file", default="")

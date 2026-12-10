@@ -49,7 +49,7 @@ local function helperArgs()
     "--quiet-db", numberSetting("quiet_db", -41),
     "--loud-db", numberSetting("loud_db", -30),
     "--attack", numberSetting("attack", 0.6),
-    "--release", numberSetting("release", 0.12),
+    "--release", numberSetting("release", 0.3),
     "--pause-file", dataFile("paused") or "",
     "--restore-file", dataFile("restore") or "",
     "--lock-file", dataFile("helper.lock") or "",

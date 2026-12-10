@@ -31,7 +31,7 @@
     },
     "adaptive": {
       "label": "Adapt to room noise",
-      "description": "Follow the room's background noise, so soft speech lights the LED in a quiet room and noise doesn't in a loud one. Turn off to set the thresholds yourself."
+      "description": "Fit the LED's range to the room's background noise and your speaking volume, so soft speech shows and louder speech is brighter. Turn off to set the thresholds yourself."
     },
     "quiet_db": {
       "label": "Silence threshold (dBFS)",
