@@ -60,26 +60,34 @@ max = 100
 step = 1
 
 [[setting]]
+key = "adaptive"
+type = "bool"
+label_key = "settings.adaptive.label"
+description_key = "settings.adaptive.description"
+default = true
+visible_when = { key = "mode", values = ["voice"] }
+
+[[setting]]
 key = "quiet_db"
 type = "int"
 label_key = "settings.quiet_db.label"
 description_key = "settings.quiet_db.description"
-default = -42
+default = -41
 min = -90
 max = -1
 step = 1
-visible_when = { key = "mode", values = ["voice"] }
+visible_when = { key = "adaptive", values = ["false"] }
 
 [[setting]]
 key = "loud_db"
 type = "int"
 label_key = "settings.loud_db.label"
 description_key = "settings.loud_db.description"
-default = -22
+default = -30
 min = -89
 max = 0
 step = 1
-visible_when = { key = "mode", values = ["voice"] }
+visible_when = { key = "adaptive", values = ["false"] }
 
 [[setting]]
 key = "ignored_apps"

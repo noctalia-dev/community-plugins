@@ -144,6 +144,31 @@ def find_recording(ignored):
 # ── Driving the LED while the mic is live ────────────────────────────────────
 
 
+class NoiseFloor:
+    """The room's noise level, for thresholds that adapt to it.
+
+    Moves down fast and up slowly, so it settles near a low percentile of the
+    input level: the quiet gaps between words, not the speech itself. Kept for
+    the life of the helper, so each live period starts from what it learned.
+    """
+
+    DOWN, UP = 0.04, 0.004  # per 20 ms block: falls within ~0.5 s, rises over ~5 s
+    MARGIN_DB = 8  # the LED starts rising this far above the noise floor
+    SPAN_DB = 14  # and reaches full brightness this far above that
+
+    def __init__(self):
+        self.db = -50.0
+
+    def thresholds(self, db):
+        if db > -90:  # skip digital silence (stream start-up), which is not room noise
+            self.db += (db - self.db) * (self.DOWN if db < self.db else self.UP)
+        quiet = self.db + self.MARGIN_DB
+        return quiet, quiet + self.SPAN_DB
+
+
+NOISE = NoiseFloor()
+
+
 class Session:
     """One live period: remembers the LED level, drives it, then restores it."""
 
@@ -224,8 +249,9 @@ class Session:
             s = array.array("h", chunk)
             rms = math.sqrt(sum(x * x for x in s) / len(s)) or 1e-9
             db = 20 * math.log10(rms / 32768)
-            t = min(max((db - a.quiet_db) / (a.loud_db - a.quiet_db), 0.0), 1.0)
-            target = self.floor + (self.peak - self.floor) * t ** 1.5  # speech peaks pop more
+            quiet, loud = NOISE.thresholds(db) if a.adaptive else (a.quiet_db, a.loud_db)
+            t = min(max((db - quiet) / (loud - quiet), 0.0), 1.0)
+            target = self.floor + (self.peak - self.floor) * t ** 0.75  # lift quiet speech
             k = a.attack if target > self.level else a.release
             self.level += (target - self.level) * k
             self.drive(self.level)
@@ -365,8 +391,10 @@ def parse_args():
     p.add_argument("--mode", choices=("voice", "steady"), default="voice")
     p.add_argument("--floor", type=float, default=3, help="percent while live and silent")
     p.add_argument("--peak", type=float, default=100, help="percent at loud speech")
-    p.add_argument("--quiet-db", type=float, default=-42)
-    p.add_argument("--loud-db", type=float, default=-22)
+    p.add_argument("--adaptive", action="store_true",
+                   help="set thresholds from the room's noise floor instead of --quiet-db/--loud-db")
+    p.add_argument("--quiet-db", type=float, default=-41)
+    p.add_argument("--loud-db", type=float, default=-30)
     p.add_argument("--attack", type=float, default=0.6)
     p.add_argument("--release", type=float, default=0.12)
     p.add_argument("--ignore", action="append", default=[], help="app name to ignore")

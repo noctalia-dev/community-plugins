@@ -54,8 +54,9 @@ the plugin stops driving it and keeps your level when the mic goes idle.
 | `led` | `string` | `kbd_backlight` | LED to drive, by its name under `/sys/class/leds`. Lock-key LEDs such as `input1::capslock` work too, as on/off only, though pressing the key still changes them. |
 | `floor_percent` | `int` | `3` | Voice mode: brightness while the mic is open but silent, in percent of the LED's maximum. `0` turns it off between words. |
 | `peak_percent` | `int` | `100` | Brightness at loud speech (voice mode) or while live (steady mode), in percent of the LED's maximum. |
-| `quiet_db` | `int` | `-42` | Voice mode: input level in dBFS treated as silence. Raise it toward 0 if room noise keeps the LED moving. |
-| `loud_db` | `int` | `-22` | Voice mode: input level in dBFS that reaches peak brightness. Lower it if normal speech never gets bright. |
+| `adaptive` | `bool` | `true` | Voice mode: track the room's background noise and start lighting 8 dB above it, reaching full brightness 14 dB above that. Soft speech then shows in a quiet room without noise flicker in a loud one. |
+| `quiet_db` | `int` | `-41` | Only with `adaptive` off: input level in dBFS treated as silence. Raise it toward 0 if room noise keeps the LED moving. |
+| `loud_db` | `int` | `-30` | Only with `adaptive` off: input level in dBFS that reaches peak brightness. Lower it if normal speech never gets bright. |
 | `ignored_apps` | `string_list` | `[]` | Application or binary names whose recording doesn't light the LED, for example `pavucontrol`, whose level meters keep the mic open. |
 | `attack` | `double` | `0.6` | Advanced, voice mode: how fast the LED rises, 0.05 (slow) to 1 (instant). |
 | `release` | `double` | `0.12` | Advanced, voice mode: how fast the LED falls, 0.01 (slow) to 1 (instant). |

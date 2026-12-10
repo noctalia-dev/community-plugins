@@ -46,14 +46,17 @@ local function helperArgs()
     "--mode", mode,
     "--floor", numberSetting("floor_percent", 3),
     "--peak", numberSetting("peak_percent", 100),
-    "--quiet-db", numberSetting("quiet_db", -42),
-    "--loud-db", numberSetting("loud_db", -22),
+    "--quiet-db", numberSetting("quiet_db", -41),
+    "--loud-db", numberSetting("loud_db", -30),
     "--attack", numberSetting("attack", 0.6),
     "--release", numberSetting("release", 0.12),
     "--pause-file", dataFile("paused") or "",
     "--restore-file", dataFile("restore") or "",
     "--lock-file", dataFile("helper.lock") or "",
   }
+  if noctalia.getConfig("adaptive") ~= false then
+    table.insert(args, "--adaptive")
+  end
   local ignored = noctalia.getConfig("ignored_apps")
   if type(ignored) == "table" then
     for _, name in ignored do

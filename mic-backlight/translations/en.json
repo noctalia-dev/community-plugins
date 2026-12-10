@@ -29,6 +29,10 @@
       "label": "Peak level (%)",
       "description": "LED brightness at loud speech, or the steady brightness in steady mode, as a percent of the LED's maximum."
     },
+    "adaptive": {
+      "label": "Adapt to room noise",
+      "description": "Follow the room's background noise, so soft speech lights the LED in a quiet room and noise doesn't in a loud one. Turn off to set the thresholds yourself."
+    },
     "quiet_db": {
       "label": "Silence threshold (dBFS)",
       "description": "Input level treated as silence. Raise it (towards 0) if background noise keeps the LED flickering."
