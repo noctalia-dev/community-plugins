@@ -62,7 +62,6 @@ menu.
 
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
-| `notify_on_use` | `bool` | `true` | Show a notification when an app starts using the camera, microphone, or screen. An app has to keep the device for 1.5 seconds first, so quick device probes stay quiet. Screen sharing notifications include a **Stop Sharing** button. |
 | `ignored_apps` | `string_list` | `[]` | App names or executables to leave out everywhere, for example `easyeffects`. Case-insensitive. |
 | `camera_preview` | `select` | `in_use` | When the menu shows the live preview: `in_use` while an app uses the camera, `always` every time the menu opens, or `never`. Showing the preview turns the camera on. |
 | `mirror_preview` | `bool` | `true` | Flip the preview horizontally, like a mirror. Apps still receive the unflipped image. |

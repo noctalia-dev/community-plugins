@@ -20,16 +20,7 @@
 
 local actions = require("./lib/actions.luau")
 
--- An app must hold a device this long before it triggers a notification, so a browser
--- probing devices on page load stays quiet.
-local NOTIFY_GRACE_MS = 1500
--- Everything already in use when the service starts is the baseline, not news.
-local BASELINE_MS = 3000
-
-local startedAt = noctalia.nowMs()
 local current = nil
-local pending = {} -- "<kind>|<app key>" -> first seen (ms)
-local notified = {} -- "<kind>|<app key>" -> true
 
 local KINDS = { "camera", "mic", "screen" }
 
@@ -80,69 +71,12 @@ local function publish(snap)
   noctalia.state.set("snapshot", snap)
 end
 
--- ── Notifications ─────────────────────────────────────────────────────────────
-
+-- Ends every screencast an app is sharing, or all of them when appKey is nil.
 local function stopSharing(appKey)
   for _, app in current and current.screen.apps or {} do
     if appKey == nil or app.key == appKey then
       for _, id in app.sources do
         actions.stopScreenSource(id)
-      end
-    end
-  end
-end
-
-function onNotificationAction(id, context)
-  if id == "stop" then
-    stopSharing(tostring(context))
-  end
-end
-
-local function notifyStart(kind, app)
-  if kind == "screen" then
-    noctalia.notify(noctalia.tr("notify.screen", { app = app.name }), nil, {
-      actions = { { id = "stop", label = noctalia.tr("panel.stop_sharing") } },
-      onAction = "onNotificationAction",
-      context = app.key,
-    })
-  else
-    noctalia.notify(noctalia.tr(`notify.{kind}`, { app = app.name }))
-  end
-end
-
-local function trackNotifications(now)
-  if current == nil or not current.ready then
-    return
-  end
-  local present = {}
-  for _, kind in KINDS do
-    for _, app in current[kind].apps do
-      local k = `{kind}|{app.key}`
-      present[k] = { kind = kind, app = app }
-      if not notified[k] and pending[k] == nil then
-        pending[k] = now
-      end
-    end
-  end
-  for k in pending do
-    if present[k] == nil then
-      pending[k] = nil
-    end
-  end
-  for k in notified do
-    if present[k] == nil then
-      notified[k] = nil
-    end
-  end
-
-  local baseline = now - startedAt < BASELINE_MS
-  local enabled = noctalia.getConfig("notify_on_use") == true
-  for k, since in pending do
-    if baseline or now - since >= NOTIFY_GRACE_MS then
-      pending[k] = nil
-      notified[k] = true
-      if enabled and not baseline then
-        notifyStart(present[k].kind, present[k].app)
       end
     end
   end
@@ -168,7 +102,6 @@ local function onHelperLine(line)
   end
   decoded.ready = true
   publish(decoded)
-  trackNotifications(noctalia.nowMs())
 end
 
 local function startHelper()
@@ -194,11 +127,6 @@ end
 
 -- ── Lifecycle ─────────────────────────────────────────────────────────────────
 
--- Promotes pending notifications once their grace period has passed.
-function update()
-  trackNotifications(noctalia.nowMs())
-end
-
 -- noctalia msg plugin voltcrash/capture-center:service all <event>
 function onIpc(event, _payload)
   if event == "toggle-mic-mute" then
@@ -216,6 +144,5 @@ function onIpc(event, _payload)
   end
 end
 
-noctalia.setUpdateInterval(500)
 publish(emptySnapshot())
 startHelper()
