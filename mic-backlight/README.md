@@ -58,8 +58,8 @@ the plugin stops driving it and keeps your level when the mic goes idle.
 | `quiet_db` | `int` | `-41` | Only with `adaptive` off: input level in dBFS treated as silence. Raise it toward 0 if room noise keeps the LED moving. |
 | `loud_db` | `int` | `-30` | Only with `adaptive` off: input level in dBFS that reaches peak brightness. Lower it if normal speech never gets bright. |
 | `ignored_apps` | `string_list` | `[]` | Application or binary names whose recording doesn't light the LED, for example `pavucontrol`, whose level meters keep the mic open. |
-| `attack` | `double` | `0.6` | Advanced, voice mode: how fast the LED rises, 0.05 (slow) to 1 (instant). |
-| `release` | `double` | `0.3` | Advanced, voice mode: how fast the LED falls, 0.01 (slow) to 1 (instant). |
+| `attack` | `double` | `0.25` | Advanced, voice mode: how fast the LED rises, 0.05 (slow) to 1 (instant). |
+| `release` | `double` | `0.08` | Advanced, voice mode: how fast the LED falls, 0.01 (slow) to 1 (instant). |
 
 Changing a setting restarts the helper with the new values.
 

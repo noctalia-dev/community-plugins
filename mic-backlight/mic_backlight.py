@@ -191,7 +191,7 @@ class Session:
         self.write_failed = False
         self.floor = led.max * args.floor / 100
         self.peak = led.max * args.peak / 100
-        self.level = self.floor
+        self.level = 0.0  # smoothed brightness, 0..1 in apparent brightness
         write_restore(args.restore_file, led.name, self.saved)
         if args.mode == "voice":
             self.open(source)
@@ -265,10 +265,9 @@ class Session:
             db = 20 * math.log10(rms / 32768)
             quiet, loud = LEVELS.thresholds(db) if a.adaptive else (a.quiet_db, a.loud_db)
             t = min(max((db - quiet) / (loud - quiet), 0.0), 1.0)
-            target = self.perceived(t)
-            k = a.attack if target > self.level else a.release
-            self.level += (target - self.level) * k
-            self.drive(self.level)
+            k = a.attack if t > self.level else a.release
+            self.level += (t - self.level) * k  # smooth in apparent brightness so fades look even
+            self.drive(self.perceived(self.level))
         return True
 
     def stop_meter(self):
@@ -409,8 +408,8 @@ def parse_args():
                    help="set thresholds from the room's noise and the voice's loud level instead of --quiet-db/--loud-db")
     p.add_argument("--quiet-db", type=float, default=-41)
     p.add_argument("--loud-db", type=float, default=-30)
-    p.add_argument("--attack", type=float, default=0.6)
-    p.add_argument("--release", type=float, default=0.3)
+    p.add_argument("--attack", type=float, default=0.25)
+    p.add_argument("--release", type=float, default=0.08)
     p.add_argument("--ignore", action="append", default=[], help="app name to ignore")
     p.add_argument("--pause-file", default="")
     p.add_argument("--restore-file", default="")
