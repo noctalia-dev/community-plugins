@@ -187,17 +187,17 @@ end
 -- Underlined text button (replaces background-frame buttons).
 local function linkButton(text, opts)
     opts = opts or {}
-    local color = opts.active and "primary" or (opts.muted and "outline" or "on_surface_variant")
+    local color = opts.active and "primary" or (opts.muted and "outline_variant" or "on_surface_variant")
     local width = math.max(12, math.min(240, math.floor(#tostring(text) * 7)))
     local children = {
         ui.label({ text = tostring(text), fontSize = opts.fontSize or 11, color = color, maxLines = 1 }),
         ui.box({ width = width, height = opts.thick and 2 or 1,
-            fill = opts.active and "primary" or "outline/0.35" }),
+            fill = opts.active and "primary" or "outline_variant/0.35" }),
     }
     if opts.badge then
         children[1] = ui.row({ gap = 4, align = "center" }, {
             children[1],
-            ui.label({ text = opts.badge, fontSize = 9, color = "outline", maxLines = 1 }),
+            ui.label({ text = opts.badge, fontSize = 9, color = "outline_variant", maxLines = 1 }),
         })
     end
     return ui.column({ gap = 2, align = "start", onClick = opts.onClick }, children)
@@ -227,14 +227,14 @@ local function section(title, trailing)
         ui.label({ text = title, fontSize = 10, fontWeight = "bold", color = "on_surface", maxLines = 1 }),
     }
     if trailing then
-        nodes[#nodes + 1] = ui.box({ flexGrow = 1, height = 1, fill = "outline/0.25" })
+        nodes[#nodes + 1] = ui.box({ flexGrow = 1, height = 1, fill = "outline_variant/0.25" })
         nodes[#nodes + 1] = trailing
     end
     return ui.row({ gap = 7, align = "center" }, nodes)
 end
 
 local function hairline(width)
-    return ui.box({ width = width or 536, height = 1, fill = "outline/0.22" })
+    return ui.box({ width = width or 536, height = 1, fill = "outline_variant/0.22" })
 end
 
 local function bigStat(value, label, color)
@@ -245,14 +245,14 @@ local function bigStat(value, label, color)
 end
 
 local function vbar()
-    return ui.box({ width = 1, height = 26, fill = "outline/0.25" })
+    return ui.box({ width = 1, height = 26, fill = "outline_variant/0.25" })
 end
 
 local function hints(items)
     local nodes = {}
     for i, item in ipairs(items) do
         if i > 1 then
-            nodes[#nodes + 1] = ui.label({ text = "·", fontSize = 10, color = "outline", maxLines = 1 })
+            nodes[#nodes + 1] = ui.label({ text = "·", fontSize = 10, color = "outline_variant", maxLines = 1 })
         end
         nodes[#nodes + 1] = ui.row({ gap = 4, align = "center" }, {
             ui.label({ text = item[1], fontSize = 9, color = "primary", maxLines = 1 }),
@@ -290,7 +290,7 @@ local function headerRow()
         ui.row({ gap = 7, align = "center" }, {
             ui.glyph({ name = "movie", size = 14, color = "primary" }),
             ui.label({ text = "LIUGUANG", fontSize = 12, fontWeight = "bold", color = "on_surface", maxLines = 1 }),
-            ui.label({ text = "//console", fontSize = 9, color = "outline", maxLines = 1 }),
+            ui.label({ text = "//console", fontSize = 9, color = "outline_variant", maxLines = 1 }),
         }),
         ui.row({ gap = 6, align = "center" }, right),
     })
@@ -366,7 +366,7 @@ local function statusPage()
     local body = {
         ui.column({
             gap = 6, padding = 9, radius = 8,
-            fill = "on_surface/0.04", border = "outline/0.20", borderWidth = 1,
+            fill = "on_surface/0.04", border = "outline_variant/0.20", borderWidth = 1,
         }, card),
     }
     if type(st) ~= "table" then
@@ -427,7 +427,7 @@ local function mediaTile(entry, opts)
     local th = math.max(40, math.floor(tw * PREVIEW_RATIO))
     local isCurrent = currentPlaying(item.path)
     local selected = index == libraryCursor
-    local frame = isCurrent and "primary" or (selected and "secondary" or "outline/0.25")
+    local frame = isCurrent and "primary" or (selected and "secondary" or "outline_variant/0.25")
 
     -- Local items have no item.thumb; resolve the cached thumbnail from the path hash.
     local thumbFile = item.thumb or (item.path and thumbPath(item)) or nil
@@ -451,7 +451,7 @@ local function mediaTile(entry, opts)
     }, {
         preview,
         ui.row({ gap = 5, align = "center" }, {
-            ui.label({ text = pad2(index), fontSize = 9, color = "outline", maxLines = 1 }),
+            ui.label({ text = pad2(index), fontSize = 9, color = "outline_variant", maxLines = 1 }),
             ui.label({
                 text = namePrefix .. tostring(item.name or item.title or ""),
                 fontSize = 9, maxLines = 1, maxWidth = tw - 22,
@@ -466,7 +466,7 @@ local function pager(pages, cur, onPrev, onNext, suffix)
         linkButton("‹", { onClick = onPrev }),
         chip(string.format("PAGE %s/%s", pad2(cur), pad2(pages)), "primary"),
         linkButton("›", { onClick = onNext }),
-        suffix and ui.label({ text = suffix, fontSize = 9, color = "outline", maxLines = 1 }) or nil,
+        suffix and ui.label({ text = suffix, fontSize = 9, color = "outline_variant", maxLines = 1 }) or nil,
     })
 end
 
@@ -549,9 +549,9 @@ local function outputsPage()
     local list = outputsCache
     local rows = {
         ui.row({ gap = 8, align = "center", paddingV = 2 }, {
-            ui.row({ width = 86 }, { ui.label({ text = "OUTPUT", fontSize = 9, color = "outline", maxLines = 1 }) }),
-            ui.label({ text = "MODE", fontSize = 9, color = "outline", maxLines = 1, flexGrow = 1 }),
-            ui.label({ text = "STATE", fontSize = 9, color = "outline", maxLines = 1 }),
+            ui.row({ width = 86 }, { ui.label({ text = "OUTPUT", fontSize = 9, color = "outline_variant", maxLines = 1 }) }),
+            ui.label({ text = "MODE", fontSize = 9, color = "outline_variant", maxLines = 1, flexGrow = 1 }),
+            ui.label({ text = "STATE", fontSize = 9, color = "outline_variant", maxLines = 1 }),
         }),
         hairline(),
     }
@@ -561,7 +561,7 @@ local function outputsPage()
         for _, o in ipairs(list) do
             rows[#rows + 1] = ui.row({ gap = 8, align = "center", paddingV = 3 }, {
                 ui.row({ gap = 6, align = "center", width = 86 }, {
-                    dot(o.connected and "primary" or "outline"),
+                    dot(o.connected and "primary" or "outline_variant"),
                     ui.label({ text = o.name, fontSize = 11, fontWeight = "bold", color = "on_surface", maxLines = 1 }),
                 }),
                 ui.label({ text = o.mode or "-", fontSize = 10, color = "on_surface_variant", maxLines = 1, flexGrow = 1 }),
@@ -690,7 +690,7 @@ local function wsTile(entry)
         })
     elseif downloaded then
         actions = ui.row({ gap = 10, align = "center" }, {
-            ui.label({ text = tr("workshop.not_playable"), fontSize = 9, color = "outline", maxLines = 1 }),
+            ui.label({ text = tr("workshop.not_playable"), fontSize = 9, color = "outline_variant", maxLines = 1 }),
             unsubscribeLink(),
         })
     else
@@ -709,7 +709,7 @@ local function wsTile(entry)
     return ui.column({
         key = "ws-" .. item.id,
         padding = TILE_FRAME, radius = 7, gap = 3, align = "start",
-        border = downloaded and "primary/0.6" or "outline/0.25",
+        border = downloaded and "primary/0.6" or "outline_variant/0.25",
         borderWidth = downloaded and 2 or 1,
     }, {
         preview,
@@ -718,8 +718,8 @@ local function wsTile(entry)
                 color = downloaded and "primary" or "on_surface" }),
         }),
         ui.row({ gap = 5, align = "center", justify = "space_between" }, {
-            ui.label({ text = fmtSize(item.size), fontSize = 8, color = "outline", maxLines = 1 }),
-            ui.label({ text = tostring(item.tags and item.tags[1] or ""), fontSize = 8, color = "outline", maxLines = 1 }),
+            ui.label({ text = fmtSize(item.size), fontSize = 8, color = "outline_variant", maxLines = 1 }),
+            ui.label({ text = tostring(item.tags and item.tags[1] or ""), fontSize = 8, color = "outline_variant", maxLines = 1 }),
         }),
         actions,
     })
@@ -752,7 +752,7 @@ local function workshopPage()
     })
 
     local filterRow = ui.row({ gap = 12, align = "center" }, {
-        ui.label({ text = tr("workshop.type"), fontSize = 9, color = "outline", maxLines = 1 }),
+        ui.label({ text = tr("workshop.type"), fontSize = 9, color = "outline_variant", maxLines = 1 }),
         wsTagLink(tr("workshop.tag_video"), "Video"),
         wsTagLink(tr("workshop.tag_scene"), "Scene"),
         wsTagLink(tr("workshop.tag_web"), "Web"),

@@ -81,6 +81,22 @@
     "steam_api_key": {
       "label": "Steam Web API key (advanced)",
       "description": "Create one at steamcommunity.com/dev/apikey; used to subscribe/unsubscribe workshop items for your account. Stored in plain text."
+    },
+    "steamcmd_path": {
+      "label": "steamcmd path",
+      "description": "Path to the steamcmd executable used for workshop downloads; ~ is expanded."
+    },
+    "steam_user": {
+      "label": "Steam account",
+      "description": "Account used by steamcmd. Empty logs in as anonymous, which cannot download Wallpaper Engine items."
+    },
+    "steam_password": {
+      "label": "Steam password",
+      "description": "Optional steamcmd password, stored in plain text. Usually unnecessary once steamcmd has cached a login token."
+    },
+    "steam_guard": {
+      "label": "Steam Guard code",
+      "description": "Optional one-time Steam Guard code for the first steamcmd login."
     }
   },
   "workshop": {
