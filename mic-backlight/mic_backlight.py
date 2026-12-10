@@ -82,7 +82,10 @@ class Led:
             except ImportError:
                 fail("PyGObject (python3-gi) is required to set the LED through systemd-logind")
             self.GLib = GLib
-            self.bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+            try:
+                self.bus = Gio.bus_get_sync(Gio.BusType.SYSTEM)
+            except Exception as e:
+                fail(f"cannot connect to the system D-Bus: {e}")
 
     def _read(self, attr):
         with open(f"{self.dir}/{attr}") as f:
@@ -151,7 +154,9 @@ class Session:
         self.overridden = False
         self.proc = None
         self.buf = b""
-        self.step = max(1, led.max // 128)
+        self.step = max(1, led.max // 128)  # smallest change worth writing
+        self.tolerance = led.max // 128  # readback slack before assuming a user change
+        self.write_failed = False
         self.floor = led.max * args.floor / 100
         self.peak = led.max * args.peak / 100
         self.level = self.floor
@@ -191,12 +196,20 @@ class Session:
             return
         # Someone else (the backlight keys, another daemon) changed the LED since
         # our last write: hand control back and leave their level in place.
-        if self.sent is not None and abs(self.led.get() - self.sent) > self.step:
+        if self.sent is not None and abs(self.led.get() - self.sent) > self.tolerance:
             self.overridden = True
             remove_restore(self.args.restore_file)
             emit("override")
             return
-        self.led.set(value)
+        try:
+            self.led.set(value)
+        except Exception as e:
+            # e.g. logind refuses an inactive session after a VT switch: skip this
+            # write and keep running instead of killing the service.
+            if not self.write_failed:
+                self.write_failed = True
+                emit("error", f"could not set LED: {e}")
+            return
         self.sent = value
 
     def feed(self):
@@ -231,7 +244,7 @@ class Session:
         self.stop_meter()
         if not self.overridden and self.sent is not None:
             # Catch a change made since our last write (steady mode writes only once).
-            self.overridden = abs(self.led.get() - self.sent) > self.step
+            self.overridden = abs(self.led.get() - self.sent) > self.tolerance
         if not self.overridden:
             try:
                 self.led.set(self.saved)
@@ -269,7 +282,7 @@ def recover(path, led):
             name, value = f.read().split()
         if name == led.name:
             led.set(int(value))
-    except (ValueError, OSError):
+    except Exception:
         pass
     remove_restore(path)
 
