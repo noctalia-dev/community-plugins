@@ -43,6 +43,13 @@ default         = true
 visible_when    = { key = "camera_preview", values = ["in_use", "always"] }
 
 [[setting]]
+key             = "virtual_camera"
+type            = "bool"
+label_key       = "settings.virtual_camera.label"
+description_key = "settings.virtual_camera.description"
+default         = false
+
+[[setting]]
 key             = "camera_color"
 type            = "color"
 label_key       = "settings.camera_color.label"

@@ -5,7 +5,11 @@
 --   {
 --     ready  = bool,                -- false until the first PipeWire snapshot arrives
 --     error  = string?,
---     camera = { apps = { App }, devices = { { id, serial, description, path, state } } },
+--     camera = {
+--       apps = { App },
+--       devices = { { id, name, serial, description, path, state, heldDirectly } },
+--       virtual = { ready, live, error?, id?, serial?, source? }?, -- with virtual_camera on
+--     },
 --     mic    = { apps = { App }, sources = { Source }, default = Source? },
 --     screen = { apps = { App } },
 --   }
@@ -22,6 +26,7 @@
 -- indicators never keep showing a stale state.
 
 local actions = require("./lib/actions.luau")
+local framing = require("./lib/framing.luau")
 
 local current = nil
 
@@ -127,6 +132,12 @@ local function startHelper()
   local cmd = `exec python3 -I {shellQuote(helperScript)} monitor`
   if noctalia.getConfig("scan_v4l2") ~= true then
     cmd ..= " --no-v4l2-scan"
+  end
+  -- The monitor runs the virtual camera helper, and turns the real camera on behind it
+  -- only while something reads it.
+  local framingPath = framing.path()
+  if noctalia.getConfig("virtual_camera") == true and framingPath ~= nil then
+    cmd ..= ` --virtual-camera {shellQuote(framingPath)}`
   end
   if not noctalia.runStream(cmd, onHelperLine) then
     local snap = emptySnapshot()

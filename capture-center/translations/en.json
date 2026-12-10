@@ -7,6 +7,7 @@
   },
   "panel": {
     "choose_input": "Choose an input",
+    "framing_hint": "Drag to look around, scroll or slide to zoom. Apps using Capture Center Camera see this view.",
     "in_use": "In use",
     "mute": "Mute microphone",
     "no_camera": "No camera found",
@@ -15,11 +16,13 @@
     "preview_held": "No preview while an app uses this camera directly. Opening it a second time can freeze the app's video.",
     "preview_starting": "Starting camera…",
     "preview_unavailable": "Preview unavailable: {detail}",
+    "reset_framing": "Reset",
     "retry_preview": "Try Again",
     "show_preview": "Show Preview",
     "stop_sharing": "Stop Sharing",
     "title": "Capture Center",
-    "unmute": "Unmute microphone"
+    "unmute": "Unmute microphone",
+    "virtual_error": "Virtual camera: {detail}"
   },
   "sensors": {
     "camera": "Camera",
@@ -58,6 +61,10 @@
     },
     "screen_color": {
       "label": "Screen sharing indicator color"
+    },
+    "virtual_camera": {
+      "description": "Adds a \"Capture Center Camera\" that apps can pick, with zoom and pan set from the menu's preview. The real camera turns on only while an app or the preview reads it. Needs PyGObject with GStreamer.",
+      "label": "Virtual camera with zoom and pan"
     }
   },
   "shortcut": {

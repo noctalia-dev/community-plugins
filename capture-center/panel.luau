@@ -9,8 +9,13 @@
 -- Renders from the service's snapshot and re-renders whenever it changes while open.
 -- The preview is a ui.pixelStream fed by `capture_center.py preview`, started here when
 -- the panel opens and left to exit by itself once the panel closes.
+--
+-- With virtual_camera on, the preview shows the virtual camera, which is exactly what apps
+-- receive: drag it to look around, scroll or use the slider to zoom. Changes go to the
+-- framing file (lib/framing.luau), which the camera helper applies live.
 
 local actions = require("./lib/actions.luau")
+local framingFile = require("./lib/framing.luau")
 
 local snapshot = noctalia.state.get("snapshot")
 local isOpen = false
@@ -34,7 +39,15 @@ local PREVIEW_W, PREVIEW_H = 308, 173
 
 -- One companion per panel opening; a fresh socket path each time, so a companion still
 -- winding down from the previous opening never collides with the new one.
-local preview = { socket = nil, status = "off", detail = nil, requested = false, deviceId = nil }
+local preview = { socket = nil, status = "off", detail = nil, requested = false, deviceId = nil, serial = nil }
+
+-- Virtual camera framing, read when the panel opens. `drag` holds the pointer and centre
+-- where a pan started; writes during a drag or slide are spaced out to ~30 per second.
+local framing = framingFile.read()
+local drag = nil
+local lastWriteMs = 0
+local WRITE_INTERVAL_MS = 33
+local ZOOM_STEP = 0.1
 
 local render
 
@@ -46,14 +59,34 @@ local function shellQuote(s)
   return "'" .. string.gsub(s, "'", "'\\''") .. "'"
 end
 
--- The camera to preview: the one picked in the menu, else the one an app is using, else
--- the first one found.
+-- The virtual camera, when it is on and published.
+local function virtualCamera(cam)
+  local virtual = cam.virtual
+  if noctalia.getConfig("virtual_camera") ~= true or type(virtual) ~= "table" then
+    return nil
+  end
+  if virtual.ready ~= true or tonumber(virtual.serial) == nil then
+    return nil
+  end
+  return virtual
+end
+
+-- The real camera to preview, or the one behind the virtual camera: the one picked in the
+-- menu, else the one an app is using, else the first one found.
 local function previewDevice(cam)
   local devices = cam.devices or {}
   for _, device in devices do
     if device.id == preview.deviceId then
       return device
     end
+  end
+  if virtualCamera(cam) ~= nil then
+    for _, device in devices do
+      if device.name == framing.source then
+        return device
+      end
+    end
+    return devices[1]
   end
   for _, app in cam.apps or {} do
     for _, id in app.sources or {} do
@@ -93,9 +126,16 @@ local function onPreviewStatus(socketPath, line)
   render()
 end
 
-local function startPreview(device)
+-- The PipeWire node the preview reads: the virtual camera when it is on, so the preview
+-- shows what apps receive, else the real camera.
+local function previewSerial(cam, device)
+  local virtual = virtualCamera(cam)
+  return tonumber(if virtual ~= nil then virtual.serial else device.serial)
+end
+
+local function startPreview(serial)
   local runtimeDir = noctalia.getenv("XDG_RUNTIME_DIR")
-  if runtimeDir == nil or runtimeDir == "" or tonumber(device.serial) == nil then
+  if runtimeDir == nil or runtimeDir == "" or serial == nil then
     preview.status, preview.detail = "error", "XDG_RUNTIME_DIR is not set"
     return
   end
@@ -107,11 +147,11 @@ local function startPreview(device)
   local socketPath = `{runtimeDir}/capture-center/preview-{math.floor(noctalia.nowMs())}.sock`
   local script = (noctalia.pluginDir() or ".") .. "/capture_center.py"
   local cmd = `exec python3 -I {shellQuote(script)} preview --socket {shellQuote(socketPath)}`
-    .. ` --target {math.floor(tonumber(device.serial))} --width 640 --height 360`
+    .. ` --target {math.floor(serial)} --width 640 --height 360`
   if noctalia.getConfig("mirror_preview") == false then
     cmd ..= " --no-mirror"
   end
-  preview.socket, preview.status, preview.detail = socketPath, "starting", nil
+  preview.socket, preview.status, preview.detail, preview.serial = socketPath, "starting", nil, serial
   -- The companion exits on its own a few seconds after the panel closes and the
   -- pixel stream disconnects; the host also ends it if this entry reloads.
   if not noctalia.runStream(cmd, function(line)
@@ -130,6 +170,11 @@ local function syncPreview()
   if preview.socket ~= nil and device ~= nil and device.heldDirectly then
     preview.socket, preview.status, preview.detail = nil, "off", nil
   end
+  -- The virtual camera came up or went away: switch the preview to the right node.
+  local serial = device and previewSerial(cam, device)
+  if preview.socket ~= nil and serial ~= preview.serial then
+    preview.socket, preview.status, preview.detail = nil, "off", nil
+  end
   -- Never open a camera another app holds outside PipeWire: on some drivers (apple-isp)
   -- the second opener stalls the device for that app, freezing its video.
   if
@@ -140,8 +185,96 @@ local function syncPreview()
     and preview.status ~= "error"
     and wantsPreview(cam)
   then
-    startPreview(device)
+    startPreview(serial)
   end
+end
+
+-- ── Framing (virtual camera) ─────────────────────────────────────────────────
+
+local function saveFraming(final)
+  local now = noctalia.nowMs()
+  if final or now - lastWriteMs >= WRITE_INTERVAL_MS then
+    lastWriteMs = now
+    framingFile.write(framing)
+  end
+end
+
+local function setZoom(zoom)
+  framing.zoom = math.clamp(zoom, framingFile.ZOOM_MIN, framingFile.ZOOM_MAX)
+  framingFile.clampCentre(framing)
+end
+
+-- Grab-and-drag: the picture follows the pointer, so the view moves the other way. A
+-- move across the whole preview shifts the view by its own width (1 / zoom of the
+-- frame). The preview may be mirrored, which flips the horizontal direction.
+local function onDragMove(nx, ny)
+  if drag == nil then
+    return
+  end
+  local dx = (tonumber(nx) or drag.px) - drag.px
+  local dy = (tonumber(ny) or drag.py) - drag.py
+  local mirrored = noctalia.getConfig("mirror_preview") ~= false
+  framing.x = drag.x + (if mirrored then dx else -dx) / framing.zoom
+  framing.y = drag.y - dy / framing.zoom
+  framingFile.clampCentre(framing)
+  saveFraming(false)
+end
+
+local function endDrag()
+  if drag ~= nil then
+    drag = nil
+    saveFraming(true)
+    render()
+  end
+end
+
+local function framingControls()
+  local zoomText = string.format("%.1f×", framing.zoom)
+  local children = {
+    ui.glyph({ name = "zoom-out", size = 16, color = "on_surface_variant" }),
+    ui.slider({
+      key = "zoom",
+      min = framingFile.ZOOM_MIN,
+      max = framingFile.ZOOM_MAX,
+      step = ZOOM_STEP,
+      value = framing.zoom,
+      controlSize = "sm",
+      flexGrow = 1,
+      onChange = function(value)
+        setZoom(tonumber(value) or framing.zoom)
+        saveFraming(false)
+        render()
+      end,
+      onDragEnd = function()
+        saveFraming(true)
+      end,
+    }),
+    ui.glyph({ name = "zoom-in", size = 16, color = "on_surface_variant" }),
+    ui.label({ text = zoomText, fontSize = 12, color = "on_surface_variant", width = 34, textAlign = "end" }),
+  }
+  if not framingFile.isDefault(framing) then
+    table.insert(children, ui.button({
+      key = "reset-framing",
+      text = noctalia.tr("panel.reset_framing"),
+      variant = "ghost",
+      controlSize = "sm",
+      onClick = function()
+        framing.zoom, framing.x, framing.y = 1, 0.5, 0.5
+        saveFraming(true)
+        render()
+      end,
+    }))
+  end
+  return {
+    ui.row({ key = "framing", gap = 8, align = "center" }, children),
+    ui.label({
+      key = "framing-hint",
+      text = noctalia.tr("panel.framing_hint"),
+      fontSize = 11,
+      color = "on_surface_variant",
+      maxLines = 2,
+    }),
+  }
 end
 
 local function previewNodes(cam)
@@ -207,15 +340,39 @@ local function previewNodes(cam)
       }),
     }
   end
-  return {
+  if virtualCamera(cam) == nil then
+    return {
+      ui.pixelStream({ key = "preview", path = preview.socket, width = PREVIEW_W, height = PREVIEW_H, radius = 10 }),
+    }
+  end
+  local nodes = {
     ui.pixelStream({
       key = "preview",
       path = preview.socket,
       width = PREVIEW_W,
       height = PREVIEW_H,
       radius = 10,
+      onPointerDown = function(nx, ny)
+        drag = { px = tonumber(nx) or 0.5, py = tonumber(ny) or 0.5, x = framing.x, y = framing.y }
+      end,
+      onPointerMove = onDragMove,
+      onPointerUp = function(nx, ny)
+        onDragMove(nx, ny)
+        endDrag()
+      end,
+      onPointerCancel = endDrag,
+      onScroll = function(_dx, dy)
+        -- Wheel up (negative) zooms in, around the current centre.
+        setZoom(framing.zoom - (tonumber(dy) or 0) * ZOOM_STEP)
+        saveFraming(true)
+        render()
+      end,
     }),
   }
+  for _, node in framingControls() do
+    table.insert(nodes, node)
+  end
+  return nodes
 end
 
 local function appRow(app, trailing)
@@ -268,6 +425,16 @@ local function cameraCard()
   for _, row in appList(cam.apps) do
     table.insert(children, row)
   end
+  local virtual = cam.virtual
+  if noctalia.getConfig("virtual_camera") == true and type(virtual) == "table" and virtual.error ~= nil then
+    table.insert(children, ui.label({
+      key = "virtual-error",
+      text = noctalia.tr("panel.virtual_error", { detail = tostring(virtual.error) }),
+      fontSize = 12,
+      color = "error",
+      maxLines = 3,
+    }))
+  end
   local devices = cam.devices or {}
   local shown = previewDevice(cam)
   if #devices == 0 then
@@ -291,9 +458,15 @@ local function cameraCard()
       onChange = function(index)
         local device = devices[(tonumber(index) or -1) + 1]
         if device ~= nil and device.id ~= shown.id then
-          -- Dropping the old stream lets its companion exit; render() starts a new one.
           preview.deviceId = device.id
-          preview.socket, preview.status, preview.detail = nil, "off", nil
+          if virtualCamera(cam) ~= nil then
+            -- The virtual camera switches to this camera; the preview keeps reading it.
+            framing.source = device.name
+            saveFraming(true)
+          else
+            -- Dropping the old stream lets its companion exit; render() starts a new one.
+            preview.socket, preview.status, preview.detail = nil, "off", nil
+          end
           render()
         end
       end,
@@ -444,6 +617,7 @@ end)
 
 function onOpen(_context)
   isOpen = true
+  framing = framingFile.read()
   showClose = noctalia.getSetting("shell.show_close_buttons") ~= false
   snapshot = noctalia.state.get("snapshot")
   render()
@@ -452,5 +626,9 @@ end
 function onClose()
   isOpen = false
   -- Dropping the pixel stream disconnects the companion, which then exits by itself.
-  preview = { socket = nil, status = "off", detail = nil, requested = false, deviceId = nil }
+  preview = { socket = nil, status = "off", detail = nil, requested = false, deviceId = nil, serial = nil }
+  if drag ~= nil then
+    drag = nil
+    saveFraming(true)
+  end
 end

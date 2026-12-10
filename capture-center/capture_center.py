@@ -45,6 +45,10 @@ MAX_BATCH_BYTES = 32 * 1024 * 1024
 
 # application.name of the preview's own camera stream, so the monitor never reports it.
 PREVIEW_APP_NAME = "capture-center-preview"
+# The virtual camera: the node apps pick, and its own stream reading the real camera.
+VCAM_NODE_NAME = "capture-center-camera"
+VCAM_INPUT_APP_NAME = "capture-center-camera-input"
+INTERNAL_APP_NAMES = {PREVIEW_APP_NAME, VCAM_INPUT_APP_NAME}
 PIPEWIRE_DAEMONS = {"pipewire", "wireplumber", "pipewire-pulse"}
 
 NODE = "PipeWire:Interface:Node"
@@ -142,12 +146,12 @@ def is_camera_source(p):
 
 def is_internal_stream(p):
     """Plumbing that is not an application: filter chains and loopbacks, peak meters,
-    and the preview companion."""
+    the preview companion, and the virtual camera's own input."""
     return (
         "node.link-group" in p
         or p.get("stream.monitor") is True
         or p.get("resample.peaks") is True
-        or p.get("application.name") == PREVIEW_APP_NAME
+        or p.get("application.name") in INTERNAL_APP_NAMES
     )
 
 
@@ -217,7 +221,27 @@ def held_directly(p, held):
     return bool(held) and "api.libcamera.path" in p
 
 
-def snapshot(objects, direct_camera):
+def find_vcam_node(objects):
+    for node in objects.values():
+        p = props(node)
+        if node.get("type") == NODE and p.get("node.name") == VCAM_NODE_NAME and p.get("media.class") == "Video/Source":
+            return node
+    return None
+
+
+def vcam_in_demand(objects, vcam_id):
+    """Whether anything reads the virtual camera: an app, or the panel's preview."""
+    for link in objects.values():
+        info = link.get("info") or {}
+        if link.get("type") != LINK or info.get("output-node-id") != vcam_id or info.get("state") != "active":
+            continue
+        sink = objects.get(info.get("input-node-id"))
+        if props(sink).get("media.class") == "Stream/Input/Video" and (sink.get("info") or {}).get("state") == "running":
+            return True
+    return False
+
+
+def snapshot(objects, direct_camera, vcam=None):
     camera, mic, screen = AppSet(), AppSet(), AppSet()
 
     for link in objects.values():
@@ -266,9 +290,10 @@ def snapshot(objects, direct_camera):
             sources.append(entry)
             if entry["isDefault"]:
                 default = entry
-        elif media_class == "Video/Source" and is_camera_source(p):
+        elif media_class == "Video/Source" and is_camera_source(p) and p.get("node.name") != VCAM_NODE_NAME:
             cameras.append({
                 "id": node["id"],
+                "name": p.get("node.name"),
                 "serial": p.get("object.serial"),
                 "description": p.get("node.description") or p.get("node.name") or str(node["id"]),
                 "path": p.get("api.v4l2.path"),
@@ -278,11 +303,14 @@ def snapshot(objects, direct_camera):
     sources.sort(key=lambda s: s["description"].lower())
     cameras.sort(key=lambda c: c["id"])
 
-    return {
+    result = {
         "camera": {"apps": camera.result(), "devices": cameras},
         "mic": {"apps": mic.result(), "sources": sources, "default": default},
         "screen": {"apps": screen.result()},
     }
+    if vcam is not None:
+        result["camera"]["virtual"] = vcam
+    return result
 
 
 # ── Direct V4L2 users ────────────────────────────────────────────────────────
@@ -324,6 +352,223 @@ def scan_direct_camera():
                       "devices": sorted(devices)})
     found.sort(key=lambda a: a["pid"])
     return found
+
+
+# ── Virtual camera control (in the monitor) ─────────────────────────────────
+
+# After the last reader of the virtual camera leaves, the real camera stays on this long,
+# so a quick reconnect (an app switching devices, the menu reopening) does not cycle it.
+VCAM_STOP_GRACE_S = 2.0
+# A crashed or failed camera helper is restarted after this long.
+VCAM_RESPAWN_S = 5.0
+# After the real camera fails to start, wait this long before trying it again.
+VCAM_INPUT_RETRY_S = 5.0
+
+
+def read_framing(path):
+    """The framing file the panel writes: {"zoom", "x", "y", "source"}; {} if unreadable."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            value = json.load(f)
+    except (OSError, ValueError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+class VirtualCamera:
+    """Runs `capture_center.py vcam`, which publishes the virtual camera, and turns the
+    real camera on behind it only while something reads it. The helper is a separate
+    process because it loads GStreamer: a fault there never stops the indicators."""
+
+    def __init__(self, framing_path):
+        self.framing_path = framing_path
+        self.pid = None
+        self.cmd_fd = None
+        self.out_fd = None
+        self.pending = b""
+        self.last_detail = None
+        self.ready = False
+        self.reported = False
+        self.fatal = False
+        self.error = None
+        self.input_serial = None  # the real camera the helper reads, when one is on
+        self.live = False
+        self.idle_since = None
+        self.retry_at = 0.0
+        self.spawn_at = 0.0
+        self.framing_mtime = None
+        self.source_name = None
+
+    # Helper process.
+
+    def spawn(self, now):
+        if self.pid is not None or self.fatal or now < self.spawn_at:
+            return
+        cmd_r, cmd_w = os.pipe()
+        out_r, out_w = os.pipe()
+        try:
+            self.pid = os.posix_spawn(
+                sys.executable, [sys.executable, "-I", os.path.abspath(__file__), "vcam", "--framing", self.framing_path], os.environ,
+                file_actions=[
+                    (os.POSIX_SPAWN_DUP2, cmd_r, 0),
+                    (os.POSIX_SPAWN_DUP2, out_w, 1),
+                    # Tracebacks land with the status lines; the last one becomes the error.
+                    (os.POSIX_SPAWN_DUP2, out_w, 2),
+                ],
+                setsigdef=(signal.SIGPIPE,),
+            )
+        except OSError as error:
+            os.close(cmd_w)
+            os.close(out_r)
+            self.error = f"virtual camera: {error.strerror or error}"
+            self.spawn_at = now + VCAM_RESPAWN_S
+            return
+        finally:
+            os.close(cmd_r)
+            os.close(out_w)
+        self.cmd_fd, self.out_fd = cmd_w, out_r
+        self.pending, self.last_detail, self.ready, self.reported = b"", None, False, False
+
+    def close(self):
+        """Stops the helper; returns its exit code like reap()."""
+        if self.cmd_fd is not None:
+            os.close(self.cmd_fd)  # EOF tells the helper to exit
+        if self.out_fd is not None:
+            os.close(self.out_fd)
+        code = reap(self.pid) if self.pid is not None else None
+        self.pid = self.cmd_fd = self.out_fd = None
+        self.ready = self.live = False
+        self.input_serial = self.idle_since = None
+        return code
+
+    def send(self, line):
+        try:
+            os.write(self.cmd_fd, (line + "\n").encode())
+            return True
+        except OSError:
+            return False  # the helper is gone; its output reaching EOF restarts it
+
+    def read(self, now):
+        """Handles the helper's status lines. Returns True when the published state changed."""
+        try:
+            chunk = os.read(self.out_fd, 4096)
+        except OSError:
+            chunk = b""
+        if not chunk:
+            detail = self.last_detail
+            code = self.close()
+            self.spawn_at = now + VCAM_RESPAWN_S
+            if not self.fatal and code is not None and code < 0:
+                self.error = f"The virtual camera helper was stopped (signal {-code}); restarting it"
+            elif not self.fatal and not self.reported:
+                # A crash leaves its traceback's last line; a reported error is already set.
+                self.error = (detail if code else None) or "The virtual camera stopped; restarting it"
+            return True
+        changed = False
+        *lines, self.pending = (self.pending + chunk).split(b"\n")
+        self.pending = self.pending[-4096:]
+        for raw in lines:
+            line = raw.decode("utf-8", "replace").strip()
+            try:
+                status = json.loads(line)
+            except ValueError:
+                status = None
+            if not isinstance(status, dict) or "vcam" not in status:
+                if line:
+                    self.last_detail = line[:300]
+                continue
+            kind, detail = status.get("vcam"), status.get("detail")
+            if kind == "ready":
+                self.ready, self.error = True, None
+            elif kind == "live":
+                self.live, self.error = True, None
+            elif kind == "input-error":
+                # The real camera failed; the helper has stopped reading it.
+                self.input_serial, self.live = None, False
+                self.error = str(detail or "The camera failed")
+                self.retry_at = now + VCAM_INPUT_RETRY_S
+            elif kind == "error":
+                self.error, self.reported = str(detail or "The virtual camera failed"), True
+                self.fatal = self.fatal or status.get("fatal") is True
+            changed = True
+        return changed
+
+    # Decisions.
+
+    def source(self, cameras):
+        """The real camera behind the virtual one: the one picked in the menu, else the first."""
+        try:
+            mtime = os.stat(self.framing_path).st_mtime_ns
+        except OSError:
+            mtime = None
+        if mtime != self.framing_mtime:
+            self.framing_mtime = mtime
+            name = read_framing(self.framing_path).get("source")
+            self.source_name = name if isinstance(name, str) else None
+        for camera in cameras:
+            if camera["name"] == self.source_name:
+                return camera
+        return cameras[0] if cameras else None
+
+    def update(self, objects, cameras, now):
+        """Turns the real camera on or off for the current graph. Returns True when the
+        published state changed."""
+        self.spawn(now)
+        before = self.info()
+        node = find_vcam_node(objects)
+        wanted = node is not None and self.ready and vcam_in_demand(objects, node["id"])
+        source = self.source(cameras)
+        # Never open a camera an app holds outside PipeWire (see held_directly).
+        usable = source is not None and not source["heldDirectly"] and isinstance(source["serial"], int)
+        if self.retry_at and now >= self.retry_at:
+            self.retry_at = 0.0
+        if wanted and usable:
+            self.idle_since = None
+            if self.input_serial != source["serial"] and not self.retry_at:
+                if self.send(f"start {source['serial']}"):
+                    self.input_serial, self.live = source["serial"], False
+        elif self.input_serial is not None:
+            if not usable:
+                self.stop()
+            else:
+                self.idle_since = self.idle_since or now
+                if now - self.idle_since >= VCAM_STOP_GRACE_S:
+                    self.stop()
+        return self.info() != before
+
+    def stop(self):
+        self.send("stop")
+        self.input_serial, self.live, self.idle_since = None, False, None
+
+    def expire(self, now):
+        """Runs the timers that need no graph: restarting the helper, ending a retry wait,
+        and turning off a camera nothing has read for the grace period."""
+        self.spawn(now)
+        if self.retry_at and now >= self.retry_at:
+            self.retry_at = 0.0
+        if self.idle_since is not None and now - self.idle_since >= VCAM_STOP_GRACE_S:
+            self.stop()
+
+    def next_wakeup(self):
+        """When update() has something time-based to do, else None."""
+        times = []
+        if self.idle_since is not None:
+            times.append(self.idle_since + VCAM_STOP_GRACE_S)
+        if self.pid is None and not self.fatal:
+            times.append(self.spawn_at)
+        if self.retry_at:
+            times.append(self.retry_at)
+        return min(times) if times else None
+
+    def info(self, objects=None):
+        node = find_vcam_node(objects) if objects is not None else None
+        entry = {"ready": self.ready, "live": self.live, "error": self.error}
+        if node is not None:
+            entry["id"] = node["id"]
+            entry["serial"] = props(node).get("object.serial")
+        if self.source_name:
+            entry["source"] = self.source_name
+        return entry
 
 
 # ── Monitor loop ─────────────────────────────────────────────────────────────
@@ -388,25 +633,29 @@ def spawn_pw_dump():
 
 
 def reap(pid):
-    """Stops a child and waits for it, killing it if it ignores SIGTERM for 2 s."""
+    """Stops a child and waits for it, killing it if it ignores SIGTERM for 2 s. Returns its
+    exit code (negative for a signal), or None if it could not be collected."""
     for sig, grace in ((signal.SIGTERM, 2.0), (signal.SIGKILL, None)):
         try:
-            if os.waitpid(pid, os.WNOHANG)[0]:
-                return
+            done, status = os.waitpid(pid, os.WNOHANG)
+            if done:
+                return os.waitstatus_to_exitcode(status)
             os.kill(pid, sig)
         except ChildProcessError:
-            return
+            return None
         end = time.monotonic() + (grace or 5.0)
         while time.monotonic() < end:
             try:
-                if os.waitpid(pid, os.WNOHANG)[0]:
-                    return
+                done, status = os.waitpid(pid, os.WNOHANG)
+                if done:
+                    return os.waitstatus_to_exitcode(status)
             except ChildProcessError:
-                return
+                return None
             time.sleep(0.02)
+    return None
 
 
-def watch_pipewire(scan_v4l2, direct, last):
+def watch_pipewire(scan_v4l2, direct, last, vcam):
     """One pw-dump session: emits snapshots until PipeWire goes away. Returns (direct, last)."""
     objects, ready = {}, False
     # Without the /proc scan there is nothing to wake up for but pw-dump.
@@ -419,8 +668,18 @@ def watch_pipewire(scan_v4l2, direct, last):
         while not eof:
             now = time.monotonic()
             deadline = next_scan if dirty_since is None else min(next_scan, dirty_since + SETTLE_S)
-            readable, _, _ = select.select([fd], [], [], max(0.0, deadline - now))
-            if readable:
+            watched = [fd]
+            if vcam is not None:
+                wakeup = vcam.next_wakeup()
+                if wakeup is not None:
+                    deadline = min(deadline, wakeup)
+                if vcam.out_fd is not None:
+                    watched.append(vcam.out_fd)
+            readable, _, _ = select.select(watched, [], [], max(0.0, deadline - now))
+            if vcam is not None and vcam.out_fd is not None and vcam.out_fd in readable:
+                if vcam.read(time.monotonic()):
+                    dirty_since = dirty_since or time.monotonic()
+            if fd in readable:
                 try:
                     for batch in read_batches(fd, state):
                         apply_batch(objects, batch)
@@ -436,22 +695,40 @@ def watch_pipewire(scan_v4l2, direct, last):
                 if found != direct:
                     direct = found
                     dirty_since = dirty_since or now
+            if vcam is not None and vcam.next_wakeup() is not None and now >= vcam.next_wakeup():
+                vcam.expire(now)
+                if ready:
+                    vcam.update(objects, snapshot(objects, direct)["camera"]["devices"], now)
+                    dirty_since = now - SETTLE_S  # publish right away
             if dirty_since is not None and (eof or now - dirty_since >= SETTLE_S):
                 dirty_since = None
                 if ready:
-                    last = emit(snapshot(objects, direct), last)
+                    snap = snapshot(objects, direct)
+                    if vcam is not None:
+                        vcam.update(objects, snap["camera"]["devices"], now)
+                        snap["camera"]["virtual"] = vcam.info(objects)
+                    last = emit(snap, last)
     finally:
         os.close(fd)
         reap(pid)
     return direct, last
 
 
-def monitor(scan_v4l2):
+def monitor(scan_v4l2, framing_path=None):
     last = None
     direct = scan_direct_camera() if scan_v4l2 else []
+    vcam = VirtualCamera(framing_path) if framing_path else None
+    try:
+        monitor_loop(scan_v4l2, direct, last, vcam)
+    finally:
+        if vcam is not None:
+            vcam.close()
+
+
+def monitor_loop(scan_v4l2, direct, last, vcam):
     while True:
         try:
-            direct, last = watch_pipewire(scan_v4l2, direct, last)
+            direct, last = watch_pipewire(scan_v4l2, direct, last, vcam)
             # PipeWire went away (restart, logout); report it and reconnect.
             last = emit({"error": "PipeWire connection lost"}, last)
         except OSError as error:
@@ -476,6 +753,11 @@ PREVIEW_IDLE_EXIT_S = 3.0
 PREVIEW_FIRST_CLIENT_S = 10.0
 # The camera has this long to deliver the first frame, and later each next one.
 PREVIEW_FIRST_FRAME_S = 8.0
+
+
+def argparse_module():
+    import argparse as module
+    return module
 
 
 def load_preview_modules():
@@ -765,20 +1047,249 @@ def preview(args):
     return 0
 
 
+# ── Virtual camera (its own process) ─────────────────────────────────────────
+
+# What apps receive: 720p, the most common call resolution and the M1 FaceTime camera's
+# full sensor. Zoom crops the real camera and scales the crop back up to this.
+VCAM_WIDTH, VCAM_HEIGHT, VCAM_FPS = 1280, 720, 30
+ZOOM_MIN, ZOOM_MAX = 1.0, 3.0
+FRAMING_POLL_S = 0.05
+
+
+def even(n):
+    return int(n) // 2 * 2
+
+
+def crop_box(width, height, zoom, cx, cy):
+    """(left, right, top, bottom) to cut from a width x height frame: a 16:9 window 1/zoom
+    the size of the widest one the frame holds, centred at (cx, cy) as far as it fits."""
+    zoom = min(max(float(zoom), ZOOM_MIN), ZOOM_MAX)
+    base_w = min(width, height * VCAM_WIDTH / VCAM_HEIGHT)
+    crop_w = max(2, even(base_w / zoom))
+    crop_h = max(2, even(crop_w * VCAM_HEIGHT / VCAM_WIDTH))
+    crop_h = min(crop_h, even(height))
+    left = even(min(max(cx * width - crop_w / 2, 0), width - crop_w))
+    top = even(min(max(cy * height - crop_h / 2, 0), height - crop_h))
+    return left, width - left - crop_w, top, height - top - crop_h
+
+
+def framing_values(framing):
+    def number(key, default, low, high):
+        try:
+            value = float(framing.get(key, default))
+        except (TypeError, ValueError):
+            return default
+        return min(max(value, low), high) if value == value else default  # NaN -> default
+    return number("zoom", 1.0, ZOOM_MIN, ZOOM_MAX), number("x", 0.5, 0.0, 1.0), number("y", 0.5, 0.0, 1.0)
+
+
+class VcamHelper:
+    """Publishes the virtual camera node (appsrc -> pipewiresink) and, between `start` and
+    `stop` commands from the monitor, feeds it from the real camera through a live crop."""
+
+    def __init__(self, Gst, framing_path):
+        self.Gst = Gst
+        self.framing_path = framing_path
+        self.framing_mtime = None
+        self.framing = (1.0, 0.5, 0.5)
+        self.crop = None
+        self.crop_size = None
+        self.input = None
+        self.input_started = 0.0
+        self.frames = 0
+        self.announced_live = False
+        self.output = Gst.Pipeline.new("capture-center-camera")
+        self.src = Gst.ElementFactory.make("appsrc", "src")
+        # A passthrough videoconvert answers appsrc's allocation query; asked directly,
+        # pipewiresink hands back a buffer pool without caps and GStreamer logs a CRITICAL.
+        passthrough = Gst.ElementFactory.make("videoconvert", "passthrough")
+        sink = Gst.ElementFactory.make("pipewiresink", "sink")
+        if self.src is None or sink is None or passthrough is None:
+            raise StartError("The GStreamer PipeWire plugin (pipewiresink) is not installed")
+        self.src.set_property("is-live", True)
+        self.src.set_property("format", Gst.Format.TIME)
+        self.src.set_property("do-timestamp", True)
+        self.src.set_property("caps", Gst.Caps.from_string(self.caps()))
+        sink.set_property("mode", "provide")
+        sink.set_property("client-name", VCAM_NODE_NAME)
+        properties, _ = Gst.Structure.from_string(
+            "props,media.class=Video/Source,media.role=Camera,"
+            f"node.name={VCAM_NODE_NAME},node.description=\"Capture Center Camera\"")
+        sink.set_property("stream-properties", properties)
+        for element in (self.src, passthrough, sink):
+            self.output.add(element)
+        if not (self.src.link(passthrough) and passthrough.link(sink)):
+            raise StartError("Could not build the virtual camera pipeline")
+        if self.output.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
+            raise StartError("Could not create the virtual camera in PipeWire")
+        # One frame creates the node's format, so apps can link to it before the camera is on.
+        self.push_black()
+
+    def caps(self):
+        return f"video/x-raw,format=NV12,width={VCAM_WIDTH},height={VCAM_HEIGHT},framerate={VCAM_FPS}/1"
+
+    def push_black(self):
+        luma = VCAM_WIDTH * VCAM_HEIGHT
+        self.src.emit("push-buffer", self.Gst.Buffer.new_wrapped(bytes([16]) * luma + bytes([128]) * (luma // 2)))
+
+    def start(self, serial):
+        self.stop(black=False)
+        Gst = self.Gst
+        pipeline = Gst.parse_launch(
+            f"pipewiresrc name=camera target-object={int(serial)} client-name={VCAM_INPUT_APP_NAME} "
+            f"! videocrop name=crop ! videoconvertscale "
+            f"! video/x-raw,format=NV12,width={VCAM_WIDTH},height={VCAM_HEIGHT},pixel-aspect-ratio=1/1 "
+            f"! appsink name=frames max-buffers=1 drop=true sync=false emit-signals=true"
+        )
+        # Never fall back to, or move to, another camera: it may be one an app holds directly.
+        properties, _ = Gst.Structure.from_string(
+            f"props,application.name={VCAM_INPUT_APP_NAME},node.dont-fallback=true,node.dont-reconnect=true")
+        pipeline.get_by_name("camera").set_property("stream-properties", properties)
+        pipeline.get_by_name("frames").connect("new-sample", self.on_sample)
+        self.crop = pipeline.get_by_name("crop")
+        self.input, self.input_started, self.frames, self.announced_live = pipeline, time.monotonic(), 0, False
+        self.framing_mtime = None  # apply the framing once the camera's size is known
+        if pipeline.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
+            self.input_failed("Could not start the camera")
+
+    def on_sample(self, appsink):
+        # Streaming thread: hand the frame to the output untouched, with a fresh timestamp.
+        sample = appsink.emit("pull-sample")
+        if sample is not None:
+            buffer = sample.get_buffer().copy()
+            buffer.pts = buffer.dts = self.Gst.CLOCK_TIME_NONE
+            self.src.emit("push-buffer", buffer)
+            self.frames += 1
+        return self.Gst.FlowReturn.OK
+
+    def stop(self, black=True):
+        if self.input is not None:
+            self.input.set_state(self.Gst.State.NULL)
+            self.input = self.crop = None
+            if black:
+                # Apps still connected show black, not the last frame, once the camera is off.
+                self.push_black()
+
+    def input_failed(self, detail):
+        self.stop()
+        say({"vcam": "input-error", "detail": detail})
+
+    def apply_framing(self):
+        try:
+            mtime = os.stat(self.framing_path).st_mtime_ns if self.framing_path else None
+        except OSError:
+            mtime = None
+        if mtime != self.framing_mtime:
+            self.framing_mtime = mtime
+            self.framing = framing_values(read_framing(self.framing_path) if mtime else {})
+            self.crop_size = None
+        caps = self.crop.get_static_pad("sink").get_current_caps() if self.crop is not None else None
+        if caps is None or caps.get_size() == 0:
+            self.framing_mtime = None  # not negotiated yet; try again on the next poll
+            return
+        shape = caps.get_structure(0)
+        ok_w, width = shape.get_int("width")
+        ok_h, height = shape.get_int("height")
+        if not (ok_w and ok_h) or width < 2 or height < 2:
+            return
+        box = crop_box(width, height, *self.framing)
+        if box != self.crop_size:
+            self.crop_size = box
+            for name, value in zip(("left", "right", "top", "bottom"), box):
+                self.crop.set_property(name, value)
+
+    def poll(self):
+        """Watches both pipelines. Returns False when the virtual camera itself failed."""
+        Gst = self.Gst
+        errors = Gst.MessageType.ERROR | Gst.MessageType.EOS
+        message = self.output.get_bus().pop_filtered(errors)
+        if message is not None:
+            detail = message.parse_error()[0].message if message.type == Gst.MessageType.ERROR else "ended"
+            say({"vcam": "error", "detail": f"Virtual camera: {detail}"})
+            return False
+        if self.input is not None:
+            message = self.input.get_bus().pop_filtered(errors)
+            if message is not None:
+                detail = message.parse_error()[0].message if message.type == Gst.MessageType.ERROR else "The camera stopped"
+                self.input_failed(detail)
+            elif self.frames and not self.announced_live:
+                self.announced_live = True
+                say({"vcam": "live"})
+            elif not self.frames and time.monotonic() - self.input_started > PREVIEW_FIRST_FRAME_S:
+                self.input_failed("The camera did not deliver a frame")
+            else:
+                self.apply_framing()
+        return True
+
+    def close(self):
+        self.stop(black=False)
+        self.output.set_state(self.Gst.State.NULL)
+
+
+def vcam(args):
+    try:
+        import gi
+        gi.require_version("Gst", "1.0")
+        from gi.repository import GLib, Gst
+        Gst.init(None)
+    except (ImportError, ValueError) as error:
+        say({"vcam": "error", "fatal": True,
+             "detail": f"The virtual camera needs PyGObject with GStreamer ({error})"})
+        return 1
+    try:
+        helper = VcamHelper(Gst, args.framing)
+    except (StartError, GLib.Error) as error:
+        say({"vcam": "error", "detail": str(error)})
+        return 1
+    say({"vcam": "ready"})
+    pending = b""
+    try:
+        while helper.poll():
+            readable, _, _ = select.select([0], [], [], FRAMING_POLL_S)
+            if not readable:
+                continue
+            chunk = os.read(0, 4096)
+            if not chunk:
+                break  # the monitor closed our stdin: it stopped
+            *lines, pending = (pending + chunk).split(b"\n")
+            for line in lines:
+                command = line.decode("utf-8", "replace").split()
+                if command[:1] == ["start"] and len(command) == 2 and command[1].isdigit():
+                    try:
+                        helper.start(int(command[1]))
+                    except GLib.Error as error:
+                        helper.input_failed(str(error))
+                elif command == ["stop"]:
+                    helper.stop()
+    finally:
+        helper.close()
+    return 0
+
+
 def main(argv):
     if len(argv) >= 2 and argv[1] == "monitor":
         # A stop or reload ends this process with SIGTERM, or by closing our stdout. Both
         # unwind through watch_pipewire(), which stops pw-dump on the way out.
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
         signal.signal(signal.SIGHUP, lambda *_: sys.exit(0))
+        framing = None
+        if "--virtual-camera" in argv[2:]:
+            index = argv.index("--virtual-camera")
+            framing = argv[index + 1] if index + 1 < len(argv) else None
         try:
-            monitor(scan_v4l2="--no-v4l2-scan" not in argv[2:])
+            monitor(scan_v4l2="--no-v4l2-scan" not in argv[2:], framing_path=framing)
         except KeyboardInterrupt:
             pass
         except BrokenPipeError:
             # Point stdout at /dev/null so the flush at exit does not fail a second time.
             os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
         return 0
+    if len(argv) >= 2 and argv[1] == "vcam":
+        # Started by the monitor, which keeps our stdin open; EOF there means it stopped.
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+        parser = argparse_module().ArgumentParser(prog="capture_center.py vcam")
+        parser.add_argument("--framing", default=None, help="framing file the panel writes")
+        return vcam(parser.parse_args(argv[2:]))
     if len(argv) >= 2 and argv[1] == "preview":
         load_preview_modules()
         parser = argparse.ArgumentParser(prog="capture_center.py preview")

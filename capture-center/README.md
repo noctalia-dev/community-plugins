@@ -23,6 +23,10 @@ microphone, switch inputs, and stop a screen share from one menu.
   usually `gstreamer1-plugins-base` / `gst-plugins-base`, `gstreamer1-plugins-good` /
   `gst-plugins-good`, plus `pipewire-gstreamer` / `gst-plugin-pipewire`. Everything else
   works without it.
+- For the optional virtual camera: PyGObject with GStreamer introspection
+  (`python3-gobject` and `gstreamer1` on Fedora, `python-gobject` and `gstreamer` on Arch,
+  `python3-gi` and `gir1.2-gstreamer-1.0` on Debian and Ubuntu), plus the GStreamer packages
+  above.
 - A PipeWire session. Screen sharing is detected through the screencast streams that
   xdg-desktop-portal backends create, so it works on any compositor with a PipeWire
   screencast portal.
@@ -49,6 +53,16 @@ The menu has one card per sensor:
   camera, **Show Preview** turns it on for as long as the menu stays open. There is no
   preview while an app opens the camera directly instead of through PipeWire, as Chromium
   browsers do: opening it a second time can freeze that app's video.
+- **Virtual camera** (turn on **Virtual camera with zoom and pan**): adds a camera named
+  **Capture Center Camera** that apps can pick. The menu's preview then shows exactly what
+  apps receive. Drag it to look around, scroll on it or use the slider to zoom from 1× to
+  3×, and press **Reset** for the full view. The framing is kept across restarts. The real
+  camera turns on only while an app or the preview reads the virtual one, and off two
+  seconds after the last one stops. 1× is the camera's full view: zoom crops into it and
+  scales the crop back to 720p, so it cannot go wider than the camera itself.
+  Apps see it when they use PipeWire for cameras: Firefox, OBS, GNOME apps, and Chromium
+  browsers once `chrome://flags/#enable-webrtc-pipewire-camera` is enabled. Without that
+  flag, Chromium opens `/dev/video*` directly and lists only the real camera.
 - **Microphone** lists the apps using it, lets you pick the input device, mute it, and set
   its input volume.
 - **Screen Sharing** lists the apps capturing your screen, each with a **Stop Sharing**
@@ -65,6 +79,7 @@ menu.
 | `ignored_apps` | `string_list` | `[]` | App names or executables to leave out everywhere, for example `easyeffects`. Case-insensitive. |
 | `camera_preview` | `select` | `in_use` | When the menu shows the live preview: `in_use` while an app uses the camera, `always` every time the menu opens, or `never`. Showing the preview turns the camera on. |
 | `mirror_preview` | `bool` | `true` | Flip the preview horizontally, like a mirror. Apps still receive the unflipped image. |
+| `virtual_camera` | `bool` | `false` | Add **Capture Center Camera**, a virtual camera with zoom and pan set from the menu's preview. Needs PyGObject with GStreamer. |
 | `camera_color` | `color` | `#34C759` | Indicator color while the camera is in use. |
 | `mic_color` | `color` | `#FF9F0A` | Indicator color while the microphone is in use. |
 | `screen_color` | `color` | `#AF52DE` | Indicator color while the screen is being shared. |
@@ -104,12 +119,20 @@ noctalia msg plugin voltcrash/capture-center:service all dump
   different camera when the chosen one goes away. On GStreamer 1.22 and later (checked
   with `gst-inspect-1.0 --exists videoconvertscale` when the preview starts) it converts
   and scales each frame in one pass, which roughly halves `gst-launch-1.0`'s memory.
+- **Virtual camera.** With `virtual_camera` on, the monitor also runs `python3
+  capture_center.py vcam`. It publishes the **Capture Center Camera** PipeWire node with
+  GStreamer and, only while something reads that node, reads the real camera through
+  PipeWire, crops it, and passes the frames on. It never opens a camera an app holds
+  outside PipeWire, and never falls back to a different camera. The zoom, the centre, and
+  the chosen camera are stored in `framing.json` in the plugin's data directory
+  (`~/.local/state/noctalia/plugins/data/voltcrash/capture-center/`). The helper uses about
+  45 MB, most of it GStreamer, and nothing runs when the setting is off.
 - **Actions.** Muting, volume, and input selection run `wpctl set-mute`, `wpctl
   set-volume`, and `wpctl set-default`. **Stop Sharing** runs `pw-cli destroy` on the
   screencast stream the app reads from, which ends the share; the app sees its stream
   end, as if the share had been stopped from the portal.
-- **No network access.** Nothing leaves your machine. The preview socket is the only
-  file the plugin creates.
+- **No network access.** Nothing leaves your machine. The plugin creates only the preview
+  socket and, with the virtual camera on, `framing.json`.
 - **Camera settings** such as zoom or exposure are not offered: apps choose those
   themselves, and some cameras (Apple Silicon's FaceTime camera on Asahi Linux) expose
   none.
