@@ -406,7 +406,7 @@ def parse_args():
     p.add_argument("--floor", type=float, default=3, help="percent while live and silent")
     p.add_argument("--peak", type=float, default=100, help="percent at loud speech")
     p.add_argument("--adaptive", action="store_true",
-                   help="set thresholds from the room's noise floor instead of --quiet-db/--loud-db")
+                   help="set thresholds from the room's noise and the voice's loud level instead of --quiet-db/--loud-db")
     p.add_argument("--quiet-db", type=float, default=-41)
     p.add_argument("--loud-db", type=float, default=-30)
     p.add_argument("--attack", type=float, default=0.6)
