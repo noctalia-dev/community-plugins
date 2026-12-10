@@ -1,0 +1,114 @@
+{
+  "title": "Accessibility Keyboard",
+  "title_bar": "Keyboard",
+  "wtype_missing": "wtype was not found, so keys cannot be typed. Install wtype and make sure it is on your PATH.",
+  "tooltip": {
+    "show": "Show the keyboard",
+    "hide": "Hide the keyboard"
+  },
+  "shortcut": {
+    "label": "Keyboard"
+  },
+  "power": {
+    "lock": "Lock",
+    "sleep": "Sleep",
+    "restart": "Restart",
+    "shutdown": "Shut Down",
+    "cancel": "Cancel",
+    "confirm_restart": "Restart now? Open apps will close.",
+    "confirm_shutdown": "Shut down now? Open apps will close."
+  },
+  "settings": {
+    "position": {
+      "label": "Position",
+      "description": "Where the keyboard sits on the screen.",
+      "options": {
+        "top_left": "Top left",
+        "top_center": "Top center",
+        "top_right": "Top right",
+        "middle_left": "Middle left",
+        "center": "Center",
+        "middle_right": "Middle right",
+        "bottom_left": "Bottom left",
+        "bottom_center": "Bottom center",
+        "bottom_right": "Bottom right"
+      }
+    },
+    "suggestions": {
+      "label": "Typing suggestions",
+      "description": "Show up to six word completions above the keys."
+    },
+    "key_size": {
+      "label": "Key size",
+      "description": "Width of one letter key in pixels. The whole keyboard scales with it."
+    },
+    "dwell_delay_ms": {
+      "label": "Dwell time",
+      "description": "Milliseconds the pointer must rest on a key before dwell clicking presses it."
+    },
+    "fade_after_seconds": {
+      "label": "Fade after inactivity",
+      "description": "Seconds without use before the keyboard fades so you can see behind it. 0 never fades."
+    },
+    "faded_opacity": {
+      "label": "Faded opacity",
+      "description": "How opaque the faded keyboard is, in percent."
+    },
+    "hot_corner": {
+      "label": "Hot corner",
+      "description": "Show or hide the keyboard by pushing the pointer into this corner of the screen. You get a warning if another program already uses it.",
+      "options": {
+        "off": "Off"
+      }
+    },
+    "speech_voice": {
+      "label": "Speech voice",
+      "description": "Leave empty for the system voice. Otherwise a voice name from spd-say -L or espeak-ng --voices, or the full path to a Piper .onnx voice model."
+    },
+    "speech_rate": {
+      "label": "Speaking rate",
+      "description": "How fast selected text is read, from slow to fast. The middle is the normal rate."
+    },
+    "speech_controller": {
+      "label": "Show speech controller",
+      "description": "When the controller with play, pause, skip and speed buttons appears.",
+      "options": {
+        "automatic": "Automatically",
+        "always": "Always",
+        "never": "Never"
+      }
+    }
+  },
+  "corner": {
+    "top_left": "Top left",
+    "top_right": "Top right",
+    "bottom_left": "Bottom left",
+    "bottom_right": "Bottom right"
+  },
+  "conflict": {
+    "title": "Hot corner already in use",
+    "body": "The {corner} corner is also used by {users}.",
+    "free": "Free corners: {corners}.",
+    "noctalia": "Noctalia hot corners"
+  },
+  "corner_in_text": {
+    "top_left": "top-left",
+    "top_right": "top-right",
+    "bottom_left": "bottom-left",
+    "bottom_right": "bottom-right"
+  },
+  "speech": {
+    "title": "Speak Selection",
+    "nothing": "Nothing to speak. Select some text first.",
+    "no_engine": "No speech engine found. Install speech-dispatcher, Piper or espeak-ng to have text read aloud.",
+    "no_engine_short": "No speech engine installed",
+    "failed": "The speech engine failed to speak the text.",
+    "back": "Previous sentence",
+    "forward": "Next sentence",
+    "play": "Speak",
+    "pause": "Pause",
+    "speed": "Speaking rate",
+    "stop": "Stop",
+    "stop_failed": "Could not stop the speech engine."
+  }
+}

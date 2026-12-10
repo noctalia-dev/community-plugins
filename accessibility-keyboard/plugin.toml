@@ -1,0 +1,161 @@
+id = "voltcrash/accessibility-keyboard"
+name = "Accessibility Keyboard"
+version = "0.1.0"
+plugin_api = 36
+author = "voltcrash"
+license = "MIT"
+icon = "keyboard"
+description = "An on-screen keyboard that looks like the macOS Accessibility Keyboard, with typing suggestions and dwell clicking."
+dependencies = ["wtype", "noctalia", "wl-paste", "spd-say", "espeak-ng", "piper", "aplay", "kill", "timeout"]
+tags = ["bar", "service", "shortcut", "utility"]
+
+[[setting]]
+key = "position"
+type = "select"
+label_key = "settings.position.label"
+description_key = "settings.position.description"
+options = [
+  { value = "top_left", label_key = "settings.position.options.top_left" },
+  { value = "top_center", label_key = "settings.position.options.top_center" },
+  { value = "top_right", label_key = "settings.position.options.top_right" },
+  { value = "middle_left", label_key = "settings.position.options.middle_left" },
+  { value = "center", label_key = "settings.position.options.center" },
+  { value = "middle_right", label_key = "settings.position.options.middle_right" },
+  { value = "bottom_left", label_key = "settings.position.options.bottom_left" },
+  { value = "bottom_center", label_key = "settings.position.options.bottom_center" },
+  { value = "bottom_right", label_key = "settings.position.options.bottom_right" },
+]
+default = "top_right"
+
+[[setting]]
+key = "suggestions"
+type = "bool"
+label_key = "settings.suggestions.label"
+description_key = "settings.suggestions.description"
+default = true
+
+[[setting]]
+key = "key_size"
+type = "int"
+label_key = "settings.key_size.label"
+description_key = "settings.key_size.description"
+default = 46
+min = 32
+max = 80
+step = 2
+
+[[setting]]
+key = "dwell_delay_ms"
+type = "int"
+label_key = "settings.dwell_delay_ms.label"
+description_key = "settings.dwell_delay_ms.description"
+default = 1000
+min = 200
+max = 5000
+step = 100
+
+[[setting]]
+key = "fade_after_seconds"
+type = "int"
+label_key = "settings.fade_after_seconds.label"
+description_key = "settings.fade_after_seconds.description"
+default = 10
+min = 0
+max = 300
+step = 5
+
+[[setting]]
+key = "faded_opacity"
+type = "int"
+label_key = "settings.faded_opacity.label"
+description_key = "settings.faded_opacity.description"
+default = 35
+min = 10
+max = 100
+step = 5
+
+[[setting]]
+key = "hot_corner"
+type = "select"
+label_key = "settings.hot_corner.label"
+description_key = "settings.hot_corner.description"
+options = [
+  { value = "off", label_key = "settings.hot_corner.options.off" },
+  { value = "top_left", label_key = "corner.top_left" },
+  { value = "top_right", label_key = "corner.top_right" },
+  { value = "bottom_left", label_key = "corner.bottom_left" },
+  { value = "bottom_right", label_key = "corner.bottom_right" },
+]
+default = "top_right"
+
+[[setting]]
+key = "speech_voice"
+type = "string"
+label_key = "settings.speech_voice.label"
+description_key = "settings.speech_voice.description"
+default = ""
+
+[[setting]]
+key = "speech_rate"
+type = "int"
+label_key = "settings.speech_rate.label"
+description_key = "settings.speech_rate.description"
+default = 0
+min = -100
+max = 100
+step = 10
+
+[[setting]]
+key = "speech_controller"
+type = "select"
+label_key = "settings.speech_controller.label"
+description_key = "settings.speech_controller.description"
+options = [
+  { value = "automatic", label_key = "settings.speech_controller.options.automatic" },
+  { value = "always", label_key = "settings.speech_controller.options.always" },
+  { value = "never", label_key = "settings.speech_controller.options.never" },
+]
+default = "automatic"
+
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[layer]]
+id = "keyboard"
+entry = "keyboard.luau"
+layer = "top"
+anchors = ["top", "right"]
+margins = { top = 12, right = 12 }
+exclusive_zone = 0
+keyboard = "none"
+output = "focused"
+
+[[layer]]
+id = "controller"
+entry = "controller.luau"
+layer = "top"
+anchors = ["top", "right"]
+margins = { top = 12, right = 12 }
+exclusive_zone = 0
+keyboard = "none"
+output = "focused"
+
+[[layer]]
+id = "corner"
+entry = "corner.luau"
+layer = "overlay"
+anchors = ["top", "right"]
+width = 2
+height = 2
+exclusive_zone = -1
+keyboard = "none"
+output = "all"
+
+[[widget]]
+id = "widget"
+entry = "widget.luau"
+
+[[shortcut]]
+id = "toggle"
+entry = "shortcut.luau"
