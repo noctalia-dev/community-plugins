@@ -15,6 +15,7 @@ local listEditName = ""
 local listEditIcon = ""
 local listEditArgs = ""
 local hiddenApps = {}
+local dupeLosersCache = nil
 local showHidden = false
 local listActionSize = 24
 
@@ -49,6 +50,26 @@ local function trim(s)
   return (string.gsub(s, "^%s*(.-)%s*$", "%1"))
 end
 local function lower(s) return string.lower(s or "") end
+
+-- Tile sizes: "small" (1x1, formerly called medium), "wide" (2x1),
+-- "large" (2x2). Legacy stored sizes "small" and old "small" both
+-- normalize to the new "small".
+local function tileSizeOf(size)
+  if size == "wide" then return "wide" end
+  if size == "large" then return "large" end
+  return "small"
+end
+
+local function tileSpan(size)
+  local s = tileSizeOf(size)
+  if s == "large" then return 2, 2 end
+  if s == "wide" then return 2, 1 end
+  return 1, 1
+end
+
+local function isSkipCell(v)
+  return type(v) == "table" and (v.kind == "wide_skip" or v.kind == "large_skip")
+end
 local function contains(hay, needle)
   if needle == "" then return true end
   local ok, res = pcall(function() return string.find(lower(hay), lower(needle), 1, true) ~= nil end)
@@ -98,6 +119,7 @@ local function loadHidden()
   for _, id in ipairs(data.hidden) do
     if type(id) == "string" and id ~= "" then hiddenApps[id] = true end
   end
+  dupeLosersCache = nil
 end
 
 local function isHiddenApp(id)
@@ -108,6 +130,7 @@ function toggleHideListApp()
   local id = listSelectedAppId
   if id == "" then return end
   if hiddenApps[id] then hiddenApps[id] = nil else hiddenApps[id] = true end
+  dupeLosersCache = nil
   pcall(function() saveHidden() end)
   render()
 end
@@ -116,6 +139,7 @@ function toggleHideAppById(id)
   id = tostring(id or "")
   if id == "" then return end
   if hiddenApps[id] then hiddenApps[id] = nil else hiddenApps[id] = true end
+  dupeLosersCache = nil
   pcall(function() saveHidden() end)
   render()
 end
@@ -127,8 +151,7 @@ end
 
 local function normalizeNameForDedupe(name)
   local s = lower(tostring(name or ""))
-  s = string.gsub(s, "[^%w]", " ")
-  s = string.gsub(s, "%s+", " ")
+  s = string.gsub(s, "[^%w]+", " ")
   return trim(s)
 end
 
@@ -144,6 +167,7 @@ local function entryPriority(app)
 end
 
 local function duplicateLosers()
+  if dupeLosersCache then return dupeLosersCache end
   local groups = {}
   local order = {}
   for _, a in ipairs(apps) do
@@ -171,6 +195,7 @@ local function duplicateLosers()
       end
     end
   end
+  dupeLosersCache = losers
   return losers
 end
 
@@ -181,6 +206,7 @@ local function removeDuplicates()
     return
   end
   for _, a in ipairs(losers) do hiddenApps[a.id] = true end
+  dupeLosersCache = nil
   pcall(function() saveHidden() end)
   pcall(function() noctalia.notify("Metro", "Removed " .. tostring(#losers) .. " duplicate entries") end)
   -- Refresh on the next tick instead of rendering in this callback: a full
@@ -214,8 +240,7 @@ local function normalizeCell(t)
   end
   if kind ~= "app" then return false end
   if type(t.id) ~= "string" or t.id == "" then return false end
-  local size = t.size or "medium"
-  if size ~= "small" and size ~= "medium" and size ~= "wide" then size = "medium" end
+  local size = tileSizeOf(t.size)
   return { kind = "app", id = t.id, label = tostring(t.label or ""), size = size, icon = tostring(t.icon or ""), args = tostring(t.args or "") }
 end
 
@@ -277,7 +302,7 @@ local function loadGrid()
               r = r + 1; c = 1
               if r > gridRows then gridRows = r; ensureCells() end
             else
-              local span = (nt.size == "wide") and 2 or 1
+              local span = tileSpan(nt.size)
               if c + span - 1 > gridCols then r = r + 1; c = 1 end
               if r > gridRows then gridRows = r; ensureCells() end
               cells[cellIndex(r, c)] = nt
@@ -298,7 +323,7 @@ local function loadGrid()
     local i = 1
     for _, id in ipairs(pinnedIds) do
       if type(id) == "string" and id ~= "" and i <= totalCells() then
-        cells[i] = { kind = "app", id = id, label = "", size = "medium" }
+        cells[i] = { kind = "app", id = id, label = "", size = "small" }
         i = i + 1
       end
     end
@@ -361,6 +386,7 @@ local function loadCache()
   local ok, data = pcall(function() return noctalia.json.decode(raw) end)
   if not ok or type(data) ~= "table" or type(data.apps) ~= "table" then return false end
   apps = data.apps
+  dupeLosersCache = nil
   pendingIndex = tonumber(data.pendingIndex) or 1
   buildPending()
   appsLoaded = true
@@ -469,6 +495,7 @@ function rescanApps()
   pcall(function() panel.setWantsSecondTicks(true) end)
   pcall(function() noctalia.setUpdateInterval(250) end)
   apps = {}
+  dupeLosersCache = nil
   appsLoaded = false
   loading = false
   scanRequested = false
@@ -484,18 +511,30 @@ function rescanApps()
   render()
 end
 
--- Optional alexander/game-launcher integration: detect its installed
--- (materialized) copy and, on request, build/run its scanner so the
--- games cache Metro reads actually exists. Detection is cached per
--- panel session and reset on open.
+-- Optional alexander/game-launcher integration. Its games are imported
+-- read-only by scan_apps.py from its scanner cache. The Scan games
+-- button below is shown only when an installed copy is verified by
+-- exact plugin ID and present in Noctalia's enabled list; building or
+-- running its scanner is optional and never blocks a regular rescan.
 local gameLauncherDirCache = nil
 local gameLauncherChecked = false
 local gameScanRequested = false
+
+local function gameLauncherEnabled()
+  local home = noctalia.getenv("HOME") or ""
+  if home == "" then return false end
+  local raw = noctalia.readFile(home .. "/.local/state/noctalia/settings.toml")
+  if type(raw) ~= "string" then return false end
+  local block = string.match(raw, "enabled%s*=%s*%[(.-)%]")
+  if not block then return false end
+  return string.find(block, '"alexander/game-launcher"', 1, true) ~= nil
+end
 
 local function detectGameLauncher()
   if gameLauncherChecked then return gameLauncherDirCache end
   gameLauncherChecked = true
   gameLauncherDirCache = nil
+  if not gameLauncherEnabled() then return nil end
   local home = noctalia.getenv("HOME") or ""
   if home == "" then return nil end
   local root = home .. "/.local/state/noctalia/plugins/materialized"
@@ -504,39 +543,60 @@ local function detectGameLauncher()
   for _, sub in ipairs(subs) do
     local dir = root .. "/" .. tostring(sub) .. "/game-launcher"
     if noctalia.fileExists(dir .. "/gamelauncher.c") then
-      gameLauncherDirCache = dir
-      return dir
+      local toml = noctalia.readFile(dir .. "/plugin.toml")
+      if type(toml) == "string" and string.match(toml, 'id%s*=%s*"alexander/game%-launcher"') then
+        gameLauncherDirCache = dir
+        return dir
+      end
     end
   end
   return nil
+end
+
+local function finishGameScan(ok, failMsg)
+  gameScanRequested = false
+  if not ok then
+    pcall(function() noctalia.notify("Metro", failMsg) end)
+  end
+  -- Always refresh Metro afterwards: the optional game scanner must
+  -- never gate the regular apps rescan, even when it fails.
+  rescanReadyAtMs = 0
+  rescanApps()
+end
+
+local function binaryStale(dir, binary)
+  local okBin, binInfo = pcall(function() return noctalia.fileInfo(binary) end)
+  if not okBin or type(binInfo) ~= "table" then return true end
+  local binTime = tonumber(binInfo.mtime) or 0
+  local sources = { dir .. "/gamelauncher.c", dir .. "/sqlite_reader.c", dir .. "/sqlite_reader.h" }
+  for _, src in ipairs(sources) do
+    local ok, info = pcall(function() return noctalia.fileInfo(src) end)
+    if ok and type(info) == "table" and (tonumber(info.mtime) or 0) > binTime then
+      return true
+    end
+  end
+  return false
 end
 
 local function runGameScanner(dir)
   local binary = dir .. "/gamelauncher"
   local function doScan()
     noctalia.runAsync({binary, "--steam", "--lutris", "--heroic", "--force"}, function(result)
-      gameScanRequested = false
       if result and result.exitCode == 0 then
-        -- Refresh Metro bypassing the rescan cooldown: the user explicitly
-        -- asked for a game scan, so surface the fresh cache right away.
-        rescanReadyAtMs = 0
-        rescanApps()
+        finishGameScan(true)
       else
-        pcall(function() noctalia.notify("Metro", "Game scan failed") end)
-        render()
+        finishGameScan(false, "Game scan failed")
       end
     end)
   end
-  if noctalia.fileExists(binary) then
+  if noctalia.fileExists(binary) and not binaryStale(dir, binary) then
     doScan()
   else
     noctalia.runAsync({"cc", "-O2", "-o", binary, dir .. "/gamelauncher.c", dir .. "/sqlite_reader.c"}, function(result)
       if result and result.exitCode == 0 then
         doScan()
       else
-        gameScanRequested = false
-        pcall(function() noctalia.notify("Metro", "Failed to build game scanner (cc)") end)
-        render()
+        finishGameScan(false, "Failed to build game scanner (cc)")
       end
     end)
   end
@@ -555,20 +615,10 @@ local function onScanGamesClick()
   gameScanRequested = true
   pcall(function() panel.setWantsSecondTicks(true) end)
   pcall(function() noctalia.setUpdateInterval(250) end)
-  render()
+  -- Defer the "scanning" render to the next tick: rendering inline here
+  -- can exceed the CPU budget and abort before the scanner ever starts.
+  pendingRender = true
   runGameScanner(dir)
-end
-
-local function onScanAppsClick()
-  if gameScanRequested or scanRequested then
-    pcall(function() noctalia.notify("Metro", "A scan is already in progress") end)
-    return
-  end
-  if detectGameLauncher() then
-    onScanGamesClick()
-  else
-    rescanApps()
-  end
 end
 
 local function appById(id)
@@ -576,11 +626,25 @@ local function appById(id)
   return nil
 end
 
+local iconDeadlineMs = 0
+local iconRenderSeq = 0
+
 local function iconFor(appId, size)
   local key = tostring(appId) .. "@" .. tostring(size)
   if iconCache[key] ~= nil then
     if iconCache[key] == false then return nil end
     return iconCache[key]
+  end
+  -- Budget guard: resolving ~120 icons in one render can exceed the
+  -- 25ms callback budget on a cold cache (the first resolution in a
+  -- runtime also pays icon-theme resolver init). The first render
+  -- defers all resolution (glyphs only, cheap tree); later renders
+  -- resolve in deadline slices, retrying via pendingRender on ticks.
+  pendingRender = true
+  if iconRenderSeq < 2 then return nil end
+  local now = metroNowMs()
+  if now > 0 and iconDeadlineMs > 0 and now > iconDeadlineMs then
+    return nil
   end
   local p = nil
   local ok, res = pcall(function() return noctalia.appIconPath(appId, size) end)
@@ -859,46 +923,86 @@ end
 
 local function canPlaceAppAt(index, size)
   local r, c = cellRowCol(index)
-  local span = (size == "wide") and 2 or 1
-  if c + span - 1 > gridCols then return false end
-  for i = 0, span - 1 do
-    local idx = index + i
-    if idx < 1 or idx > totalCells() then return false end
+  local cs, rs = tileSpan(size)
+  if c + cs - 1 > gridCols or r + rs - 1 > gridRows then return false end
+  for dr = 0, rs - 1 do
+    for dc = 0, cs - 1 do
+      local idx = cellIndex(r + dr, c + dc)
+      if idx < 1 or idx > totalCells() then return false end
+    end
+  end
+  return true
+end
+
+-- True only if every cell in the destination rectangle is empty, or
+-- belongs to the moving tile at ignoreIndex (its origin rectangle).
+-- Callers must check this before mutating the grid so a move can never
+-- silently discard another tile.
+local function spanFreeFor(index, spanCols, spanRows, ignoreIndex)
+  local r, c = cellRowCol(index)
+  if c + spanCols - 1 > gridCols or r + spanRows - 1 > gridRows then return false end
+  local igR, igC, igCols, igRows = nil, nil, 0, 0
+  if ignoreIndex then
+    igR, igC = cellRowCol(ignoreIndex)
+    local ov = cells[ignoreIndex]
+    if type(ov) == "table" and ov.kind == "app" then
+      igCols, igRows = tileSpan(ov.size)
+    else
+      igCols, igRows = 1, 1
+    end
+  end
+  for dr = 0, spanRows - 1 do
+    for dc = 0, spanCols - 1 do
+      local idx = cellIndex(r + dr, c + dc)
+      if idx < 1 or idx > totalCells() then return false end
+      local v = cells[idx]
+      if type(v) == "table" then
+        local allowed = false
+        if ignoreIndex then
+          local relR = (r + dr) - igR
+          local relC = (c + dc) - igC
+          if relR >= 0 and relR < igRows and relC >= 0 and relC < igCols then allowed = true end
+        end
+        if not allowed then return false end
+      end
+    end
   end
   return true
 end
 
 local function placeAppAt(index, appId, size)
-  size = size or "medium"
+  size = tileSizeOf(size)
   if not canPlaceAppAt(index, size) then return false end
-  local span = (size == "wide") and 2 or 1
-  -- clear target slots (including wide second slot occupant)
-  for i = 0, span - 1 do
-    local idx = index + i
-    local ex = cells[idx]
-    if type(ex) == "table" and ex.kind == "app" and ex.size == "wide" and i == 0 then
-      -- handled
+  local cs, rs = tileSpan(size)
+  local r, c = cellRowCol(index)
+  for dr = 0, rs - 1 do
+    for dc = 0, cs - 1 do
+      cells[cellIndex(r + dr, c + dc)] = false
     end
-    cells[idx] = false
   end
-  -- if placing into second half of a wide tile, clear its origin
-  local prev = cells[index]
   cells[index] = { kind = "app", id = appId, label = "", size = size }
-  if span == 2 then
-    cells[index + 1] = { kind = "wide_skip" }
+  for dr = 0, rs - 1 do
+    for dc = 0, cs - 1 do
+      if dr ~= 0 or dc ~= 0 then
+        cells[cellIndex(r + dr, c + dc)] = { kind = (rs == 2 and "large_skip" or "wide_skip") }
+      end
+    end
   end
   return true
 end
 
 local function findFirstFreeSlot(size)
-  local span = (size == "wide") and 2 or 1
+  local cs, rs = tileSpan(size)
   for i = 1, totalCells() do
     local r, c = cellRowCol(i)
-    if c + span - 1 <= gridCols then
+    if c + cs - 1 <= gridCols and r + rs - 1 <= gridRows then
       local ok = true
-      for j = 0, span - 1 do
-        local v = cells[i + j]
-        if type(v) == "table" then ok = false; break end
+      for dr = 0, rs - 1 do
+        if ok then
+          for dc = 0, cs - 1 do
+            if type(cells[cellIndex(r + dr, c + dc)]) == "table" then ok = false; break end
+          end
+        end
       end
       if ok then return i end
     end
@@ -906,36 +1010,47 @@ local function findFirstFreeSlot(size)
   return nil
 end
 
-local function clearWideSkipOrOrigin(index)
+local function clearTileCells(index)
   local v = cells[index]
-  if type(v) == "table" and v.kind == "wide_skip" then
-    -- find origin to left
-    if index > 1 then
-      local left = cells[index - 1]
-      if type(left) == "table" and left.kind == "app" and left.size == "wide" then
-        cells[index - 1] = false
+  if isSkipCell(v) then
+    -- Find the origin: left (wide), above or above-left (large).
+    local candidates = { index - 1, index - gridCols, index - gridCols - 1 }
+    for _, cand in ipairs(candidates) do
+      local o = cells[cand]
+      if type(o) == "table" and o.kind == "app" then
+        clearTileCells(cand)
+        return
       end
     end
     cells[index] = false
     return
   end
-  if type(v) == "table" and v.kind == "app" and v.size == "wide" then
+  if type(v) == "table" and v.kind == "app" then
+    local cs, rs = tileSpan(v.size)
     local r, c = cellRowCol(index)
-    if c < gridCols then cells[index + 1] = false end
+    for dr = 0, rs - 1 do
+      for dc = 0, cs - 1 do
+        local rr, cc = r + dr, c + dc
+        if rr >= 1 and rr <= gridRows and cc >= 1 and cc <= gridCols then
+          cells[cellIndex(rr, cc)] = false
+        end
+      end
+    end
+    return
   end
   cells[index] = false
 end
 
 local function addAppTile(appId)
-  local idx = findFirstFreeSlot("medium")
+  local idx = findFirstFreeSlot("small")
   if not idx then
     -- add a row
     gridRows = gridRows + 1
     ensureCells()
-    idx = findFirstFreeSlot("medium")
+    idx = findFirstFreeSlot("small")
   end
   if idx then
-    placeAppAt(idx, appId, "medium")
+    placeAppAt(idx, appId, "small")
     cells[idx].icon = coverIconFor(appId)
     selectedCell = idx
     editingCell = 0
@@ -945,37 +1060,178 @@ local function addAppTile(appId)
 end
 
 local function setSelectedCellSize(size)
+  size = tileSizeOf(size)
   local idx = selectedCell
   if idx < 1 or idx > totalCells() then return end
   local v = cells[idx]
   if type(v) ~= "table" or v.kind ~= "app" then return end
-  local id = v.id
-  local label = v.label or ""
-  local icon = v.icon or ""
-  local args = v.args or ""
-  clearWideSkipOrOrigin(idx)
-  if not canPlaceAppAt(idx, size) then
-    -- try to place nearby (left) for wide
-    local placed = false
-    if size == "wide" then
-      local r,c = cellRowCol(idx)
-      if c > 1 and canPlaceAppAt(idx - 1, "wide") then
-        idx = idx - 1
-        clearWideSkipOrOrigin(idx)
-        placed = canPlaceAppAt(idx, "wide")
+  local newCols, newRowsSpan = tileSpan(size)
+  local oldCols, oldRowsSpan = tileSpan(v.size)
+  if newCols == oldCols and newRowsSpan == oldRowsSpan then
+    v.size = size
+    pcall(function() saveGrid() end)
+    render()
+    return
+  end
+
+  -- Reflow from this tile's row to the next separator row: neighbours
+  -- shift right/left (wrapping rows, large tiles reserving the row
+  -- below) instead of being overwritten. Rows above and from the
+  -- separator onwards are copied verbatim, offset by any row change.
+  local orig = cells
+  local origRows = gridRows
+  local tRow = cellRowCol(idx)
+
+  local segEnd = origRows + 1
+  for r = tRow + 1, origRows do
+    local hasSep = false
+    for c = 1, gridCols do
+      local cell = orig[cellIndex(r, c)]
+      if type(cell) == "table" and cell.kind == "separator" then hasSep = true; break end
+    end
+    if hasSep then segEnd = r; break end
+  end
+  local sepInTargetRow = false
+  for c = 1, gridCols do
+    local cell = orig[cellIndex(tRow, c)]
+    if type(cell) == "table" and cell.kind == "separator" then sepInTargetRow = true; break end
+  end
+  if sepInTargetRow then segEnd = tRow + 1 end
+
+  local flat = {}
+  local targetItem = nil
+  for r = tRow, segEnd - 1 do
+    local c = 1
+    while c <= gridCols do
+      local ci = cellIndex(r, c)
+      local cell = orig[ci]
+      if type(cell) == "table" and cell.kind == "app" then
+        local cs, rs = tileSpan(cell.size)
+        local item = { kind = "app", ref = cell, cs = cs, rs = rs }
+        table.insert(flat, item)
+        if ci == idx then targetItem = item end
+        c = c + cs
+      elseif type(cell) == "table" and cell.kind == "separator" then
+        table.insert(flat, { kind = "separator", ref = cell, cs = 1, rs = 1 })
+        c = c + 1
+      elseif isSkipCell(cell) then
+        c = c + 1
+      else
+        table.insert(flat, { kind = "gap", cs = 1, rs = 1 })
+        c = c + 1
       end
     end
-    if not placed then
-      -- fallback
-      cells[idx] = { kind="app", id=id, label=label, size="medium", icon=icon, args=args }
-      pcall(function() saveGrid() end)
-      render()
-      return
+  end
+  if not targetItem then return end
+  while #flat > 0 and flat[#flat].kind == "gap" do table.remove(flat) end
+
+  v.size = size
+  targetItem.cs = newCols
+  targetItem.rs = newRowsSpan
+
+  local packed = {}
+  local function prow(r)
+    if not packed[r] then packed[r] = {} end
+    return packed[r]
+  end
+  if tRow > 1 then
+    for c = 1, gridCols do
+      local above = orig[cellIndex(tRow - 1, c)]
+      if type(above) == "table" and above.kind == "app" and tileSizeOf(above.size) == "large" then
+        prow(1)[c] = "R"
+        if c + 1 <= gridCols then prow(1)[c + 1] = "R" end
+      end
     end
   end
-  cells[idx] = { kind="app", id=id, label=label, size=size, icon=icon, args=args }
-  if size == "wide" then cells[idx + 1] = { kind="wide_skip" } end
-  selectedCell = idx
+  local function fitsAt(r, c, cs, rs)
+    if c + cs - 1 > gridCols then return false end
+    for dr = 0, rs - 1 do
+      for dc = 0, cs - 1 do
+        if prow(r + dr)[c + dc] ~= nil then return false end
+      end
+    end
+    return true
+  end
+  local curR, curC = 1, 1
+  for _, it in ipairs(flat) do
+    if it.kind == "separator" then
+      if curC ~= 1 or (packed[curR] and next(packed[curR]) ~= nil) then
+        curR = curR + 1
+        curC = 1
+      end
+      prow(curR)[1] = it
+      curR = curR + 1
+      curC = 1
+    else
+      while not fitsAt(curR, curC, it.cs, it.rs) do
+        curC = curC + 1
+        if curC > gridCols then
+          curR = curR + 1
+          curC = 1
+        end
+      end
+      for dr = 0, it.rs - 1 do
+        for dc = 0, it.cs - 1 do
+          prow(curR + dr)[curC + dc] = (dr == 0 and dc == 0) and it or "R"
+        end
+      end
+      curC = curC + it.cs
+      if curC > gridCols then
+        curR = curR + 1
+        curC = 1
+      end
+    end
+  end
+  local packedCount = #packed
+  while packedCount > 0 do
+    local any = false
+    for _ in pairs(packed[packedCount]) do any = true; break end
+    if any then break end
+    packed[packedCount] = nil
+    packedCount = packedCount - 1
+  end
+
+  local newCells = {}
+  for r = 1, tRow - 1 do
+    for c = 1, gridCols do
+      newCells[cellIndex(r, c)] = orig[cellIndex(r, c)]
+    end
+  end
+  for pr = 1, packedCount do
+    local r = tRow + pr - 1
+    local row = packed[pr]
+    for c = 1, gridCols do
+      local slot = row[c]
+      if type(slot) == "table" and slot.kind == "app" then
+        newCells[cellIndex(r, c)] = slot.ref
+        for dr = 0, slot.rs - 1 do
+          for dc = 0, slot.cs - 1 do
+            if dr ~= 0 or dc ~= 0 then
+              newCells[cellIndex(r + dr, c + dc)] = { kind = (slot.rs == 2 and "large_skip" or "wide_skip") }
+            end
+          end
+        end
+      elseif type(slot) == "table" and slot.kind == "separator" then
+        newCells[cellIndex(r, c)] = slot.ref
+      end
+    end
+  end
+  local offsetRows = packedCount - (segEnd - tRow)
+  for r = segEnd, origRows do
+    for c = 1, gridCols do
+      newCells[cellIndex(r + offsetRows, c)] = orig[cellIndex(r, c)]
+    end
+  end
+  gridRows = origRows + offsetRows
+  cells = newCells
+  ensureCells()
+  for i = 1, totalCells() do
+    if cells[i] == v then
+      selectedCell = i
+      editingCell = i
+      break
+    end
+  end
   pcall(function() saveGrid() end)
   render()
 end
@@ -1020,7 +1276,7 @@ end
 local function removeSelectedCell()
   local idx = selectedCell
   if idx < 1 or idx > totalCells() then return end
-  clearWideSkipOrOrigin(idx)
+  clearTileCells(idx)
   editingCell = 0
   pcall(function() saveGrid() end)
   render()
@@ -1038,6 +1294,18 @@ local function addSeparatorRow()
   render()
 end
 
+local function writeTileSkips(originIndex, size)
+  local cs, rs = tileSpan(size)
+  local r, c = cellRowCol(originIndex)
+  for dr = 0, rs - 1 do
+    for dc = 0, cs - 1 do
+      if dr ~= 0 or dc ~= 0 then
+        cells[cellIndex(r + dr, c + dc)] = { kind = (rs == 2 and "large_skip" or "wide_skip") }
+      end
+    end
+  end
+end
+
 function onTileDrop(payload, value, dragType)
   if type(payload) ~= "string" or payload == "" then return end
   local to = tonumber(tostring(value or ""))
@@ -1049,26 +1317,47 @@ function onTileDrop(payload, value, dragType)
     if not from or from < 1 or from > totalCells() then return end
     if from == to then return end
     local src = cells[from]
-    if type(src) ~= "table" or src.kind == "wide_skip" then return end
-    -- remove source
-    clearWideSkipOrOrigin(from)
-    local size = (src.kind == "app" and src.size) or "medium"
-    if src.kind == "separator" then
-      -- separators occupy one cell; place into target
-      clearWideSkipOrOrigin(to)
-      cells[to] = src
-    else
-      if not canPlaceAppAt(to, size) then
-        -- put back
-        placeAppAt(from, src.id, size)
-        cells[from].label = src.label or ""
-        cells[from].icon = src.icon or ""
-        cells[from].args = src.args or ""
-        render(); return
+    if type(src) ~= "table" or isSkipCell(src) then return end
+    local size = tileSizeOf((src.kind == "app" and src.size) or "small")
+    local spanCols, spanRows = tileSpan(size)
+    if src.kind == "separator" then spanCols, spanRows = 1, 1 end
+    -- Validate the full destination rectangle before touching the grid
+    -- so a move can never discard another tile (including a wide or
+    -- large tile's covered slots). Dropping onto another tile of the
+    -- same size swaps their places instead.
+    if not canPlaceAppAt(to, size) or not spanFreeFor(to, spanCols, spanRows, from) then
+      local swapped = false
+      local other = cells[to]
+      if src.kind == "app" and type(other) == "table" and other.kind == "app" then
+        local oCols, oRows = tileSpan(other.size)
+        local fromR, fromC = cellRowCol(from)
+        local toR, toC = cellRowCol(to)
+        local overlaps = not (toR + spanRows - 1 < fromR or fromR + oRows - 1 < toR
+          or toC + spanCols - 1 < fromC or fromC + oCols - 1 < toC)
+        if oCols == spanCols and oRows == spanRows and not overlaps
+          and canPlaceAppAt(to, size) and canPlaceAppAt(from, other.size) then
+          clearTileCells(from)
+          clearTileCells(to)
+          cells[to] = src
+          writeTileSkips(to, size)
+          cells[from] = other
+          writeTileSkips(from, other.size)
+          swapped = true
+        end
       end
-      clearWideSkipOrOrigin(to)
-      cells[to] = { kind="app", id=src.id, label=src.label or "", size=size, icon=src.icon or "", args=src.args or "" }
-      if size == "wide" then cells[to+1] = { kind="wide_skip" } end
+      if not swapped then
+        pcall(function() noctalia.notify("Metro", "No room to move this tile there") end)
+        render()
+        return
+      end
+    else
+      clearTileCells(from)
+      if src.kind == "separator" then
+        cells[to] = src
+      else
+        cells[to] = { kind="app", id=src.id, label=src.label or "", size=size, icon=src.icon or "", args=src.args or "" }
+        writeTileSkips(to, size)
+      end
     end
     selectedCell = to
     editingCell = 0
@@ -1078,7 +1367,7 @@ function onTileDrop(payload, value, dragType)
   end
 
   -- app from list
-  local size = "medium"
+  local size = "small"
   if not canPlaceAppAt(to, size) then
     local free = findFirstFreeSlot(size)
     if not free then
@@ -1087,8 +1376,8 @@ function onTileDrop(payload, value, dragType)
     to = free or to
   end
   if to and canPlaceAppAt(to, size) then
-    clearWideSkipOrOrigin(to)
-    cells[to] = { kind="app", id=payload, label="", size="medium", icon=coverIconFor(payload) }
+    clearTileCells(to)
+    cells[to] = { kind="app", id=payload, label="", size="small", icon=coverIconFor(payload) }
     selectedCell = to
     editingCell = 0
     pcall(function() saveGrid() end)
@@ -1160,14 +1449,14 @@ end
 function addListAppToTiles()
   if listSelectedAppId == "" then return end
   local id = listSelectedAppId
-  local idx = findFirstFreeSlot("medium")
+  local idx = findFirstFreeSlot("small")
   if not idx then
     gridRows = gridRows + 1
     ensureCells()
-    idx = findFirstFreeSlot("medium")
+    idx = findFirstFreeSlot("small")
   end
   if idx then
-    placeAppAt(idx, id, "medium")
+    placeAppAt(idx, id, "small")
     cells[idx].label = trim(listEditName)
     cells[idx].icon = trim(listEditIcon)
     if cells[idx].icon == "" then cells[idx].icon = coverIconFor(id) end
@@ -1259,8 +1548,8 @@ end
 
 local function makeCell(index)
   local v = cells[index]
-  if type(v) == "table" and v.kind == "wide_skip" then
-    return nil -- rendered as part of wide tile
+  if isSkipCell(v) then
+    return nil -- rendered as part of a wide/large tile
   end
 
   local isSel = (index == selectedCell)
@@ -1280,9 +1569,10 @@ local function makeCell(index)
   end
 
   if type(v) == "table" and v.kind == "app" then
+    local sz = tileSizeOf(v.size)
     local w, h = 120, 110
-    if v.size == "small" then h = 84 end
-    if v.size == "wide" then w = 250 end
+    if sz == "wide" then w = 250 end
+    if sz == "large" then w = 250; h = 230 end
     local name = displayNameForCell(v)
     local iconPath = nil
     if v.icon and v.icon ~= "" then
@@ -1292,9 +1582,9 @@ local function makeCell(index)
     if not iconPath then iconPath = iconFor(v.id, 64) end
     local iconNode
     if iconPath then
-      iconNode = ui.image({ path = iconPath, width = (v.size == "small" and 28 or 40), height = (v.size == "small" and 28 or 40), radius = 8, fit = "contain" })
+      iconNode = ui.image({ path = iconPath, width = (sz == "large" and 56 or 40), height = (sz == "large" and 56 or 40), radius = 8, fit = "contain" })
     else
-      iconNode = ui.glyph({ name = "app-window", size = (v.size == "small" and 24 or 30), color = "primary" })
+      iconNode = ui.glyph({ name = "app-window", size = (sz == "large" and 40 or 30), color = "primary" })
     end
     local actionSize = listActionSize or 24
     local props = {
@@ -1348,6 +1638,8 @@ local function makeCell(index)
 end
 
 function render()
+  iconRenderSeq = iconRenderSeq + 1
+  iconDeadlineMs = metroNowMs() + 12
   local okAs, as = pcall(function() return noctalia.getConfig("list_action_size") end)
   if okAs and tonumber(as) then listActionSize = tonumber(as) else listActionSize = 24 end
   local results = filteredApps()
@@ -1403,42 +1695,64 @@ function render()
 
   -- grid
   local gridChildren = {}
-  for r = 1, gridRows do
-    local rowChildren = {}
+  local rowChildren = {}
+  local consumedBelow = {}
+  local function flushGridRow()
+    if #rowChildren > 0 then
+      table.insert(gridChildren, ui.row({ gap = 10, align = "start" }, rowChildren))
+      rowChildren = {}
+    end
+  end
+  local r = 1
+  while r <= gridRows do
     local c = 1
     while c <= gridCols do
       local idx = cellIndex(r, c)
-      local v = cells[idx]
-      if type(v) == "table" and v.kind == "separator" then
-        if #rowChildren > 0 then
-          -- flush partial row before separator
-          while #rowChildren < gridCols do
-            local fillIdx = cellIndex(r, #rowChildren + 1)
-            local cell = makeCell(fillIdx)
-            if cell then table.insert(rowChildren, cell) end
-            break
-          end
-        end
-        -- separator takes full row
-        if #rowChildren > 0 then
-          table.insert(gridChildren, ui.row({ gap = 10, align = "start" }, rowChildren))
-          rowChildren = {}
-        end
-        table.insert(gridChildren, makeCell(idx))
-        c = gridCols + 1
+      if consumedBelow[idx] then
+        c = c + 1
       else
-        local cell = makeCell(idx)
-        if cell then table.insert(rowChildren, cell) end
-        if type(v) == "table" and v.kind == "app" and v.size == "wide" then
-          c = c + 2
+        local v = cells[idx]
+        if type(v) == "table" and v.kind == "separator" then
+          flushGridRow()
+          table.insert(gridChildren, makeCell(idx))
+          c = gridCols + 1
+        elseif type(v) == "table" and v.kind == "app" and tileSizeOf(v.size) == "large" then
+          -- Band: the large tile plus a stacked column for each column
+          -- to its right, combining both rows it spans into one visual
+          -- row (flex rows cannot overlap two physical rows otherwise).
+          table.insert(rowChildren, makeCell(idx))
+          if r + 1 <= gridRows then
+            consumedBelow[cellIndex(r + 1, c)] = true
+            if c + 1 <= gridCols then consumedBelow[cellIndex(r + 1, c + 1)] = true end
+          end
+          for dc = 2, gridCols - c do
+            local cc = c + dc
+            local stack = {}
+            local top = makeCell(cellIndex(r, cc))
+            if top then table.insert(stack, top) end
+            if r + 1 <= gridRows then
+              local bottom = makeCell(cellIndex(r + 1, cc))
+              if bottom then table.insert(stack, bottom) end
+              consumedBelow[cellIndex(r + 1, cc)] = true
+            end
+            if #stack > 0 then
+              table.insert(rowChildren, ui.column({ gap = 10 }, stack))
+            end
+          end
+          c = gridCols + 1
         else
-          c = c + 1
+          local cell = makeCell(idx)
+          if cell then table.insert(rowChildren, cell) end
+          if type(v) == "table" and v.kind == "app" and tileSizeOf(v.size) ~= "small" then
+            c = c + 2
+          else
+            c = c + 1
+          end
         end
       end
     end
-    if #rowChildren > 0 then
-      table.insert(gridChildren, ui.row({ gap = 10, align = "start" }, rowChildren))
-    end
+    flushGridRow()
+    r = r + 1
   end
 
   local editRow1 = {
@@ -1457,8 +1771,8 @@ function render()
       }
       if v.kind == "app" then
         table.insert(editRow2, ui.button({ text = "S", variant = "ghost", onClick = function() setSelectedCellSize("small") end }))
-        table.insert(editRow2, ui.button({ text = "M", variant = "ghost", onClick = function() setSelectedCellSize("medium") end }))
         table.insert(editRow2, ui.button({ text = "W", variant = "ghost", onClick = function() setSelectedCellSize("wide") end }))
+        table.insert(editRow2, ui.button({ text = "L", variant = "ghost", onClick = function() setSelectedCellSize("large") end }))
       end
       table.insert(editRow2, ui.button({ text = "Remove", variant = "ghost", onClick = function() removeSelectedCell() end }))
     end
@@ -1489,17 +1803,17 @@ function render()
   -- One shared footer across the apps and tiles panes.
   local cooldownLeft = rescanCooldownLeftMs()
   local scanAppsText = "Scan apps"
-  if gameScanRequested then
-    scanAppsText = "Scanning..."
-  elseif cooldownLeft > 0 then
+  if cooldownLeft > 0 then
     scanAppsText = "Scan apps (" .. tostring(math.ceil(cooldownLeft / 1000)) .. "s)"
   end
-  local scanAppsEnabled = not gameScanRequested and not scanRequested and (detectGameLauncher() ~= nil or cooldownLeft <= 0)
   local footerChildren = {
     ui.label({ text = tostring(#apps) .. " apps", fontSize = 10, color = "on_surface/0.5", flexGrow = 1 }),
     ui.button({ text = (showHidden and "Hide hidden" or "Show hidden"), variant = "ghost", onClick = "toggleShowHidden" }),
   }
-  table.insert(footerChildren, ui.button({ text = scanAppsText, variant = "ghost", enabled = scanAppsEnabled, tooltip = "Scan apps (and games via Game Launcher, if installed)", onClick = function() onScanAppsClick() end }))
+  table.insert(footerChildren, ui.button({ text = scanAppsText, variant = "ghost", enabled = cooldownLeft <= 0, tooltip = "Scan apps", onClick = "rescanApps" }))
+  if detectGameLauncher() then
+    table.insert(footerChildren, ui.button({ text = "Scan games", variant = "ghost", enabled = not gameScanRequested and not scanRequested, tooltip = "Scan games via Game Launcher", onClick = function() onScanGamesClick() end }))
+  end
   local dupeCount = #duplicateLosers()
   local dupeText = "Remove duplicates"
   if dupeCount > 0 then dupeText = "Remove duplicates (" .. tostring(dupeCount) .. ")" end
@@ -1538,7 +1852,9 @@ function onOpen(context)
   openCount = openCount + 1
   pcall(function() loadGrid() end)
   pcall(function() loadHidden() end)
+  local coldOpen = false
   if not appsLoaded and not loading then
+    coldOpen = true
     local cached = false
     pcall(function() cached = loadCache() end)
     if cached then
@@ -1556,7 +1872,14 @@ function onOpen(context)
       pcall(function() saveCache() end)
     end
   end
-  render()
+  if coldOpen then
+    -- Cache load + first render in one callback can exceed the CPU
+    -- budget (blank panel). Defer the first render to the next tick,
+    -- which gets a fresh budget; icons then resolve in slices.
+    pendingRender = true
+  else
+    render()
+  end
 end
 
 function onClose()
