@@ -1,0 +1,57 @@
+{
+  "name": "Mic Backlight",
+  "shortcut": {
+    "live": "Mic live",
+    "paused": "Mic Backlight off",
+    "error": "Mic Backlight error"
+  },
+  "errors": {
+    "missing": "{command} was not found on PATH",
+    "start": "Could not start the mic backlight helper",
+    "exited": "The mic backlight helper exited (code {code})"
+  },
+  "settings": {
+    "mode": {
+      "label": "Mode",
+      "description": "How the LED behaves while an app records from the microphone.",
+      "voice": "Follow voice level",
+      "steady": "Steady light"
+    },
+    "led": {
+      "label": "LED",
+      "description": "LED to drive, by its name under /sys/class/leds. kbd_backlight is the keyboard backlight; a lock-key LED such as input1::capslock also works."
+    },
+    "floor_percent": {
+      "label": "Listening level (%)",
+      "description": "LED brightness while the mic is open but you are silent, as a percent of the LED's maximum. 0 turns it off between words."
+    },
+    "peak_percent": {
+      "label": "Peak level (%)",
+      "description": "LED brightness at loud speech, or the steady brightness in steady mode, as a percent of the LED's maximum."
+    },
+    "adaptive": {
+      "label": "Adapt to room noise",
+      "description": "Fit the LED's range to the room's background noise and your speaking volume, so soft speech shows and louder speech is brighter. Turn off to set the thresholds yourself."
+    },
+    "quiet_db": {
+      "label": "Silence threshold (dBFS)",
+      "description": "Input level treated as silence. Raise it (towards 0) if background noise keeps the LED flickering."
+    },
+    "loud_db": {
+      "label": "Full brightness threshold (dBFS)",
+      "description": "Input level that reaches peak brightness. Lower it if normal speech never gets bright enough."
+    },
+    "ignored_apps": {
+      "label": "Ignored apps",
+      "description": "Application or binary names whose recording does not light the LED, for example pavucontrol, whose level meters keep the mic open."
+    },
+    "attack": {
+      "label": "Attack",
+      "description": "How quickly the LED rises toward a louder level, from 0.05 (slow) to 1 (instant)."
+    },
+    "release": {
+      "label": "Release",
+      "description": "How quickly the LED falls back when you get quieter, from 0.01 (slow) to 1 (instant)."
+    }
+  }
+}
