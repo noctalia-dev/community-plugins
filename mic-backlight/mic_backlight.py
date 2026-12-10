@@ -41,7 +41,7 @@ BLOCK = 320  # 20 ms of mono s16le at 16 kHz
 PR_SET_PDEATHSIG = 1
 
 
-class Exit(Exception):
+class Exit(BaseException):
     pass
 
 
