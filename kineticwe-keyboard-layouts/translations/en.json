@@ -1,0 +1,28 @@
+{
+  "settings": {
+    "show_glyph": {
+      "label": "Show glyph",
+      "description": "Show the keyboard glyph next to the layout label. When off, only the label is shown."
+    },
+    "glyph": {
+      "label": "Glyph",
+      "description": "Bar glyph shown next to the layout label."
+    },
+    "show_label": {
+      "label": "Show label",
+      "description": "Show the layout text label next to the glyph. When off, only the glyph is shown."
+    },
+    "display": {
+      "label": "Layout label",
+      "description": "Short shows the compact layout code (for example US or LAT); full shows the full layout name.",
+      "options": {
+        "short": "Short",
+        "full": "Full"
+      }
+    },
+    "hide_when_single_layout": {
+      "label": "Hide with a single layout",
+      "description": "Hide the widget unless more than one keyboard layout is configured."
+    }
+  }
+}
