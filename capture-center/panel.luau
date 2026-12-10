@@ -157,6 +157,19 @@ local function previewNodes(cam)
         color = "error",
         maxLines = 2,
       }),
+      ui.button({
+        key = "retry-preview",
+        text = noctalia.tr("panel.retry_preview"),
+        glyph = "refresh",
+        variant = "outline",
+        controlSize = "sm",
+        onClick = function()
+          -- A failed companion has already exited; render() starts a new one.
+          preview.socket, preview.status, preview.detail = nil, "off", nil
+          preview.requested = true
+          render()
+        end,
+      }),
     }
   end
   if preview.socket == nil and previewDevice(cam).heldDirectly then

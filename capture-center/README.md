@@ -89,15 +89,21 @@ noctalia msg plugin voltcrash/capture-center:service all dump
 - **Processes.** The service runs one long-lived `python3 capture_center.py monitor`
   process, which runs `pw-dump --monitor`. It reads the PipeWire graph and, when
   `scan_v4l2` is on, the `/proc/<pid>/fd` links of your own processes. It prints a small
-  JSON snapshot whenever something changes. Noctalia stops it when the plugin reloads or
-  is disabled.
+  JSON snapshot whenever something changes. It keeps only the parts of the graph it
+  reads, so it stays around 10 MB. It reconnects by itself when PipeWire restarts, and if
+  the process ever dies, the service starts a new one within 15 seconds. Noctalia stops
+  it when the plugin reloads or is disabled.
 - **Camera preview.** While the menu shows the preview, it runs `python3
   capture_center.py preview`, which runs `gst-launch-1.0` to read the camera through
   PipeWire, so the app already using the camera keeps working. Frames go to Noctalia
   over a Unix socket at `$XDG_RUNTIME_DIR/capture-center/preview-<time>.sock`, only
   accessible to your user, and are never saved. The helper removes the socket and exits
-  a few seconds after the menu closes. The preview's own camera stream does not count
-  as an app using the camera.
+  a few seconds after the menu closes, or once the camera stops sending frames. A helper
+  that was killed leaves its socket behind; the next one removes it. The preview's own
+  camera stream does not count as an app using the camera, and it never switches to a
+  different camera when the chosen one goes away. On GStreamer 1.22 and later it
+  converts and scales each frame in one pass, which roughly halves `gst-launch-1.0`'s
+  memory.
 - **Actions.** Muting, volume, and input selection run `wpctl set-mute`, `wpctl
   set-volume`, and `wpctl set-default`. **Stop Sharing** runs `pw-cli destroy` on the
   screencast stream the app reads from, which ends the share; the app sees its stream

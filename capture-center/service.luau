@@ -17,10 +17,21 @@
 -- changes. Parsing the full graph is too heavy for a Luau callback, so the script does it.
 -- The host terminates the process when this entry reloads or stops; a settings change
 -- restarts this entry (no onConfigChanged), which restarts the helper with the new flags.
+-- The helper reports its own errors and reconnects to PipeWire by itself; if the process
+-- itself dies (killed, out of memory), a watchdog notices and starts a new one, so the
+-- indicators never keep showing a stale state.
 
 local actions = require("./lib/actions.luau")
 
 local current = nil
+
+-- How often the watchdog checks that the helper is running, and how long a new helper
+-- gets to appear in the process list before a check counts.
+local WATCHDOG_MS = 15000
+local START_GRACE_MS = 5000
+local helperScript = (noctalia.pluginDir() or ".") .. "/capture_center.py"
+local helperStartedAt = nil -- nil while no helper should be running
+local checking = false
 
 local KINDS = { "camera", "mic", "screen" }
 
@@ -113,8 +124,7 @@ local function startHelper()
       return
     end
   end
-  local script = (noctalia.pluginDir() or ".") .. "/capture_center.py"
-  local cmd = `exec python3 -I {shellQuote(script)} monitor`
+  local cmd = `exec python3 -I {shellQuote(helperScript)} monitor`
   if noctalia.getConfig("scan_v4l2") ~= true then
     cmd ..= " --no-v4l2-scan"
   end
@@ -122,7 +132,28 @@ local function startHelper()
     local snap = emptySnapshot()
     snap.error = noctalia.tr("errors.monitor_failed")
     publish(snap)
+    return
   end
+  helperStartedAt = noctalia.nowMs()
+end
+
+local function onWatchdogResult(running)
+  checking = false
+  if running or helperStartedAt == nil or noctalia.nowMs() - helperStartedAt < START_GRACE_MS then
+    return
+  end
+  log("helper is not running; restarting it")
+  local snap = emptySnapshot()
+  snap.error = noctalia.tr("errors.monitor_stopped")
+  publish(snap)
+  startHelper()
+end
+
+function update()
+  if checking or helperStartedAt == nil or noctalia.nowMs() - helperStartedAt < START_GRACE_MS then
+    return
+  end
+  checking = noctalia.processMatches(onWatchdogResult, helperScript, "monitor")
 end
 
 -- ── Lifecycle ─────────────────────────────────────────────────────────────────
@@ -146,3 +177,4 @@ end
 
 publish(emptySnapshot())
 startHelper()
+noctalia.setUpdateInterval(WATCHDOG_MS)

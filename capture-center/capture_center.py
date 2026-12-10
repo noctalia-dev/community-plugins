@@ -25,25 +25,23 @@ preview
   {"preview": "error", "detail": ...}.
 """
 
-import argparse
-import array
-import fcntl
+import errno
 import json
-import mmap
 import os
-import selectors
+import select
 import signal
-import socket
-import struct
-import subprocess
 import sys
-import threading
 import time
+
+# The preview's modules (socket, mmap, threading, ...) are imported in preview(), so the
+# always-running monitor does not carry them.
 
 SCAN_INTERVAL_S = 3.0
 # Coalesce the bursts pw-dump prints when a stream starts or stops.
 SETTLE_S = 0.15
 RESTART_DELAY_S = 2.0
+# A pw-dump batch larger than this is not PipeWire output; drop it rather than grow.
+MAX_BATCH_BYTES = 32 * 1024 * 1024
 
 # application.name of the preview's own camera stream, so the monitor never reports it.
 PREVIEW_APP_NAME = "capture-center-preview"
@@ -58,27 +56,74 @@ METADATA = "PipeWire:Interface:Metadata"
 # ── Graph ────────────────────────────────────────────────────────────────────
 
 
+# Only the objects and fields a snapshot reads are kept. pw-dump sends every object in
+# full (ports, modules, factories, devices, node formats and prop info), and storing all
+# of it costs several times the memory of what is used.
+KEPT_NODE_CLASSES = ("Audio/Source", "Video/Source", "Stream/Input/")
+KEPT_PROPS = frozenset({
+    "media.class", "media.role", "node.name", "node.description", "node.nick",
+    "object.serial", "client.id", "device.api", "api.v4l2.path", "api.libcamera.path",
+    "node.link-group", "stream.monitor", "resample.peaks", "pulse.corked",
+    "pipewire.access.portal.app_id",
+})
+DEFAULT_SOURCE_KEY = "default.audio.source"
+
+
+def kept_props(p):
+    return {k: v for k, v in p.items() if k in KEPT_PROPS or k.startswith("application.")}
+
+
+def slim(obj, previous):
+    """The compact form of a pw-dump object, or None when snapshots never read it."""
+    kind, oid = obj.get("type"), obj["id"]
+    info = obj.get("info") if isinstance(obj.get("info"), dict) else {}
+    p = info.get("props") if isinstance(info.get("props"), dict) else {}
+    if kind == NODE:
+        if not str(p.get("media.class") or "").startswith(KEPT_NODE_CLASSES):
+            return None
+        volume = []
+        for entry in (info.get("params") or {}).get("Props") or []:
+            if isinstance(entry, dict) and entry.get("channelVolumes"):
+                volume = [{"channelVolumes": entry["channelVolumes"], "mute": entry.get("mute")}]
+                break
+        return {"type": kind, "id": oid,
+                "info": {"state": info.get("state"), "props": kept_props(p), "params": {"Props": volume}}}
+    if kind == LINK:
+        return {"type": kind, "id": oid, "info": {
+            "state": info.get("state"),
+            "output-node-id": info.get("output-node-id"),
+            "input-node-id": info.get("input-node-id"),
+        }}
+    if kind == CLIENT:
+        return {"type": kind, "id": oid, "info": {"props": kept_props(p)}}
+    if kind == METADATA:
+        # Only the "default" metadata (the default devices) matters. Updates may carry just
+        # the changed keys, and a null value removes one.
+        name = (obj.get("props") or {}).get("metadata.name")
+        if name is None and previous is not None:
+            name = "default"  # only the default metadata is ever kept
+        if name != "default":
+            return None
+        entries = previous["metadata"] if previous is not None else []
+        for entry in obj.get("metadata") or []:
+            if isinstance(entry, dict) and entry.get("subject") == 0 and entry.get("key") == DEFAULT_SOURCE_KEY:
+                value = entry.get("value")
+                entries = [] if value is None else [{"subject": 0, "key": DEFAULT_SOURCE_KEY, "value": value}]
+        return {"type": kind, "id": oid, "props": {"metadata.name": "default"}, "metadata": entries}
+    return None
+
+
 def apply_batch(objects, batch):
     """Applies one pw-dump batch. A removed object arrives as {"id": n, "info": null}."""
-    for obj in batch:
-        oid = obj.get("id")
-        if oid is None:
+    for obj in batch if isinstance(batch, list) else []:
+        if not isinstance(obj, dict) or obj.get("id") is None:
             continue
-        if "type" not in obj:
+        oid = obj["id"]
+        kept = None if "type" not in obj else slim(obj, objects.get(oid))
+        if kept is None:
             objects.pop(oid, None)
-        elif obj["type"] == METADATA and oid in objects and obj.get("metadata") is not None:
-            # Metadata updates may carry only the changed keys; a null value removes one.
-            merged = {(e.get("subject"), e.get("key")): e for e in objects[oid].get("metadata") or []}
-            for entry in obj["metadata"]:
-                key = (entry.get("subject"), entry.get("key"))
-                if entry.get("value") is None:
-                    merged.pop(key, None)
-                else:
-                    merged[key] = entry
-            obj["metadata"] = list(merged.values())
-            objects[oid] = obj
         else:
-            objects[oid] = obj
+            objects[oid] = kept
 
 
 def props(obj):
@@ -292,72 +337,129 @@ def emit(payload, last):
     return line
 
 
-def monitor(scan_v4l2):
-    last = None
-    direct = scan_direct_camera() if scan_v4l2 else []
-    next_scan = time.monotonic() + SCAN_INTERVAL_S
+def read_batches(fd, state):
+    """Reads what pw-dump has written and yields each complete batch, decoded."""
+    chunk = os.read(fd, 65536)
+    if not chunk:
+        raise EOFError
+    *lines, state["pending"] = (state["pending"] + chunk).split(b"\n")
+    for line in lines:
+        # Each batch is a JSON array whose brackets sit alone at column 0.
+        if line == b"[":
+            state["batch"], state["size"] = [line], 1
+        elif state["batch"] is not None:
+            state["batch"].append(line)
+            state["size"] += len(line) + 1
+            if line == b"]":
+                raw, state["batch"] = b"\n".join(state["batch"]), None
+                try:
+                    yield json.loads(raw)
+                except ValueError:
+                    pass
+            elif state["size"] > MAX_BATCH_BYTES:
+                state["batch"] = None
+    if len(state["pending"]) > MAX_BATCH_BYTES:
+        state["pending"], state["batch"] = b"", None
 
-    while True:
-        objects = {}
-        ready = False
+
+def spawn_pw_dump():
+    """Starts `pw-dump --monitor` and returns (pid, read end of its stdout). posix_spawn
+    rather than subprocess, whose import alone is about a tenth of this process's memory."""
+    read_fd, write_fd = os.pipe()
+    devnull = os.open(os.devnull, os.O_RDWR)
+    try:
+        pid = os.posix_spawnp(
+            "pw-dump", ["pw-dump", "--monitor", "--no-colors"], os.environ,
+            file_actions=[
+                (os.POSIX_SPAWN_DUP2, devnull, 0),
+                (os.POSIX_SPAWN_DUP2, write_fd, 1),
+                (os.POSIX_SPAWN_DUP2, devnull, 2),
+            ],
+            # Python ignores SIGPIPE; pw-dump must not, or it outlives a closed pipe.
+            setsigdef=(signal.SIGPIPE,),
+        )
+    except OSError:
+        os.close(read_fd)
+        raise
+    finally:
+        os.close(write_fd)
+        os.close(devnull)
+    return pid, read_fd
+
+
+def reap(pid):
+    """Stops a child and waits for it, killing it if it ignores SIGTERM for 2 s."""
+    for sig, grace in ((signal.SIGTERM, 2.0), (signal.SIGKILL, None)):
         try:
-            child = subprocess.Popen(
-                ["pw-dump", "--monitor", "--no-colors"],
-                stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
-            )
-        except OSError as error:
-            last = emit({"error": f"pw-dump: {error.strerror}"}, last)
-            time.sleep(RESTART_DELAY_S)
-            continue
+            if os.waitpid(pid, os.WNOHANG)[0]:
+                return
+            os.kill(pid, sig)
+        except ChildProcessError:
+            return
+        end = time.monotonic() + (grace or 5.0)
+        while time.monotonic() < end:
+            try:
+                if os.waitpid(pid, os.WNOHANG)[0]:
+                    return
+            except ChildProcessError:
+                return
+            time.sleep(0.02)
 
-        selector = selectors.DefaultSelector()
-        selector.register(child.stdout, selectors.EVENT_READ)
-        pending, batch, dirty_since = b"", None, None
-        eof = False
+
+def watch_pipewire(scan_v4l2, direct, last):
+    """One pw-dump session: emits snapshots until PipeWire goes away. Returns (direct, last)."""
+    objects, ready = {}, False
+    # Without the /proc scan there is nothing to wake up for but pw-dump.
+    interval = SCAN_INTERVAL_S if scan_v4l2 else 3600.0
+    next_scan = time.monotonic() + interval
+    pid, fd = spawn_pw_dump()
+    try:
+        state = {"pending": b"", "batch": None, "size": 0}
+        dirty_since, eof = None, False
         while not eof:
             now = time.monotonic()
             deadline = next_scan if dirty_since is None else min(next_scan, dirty_since + SETTLE_S)
-            for _key, _mask in selector.select(timeout=max(0.0, deadline - now)):
-                chunk = os.read(child.stdout.fileno(), 65536)
-                if not chunk:
+            readable, _, _ = select.select([fd], [], [], max(0.0, deadline - now))
+            if readable:
+                try:
+                    for batch in read_batches(fd, state):
+                        apply_batch(objects, batch)
+                        ready = True
+                        dirty_since = dirty_since or time.monotonic()
+                except EOFError:
                     eof = True
-                    break
-                pending += chunk
-                *lines, pending = pending.split(b"\n")
-                for raw in lines:
-                    line = raw.decode("utf-8", "replace")
-                    # Each batch is a JSON array whose brackets sit alone at column 0.
-                    if line == "[":
-                        batch = [line]
-                    elif batch is not None:
-                        batch.append(line)
-                        if line == "]":
-                            try:
-                                apply_batch(objects, json.loads("\n".join(batch)))
-                                ready = True
-                            except (ValueError, AttributeError):
-                                pass
-                            batch = None
-                            dirty_since = dirty_since or time.monotonic()
 
             now = time.monotonic()
-            if scan_v4l2 and now >= next_scan:
-                next_scan = now + SCAN_INTERVAL_S
-                found = scan_direct_camera()
+            if now >= next_scan:
+                next_scan = now + interval
+                found = scan_direct_camera() if scan_v4l2 else []
                 if found != direct:
                     direct = found
                     dirty_since = dirty_since or now
-            elif not scan_v4l2:
-                next_scan = now + 3600
             if dirty_since is not None and (eof or now - dirty_since >= SETTLE_S):
                 dirty_since = None
                 if ready:
                     last = emit(snapshot(objects, direct), last)
+    finally:
+        os.close(fd)
+        reap(pid)
+    return direct, last
 
-        selector.close()
-        child.wait()
-        # PipeWire went away (restart, logout); report it and reconnect.
-        last = emit({"error": "PipeWire connection lost"}, last)
+
+def monitor(scan_v4l2):
+    last = None
+    direct = scan_direct_camera() if scan_v4l2 else []
+    while True:
+        try:
+            direct, last = watch_pipewire(scan_v4l2, direct, last)
+            # PipeWire went away (restart, logout); report it and reconnect.
+            last = emit({"error": "PipeWire connection lost"}, last)
+        except OSError as error:
+            if error.errno == errno.EPIPE:
+                raise  # Noctalia closed our stdout: the entry stopped
+            last = emit({"error": f"pw-dump: {error.strerror or error}"}, last)
+        except Exception as error:  # noqa: BLE001 - keep reporting instead of dying silently
+            last = emit({"error": f"Capture Center monitor: {type(error).__name__}: {error}"}, last)
         time.sleep(RESTART_DELAY_S)
 
 
@@ -376,12 +478,55 @@ PREVIEW_FIRST_CLIENT_S = 10.0
 PREVIEW_FIRST_FRAME_S = 8.0
 
 
+def load_preview_modules():
+    global argparse, array, fcntl, mmap, socket, struct, subprocess, threading
+    import argparse
+    import array
+    import fcntl
+    import mmap
+    import socket
+    import struct
+    import subprocess
+    import threading
+
+
 def say(payload):
     try:
         sys.stdout.write(json.dumps(payload, separators=(",", ":")) + "\n")
         sys.stdout.flush()
     except OSError:
         pass
+
+
+def gst_has_element(name):
+    try:
+        return subprocess.run(["gst-inspect-1.0", "--exists", name], stdin=subprocess.DEVNULL,
+                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5,
+                              check=False).returncode == 0
+    except (OSError, subprocess.SubprocessError):
+        return False
+
+
+def remove_stale_sockets(directory):
+    """Removes the sockets of companions that were killed before they could clean up. A
+    socket file whose path no live socket is bound to (per /proc/net/unix) is stale."""
+    try:
+        with open("/proc/net/unix", encoding="utf-8", errors="replace") as f:
+            bound = {fields[7].rstrip("\n") for fields in (line.split(None, 7) for line in f) if len(fields) == 8}
+        names = os.listdir(directory)
+    except OSError:
+        return
+    for name in names:
+        path = os.path.join(directory, name)
+        if name.startswith("preview-") and name.endswith(".sock") and path not in bound:
+            try:
+                os.unlink(path)
+            except OSError:
+                pass
+
+
+class StartError(Exception):
+    pass
 
 
 class Preview:
@@ -394,42 +539,76 @@ class Preview:
         self.latest = None
         self.version = 0
         self.error = None
+        self.stderr_head = b""
         argv = [
             "gst-launch-1.0", "-q",
             "pipewiresrc", f"target-object={target}", "client-name=capture-center-preview",
-            "stream-properties=props,application.name=capture-center-preview",
-            "!", "videoconvert", "!", "videoscale",
+            "stream-properties=props,application.name=capture-center-preview,node.dont-fallback=true,node.dont-reconnect=true",
         ]
+        # videoconvertscale (GStreamer 1.22+) converts and scales in one pass, so no full
+        # size RGBA copy of each camera frame is made: about half of gst-launch's memory.
+        if gst_has_element("videoconvertscale"):
+            argv += ["!", "videoconvertscale"]
+        else:
+            argv += ["!", "videoconvert", "!", "videoscale"]
         if mirror:
             argv += ["!", "videoflip", "method=horizontal-flip"]
         argv += [
             "!", f"video/x-raw,format=RGBA,width={width},height={height},pixel-aspect-ratio=1/1",
             "!", "fdsink", "fd=1", "sync=false",
         ]
-        self.child = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        # Bound before the camera starts, so the socket is there by the time "ready" is.
+        try:
+            self.server = self.listen()
+        except OSError as error:
+            raise StartError(f"preview socket: {error.strerror or error}") from error
+        try:
+            self.child = subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                          stderr=subprocess.PIPE, bufsize=0)
+        except OSError as error:
+            self.close_server()
+            raise StartError(f"gst-launch-1.0: {error.strerror or error}") from error
+
+    def drain_stderr(self):
+        """Reads gst-launch's stderr all along, so a chatty pipeline never blocks on a full
+        pipe; the first 4 KiB (where an error starts) are kept for the error report."""
+        fd = self.child.stderr.fileno()
+        while True:
+            try:
+                chunk = os.read(fd, 4096)
+            except OSError:
+                return
+            if not chunk:
+                return
+            if len(self.stderr_head) < 4096:
+                self.stderr_head = (self.stderr_head + chunk)[:4096]
 
     def capture(self):
-        """Keeps only the newest frame; the shell paces delivery, so older ones are dropped."""
+        """Keeps only the newest frame; the shell paces delivery, so older ones are dropped.
+        Two buffers take turns, so no frame is allocated while the preview runs."""
         stream = self.child.stdout
+        spare = bytearray(self.frame_size)
         while not self.stopped.is_set():
-            frame = bytearray(self.frame_size)
-            view, got = memoryview(frame), 0
-            while got < self.frame_size:
-                n = stream.readinto(view[got:])
-                if not n:
-                    break
-                got += n
+            got = 0
+            with memoryview(spare) as view:
+                while got < self.frame_size:
+                    n = stream.readinto(view[got:])
+                    if not n:
+                        break
+                    got += n
             if got < self.frame_size:
                 break
             with self.condition:
                 first = self.latest is None
-                self.latest = frame
+                self.latest, spare = spare, (self.latest if self.latest is not None else bytearray(self.frame_size))
                 self.version += 1
                 self.condition.notify_all()
             if first:
                 say({"preview": "ready"})
         if not self.stopped.is_set():
-            detail = self.child.stderr.read(4096).decode("utf-8", "replace").strip()
+            # gst-launch exits right after its error message; wait for it to be read.
+            self.stderr_reader.join(timeout=2)
+            detail = self.stderr_head.decode("utf-8", "replace").strip()
             self.fail(detail or "The camera stopped")
 
     def fail(self, detail):
@@ -487,8 +666,10 @@ class Preview:
                             self.condition.wait(0.5)
                         if self.stopped.is_set():
                             return
-                        frame, sent = self.latest, self.version
-                    buffer[:] = frame
+                        # Copied under the lock: the capture thread refills the other buffer,
+                        # never this one, until the lock is released.
+                        buffer[:] = self.latest
+                        sent = self.version
                     if not attached:
                         header = struct.pack("<IIII", MSG_BUFFER, 0, self.width, self.height)
                         rights = [(socket.SOL_SOCKET, socket.SCM_RIGHTS, array.array("i", [memfd]))]
@@ -498,16 +679,32 @@ class Preview:
         finally:
             os.close(memfd)
 
-    def serve(self):
+    def listen(self):
         # Only this user's Noctalia may connect: the socket is 0600 inside a 0700 directory,
         # and the peer's uid is checked again on accept.
         os.makedirs(os.path.dirname(self.path), mode=0o700, exist_ok=True)
+        remove_stale_sockets(os.path.dirname(self.path))
         server = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
         try:
             server.bind(self.path)
             os.chmod(self.path, 0o600)
             server.listen(1)
             server.settimeout(0.25)
+        except OSError:
+            server.close()
+            raise
+        return server
+
+    def close_server(self):
+        self.server.close()
+        try:
+            os.unlink(self.path)
+        except FileNotFoundError:
+            pass
+
+    def serve(self):
+        server = self.server
+        try:
             started = last_seen = time.monotonic()
             ever_connected = False
             while not self.stopped.is_set():
@@ -534,13 +731,11 @@ class Preview:
                         pass
                     last_seen = time.monotonic()
         finally:
-            server.close()
-            try:
-                os.unlink(self.path)
-            except FileNotFoundError:
-                pass
+            self.close_server()
 
     def run(self):
+        self.stderr_reader = threading.Thread(target=self.drain_stderr, daemon=True)
+        self.stderr_reader.start()
         reader = threading.Thread(target=self.capture, daemon=True)
         reader.start()
         try:
@@ -562,8 +757,8 @@ def preview(args):
         return 2
     try:
         session = Preview(args.socket, args.target, args.width, args.height, not args.no_mirror)
-    except OSError as error:
-        say({"preview": "error", "detail": f"gst-launch-1.0: {error.strerror}"})
+    except StartError as error:
+        say({"preview": "error", "detail": str(error)})
         return 1
     signal.signal(signal.SIGTERM, lambda *_: session.stop())
     session.run()
@@ -571,15 +766,21 @@ def preview(args):
 
 
 def main(argv):
-    # Noctalia closes our stdout when the entry reloads; exit quietly then.
-    signal.signal(signal.SIGPIPE, signal.SIG_DFL)
     if len(argv) >= 2 and argv[1] == "monitor":
+        # A stop or reload ends this process with SIGTERM, or by closing our stdout. Both
+        # unwind through watch_pipewire(), which stops pw-dump on the way out.
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))
+        signal.signal(signal.SIGHUP, lambda *_: sys.exit(0))
         try:
             monitor(scan_v4l2="--no-v4l2-scan" not in argv[2:])
         except KeyboardInterrupt:
             pass
+        except BrokenPipeError:
+            # Point stdout at /dev/null so the flush at exit does not fail a second time.
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
         return 0
     if len(argv) >= 2 and argv[1] == "preview":
+        load_preview_modules()
         parser = argparse.ArgumentParser(prog="capture_center.py preview")
         parser.add_argument("--socket", required=True)
         parser.add_argument("--target", required=True, help="camera node serial or name")
