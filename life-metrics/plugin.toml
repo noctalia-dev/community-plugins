@@ -4,6 +4,7 @@ version     = "1.0.0"
 plugin_api  = 43
 author      = "zexorion"
 license     = "MIT"
+dependencies = []
 tags        = ["bar", "panel", "time", "utility"]
 icon        = "hourglass"
 description = "Track your life in years, days, weeks, and months with visual year dot-matrix progress."
