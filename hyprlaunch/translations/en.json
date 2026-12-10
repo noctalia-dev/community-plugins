@@ -1,8 +1,8 @@
 {
   "settings": {
     "config_path": {
-      "label": "Config file path",
-      "description": "Path to the Hyprlaunch JSON workflow configuration file."
+      "label": "Custom config path",
+      "description": "Optional path to a custom workflow JSON file. Leave empty to store config.json inside the Noctalia plugin data directory."
     },
     "auto_run_on_startup": {
       "label": "Run default workflow on startup",

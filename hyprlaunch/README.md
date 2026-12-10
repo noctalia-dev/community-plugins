@@ -41,7 +41,7 @@ Activating a matching workflow immediately runs it through the background `runne
 
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
-| `config_path` | `string` | `~/.config/hyprlaunch/config.json` | Path to the JSON workflow configuration file. Compatible with the standalone Hyprlaunch CLI/TUI schema. |
+| `config_path` | `string` | `""` | Optional override path for the workflow JSON file. When empty, workflows are stored at `config.json` inside Noctalia's per-plugin data directory (`noctalia.pluginDataDir()`). |
 | `auto_run_on_startup` | `bool` | `false` | When enabled, automatically runs the active default workflow once when the `runner` service starts. |
 | `show_osd` | `bool` | `true` | Show Noctalia OSD notifications when workflows start, finish, or are cancelled. |
 | `terminal_command` | `string` | `""` | Custom terminal binary used for terminal steps. When empty, falls back to `$TERMINAL` and common Wayland terminals on `PATH`. |
@@ -66,5 +66,5 @@ noctalia msg plugin lehkost16/hyprlaunch:runner all cancel
 
 - **Processes spawned:** Runs `hyprctl clients -j` to detect running windows and capture session snapshots, `hyprctl dispatch` / `hyprctl eval` with Hyprland 0.56+ Lua (`hl.dsp.*`) to launch apps and dispatch actions, and `sh -c` for user-configured script steps.
 - **Compositor events:** `wait_window` steps subscribe to Hyprland's native `openwindow` event stream through `noctalia.compositor.subscribe` for low-latency window detection.
-- **Filesystem access:** Reads `.desktop` files from standard XDG application directories, reads `/sys/class/power_supply/BAT*/status` for battery guard checks, and reads/writes only the configured JSON file (`~/.config/hyprlaunch/config.json` by default) via atomic temp-file replacement.
+- **Filesystem access:** Reads `.desktop` files from standard XDG application directories, reads `/sys/class/power_supply/BAT*/status` for battery guard checks, and reads/writes `config.json` inside Noctalia's per-plugin data directory (or the user-configured `config_path`) via atomic temp-file replacement.
 - **Network access:** None. All operations are strictly local.

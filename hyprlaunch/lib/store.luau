@@ -40,11 +40,11 @@ function Store.getConfigPath(): string
   if type(configured) == "string" and Store.trim(configured) ~= "" then
     return noctalia.expandPath(Store.trim(configured))
   end
-  local envPath = noctalia.getenv("HYPRLAUNCH_CONFIG")
-  if type(envPath) == "string" and Store.trim(envPath) ~= "" then
-    return noctalia.expandPath(Store.trim(envPath))
+  local dataDir = noctalia.pluginDataDir()
+  if type(dataDir) == "string" and dataDir ~= "" then
+    return dataDir .. "/config.json"
   end
-  return noctalia.expandPath("~/.config/hyprlaunch/config.json")
+  return noctalia.expandPath("~/.local/state/noctalia/plugins/data/lehkost16/hyprlaunch/config.json")
 end
 
 function Store.defaultConfig(): any
