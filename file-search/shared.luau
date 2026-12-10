@@ -348,6 +348,23 @@ function shared.excludeNames()
     return names
 end
 
+-- Absolute path of an installed command, or nil. A detached runAsync has no login PATH.
+local TOOL_DIRS = { "/usr/bin", "/usr/local/bin", "/bin", "~/.local/bin" }
+function shared.findTool(name)
+    for _, dir in ipairs(TOOL_DIRS) do
+        local path = noctalia.expandPath(dir) .. "/" .. name
+        if noctalia.fileExists(path) then
+            return path
+        end
+    end
+    return nil
+end
+
+-- The follow_symlinks setting: links to folders are walked like real ones.
+function shared.followLinks()
+    return noctalia.getConfig("follow_symlinks") == true
+end
+
 -- ── removable volume detection ───────────────────────────────────────────────
 
 -- A mount point worth indexing: absolute, not "/", no control character, not the boot partition.
@@ -598,6 +615,7 @@ function shared.indexKey()
     return shared.INDEX_FORMAT .. "\n" .. shared.scope
         .. "\n--\n" .. table.concat(shared.roots, "\n")
         .. "\n--\n" .. table.concat(shared.excludeNames(), "\n")
+        .. "\n--\n" .. (shared.followLinks() and "follow" or "")
 end
 
 -- Whether the cache on disk matches the current fingerprint.
@@ -677,6 +695,10 @@ function shared.buildCommand(dir, key, absolute)
     for _, name in ipairs(shared.excludeNames()) do
         table.insert(names, "-name " .. shared.shellQuote(name))
     end
+    local follow = shared.followLinks()
+    if follow then
+        table.insert(names, "-name dosdevices")
+    end
     -- A whole-system walk also prunes mount points by full path (glob characters escaped).
     if shared.whole and shared.roots[1] == "/" then
         for _, path in ipairs(shared.wholePrunePaths()) do
@@ -693,7 +715,7 @@ function shared.buildCommand(dir, key, absolute)
     local printSpec = absolute
         and "-type d -printf '%p/\\n' -o -printf '%p\\n'"
         or "-type d -printf '%P/\\n' -o -printf '%P\\n'"
-    local walk = "find " .. table.concat(args, " ") .. " -mindepth 1 " .. prune
+    local walk = "find " .. (follow and "-L " or "") .. table.concat(args, " ") .. (follow and " -xdev" or "") .. " -mindepth 1 " .. prune
         .. printSpec .. ' > "$TMP" 2>/dev/null'
 
     return shared.cacheSh(dir)

@@ -11,10 +11,14 @@
 # the disk once in a detached shell at low priority (`nice`), `jq` reduces the
 # scan to a small cached index, and the tab shows a donut, a sortable list and
 # a file-type view from it.
+# The third tab, Content, searches inside files: `rg` (or `grep`) runs in a
+# detached shell under `nice` and `timeout`, writes at most 400 lines to the
+# plugin data directory, and the panel polls them, so a search can neither
+# block the panel nor run on.
 
 id = "nightwatch75/file-search"
 name = "File Search"
-version = "0.8.1"
+version = "1.0.2"
 # 56 for noctalia.openPath / revealPath (open and reveal-in-file-manager are
 # host calls, no xdg-open/gdbus spawn). The rest of the floor, all below it:
 # 33 for `revealKey` on ui.scroll: the result list follows the keyboard
@@ -29,9 +33,10 @@ author = "nightwatch75"
 license = "MIT"
 # The exact commands the plugin spawns (fzf, lsblk, ncdu and jq aside,
 # findutils + coreutils on any Linux desktop). ncdu and jq only
-# run for the Space tab. lsblk only runs while the search
+# run for the Space tab; rg, grep, timeout, cut and pkill only for the
+# Content tab. lsblk only runs while the search
 # scope includes the external disks.
-dependencies = ["fzf", "find", "lsblk", "mktemp", "mv", "wc", "head", "rm", "date", "du", "ncdu", "jq", "nice"]
+dependencies = ["fzf", "find", "lsblk", "mktemp", "mv", "wc", "head", "rm", "date", "du", "ncdu", "jq", "nice", "rg", "grep", "timeout", "cut", "pkill"]
 tags = ["bar", "launcher", "panel", "utility", "productivity"]
 icon = "search"
 description = "Search files and folders as you type, fuzzy-matched with fzf; open results with the system MIME association."
@@ -59,6 +64,14 @@ label_key = "settings.show_hidden.label"
 description_key = "settings.show_hidden.description"
 default = false
 
+# Walks links to folders in the Search index and in the Content tab.
+[[setting]]
+key = "follow_symlinks"
+type = "bool"
+label_key = "settings.follow_symlinks.label"
+description_key = "settings.follow_symlinks.description"
+default = false
+
 # Kept apart from exclude_dirs above: that one defaults to hiding .git and
 # node_modules from the index, and a usage chart that hides them answers the
 # wrong question — what fills a source folder usually IS .git. Empty by
@@ -78,6 +91,22 @@ type = "bool"
 label_key = "settings.space_enabled.label"
 description_key = "settings.space_enabled.description"
 default = true
+
+# Content tab off switch. Read as on unless it is a literal false.
+[[setting]]
+key = "content_enabled"
+type = "bool"
+label_key = "settings.content_enabled.label"
+description_key = "settings.content_enabled.description"
+default = true
+
+# Content tab: editor named in the "Copy editor command" menu entry.
+[[setting]]
+key = "content_editor"
+type = "string"
+label_key = "settings.content_editor.label"
+description_key = "settings.content_editor.description"
+default = "vim"
 
 # Space tab: ncdu never uses -x (on "/" it would skip a separate /home), so
 # network/FUSE and removable mounts are left out with --exclude instead.
