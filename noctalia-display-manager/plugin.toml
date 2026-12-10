@@ -1,0 +1,57 @@
+id = "jonilchan/noctalia-display-manager"
+name = "Noctalia Display Manager"
+version = "0.6.8"
+plugin_api = 43
+author = "jonilchan"
+license = "MIT"
+icon = "device-desktop"
+description = "Arrange displays with a timed preview and safe, persistent configuration."
+tags = ["niri", "hyprland", "system", "bar", "panel", "service", "shortcut"]
+dependencies = ["systemd-run", "systemctl", "python3"]
+
+[[panel]]
+id = "panel"
+entry = "ui/panel.luau"
+width = 568
+height = 640
+placement = "floating"
+position = "center"
+keyboard_focus = "on_demand"
+capture_keys = ["Tab", "Backtab", "Shift+Tab", "Escape"]
+
+[[service]]
+id = "service"
+entry = "ui/service.luau"
+
+[[widget]]
+id = "widget"
+entry = "ui/widget.luau"
+
+[[shortcut]]
+id = "open"
+entry = "ui/shortcut.luau"
+
+[[layer]]
+id = "identify"
+entry = "ui/identify.luau"
+layer = "overlay"
+output = "all"
+anchors = ["bottom", "right"]
+width = 184
+height = 120
+margins = { bottom = 32, right = 32 }
+keyboard = "none"
+exclusive_zone = 0
+click_through = true
+
+[[layer]]
+id = "confirm"
+entry = "ui/confirm.luau"
+layer = "overlay"
+output = "all"
+anchors = ["top", "right"]
+width = 448
+height = 0
+margins = { top = 44, right = 24 }
+keyboard = "on_demand"
+exclusive_zone = 0
