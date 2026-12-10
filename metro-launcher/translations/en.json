@@ -1,0 +1,25 @@
+{
+  "settings": {
+    "pinned": {
+      "label": "Pinned apps",
+      "description": "Desktop entry IDs to show as tiles (e.g. firefox, org.kde.dolphin, kitty)."
+    },
+    "tile_columns": {
+      "label": "Initial tile columns",
+      "description": "Tile columns used when creating a new layout. Existing saved layouts keep their saved column count."
+    },
+    "max_results": {
+      "label": "Max search results",
+      "description": "Maximum number of apps shown in the left list."
+    },
+    "list_action_size": {
+      "label": "List action button size",
+      "description": "Size (px) of the small Hide/Edit buttons in the app list and the tile menu buttons."
+    },
+    "glyph": { "label": "Bar icon" },
+    "label": {
+      "label": "Bar label",
+      "description": "Optional text next to the icon."
+    }
+  }
+}
