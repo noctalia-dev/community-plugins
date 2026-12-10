@@ -30,7 +30,16 @@ Enable the plugin. The service starts on its own and runs in the background.
   brighter the louder you speak. It rises fast and falls slowly, so it doesn't flicker.
 - **Steady mode**: the LED stays at the peak level for as long as an app records.
 
-Add the **Mic Backlight** tile to the control center in Settings to pause and resume the light.
+Add the **Mic Backlight** tile to the control center in Settings to pause and resume the light,
+or add it in `~/.config/noctalia/config.toml`:
+
+```toml
+[[control_center.shortcuts]]
+type = "voltcrash/mic-backlight:toggle"
+```
+
+![The Mic Backlight tile in the control center](screenshots/control-center-tile.webp)
+
 Clicking the tile toggles it, and right-clicking opens the plugin settings. While the mic is live,
 the tile's label changes to "Mic live". Pausing lasts across restarts until you resume it.
 
