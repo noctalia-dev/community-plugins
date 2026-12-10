@@ -1,0 +1,64 @@
+{
+  "settings": {
+    "config_path": {
+      "label": "Config file path",
+      "description": "Path to the Hyprlaunch JSON workflow configuration file."
+    },
+    "auto_run_on_startup": {
+      "label": "Run default workflow on startup",
+      "description": "Automatically execute the active default workflow when the service starts."
+    },
+    "show_osd": {
+      "label": "Show OSD progress",
+      "description": "Display Noctalia OSD popups when workflows start, finish, or are cancelled."
+    },
+    "terminal_command": {
+      "label": "Terminal emulator",
+      "description": "Optional terminal binary for terminal steps. Leave empty to use $TERMINAL or auto-detect."
+    },
+    "show_label": {
+      "label": "Show workflow name on bar",
+      "description": "Display the active workflow name beside the rocket icon on horizontal bars."
+    }
+  },
+  "bar": {
+    "tooltip_title": "Hyprlaunch Workflows",
+    "tooltip_active": "Default",
+    "tooltip_steps": "Steps",
+    "tooltip_status": "Status",
+    "tooltip_hint": "Left-click: manager · Right-click: run / stop",
+    "idle": "Idle",
+    "running": "Running",
+    "done": "Completed",
+    "errors": "Finished with errors",
+    "cancelled": "Cancelled"
+  },
+  "panel": {
+    "title": "Hyprlaunch",
+    "workflows": "Workflows",
+    "pipeline": "Pipeline",
+    "new_workflow": "New",
+    "snapshot": "Snapshot",
+    "health": "Health",
+    "run": "Run",
+    "stop": "Stop",
+    "set_default": "Set Default",
+    "default_badge": "Default",
+    "add_step": "Add Step",
+    "empty_steps": "No steps configured yet. Add an app, script, delay, or Hyprland dispatch.",
+    "policy_continue": "Continue",
+    "policy_stop": "Stop on Error",
+    "save": "Save",
+    "cancel": "Cancel",
+    "back": "Back",
+    "delete": "Delete",
+    "confirm_delete": "Confirm Delete",
+    "search_apps": "Search installed applications..."
+  },
+  "launcher": {
+    "active_badge": "Default",
+    "steps_suffix": "steps",
+    "empty_title": "No workflows found",
+    "empty_subtitle": "Open the Hyprlaunch manager panel to create your first workflow."
+  }
+}
