@@ -3,6 +3,25 @@
 Type accents the easy way in Noctalia. Hold a key, press the activator, pick an accent, and it’s inserted right away. Also you can configure your own triggers and symbols.
 Inspired by PowerToys Quick Accent, built for Noctalia on Wayland.
 
+## Plugin
+
+| Entry | ID |
+| --- | --- |
+| Plugin | `fagdev07/quick-accentuation` |
+| Panel `selector` | `fagdev07/quick-accentuation:selector` |
+| Panel `config` | `fagdev07/quick-accentuation:config` |
+| Service `helper` | `fagdev07/quick-accentuation:helper` |
+
+## Usage
+
+Enable Quick Accentuation in Noctalia's plugin manager. Hold a configured trigger key, press `Space`, choose an accent, and release the trigger key to insert it.
+
+Open the selector panel directly with:
+
+```sh
+noctalia msg panel-toggle fagdev07/quick-accentuation:selector
+```
+
 ## Requirements
 
 - `wtype`
