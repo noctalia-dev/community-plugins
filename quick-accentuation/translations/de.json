@@ -1,0 +1,39 @@
+{
+  "settings": {
+    "hold_ms": {
+      "label": "Haltedauer (ms)",
+      "description": "Wie lange eine Auslösetaste gehalten werden muss, bevor sich das Aktivierungsfenster öffnet."
+    },
+    "activation_window_ms": {
+      "label": "Aktivierungsfenster (ms)",
+      "description": "Zeit nach dem Erkennen des Haltens, um die Aktivierungstaste zu drücken, bevor die Geste abgebrochen wird."
+    },
+    "activator_key": {
+      "label": "Aktivierungstaste",
+      "description": "Taste, die beim Halten einer Auslösetaste gedrückt wird, um die Auswahl zu öffnen. Standard: space. Die Auswahl übernimmt nie den Tastaturfokus, daher erreicht jeder Tastendruck die fokussierte App und wird durch den gewählten Akzent ersetzt."
+    },
+    "backspace_before_inject": {
+      "label": "Vor dem Einfügen löschen",
+      "description": "Auslöser und Aktivierungstasten werden entfernt und der Akzent wird in einem einzigen wtype-Aufruf eingegeben, ohne Wiederholung."
+    }
+  },
+  "panel": {
+    "title": "Schnellakzent",
+    "no_trigger": "Kein aktiver Auslöser",
+    "selected": "Ausgewählt",
+    "hint_next": "Weiter",
+    "hint_insert": "Einfügen",
+    "hint_config": "Auslöser",
+    "hint_cancel": "Abbrechen"
+  },
+  "config": {
+    "title": "Schnellakzent — Auslöser",
+    "description": "Füge ein Auslösezeichen und seine Akzentoptionen hinzu (durch Kommas getrennt). Die erste Option ist standardmäßig ausgewählt. Beispiel: l → !,+,|",
+    "empty": "Keine Auslöser. Klicke auf „+ Auslöser hinzufügen“, um einen zu erstellen.",
+    "add": "+ Auslöser hinzufügen",
+    "reset": "Standardwerte",
+    "saved": "Gespeichert",
+    "error_no_data_dir": "Fehler: kein Datenverzeichnis",
+    "save_error": "Speicherfehler: "
+  }
+}

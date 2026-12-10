@@ -1,43 +1,8 @@
---!nonstrict
--- Quick Accentuation selector panel
---
--- This is a [[panel]] entry, NOT a [[layer]]. Panels are the only surface
--- type with capture_keys + onKey, and the host always dismisses them with
--- Escape or an outside click. That makes a keyboard trap impossible even if
--- the helper daemon dies.
---
--- The helper owns the gesture state machine. It sends the trigger character
--- and the variant list in the panel-open context as a delimited string
--- ("char|index|v1,v2,..."), then sends the authoritative 1-based index on
--- every cycle. The panel only renders.
-
 local state = {
     trigger = "",
     variants = {},
     index = 1,
 }
-
--- These settings are consumed by the helper daemon, which reads Noctalia's
--- settings.toml. Reading them here keeps the manifest, the settings UI and
--- the linter in sync, and lets the panel react to live changes.
-local config = {
-    hold_ms = 200,
-    activation_window_ms = 650,
-    activator_key = "space",
-    focus_delay_ms = 150,
-    backspace_before_inject = true,
-}
-
-local function refreshConfig()
-    config.hold_ms = noctalia.getConfig("hold_ms") or config.hold_ms
-    config.activation_window_ms = noctalia.getConfig("activation_window_ms") or config.activation_window_ms
-    config.activator_key = noctalia.getConfig("activator_key") or config.activator_key
-    config.focus_delay_ms = noctalia.getConfig("focus_delay_ms") or config.focus_delay_ms
-    local bs = noctalia.getConfig("backspace_before_inject")
-    if bs ~= nil then config.backspace_before_inject = bs end
-end
-
-refreshConfig()
 
 local function tr(key)
     return noctalia.tr(key)
@@ -46,31 +11,6 @@ end
 local function log(msg)
     noctalia.log("[quick-accentuation] " .. msg)
 end
-
--- --- Panel state file -------------------------------------------------------
--- The helper reads this file to detect an external dismissal (outside click
--- or Escape) and to avoid injecting an accent after the panel was closed.
-
-local function panelStatePath()
-    local dir = noctalia.pluginDataDir()
-    if dir == nil or dir == "" then
-        return nil
-    end
-    return dir .. "/panel-state"
-end
-
-local function writePanelState(value)
-    local path = panelStatePath()
-    if path == nil then
-        return
-    end
-    local ok, err = noctalia.writeFile(path, value)
-    if ok ~= true then
-        log("panel-state write failed: " .. tostring(err))
-    end
-end
-
--- --- Variants ---------------------------------------------------------------
 
 local function normalizeVariants(char, list)
     if type(list) ~= "table" or #list == 0 then
@@ -89,14 +29,24 @@ local function normalizeVariants(char, list)
     return out
 end
 
--- --- Rendering --------------------------------------------------------------
-
 local function currentChar()
     local value = state.variants[state.index]
     if value == nil then
         return state.trigger
     end
     return value
+end
+
+local function activatorLabel()
+    local key = noctalia.getConfig("activator_key")
+    if type(key) ~= "string" or key == "" then
+        return "Space"
+    end
+    key = string.lower(key)
+    if key == " " or key == "spacebar" then
+        return "Space"
+    end
+    return string.upper(string.sub(key, 1, 1)) .. string.sub(key, 2)
 end
 
 local function render()
@@ -130,7 +80,7 @@ local function render()
             ui.label({
                 text = char,
                 fontSize = 22,
-                fontWeight = selected and "bold" or "regular",
+                fontWeight = selected and "bold" or "normal",
                 color = selected and "on_primary" or "on_surface",
             }),
         }))
@@ -164,12 +114,70 @@ local function render()
         justify = "center",
     }, chips)
 
-    local hint = ui.label({
-        text = tr("panel.hint"),
-        fontSize = 11,
-        color = "on_surface",
-        opacity = 0.65,
-        textAlign = "center",
+    local function hintItem(width, color, children, actionText)
+        local band = 6
+        local side = 2
+        return ui.column({
+            width = width,
+            gap = 8,
+            align = "center",
+            justify = "center",
+        }, {
+            ui.column({
+                width = width,
+                radius = 7,
+                fill = color,
+                align = "center",
+            }, {
+                ui.row({
+                    width = width - side * 2,
+                    height = 32,
+                    radius = 6,
+                    fill = "surface_container_highest",
+                    border = color,
+                    borderWidth = 1,
+                    align = "center",
+                    justify = "center",
+                }, children),
+                ui.row({ width = width, height = band }),
+            }),
+            ui.label({
+                text = actionText,
+                fontSize = 10,
+                color = "on_surface",
+                opacity = 0.8,
+            }),
+        })
+    end
+
+    local hint = ui.row({
+        gap = 14,
+        align = "center",
+        justify = "center",
+        wrap = true,
+    }, {
+        hintItem(110, "primary", {
+            ui.label({
+                text = activatorLabel(),
+                fontSize = 11,
+                color = "on_surface",
+            }),
+        }, tr("panel.hint_next")),
+        hintItem(48, "error", {
+            ui.label({
+                text = "Esc",
+                fontSize = 11,
+                fontWeight = "bold",
+                color = "on_surface",
+            }),
+        }, tr("panel.hint_cancel")),
+        hintItem(110, "tertiary", {
+            ui.label({
+                text = "Backspace",
+                fontSize = 11,
+                color = "on_surface",
+            }),
+        }, tr("panel.hint_config")),
     })
 
     panel.render(ui.column({
@@ -185,17 +193,12 @@ local function render()
     }))
 end
 
--- --- Panel lifecycle --------------------------------------------------------
-
 local function parseContext(context)
     if type(context) ~= "string" or context == "" then
         return nil
     end
 
-    -- Context format: "<char>|<1-based index>|<variant>,<variant>,..."
-    -- Deliberately not JSON: the panel runtime in Noctalia 5.6.0 does not
-    -- expose a JSON decoder, and the helper controls both ends of this string.
-    local char, index_text, packed = string.match(context, "^([^|]*)|([^|]*)|(.*)$")
+                local char, index_text, packed = string.match(context, "^([^|]*)|([^|]*)|(.*)$")
     if char == nil or char == "" or packed == nil then
         return nil
     end
@@ -226,7 +229,6 @@ function onOpen(context)
         state.trigger = ""
         state.variants = {}
         state.index = 1
-        writePanelState("open")
         render()
         return
     end
@@ -234,13 +236,11 @@ function onOpen(context)
     state.trigger = parsed.trigger
     state.variants = parsed.variants
     state.index = parsed.index
-    writePanelState("open")
-    log("panel opened for '" .. state.trigger .. "' (" .. #state.variants .. " variants)")
+    log("panel opened (" .. #state.variants .. " variants)")
     render()
 end
 
 function onClose()
-    writePanelState("closed")
     state.trigger = ""
     state.variants = {}
     state.index = 1
@@ -268,31 +268,10 @@ function onIpc(event, payload)
         end
         render()
     elseif event == "close" then
-        writePanelState("closed")
         panel.close()
     elseif event == "status" then
-        log("panel status trigger='" .. state.trigger .. "' index=" .. tostring(state.index) .. " variants=" .. tostring(#state.variants))
+        log("panel status index=" .. tostring(state.index) .. " variants=" .. tostring(#state.variants))
     else
         log("unknown ipc event: " .. tostring(event))
     end
 end
-
--- Space is the only captured chord. Consuming it here is intentional: the
--- helper reads the raw device and owns cycling, so this handler must never
--- forward, duplicate or error. If the helper is not running, Space simply
--- does nothing while the panel is open, and Escape/outside-click still close.
-function onKey(chord, pressed, repeated)
-    if chord == "space" then
-        return
-    end
-end
-
-function onConfigChanged()
-    refreshConfig()
-    if state.trigger ~= "" then
-        render()
-    end
-end
-
--- A fresh plugin load must never leave a stale "open" marker behind.
-writePanelState("closed")

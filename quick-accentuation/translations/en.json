@@ -10,21 +10,29 @@
     },
     "activator_key": {
       "label": "Activator key",
-      "description": "Key pressed while holding a trigger to open the selector. Default: space. Note: the panel only captures Space; other keys work as activator but may leak to the focused app while the panel is open."
-    },
-    "focus_delay_ms": {
-      "label": "Focus delay before inject (ms)",
-      "description": "Wait time after closing the panel before typing the accent, so focus returns to the target app."
+      "description": "Key pressed while holding a trigger key to open the selector. Default: space. The selector never takes keyboard focus, so each press reaches the focused app and is replaced by the chosen accent."
     },
     "backspace_before_inject": {
       "label": "Backspace before inject",
-      "description": "Delete the leaked activator and the original trigger character before typing the selected accent."
+      "description": "The trigger and activator presses are removed and the accent is typed in one wtype call, never retried."
     }
   },
   "panel": {
     "title": "Quick Accent",
-    "hint": "Space: next · Release trigger: insert · Esc: cancel",
     "no_trigger": "No active trigger",
-    "selected": "Selected"
+    "selected": "Selected",
+    "hint_next": "Next",
+    "hint_config": "Triggers Config",
+    "hint_cancel": "Cancel"
+  },
+  "config": {
+    "title": "Quick Accent — Triggers",
+    "description": "Add a trigger character and its accent options (comma-separated). First option is selected by default. Example: l → !,+,|",
+    "empty": "No triggers. Click '+ Add trigger' to create one.",
+    "add": "+ Add trigger",
+    "reset": "Reset defaults",
+    "saved": "Saved",
+    "error_no_data_dir": "Error: no data dir",
+    "save_error": "Save error: "
   }
 }
