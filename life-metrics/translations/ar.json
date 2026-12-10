@@ -1,0 +1,60 @@
+{
+  "plugin_name": "مقاييس العمر",
+  "plugin_description": "تابع عمرك بالأيام والأسابيع والشهور والسنين مع عرض بصري لتقدم السنة.",
+  "settings": {
+    "birth_date": {
+      "label": "تاريخ الميلاد (YYYY-MM-DD)",
+      "description": "تاريخ ميلادك بصيغة YYYY-MM-DD (مثال: 1998-05-14)."
+    },
+    "bar_display_mode": {
+      "label": "وضع العرض في الشريط",
+      "description": "اختر المقياس الذي يظهر في الشريط العلوي.",
+      "year_percent": "تقدم السنة (مثال: 2026 • 93%)",
+      "days_lived": "الأيام المعاشة (مثال: 9,835d)",
+      "years_days": "العمر الدقيق (مثال: 26y 338d)",
+      "year_days_left": "المتبقي من السنة (مثال: 26d left)"
+    },
+    "show_bar_icon": {
+      "label": "إظهار أيقونة الشريط",
+      "description": "إظهار أيقونة الساعة الرملية بجانب الرقم في الشريط."
+    }
+  },
+  "bar": {
+    "days_left": "متبقي {days}ي"
+  },
+  "panel": {
+    "title": "مقاييس العمر",
+    "settings_tooltip": "إعدادات البلاجن",
+    "close_tooltip": "إغلاق",
+    "tabs": {
+      "stats": "الإحصائيات",
+      "year_matrix": "شبكة السنة"
+    },
+    "age": {
+      "label": "العمر",
+      "born": "الميلاد {date}",
+      "years_decimal": "{years} سنة",
+      "birthday_today": "عيد ميلاد سعيد اليوم!",
+      "next_birthday": "عيد الميلاد القادم بعد {days} يوم",
+      "turning": "ستتم {age}"
+    },
+    "time_lived": {
+      "section": "الوقت الذي عشته",
+      "days": "الأيام",
+      "total_days": "إجمالي الأيام",
+      "weeks": "الأسابيع",
+      "total_weeks": "إجمالي الأسابيع",
+      "months": "الشهور",
+      "total_months": "إجمالي الشهور",
+      "hours": "الساعات",
+      "mins_sub": "{mins} دقيقة"
+    },
+    "year": {
+      "section": "تقدم {year}",
+      "title": "سنة {year}",
+      "passed_of_total": "مر {passed} / {total} يوم",
+      "days_passed": "مر {days} يوم",
+      "days_left": "متبقي {days} يوم"
+    }
+  }
+}
