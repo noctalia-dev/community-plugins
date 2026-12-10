@@ -248,24 +248,36 @@ end
 
 function Store.getDesktopSearchPaths(): { string }
   local paths = {}
+  local seen = {}
+  local function addDir(dir: string)
+    local clean = dir:gsub("/+$", "")
+    if clean ~= "" and not seen[clean] then
+      seen[clean] = true
+      table.insert(paths, clean)
+    end
+  end
+
   local dataHome = noctalia.getenv("XDG_DATA_HOME")
   if type(dataHome) == "string" and dataHome ~= "" then
-    table.insert(paths, dataHome .. "/applications")
+    addDir(dataHome .. "/applications")
   else
-    table.insert(paths, noctalia.expandPath("~/.local/share/applications"))
+    addDir(noctalia.expandPath("~/.local/share/applications"))
   end
 
   local dataDirs = noctalia.getenv("XDG_DATA_DIRS")
   if type(dataDirs) == "string" and dataDirs ~= "" then
     for dir in string.gmatch(dataDirs, "[^:]+") do
       if dir ~= "" then
-        table.insert(paths, dir .. "/applications")
+        addDir(dir .. "/applications")
       end
     end
   else
-    table.insert(paths, "/usr/local/share/applications")
-    table.insert(paths, "/usr/share/applications")
+    addDir("/usr/local/share/applications")
+    addDir("/usr/share/applications")
   end
+
+  addDir(noctalia.expandPath("~/.local/share/flatpak/exports/share/applications"))
+  addDir("/var/lib/flatpak/exports/share/applications")
   return paths
 end
 
@@ -309,58 +321,45 @@ function Store.parseExecLine(cmdLine: string): { string }?
   return args
 end
 
-function Store.parseDesktopFile(filePath: string): any
-  local content = noctalia.readFile(filePath)
-  if type(content) ~= "string" then
+function Store.parseDesktopContent(content: string, filePath: string): any
+  if type(content) ~= "string" or content == "" then
     return nil
   end
-  local filename = filePath:match("([^/]+)$") or filePath
-  local inEntry = false
-  local name: string? = nil
-  local execStr: string? = nil
-  local workPath: string? = nil
-  local iconName: string? = nil
-  local noDisplay = false
-  local hidden = false
-  local terminal = false
-  local startupWmClass: string? = nil
+  local startPos = content:find("[Desktop Entry]", 1, true)
+  if not startPos then
+    return nil
+  end
+  local bodyStart = content:find("\n", startPos, true)
+  if not bodyStart then
+    return nil
+  end
+  local nextSection = content:find("\n[", bodyStart, true)
+  local section = nextSection and content:sub(bodyStart, nextSection) or (content:sub(bodyStart) .. "\n")
 
-  for rawLine in string.gmatch(content .. "\n", "(.-)\n") do
-    local line = Store.trim(rawLine)
-    if line ~= "" and line:sub(1, 1) ~= "#" then
-      if line:sub(1, 1) == "[" and line:sub(-1) == "]" then
-        if line == "[Desktop Entry]" then
-          inEntry = true
-        elseif inEntry then
-          break
-        end
-      elseif inEntry then
-        local eq = line:find("=", 1, true)
-        if eq then
-          local key = Store.trim(line:sub(1, eq - 1))
-          local val = Store.trim(line:sub(eq + 1))
-          if key == "Name" then
-            name = val
-          elseif key == "Exec" then
-            execStr = val
-          elseif key == "Path" and val ~= "" then
-            workPath = val
-          elseif key == "Icon" and val ~= "" then
-            iconName = val
-          elseif key == "NoDisplay" then
-            noDisplay = val:lower() == "true"
-          elseif key == "Hidden" then
-            hidden = val:lower() == "true"
-          elseif key == "Terminal" then
-            terminal = val:lower() == "true"
-          elseif key == "StartupWMClass" and val ~= "" then
-            startupWmClass = val
-          end
-        end
-      end
+  local function readField(key: string): string?
+    local needle = "\n" .. key .. "="
+    local s, e = section:find(needle, 1, true)
+    if not s or not e then
+      return nil
     end
+    local lineEnd = section:find("\n", e + 1, true)
+    local raw = lineEnd and section:sub(e + 1, lineEnd - 1) or section:sub(e + 1)
+    if raw:sub(-1) == "\r" then
+      raw = raw:sub(1, -2)
+    end
+    local trimmed = raw:match("^%s*(.-)%s*$")
+    if not trimmed or trimmed == "" then
+      return nil
+    end
+    return trimmed
   end
 
+  local entryType = readField("Type")
+  if entryType and entryType ~= "Application" then
+    return nil
+  end
+
+  local execStr = readField("Exec")
   if not execStr then
     return nil
   end
@@ -369,17 +368,30 @@ function Store.parseDesktopFile(filePath: string): any
     return nil
   end
 
+  local filename = filePath:match("([^/]+)$") or filePath
+  local noDisplay = (readField("NoDisplay") or ""):lower() == "true"
+  local hidden = (readField("Hidden") or ""):lower() == "true"
+  local terminal = (readField("Terminal") or ""):lower() == "true"
+
   return {
     filename = filename,
     file_path = filePath,
-    name = name or (filename:match("^(.+)%.desktop$") or filename),
+    name = readField("Name") or (filename:match("^(.+)%.desktop$") or filename),
     exec = execArgs,
-    path = workPath,
-    icon = iconName,
+    path = readField("Path"),
+    icon = readField("Icon"),
     hidden = noDisplay or hidden,
     terminal = terminal,
-    startup_wm_class = startupWmClass,
+    startup_wm_class = readField("StartupWMClass"),
   }
+end
+
+function Store.parseDesktopFile(filePath: string): any
+  local content = noctalia.readFile(filePath)
+  if type(content) ~= "string" then
+    return nil
+  end
+  return Store.parseDesktopContent(content, filePath)
 end
 
 function Store.findDesktopFile(name: string): string?
@@ -396,6 +408,86 @@ function Store.findDesktopFile(name: string): string?
   return nil
 end
 
+function Store.scanDesktopEntriesAsync(onDone: (entries: { any }) -> ())
+  local queue = {}
+  local seen = {}
+  for _, dir in ipairs(Store.getDesktopSearchPaths()) do
+    local files = noctalia.listDir(dir)
+    if type(files) == "table" then
+      for _, fname in ipairs(files) do
+        if type(fname) == "string" and fname:sub(-8) == ".desktop" and not seen[fname] then
+          seen[fname] = true
+          table.insert(queue, dir .. "/" .. fname)
+        end
+      end
+    end
+  end
+
+  if #queue == 0 then
+    onDone({})
+    return
+  end
+
+  local entries = {}
+  local nextIdx = 1
+  local inFlight = 0
+  local completed = false
+  -- Noctalia caps concurrent readFileAsync calls per runtime at 4.
+  local MAX_IN_FLIGHT = 4
+
+  local function finish()
+    if completed then
+      return
+    end
+    completed = true
+    table.sort(entries, function(a, b)
+      return a.name:lower() < b.name:lower()
+    end)
+    onDone(entries)
+  end
+
+  local function pump()
+    while inFlight < MAX_IN_FLIGHT and nextIdx <= #queue do
+      local path = queue[nextIdx]
+      nextIdx = nextIdx + 1
+      inFlight = inFlight + 1
+      local accepted = noctalia.readFileAsync(path, function(content, _)
+        inFlight = inFlight - 1
+        if type(content) == "string" then
+          local parsed = Store.parseDesktopContent(content, path)
+          if parsed and not parsed.hidden then
+            table.insert(entries, parsed)
+          end
+        end
+        if nextIdx <= #queue then
+          pump()
+        elseif inFlight == 0 then
+          finish()
+        end
+      end)
+      if not accepted then
+        inFlight = inFlight - 1
+        nextIdx = nextIdx - 1
+        if inFlight == 0 then
+          -- Fallback if async queue is unavailable.
+          local parsed = Store.parseDesktopFile(path)
+          if parsed and not parsed.hidden then
+            table.insert(entries, parsed)
+          end
+          nextIdx = nextIdx + 1
+        else
+          break
+        end
+      end
+    end
+    if nextIdx > #queue and inFlight == 0 then
+      finish()
+    end
+  end
+
+  pump()
+end
+
 function Store.scanDesktopEntries(): { any }
   local entries = {}
   local seen = {}
@@ -403,7 +495,7 @@ function Store.scanDesktopEntries(): { any }
     local files = noctalia.listDir(dir)
     if type(files) == "table" then
       for _, fname in ipairs(files) do
-        if fname:sub(-8) == ".desktop" and not seen[fname] then
+        if type(fname) == "string" and fname:sub(-8) == ".desktop" and not seen[fname] then
           seen[fname] = true
           local parsed = Store.parseDesktopFile(dir .. "/" .. fname)
           if parsed and not parsed.hidden then

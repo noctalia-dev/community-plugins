@@ -9,13 +9,16 @@ local config = Store.loadConfig()
 local selectedWorkflow = config.active_workflow
 local runStatus: any = noctalia.state.get("run_status")
 
--- Active panel view: "main" | "new_workflow" | "prompt" | "add_step" | "edit_step" | "health"
+-- Active panel view: "main" | "new_workflow" | "prompt" | "add_step" | "pick_app" | "edit_step" | "health"
 local currentView = "main"
 local viewNonce = 0
 local confirmDeleteWf = false
 
--- Cached desktop entries (lazy-loaded on first app picker or snapshot use).
+-- Cached desktop entries (loaded asynchronously so UI callbacks stay within CPU budget).
 local desktopApps: { any }? = nil
+local appsLoading = false
+local appsWaiters: { (apps: { any }) -> () } = {}
+local iconPathCache: { [string]: any } = {}
 local appSearchQuery = ""
 
 -- Prompt state for rename / clone / snapshot / new blank workflow.
@@ -35,11 +38,46 @@ local healthReports: { string } = {}
 -- Forward declaration.
 local render: () -> ()
 
-local function ensureAppsLoaded(): { any }
-  if not desktopApps then
-    desktopApps = Store.scanDesktopEntries()
+local function ensureAppsLoadedAsync(onReady: ((apps: { any }) -> ())?, forceReload: boolean?)
+  if forceReload then
+    desktopApps = nil
   end
-  return desktopApps :: { any }
+  if desktopApps then
+    if onReady then
+      onReady(desktopApps)
+    end
+    return
+  end
+  if onReady then
+    table.insert(appsWaiters, onReady)
+  end
+  if appsLoading then
+    return
+  end
+  appsLoading = true
+  Store.scanDesktopEntriesAsync(function(entries)
+    desktopApps = entries
+    appsLoading = false
+    local waiters = appsWaiters
+    appsWaiters = {}
+    for _, cb in ipairs(waiters) do
+      cb(entries)
+    end
+    if panelOpen and (currentView == "add_step" or currentView == "pick_app" or currentView == "edit_step") then
+      render()
+    end
+  end)
+end
+
+local function cachedAppIconPath(key: string, size: number): string?
+  local cacheKey = key .. ":" .. tostring(size)
+  local cached = iconPathCache[cacheKey]
+  if cached ~= nil then
+    return cached ~= false and cached or nil
+  end
+  local resolved = noctalia.appIconPath(key, size)
+  iconPathCache[cacheKey] = resolved or false
+  return resolved
 end
 
 local function ensureSelectedWorkflow()
@@ -103,18 +141,18 @@ end
 
 local function resolveAppIcon(desktop: string): string?
   local stem = (desktop:match("([^/]+)$") or desktop):match("^(.+)%.desktop$") or desktop
-  local iconPath = noctalia.appIconPath(stem, 24)
+  local iconPath = cachedAppIconPath(stem, 24)
   if iconPath then
     return iconPath
   end
   local tail = stem:match("([^.]+)$")
   if tail and tail ~= stem then
-    return noctalia.appIconPath(tail, 24)
+    return cachedAppIconPath(tail, 24)
   end
   return nil
 end
 
-local function openStepEditor(stepIdx: number?, stepObj: any)
+local function openStepEditor(stepIdx: number?, stepObj: any, forcedLaunchMode: string?)
   editStepIndex = stepIdx
   local copy = Store.deepCopy(stepObj)
   local cond = copy.condition or {}
@@ -161,9 +199,20 @@ local function openStepEditor(stepIdx: number?, stepObj: any)
     editBatteryIndex = 0
   end
 
+  local desktopVal = copy.desktop or ""
+  local launchMode = forcedLaunchMode
+  if launchMode ~= "desktop" and launchMode ~= "command" then
+    if desktopVal == "" or desktopVal:sub(-8) == ".desktop" or Store.findDesktopFile(desktopVal) ~= nil then
+      launchMode = "desktop"
+    else
+      launchMode = "command"
+    end
+  end
+
   editDraft = {
     type = copy.type,
-    desktop = copy.desktop or "",
+    launch_mode = launchMode,
+    desktop = desktopVal,
     workspace = copy.workspace or "",
     ws_true = wsTrue,
     ws_false = wsFalse,
@@ -324,57 +373,58 @@ local function submitPrompt()
     end
     switchView("main")
   elseif promptKind == "snapshot" then
-    local apps = ensureAppsLoaded()
-    Hypr.queryClientsAsync(function(clients)
-      table.sort(clients, function(a, b)
-        local wa = (a.workspace and a.workspace.id) or 0
-        local wb = (b.workspace and b.workspace.id) or 0
-        return wa < wb
-      end)
-      local steps = {}
-      local seen = {}
-      for _, c in ipairs(clients) do
-        if c.mapped ~= false then
-          local cls = Store.trim(c.class)
-          local initCls = Store.trim(c.initialClass)
-          if cls ~= "" or initCls ~= "" then
-            local desktop = Hypr.matchClientToDesktop(cls, initCls, apps)
-            local ws = c.workspace and c.workspace.name or nil
-            if ws == "" then
-              ws = nil
-            end
-            local dedupKey = desktop .. "::" .. tostring(ws or "")
-            if not seen[dedupKey] then
-              seen[dedupKey] = true
-              table.insert(steps, {
-                type = "launch",
-                desktop = desktop,
-                workspace = ws,
-                silent = false,
-                parallel = true,
-              })
+    ensureAppsLoadedAsync(function(apps)
+      Hypr.queryClientsAsync(function(clients)
+        table.sort(clients, function(a, b)
+          local wa = (a.workspace and a.workspace.id) or 0
+          local wb = (b.workspace and b.workspace.id) or 0
+          return wa < wb
+        end)
+        local steps = {}
+        local seen = {}
+        for _, c in ipairs(clients) do
+          if c.mapped ~= false then
+            local cls = Store.trim(c.class)
+            local initCls = Store.trim(c.initialClass)
+            if cls ~= "" or initCls ~= "" then
+              local desktop = Hypr.matchClientToDesktop(cls, initCls, apps)
+              local ws = c.workspace and c.workspace.name or nil
+              if ws == "" then
+                ws = nil
+              end
+              local dedupKey = desktop .. "::" .. tostring(ws or "")
+              if not seen[dedupKey] then
+                seen[dedupKey] = true
+                table.insert(steps, {
+                  type = "launch",
+                  desktop = desktop,
+                  workspace = ws,
+                  silent = false,
+                  parallel = true,
+                })
+              end
             end
           end
         end
-      end
 
-      config.workflows[name] = {
-        name = name,
-        description = "Captured from active Hyprland session",
-        on_error = "continue",
-        steps = steps,
-      }
-      selectedWorkflow = name
-      persistConfig()
-      noctalia.notify("Hyprlaunch", string.format("Captured %d windows into '%s'.", #steps, name))
-      switchView("main")
+        config.workflows[name] = {
+          name = name,
+          description = "Captured from active Hyprland session",
+          on_error = "continue",
+          steps = steps,
+        }
+        selectedWorkflow = name
+        persistConfig()
+        noctalia.notify("Hyprlaunch", string.format("Captured %d windows into '%s'.", #steps, name))
+        switchView("main")
+      end)
     end)
   end
 end
 
 -- ── Shared Header ────────────────────────────────────────────────────────────
 
-local function buildHeader(subtitle: string?, showBack: boolean)
+local function buildHeader(subtitle: string?, showBack: boolean, onBack: (() -> ())?)
   local isRunning = runStatus and runStatus.run_state == "running"
   local rightButtons = {}
 
@@ -387,7 +437,11 @@ local function buildHeader(subtitle: string?, showBack: boolean)
         variant = "outline",
         controlSize = "sm",
         onClick = function()
-          switchView("main")
+          if onBack then
+            onBack()
+          else
+            switchView("main")
+          end
         end,
       })
     )
@@ -1146,11 +1200,11 @@ local function renderPromptView()
   }))
 end
 
--- ── Add Step & Desktop App Picker View ───────────────────────────────────────
+-- ── Add Step & Desktop App Picker Views ──────────────────────────────────────
 
-local function renderAddStepView()
-  local apps = ensureAppsLoaded()
-  local q = Store.trim(appSearchQuery)
+local function filterDesktopApps(query: string): { any }
+  local apps = desktopApps or {}
+  local q = Store.trim(query)
   local matched = {}
   for _, app in ipairs(apps) do
     local score: number? = 0
@@ -1175,57 +1229,139 @@ local function renderAddStepView()
       return a.app.name:lower() < b.app.name:lower()
     end)
   end
+  return matched
+end
+
+local function buildDesktopAppRows(matched: { any }, mode: string): { any }
+  if not desktopApps and appsLoading then
+    return {
+      ui.row({
+        padding = 14,
+        radius = 8,
+        gap = 8,
+        align = "center",
+        fill = "surface_container_low",
+      }, {
+        ui.glyph({ name = "loader", size = 16, color = "primary" }),
+        ui.label({
+          text = "Scanning installed .desktop applications...",
+          fontSize = 12,
+          color = "on_surface_variant",
+        }),
+      }),
+    }
+  end
+
+  if #matched == 0 then
+    return {
+      ui.row({
+        padding = 14,
+        radius = 8,
+        gap = 8,
+        align = "center",
+        fill = "surface_container_low",
+      }, {
+        ui.glyph({ name = "search", size = 16, color = "on_surface_variant" }),
+        ui.label({
+          text = "No matching .desktop applications found.",
+          fontSize = 12,
+          color = "on_surface_variant",
+        }),
+      }),
+    }
+  end
 
   local appRows = {}
   local limit = math.min(#matched, 60)
   for i = 1, limit do
     local app = matched[i].app
-    local iconPath = noctalia.appIconPath(app.icon or (app.filename:match("^(.+)%.desktop$") or app.filename), 20)
+    local iconKey = app.icon or (app.filename:match("^(.+)%.desktop$") or app.filename)
+    local iconPath = cachedAppIconPath(iconKey, 20)
     local iconNode = iconPath and ui.image({ path = iconPath, width = 20, height = 20, radius = 4 })
       or ui.glyph({ name = "app-window", size = 16, color = "primary" })
+
+    local rowChildren = {
+      iconNode,
+      ui.label({
+        text = app.name,
+        fontSize = 12,
+        fontWeight = "medium",
+        color = "on_surface",
+        flexGrow = 1,
+        maxLines = 1,
+      }),
+      ui.label({
+        text = app.filename,
+        fontSize = 10,
+        color = "on_surface_variant",
+        maxLines = 1,
+      }),
+    }
+
+    if mode == "add_step" then
+      table.insert(
+        rowChildren,
+        ui.button({
+          glyph = "edit",
+          variant = "ghost",
+          controlSize = "sm",
+          tooltip = "Configure workspace and options before adding",
+          onClick = function()
+            openStepEditor(nil, {
+              type = "launch",
+              desktop = app.filename,
+              silent = false,
+              parallel = false,
+            }, "desktop")
+          end,
+        })
+      )
+    end
 
     table.insert(
       appRows,
       ui.row({
-        key = "app:" .. app.filename,
+        key = mode .. ":app:" .. app.filename,
         paddingH = 10,
         paddingV = 6,
         radius = 6,
         gap = 8,
         align = "center",
         fill = "surface_container_low",
+        border = "outline_variant/0.2",
+        borderWidth = 1,
         onClick = function()
-          local wf = config.workflows[selectedWorkflow]
-          if wf then
-            table.insert(wf.steps, {
-              type = "launch",
-              desktop = app.filename,
-              silent = false,
-              parallel = false,
-            })
-            persistConfig()
+          if mode == "pick_app" then
+            if editDraft then
+              editDraft.desktop = app.filename
+              editDraft.launch_mode = "desktop"
+            end
+            switchView("edit_step")
+          else
+            local wf = config.workflows[selectedWorkflow]
+            if wf then
+              table.insert(wf.steps, {
+                type = "launch",
+                desktop = app.filename,
+                silent = false,
+                parallel = false,
+              })
+              persistConfig()
+            end
+            switchView("main")
           end
-          switchView("main")
         end,
-      }, {
-        iconNode,
-        ui.label({
-          text = app.name,
-          fontSize = 12,
-          fontWeight = "medium",
-          color = "on_surface",
-          flexGrow = 1,
-          maxLines = 1,
-        }),
-        ui.label({
-          text = app.filename,
-          fontSize = 10,
-          color = "on_surface_variant",
-          maxLines = 1,
-        }),
-      })
+      }, rowChildren)
     )
   end
+  return appRows
+end
+
+local function renderAddStepView()
+  ensureAppsLoadedAsync(nil)
+  local matched = filterDesktopApps(appSearchQuery)
+  local appRows = buildDesktopAppRows(matched, "add_step")
+  local countLabel = desktopApps and (tostring(#matched) .. " / " .. tostring(#desktopApps) .. " apps") or "Scanning..."
 
   panel.render(ui.column({
     key = "view:add_step:" .. tostring(viewNonce),
@@ -1238,12 +1374,13 @@ local function renderAddStepView()
     ui.separator({}),
     ui.row({ height = 34, gap = 6, align = "center" }, {
       ui.button({
-        text = "Command",
-        glyph = "app-window",
+        text = "Custom Cmd",
+        glyph = "terminal-2",
         variant = "outline",
         controlSize = "sm",
+        tooltip = "Launch a custom binary or shell command as an app step",
         onClick = function()
-          openStepEditor(nil, { type = "launch", desktop = "", silent = false, parallel = false })
+          openStepEditor(nil, { type = "launch", desktop = "", silent = false, parallel = false }, "command")
         end,
       }),
       ui.button({
@@ -1292,8 +1429,65 @@ local function renderAddStepView()
         end,
       }),
     }),
+    ui.separator({}),
+    ui.row({ height = 26, gap = 8, align = "center", justify = "space_between" }, {
+      ui.label({
+        text = "Installed Applications (.desktop) · Click to add",
+        fontSize = 11,
+        fontWeight = "bold",
+        color = "on_surface_variant",
+      }),
+      ui.row({ gap = 6, align = "center" }, {
+        ui.label({
+          text = countLabel,
+          fontSize = 11,
+          color = "on_surface_variant",
+        }),
+        ui.button({
+          glyph = "refresh",
+          variant = "ghost",
+          controlSize = "sm",
+          tooltip = "Rescan installed .desktop applications",
+          onClick = function()
+            ensureAppsLoadedAsync(nil, true)
+            render()
+          end,
+        }),
+      }),
+    }),
     ui.input({
       key = "app_search:" .. tostring(viewNonce),
+      value = appSearchQuery,
+      placeholder = noctalia.tr("panel.search_apps"),
+      focus = true,
+      controlSize = "sm",
+      onChange = function(v)
+        appSearchQuery = v
+        render()
+      end,
+    }),
+    ui.scroll({ flexGrow = 1, gap = 4, align = "stretch" }, appRows),
+  }))
+end
+
+local function renderPickAppView()
+  ensureAppsLoadedAsync(nil)
+  local matched = filterDesktopApps(appSearchQuery)
+  local appRows = buildDesktopAppRows(matched, "pick_app")
+
+  panel.render(ui.column({
+    key = "view:pick_app:" .. tostring(viewNonce),
+    padding = 14,
+    gap = 10,
+    flexGrow = 1,
+    align = "stretch",
+  }, {
+    buildHeader("Choose a .desktop application", true, function()
+      switchView("edit_step")
+    end),
+    ui.separator({}),
+    ui.input({
+      key = "pick_app_search:" .. tostring(viewNonce),
       value = appSearchQuery,
       placeholder = noctalia.tr("panel.search_apps"),
       focus = true,
@@ -1332,23 +1526,87 @@ local function renderEditStepView()
   local fields = {}
 
   if d.type == "launch" then
+    local isDesktopMode = (d.launch_mode ~= "command")
     table.insert(
       fields,
       fieldRow(
-        "Desktop / Cmd",
-        ui.input({
-          key = kPrefix .. "desktop",
-          flexGrow = 1,
-          value = d.desktop,
-          placeholder = "firefox.desktop or binary command",
-          focus = true,
-          controlSize = "sm",
-          onChange = function(v)
-            d.desktop = v
-          end,
+        "Launch Mode",
+        ui.row({ flexGrow = 1, gap = 6, align = "center" }, {
+          ui.button({
+            text = "Desktop App (.desktop)",
+            glyph = "app-window",
+            variant = isDesktopMode and "primary" or "outline",
+            controlSize = "sm",
+            height = 30,
+            onClick = function()
+              d.launch_mode = "desktop"
+              render()
+            end,
+          }),
+          ui.button({
+            text = "Custom Command",
+            glyph = "terminal-2",
+            variant = (not isDesktopMode) and "primary" or "outline",
+            controlSize = "sm",
+            height = 30,
+            onClick = function()
+              d.launch_mode = "command"
+              render()
+            end,
+          }),
         })
       )
     )
+    if isDesktopMode then
+      table.insert(
+        fields,
+        fieldRow(
+          "Desktop App",
+          ui.row({ flexGrow = 1, gap = 6, align = "center" }, {
+            ui.input({
+              key = kPrefix .. "desktop",
+              flexGrow = 1,
+              value = d.desktop,
+              placeholder = "Click 'Browse' or enter foo.desktop",
+              controlSize = "sm",
+              onChange = function(v)
+                d.desktop = v
+              end,
+            }),
+            ui.button({
+              text = "Browse",
+              glyph = "search",
+              variant = "secondary",
+              controlSize = "sm",
+              height = 30,
+              onClick = function()
+                appSearchQuery = ""
+                ensureAppsLoadedAsync(nil)
+                switchView("pick_app")
+              end,
+            }),
+          })
+        )
+      )
+    else
+      table.insert(
+        fields,
+        fieldRow(
+          "Command",
+          ui.input({
+            key = kPrefix .. "cmd_launch",
+            flexGrow = 1,
+            value = d.desktop,
+            placeholder = "e.g. kitty --class dev or /usr/bin/my-tool",
+            focus = true,
+            controlSize = "sm",
+            onChange = function(v)
+              d.desktop = v
+            end,
+          })
+        )
+      )
+    end
     table.insert(
       fields,
       fieldRow(
@@ -1799,6 +2057,8 @@ render = function()
     renderPromptView()
   elseif currentView == "add_step" then
     renderAddStepView()
+  elseif currentView == "pick_app" then
+    renderPickAppView()
   elseif currentView == "edit_step" then
     renderEditStepView()
   elseif currentView == "health" then
@@ -1830,6 +2090,7 @@ function onOpen()
   runStatus = noctalia.state.get("run_status")
   currentView = "main"
   confirmDeleteWf = false
+  ensureAppsLoadedAsync(nil)
   render()
 end
 
