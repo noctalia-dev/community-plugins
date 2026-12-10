@@ -1,0 +1,106 @@
+# Capture Center - see which apps use the camera, microphone, and screen, and control them.
+#
+# One headless [[service]] runs capture_center.py, which watches PipeWire (`pw-dump --monitor`),
+# and publishes its snapshot through noctalia.state. The bar widget, the panel, and the
+# control-center tile only read it and run actions from lib/actions.luau.
+
+id           = "voltcrash/capture-center"
+name         = "Capture Center"
+version      = "0.1.0"
+plugin_api   = 56
+author       = "voltcrash"
+license      = "MIT"
+icon         = "video"
+description  = "See which apps use your camera, microphone, and screen, with mic controls and a Stop Sharing button."
+tags         = ["bar", "panel", "service", "shortcut", "privacy", "indicator", "audio", "video"]
+dependencies = ["python3", "pw-dump", "pw-cli", "wpctl", "gst-launch-1.0"]
+
+[[setting]]
+key             = "ignored_apps"
+type            = "string_list"
+label_key       = "settings.ignored_apps.label"
+description_key = "settings.ignored_apps.description"
+default         = []
+
+[[setting]]
+key             = "camera_preview"
+type            = "select"
+label_key       = "settings.camera_preview.label"
+description_key = "settings.camera_preview.description"
+default         = "in_use"
+options         = [
+  { value = "in_use", label_key = "settings.camera_preview.in_use" },
+  { value = "always", label_key = "settings.camera_preview.always" },
+  { value = "never", label_key = "settings.camera_preview.never" },
+]
+
+[[setting]]
+key             = "mirror_preview"
+type            = "bool"
+label_key       = "settings.mirror_preview.label"
+description_key = "settings.mirror_preview.description"
+default         = true
+visible_when    = { key = "camera_preview", values = ["in_use", "always"] }
+
+[[setting]]
+key             = "virtual_camera"
+type            = "bool"
+label_key       = "settings.virtual_camera.label"
+description_key = "settings.virtual_camera.description"
+default         = false
+
+[[setting]]
+key             = "camera_color"
+type            = "color"
+label_key       = "settings.camera_color.label"
+default         = "#34C759"
+
+[[setting]]
+key             = "mic_color"
+type            = "color"
+label_key       = "settings.mic_color.label"
+default         = "#FF9F0A"
+
+[[setting]]
+key             = "screen_color"
+type            = "color"
+label_key       = "settings.screen_color.label"
+default         = "#AF52DE"
+
+[[setting]]
+key             = "scan_v4l2"
+type            = "bool"
+label_key       = "settings.scan_v4l2.label"
+description_key = "settings.scan_v4l2.description"
+default         = true
+advanced        = true
+
+[[service]]
+id    = "service"
+entry = "service.luau"
+
+[[widget]]
+id    = "indicator"
+entry = "widget.luau"
+
+  [[widget.setting]]
+  key             = "hide_when_idle"
+  type            = "bool"
+  label_key       = "settings.hide_when_idle.label"
+  description_key = "settings.hide_when_idle.description"
+  default         = true
+
+# Open with: noctalia msg panel-toggle voltcrash/capture-center:panel
+[[panel]]
+id         = "panel"
+entry      = "panel.luau"
+width      = 360
+height     = "content"
+max_height = 780
+placement  = "attached"
+position   = "auto"
+open_near_click = true
+
+[[shortcut]]
+id    = "mic-mute"
+entry = "shortcut.luau"
