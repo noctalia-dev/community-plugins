@@ -6,7 +6,7 @@ author = "voltcrash"
 license = "MIT"
 icon = "keyboard"
 description = "An on-screen keyboard that looks like the macOS Accessibility Keyboard, with typing suggestions and dwell clicking."
-dependencies = ["wtype", "noctalia"]
+dependencies = ["wtype", "noctalia", "wl-paste", "spd-say", "espeak-ng", "piper", "aplay", "kill", "timeout"]
 tags = ["bar", "service", "shortcut", "utility"]
 
 [[setting]]
@@ -88,6 +88,35 @@ options = [
 ]
 default = "top_right"
 
+[[setting]]
+key = "speech_voice"
+type = "string"
+label_key = "settings.speech_voice.label"
+description_key = "settings.speech_voice.description"
+default = ""
+
+[[setting]]
+key = "speech_rate"
+type = "int"
+label_key = "settings.speech_rate.label"
+description_key = "settings.speech_rate.description"
+default = 0
+min = -100
+max = 100
+step = 10
+
+[[setting]]
+key = "speech_controller"
+type = "select"
+label_key = "settings.speech_controller.label"
+description_key = "settings.speech_controller.description"
+options = [
+  { value = "automatic", label_key = "settings.speech_controller.options.automatic" },
+  { value = "always", label_key = "settings.speech_controller.options.always" },
+  { value = "never", label_key = "settings.speech_controller.options.never" },
+]
+default = "automatic"
+
 [[service]]
 id = "service"
 entry = "service.luau"
@@ -95,6 +124,16 @@ entry = "service.luau"
 [[layer]]
 id = "keyboard"
 entry = "keyboard.luau"
+layer = "top"
+anchors = ["top", "right"]
+margins = { top = 12, right = 12 }
+exclusive_zone = 0
+keyboard = "none"
+output = "focused"
+
+[[layer]]
+id = "controller"
+entry = "controller.luau"
 layer = "top"
 anchors = ["top", "right"]
 margins = { top = 12, right = 12 }

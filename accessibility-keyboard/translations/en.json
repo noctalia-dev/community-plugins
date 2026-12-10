@@ -60,6 +60,23 @@
       "options": {
         "off": "Off"
       }
+    },
+    "speech_voice": {
+      "label": "Speech voice",
+      "description": "Leave empty for the system voice. Otherwise a voice name from spd-say -L or espeak-ng --voices, or the full path to a Piper .onnx voice model."
+    },
+    "speech_rate": {
+      "label": "Speaking rate",
+      "description": "How fast selected text is read, from slow to fast. The middle is the normal rate."
+    },
+    "speech_controller": {
+      "label": "Show speech controller",
+      "description": "When the controller with play, pause, skip and speed buttons appears.",
+      "options": {
+        "automatic": "Automatically",
+        "always": "Always",
+        "never": "Never"
+      }
     }
   },
   "corner": {
@@ -79,5 +96,19 @@
     "top_right": "top-right",
     "bottom_left": "bottom-left",
     "bottom_right": "bottom-right"
+  },
+  "speech": {
+    "title": "Speak Selection",
+    "nothing": "Nothing to speak. Select some text first.",
+    "no_engine": "No speech engine found. Install speech-dispatcher, Piper or espeak-ng to have text read aloud.",
+    "no_engine_short": "No speech engine installed",
+    "failed": "The speech engine failed to speak the text.",
+    "back": "Previous sentence",
+    "forward": "Next sentence",
+    "play": "Speak",
+    "pause": "Pause",
+    "speed": "Speaking rate",
+    "stop": "Stop",
+    "stop_failed": "Could not stop the speech engine."
   }
 }

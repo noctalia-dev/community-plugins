@@ -1,5 +1,8 @@
 --!nonstrict
--- Sizes the keyboard draws with.
+-- Sizes the keyboard draws with. The service uses them too, to place the
+-- speech controller next to the keyboard.
+
+local Layout = require("./layout.luau")
 
 local M = {}
 
@@ -23,6 +26,18 @@ end
 -- Height of a key row of `units` key units, in pixels.
 function M.rowHeight(units, unit)
     return math.floor(units * unit + 0.5) - M.GAP
+end
+
+-- The keyboard's height in pixels, with or without the suggestion row.
+function M.height(unit, withSuggestions)
+    local height = 2 * (M.PADDING_V + M.BORDER) + M.TITLE_HEIGHT
+    if withSuggestions then
+        height += M.GAP + M.suggestionHeight(unit)
+    end
+    for _, row in ipairs(Layout.rows) do
+        height += M.GAP + M.rowHeight(row.height, unit)
+    end
+    return height
 end
 
 return M

@@ -18,29 +18,7 @@ local Suggest = require("./lib/suggest.luau")
 local command = require("./lib/command.luau")
 local warnMissingWtype = require("./lib/warn.luau")
 
--- Colours of the dark macOS Accessibility Keyboard.
-local C = {
-    panel = "#0b0b0c",
-    panelBorder = "#ffffff38",
-    key = "#2a2a2c",
-    keyBorder = "#5f5f63",
-    keyHover = "#3b3b3e",
-    keyPressed = "#7c7c81",
-    latched = "#55555a",
-    latchedBorder = "#f2f2f7",
-    locked = "#0a84ff",
-    lockedBorder = "#64b2ff",
-    text = "#ffffff",
-    dim = "#ffffffa6",
-    capsOff = "#ffffff30",
-    capsOn = "#30d158",
-    clear = "#00000000",
-    titleHover = "#ffffff26",
-    titleOn = "#ffffff38",
-    danger = "#a8322d",
-    dangerBorder = "#e0605a",
-    dangerHover = "#c03a34",
-}
+local C = require("./lib/colors.luau")
 
 local GAP = Metrics.GAP
 local KEY_RADIUS = 7
@@ -73,6 +51,14 @@ readSettings()
 local mods = {} -- modifier name -> { state = "latched" | "locked", side = "left" | "right" }
 local caps = false
 local menu = nil -- nil, "power", "confirm_reboot" or "confirm_shutdown"
+
+-- Opens or closes the power menu. The service reads "menu_open" to keep the
+-- speech controller clear of the row the menu adds.
+local function setMenu(name)
+    menu = name
+    noctalia.state.set("menu_open", name ~= nil)
+end
+setMenu(nil)
 local hovered = nil -- id of the control under the pointer
 local pressed = {} -- id -> nowMs() until which it shows as pressed
 local dwell = { id = nil, start = 0, done = false }
@@ -88,6 +74,12 @@ local render
 
 local function dwellOn()
     return noctalia.state.get(DWELL_KEY) == true
+end
+
+-- Whether Speak Selection is reading or paused, from the service.
+local function speaking()
+    local speech = noctalia.state.get("speech")
+    return type(speech) == "table" and speech.status ~= "idle"
 end
 
 -- ── Typing ──────────────────────────────────────────────────────────────────
@@ -264,7 +256,7 @@ local function press(key)
     elseif key.kind == "caps" then
         caps = not caps
     elseif key.kind == "power" then
-        menu = "power"
+        setMenu("power")
     elseif key.kind == "char" then
         if shortcutHeld() then
             wtype(chord(key.sym))
@@ -301,7 +293,7 @@ local function hide()
 end
 
 local function session(action)
-    menu = nil
+    setMenu(nil)
     noctaliaMsg({ "session", action })
     render()
 end
@@ -593,7 +585,7 @@ end
 
 local function openMenu(name)
     return function()
-        menu = name
+        setMenu(name)
         render()
     end
 end
@@ -660,6 +652,10 @@ local function titleBar()
             color = C.text,
         }),
         ui.row({ width = side, align = "center", justify = "end", gap = 4 }, {
+            -- Speak Selection: reads the selected text aloud, or stops.
+            titleButton("speak", "volume", function()
+                command("speak")
+            end, speaking()),
             titleButton("dwell", "clock", function()
                 noctalia.state.set(DWELL_KEY, not dwellOn())
             end, dwellOn()),
@@ -696,6 +692,10 @@ render = function()
     }, children))
     layer.setNeedsFrameTick(wantFrames(noctalia.nowMs()))
 end
+
+noctalia.state.watch("speech", function()
+    render()
+end)
 
 noctalia.state.watch(DWELL_KEY, function()
     dwell = { id = hovered, start = noctalia.nowMs(), done = hovered ~= nil }
