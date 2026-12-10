@@ -1,0 +1,55 @@
+id          = "zexorion/life-metrics"
+name        = "Life Metrics"
+version     = "1.0.0"
+plugin_api  = 43
+author      = "zexorion"
+license     = "MIT"
+tags        = ["bar", "panel", "time", "utility"]
+icon        = "hourglass"
+description = "Track your life in years, days, weeks, and months with visual year dot-matrix progress."
+
+# ── Plugin-level settings ─────────────────────────────────────────────────────
+
+[[setting]]
+key             = "birthDate"
+type            = "string"
+label_key       = "settings.birth_date.label"
+description_key = "settings.birth_date.description"
+default         = "2000-01-01"
+
+[[setting]]
+key             = "barDisplayMode"
+type            = "select"
+label_key       = "settings.bar_display_mode.label"
+description_key = "settings.bar_display_mode.description"
+default         = "year_percent"
+options         = [
+    { value = "year_percent",   label_key = "settings.bar_display_mode.year_percent" },
+    { value = "days_lived",     label_key = "settings.bar_display_mode.days_lived" },
+    { value = "years_days",     label_key = "settings.bar_display_mode.years_days" },
+    { value = "year_days_left", label_key = "settings.bar_display_mode.year_days_left" },
+]
+
+[[setting]]
+key             = "showBarIcon"
+type            = "bool"
+label_key       = "settings.show_bar_icon.label"
+description_key = "settings.show_bar_icon.description"
+default         = true
+
+# ── Panel ─────────────────────────────────────────────────────────────────────
+
+[[panel]]
+id              = "panel"
+entry           = "panel.luau"
+width           = 380
+height          = 555
+placement       = "floating"
+position        = "auto"
+open_near_click = true
+
+# ── Bar widget ────────────────────────────────────────────────────────────────
+
+[[widget]]
+id    = "bar"
+entry = "bar_widget.luau"
