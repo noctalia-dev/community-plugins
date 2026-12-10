@@ -49,6 +49,19 @@ plugins repository: add each script to `luciole-scripts-store/scripts/` and,
 optionally, a Markdown document with the same name plus `.md` (for example
 `File Options.md`) to `luciole-scripts-store/readme/`.
 
+## Bundled scripts
+
+The plugin ships three scripts. The panel's info button opens the same guide
+that is linked here.
+
+- **Browse KDE Connect Device** browses the files on a paired KDE Connect
+  device without leaving Luciole.
+  [Read the guide](readme/Browse%20KDE%20Connect%20Device.md).
+- **File Options** converts, compresses, rotates, crops, merges, and organizes
+  selected files and folders. [Read the guide](readme/File%20Options.md).
+- **Send via KDE Connect** shares selected files to a paired KDE Connect
+  device. [Read the guide](readme/Send%20via%20KDE%20Connect.md).
+
 ## Settings
 
 | Setting | Type | Default | Description |
