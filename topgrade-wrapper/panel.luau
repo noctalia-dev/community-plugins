@@ -58,12 +58,21 @@ local function setSpinnerTicking(on)
     end
 end
 
-local function tr(key, args)
-    return shared.tr(key, args)
+local tr = noctalia.tr
+
+local function request(action, key)
+    shared.request(action, key)
 end
 
-local function request(action)
-    shared.request(action)
+-- Managers the user flagged off for this round, as a set of step groups.
+local function leftOutSet()
+    local set = {}
+    if snapshot ~= nil and type(snapshot.skipped) == "table" then
+        for _, group in ipairs(snapshot.skipped) do
+            set[group] = true
+        end
+    end
+    return set
 end
 
 local function versionsShown()
@@ -89,6 +98,11 @@ end
 
 local function totalOf()
     return snapshot ~= nil and tonumber(snapshot.total) or 0
+end
+
+-- The command line the engine would launch right now, nil before it publishes.
+local function currentCommand()
+    return snapshot ~= nil and snapshot.command or nil
 end
 
 local function busy()
@@ -197,6 +211,9 @@ local function countRows()
     if snapshot == nil or type(snapshot.counts) ~= "table" then
         return rows
     end
+    local leftOut = leftOutSet()
+    local phase = phaseOf()
+    local canFlag = phase == "ready" or phase == "clean"
     local pending = {}
     for _, entry in ipairs(snapshot.counts) do
         if (tonumber(entry.n) or 0) > 0 then
@@ -214,10 +231,12 @@ local function countRows()
         local names = type(entry.items) == "table" and entry.items or {}
         local open = expanded[entry.key] == true and #names > 0
         listOpen = listOpen or open
-        local header = { gap = 8, align = "center", key = "count-" .. entry.key .. (open and "-open" or "") }
+        local group = entry.group
+        local included = not leftOut[group]
+        local label = { gap = 8, align = "center", flexGrow = 1, key = "count-" .. entry.key .. (open and "-open" or "") }
         if #names > 0 then
             local managerKey = entry.key
-            header.onClick = function()
+            label.onClick = function()
                 expanded[managerKey] = not expanded[managerKey]
                 -- Folding removes the rows the detail line was describing.
                 hoverKey = nil
@@ -225,14 +244,35 @@ local function countRows()
                 render()
             end
         end
-        table.insert(rows, ui.row(header, {
-            ui.glyph({
-                name = #names == 0 and "point" or (open and "chevron-down" or "chevron-right"),
-                size = 12,
-                color = "on_surface_variant",
+        local managerKey = entry.key
+        table.insert(rows, ui.row({ gap = 8, align = "center", key = "row-" .. entry.key }, {
+            ui.row(label, {
+                ui.glyph({
+                    name = #names == 0 and "point" or (open and "chevron-down" or "chevron-right"),
+                    size = 12,
+                    color = "on_surface_variant",
+                }),
+                ui.label({
+                    text = tr("count." .. entry.key),
+                    color = included and "on_surface" or "on_surface_variant",
+                    flexGrow = 1,
+                }),
+                ui.label({
+                    text = tostring(entry.n),
+                    color = included and "primary" or "on_surface_variant",
+                    fontWeight = "bold",
+                }),
             }),
-            ui.label({ text = tr("count." .. entry.key), color = "on_surface", flexGrow = 1 }),
-            ui.label({ text = tostring(entry.n), color = "primary", fontWeight = "bold" }),
+            -- Included in the upgrade or not. Only a finished check can be
+            -- flagged: while it runs the rows are still arriving.
+            ui.toggle({
+                key = "include-" .. entry.key,
+                checked = included,
+                enabled = canFlag,
+                onChange = function()
+                    request("toggle", managerKey)
+                end,
+            }),
         }))
 
         if open then
@@ -250,6 +290,38 @@ local function countRows()
                     }),
                 }))
             end
+        end
+    end
+    -- Steps topgrade would run that have no counter: no number and no list, but
+    -- still something the user can leave out of this update.
+    if type(snapshot.extras) == "table" then
+        local extras = {}
+        for _, extra in ipairs(snapshot.extras) do
+            table.insert(extras, extra)
+        end
+        table.sort(extras, function(a, b)
+            return a.name < b.name
+        end)
+        for _, extra in ipairs(extras) do
+            local included = not leftOut[extra.id]
+            local stepKey = "step:" .. extra.id
+            table.insert(rows, ui.row({ gap = 8, align = "center", key = "extra-" .. extra.id }, {
+                ui.glyph({ name = "point", size = 12, color = "on_surface_variant" }),
+                ui.label({
+                    text = extra.name,
+                    color = included and "on_surface" or "on_surface_variant",
+                    flexGrow = 1,
+                }),
+                ui.label({ text = tr("not_counted"), fontSize = 11, color = "on_surface_variant" }),
+                ui.toggle({
+                    key = "include-extra-" .. extra.id,
+                    checked = included,
+                    enabled = canFlag,
+                    onChange = function()
+                        request("toggle", stepKey)
+                    end,
+                }),
+            }))
         end
     end
     return rows
@@ -283,6 +355,47 @@ local function body()
         table.insert(children, ui.scroll({ key = "counts", flexGrow = 1, gap = 6 }, rows))
     else
         table.insert(children, ui.spacer({ key = "filler", flexGrow = 1 }))
+    end
+
+    if #rows > 0 and (phase == "ready" or phase == "clean") then
+        local left = leftOutSet()
+        local names = {}
+        for group in pairs(left) do
+            table.insert(names, group)
+        end
+        table.sort(names)
+        -- Everything that is not the system step is already out → offer the way
+        -- back; otherwise offer the shortcut.
+        local others, othersOut = 0, 0
+        for _, entry in ipairs(snapshot.counts or {}) do
+            if (tonumber(entry.n) or 0) > 0 and entry.group ~= "system" then
+                others += 1
+                othersOut += left[entry.group] and 1 or 0
+            end
+        end
+        for _, extra in ipairs(snapshot.extras or {}) do
+            others += 1
+            othersOut += left[extra.id] and 1 or 0
+        end
+        if others > 0 then
+            local allOut = othersOut == others
+            table.insert(children, ui.button({
+                key = "flag-shortcut" .. (allOut and "-all" or "-system"),
+                text = tr(allOut and "action_include_all" or "action_only_system"),
+                variant = "ghost",
+                tooltip = tr("tip_only_system"),
+                onClick = function()
+                    request(allOut and "include_all" or "only_system")
+                end,
+            }))
+        end
+        table.insert(children, ui.label({
+            key = "flag-caption",
+            text = #names > 0 and tr("left_out", { steps = table.concat(names, ", ") }) or tr("flag_hint"),
+            fontSize = 11,
+            color = "on_surface_variant",
+            maxLines = 2,
+        }))
     end
 
     -- The detail line is rendered for as long as any list is open, hovered or
@@ -405,6 +518,23 @@ render = function()
                 tooltip = tr("tip_run_now"),
                 onClick = function()
                     request("update")
+                end,
+            }),
+            -- Copies the command the Update button would launch with the
+            -- toggles as they are now, ready to paste into a terminal. The
+            -- engine republishes it on every toggle and setting change.
+            ui.button({
+                key = "header-copy" .. (currentCommand() ~= nil and "" or "-off"),
+                glyph = "copy",
+                variant = "ghost",
+                enabled = currentCommand() ~= nil and phase ~= "missing",
+                tooltip = tr("tip_copy_command"),
+                onClick = function()
+                    local command = currentCommand()
+                    if command ~= nil then
+                        noctalia.copyToClipboard(command, "text/plain")
+                        noctalia.notify(tr("title"), tr("copied_command"))
+                    end
                 end,
             }),
             -- Opens the settings window on this plugin's own page (the host
