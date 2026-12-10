@@ -363,6 +363,8 @@ VCAM_STOP_GRACE_S = 2.0
 VCAM_RESPAWN_S = 5.0
 # After the real camera fails to start, wait this long before trying it again.
 VCAM_INPUT_RETRY_S = 5.0
+# While the camera is on, how often to check whether the menu picked another camera.
+VCAM_SOURCE_CHECK_S = 0.5
 
 
 def read_framing(path):
@@ -396,6 +398,8 @@ class VirtualCamera:
         self.idle_since = None
         self.retry_at = 0.0
         self.spawn_at = 0.0
+        self.source_check_at = 0.0
+        self.wanted = False
         self.framing_mtime = None
         self.source_name = None
 
@@ -437,7 +441,7 @@ class VirtualCamera:
             os.close(self.out_fd)
         code = reap(self.pid) if self.pid is not None else None
         self.pid = self.cmd_fd = self.out_fd = None
-        self.ready = self.live = False
+        self.ready = self.live = self.wanted = False
         self.input_serial = self.idle_since = None
         return code
 
@@ -517,6 +521,7 @@ class VirtualCamera:
         before = self.info()
         node = find_vcam_node(objects)
         wanted = node is not None and self.ready and vcam_in_demand(objects, node["id"])
+        self.wanted = wanted
         source = self.source(cameras)
         # Never open a camera an app holds outside PipeWire (see held_directly).
         usable = source is not None and not source["heldDirectly"] and isinstance(source["serial"], int)
@@ -548,6 +553,10 @@ class VirtualCamera:
             self.retry_at = 0.0
         if self.idle_since is not None and now - self.idle_since >= VCAM_STOP_GRACE_S:
             self.stop()
+        if now >= self.source_check_at:
+            # A camera picked in the menu changes no PipeWire object, only the framing
+            # file; the update() that follows reads it.
+            self.source_check_at = now + VCAM_SOURCE_CHECK_S
 
     def next_wakeup(self):
         """When update() has something time-based to do, else None."""
@@ -558,6 +567,8 @@ class VirtualCamera:
             times.append(self.spawn_at)
         if self.retry_at:
             times.append(self.retry_at)
+        if self.wanted or self.input_serial is not None:
+            times.append(self.source_check_at)
         return min(times) if times else None
 
     def info(self, objects=None):
@@ -698,8 +709,7 @@ def watch_pipewire(scan_v4l2, direct, last, vcam):
             if vcam is not None and vcam.next_wakeup() is not None and now >= vcam.next_wakeup():
                 vcam.expire(now)
                 if ready:
-                    vcam.update(objects, snapshot(objects, direct)["camera"]["devices"], now)
-                    dirty_since = now - SETTLE_S  # publish right away
+                    dirty_since = 0.0  # publish right away; that runs vcam.update()
             if dirty_since is not None and (eof or now - dirty_since >= SETTLE_S):
                 dirty_since = None
                 if ready:
@@ -1098,6 +1108,9 @@ class VcamHelper:
         self.input_started = 0.0
         self.frames = 0
         self.announced_live = False
+        # videoconvertscale is GStreamer 1.22+; older versions convert and scale separately.
+        found = Gst.ElementFactory.find("videoconvertscale") is not None
+        self.scaler = "videoconvertscale" if found else "videoconvert ! videoscale"
         self.output = Gst.Pipeline.new("capture-center-camera")
         self.src = Gst.ElementFactory.make("appsrc", "src")
         # A passthrough videoconvert answers appsrc's allocation query; asked directly,
@@ -1109,6 +1122,11 @@ class VcamHelper:
         self.src.set_property("is-live", True)
         self.src.set_property("format", Gst.Format.TIME)
         self.src.set_property("do-timestamp", True)
+        # Keep at most two frames, dropping the oldest, so frames never pile up while no
+        # app reads them, and a reader never gets a backlog of stale ones.
+        self.src.set_property("max-bytes", 0)
+        self.src.set_property("max-buffers", 2)
+        self.src.set_property("leaky-type", "downstream")
         self.src.set_property("caps", Gst.Caps.from_string(self.caps()))
         sink.set_property("mode", "provide")
         sink.set_property("client-name", VCAM_NODE_NAME)
@@ -1137,7 +1155,7 @@ class VcamHelper:
         Gst = self.Gst
         pipeline = Gst.parse_launch(
             f"pipewiresrc name=camera target-object={int(serial)} client-name={VCAM_INPUT_APP_NAME} "
-            f"! videocrop name=crop ! videoconvertscale "
+            f"! videocrop name=crop ! {self.scaler} "
             f"! video/x-raw,format=NV12,width={VCAM_WIDTH},height={VCAM_HEIGHT},pixel-aspect-ratio=1/1 "
             f"! appsink name=frames max-buffers=1 drop=true sync=false emit-signals=true"
         )
@@ -1148,7 +1166,8 @@ class VcamHelper:
         pipeline.get_by_name("frames").connect("new-sample", self.on_sample)
         self.crop = pipeline.get_by_name("crop")
         self.input, self.input_started, self.frames, self.announced_live = pipeline, time.monotonic(), 0, False
-        self.framing_mtime = None  # apply the framing once the camera's size is known
+        # Apply the framing to the new videocrop once the camera's size is known.
+        self.framing_mtime, self.crop_size = None, None
         if pipeline.set_state(Gst.State.PLAYING) == Gst.StateChangeReturn.FAILURE:
             self.input_failed("Could not start the camera")
 
@@ -1182,7 +1201,6 @@ class VcamHelper:
         if mtime != self.framing_mtime:
             self.framing_mtime = mtime
             self.framing = framing_values(read_framing(self.framing_path) if mtime else {})
-            self.crop_size = None
         caps = self.crop.get_static_pad("sink").get_current_caps() if self.crop is not None else None
         if caps is None or caps.get_size() == 0:
             self.framing_mtime = None  # not negotiated yet; try again on the next poll
@@ -1194,8 +1212,12 @@ class VcamHelper:
             return
         box = crop_box(width, height, *self.framing)
         if box != self.crop_size:
+            old = self.crop_size or (0, 0, 0, 0)
             self.crop_size = box
-            for name, value in zip(("left", "right", "top", "bottom"), box):
+            # Shrink edges before growing others, so the streaming thread never sees a
+            # crop larger than the frame between two of these calls.
+            edges = sorted(zip(("left", "right", "top", "bottom"), box, old), key=lambda e: e[1] > e[2])
+            for name, value, _ in edges:
                 self.crop.set_property(name, value)
 
     def poll(self):
@@ -1245,7 +1267,9 @@ def vcam(args):
     pending = b""
     try:
         while helper.poll():
-            readable, _, _ = select.select([0], [], [], FRAMING_POLL_S)
+            # Commands wake this at once; the timeout only paces framing and error checks.
+            timeout = FRAMING_POLL_S if helper.input is not None else 1.0
+            readable, _, _ = select.select([0], [], [], timeout)
             if not readable:
                 continue
             chunk = os.read(0, 4096)
