@@ -1,0 +1,39 @@
+{
+  "settings": {
+    "hold_ms": {
+      "label": "Duração da pressão (ms)",
+      "description": "Por quanto tempo manter uma tecla gatilho pressionada antes de abrir a janela de ativação."
+    },
+    "activation_window_ms": {
+      "label": "Janela de ativação (ms)",
+      "description": "Tempo disponível, após detectar a pressão, para pressionar a tecla ativadora antes de cancelar o gesto."
+    },
+    "activator_key": {
+      "label": "Tecla ativadora",
+      "description": "Tecla pressionada enquanto você mantém uma tecla gatilho para abrir o seletor. Padrão: space. O seletor nunca recebe o foco do teclado, então cada pressionamento chega ao app em foco e é substituído pelo acento escolhido."
+    },
+    "backspace_before_inject": {
+      "label": "Apagar antes de inserir",
+      "description": "O gatilho e as pressões do ativador são removidos e o acento é digitado em uma única chamada wtype, sem repetir."
+    }
+  },
+  "panel": {
+    "title": "Acento rápido",
+    "no_trigger": "Nenhum gatilho ativo",
+    "selected": "Selecionado",
+    "hint_next": "Próximo",
+    "hint_insert": "Inserir",
+    "hint_config": "Gatilhos",
+    "hint_cancel": "Cancelar"
+  },
+  "config": {
+    "title": "Acento rápido — Gatilhos",
+    "description": "Adicione um caractere gatilho e suas opções de acento (separadas por vírgulas). A primeira opção fica selecionada por padrão. Exemplo: l → !,+,|",
+    "empty": "Nenhum gatilho. Clique em '+ Adicionar gatilho' para criar um.",
+    "add": "+ Adicionar gatilho",
+    "reset": "Restaurar padrões",
+    "saved": "Salvo",
+    "error_no_data_dir": "Erro: sem diretório de dados",
+    "save_error": "Erro ao salvar: "
+  }
+}

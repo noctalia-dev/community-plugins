@@ -1,0 +1,70 @@
+id = "fagdev07/quick-accentuation"
+name = "Quick Accentuation"
+version = "0.4.3"
+plugin_api = 56
+author = "fagdev07"
+license = "MIT"
+dependencies = ["wtype", "python3"]
+tags = ["utility", "panel", "language"]
+icon = "language"
+description = "Hold a key, press Space, pick an accent, release to insert it instantly. PowerToys Quick Accent for Noctalia."
+
+[[setting]]
+key = "hold_ms"
+type = "int"
+label_key = "settings.hold_ms.label"
+description_key = "settings.hold_ms.description"
+default = 200
+min = 80
+max = 2000
+
+[[setting]]
+key = "activation_window_ms"
+type = "int"
+label_key = "settings.activation_window_ms.label"
+description_key = "settings.activation_window_ms.description"
+default = 650
+min = 100
+max = 3000
+
+[[setting]]
+key = "activator_key"
+type = "string"
+label_key = "settings.activator_key.label"
+description_key = "settings.activator_key.description"
+default = "space"
+
+[[setting]]
+key = "backspace_before_inject"
+type = "bool"
+label_key = "settings.backspace_before_inject.label"
+description_key = "settings.backspace_before_inject.description"
+default = true
+
+[[panel]]
+id = "selector"
+entry = "panel.luau"
+width = 500
+height = "content"
+max_height = 280
+placement = "floating"
+position = "center"
+keyboard_focus = "none"
+dismiss_on_outside_click = false
+layer = "overlay"
+
+[[panel]]
+id = "config"
+entry = "config.luau"
+width = 560
+height = "content"
+max_height = 520
+placement = "floating"
+position = "center"
+keyboard_focus = "on_demand"
+dismiss_on_outside_click = true
+layer = "overlay"
+
+[[service]]
+id = "helper"
+entry = "service.luau"

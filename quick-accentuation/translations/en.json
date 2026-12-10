@@ -1,0 +1,38 @@
+{
+  "settings": {
+    "hold_ms": {
+      "label": "Hold duration (ms)",
+      "description": "How long to hold a trigger key before the activation window opens."
+    },
+    "activation_window_ms": {
+      "label": "Activation window (ms)",
+      "description": "Time after the hold is detected to press the activator before the gesture is cancelled."
+    },
+    "activator_key": {
+      "label": "Activator key",
+      "description": "Key pressed while holding a trigger key to open the selector. Default: space. The selector never takes keyboard focus, so each press reaches the focused app and is replaced by the chosen accent."
+    },
+    "backspace_before_inject": {
+      "label": "Backspace before inject",
+      "description": "The trigger and activator presses are removed and the accent is typed in one wtype call, never retried."
+    }
+  },
+  "panel": {
+    "title": "Quick Accent",
+    "no_trigger": "No active trigger",
+    "selected": "Selected",
+    "hint_next": "Next",
+    "hint_config": "Triggers Config",
+    "hint_cancel": "Cancel"
+  },
+  "config": {
+    "title": "Quick Accent — Triggers",
+    "description": "Add a trigger character and its accent options (comma-separated). First option is selected by default. Example: l → !,+,|",
+    "empty": "No triggers. Click '+ Add trigger' to create one.",
+    "add": "+ Add trigger",
+    "reset": "Reset defaults",
+    "saved": "Saved",
+    "error_no_data_dir": "Error: no data dir",
+    "save_error": "Save error: "
+  }
+}
