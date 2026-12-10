@@ -4,6 +4,8 @@ Select a word in any app, press a shortcut, and a popover shows its dictionary
 entry, synonyms and Wikipedia summary, much like Look Up on macOS. You can also
 type a word into the popover, the bar button or the launcher.
 
+![The Look Up popover showing the entry for "happy"](screenshots/popover.webp)
+
 ## Plugin
 
 | Field | Value |
