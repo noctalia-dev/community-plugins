@@ -1,0 +1,66 @@
+id           = "nicoleo13/kineticwe-keyboard-layouts"
+name         = "KineticWE Keyboard Layouts"
+version      = "1.0.0"
+plugin_api   = 9
+author       = "nicoleo13"
+license      = "MIT"
+icon         = "keyboard"
+description  = "Shows the current keyboard layout on the bar under KineticWE and cycles layouts on click."
+tags         = ["bar", "indicator", "service", "system"]
+dependencies = ["qdbus-qt6", "dbus-monitor"]
+
+# Headless bridge: watches the compositor's /Layouts DBus interface
+# (org.kde.KeyboardLayouts) and publishes the layout list plus the active
+# index on noctalia.state for the widget entry. The shell's built-in
+# keyboard_layout widget cannot do this on KineticWE: it only ships
+# Hyprland, Niri, Sway, Mango and Umbriel backends.
+[[service]]
+id    = "bridge"
+entry = "service.luau"
+
+# Bar indicator: keyboard glyph plus the layout label. Left click cycles to
+# the next layout, right click goes back to the previous one.
+[[widget]]
+id    = "widget"
+entry = "widget.luau"
+
+  [[widget.setting]]
+  key             = "show_glyph"
+  type            = "bool"
+  label_key       = "settings.show_glyph.label"
+  description_key = "settings.show_glyph.description"
+  default         = true
+
+  [[widget.setting]]
+  key             = "glyph"
+  type            = "glyph"
+  label_key       = "settings.glyph.label"
+  description_key = "settings.glyph.description"
+  default         = "keyboard"
+  visible_when    = { key = "show_glyph", values = ["true"] }
+
+  [[widget.setting]]
+  key             = "show_label"
+  type            = "bool"
+  label_key       = "settings.show_label.label"
+  description_key = "settings.show_label.description"
+  default         = true
+
+  [[widget.setting]]
+  key             = "display"
+  type            = "select"
+  label_key       = "settings.display.label"
+  description_key = "settings.display.description"
+  default         = "short"
+  visible_when    = { key = "show_label", values = ["true"] }
+  options         = [
+    { value = "short", label_key = "settings.display.options.short" },
+    { value = "full",  label_key = "settings.display.options.full" },
+  ]
+
+  [[widget.setting]]
+  key             = "hide_when_single_layout"
+  type            = "bool"
+  label_key       = "settings.hide_when_single_layout.label"
+  description_key = "settings.hide_when_single_layout.description"
+  default         = false
