@@ -584,7 +584,7 @@ local function renderMainView()
       gap = 5,
       align = "stretch",
     }, wfRows),
-    ui.row({ gap = 4, justify = "space_between" }, {
+    ui.row({ height = 32, gap = 4, align = "center", justify = "space_between" }, {
       ui.button({
         glyph = "edit",
         variant = "ghost",
@@ -872,7 +872,7 @@ local function renderMainView()
   end
 
   local rightChildren = {
-    ui.row({ gap = 6, align = "center" }, {
+    ui.row({ height = 34, gap = 6, align = "center" }, {
       ui.button({
         text = isRunning and noctalia.tr("panel.stop") or noctalia.tr("panel.run"),
         glyph = isRunning and "player-stop" or "player-play",
@@ -978,6 +978,7 @@ local function renderMainView()
   }, rightChildren)
 
   panel.render(ui.column({
+    key = "view:main",
     padding = 14,
     gap = 12,
     flexGrow = 1,
@@ -1036,6 +1037,7 @@ local function renderNewWorkflowView()
   end
 
   panel.render(ui.column({
+    key = "view:new_workflow:" .. tostring(viewNonce),
     padding = 14,
     gap = 12,
     flexGrow = 1,
@@ -1043,7 +1045,7 @@ local function renderNewWorkflowView()
   }, {
     buildHeader("Create a blank workflow or start from a template", true),
     ui.separator({}),
-    ui.row({ gap = 8, align = "center" }, {
+    ui.row({ height = 38, gap = 8, align = "center" }, {
       ui.input({
         key = "new_wf_input:" .. tostring(viewNonce),
         flexGrow = 1,
@@ -1097,6 +1099,7 @@ local function renderPromptView()
   end
 
   panel.render(ui.column({
+    key = "view:prompt:" .. tostring(viewNonce),
     padding = 14,
     gap = 12,
     flexGrow = 1,
@@ -1104,7 +1107,7 @@ local function renderPromptView()
   }, {
     buildHeader(subtitle, true),
     ui.separator({}),
-    ui.column({ gap = 10, paddingV = 8, align = "stretch" }, {
+    ui.column({ gap = 12, paddingV = 8, align = "stretch" }, {
       ui.input({
         key = "prompt_input:" .. tostring(viewNonce),
         value = promptValue,
@@ -1119,11 +1122,12 @@ local function renderPromptView()
           submitPrompt()
         end,
       }),
-      ui.row({ gap = 8, justify = "end" }, {
+      ui.row({ height = 36, gap = 8, align = "center", justify = "end" }, {
         ui.button({
           text = noctalia.tr("panel.cancel"),
           variant = "outline",
           controlSize = "sm",
+          height = 32,
           onClick = function()
             switchView("main")
           end,
@@ -1132,6 +1136,7 @@ local function renderPromptView()
           text = actionText,
           variant = "primary",
           controlSize = "sm",
+          height = 32,
           onClick = function()
             submitPrompt()
           end,
@@ -1223,6 +1228,7 @@ local function renderAddStepView()
   end
 
   panel.render(ui.column({
+    key = "view:add_step:" .. tostring(viewNonce),
     padding = 14,
     gap = 10,
     flexGrow = 1,
@@ -1230,7 +1236,7 @@ local function renderAddStepView()
   }, {
     buildHeader("Add a step to '" .. selectedWorkflow .. "'", true),
     ui.separator({}),
-    ui.row({ gap = 6 }, {
+    ui.row({ height = 34, gap = 6, align = "center" }, {
       ui.button({
         text = "Command",
         glyph = "app-window",
@@ -1412,8 +1418,17 @@ local function renderEditStepView()
     end
     table.insert(
       fields,
-      ui.row({ gap = 18, align = "center", paddingV = 4 }, {
-        ui.row({ gap = 6, align = "center" }, {
+      ui.row({
+        paddingH = 12,
+        paddingV = 8,
+        radius = 8,
+        fill = "surface_container_low",
+        border = "outline_variant/0.25",
+        borderWidth = 1,
+        align = "center",
+        justify = "space_between",
+      }, {
+        ui.row({ gap = 8, align = "center" }, {
           ui.label({ text = "Silent", fontSize = 12, color = "on_surface" }),
           ui.toggle({
             key = kPrefix .. "silent",
@@ -1424,7 +1439,7 @@ local function renderEditStepView()
             end,
           }),
         }),
-        ui.row({ gap = 6, align = "center" }, {
+        ui.row({ gap = 8, align = "center" }, {
           ui.label({ text = "Terminal", fontSize = 12, color = "on_surface" }),
           ui.toggle({
             key = kPrefix .. "terminal",
@@ -1435,7 +1450,7 @@ local function renderEditStepView()
             end,
           }),
         }),
-        ui.row({ gap = 6, align = "center" }, {
+        ui.row({ gap = 8, align = "center" }, {
           ui.label({ text = "Parallel", fontSize = 12, color = "on_surface" }),
           ui.toggle({
             key = kPrefix .. "parallel",
@@ -1665,6 +1680,7 @@ local function renderEditStepView()
 
   local titleText = editStepIndex and ("Edit Step #" .. tostring(editStepIndex)) or "New Step"
   panel.render(ui.column({
+    key = "view:edit_step:" .. tostring(viewNonce),
     padding = 14,
     gap = 10,
     flexGrow = 1,
@@ -1672,12 +1688,27 @@ local function renderEditStepView()
   }, {
     buildHeader(titleText .. " (" .. tostring(d.type) .. ")", true),
     ui.separator({}),
-    ui.scroll({ flexGrow = 1, gap = 8, align = "stretch" }, fields),
-    ui.row({ gap = 8, justify = "end" }, {
+    ui.scroll({
+      key = kPrefix .. "scroll",
+      flexGrow = 1,
+      gap = 10,
+      paddingH = 2,
+      paddingV = 2,
+      align = "stretch",
+    }, fields),
+    ui.separator({}),
+    ui.row({
+      key = kPrefix .. "footer",
+      height = 36,
+      gap = 8,
+      align = "center",
+      justify = "end",
+    }, {
       ui.button({
         text = noctalia.tr("panel.cancel"),
         variant = "outline",
         controlSize = "sm",
+        height = 32,
         onClick = function()
           switchView("main")
         end,
@@ -1687,6 +1718,7 @@ local function renderEditStepView()
         glyph = "check",
         variant = "primary",
         controlSize = "sm",
+        height = 32,
         onClick = function()
           saveStepEditor()
         end,
@@ -1743,6 +1775,7 @@ local function renderHealthView()
   end
 
   panel.render(ui.column({
+    key = "view:health:" .. tostring(viewNonce),
     padding = 14,
     gap = 12,
     flexGrow = 1,
