@@ -92,6 +92,7 @@ height     = "content"
 max_height = 780
 placement  = "attached"
 position   = "auto"
+open_near_click = true
 
 [[shortcut]]
 id    = "mic-mute"
