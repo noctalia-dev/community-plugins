@@ -101,9 +101,9 @@ noctalia msg plugin voltcrash/capture-center:service all dump
   a few seconds after the menu closes, or once the camera stops sending frames. A helper
   that was killed leaves its socket behind; the next one removes it. The preview's own
   camera stream does not count as an app using the camera, and it never switches to a
-  different camera when the chosen one goes away. On GStreamer 1.22 and later it
-  converts and scales each frame in one pass, which roughly halves `gst-launch-1.0`'s
-  memory.
+  different camera when the chosen one goes away. On GStreamer 1.22 and later (checked
+  with `gst-inspect-1.0 --exists videoconvertscale` when the preview starts) it converts
+  and scales each frame in one pass, which roughly halves `gst-launch-1.0`'s memory.
 - **Actions.** Muting, volume, and input selection run `wpctl set-mute`, `wpctl
   set-volume`, and `wpctl set-default`. **Stop Sharing** runs `pw-cli destroy` on the
   screencast stream the app reads from, which ends the share; the app sees its stream
