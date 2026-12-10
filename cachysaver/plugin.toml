@@ -1,0 +1,14 @@
+id = "kadhiravaneg/cachysaver"
+name = "CachySaver"
+version = "0.6.2"
+plugin_api = 24
+author = "KADHIRAVANEG"
+license = "MIT"
+icon = "device-desktop"
+description = "Toggle automatic CachySaver animations from the bar"
+tags = ["bar", "animation", "niri"]
+dependencies = ["cachysaver"]
+
+[[widget]]
+id = "toggle"
+entry = "widget.luau"
