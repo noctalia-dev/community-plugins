@@ -559,6 +559,18 @@ local function onScanGamesClick()
   runGameScanner(dir)
 end
 
+local function onScanAppsClick()
+  if gameScanRequested or scanRequested then
+    pcall(function() noctalia.notify("Metro", "A scan is already in progress") end)
+    return
+  end
+  if detectGameLauncher() then
+    onScanGamesClick()
+  else
+    rescanApps()
+  end
+end
+
 local function appById(id)
   for _, a in ipairs(apps) do if a.id == id then return a end end
   return nil
@@ -591,13 +603,47 @@ local function filteredApps()
   local ok, mr = pcall(function() return noctalia.getConfig("max_results") end)
   if ok and tonumber(mr) then maxResults = tonumber(mr) end
   local limit = (q == "") and 120 or maxResults
-  local out = {}
-  for _, a in ipairs(apps) do
-    local hidden = isHiddenApp(a.id)
-    if (showHidden or not hidden) and (q == "" or contains(a.name, q) or contains(a.generic, q) or contains(a.id, q)) then
-      table.insert(out, a)
-      if #out >= limit then break end
+  if q == "" then
+    local out = {}
+    for _, a in ipairs(apps) do
+      if showHidden or not isHiddenApp(a.id) then
+        table.insert(out, a)
+        if #out >= limit then break end
+      end
     end
+    return out
+  end
+  -- Rank name matches above id/generic matches so e.g. searching "steam"
+  -- surfaces the Steam app itself instead of being flooded by every
+  -- "Steam game" generic match within the result limit.
+  local lq = lower(q)
+  local scored = {}
+  for idx, a in ipairs(apps) do
+    if showHidden or not isHiddenApp(a.id) then
+      local nameL = lower(a.name or "")
+      local score = nil
+      if nameL == lq then
+        score = 100
+      elseif string.sub(nameL, 1, #lq) == lq then
+        score = 80
+      elseif contains(a.name, q) then
+        score = 60
+      elseif contains(a.id, q) then
+        score = 40
+      elseif contains(a.generic, q) then
+        score = 20
+      end
+      if score then table.insert(scored, { app = a, score = score, idx = idx }) end
+    end
+  end
+  table.sort(scored, function(x, y)
+    if x.score ~= y.score then return x.score > y.score end
+    return x.idx < y.idx
+  end)
+  local out = {}
+  for _, s in ipairs(scored) do
+    table.insert(out, s.app)
+    if #out >= limit then break end
   end
   return out
 end
@@ -1442,22 +1488,22 @@ function render()
 
   -- One shared footer across the apps and tiles panes.
   local cooldownLeft = rescanCooldownLeftMs()
-  local rescanText = "Rescan"
-  if cooldownLeft > 0 then
-    rescanText = "Rescan (" .. tostring(math.ceil(cooldownLeft / 1000)) .. "s)"
+  local scanAppsText = "Scan apps"
+  if gameScanRequested then
+    scanAppsText = "Scanning..."
+  elseif cooldownLeft > 0 then
+    scanAppsText = "Scan apps (" .. tostring(math.ceil(cooldownLeft / 1000)) .. "s)"
   end
+  local scanAppsEnabled = not gameScanRequested and not scanRequested and (detectGameLauncher() ~= nil or cooldownLeft <= 0)
   local footerChildren = {
     ui.label({ text = tostring(#apps) .. " apps", fontSize = 10, color = "on_surface/0.5", flexGrow = 1 }),
     ui.button({ text = (showHidden and "Hide hidden" or "Show hidden"), variant = "ghost", onClick = "toggleShowHidden" }),
   }
-  if detectGameLauncher() then
-    table.insert(footerChildren, ui.button({ text = "Scan games", variant = "ghost", enabled = not gameScanRequested and not scanRequested, tooltip = "Scan games via Game Launcher", onClick = function() onScanGamesClick() end }))
-  end
+  table.insert(footerChildren, ui.button({ text = scanAppsText, variant = "ghost", enabled = scanAppsEnabled, tooltip = "Scan apps (and games via Game Launcher, if installed)", onClick = function() onScanAppsClick() end }))
   local dupeCount = #duplicateLosers()
   local dupeText = "Remove duplicates"
   if dupeCount > 0 then dupeText = "Remove duplicates (" .. tostring(dupeCount) .. ")" end
   table.insert(footerChildren, ui.button({ text = dupeText, variant = "ghost", tooltip = "Hide duplicate entries, preferring Steam games", onClick = function() removeDuplicates() end }))
-  table.insert(footerChildren, ui.button({ text = rescanText, variant = "ghost", enabled = cooldownLeft <= 0, tooltip = cooldownLeft > 0 and "Rescan available soon" or "Rescan apps", onClick = "rescanApps" }))
   table.insert(footerChildren, ui.button({ text = "Close", variant = "ghost", onClick = function() panel.close() end }))
   table.insert(footerChildren, ui.button({ glyph = "settings", variant = "ghost", tooltip = "Settings", onClick = function() panel.close(); pcall(function() noctalia.runAsync({"noctalia","msg","settings-open"}) end) end }))
   table.insert(footerChildren, ui.button({ glyph = "power", variant = "ghost", tooltip = "Power", onClick = function() pcall(function() noctalia.togglePanel("session") end); panel.close() end }))
