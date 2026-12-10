@@ -1,7 +1,7 @@
 id = "dae/metro-launcher"
 name = "Metro"
 version = "0.1.0"
-plugin_api = 52
+plugin_api = 56
 author = "dae"
 license = "MIT"
 icon = "layout-grid"
