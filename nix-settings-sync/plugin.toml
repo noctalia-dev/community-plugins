@@ -1,0 +1,61 @@
+# Nix Settings Sync. The service keeps Noctalia's GUI layer (settings.toml in the state
+# dir) and a Nix file in step, in both directions: a change in the GUI is written to the
+# file, and a file changed from outside (a git pull) is written into settings.toml. The
+# shortcut tile opens the panel (right-click exports). Nothing is built or switched by
+# the plugin. Based on dmopp/settings-to-nix by dMopp (MIT), which only exports.
+
+id = "valerie9686/nix-settings-sync"
+name = "Nix Settings Sync"
+version = "1.0.0"
+plugin_api = 24
+author = "Valerie9686"
+license = "MIT"
+icon = "snowflake"
+description = "Keeps your Noctalia GUI settings and a Nix file in sync both ways, to share them between devices via git."
+tags = ["shortcut", "service", "nixos", "utility"]
+dependencies = ["nix", "coreutils"]
+
+[[setting]]
+key = "target_path"
+type = "file"
+label_key = "settings.target_path.label"
+description_key = "settings.target_path.description"
+default = "~/.config/noctalia/gui-settings.nix"
+extensions = [".nix"]
+
+[[setting]]
+key = "sync"
+type = "bool"
+label_key = "settings.sync.label"
+description_key = "settings.sync.description"
+default = true
+
+[[setting]]
+key = "local_keys"
+type = "string_list"
+label_key = "settings.local_keys.label"
+description_key = "settings.local_keys.description"
+default = []
+
+[[setting]]
+key = "strip_keys"
+type = "string_list"
+label_key = "settings.strip_keys.label"
+description_key = "settings.strip_keys.description"
+default = []
+
+[[shortcut]]
+id = "export"
+entry = "shortcut.luau"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 420
+height = 380
+placement = "attached"
+position = "top_right"
+
+[[service]]
+id = "service"
+entry = "service.luau"
