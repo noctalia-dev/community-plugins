@@ -159,9 +159,11 @@ class NoiseFloor:
     def __init__(self):
         self.db = -50.0
 
+    LOWEST_DB = -70  # gated mics send digital silence between words; stop there
+
     def thresholds(self, db):
-        if db > -90:  # skip digital silence (stream start-up), which is not room noise
-            self.db += (db - self.db) * (self.DOWN if db < self.db else self.UP)
+        db = max(db, self.LOWEST_DB)
+        self.db += (db - self.db) * (self.DOWN if db < self.db else self.UP)
         quiet = self.db + self.MARGIN_DB
         return quiet, quiet + self.SPAN_DB
 
