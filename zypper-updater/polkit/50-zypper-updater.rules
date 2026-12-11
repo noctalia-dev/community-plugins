@@ -1,0 +1,24 @@
+/* Noctalia Zypper Updater - Passwordless Update Policy
+ *
+ * Grants authorization for the dedicated zypper-updater-helper script
+ * to active local users in the wheel or sudo group.
+ *
+ * The helper strictly restricts operations to `zypper dup` / `zypper update`
+ * with validated package names, preventing arbitrary command execution as root.
+ *
+ * Install:
+ *   sudo ./scripts/install.sh
+ *
+ * Remove:
+ *   sudo ./scripts/install.sh --uninstall
+ */
+polkit.addRule(function(action, subject) {
+    if (action.id == "org.freedesktop.policykit.exec" &&
+        action.lookup("program") == "/usr/local/bin/zypper-updater-helper" &&
+        subject.active == true && subject.local == true &&
+        (subject.isInGroup("wheel") || subject.isInGroup("sudo"))) {
+        return polkit.Result.YES;
+    }
+
+    return polkit.Result.NOT_HANDLED;
+});
