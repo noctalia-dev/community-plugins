@@ -66,7 +66,9 @@ local KEY_TAIL = string.rep("[%w_%-]", 9)
 
 local function safeText(value)
     local text = noctalia.string.trim(tostring(value or ""))
-    text = text:gsub("%s+", " ")
+    if text:find("  ", 1, true) or text:find("[%c]") then
+        text = text:gsub("%s+", " ")
+    end
 
     -- Capped before the redaction: the patterns are the expensive part, and a
     -- callback that overruns its CPU budget loses the whole report.
@@ -78,19 +80,45 @@ local function safeText(value)
         text = string.sub(text, 1, boundary) .. "..."
     end
 
+    -- Most fields in a report (labels, percentages, timestamps, plan names) have
+    -- no key/value separator and no token prefix. Skip lowercasing and pattern
+    -- scans when nothing can match.
+    local hasColon = text:find(":", 1, true) ~= nil
+    local hasEquals = text:find("=", 1, true) ~= nil
+    local hasSep = hasColon or hasEquals
+    local hasSk = text:find("sk-", 1, true) ~= nil
+    local hasBearer = text:find("[Bb][Ee][Aa][Rr][Ee][Rr]") ~= nil
+    if not hasSep and not hasSk and not hasBearer then return text end
+
     -- A literal search gates each keyword's patterns. Gating on the separator
-    -- does not work: `=` and `:` turn up in ratios, clock times and URLs.
+    -- alone does not work: `=` and `:` turn up in ratios, clock times and URLs.
     local lower = text:lower()
 
-    for _, secret in ipairs(SECRET_PATTERNS) do
-        if lower:find(secret.word, 1, true) then
-            -- Fail closed on quoted diagnostics, including escaped quotes and
-            -- values cut by the length cap: omit the remainder of the line.
-            if text:find('"', 1, true) or text:find("'", 1, true) then
-                text = text:gsub(secret.quoted, "%1<redacted>")
+    if hasSep then
+        local hasQuote = text:find('"', 1, true) ~= nil or text:find("'", 1, true) ~= nil
+        for _, secret in ipairs(SECRET_PATTERNS) do
+            if lower:find(secret.word, 1, true) then
+                -- Fail closed on quoted diagnostics, including escaped quotes and
+                -- values cut by the length cap: omit the remainder of the line.
+                if hasQuote then
+                    text = text:gsub(secret.quoted, "%1<redacted>")
+                end
+                if hasEquals then
+                    text = text:gsub(secret.assign, "%1<redacted>")
+                end
+                if hasColon then
+                    text = text:gsub(secret.colon, secret.keepsReadings and redactColon or "%1<redacted>")
+                end
             end
-            text = text:gsub(secret.assign, "%1<redacted>")
-            text = text:gsub(secret.colon, secret.keepsReadings and redactColon or "%1<redacted>")
+        end
+
+        for word, pattern in pairs(HEADER_PATTERNS) do
+            if lower:find(word, 1, true) then text = text:gsub(pattern, "%1<redacted>") end
+        end
+
+        -- Credentials in the userinfo half of a URL the CLI echoed back.
+        if hasColon and lower:find("://", 1, true) then
+            text = text:gsub("(://)[^%s/@]+:[^%s/@]+(@)", "%1<redacted>%2")
         end
     end
 
@@ -98,21 +126,48 @@ local function safeText(value)
         text = text:gsub("([Bb][Ee][Aa][Rr][Ee][Rr]%s+)" .. SECRET_VALUE, "%1<redacted>")
     end
 
-    for word, pattern in pairs(HEADER_PATTERNS) do
-        if lower:find(word, 1, true) then text = text:gsub(pattern, "%1<redacted>") end
-    end
-
-    -- Credentials in the userinfo half of a URL the CLI echoed back.
-    if lower:find("://", 1, true) then
-        text = text:gsub("(://)[^%s/@]+:[^%s/@]+(@)", "%1<redacted>%2")
-    end
-
     -- Anchored at a word start, so "desk-top" is not a key.
-    if lower:find("sk-", 1, true) then
+    if hasSk then
         text = text:gsub("%f[%w](sk%-)" .. KEY_TAIL .. "[%w_%-]*", "%1<redacted>")
     end
 
     return text
+end
+
+-- Classify table keys once and reuse across the report and future polls.
+-- Schema keys (`id`, `label`, `percent`, `detail`, ...) repeat hundreds of times
+-- per report, so avoiding repeated `lower()` + `find()` loops saves most of the
+-- poller callback's CPU budget.
+local KEY_CLASS_LIMIT = 256
+local keyClassCache = {}
+local keyClassCount = 0
+
+local function classifyKey(key)
+    local cached = keyClassCache[key]
+    if cached ~= nil then return cached end
+    local lower = key:lower()
+    local kind = "safe"
+    if lower:find("authorization", 1, true) ~= nil or lower:find("cookie", 1, true) ~= nil then
+        kind = "redact"
+    else
+        for _, secret in ipairs(SECRET_PATTERNS) do
+            if lower:find(secret.word, 1, true) then
+                if secret.keepsReadings then
+                    kind = "token"
+                else
+                    kind = "redact"
+                    break
+                end
+            end
+        end
+    end
+    if keyClassCount >= KEY_CLASS_LIMIT then
+        keyClassCache = {}
+        keyClassCount = 0
+    end
+    keyClassCache[key] = kind
+    keyClassCount = keyClassCount + 1
+    return kind
 end
 
 -- Every string, not just the error: a plan name is CLI text too.
@@ -126,14 +181,11 @@ local function scrub(value, cache)
     for key, inner in pairs(value) do
         local sensitive = false
         if type(key) == "string" then
-            local lower = key:lower()
-            sensitive = lower:find("authorization", 1, true) ~= nil
-                or lower:find("cookie", 1, true) ~= nil
-            for _, secret in ipairs(SECRET_PATTERNS) do
-                if lower:find(secret.word, 1, true)
-                    and not (secret.keepsReadings and isReading(key .. ":", tostring(inner))) then
-                    sensitive = true
-                end
+            local kind = classifyKey(key)
+            if kind == "redact" then
+                sensitive = true
+            elseif kind == "token" then
+                sensitive = not isReading(key .. ":", tostring(inner))
             end
         end
         if sensitive then value[key] = "<redacted>" else value[key] = scrub(inner, cache) end
@@ -262,11 +314,16 @@ local function queueRefresh()
 end
 
 local function keepAntigravityReading(report)
-    local previous = noctalia.state.get("report")
-    if type(previous) ~= "table" or type(previous.entries) ~= "table" then return end
+    local previous = nil
+    local loaded = false
     for index, entry in ipairs(report.entries) do
         if type(entry) == "table" and shared.baseProvider(entry.id) == "antigravity"
             and shared.warning(entry):lower():find("no local server found", 1, true) then
+            if not loaded then
+                loaded = true
+                previous = noctalia.state.get("report")
+            end
+            if type(previous) ~= "table" or type(previous.entries) ~= "table" then return end
             for _, old in ipairs(previous.entries) do
                 if type(old) == "table" and old.id == entry.id
                     and not shared.unavailable(old) and type(old.metrics) == "table"
