@@ -628,8 +628,9 @@ for _, provider in ipairs({ "openai", "antigravity" }) do
                 }
             end
             local vertical = loadBar({vendor=provider, vertical=true, visualization=layout}, {entries={reading}})
-            assert(containsGlyph(vertical.rendered(), "clock-exclamation", "secondary") == stale,
-                "vertical stale indicator must follow reading age in every layout")
+            local identity = provider == "antigravity" and "brand-google" or "brand-openai"
+            assert(glyphColor(vertical.rendered(), identity) == (stale and "secondary" or "on_surface"),
+                "vertical identity color must distinguish stale data without another icon")
             assert(containsText(vertical.rendered(), "40%"), "vertical readings must retain their cached percentage")
             assert(containsGlyph(vertical.rendered(), provider == "antigravity" and "brand-google" or "brand-openai"),
                 "every layout must identify the provider or model")
@@ -1168,5 +1169,28 @@ do
         assert(containsText(bar.rendered(), "Codex") == (layout == "named"), "only named layout adds a name")
         assert((bar.allocations.progress or 0) > 0 == (layout == "gauge"), "only meter layout builds gauges")
     end
+end
+do
+    local report={entries={entry("openai","Codex",40)}}
+    local bar=loadBar({},report)
+    local before=countNodes(bar.rendered())
+    bar.publishState("polling",true)
+    assert(countNodes(bar.rendered())==before,"polling must not change bar geometry")
+    local pending=false
+    for _,row in ipairs(bar.tooltip()) do if row.value=="ui.refreshing" then pending=true end end
+    assert(pending,"polling must be identified in the tooltip")
+    report.entries[1].stale=true
+    bar.publish(report)
+    assert(countNodes(bar.rendered())==before,"stale data must not widen the bar")
+    assert(glyphColor(bar.rendered(),"brand-openai")=="secondary","stale identity must be distinct from failure")
+end
+do
+    local bar=loadBar({},nil)
+    local before=bar.rendered()
+    bar.publishState("polling",true)
+    assert(bar.tooltip()[1].value=="ui.refreshing", "first read must be loading rather than unconfigured")
+    assert(bar.rendered()==before,"loading must only update tooltip metadata")
+    bar.publishState("polling",false)
+    assert(bar.tooltip()[1].value=="ui.waiting", "empty idle state must remain distinct from loading")
 end
 io.write("ok: account selection, unavailable providers, and a steady capsule\n")

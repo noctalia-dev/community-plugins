@@ -26,6 +26,7 @@ local MAX_TOOLTIP_ROWS = 10
 local report = nil
 
 local failure = NO_FAILURE
+local polling = false
 local scrollOffset = 0
 local scrollTargetId = nil
 
@@ -289,6 +290,7 @@ end
 
 local function providerChip(entry, refreshFailed, isVertical)
     entry = barQuotaEntry(entry)
+    local identityColor = refreshFailed and "error" or entry.stale == true and "secondary" or "on_surface"
     if shared.readFailure(entry) then
         local nodes = {
             readingGlyph(providerGlyph(entry.id, entry.brand), "error"),
@@ -310,7 +312,7 @@ local function providerChip(entry, refreshFailed, isVertical)
     local hasSubmodels = #submodels > 0
 
     local glyph = not hasSubmodels
-        and readingGlyph(providerGlyph(entry.id, entry.brand), refreshFailed and "error" or "on_surface") or nil
+        and readingGlyph(providerGlyph(entry.id, entry.brand), identityColor) or nil
     local valueNode = nil
     if hasSubmodels then
         local parts = {}
@@ -321,7 +323,7 @@ local function providerChip(entry, refreshFailed, isVertical)
                 or severityRole(shownMetric, "on_surface")
             local rowChildren = {
                 readingGlyph(item.glyph or providerGlyph(entry.id, entry.brand),
-                    refreshFailed and "error" or "on_surface"),
+                    identityColor),
             }
             if showName and not isVertical then
                 rowChildren[#rowChildren + 1] = ui.label({
@@ -369,9 +371,6 @@ local function providerChip(entry, refreshFailed, isVertical)
         end
         local reading = hasSubmodels and valueNode or withCountdown(valueNode, metric, true)
         if reading ~= nil then vertNodes[#vertNodes + 1] = reading end
-        if entry.stale == true then
-            vertNodes[#vertNodes + 1] = ui.glyph({ name = "clock-exclamation", size = 11, color = "secondary" })
-        end
         return ui.column({ gap = 2, align = "center" }, vertNodes), hasSubmodels
     end
 
@@ -395,21 +394,11 @@ local function providerChip(entry, refreshFailed, isVertical)
         add(barNode)
     end
 
-    if entry.stale == true then
-        add(ui.glyph({ name = "clock-exclamation", size = 11, color = "secondary" }))
-    end
     return ui.row({ gap = 6, align = "center" }, nodes), hasSubmodels
 end
 
 local function windowTitle(title, metric)
-    local seconds = tonumber(metric and metric.window_secs)
-    local tag = tostring(metric and metric.label or "")
-    if seconds ~= nil and seconds > 0 and seconds < math.huge then
-        if seconds % 86400 == 0 then tag = string.format("%.0f", seconds / 86400) .. "d"
-        elseif seconds % 3600 == 0 then tag = string.format("%.0f", seconds / 3600) .. "h"
-        elseif seconds % 60 == 0 then tag = string.format("%.0f", seconds / 60) .. "m"
-        else tag = tostring(seconds) .. "s" end
-    end
+    local tag = shared.windowLabel(metric)
     if tag == "" or tag == title then return title end
     if tag:sub(1, #title + 1) == title .. " " then return tag end
     return title .. " " .. tag
@@ -433,6 +422,7 @@ local function tooltipSummary(picked, hidden)
         return { { key = noctalia.tr("ui.title"), value = noctalia.tr("ui.error." .. failure.code) }, more }
     end
     if #picked == 0 then
+        if polling then return { { key = noctalia.tr("ui.title"), value = noctalia.tr("ui.refreshing") } } end
         local down = unavailablePinnedEntry()
         if down ~= nil then
             return { { key = tostring(down.display_name or down.id), value = noctalia.tr("ui.unavailable") }, more }
@@ -491,6 +481,7 @@ local function tooltipSummary(picked, hidden)
         end
     end
     local footer = {}
+    if polling then footer[#footer + 1] = { key = noctalia.tr("ui.title"), value = noctalia.tr("ui.refreshing") } end
     if hasQuota then
         footer[#footer + 1] = { key = noctalia.tr("ui." .. usageDisplay), value = noctalia.tr("settings.quota_window.option." .. quotaWindow) }
     end
@@ -567,6 +558,13 @@ noctalia.state.watch("error", function(value)
     render()
 end)
 
+noctalia.state.watch("polling", function(value)
+    if polling == (value == true) then return end
+    polling = value == true
+    local picked, hidden = displayedEntries()
+    barWidget.setTooltip(tooltip(picked, hidden))
+end)
+
 function onClick()
     local picked = displayedEntries()
     noctalia.state.set("selected", picked[1] ~= nil and picked[1].id or pinnedEntryId())
@@ -586,6 +584,7 @@ function onScroll(_axis, steps, _startsGesture)
 end
 
 report = noctalia.state.get("report")
+polling = noctalia.state.get("polling") == true
 failure = asFailure(noctalia.state.get("error"))
 
 noctalia.setUpdateInterval(30000)

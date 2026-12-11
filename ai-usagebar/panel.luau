@@ -4,7 +4,7 @@ local shared = require("./shared.luau")
 local providerGlyph, parseIso = shared.providerGlyph, shared.parseIso
 local resetClock = shared.resetClock
 local ratio, severityRole = shared.ratio, shared.severityRole
-local modelHeadlines, isCritical, dualMetrics = shared.modelHeadlines, shared.isCritical, shared.dualMetrics
+local modelHeadlines, isCritical = shared.modelHeadlines, shared.isCritical
 local modelGlyph = shared.modelGlyph
 local modelDisplayName = shared.modelDisplayName
 local pace = shared.pace
@@ -149,7 +149,8 @@ local function metricRows(section, title, estimatePace)
         fontWeight = "semibold", color = tint, textAlign = "right" })
 
     local topRow = ui.row({ gap = 8, align = "center" }, {
-        ui.column({ tooltip = timeTooltip }, {
+        ui.column({ maxWidth = 180, tooltip = timeTooltip ~= nil
+            and (displayTitle .. " · " .. timeTooltip) or displayTitle }, {
             ui.label({
                 text = displayTitle,
                 fontSize = 11,
@@ -743,20 +744,16 @@ local function statusIndicator(entry)
     end
     local notices = {}
     for _, model in ipairs(models) do
-        local short, weekly = dualMetrics(model.metrics)
         local affected = {}
         for index, metric in ipairs(model.metrics or {}) do
             local percent = type(metric) == "table" and tonumber(metric.percent) or nil
             if percent ~= nil and percent > 50 then
-                local window = tostring(metric.label or "")
-                local seconds = tonumber(metric.window_secs)
-                local label = window:lower()
-                if shared.baseProvider(entry.id) == "antigravity" then
-                    window = metric == short and "5h" or metric == weekly and "7d" or ""
-                elseif seconds == 18000 or (seconds == nil and (label:match("5h$") or label == "session")) then
-                    window = "5h"
-                elseif seconds == 604800 or (seconds == nil and (label:match("weekly$") or label:match("7d$"))) then
-                    window = "7d"
+                local fallback = shared.baseProvider(entry.id) == "antigravity" and "" or tostring(metric.label or "")
+                local window = shared.windowLabel(metric, fallback)
+                if metric.window_secs == nil then
+                    local label = window:lower()
+                    window = label:match("(%d+h)$") or label:match("(%d+d)$")
+                        or (label:match("weekly$") and "7d") or window
                 end
                 affected[#affected + 1] = { metric = metric, percent = percent,
                     window = window, index = index }
@@ -771,7 +768,7 @@ local function statusIndicator(entry)
                 if aReset ~= bReset then return aReset > bReset end
             end
             if a.percent ~= b.percent then return a.percent > b.percent end
-            if a.window ~= b.window then return a.window == "7d" end
+            if (a.window == "7d") ~= (b.window == "7d") then return a.window == "7d" end
             return a.index < b.index
         end)
         if affected[1] ~= nil then
@@ -1487,12 +1484,12 @@ function render()
             and plan:lower() ~= shared.baseProvider(entry.id):lower()
         local identityRow = {
             ui.label({ text = activeDisplayName, fontSize = 12, fontWeight = "semibold",
-                color = "on_surface", maxLines = 1 }),
+                color = "on_surface", maxLines = 1, maxWidth = 200, flexGrow = 1 }),
         }
         if showPlan then
             identityRow[#identityRow + 1] = ui.spacer({ flexGrow = 1 })
             identityRow[#identityRow + 1] = ui.label({ text = plan, fontSize = 11,
-                color = "on_surface/0.75", maxLines = 1 })
+                color = "on_surface/0.75", maxLines = 1, maxWidth = 150 })
         end
         topChildren[#topChildren + 1] = ui.row({ key = "identity-row", gap = 6, paddingH = 2,
             align = "center" }, identityRow)

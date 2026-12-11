@@ -163,7 +163,7 @@ for _, mode in ipairs({ "used", "remaining" }) do
     assert(gauges[2].props.progress == (mode == "used" and 0.6 or 0.4), "temporal direction follows display mode")
     local timeHint = false
     for _, column in ipairs(collect(tree, "column")) do
-        if column.props.tooltip == (mode == "used" and "ui.elapsed" or "ui.time_remaining")
+        if type(column.props.tooltip) == "string" and column.props.tooltip:find(mode == "used" and "ui.elapsed" or "ui.time_remaining", 1, true)
             and has(labels(column), "Weekly") then timeHint = true end
     end
     for _, label in ipairs(collect(tree, "label")) do
@@ -574,18 +574,18 @@ local agyPanelEntry = {
     plan = "Google AI Pro",
     status = "ready",
     metrics = {
-        { label = "Gemini", percent = 0, severity = "low", value = "0%" },
-        { label = "Claude & GPT OSS", percent = 0, severity = "low", value = "0%" },
-        { label = "Gemini", percent = 24, severity = "low", value = "24%" },
-        { label = "Claude & GPT OSS", percent = 100, severity = "critical", value = "100%" },
+        { label = "Gemini", window_secs = 18000, percent = 0, severity = "low", value = "0%" },
+        { label = "Claude & GPT OSS", window_secs = 18000, percent = 0, severity = "low", value = "0%" },
+        { label = "Gemini", window_secs = 604800, percent = 24, severity = "low", value = "24%" },
+        { label = "Claude & GPT OSS", window_secs = 604800, percent = 100, severity = "critical", value = "100%" },
     },
     sections = {
         { type = "text", label = "Session", value = "" },
-        { label = "Gemini", percent = 0, severity = "low", type = "metric", value = "0%" },
-        { label = "Claude & GPT OSS", percent = 0, severity = "low", type = "metric", value = "0%" },
+        { label = "Gemini", window_secs = 18000, percent = 0, severity = "low", type = "metric", value = "0%" },
+        { label = "Claude & GPT OSS", window_secs = 18000, percent = 0, severity = "low", type = "metric", value = "0%" },
         { type = "text", label = "Weekly", value = "" },
-        { label = "Gemini", percent = 24, severity = "low", type = "metric", value = "24%" },
-        { label = "Claude & GPT OSS", percent = 100, severity = "critical", type = "metric", value = "100%" },
+        { label = "Gemini", window_secs = 604800, percent = 24, severity = "low", type = "metric", value = "24%" },
+        { label = "Claude & GPT OSS", window_secs = 604800, percent = 100, severity = "critical", type = "metric", value = "100%" },
     },
 }
 do
@@ -715,8 +715,8 @@ assert(hasGlyph(agyPanelTree, "robot"), "panel detail card should display robot 
 local healthyAgy = {
     id = "antigravity", display_name = "Antigravity", status = "ready",
     metrics = {
-        { label = "Gemini", percent = 50, severity = "low" },
-        { label = "Claude & GPT OSS", percent = 18, severity = "low" },
+        { label = "Gemini", window_secs = 18000, percent = 50, severity = "low" },
+        { label = "Claude & GPT OSS", window_secs = 18000, percent = 18, severity = "low" },
     },
     sections = agyPanelEntry.sections,
 }
@@ -885,7 +885,7 @@ for _, providerId in ipairs({ "openai", "gemini", "openrouter" }) do
     })
     assert(#cards(providerTree) == 1 and #collect(providerTree, "scroll") == 1,
            providerId .. " should use the shared card layout")
-    assert(has(labels(providerTree), "5h 92%"),
+    assert(has(labels(providerTree), "Session 92%"),
            providerId .. " should show the same compact status")
 end
 
@@ -912,8 +912,8 @@ assert(has(labels(parserPanel), "ui.error.failed"), "parser failures should be d
 assert(has(labels(parserPanel), parserError), "the panel must retain the diagnostic explaining missing usage")
 
 local oneModelEntry = { id = "antigravity", display_name = "Antigravity", status = "ready", sections = {}, metrics = {
-    { label = "Gemini", percent = 0, severity = "low" },
-    { label = "Gemini", percent = 100, severity = "critical",
+    { label = "Gemini", window_secs = 18000, percent = 0, severity = "low" },
+    { label = "Gemini", window_secs = 604800, percent = 100, severity = "critical",
       reset_at = os.date("!%Y-%m-%dT%H:%M:%SZ", os.time() + 590400) },
 } }
 local singleModelTree = loadPanel(oneModelEntry)
@@ -1015,7 +1015,8 @@ for _, metric in ipairs({
 }) do
     local windowTree = loadPanel({ id = "copilot", display_name = "Copilot", status = "ready",
         metrics = { metric }, sections = {} })
-    assert(has(labels(windowTree), metric.label .. " 70%"),
+    local expected = metric.window_secs == 2592000 and "30d" or metric.window_secs == 10800 and "3h" or "Monthly"
+    assert(has(labels(windowTree), expected .. " 70%"),
            "status pills must preserve nonstandard quota windows instead of inventing 5h or 7d")
 end
 
@@ -2138,5 +2139,18 @@ do
         end
     end
     assert(updated, "radius update fixture must include a card")
+end
+do
+    for _, case in ipairs({{3600,"1h"},{604800,"7d"},{2592000,"30d"}}) do
+        local metric={label="Gemini",percent=85,window_secs=case[1]}
+        local tree=loadPanel({id="antigravity",status="ready",metrics={metric},sections={metric}})
+        assert(has(labels(tree),"Gemini " .. case[2] .. " 85%"),"status must use actual quota duration")
+    end
+end
+do
+    local metric={label="Gemini",percent=85}
+    local tree=loadPanel({id="antigravity",status="ready",metrics={metric},sections={metric}})
+    assert(has(labels(tree),"Gemini 85%") and not has(labels(tree),"Gemini 5h 85%"),
+        "unknown model windows must not inherit an assumed duration")
 end
 io.write("ok: panel degrades safely, sorts usage, and removes unavailable providers\n")

@@ -58,7 +58,9 @@ the active reading prominent and adds a smaller countdown at `>= 90%` usage or c
 Add `felipeartur/ai-usagebar:bar` to a bar in Settings, Bar. The capsule shows
 one provider's headline reading beside its icon. Readings use the bar's text
 color, the theme's `secondary` color for high usage, and `error` for critical
-usage. Icons keep their normal color unless a read fails.
+usage. A stale reading tints its existing identity icon `secondary`; a failed
+refresh tints it `error`. Refreshing is reported in the tooltip without adding
+an element to the bar.
 
 Balance-only providers (DeepSeek, Kilo, Novita, Moonshot and Nous top-up credits)
 show their balance in place of a percentage. When the CLI selects a monetary
@@ -267,7 +269,11 @@ advanced settings are hidden.
 The seven individual controls for value, exhausted percentage, icon visibility,
 icon position, names, usage colors and extra readings have been removed. Existing
 `none` and `gauge` layouts, account selection, filters and quota windows retain
-their keys. Old values for removed controls are ignored; use `named` for names.
+their keys. Remove `show_value`, `show_exhausted_value`, `glyph_position`,
+`show_name`, `color_by_usage` and `extras` from this widget's saved configuration
+before updating. Noctalia reports these removed plugin keys as unknown settings.
+Use `visualization = "named"` for names. The native `show_glyph` setting remains
+valid, but the plugin's rendered provider and model marks stay visible.
 Noctalia still owns font, scale, capsule, tooltip and gesture settings.
 
 ## Diagnostics

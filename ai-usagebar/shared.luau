@@ -407,6 +407,17 @@ local function finiteNumber(value)
     return number
 end
 
+function M.windowLabel(metric, fallback)
+    local seconds = finiteNumber(metric and metric.window_secs)
+    if seconds ~= nil and seconds > 0 then
+        if seconds % 86400 == 0 then return string.format("%.0f", seconds / 86400) .. "d" end
+        if seconds % 3600 == 0 then return string.format("%.0f", seconds / 3600) .. "h" end
+        if seconds % 60 == 0 then return string.format("%.0f", seconds / 60) .. "m" end
+        return tostring(seconds) .. "s"
+    end
+    return tostring(fallback or metric and metric.label or "")
+end
+
 function M.cornerRadius(base)
     local scale = type(noctalia.getSetting) == "function"
         and finiteNumber(noctalia.getSetting("shell.corner_radius_scale")) or nil
