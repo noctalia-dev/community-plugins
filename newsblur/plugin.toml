@@ -1,0 +1,141 @@
+id = "snowballons/newsblur"
+name = "NewsBlur"
+version = "0.2.0"
+plugin_api = 56
+author = "snowballons"
+license = "MIT"
+icon = "rss"
+description = "Read NewsBlur from Noctalia."
+tags = ["bar", "panel", "service", "network", "productivity", "utility"]
+dependencies = ["curl", "xdg-open"]
+
+[[setting]]
+key = "server"
+type = "string"
+label_key = "settings.server.label"
+description_key = "settings.server.description"
+default = "https://www.newsblur.com"
+
+[[setting]]
+key = "sync_minutes"
+type = "int"
+label_key = "settings.sync_minutes.label"
+description_key = "settings.sync_minutes.description"
+default = 5
+min = 1
+max = 60
+
+[[setting]]
+key = "mark_read_on_open"
+type = "bool"
+label_key = "settings.mark_read_on_open.label"
+description_key = "settings.mark_read_on_open.description"
+default = true
+
+[[setting]]
+key = "show_badge"
+type = "bool"
+label_key = "settings.show_badge.label"
+description_key = "settings.show_badge.description"
+default = true
+
+[[setting]]
+key = "notifications"
+type = "bool"
+label_key = "settings.notifications.label"
+description_key = "settings.notifications.description"
+default = false
+
+[[service]]
+id = "core"
+entry = "service.luau"
+
+[[widget]]
+id = "button"
+entry = "widget.luau"
+
+[[panel]]
+id = "quick"
+entry = "quick.luau"
+width = 460
+height = "content"
+max_height = 640
+placement = "attached"
+position = "auto"
+open_near_click = true
+keyboard_focus = "exclusive"
+dismiss_on_outside_click = true
+capture_keys = [
+    "j",
+    "k",
+    "shift+j",
+    "shift+k",
+    "g",
+    "shift+g",
+    "return",
+    "space",
+    "h",
+    "m",
+    "u",
+    "s",
+    "o",
+    "t",
+    "y",
+    "f",
+    "r",
+    "1",
+    "2",
+    "3",
+    "ctrl+r",
+]
+
+[[panel]]
+id = "reader"
+entry = "reader.luau"
+width = 880
+height = 620
+placement = "floating"
+position = "center"
+keyboard_focus = "exclusive"
+dismiss_on_outside_click = true
+capture_keys = [
+    "j",
+    "k",
+    "shift+j",
+    "shift+k",
+    "return",
+    "h",
+    "m",
+    "u",
+    "s",
+    "t",
+    "o",
+    "y",
+    "f",
+    "1",
+    "2",
+    "3",
+    "ctrl+r",
+]
+
+[[launcher_provider]]
+id = "feeds"
+entry = "launcher.luau"
+prefix = "nb"
+glyph = "rss"
+debounce_ms = 200
+
+[[shortcut]]
+id = "tile"
+entry = "shortcut.luau"
+
+[[panel]]
+id = "auth"
+entry = "auth.luau"
+width = 420
+height = "content"
+max_height = 480
+placement = "floating"
+position = "center"
+keyboard_focus = "exclusive"
+dismiss_on_outside_click = false

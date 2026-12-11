@@ -1,0 +1,3 @@
+{
+  "globals": ["noctalia", "ui", "panel", "barWidget", "launcher", "shortcut"]
+}
