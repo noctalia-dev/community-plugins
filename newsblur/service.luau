@@ -1,0 +1,1577 @@
+--!nonstrict
+--!nolint FunctionUnused
+-- service.luau
+-- The only entry that talks to NewsBlur. Owns the session cookie, the request
+-- scheduler (one in flight), the rate-limit pause, the snapshots on disk and the
+-- read/star queue. Panels send commands on nb.cmd and read published state.
+local api = require("./lib/api.luau")
+local authLib = require("./lib/auth.luau")
+local cache = require("./lib/cache.luau")
+local feedsLib = require("./lib/feeds.luau")
+local htmlLib = require("./lib/html.luau")
+local http = require("./lib/http.luau")
+local queueLib = require("./lib/queue.luau")
+local sessionLib = require("./lib/session.luau")
+local storiesLib = require("./lib/stories.luau")
+
+noctalia.setUpdateInterval(1000)
+
+local VERSION = "0.2.0"
+local SCHEMA = 1
+local PAGE_SIZE = 30
+local PAGE_MAX = 400
+local REQUEST_TIMEOUT_MS = 40000
+local ARTICLE_CACHE_MAX = 20
+
+-- ── settings ────────────────────────────────────────────────────
+local function cfg(key)
+	return noctalia.getConfig(key)
+end
+
+local function serverUrl()
+	return authLib.normalizeServer(cfg("server")) or authLib.DEFAULT_SERVER
+end
+
+local function syncIntervalMs()
+	local minutes = tonumber(cfg("sync_minutes")) or 5
+	minutes = math.max(1, math.min(60, math.floor(minutes)))
+	return minutes * 60 * 1000
+end
+
+-- ── state ───────────────────────────────────────────────────────
+local function emptyMeta()
+	return {
+		schema = SCHEMA,
+		version = VERSION,
+		server = serverUrl(),
+		username = nil,
+		auth = "signed_out",
+		premium = nil,
+		paywall = false,
+		counts = { unread = 0, focus = nil, saved = 0 },
+		status = "idle",
+		message = nil,
+		retryAt = 0,
+		syncedAt = 0,
+		lastAttemptAt = 0,
+		offline = false,
+		queue = { reads = 0, stars = 0 },
+	}
+end
+
+local session = sessionLib.load()
+local meta = emptyMeta()
+local feedModel = feedsLib.empty()
+-- Notifications are quiet by default: refresh_feeds only carries counts, so
+-- a Focus story's identity comes from the Focus hash poll when ps rises.
+local NOTIFY_COOLDOWN_MS = 30 * 60 * 1000
+local NOTIFY_MAX_PER_POLL = 3
+local notificationState = {
+	focusPs = nil,
+	seenHashOrder = {},
+	seenHashSet = {},
+	lastNotifyAt = 0,
+	primed = false,
+	pendingOpenHash = nil,
+	lastNotifiedHashes = {},
+	lastNotifiedContext = {},
+}
+-- Each panel keeps its own page and article view so opening the reader never
+-- clobbers the quick panel's list (and vice versa).
+local VIEWS = { "quick", "reader" }
+local pages = {
+	quick = storiesLib.emptyPage("unread", noctalia.tr("tabs.unread")),
+	reader = storiesLib.emptyPage("unread", noctalia.tr("tabs.unread")),
+}
+
+local function emptyArticle()
+	return {
+		schema = SCHEMA,
+		hash = nil,
+		title = nil,
+		markdown = nil,
+		loading = false,
+		error = nil,
+	}
+end
+
+local articles = { quick = emptyArticle(), reader = emptyArticle() }
+
+local function viewOf(sender)
+	return sender == "reader" and "reader" or "quick"
+end
+local pageCache = {}
+local articleCache = {}
+-- Story HTML stays in the service VM: published summaries are small, and the
+-- article is built on demand.
+local contentCache = {}
+local contentOrder = {}
+
+local q = queueLib.load()
+
+local jobs = {}
+local inflight = nil
+local bucketReady = {}
+local pausedUntil = 0
+local rateFails = 0
+local offlineFails = 0
+local nextRefreshAt = 0
+local pageGen = { quick = 0, reader = 0 }
+local lastCmd = {}
+
+local BUCKET_MS = {
+	feeds = 2500,
+	refresh = 60000,
+	stories = 700,
+	starred = 3000,
+	writes = 1500,
+	text = 6000,
+}
+
+-- ── publishing ──────────────────────────────────────────────────
+local function publishMeta()
+	local pending = queueLib.pending(q)
+	meta.queue = pending
+	noctalia.state.set("nb.meta", meta)
+end
+
+local function publishFeeds()
+	noctalia.state.set("nb.feeds", feedModel)
+end
+
+local function publishPage(view)
+	noctalia.state.set("nb.page." .. view, pages[view])
+end
+
+local function publishArticle(view)
+	noctalia.state.set("nb.article." .. view, articles[view])
+end
+
+local function publishAll()
+	publishMeta()
+	publishFeeds()
+	for _, view in ipairs(VIEWS) do
+		publishPage(view)
+		publishArticle(view)
+	end
+end
+
+-- ── persistence ─────────────────────────────────────────────────
+local function saveMeta()
+	cache.save("meta.json", {
+		schema = SCHEMA,
+		counts = meta.counts,
+		premium = meta.premium,
+		paywall = meta.paywall,
+		syncedAt = meta.syncedAt,
+		server = meta.server,
+		username = meta.username,
+		focusPs = notificationState.focusPs,
+		seenFocusHashes = notificationState.seenHashOrder,
+		lastNotifyAt = notificationState.lastNotifyAt,
+	})
+end
+
+local function saveFeeds()
+	cache.save("feeds.json", feedModel)
+end
+
+local function savePages()
+	cache.save("pages.json", { schema = SCHEMA, views = pageCache })
+end
+
+local function saveArticles()
+	local entries = {}
+	local count = 0
+	for hash, cached in pairs(articleCache) do
+		entries[hash] = cached
+		count = count + 1
+	end
+	if count > ARTICLE_CACHE_MAX then
+		local oldestHash, oldestAt = nil, nil
+		for hash, cached in pairs(entries) do
+			local at = tonumber(cached.fetchedAt) or 0
+			if oldestAt == nil or at < oldestAt then
+				oldestHash, oldestAt = hash, at
+			end
+		end
+		if oldestHash ~= nil then
+			entries[oldestHash] = nil
+		end
+	end
+	articleCache = entries
+	cache.save("articles.json", { schema = SCHEMA, entries = entries })
+end
+
+-- ── counts ──────────────────────────────────────────────────────
+local function recomputeFolders()
+	for _, folder in ipairs(feedModel.folders or {}) do
+		local unread = 0
+		for _, id in ipairs(folder.feedIds or {}) do
+			local feed = feedsLib.get(feedModel, id)
+			if feed ~= nil then
+				unread = unread + (feed.unread or 0)
+			end
+		end
+		folder.unread = unread
+	end
+end
+
+local function refreshUnreadTotal()
+	meta.counts.unread = feedsLib.unreadTotal(feedModel)
+	recomputeFolders()
+end
+
+-- delta is -1 for read and +1 for unread. A hidden story (score < 0) moves ng
+-- and never changes the unread total.
+local function adjustUnread(story, delta)
+	local feed = feedsLib.get(feedModel, story.feedId)
+	if feed ~= nil then
+		local bucket = "nt"
+		if (tonumber(story.score) or 0) > 0 then
+			bucket = "ps"
+		elseif (tonumber(story.score) or 0) < 0 then
+			bucket = "ng"
+		end
+		feed[bucket] = math.max(0, (feed[bucket] or 0) + delta)
+		feed.unread = (feed.ps or 0) + (feed.nt or 0)
+	end
+	refreshUnreadTotal()
+end
+
+-- ── session and errors ──────────────────────────────────────────
+local function expireSession()
+	meta.auth = "expired"
+	meta.status = "error"
+	meta.message = noctalia.tr("error.unauthorized")
+	publishMeta()
+end
+
+local function noteResult(result)
+	if result.kind == http.KIND.ok then
+		rateFails = 0
+		offlineFails = 0
+		meta.offline = false
+		meta.retryAt = 0
+		meta.lastAttemptAt = noctalia.nowMs()
+		return true
+	end
+	if result.kind == http.KIND.auth then
+		expireSession()
+		return false
+	end
+	if result.kind == http.KIND.ua then
+		meta.auth = "expired"
+		meta.status = "error"
+		meta.message = noctalia.tr("error.user_agent")
+		publishMeta()
+		return false
+	end
+	if result.kind == http.KIND.rate_limit then
+		rateFails = rateFails + 1
+		local delay = math.min(900, 60 * (2 ^ (rateFails - 1)))
+		pausedUntil = noctalia.nowMs() + delay * 1000
+		meta.status = "rate_limited"
+		meta.retryAt = pausedUntil
+		meta.message = noctalia.tr("error.rate_limit")
+		publishMeta()
+		return false
+	end
+	if result.kind == http.KIND.network then
+		offlineFails = math.min(offlineFails + 1, 4)
+		local delays = { 5, 10, 30, 120 }
+		local delay = delays[offlineFails] or 120
+		meta.offline = true
+		meta.status = "error"
+		meta.retryAt = noctalia.nowMs() + delay * 1000
+		meta.message = noctalia.tr("error.network")
+		publishMeta()
+		return false
+	end
+	meta.status = "error"
+	meta.message = result.message or noctalia.tr("error.server")
+	publishMeta()
+	return false
+end
+
+-- ── scheduler ───────────────────────────────────────────────────
+local function enqueue(job)
+	if job.name ~= nil then
+		if inflight ~= nil and inflight.job.name == job.name then
+			return
+		end
+		for i, queued in ipairs(jobs) do
+			if queued.name == job.name then
+				jobs[i] = job
+				return
+			end
+		end
+	end
+	jobs[#jobs + 1] = job
+end
+
+local function pump()
+	if inflight ~= nil then
+		return
+	end
+	local now = noctalia.nowMs()
+	if now < pausedUntil then
+		return
+	end
+	local bestIndex, bestPriority = nil, nil
+	for i, job in ipairs(jobs) do
+		local readyAt = bucketReady[job.bucket] or 0
+		if now >= readyAt and (bestPriority == nil or job.priority < bestPriority) then
+			bestIndex, bestPriority = i, job.priority
+		end
+	end
+	if bestIndex == nil then
+		return
+	end
+	local job = table.remove(jobs, bestIndex)
+	bucketReady[job.bucket] = now + (BUCKET_MS[job.bucket] or 1000)
+	inflight = { job = job, started = now }
+	job.run(function()
+		if inflight ~= nil and inflight.job == job then
+			inflight = nil
+		end
+		pump()
+	end)
+end
+
+local function request(spec, priority, bucket, handler)
+	enqueue({
+		name = spec.path,
+		priority = priority,
+		bucket = bucket,
+		run = function(done)
+			if session == nil then
+				done()
+				return
+			end
+			local cookie = sessionLib.cookieHeader(session)
+			if cookie == nil then
+				done()
+				expireSession()
+				return
+			end
+			http.send({
+				server = serverUrl(),
+				path = spec.path,
+				method = spec.method,
+				query = spec.query,
+				form = spec.form,
+				cookie = cookie,
+				protected = true,
+			}, function(result)
+				local ok = noteResult(result)
+				handler(result, ok, done)
+			end)
+		end,
+	})
+	pump()
+end
+
+-- ── page helpers ────────────────────────────────────────────────
+local function pageKey(kind, feedId, folderId, pageNo)
+	return kind .. ":" .. tostring(feedId or folderId or "all") .. ":" .. tostring(pageNo) .. ":" .. tostring(PAGE_SIZE)
+end
+
+local function titleFor(kind, feedId)
+	if kind == "focus" then
+		return noctalia.tr("tabs.focus")
+	elseif kind == "saved" then
+		return noctalia.tr("tabs.saved")
+	elseif kind == "feed" then
+		local feed = feedsLib.get(feedModel, feedId)
+		return feed ~= nil and feed.title or noctalia.tr("tabs.unread")
+	end
+	return noctalia.tr("tabs.unread")
+end
+
+local function findStory(hash)
+	for _, view in ipairs(VIEWS) do
+		local story = storiesLib.find(pages[view], hash)
+		if story ~= nil then
+			return story
+		end
+	end
+	return nil
+end
+
+local function rememberContent(hash, html)
+	if type(hash) ~= "string" or type(html) ~= "string" or html == "" then
+		return
+	end
+	if contentCache[hash] == nil then
+		contentOrder[#contentOrder + 1] = hash
+	end
+	contentCache[hash] = html
+	while #contentOrder > 200 do
+		local oldest = table.remove(contentOrder, 1)
+		contentCache[oldest] = nil
+	end
+end
+
+-- ── jobs ────────────────────────────────────────────────────────
+-- onNotifyAction (below) marks stories read through setRead, which is
+-- defined further down; forward-declare it so the callback resolves.
+local setRead
+
+local function focusPsTotal()
+	local total = 0
+	for _, feed in pairs(feedModel.feeds or {}) do
+		total = total + (tonumber(feed.ps) or 0)
+	end
+	return total
+end
+
+local function rememberSeenFocusHash(hash)
+	if type(hash) ~= "string" or hash == "" or notificationState.seenHashSet[hash] == true then
+		return
+	end
+	notificationState.seenHashSet[hash] = true
+	notificationState.seenHashOrder[#notificationState.seenHashOrder + 1] = hash
+	while #notificationState.seenHashOrder > 500 do
+		local oldest = table.remove(notificationState.seenHashOrder, 1)
+		notificationState.seenHashSet[oldest] = nil
+	end
+end
+
+local function restoreSeenFocusHashes(list)
+	notificationState.seenHashOrder = {}
+	notificationState.seenHashSet = {}
+	if type(list) ~= "table" then
+		return
+	end
+	for _, hash in ipairs(list) do
+		rememberSeenFocusHash(hash)
+	end
+end
+
+local function uniqueFeedTitles(stories)
+	local seen = {}
+	local titles = {}
+	for _, story in ipairs(stories or {}) do
+		local title = story.feedTitle
+		if type(title) == "string" and title ~= "" and not seen[title] then
+			seen[title] = true
+			titles[#titles + 1] = title
+		end
+	end
+	return titles
+end
+
+local function panelIsOpenOnFocus()
+	if noctalia.state.get("nb.open.quick") == true then
+		local page = pages.quick
+		if page ~= nil and page.kind == "focus" then
+			return true
+		end
+	end
+	if noctalia.state.get("nb.open.reader") == true then
+		local page = pages.reader
+		if page ~= nil and page.kind == "focus" then
+			return true
+		end
+	end
+	return false
+end
+
+local function pendingReadHashes()
+	local pending = {}
+	for _, intent in ipairs(q.intents or {}) do
+		if intent.op == "read" and intent.hash ~= nil then
+			pending[intent.hash] = true
+		end
+	end
+	return pending
+end
+
+local function notifyFocusStories(candidates)
+	if #candidates == 0 then
+		return 0
+	end
+	local title = noctalia.tr("notify.focus_title", { count = #candidates })
+	local feedTitles = uniqueFeedTitles(candidates)
+	local body = #feedTitles > 0 and noctalia.tr("notify.focus_body", { feeds = table.concat(feedTitles, ", ") }) or nil
+	local context = {}
+	for index, story in ipairs(candidates) do
+		context["hash" .. tostring(index)] = story.hash
+		context["feedId" .. tostring(index)] = story.feedId
+		context["score" .. tostring(index)] = story.score
+	end
+	notificationState.lastNotifiedHashes = {}
+	notificationState.lastNotifiedContext = context
+	for _, story in ipairs(candidates) do
+		notificationState.lastNotifiedHashes[#notificationState.lastNotifiedHashes + 1] = story.hash
+	end
+
+	local options = {
+		actions = {
+			{ id = "default", label = noctalia.tr("notify.open") },
+			{ id = "mark_read", label = noctalia.tr("notify.mark_read") },
+		},
+		onAction = "onNotifyAction",
+		context = candidates[1].hash,
+	}
+
+	local ok = pcall(function()
+		noctalia.notify(title, body, options)
+	end)
+	if ok then
+		for _, story in ipairs(candidates) do
+			rememberSeenFocusHash(story.hash)
+		end
+		notificationState.lastNotifyAt = noctalia.nowMs()
+		return #candidates
+	end
+	return 0
+end
+
+function onNotifyAction(actionId, context)
+	local firstHash = context
+	if type(firstHash) ~= "string" or firstHash == "" then
+		return
+	end
+	if actionId == "mark_read" then
+		for _, hash in ipairs(notificationState.lastNotifiedHashes or {}) do
+			local ctx = notificationState.lastNotifiedContext or {}
+			local feedId = nil
+			local score = 0
+			for i = 1, #notificationState.lastNotifiedHashes do
+				if ctx["hash" .. tostring(i)] == hash then
+					feedId = ctx["feedId" .. tostring(i)]
+					score = tonumber(ctx["score" .. tostring(i)]) or 0
+				end
+			end
+			setRead(hash, true, score, feedId)
+		end
+	elseif actionId == "default" or actionId == "open" then
+		notificationState.pendingOpenHash = firstHash
+		noctalia.state.set("nb.nav", {
+			target = "quick",
+			kind = "focus",
+			hash = firstHash,
+		})
+		if noctalia.state.get("nb.open.quick") ~= true then
+			noctalia.togglePanel("snowballons/newsblur:quick")
+		end
+	end
+end
+
+local function maybeNotifyFromRefresh(result)
+	if cfg("notifications") ~= true or meta.auth ~= "signed_in" or meta.paywall == true then
+		return
+	end
+	if noctalia.nowMs() < pausedUntil then
+		return
+	end
+
+	-- Baseline first: the first poll after boot, sign-in or resume only primes
+	-- the counter, and a rise seen while the panel is open or inside the
+	-- cooldown is consumed rather than queued for a later toast.
+	local newPs = focusPsTotal()
+	local previousPs = notificationState.focusPs
+	local wasPrimed = notificationState.primed
+	notificationState.focusPs = newPs
+	if not wasPrimed then
+		notificationState.primed = true
+		return
+	end
+	if previousPs == nil or newPs <= previousPs then
+		return
+	end
+	if panelIsOpenOnFocus() then
+		return
+	end
+	local now = noctalia.nowMs()
+	if notificationState.lastNotifyAt > 0 and (now - notificationState.lastNotifyAt) < NOTIFY_COOLDOWN_MS then
+		return
+	end
+
+	request(api.unreadHashes("focus"), 45, "stories", function(hashesResult, hashesOk, done)
+		done()
+		if not hashesOk then
+			return
+		end
+		local byFeed = hashesResult.data and hashesResult.data.unread_feed_story_hashes or {}
+		local fresh = {}
+		local pending = pendingReadHashes()
+		for _, list in pairs(byFeed) do
+			for _, hash in ipairs(list or {}) do
+				if type(hash) == "string" and hash ~= "" and not notificationState.seenHashSet[hash] and pending[hash] ~= true then
+					fresh[#fresh + 1] = hash
+				end
+			end
+		end
+		if #fresh == 0 then
+			return
+		end
+		table.sort(fresh)
+		local capped = {}
+		for i = 1, math.min(#fresh, NOTIFY_MAX_PER_POLL) do
+			capped[#capped + 1] = fresh[i]
+		end
+		request(api.riverByHashes(capped), 45, "stories", function(storiesResult, storiesOk, storiesDone)
+			storiesDone()
+			if not storiesOk then
+				return
+			end
+			local list = storiesLib.fromResponse(storiesResult.data, feedModel.feeds, os.time())
+			local candidates = {}
+			for _, story in ipairs(list) do
+				if (tonumber(story.score) or 0) > 0 and story.read ~= true and not notificationState.seenHashSet[story.hash] then
+					candidates[#candidates + 1] = story
+					if #candidates >= NOTIFY_MAX_PER_POLL then
+						break
+					end
+				end
+			end
+			if #candidates > 0 then
+				notifyFocusStories(candidates)
+				saveMeta()
+			end
+		end)
+	end)
+end
+
+local function queueFlush()
+	enqueue({
+		name = "queue.flush",
+		priority = 10,
+		bucket = "writes",
+		run = function(done)
+			if session == nil then
+				done()
+				return
+			end
+			local nowS = os.time()
+			local readIntents = {}
+			local unreadIntent = nil
+			for _, intent in ipairs(queueLib.due(q, "read", nowS, 12)) do
+				if intent.op == "read" and #readIntents < 5 then
+					readIntents[#readIntents + 1] = intent
+				elseif intent.op == "unread" and unreadIntent == nil then
+					unreadIntent = intent
+				end
+			end
+
+			local starIntent = nil
+			if #readIntents == 0 and unreadIntent == nil then
+				local stars = queueLib.due(q, "star", nowS, 1)
+				starIntent = stars[1]
+				if starIntent == nil then
+					done()
+					return
+				end
+			end
+
+			local spec, intents
+			if #readIntents > 0 then
+				local hashes = {}
+				intents = readIntents
+				for _, intent in ipairs(readIntents) do
+					hashes[#hashes + 1] = intent.hash
+				end
+				spec = api.markRead(hashes)
+			elseif unreadIntent ~= nil then
+				intents = { unreadIntent }
+				spec = api.markUnread({ unreadIntent.hash })
+			else
+				intents = { starIntent }
+				spec = starIntent.op == "star" and api.star(starIntent.hash) or api.unstar(starIntent.hash)
+			end
+
+			http.send({
+				server = serverUrl(),
+				path = spec.path,
+				method = spec.method,
+				query = spec.query,
+				form = spec.form,
+				cookie = sessionLib.cookieHeader(session),
+				protected = true,
+			}, function(result)
+				done()
+				local ok = noteResult(result)
+				if ok then
+					for _, intent in ipairs(intents) do
+						queueLib.remove(q, intent.key)
+					end
+					if result.data ~= nil and tonumber(result.data.starred_count) ~= nil then
+						meta.counts.saved = tonumber(result.data.starred_count)
+						feedModel.starredCount = meta.counts.saved
+					end
+				elseif result.kind == http.KIND.api or result.kind == http.KIND.too_old then
+					for _, intent in ipairs(intents) do
+						local story = findStory(intent.hash)
+						if intent.op == "unread" then
+							-- The unread counter was incremented optimistically.
+							adjustUnread({ feedId = intent.feedId, score = intent.score }, -1)
+							if story ~= nil then
+								story.read = true
+							end
+						elseif intent.op == "read" then
+							-- The read mark was refused; put the row and the count back.
+							adjustUnread({ feedId = intent.feedId, score = intent.score }, 1)
+							if story ~= nil then
+								story.read = false
+							end
+						end
+						queueLib.remove(q, intent.key)
+					end
+					meta.message = result.message or noctalia.tr("error.too_old")
+				else
+					for _, intent in ipairs(intents) do
+						local attempts = (intent.attempts or 0) + 1
+						local delay = math.min(900, 2 ^ math.min(attempts, 9))
+						queueLib.defer(q, intent.key, os.time() + delay, true)
+					end
+				end
+				queueLib.save(q)
+				publishMeta()
+				for _, view in ipairs(VIEWS) do
+					publishPage(view)
+				end
+			end)
+		end,
+	})
+	pump()
+end
+
+local function jobRefresh()
+	request(api.refreshFeeds(), 40, "refresh", function(result, ok, done)
+		done()
+		if not ok then
+			return
+		end
+		feedsLib.applyRefresh(feedModel, result.data)
+		refreshUnreadTotal()
+		meta.status = "idle"
+		meta.message = nil
+		meta.syncedAt = noctalia.nowMs()
+		meta.counts.saved = feedModel.starredCount or meta.counts.saved
+		saveFeeds()
+		saveMeta()
+		publishMeta()
+		publishFeeds()
+		maybeNotifyFromRefresh(result)
+		queueFlush()
+	end)
+end
+
+local function jobFeeds()
+	request(api.feeds(), 30, "feeds", function(result, ok, done)
+		done()
+		if not ok then
+			return
+		end
+		local model, reason = feedsLib.normalize(result.data)
+		if model == nil then
+			if reason == "auth" then
+				expireSession()
+			else
+				meta.status = "error"
+				meta.message = noctalia.tr("error.unexpected")
+				publishMeta()
+			end
+			return
+		end
+		feedModel = model
+		meta.auth = "signed_in"
+		meta.username = result.data.user_profile and result.data.user_profile.username or meta.username
+		meta.server = serverUrl()
+		meta.status = "idle"
+		meta.message = nil
+		meta.offline = false
+		meta.syncedAt = noctalia.nowMs()
+		meta.lastAttemptAt = meta.syncedAt
+		meta.counts.saved = feedModel.starredCount or 0
+		refreshUnreadTotal()
+		saveFeeds()
+		saveMeta()
+		publishAll()
+		queueFlush()
+
+		if meta.premium == nil then
+			request(api.isPremium(), 55, "feeds", function(premiumResult, premiumOk, premiumDone)
+				premiumDone()
+				if premiumOk and premiumResult.data ~= nil then
+					meta.premium = premiumResult.data.is_premium == true
+					publishMeta()
+				end
+			end)
+		end
+	end)
+end
+
+local function startPage(view, kind, feedId, folderId, pageNo, append)
+	pageGen[view] = pageGen[view] + 1
+	local gen = pageGen[view]
+	local key = pageKey(kind, feedId, folderId, pageNo)
+	local model = pages[view]
+
+	if not append then
+		local cached = pageCache[key]
+		if cached ~= nil then
+			model = cached
+		else
+			local fresh = storiesLib.emptyPage(kind, titleFor(kind, feedId))
+			fresh.key = key
+			fresh.feedId = feedId
+			fresh.folderId = folderId
+			fresh.page = pageNo
+			model = fresh
+		end
+		pages[view] = model
+	end
+	model.loading = true
+	model.error = nil
+	publishPage(view)
+
+	request(api.page(kind, { page = pageNo, limit = PAGE_SIZE, feedId = feedId }), 20, kind == "saved" and "starred" or "stories", function(result, ok, done)
+		done()
+		if gen ~= pageGen[view] then
+			return
+		end
+		model.loading = false
+		if not ok then
+			if result.kind == http.KIND.rate_limit then
+				model.error = noctalia.tr("error.rate_limit")
+			elseif result.kind == http.KIND.not_found then
+				model.error = noctalia.tr("error.not_found")
+			elseif result.kind == http.KIND.network then
+				model.error = noctalia.tr("error.network")
+			else
+				model.error = result.message or noctalia.tr("error.server")
+			end
+			publishPage(view)
+			return
+		end
+
+		local list, flags = storiesLib.fromResponse(result.data, feedModel.feeds, os.time())
+		-- Strip story_content before publishing: a page carries summaries only.
+		for _, story in ipairs(list) do
+			rememberContent(story.hash, story.content)
+			story.content = nil
+		end
+		if flags.paywall then
+			meta.paywall = true
+		end
+		-- Free-mode focus fallback (PLAN 10.4): a paywalled river focus page
+		-- still yields per-feed focus stories. Poll the focus hash set, fetch
+		-- by hash in batches, and keep only Focus stories (score > 0).
+		if flags.paywall and kind == "focus" and pageNo == 1 and not append then
+			model.loading = true
+			local function finishFocus(stories, isPaywall)
+				model.stories = stories
+				model.hasMore = false
+				model.paywall = isPaywall == true
+				model.loading = false
+				model.fetchedAt = noctalia.nowMs()
+				model.page = pageNo
+				model.kind = kind
+				model.feedId = feedId
+				model.folderId = folderId
+				model.title = titleFor(kind, feedId)
+				model.key = key
+				model.error = nil
+				pageCache[key] = model
+				meta.counts.focus = #stories
+				savePages()
+				publishPage(view)
+				publishMeta()
+			end
+			local function focusOnlyFrom(gathered)
+				local focusOnly = {}
+				for _, story in ipairs(gathered) do
+					if (tonumber(story.score) or 0) > 0 then
+						focusOnly[#focusOnly + 1] = story
+					end
+				end
+				return focusOnly
+			end
+			request(api.unreadHashes("focus"), 21, "stories", function(hashesResult, hashesOk, hashesDone)
+				hashesDone()
+				if gen ~= pageGen[view] then
+					return
+				end
+				if not hashesOk then
+					finishFocus(list, true)
+					return
+				end
+				local byFeed = hashesResult.data and hashesResult.data.unread_feed_story_hashes or {}
+				local hashes = {}
+				for _, feedHashes in pairs(byFeed) do
+					for _, hash in ipairs(feedHashes or {}) do
+						if type(hash) == "string" and hash ~= "" then
+							hashes[#hashes + 1] = hash
+						end
+					end
+				end
+				if #hashes == 0 then
+					finishFocus(list, true)
+					return
+				end
+				table.sort(hashes)
+				local gathered = {}
+				local function fetchBatch(offset)
+					if offset > #hashes then
+						local focusOnly = focusOnlyFrom(gathered)
+						finishFocus(focusOnly, #focusOnly == 0)
+						return
+					end
+					local batch = {}
+					for i = offset, math.min(offset + 99, #hashes) do
+						batch[#batch + 1] = hashes[i]
+					end
+					request(api.riverByHashes(batch), 22, "stories", function(batchResult, batchOk, batchDone)
+						batchDone()
+						if gen ~= pageGen[view] then
+							return
+						end
+						if not batchOk then
+							local focusOnly = focusOnlyFrom(gathered)
+							if #focusOnly > 0 then
+								finishFocus(focusOnly, false)
+							else
+								finishFocus(list, true)
+							end
+							return
+						end
+						local batchList = storiesLib.fromResponse(batchResult.data, feedModel.feeds, os.time())
+						for _, story in ipairs(batchList) do
+							rememberContent(story.hash, story.content)
+							story.content = nil
+							gathered[#gathered + 1] = story
+						end
+						fetchBatch(offset + 100)
+					end)
+				end
+				fetchBatch(1)
+			end)
+			publishPage(view)
+			publishMeta()
+			return
+		end
+		local merged = append and storiesLib.merge(model.stories or {}, list) or list
+		model.stories = merged
+		model.hasMore = flags.hasMore == true
+		model.paywall = flags.paywall == true or model.paywall == true
+		model.fetchedAt = noctalia.nowMs()
+		model.page = pageNo
+		model.kind = kind
+		model.feedId = feedId
+		model.folderId = folderId
+		model.title = titleFor(kind, feedId)
+		model.key = key
+		model.error = nil
+		pageCache[key] = model
+		if kind == "focus" then
+			meta.counts.focus = #merged
+		end
+		savePages()
+		publishPage(view)
+		publishMeta()
+	end)
+	pump()
+end
+
+local function publishArticleFor(view, story, rawHtml)
+	local markdown = htmlLib.toMarkdown(rawHtml or "", story.url)
+	local article = {
+		schema = SCHEMA,
+		hash = story.hash,
+		title = story.title,
+		feedTitle = story.feedTitle,
+		authors = story.authors,
+		publishedAt = story.timestamp,
+		markdown = markdown,
+		source = "feed",
+		url = story.url,
+		read = story.read,
+		starred = story.starred,
+		loading = false,
+		error = nil,
+		message = nil,
+		fetchedAt = noctalia.nowMs(),
+	}
+	articleCache[story.hash] = article
+	saveArticles()
+	articles[view] = article
+	publishArticle(view)
+end
+
+local function openStory(view, hash)
+	local story = findStory(hash)
+	if story == nil then
+		articles[view] = {
+			schema = SCHEMA,
+			hash = hash,
+			title = noctalia.tr("error.not_found"),
+			markdown = nil,
+			loading = false,
+			error = noctalia.tr("error.not_found"),
+		}
+		publishArticle(view)
+		return
+	end
+
+	local cached = articleCache[hash]
+	if cached ~= nil and type(cached.markdown) == "string" and cached.markdown ~= "" then
+		cached.read = story.read
+		cached.starred = story.starred
+		articles[view] = cached
+		publishArticle(view)
+		return
+	end
+
+	local content = contentCache[hash]
+	if type(content) == "string" and content ~= "" then
+		publishArticleFor(view, story, content)
+		return
+	end
+
+	-- A restored page holds summaries only, so fetch this story's content once.
+	articles[view] = {
+		schema = SCHEMA,
+		hash = hash,
+		title = story.title,
+		loading = true,
+	}
+	publishArticle(view)
+	request(api.byHash(hash), 25, "stories", function(result, ok, done)
+		done()
+		if not ok then
+			local article = articles[view]
+			article.loading = false
+			article.error = result.message or noctalia.tr("error.network")
+			publishArticle(view)
+			return
+		end
+		local list = storiesLib.fromResponse(result.data, feedModel.feeds, os.time())
+		local fetched = list[1]
+		if fetched == nil then
+			local article = articles[view]
+			article.loading = false
+			article.error = noctalia.tr("error.not_found")
+			publishArticle(view)
+			return
+		end
+		rememberContent(hash, fetched.content)
+		publishArticleFor(view, story, fetched.content)
+	end)
+end
+
+setRead = function(hash, readWanted, score, feedId)
+	local story = findStory(hash)
+	if story == nil then
+		story = { hash = hash, score = score or 0, feedId = feedId, read = not readWanted }
+	end
+	if story.read == readWanted then
+		return
+	end
+	for _, view in ipairs(VIEWS) do
+		storiesLib.applyRead(pages[view], hash, readWanted)
+		local article = articles[view]
+		if article ~= nil and article.hash == hash then
+			article.read = readWanted
+			publishArticle(view)
+		end
+		publishPage(view)
+	end
+	adjustUnread(story, readWanted and -1 or 1)
+	queueLib.add(q, {
+		hash = hash,
+		op = readWanted and "read" or "unread",
+		feedId = story.feedId,
+		score = story.score,
+	})
+	queueLib.save(q)
+	publishMeta()
+	queueFlush()
+end
+
+local function setStar(hash, starred)
+	local story = findStory(hash)
+	if story == nil then
+		return
+	end
+	if story.starred == starred then
+		return
+	end
+	for _, view in ipairs(VIEWS) do
+		storiesLib.applyStar(pages[view], hash, starred)
+		local article = articles[view]
+		if article ~= nil and article.hash == hash then
+			article.starred = starred
+			publishArticle(view)
+		end
+		publishPage(view)
+	end
+	meta.counts.saved = math.max(0, (meta.counts.saved or 0) + (starred and 1 or -1))
+	feedModel.starredCount = meta.counts.saved
+	queueLib.add(q, { hash = hash, op = starred and "star" or "unstar", feedId = story.feedId })
+	queueLib.save(q)
+	publishMeta()
+	queueFlush()
+end
+
+-- ── replies ─────────────────────────────────────────────────────
+local function reply(sender, id, ok, err)
+	noctalia.state.set("nb.evt", { sender = sender, id = id, ok = ok, error = err })
+end
+
+-- ── commands ────────────────────────────────────────────────────
+local handlers = {}
+
+handlers["auth.password"] = function(args, sender, id)
+	local previous = session
+	meta.auth = "signing_in"
+	meta.status = "syncing"
+	publishMeta()
+
+	authLib.loginPassword(serverUrl(), args.username, args.password, function(ok, result)
+		if not ok then
+			meta.auth = previous ~= nil and "signed_in" or "signed_out"
+			meta.status = "idle"
+			local code = result and result.error or "credentials"
+			meta.message = result and result.message or nil
+			publishMeta()
+			reply(sender, id, false, code)
+			return
+		end
+
+					authLib.validateCookie(serverUrl(), result.cookie, function(valid, validation)
+			if not valid then
+				meta.auth = previous ~= nil and "signed_in" or "signed_out"
+				meta.status = "idle"
+				meta.message = noctalia.tr("error.unauthorized")
+				publishMeta()
+				reply(sender, id, false, "credentials")
+				return
+			end
+			notificationState.primed = false
+			notificationState.focusPs = nil
+			session = result
+			sessionLib.save(session)
+			meta.auth = "signed_in"
+			meta.username = session.username
+			meta.status = "idle"
+			meta.message = nil
+			publishMeta()
+			reply(sender, id, true)
+			jobFeeds()
+			nextRefreshAt = noctalia.nowMs() + syncIntervalMs()
+			pump()
+		end)
+	end)
+end
+
+handlers["auth.cookie"] = function(args, sender, id)
+	local value = sessionLib.cookieValue({ cookie = args.cookie })
+	if value == nil then
+		reply(sender, id, false, "missing_fields")
+		return
+	end
+
+	authLib.validateCookie(serverUrl(), value, function(valid, validation)
+		if not valid then
+			meta.auth = "signed_out"
+			meta.status = "error"
+			meta.message = validation and validation.kind == http.KIND.rate_limit
+				and noctalia.tr("error.rate_limit")
+				or noctalia.tr("error.unauthorized")
+			publishMeta()
+			reply(sender, id, false, "credentials")
+			return
+		end
+		local data = validation.data or {}
+		notificationState.primed = false
+		notificationState.focusPs = nil
+		session = {
+			schema = sessionLib.SCHEMA,
+			server = serverUrl(),
+			username = data.user_profile and data.user_profile.username or data.username,
+			cookie = value,
+			userId = data.user_id,
+			savedAt = os.time(),
+		}
+		sessionLib.save(session)
+		meta = emptyMeta()
+		meta.auth = "signed_in"
+		meta.username = session.username
+		meta.server = serverUrl()
+		meta.status = "idle"
+		publishAll()
+		reply(sender, id, true)
+		jobFeeds()
+		nextRefreshAt = noctalia.nowMs() + syncIntervalMs()
+		pump()
+	end)
+end
+
+handlers["auth.logout"] = function(args, sender, id)
+	local old = session
+	session = nil
+	cache.clearAll()
+	q = queueLib.empty()
+	pageCache = {}
+	articleCache = {}
+	feedModel = feedsLib.empty()
+	notificationState.focusPs = nil
+	notificationState.primed = false
+	notificationState.lastNotifyAt = 0
+	notificationState.pendingOpenHash = nil
+	notificationState.lastNotifiedHashes = {}
+	notificationState.lastNotifiedContext = {}
+	restoreSeenFocusHashes(nil)
+	for _, view in ipairs(VIEWS) do
+		pages[view] = storiesLib.emptyPage("unread", noctalia.tr("tabs.unread"))
+		articles[view] = emptyArticle()
+	end
+	meta = emptyMeta()
+	publishAll()
+	reply(sender, id, true)
+	if old ~= nil then
+		authLib.logout(old.server, old.cookie)
+	end
+end
+
+handlers["sync.feeds"] = function(args, sender, id)
+	jobFeeds()
+	reply(sender, id, true)
+end
+
+handlers["sync.refresh"] = function(args, sender, id)
+	jobRefresh()
+	reply(sender, id, true)
+end
+
+handlers["page.load"] = function(args, sender, id)
+	local kind = args.kind or "unread"
+	if kind ~= "unread" and kind ~= "focus" and kind ~= "saved" and kind ~= "feed" then
+		kind = "unread"
+	end
+	local pageNo = math.max(1, math.min(PAGE_MAX, tonumber(args.page) or 1))
+	startPage(viewOf(sender), kind, args.feedId, args.folderId, pageNo, false)
+	reply(sender, id, true)
+end
+
+handlers["page.more"] = function(args, sender, id)
+	local view = viewOf(sender)
+	local model = pages[view]
+	if model.hasMore ~= true then
+		reply(sender, id, true)
+		return
+	end
+	local nextPage = math.min(PAGE_MAX, (model.page or 1) + 1)
+	startPage(view, model.kind or "unread", model.feedId, model.folderId, nextPage, true)
+	reply(sender, id, true)
+end
+
+handlers["story.load"] = function(args, sender, id)
+	openStory(viewOf(sender), args.hash)
+	reply(sender, id, true)
+end
+
+handlers["story.read"] = function(args, sender, id)
+	setRead(args.hash, true, args.score, args.feedId)
+	reply(sender, id, true)
+end
+
+handlers["story.unread"] = function(args, sender, id)
+	setRead(args.hash, false, args.score, args.feedId)
+	reply(sender, id, true)
+end
+
+-- Full text is a user action, never an auto-fetch: `t` in the reading view.
+handlers["story.original"] = function(args, sender, id)
+	local view = viewOf(sender)
+	local story = findStory(args.hash)
+	if story == nil then
+		reply(sender, id, false, "not_found")
+		return
+	end
+	local cached = articleCache[args.hash]
+	if cached ~= nil and cached.source == "original" and type(cached.markdown) == "string" and cached.markdown ~= "" then
+		articles[view] = cached
+		publishArticle(view)
+		reply(sender, id, true)
+		return
+	end
+
+	request(api.originalText(args.hash), 50, "text", function(result, ok, done)
+		done()
+		if not ok then
+			-- Keep the feed content; the badge is enough to explain the miss.
+			articles[view].message = noctalia.tr("error.full_text")
+			publishArticle(view)
+			reply(sender, id, false, result.kind)
+			return
+		end
+		local data = result.data or {}
+		if data.failed == true or type(data.original_text) ~= "string" or #data.original_text < 100 then
+			articles[view].message = noctalia.tr("error.full_text")
+			publishArticle(view)
+			reply(sender, id, false, "failed")
+			return
+		end
+		local markdown = htmlLib.toMarkdown(data.original_text, story.url)
+		local article = {
+			schema = SCHEMA,
+			hash = args.hash,
+			title = story.title,
+			feedTitle = story.feedTitle,
+			authors = story.authors,
+			publishedAt = story.timestamp,
+			markdown = markdown,
+			source = "original",
+			url = story.url,
+			read = story.read,
+			starred = story.starred,
+			loading = false,
+			error = nil,
+			message = nil,
+			fetchedAt = noctalia.nowMs(),
+		}
+		articleCache[args.hash] = article
+		saveArticles()
+		articles[view] = article
+		publishArticle(view)
+		reply(sender, id, true)
+	end)
+end
+
+handlers["story.save"] = function(args, sender, id)
+	setStar(args.hash, true)
+	reply(sender, id, true)
+end
+
+handlers["story.unsave"] = function(args, sender, id)
+	setStar(args.hash, false)
+	reply(sender, id, true)
+end
+
+handlers["queue.flush"] = function(args, sender, id)
+	queueLib.save(q)
+	queueFlush()
+	reply(sender, id, true)
+end
+
+-- Mark every unread story in one feed older than `cutoff` as read. The panel
+-- confirms first; here we validate, call the server, then refresh counts so
+-- the optimistic zero is reconciled by the next poll.
+handlers["feed.markOlder"] = function(args, sender, id)
+	local feedId = tonumber(args.feedId)
+	local cutoff = tonumber(args.cutoff)
+	if feedId == nil or cutoff == nil or cutoff <= 0 then
+		reply(sender, id, false, "bad_args")
+		return
+	end
+	local feed = feedsLib.get(feedModel, feedId)
+	if feed == nil or (feed.unread or 0) <= 0 then
+		reply(sender, id, false, "nothing")
+		return
+	end
+
+	request(api.markFeedRead(feedId, cutoff), 15, "writes", function(result, ok, done)
+		done()
+		if not ok then
+			-- noteResult already published an honest status; nothing to roll back
+			-- because the feed counts were not touched yet.
+			reply(sender, id, false, result.kind)
+			return
+		end
+		feed.ps = 0
+		feed.nt = 0
+		feed.unread = 0
+		refreshUnreadTotal()
+		meta.status = "idle"
+		meta.message = nil
+		saveFeeds()
+		saveMeta()
+		publishMeta()
+		publishFeeds()
+		for _, view in ipairs(VIEWS) do
+			publishPage(view)
+		end
+		reply(sender, id, true)
+		jobRefresh()
+	end)
+end
+
+handlers["diag.ping"] = function(args, sender, id)
+	reply(sender, id, true)
+end
+
+noctalia.state.watch("nb.cmd", function(cmd)
+	if type(cmd) ~= "table" or type(cmd.op) ~= "string" then
+		return
+	end
+	local sender = tostring(cmd.sender or "unknown")
+	local id = tonumber(cmd.id) or 0
+	if id <= (lastCmd[sender] or 0) then
+		return
+	end
+	lastCmd[sender] = id
+	local handler = handlers[cmd.op]
+	if handler == nil then
+		reply(sender, id, false, "unsupported")
+		return
+	end
+	handler(cmd.args or {}, sender, id)
+end)
+
+-- ── restore ─────────────────────────────────────────────────────
+cache.cleanupTmp()
+
+local cachedFeeds = cache.load("feeds.json", SCHEMA)
+if type(cachedFeeds) == "table" and type(cachedFeeds.feeds) == "table" then
+	-- An older snapshot could save an empty feed map beside a populated order
+	-- (integer table keys do not survive JSON). Ignore it and refetch.
+	if next(cachedFeeds.feeds) ~= nil or #(cachedFeeds.order or {}) == 0 then
+		feedModel = cachedFeeds
+	end
+end
+
+local cachedPages = cache.load("pages.json", SCHEMA)
+if type(cachedPages) == "table" and type(cachedPages.views) == "table" then
+	pageCache = cachedPages.views
+	local cached = pageCache[pageKey("unread", nil, nil, 1)]
+	if cached ~= nil then
+		for _, view in ipairs(VIEWS) do
+			pages[view] = cached
+		end
+	end
+end
+
+local cachedArticles = cache.load("articles.json", SCHEMA)
+if type(cachedArticles) == "table" and type(cachedArticles.entries) == "table" then
+	articleCache = cachedArticles.entries
+end
+
+local cachedMeta = cache.load("meta.json", SCHEMA)
+if type(cachedMeta) == "table" then
+	meta.counts = cachedMeta.counts or meta.counts
+	meta.premium = cachedMeta.premium
+	meta.paywall = cachedMeta.paywall == true
+	meta.syncedAt = tonumber(cachedMeta.syncedAt) or 0
+	meta.username = cachedMeta.username
+	notificationState.focusPs = tonumber(cachedMeta.focusPs)
+	notificationState.lastNotifyAt = tonumber(cachedMeta.lastNotifyAt) or 0
+	restoreSeenFocusHashes(cachedMeta.seenFocusHashes)
+end
+
+meta.server = serverUrl()
+refreshUnreadTotal()
+
+if session ~= nil then
+	meta.auth = "signed_in"
+	meta.username = session.username or meta.username
+	meta.status = "idle"
+else
+	meta.auth = "signed_out"
+end
+
+publishAll()
+
+if session ~= nil then
+	jobFeeds()
+	nextRefreshAt = noctalia.nowMs() + syncIntervalMs()
+	queueLib.save(q)
+	queueFlush()
+	pump()
+end
+
+-- ── lifecycle ───────────────────────────────────────────────────
+function update()
+	local now = noctalia.nowMs()
+
+	if inflight ~= nil and (now - inflight.started) > REQUEST_TIMEOUT_MS then
+		inflight = nil
+		offlineFails = math.min(offlineFails + 1, 4)
+		meta.offline = true
+		meta.status = "error"
+		meta.message = noctalia.tr("error.network")
+		publishMeta()
+	end
+
+	if session == nil then
+		return
+	end
+	if now < pausedUntil then
+		return
+	end
+	if now >= nextRefreshAt then
+		nextRefreshAt = now + syncIntervalMs()
+		jobRefresh()
+	end
+	if meta.offline and meta.retryAt > 0 and now >= meta.retryAt then
+		meta.retryAt = 0
+		meta.offline = false
+		publishMeta()
+		jobFeeds()
+	end
+	-- Retry pending marks whenever the backoff has expired. The flush job is
+	-- de-duplicated by name, so calling this every tick queues at most one.
+	if #q.intents > 0 then
+		queueFlush()
+	end
+	pump()
+end
+
+function onConfigChanged()
+	local server = serverUrl()
+	if session ~= nil and meta.server ~= nil and server ~= meta.server then
+		session = nil
+		sessionLib.remove()
+		cache.clearAll()
+		q = queueLib.empty()
+		pageCache = {}
+		articleCache = {}
+		feedModel = feedsLib.empty()
+		for _, view in ipairs(VIEWS) do
+			pages[view] = storiesLib.emptyPage("unread", noctalia.tr("tabs.unread"))
+			articles[view] = emptyArticle()
+		end
+		meta = emptyMeta()
+		meta.server = server
+		meta.auth = "signed_out"
+		publishAll()
+		return
+	end
+	meta.server = server
+	nextRefreshAt = noctalia.nowMs() + 1000
+	publishMeta()
+end
+
+function onResume()
+	notificationState.primed = false
+	meta.offline = false
+	meta.retryAt = 0
+	pausedUntil = 0
+	offlineFails = 0
+	nextRefreshAt = noctalia.nowMs() + 2000
+	publishMeta()
+end
+
+function onSuspend()
+	queueLib.save(q)
+	saveFeeds()
+	savePages()
+	saveMeta()
+end
+
+function onExit()
+	queueLib.save(q)
+	saveFeeds()
+	savePages()
+	saveMeta()
+end
+
+function onEnable()
+	if session ~= nil then
+		jobFeeds()
+	end
+end
