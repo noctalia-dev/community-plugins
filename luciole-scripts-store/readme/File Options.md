@@ -19,7 +19,6 @@ conversions skip a file whose target name already exists.
 - Tools that can take a while report overall progress in a notification with a
   **Cancel** button. Cancel and the Trash actions described below need
   `dbus-monitor` to receive clicks; without it the notifications still appear.
-
 ## Images
 
 - **Merge images into PDF** combines two or more images into `merged.pdf` beside
@@ -123,6 +122,20 @@ Results stay next to their source. The common suffixes are `-compressed`,
 numbered variants such as `merged-2.pdf` are used instead of overwriting.
 **Rotate images** is the exception: it replaces the original path and keeps its
 mode.
+
+## Removing originals
+
+After a successful batch that produced new files, the completion notification
+offers **Move originals to Trash** for the source files. This is available for
+image merge, conversion, compression, cropping, and format conversion, media
+conversion, PDF merge/compress/OCR/split/rotate, and folder compression and
+merging. It is not offered for **Rotate images** because that action replaces the
+original in place, nor for PDF extract actions whose output is only a subset of
+the source.
+
+The action never runs automatically: originals are only moved when you click it.
+It requires `gio` and `dbus-monitor`; without them the summary notification is
+shown without the action.
 
 ## Requirements
 

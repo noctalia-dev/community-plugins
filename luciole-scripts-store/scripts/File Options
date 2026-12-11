@@ -75,6 +75,42 @@ close_progress() {
   nid=0
 }
 
+# offer_trash_originals <title> <summary> <nul-list>
+# Show the completion notification with an optional action that moves the
+# successfully processed originals to the Trash. The list is NUL-separated and
+# is cleared afterwards so the shared temporary file can be reused. When
+# notification actions or gio are unavailable, show the summary without the
+# action. Never delete originals automatically.
+offer_trash_originals() {
+  _ot_title=$1
+  _ot_summary=$2
+  _ot_list=$3
+  if [ -s "$_ot_list" ] && [ -n "$wpid" ] && command -v gio >/dev/null 2>&1; then
+    _ot_id=$(notify -i -A "trash|Move originals to Trash" "$_ot_title" "$_ot_summary")
+    _ot_act=""
+    if [ -z "$_ot_id" ] || [ "$_ot_id" = 0 ]; then
+      notify "$_ot_title" "$_ot_summary"
+    else
+      while :; do
+        grep -q "^action $_ot_id trash\$" "$watch" 2>/dev/null && { _ot_act=trash; break; }
+        grep -q "^closed $_ot_id " "$watch" 2>/dev/null && break
+        kill -0 "$wpid" 2>/dev/null || break
+        sleep 0.5
+      done
+    fi
+    if [ "$_ot_act" = trash ]; then
+      if xargs -0 gio trash -- < "$_ot_list" 2>/dev/null; then
+        notify "$_ot_title" "Moved originals to Trash"
+      else
+        notify "$_ot_title" "Could not move originals to Trash"
+      fi
+    fi
+  else
+    notify "$_ot_title" "$_ot_summary"
+  fi
+  : > "$_ot_list"
+}
+
 cleanup() {
   close_progress
   [ -n "$wpid" ] && kill "$wpid" 2>/dev/null
@@ -601,6 +637,7 @@ tick() {
 # with a "-compressed" suffix instead of archiving the whole folder.
 compress_folder_contents() {
   tool_title="Compress contents"
+  : > "$list"
   files=$(mktemp)
   for root in "$@"; do
     find "$root" -type f ! -name '*-compressed*' -print 2>/dev/null
@@ -684,13 +721,14 @@ compress_folder_contents() {
       continue
     fi
     ok=$((ok + 1))
+    printf '%s\000' "$f" >> "$list"
   done < "$files"
 
   rm -f "$files"
   close_progress
   summary="Compressed $ok, skipped $skip, failed $fail"
   [ "$cancelled" = 1 ] && summary="Cancelled. $summary"
-  notify "$tool_title" "$summary"
+  offer_trash_originals "$tool_title" "$summary" "$list"
 }
 
 # ==============================================================================
@@ -836,26 +874,11 @@ $folder_actions"
     exit 1
   fi
 
-  if [ -n "$wpid" ] && command -v gio >/dev/null 2>&1; then
-    tid=$(notify -i -A "delete|Delete originals" "$tool_title" "$summary")
-    act=""
-    if [ -n "$tid" ] && [ "$tid" != 0 ]; then
-      while :; do
-        grep -q "^action $tid delete\$" "$watch" 2>/dev/null && { act=delete; break; }
-        grep -q "^closed $tid " "$watch" 2>/dev/null && break
-        sleep 0.5
-      done
-    fi
-    if [ "$act" = delete ]; then
-      if gio trash -- "$@"; then
-        notify "$tool_title" "Moved originals to Trash"
-      else
-        notify "$tool_title" "Could not move originals to Trash"
-      fi
-    fi
-  else
-    notify "$tool_title" "$summary"
-  fi
+  : > "$list"
+  for a in "$@"; do
+    printf '%s\000' "$a" >> "$list"
+  done
+  offer_trash_originals "$tool_title" "$summary" "$list"
   exit 0
 fi
 
@@ -1634,6 +1657,7 @@ EOF
 
 process_images() {
   tool_title="Image Tools"
+  : > "$list"
   for f in "$@"; do
     shift
     if [ "$(kind_of "$f")" = image ]; then
@@ -1687,7 +1711,15 @@ Custom angle") || exit 0
       || { notify "$tool_title" "Could not choose an output name"; exit 1; }
     setsid img2pdf "$@" -o "$out" >/dev/null 2>&1 &
     track "$!" measure_none; rc=$?
-    [ "$rc" -eq 0 ] && [ -s "$out" ] && ok=1 || { rm -f "$out"; fail=1; }
+    if [ "$rc" -eq 0 ] && [ -s "$out" ]; then
+      ok=1
+      for f in "$@"; do
+        printf '%s\000' "$f" >> "$list"
+      done
+    else
+      rm -f "$out"
+      fail=1
+    fi
   else
     total=$#; idx=0
     for f in "$@"; do
@@ -1734,6 +1766,7 @@ Custom angle") || exit 0
           rc=$?
           if [ "$rc" -eq 0 ]; then
             ok=$((ok + 1))
+            printf '%s\000' "$f" >> "$list"
           elif [ "$rc" -eq 2 ]; then
             rm -f "$out"
             skip=$((skip + 1))
@@ -1754,6 +1787,7 @@ Custom angle") || exit 0
       rc=$?
       if [ "$rc" -eq 0 ] && [ -s "$out" ]; then
         ok=$((ok + 1))
+        printf '%s\000' "$f" >> "$list"
       else
         rm -f "$out"
         fail=$((fail + 1))
@@ -1763,7 +1797,10 @@ Custom angle") || exit 0
   fi
   close_progress
   summary="$action: $ok done, $skip skipped, $fail failed"
-  notify "$tool_title" "$summary"
+  case "$action" in
+    "Rotate images") notify "$tool_title" "$summary" ;;
+    *) offer_trash_originals "$tool_title" "$summary" "$list" ;;
+  esac
 }
 
 if [ "$has_img" = 1 ]; then
@@ -1868,26 +1905,7 @@ Convert file format") || exit 0
   media_verb="Converted"
   [ "$has_vid" = 1 ] && [ "$video_mode" = "compress" ] && [ "$has_aud" = 0 ] && media_verb="Compressed"
   summary="$media_verb $converted_n, skipped $skip_n, failed $fail_n"
-  if [ -s "$list" ] && [ -n "$wpid" ] && command -v gio >/dev/null 2>&1; then
-    tid=$(notify -i -A "trash|Move originals to Trash" "Media Convert" "$summary")
-    act=""
-    if [ -n "$tid" ] && [ "$tid" != 0 ]; then
-      while :; do
-        grep -q "^action $tid trash\$" "$watch" 2>/dev/null && { act=trash; break; }
-        grep -q "^closed $tid " "$watch" 2>/dev/null && break
-        sleep 0.5
-      done
-    fi
-    if [ "$act" = trash ]; then
-      if xargs -0 gio trash -- < "$list" 2>/dev/null; then
-        notify "Media Convert" "Moved originals to Trash"
-      else
-        notify "Media Convert" "Could not move originals to Trash"
-      fi
-    fi
-  else
-    notify "Media Convert" "$summary"
-  fi
+  offer_trash_originals "Media Convert" "$summary" "$list"
 fi
 
 # --- 3. PROCESS PDFS IF PRESENT ---
@@ -1901,6 +1919,7 @@ if [ "$has_pdf" = 1 ]; then
   done
   [ $# -eq 0 ] && exit 0
 
+  : > "$list"
   actions="Compress
 OCR
 Split into images
@@ -1950,6 +1969,11 @@ tiff") || exit 0; dpi=$(pick pdf-dpi-usage "Resolution (DPI)" "150
     track "$!" measure_qpdf; rc=$?
     rm -f "$log"
     qpdf_ok "$rc" && [ -s "$out" ] && ok=1 || { rm -f "$out"; fail=1; }
+    if [ "$ok" -eq 1 ]; then
+      for f in "$@"; do
+        printf '%s\000' "$f" >> "$list"
+      done
+    fi
   else
     total=$#; idx=0
     for f in "$@"; do
@@ -1970,7 +1994,13 @@ tiff") || exit 0; dpi=$(pick pdf-dpi-usage "Resolution (DPI)" "150
       esac
       rc=$?
       case $rc in
-        0) ok=$((ok + 1)) ;;
+        0)
+          ok=$((ok + 1))
+          case "$action" in
+            "Extract pages"|"Extract text"|"Extract embedded images") ;;
+            *) printf '%s\000' "$f" >> "$list" ;;
+          esac
+          ;;
         2) skip=$((skip + 1)) ;;
         *) [ "$cancelled" = 1 ] || { fail=$((fail + 1)); notify "$tool_title failed" "$f"; } ;;
       esac
@@ -1978,5 +2008,10 @@ tiff") || exit 0; dpi=$(pick pdf-dpi-usage "Resolution (DPI)" "150
   fi
   close_progress
   summary="$action: $ok done, $skip skipped, $fail failed"
-  notify "$tool_title" "$summary"
+  case "$action" in
+    "Extract pages"|"Extract text"|"Extract embedded images")
+      notify "$tool_title" "$summary"
+      ;;
+    *) offer_trash_originals "$tool_title" "$summary" "$list" ;;
+  esac
 fi
