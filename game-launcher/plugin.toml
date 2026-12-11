@@ -1,6 +1,6 @@
 id = "alexander/game-launcher"
 name = "Game Launcher"
-version = "1.7.4"
+version = "1.7.5"
 plugin_api = 43
 author = "Alexander"
 license = "MIT"

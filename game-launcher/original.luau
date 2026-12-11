@@ -138,7 +138,7 @@ local function listSig(list)
   if type(list) ~= "table" or #list == 0 then return "0" end
   local parts = { tostring(#list) }
   for _, g in ipairs(list) do
-    parts[#parts + 1] = tostring(g.id) .. ":" .. tostring(g.last_played or 0)
+    parts[#parts + 1] = tostring(g.id) .. ":" .. tostring(g.last_played or 0) .. ":" .. tostring(g.cover or "")
   end
   return table.concat(parts, "|")
 end
@@ -321,6 +321,35 @@ local function downloadHeroicCover(g)
   end
 end
 
+local lutrisCoverExts = { ".jpg", ".png", ".jpeg" }
+
+local function downloadLutrisCover(g)
+  local ok, err = pcall(function()
+    if g.cover and #g.cover > 0 then return end
+    if not g.slug or #g.slug == 0 then return end
+    local home = noctalia.getenv("HOME") or ""
+    if #home == 0 then return end
+    local dirs = {
+      home .. "/.local/share/lutris/coverart",
+      home .. "/.var/app/net.lutris.Lutris/data/lutris/coverart",
+      home .. "/.cache/lutris/coverart",
+    }
+    for _, d in ipairs(dirs) do
+      for _, e in ipairs(lutrisCoverExts) do
+        local p = d .. "/" .. g.slug .. e
+        if isImageFile(p) then
+          g.cover = p
+          coverOk[p] = true
+          return
+        end
+      end
+    end
+  end)
+  if not ok then
+    noctalia.log("downloadLutrisCover error: " .. tostring(err))
+  end
+end
+
 local function fetchMissingCovers()
   -- Only the visible rows can need art right now; the rest waits.
   local src = (#filtered > 0) and filtered or games
@@ -329,6 +358,8 @@ local function fetchMissingCovers()
       downloadSteamCover(g)
     elseif g.runner == "heroic" then
       downloadHeroicCover(g)
+    elseif g.runner == "lutris" then
+      downloadLutrisCover(g)
     end
   end
 end
@@ -594,6 +625,7 @@ function scanGames(force)
           else
             -- Same ids, but art may have landed since: retry missing covers.
             fetchMissingCovers()
+            render()
           end
         elseif not hasList then
           errorMsg = "Failed to parse game list: " .. (err2 or "unknown error")
