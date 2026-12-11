@@ -1,5 +1,15 @@
 {
   "settings": {
+    "style": {
+      "description": "Bu kapsülün çubukta nasıl görüneceği.",
+      "label": "Stil",
+      "option": {
+        "gauge": "Gösterge ve yüzde",
+        "label": "İsim, gösterge ve yüzde",
+        "meter": "Segmentler",
+        "pill": "Yüzde"
+      }
+    },
     "vendor": {
       "description": "Bu kapsülün hangi planı takip edeceği. İkisini izlemek için widget'ı iki kez ekleyin.",
       "label": "Sağlayıcı",
@@ -7,7 +17,7 @@
         "anthropic": "Claude",
         "anthropic_api": "Anthropic API",
         "antigravity": "Antigravity",
-        "auto": "Otomatik",
+        "auto": "Otomatik (birincil)",
         "cursor": "Cursor",
         "deepseek": "DeepSeek",
         "grok": "Grok",
