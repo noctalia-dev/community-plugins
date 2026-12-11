@@ -297,8 +297,7 @@ local function withSections(sections, plan)
     }
 end
 
--- The cards that gauge. Every card in the panel is filled the same way, so what
--- tells a reading's card from a record of one is the bar inside it.
+-- Find quota cards by their gauges.
 local function cards(node)
     local out = {}
     for _, column in ipairs(collect(node, "column")) do
@@ -402,8 +401,7 @@ local downTree = loadPanel(withSections(DOWN))
 local downLabels = labels(downTree)
 assert(not has(downLabels, "Antigravity"), "an unavailable provider should leave the panel")
 
--- A provider that sends no headings keeps one card, its readings heading
--- themselves: the panel's own header already names Codex.
+-- Reports without headings share a single quota card.
 local paced = {
     id = "openai",
     display_name = "Codex",
@@ -469,8 +467,7 @@ assert(plainLabels[1] == "Session", "the selected provider starts with its first
 assert(has(plainLabels, "Session") and has(plainLabels, "Weekly"),
        "the two windows share the provider card")
 
--- A failed read with a report behind it is a banner over numbers that are merely
--- older than the panel would like, not a reason to blank the panel.
+-- Failed refreshes keep the last reading visible.
 local failed = loadPanel(paced, { code = "timed_out", detail = "" })
 local failedLabels = labels(failed)
 assert(has(failedLabels, "ui.stale_hint"), "cached data names its stale state")

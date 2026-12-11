@@ -329,7 +329,7 @@ function M.headline(entry)
         local best = nil
         local bestPct = -1
         for _, metric in ipairs(metrics) do
-            if type(metric) == "table" and metric.label ~= nil and metric.label ~= "" then
+            if metric.label ~= nil and metric.label ~= "" then
                 local model = tostring(metric.label)
                 if not seen[model] then
                     seen[model] = true
@@ -596,7 +596,6 @@ function M.ratio(percent)
     return value
 end
 
--- Use CLI severity; secondary keeps high-usage text readable across themes.
 function M.severityRole(section, calm)
     local severity = tostring(section and section.severity or "")
     if severity == "critical" then return "error" end

@@ -1,5 +1,4 @@
 --!nonstrict
--- One shared poller serves every widget instance.
 
 local USAGE_COMMAND = "ai-usagebar usage --json"
 local shared = require("./shared.luau")
@@ -12,7 +11,6 @@ local function refreshIntervalMs()
     return math.floor(minutes * 60 * 1000)
 end
 
--- Redact quoted request credentials before publishing CLI text.
 local SECRET_VALUE = "[^%s\"',}]+"
 local SECRET_PATTERNS = {}
 local function caseInsensitivePattern(word)
@@ -94,7 +92,6 @@ local function safeText(value)
             if lower:find(word, 1, true) then text = text:gsub(pattern, "%1<redacted>") end
         end
 
-        -- CLI diagnostics may include URL userinfo credentials.
         if hasColon and lower:find("://", 1, true) then
             text = text:gsub("(://)[^%s/@]+:[^%s/@]+(@)", "%1<redacted>%2")
         end
@@ -180,7 +177,6 @@ local function processFailure(result)
         return failure("not_installed", stderr)
     end
     if result.exitCode ~= 0 then
-        -- Use the exit code when stderr contains only whitespace.
         return failure("failed", stderr:find("%S") and stderr
             or ("ai-usagebar exited with code " .. tostring(result.exitCode)))
     end
@@ -324,7 +320,7 @@ local function refresh()
         usageInFlight = false
         noctalia.state.set("polling", false)
 
-        local stderr = tostring(result and result.stderr or ""):lower()
+        local stderr = priorities and tostring(result and result.stderr or ""):lower() or ""
         if priorities and result ~= nil and not result.timedOut and result.exitCode ~= 0
             and stderr:find("--priorities", 1, true)
             and (stderr:find("unexpected argument", 1, true)

@@ -4,7 +4,7 @@ local shared = require("./shared.luau")
 local providerGlyph, baseProvider = shared.providerGlyph, shared.baseProvider
 local fixedCountdown = shared.fixedCountdown
 local ratio, headline, severityRole = shared.ratio, shared.headline, shared.severityRole
-local modelHeadlines, isCritical, dualMetrics = shared.modelHeadlines, shared.isCritical, shared.dualMetrics
+local isCritical, dualMetrics = shared.isCritical, shared.dualMetrics
 local SEVERITY_RANK = shared.SEVERITY_RANK
 local NO_FAILURE, asFailure = shared.NO_FAILURE, shared.asFailure
 local unavailable = shared.unavailable
@@ -22,6 +22,8 @@ if usageDisplay ~= "remaining" then usageDisplay = "used" end
 local autoProviders = noctalia.getConfig("auto_providers")
 
 local MAX_TOOLTIP_ROWS = 10
+-- State callbacks may not carry the host orientation snapshot.
+local isVertical = type(barWidget.isVertical) == "function" and barWidget.isVertical() or false
 
 local report = nil
 
@@ -33,6 +35,12 @@ local scrollTargetId = nil
 local filteredEntriesCache = nil
 local readyEntriesCache = nil
 local barQuotaEntriesCache = {}
+local modelHeadlinesCache = {}
+
+local function modelHeadlines(entry)
+    if modelHeadlinesCache[entry] == nil then modelHeadlinesCache[entry] = shared.modelHeadlines(entry) end
+    return modelHeadlinesCache[entry]
+end
 
 local function filteredEntries()
     if filteredEntriesCache ~= nil then return filteredEntriesCache end
@@ -92,14 +100,8 @@ end
 
 local function sortedReadyEntries()
     if readyEntriesCache ~= nil then return readyEntriesCache end
-    local ready = {}
-    for _, entry in ipairs(filteredEntries()) do
-        if (entry.status ~= "error" and not unavailable(entry)) or shared.readFailure(entry) then
-            ready[#ready + 1] = entry
-        end
-    end
+    local ready = filteredEntries()
     local primary = type(report) == "table" and report.primary or nil
-    -- The CLI primary may identify a provider or a named account.
     local function isPrimary(entry)
         return primary ~= nil
             and (tostring(entry.id) == primary or baseProvider(entry.id) == primary)
@@ -126,7 +128,6 @@ local function displayedEntries()
         local wanted = pinnedEntryId()
         for _, entry in ipairs(all) do
             if entry.id == wanted then
-                if unavailable(entry) and not shared.readFailure(entry) then return {}, 0 end
                 return { entry }, 0
             end
         end
@@ -251,7 +252,7 @@ local function miniGauge(percent, tint)
 end
 
 local function readingGlyph(name, color)
-    return ui.glyph({ name = name, size = 16, width = 18, height = 18, color = color })
+    return ui.glyph({ name = name, color = color })
 end
 
 local function hideExhaustedValue(metric)
@@ -265,7 +266,7 @@ local function withCountdown(value, metric, isVertical)
     local left = fixedCountdown(metric)
     if left == "" then return value end
     if value == nil then
-        return ui.label({ text = left, fontWeight = "semibold", maxLines = 1,
+        return ui.label({ text = left, maxLines = 1,
             color = usedPercent >= 100 and "error" or "on_surface" })
     end
     local countdown = ui.label({ text = left, fontSize = 10,
@@ -290,7 +291,7 @@ end
 
 local function providerChip(entry, refreshFailed, isVertical)
     entry = barQuotaEntry(entry)
-    local identityColor = refreshFailed and "error" or entry.stale == true and "secondary" or "on_surface"
+    local identityColor = refreshFailed and "error" or entry.stale == true and "secondary" or nil
     if shared.readFailure(entry) then
         local nodes = {
             readingGlyph(providerGlyph(entry.id, entry.brand), "error"),
@@ -303,11 +304,10 @@ local function providerChip(entry, refreshFailed, isVertical)
     end
     local metric = shared.capsuleMetric(entry, quotaWindow)
     local balance = metric == nil and shared.balanceText(entry) or nil
-    local tint = severityRole(metric, "on_surface")
+    local tint = severityRole(metric)
     local percent = shared.displayPercent(metric, usageDisplay)
     local text = metric ~= nil and shared.metricText(metric, usageDisplay) or (balance or "—")
     local fill = severityRole(metric, "primary")
-    -- Keep provider glyphs neutral; a failed read changes their color without changing layout.
     local submodels = modelHeadlines(entry)
     local hasSubmodels = #submodels > 0
 
@@ -320,7 +320,7 @@ local function providerChip(entry, refreshFailed, isVertical)
             local shownMetric = quotaWindow == "auto" and (item.blockingMetric or item.metric)
                 or shared.capsuleMetric({ metrics = item.metrics }, quotaWindow)
             local modelTint = isCritical(shownMetric) and "error"
-                or severityRole(shownMetric, "on_surface")
+                or severityRole(shownMetric)
             local rowChildren = {
                 readingGlyph(item.glyph or providerGlyph(entry.id, entry.brand),
                     identityColor),
@@ -334,7 +334,7 @@ local function providerChip(entry, refreshFailed, isVertical)
 
             local value = not hideExhaustedValue(shownMetric) and ui.label({
                 text = shared.metricText(shownMetric, usageDisplay),
-                color = modelTint, fontWeight = "semibold",
+                color = modelTint,
                 maxLines = 1,
             }) or nil
             local reading = withCountdown(value, shownMetric, isVertical)
@@ -358,7 +358,6 @@ local function providerChip(entry, refreshFailed, isVertical)
         valueNode = ui.label({
             text = text,
             color = tint,
-            fontWeight = "semibold",
             maxLines = 1,
         })
     end
@@ -507,9 +506,7 @@ local function tooltip(picked, hidden)
 end
 
 local function render()
-    local isVertical = type(barWidget.isVertical) == "function" and barWidget.isVertical() or false
     local picked, hidden = displayedEntries()
-    -- Keep the last reading visible with a failure indicator.
     local refreshFailed = failure.code ~= "" and #picked > 0
 
     local children = {}
@@ -545,7 +542,7 @@ end
 noctalia.state.watch("report", function(value)
     if type(value) == "table" then
         report = value
-        filteredEntriesCache, readyEntriesCache, barQuotaEntriesCache = nil, nil, {}
+        filteredEntriesCache, readyEntriesCache, barQuotaEntriesCache, modelHeadlinesCache = nil, nil, {}, {}
         failure = NO_FAILURE
         render()
     end

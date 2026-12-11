@@ -81,8 +81,7 @@ local SECRETS = {
     { "api_key=sk-ant-REALKEY123 " .. string.rep("noise ", 60), "REALKEY123" },
 }
 
--- Readings the plugin draws every minute. A scrubber that eats these is worse
--- than the leak it prevents.
+-- Redaction must preserve quota readings.
 local BENIGN = {
     "Claude Pro",
     "Session (5h)",
@@ -133,8 +132,7 @@ if structured.nested.input_tokens ~= 45000 or structured.nested.tokens_used ~= "
     fail("structured token counts must retain their values and types")
 end
 
--- A healthy usage entry is reported as `ok` by the CLI. Only `error` is a
--- failed provider state.
+-- The CLI uses `ok` for healthy entries and `error` for failures.
 local healthy = classify({ exitCode = 0, stdout = "not json", stderr = "" })
 if healthy.code ~= "no_data" then
     fail("malformed successful output should be no_data")

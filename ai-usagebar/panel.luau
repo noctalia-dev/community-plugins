@@ -457,7 +457,6 @@ local function lastReadingCard(entry, items, windowed)
     return ui.column(CARD, body)
 end
 
--- Hide credit blocks only when they have no positive balance or usage.
 local function isEmptyCredits(section)
     if section.type ~= "block" then return false end
     local label = tostring(section.label or ""):lower()
@@ -710,24 +709,19 @@ local function copySummary(entry)
 end
 
 local function statusIndicator(entry)
-    if failure.code ~= "" then
-        return ui.row({ gap = 4, align = "center" }, {
+    if failure.code ~= "" or (entry ~= nil and entry.stale == true) then
+        local children = {
             ui.glyph({ name = "clock-exclamation", size = 12, color = "secondary" }),
             ui.label({ text = noctalia.tr("ui.stale_hint"), fontSize = 11,
                 color = "on_surface/0.8", maxLines = 1 }),
-            ui.button({ text = noctalia.tr("ui.retry"), glyph = "refresh",
-                variant = "ghost", controlSize = "sm", enabled = not polling,
-                onClick = requestRefresh }),
-        })
+        }
+        if failure.code ~= "" then
+            children[#children + 1] = ui.button({ text = noctalia.tr("ui.retry"), glyph = "refresh",
+                variant = "ghost", controlSize = "sm", enabled = not polling, onClick = requestRefresh })
+        end
+        return ui.row({ gap = 4, align = "center" }, children)
     end
     if entry == nil then return nil end
-    if entry.stale == true then
-        return ui.row({ gap = 4, align = "center" }, {
-            ui.glyph({ name = "clock-exclamation", size = 12, color = "secondary" }),
-            ui.label({ text = noctalia.tr("ui.stale_hint"), fontSize = 11,
-                color = "on_surface/0.8", maxLines = 1 }),
-        })
-    end
     if unavailable(entry) then
         return ui.label({ text = noctalia.tr("ui.unavailable"), fontSize = 11,
             color = "error", maxLines = 1 })
@@ -857,7 +851,6 @@ local function detailPane(entry)
         local id = tostring(entry.id or "")
         local previous = lastHealthyPlans[id]
         local current = tostring(entry.plan or "")
-        -- A plan change requires a nonempty plan name in both reports.
         if previous ~= nil and previous ~= "" and current ~= "" and previous ~= current then
             cards[#cards + 1] = ui.label({ text = noctalia.tr("ui.plan_changed"), fontSize = 11,
                                            color = "on_surface/0.8", maxLines = 2 })

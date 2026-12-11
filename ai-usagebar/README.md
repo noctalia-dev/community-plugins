@@ -48,8 +48,8 @@ The plugin requires plugin API 43 for the current Noctalia palette roles,
 container tooltips and shared modules.
 It will not install on an older shell. Plugin version 1.1.0 remains available for API 9.
 
-Readings follow the shell's font family, weight, scale and palette. Secondary
-timing information uses smaller text. Provider and model glyphs occupy an 18px slot at 16px.
+Readings and provider glyphs inherit the bar's typography and sizing. Secondary
+timing information uses smaller text. Colors follow the shell palette.
 Cards, tabs and gauges follow the shell's corner radius setting. The bar keeps
 the active reading prominent and adds a smaller countdown at `>= 90%` usage or critical severity.
 
@@ -119,8 +119,7 @@ start = [ "clock", "ai_usage" ]
 Scroll over an automatic capsule to cycle through providers in its filter.
 A pinned provider does not cycle.
 
-The shell handles middle click. Right click is configurable in the widget's
-gesture settings, including `none`; left click selects the displayed account.
+Right click can be changed or disabled in the native gesture settings.
 
 With multiple accounts, a direct panel open starts with **All accounts**: a scrolling overview
 with up to four named account cards per page. Previous/next controls and the
@@ -231,7 +230,6 @@ is marked separately. For providers that group several models in one account,
 the section is labelled **Account priorities** because the CLI supplies an
 account estimate. It does not calculate a separate projection for each model.
 
-Priorities preserve the existing tabs, refresh action and keyboard navigation.
 Old or expired suggestions need a fresh report before they can be recommended
 again. The bar continues to select by severity and usage.
 
