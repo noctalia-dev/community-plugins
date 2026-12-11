@@ -137,8 +137,8 @@ local agyFailureReport = { entries = { {
     id = "antigravity", status = "ready",
     metrics = { { label = "Gemini", percent = 40, window_secs = 18000 } },
 } } }
-local healthyModel = loadBar({ extras = "none" }, agyFailureReport)
-local failedModel = loadBar({ extras = "none" }, agyFailureReport, { code = "timed_out", detail = "" })
+local healthyModel = loadBar({ }, agyFailureReport)
+local failedModel = loadBar({ }, agyFailureReport, { code = "timed_out", detail = "" })
 assert(containsGlyph(healthyModel.rendered(), "brand-google", "on_surface"),
        "a healthy Antigravity model should keep its normal glyph color")
 assert(containsGlyph(failedModel.rendered(), "brand-google", "error"),
@@ -153,11 +153,10 @@ local namedReport = {
 }
 
 local named = loadBar({
-    vendor = "openai", account = "work", extras = "none",
-    visualization = "none", show_name = true,
+    vendor = "openai", account = "work", visualization = "named",
 }, namedReport)
 assert(named.tooltip()[1].key == "Codex · work", "account should select the matching named entry")
-assert(containsText(named.rendered(), "Codex · work"), "show_name should distinguish a named account")
+assert(containsText(named.rendered(), "Codex · work"), "named layout must distinguish a named account")
 named.env.onClick()
 assert(named.values.selected == "openai@work", "panel should open on the named account")
 
@@ -170,25 +169,25 @@ assert(clickProvider(named.rendered()) and named.values.selected == "openai@work
     "overview setting must apply when clicking the provider")
 
 local default = loadBar({
-    vendor = "openai", account = "", extras = "none", visualization = "none",
+    vendor = "openai", account = "", visualization = "none",
 }, namedReport)
 assert(default.tooltip()[1].key == "Codex", "an empty account should keep the default provider entry")
 
 local malformedEntry = entry("openai", "Codex", 50)
 malformedEntry.metrics = { 42 }
 local malformedOk = pcall(loadBar, {
-    vendor = "openai", account = "", extras = "none", visualization = "none",
+    vendor = "openai", account = "", visualization = "none",
 }, { entries = { malformedEntry } })
 assert(malformedOk, "malformed metrics should render as an empty reading")
 
 local missing = loadBar({
-    vendor = "openai", account = "missing", extras = "none", visualization = "none",
+    vendor = "openai", account = "missing", visualization = "none",
 }, namedReport)
 assert(missing.tooltip()[1].value == "openai@missing not configured",
     "a missing account should name the full entry id")
 
 local auto = loadBar({
-    vendor = "auto", account = "work", extras = "none", visualization = "none",
+    vendor = "auto", account = "work", visualization = "none",
 }, {
     primary = "openai",
     entries = {
@@ -199,7 +198,7 @@ local auto = loadBar({
 assert(auto.tooltip()[1].key == "Codex · work", "auto should ignore account and keep ranking by usage")
 
 local primary = loadBar({
-    vendor = "auto", account = "", extras = "none", visualization = "none",
+    vendor = "auto", account = "", visualization = "none",
 }, {
     primary = "openai",
     entries = {
@@ -211,7 +210,7 @@ assert(primary.tooltip()[1].key == "Codex · work",
     "primary provider should break a tie for a named account")
 
 local sameProvider = loadBar({
-    vendor = "auto", account = "", extras = "none", visualization = "none",
+    vendor = "auto", account = "", visualization = "none",
 }, {
     primary = "openai",
     entries = {
@@ -233,7 +232,7 @@ local function downEntry(id, displayName, percent)
 end
 
 local dropped = loadBar({
-    vendor = "auto", account = "", extras = "none", visualization = "none",
+    vendor = "auto", account = "", visualization = "none",
     provider_limit = 3,
 }, {
     entries = {
@@ -260,7 +259,7 @@ rejected.sections = {
     { type = "text", label = "HTTP 403", value = "authentication rejected" },
 }
 local withoutRejected = loadBar({
-    vendor = "auto", account = "", extras = "none", visualization = "none",
+    vendor = "auto", account = "", visualization = "none",
     provider_limit = 2,
 }, { entries = { rejected, entry("openai", "Codex", 20) } })
 local rejectedRows = withoutRejected.tooltip()
@@ -268,7 +267,7 @@ assert(rejectedRows[1].key == "Codex" and #rejectedRows == 2,
        "a terminal provider should leave the bar immediately")
 
 local pinnedDown = loadBar({
-    vendor = "antigravity", account = "", extras = "none", visualization = "none",
+    vendor = "antigravity", account = "", visualization = "none",
 }, { entries = { downEntry("antigravity", "Antigravity", 90) } })
 local pinnedRow = pinnedDown.tooltip()[1]
 assert(pinnedRow.key == "Antigravity"
@@ -278,7 +277,7 @@ assert(not containsText(pinnedDown.rendered(), "90%"),
        "a pinned provider that is down must still withhold its reading")
 
 local namedDown = loadBar({
-    vendor = "openai", account = "work", extras = "none", visualization = "none",
+    vendor = "openai", account = "work", visualization = "none",
 }, { entries = { downEntry("openai@work", "Codex · work", 90) } })
 assert(namedDown.tooltip()[1].key == "Codex · work",
        "a pinned named account should retain its own failure diagnostic")
@@ -286,7 +285,7 @@ assert(namedDown.tooltip()[1].key == "Codex · work",
 -- `[ui] primary` can come back as a full account id, and the tie-break has to
 -- recognise it in that form as well as the bare provider one.
 local primaryNamed = loadBar({
-    vendor = "auto", account = "", extras = "none", visualization = "none",
+    vendor = "auto", account = "", visualization = "none",
 }, {
     primary = "openai@work",
     entries = {
@@ -315,7 +314,7 @@ local function countNodes(node)
     return total
 end
 
-local steadyConfig = { vendor = "openai", account = "", extras = "none", visualization = "none" }
+local steadyConfig = { vendor = "openai", account = "", visualization = "none" }
 local steadyReport = { entries = { entry("openai", "Codex", 40) } }
 local healthy = loadBar(steadyConfig, steadyReport)
 local broken = loadBar(steadyConfig, steadyReport, { code = "timed_out", detail = "" })
@@ -329,7 +328,7 @@ assert(glyphColor(healthy.rendered(), "brand-openai") == "on_surface",
     "a healthy read leaves the mark in its identity colour")
 
 local bottleneckBar = loadBar({
-    vendor = "openai", account = "", extras = "none", visualization = "none",
+    vendor = "openai", account = "", visualization = "none",
 }, {
     entries = {
         {
@@ -344,8 +343,8 @@ local bottleneckBar = loadBar({
         },
     },
 })
-assert(containsText(bottleneckBar.rendered(), "100%"),
-       "capsule should show the 100% weekly bottleneck when session is 0%")
+assert(containsText(bottleneckBar.rendered(), "6d 20h"),
+       "the exhausted weekly window must replace an available session reading with its reset")
 assert(not containsText(bottleneckBar.rendered(), "0%"),
        "capsule should not show 0% when weekly limit is 100%")
 local bottleneckRows = bottleneckBar.tooltip()
@@ -355,7 +354,7 @@ assert(#bottleneckRows == 3
        "the tooltip shows each quota window with its own percentage and reset countdown")
 
 local agyBar = loadBar({
-    vendor = "antigravity", account = "", extras = "countdown", visualization = "none", panel_view = "provider",
+    vendor = "antigravity", account = "", visualization = "none", panel_view = "provider",
 }, {
     entries = {
         {
@@ -390,7 +389,7 @@ assert(agyTooltip[3].key == "Claude & GPT OSS" and agyTooltip[3].value == "0% ·
        "the full model name and both window resets survive without eliding")
 
 local normalAgyBar = loadBar({
-    vendor = "antigravity", account = "", extras = "none", visualization = "none",
+    vendor = "antigravity", account = "", visualization = "none",
 }, {
     entries = {
         {
@@ -429,7 +428,7 @@ local malformedGauge = loadBar({ vendor = "openai", visualization = "gauge" }, {
 assert(malformedGauge.rendered() ~= nil, "gauge should survive a non-table metric")
 
 local countdownBar = loadBar({
-    vendor = "antigravity", account = "", extras = "countdown", visualization = "none", panel_view = "provider",
+    vendor = "antigravity", account = "", visualization = "none", panel_view = "provider",
 }, {
     entries = {
         {
@@ -514,7 +513,7 @@ local countdownTooltip = countdownBar.tooltip()
 assert(countdownTooltip[1].value == "94% · 0h 54m", "reset stays with the corresponding model")
 assert(countdownTooltip[2].value == "96% · 23h 05m", "fixed hours and minutes stay visible")
 
-local parserFailure = loadBar({ vendor = "openai", extras = "countdown" }, { entries = {
+local parserFailure = loadBar({ vendor = "openai", }, { entries = {
     { id = "openai", display_name = "Codex", status = "error", metrics = {}, sections = {},
       error = "schema mismatch: openai usage response: invalid type: null" },
 } })
@@ -523,7 +522,7 @@ assert(containsText(parserFailure.rendered(), "—"), "a parser failure must sho
 
 local resetSoon = os.date("!%Y-%m-%dT%H:%M:%SZ", os.time() + 7200)
 local resetLater = os.date("!%Y-%m-%dT%H:%M:%SZ", os.time() + 590400)
-local sessionBlocked = loadBar({ vendor = "openai", show_exhausted_value = false, extras = "countdown", visualization = "none" }, { entries = {
+local sessionBlocked = loadBar({ vendor = "openai", visualization = "none" }, { entries = {
     { id = "openai", status = "ready", metrics = {
         { label = "Session", percent = 100, window_secs = 18000, reset_at = resetSoon },
         { label = "Weekly", percent = 25, window_secs = 604800, reset_at = resetLater },
@@ -532,7 +531,7 @@ local sessionBlocked = loadBar({ vendor = "openai", show_exhausted_value = false
 assert(not containsText(sessionBlocked.rendered(), "100%") and containsText(sessionBlocked.rendered(), "2h 00m")
     and not containsGlyph(sessionBlocked.rendered(), "clock"),
     "reset-only mode keeps the countdown without a repeated clock glyph")
-local verticalBlocked = loadBar({ vendor = "openai", show_exhausted_value = false, vertical = true, visualization = "none" }, { entries = {
+local verticalBlocked = loadBar({ vendor = "openai", vertical = true, visualization = "none" }, { entries = {
     { id = "openai", status = "ready", metrics = {
         { label = "Session", percent = 100, window_secs = 18000, reset_at = resetSoon },
     } },
@@ -544,10 +543,7 @@ quotaEntry.metrics = {
     { label = "Gemini", percent = 100, severity = "critical", reset_at = resetSoon },
     { label = "Gemini", percent = 100, severity = "critical", reset_at = resetLater },
 }
-local showExhausted = loadBar({ vendor = "openai", show_exhausted_value = true }, { entries = { quotaEntry } })
-assert(containsText(showExhausted.rendered(), "100%") and containsText(showExhausted.rendered(), "6d 20h"),
-    "the widget can keep the exhausted percentage alongside its reset")
-local bothBlocked = loadBar({ vendor = "openai", show_exhausted_value = false, extras = "countdown" }, { entries = { quotaEntry } })
+local bothBlocked = loadBar({ vendor = "openai", }, { entries = { quotaEntry } })
 assert(not containsText(bothBlocked.rendered(), "100%"), "exhausted providers hide the percentage when showing reset")
 assert(containsText(bothBlocked.rendered(), "6d 20h"), "two exhausted quotas must display the later reset")
 assert(bothBlocked.tooltip()[1].value == "100% · 2h 00m"
@@ -555,12 +551,9 @@ assert(bothBlocked.tooltip()[1].value == "100% · 2h 00m"
     "tooltip shows each exhausted window's own reset")
 quotaEntry.id = "antigravity"
 quotaEntry.metrics[1].percent = 0
-local singleModel = loadBar({ vendor = "antigravity", show_exhausted_value = false }, { entries = { quotaEntry } })
+local singleModel = loadBar({ vendor = "antigravity", }, { entries = { quotaEntry } })
 assert(not containsText(singleModel.rendered(), "100%") and containsText(singleModel.rendered(), "6d 20h"), "a single exhausted model shows its reset without 100%")
 quotaEntry.metrics[#quotaEntry.metrics + 1] = { label = "Claude & GPT OSS", percent = 95, severity = "critical" }
-local hiddenGlyphs = loadBar({ vendor = "antigravity", show_glyph = false }, { entries = { quotaEntry } })
-assert(not containsGlyph(hiddenGlyphs.rendered(), "brand-google") and not containsGlyph(hiddenGlyphs.rendered(), "robot"),
-       "show_glyph=false must hide every model glyph")
 local function findNode(node, predicate)
     if predicate(node) then return node end
     for _, child in ipairs(node.children or {}) do
@@ -568,21 +561,6 @@ local function findNode(node, predicate)
         if found then return found end
     end
 end
-local uncolored = loadBar({ vendor = "antigravity", color_by_usage = false, extras = "none" }, { entries = { quotaEntry } })
-assert(findNode(uncolored.rendered(), function(n) return n.props.text == "100%" end).props.color == "on_surface",
-       "color_by_usage=false must suppress exhausted model tint")
-local after = loadBar({ vendor = "antigravity", glyph_position = "after", extras = "none", visualization = "none" }, { entries = { quotaEntry } })
-local modelRow = findNode(after.rendered(), function(n)
-    return n.kind == "row" and n.children[1] and n.children[1].props.text == "100%"
-end)
-assert(modelRow and modelRow.children[#modelRow.children].props.name == "brand-google",
-       "glyph_position=after must place the model glyph after its reading")
-local afterGauge = loadBar({ vendor = "antigravity", glyph_position = "after", extras = "none" }, { entries = { quotaEntry } })
-local gaugeRow = findNode(afterGauge.rendered(), function(n)
-    return n.kind == "row" and n.children[#n.children] and n.children[#n.children].props.name == "brand-google"
-end)
-assert(gaugeRow and gaugeRow.children[1].props.text == "100%" and gaugeRow.children[2].kind == "column",
-       "moving the model glyph must preserve the reading-before-gauge layout used by other providers")
 local poolReport = { entries = { {
     id = "antigravity", display_name = "Antigravity", status = "ready",
     metrics = {
@@ -590,16 +568,16 @@ local poolReport = { entries = { {
         { label = "Gemini 4 Argon", percent = 35, model_pool = true },
     },
 } } }
-local namedPools = loadBar({ vendor = "antigravity", show_name = true }, poolReport)
+local namedPools = loadBar({ vendor = "antigravity", visualization = "named" }, poolReport)
 assert(containsText(namedPools.rendered(), "Gemini") and not containsText(namedPools.rendered(), "Gemini 4 Argon"),
        "a model pool stays under its family in the panel, without a separate bar reading")
 assert(containsText(namedPools.rendered(), "10%") and not containsText(namedPools.rendered(), "35%"),
        "the Gemini reading must retain its shared quota")
 assert(not containsText(namedPools.rendered(), "Antigravity"), "model names replace the aggregate provider name")
-local quietPools = loadBar({ vendor = "antigravity", show_name = false }, poolReport)
+local quietPools = loadBar({ vendor = "antigravity", visualization = "none" }, poolReport)
 assert(not containsText(quietPools.rendered(), "Gemini") and not containsText(quietPools.rendered(), "Gemini 4 Argon"),
        "model names stay hidden by default")
-local verticalPools = loadBar({ vendor = "antigravity", show_name = true, vertical = true }, poolReport)
+local verticalPools = loadBar({ vendor = "antigravity", visualization = "named", vertical = true }, poolReport)
 assert(not containsText(verticalPools.rendered(), "Gemini 4 Argon"), "model names must not widen a vertical bar")
 assert(namedPools.tooltip()[2].key == "Gemini 4 Argon", "the tooltip preserves the full model pool name")
 local poolEntry = poolReport.entries[1]
@@ -607,7 +585,7 @@ poolEntry.metrics[2].percent = 100
 poolEntry.metrics[2].severity = "critical"
 poolEntry.metrics[2].reset_at = resetLater
 poolEntry.metrics[1].reset_at = resetSoon
-local blockedPool = loadBar({ vendor = "antigravity", extras = "countdown" }, poolReport)
+local blockedPool = loadBar({ vendor = "antigravity", }, poolReport)
 assert(containsText(blockedPool.rendered(), "10%") and not containsText(blockedPool.rendered(), "2h 00m"),
        "an exhausted model pool must not replace the Gemini quota or force a low-usage reset onto the bar")
 assert(not containsText(blockedPool.rendered(), "100%") and not containsText(blockedPool.rendered(), "6d 20h"),
@@ -619,58 +597,44 @@ local poolWindow = loadBar({ vendor = "antigravity", quota_window = "weekly" }, 
 assert(containsText(poolWindow.rendered(), "—") and not containsText(poolWindow.rendered(), "100%"),
        "a pool cannot substitute for a missing shared quota window")
 poolEntry.metrics[3] = { label = "Claude & GPT OSS", percent = 25 }
-local sharedFamilies = loadBar({ vendor = "antigravity", show_name = true }, poolReport)
+local sharedFamilies = loadBar({ vendor = "antigravity", visualization = "named" }, poolReport)
 assert(containsText(sharedFamilies.rendered(), "Gemini") and containsText(sharedFamilies.rendered(), "10%")
        and containsText(sharedFamilies.rendered(), "Claude & GPT OSS") and containsText(sharedFamilies.rendered(), "25%")
        and not containsText(sharedFamilies.rendered(), "100%"),
        "hiding a pool must preserve both shared family readings")
 local poolOnly = { id = "antigravity", status = "ready", metrics = { poolEntry.metrics[2] } }
-local onlyPool = loadBar({ vendor = "antigravity", show_name = true }, { entries = { poolOnly } })
+local onlyPool = loadBar({ vendor = "antigravity", visualization = "named" }, { entries = { poolOnly } })
 assert(containsText(onlyPool.rendered(), "—") and not containsText(onlyPool.rendered(), "100%")
        and not containsText(onlyPool.rendered(), "Gemini 4 Argon"),
        "pool-only reports must not invent a shared quota or standalone model reading")
-local autoPool = loadBar({ extras = "none" }, {
+local autoPool = loadBar({ }, {
     entries = { poolOnly, entry("openai", "Codex", 30) },
 })
 assert(containsGlyph(autoPool.rendered(), "brand-openai"),
        "an exhausted model-only quota must not rank Antigravity as globally exhausted")
-
-local iconOnly = loadBar({ vendor = "antigravity", show_value = false, extras = "none" }, { entries = { quotaEntry } })
-assert(containsGlyph(iconOnly.rendered(), "brand-google") and not containsText(iconOnly.rendered(), "100%"),
-       "show_value=false must preserve enabled model glyphs")
-local quietFailure = loadBar({ vendor = "openai", show_glyph = false }, parserFailure.values.report)
-assert(containsText(quietFailure.rendered(), "—"), "hidden glyph must not create a hole before the parser error label")
 
 local vertBar = loadBar({ vendor = "openai", vertical = true }, { entries = { quotaEntry } })
 assert(vertBar.rendered().kind == "column", "vertical bar must render a column")
 
 for _, provider in ipairs({ "openai", "antigravity" }) do
     for _, stale in ipairs({ false, true }) do
-        for _, showGlyph in ipairs({ false, true }) do
-            for _, position in ipairs({ "before", "after" }) do
-                local reading = entry(provider, provider, 40)
-                reading.stale = stale
-                if provider == "antigravity" then
-                    reading.metrics = {
-                        { label = "Gemini", percent = 40, window_secs = 18000 },
-                        { label = "Claude & GPT OSS", percent = 20, window_secs = 18000 },
-                    }
-                end
-                local vertical = loadBar({
-                    vendor = provider, vertical = true, extras = "none",
-                    show_glyph = showGlyph, glyph_position = position,
-                }, { entries = { reading } })
-                assert(containsGlyph(vertical.rendered(), "clock-exclamation", "secondary") == stale,
-                       "vertical stale indicator must follow reading age, independently of provider glyph settings")
-                assert(containsText(vertical.rendered(), "40%"),
-                       "vertical stale readings must retain their cached percentage")
-                local expectedGlyph = provider == "antigravity" and "brand-google" or "brand-openai"
-                assert(containsGlyph(vertical.rendered(), expectedGlyph) == showGlyph,
-                       "vertical provider and model glyphs must respect show_glyph")
-                if provider == "antigravity" then
-                    assert(containsGlyph(vertical.rendered(), "robot") == showGlyph,
-                           "vertical secondary model glyph must respect show_glyph")
-                end
+        for _, layout in ipairs({"none", "gauge", "named"}) do
+            local reading = entry(provider, provider, 40)
+            reading.stale = stale
+            if provider == "antigravity" then
+                reading.metrics = {
+                    { label = "Gemini", percent = 40, window_secs = 18000 },
+                    { label = "Claude & GPT OSS", percent = 20, window_secs = 18000 },
+                }
+            end
+            local vertical = loadBar({vendor=provider, vertical=true, visualization=layout}, {entries={reading}})
+            assert(containsGlyph(vertical.rendered(), "clock-exclamation", "secondary") == stale,
+                "vertical stale indicator must follow reading age in every layout")
+            assert(containsText(vertical.rendered(), "40%"), "vertical readings must retain their cached percentage")
+            assert(containsGlyph(vertical.rendered(), provider == "antigravity" and "brand-google" or "brand-openai"),
+                "every layout must identify the provider or model")
+            if provider == "antigravity" then
+                assert(containsGlyph(vertical.rendered(), "robot"), "every model must remain identifiable")
             end
         end
     end
@@ -701,8 +665,8 @@ assert(miniGaugeNode ~= nil, "vertical bar with gauge visualization should rende
 
 local fastEntry = entry("openai", "Codex", 80)
 fastEntry.metrics[1].detail = "Resets in 4h 00m · 20% elapsed · 60pts ahead"
-local pacingBar = loadBar({ vendor = "openai", extras = "none" }, { entries = { fastEntry } })
-assert(not containsGlyph(pacingBar.rendered(), "arrow-up"), "extras=none should not add an unexplained pace arrow")
+local pacingBar = loadBar({ vendor = "openai", }, { entries = { fastEntry } })
+assert(not containsGlyph(pacingBar.rendered(), "arrow-up"), "the bar must leave pace details in the panel")
 
 local function findAllNodes(node, predicate, acc)
     acc = acc or {}
@@ -758,7 +722,7 @@ assert(agyBars[4].props.height == 2 and agyBars[4].props.progress == 1.0, "Claud
 
 -- A balance-only provider has no percentage to draw: the capsule prints its
 -- balance where a quota vendor prints a percentage, and keeps its identity mark.
-local balanceBar = loadBar({ vendor = "deepseek", extras = "countdown", visualization = "gauge" }, {
+local balanceBar = loadBar({ vendor = "deepseek", visualization = "gauge" }, {
     entries = {
         { id = "deepseek", display_name = "DeepSeek", plan = "DeepSeek", status = "ready",
           metrics = {}, sections = {
@@ -771,7 +735,7 @@ assert(containsText(balanceBar.rendered(), "$2.90"), "a balance-only provider sh
 assert(not containsText(balanceBar.rendered(), "—"),
     "a balance-only provider should not fall back to the missing-data dash")
 
-local nousBalanceBar = loadBar({ vendor = "nous", extras = "none", visualization = "none" }, {
+local nousBalanceBar = loadBar({ vendor = "nous", visualization = "none" }, {
     entries = {
         { id = "nous", display_name = "Nous Research", status = "ready", metrics = {}, sections = {
             { type = "text", label = "Subscription credits", value = "0.00 remaining" },
@@ -830,7 +794,7 @@ local blockedPinEntry = { id = "openai", status = "ready", metrics = {
     { label = "Weekly", percent = 100, severity = "critical", window_secs = 604800, reset_at = "2026-10-23T12:00:00Z" },
     { label = "Monthly", percent = 100, severity = "critical", window_secs = 2592000, reset_at = "2026-10-26T12:00:00Z" },
 } }
-local blockedPin = loadBar({ vendor = "openai", show_exhausted_value = false, quota_window = "session", usage_display = "remaining" }, { entries = { blockedPinEntry } })
+local blockedPin = loadBar({ vendor = "openai", quota_window = "session", usage_display = "remaining" }, { entries = { blockedPinEntry } })
 assert(not containsText(blockedPin.rendered(), "0%") and not containsGlyph(blockedPin.rendered(), "clock"), "remaining mode shows the exhausted window reset")
 assert(blockedPin.tooltip()[1].value:find("Monthly: 0% · ", 1, true) == 1, "latest exhausted window overrides pin in tooltip")
 local blockedBars = findAllNodes(blockedPin.rendered(), function(n) return n.kind == "progress" end)
@@ -993,7 +957,7 @@ local refill = { id = "synthetic", display_name = "Synthetic", status = "ready",
       reset_at = "2026-10-16T18:00:00Z", window_secs = 604800, severity = "low" },
 } }
 for _, mode in ipairs({ "used", "remaining" }) do
-    local fixture = loadBar({ usage_display = mode, extras = "none" }, { entries = { refill } })
+    local fixture = loadBar({ usage_display = mode, }, { entries = { refill } })
     assert(containsText(fixture.rendered(), "69.4%"), "Synthetic preserves its remaining decimal reading in the bar")
     local described = false
     for _, row in ipairs(fixture.tooltip()) do
@@ -1006,12 +970,12 @@ end
 do
 local lowItem = entry("openai", "Codex", 70)
 lowItem.metrics[1].reset_at = "2026-10-16T20:00:00Z"
-local lowCapsule = loadBar({ vendor = "openai", extras = "countdown", visualization = "none" }, { entries = { lowItem } })
+local lowCapsule = loadBar({ vendor = "openai", visualization = "none" }, { entries = { lowItem } })
 assert(not containsGlyph(lowCapsule.rendered(), "clock"),
     "the reset clock must stay hidden below 90% when the window is not critical")
 local item = entry("openai", "Codex", 95)
 item.metrics[1].reset_at = "2026-10-16T20:00:00Z"
-local capsule = loadBar({ vendor = "openai", extras = "countdown", visualization = "none" }, { entries = { item } })
+local capsule = loadBar({ vendor = "openai", visualization = "none" }, { entries = { item } })
 local function find(node, predicate)
     if type(node) ~= "table" then return nil end
     if predicate(node) then return node end
@@ -1026,7 +990,7 @@ assert(mark and mark.props.size == 16 and mark.props.width == 18 and mark.props.
 local countdown = find(capsule.rendered(), function(n) return n.kind == "label" and n.props.fontSize == 10 end)
 assert(countdown and countdown.props.color == "on_surface_variant" and not containsGlyph(capsule.rendered(), "clock"),
     "reset must remain secondary to the percentage without an extra clock glyph")
-local noReset = loadBar({ vendor = "openai", extras = "countdown" }, { entries = { entry("openai", "Codex", 95) } })
+local noReset = loadBar({ vendor = "openai", }, { entries = { entry("openai", "Codex", 95) } })
 assert(not containsGlyph(noReset.rendered(), "clock"), "missing reset must not reserve a clock or empty gap")
 end
 
@@ -1078,11 +1042,11 @@ do
     }
     local multiAgyReport = { entries = { agyDefault, agyT3One, agyT3Two } }
 
-    local pinnedAgy = loadBar({ vendor = "antigravity", account = "t3-1", show_name = true, panel_view = "provider" }, multiAgyReport)
+    local pinnedAgy = loadBar({ vendor = "antigravity", account = "t3-1", visualization = "named", panel_view = "provider" }, multiAgyReport)
     assert(containsText(pinnedAgy.rendered(), "t3-1")
         and containsText(pinnedAgy.rendered(), "Claude & GPT OSS")
         and not containsText(pinnedAgy.rendered(), "Antigravity"),
-        "pinned named Antigravity capsule with show_name should display the account label alongside its models")
+        "pinned named Antigravity capsule with named layout must display the account label alongside its models")
     pinnedAgy.env.onClick()
     assert(pinnedAgy.values.selected == "antigravity@t3-1" and pinnedAgy.values.bar_detail == true,
         "pinned named Antigravity capsule must open its own account detail")
@@ -1194,6 +1158,15 @@ do
             bar.publish(report)
             assert(containsText(bar.rendered(),"10d 0h"), "an exhausted monthly quota must control availability")
         end
+    end
+end
+do
+    for _, layout in ipairs({"none", "gauge", "named"}) do
+        local bar = loadBar({visualization=layout}, {entries={entry("openai", "Codex", 42)}})
+        assert(containsText(bar.rendered(), "42%") and containsGlyph(bar.rendered(), "brand-openai"),
+            "every layout must retain identity and reading")
+        assert(containsText(bar.rendered(), "Codex") == (layout == "named"), "only named layout adds a name")
+        assert((bar.allocations.progress or 0) > 0 == (layout == "gauge"), "only meter layout builds gauges")
     end
 end
 io.write("ok: account selection, unavailable providers, and a steady capsule\n")

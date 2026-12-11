@@ -280,4 +280,14 @@ do
     assert(reportReads == 1, "multiple Antigravity failures must share one previous-report read")
 end
 
+do
+    local count = 0
+    for _ in manifest:gmatch("%[%[widget%.setting%]%]") do count = count + 1 end
+    assert(count == 7, "widget customization must stay within seven focused controls")
+    for _, key in ipairs({"vendor", "account", "auto_providers", "quota_window", "provider_limit", "panel_view", "visualization"}) do
+        assert(manifest:find('key = "' .. key .. '"', 1, true), "existing account and layout keys must remain compatible: " .. key)
+    end
+    assert(manifest:find('value = "named"',1,true), "the layout selector must include names without a separate toggle")
+end
+
 io.write("ok: refresh queue coalesced, timeouts rejected, provider visuals complete\n")

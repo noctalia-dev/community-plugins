@@ -1,107 +1,59 @@
 {
   "settings": {
     "account": {
-      "description": "Named account from ai-usagebar. Leave empty for the default account. Applies to pinned providers.",
-      "label": "Account label"
+      "description": "Account label from ai-usagebar. Empty uses the default account. Only applies to a fixed provider.",
+      "label": "Named account"
     },
     "auto_providers": {
-      "description": "Provider IDs or provider@account. Empty includes all. Automatic only.",
-      "label": "Automatic filter"
-    },
-    "color_by_usage": {
-      "description": "Color readings by quota usage. Turn off to use the bar text color.",
-      "label": "Color by usage"
-    },
-    "extras": {
-      "description": "Show time until reset, usage pace against elapsed time, both, or neither.",
-      "label": "Extra reading",
-      "option": {
-        "both": "Both",
-        "countdown": "Time until reset",
-        "none": "Neither",
-        "pace": "Pace against the clock"
-      }
-    },
-    "glyph_position": {
-      "description": "Place the icon before or after the reading.",
-      "label": "Icon position",
-      "option": {
-        "after": "After",
-        "before": "Before"
-      }
+      "description": "Provider IDs or provider@account. Empty includes all usable accounts. Automatic mode only.",
+      "label": "Account filter"
     },
     "panel_view": {
-      "description": "Choose whether this capsule opens all accounts or the clicked provider's details.",
-      "label": "Open panel in",
+      "description": "Open all accounts or the clicked account. A single account opens directly.",
+      "label": "On click",
       "option": {
         "overview": "All accounts",
-        "provider": "Provider in capsule"
+        "provider": "Clicked account"
       }
     },
     "provider_limit": {
-      "description": "Providers per capsule, ordered by severity and usage. +N counts the rest. Applies to Automatic.",
-      "label": "Providers in the capsule"
+      "description": "Show up to this many accounts, ranked by severity and usage. +N counts the rest.",
+      "label": "Accounts in the bar"
     },
     "quota_window": {
-      "description": "Exhausted windows take priority. No percentage if unavailable.",
+      "description": "Use the report default or a specific window. An exhausted quota always takes priority.",
       "label": "Quota window",
       "option": {
-        "auto": "Automatic",
-        "monthly": "Monthly",
-        "session": "Session",
-        "weekly": "Weekly"
+        "auto": "Report default",
+        "session": "Short window",
+        "weekly": "Weekly",
+        "monthly": "Monthly"
       }
     },
     "refresh_minutes": {
-      "description": "How often to refresh usage. Countdowns update locally between refreshes.",
-      "label": "Refresh interval (minutes)"
-    },
-    "show_exhausted_value": {
-      "description": "Keep the percentage visible beside the reset time when a quota is exhausted.",
-      "label": "Show exhausted percentage"
-    },
-    "show_glyph": {
-      "description": "Show the provider icon beside the reading.",
-      "label": "Show icon"
-    },
-    "show_name": {
-      "description": "Show the provider name beside the percentage.",
-      "label": "Show provider name"
+      "description": "Interval between usage requests. Countdowns update locally.",
+      "label": "Refresh every (minutes)"
     },
     "show_priorities": {
-      "description": "Show priority estimates inside each model card. Records quota history locally while enabled.",
-      "label": "Show priorities"
-    },
-    "show_value": {
-      "description": "Show the percentage as text.",
-      "label": "Show value"
-    },
-    "style": {
-      "description": "How this capsule looks in the bar.",
-      "label": "Style",
-      "option": {
-        "gauge": "Gauge and percentage",
-        "label": "Name, gauge and percentage",
-        "meter": "Segments",
-        "pill": "Percentage"
-      }
+      "description": "Show account priorities and quota estimates in the panel. The CLI stores local quota history while enabled.",
+      "label": "Usage estimates"
     },
     "usage_display": {
-      "description": "Used or remaining quota. Colors and priority follow usage.",
-      "label": "Show quota as",
+      "description": "Used or remaining quota. Colors still indicate consumption; monetary amounts stay unchanged.",
+      "label": "Quota reading",
       "option": {
         "remaining": "Remaining",
         "used": "Used"
       }
     },
     "vendor": {
-      "description": "Provider to track. Add another widget to track a second provider.",
+      "description": "Automatic ranks accounts by severity and usage. Choose a provider to follow its default or named account.",
       "label": "Provider",
       "option": {
         "anthropic": "Claude",
         "anthropic_api": "Anthropic API",
         "antigravity": "Antigravity",
-        "auto": "Automatic (primary)",
+        "auto": "Automatic",
         "cline": "Cline",
         "commandcode": "Command Code",
         "copilot": "GitHub Copilot",
@@ -135,11 +87,12 @@
       }
     },
     "visualization": {
-      "description": "Show or hide the quota gauge.",
-      "label": "Visualization",
+      "description": "Icon and reading, with optional meters or names. At the limit, the blocking reset replaces the percentage.",
+      "label": "Bar layout",
       "option": {
-        "gauge": "Quota bar",
-        "none": "Nothing"
+        "none": "Compact",
+        "gauge": "With meters",
+        "named": "With names"
       }
     }
   },
@@ -157,7 +110,7 @@
     "diagnostics_enabled": "Other enabled providers ({count})",
     "diagnostics_local_app": "If Antigravity is closed, open it so its local server can run, then refresh usage. No API key is required.",
     "diagnostics_login": "Check this account's credentials and access with the provider, then refresh usage.",
-    "diagnostics_no_problems": "No problems found in the available reports. Credential presence does not confirm a working connection.",
+    "diagnostics_no_problems": "No failures in the available CLI reports.",
     "diagnostics_no_usage": "Current usage is unavailable.",
     "diagnostics_old_usage": "The displayed usage is an old reading.",
     "diagnostics_recheck": "Refresh usage to check whether this earlier problem persists.",

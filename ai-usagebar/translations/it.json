@@ -8,28 +8,6 @@
       "description": "ID dei provider o provider@account. Vuoto li include tutti. Solo con Automatico.",
       "label": "Filtro automatico"
     },
-    "color_by_usage": {
-      "description": "Colora la lettura quando la quota si avvicina al limite. Disattivato, la capsula resta del colore della barra.",
-      "label": "Colore in base all'uso"
-    },
-    "extras": {
-      "description": "Il tempo rimasto nella finestra, quanto il consumo è avanti o indietro rispetto al tempo, entrambi o nessuno.",
-      "label": "Lettura aggiuntiva",
-      "option": {
-        "both": "Entrambi",
-        "countdown": "Tempo al rinnovo",
-        "none": "Nessuno",
-        "pace": "Ritmo rispetto al tempo"
-      }
-    },
-    "glyph_position": {
-      "description": "Da quale lato della lettura sta l'icona.",
-      "label": "Posizione dell'icona",
-      "option": {
-        "after": "Dopo",
-        "before": "Prima"
-      }
-    },
     "provider_limit": {
       "description": "Quanti provider mostra una capsula, dal più usato, con +N per gli altri. Vale solo quando il provider è Automatico.",
       "label": "Provider nella capsula"
@@ -48,28 +26,6 @@
       "description": "Ogni quanto si chiede alla CLI l'uso aggiornato. I conti alla rovescia avanzano in locale tra una chiamata e l'altra.",
       "label": "Intervallo di aggiornamento (minuti)"
     },
-    "show_glyph": {
-      "description": "L'icona del provider. Disattivata, resta solo la lettura.",
-      "label": "Mostra l'icona"
-    },
-    "show_name": {
-      "description": "Aggiunge il nome del prodotto accanto alla percentuale, così due capsule non si confondono.",
-      "label": "Mostra il nome del provider"
-    },
-    "show_value": {
-      "description": "La percentuale come testo. Disattivata, la indica solo l'indicatore.",
-      "label": "Mostra il valore"
-    },
-    "style": {
-      "description": "Come appare questa capsula nella barra.",
-      "label": "Stile",
-      "option": {
-        "gauge": "Indicatore e percentuale",
-        "label": "Nome, indicatore e percentuale",
-        "meter": "Segmenti",
-        "pill": "Percentuale"
-      }
-    },
     "usage_display": {
       "description": "Quota usata o rimanente. Colori e priorità seguono l'uso.",
       "label": "Mostra la quota come",
@@ -85,7 +41,7 @@
         "anthropic": "Claude",
         "anthropic_api": "Anthropic API",
         "antigravity": "Antigravity",
-        "auto": "Automatico (principale)",
+        "auto": "Automatico",
         "cline": "Cline",
         "commandcode": "Command Code",
         "copilot": "GitHub Copilot",
@@ -116,11 +72,12 @@
       }
     },
     "visualization": {
-      "description": "Un indicatore accanto alla lettura, o niente.",
-      "label": "Visualizzazione",
+      "description": "Icona e lettura, con indicatori o nomi opzionali. Al limite, il tempo di ripristino sostituisce la percentuale.",
+      "label": "Layout della barra",
       "option": {
-        "gauge": "Barra della quota",
-        "none": "Niente"
+        "none": "Compatta",
+        "gauge": "Con indicatori",
+        "named": "Con nomi"
       }
     }
   },

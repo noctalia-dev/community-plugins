@@ -1,68 +1,71 @@
 {
   "settings": {
-    "color_by_usage": {
-      "description": "Confere uma tonalidade à leitura à medida que a cota se esgota. A opção \"Off\" mantém a cápsula na cor da própria barra.",
-      "label": "Cor por uso"
-    },
-    "extras": {
-      "description": "O tempo restante na janela, a distância do gasto em relação ao cronômetro, ambos ou nenhum dos dois.",
-      "label": "Leitura complementar",
-      "option": {
-        "both": "Ambas",
-        "countdown": "Tempo até a reinicialização",
-        "none": "Nenhum",
-        "pace": "Corra contra o relógio"
-      }
-    },
-    "glyph_position": {
-      "description": "Em qual lado da leitura o ícone está posicionado.",
-      "label": "Posição do ícone",
-      "option": {
-        "after": "Depois",
-        "before": "Antes"
-      }
-    },
     "provider_limit": {
-      "description": "Define quantos provedores uma cápsula exibe, começando pelos mais movimentados e indicando o restante como \"+N\". Aplica-se apenas quando o provedor é definido como \"Automático\".",
-      "label": "Prestadores na cápsula"
+      "description": "Exibe até esta quantidade de contas, por gravidade e uso. +N indica as demais.",
+      "label": "Contas na barra"
     },
     "refresh_minutes": {
-      "description": "Com que frequência a CLI é solicitada para obter dados de uso atualizados. As contagens regressivas são processadas localmente entre as chamadas.",
-      "label": "Intervalo de atualização (minutos)"
-    },
-    "show_glyph": {
-      "description": "O ícone do provedor. A opção \"Desligado\" deixa a leitura por conta própria.",
-      "label": "Mostrar ícone"
-    },
-    "show_name": {
-      "description": "Adiciona o nome do produto ao lado da porcentagem, para que duas cápsulas não pareçam iguais.",
-      "label": "Mostrar nome do provedor"
-    },
-    "show_value": {
-      "description": "A porcentagem como texto. A opção \"Off\" faz com que o indicador a exiba.",
-      "label": "Mostrar valor"
-    },
-    "style": {
-      "description": "Como esta cápsula fica no bar.",
-      "label": "Estilo",
-      "option": {
-        "gauge": "Medida e porcentagem",
-        "label": "Nome, calibre e porcentagem",
-        "meter": "Segmentos",
-        "pill": "Percentagem"
-      }
+      "description": "Intervalo entre consultas de uso. A contagem para o reset é atualizada localmente.",
+      "label": "Atualizar a cada (minutos)"
     },
     "vendor": {
-      "description": "O plano que esta cápsula monitora. Adicione o widget duas vezes para acompanhar dois.",
-      "label": "Prestador de serviços",
+      "description": "O modo automático ordena contas por gravidade e uso. Escolha um provedor para acompanhar sua conta padrão ou nomeada.",
+      "label": "Provedor",
       "option": {
         "anthropic": "Claude",
         "anthropic_api": "API da Anthropic",
-        "auto": "Automático (primário)",
+        "auto": "Automático",
         "cursor": "Cursor",
         "deepseek": "DeepSeek",
         "grok": "Grok",
-        "kilo": "Quilo"
+        "kilo": "Kilo"
+      }
+    },
+    "account": {
+      "label": "Conta nomeada",
+      "description": "Nome da conta no ai-usagebar. Vazio usa a conta padrão. Só se aplica a um provedor fixo."
+    },
+    "auto_providers": {
+      "label": "Filtro de contas",
+      "description": "IDs de provedor ou provedor@conta. Vazio inclui todas as contas disponíveis. Apenas no modo automático."
+    },
+    "panel_view": {
+      "label": "Ao clicar",
+      "description": "Abrir todas as contas ou a conta clicada. Uma única conta abre diretamente.",
+      "option": {
+        "overview": "Todas as contas",
+        "provider": "Conta clicada"
+      }
+    },
+    "quota_window": {
+      "label": "Janela da cota",
+      "description": "Usa o padrão do relatório ou uma janela específica. Uma cota esgotada sempre tem prioridade.",
+      "option": {
+        "auto": "Padrão do relatório",
+        "session": "Janela curta",
+        "weekly": "Semanal",
+        "monthly": "Mensal"
+      }
+    },
+    "show_priorities": {
+      "label": "Estimativas de uso",
+      "description": "Mostra prioridades das contas e estimativas de cota no painel. A CLI guarda um histórico local enquanto estiver ativo."
+    },
+    "usage_display": {
+      "label": "Leitura da cota",
+      "description": "Cota usada ou restante. As cores indicam o consumo; valores monetários não mudam.",
+      "option": {
+        "used": "Usada",
+        "remaining": "Restante"
+      }
+    },
+    "visualization": {
+      "label": "Apresentação na barra",
+      "description": "Ícone e leitura, com medidores ou nomes opcionais. No limite, o reset que libera o uso substitui a porcentagem.",
+      "option": {
+        "none": "Compacta",
+        "gauge": "Com medidores",
+        "named": "Com nomes"
       }
     }
   },
@@ -90,6 +93,7 @@
     "retry": "Tente novamente",
     "stale_hint": "exibindo os últimos dados conhecidos",
     "title": "Uso de IA",
-    "unavailable": "Indisponível"
+    "unavailable": "Indisponível",
+    "diagnostics_no_problems": "Nenhuma falha nos relatórios disponíveis da CLI."
   }
 }

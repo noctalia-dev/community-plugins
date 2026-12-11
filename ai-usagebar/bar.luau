@@ -3,22 +3,17 @@
 local shared = require("./shared.luau")
 local providerGlyph, baseProvider = shared.providerGlyph, shared.baseProvider
 local fixedCountdown = shared.fixedCountdown
-local ratio, headline = shared.ratio, shared.headline
+local ratio, headline, severityRole = shared.ratio, shared.headline, shared.severityRole
 local modelHeadlines, isCritical, dualMetrics = shared.modelHeadlines, shared.isCritical, shared.dualMetrics
-local pace, SEVERITY_RANK = shared.pace, shared.SEVERITY_RANK
+local SEVERITY_RANK = shared.SEVERITY_RANK
 local NO_FAILURE, asFailure = shared.NO_FAILURE, shared.asFailure
 local unavailable = shared.unavailable
 
 local vendor = tostring(noctalia.getConfig("vendor") or "auto")
 local account = noctalia.string.trim(tostring(noctalia.getConfig("account") or ""))
-local extras = tostring(noctalia.getConfig("extras") or "countdown")
 local visualization = tostring(noctalia.getConfig("visualization") or "gauge")
-local showValue = noctalia.getConfig("show_value") ~= false
-local showGlyph = noctalia.getConfig("show_glyph") ~= false
-local glyphAfter = tostring(noctalia.getConfig("glyph_position") or "before") == "after"
+local showName = visualization == "named"
 local limit = math.max(1, math.min(4, tonumber(noctalia.getConfig("provider_limit")) or 1))
-local showName = noctalia.getConfig("show_name") == true
-local colorByUsage = noctalia.getConfig("color_by_usage") ~= false
 
 local quotaWindow = tostring(noctalia.getConfig("quota_window") or "auto")
 if quotaWindow ~= "session" and quotaWindow ~= "weekly" and quotaWindow ~= "monthly" then quotaWindow = "auto" end
@@ -170,11 +165,6 @@ local function unavailablePinnedEntry()
     return nil
 end
 
-local function severityRole(metric, calm)
-    if not colorByUsage then return calm end
-    return shared.severityRole(metric, calm)
-end
-
 local function providerLabel(entry)
     local name = tostring(entry.display_name or entry.name or entry.id or "")
     if vendor ~= "auto" and account ~= "" then return name end
@@ -190,7 +180,7 @@ local function pinnedAccountLabel(entry)
 end
 
 local function metricFill(metric)
-    if colorByUsage and isCritical(metric) then return "error" end
+    if isCritical(metric) then return "error" end
     return severityRole(metric, "primary")
 end
 
@@ -264,21 +254,18 @@ local function readingGlyph(name, color)
 end
 
 local function hideExhaustedValue(metric)
-    return noctalia.getConfig("show_exhausted_value") ~= true
-        and (extras == "countdown" or extras == "both")
-        and type(metric) == "table" and (tonumber(metric.percent) or 0) >= 100
+    return type(metric) == "table" and (tonumber(metric.percent) or 0) >= 100
         and fixedCountdown(metric) ~= ""
 end
 
 local function withCountdown(value, metric, isVertical)
-    if extras ~= "countdown" and extras ~= "both" then return value end
     local usedPercent = type(metric) == "table" and tonumber(metric.percent) or 0
     if not isCritical(metric) and usedPercent < 90 then return value end
     local left = fixedCountdown(metric)
     if left == "" then return value end
     if value == nil then
         return ui.label({ text = left, fontWeight = "semibold", maxLines = 1,
-            color = colorByUsage and usedPercent >= 100 and "error" or "on_surface" })
+            color = usedPercent >= 100 and "error" or "on_surface" })
     end
     local countdown = ui.label({ text = left, fontSize = 10,
         color = "on_surface_variant", maxLines = 1 })
@@ -303,11 +290,10 @@ end
 local function providerChip(entry, refreshFailed, isVertical)
     entry = barQuotaEntry(entry)
     if shared.readFailure(entry) then
-        local nodes = { ui.label({ text = "—", color = "on_surface_variant" }) }
-        if showGlyph then
-            table.insert(nodes, glyphAfter and #nodes + 1 or 1,
-                readingGlyph(providerGlyph(entry.id, entry.brand), "error"))
-        end
+        local nodes = {
+            readingGlyph(providerGlyph(entry.id, entry.brand), "error"),
+            ui.label({ text = "—", color = "on_surface_variant" }),
+        }
         if isVertical then
             return ui.column({ gap = 2, align = "center" }, nodes), #modelHeadlines(entry) > 0
         end
@@ -323,72 +309,66 @@ local function providerChip(entry, refreshFailed, isVertical)
     local submodels = modelHeadlines(entry)
     local hasSubmodels = #submodels > 0
 
-    local glyph = (showGlyph and not hasSubmodels)
+    local glyph = not hasSubmodels
         and readingGlyph(providerGlyph(entry.id, entry.brand), refreshFailed and "error" or "on_surface") or nil
     local valueNode = nil
-    if showValue or hasSubmodels then
-        if hasSubmodels then
-            local parts = {}
-            for _, item in ipairs(submodels) do
-                local shownMetric = quotaWindow == "auto" and (item.blockingMetric or item.metric)
-                    or shared.capsuleMetric({ metrics = item.metrics }, quotaWindow)
-                local modelTint = colorByUsage and isCritical(shownMetric) and "error"
-                    or severityRole(shownMetric, "on_surface")
-                local rowChildren = {}
-                local modelGlyph = showGlyph and readingGlyph(item.glyph or providerGlyph(entry.id, entry.brand),
-                    refreshFailed and "error" or "on_surface") or nil
-                if modelGlyph and not glyphAfter then rowChildren[#rowChildren + 1] = modelGlyph end
-                if showName and not isVertical then
-                    rowChildren[#rowChildren + 1] = ui.label({
-                        text = item.displayName or item.model,
-                        color = "on_surface_variant", maxLines = 1, maxWidth = 140,
-                    })
-                end
-
-                local value = showValue and not hideExhaustedValue(shownMetric) and ui.label({
-                    text = shared.metricText(shownMetric, usageDisplay),
-                    color = modelTint, fontWeight = "semibold",
-                    maxLines = 1,
-                }) or nil
-                local reading = withCountdown(value, shownMetric, isVertical)
-                if reading ~= nil then rowChildren[#rowChildren + 1] = reading end
-                if visualization == "gauge" and not isVertical then
-                    local shortMetric, weeklyMetric = gaugeMetrics(item.metrics, shownMetric)
-                    local barNode = quotaGauges(shortMetric, weeklyMetric, 22)
-                    if barNode ~= nil then rowChildren[#rowChildren + 1] = barNode end
-                end
-                if modelGlyph and glyphAfter then rowChildren[#rowChildren + 1] = modelGlyph end
-                if #parts > 0 and #rowChildren > 0 then
-                    parts[#parts + 1] = separator(isVertical)
-                end
-                if #rowChildren > 0 then
-                    local target = { key = "model-click-" .. tostring(item.model), gap = isVertical and 2 or 4,
-                        align = "center", onClick = function() openDetail(entry.id, item.model) end }
-                    parts[#parts + 1] = isVertical and ui.column(target, rowChildren) or ui.row(target, rowChildren)
-                end
+    if hasSubmodels then
+        local parts = {}
+        for _, item in ipairs(submodels) do
+            local shownMetric = quotaWindow == "auto" and (item.blockingMetric or item.metric)
+                or shared.capsuleMetric({ metrics = item.metrics }, quotaWindow)
+            local modelTint = isCritical(shownMetric) and "error"
+                or severityRole(shownMetric, "on_surface")
+            local rowChildren = {
+                readingGlyph(item.glyph or providerGlyph(entry.id, entry.brand),
+                    refreshFailed and "error" or "on_surface"),
+            }
+            if showName and not isVertical then
+                rowChildren[#rowChildren + 1] = ui.label({
+                    text = item.displayName or item.model,
+                    color = "on_surface_variant", maxLines = 1, maxWidth = 140,
+                })
             end
-            valueNode = isVertical
-                and ui.column({ gap = 3, align = "center" }, parts)
-                or ui.row({ gap = 8, align = "center" }, parts)
-        elseif not hideExhaustedValue(metric) then
-            valueNode = ui.label({
-                text = text,
-                color = tint,
-                fontWeight = "semibold",
+
+            local value = not hideExhaustedValue(shownMetric) and ui.label({
+                text = shared.metricText(shownMetric, usageDisplay),
+                color = modelTint, fontWeight = "semibold",
                 maxLines = 1,
-            })
+            }) or nil
+            local reading = withCountdown(value, shownMetric, isVertical)
+            if reading ~= nil then rowChildren[#rowChildren + 1] = reading end
+            if visualization == "gauge" and not isVertical then
+                local shortMetric, weeklyMetric = gaugeMetrics(item.metrics, shownMetric)
+                local barNode = quotaGauges(shortMetric, weeklyMetric, 22)
+                if barNode ~= nil then rowChildren[#rowChildren + 1] = barNode end
+            end
+            if #parts > 0 then
+                parts[#parts + 1] = separator(isVertical)
+            end
+            local target = { key = "model-click-" .. tostring(item.model), gap = isVertical and 2 or 4,
+                align = "center", onClick = function() openDetail(entry.id, item.model) end }
+            parts[#parts + 1] = isVertical and ui.column(target, rowChildren) or ui.row(target, rowChildren)
         end
+        valueNode = isVertical
+            and ui.column({ gap = 3, align = "center" }, parts)
+            or ui.row({ gap = 8, align = "center" }, parts)
+    elseif not hideExhaustedValue(metric) then
+        valueNode = ui.label({
+            text = text,
+            color = tint,
+            fontWeight = "semibold",
+            maxLines = 1,
+        })
     end
 
     if isVertical then
         local vertNodes = {}
-        if not glyphAfter and glyph ~= nil then vertNodes[#vertNodes + 1] = glyph end
+        if glyph ~= nil then vertNodes[#vertNodes + 1] = glyph end
         if percent ~= nil and visualization == "gauge" and not hasSubmodels then
             vertNodes[#vertNodes + 1] = miniGauge(percent, fill)
         end
         local reading = hasSubmodels and valueNode or withCountdown(valueNode, metric, true)
         if reading ~= nil then vertNodes[#vertNodes + 1] = reading end
-        if glyphAfter and glyph ~= nil then vertNodes[#vertNodes + 1] = glyph end
         if entry.stale == true then
             vertNodes[#vertNodes + 1] = ui.glyph({ name = "clock-exclamation", size = 11, color = "secondary" })
         end
@@ -403,7 +383,7 @@ local function providerChip(entry, refreshFailed, isVertical)
     local nodes = {}
     local function add(node) if node ~= nil then nodes[#nodes + 1] = node end end
 
-    if not glyphAfter then add(glyph) end
+    add(glyph)
     add(name)
     add(hasSubmodels and valueNode or withCountdown(valueNode, metric, false))
     if visualization == "gauge" and not hasSubmodels then
@@ -413,19 +393,6 @@ local function providerChip(entry, refreshFailed, isVertical)
             barNode = quotaGauges(metric, nil, 32)
         end
         add(barNode)
-    end
-    if glyphAfter then add(glyph) end
-
-    if extras == "pace" or extras == "both" then
-        local _, points, word = pace(metric and metric.detail)
-        if points ~= nil then
-            local ahead = word == "ahead"
-            local role = ahead and "secondary" or "on_surface_variant"
-            add(ui.row({ gap = 0, align = "center" }, {
-                ui.glyph({ name = ahead and "arrow-up" or "arrow-down", size = 10, color = role }),
-                ui.label({ text = tostring(points), fontSize = 10, color = role, maxLines = 1 }),
-            }))
-        end
     end
 
     if entry.stale == true then

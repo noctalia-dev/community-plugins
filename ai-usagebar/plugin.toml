@@ -1,6 +1,6 @@
 id = "felipeartur/ai-usagebar"
 name = "AI Usage"
-version = "2.17.2"
+version = "2.18.0"
 plugin_api = 43
 author = "felipeartur"
 license = "MIT"
@@ -11,6 +11,7 @@ dependencies = ["ai-usagebar", "xdg-open"]
 
 [[setting]]
 key = "refresh_minutes"
+advanced = true
 type = "int"
 label_key = "settings.refresh_minutes.label"
 description_key = "settings.refresh_minutes.description"
@@ -89,22 +90,14 @@ options = [
 ]
 
 [[widget.setting]]
-key = "panel_view"
-type = "select"
-label_key = "settings.panel_view.label"
-description_key = "settings.panel_view.description"
-default = "overview"
-options = [
-  { value = "overview", label_key = "settings.panel_view.option.overview" },
-  { value = "provider", label_key = "settings.panel_view.option.provider" },
-]
-[[widget.setting]]
-key = "account"
-advanced = true
-type = "string"
-label_key = "settings.account.label"
-description_key = "settings.account.description"
-default = ""
+key = "provider_limit"
+visible_when = { key = "vendor", values = ["auto"] }
+type = "int"
+label_key = "settings.provider_limit.label"
+description_key = "settings.provider_limit.description"
+default = 1
+min = 1
+max = 4
 
 [[widget.setting]]
 key = "quota_window"
@@ -120,14 +113,6 @@ options = [
 ]
 
 [[widget.setting]]
-key = "auto_providers"
-advanced = true
-visible_when = { key = "vendor", values = ["auto"] }
-type = "string_list"
-label_key = "settings.auto_providers.label"
-description_key = "settings.auto_providers.description"
-default = []
-[[widget.setting]]
 key = "visualization"
 type = "select"
 label_key = "settings.visualization.label"
@@ -136,79 +121,36 @@ default = "gauge"
 options = [
   { value = "none", label_key = "settings.visualization.option.none" },
   { value = "gauge", label_key = "settings.visualization.option.gauge" },
+  { value = "named", label_key = "settings.visualization.option.named" },
 ]
 
 [[widget.setting]]
-key = "show_value"
-type = "bool"
-label_key = "settings.show_value.label"
-description_key = "settings.show_value.description"
-default = true
-
-[[widget.setting]]
-key = "show_exhausted_value"
-visible_when = { key = "show_value", values = ["true"] }
-type = "bool"
-label_key = "settings.show_exhausted_value.label"
-description_key = "settings.show_exhausted_value.description"
-default = false
-
-[[widget.setting]]
-key = "show_glyph"
-type = "bool"
-label_key = "settings.show_glyph.label"
-description_key = "settings.show_glyph.description"
-default = true
-
-[[widget.setting]]
-key = "glyph_position"
-advanced = true
-visible_when = { key = "show_glyph", values = ["true"] }
+key = "panel_view"
 type = "select"
-label_key = "settings.glyph_position.label"
-description_key = "settings.glyph_position.description"
-default = "before"
+label_key = "settings.panel_view.label"
+description_key = "settings.panel_view.description"
+default = "overview"
 options = [
-  { value = "before", label_key = "settings.glyph_position.option.before" },
-  { value = "after", label_key = "settings.glyph_position.option.after" },
+  { value = "overview", label_key = "settings.panel_view.option.overview" },
+  { value = "provider", label_key = "settings.panel_view.option.provider" },
 ]
+
 [[widget.setting]]
-key = "provider_limit"
+key = "account"
+advanced = true
+type = "string"
+label_key = "settings.account.label"
+description_key = "settings.account.description"
+default = ""
+
+[[widget.setting]]
+key = "auto_providers"
+advanced = true
 visible_when = { key = "vendor", values = ["auto"] }
-type = "int"
-label_key = "settings.provider_limit.label"
-description_key = "settings.provider_limit.description"
-default = 1
-min = 1
-max = 4
-
-[[widget.setting]]
-key = "extras"
-type = "select"
-label_key = "settings.extras.label"
-description_key = "settings.extras.description"
-default = "countdown"
-options = [
-  { value = "countdown", label_key = "settings.extras.option.countdown" },
-  { value = "pace", label_key = "settings.extras.option.pace" },
-  { value = "both", label_key = "settings.extras.option.both" },
-  { value = "none", label_key = "settings.extras.option.none" },
-]
-
-[[widget.setting]]
-key = "show_name"
-type = "bool"
-label_key = "settings.show_name.label"
-description_key = "settings.show_name.description"
-default = false
-
-[[widget.setting]]
-key = "color_by_usage"
-advanced = true
-type = "bool"
-label_key = "settings.color_by_usage.label"
-description_key = "settings.color_by_usage.description"
-default = true
+type = "string_list"
+label_key = "settings.auto_providers.label"
+description_key = "settings.auto_providers.description"
+default = []
 
 [[panel]]
 id = "panel"

@@ -1,6 +1,6 @@
 # AI Usage
 
-Track AI plan usage, quota resets, and consumption pace in the Noctalia bar.
+Track AI plan usage and quota resets in the Noctalia bar and panel.
 
 The numbers come from [ai-usagebar](https://github.com/akitaonrails/ai-usagebar),
 a Rust CLI that reads Claude, Codex, GitHub Copilot, Cursor, Antigravity, Kiro,
@@ -48,8 +48,8 @@ The plugin requires plugin API 43 for the current Noctalia palette roles,
 container tooltips and shared modules.
 It will not install on an older shell. Plugin version 1.1.0 remains available for API 9.
 
-Readings follow the shell's font family, weight, scale and palette. Countdown
-and pace use smaller text. Provider and model glyphs occupy an 18px slot at 16px.
+Readings follow the shell's font family, weight, scale and palette. Secondary
+timing information uses smaller text. Provider and model glyphs occupy an 18px slot at 16px.
 Cards, tabs and gauges follow the shell's corner radius setting. The bar keeps
 the active reading prominent and adds a smaller countdown at `>= 90%` usage or critical severity.
 
@@ -74,19 +74,16 @@ Named accounts use the label from the CLI config. Pick the provider and put the
 label in `account`: `vendor = "openai"` with `account = "work"` follows the
 `openai@work` report entry. Leave it empty for the provider's default account.
 
-Settings use the same names as the core `sysmon` widget. Set `visualization` to
-`gauge` for short-window usage above a thinner long-window usage bar, or
-`none` to hide the bars. A provider with one available window shows one bar. `show_value`,
-`show_glyph` and `glyph_position` control the percentage and icon placement,
-including Antigravity's individual model readings. A divider separates providers
-and models. Enable `show_name` to distinguish shared model groups. Names remain
-bounded so they do not take over the bar.
+**Bar layout** combines presentation into three choices:
 
-`extras` adds the reset countdown (`3h 51m`, shown on the bar when usage reaches
-`90%` or is critical, and always shown in the tooltip), consumption pace (`↑3` means three
-percentage points ahead of elapsed time; `↓3` means three behind), both, or
-neither. Countdowns show days and hours from 24 hours onward, and hours and
-minutes below that.
+- **Compact** (`visualization = "none"`): icon and reading.
+- **With meters** (`gauge`): adds short- and long-window meters when available.
+- **With names** (`named`): adds provider or model names, bounded to fit the bar.
+
+Every layout keeps account and model click targets. Vertical bars omit names
+rather than widening the bar. A reset countdown appears near the limit and
+replaces the percentage when the quota is exhausted. Pace stays in the panel.
+Countdowns show days and hours from 24 hours onward, and hours and minutes below that.
 
 When editing `config.toml` by hand, create a named instance. A raw widget id in
 the bar list creates an anonymous instance with no settings of its own:
@@ -106,11 +103,10 @@ start = [ "clock", "ai_usage" ]
 - Hover shows a compact summary of at most ten rows, with each quota window and
   its reset countdown on its own line. Open the panel for all windows, models and diagnostics.
 - At the limit, the blocking window's reset replaces its percentage as the main
-  reading. Turn on `show_exhausted_value` to keep both visible.
-  If the countdown is unavailable or disabled, the percentage stays visible.
+  reading. If the countdown is unavailable, the percentage stays visible.
   If several windows are exhausted, the countdown uses the latest reset.
   A critical warning below 100% does not count as exhaustion.
-- Click a provider or model to select its account. **Open panel in** chooses
+- Click a provider or model to select its account. **On click** chooses
   whether the click opens All accounts or the selected provider's details. In
   provider detail mode, clicking a model also highlights its card. All accounts
   is available when more than one account is configured.
@@ -222,7 +218,7 @@ noctalia msg panel-toggle felipeartur/ai-usagebar:panel
 
 ## Priorities
 
-Turn on **Show priorities** in the plugin settings to show the estimates inside
+Turn on **Usage estimates** in the plugin settings to show the estimates inside
 each existing model card, alongside its quota windows. The service then runs
 `ai-usagebar usage --json --priorities`. This requires ai-usagebar 1.46 or newer
 and is off by default.
@@ -254,25 +250,25 @@ Plugin-level, shared by the poller, every capsule and the panel:
 | `usage_display` | `select` | `used` | Show `used` or `remaining` quota in every capsule and the panel. Numbers and gauges change together; colors and priority still follow consumption. Balances are unchanged. |
 
 Per widget instance, so two capsules can follow two providers. Turn on the native
-settings editor's **Advanced** switch to edit `account`, `auto_providers`,
-`glyph_position` and `color_by_usage`; existing values remain active either way.
+settings editor's **Advanced** switch to edit `account` and `auto_providers`.
+The shared refresh interval is also advanced. These values remain active when
+advanced settings are hidden.
 
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
-| `vendor` | `select` | `auto` | Which plan this capsule tracks. `auto` follows the busiest provider, with the CLI's own `[ui] primary` breaking ties. |
+| `vendor` | `select` | `auto` | Provider to track. `auto` ranks accounts by severity and usage, with the CLI's own `[ui] primary` breaking ties. |
 | `account` | `string` | empty | Optional named account label from the CLI config. Ignored on `auto`. |
 | `quota_window` | `select` | `auto` | Keep the default windows, or choose `session`, `weekly` or `monthly`. An exhausted window takes priority. A window the provider does not report shows no percentage. |
 | `auto_providers` | `string_list` | `[]` | Limit automatic selection, scroll and `+N` to these provider or account IDs. A provider ID includes all its accounts; `provider@account` selects that account. Empty includes all. Ignored for a pinned provider. |
-| `visualization` | `select` | `gauge` | `gauge` or `none`, as described above. |
-| `show_exhausted_value` | `bool` | `false` | Keep the exhausted percentage visible alongside the reset countdown when `show_value` is enabled. |
-| `show_value` | `bool` | `true` | Show the reported percentage or amount as text. |
-| `show_glyph` | `bool` | `true` | Show the provider's icon. |
-| `glyph_position` | `select` | `before` | `before` or `after` the reading. |
+| `visualization` | `select` | `gauge` | `none` for compact readings, `gauge` for meters, or `named` for names. |
 | `panel_view` | `select` | `overview` | Open All accounts or the selected provider's details. An empty capsule opens All accounts. |
-| `provider_limit` | `int` | `1` | How many providers one capsule carries, busiest first, from 1 to 4. Only applies on `auto`. |
-| `extras` | `select` | `countdown` | Information beside the percentage: `countdown`, `pace`, `both` or `none`. |
-| `show_name` | `bool` | `false` | Show the provider name, or each model name for Antigravity. Long names are shortened; tooltips keep the full label. |
-| `color_by_usage` | `bool` | `true` | Color readings by quota severity. Turning it off does not hide error indicators. |
+| `provider_limit` | `int` | `1` | Maximum accounts per capsule, ranked by severity and usage, from 1 to 4. Only applies on `auto`. |
+
+The seven individual controls for value, exhausted percentage, icon visibility,
+icon position, names, usage colors and extra readings have been removed. Existing
+`none` and `gauge` layouts, account selection, filters and quota windows retain
+their keys. Old values for removed controls are ignored; use `named` for names.
+Noctalia still owns font, scale, capsule, tooltip and gesture settings.
 
 ## Diagnostics
 
