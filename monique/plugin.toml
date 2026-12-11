@@ -1,0 +1,49 @@
+# Monique for Noctalia v5: a headless service polls the monique CLI and
+# publishes shared state; the bar widget and the panel are thin clients of it.
+
+id = "torvaldz/monique"
+name = "Monique"
+version = "2.1.0"
+plugin_api = 60
+author = "ToRvaLDz"
+license = "MIT"
+icon = "device-desktop"
+description = "Switch monitor profiles from the bar. Shows the active profile and lets you switch between saved configurations."
+tags = ["bar", "panel", "service", "system", "hardware", "hyprland", "sway", "niri"]
+dependencies = ["monique"]
+
+# Plugin-level: read by the service
+[[setting]]
+key = "refresh_interval"
+type = "int"
+label_key = "settings.refresh_interval.label"
+description_key = "settings.refresh_interval.description"
+default = 5000
+min = 1000
+max = 30000
+step = 1000
+
+[[widget]]
+id = "widget"
+entry = "widget.luau"
+
+  [[widget.setting]]
+  key = "show_profile_label"
+  type = "bool"
+  label_key = "settings.show_profile_label.label"
+  description_key = "settings.show_profile_label.description"
+  default = false
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 300
+height = "content"
+max_height = 560
+placement = "attached"
+position = "auto"
+open_near_click = true
+
+[[service]]
+id = "service"
+entry = "service.luau"
