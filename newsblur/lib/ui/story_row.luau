@@ -30,7 +30,7 @@ function M.render(story, selected, onSelect, onContext)
 			width = 6,
 			height = 6,
 			radius = 3,
-			fill = story.read and "outline" or "primary",
+			fill = story.read and "outline_variant" or "primary",
 		}),
 		ui.label({
 			text = story.title,

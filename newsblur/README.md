@@ -9,6 +9,7 @@ panel, and a reading view, without opening a browser.
 | --- | --- |
 | ID | `snowballons/newsblur` |
 | Entries | Bar widget: `button`; panels: `quick`, `reader`, `auth`; service: `core`; launcher: `feeds`; shortcut: `tile` |
+| Launcher Prefix | `/nb` |
 
 ## Requirements
 
@@ -33,13 +34,15 @@ terminal:
 ```sh
 noctalia msg panel-toggle snowballons/newsblur:quick
 noctalia msg panel-toggle snowballons/newsblur:reader
+noctalia msg panel-toggle snowballons/newsblur:auth
 ```
 
 Or open the launcher and type `/nb` to search your feeds: typing narrows the
 matches, Enter opens the quick panel on that feed. An empty `/nb` lists the
 Unread, Focus and Saved tabs first, then your busiest feeds.
 
-The first time, the panel offers **Sign in**. The sign-in panel has two tabs:
+The first time, the panel offers **Sign in**; the `auth` command above opens that
+panel directly at any time. The sign-in panel has two tabs:
 username and password, or a pasted `newsblur_sessionid` cookie. On success it
 closes and the quick panel opens.
 

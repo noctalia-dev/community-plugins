@@ -109,7 +109,7 @@ function M.render(hints, meta)
 		ui.label({
 			text = noctalia.tr("attribution"),
 			fontSize = 10,
-			color = "outline",
+			color = "outline_variant",
 			maxLines = 1,
 		}),
 	})

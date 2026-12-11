@@ -11,7 +11,7 @@ M.error = "error"
 M.warning = "tertiary"
 M.surface = "surface"
 M.surfaceHigh = "surface_container_high"
-M.outline = "outline/0.3"
+M.outline = "outline_variant/0.3"
 
 M.panelRadius = 12
 M.rowRadius = 8
