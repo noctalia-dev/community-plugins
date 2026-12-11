@@ -9,10 +9,15 @@
 local codexbarPath = noctalia.getConfig("codexbarPath") or "codexbar"
 local refreshIntervalSec = tonumber(noctalia.getConfig("refreshIntervalSec")) or 60
 local barProviderLimit = tonumber(noctalia.getConfig("barProviderLimit")) or 2
+local barProviderOrder = tostring(noctalia.getConfig("barProviderOrder") or "default")
+local barPriorityProviders = tostring(noctalia.getConfig("barPriorityProviders") or "")
 
 local providers = {}
 local errorMsg = ""
 local requestInFlight = false
+local lastUsageSnapshots = {}
+local providerActivity = {}
+local activitySeq = 0
 
 -- Noctalia v5 panel surfaces have fixed manifest dimensions. Keep the
 -- regular `panel` id as the compatibility/default entry, then choose a
@@ -228,16 +233,129 @@ local function providerByIndex(index)
     return providers[index]
 end
 
+local function providerKey(provider)
+    return string.lower(providerId(provider)) .. "|" .. string.lower(providerAccount(provider))
+end
+
+local function usageSnapshotFor(provider)
+    local snapshot = { windows = {}, credits = nil }
+    for _, item in ipairs(windowsFor(provider)) do
+        local used = tonumber(item.window and item.window.usedPercent)
+        if used ~= nil then
+            snapshot.windows[item.title] = used
+        end
+    end
+    local credits = creditsFor(provider)
+    if credits ~= nil then
+        snapshot.credits = tonumber(credits.remaining)
+    end
+    return snapshot
+end
+
+local function hasUsageIncreased(previous, current)
+    if type(previous) ~= "table" or type(current) ~= "table" then return false end
+    for title, used in pairs(current.windows) do
+        local prevUsed = previous.windows[title]
+        if prevUsed ~= nil and used > prevUsed then
+            return true
+        end
+    end
+    if previous.credits ~= nil and current.credits ~= nil and current.credits < previous.credits then
+        return true
+    end
+    return false
+end
+
+local function recordProviderActivity(list)
+    if type(list) ~= "table" then return end
+    local now = os.time()
+    local changed = false
+    for _, provider in ipairs(list) do
+        local key = providerKey(provider)
+        local current = usageSnapshotFor(provider)
+        local previous = lastUsageSnapshots[key]
+        if previous ~= nil and hasUsageIncreased(previous, current) then
+            activitySeq = activitySeq + 1
+            providerActivity[key] = now * 1000 + (activitySeq % 1000)
+            changed = true
+        end
+        lastUsageSnapshots[key] = current
+    end
+    if changed then
+        noctalia.state.set("providerActivity", providerActivity)
+    end
+end
+
+local function parsePriorityList(raw)
+    local ranks = {}
+    local rank = 0
+    for token in string.gmatch(tostring(raw or ""), "[^,]+") do
+        local trimmed = string.lower((string.gsub(token, "^%s*(.-)%s*$", "%1")))
+        if trimmed ~= "" and ranks[trimmed] == nil then
+            rank = rank + 1
+            ranks[trimmed] = rank
+        end
+    end
+    return ranks
+end
+
+local function manualPriorityRank(entry, ranks)
+    local id = string.lower(providerId(entry.provider))
+    if ranks[id] ~= nil then return ranks[id] end
+    local meta = metaFor(entry.provider, entry.index)
+    local label = string.lower(meta.label)
+    if ranks[label] ~= nil then return ranks[label] end
+    return nil
+end
+
 local function selectedEntries()
     local entries = {}
     local healthy = {}
     for index, provider in ipairs(providers) do
-        local entry = { provider = provider, index = index, summary = summaryFor(provider) }
+        local entry = {
+            provider = provider,
+            index = index,
+            key = providerKey(provider),
+            summary = summaryFor(provider),
+        }
         entries[#entries + 1] = entry
         if providerError(provider) == "" then healthy[#healthy + 1] = entry end
     end
 
     local pool = #healthy > 0 and healthy or entries
+
+    if barProviderOrder == "recent" then
+        table.sort(pool, function(a, b)
+            local aAct = tonumber(providerActivity[a.key]) or 0
+            local bAct = tonumber(providerActivity[b.key]) or 0
+            if aAct ~= bAct then return aAct > bAct end
+            return a.index < b.index
+        end)
+    elseif barProviderOrder == "lowest" then
+        table.sort(pool, function(a, b)
+            local aRem = a.summary.remaining
+            local bRem = b.summary.remaining
+            if aRem ~= bRem then
+                if aRem == nil then return false end
+                if bRem == nil then return true end
+                return aRem < bRem
+            end
+            return a.index < b.index
+        end)
+    elseif barProviderOrder == "manual" then
+        local ranks = parsePriorityList(barPriorityProviders)
+        table.sort(pool, function(a, b)
+            local aRank = manualPriorityRank(a, ranks)
+            local bRank = manualPriorityRank(b, ranks)
+            if aRank ~= bRank then
+                if aRank == nil then return false end
+                if bRank == nil then return true end
+                return aRank < bRank
+            end
+            return a.index < b.index
+        end)
+    end
+
     local limit = math.max(1, math.min(4, math.floor(barProviderLimit)))
     local selected = {}
     for index = 1, math.min(limit, #pool) do
@@ -433,6 +551,7 @@ local function refresh()
         if decoded ~= nil and #decoded > 0 then
             providers = decoded
             errorMsg = ""
+            recordProviderActivity(providers)
             noctalia.state.set("providers", providers)
             noctalia.state.set("error", "")
             noctalia.state.set("lastRefresh", os.time())
@@ -483,8 +602,13 @@ function onIpc(event, _payload)
     if event == "refresh" then refresh() end
 end
 
+local existingActivity = noctalia.state.get("providerActivity")
+if type(existingActivity) == "table" then providerActivity = existingActivity end
 local existing = noctalia.state.get("providers")
-if type(existing) == "table" then providers = existing end
+if type(existing) == "table" then
+    providers = existing
+    recordProviderActivity(providers)
+end
 local existingError = noctalia.state.get("error")
 if type(existingError) == "string" then errorMsg = existingError end
 
