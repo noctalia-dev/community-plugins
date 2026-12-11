@@ -2,6 +2,7 @@
 -- The device card displays only connection and battery data reported by NectarLink.
 local palette = require("../palette.luau")
 local charge = require("../battery.luau")
+local sharing = require("../../sharing.luau")
 
 local M = { height = 144 }
 local padding, gap = 12, 12
@@ -71,7 +72,7 @@ function M.render(context, width, model, components, actions)
   if #model.snapshot.devices > 1 then
     local names, ids, index = {}, {}, 0
     for i, device in ipairs(model.snapshot.devices) do
-      names[i] = components.preview(device.name, 42)
+      names[i] = components.preview(sharing.name(model.snapshot.devices, device), 42)
       ids[i] = device.id
       if device.id == model.selected then
         index = i - 1

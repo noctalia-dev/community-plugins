@@ -18,7 +18,7 @@ Noctalia v5.0.0-beta.9 or newer (`plugin_api = 24`, for direct argv process
 execution — the dry-run check execs `topgrade` itself, so no shell parses the
 **Topgrade config** path).
 
-Also `topgrade` on `PATH`, and `env` (coreutils) — the check runs under
+Also `topgrade` (v18.0.0+) on `PATH`, and `env` (coreutils) — the check runs under
 `LC_ALL=C`, the only way to fix the locale with no shell involved, matching
 topgrade's own English step headings.
 
@@ -93,7 +93,7 @@ status, the per-manager breakdown, and the time of the last check.
 
 topgrade has no "how many packages?" mode, so the check runs in two steps:
 
-1. `topgrade --dry-run --no-self-update` reports the steps topgrade *would*
+1. `topgrade --dry-run --disable self_update` reports the steps topgrade *would*
    run, honoring your own topgrade configuration and the **Excluded steps**
    setting.
 2. Every package manager named in that output is asked once, read-only, to
@@ -173,7 +173,7 @@ noctalia msg plugin nightwatch75/topgrade-wrapper:service all dismiss
 
 ## Notes
 
-- **Commands spawned.** `topgrade --dry-run --no-self-update` for the step
+- **Commands spawned.** `topgrade --dry-run --disable self_update` for the step
   list; one read-only listing query per detected manager (`checkupdates`,
   `yay -Qua`, `paru -Qua`, `apt-get -s upgrade`, `dnf check-update`, `zypper
   list-updates`, `flatpak list` + `flatpak remote-ls --updates`, `snap

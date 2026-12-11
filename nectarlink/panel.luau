@@ -19,7 +19,7 @@ local model = {
   pageDrafts = {},
   pageDraftRevisions = {},
   actionScope = 0, -- Invalidate click handlers when the panel, phone or credentials change.
-  actionAttempts = { page = 0, control = 0 },
+  actionAttempts = { page = 0, control = 0, transfer = 0 },
   actionReceipts = {},
   recipient = "",
   detail = nil,
@@ -60,6 +60,7 @@ local appsLayout = components.appsLayout
 local titles = components.titles
 local memory = require("./ui/page_memory.luau").new(model)
 local access = require("./message_access.luau")
+local sharing = require("./sharing.luau")
 local function decode(raw)
   if not raw then
     return nil
@@ -150,7 +151,8 @@ local function loadPage(force)
 end
 
 local function sectionDenied(snapshot, page, device)
-  return (page == "messages" and snapshot.messagesDenied == true)
+  return (access.privatePage(page) and snapshot.privateMessages == false)
+    or (page == "messages" and snapshot.messagesDenied == true)
     or (page and device and snapshot.deniedPages and snapshot.deniedPages[page .. ":" .. device] == true)
 end
 
@@ -204,6 +206,7 @@ end
 local actionChannels = {
   page = { busy = "pageActionBusy", receipt = "pageActionRequestId", command = "page_action" },
   control = { busy = "controlBusy", receipt = "controlRequestId", command = "phone_toggle" },
+  transfer = { busy = "transferBusy", receipt = "transferRequestId", command = "clipboard" },
 }
 
 local function nowSeconds()
@@ -228,13 +231,15 @@ local function onlinePhone(device)
   end
 end
 
-local function openFiles(device, scope)
-  if not model.opened or model.page ~= "home" or model.selected ~= device or model.actionScope ~= scope
-    or model.fileHandoff
-    or #model.snapshot.devices ~= 1 or not onlinePhone(device)
-  then return end
-  model.fileHandoff = device
-  panel.close()
+local function cancelTransferIntent()
+  if not model.transferIntent then return end
+  if noctalia.state.get("nl.transferIntent") == model.transferIntent then
+    noctalia.state.set("nl.transferIntent", "")
+  end
+  model.transferIntent = nil
+  if model.fileHandoff then
+    model.fileHandoff, model.actionReceipts.transfer = nil, nil
+  end
 end
 
 local function dispatch(channel, device, payload)
@@ -246,6 +251,18 @@ local function dispatch(channel, device, payload)
   model.actionAttempts[channel] = model.actionAttempts[channel] + 1
   model.actionReceipts[channel] = { id = requestId, started = nowSeconds(), kind = payload.action or payload.id }
   payload.request_id = requestId
+  if channel == "transfer" then
+    payload.addressed = model.snapshot.extendedApi == true
+    payload.epoch = model.snapshot.cacheEpoch or 0
+    model.transferIntent = requestId
+    noctalia.state.set("nl.transferIntent", requestId)
+    if payload.action ~= "clipboard" then
+      model.fileHandoff = { device = device, value = payload }
+      panel.close()
+      return true
+    end
+    model.lastClipboardClick = { device = device, time = nowSeconds() }
+  end
   send(actionChannels[channel].command, device, payload)
   render()
   return true
@@ -259,9 +276,17 @@ local function bindAction(channel, device)
       or model.actionAttempts[channel] ~= attempt or actionBusy(channel) then return false end
     local phone = onlinePhone(device)
     if channel == "page" then
+      if payload.action == "photo" and sectionDenied(model.snapshot, "photos", device) then return false end
       if payload.action ~= "deck" and not phone then return false end
       -- The API still needs this explicit-intent flag; it does not imply a dialog.
       payload.confirm = true
+    elseif channel == "transfer" then
+      if not phone or not setting("panel_actions")
+        or not sharing.recipient(model.snapshot.devices, device, model.snapshot.extendedApi) then return false end
+      local last = model.lastClipboardClick
+      if payload.action == "clipboard" and last and last.device == device and nowSeconds() - last.time < 0.5 then
+        return false
+      end
     else
       local controls = phone and phone.controls
       if not setting("panel_controls") or not controls or not controls.allowed
@@ -280,7 +305,6 @@ end
 -- Explicit dependencies only; modules cannot read controller globals.
 local actions = {
   send = send,
-  openFiles = openFiles,
   render = function()
     render()
   end,
@@ -326,6 +350,7 @@ render = function()
   end
   local online = ready and phone ~= nil and phone.online == true
   if model.pageDevice ~= model.selected then
+    cancelTransferIntent()
     memory.remember(model.pageView)
     memory.save(model.pageDevice, model.page)
     model.pageDevice = model.selected
@@ -476,8 +501,8 @@ local function acceptSnapshot(raw)
     or (sectionDenied(value, model.page, model.selected) and not sectionDenied(before, model.page, model.selected))
   then
     resetPage()
-  elseif sectionDenied(before, model.page, model.selected)
-    and not sectionDenied(value, model.page, model.selected)
+  elseif before.extendedApi ~= value.extendedApi
+    or (sectionDenied(before, model.page, model.selected) and not sectionDenied(value, model.page, model.selected))
   then
     model.pageRequested = false
   elseif model.page == "messages" and model.selected and revoked("sms", model.selected) then
@@ -488,6 +513,10 @@ local function acceptSnapshot(raw)
     end
   end
   model.snapshot = value
+  if model.transferIntent and (value.state ~= "ready" or before.extendedApi ~= value.extendedApi
+    or not sharing.recipient(value.devices, model.selected, value.extendedApi)) then
+    cancelTransferIntent()
+  end
   for name, channel in pairs(actionChannels) do
     local pending = model.actionReceipts[name]
     if pending then
@@ -497,6 +526,7 @@ local function acceptSnapshot(raw)
   end
   if model.snapshot.cacheEpoch ~= model.lastCacheEpoch then
     -- Auth changes and service resets invalidate the read key, not the draft.
+    cancelTransferIntent()
     model.lastCacheEpoch = model.snapshot.cacheEpoch
     model.actionReceipts = {}
     memory.clear()
@@ -582,11 +612,11 @@ function onClose()
   model.pageKey = nil
   model.detail = nil
   model.hotspotMenu = nil
-  local device = model.fileHandoff
+  local handoff = model.fileHandoff
   model.fileHandoff = nil
-  if device then
+  if handoff then
     -- One state message carries both the close and its explicit file intent.
-    send("files_after_close", device, false)
+    send("files_after_close", handoff.device, handoff.value)
   else
     send("visible", model.selected, false)
   end

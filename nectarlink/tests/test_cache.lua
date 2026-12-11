@@ -8,7 +8,8 @@ local token = string.rep("a", 64)
 local missing = {}
 local devices = { { id = "one", name = "Phone", online = true } }
 local localMessageThreads
-local pageCacheV2, privateMessages, now, devicesReady
+local pageCacheV2, now, devicesReady
+local privateMessages = true
 local function copy(v)
   if type(v) ~= "table" then
     return v
@@ -70,7 +71,7 @@ noctalia = {
       return true
     end
     local data = path == "/v1/devices" and {
-      devices = devices, localMessageThreads = localMessageThreads,
+      api = 2, devices = devices, localMessageThreads = localMessageThreads,
       pageCacheV2 = pageCacheV2, privateMessages = privateMessages, devicesReady = devicesReady,
     }
       or (
@@ -273,7 +274,9 @@ assert(reads == count + 2 and latest.page.data.items[1].id == "sms")
 page("messages", "denied", { limit = 7, force = true })
 reply("messages", { error = "not_allowed" }, 403)
 assert(latest.messagesDenied and latest.page.data == nil and latest.page.error == "private_api_disabled")
+command("refresh") -- A fresh device response confirms that private reads are enabled again.
 page("messages", "retry", { limit = 7, force = true })
+reply("messages", { items = {} }) -- Local preview.
 reply("messages", { items = { { id = "new" } } })
 assert(not latest.messagesDenied and latest.page.data.items[1].id == "new")
 
@@ -289,6 +292,9 @@ assert(req.body.local_only and latest.messagesDenied and latest.page.data == nil
 reply("messages", { items = { { id = "late-private" } } })
 assert(latest.messagesDenied and latest.page.data == nil)
 count = reads
+page("messages", "older-page", { limit = 6, offset = 6 })
+assert(reads == count and latest.page.error == "private_api_disabled")
+command("refresh")
 page("messages", "older-page", { limit = 6, offset = 6 })
 assert(reads == count + 1)
 req = reply("messages", { items = {} })
@@ -339,6 +345,10 @@ req = reply("photos", {
 assert(#req.body.photo_ids == 1 and req.body.photo_ids[1] == "b")
 assert(latest.page.data.items[2].thumbnailPath == "/cached/two" and not latest.page.refreshing)
 assert(#latest.page.data.items == 2 and #latest.page.data.albums == 1)
+page("photos", "details-in-flight", { force = true })
+reply("photos", { items = { { id = "fresh" } } })
+local lateDetails = table.remove(jobs, 1)
+assert(lateDetails.req.body.photo_ids[1] == "fresh")
 now = now + 600000
 command("page_leave", "home")
 delayedNotifications = true
@@ -356,17 +366,23 @@ command("refresh")
 assert(#latest.notifications == 0, "revocation clears already shown notifications")
 delayedNotifications({ ok = true, status = 200, body = { notifications = { { deviceId = "one", key = "late" } } } })
 assert(#latest.notifications == 0 and latest.notificationsState == "offline")
+lateDetails.cb({ ok = true, status = 200, body = {
+  items = { { id = "fresh", thumbnailPath = "/cached/late" } }, albums = {},
+} })
 delayedNotifications = nil
 command("visible", false)
+count = reads
 page("photos", "return-after-denial")
-assert(latest.page.status == "ready" and latest.page.data.items[2].id == "b")
-reply("photos", {}, 500)
-assert(latest.page.status == "ready" and latest.page.data.items[2].thumbnailPath == "/cached/two")
+assert(reads == count and latest.page.error == "private_api_disabled" and latest.page.data == nil)
 assert(latest.messagesDenied and actions == 1)
 
 privateMessages = true
 devices[1].smsAllowed = true
 command("refresh")
+page("photos", "after-grant")
+assert(latest.page.status == "loading" and latest.page.data == nil, "grant must not revive revoked photos")
+assert(reply("photos", { items = { { id = "a" }, { id = "b" } } }).body.photo_rows_only)
+reply("photos", { items = { { id = "b", thumbnailPath = "/cached/two" } } })
 page("messages", "mixed", { limit = 7, force = true })
 reply("messages", { items = { { id = "chat:allowed", kind = "chat" } } })
 local mixed = { items = { { id = "sms-kept", kind = "sms" }, { id = "chat:allowed", kind = "chat" } } }

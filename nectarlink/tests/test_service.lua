@@ -1,7 +1,7 @@
 -- Actual service in system Lua; mock transport/processes, never real credentials.
 dofile("tests/test_runtime.lua")
 local watchers, requests, config, latest, launches = {}, {}, {}, nil, 0
-local notices, lastLaunch = {}, nil
+local notices, lastLaunch, intent = {}, nil, nil
 local function copy(t)
   if type(t) ~= "table" then
     return t
@@ -28,6 +28,7 @@ noctalia = {
     end,
   },
   state = {
+    get = function(key) assert(key == "nl.transferIntent") return intent end,
     watch = function(k, cb)
       watchers[k] = cb
     end,
@@ -76,7 +77,7 @@ local devices = {
 }
 update()
 assert(#requests == 1)
-respond("/v1/devices", { devices = devices })
+respond("/v1/devices", { api = 2, privateMessages = true, devices = devices })
 assert(latest.state == "ready")
 command("visible", nil, true)
 local sessions = {
@@ -103,7 +104,7 @@ respond("/v1/notifications", {
   notifications = {
     {
       deviceId = "one", key = "n", appName = "Test", title = "Test", text = "Example",
-      timestamp = 1795339860000,
+      timestamp = 1795339860, timestampMs = 1795339860000,
     },
   },
 })
@@ -120,7 +121,7 @@ respond("/v1/timeline", {
 assert(latest.timelineState == "ready" and #latest.timeline == 1)
 assert(latest.timeline[1].detail == nil and latest.timeline[1].target == nil)
 assert(latest.timeline[1].timestamp == 1795340700000)
-respond("/v1/devices", { devices = devices })
+respond("/v1/devices", { api = 2, privateMessages = true, devices = devices })
 command("camera", "missing")
 assert(#requests == 0)
 command("page", "one", { page = "photos", key = "photos-one" })
@@ -212,7 +213,7 @@ assert(wifiRequest.device == "one" and wifiRequest.on == false and wifiRequest.c
 assert(wifiRequest.request_id == nil, "toggle receipt is internal, not part of the desktop API")
 assert(latest.devices[1].controls.state.wifi == true and latest.controlBusy)
 devices[1].controls.state.wifi = false
-respond("/v1/devices", { devices = devices })
+respond("/v1/devices", { api = 2, privateMessages = true, devices = devices })
 assert(latest.devices[1].controls.state.wifi == false and not latest.controlBusy)
 command("phone_toggle", "one", { id = "dnd", on = true })
 command("phone_toggle", "one", { id = "dnd", on = true })
@@ -220,7 +221,7 @@ assert(#requests == 1)
 local control = respond("/v1/phone-toggle", { ok = true })
 assert(control.body.device == "one" and control.body.id == "dnd" and control.body.on == true)
 assert(latest.controlBusy)
-respond("/v1/devices", { devices = devices })
+respond("/v1/devices", { api = 2, privateMessages = true, devices = devices })
 assert(not latest.controlBusy)
 assert(latest.devices[1].controls.state.dnd == false) -- Do not fabricate a changed state.
 devices[1].controls.allowed.ringer = true
@@ -240,7 +241,7 @@ for _, mode in ipairs({ "ring", "vibrate", "silent" }) do
   assert(#requests == 1)
   control = respond("/v1/phone-toggle", { ok = true })
   assert(control.body.id == "ringer" and control.body.mode == mode and control.body.on == nil)
-  respond("/v1/devices", { devices = devices })
+  respond("/v1/devices", { api = 2, privateMessages = true, devices = devices })
   assert(latest.devices[1].controls.state.ringer == "vibrate")
 end
 devices[1].controls.allowed.ringer = false
@@ -255,7 +256,7 @@ assert(latest.cameraBusy == false)
 command("ring", "one", false)
 local ring = respond("/v1/ring", { ok = true })
 assert(ring.body.on == false)
-respond("/v1/devices", { devices = devices })
+respond("/v1/devices", { api = 2, privateMessages = true, devices = devices })
 assert(not latest.ringBusy)
 command("refresh") -- Leave a history response in flight while disabling it.
 config.panel_timeline = false
@@ -272,12 +273,12 @@ assert(#latest.notifications == 0)
 for _, job in ipairs(requests) do
   assert(not job.req.url:find("/v1/timeline", 1, true))
 end
-respond("/v1/devices", { devices = devices }) -- Discard stale pre-config poll.
+respond("/v1/devices", { api = 2, privateMessages = true, devices = devices }) -- Discard stale pre-config poll.
 respond("/v1/sessions", { devices = sessions }) -- Discard stale pre-config poll.
 respond("/v1/sessions", { devices = sessions })
 respond(
   "/v1/devices",
-  { devices = { { id = "one", online = true }, { id = "two", online = true } } }
+  { api = 2, privateMessages = true, devices = { { id = "one", online = true }, { id = "two", online = true } } }
 )
 command("files_after_close", "one", false)
 command("clipboard")
@@ -365,7 +366,7 @@ local instance, hidden, kept = string.rep("a", 64), string.rep("b", 64), string.
 local phone = { id = "one", online = true }
 local function deviceResponse(revision, blocked, privateEpoch)
   respond("/v1/devices", {
-    devices = { phone }, devicesReady = true, privateMessages = true,
+    api = 2, devices = { phone }, devicesReady = true, privateMessages = true,
     privateReadEpoch = privateEpoch or "1", pageCacheV2 = true,
     notificationPolicy = { instance = instance, revision = revision, hidden = blocked },
   })
@@ -406,7 +407,43 @@ local beforeHandoff = launches
 command("files_after_close", "other", false)
 assert(launches == beforeHandoff)
 command("files_after_close", "one", false)
-assert(launches == beforeHandoff + 1 and lastLaunch[3] == "send-files")
+assert(launches == beforeHandoff, "a handoff from an old panel must never send an unaddressed command")
 print(
   "PASS: service privacy/preferences, sessions, wire flags, action receipts, stale replies and no automatic retry"
 )
+
+-- An older official desktop still shows basic data. A stale UI intent must
+-- never send ring/camera or a level-2 command to that server.
+requests = {}
+dofile("service.luau")
+command("refresh")
+respond("/v1/devices", { devices = { phone } })
+command("visible", "one", true)
+respond("/v1/notifications", {
+  notifications = { { deviceId = "one", id = "legacy-notice", timestamp = 1795339860 } },
+})
+assert(not latest.extendedApi and latest.notifications[1].key == "legacy-notice")
+assert(latest.notifications[1].timestamp == 1795339860000)
+command("page", "one", { page = "calls", key = "legacy" })
+assert(latest.page.error == "unsupported")
+command("ring", "one", false)
+command("camera", "one")
+command("page_action", "one", { action = "deck", id = "test", request_id = string.rep("a", 32), confirm = true })
+for _, job in ipairs(requests) do
+  assert(job.req.method == "GET" and not job.req.url:find("/v1/sessions", 1, true))
+end
+respond("/v1/devices", { devices = { phone } })
+for _, action in ipairs({ "files", "clipboard" }) do
+  intent = string.rep(action == "files" and "a" or "b", 32)
+  local before = launches
+  command(action == "files" and "files_after_close" or "clipboard", "one",
+    { action = action, request_id = intent, addressed = false, epoch = latest.cacheEpoch or 0 })
+  assert(launches == before)
+  respond("/v1/devices", { devices = { phone } })
+  assert(launches == before + 1 and lastLaunch[3] == "send-" .. action)
+end
+intent = string.rep("c", 32)
+command("clipboard", "one", { action = "clipboard", request_id = intent, addressed = false, epoch = latest.cacheEpoch or 0 })
+local before = launches
+respond("/v1/devices", { devices = { phone, { id = "second", online = false } } })
+assert(launches == before, "a second pairing even offline must block the old shortcut")

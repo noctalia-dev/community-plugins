@@ -17,8 +17,10 @@
       "one": "{date} · {count} test",
       "other": "{date} · {count} tests"
     },
+    "last_12_months": "últimos 12 meses",
     "last_test": "Último test · {wpm} ppm · {accuracy}% · {mode}",
     "last_test_plain": "Último test · {wpm} ppm · {accuracy}%",
+    "less": "Menos",
     "mode": {
       "custom": "personalizado",
       "quote": "cita",
@@ -26,12 +28,10 @@
       "words": "{value} palabras",
       "zen": "zen"
     },
-    "preparing": "Preparando el calendario interactivo…",
-    "title": "Actividad de MonkeyType",
-    "less": "Menos",
     "more": "Más",
-    "last_12_months": "últimos 12 meses",
+    "preparing": "Preparando el calendario interactivo…",
     "range_last_12_months": "los últimos 12 meses",
+    "title": "Actividad de MonkeyType",
     "view_total": "{count} tests en {range}"
   },
   "plugin": {

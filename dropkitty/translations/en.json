@@ -38,7 +38,7 @@
       }
     },
     "hide_on_focus_loss": {
-      "description": "Hide the terminal when you click elsewhere.",
+      "description": "Hide the terminal when you click elsewhere. Applies on next launch.",
       "label": "Hide on focus loss"
     },
     "kitty_conf": {

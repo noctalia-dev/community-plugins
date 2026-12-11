@@ -6,7 +6,7 @@
 
 id = "crian/ampere"
 name = "Ampere"
-version = "1.0.1"
+version = "1.1.0"
 plugin_api = 55
 author = "crian"
 license = "GPL-2.0-or-later"

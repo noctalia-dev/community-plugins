@@ -32,6 +32,7 @@ body:
         - agent-glow
         - agentik
         - agy
+        - ai-hub
         - ai-triage
         - ai-usagebar
         - airpods
@@ -83,6 +84,7 @@ body:
         - claude-sessions
         - claudecode
         - clearclock
+        - clock
         - cmd-runner
         - cmf-buds
         - codexbar-meter
@@ -91,6 +93,7 @@ body:
         - config-swap
         - contact-sounds
         - containers
+        - cookie-clock
         - crashes
         - currency-exchange
         - cursor
@@ -104,6 +107,7 @@ body:
         - desktop-launcher
         - desktop-lyrics
         - discord-voice
+        - discord-voice-controls
         - dnf-updater
         - dns-switcher
         - drive-health
@@ -134,11 +138,13 @@ body:
         - grabit
         - gslapper
         - habitica
+        - habits
         - handy
         - hassio
         - headroom
         - headsetcontrol
         - herdr
+        - home-drawer
         - honor-earbuds
         - hotspot
         - hover-widgets
@@ -175,10 +181,12 @@ body:
         - lamzu-mouse-battery
         - launcher-pass
         - layout-fix
+        - layout-workspaces
         - librelinkup
         - lid-guard
         - link-ip-monitor
         - llamanager
+        - llkanban
         - localcheck
         - localsend
         - localsend-plus
@@ -215,6 +223,7 @@ body:
         - nan-usage
         - ncs-visualizer
         - nectarlink
+        - net-indicator
         - network-control
         - network-monitor
         - network-toolkit
@@ -253,6 +262,7 @@ body:
         - opencode-monitor
         - opencodex-bar
         - openvpn3
+        - openwrt-dhcp
         - opnsense
         - opnsense-traffic
         - oppo-pods
@@ -283,6 +293,7 @@ body:
         - processes
         - procmon
         - profile-switcher
+        - prompt-library
         - proton-pass
         - proton-wireguard
         - pulsar-mouse
@@ -315,6 +326,7 @@ body:
         - screen-toolkit
         - screenshot-menu
         - scroll-indicator
+        - service-toggles
         - settings-to-nix
         - share-wifi
         - sharednd
@@ -376,14 +388,17 @@ body:
         - um5606_fan_state
         - umami
         - umbriel-displays
+        - umbriel-keybinds
         - umbriel-monitor-control
         - umbriel-scratchpad
         - umbriel-settings
         - umbriel-submap
         - undershell
+        - unified-taskbar
         - upbeat
         - usb-manager
         - usbeehive
+        - vanish-cam
         - vial_keymap
         - vidi
         - vietnamese-lunar-calendar
@@ -395,8 +410,10 @@ body:
         - vrchat-status
         - vscode
         - w-engine
+        - walleverything
         - wallpaper-brightness
         - wallpaper-deck
+        - wallpaper-station
         - wallpaper-switcher
         - wallpaper-widget
         - warp

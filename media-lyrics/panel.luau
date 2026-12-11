@@ -184,7 +184,7 @@ local function queueSeek(sec, throttle)
   sendCmd("seekTo", { sec = sec })
   -- No OSD popup here: the seek slider already shows the target position and
   -- the overlay ("icon + seconds" over the screen) read as a surprise on every
-  -- scrub (owner: "что это сверху всплывает с приведением и цифрами").
+  -- scrub (owner: "what is that popping up on top with a cast and numbers").
 end
 
 -- marquee phase state lives at module scope: buildInfoRow runs on EVERY
@@ -200,8 +200,8 @@ local marqueeState = {}   -- [key] = { text, elapsed }
 -- cover-to-text gap, the text-to-transport gap and the header's own side
 -- insets all use GAP_PX (12 px - the cover-to-text gap the owner standardised
 -- on in the mini panel). The cover is ONE size in every preset: compact used to
--- run a 36 px cover while medium/large ran 50/56, which read as a bug ("только
--- в режиме compact обложка меньше чем во всех остальных"). The text column is
+-- run a 36 px cover while medium/large ran 50/56, which read as a bug ("the cover
+-- is smaller in compact than in all the others"). The text column is
 -- computed to take ALL the width left between the cover, the two gaps and the
 -- transport block - no dead slot (a flexGrow spring used to swallow ~127 px
 -- while the title was still truncated).
@@ -433,6 +433,13 @@ local function buildLyricsBody(s)
     for i, c in ipairs(cands) do
       local label = (c.title or "") .. " — " .. (c.artist or "")
       if (c.album or "") ~= "" then label = label .. " (" .. c.album .. ")" end
+      -- Second line: the first lyric lines of THIS candidate. Without it the
+      -- picker is a list of identical "Title — Artist (Album)" rows.
+      local preview = tostring(c.preview or "")
+      if preview ~= "" then
+        if #preview > 90 then preview = preview:sub(1, 90) .. "…" end
+        label = label .. "\n" .. preview
+      end
       local isActive = (s.lyricsVariantIndex == i)
       rows[#rows + 1] = ui.button({
         key = "cand" .. i,
@@ -457,16 +464,33 @@ local function buildLyricsBody(s)
     return rows
   end
   if s.lyricsStatus == "error" then
-    return { ui.label({ text = noctalia.tr("panel.lyrics-error") .. (s.lyricsError or ""),
-      color = "error", fontSize = T.fsFarLyric, textAlign = "center" }) }
+    -- The message alone left the user with nothing to do: a lookup can fail on
+    -- one slow provider while the next is fine, so offer an explicit retry.
+    return {
+      ui.label({ text = noctalia.tr("panel.lyrics-error") .. (s.lyricsError or ""),
+        color = "error", fontSize = T.fsFarLyric, textAlign = "center" }),
+      ui.button({
+        key = "retry-lyrics",
+        text = noctalia.tr("panel.retry"),
+        fontSize = T.fsFarLyric,
+        color = T.lyricActive,
+        variant = "ghost",
+        fill = "surface_container/0.4",
+        radius = 8,
+        padding = 6,
+        onClick = function()
+          noctalia.state.set("panel_req", { action = "reloadLyrics" })
+        end,
+      }),
+    }
   end
   if lyrics_lib.isLyricsShown(s.lyricsStatus) and #(s.lyrics or {}) > 0 then
     -- ready, or "choose" with the picker closed (or a picked variant live):
     -- render the karaoke/plain lyrics that are actually loaded.
     local pos = interpPos(s)
   local active = lyrics_lib.activeIndex(s.lyrics, pos)
-  -- Ноты в паузах: в хвосте инструментальной паузы активная строка показывает
-  -- маркер вместо зависшего текста (только synced: у plain-строк нет таймингов).
+  -- Notes during gaps: at the tail of an instrumental pause the active line shows
+  -- a marker instead of stale text (synced only: plain lines carry no timings).
   local pauseMarker = nil
   if s.synced and cfgBool("pause_marker", true) then
     local ap = lyrics_lib.activeOrPause(s.lyrics, pos,
@@ -548,8 +572,8 @@ local function buildLyricsBody(s)
   if anchor > n then anchor = n end
   -- the "current" line is the playing one only: before the first line starts
   -- nothing is highlighted yet (the opening line lights up exactly at its
-  -- timestamp, not earlier - owner: "первая строчка не должна подсвечиваться
-  -- сразу а только в положенный ей момент").
+  -- timestamp, not earlier - owner: "the first line must not light up
+  -- right away, only at its proper moment").
   local hl = active
   local budget = visibleLines()
   local half = math.floor((budget - 1) / 2)
@@ -605,8 +629,8 @@ local function buildLyricsBody(s)
       end
       local rowText = s.lyrics[idx].text
       if pauseMarker and idx == active then
-        -- Высота строки не должна меняться между текстом и маркером: маркер
-        -- добивает пустыми подстроками до бюджета переносов оригинала.
+        -- The line height must not change between text and marker: the marker
+        -- pads with empty substrings up to the original wrap budget.
         local subs = 1 + select(2, wrapLyric(s.lyrics[idx].text, fontSize, fontWeight, 0):gsub("\n", ""))
         rowText = pauseMarker
         for _ = 2, subs do rowText = rowText .. "\n " end
@@ -654,10 +678,10 @@ local function buildLyricsBody(s)
         align = "center", justify = "center",
         onClick = (lineTime >= 0) and function() queueSeek(lineTime) end or nil,
       }
-      -- Hover highlight без rebuild'а дерева: НЕ вызывать render() внутри
-      -- onHover — пересоздание дерева в pointer-dispatch отключает плагин.
-      -- Запрашиваем публикацию у сервиса: он publish'ит на своём тике 150 мс,
-      -- панель перерисует строку по watch("media").
+      -- Hover highlight without a tree rebuild: do NOT call render() inside
+      -- onHover — recreating the tree in pointer dispatch disables the plugin.
+      -- Ask the service to publish: it publishes on its own 150 ms tick,
+      -- the panel repaints the row on watch("media").
       rowProps.onHover = function(state)
         local want = (state == "true") and idx or 0
         if want ~= hoveredLine then
@@ -878,7 +902,7 @@ local function buildInfoRow(s)
   -- MPRIS metadata can contain embedded newlines ("Golden Empire feat.\n
   -- Zitaa - Original Mix"): a button then WRAPS its text to 2 lines inside
   -- the fixed-height box and the overflow draws over the next line (the
-  -- "наложение букв" the user saw). Sanitize to a single line.
+  -- "overlapping letters" the user saw). Sanitize to a single line.
   local function singleLine(text)
     text = tostring(text or ""):gsub("[\r\n\t]+", " ")
     text = text:gsub("  +", " ")
@@ -905,8 +929,8 @@ local function buildInfoRow(s)
     -- Exact per-glyph advance in em - the same measured table wrapLyric uses
     -- (charAdv) - times a 1.12 SAFETY margin: the table under-measures the live
     -- font slightly, and the title/artist BUTTONS word-wrap when the real text
-    -- exceeds the slot (owner: "то названия пишутся в две строки, то артисты,
-    -- хотя места хватает"). The margin engages the marquee a touch early so the
+    -- exceeds the slot (owner: "sometimes titles run to two lines, sometimes artists,
+    -- although there is enough room"). The margin engages the marquee a touch early so the
     -- visible window always fits for real.
     return charAdv(char) * 1.12
   end

@@ -529,7 +529,15 @@ local function render()
     add(lightingSection(a, snapshot.prefs or {}))
     add(sensorsSection())
   end
-  panel.render(ui.column({ gap = 12, padding = 14 }, children))
+  -- The header stays put; the sections scroll once they outgrow max_height.
+  local body = {}
+  for i = 2, #children do
+    table.insert(body, children[i])
+  end
+  panel.render(ui.column({ flexGrow = 1, gap = 12, padding = 14, align = "stretch" }, {
+    children[1],
+    ui.scroll({ key = "sections", flexGrow = 1, gap = 12, align = "stretch" }, body),
+  }))
 end
 
 local function liveSignature()

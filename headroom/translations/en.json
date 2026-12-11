@@ -70,6 +70,9 @@
       "body": "This account's plan has no usage quota for this product. Headroom checks again every hour.",
       "title": "No quota on this plan"
     },
+    "not_configured": {
+      "title": "Not signed in"
+    },
     "parse": {
       "body": "The usage format may have changed. Please report it on GitHub.",
       "title": "Unexpected response"
@@ -168,24 +171,15 @@
     },
     "bar_accounts": {
       "description": "Which accounts the bar shows when a provider has several. The panel always shows them all.",
-      "label": "Accounts",
+      "label": "Bar · Accounts",
       "option": {
         "all": "Every account",
         "default": "Default account only"
       }
     },
-    "ring_style": {
-      "label": "Ring style",
-      "description": "How the usage gauge looks next to the logo.",
-      "option": {
-        "filled": "Modern (filled circle)",
-        "hollow": "Classic (hollow ring)",
-        "reset_bar": "Ring with reset bar"
-      }
-    },
     "bar_style": {
-      "description": "What each item shows next to its logo.",
-      "label": "Style",
+      "description": "What each provider shows next to its logo.",
+      "label": "Bar · Style",
       "option": {
         "full": "Ring and percentage",
         "ring": "Ring only",
@@ -195,12 +189,12 @@
       }
     },
     "critical_percent": {
-      "description": "Usage at or above this turns the error color and sends a notification.",
-      "label": "Critical at (%)"
+      "description": "Usage at or above this turns the error color and can send a notification.",
+      "label": "Display · Critical at (%)"
     },
     "display": {
       "description": "Whether numbers, rings and meters show what you've used or what's left. Colors always follow usage.",
-      "label": "Show amounts as",
+      "label": "Display · Show amounts as",
       "option": {
         "remaining": "Remaining",
         "used": "Used"
@@ -210,16 +204,20 @@
       "description": "The most items the capsule shows. If more qualify, it keeps the ones closest to their limits.",
       "label": "Maximum items"
     },
+    "max_providers": {
+      "description": "The bar shows at most this many. If more qualify, it keeps the ones closest to their limits.",
+      "label": "Bar · Maximum providers"
+    },
     "notify": {
-      "description": "Notify once when a window crosses the critical level, and again when it resets.",
-      "label": "Notifications"
+      "description": "Notify once when a window crosses the critical threshold, and again when it resets.",
+      "label": "Alerts · Notifications"
     },
     "notify_reset_credits": {
       "description": "Notify once when a reset credit has two days left before it expires.",
       "label": "Reset credit reminders"
     },
     "provider": {
-      "description": "Where it appears. Off: never fetched or shown.",
+      "description": "Where this provider appears. Off: never fetched or shown.",
       "option": {
         "bar": "Bar and panel",
         "off": "Off",
@@ -227,25 +225,34 @@
       }
     },
     "provider_antigravity": {
-      "label": "Antigravity"
+      "label": "Providers · Antigravity"
     },
     "provider_claude": {
-      "label": "Claude"
+      "label": "Providers · Claude"
     },
     "provider_codex": {
-      "label": "Codex"
+      "label": "Providers · Codex"
     },
     "refresh_minutes": {
       "description": "Minutes between fetches for each provider. Failed fetches retry sooner.",
-      "label": "Refresh every (minutes)"
+      "label": "Data · Refresh interval (min)"
+    },
+    "ring_style": {
+      "description": "How the usage gauge looks next to the logo.",
+      "label": "Ring style",
+      "option": {
+        "filled": "Modern (filled circle)",
+        "hollow": "Classic (hollow ring)",
+        "reset_bar": "Ring with reset bar"
+      }
     },
     "warn_percent": {
       "description": "Usage at or above this turns the warning color.",
-      "label": "Warning at (%)"
+      "label": "Display · Warning at (%)"
     },
     "window": {
-      "description": "Which usage window each item shows.",
-      "label": "Window",
+      "description": "Which usage window the bar shows for each provider.",
+      "label": "Bar · Window",
       "option": {
         "both": "Both (session and weekly)",
         "session": "Session (5-hour)",

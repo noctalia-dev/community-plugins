@@ -1,0 +1,160 @@
+id = "v1rus-dev/walleverything"
+name = "WallEverything"
+version = "0.1.0"
+plugin_api = 56
+author = "v1rus-dev"
+license = "MIT"
+icon = "photo"
+description = "One browser for image and video wallpapers: local library, favorites, Wallhaven, MoeWalls, MotionBGS, GitHub."
+tags = ["wallpaper", "video", "panel", "service"]
+dependencies = ["python3", "ffmpeg", "ffprobe", "mpvpaper", "mpv"]
+
+# --- Library -------------------------------------------------------------------
+
+[[setting]]
+key = "image_dir"
+type = "folder"
+label_key = "settings.image_dir.label"
+description_key = "settings.image_dir.description"
+default = ""
+
+[[setting]]
+key = "video_dir"
+type = "folder"
+label_key = "settings.video_dir.label"
+description_key = "settings.video_dir.description"
+default = ""
+
+# --- Online sources --------------------------------------------------------------
+
+[[setting]]
+key = "github_repos"
+type = "string_list"
+label_key = "settings.github_repos.label"
+description_key = "settings.github_repos.description"
+default = [
+  "dharmx/walls",
+  "D3Ext/aesthetic-wallpapers",
+  "orangci/walls-catppuccin-mocha",
+  "linuxdotexe/nordic-wallpapers",
+  "AngelJumbo/gruvbox-wallpapers",
+  "rose-pine/wallpapers",
+  "mylinuxforwork/wallpaper",
+  "makccr/wallpapers",
+]
+
+[[setting]]
+key = "wallhaven_api_key"
+type = "string"
+secret = true
+label_key = "settings.wallhaven_api_key.label"
+description_key = "settings.wallhaven_api_key.description"
+default = ""
+
+[[setting]]
+key = "motionbgs_quality"
+type = "select"
+label_key = "settings.motionbgs_quality.label"
+description_key = "settings.motionbgs_quality.description"
+default = "4k"
+options = [
+  { value = "4k", label_key = "settings.motionbgs_quality.options.4k" },
+  { value = "hd", label_key = "settings.motionbgs_quality.options.hd" },
+]
+
+# --- Video wallpapers ----------------------------------------------------------------
+
+[[setting]]
+key = "video_mute"
+type = "bool"
+label_key = "settings.video_mute.label"
+default = true
+
+[[setting]]
+key = "video_hwdec"
+type = "bool"
+label_key = "settings.video_hwdec.label"
+description_key = "settings.video_hwdec.description"
+default = true
+
+[[setting]]
+key = "video_auto_pause"
+type = "select"
+label_key = "settings.video_auto_pause.label"
+description_key = "settings.video_auto_pause.description"
+default = "full"
+options = [
+  { value = "off", label_key = "settings.video_auto_pause.options.off" },
+  { value = "hidden", label_key = "settings.video_auto_pause.options.hidden" },
+  { value = "full", label_key = "settings.video_auto_pause.options.full" },
+  { value = "max", label_key = "settings.video_auto_pause.options.max" },
+]
+
+# --- Rotation --------------------------------------------------------------------------
+
+[[setting]]
+key = "rotation_enabled"
+type = "bool"
+label_key = "settings.rotation_enabled.label"
+default = false
+
+[[setting]]
+key = "rotation_minutes"
+type = "int"
+label_key = "settings.rotation_minutes.label"
+default = 30
+min = 1
+max = 1440
+step = 1
+visible_when = { key = "rotation_enabled", values = ["true"] }
+
+[[setting]]
+key = "rotation_source"
+type = "select"
+label_key = "settings.rotation_source.label"
+default = "favorites"
+options = [
+  { value = "favorites", label_key = "settings.rotation_source.options.favorites" },
+  { value = "library", label_key = "settings.rotation_source.options.library" },
+  { value = "images", label_key = "settings.rotation_source.options.images" },
+  { value = "videos", label_key = "settings.rotation_source.options.videos" },
+]
+visible_when = { key = "rotation_enabled", values = ["true"] }
+
+[[setting]]
+key = "rotation_per_output"
+type = "bool"
+label_key = "settings.rotation_per_output.label"
+description_key = "settings.rotation_per_output.description"
+default = false
+visible_when = { key = "rotation_enabled", values = ["true"] }
+
+# --- Entries -----------------------------------------------------------------------------
+
+# Browser panel: noctalia msg panel-toggle v1rus-dev/walleverything:browser
+[[panel]]
+id = "browser"
+entry = "panel.luau"
+width = 960
+height = 840
+placement = "attached"
+position = "auto"
+
+# Applies wallpapers, runs mpvpaper for videos, timed rotation.
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[widget]]
+id = "button"
+entry = "widget.luau"
+
+  [[widget.setting]]
+  key = "glyph"
+  type = "glyph"
+  label_key = "settings.glyph.label"
+  default = "photo"
+
+[[shortcut]]
+id = "shortcut"
+entry = "shortcut.luau"

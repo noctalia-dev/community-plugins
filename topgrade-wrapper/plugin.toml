@@ -12,7 +12,7 @@
 
 id = "nightwatch75/topgrade-wrapper"
 name = "Topgrade Wrapper"
-version = "0.1.0"
+version = "0.1.1"
 # 24 for direct argv process execution: the dry-run check that produces the
 # count execs topgrade itself, so no shell parses the configured config path.
 # 22 for relative luau imports (shared.luau), 20 for the notification sound.

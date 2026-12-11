@@ -27,10 +27,10 @@ Monitor CPU, memory, disk read/write, and other process metrics.
 
 ## Requirements
 
-The plugin requires `python` to run the statistics collection script. You must install the `psutil`, `Pillow`, and `PyGObject` modules with `pip`:
+The plugin requires `python` to run the statistics collection script. You must install the `psutil` and `Pillow` modules with `pip`:
 
 ```sh
-pip install PyGObject psutil Pillow
+pip install PyGObject psutil
 ```
 
 The `kill` and `pkill` commands must also be installed and available in `$PATH`.
@@ -68,7 +68,6 @@ environment.systemPackages = with pkgs; [
         myPython = python3.withPackages (ps: with ps; [
         pygobject3
         psutil
-        pillow
         ]);
     in
     runCommand "python3-gtk-env" {
@@ -144,13 +143,33 @@ noctalia msg panel-toggle tordex/processes:panel -mem
 
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
-| `delay` | `int` | `1` | Refresh rate in seconds. |
+| `delay` | `int` | `1` | Refresh rate in seconds. Valid values: `1-10`. |
 | `sort_column_background` | `color` | `surface_container` | Background color for the sorted column. |
 | `sort_column_color` | `color` | `on_surface_variant` | Text color for the sorted column. |
 | `process_hover_background` | `color` | `surface_container` | Background color for the hovered row. |
 | `process_hover_color` | `color` | `on_surface_variant` | Text color for the hovered row. |
 | `show_apps` | `bool` | `true` | Show applications section. |
 | `show_processes` | `bool` | `true` | Show processes section. |
+| `color_light_cpu_fill` | `color` | `primary` | Fill color for the CPU gauge in light mode. |
+| `color_dark_cpu_fill` | `color` | `primary` | Fill color for the CPU gauge in dark mode. |
+| `color_light_mem_fill` | `color` | `primary` | Fill color for the Memory gauge in light mode. |
+| `color_dark_mem_fill` | `color` | `primary` | Fill color for the Memory gauge in dark mode. |
+| `color_light_cpu_track` | `color` | `surface` | Track color for the CPU gauge in light mode. |
+| `color_dark_cpu_track` | `color` | `surface` | Track color for the CPU gauge in dark mode. |
+| `color_light_mem_track` | `color` | `surface` | Track color for the Memory gauge in light mode. |
+| `color_dark_mem_track` | `color` | `surface` | Track color for the Memory gauge in dark mode. |
+| `color_light_cpu_value` | `color` | `on_surface` | Value color for the CPU gauge in light mode. |
+| `color_dark_cpu_value` | `color` | `on_surface` | Value color for the CPU gauge in dark mode. |
+| `color_light_mem_value` | `color` | `on_surface` | Value color for the Memory gauge in light mode. |
+| `color_dark_mem_value` | `color` | `on_surface` | Value color for the Memory gauge in dark mode. |
+| `color_light_cpu_label` | `color` | `on_primary_container` | Label color for the CPU gauge in light mode. |
+| `color_dark_cpu_label` | `color` | `on_primary_container` | Label color for the CPU gauge in dark mode. |
+| `color_light_mem_label` | `color` | `on_primary_container` | Label color for the Memory gauge in light mode. |
+| `color_dark_mem_label` | `color` | `on_primary_container` | Label color for the Memory gauge in dark mode. |
+| `color_light_cpu_subtext` | `color` | `on_surface_variant` | Subtext color for the CPU gauge in light mode. |
+| `color_dark_cpu_subtext` | `color` | `on_surface_variant` | Subtext color for the CPU gauge in dark mode. |
+| `color_light_mem_subtext` | `color` | `on_surface_variant` | Subtext color for the Memory gauge in light mode. |
+| `color_dark_mem_subtext` | `color` | `on_surface_variant` | Subtext color for the Memory gauge in dark mode. |
 
 ## Notes
 
@@ -160,10 +179,8 @@ The panel writes some files to the `${XDG_RUNTIME_DIR}` directory when it is ope
 | --- | --- |
 | `noctalia_tordex_procs_params` | The information about processes filters and sorting. |
 | `noctalia_tordex_procs.json` | The information about processes and system. |
-| `noctalia_tordex_procs_cpu_usage.png` | Gauge for CPU usage |
-| `noctalia_tordex_procs_mem_usage.png` | Gauge for memory usage |
 
-`PNG` files are not deleted on panel close to prevent error messages in the noctalia log. Other files are deleted when the panel closes.
+All files are deleted when the panel closes.
 
 The `Application` section in the process list is available with the following supported compositors:
 * Niri

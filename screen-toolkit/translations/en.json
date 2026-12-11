@@ -187,6 +187,17 @@
       "description": "Skip the share popover and copy the link straight to clipboard. A notification confirms.",
       "label": "Copy Link Directly"
     },
+    "upload_provider": {
+      "description": "Which host Share and Lens uploads go to. Auto tries expiring hosts first (uguu.se 3h, tmpfiles.org ~1h), then pomf.lain.la, then permanent catbox.moe. A specific host is used directly with no fallback, even if an X02 key is set. Lens skips tmpfiles.org (Google can't fetch it).",
+      "label": "Upload Provider",
+      "options": {
+        "auto": "Auto (expiring hosts first)",
+        "catbox": "catbox.moe (permanent)",
+        "pomf": "pomf.lain.la",
+        "tmpfiles": "tmpfiles.org (~1h)",
+        "uguu": "uguu.se (3h)"
+      }
+    },
     "video_path": {
       "description": "Where recordings are saved. Leave empty for ~/Videos.",
       "label": "Video Path"
