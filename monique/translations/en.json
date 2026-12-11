@@ -1,0 +1,26 @@
+{
+  "panel": {
+    "title": "Monitor Profiles",
+    "no-profile": "No active profile",
+    "no-profiles": "No profiles saved. Open Monique to create one.",
+    "not-installed": "monique not found. Install Monique to use this plugin."
+  },
+  "actions": {
+    "open-monique": "Open Monique"
+  },
+  "settings": {
+    "show_profile_label": {
+      "label": "Show profile name",
+      "description": "Display the active profile name next to the icon in the bar"
+    },
+    "refresh_interval": {
+      "label": "Refresh interval",
+      "description": "How often to poll for the active profile (ms)"
+    }
+  },
+  "toast": {
+    "title": "Monitor Profiles",
+    "switched": "Switched to {name}",
+    "error": "Failed to switch profile"
+  }
+}
