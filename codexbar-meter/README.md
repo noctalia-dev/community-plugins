@@ -60,7 +60,7 @@ providers receive a readable title, a neutral icon, and a theme-derived color.
 | `codexbarPath` | `string` | `codexbar` | Command or absolute path used to query CodexBar. |
 | `refreshIntervalSec` | `int` | `60` | Background refresh interval in seconds; allowed range is 30–3600. |
 | `barProviderLimit` | `int` | `2` | Number of provider meters shown in the bar; allowed range is 1–4. The panel and tooltip always include all providers. |
-| `barProviderOrder` | `select` | `recent` | How providers are prioritized in the bar when more are enabled than fit: `recent` (most recently active), `lowest` (lowest remaining quota), `manual` (uses `barPriorityProviders`), or `default` (CodexBar order). |
+| `barProviderOrder` | `select` | `default` | How providers are prioritized in the bar when more are enabled than fit: `recent` (most recently active), `lowest` (lowest remaining quota), `manual` (uses `barPriorityProviders`), or `default` (CodexBar order). |
 | `barPriorityProviders` | `string` | `""` | Comma-separated provider IDs or names (e.g. `claude, codex`) prioritized when `barProviderOrder` is `manual`. |
 
 When no provider flag is supplied, CodexBar's configured enabled-provider list

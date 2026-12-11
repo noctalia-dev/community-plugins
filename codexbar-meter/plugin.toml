@@ -39,7 +39,7 @@ key             = "barProviderOrder"
 type            = "select"
 label_key       = "settings.bar_provider_order.label"
 description_key = "settings.bar_provider_order.description"
-default         = "recent"
+default         = "default"
 options         = [
     { value = "recent", label_key = "settings.bar_provider_order.options.recent" },
     { value = "lowest", label_key = "settings.bar_provider_order.options.lowest" },

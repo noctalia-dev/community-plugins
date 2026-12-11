@@ -9,7 +9,7 @@
 local codexbarPath = noctalia.getConfig("codexbarPath") or "codexbar"
 local refreshIntervalSec = tonumber(noctalia.getConfig("refreshIntervalSec")) or 60
 local barProviderLimit = tonumber(noctalia.getConfig("barProviderLimit")) or 2
-local barProviderOrder = tostring(noctalia.getConfig("barProviderOrder") or "recent")
+local barProviderOrder = tostring(noctalia.getConfig("barProviderOrder") or "default")
 local barPriorityProviders = tostring(noctalia.getConfig("barPriorityProviders") or "")
 
 local providers = {}
