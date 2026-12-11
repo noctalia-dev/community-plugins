@@ -7,7 +7,7 @@ license = "MIT"
 icon = "package"
 description = "Manage zypper (openSUSE Tumbleweed) and Flatpak updates."
 dependencies = ["zypper", "flatpak", "pkexec"]
-tags = ["bar", "panel", "service", "system", "opensuse", "tumbleweed", "utility"]
+tags = ["bar", "panel", "service", "system", "opensuse", "utility"]
 
 [[setting]]
 key = "check_interval"

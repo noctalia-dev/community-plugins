@@ -11,7 +11,6 @@ local includeFlatpakRuntimes = noctalia.getConfig("include_flatpak_runtimes") ==
 -- `--all` adds packages that can only be updated by switching them to another repository.
 -- They are what a plain `zypper list-updates` hides and what `zypper dup` often skips, so
 -- they would otherwise sit in the list forever.
-local includeVendorChanges = noctalia.getConfig("include_vendor_changes") == true
 local refreshOnUpdate = noctalia.getConfig("refresh_on_update") == true
 local allowVendorChange = noctalia.getConfig("allow_vendor_change") ~= false
 
@@ -1411,7 +1410,6 @@ function onConfigChanged()
   enableZypper = noctalia.getConfig("enable_zypper") ~= false
   enableFlatpak = noctalia.getConfig("enable_flatpak") ~= false
   includeFlatpakRuntimes = noctalia.getConfig("include_flatpak_runtimes") == true
-  includeVendorChanges = noctalia.getConfig("include_vendor_changes") == true
   notifyOnUpdates = noctalia.getConfig("notify_on_updates") ~= false
   updateInTerminal = noctalia.getConfig("update_in_terminal") ~= false
   refreshOnUpdate = noctalia.getConfig("refresh_on_update") == true
