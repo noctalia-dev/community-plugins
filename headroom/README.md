@@ -50,7 +50,13 @@ Add the **Headroom** widget to your bar from Settings → Bar.
 
 ### Bar
 
-Each signed-in provider shows its logo and how much of one window it has used (or has left, if you prefer).
+Each signed-in provider shows its logo and how much of its allowance it has used or has left.
+
+Choose **Track only** or **Track and percentage** under **Style** to see a meter with a tick for the reset time.
+Choose **Ring with reset bar** under **Ring style** to see that timing in a thin bar below the ring.
+These graphics follow **Show amounts as**. The reset indicator shows time elapsed in **Used** mode and
+time left in **Remaining** mode. **Both** shows the session and weekly windows when available. Tracks stack
+the two windows. The ring with a reset bar draws the first window and can show both percentages beside it.
 
 - Amber means usage passed the warning threshold, or that you're on course to be locked out for a good while before
   the window resets. Red means it passed the critical threshold.
@@ -147,9 +153,9 @@ is a setting of the widget, so two capsules can show different things; middle-cl
 
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
-| `window` | `select` | `tightest` | The window each item shows: `tightest` (closest to its limit), the 5-hour `session`, or `weekly`. |
-| `bar_style` | `select` | `full` | Next to the logo: `full` (ring and percentage), `value` (percentage only) or `ring` (ring only). |
-| `ring_style` | `select` | `filled` | The gauge: `filled` (modern filled circle) or `hollow` (classic ring). Applies when `bar_style` shows a ring. |
+| `window` | `select` | `tightest` | Closest to its limit, `session`, `weekly` or `both` for the session and week. |
+| `bar_style` | `select` | `full` | Ring and percentage, percentage only, ring only, track only (`track`) or track and percentage (`track_value`). |
+| `ring_style` | `select` | `filled` | Filled circle, hollow ring, or ring with a reset bar (`reset_bar`). Applies when Style shows a ring. |
 | `bar_accounts` | `select` | `default` | With several accounts: only the `default` one (or the first signed-in one), or `all`. The panel always shows them all. |
 | `max_items` | `int` | `3` | The most items the capsule shows (1–8). If more qualify, it keeps the ones closest to their limits, forecast included. |
 

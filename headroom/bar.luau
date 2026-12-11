@@ -20,27 +20,25 @@ local function interval(): number
   return if type(report) == "table" and report.interval then report.interval else 300
 end
 
-local function itemNodes(item, vertical: boolean, style: string, ringStyle: string, now: number)
-  local account, window = item.account, item.window
-  local stale = view.isStale(account, interval(), now)
-  local nodes = { cards.logo(item.provider, ICON_SIZE, if stale and window == nil then 0.55 else nil) }
-
-  if window == nil then
-    -- Signed in but no numbers yet (first fetch running), filtered empty, or a failure.
-    if account.phase == "failing" then
-      table.insert(nodes, ui.glyph({ name = "alert-triangle", size = ICON_SIZE - 2, color = "error" }))
-    elseif account.phase == "ready" then
-      table.insert(nodes, ui.label({ text = "—", color = "on_surface_variant" }))
-    else
-      table.insert(nodes, ui.label({ text = "…", color = "on_surface_variant" }))
-    end
-    return nodes
-  end
-
+local function appendValue(nodes, window, vertical, stale, now)
   local severity = view.severity(window, now)
+  -- At the limit the percentage says nothing new; when you get it back does.
+  local exhausted = window.limitReached and window.resetsAt ~= nil and window.resetsAt > now
+  local text = if exhausted then time.duration(window.resetsAt - now)
+    elseif vertical and not view.isPastReset(window, now) then view.roundPercent(view.shownPercent(window))
+    else view.percent(window)
+  table.insert(nodes, ui.label({
+    text = text,
+    color = view.textColor(severity),
+    fontWeight = if severity == "ok" then "medium" else "bold",
+    opacity = if stale then 0.7 else 1,
+  }))
+end
+
+local function appendUsage(nodes, account, window, vertical, style, ringStyle, stale, now)
   if style ~= "value" then
     local percent = view.shownPercent(window)
-    local color = theme.meterColor(severity)
+    local color = theme.meterColor(view.severity(window, now))
     local opacity = if stale then 0.6 else 1
     local ring = if ringStyle == "hollow" and not account.busy
       then theme.hollowRing(percent, color, "surface_container")
@@ -57,17 +55,75 @@ local function itemNodes(item, vertical: boolean, style: string, ringStyle: stri
     end
   end
   if style ~= "ring" then
-    -- At the limit the percentage says nothing new; when you get it back does.
-    local exhausted = window.limitReached and window.resetsAt ~= nil and window.resetsAt > now
-    local text = if exhausted then time.duration(window.resetsAt - now)
-      elseif vertical and not view.isPastReset(window, now) then view.roundPercent(view.shownPercent(window))
-      else view.percent(window)
-    table.insert(nodes, ui.label({
-      text = text,
-      color = view.textColor(severity),
-      fontWeight = if severity == "ok" then "medium" else "bold",
-      opacity = if stale then 0.7 else 1,
+    appendValue(nodes, window, vertical, stale, now)
+  end
+end
+
+local function resetGraphic(windows, vertical, ring, stale, now)
+  local graphic = {}
+  local remaining = view.showsRemaining()
+  for _, window in windows do
+    local progress = view.shownPercent(window) / 100
+    local fill = theme.severityColor(view.severity(window, now)) or "on_surface_variant"
+    local exhausted = window.usedPercent >= 100 and not view.isPastReset(window, now)
+    local track = if exhausted then "error/0.55" else "on_surface/0.18"
+    local _, _, forecast = view.pace(window, now)
+    local marker = forecast and (if remaining then 1 - forecast.elapsedFraction else forecast.elapsedFraction)
+    if ring then
+      if ui.ring then
+        table.insert(graphic, ui.ring({
+          progress = progress, fill = fill, track = track, width = ICON_SIZE, height = ICON_SIZE, thickness = 3,
+        }))
+      else
+        table.insert(graphic, ui.glyph({ name = theme.ring(progress * 100), color = fill, size = ICON_SIZE }))
+      end
+      if marker then
+        table.insert(graphic, ui.progress({
+          progress = marker, fill = "on_surface/0.45", track = "on_surface/0.18",
+          width = ICON_SIZE, height = 3, radius = 2,
+        }))
+      end
+      break
+    end
+    table.insert(graphic, ui.progress({
+      progress = progress, marker = marker, markerColor = "on_surface",
+      fill = fill, track = track, width = if vertical then 20 else 48,
+      height = if #windows == 1 then 5 else 3, radius = 3,
     }))
+  end
+  return ui.column({ gap = if ring then 2 else 5, align = "center", opacity = if stale then 0.6 else 1 }, graphic)
+end
+
+local function itemNodes(item, vertical: boolean, style: string, ringStyle: string, now: number)
+  local account, windows = item.account, item.windows
+  local stale = view.isStale(account, interval(), now)
+  local nodes = { cards.logo(item.provider, ICON_SIZE, if stale and #windows == 0 then 0.55 else nil) }
+  local tracks = style == "track" or style == "track_value"
+  local ringWithReset = ringStyle == "reset_bar" and (style == "ring" or style == "full")
+
+  if #windows == 0 then
+    -- Signed in but no numbers yet (first fetch running), filtered empty, or a failure.
+    if account.phase == "failing" then
+      table.insert(nodes, ui.glyph({ name = "alert-triangle", size = ICON_SIZE - 2, color = "error" }))
+    elseif account.phase == "ready" then
+      table.insert(nodes, ui.label({ text = "—", color = "on_surface_variant" }))
+    else
+      table.insert(nodes, ui.label({ text = "…", color = "on_surface_variant" }))
+    end
+  elseif tracks or ringWithReset then
+    table.insert(nodes, resetGraphic(windows, vertical, ringWithReset, stale, now))
+    if style == "track_value" or style == "full" then
+      for index, window in windows do
+        if index > 1 and not vertical then
+          table.insert(nodes, ui.label({ text = "·", color = "on_surface_variant" }))
+        end
+        appendValue(nodes, window, vertical, stale, now)
+      end
+    end
+  else
+    for _, window in windows do
+      appendUsage(nodes, account, window, vertical, style, ringStyle, stale, now)
+    end
   end
   return nodes
 end
@@ -81,20 +137,22 @@ end
 local function tooltipRows(items, now: number)
   local rows = {}
   for _, item in items do
-    local account, window = item.account, item.window
-    if window then
-      local value = view.percent(window, true)
-      if view.isStale(account, interval(), now) then
-        value ..= ` ({noctalia.tr("status.cached")})`
-      end
-      table.insert(rows, { key = `{item.name} · {window.label}`, value = value })
-      local untilReset = view.untilReset(window, now)
-      if untilReset then
-        table.insert(rows, { key = noctalia.tr("tooltip.resets"), value = untilReset })
-      end
-      local forecast = view.pace(window, now)
-      if forecast and window.usedPercent < 100 then
-        table.insert(rows, { key = noctalia.tr("tooltip.forecast"), value = forecast })
+    local account = item.account
+    if #item.windows > 0 then
+      for _, window in item.windows do
+        local value = view.percent(window, true)
+        if view.isStale(account, interval(), now) then
+          value ..= ` ({noctalia.tr("status.cached")})`
+        end
+        table.insert(rows, { key = `{item.name} · {window.label}`, value = value })
+        local untilReset = view.untilReset(window, now)
+        if untilReset then
+          table.insert(rows, { key = noctalia.tr("tooltip.resets"), value = untilReset })
+        end
+        local forecast = view.pace(window, now)
+        if forecast and window.usedPercent < 100 then
+          table.insert(rows, { key = noctalia.tr("tooltip.forecast"), value = forecast })
+        end
       end
       if view.creditCount(account.snapshot) > 0 then
         local count, expires = view.creditSummary(account.snapshot, now)
