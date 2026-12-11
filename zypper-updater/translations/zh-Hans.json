@@ -1,0 +1,133 @@
+{
+  "actions": {
+    "check_now": "立即检查",
+    "clear_search": "清除",
+    "close": "关闭",
+    "collapse": "折叠分组",
+    "deselect_all": "全部取消",
+    "exclude_pkg": "跳过此更新",
+    "expand": "展开分组",
+    "include_pkg": "加入更新",
+    "open_settings": "设置",
+    "search_placeholder": "搜索软件包…",
+    "select_all": "全选",
+    "update_all": "全部更新",
+    "update_all_size": "全部更新（{count} 个 · {size}）",
+    "update_flatpak": "更新 Flatpak",
+    "update_selected": "更新所选（{count} 个）",
+    "update_selected_size": "更新所选（{count} 个 · {size}）",
+    "update_zypper": "更新系统"
+  },
+  "ago": {
+    "days": "{n} 天前",
+    "hours": "{n} 小时前",
+    "minutes": "{n} 分钟前",
+    "now": "刚刚"
+  },
+  "notifications": {
+    "update_complete_body": "系统更新已全部完成。",
+    "update_complete_title": "更新完成",
+    "update_failed_body": "安装更新过程中出现错误。",
+    "update_failed_title": "更新失败",
+    "updates_available_body": "有 {count} 个待安装的更新。",
+    "updates_available_title": "有可用更新"
+  },
+  "search": {
+    "no_matches": "没有匹配“{query}”的软件包"
+  },
+  "sections": {
+    "flatpak": "Flatpak · {count} 个更新",
+    "flatpak_selected": "Flatpak · 已选 {selected}/{total} 个",
+    "runtime": "运行时",
+    "zypper": "zypper · {count} 个更新",
+    "zypper_selected": "zypper · 已选 {selected}/{total} 个",
+    "flatpak_hidden_runtimes": "隐藏的运行时更新：{count} 个"
+  },
+  "settings": {
+    "allow_vendor_change": {
+      "description": "传递 --allow-vendor-change，允许软件包切换来源仓库（Tumbleweed 上使用 Packman、NVIDIA 等第三方源时必需）。",
+      "label": "允许切换厂商"
+    },
+    "check_interval": {
+      "description": "自动检查更新的间隔（分钟，0 表示关闭自动检查）。",
+      "label": "检查间隔（分钟）"
+    },
+    "enable_flatpak": {
+      "description": "检查并管理 Flatpak 应用更新。",
+      "label": "启用 Flatpak"
+    },
+    "enable_zypper": {
+      "description": "使用 zypper 检查并管理 openSUSE 系统软件包更新。",
+      "label": "启用 zypper"
+    },
+    "glyph": {
+      "description": "显示在 Noctalia 顶部栏组件中的图标。",
+      "label": "组件图标"
+    },
+    "include_flatpak_runtimes": {
+      "description": "在应用之外，同时包含 Flatpak 运行时与扩展的更新。",
+      "label": "包含 Flatpak 运行时"
+    },
+    "include_vendor_changes": {
+      "description": "同时列出“只能换源安装”的包（zypper list-updates --all）。这类包来自 Packman、NVIDIA、home: 项目或 OBS 仓库等第三方源，zypper dup 常常会跳过它们，因此会一直挂在列表里。关掉这一项后，列表与终端里直接执行 zypper list-updates 的结果一致。",
+      "label": "包含换源候选包"
+    },
+    "notify_on_updates": {
+      "description": "发现新的待安装更新时发送桌面通知。",
+      "label": "有更新时通知"
+    },
+    "refresh_on_update": {
+      "description": "更新前先执行 zypper refresh，强制重新下载仓库元数据。",
+      "label": "更新前刷新元数据"
+    },
+    "show_widget_when_clean": {
+      "description": "没有待更新项时也显示顶部栏组件。",
+      "label": "无更新时也显示"
+    },
+    "update_in_terminal": {
+      "description": "在终端窗口中执行更新命令，而不是通过 polkit 在后台运行。",
+      "label": "在终端中更新"
+    }
+  },
+  "status": {
+    "checking": "正在检查更新…",
+    "everything_up_to_date": "系统已是最新。",
+    "flatpak_checking": "正在检查 Flatpak…",
+    "flatpak_done": "Flatpak 已最新",
+    "flatpak_error": "Flatpak 出错",
+    "flatpak_idle": "Flatpak 空闲",
+    "flatpak_updating": "正在更新 Flatpak…",
+    "flatpak_waiting": "Flatpak 等待中…",
+    "last_checked": "上次检查：{time}",
+    "last_update": "上次更新 {time}",
+    "never_checked": "从未检查",
+    "reboot_required": "需要重启以完成更新",
+    "skipped": "已跳过",
+    "updating": "正在更新软件包…",
+    "zypper_checking": "正在检查 zypper…",
+    "zypper_done": "系统已最新",
+    "zypper_error": "zypper 出错",
+    "zypper_idle": "zypper 空闲",
+    "zypper_updating": "正在更新系统…",
+    "zypper_waiting": "zypper 等待中…"
+  },
+  "summary": {
+    "disk_size": "磁盘占用",
+    "download": "下载",
+    "flatpak": "Flatpak",
+    "last_checked": "上次检查",
+    "last_update": "上次更新",
+    "storage": "存储",
+    "system": "系统",
+    "total": "合计",
+    "zypper": "系统"
+  },
+  "title": "Zypper 更新器",
+  "tooltip": {
+    "all_up_to_date": "所有软件包均为最新",
+    "disk_delta": "磁盘变化",
+    "disk_size": "磁盘占用",
+    "download_size": "下载大小",
+    "updates_available": "{count} 个可用更新"
+  }
+}
