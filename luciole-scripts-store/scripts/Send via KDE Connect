@@ -1,0 +1,70 @@
+#!/bin/sh
+[ $# -eq 0 ] && exit 0
+
+# notify [-t <ms>] [-r <id>] [-p <percent>] [-A <key|Label>] [-i] <summary> <body>
+# Notification via D-Bus, shown as "Luciole".
+#   -t  timeout in ms: 0 = never expires, -1 (default) = the daemon's default
+#   -r  replace the notification with this id
+#   -p  progress bar value (0-100)
+#   -A  one action button, given as "key|Label"
+#   -i  print the new notification's id
+notify() {
+  _t=-1; _r=0; _p=""; _ak=""; _al=""; _i=0
+  while :; do
+    case $1 in
+      -t) _t=$2; shift 2 ;;
+      -r) _r=$2; shift 2 ;;
+      -p) _p=$2; shift 2 ;;
+      -A) _ak=${2%%|*}; _al=${2#*|}; shift 2 ;;
+      -i) _i=1; shift ;;
+      *)  break ;;
+    esac
+  done
+  _s=$1; _b=$2
+  set -- "Luciole" "${_r:-0}" "" "$_s" "$_b"
+  if [ -n "$_ak" ]; then set -- "$@" 2 "$_ak" "$_al"; else set -- "$@" 0; fi
+  if [ -n "$_p" ]; then set -- "$@" 1 value i "$_p"; else set -- "$@" 0; fi
+  _id=$(busctl --user -- call org.freedesktop.Notifications /org/freedesktop/Notifications \
+    org.freedesktop.Notifications Notify "susssasa{sv}i" "$@" "$_t" 2>/dev/null | awk '{ print $2 }')
+  [ "$_i" = 1 ] && printf '%s\n' "${_id:-0}"
+  return 0
+}
+
+command -v kdeconnect-cli >/dev/null || { notify "KDE Connect" "kdeconnect-cli not found"; exit 1; }
+
+# Paired and reachable devices, one "id name" per line
+devices=$(kdeconnect-cli -a --id-name-only 2>/dev/null)
+[ -z "$devices" ] && { notify "KDE Connect" "No reachable devices"; exit 1; }
+
+if [ "$(printf '%s\n' "$devices" | wc -l)" -eq 1 ]; then
+  # Exactly one device: send straight to it
+  id=${devices%% *}
+else
+  # Several: show names with the id in brackets so duplicate names stay distinct
+  choice=$(printf '%s\n' "$devices" \
+    | awk '{ id = $1; $1 = ""; sub(/^ /, ""); print $0 "  (" id ")" }' \
+    | noctalia dmenu -p "Send to") || exit 0
+  [ -z "$choice" ] && exit 0
+  id=$(printf '%s' "$choice" | sed -n 's/.*(\([^()]*\))$/\1/p')
+fi
+
+# Look the name up by id; empty means the id isn't a real device
+name=$(printf '%s\n' "$devices" | awk -v id="$id" '$1 == id { $1 = ""; sub(/^ /, ""); print; exit }')
+[ -z "$name" ] && { notify "KDE Connect" "Unknown device"; exit 1; }
+
+sent_n=0
+skip_n=0
+fail_n=0
+for f in "$@"; do
+  if [ ! -f "$f" ]; then                     # folders can't be shared
+    skip_n=$((skip_n + 1))
+    continue
+  fi
+  if kdeconnect-cli -d "$id" --share "$f" >/dev/null 2>&1; then
+    sent_n=$((sent_n + 1))
+  else
+    fail_n=$((fail_n + 1))
+  fi
+done
+
+notify "KDE Connect" "Sent $sent_n to $name (skipped $skip_n, failed $fail_n)"

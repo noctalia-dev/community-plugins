@@ -1,0 +1,2017 @@
+#!/bin/sh
+[ $# -eq 0 ] && exit 0
+
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/luciole"
+OCR_LANG="eng"
+BIG=33554432
+
+# ==============================================================================
+# INFRASTRUCTURE & NOTIFICATIONS
+# ==============================================================================
+
+notify() {
+  _t=-1; _r=0; _p=""; _ak=""; _al=""; _i=0
+  while :; do
+    case $1 in
+      -t) _t=$2; shift 2 ;;
+      -r) _r=$2; shift 2 ;;
+      -p) _p=$2; shift 2 ;;
+      -A) _ak=${2%%|*}; _al=${2#*|}; shift 2 ;;
+      -i) _i=1; shift ;;
+      *)  break ;;
+    esac
+  done
+  _s=$1; _b=$2
+  set -- "Luciole" "${_r:-0}" "" "$_s" "$_b"
+  if [ -n "$_ak" ]; then set -- "$@" 2 "$_ak" "$_al"; else set -- "$@" 0; fi
+  if [ -n "$_p" ]; then set -- "$@" 1 value i "$_p"; else set -- "$@" 0; fi
+  _id=$(busctl --user -- call org.freedesktop.Notifications /org/freedesktop/Notifications \
+    org.freedesktop.Notifications Notify "susssasa{sv}i" "$@" "$_t" 2>/dev/null | awk '{ print $2 }')
+  [ "$_i" = 1 ] && printf '%s\n' "${_id:-0}"
+  return 0
+}
+
+nid=0
+dismissed=0
+cancelled=0
+watch=$(mktemp)
+wpid=""
+list=$(mktemp)
+
+if command -v dbus-monitor >/dev/null 2>&1; then
+  dbus-monitor --session "type='signal',interface='org.freedesktop.Notifications'" 2>/dev/null \
+    | awk '
+        /^signal / { mode = ""; n = 0 }
+        /member=NotificationClosed/ { mode = "closed"; next }
+        /member=ActionInvoked/      { mode = "action"; next }
+        mode == "closed" && /uint32/ { n++; if (n == 1) id = $2; if (n == 2) { print "closed", id, $2; fflush() } }
+        mode == "action" && /uint32/ { id = $2 }
+        mode == "action" && /string/ { gsub(/"/, "", $2); print "action", id, $2; fflush() }
+      ' > "$watch" &
+  wpid=$!
+  sleep 0.2
+fi
+
+check_state() {
+  [ "$nid" -gt 0 ] 2>/dev/null || return 0
+  grep -q "^action $nid cancel\$" "$watch" 2>/dev/null && cancelled=1
+  grep -q "^closed $nid 2\$" "$watch" 2>/dev/null && dismissed=1
+  return 0
+}
+
+progress() {
+  check_state
+  [ "$cancelled" = 1 ] && return 0
+  [ "$dismissed" = 1 ] && return 0
+  nid=$(notify -t 0 -i -r "$nid" -p "$1" -A "cancel|Cancel" "$2" "$3")
+  nid=${nid:-0}
+}
+
+close_progress() {
+  if [ "$nid" -gt 0 ] 2>/dev/null && [ "$dismissed" = 0 ]; then
+    busctl --user call org.freedesktop.Notifications /org/freedesktop/Notifications \
+      org.freedesktop.Notifications CloseNotification u "$nid" >/dev/null 2>&1
+  fi
+  nid=0
+}
+
+# offer_trash_originals <title> <summary> <nul-list>
+# Show the completion notification with an optional action that moves the
+# successfully processed originals to the Trash. The list is NUL-separated and
+# is cleared afterwards so the shared temporary file can be reused. When
+# notification actions or gio are unavailable, show the summary without the
+# action. Never delete originals automatically.
+offer_trash_originals() {
+  _ot_title=$1
+  _ot_summary=$2
+  _ot_list=$3
+  if [ -s "$_ot_list" ] && [ -n "$wpid" ] && command -v gio >/dev/null 2>&1; then
+    _ot_id=$(notify -i -A "trash|Move originals to Trash" "$_ot_title" "$_ot_summary")
+    _ot_act=""
+    if [ -z "$_ot_id" ] || [ "$_ot_id" = 0 ]; then
+      notify "$_ot_title" "$_ot_summary"
+    else
+      while :; do
+        grep -q "^action $_ot_id trash\$" "$watch" 2>/dev/null && { _ot_act=trash; break; }
+        grep -q "^closed $_ot_id " "$watch" 2>/dev/null && break
+        kill -0 "$wpid" 2>/dev/null || break
+        sleep 0.5
+      done
+    fi
+    if [ "$_ot_act" = trash ]; then
+      if xargs -0 gio trash -- < "$_ot_list" 2>/dev/null; then
+        notify "$_ot_title" "Moved originals to Trash"
+      else
+        notify "$_ot_title" "Could not move originals to Trash"
+      fi
+    fi
+  else
+    notify "$_ot_title" "$_ot_summary"
+  fi
+  : > "$_ot_list"
+}
+
+cleanup() {
+  close_progress
+  [ -n "$wpid" ] && kill "$wpid" 2>/dev/null
+  rm -f "$watch" "$list"
+}
+trap cleanup EXIT
+
+kill_job() {
+  kill -TERM -- "-$1" 2>/dev/null || kill -TERM "$1" 2>/dev/null
+}
+
+need() {
+  for c in "$@"; do
+    command -v "$c" >/dev/null || { notify "$tool_title" "$c not found"; exit 1; }
+  done
+}
+
+# ImageMagick 7 provides magick; ImageMagick 6 only provides convert. Accept
+# either for rotation, since either one can perform the operation.
+need_imagemagick() {
+  if ! command -v magick >/dev/null 2>&1 && ! command -v convert >/dev/null 2>&1; then
+    notify "$tool_title" "ImageMagick not found"
+    exit 1
+  fi
+}
+
+# Cropping uses a small GTK 3 dialog driven by PyGObject, because the shell
+# cannot draw a selection rectangle itself. ImageMagick still performs the crop.
+need_gui_crop() {
+  need_imagemagick
+  command -v python3 >/dev/null 2>&1 \
+    || { notify "$tool_title" "python3 not found"; exit 1; }
+  if ! python3 - >/dev/null 2>&1 <<'PY'
+import gi
+gi.require_version('Gtk', '3.0')
+from gi.repository import Gtk, Gdk, GdkPixbuf
+PY
+  then
+    notify "$tool_title" "Python GTK 3 bindings not found"
+    exit 1
+  fi
+}
+
+# The merge-order picker uses the same GTK stack as cropping and additionally
+# needs ImageMagick to build its thumbnails.
+need_gui_merge_order() {
+  need_imagemagick
+  command -v python3 >/dev/null 2>&1 \
+    || { notify "$tool_title" "python3 not found"; exit 1; }
+  if ! python3 - >/dev/null 2>&1 <<'PY'
+import gi
+gi.require_version('Gtk', '3.0')
+from gi.repository import Gtk, Gdk, GdkPixbuf
+PY
+  then
+    notify "$tool_title" "Python GTK 3 bindings not found"
+    exit 1
+  fi
+}
+
+# ==============================================================================
+# HELPERS & PICKERS
+# ==============================================================================
+
+pick() {
+  state="$state_dir/$1"
+  mkdir -p "$state_dir"
+  touch "$state"
+
+  ordered=$( { sort -rn "$state" | sed 's/^[0-9]* //'; printf '%s\n' "$3"; } | awk -v opts="$3" 'BEGIN { n = split(opts, a, "\n"); for (i = 1; i <= n; i++) valid[a[i]] = 1 } !seen[$0]++ && valid[$0]' )
+
+  choice=$(printf '%s\n' "$ordered" | noctalia dmenu -p "$2") || return 1
+  [ -z "$choice" ] && return 1
+
+  printf '%s\n' "$3" | grep -Fxq -- "$choice" || {
+    notify "$tool_title" "Unknown option: $choice"
+    return 1
+  }
+
+  # Use a private temporary for the read-modify-write so concurrent invocations
+  # cannot clobber each other's file, and serialize the update with flock when
+  # it is available so usage counts are not lost. Counting is best effort: a
+  # read-only state folder must not stop the chosen action.
+  _tmp=$(mktemp "$state.XXXXXX" 2>/dev/null)
+  if [ -n "$_tmp" ]; then
+    if command -v flock >/dev/null 2>&1; then
+      (
+        flock 9
+        awk -v f="$choice" '{ n = $1; sub(/^[0-9]+ /, "") } $0 == f { n++; found = 1 } { print n, $0 } END { if (!found) print 1, f }' "$state" > "$_tmp" \
+          && mv -- "$_tmp" "$state"
+      ) 9>"$state.lock" || rm -f "$_tmp"
+    else
+      awk -v f="$choice" '{ n = $1; sub(/^[0-9]+ /, "") } $0 == f { n++; found = 1 } { print n, $0 } END { if (!found) print 1, f }' "$state" > "$_tmp" \
+        && mv -- "$_tmp" "$state" || rm -f "$_tmp"
+    fi
+  fi
+
+  printf '%s\n' "$choice"
+}
+
+ask_range() {
+  hint="Type a page range (qpdf syntax) and press Enter"
+  r=$(printf '%s\n' "$hint" | noctalia dmenu -p "Pages") || return 1
+  [ -z "$r" ] || [ "$r" = "$hint" ] && return 1
+  printf '%s' "$r" | grep -Eq '^[0-9a-zA-Z,:-]+$' || {
+    notify "PDF Tools" "Invalid page range: $r"
+    return 1
+  }
+  printf '%s\n' "$r"
+}
+
+ask_angle() {
+  hint="Type an angle in degrees (positive is clockwise, negative is anticlockwise)"
+  a=$(printf '%s\n' "$hint" | noctalia dmenu -p "Angle") || return 1
+  [ -z "$a" ] || [ "$a" = "$hint" ] && return 1
+  printf '%s' "$a" | grep -Eq '^[+-]?[1-9][0-9]{0,2}$' || {
+    notify "$tool_title" "Invalid angle: $a"
+    return 1
+  }
+  case $a in
+    -*) magnitude=${a#-} ;;
+    +*) magnitude=${a#+} ;;
+    *)  magnitude=$a ;;
+  esac
+  if [ "$magnitude" -lt 1 ] || [ "$magnitude" -gt 360 ]; then
+    notify "$tool_title" "Angle must be between -360 and 360: $a"
+    return 1
+  fi
+  printf '%s\n' "$a"
+}
+
+# file_stem <path>: basename without its final extension. Unlike ${path%.*}
+# this only looks at the last path component, so a dotted directory never
+# truncates the name, and a dotfile such as .bashrc is left intact.
+file_stem() {
+  _s=${1##*/}
+  case $_s in
+    ?*.*) _s=${_s%.*} ;;
+  esac
+  printf '%s\n' "$_s"
+}
+
+# file_ext <path>: final extension of the name, empty for a dotfile or a name
+# without a dot. Never returns a slash from a dotted directory.
+file_ext() {
+  _s=${1##*/}
+  case $_s in
+    .*) : ;;
+    *.*) printf '%s\n' "${_s##*.}" ;;
+    *) : ;;
+  esac
+}
+
+# unique_file <path>: reserve the first free path by creating it exclusively, so
+# a file that appears in the meantime can never be mistaken for ours and later
+# deleted by a failure path. The number goes before the extension:
+# name-2.pdf, name-2.tar.gz, .name-2.
+unique_file() {
+  _d=${1%/*}; [ "$_d" = "$1" ] && _d="."
+  _n=${1##*/}
+  case $_n in
+    .*)  _b=$_n;        _e="" ;;
+    *.*) _b=${_n%.*};   _e=.${_n##*.} ;;
+    *)   _b=$_n;        _e="" ;;
+  esac
+  _i=1
+  while :; do
+    if [ "$_i" -eq 1 ]; then
+      _p="$_d/$_n"
+    else
+      _p="$_d/$_b-$_i$_e"
+    fi
+    if ( set -C; : > "$_p" ) 2>/dev/null; then
+      printf '%s\n' "$_p"
+      return 0
+    fi
+    _i=$((_i + 1))
+    [ "$_i" -gt 999 ] && return 1
+  done
+}
+
+# unique_dir <path>: create the first free directory exclusively. The caller
+# no longer runs `mkdir -p`, so a symlink appearing at the chosen name cannot
+# redirect the output into its target.
+unique_dir() {
+  _b=$1; _i=1
+  while :; do
+    if [ "$_i" -eq 1 ]; then
+      _p=$_b
+    else
+      _p="$_b-$_i"
+    fi
+    if mkdir -- "$_p" 2>/dev/null; then
+      printf '%s\n' "$_p"
+      return 0
+    fi
+    _i=$((_i + 1))
+    [ "$_i" -gt 999 ] && return 1
+  done
+}
+
+# reserve_file <path>: atomically claim one exact name, refusing an existing
+# file, directory, or dangling symlink. Used where a taken name must be skipped
+# rather than turned into a numbered variant.
+reserve_file() { ( set -C; : > "$1" ) 2>/dev/null; }
+
+qpdf_ok() { [ "$1" -eq 0 ] || [ "$1" -eq 3 ]; }
+page_count() { pdfinfo "$1" 2>/dev/null | awk '/^Pages:/ { print $2 }'; }
+
+measure_files() {
+  [ "${pages:-0}" -gt 0 ] 2>/dev/null || return 0
+  n=$(ls -A "$folder" 2>/dev/null | wc -l)
+  echo "$((n * 100 / pages)) $n"
+}
+
+measure_gs() {
+  [ "${pages:-0}" -gt 0 ] 2>/dev/null || return 0
+  n=$(grep -o '^Page [0-9]*' "$log" 2>/dev/null | tail -n 1 | tr -dc '0-9')
+  [ -n "$n" ] && echo "$((n * 100 / pages)) $n"
+}
+
+measure_qpdf() {
+  p=$(tr '\r' '\n' < "$log" 2>/dev/null | grep -o '[0-9]*%' | tail -n 1 | tr -d '%')
+  [ -n "$p" ] || return 0
+  if [ "${pages:-0}" -gt 0 ] 2>/dev/null; then
+    echo "$p $((p * pages / 100))"
+  else
+    echo "$p"
+  fi
+}
+
+measure_none() { :; }
+
+track() {
+  last=-1
+  while kill -0 "$1" 2>/dev/null; do
+    check_state
+    if [ "$cancelled" = 1 ]; then
+      kill_job "$1"
+      break
+    fi
+    meas=$($2)
+    mp=${meas%% *}
+    mn=${meas#* }
+    [ "$mn" = "$meas" ] && mn=""
+    if [ -n "$mp" ] && [ "$mp" != "$last" ]; then
+      [ "$mp" -gt 100 ] && mp=100
+      overall=$(( ((idx - 1) * 100 + mp) / total ))
+      if [ -n "$mn" ] && [ "${pages:-0}" -gt 0 ] 2>/dev/null; then
+        detail="$label ($mp%, $mn/$pages pages)"
+      else
+        detail="$label ($mp%)"
+      fi
+      progress "$overall" "$action $idx/$total" "$detail"
+      last=$mp
+    fi
+    sleep 1
+  done
+  wait "$1"
+}
+
+is_pdf() {
+  m=$(file -b --mime-type -- "$1" 2>/dev/null)
+  if [ -z "$m" ]; then
+    case $(printf '%s' "${1##*.}" | tr 'A-Z' 'a-z') in
+      pdf) return 0 ;;
+      *)   return 1 ;;
+    esac
+  fi
+  [ "$m" = application/pdf ]
+}
+
+is_image() {
+  case $(printf '%s' "${1##*.}" | tr 'A-Z' 'a-z') in
+    jpg|jpeg|png|webp|tiff|bmp|gif|heic|avif|svg|ico) return 0 ;;
+    *)
+      m=$(file -b --mime-type -- "$1" 2>/dev/null)
+      case "$m" in
+        image/*) return 0 ;;
+        *) return 1 ;;
+      esac
+      ;;
+  esac
+}
+
+kind_of() {
+  mime=$(file -b --mime-type -- "$1" 2>/dev/null)
+  if [ -z "$mime" ]; then
+    case $(printf '%s' "${1##*.}" | tr 'A-Z' 'a-z') in
+      jpg|jpeg|png|gif|webp|bmp|tif|tiff|avif|heic|svg|ico) echo image ;;
+      mp4|mkv|webm|mov|avi|flv|wmv|m4v|mpg|mpeg) echo video ;;
+      mp3|flac|wav|ogg|opus|m4a|aac|wma|aif|aiff|mka) echo audio ;;
+      pdf) echo pdf ;;
+      *) echo other ;;
+    esac
+    return
+  fi
+  case $mime in
+    image/*) echo image ;;
+    video/*) echo video ;;
+    audio/*) echo audio ;;
+    application/pdf) echo pdf ;;
+    *)       echo other ;;
+  esac
+}
+
+ext_for() {
+  e=$(ffmpeg -hide_banner -h "muxer=$1" 2>/dev/null \
+    | sed -n 's/.*Common extensions: \([^.]*\)\..*/\1/p' | cut -d, -f1)
+  [ -n "$e" ] && echo "$e" || echo "$1"
+}
+
+convert_av() {
+  prog=$(mktemp)
+  dur=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$1" 2>/dev/null)
+  dur_us=$(awk -v d="$dur" 'BEGIN { printf "%d", d * 1000000 }')
+
+  setsid ffmpeg -y -nostdin -hide_banner -loglevel error -progress "$prog" -nostats \
+    -i "$1" $6 -f "$2" "$3" &
+  pid=$!
+
+  last=-1
+  while kill -0 "$pid" 2>/dev/null; do
+    check_state
+    if [ "$cancelled" = 1 ]; then
+      kill_job "$pid"
+      break
+    fi
+    t=$(grep '^out_time_us=' "$prog" 2>/dev/null | tail -n 1 | cut -d= -f2)
+    [ -z "$t" ] && t=0
+    if [ "$t" -gt 0 ] 2>/dev/null && [ "$dur_us" -gt 0 ]; then
+      pct=$((t * 100 / dur_us))
+      [ "$pct" -gt 100 ] && pct=100
+      overall=$(( (($4 - 1) * 100 + pct) / $5 ))
+      if [ "$overall" != "$last" ]; then
+        progress "$overall" "${av_verb:-Converting} $4/$5" "${1##*/} ($pct%)"
+        last=$overall
+      fi
+    fi
+    sleep 1
+  done
+
+  wait "$pid"
+  rc=$?
+  rm -f "$prog"
+  return $rc
+}
+
+# ==============================================================================
+# ACTIONS & SUB-ROUTINES
+# ==============================================================================
+
+do_compress() {
+  out=$(unique_file "$dir/$base-compressed.pdf") || return 1
+  pages=$(page_count "$f")
+  log=$(mktemp)
+  setsid gs -dNOPAUSE -dBATCH -sDEVICE=pdfwrite -dCompatibilityLevel=1.4 \
+    "-dPDFSETTINGS=/$level" "-sOutputFile=$out" "$f" >"$log" 2>&1 &
+  track "$!" measure_gs; rc=$?
+  rm -f "$log"
+  if [ "$rc" -ne 0 ] || [ ! -s "$out" ]; then rm -f "$out"; return 1; fi
+  a=$(stat -c %s "$f"); b=$(stat -c %s "$out")
+  if [ "$b" -ge "$a" ]; then rm -f "$out"; return 2; fi
+  tot_in=$((tot_in + a)); tot_out=$((tot_out + b))
+}
+
+do_ocr() {
+  out=$(unique_file "$dir/$base-ocr.pdf") || return 1
+  pages=
+  setsid ocrmypdf --skip-text -l "$OCR_LANG" "$f" "$out" >/dev/null 2>&1 &
+  track "$!" measure_none; rc=$?
+  [ "$rc" -eq 0 ] && [ -s "$out" ] || { rm -f "$out"; return 1; }
+}
+
+do_images() {
+  folder=$(unique_dir "$dir/$base-pages") || return 1
+  pages=$(page_count "$f")
+  setsid pdftoppm -r "$dpi" "-$imgfmt" "$f" "$folder/page" &
+  track "$!" measure_files; rc=$?
+  [ "$rc" -eq 0 ] || { rm -rf "$folder"; return 1; }
+  [ -n "$(ls -A "$folder")" ] || { rm -rf "$folder"; return 2; }
+}
+
+do_pages() {
+  folder=$(unique_dir "$dir/$base-pages") || return 1
+  pages=$(page_count "$f")
+  setsid qpdf --split-pages=1 "$f" "$folder/page.pdf" &
+  track "$!" measure_files; rc=$?
+  qpdf_ok "$rc" || { rm -rf "$folder"; return 1; }
+  [ -n "$(ls -A "$folder")" ] || { rm -rf "$folder"; return 2; }
+}
+
+do_extract() {
+  out=$(unique_file "$dir/$base-extract.pdf") || return 1
+  pages=
+  log=$(mktemp)
+  setsid qpdf --progress "$f" --pages . "$range" -- "$out" >"$log" 2>&1 &
+  track "$!" measure_qpdf; rc=$?
+  rm -f "$log"
+  qpdf_ok "$rc" && [ -s "$out" ] || { rm -f "$out"; return 1; }
+}
+
+do_rotate() {
+  out=$(unique_file "$dir/$base-rotated.pdf") || return 1
+  pages=$(page_count "$f")
+  log=$(mktemp)
+  setsid qpdf --progress "--rotate=$angle" "$f" "$out" >"$log" 2>&1 &
+  track "$!" measure_qpdf; rc=$?
+  rm -f "$log"
+  qpdf_ok "$rc" && [ -s "$out" ] || { rm -f "$out"; return 1; }
+}
+
+do_text() {
+  out=$(unique_file "$dir/$base.txt") || return 1
+  pdftotext -layout "$f" "$out" || { rm -f "$out"; return 1; }
+  [ -s "$out" ] || { rm -f "$out"; return 1; }
+}
+
+do_embedded() {
+  folder=$(unique_dir "$dir/$base-images") || return 1
+  pdfimages -all "$f" "$folder/img" || { rm -rf "$folder"; return 1; }
+  [ -n "$(ls -A "$folder")" ] || { rmdir "$folder"; return 2; }
+}
+
+copy_one() {
+  size=$(stat -c %s -- "$1" 2>/dev/null)
+  size=${size:-0}
+  if [ "$size" -ge "$BIG" ] && [ ! -L "$1" ]; then
+    setsid cp -a -- "$1" "$2" &
+    cpid=$!
+    while kill -0 "$cpid" 2>/dev/null; do
+      check_state
+      if [ "$cancelled" = 1 ]; then
+        kill_job "$cpid"
+        break
+      fi
+      part=$(stat -c %s -- "$2" 2>/dev/null)
+      report $((done_bytes + ${part:-0}))
+      sleep 1
+    done
+    wait "$cpid"
+    rc=$?
+  else
+    cp -a -- "$1" "$2"
+    rc=$?
+  fi
+
+  if [ "$rc" -eq 0 ]; then
+    done_files=$((done_files + 1))
+    done_bytes=$((done_bytes + size))
+  elif [ "$cancelled" = 0 ]; then
+    failed=$((failed + 1))
+  fi
+  tick
+}
+
+copy_into() {
+  for item in "$1"/* "$1"/.[!.]* "$1"/..?*; do
+    [ -e "$item" ] || [ -L "$item" ] || continue
+    [ "$cancelled" = 1 ] && return 0
+    target="$2/${item##*/}"
+    if [ -d "$item" ] && [ ! -L "$item" ]; then
+      if ! { [ -d "$target" ] && [ ! -L "$target" ]; }; then
+        # unique_dir creates the chosen name atomically, so a symlink or file
+        # that appears at the base name can never redirect the merge.
+        _new=$(unique_dir "$target") || { failed=$((failed + 1)); continue; }
+        [ "$_new" != "$target" ] && renamed=$((renamed + 1))
+        target=$_new
+      fi
+      copy_into "$item" "$target"
+    else
+      if [ -e "$target" ] || [ -L "$target" ]; then
+        if [ -f "$item" ] && [ ! -L "$item" ] && [ -f "$target" ] && [ ! -L "$target" ] && cmp -s -- "$item" "$target"; then
+          sz=$(stat -c %s -- "$item" 2>/dev/null)
+          skipped_bytes=$((skipped_bytes + ${sz:-0}))
+          skipped=$((skipped + 1))
+          tick
+          continue
+        fi
+        target=$(unique_file "$target") || { failed=$((failed + 1)); continue; }
+        renamed=$((renamed + 1))
+      else
+        # Claim the exact name before copying. If another process won the race,
+        # fall back to a numbered name instead of overwriting its file.
+        if ! reserve_file "$target"; then
+          target=$(unique_file "$target") || { failed=$((failed + 1)); continue; }
+          renamed=$((renamed + 1))
+        fi
+      fi
+      copy_one "$item" "$target"
+    fi
+  done
+}
+
+report() {
+  _bytes=$(($1 + skipped_bytes))
+  if [ "$total_bytes" -gt 0 ]; then
+    pct=$((_bytes * 100 / total_bytes))
+  elif [ "$total_files" -gt 0 ]; then
+    pct=$(( (done_files + skipped) * 100 / total_files ))
+  else
+    pct=100
+  fi
+  [ "$pct" -gt 100 ] && pct=100
+  left=$((total_files - done_files - skipped))
+  [ "$left" -lt 0 ] && left=0
+  word=files
+  [ "$left" -eq 1 ] && word="file"
+  progress "$pct" "Merging into \"$name\"" "$left $word left ($pct%)"
+}
+
+tick() {
+  now=$(date +%s)
+  [ "$now" = "$last_tick" ] && return 0
+  last_tick=$now
+  check_state
+  [ "$cancelled" = 1 ] && return 0
+  report "$done_bytes"
+}
+
+# compress_folder_contents <folder>...
+# Compresses every image, video and PDF found inside the folders, one file at
+# a time. The originals are kept; each result is written next to its source
+# with a "-compressed" suffix instead of archiving the whole folder.
+compress_folder_contents() {
+  tool_title="Compress contents"
+  : > "$list"
+  files=$(mktemp)
+  for root in "$@"; do
+    find "$root" -type f ! -name '*-compressed*' -print 2>/dev/null
+  done | while IFS= read -r f; do
+    case $(kind_of "$f") in
+      image|video|pdf) printf '%s\n' "$f" ;;
+    esac
+  done > "$files"
+
+  total=$(wc -l < "$files" | tr -d ' ')
+  if [ "$total" -eq 0 ]; then
+    rm -f "$files"
+    notify "$tool_title" "No images, videos or PDFs found"
+    return 0
+  fi
+
+  ok=0; skip=0; fail=0; idx=0
+  while IFS= read -r f; do
+    idx=$((idx + 1))
+    check_state
+    [ "$cancelled" = 1 ] && break
+
+    kind=$(kind_of "$f")
+    dir=$(dirname -- "$f")
+    base=$(file_stem "$f")
+    label=${f##*/}
+
+    case $kind in
+      image)
+        need convert
+        ext=$(file_ext "$f")
+        out="$dir/$base-compressed${ext:+.$ext}"
+        if [ -e "$out" ] || [ -L "$out" ]; then skip=$((skip + 1)); continue; fi
+        reserve_file "$out" || { skip=$((skip + 1)); continue; }
+        progress $(( (idx - 1) * 100 / total )) "Compressing $idx/$total" "$label"
+        convert "$f" -quality 85 "$out" || { rm -f "$out"; fail=$((fail + 1)); continue; }
+        ;;
+      video)
+        need ffmpeg ffprobe
+        out="$dir/$base-compressed.mp4"
+        if [ -e "$out" ] || [ -L "$out" ]; then skip=$((skip + 1)); continue; fi
+        reserve_file "$out" || { skip=$((skip + 1)); continue; }
+        progress $(( (idx - 1) * 100 / total )) "Compressing $idx/$total" "$label"
+        av_verb="Compressing"
+        convert_av "$f" mp4 "$out" "$idx" "$total" \
+          "-c:v libx264 -crf 28 -preset medium -c:a aac -b:a 128k -movflags +faststart"
+        rc=$?
+        if [ "$cancelled" = 1 ]; then rm -f "$out"; break; fi
+        if [ "$rc" -ne 0 ] || [ ! -s "$out" ]; then rm -f "$out"; fail=$((fail + 1)); continue; fi
+        ;;
+      pdf)
+        need gs
+        out="$dir/$base-compressed.pdf"
+        if [ -e "$out" ] || [ -L "$out" ]; then skip=$((skip + 1)); continue; fi
+        reserve_file "$out" || { skip=$((skip + 1)); continue; }
+        progress $(( (idx - 1) * 100 / total )) "Compressing $idx/$total" "$label"
+        log=$(mktemp)
+        setsid gs -dNOPAUSE -dBATCH -sDEVICE=pdfwrite -dCompatibilityLevel=1.4 \
+          -dPDFSETTINGS=/ebook "-sOutputFile=$out" "$f" >"$log" 2>&1 &
+        gpid=$!
+        while kill -0 "$gpid" 2>/dev/null; do
+          check_state
+          if [ "$cancelled" = 1 ]; then kill_job "$gpid"; break; fi
+          sleep 1
+        done
+        wait "$gpid"; rc=$?
+        rm -f "$log"
+        if [ "$cancelled" = 1 ]; then rm -f "$out"; break; fi
+        if [ "$rc" -ne 0 ] || [ ! -s "$out" ]; then rm -f "$out"; fail=$((fail + 1)); continue; fi
+        ;;
+      *)
+        continue
+        ;;
+    esac
+
+    a=$(stat -c %s -- "$f" 2>/dev/null); b=$(stat -c %s -- "$out" 2>/dev/null)
+    a=${a:-0}; b=${b:-0}
+    if [ "$b" -ge "$a" ]; then
+      rm -f "$out"
+      skip=$((skip + 1))
+      continue
+    fi
+    ok=$((ok + 1))
+    printf '%s\000' "$f" >> "$list"
+  done < "$files"
+
+  rm -f "$files"
+  close_progress
+  summary="Compressed $ok, skipped $skip, failed $fail"
+  [ "$cancelled" = 1 ] && summary="Cancelled. $summary"
+  offer_trash_originals "$tool_title" "$summary" "$list"
+}
+
+# ==============================================================================
+# DISPATCHER: CHECK IF DIRECTORIES ARE SELECTED FOR MERGING
+# ==============================================================================
+
+all_dirs=1
+for a in "$@"; do
+  if [ ! -d "$a" ] || [ -L "$a" ]; then
+    all_dirs=0
+    break
+  fi
+done
+
+if [ "$all_dirs" -eq 1 ] && [ $# -ge 1 ]; then
+  for a in "$@"; do
+    shift
+    set -- "$@" "$(cd -- "$a" && pwd -P)"
+  done
+
+  tool_title="Folders"
+  folder_actions="Compress contents"
+  [ $# -ge 2 ] && folder_actions="Merge folders
+$folder_actions"
+  folder_action=$(pick folder-action-usage "$tool_title" "$folder_actions") || exit 0
+
+  if [ "$folder_action" = "Compress contents" ]; then
+    compress_folder_contents "$@"
+    exit 0
+  fi
+
+  tool_title="Merge folders"
+  for a in "$@"; do
+    for b in "$@"; do
+      [ "$a" = "$b" ] && continue
+      case "$b/" in
+        "$a/"*) notify "$tool_title" "\"${b##*/}\" is inside \"${a##*/}\""; exit 1 ;;
+      esac
+    done
+  done
+
+  parent=$(dirname -- "$1")
+
+  # Offer the already selected folders as merge targets. Picking one merges the
+  # other folders into it; typing a name that matches nothing creates a new
+  # folder. Prefix a name with "+" to force creating it when the text would
+  # otherwise fuzzy-match one of the listed folders.
+  choice=$(printf '%s\n' "$@" | noctalia dmenu -p "Merge into folder (type +name to force new)") || exit 0
+  choice=$(printf '%s' "$choice" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+  [ -z "$choice" ] && exit 0
+
+  dest=""
+  name=""
+  case $choice in
+    +*)
+      name=${choice#+}
+      ;;
+    *)
+      for a in "$@"; do
+        [ "$a" = "$choice" ] && { dest=$choice; break; }
+      done
+      [ -z "$dest" ] && name=$choice
+      ;;
+  esac
+
+  name=$(printf '%s' "$name" | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
+
+  created=0
+  if [ -n "$dest" ]; then
+    name=$(basename -- "$dest")
+  else
+    [ -z "$name" ] && { notify "$tool_title" "No folder name given"; exit 1; }
+    case $name in
+      */*|.|..) notify "$tool_title" "Invalid name: $name"; exit 1 ;;
+    esac
+
+    dest="$parent/$name"
+    if [ -e "$dest" ] || [ -L "$dest" ]; then
+      notify "$tool_title" "\"$name\" already exists"
+      exit 1
+    fi
+    created=1
+  fi
+
+  # Drop the destination from the sources so only the other folders are copied.
+  if [ -n "$dest" ]; then
+    dropped=0
+    for a in "$@"; do
+      shift
+      if [ "$a" = "$dest" ] && [ "$dropped" -eq 0 ]; then
+        dropped=1
+        continue
+      fi
+      set -- "$@" "$a"
+    done
+  fi
+
+  total_files=0
+  total_bytes=0
+  for src in "$@"; do
+    c=$(find "$src" ! -type d -printf '%s\n' 2>/dev/null | awk '{ n++; s += $1 } END { print n + 0, s + 0 }')
+    total_files=$((total_files + ${c% *}))
+    total_bytes=$((total_bytes + ${c#* }))
+  done
+
+  if [ "$created" = 1 ]; then
+    mkdir -- "$dest" || { notify "$tool_title" "Couldn't create \"$name\""; exit 1; }
+  fi
+
+  done_files=0
+  done_bytes=0
+  skipped=0
+  skipped_bytes=0
+  renamed=0
+  failed=0
+  last_tick=0
+
+  report 0
+  for src in "$@"; do
+    copy_into "$src" "$dest"
+    [ "$cancelled" = 1 ] && break
+  done
+  check_state
+  close_progress
+
+  if [ "$cancelled" = 1 ]; then
+    if [ "$created" = 1 ]; then
+      rm -rf -- "$dest"
+      notify "$tool_title" "Cancelled. Removed \"$name\"; originals untouched"
+    else
+      notify "$tool_title" "Cancelled. Partial files may remain in \"$name\"; originals untouched"
+    fi
+    exit 0
+  fi
+
+  summary="Merged $# folders into \"$name\": $done_files files copied"
+  [ "$skipped" -gt 0 ] && summary="$summary, $skipped identical skipped"
+  [ "$renamed" -gt 0 ] && summary="$summary, $renamed renamed"
+  [ "$failed" -gt 0 ]  && summary="$summary, $failed failed"
+
+  if [ "$failed" -gt 0 ] || [ "$((done_files + skipped))" -ne "$total_files" ]; then
+    notify "$tool_title" "$summary. Originals kept"
+    exit 1
+  fi
+
+  : > "$list"
+  for a in "$@"; do
+    printf '%s\000' "$a" >> "$list"
+  done
+  offer_trash_originals "$tool_title" "$summary" "$list"
+  exit 0
+fi
+
+# ==============================================================================
+# FILE-BASED FLOW: ITERATE THROUGH CATEGORIES
+# ==============================================================================
+
+has_pdf=0
+has_img=0
+has_vid=0
+has_aud=0
+
+for f in "$@"; do
+  case $(kind_of "$f") in
+    pdf)   has_pdf=1 ;;
+    image) has_img=1 ;;
+    video) has_vid=1 ;;
+    audio) has_aud=1 ;;
+  esac
+done
+
+# --- 1. PROCESS IMAGES IF PRESENT ---
+imagemagick_rotate() {
+  if command -v magick >/dev/null 2>&1; then
+    magick "$1" -rotate "$2" "$3"
+  else
+    convert "$1" -rotate "$2" "$3"
+  fi
+}
+
+# imagemagick_thumbnail <source> <output>: write a single-frame 180x140 PNG
+# thumbnail, honoring EXIF orientation and padding to a uniform tile size.
+imagemagick_thumbnail() {
+  if command -v magick >/dev/null 2>&1; then
+    magick "$1" -auto-orient -delete 1--1 -thumbnail '180x140>' \
+      -background '#202124' -gravity center -extent 180x140 "png:$2"
+  else
+    convert "$1" -auto-orient -delete 1--1 -thumbnail '180x140>' \
+      -background '#202124' -gravity center -extent 180x140 "png:$2"
+  fi
+}
+
+# merge_order_gui <thumb-dir> <count> <names-file>: show the thumbnails in a
+# grid. Clicking toggles an image into the order and labels it 1, 2, 3, ... in
+# the top-left. Prints the selected 1-based indices in order; exits 3 on cancel.
+merge_order_gui() {
+  python3 - "$1" "$2" "$3" <<'PY'
+import math
+import os
+import sys
+
+try:
+    import gi
+    gi.require_version('Gtk', '3.0')
+    from gi.repository import Gtk, Gdk, GLib, Pango
+except Exception as exc:
+    print(exc, file=sys.stderr)
+    sys.exit(2)
+
+THUMB_W, THUMB_H = 180, 140
+CELL_W = 190
+CELL_H = THUMB_H + 38
+DEFAULT_COLS = 4
+SPACING = 10
+BORDER = 12
+
+try:
+    thumb_dir, count_s, names_file = sys.argv[1], sys.argv[2], sys.argv[3]
+    count = int(count_s)
+except Exception:
+    sys.exit(2)
+if count < 1:
+    sys.exit(2)
+
+try:
+    with open(names_file, 'rb') as handle:
+        names = [os.fsdecode(part) for part in handle.read().split(b'\0') if part]
+except Exception:
+    names = []
+if len(names) < count:
+    names.extend('image %d' % (i + 1) for i in range(len(names), count))
+names = [name.replace('\n', ' ').replace('\r', ' ').replace('\t', ' ')
+         for name in names[:count]]
+
+order = []
+badges = {}
+tiles = []
+result = [None]
+
+
+def toggle(index):
+    if index in order:
+        order.remove(index)
+    else:
+        order.append(index)
+    refresh()
+
+
+def refresh():
+    for index, badge in badges.items():
+        if index in order:
+            badge.show()
+        else:
+            badge.hide()
+        badge.queue_draw()
+    if len(order) == count:
+        status.set_text('Order: %s  (press Merge)' %
+                        ', '.join(str(i + 1) for i in order))
+    elif order:
+        status.set_text('Selected %d of %d. Click another image.' %
+                        (len(order), count))
+    else:
+        status.set_text('Click images in the order they should appear.')
+    merge_button.set_sensitive(len(order) == count)
+
+
+def on_badge_draw(widget, cr, index):
+    if index not in order:
+        return False
+    number = order.index(index) + 1
+    cr.set_source_rgb(0.84, 0.11, 0.11)
+    cr.arc(15, 15, 13, 0, math.pi * 2)
+    cr.fill()
+    cr.set_source_rgb(1, 1, 1)
+    cr.set_line_width(1.5)
+    cr.arc(15, 15, 13, 0, math.pi * 2)
+    cr.stroke()
+    text = str(number)
+    cr.select_font_face('Sans', 0, 1)  # normal slant, bold
+    cr.set_font_size(15 if number < 10 else 12)
+    extents = cr.text_extents(text)
+    cr.move_to(15 - extents.width / 2 - extents.x_bearing,
+               15 - extents.height / 2 - extents.y_bearing)
+    cr.show_text(text)
+    return False
+
+
+def make_tile(index, name):
+    thumb = os.path.join(thumb_dir, 'thumb-%d.png' % (index + 1))
+    if os.path.exists(thumb):
+        image = Gtk.Image.new_from_file(thumb)
+    else:
+        image = Gtk.Image.new_from_icon_name('image-missing', Gtk.IconSize.DIALOG)
+    image.set_size_request(THUMB_W, THUMB_H)
+    image.set_halign(Gtk.Align.CENTER)
+    image.set_valign(Gtk.Align.CENTER)
+
+    badge = Gtk.DrawingArea()
+    badge.set_size_request(30, 30)
+    badge.set_halign(Gtk.Align.START)
+    badge.set_valign(Gtk.Align.START)
+    badge.set_margin_start(5)
+    badge.set_margin_top(5)
+    badge.connect('draw', on_badge_draw, index)
+    badges[index] = badge
+
+    overlay = Gtk.Overlay()
+    overlay.set_size_request(THUMB_W, THUMB_H)
+    overlay.add(image)
+    overlay.add_overlay(badge)
+
+    label = Gtk.Label(label=name)
+    label.set_ellipsize(Pango.EllipsizeMode.MIDDLE)
+    label.set_max_width_chars(26)
+    label.set_tooltip_text(name)
+
+    inner = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
+    inner.pack_start(overlay, False, False, 0)
+    inner.pack_start(label, False, False, 0)
+
+    button = Gtk.Button()
+    button.set_relief(Gtk.ReliefStyle.NONE)
+    button.set_size_request(CELL_W, CELL_H)
+    # Let the FlowBox child own keyboard focus. If the button also enters the
+    # focus chain, GTK sometimes leaves focus on the wrapper, where Space does
+    # nothing. on_flow_key handles Space for the focused child instead.
+    button.set_can_focus(False)
+    button.add(inner)
+    button.connect('clicked', lambda _button, i=index: toggle(i))
+    return button
+
+
+def cancel(*_args):
+    result[0] = None
+    window.destroy()
+
+
+def apply(*_args):
+    if len(order) == count:
+        result[0] = list(order)
+        window.destroy()
+
+
+def on_flow_key(_widget, event):
+    key = Gdk.keyval_name(event.keyval) or ''
+    if key == 'space':
+        focus = Gtk.Window.get_focus(window)
+        if isinstance(focus, Gtk.FlowBoxChild):
+            toggle(focus.get_index())
+            return True
+    if key in ('Return', 'KP_Enter'):
+        apply()
+        return True
+    return False
+
+
+def on_key(_widget, event):
+    key = Gdk.keyval_name(event.keyval) or ''
+    if key == 'Escape':
+        cancel()
+        return True
+    if key in ('Return', 'KP_Enter'):
+        apply()
+        return True
+    return False
+
+
+window = Gtk.Window(title='Merge image order')
+window.set_resizable(True)
+window.set_position(Gtk.WindowPosition.CENTER)
+window.connect('destroy', lambda *_args: Gtk.main_quit())
+
+cols = min(DEFAULT_COLS, count)
+rows = (count + cols - 1) // cols
+view_h = min(rows, 3) * CELL_H + (min(rows, 3) - 1) * SPACING
+window.set_default_size(
+    cols * CELL_W + (cols - 1) * SPACING + BORDER * 2,
+    view_h + 150,
+)
+
+header = Gtk.Label(label='Click the images in merge order. Click again to remove one.')
+header.set_xalign(0.0)
+header.set_line_wrap(True)
+
+# A FlowBox reflows by itself as the window grows or shrinks. A Grid cannot:
+# its minimum width is the width of the current row, so the window refuses to
+# become narrow enough for the reflow logic to remove a column.
+flow = Gtk.FlowBox()
+flow.set_selection_mode(Gtk.SelectionMode.NONE)
+flow.set_activate_on_single_click(False)
+flow.set_homogeneous(False)
+flow.set_column_spacing(SPACING)
+flow.set_row_spacing(SPACING)
+flow.set_min_children_per_line(1)
+flow.set_max_children_per_line(count)
+flow.set_valign(Gtk.Align.START)
+flow.connect('key-press-event', on_flow_key)
+for index, name in enumerate(names):
+    tile = make_tile(index, name)
+    tiles.append(tile)
+    flow.add(tile)
+
+scrolled = Gtk.ScrolledWindow()
+scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+scrolled.set_hexpand(True)
+scrolled.set_size_request(CELL_W, view_h)
+scrolled.add(flow)
+
+status = Gtk.Label(label='Click images in the order they should appear.')
+status.set_xalign(0.0)
+status.set_line_wrap(True)
+
+reset_button = Gtk.Button(label='Reset')
+reset_button.connect('clicked', lambda *_args: (order.clear(), refresh()))
+cancel_button = Gtk.Button(label='Cancel')
+cancel_button.connect('clicked', cancel)
+merge_button = Gtk.Button(label='Merge')
+merge_button.connect('clicked', apply)
+merge_button.set_sensitive(False)
+
+buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+buttons.pack_start(reset_button, False, False, 0)
+buttons.pack_start(cancel_button, False, False, 0)
+buttons.pack_start(merge_button, False, False, 0)
+buttons.set_halign(Gtk.Align.END)
+
+footer = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+footer.pack_start(status, False, False, 0)
+footer.pack_start(buttons, False, False, 0)
+
+box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+box.set_border_width(BORDER)
+box.pack_start(header, False, False, 0)
+box.pack_start(scrolled, True, True, 0)
+box.pack_start(footer, False, False, 0)
+window.add(box)
+window.connect('key-press-event', on_key)
+window.show_all()
+refresh()
+window.present()
+GLib.idle_add(lambda: (flow.get_child_at_index(0).grab_focus(), False)[1])
+Gtk.main()
+
+if result[0] is None:
+    sys.exit(3)
+print(' '.join(str(i + 1) for i in result[0]))
+PY
+}
+
+# choose_merge_order <image>...: store the images in mo_1..mo_N and set
+# mo_order to a permutation of 1..N. Luciole passes the selection in file-list
+# order, not the order the items were clicked, so merging asks explicitly.
+choose_merge_order() {
+  mo_count=0
+  for mo_f in "$@"; do
+    mo_count=$((mo_count + 1))
+    eval "mo_$mo_count=\$mo_f"
+  done
+  mo_order=""
+  mo_i=1
+  while [ "$mo_i" -le "$mo_count" ]; do
+    mo_order="$mo_order $mo_i"
+    mo_i=$((mo_i + 1))
+  done
+  [ "$mo_count" -le 1 ] && return 0
+
+  mo_choice=$(printf '%s\n' "File list order" "Reverse" \
+    "Choose in a grid" "Choose one by one" \
+    | noctalia dmenu -p "Page Order") || return 1
+  [ -n "$mo_choice" ] || return 1
+
+  case $mo_choice in
+    "File list order")
+      return 0
+      ;;
+    "Reverse")
+      mo_order=""
+      mo_i=$mo_count
+      while [ "$mo_i" -ge 1 ]; do
+        mo_order="$mo_order $mo_i"
+        mo_i=$((mo_i - 1))
+      done
+      ;;
+    "Choose in a grid")
+      need_gui_merge_order || return 1
+      mo_tmp=$(mktemp -d) || return 1
+      : > "$mo_tmp/names" || { rm -rf -- "$mo_tmp"; return 1; }
+      mo_i=1
+      while [ "$mo_i" -le "$mo_count" ]; do
+        eval "mo_f=\$mo_$mo_i"
+        mo_name=${mo_f##*/}
+        [ -n "$mo_name" ] || mo_name="image $mo_i"
+        printf '%s\0' "$mo_name" >> "$mo_tmp/names" \
+          || { rm -rf -- "$mo_tmp"; return 1; }
+        imagemagick_thumbnail "$mo_f" "$mo_tmp/thumb-$mo_i.png" \
+          >/dev/null 2>&1 || rm -f "$mo_tmp/thumb-$mo_i.png"
+        mo_i=$((mo_i + 1))
+      done
+      mo_pick=$(merge_order_gui "$mo_tmp" "$mo_count" "$mo_tmp/names")
+      mo_rc=$?
+      rm -rf -- "$mo_tmp"
+      [ "$mo_rc" -eq 3 ] && return 1
+      if [ "$mo_rc" -ne 0 ] || [ -z "$mo_pick" ]; then
+        notify "$tool_title" "Image order selection failed"
+        return 1
+      fi
+      mo_order=""
+      mo_seen=" "
+      mo_total=0
+      mo_bad=0
+      for mo_k in $mo_pick; do
+        case $mo_k in
+          ''|0*|*[!0-9]*) mo_bad=1; break ;;
+        esac
+        if [ "$mo_k" -lt 1 ] || [ "$mo_k" -gt "$mo_count" ]; then
+          mo_bad=1
+          break
+        fi
+        case $mo_seen in
+          *" $mo_k "*) mo_bad=1; break ;;
+        esac
+        mo_seen="$mo_seen$mo_k "
+        mo_order="$mo_order $mo_k"
+        mo_total=$((mo_total + 1))
+      done
+      if [ "$mo_bad" -eq 1 ] || [ "$mo_total" -ne "$mo_count" ]; then
+        notify "$tool_title" "Invalid image order"
+        return 1
+      fi
+      ;;
+    "Choose one by one")
+      mo_order=""
+      mo_used=" "
+      mo_next=1
+      while [ "$mo_next" -le "$mo_count" ]; do
+        mo_choices=""
+        mo_i=1
+        while [ "$mo_i" -le "$mo_count" ]; do
+          case $mo_used in
+            *" $mo_i "*) ;;
+            *)
+              eval "mo_f=\$mo_$mo_i"
+              mo_disp=$(printf '%s' "${mo_f##*/}" | tr '\n\r\t' '   ')
+              [ -n "$mo_disp" ] || mo_disp="image $mo_i"
+              if [ -z "$mo_choices" ]; then
+                mo_choices="$mo_i: $mo_disp"
+              else
+                mo_choices="$mo_choices
+$mo_i: $mo_disp"
+              fi
+              ;;
+          esac
+          mo_i=$((mo_i + 1))
+        done
+        mo_line=$(printf '%s\n' "$mo_choices" \
+          | noctalia dmenu -p "Page $mo_next/$mo_count") || return 1
+        [ -n "$mo_line" ] || return 1
+        mo_k=${mo_line%%:*}
+        case $mo_k in
+          ''|0*|*[!0-9]*)
+            notify "$tool_title" "Invalid page choice: $mo_line"
+            return 1
+            ;;
+        esac
+        if [ "$mo_k" -lt 1 ] || [ "$mo_k" -gt "$mo_count" ]; then
+          notify "$tool_title" "Invalid page choice: $mo_line"
+          return 1
+        fi
+        case $mo_used in
+          *" $mo_k "*)
+            notify "$tool_title" "Page already chosen: $mo_line"
+            return 1
+            ;;
+        esac
+        mo_order="$mo_order $mo_k"
+        mo_used="$mo_used$mo_k "
+        mo_next=$((mo_next + 1))
+      done
+      ;;
+    *)
+      notify "$tool_title" "Unknown page order: $mo_choice"
+      return 1
+      ;;
+  esac
+  return 0
+}
+
+# rotate_image <path> <angle>: replace the image with its rotated version.
+# Work through a sibling temporary directory so a failed rotation never damages
+# the original. The final move is atomic within the same folder, and the
+# replacement keeps the original file's mode.
+rotate_image() {
+  _src=$1
+  _angle=$2
+  [ -L "$_src" ] && return 1
+  _dir=$(dirname -- "$_src")
+  _tmpdir=$(mktemp -d "$_dir/.luciole-rotate-XXXXXX") || return 1
+  _out="$_tmpdir/${_src##*/}"
+  if ! imagemagick_rotate "$_src" "$_angle" "$_out" || [ ! -s "$_out" ]; then
+    rm -rf -- "$_tmpdir"
+    return 1
+  fi
+  _mode=$(stat -c %a -- "$_src" 2>/dev/null)
+  if [ -z "$_mode" ] || ! chmod "$_mode" -- "$_out" 2>/dev/null; then
+    rm -rf -- "$_tmpdir"
+    return 1
+  fi
+  if ! mv -f -- "$_out" "$_src"; then
+    rm -rf -- "$_tmpdir"
+    return 1
+  fi
+  rm -rf -- "$_tmpdir"
+  return 0
+}
+
+# crop_gui <preview.png> <width> <height>: show a GTK 3 window with the preview
+# image, let the user drag a rectangle, and print "x y w h" in original pixel
+# coordinates. Exit 3 when the dialog is cancelled.
+crop_gui() {
+  python3 - "$1" "$2" "$3" <<'PY'
+import sys
+try:
+    import gi
+    gi.require_version('Gtk', '3.0')
+    from gi.repository import Gtk, Gdk, GdkPixbuf
+except Exception as exc:
+    print(exc, file=sys.stderr)
+    sys.exit(2)
+
+try:
+    preview, orig_w, orig_h = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+except Exception:
+    sys.exit(2)
+
+try:
+    pixbuf = GdkPixbuf.Pixbuf.new_from_file(preview)
+except Exception as exc:
+    print(exc, file=sys.stderr)
+    sys.exit(2)
+
+pw, ph = pixbuf.get_width(), pixbuf.get_height()
+max_w, max_h = 1100, 750
+display = Gdk.Display.get_default()
+if display is not None:
+    monitor = display.get_primary_monitor() or display.get_monitor(0)
+    if monitor is not None:
+        geometry = monitor.get_workarea()
+        max_w = max(240, min(max_w, geometry.width - 120))
+        max_h = max(180, min(max_h, geometry.height - 200))
+scale = min(1.0, max_w / pw, max_h / ph)
+dw = max(1, int(round(pw * scale)))
+dh = max(1, int(round(ph * scale)))
+shown = pixbuf.scale_simple(dw, dh, GdkPixbuf.InterpType.BILINEAR)
+if shown is None:
+    sys.exit(2)
+
+state = {'start': None, 'end': None}
+result = [None]
+
+
+def clamp(value, low, high):
+    return max(low, min(high, value))
+
+
+def selection_box():
+    if state['start'] is None or state['end'] is None:
+        return None
+    x0, y0 = state['start']
+    x1, y1 = state['end']
+    left, right = sorted((x0, x1))
+    top, bottom = sorted((y0, y1))
+    if right - left < 2 or bottom - top < 2:
+        return None
+    return left, top, right, bottom
+
+
+def selection_pixels():
+    rect = selection_box()
+    if rect is None:
+        return None
+    left, top, right, bottom = rect
+    x0 = clamp(int(round(left * orig_w / dw)), 0, orig_w - 1)
+    y0 = clamp(int(round(top * orig_h / dh)), 0, orig_h - 1)
+    x1 = clamp(int(round(right * orig_w / dw)), x0 + 1, orig_w)
+    y1 = clamp(int(round(bottom * orig_h / dh)), y0 + 1, orig_h)
+    return x0, y0, x1 - x0, y1 - y0
+
+
+def refresh():
+    area.queue_draw()
+    pixels = selection_pixels()
+    crop_button.set_sensitive(pixels is not None)
+    if pixels is None:
+        size_label.set_text('Drag to select the area to keep')
+    else:
+        size_label.set_text('Selection: %d x %d px' % (pixels[2], pixels[3]))
+
+
+def on_drag_begin(_gesture, start_x, start_y):
+    state['start'] = (clamp(start_x, 0, dw), clamp(start_y, 0, dh))
+    state['end'] = state['start']
+    refresh()
+
+
+def on_drag_update(_gesture, offset_x, offset_y):
+    if state['start'] is None:
+        return
+    start_x, start_y = state['start']
+    state['end'] = (clamp(start_x + offset_x, 0, dw),
+                    clamp(start_y + offset_y, 0, dh))
+    refresh()
+
+
+def on_drag_end(_gesture, offset_x, offset_y):
+    if state['start'] is None:
+        return
+    start_x, start_y = state['start']
+    state['end'] = (clamp(start_x + offset_x, 0, dw),
+                    clamp(start_y + offset_y, 0, dh))
+    refresh()
+
+
+def on_draw(_widget, cr):
+    cr.set_source_rgb(0.11, 0.11, 0.12)
+    cr.paint()
+    Gdk.cairo_set_source_pixbuf(cr, shown, 0, 0)
+    cr.paint()
+    rect = selection_box()
+    if rect is not None:
+        left, top, right, bottom = rect
+        cr.set_source_rgba(0, 0, 0, 0.45)
+        cr.rectangle(0, 0, dw, top)
+        cr.rectangle(0, bottom, dw, dh - bottom)
+        cr.rectangle(0, top, left, bottom - top)
+        cr.rectangle(right, top, dw - right, bottom - top)
+        cr.fill()
+        cr.set_source_rgb(1, 1, 1)
+        cr.set_line_width(1)
+        cr.set_dash([4, 3])
+        cr.rectangle(left + 0.5, top + 0.5, right - left - 1, bottom - top - 1)
+        cr.stroke()
+    return False
+
+
+def cancel(*_args):
+    window.destroy()
+
+
+def apply(*_args):
+    pixels = selection_pixels()
+    if pixels is not None:
+        result[0] = pixels
+        window.destroy()
+
+
+def on_key(_widget, event):
+    key = Gdk.keyval_name(event.keyval) or ''
+    if key == 'Escape':
+        cancel()
+        return True
+    if key in ('Return', 'KP_Enter'):
+        apply()
+        return True
+    return False
+
+
+window = Gtk.Window(title='Crop image')
+window.set_resizable(False)
+window.set_border_width(8)
+window.set_position(Gtk.WindowPosition.CENTER)
+window.connect('destroy', lambda *_args: Gtk.main_quit())
+
+area = Gtk.DrawingArea()
+area.set_size_request(dw, dh)
+area.set_halign(Gtk.Align.START)
+area.set_valign(Gtk.Align.START)
+area.connect('draw', on_draw)
+
+
+def on_realize(_widget):
+    display = Gdk.Display.get_default()
+    if display is not None:
+        cursor = Gdk.Cursor.new_for_display(display, Gdk.CursorType.CROSSHAIR)
+        area.get_window().set_cursor(cursor)
+
+
+area.connect('realize', on_realize)
+
+# Gtk.GestureDrag handles the press/drag/release sequence and keeps receiving
+# motion updates while the button is held, which raw button events do not do
+# reliably on every compositor.
+drag = Gtk.GestureDrag.new(area)
+drag.set_button(1)
+drag.connect('drag-begin', on_drag_begin)
+drag.connect('drag-update', on_drag_update)
+drag.connect('drag-end', on_drag_end)
+
+size_label = Gtk.Label(label='Drag to select the area to keep')
+size_label.set_xalign(0.0)
+cancel_button = Gtk.Button(label='Cancel')
+cancel_button.connect('clicked', cancel)
+crop_button = Gtk.Button(label='Crop')
+crop_button.set_sensitive(False)
+crop_button.connect('clicked', apply)
+
+buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+buttons.pack_start(size_label, True, True, 0)
+buttons.pack_start(cancel_button, False, False, 0)
+buttons.pack_start(crop_button, False, False, 0)
+
+box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+box.pack_start(area, False, False, 0)
+box.pack_start(buttons, False, False, 0)
+window.add(box)
+window.connect('key-press-event', on_key)
+window.show_all()
+window.present()
+Gtk.main()
+
+if result[0] is None:
+    sys.exit(3)
+print('%d %d %d %d' % result[0])
+PY
+}
+
+imagemagick_crop() {
+  if command -v magick >/dev/null 2>&1; then
+    magick "$1" -auto-orient -crop "$2" +repage "$3"
+  else
+    convert "$1" -auto-orient -crop "$2" +repage "$3"
+  fi
+}
+
+# imagemagick_identify <args>: use identify directly when present, otherwise
+# fall back to "magick identify" for ImageMagick 7 installs that only ship the
+# main binary.
+imagemagick_identify() {
+  if command -v identify >/dev/null 2>&1; then
+    identify "$@"
+  else
+    magick identify "$@"
+  fi
+}
+
+# oriented_dims <source>: dimensions after EXIF orientation, matching the
+# preview axes shown by the crop dialog. Without this, a rotated photo would
+# be cropped along the wrong axis.
+oriented_dims() {
+  {
+    if command -v magick >/dev/null 2>&1; then
+      magick "$1" -auto-orient -delete 1--1 -format '%w %h\n' info:
+    else
+      convert "$1" -auto-orient -delete 1--1 -format '%w %h\n' info:
+    fi
+  } 2>/dev/null | sed -n '1p'
+}
+
+# crop_output_ext <source>: keep the source extension, or use the detected
+# format for an image whose name has none, so the copy stays openable.
+crop_output_ext() {
+  _co_ext=$(file_ext "$1")
+  if [ -n "$_co_ext" ]; then
+    printf '%s\n' "$_co_ext"
+    return
+  fi
+  _co_ext=$(imagemagick_identify -format '%m' "$1" 2>/dev/null | sed -n '1p' \
+    | tr 'A-Z' 'a-z')
+  [ "$_co_ext" = jpeg ] && _co_ext=jpg
+  printf '%s\n' "$_co_ext"
+}
+
+# crop_image <source> <output>: preview the image in a GTK dialog, map the
+# dragged rectangle back to original pixels, and write the crop. Returns 2 when
+# the dialog is cancelled and 1 for any failure; the source is never modified.
+crop_image() {
+  _ci_src=$1
+  _ci_out=$2
+  _ci_tmp=$(mktemp -d) || return 1
+  _ci_preview="$_ci_tmp/preview.png"
+  _ci_dims=$(oriented_dims "$_ci_src")
+  _ci_ow=""; _ci_oh=""
+  IFS=' ' read -r _ci_ow _ci_oh <<EOF
+$_ci_dims
+EOF
+  case $_ci_ow in ''|*[!0-9]*) rm -rf -- "$_ci_tmp"; return 1 ;; esac
+  case $_ci_oh in ''|*[!0-9]*) rm -rf -- "$_ci_tmp"; return 1 ;; esac
+  if [ "$_ci_ow" -lt 1 ] || [ "$_ci_oh" -lt 1 ]; then
+    rm -rf -- "$_ci_tmp"
+    return 1
+  fi
+  if command -v magick >/dev/null 2>&1; then
+    magick "$_ci_src" -auto-orient -delete 1--1 -resize '2200x1500>' \
+      "$_ci_preview" >/dev/null 2>&1 || { rm -rf -- "$_ci_tmp"; return 1; }
+  else
+    convert "$_ci_src" -auto-orient -delete 1--1 -resize '2200x1500>' \
+      "$_ci_preview" >/dev/null 2>&1 || { rm -rf -- "$_ci_tmp"; return 1; }
+  fi
+
+  _ci_geom=$(crop_gui "$_ci_preview" "$_ci_ow" "$_ci_oh")
+  _ci_rc=$?
+  rm -rf -- "$_ci_tmp"
+  [ "$_ci_rc" -eq 3 ] && return 2
+  if [ "$_ci_rc" -ne 0 ] || [ -z "$_ci_geom" ]; then
+    return 1
+  fi
+
+  _ci_x=""; _ci_y=""; _ci_w=""; _ci_h=""
+  IFS=' ' read -r _ci_x _ci_y _ci_w _ci_h <<EOF
+$_ci_geom
+EOF
+  for _ci_v in "$_ci_x" "$_ci_y" "$_ci_w" "$_ci_h"; do
+    case $_ci_v in ''|*[!0-9]*) return 1 ;; esac
+  done
+  if [ "$_ci_w" -lt 1 ] || [ "$_ci_h" -lt 1 ] \
+    || [ "$_ci_x" -ge "$_ci_ow" ] || [ "$_ci_y" -ge "$_ci_oh" ] \
+    || [ $((_ci_x + _ci_w)) -gt "$_ci_ow" ] \
+    || [ $((_ci_y + _ci_h)) -gt "$_ci_oh" ]; then
+    return 1
+  fi
+
+  imagemagick_crop "$_ci_src" \
+    "${_ci_w}x${_ci_h}+${_ci_x}+${_ci_y}" "$_ci_out" || return 1
+  [ -s "$_ci_out" ] || return 1
+  return 0
+}
+
+process_images() {
+  tool_title="Image Tools"
+  : > "$list"
+  for f in "$@"; do
+    shift
+    if [ "$(kind_of "$f")" = image ]; then
+      set -- "$@" "$f"
+    fi
+  done
+
+  actions="Convert images to individual PDFs
+Compress images
+Rotate images
+Crop images
+Convert image format"
+  [ $# -ge 2 ] && actions="Merge images into PDF
+$actions"
+
+  action=$(pick image-tool-usage "$tool_title" "$actions") || exit 0
+
+  case "$action" in
+    "Merge images into PDF"|"Convert images to individual PDFs") need img2pdf ;;
+    "Compress images") need convert ;;
+    "Rotate images")
+      need_imagemagick
+      rotation=$(pick image-rotate-usage "Rotate Images" "90 clockwise
+90 anticlockwise
+Custom angle") || exit 0
+      case "$rotation" in
+        "90 clockwise")     angle=90 ;;
+        "90 anticlockwise") angle=-90 ;;
+        "Custom angle")     angle=$(ask_angle) || exit 0 ;;
+      esac
+      ;;
+    "Crop images") need_gui_crop ;;
+    "Convert image format")
+      need magick
+      img_formats=$(magick -list format | awk '{ for (i = 2; i <= 3; i++) if ($i ~ /^[r-]w[+-]$/) { f = $1; gsub(/\*/, "", f); print tolower(f); next } }' | sort -u)
+      img_fmt=$(pick image-format-usage "Convert Image to" "$img_formats") || exit 0
+      ;;
+  esac
+
+  ok=0; skip=0; fail=0; tot_in=0; tot_out=0
+  if [ "$action" = "Merge images into PDF" ]; then
+    [ $# -ge 2 ] || { notify "$tool_title" "Select at least 2 images to merge"; exit 1; }
+    choose_merge_order "$@" || exit 0
+    set --
+    for mo_k in $mo_order; do
+      eval "mo_f=\$mo_$mo_k"
+      set -- "$@" "$mo_f"
+    done
+    progress 0 "Merge Images" "$# files"
+    out=$(unique_file "$(dirname "$1")/merged.pdf") \
+      || { notify "$tool_title" "Could not choose an output name"; exit 1; }
+    setsid img2pdf "$@" -o "$out" >/dev/null 2>&1 &
+    track "$!" measure_none; rc=$?
+    if [ "$rc" -eq 0 ] && [ -s "$out" ]; then
+      ok=1
+      for f in "$@"; do
+        printf '%s\000' "$f" >> "$list"
+      done
+    else
+      rm -f "$out"
+      fail=1
+    fi
+  else
+    total=$#; idx=0
+    for f in "$@"; do
+      idx=$((idx + 1))
+      check_state; [ "$cancelled" = 1 ] && break
+      dir=$(dirname "$f"); base=$(file_stem "$f"); label=${f##*/}
+      progress $(( (idx - 1) * 100 / total )) "$action $idx/$total" "$label"
+
+      case "$action" in
+        "Convert images to individual PDFs")
+          out=$(unique_file "$dir/$base.pdf") || { fail=$((fail + 1)); continue; }
+          img2pdf "$f" -o "$out"
+          ;;
+        "Compress images")
+          ext=$(file_ext "$f")
+          out=$(unique_file "$dir/$base-compressed${ext:+.$ext}") \
+            || { fail=$((fail + 1)); continue; }
+          a=$(stat -c %s "$f")
+          convert "$f" -quality 85 "$out" \
+            || { rm -f "$out"; fail=$((fail + 1)); notify "Image failed" "$f"; continue; }
+          b=$(stat -c %s "$out")
+          [ "$b" -ge "$a" ] && { rm -f "$out"; skip=$((skip + 1)); continue; }
+          tot_in=$((tot_in + a)); tot_out=$((tot_out + b))
+          ;;
+        "Rotate images")
+          if [ -L "$f" ]; then
+            skip=$((skip + 1))
+            notify "$tool_title" "Skipped symlink: $label"
+            continue
+          fi
+          if rotate_image "$f" "$angle"; then
+            ok=$((ok + 1))
+          else
+            fail=$((fail + 1))
+            notify "Image failed" "$f"
+          fi
+          continue
+          ;;
+        "Crop images")
+          ext=$(crop_output_ext "$f")
+          out=$(unique_file "$dir/$base-cropped${ext:+.$ext}") \
+            || { fail=$((fail + 1)); continue; }
+          crop_image "$f" "$out"
+          rc=$?
+          if [ "$rc" -eq 0 ]; then
+            ok=$((ok + 1))
+            printf '%s\000' "$f" >> "$list"
+          elif [ "$rc" -eq 2 ]; then
+            rm -f "$out"
+            skip=$((skip + 1))
+            notify "$tool_title" "Crop cancelled"
+            break
+          else
+            rm -f "$out"
+            fail=$((fail + 1))
+            notify "$tool_title" "Crop failed: $label"
+          fi
+          continue
+          ;;
+        "Convert image format")
+          out=$(unique_file "$dir/$base.$img_fmt") || { fail=$((fail + 1)); continue; }
+          magick "$f" "$img_fmt:$out"
+          ;;
+      esac
+      rc=$?
+      if [ "$rc" -eq 0 ] && [ -s "$out" ]; then
+        ok=$((ok + 1))
+        printf '%s\000' "$f" >> "$list"
+      else
+        rm -f "$out"
+        fail=$((fail + 1))
+        notify "Image failed" "$f"
+      fi
+    done
+  fi
+  close_progress
+  summary="$action: $ok done, $skip skipped, $fail failed"
+  case "$action" in
+    "Rotate images") notify "$tool_title" "$summary" ;;
+    *) offer_trash_originals "$tool_title" "$summary" "$list" ;;
+  esac
+}
+
+if [ "$has_img" = 1 ]; then
+  process_images "$@"
+fi
+
+# --- 2. PROCESS VIDEOS & AUDIOS IF PRESENT ---
+if [ "$has_vid" = 1 ] || [ "$has_aud" = 1 ]; then
+  tool_title="Media Conversion"
+  need ffmpeg ffprobe
+  # Only offer muxers that write one regular file. Multi-file muxers (image2,
+  # segment, HLS, DASH, ...) derive extra names from the output path, which the
+  # single collision check below cannot see and could overwrite existing files.
+  # Streaming and hash muxers are excluded too because they do not write a file.
+  av_formats=$(ffmpeg -hide_banner -formats 2>/dev/null \
+    | awk '$1 ~ /^D?E$/ && $2 !~ /,/ { print $2 }' \
+    | grep -vxE 'dash|fifo|hds|hls|image2|image2pipe|segment|smoothstreaming|tee|webm_chunk|webm_dash_manifest|ffmetadata|framecrc|framehash|framemd5|hash|md5|streamhash|null|rtp|rtp_mpegts|rtsp|sap|whip' \
+    | sort -u)
+
+  if [ "$has_vid" = 1 ]; then
+    video_action=$(pick video-tool-usage "Video Tools" "Compress
+Convert file format") || exit 0
+    if [ "$video_action" = "Compress" ]; then
+      video_mode="compress"
+    else
+      video_mode="convert"
+      video_fmt=$(pick video-format-usage "Convert Video to" "$av_formats") || exit 0
+      [ -n "$video_fmt" ] && video_ext=$(ext_for "$video_fmt")
+    fi
+  fi
+  if [ "$has_aud" = 1 ]; then
+    audio_fmt=$(pick audio-format-usage "Convert Audio to" "$av_formats") || exit 0
+    [ -n "$audio_fmt" ] && audio_ext=$(ext_for "$audio_fmt")
+  fi
+
+  converted_n=0; skip_n=0; fail_n=0; i=0
+  for f in "$@"; do
+    kind=$(kind_of "$f")
+    compress_now=0
+    if [ "$kind" = video ]; then
+      if [ "$video_mode" = "compress" ]; then
+        fmt=mp4; ext=mp4; vn=""; compress_now=1
+      else
+        fmt=$video_fmt; ext=$video_ext; vn=""
+      fi
+    elif [ "$kind" = audio ]; then
+      fmt=$audio_fmt; ext=$audio_ext; vn="-vn"
+    else
+      continue
+    fi
+
+    i=$((i + 1))
+    check_state; [ "$cancelled" = 1 ] && break
+    dir=$(dirname -- "$f")
+
+    if [ "$compress_now" = 1 ]; then
+      out=$(unique_file "$dir/$(file_stem "$f")-compressed.mp4") \
+        || { fail_n=$((fail_n + 1)); continue; }
+    else
+      out="$dir/$(file_stem "$f").$ext"
+      # av_formats only offers single-file muxers, so this is the only path
+      # FFmpeg will write. Skip rather than overwrite an existing file, and
+      # treat a dangling symlink as taken so the write never follows it. The
+      # reserved empty file is ours, so failure cleanup cannot delete user work.
+      if [ "$f" = "$out" ] || [ -e "$out" ] || [ -L "$out" ]; then
+        skip_n=$((skip_n + 1))
+        continue
+      fi
+      reserve_file "$out" || { skip_n=$((skip_n + 1)); continue; }
+    fi
+
+    if [ "$compress_now" = 1 ]; then
+      av_verb="Compressing"
+      progress $(( (i - 1) * 100 / $# )) "Compressing $i" "${f##*/}"
+      convert_av "$f" "$fmt" "$out" "$i" "$#" "-c:v libx264 -crf 28 -preset medium -c:a aac -b:a 128k -movflags +faststart"
+    else
+      av_verb="Converting"
+      progress $(( (i - 1) * 100 / $# )) "Converting $i" "${f##*/}"
+      convert_av "$f" "$fmt" "$out" "$i" "$#" "$vn"
+    fi
+    rc=$?
+
+    if [ "$cancelled" = 1 ]; then
+      rm -f "$out"; break
+    fi
+
+    if [ "$rc" -eq 0 ] && [ -s "$out" ]; then
+      if [ "$compress_now" = 1 ]; then
+        a=$(stat -c %s -- "$f" 2>/dev/null); b=$(stat -c %s -- "$out" 2>/dev/null)
+        a=${a:-0}; b=${b:-0}
+        if [ "$b" -ge "$a" ]; then
+          rm -f "$out"; skip_n=$((skip_n + 1)); continue
+        fi
+      fi
+      converted_n=$((converted_n + 1))
+      printf '%s\000' "$f" >> "$list"
+    else
+      rm -f "$out"; fail_n=$((fail_n + 1))
+    fi
+  done
+  close_progress
+  media_verb="Converted"
+  [ "$has_vid" = 1 ] && [ "$video_mode" = "compress" ] && [ "$has_aud" = 0 ] && media_verb="Compressed"
+  summary="$media_verb $converted_n, skipped $skip_n, failed $fail_n"
+  offer_trash_originals "Media Convert" "$summary" "$list"
+fi
+
+# --- 3. PROCESS PDFS IF PRESENT ---
+if [ "$has_pdf" = 1 ]; then
+  tool_title="PDF Tools"
+  for f in "$@"; do
+    shift
+    if is_pdf "$f"; then
+      set -- "$@" "$f"
+    fi
+  done
+  [ $# -eq 0 ] && exit 0
+
+  : > "$list"
+  actions="Compress
+OCR
+Split into images
+Split into pages
+Extract pages
+Rotate
+Extract text
+Extract embedded images"
+  [ $# -ge 2 ] && actions="Merge
+$actions"
+
+  action=$(pick pdf-tool-usage "$tool_title" "$actions") || exit 0
+
+  case "$action" in
+    Merge) need qpdf pdfinfo; [ $# -ge 2 ] || { notify "$tool_title" "Select at least 2 PDFs to merge"; exit 1; } ;;
+    Compress) need gs pdfinfo; c=$(pick pdf-compress-usage "Compression level" "screen (smallest)
+ebook (balanced)
+printer (high quality)
+prepress (highest quality)") || exit 0; level=${c%% *} ;;
+    OCR) need ocrmypdf ;;
+    "Split into images") need pdftoppm pdfinfo; imgfmt=$(pick pdf-imgfmt-usage "Image format" "png
+jpeg
+tiff") || exit 0; dpi=$(pick pdf-dpi-usage "Resolution (DPI)" "150
+72
+300") || exit 0 ;;
+    "Split into pages") need qpdf pdfinfo ;;
+    "Extract pages") need qpdf; range=$(ask_range) || exit 0 ;;
+    Rotate) need qpdf pdfinfo; r=$(pick pdf-rotate-usage "Rotate" "90 clockwise
+180
+90 counter-clockwise") || exit 0; case "$r" in "90 clockwise") angle=+90 ;; 180) angle=+180 ;; "90 counter-clockwise") angle=-90 ;; esac ;;
+    "Extract text") need pdftotext ;;
+    "Extract embedded images") need pdfimages ;;
+  esac
+
+  ok=0; skip=0; fail=0; tot_in=0; tot_out=0
+  if [ "$action" = Merge ]; then
+    progress 0 "Merge" "$# files"
+    pages=0
+    for g in "$@"; do c=$(page_count "$g"); pages=$((pages + ${c:-0})); done
+    out=$(unique_file "$(dirname "$1")/merged.pdf") \
+      || { notify "$tool_title" "Could not choose an output name"; exit 1; }
+    log=$(mktemp)
+    setsid qpdf --progress --empty --pages "$@" -- "$out" >"$log" 2>&1 &
+    # track() divides by total and reads label; merge is one operation whose
+    # own percentage is the overall percentage.
+    idx=1; total=1; label=$(basename -- "$out")
+    track "$!" measure_qpdf; rc=$?
+    rm -f "$log"
+    qpdf_ok "$rc" && [ -s "$out" ] && ok=1 || { rm -f "$out"; fail=1; }
+    if [ "$ok" -eq 1 ]; then
+      for f in "$@"; do
+        printf '%s\000' "$f" >> "$list"
+      done
+    fi
+  else
+    total=$#; idx=0
+    for f in "$@"; do
+      idx=$((idx + 1))
+      check_state; [ "$cancelled" = 1 ] && break
+      dir=$(dirname "$f"); base=$(file_stem "$f"); label=${f##*/}
+      progress $(( (idx - 1) * 100 / total )) "$action $idx/$total" "$label"
+
+      case "$action" in
+        Compress)                  do_compress ;;
+        OCR)                       do_ocr ;;
+        "Split into images")       do_images ;;
+        "Split into pages")        do_pages ;;
+        "Extract pages")           do_extract ;;
+        Rotate)                    do_rotate ;;
+        "Extract text")            do_text ;;
+        "Extract embedded images") do_embedded ;;
+      esac
+      rc=$?
+      case $rc in
+        0)
+          ok=$((ok + 1))
+          case "$action" in
+            "Extract pages"|"Extract text"|"Extract embedded images") ;;
+            *) printf '%s\000' "$f" >> "$list" ;;
+          esac
+          ;;
+        2) skip=$((skip + 1)) ;;
+        *) [ "$cancelled" = 1 ] || { fail=$((fail + 1)); notify "$tool_title failed" "$f"; } ;;
+      esac
+    done
+  fi
+  close_progress
+  summary="$action: $ok done, $skip skipped, $fail failed"
+  case "$action" in
+    "Extract pages"|"Extract text"|"Extract embedded images")
+      notify "$tool_title" "$summary"
+      ;;
+    *) offer_trash_originals "$tool_title" "$summary" "$list" ;;
+  esac
+fi
