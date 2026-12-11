@@ -43,6 +43,10 @@ The first time, the panel offers **Sign in**. The sign-in panel has two tabs:
 username and password, or a pasted `newsblur_sessionid` cookie. On success it
 closes and the quick panel opens.
 
+![quick panel](screenshots/quick-panel.png) 
+
+![save panel](screenshots/save-panel.png)
+
 Quick panel keys:
 
 | Key | Action |
