@@ -161,7 +161,10 @@ local function render()
     for _, w in ipairs(a.limits and a.limits.windows or {}) do
       local resets = resetsIn(w.resetsAt)
       rows[#rows + 1] = { multi and `{a.label} · {w.label} limit` or `{w.label} limit`,
-        `{math.floor(w.percent + 0.5)}%` .. (resets and ` · resets in {resets}` or "") }
+        `{math.floor(w.percent + 0.5)}%` }
+      -- Own row: appended to the percentage, the value column (about half of the
+      -- tooltip's 280 px) clipped the reset time.
+      if resets then rows[#rows + 1] = { "resets in", resets } end
     end
   end
   barWidget.setTooltip(rows)
