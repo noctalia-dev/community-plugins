@@ -63,7 +63,7 @@ special code for still get a control.
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `show_value` | `bool` | `true` | Show the lowest device's battery percentage next to the icon in the bar. |
-| `device` | `select` | `lowest` | Which device the capsule shows: `lowest` (lowest battery of all devices), `mouse` or `keyboard`. Add the widget twice, one set to `mouse` and one to `keyboard`, to see both batteries at once. |
+| `device` | `select` | `lowest` | Which device the capsule shows: `lowest` (lowest battery of all devices), `mouse` or `keyboard`. |
 
 ## IPC
 

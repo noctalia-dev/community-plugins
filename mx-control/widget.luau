@@ -1,8 +1,7 @@
 --!nonstrict
 -- Bar capsule: glyph and battery of the device with the lowest known level, so
 -- the capsule always shows whichever device needs attention first. The "device"
--- setting limits an instance to mice or keyboards, so two instances can show
--- both side by side. Hovering
+-- setting limits it to mice or keyboards. Hovering
 -- lists every device with its battery. Left click opens the panel and right
 -- click asks for a fresh read; both are manifest actions, so they can be
 -- rebound per widget instance.
