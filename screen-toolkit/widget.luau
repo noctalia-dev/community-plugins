@@ -48,9 +48,16 @@ local function render()
   end
 end
 
--- Pulse the dot: the bar has no frame ticks, so re-render on a half-second cadence.
+-- Pulse the dot: the bar has no frame ticks, so re-render on a half-second cadence while
+-- recording. The tick cannot be switched off, so idle it fires once an hour and does nothing.
+local IDLE_TICK_MS = 3600000
+local function setTick()
+  noctalia.setUpdateInterval(recording and 500 or IDLE_TICK_MS)
+end
+
 function update()
-  noctalia.setUpdateInterval(500)
+  setTick()
+  if not recording then return end
   phase += 1
   render()
 end
@@ -58,6 +65,7 @@ end
 noctalia.state.watch("recording", function(value)
   recording = value == true
   startedAt = noctalia.state.get("recordStartedAt")
+  setTick()
   render()
 end)
 noctalia.state.watch("recordStartedAt", function(value)
