@@ -41,6 +41,10 @@
       "label": "Custom Image",
       "description": "Path to a custom image; leave empty to use the icon glyph"
     },
+    "logo_image_colorize": {
+      "label": "Colorize Custom Image",
+      "description": "Tint the custom image with the foreground icon color so it follows the theme"
+    },
     "icon_scale": {
       "label": "Icon Scale",
       "description": "Scale of the logo glyph or custom image relative to its default size"

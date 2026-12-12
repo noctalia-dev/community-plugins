@@ -1,7 +1,7 @@
 id           = "amancode22/global-menu"
 name         = "Global Menu"
 version      = "1.7.0"
-plugin_api   = 42
+plugin_api   = 62
 author       = "amancode22"
 license      = "GPL-3.0-or-later"
 icon         = "menu-2"
@@ -78,6 +78,13 @@ entry = "entries/widget.luau"
   description_key = "settings.logo_image.description"
   default  = ""
   extensions = [".png", ".jpg", ".jpeg", ".webp", ".svg"]
+
+  [[widget.setting]]
+  key      = "logo_image_colorize"
+  type     = "bool"
+  label_key = "settings.logo_image_colorize.label"
+  description_key = "settings.logo_image_colorize.description"
+  default  = false
 
   [[widget.setting]]
   key      = "icon_scale"

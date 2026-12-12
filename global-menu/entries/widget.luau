@@ -158,6 +158,12 @@ local function logoImage()
     return tostring(path)
 end
 
+-- the logo_image_colorize widget setting: tint the custom image with the
+-- host's foreground icon colour (plugin API 62+)
+local function logoImageColorize()
+    return noctalia.getConfig("logo_image_colorize") == true
+end
+
 local function showAppName()
     if noctalia.getConfig("show_app_name") == false then return false end
     return appName() ~= nil
@@ -400,7 +406,7 @@ local function render()
         -- a custom image wins over the glyph
         local mark = logoImg ~= nil
                 and ui.image({ path = logoImg, width = logoSize(), height = logoSize(),
-                               fit = "contain" })
+                               fit = "contain", colorize = logoImageColorize() })
                 or ui.glyph({ name = logo, size = logoSize(), color = "on_surface" })
         table.insert(children, pill("logo", function() onMenuClick(LOGO_MENU) end,
                 "About This PC", mark))
