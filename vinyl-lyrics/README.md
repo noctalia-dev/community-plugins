@@ -13,7 +13,7 @@ Vinyl Lyrics adds a music overlay to Noctalia with a spinning album cover, karao
 
 ## Requirements
 
-- Noctalia with Plugin API 54 or newer and an MPRIS-compatible media player.
+- Noctalia with Plugin API 52 or newer and an MPRIS-compatible media player.
 - `noctalia` on PATH for media controls and the optional Oppo Pods integration.
 - `busctl` for direct MPRIS seeking, shuffle, and repeat.
 - `bluetoothctl` and `env` for Bluetooth headset status.
