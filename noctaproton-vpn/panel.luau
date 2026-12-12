@@ -743,6 +743,13 @@ noctalia.state.watch(STATE_KEY, function(value)
   end
 end)
 
+-- Account state and server list are fetched only when the panel opens (the service does not
+-- poll the CLI while disconnected).
+function onOpen()
+  sendCmd("panel-open", { at = noctalia.nowMs() })
+  render()
+end
+
 function onSearchChange(val)
   filterText = if type(val) == "string" then val else ""
   render()

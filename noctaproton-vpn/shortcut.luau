@@ -29,3 +29,8 @@ function onClick()
 end
 
 render()
+
+-- Right click opens the full panel (servers, protection, account) next to the tile.
+function onRightClick()
+  noctalia.togglePanel("riversyx/noctaproton-vpn:panel")
+end
