@@ -114,43 +114,42 @@ end
 
 -- ── Split Tunneling Helpers ───────────────────────────────────────────────
 
-local function loadSplitTunneling()
-  local content = noctalia.readFile(PROTON_SETTINGS_PATH)
-  if not content then
-    snapshot.splitTunneling.available = false
-    return
-  end
-  local parsed = parseJsonSafe(content)
-  if parsed and type(parsed.features) == "table" then
-    snapshot.splitTunneling.available = true
-    local st = parsed.features.split_tunneling or {}
-    snapshot.splitTunneling.enabled = (st.enabled == true)
-    local appList = {}
-    if type(st.apps) == "table" then
-      for _, appPath in ipairs(st.apps) do
-        table.insert(appList, tostring(appPath))
-      end
+-- Proton reads the app list from features.split_tunneling.config_by_mode.<mode>.app_paths.
+-- split_settings.py edits only that part of settings.json with Python's json:
+-- noctalia.json.encode would rewrite every empty list in the file as {}.
+local SPLIT_SCRIPT = `{PLUGIN_DIR}/split_settings.py`
+
+local function applySplitResult(result)
+  local data = result.exitCode == 0 and parseJsonSafe(result.stdout or "") or nil
+  if type(data) ~= "table" then return end
+  snapshot.splitTunneling.available = (data.available == true)
+  snapshot.splitTunneling.enabled = (data.enabled == true)
+  local appList = {}
+  if type(data.apps) == "table" then
+    for _, appPath in ipairs(data.apps) do
+      table.insert(appList, tostring(appPath))
     end
-    snapshot.splitTunneling.apps = appList
   end
+  snapshot.splitTunneling.apps = appList
+  publishState()
+end
+
+local function loadSplitTunneling()
+  noctalia.runAsync({ "python3", SPLIT_SCRIPT, "read" }, applySplitResult, 10000)
 end
 
 local function saveSplitTunneling(enabled, apps)
-  local content = noctalia.readFile(PROTON_SETTINGS_PATH)
-  if not content then return end
-  local parsed = parseJsonSafe(content)
-  if not parsed or type(parsed.features) ~= "table" then return end
-  if type(parsed.features.split_tunneling) ~= "table" then
-    parsed.features.split_tunneling = {}
-  end
-  parsed.features.split_tunneling.enabled = (enabled == true)
-  parsed.features.split_tunneling.apps = apps or {}
-  local encoded = encodeJsonSafe(parsed)
-  if encoded then
-    noctalia.writeFile(PROTON_SETTINGS_PATH, encoded)
-    loadSplitTunneling()
-    publishState()
-  end
+  -- Show the change at once, so a quick second click builds on it; the script's
+  -- reply then confirms what was written.
+  snapshot.splitTunneling.enabled = (enabled == true)
+  snapshot.splitTunneling.apps = apps or {}
+  publishState()
+  local encoded = encodeJsonSafe(apps or {}) or "[]"
+  noctalia.runAsync(
+    { "python3", SPLIT_SCRIPT, "write", enabled == true and "true" or "false", encoded },
+    applySplitResult,
+    10000
+  )
 end
 
 -- Load candidate apps from apps.py
