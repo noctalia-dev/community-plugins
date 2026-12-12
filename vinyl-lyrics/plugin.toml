@@ -1,0 +1,67 @@
+id = "xomis/vinyl-lyrics"
+name = "Vinyl Lyrics"
+version = "1.2.0"
+plugin_api = 54
+author = "xomis"
+description = "Music overlay with synced lyrics, listening history, and Bluetooth headset status"
+license = "MIT"
+tags = ["music", "media", "audio", "hyprland"]
+dependencies = ["busctl", "bluetoothctl", "env", "magick", "noctalia"]
+
+[[service]]
+id = "media"
+entry = "service.luau"
+
+[[layer]]
+id = "disc"
+entry = "disc.luau"
+layer = "overlay"
+anchors = ["top", "right"]
+# Defaults match the local 120% Noctalia UI scale during a config reload.
+width = 420
+height = 77
+margins = { top = 160, right = 0 }
+exclusive_zone = 0
+keyboard = "none"
+click_through = true
+output = "focused"
+visible = false
+
+[[layer]]
+id = "player-body"
+entry = "player-layer.luau"
+layer = "overlay"
+anchors = ["top", "right"]
+width = 420
+height = 500
+margins = { top = 237, right = 0 }
+exclusive_zone = 0
+keyboard = "none"
+click_through = false
+output = "focused"
+visible = false
+
+[[setting]]
+key = "announcement_seconds"
+type = "double"
+label_key = "settings.announcement_seconds"
+default = 4.2
+min = 1.0
+max = 15.0
+step = 0.1
+
+[[setting]]
+key = "lyric_rows"
+type = "int"
+label_key = "settings.lyric_rows"
+default = 8
+min = 6
+max = 12
+
+[[setting]]
+key = "scroll_step"
+type = "int"
+label_key = "settings.scroll_step"
+default = 10
+min = 1
+max = 24
