@@ -6,7 +6,7 @@ the devices over HID++ through Solaar's libraries, so it works over Bluetooth, U
 and Unifying.
 
 A port of [omarchy-mxcontrol](https://github.com/zachwilke/omarchy-mxcontrol) by Zach
-Wilke: its Python helper ships in `backend/` with one local fix (see [UPSTREAM.md](UPSTREAM.md)),
+Wilke: its Python helper ships in `backend/` with two local fixes (see [UPSTREAM.md](UPSTREAM.md)),
 and the Noctalia widget, panel and service are new.
 
 ## Plugin
@@ -63,6 +63,7 @@ special code for still get a control.
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `show_value` | `bool` | `true` | Show the lowest device's battery percentage next to the icon in the bar. |
+| `device` | `select` | `lowest` | Which device the capsule shows: `lowest` (lowest battery of all devices), `mouse` or `keyboard`. Add the widget twice, one set to `mouse` and one to `keyboard`, to see both batteries at once. |
 
 ## IPC
 

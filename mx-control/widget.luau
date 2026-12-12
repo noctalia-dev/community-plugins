@@ -1,6 +1,8 @@
 --!nonstrict
 -- Bar capsule: glyph and battery of the device with the lowest known level, so
--- the capsule always shows whichever device needs attention first. Hovering
+-- the capsule always shows whichever device needs attention first. The "device"
+-- setting limits an instance to mice or keyboards, so two instances can show
+-- both side by side. Hovering
 -- lists every device with its battery. Left click opens the panel and right
 -- click asks for a fresh read; both are manifest actions, so they can be
 -- rebound per widget instance.
@@ -8,6 +10,7 @@
 local shared = require("./shared.luau")
 
 local showValue = noctalia.getConfig("show_value")
+local deviceKind = noctalia.getConfig("device") or "lowest"
 local status = noctalia.state.get(shared.STATUS_KEY)
 
 -- The device kind picks the glyph; anything but a keyboard reads as a mouse,
@@ -22,17 +25,19 @@ end
 local function deviceRows()
 	local rows = {}
 	for _, device in ipairs(shared.devicesByLevel(status)) do
-		local value = device.online and shared.batteryText(device) or noctalia.tr("panel.offline")
-		if device.online and device.connection and device.connection ~= "" then
-			value = value .. " · " .. tostring(device.connection)
+		if shared.isKind(device, deviceKind) then
+			local value = device.online and shared.batteryText(device) or noctalia.tr("panel.offline")
+			if device.online and device.connection and device.connection ~= "" then
+				value = value .. " · " .. tostring(device.connection)
+			end
+			rows[#rows + 1] = { key = device.name or "MX", value = value }
 		end
-		rows[#rows + 1] = { key = device.name or "MX", value = value }
 	end
 	return rows
 end
 
 local function render()
-	local device = shared.lowestDevice(status)
+	local device = shared.lowestDevice(status, deviceKind)
 	local code = shared.stateCode(status, os.time())
 	local online = device ~= nil and device.online and code == nil
 

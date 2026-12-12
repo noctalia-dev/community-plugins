@@ -67,6 +67,16 @@ check("lowestDevice picks the lowest online level", shared.lowestDevice(levels).
 check("lowestDevice ignores an offline device", shared.lowestDevice(levels).id ~= "C")
 check("lowestDevice falls back to the first online device without levels",
     shared.lowestDevice({ devices = { { id = "A", online = true }, { id = "B", online = true } } }).id == "A")
+local kinds = { devices = {
+    { id = "M", kind = "mouse", online = true, battery = { level = 80 } },
+    { id = "K", kind = "keyboard", online = true, battery = { level = 35 } },
+} }
+check("lowestDevice with kind mouse skips a lower keyboard", shared.lowestDevice(kinds, "mouse").id == "M")
+check("lowestDevice with kind keyboard picks the keyboard", shared.lowestDevice(kinds, "keyboard").id == "K")
+check("lowestDevice with kind lowest picks any device", shared.lowestDevice(kinds, "lowest").id == "K")
+check("lowestDevice with an unmatched kind is nil",
+    shared.lowestDevice({ devices = { kinds.devices[1] } }, "keyboard") == nil)
+check("isKind treats a device without kind as a mouse", shared.isKind({}, "mouse") and not shared.isKind({}, "keyboard"))
 check("lowestDevice without devices is nil", shared.lowestDevice({ devices = {} }) == nil)
 check("lowestDevice without a status is nil", shared.lowestDevice(nil) == nil)
 

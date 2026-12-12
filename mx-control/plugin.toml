@@ -1,11 +1,11 @@
 # MX Control for Noctalia: a port of the Omarchy plugin by Zach Wilke,
 #   https://github.com/zachwilke/omarchy-mxcontrol
-# backend/ is that plugin's Python helper with one local fix (see UPSTREAM.md);
+# backend/ is that plugin's Python helper with two local fixes (see UPSTREAM.md);
 # the Luau UI is new. GPL-2.0-or-later like the original.
 
 id = "gamaraan/mx-control"
 name = "MX Control"
-version = "0.2.5"
+version = "0.2.6"
 plugin_api = 24
 author = "gamaraan"
 license = "GPL-2.0-or-later"
@@ -36,6 +36,18 @@ entry = "widget.luau"
   label_key = "settings.show_value.label"
   description_key = "settings.show_value.description"
   default = true
+
+  [[widget.setting]]
+  key = "device"
+  type = "select"
+  label_key = "settings.device.label"
+  description_key = "settings.device.description"
+  default = "lowest"
+  options = [
+    { value = "lowest", label_key = "settings.device.lowest" },
+    { value = "mouse", label_key = "settings.device.mouse" },
+    { value = "keyboard", label_key = "settings.device.keyboard" },
+  ]
 
 [[panel]]
 id = "panel"
