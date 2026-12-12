@@ -1,16 +1,12 @@
 {
-  "title": "Discord",
-  "starting": "Connecting to Discord…",
-  "open_discord": "Open in Discord",
-  "settings_button": "Plugin settings",
   "auth": {
-    "title": "Authorize Discord",
     "body": "Discord will ask you to allow local voice read and control access (StreamKit).",
     "button": "Authorize",
     "expired": "Your Discord authorization expired. Authorize again to restore voice controls.",
+    "logout": "Sign out",
+    "title": "Authorize Discord",
     "waiting": "Waiting for Discord",
-    "waiting_body": "Approve the prompt in your Discord client.",
-    "logout": "Sign out"
+    "waiting_body": "Approve the prompt in your Discord client."
   },
   "bar": {
     "authorize": "Authorize",
@@ -22,107 +18,111 @@
   "call": {
     "direct": "Direct call",
     "group": "Group call",
+    "ringing": "Calling…",
     "server": "Server",
-    "voice_channel": "Voice channel",
-    "ringing": "Calling…"
+    "voice_channel": "Voice channel"
   },
   "connection": {
-    "good": "Connected",
-    "fair": "Connected",
-    "poor": "Poor connection",
     "connecting": "Connecting…",
     "down": "Disconnected",
-    "ping": "{ping} ms"
+    "fair": "Connected",
+    "good": "Connected",
+    "ping": "{ping} ms",
+    "poor": "Poor connection"
   },
   "controls": {
-    "mute": "Mute",
-    "unmute": "Unmute",
-    "muted": "Muted",
     "deafen": "Deafen",
+    "leave": "Leave",
+    "mute": "Mute",
+    "muted": "Muted",
     "undeafen": "Undeafen",
-    "leave": "Leave"
-  },
-  "voice": {
-    "input": "Mic",
-    "output": "Output"
-  },
-  "participant": {
-    "you": "{name} (you)",
-    "volume": "Volume",
-    "adjust": "Adjust volume",
-    "mute_local": "Mute for me",
-    "unmute_local": "Unmute for me"
-  },
-  "participants": {
-    "title": "In call ({count})",
-    "empty": "Nobody else here yet."
-  },
-  "recent": {
-    "title": "Recent",
-    "empty": "Calls and voice channels you join show up here.",
-    "join": "Join",
-    "call": "Call",
-    "forget": "Remove"
-  },
-  "idle": {
-    "title": "Not in a call",
-    "body": "Join a voice channel or call someone in Discord."
-  },
-  "offline": {
-    "title": "Discord isn't running",
-    "body": "Start your Discord client. The plugin reconnects automatically.",
-    "launch": "Launch Discord"
+    "unmute": "Unmute"
   },
   "error": {
-    "title": "Something went wrong",
     "bridge": "The Discord bridge stopped. python3 must be on PATH.",
+    "no_client": "No Discord client found. Set one under plugin settings.",
     "retry": "Restart bridge",
-    "no_client": "No Discord client found. Set one under plugin settings."
+    "title": "Something went wrong"
   },
-  "tooltip": {
-    "connection": "Connection",
-    "participants": "Participants",
-    "duration": "Duration",
-    "mic": "Mic",
-    "hint": "Tip",
-    "gestures": "Right-click: mute · Middle-click: deafen · Scroll: volume"
+  "idle": {
+    "body": "Join a voice channel or call someone in Discord.",
+    "title": "Not in a call"
+  },
+  "offline": {
+    "body": "Start your Discord client. The plugin reconnects automatically.",
+    "launch": "Launch Discord",
+    "title": "Discord isn't running"
+  },
+  "open_discord": "Open in Discord",
+  "participant": {
+    "adjust": "Adjust volume",
+    "mute_local": "Mute for me",
+    "unmute_local": "Unmute for me",
+    "volume": "Volume",
+    "you": "{name} (you)"
+  },
+  "participants": {
+    "empty": "Nobody else here yet.",
+    "title": "In call ({count})"
+  },
+  "recent": {
+    "call": "Call",
+    "empty": "Calls and voice channels you join show up here.",
+    "forget": "Remove",
+    "join": "Join",
+    "title": "Recent"
   },
   "settings": {
     "client_command": {
-      "label": "Discord command",
-      "description": "Command used to launch Discord. Empty auto-detects Vesktop, Discord, Equibop and Flatpak installs."
-    },
-    "show_title": {
-      "label": "Show call name",
-      "description": "The person you're calling, or the voice channel name."
-    },
-    "show_server_icon": {
-      "label": "Server icon",
-      "description": "Show the server's icon in voice channels. Speakers' avatars appear next to it."
-    },
-    "show_controls": {
-      "label": "Inline controls",
-      "description": "Mute and deafen buttons in the bar while in a call."
+      "description": "Command used to launch Discord. Empty auto-detects Vesktop, Discord, Equibop and Flatpak installs.",
+      "label": "Discord command"
     },
     "controls_when_idle": {
-      "label": "Controls outside calls",
-      "description": "Keep the mute and deafen buttons visible when not in a call."
+      "description": "Keep the mute and deafen buttons visible when not in a call.",
+      "label": "Controls outside calls"
+    },
+    "glyph": {
+      "label": "Icon"
+    },
+    "hide_when_idle": {
+      "description": "Hide the widget when not in a call.",
+      "label": "Hide outside calls"
+    },
+    "scroll_action": {
+      "input": "Mic volume",
+      "label": "Scroll adjusts",
+      "none": "Nothing",
+      "output": "Output volume"
+    },
+    "show_controls": {
+      "description": "Mute and deafen buttons in the bar while in a call.",
+      "label": "Inline controls"
     },
     "show_hangup": {
       "label": "Leave button"
     },
-    "scroll_action": {
-      "label": "Scroll adjusts",
-      "input": "Mic volume",
-      "output": "Output volume",
-      "none": "Nothing"
+    "show_server_icon": {
+      "description": "Show the server's icon in voice channels. Speakers' avatars appear next to it.",
+      "label": "Server icon"
     },
-    "hide_when_idle": {
-      "label": "Hide outside calls",
-      "description": "Hide the widget when not in a call."
-    },
-    "glyph": {
-      "label": "Icon"
+    "show_title": {
+      "description": "The person you're calling, or the voice channel name.",
+      "label": "Show call name"
     }
+  },
+  "settings_button": "Plugin settings",
+  "starting": "Connecting to Discord…",
+  "title": "Discord",
+  "tooltip": {
+    "connection": "Connection",
+    "duration": "Duration",
+    "gestures": "Right-click: mute · Middle-click: deafen · Scroll: volume",
+    "hint": "Tip",
+    "mic": "Mic",
+    "participants": "Participants"
+  },
+  "voice": {
+    "input": "Mic",
+    "output": "Output"
   }
 }

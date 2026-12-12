@@ -1,0 +1,33 @@
+{
+  "settings": {
+    "units": {
+      "label": "Units",
+      "description": "One per line: [system:|user:]name.service. No prefix means system. Globs allowed (actions.runner.*)."
+    },
+    "system_wrapper": {
+      "label": "System wrapper",
+      "description": "Prepended to systemctl for system units, e.g. 'sudo -n'. Empty relies on polkit."
+    }
+  },
+  "widget": {
+    "tooltip": "Services: {running} of {total} running"
+  },
+  "panel": {
+    "title": "Services",
+    "start": "Start",
+    "stop": "Stop",
+    "restart": "Restart",
+    "remove": "Remove from list",
+    "add": "Add a service",
+    "add-title": "Add a service",
+    "back": "Back",
+    "search": "Search installed services\u2026",
+    "loading": "Loading services\u2026",
+    "no-matches": "No matching services",
+    "empty": "No services yet. Use + to add one."
+  },
+  "notify": {
+    "failed": "Failed to {verb} {unit}",
+    "launch-failed": "Could not run systemctl"
+  }
+}

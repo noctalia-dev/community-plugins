@@ -1,79 +1,79 @@
 {
-  "title": "Flexa",
-  "widget": {
-    "idle": "Flexa",
-    "empty": "Pick a folder",
-    "tooltip": {
-      "idle": "Click to open Flexa music player"
-    }
-  },
   "panel": {
-    "title": "Flexa",
-    "rescan": "Rescan folder",
-    "settings": "Plugin settings",
+    "back-folders": "All folders",
+    "clear-queue": "Clear queue",
     "close": "Close",
+    "empty": {
+      "no-dir": "Set a music folder in settings to start playing.",
+      "no-favorites": "No liked tracks yet. Tap the heart on any song.",
+      "no-matches": "No tracks match your search.",
+      "no-queue": "Queue is empty. Play a song or add tracks with +.",
+      "no-tracks": "No audio files found in the configured folder."
+    },
+    "no-track": "Nothing playing",
+    "open-settings": "Choose Music Folder",
+    "page-next": "Next",
+    "page-prev": "Prev",
+    "play-all": "Play all",
+    "rescan": "Rescan folder",
     "search": {
       "placeholder": "Search tracks, artists, folders..."
     },
+    "select-track": "Choose a track below to start listening",
+    "settings": "Plugin settings",
+    "shuffle-play": "Shuffle play",
     "tab": {
       "all": "All",
+      "favorites": "Liked",
       "folders": "Folders",
-      "queue": "Queue",
-      "favorites": "Liked"
+      "queue": "Queue"
     },
-    "empty": {
-      "no-dir": "Set a music folder in settings to start playing.",
-      "no-tracks": "No audio files found in the configured folder.",
-      "no-matches": "No tracks match your search.",
-      "no-queue": "Queue is empty. Play a song or add tracks with +.",
-      "no-favorites": "No liked tracks yet. Tap the heart on any song."
-    },
-    "open-settings": "Choose Music Folder",
-    "page-prev": "Prev",
-    "page-next": "Next",
-    "back-folders": "All folders",
-    "play-all": "Play all",
-    "shuffle-play": "Shuffle play",
-    "clear-queue": "Clear queue",
-    "no-track": "Nothing playing",
-    "select-track": "Choose a track below to start listening"
+    "title": "Flexa"
   },
   "settings": {
-    "music-directory": {
-      "label": "Music folder",
-      "description": "Folder containing your audio files (supports ~/ paths)."
-    },
-    "recursive-scan": {
-      "label": "Scan subfolders",
-      "description": "Include audio files inside nested artist and album folders."
+    "bar-max-width": {
+      "description": "Maximum width in logical pixels for the track title in the bar.",
+      "label": "Bar title max width"
     },
     "default-volume": {
-      "label": "Startup volume",
-      "description": "Initial player volume (0-100%) when no saved volume exists."
-    },
-    "remember-last-track": {
-      "label": "Remember last session",
-      "description": "Restore the last played track, volume, shuffle, and repeat mode."
+      "description": "Initial player volume (0-100%) when no saved volume exists.",
+      "label": "Startup volume"
     },
     "extract-artwork": {
-      "label": "Extract album art",
-      "description": "Cache folder artwork and embedded covers using ffmpeg when available."
+      "description": "Cache folder artwork and embedded covers using ffmpeg when available.",
+      "label": "Extract album art"
     },
-    "show-bar-controls": {
-      "label": "Bar mini-controls",
-      "description": "Show inline play/pause and next-track buttons on the bar widget."
+    "music-directory": {
+      "description": "Folder containing your audio files (supports ~/ paths).",
+      "label": "Music folder"
     },
-    "show-bar-title": {
-      "label": "Show track in bar",
-      "description": "Display the current track title next to the Flexa icon in the bar."
+    "recursive-scan": {
+      "description": "Include audio files inside nested artist and album folders.",
+      "label": "Scan subfolders"
+    },
+    "remember-last-track": {
+      "description": "Restore the last played track, volume, shuffle, and repeat mode.",
+      "label": "Remember last session"
     },
     "show-bar-artwork": {
-      "label": "Show cover art in bar",
-      "description": "Replace the bar music icon with the current track's album art when playing."
+      "description": "Replace the bar music icon with the current track's album art when playing.",
+      "label": "Show cover art in bar"
     },
-    "bar-max-width": {
-      "label": "Bar title max width",
-      "description": "Maximum width in logical pixels for the track title in the bar."
+    "show-bar-controls": {
+      "description": "Show inline play/pause and next-track buttons on the bar widget.",
+      "label": "Bar mini-controls"
+    },
+    "show-bar-title": {
+      "description": "Display the current track title next to the Flexa icon in the bar.",
+      "label": "Show track in bar"
+    }
+  },
+  "title": "Flexa",
+  "widget": {
+    "empty": "Pick a folder",
+    "idle": "Flexa",
+    "tooltip": {
+      "idle": "Click to open Flexa music player"
     }
   }
 }

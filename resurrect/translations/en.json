@@ -12,8 +12,28 @@
       "other": "{count} steps wait for approval"
     }
   },
+  "changes": {
+    "back": "Back",
+    "conflict": "Changed on this device too. Keep mine shares this device's version; Take theirs puts the other devices' version here.",
+    "cut": "The rest is left out, as it is too long to show.",
+    "incomplete": "This change could not be shown in full, so it cannot be taken here. Keep mine, or copy it by hand from shared/files/ in the repository.",
+    "take_all": "Takes every change from your other devices shown here, not the files changed on both. It shows only when each change was shown in full."
+  },
   "error": {
     "unknown": "Saving stopped with an error."
+  },
+  "incoming": {
+    "body": "Changes from your other devices come in only when you take them in Review, which shows what changed.",
+    "review": "Review",
+    "settings": {
+      "one": "1 Noctalia setting",
+      "other": "{count} Noctalia settings"
+    },
+    "take_all": "Take all",
+    "title": {
+      "one": "1 change from your other devices",
+      "other": "{count} changes from your other devices"
+    }
   },
   "left": {
     "again": "Share again",
@@ -49,11 +69,11 @@
     },
     "failed": "Resurrect could not save your setup",
     "held": "Resurrect held back files that gave Hyprland config errors",
+    "incoming": "Changes from your other devices wait for you",
     "settings": {
       "one": "1 Noctalia setting came from your other devices",
       "other": "{count} Noctalia settings came from your other devices"
-    },
-    "incoming": "Changes from your other devices wait for you"
+    }
   },
   "panel": {
     "loading": "Loading…",
@@ -97,16 +117,12 @@
       "label": "Repository folder"
     },
     "leave_out": {
-      "label": "Leave out",
-      "description": "Files and folders inside the dotfiles not to save, such as ~/.config/gh/hosts.yml or ~/.config/kdeconnect. Use it for passwords, keys and anything big."
+      "description": "Files and folders inside the dotfiles not to save, such as ~/.config/gh/hosts.yml or ~/.config/kdeconnect. Use it for passwords, keys and anything big.",
+      "label": "Leave out"
     },
     "noctalia": {
       "description": "Save Noctalia's config and the settings changed in its settings window.",
       "label": "Save Noctalia's settings"
-    },
-    "secret_check": {
-      "description": "Check each save with gitleaks for passwords, tokens and keys before it is committed. Noctalia's own config and settings are saved whole.",
-      "label": "Check saves for secrets"
     },
     "packages": {
       "description": "Save the list of packages you installed, from pacman, the AUR, apt, dnf and Flatpak.",
@@ -115,6 +131,10 @@
     "remote": {
       "description": "A git remote to push each save to, such as a private repository on GitHub. Leave empty to keep the saves on this device.",
       "label": "Push to"
+    },
+    "secret_check": {
+      "description": "Check each save with gitleaks for passwords, tokens and keys before it is committed. Noctalia's own config and settings are saved whole.",
+      "label": "Check saves for secrets"
     },
     "services": {
       "description": "Save which system and user services start by themselves.",
@@ -156,25 +176,5 @@
     "no_git": "Resurrect needs git",
     "saved": "Resurrect: saved {time}",
     "saving": "Resurrect: saving…"
-  },
-  "incoming": {
-    "body": "Changes from your other devices come in only when you take them in Review, which shows what changed.",
-    "review": "Review",
-    "settings": {
-      "one": "1 Noctalia setting",
-      "other": "{count} Noctalia settings"
-    },
-    "take_all": "Take all",
-    "title": {
-      "one": "1 change from your other devices",
-      "other": "{count} changes from your other devices"
-    }
-  },
-  "changes": {
-    "back": "Back",
-    "cut": "The rest is left out, as it is too long to show.",
-    "conflict": "Changed on this device too. Keep mine shares this device's version; Take theirs puts the other devices' version here.",
-    "take_all": "Takes every change from your other devices shown here, not the files changed on both. It shows only when each change was shown in full.",
-    "incomplete": "This change could not be shown in full, so it cannot be taken here. Keep mine, or copy it by hand from shared/files/ in the repository."
   }
 }

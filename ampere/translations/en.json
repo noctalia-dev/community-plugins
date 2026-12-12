@@ -13,8 +13,8 @@
   },
   "panel": {
     "close": "Close",
-    "hidden": "hidden",
     "hid_no_rule": "The udev rule is missing, so the mouse cannot be read. Copy 71-ampere.rules to /etc/udev/rules.d/ and reload udev.",
+    "hidden": "hidden",
     "none": "No wireless mouse or keyboard with a battery level found.",
     "refresh": "Refresh",
     "rename": "Rename",
@@ -23,10 +23,10 @@
     "settings": "Settings",
     "title": "Ampere",
     "updated": "Updated at {time}",
+    "vendor_active": "Vendor HID is active (bundled reader, python3).",
     "vendor_disabled": "Vendor HID is off. Enable it in the settings for mice whose battery UPower does not report.",
     "vendor_error": "The vendor HID reader failed: {error}",
-    "visible": "Show in the bar",
-    "vendor_active": "Vendor HID is active (bundled reader, python3)."
+    "visible": "Show in the bar"
   },
   "settings": {
     "color_charging": {
@@ -82,7 +82,7 @@
     "discharging": "discharging",
     "empty": "empty",
     "fully-charged": "fully charged",
-    "pending-charge": "charging soon",
-    "outdated": "outdated"
+    "outdated": "outdated",
+    "pending-charge": "charging soon"
   }
 }

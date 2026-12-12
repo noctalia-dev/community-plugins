@@ -111,7 +111,7 @@
   "launcher": {
     "check_subtitle": "Pacman, AUR und Flatpak auf Updates prüfen",
     "news_subtitle": "Arch-Linux-News-Seite öffnen",
-    "update_subtitle": "Terminal öffnen und Update ausführen"
+    "update_subtitle": "Installiere die ausstehenden Updates (im Terminal oder im Hintergrund, je nach Einstellung des Update-Modus)"
   },
   "log_title": "Update-Log",
   "log_waiting": "Warte auf die polkiit password prompt und auf die erste Log-Ausgabe…",
@@ -250,7 +250,7 @@
       "label": "Pakete nach einem Rollback ignorieren"
     },
     "show_activity_graph": {
-      "description": "Zeichnet die Anzahl ausstehender Updates über die letzten Prüfungen sowie den letzten Update-Zeitpunkt auf und zeigt sie als kleines Diagramm im Panel. Deaktiviert stoppt auch die Aufzeichnung.",
+      "description": "Verfolge die Anzahl der ausstehenden Aktualisierungen bei den letzten Überprüfungen sowie den Zeitpunkt der letzten Aktualisierung – dargestellt als kleines Diagramm oberhalb des Aktualisierungsverlaufs. „Aus“ (Standard) stoppt zudem die Aufzeichnung des Verlaufs.",
       "label": "Aktivitätsdiagramm anzeigen"
     },
     "show_changelog_after_update": {
@@ -266,11 +266,11 @@
       "label": "Downloadgröße anzeigen"
     },
     "terminal": {
-      "description": "Terminal-Befehl für den Update-Lauf, z. B. kitty oder ghostty. Leer (Standard) verwendet Noctalias eigene Terminal-Erkennung ($TERMINAL, dann die gängigen Emulatoren).",
+      "description": "Terminalbefehl für Aktualisierungen im Terminalmodus und die Ausweichoption „Im Terminal erneut versuchen“, z. B. kitty oder ghostty. Leer (Standard) verwendet die Terminalerkennung von Noctalia ($TERMINAL, anschließend die gängigen Emulatoren).",
       "label": "Terminal"
     },
     "update_cmd": {
-      "description": "Vollständige Überschreibung des im Terminal ausgeführten Befehls beim Aktualisieren. Leer (Standard) baut ihn aus AUR-Helfer, Ignorierliste, Flatpak und „Automatisch mit Ja bestätigen“ oben zusammen.",
+      "description": "Vollständige Überschreibung des Befehls zur Hintergrundaktualisierung. Leer (Standard) führt zur Erstellung anhand des AUR-Helpers, der Ignorierliste und der oben genannten Flatpak-Einstellungen, wobei pacman über pkexec ausgeführt wird.",
       "label": "Eigener Update-Befehl"
     },
     "update_mode": {
@@ -301,7 +301,7 @@
     "other": "{count} Pakete zu aktualisieren"
   },
   "status_rolling_back": "Rollback läuft…",
-  "status_running": "Update läuft in einem Terminal…",
+  "status_running": "Aktualisierung im Hintergrund…",
   "status_running_terminal": "Update läuft in einem Terminal-Fenster…",
   "tip_changelog": "Zeigt, was sich in den einzelnen Versionen geändert hat",
   "tip_check": "Jetzt auf Updates prüfen",
@@ -313,7 +313,7 @@
   "tip_rollback": "Rollback zurück zur version {version}, zusammen mit abhängigen Paketen.",
   "tip_rollback_run": "alle Pakete auf die Versionen zurücksetzen, die vor dem Rollback installiert waren",
   "tip_run_terminal": "Öffnet ein Terminal-Fenster, in dem du die Updates selbst bestätigen kannst",
-  "tip_update": "Update in einem Terminal-Fenster ausführen",
+  "tip_update": "Aktualisierung im Hintergrund: Polkit fragt nach Ihrem Passwort, alles andere läuft automatisch ab",
   "tip_update_terminal": "in einem terminal-Fenster ausführen, in dem prompts und die PKGBUILD ausgabe angezeigt werden",
   "title": "Arch Updater",
   "tooltip_checked": "Geprüft",

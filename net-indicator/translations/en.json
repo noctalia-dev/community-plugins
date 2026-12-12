@@ -1,0 +1,24 @@
+{
+  "settings": {
+    "direction": {
+      "description": "Which throughput direction this instance shows.",
+      "label": "Direction",
+      "options": {
+        "down": "Download",
+        "up": "Upload"
+      }
+    },
+    "net_idle_opacity": {
+      "description": "Minimum text opacity (%) at idle traffic, so the number stays a faint hint instead of vanishing.",
+      "label": "Network idle opacity"
+    },
+    "net_max_mbit": {
+      "description": "Throughput (Mbit/s) that fills the icon completely.",
+      "label": "Network fill ceiling"
+    },
+    "net_opacity_curve": {
+      "description": "How quickly text opacity ramps up with traffic. 100 = linear; lower values make it rise faster at low traffic, then level off.",
+      "label": "Network opacity curve"
+    }
+  }
+}

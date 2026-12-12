@@ -12,13 +12,45 @@ local g_error_message = nil
 local g_gpu_graph_path = nil
 local g_mem_graph_path = nil
 
--- Data load time in milliseconds. Used as part of key for gauge images controls.
-local g_data_load_ms = "none"
-
 local g_order_by_context = "mem"
 
 -- Forward declaration of the render function to allow it to be called from other functions.
 local render
+
+local g_theme_gpu = {
+    light = {
+        fill = noctalia.getConfig("color_light_gpu_fill") or "primary",
+        track = noctalia.getConfig("color_light_gpu_track") or "surface",
+        value = noctalia.getConfig("color_light_gpu_value") or "on_surface",
+        label = noctalia.getConfig("color_light_gpu_label") or "on_primary_container",
+        subtext = noctalia.getConfig("color_light_gpu_subtext") or "on_surface_variant",
+    },
+    dark = {
+        fill = noctalia.getConfig("color_dark_gpu_fill") or "primary",
+        track = noctalia.getConfig("color_dark_gpu_track") or "surface",
+        value = noctalia.getConfig("color_dark_gpu_value") or "on_surface",
+        label = noctalia.getConfig("color_dark_gpu_label") or "on_primary_container",
+        subtext = noctalia.getConfig("color_dark_gpu_subtext") or "on_surface_variant",
+    },
+}
+
+local g_theme_mem = {
+    light = {
+        fill = noctalia.getConfig("color_light_mem_fill") or "primary",
+        track = noctalia.getConfig("color_light_mem_track") or "surface",
+        value = noctalia.getConfig("color_light_mem_value") or "on_surface",
+        label = noctalia.getConfig("color_light_mem_label") or "on_primary_container",
+        subtext = noctalia.getConfig("color_light_mem_subtext") or "on_surface_variant",
+    },
+    dark = {
+        fill = noctalia.getConfig("color_dark_mem_fill") or "primary",
+        track = noctalia.getConfig("color_dark_mem_track") or "surface",
+        value = noctalia.getConfig("color_dark_mem_value") or "on_surface",
+        label = noctalia.getConfig("color_dark_mem_label") or "on_primary_container",
+        subtext = noctalia.getConfig("color_dark_mem_subtext") or "on_surface_variant",
+    },
+}
+
 
 -- Get the file path for the stats data.
 local function get_params_file_path()
@@ -262,6 +294,55 @@ local gpu_info = {
     },
 }
 
+local function render_gauge(progress, label, text1, text2, text3, theme)
+    return ui.row({ width = 110, height = 110, align = "center" }, {
+        ui.ring({
+            key = label .. "-ring",
+            progress = progress,
+            thickness = 10,
+            track = theme["track"],
+            fill = theme["fill"],
+            width = 110,
+            height = 110,
+        }),
+        ui.column({ width = 110, translateX = -110, gap = 4 }, {
+            ui.label({
+                key = label .. "-text1",
+                text = text1 or "",
+                width = 110,
+                color = theme["value"],
+                fontSize = 16,
+                fontWeight = "bold",
+                textAlign = "center",
+            }),
+            ui.label({
+                key = label .. "-text2",
+                text = text2 or "",
+                fontSize = 14,
+                color = theme["label"],
+                width = 110,
+                textAlign = "center",
+            }),
+            ui.label({
+                key = label .. "-text3",
+                text = text3 or "",
+                width = 110,
+                fontSize = 12,
+                color = theme["subtext"],
+                textAlign = "center",
+            }),
+        }),
+    })
+end
+
+local function persent_to_number(value)
+    if value == nil then
+        return 0
+    end
+    local number = tonumber(value:match("(%d+)%%"))
+    return number or 0
+end
+
 -- Render the GPU info for the selected GPU.
 local function render_gpu_info(selected_idx)
     local columns = {
@@ -294,23 +375,51 @@ local function render_gpu_info(selected_idx)
         }, column.values))
     end
 
-    -- Include the GPU and memory graph images if available.
-    if g_gpu_graph_path ~= nil and noctalia.fileExists(g_gpu_graph_path) then
-        table.insert(children, ui.image({
-            key = "img-gpu-" .. g_data_load_ms,
-            path = g_gpu_graph_path,
-            width = 110,
-            height = 110,
-        }))
+    local mode
+    if noctalia.isDarkMode() then
+        mode = "dark"
+    else
+        mode = "light"
     end
-    if g_mem_graph_path ~= nil and noctalia.fileExists(g_mem_graph_path) then
-        table.insert(children, ui.image({
-            key = "img-mem-" .. g_data_load_ms,
-            path = g_mem_graph_path,
-            width = 110,
-            height = 110,
-        }))
+
+    local gpu_util = 0
+    if nvtop_data[selected_idx]["gpu_util"] ~= nil then
+        gpu_util = persent_to_number(nvtop_data[selected_idx]["gpu_util"]) / 100.0
     end
+    table.insert(
+        children,
+        render_gauge(
+            gpu_util,
+            "gpu",
+            nvtop_data[selected_idx]["gpu_util"] or "N/A",
+            "GPU",
+            nvtop_data[selected_idx]["temp"] or "N/A",
+            g_theme_gpu[mode]
+        )
+    )
+    local mem_util = 0
+    if nvtop_data[selected_idx]["mem_util"] ~= nil then
+        mem_util = persent_to_number(nvtop_data[selected_idx]["mem_util"]) / 100.0
+    end
+    local mem_used = "N/A"
+    if nvtop_data[selected_idx]["mem_used"] ~= nil then
+        mem_used = string.format("%.0fG", tonumber(nvtop_data[selected_idx]["mem_used"]) / (1024 * 1024 * 1024))
+    end
+    local mem_free = "N/A"
+    if nvtop_data[selected_idx]["mem_free"] ~= nil then
+        mem_free = string.format("%.0fG", tonumber(nvtop_data[selected_idx]["mem_free"]) / (1024 * 1024 * 1024))
+    end
+    table.insert(
+        children,
+        render_gauge(
+            mem_util,
+            "VRAM",
+            mem_used,
+            "Memory",
+            mem_free,
+            g_theme_mem[mode]
+        )
+    )
 
     return ui.row({
         gap = 8,
@@ -320,14 +429,6 @@ local function render_gpu_info(selected_idx)
         fill = "surface_container",
         borderWidth = 1,
     }, children)
-end
-
-local function persent_to_number(value)
-    if value == nil then
-        return 0
-    end
-    local number = tonumber(value:match("(%d+)%%"))
-    return number or 0
 end
 
 -- Define the process data columns to display in the panel.
@@ -820,13 +921,7 @@ end
 
 local function run_nvtop()
     local plugin_dir = noctalia.pluginDir()
-    local theme
-    if noctalia.isDarkMode() then
-        theme = "dark"
-    else
-        theme = "light"
-    end
-    local nvtop_cmd = "python3 " .. plugin_dir .. "/scripts/run_nvtop.py " .. tostring(noctalia.getConfig("delay")) .. " " .. theme
+    local nvtop_cmd = "python3 " .. plugin_dir .. "/scripts/run_nvtop.py " .. tostring(noctalia.getConfig("delay"))
     g_error_message = nil
     noctalia.runStream(nvtop_cmd, function(line)
         if line:find("tordex/nvtop:pid:") then
@@ -843,7 +938,6 @@ local function run_nvtop()
                         local decoded = noctalia.json.decode(content) or nil
                         if decoded then
                             nvtop_data = decoded
-                            g_data_load_ms = tostring(noctalia.nowMs())
                             sort_all_processes()
                             render()
                         end

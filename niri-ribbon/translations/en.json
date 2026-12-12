@@ -16,6 +16,10 @@
       "description": "The 'layout.gaps' value from your niri config, in logical pixels. Used for accurate canvas width and padding calculation.",
       "label": "Layout Gaps"
     },
+    "hide_non_scrolling": {
+      "description": "Hide this widget on Umbriel workspaces using a non-scrolling layout. Does not affect niri.",
+      "label": "Hide Outside Scrolling Layout"
+    },
     "radius": {
       "description": "Corner radius of the viewport highlight (logical pixels).",
       "label": "Corner Radius"
@@ -39,10 +43,6 @@
         "center": "Center (niri: always)",
         "fit": "Fit (niri: never)"
       }
-    },
-    "hide_non_scrolling": {
-      "label": "Hide Outside Scrolling Layout",
-      "description": "Hide this widget on Umbriel workspaces using a non-scrolling layout. Does not affect niri."
     }
   }
 }

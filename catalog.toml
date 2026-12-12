@@ -38,8 +38,8 @@ tags = ["privacy", "niri"]
 [[plugin]]
 id = "nzlov/daily-wallpaper"
 name = "Daily Wallpaper"
-version = "1.1.1"
-updated_at = 1796392908
+version = "1.1.2"
+updated_at = 1796779610
 added_at = 1784083114
 author = "nzlov"
 license = "MIT"
@@ -150,8 +150,8 @@ tags = ["gaming", "launcher"]
 [[plugin]]
 id = "avivbintangaringga/nix-monitor"
 name = "Nix Monitor"
-version = "1.3.2"
-updated_at = 1792983494
+version = "1.3.3"
+updated_at = 1796770097
 added_at = 1784003560
 author = "avivbintangaringga"
 license = "MIT"
@@ -567,8 +567,8 @@ rev = "00da2cd2910b2c562ceebd9b3f72829884b16946"
 [[plugin]]
 id = "alexander/game-launcher"
 name = "Game Launcher"
-version = "1.7.2"
-updated_at = 1796086251
+version = "1.7.3"
+updated_at = 1796776722
 added_at = 1784595753
 author = "Alexander"
 license = "MIT"
@@ -874,8 +874,8 @@ tags = ["utility", "productivity", "bar", "panel"]
 [[plugin]]
 id = "nightwatch75/topgrade-wrapper"
 name = "Topgrade Wrapper"
-version = "0.1.0"
-updated_at = 1788534428
+version = "0.1.1"
+updated_at = 1796770224
 added_at = 1785089703
 author = "nightwatch75"
 license = "MIT"
@@ -2124,15 +2124,21 @@ tags = ["hardware", "bar", "system", "indicator"]
 [[plugin]]
 id = "tordex/nvtop"
 name = "NVTOP"
-version = "2.3.1"
-updated_at = 1792983494
+version = "3.0.0"
+updated_at = 1796824565
 added_at = 1787608918
 author = "tordex"
 license = "MIT"
 icon = "cpu"
 description = "Monitor real-time information about your GPU status and running processes with nvtop."
-plugin_api = 43
+plugin_api = 55
 tags = ["panel", "system"]
+
+[[plugin.release]]
+plugin_api = 43
+version = "2.3.1"
+updated_at = 1792983494
+rev = "bbf33787769a5c93ba02a8d17bd5faac43c4f9ba"
 
 [[plugin.release]]
 plugin_api = 32
@@ -2593,8 +2599,8 @@ tags = ["desktop", "utility"]
 [[plugin]]
 id = "aabidk20/yt-music"
 name = "YouTube Music"
-version = "0.4.5"
-updated_at = 1794868674
+version = "0.4.6"
+updated_at = 1796770463
 added_at = 1788315521
 author = "Aabid"
 license = "MIT"
@@ -3428,15 +3434,21 @@ rev = "8d1e9fcc56f8ca3ba62bf8b28f46e19f9eefc710"
 [[plugin]]
 id = "tordex/processes"
 name = "Processes"
-version = "2.1.1"
-updated_at = 1792983494
+version = "3.0.0"
+updated_at = 1796824637
 added_at = 1789389846
 author = "tordex"
 license = "MIT"
 icon = "device-desktop-analytics"
 description = "Monitor processes CPU, Memory, Disk read/write metrics"
-plugin_api = 43
+plugin_api = 55
 tags = ["panel", "service", "system"]
+
+[[plugin.release]]
+plugin_api = 43
+version = "2.1.1"
+updated_at = 1792983494
+rev = "bbf33787769a5c93ba02a8d17bd5faac43c4f9ba"
 
 [[plugin.release]]
 plugin_api = 24
@@ -3492,8 +3504,8 @@ tags = ["ai", "wallpaper", "desktop"]
 [[plugin]]
 id = "nilsonlinux/world-radio"
 name = "World Radio"
-version = "1.3.0"
-updated_at = 1795308583
+version = "1.4.0"
+updated_at = 1796770823
 added_at = 1789561212
 author = "Nilsonlinux"
 license = "MIT"
@@ -3562,8 +3574,8 @@ tags = ["launcher", "utility"]
 [[plugin]]
 id = "cwhirly/lunar-calendar"
 name = "Lunar Calendar"
-version = "1.1.0"
-updated_at = 1796087792
+version = "1.1.1"
+updated_at = 1796651728
 added_at = 1789562527
 author = "cwhirly"
 license = "MIT"
@@ -3975,8 +3987,8 @@ rev = "e6c0ef7dda45020c8b470f87f798374900bb7c82"
 [[plugin]]
 id = "notoxus/vietnamese-lunar-calendar"
 name = "Vietnamese Lunar Calendar"
-version = "1.1.4"
-updated_at = 1795922596
+version = "1.1.5"
+updated_at = 1796776771
 added_at = 1790341835
 author = "notoxus"
 license = "MIT"
@@ -5189,15 +5201,21 @@ rev = "7425de59ced15f4da3c2f2217250a642f889f47e"
 [[plugin]]
 id = "snowballons/todoist-manager"
 name = "Todoist Manager"
-version = "1.3.0"
-updated_at = 1795622367
+version = "1.4.0"
+updated_at = 1796824616
 added_at = 1792938235
 author = "snowballons"
 license = "MIT"
 icon = "checklist"
 description = "Todoist tasks in Noctalia"
-plugin_api = 47
+plugin_api = 56
 tags = ["productivity", "panel", "launcher", "bar"]
+
+[[plugin.release]]
+plugin_api = 47
+version = "1.3.0"
+updated_at = 1795622367
+rev = "9c5900b2da87dfe3d75bbb96780a5d7f4e68ea7d"
 
 [[plugin.release]]
 plugin_api = 43
@@ -5706,8 +5724,8 @@ tags = ["bar", "panel", "service", "time", "clock", "countdown", "utility", "pro
 [[plugin]]
 id = "yahya637/process-monitor"
 name = "System Monitor Expanded"
-version = "1.0.3"
-updated_at = 1794003606
+version = "1.0.4"
+updated_at = 1796776677
 added_at = 1793926212
 author = "yahya637"
 license = "MIT"
@@ -5797,8 +5815,8 @@ tags = ["bar", "panel", "service", "shortcut", "network", "privacy"]
 [[plugin]]
 id = "kaler/synced-lyrics"
 name = "Synced Lyrics"
-version = "1.1.5"
-updated_at = 1795208034
+version = "1.2.3"
+updated_at = 1796770799
 added_at = 1794237263
 author = "kaler"
 license = "MIT"
@@ -6174,8 +6192,8 @@ tags = ["gaming", "hardware", "desktop", "indicator"]
 [[plugin]]
 id = "genuinemoron/rog-control"
 name = "ROG Control"
-version = "1.0.0"
-updated_at = 1794844331
+version = "1.3.1"
+updated_at = 1796787037
 added_at = 1794844331
 author = "GenuineMoron"
 license = "MIT"
@@ -6291,8 +6309,8 @@ tags = ["umbriel", "bar", "indicator", "service"]
 [[plugin]]
 id = "samxu29/ccf-deadlines"
 name = "CCF Deadlines"
-version = "0.4.6"
-updated_at = 1795309991
+version = "0.5.0"
+updated_at = 1796770720
 added_at = 1795309991
 author = "samxu29"
 license = "MIT"
@@ -6525,8 +6543,8 @@ tags = ["audio"]
 [[plugin]]
 id = "nirikshak01/flexa"
 name = "Flexa"
-version = "0.1.0"
-updated_at = 1795925808
+version = "0.1.1"
+updated_at = 1796770755
 added_at = 1795925808
 author = "nirikshak01"
 license = "MIT"
@@ -6690,3 +6708,133 @@ icon = "router"
 description = "Watch an OpenWrt router's DHCP leases and get notified when a new device joins the network."
 plugin_api = 43
 tags = ["bar", "panel", "service", "network", "indicator"]
+
+[[plugin]]
+id = "mumenosman/habits"
+name = "Habits"
+version = "1.0.0"
+updated_at = 1796774433
+added_at = 1796774433
+author = "MumenOsman"
+license = "MIT"
+icon = "circle-check"
+description = "Minimalist habit tracker with progressive completion ring."
+plugin_api = 43
+tags = ["bar", "panel", "productivity"]
+
+[[plugin]]
+id = "crian/layout-workspaces"
+name = "Layout Workspaces"
+version = "1.0.0"
+updated_at = 1796775206
+added_at = 1796775206
+author = "crian"
+license = "MIT"
+icon = "layout-grid"
+description = "Workspace numbers with the active workspace shown as its layout glyph."
+plugin_api = 54
+tags = ["bar", "indicator", "utility", "hyprland", "umbriel"]
+
+[[plugin]]
+id = "sebastianll28/llkanban"
+name = "Kanban"
+version = "1.0.0"
+updated_at = 1796776835
+added_at = 1796776835
+author = "sebastianll28"
+license = "MIT"
+icon = "layout-kanban"
+description = "Kanban board with workspaces, custom columns, subtasks and markdown details."
+plugin_api = 43
+tags = ["productivity", "utility", "bar", "panel"]
+
+[[plugin]]
+id = "ghillb/prompt-library"
+name = "Prompt Library"
+version = "0.1.3"
+updated_at = 1796776936
+added_at = 1796776936
+author = "ghillb"
+license = "MIT"
+icon = "books"
+description = "Organise reusable prompts in categories, then copy or paste them into the focused window."
+plugin_api = 33
+tags = ["bar", "panel", "productivity", "ai", "utility"]
+
+[[plugin]]
+id = "fennstef/net-indicator"
+name = "Net Indicator"
+version = "0.1.0"
+updated_at = 1796777138
+added_at = 1796777138
+author = "fennstef"
+license = "MIT"
+icon = "arrow-down"
+description = "Themed network up/down fill indicators as fixed-width self-drawn icons."
+plugin_api = 31
+tags = ["system", "network", "indicator", "bar", "service"]
+
+[[plugin]]
+id = "imkruma/cookie-clock"
+name = "Cookie Clock"
+version = "2.0.0"
+updated_at = 1796779789
+added_at = 1796779789
+author = "imkruma"
+license = "GPL-3.0-or-later"
+icon = "clock"
+description = "A cookie-shaped analog desktop clock for Noctalia v5."
+plugin_api = 52
+tags = ["desktop", "clock"]
+
+[[plugin]]
+id = "v1rus-dev/walleverything"
+name = "WallEverything"
+version = "0.1.0"
+updated_at = 1796780583
+added_at = 1796780583
+author = "v1rus-dev"
+license = "MIT"
+icon = "photo"
+description = "One browser for image and video wallpapers: local library, favorites, Wallhaven, MoeWalls, MotionBGS, GitHub."
+plugin_api = 56
+tags = ["wallpaper", "video", "panel", "service"]
+
+[[plugin]]
+id = "mhdomer/vanish-cam"
+name = "VanishCam"
+version = "2.0.0"
+updated_at = 1796780983
+added_at = 1796780983
+author = "Mohamed Makhlouf (Mhdomer)"
+license = "MIT"
+icon = "video-off"
+description = "Virtual webcam studio for VanishCam with live mode hot-swap, freeze, blur, mirror, Snap excuses, and virtual BGs."
+plugin_api = 43
+tags = ["bar", "panel", "media", "privacy"]
+
+[[plugin]]
+id = "anddevel/home-drawer"
+name = "Home Drawer"
+version = "1.0.0"
+updated_at = 1796781107
+added_at = 1796781107
+author = "anddevel"
+license = "MIT"
+icon = "apps"
+description = "Pinned desktop app grid with folders, drag-and-drop editor, and fullscreen app drawer."
+plugin_api = 43
+tags = ["desktop", "launcher", "panel"]
+
+[[plugin]]
+id = "xhelliom/service-toggles"
+name = "Service Toggles"
+version = "0.2.1"
+updated_at = 1796826717
+added_at = 1796826717
+author = "xhelliom"
+license = "MIT"
+icon = "settings-automation"
+description = "Bar button opening a panel with a curated list of systemd units, each with a start/stop toggle."
+plugin_api = 32
+tags = ["bar", "system", "utility"]

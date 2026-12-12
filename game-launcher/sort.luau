@@ -71,15 +71,17 @@ function M.apply(list, mode)
     local recentMap = recent.get()
     local useLauncher = launcherHistoryEnabled()
     local newest, newestTs = nil, 0
-    for _, item in ipairs(list) do
+    local decorated = {}
+    for i, item in ipairs(list) do
       local ts = M.timestamp(item, recentMap, useLauncher)
       if ts > newestTs then newest, newestTs = item, ts end
+      decorated[i] = { item = item, name = titleOf(item), id = tostring(item.id or "") }
     end
-    table.sort(list, function(a, b)
-      local an, bn = titleOf(a), titleOf(b)
-      if an ~= bn then return an < bn end
-      return tostring(a.id or "") < tostring(b.id or "")
+    table.sort(decorated, function(a, b)
+      if a.name ~= b.name then return a.name < b.name end
+      return a.id < b.id
     end)
+    for i, d in ipairs(decorated) do list[i] = d.item end
     -- The last played game stays on top, everything else is alphabetical.
     if newest ~= nil then
       for i, item in ipairs(list) do

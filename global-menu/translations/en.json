@@ -1,20 +1,16 @@
 {
   "settings": {
-    "show_app_name": {
-      "label": "Show application name",
-      "description": "Show the focused application's name in front of its menus."
-    },
-    "shortcut_menus": {
-      "label": "Shortcut menus",
-      "description": "Show curated menus for applications that export none. Clicking an item sends its keyboard shortcut to the window (needs wtype)."
+    "bar_max_width": {
+      "description": "Maximum width in px for the app name and menu labels before the rest moves under the » button; 0 fits to half of the screen width.",
+      "label": "Menu bar width budget"
     },
     "fallback_menus": {
-      "label": "Fallback menus",
-      "description": "Show window and session actions when the application exports no menu at all."
+      "description": "Show window and session actions when the application exports no menu at all.",
+      "label": "Fallback menus"
     },
     "highlight_color": {
-      "label": "Highlight color",
       "description": "Theme color used for the open menu's label and the hovered or selected menu row.",
+      "label": "Highlight color",
       "option": {
         "primary": "Primary",
         "secondary": "Secondary",
@@ -22,20 +18,24 @@
       }
     },
     "highlight_style": {
-      "label": "Highlight style",
       "description": "Tint shades the highlight faintly with the color; Solid fills it completely and switches the text on it to a contrasting color.",
+      "label": "Highlight style",
       "option": {
-        "tint": "Tint",
-        "solid": "Solid"
+        "solid": "Solid",
+        "tint": "Tint"
       }
     },
     "max_menus": {
-      "label": "Menu labels in the bar",
-      "description": "Maximum top-level menu labels shown before truncation; 0 shows every menu."
+      "description": "Maximum top-level menu labels shown before truncation; 0 shows every menu.",
+      "label": "Menu labels in the bar"
     },
-    "bar_max_width": {
-      "label": "Menu bar width budget",
-      "description": "Maximum width in px for the app name and menu labels before the rest moves under the » button; 0 fits to half of the screen width."
+    "shortcut_menus": {
+      "description": "Show curated menus for applications that export none. Clicking an item sends its keyboard shortcut to the window (needs wtype).",
+      "label": "Shortcut menus"
+    },
+    "show_app_name": {
+      "description": "Show the focused application's name in front of its menus.",
+      "label": "Show application name"
     }
   }
 }
