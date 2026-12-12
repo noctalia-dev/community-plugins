@@ -82,11 +82,35 @@ local lastTxBytes = -1
 local lastSampleMs = 0
 local connectStartMs = 0
 
+local NET = "/sys/class/net"
+local NMCLI_FALLBACK_SEC = 30
+local tunnelsSeen = nil -- names of the tunnel interfaces at the last nmcli check
+
+-- Names of the point-to-point tunnel interfaces (WireGuard and tun, OpenVPN included: their
+-- sysfs type is 65534, ARPHRD_NONE), read from sysfs without starting a process.
+local function tunnelInterfaces()
+  local out = {}
+  for _, name in ipairs(noctalia.listDir(NET) or {}) do
+    local t = noctalia.readFile(`{NET}/{name}/type`)
+    if t and tonumber((string.gsub(t, "%s+", ""))) == 65534 then out[#out + 1] = name end
+  end
+  table.sort(out)
+  return table.concat(out, " ")
+end
+
 local pollCounter = 0
 local portPollCounter = 0
 local isPolling = false
 
+-- Every state.set wakes the widget and panel VMs (JSON -> Lua tables, then a render), and
+-- the core does not compare values: publish only when something other than the timestamp
+-- changed. The periodic refresh mostly re-reads an unchanged settings file.
+local lastPublished = nil
 local function publishState()
+  snapshot.updatedAt = 0
+  local encoded = noctalia.json.encode(snapshot)
+  if encoded == lastPublished then return end
+  lastPublished = encoded
   snapshot.updatedAt = os.time()
   noctalia.state.set(STATE_KEY, snapshot)
 end
@@ -169,9 +193,24 @@ end
 
 -- ── Servers and Countries Cache ───────────────────────────────────────────
 
+-- Proton marks server loads stale after ~15 min; the panel re-reads the cache on the same cadence.
+local SERVER_CACHE_MAX_AGE_MIN = 15
+local SERVER_REFRESH_EVERY_SEC = SERVER_CACHE_MAX_AGE_MIN * 60
+local serversLoading = false
+
 local function loadServersAndCities()
+  if serversLoading then return end
+  serversLoading = true
   local script = `{PLUGIN_DIR}/servers.py`
-  noctalia.runAsync(`python3 '{script}' --cities`, function(result)
+  -- servers.py only reads ~/.cache/Proton/VPN/serverlist.json. The CLI rewrites that file only
+  -- when a command needs the server list (connect, countries, servers); `status`/`info` never do,
+  -- so without this the panel kept showing the list from the last connect indefinitely.
+  local cmd = `f="$HOME/.cache/Proton/VPN/serverlist.json"; `
+    .. `[ -n "$(find "$f" -mmin -{SERVER_CACHE_MAX_AGE_MIN} 2>/dev/null)" ] `
+    .. `|| protonvpn countries list >/dev/null 2>&1; `
+    .. `exec python3 "$1" --cities`
+  noctalia.runAsync({ "sh", "-c", cmd, "sh", script }, function(result)
+    serversLoading = false
     if result.exitCode == 0 and result.stdout and result.stdout ~= "" then
       local cities = parseJsonSafe(result.stdout)
       if type(cities) == "table" and #cities > 0 then
@@ -189,8 +228,13 @@ local function loadServersAndCities()
                 cities = {},
               }
             end
-            countriesMap[cc].count += 1
-            table.insert(countriesMap[cc].cities, item.city)
+            local entry = countriesMap[cc]
+            entry.count += item.count or 1
+            -- item.load is the best server of that city; show the country's lowest.
+            if item.load and item.load < entry.load then
+              entry.load = item.load
+            end
+            table.insert(entry.cities, item.city)
           end
         end
         local list = {}
@@ -208,7 +252,7 @@ local function loadServersAndCities()
       snapshot.countries = DEFAULT_COUNTRIES
       publishState()
     end
-  end, 10000)
+  end, 60000)
 end
 
 -- ── NAT-PMP Port Forwarding Renewal ───────────────────────────────────────
@@ -266,6 +310,8 @@ local function sampleTraffic()
   lastSampleMs = now
 end
 
+local pollProtonStatus
+
 -- ── Fast NetworkManager Link Check ────────────────────────────────────────
 
 local function checkNmcliLink()
@@ -295,6 +341,7 @@ local function checkNmcliLink()
 
       local wasConnected = snapshot.connected
       snapshot.connected = found
+      local linkChanged = wasConnected ~= found
       if found then
         snapshot.connecting = false
         if serverName ~= "" then snapshot.server = serverName end
@@ -325,112 +372,151 @@ local function checkNmcliLink()
         end
       end
       publishState()
+      if linkChanged then
+        pollProtonStatus(true)  -- `info` too while the account state is still unknown
+      end
     end
   end, 4000)
 end
 
 -- ── Slower Proton VPN CLI Status Check ────────────────────────────────────
+-- Every CLI call starts a Python process (~0.8 s CPU) and makes the root daemon log a line,
+-- so the CLI is never polled just in case:
+--   * connect/disconnect is seen by the 2 s nmcli check; `status` (server, location,
+--     protocol) runs only when that link changes, on refresh and at start-up;
+--   * settings come from Proton's settings.json (free to read);
+--   * `info` (account) runs every INFO_EVERY_SEC while signed in, and every
+--     refresh_interval while signed out, since sign-in happens in a terminal.
 
-local function pollProtonStatus()
-  if isPolling then return end
+local INFO_EVERY_SEC = 1800
+local lastInfoAt = nil
+local pendingStatus = false
+local pendingInfo = false
+
+local function parseStatus(fullText)
+  if fullText:find("Authentication required") or fullText:find("Please sign in") then
+    snapshot.signedIn = false
+    snapshot.account.username = ""
+    if not snapshot.connected and not snapshot.connecting then
+      snapshot.statusText = "Not signed in"
+    end
+    return
+  end
+  for line in fullText:gmatch("[^\r\n]+") do
+    local k, v = line:match("^([^:]+):%s*(.*)$")
+    if k and v then
+      k = noctalia.string.trim(k):lower()
+      v = noctalia.string.trim(v)
+      if k == "status" then
+        snapshot.statusText = v
+      elseif k == "server" and v ~= "" then
+        snapshot.server = v
+      elseif k == "country" and v ~= "" then
+        snapshot.country = v
+      elseif k == "city" and v ~= "" then
+        snapshot.city = v
+      elseif k == "ip" and v ~= "" then
+        snapshot.ip = v
+      elseif k == "protocol" and v ~= "" then
+        snapshot.protocol = v
+      elseif k == "kill switch" then
+        snapshot.config.killSwitch = v:lower()
+      elseif k == "netshield" then
+        snapshot.config.netshield = v:lower()
+      elseif k == "port forwarding" then
+        snapshot.config.portForwarding = v:lower()
+      end
+    end
+  end
+end
+
+local function parseInfo(infoOut)
+  local authenticatedUser = nil
+  for line in infoOut:gmatch("[^\r\n]+") do
+    local acc = line:match("^Account:%s*'([^']*)'") or line:match("^Account:%s*(.*)$")
+    if acc then
+      local clean = noctalia.string.trim(acc):gsub("^'", ""):gsub("'$", "")
+      if clean ~= "None" and clean ~= "" then
+        authenticatedUser = clean
+      end
+    end
+  end
+  if authenticatedUser then
+    snapshot.signedIn = true
+    snapshot.account.username = authenticatedUser
+  else
+    snapshot.signedIn = false
+    snapshot.account.username = ""
+    snapshot.account.plan = ""
+    if not snapshot.connected and not snapshot.connecting then
+      snapshot.statusText = "Not signed in"
+    end
+  end
+end
+
+-- Same values `protonvpn config list` prints, read from the file the CLI writes them to.
+local NETSHIELD_NAMES = { [0] = "off", [1] = "malware-only", [2] = "malware-ads-trackers" }
+
+local function readSettingsFile()
+  local parsed = parseJsonSafe(noctalia.readFile(PROTON_SETTINGS_PATH))
+  if not parsed then return end
+  -- KillSwitchState: 0 off, 1 on (CLI "standard"), 2 permanent.
+  local ks = tonumber(parsed.killswitch) or 0
+  snapshot.config.killSwitch = ks == 0 and "off" or "standard"
+  if type(parsed.features) == "table" then
+    snapshot.config.netshield = NETSHIELD_NAMES[tonumber(parsed.features.netshield) or 0] or "off"
+    snapshot.config.portForwarding = parsed.features.port_forwarding == true and "on" or "off"
+  end
+end
+
+-- withStatus: also run `status`. withInfo: true forces `info`, nil runs it when due.
+function pollProtonStatus(withStatus, withInfo)
+  readSettingsFile()
+  if isPolling then
+    pendingStatus = pendingStatus or withStatus == true
+    pendingInfo = pendingInfo or withInfo == true
+    return
+  end
+  local now = os.time()
+  if withInfo == nil then
+    withInfo = not snapshot.signedIn or lastInfoAt == nil or (now - lastInfoAt) >= INFO_EVERY_SEC
+  end
+  if not withInfo and not withStatus then
+    publishState()
+    return
+  end
   isPolling = true
+  if withInfo then lastInfoAt = now end
 
-  -- Check account authentication first via protonvpn info
-  noctalia.runAsync("protonvpn info", function(resInfo)
-    local infoOut = (resInfo.stdout or "") .. "\n" .. (resInfo.stderr or "")
-    local authenticatedUser = nil
-
-    for line in infoOut:gmatch("[^\r\n]+") do
-      local acc = line:match("^Account:%s*'([^']*)'") or line:match("^Account:%s*(.*)$")
-      if acc then
-        local clean = noctalia.string.trim(acc):gsub("^'", ""):gsub("'$", "")
-        if clean ~= "None" and clean ~= "" then
-          authenticatedUser = clean
-        end
-      end
+  local function finish()
+    isPolling = false
+    publishState()
+    if pendingStatus or pendingInfo then
+      local s, i = pendingStatus, pendingInfo
+      pendingStatus, pendingInfo = false, false
+      pollProtonStatus(s, i or nil)
     end
+  end
 
-    if authenticatedUser then
-      snapshot.signedIn = true
-      snapshot.account.username = authenticatedUser
-    else
-      snapshot.signedIn = false
-      snapshot.account.username = ""
-      snapshot.account.plan = ""
-      if not snapshot.connected and not snapshot.connecting then
-        snapshot.statusText = "Not signed in"
-      end
+  local function queryStatus()
+    if not (withStatus and snapshot.signedIn) then
+      finish()
+      return
     end
-
-    -- Query status
     noctalia.runAsync("protonvpn status", function(resStatus)
-      local out = resStatus.stdout or ""
-      local err = resStatus.stderr or ""
-      local fullText = out .. "\n" .. err
-
-      if fullText:find("Authentication required") or fullText:find("Please sign in") or not snapshot.signedIn then
-        snapshot.signedIn = false
-        snapshot.account.username = ""
-        if not snapshot.connected and not snapshot.connecting then
-          snapshot.statusText = "Not signed in"
-        end
-      else
-        for line in fullText:gmatch("[^\r\n]+") do
-          local k, v = line:match("^([^:]+):%s*(.*)$")
-          if k and v then
-            k = noctalia.string.trim(k):lower()
-            v = noctalia.string.trim(v)
-            if k == "status" then
-              snapshot.statusText = v
-            elseif k == "server" and v ~= "" then
-              snapshot.server = v
-            elseif k == "country" and v ~= "" then
-              snapshot.country = v
-            elseif k == "city" and v ~= "" then
-              snapshot.city = v
-            elseif k == "ip" and v ~= "" then
-              snapshot.ip = v
-            elseif k == "protocol" and v ~= "" then
-              snapshot.protocol = v
-            elseif k == "kill switch" then
-              snapshot.config.killSwitch = v:lower()
-            elseif k == "netshield" then
-              snapshot.config.netshield = v:lower()
-            elseif k == "port forwarding" then
-              snapshot.config.portForwarding = v:lower()
-            end
-          end
-        end
-      end
-
-      -- If signed in, also query config list
-      if snapshot.signedIn then
-        noctalia.runAsync("protonvpn config list", function(resConfig)
-          if resConfig.exitCode == 0 and resConfig.stdout then
-            for line in resConfig.stdout:gmatch("[^\r\n]+") do
-              local k, v = line:match("^([^:]+):%s*(.*)$")
-              if k and v then
-                k = noctalia.string.trim(k):lower()
-                v = noctalia.string.trim(v):lower()
-                if k == "kill-switch" or k == "kill switch" then
-                  snapshot.config.killSwitch = v
-                elseif k == "netshield" then
-                  snapshot.config.netshield = v
-                elseif k == "port-forwarding" or k == "port forwarding" then
-                  snapshot.config.portForwarding = v
-                end
-              end
-            end
-          end
-          isPolling = false
-          publishState()
-        end, 5000)
-      else
-        isPolling = false
-        publishState()
-      end
+      parseStatus((resStatus.stdout or "") .. "\n" .. (resStatus.stderr or ""))
+      finish()
     end, 6000)
-  end, 5000)
+  end
+
+  if withInfo then
+    noctalia.runAsync("protonvpn info", function(resInfo)
+      parseInfo((resInfo.stdout or "") .. "\n" .. (resInfo.stderr or ""))
+      queryStatus()
+    end, 5000)
+  else
+    queryStatus()
+  end
 end
 
 -- ── Command Dispatcher ───────────────────────────────────────────────────
@@ -472,8 +558,8 @@ noctalia.state.watch(COMMAND_KEY, function(cmd)
       else
         snapshot.lastError = ""
       end
+      -- A new link makes checkNmcliLink run `status`.
       checkNmcliLink()
-      pollProtonStatus()
     end, 40000)
 
   elseif op == "disconnect" then
@@ -487,7 +573,6 @@ noctalia.state.watch(COMMAND_KEY, function(cmd)
       snapshot.connecting = false
       snapshot.statusText = "Disconnected"
       checkNmcliLink()
-      pollProtonStatus()
     end, 15000)
 
   elseif op == "set_killswitch" then
@@ -572,12 +657,18 @@ noctalia.state.watch(COMMAND_KEY, function(cmd)
       snapshot.connected = false
       snapshot.account.username = ""
       checkNmcliLink()
-      pollProtonStatus()
+      pollProtonStatus(false, true)
     end, 10000)
+
+  elseif op == "panel-open" then
+    -- The only CLI use while disconnected (see update()): account, and the server list if stale.
+    checkNmcliLink()
+    pollProtonStatus(snapshot.connected)
+    loadServersAndCities()
 
   elseif op == "refresh" then
     checkNmcliLink()
-    pollProtonStatus()
+    pollProtonStatus(true, true)
     loadSplitTunneling()
     loadServersAndCities()
   end
@@ -594,14 +685,34 @@ function update()
     sampleTraffic()
   end
 
-  -- Fast link check every 2s
+  -- Link check every 2 s through sysfs (free). Any VPN tunnel (Proton's WireGuard proton0, an
+  -- OpenVPN tun device) shows up as a tunnel interface, so nmcli (a process plus a NetworkManager
+  -- round trip) runs only when that set changes, and every NMCLI_FALLBACK_SEC while a tunnel is
+  -- up, to catch a server change on the same interface. With no tunnel it never runs.
   if pollCounter % 2 == 0 then
-    checkNmcliLink()
+    local tunnels = tunnelInterfaces()
+    if tunnels ~= tunnelsSeen or (tunnels ~= "" and pollCounter % NMCLI_FALLBACK_SEC == 0) then
+      tunnelsSeen = tunnels
+      checkNmcliLink()
+    end
   end
 
-  -- Proton CLI status check on configured interval
+  -- Settings file re-read, plus `info` when due (see pollProtonStatus). While disconnected the
+  -- CLI is not run in the background at all: every call wakes Proton's root Python daemon, which
+  -- then stays resident (~50 MB) until reboot. Opening the panel refreshes everything instead.
+  -- Exception: a known signed-out account keeps polling `info` to notice a terminal sign-in.
   if pollCounter % refreshIntervalSec == 0 then
-    pollProtonStatus()
+    if snapshot.connected or (lastInfoAt ~= nil and not snapshot.signedIn) then
+      pollProtonStatus(false)
+    else
+      readSettingsFile()
+      publishState()
+    end
+  end
+
+  -- Server list and loads, refreshed from Proton when the cache is stale (on panel open otherwise)
+  if snapshot.connected and pollCounter % SERVER_REFRESH_EVERY_SEC == 0 then
+    loadServersAndCities()
   end
 
   -- Port forwarding renewal every 45s when enabled
@@ -611,10 +722,10 @@ function update()
   end
 end
 
--- Initialize
-loadServersAndCities()
+-- Initialize. No CLI here: the link check queries Proton only if a tunnel is up, and the panel
+-- queries it when opened, so a login without VPN does not start Proton's daemon.
 loadSplitTunneling()
 loadCandidateApps()
+readSettingsFile()
 checkNmcliLink()
-pollProtonStatus()
 publishState()

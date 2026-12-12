@@ -88,7 +88,7 @@ noctalia msg plugins enable riversyx/noctaproton-vpn
 
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
-| `refresh_interval` | `int` | `5` | How often (in seconds) to poll the Proton VPN CLI and NetworkManager for status. |
+| `refresh_interval` | `int` | `30` | While signed out, how often (in seconds) to check whether you have signed in. Connection changes are picked up from NetworkManager on their own. |
 | `traffic_monitoring` | `bool` | `true` | Enables continuous sampling of interface throughput from `/sys/class/net/proton0/statistics/`. |
 | `notify_on_connect` | `bool` | `true` | Show desktop notifications when the VPN tunnel connects or disconnects. |
 

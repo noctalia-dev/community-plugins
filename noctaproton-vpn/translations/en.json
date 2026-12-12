@@ -33,7 +33,7 @@
       "label": "Connection notifications"
     },
     "refresh_interval": {
-      "description": "How often to poll Proton VPN and NetworkManager for status.",
+      "description": "While signed out, how often to check whether you have signed in. Connection changes are picked up from NetworkManager on their own.",
       "label": "Status refresh interval (seconds)"
     },
     "traffic_monitoring": {
