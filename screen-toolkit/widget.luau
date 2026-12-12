@@ -88,9 +88,18 @@ local function render()
   end
 end
 
--- Pulse the dot: the bar has no frame ticks, so re-render on a half-second cadence.
+-- Pulse the dot and drain the timer bar: the bar has no frame ticks, so
+-- re-render on a half-second cadence while recording or a delayed shot is
+-- counting down. The tick cannot be switched off, so idle it fires once an
+-- hour and does nothing. (yshxsp's idle-tick idea from PR #1816.)
+local IDLE_TICK_MS = 3600000
+local function setTick()
+  noctalia.setUpdateInterval((recording or timerActive()) and 500 or IDLE_TICK_MS)
+end
+
 function update()
-  noctalia.setUpdateInterval(500)
+  setTick()
+  if not recording and not timerActive() then return end
   phase += 1
   render()
 end
@@ -98,15 +107,18 @@ end
 noctalia.state.watch("recording", function(value)
   recording = value == true
   startedAt = noctalia.state.get("recordStartedAt")
+  setTick()
   render()
 end)
 noctalia.state.watch("timerEndsAt", function(value)
   timerEndsAt = value
   timerDuration = noctalia.state.get("timerDuration")
+  setTick()
   render()
 end)
 noctalia.state.watch("timerDuration", function(value)
   timerDuration = value
+  setTick()
   render()
 end)
 noctalia.state.watch("recordStartedAt", function(value)

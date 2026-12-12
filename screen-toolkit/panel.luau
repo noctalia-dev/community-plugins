@@ -842,6 +842,13 @@ noctalia.state.watch("timerDuration", function(v)
 end)
 
 function update()
-  noctalia.setUpdateInterval(250)
-  if panelOpen and activeView == "timer" and timerRunning() then render() end
+  -- The panel only needs a tick while the timer view is counting down;
+  -- everything else renders on state changes and clicks. (yshxsp's idle-
+  -- tick idea from PR #1816, kept at the panel's 250 ms cadence.)
+  if panelOpen and activeView == "timer" and timerRunning() then
+    noctalia.setUpdateInterval(250)
+    render()
+  else
+    noctalia.setUpdateInterval(3600000)
+  end
 end
