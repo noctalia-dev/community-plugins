@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.4.7] - 2026-12-12
+
+### Fixed
+- **Fast path broken by yt-dlp 2026.12.06**: with `player_skip=configs`, that release crashes the `visionos` extraction (`cannot access local variable 'new_player_ytcfg'`), so every stream and download fell back to the default clients and waited out the preroll ad again. The fast path now passes only `player_client=visionos`: ~1.5 s per resolve, Opus 251, file served at once.
+
 ## [0.4.6] - 2026-11-24
 
 ### Fixed
