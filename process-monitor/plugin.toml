@@ -1,6 +1,6 @@
 id          = "yahya637/process-monitor"
 name        = "System Monitor Expanded"
-version     = "1.0.3"
+version     = "1.0.4"
 plugin_api  = 43
 author      = "yahya637"
 license     = "MIT"
@@ -177,6 +177,13 @@ entry = "desktop.luau"
   type      = "bool"
   label_key = "settings.desktop_show_graph.label"
   description_key = "settings.desktop_show_graph.description"
+  default   = true
+
+  [[desktop_widget.setting]]
+  key       = "desktop_show_uptime"
+  type      = "bool"
+  label_key = "settings.desktop_show_uptime.label"
+  description_key = "settings.desktop_show_uptime.description"
   default   = true
 
   [[desktop_widget.setting]]

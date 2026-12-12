@@ -27,10 +27,6 @@
   "prio_medium": "Medium",
   "save_failed": "Failed to save the task list",
   "settings": {
-    "glyph": {
-      "description": "The glyph shown for the To Do widget on the bar.",
-      "label": "Bar glyph"
-    },
     "count_mode": {
       "description": "Which count the bar label shows next to the task count",
       "label": "Bar count",
@@ -39,6 +35,10 @@
         "pending": "Pending only",
         "total": "Total"
       }
+    },
+    "glyph": {
+      "description": "The glyph shown for the To Do widget on the bar.",
+      "label": "Bar glyph"
     },
     "label": {
       "description": "Text displayed beside the Todo icon",
@@ -52,13 +52,13 @@
       "description": "Play a short sound when a task is marked done.",
       "label": "Sound on complete"
     },
-    "todo_folder": {
-      "description": "Folder holding the task list (todo.json). Defaults to ~/Documents/Todo.",
-      "label": "To Do folder"
-    },
     "sound_on_overdue": {
       "description": "Play a short sound when a task becomes overdue. With several bars only one chimes.",
       "label": "Sound on overdue"
+    },
+    "todo_folder": {
+      "description": "Folder holding the task list (todo.json). Defaults to ~/Documents/Todo.",
+      "label": "To Do folder"
     }
   },
   "show_completed": "Show completed",
@@ -77,6 +77,7 @@
   "tip_due_set": "Set a due date",
   "tip_edit": "Edit task",
   "tip_grip": "Drag to reorder",
+  "tip_grip_drop": "Click another grip to drop here, or this one to cancel",
   "tip_hide_completed": "Hide completed tasks",
   "tip_hide_completed_manual": "Switch to priority order to hide completed tasks",
   "tip_hide_count": "Hide the task count on the bar widget",

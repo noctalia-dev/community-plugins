@@ -1,5 +1,7 @@
 --!nonstrict
--- CCF Deadlines bar widget: the next deadline and its countdown.
+-- CCF Deadlines bar widget: the next deadline and its countdown. With
+-- prefer_starred on, starred conferences also count after their submission has
+-- closed: the bar then shows their next rebuttal, notification or opening.
 --
 -- Left click:  open/close the panel
 -- Right click: refresh the data now
@@ -12,24 +14,61 @@ local TOOLTIP_ROWS = 6
 
 local snapshot = nil
 
-local function nextItem()
+-- Upcoming events in due order: every open round, plus (with prefer_starred)
+-- the closed rounds of starred conferences.
+local function events(now)
+  local list = {}
   if snapshot == nil or type(snapshot.items) ~= "table" then
-    return nil
+    return list
   end
-  local now = Common.nowSec()
-  local first = nil
   local preferStarred = noctalia.getConfig("prefer_starred") ~= false
   for _, item in ipairs(snapshot.items) do
     if item.due > now then
-      if first == nil then
-        first = item
+      table.insert(list, item)
+    end
+  end
+  if preferStarred then
+    for _, item in ipairs(type(snapshot.closed) == "table" and snapshot.closed or {}) do
+      if item.starred and item.due > now then
+        table.insert(list, item)
       end
-      if not preferStarred or item.starred then
+    end
+  end
+  table.sort(list, function(a, b)
+    if a.due ~= b.due then
+      return a.due < b.due
+    end
+    return a.id < b.id
+  end)
+  return list
+end
+
+local function nextItem(now)
+  local list = events(now)
+  if noctalia.getConfig("prefer_starred") ~= false then
+    for _, item in ipairs(list) do
+      if item.starred then
         return item
       end
     end
   end
-  return first
+  -- Without a starred event, the next open deadline.
+  for _, item in ipairs(list) do
+    if not item.closed then
+      return item
+    end
+  end
+  return nil
+end
+
+-- " (abs)" for an abstract deadline, " (Rebuttal)" etc. once submission closed.
+local function stageSuffix(item)
+  if item.closed then
+    return ` ({noctalia.tr(`milestone_short.{item.kind}`)})`
+  elseif item.kind == "abstract" then
+    return ` ({noctalia.tr("kind.abstract_short")})`
+  end
+  return ""
 end
 
 local function tooltip(now)
@@ -43,13 +82,12 @@ local function tooltip(now)
     return rows
   end
   local shown = 0
-  for _, item in ipairs(snapshot.items or {}) do
+  for _, item in ipairs(events(now)) do
     if item.due > now then
       shown += 1
       local star = if item.starred then "★ " else ""
-      local kind = if item.kind == "abstract" then ` ({noctalia.tr("kind.abstract_short")})` else ""
       table.insert(rows, {
-        key = `{star}{Common.itemTitle(item)}{kind}`,
+        key = `{star}{Common.itemTitle(item)}{stageSuffix(item)}`,
         value = `{Common.countdown(item.due - now)} · {noctalia.formatTime("%m-%d %H:%M", item.due)}`,
       })
       if shown >= TOOLTIP_ROWS then
@@ -66,7 +104,7 @@ end
 
 local function render()
   local now = Common.nowSec()
-  local item = nextItem()
+  local item = nextItem(now)
   local display = noctalia.getConfig("display") or "name_countdown"
   local urgentDays = tonumber(noctalia.getConfig("urgent_days")) or 3
 
@@ -84,7 +122,8 @@ local function render()
   elseif display == "countdown" then
     barWidget.setText(Common.countdown(item.due - now))
   else
-    barWidget.setText(`{item.title} {Common.countdown(item.due - now)}`)
+    local stage = if item.closed then ` {noctalia.tr(`milestone_short.{item.kind}`)}` else ""
+    barWidget.setText(`{item.title}{stage} {Common.countdown(item.due - now)}`)
   end
   barWidget.setTooltip(tooltip(now))
 end

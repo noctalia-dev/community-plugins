@@ -510,6 +510,88 @@ local function pruneCacheToDeck(cache: { [string]: any }, deck: { any }?): { [st
   return pruned
 end
 
+local thumbPruneInProgress = false
+
+local function collectActiveThumbHashes(deck: { any }, cache: { [string]: any }?): { [string]: boolean }
+  local activeHashes: { [string]: boolean } = {}
+  for _, it in ipairs(deck) do
+    if type(it) == "table" and type(it.path) == "string" and it.path ~= "" then
+      activeHashes[hashKey(it.path)] = true
+    end
+  end
+  if type(cache) == "table" then
+    local kept = pruneCacheToDeck(cache, deck)
+    for p, _ in pairs(kept) do
+      if type(p) == "string" and p ~= "" then
+        activeHashes[hashKey(p)] = true
+      end
+    end
+  end
+  if type(favorites) == "table" then
+    for p, val in pairs(favorites) do
+      if val and type(p) == "string" and p ~= "" then
+        activeHashes[hashKey(p)] = true
+      end
+    end
+  end
+  return activeHashes
+end
+
+local function pruneOrphanedThumbs(deck: { any }?, cache: { [string]: any }?, token: number?)
+  if thumbPruneInProgress then return end
+  if not deck or #deck == 0 then return end
+  if isScanning or thumbActive > 0 then return end
+  if token and token ~= scanToken then return end
+  if not noctalia.fileExists(THUMB_DIR) then return end
+
+  thumbPruneInProgress = true
+  noctalia.runAsync({ "true" }, function()
+    if isScanning or thumbActive > 0 or (token and token ~= scanToken) then
+      thumbPruneInProgress = false
+      return
+    end
+    local files = noctalia.listDir(THUMB_DIR)
+    if not files or #files == 0 then
+      thumbPruneInProgress = false
+      return
+    end
+    local activeHashes = collectActiveThumbHashes(deck, cache)
+    local toRemove: { string } = {}
+    for _, fname in ipairs(files) do
+      if fname ~= "." and fname ~= ".." then
+        local hash = string.match(fname, "^(%x+)_card%.webp$") or string.match(fname, "^(%x+)_blur%.webp$")
+        if hash and not activeHashes[hash] then
+          table.insert(toRemove, THUMB_DIR .. "/" .. fname)
+        end
+      end
+    end
+    if #toRemove == 0 then
+      thumbPruneInProgress = false
+      return
+    end
+
+    local idx = 1
+    local BATCH_REMOVE = 40
+    local function removeBatch()
+      if isScanning or thumbActive > 0 or (token and token ~= scanToken) then
+        thumbPruneInProgress = false
+        return
+      end
+      local endIdx = math.min(#toRemove, idx + BATCH_REMOVE - 1)
+      for i = idx, endIdx do
+        pcall(noctalia.removeFile, toRemove[i])
+      end
+      idx = endIdx + 1
+      if idx <= #toRemove then
+        noctalia.runAsync({ "true" }, removeBatch)
+      else
+        thumbPruneInProgress = false
+      end
+    end
+    noctalia.runAsync({ "true" }, removeBatch)
+  end)
+end
+
 local function saveDeckToDisk(deck: { any })
   local ok, deckJson = pcall(noctalia.json.encode, deck)
   if ok and deckJson then
@@ -763,6 +845,16 @@ local function pumpThumbQueue(token: number, cache: { [string]: any }, deck: { a
   local MAX_CHECK_PER_TICK = 12
   local maxThumbJobs = pickerPanelOpen and 1 or MAX_THUMB_JOBS
 
+  local function publishThumbUpdate(p: string, cardThumb: string, blurThumb: string)
+    cacheNeedsSave = true
+    noctalia.state.set("thumb_update", {
+      path = p,
+      thumb = cardThumb,
+      blur = noctalia.fileExists(blurThumb) and blurThumb or nil,
+      nonce = noctalia.nowMs(),
+    })
+  end
+
   while thumbActive < maxThumbJobs and thumbQueueHead <= #thumbQueue do
     if token ~= scanToken then return end
     local item = thumbQueue[thumbQueueHead]
@@ -770,6 +862,7 @@ local function pumpThumbQueue(token: number, cache: { [string]: any }, deck: { a
     local p = item.path
     local key = hashKey(p)
     local cardThumb = THUMB_DIR .. "/" .. key .. "_card.webp"
+    local blurThumb = THUMB_DIR .. "/" .. key .. "_blur.webp"
 
     checkedInTick = checkedInTick + 1
 
@@ -779,22 +872,41 @@ local function pumpThumbQueue(token: number, cache: { [string]: any }, deck: { a
       if not cache[p] then cache[p] = {} end
       cache[p].thumb = cardThumb
       cache[p].preview = cardThumb
-      if checkedInTick >= MAX_CHECK_PER_TICK then
-        noctalia.runAsync({ "true" }, function()
+      if noctalia.fileExists(blurThumb) then
+        item.blur = blurThumb
+        cache[p].blur = blurThumb
+        if checkedInTick >= MAX_CHECK_PER_TICK then
+          noctalia.runAsync({ "true" }, function()
+            pumpThumbQueue(token, cache, deck)
+          end)
+          return
+        end
+      else
+        -- Migration: caches created before blurred previews only hold the sharp
+        -- card. Blur that small file instead of re-reading the wallpaper.
+        thumbActive = thumbActive + 1
+        local blurArgv
+        if tool == "ffmpeg" then
+          blurArgv = { "ffmpeg", "-y", "-loglevel", "error", "-i", cardThumb, "-vf", "boxblur=8:2", "-q:v", "55", blurThumb }
+        else
+          blurArgv = { "magick", cardThumb, "-blur", "0x8", "-quality", "55", blurThumb }
+        end
+        noctalia.runAsync(blurArgv, function(res)
+          thumbActive = math.max(0, thumbActive - 1)
+          if token ~= scanToken then return end
+          if res and res.exitCode == 0 and noctalia.fileExists(blurThumb) then
+            item.blur = blurThumb
+            if not cache[p] then cache[p] = {} end
+            cache[p].blur = blurThumb
+            publishThumbUpdate(p, cardThumb, blurThumb)
+          end
           pumpThumbQueue(token, cache, deck)
         end)
-        return
       end
     else
       thumbActive = thumbActive + 1
-      local argv
-      if tool == "ffmpeg" then
-        argv = { "ffmpeg", "-y", "-loglevel", "error", "-i", p, "-vf", "scale=420:280:force_original_aspect_ratio=decrease", "-q:v", "78", cardThumb }
-      else
-        argv = { "magick", p, "-thumbnail", "420x280^", "-gravity", "center", "-extent", "420x280", "-quality", "78", cardThumb }
-      end
 
-      noctalia.runAsync(argv, function(res)
+      local function onThumbsDone(res: any)
         thumbActive = math.max(0, thumbActive - 1)
         if token ~= scanToken then return end
         if res and res.exitCode == 0 and noctalia.fileExists(cardThumb) then
@@ -805,15 +917,44 @@ local function pumpThumbQueue(token: number, cache: { [string]: any }, deck: { a
           cache[p].preview = cardThumb
           cache[p].mtime = item.mtime
           cache[p].size = item.size
-          cacheNeedsSave = true
-          noctalia.state.set("thumb_update", {
-            path = p,
-            thumb = cardThumb,
-            nonce = noctalia.nowMs(),
-          })
+          if noctalia.fileExists(blurThumb) then
+            item.blur = blurThumb
+            cache[p].blur = blurThumb
+          end
+          publishThumbUpdate(p, cardThumb, blurThumb)
         end
         pumpThumbQueue(token, cache, deck)
-      end)
+      end
+
+      if tool == "ffmpeg" then
+        -- Single pass: sharp card plus a blurred preview for the fullscreen
+        -- background used while the deck moves. The radius is clamped against
+        -- the scaled frame: ffmpeg errors when the radius exceeds half a
+        -- dimension (extreme aspect ratios), which used to leave both files
+        -- missing and retry the same wallpaper forever.
+        noctalia.runAsync({
+          "ffmpeg", "-y", "-loglevel", "error", "-i", p,
+          "-filter_complex",
+          "[0:v]scale=420:280:force_original_aspect_ratio=decrease,split=2[s][b];[b]boxblur='max(0,min(24,floor(min(w,h)/8)))':3[bl]",
+          "-map", "[s]", "-q:v", "78", cardThumb,
+          "-map", "[bl]", "-q:v", "55", blurThumb,
+        }, onThumbsDone)
+      else
+        local argv = { "magick", p, "-thumbnail", "420x280^", "-gravity", "center", "-extent", "420x280", "-quality", "78", cardThumb }
+        noctalia.runAsync(argv, function(res)
+          if token ~= scanToken then
+            thumbActive = math.max(0, thumbActive - 1)
+            return
+          end
+          if res and res.exitCode == 0 and noctalia.fileExists(cardThumb) then
+            noctalia.runAsync({ "magick", cardThumb, "-blur", "0x8", "-quality", "55", blurThumb }, function()
+              onThumbsDone(res)
+            end)
+          else
+            onThumbsDone(res)
+          end
+        end)
+      end
     end
   end
 
@@ -822,6 +963,9 @@ local function pumpThumbQueue(token: number, cache: { [string]: any }, deck: { a
     thumbQueueHead = 1
     if cacheNeedsSave then
       scheduleCacheAndStateSync(deck, cache, true)
+    end
+    if not pickerPanelOpen and #deck > 0 then
+      pruneOrphanedThumbs(deck, cache, token)
     end
     pumpMatugenQueue(token, cache, deck)
   end
@@ -969,7 +1113,7 @@ local function processScanOutput(stdout: string, dirs: {string}, primaryDir: str
               local sourceColor = nil
               local hueKey = nil
               local thumb = nil
-              local preview = nil
+              local blur = nil
               local resStr = nil
               local topLum = nil
               local isLight = nil
@@ -979,7 +1123,7 @@ local function processScanOutput(stdout: string, dirs: {string}, primaryDir: str
                 sourceColor = cached.sourceColor
                 hueKey = cached.hueKey
                 thumb = cached.thumb
-                preview = cached.preview
+                blur = cached.blur
                 resStr = cached.res
                 topLum = cached.topLum
                 isLight = cached.isLight
@@ -989,18 +1133,27 @@ local function processScanOutput(stdout: string, dirs: {string}, primaryDir: str
                 sourceColor = deckEntry.sourceColor
                 hueKey = deckEntry.hueKey
                 thumb = deckEntry.thumb
-                preview = deckEntry.preview
+                blur = deckEntry.blur
                 topLum = deckEntry.topLum
                 isLight = deckEntry.isLight
               end
 
               -- Only do fileExists check if we have no thumb yet (avoids per-file syscall for known items)
               local effectiveThumb = (thumb and thumb ~= filePath and thumb) or nil
-              if not effectiveThumb then
+              local effectiveBlur = (blur and blur ~= "" and blur) or nil
+              if not effectiveThumb or not effectiveBlur then
                 local key = hashKey(filePath)
-                local cardThumb = THUMB_DIR .. "/" .. key .. "_card.webp"
-                if noctalia.fileExists(cardThumb) then
-                  effectiveThumb = cardThumb
+                if not effectiveThumb then
+                  local cardThumb = THUMB_DIR .. "/" .. key .. "_card.webp"
+                  if noctalia.fileExists(cardThumb) then
+                    effectiveThumb = cardThumb
+                  end
+                end
+                if not effectiveBlur then
+                  local blurThumb = THUMB_DIR .. "/" .. key .. "_blur.webp"
+                  if noctalia.fileExists(blurThumb) then
+                    effectiveBlur = blurThumb
+                  end
                 end
               end
 
@@ -1030,6 +1183,9 @@ local function processScanOutput(stdout: string, dirs: {string}, primaryDir: str
                 item.thumb = effectiveThumb
                 item.preview = effectiveThumb
               end
+              if effectiveBlur then
+                item.blur = effectiveBlur
+              end
               if resStr and resStr ~= "" then item.res = resStr end
               if isSubdir then
                 item.isSubdir = true
@@ -1037,7 +1193,7 @@ local function processScanOutput(stdout: string, dirs: {string}, primaryDir: str
               end
               table.insert(results, item)
 
-              if not effectiveThumb then
+              if not effectiveThumb or not effectiveBlur then
                 table.insert(thumbQueue, item)
               end
               if not hasRealColors then
@@ -1871,7 +2027,10 @@ noctalia.state.watch("deck_command", function(cmd)
       pumpMatugenQueue(scanToken, activeCacheInMemory, activeDeckInMemory)
     end
   elseif action == "prune_cache" then
-    noctalia.runAsync({ "true" }, prunePreviewCache)
+    noctalia.runAsync({ "true" }, function()
+      prunePreviewCache()
+      pruneOrphanedThumbs(activeDeckInMemory, activeCacheInMemory, scanToken)
+    end)
   elseif action == "clear_preview_cache" then
     noctalia.runAsync({ "true" }, clearAllPreviewCache)
   end
@@ -1954,6 +2113,7 @@ function onIpc(event: string, payload: string?)
     toggleFavorite(payload, nil)
   elseif event == "prune_cache" then
     prunePreviewCache()
+    pruneOrphanedThumbs(activeDeckInMemory, activeCacheInMemory, scanToken)
   elseif event == "clear_preview_cache" then
     clearAllPreviewCache()
   end

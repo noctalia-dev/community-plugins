@@ -1,0 +1,41 @@
+{
+  "bar": {
+    "no_profile": "No active profile"
+  },
+  "error": {
+    "config_parse": "Could not parse kanshi configuration.",
+    "config_read": "Could not read kanshi configuration.",
+    "config_read_detail": "The configuration file could not be opened.",
+    "switch_failed": "Could not switch the kanshi profile."
+  },
+  "panel": {
+    "choose": "Choose a display profile",
+    "close": "Close",
+    "empty": "No named profiles found.",
+    "loading": "Loading profiles…",
+    "refresh": "Refresh profile list",
+    "title": "kanshi Profile"
+  },
+  "settings": {
+    "bar": {
+      "label": {
+        "hide_unmatched": {
+          "desc": "Hide the profile name when no profile is matched, leaving only the icon",
+          "label": "Hide label when no profile is active"
+        },
+        "show": {
+          "desc": "Show the widget's text label",
+          "label": "Show label"
+        }
+      }
+    },
+    "config_path": {
+      "description": "Use a configuration file other than kanshi's default path.",
+      "label": "kanshi configuration file"
+    },
+    "profiles_override": {
+      "description": "Manually define kanshi profile names when the default configuration scanning does not produce a correct list.",
+      "label": "Profile list override"
+    }
+  }
+}

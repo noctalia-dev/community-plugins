@@ -17,6 +17,13 @@ end
 
 -- ── process spawning ─────────────────────────────────────────────────────
 
+-- Absolute fallback: the installer's ~/.local/bin may not be on the shell's PATH.
+M.CLAUDE = noctalia.commandExists("claude") and "claude" or noctalia.expandPath("~/.local/bin/claude")
+
+function M.claudeAvailable()
+    return M.CLAUDE == "claude" or noctalia.fileExists(M.CLAUDE)
+end
+
 function M.shellQuote(value)
     return "'" .. value:gsub("'", "'\\''") .. "'"
 end

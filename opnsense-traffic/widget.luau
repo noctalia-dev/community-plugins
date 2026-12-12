@@ -108,7 +108,12 @@ end
 -- The widget foreground the built-in widgets use: the instance's `color`,
 -- else the `color` of the bar it sits on, else on_surface. The script does not
 -- know its instance name, so take the first instance of this widget type.
-local function foreground()
+-- getSetting copies the whole widget and bar config into new tables, so the
+-- result is looked up once: Noctalia re-runs the script when a setting it
+-- read through getSetting changes.
+local foregroundSpec = nil
+
+local function lookUpForeground()
 	local widgets = noctalia.getSetting("widget") or {}
 	local bars = noctalia.getSetting("bar") or {}
 	for _, barName in ipairs(bars.order or {}) do
@@ -123,6 +128,13 @@ local function foreground()
 		end
 	end
 	return "on_surface"
+end
+
+local function foreground()
+	if foregroundSpec == nil then
+		foregroundSpec = lookUpForeground()
+	end
+	return foregroundSpec
 end
 
 -- Color for value, gauge and graph; nil keeps the bar's own foreground.

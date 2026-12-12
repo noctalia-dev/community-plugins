@@ -309,11 +309,6 @@ local function migrateFeeds()
     local ok = pcall(function()
       cfg = noctalia.getConfig("feeds")
     end)
-    if not ok or type(cfg) ~= "table" then
-      ok = pcall(function()
-        cfg = noctalia.getConfig("feed_urls")
-      end)
-    end
     return (ok and type(cfg) == "table") and cfg or nil
   end
   local configured = getFeedsConfig()

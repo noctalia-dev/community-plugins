@@ -35,7 +35,7 @@
       "label": "Notify at (%)"
     },
     "mouse_name": {
-      "description": "Name shown. Leave empty to use the model name from UPower, which can be generic (for example \"Keychron Ultra-Link 8K\").",
+      "description": "Name shown. Leave empty to use the name from UPower (the kernel module always reports \"Keychron M5\").",
       "label": "Mouse name"
     },
     "notify": {

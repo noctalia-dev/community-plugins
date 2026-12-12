@@ -6,8 +6,10 @@
     "day_total": "{date} · {count} contributions",
     "preparing": "Preparing contribution calendar…",
     "summary": "{login} · {count} in the last year · {streak} day streak",
-    "title": "GitHub Contributions",
-    "summary_year": "{login} · {count} contributions in {year}"
+    "summary_half": "{login} · {count} in the last 6 months · {streak} day streak",
+    "summary_year": "{login} · {count} contributions in {year}",
+    "summary_year_half": "{login} · {count} contributions in {year} (last 6 months)",
+    "title": "GitHub Contributions"
   },
   "plugin": {
     "description": "A GitHub contribution calendar as a Noctalia desktop widget.",
@@ -26,6 +28,18 @@
       "description": "Accent color of the contribution heatmap. The four activity levels are derived from this color. The default follows the theme (primary color).",
       "label": "Heatmap color"
     },
+    "heatmap_only": {
+      "description": "Show only the contribution heatmap grid, without the header, footer, or month and weekday labels.",
+      "label": "Heatmap only"
+    },
+    "period": {
+      "description": "Which part of the year the calendar shows. Last 6 months shows only the most recent half, so the widget is shorter.",
+      "label": "Period",
+      "options": {
+        "full": "Full year",
+        "last6": "Last 6 months"
+      }
+    },
     "refresh_interval": {
       "description": "How often GitHub contribution data refreshes automatically.",
       "label": "Refresh interval",
@@ -35,31 +49,27 @@
         "thirty": "Every 30 minutes"
       }
     },
-    "heatmap_only": {
-      "label": "Heatmap only",
-      "description": "Show only the contribution heatmap grid, without the header, footer, or month and weekday labels."
-    },
     "wrap": {
-      "label": "Wrap into rows",
       "description": "Split the year into stacked blocks so the widget is narrower and taller instead of one long strip. Off keeps a single row of weeks.",
+      "label": "Wrap into rows",
       "options": {
+        "four": "4 blocks",
         "off": "Off (one long strip)",
-        "two": "2 blocks",
         "three": "3 blocks",
-        "four": "4 blocks"
+        "two": "2 blocks"
       }
     },
     "year": {
-      "label": "Year",
       "description": "Which year the contribution calendar covers. Changing it refetches the data.",
+      "label": "Year",
       "options": {
         "last12": "Last 12 months",
-        "y2026": "2026",
-        "y2025": "2025",
-        "y2024": "2024",
-        "y2023": "2023",
+        "y2021": "2021",
         "y2022": "2022",
-        "y2021": "2021"
+        "y2023": "2023",
+        "y2024": "2024",
+        "y2025": "2025",
+        "y2026": "2026"
       }
     }
   },

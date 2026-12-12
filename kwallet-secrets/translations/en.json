@@ -3,6 +3,8 @@
     "helper_missing": "scripts/kwallet-nm-agent.py is missing from the plugin directory.",
     "procps_missing": "pkill was not found on PATH (install procps-ng).",
     "python_missing": "python3 was not found on PATH.",
+    "python_path_unusable": "The Python interpreter set in the plugin settings ({path}) cannot import dbus and gi. Install dbus-python and PyGObject for it, or clear the setting.",
+    "python_unusable": "No Python interpreter with dbus-python and PyGObject was found (tried {tried}). Install your distro's python-dbus and python-gobject packages, or set the Python interpreter in the plugin settings.",
     "setsid_missing": "setsid was not found on PATH (install util-linux).",
     "systemd_cat_missing": "systemd-cat was not found on PATH (install systemd)."
   },
@@ -26,6 +28,10 @@
     "handle_vpn": {
       "description": "Also answer VPN requests (OpenVPN and friends, plus NetworkManager's own WireGuard), so VPN secrets come from the wallet instead of a prompt.",
       "label": "Handle VPN connections"
+    },
+    "python_path": {
+      "description": "Interpreter that runs the helper, e.g. /usr/bin/python3. Leave empty to use the first python3 on PATH that has dbus-python and PyGObject, falling back to /usr/bin/python3.",
+      "label": "Python interpreter"
     },
     "unlock_prompt": {
       "description": "Allow KWallet to prompt when the wallet is locked. Turn off to treat a locked wallet as \"no secret\".",

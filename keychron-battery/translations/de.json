@@ -35,7 +35,7 @@
       "label": "Benachrichtigen ab (%)"
     },
     "mouse_name": {
-      "description": "Angezeigter Name. Leer lassen, um den Modellnamen aus UPower zu nehmen; der kann allgemein sein (zum Beispiel „Keychron Ultra-Link 8K“).",
+      "description": "Angezeigter Name. Leer lassen, um den Namen aus UPower zu nehmen (das Kernelmodul meldet immer „Keychron M5“).",
       "label": "Name der Maus"
     },
     "notify": {

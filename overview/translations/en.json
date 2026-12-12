@@ -9,7 +9,6 @@
     "error": "Overview could not read Hyprland's workspaces and windows:",
     "hint": "Click a window to go to it. Drag it onto a workspace to move it.",
     "loading": "Loading…",
-    "no_windows": "No windows open.",
     "not_hyprland": "Overview works on Hyprland.",
     "title": "Overview"
   },
@@ -17,6 +16,14 @@
     "keybind": {
       "description": "A key that opens Overview, such as SUPER + Tab. It is added to Hyprland while Noctalia runs; a key that is already bound is left alone. Empty adds none.",
       "label": "Key binding"
+    },
+    "max_rows": {
+      "description": "The overview grows with each row of workspaces, across all monitors, up to this many rows or the height of the screen; then it scrolls.",
+      "label": "Rows before it scrolls"
+    },
+    "per_row": {
+      "description": "How many workspaces sit side by side. The cards grow or shrink to fill the row.",
+      "label": "Workspaces in a row"
     },
     "previews": {
       "description": "Show a small picture of each window, taken with grim. Off, each window shows its app's icon and title, for systems where grim fails or is slow.",
@@ -27,6 +34,7 @@
     "tooltip": "Overview: all workspaces and windows"
   },
   "workspace": {
+    "empty": "Empty",
     "name": "Workspace {name}",
     "windows": {
       "one": "1 window",

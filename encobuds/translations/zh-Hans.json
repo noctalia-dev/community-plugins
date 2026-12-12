@@ -1,0 +1,106 @@
+{
+  "bar": {
+    "loading": "连接中",
+    "offline": "离线"
+  },
+  "battery": {
+    "case": "充电盒",
+    "left": "左耳",
+    "right": "右耳",
+    "short": {
+      "case": "盒",
+      "left": "左",
+      "right": "右"
+    }
+  },
+  "error": {
+    "command_missing": "无法启动 EncoBuds 命令行工具：插件自带该工具，需要 PATH 中有 python3 3.10 或更新版本。",
+    "failed": "EncoBuds 命令执行失败",
+    "timeout": "EncoBuds 命令超时"
+  },
+  "mode": {
+    "anc": "降噪",
+    "deep": "深度降噪",
+    "light": "轻度降噪",
+    "mid": "中度降噪",
+    "off": "关闭",
+    "short": {
+      "anc": "降噪",
+      "deep": "深度",
+      "light": "轻度",
+      "mid": "中度",
+      "off": "关闭",
+      "smart": "智能",
+      "trans": "通透"
+    },
+    "smart": "智能降噪",
+    "trans": "通透"
+  },
+  "off": "关",
+  "on": "开",
+  "panel": {
+    "about_line": "型号 {product} · 固件 {firmware}",
+    "auto": "自动",
+    "connect": "连接",
+    "connected": "已连接",
+    "cycle": "循环模式",
+    "device_management": "设备管理",
+    "devices": "耳机记住的设备",
+    "disconnect": "断开",
+    "earbud_settings": "耳机设置",
+    "find": "查找我的耳机",
+    "find_hint": "让耳机响铃，方便寻找",
+    "find_ringing": "正在响铃，点击停止",
+    "find_stop": "停止响铃",
+    "game": "游戏模式",
+    "game_hint": "降低音频延迟",
+    "gaming_features": "游戏功能",
+    "mode": "聆听模式",
+    "no_devices": "耳机未上报设备",
+    "not_connected": "未连接",
+    "offline_hint": "先在系统蓝牙里连接耳机，插件会自动重试。",
+    "other_features": "其他功能",
+    "playing": "播放中",
+    "refresh": "刷新",
+    "settings": "插件设置",
+    "standard": "标准",
+    "this_pc": "本机",
+    "volume": "提示音音量",
+    "volume_hint": "耳机自身提示音的音量"
+  },
+  "settings": {
+    "hide_when_offline": {
+      "description": "耳机未连接时隐藏状态栏组件。",
+      "label": "未连接时隐藏"
+    },
+    "scroll_cycle": {
+      "description": "在状态栏组件上滚动滚轮，按 关闭 → 智能降噪 → 通透 循环。",
+      "label": "滚动切换"
+    },
+    "show_battery": {
+      "description": "在状态栏图标旁显示较低一侧耳机的电量。",
+      "label": "显示电量"
+    },
+    "show_mode": {
+      "description": "在状态栏图标旁显示聆听模式。",
+      "label": "显示模式"
+    },
+    "show_product_image": {
+      "description": "在面板中显示 OPPO Enco Air5 Pro 产品图。",
+      "label": "显示产品图"
+    }
+  },
+  "status": {
+    "error": "连接出错",
+    "loading": "正在连接…",
+    "offline": "耳机未连接"
+  },
+  "title": "EncoBuds 耳机",
+  "tooltip": {
+    "game": "游戏模式",
+    "hint": "提示",
+    "mode": "模式",
+    "model": "型号",
+    "scroll": "在状态栏组件上滚动或右键切换聆听模式"
+  }
+}

@@ -11,6 +11,7 @@ local colors = require("./lib/colors.luau")
 
 local DISKSTATS = "/proc/diskstats"
 local SYS_BLOCK = "/sys/block"
+local PANEL_ID = "dmopp/retro-hdd-led:disks"
 -- How often the list of physical disks is refreshed, for hot-plugged drives.
 local RESCAN_MS = 10000
 -- Window for the tooltip rates; shorter would make them jump around.
@@ -36,29 +37,21 @@ local function clampInt(value, low, high, fallback)
 end
 
 local physical = {}
+-- Stable IDs per physical disk, from the last scan.
+local diskIds = {}
 local lastScanMs = nil
 local previous = nil
 local rateBase = nil
 local rateBaseMs = 0
-local pending = false
 local readError = nil
 -- Disks shown and their state at the last sample.
 local names = {}
 local states = {}
 local shownKey = nil
 
--- Whole disks with a backing device: /sys/block lists every block device
--- without its partitions, and only real hardware has a `device` link there.
 local function scanDisks(now)
 	lastScanMs = now
-	local found = {}
-	local entries = noctalia.listDir(SYS_BLOCK) or {}
-	for _, name in ipairs(entries) do
-		if noctalia.fileExists(SYS_BLOCK .. "/" .. name .. "/device") then
-			found[#found + 1] = name
-		end
-	end
-	physical = found
+	physical, diskIds = diskstats.scan(noctalia, SYS_BLOCK)
 end
 
 local function isSplit()
@@ -95,10 +88,7 @@ end
 local function colorsFor(name)
 	local entry = nil
 	if name ~= nil then
-		local map = config("disk_colors", {})
-		if type(map) == "table" then
-			entry = map[name]
-		end
+		entry = diskstats.lookup(config("disk_colors", {}), name, diskIds[name])
 	end
 	-- With the automatic write color on, an empty global write color makes
 	-- forDisk derive it from the read color.
@@ -200,7 +190,6 @@ local function setTooltip(current, rates)
 end
 
 local function onStats(text, err)
-	pending = false
 	local now = noctalia.nowMs()
 	if text == nil then
 		readError = tostring(err or DISKSTATS)
@@ -211,16 +200,18 @@ local function onStats(text, err)
 		return
 	end
 	readError = nil
+	-- The watched disks change only with a rescan or a settings change
+	-- (which clears lastScanMs), so they are worked out only then.
 	if lastScanMs == nil or now - lastScanMs >= RESCAN_MS then
 		scanDisks(now)
+		local watched = diskstats.select(config("disks", {}), physical, config("disk_order", {}), diskIds)
+		if table.concat(watched, ",") ~= table.concat(names, ",") then
+			-- Disks came or went: the rate window has to start over.
+			names = watched
+			rateBase = nil
+		end
 	end
-	local current = diskstats.parse(text)
-	local watched = diskstats.select(config("disks", {}), physical, config("disk_order", {}))
-	if table.concat(watched, ",") ~= table.concat(names, ",") then
-		-- Disks came or went: the rate window has to start over.
-		names = watched
-		rateBase = nil
-	end
+	local current = diskstats.parse(text, names)
 	if previous ~= nil then
 		states = diskstats.activityPerDisk(previous, current, names)
 	else
@@ -241,11 +232,17 @@ local function applyInterval()
 	noctalia.setUpdateInterval(clampInt(config("poll_ms", 100), 30, 1000, 100))
 end
 
+-- A plain read, not readFileAsync: the kernel builds /proc/diskstats from
+-- counters in memory, so the read never waits on a device. Noctalia's async
+-- read zeroes a 4 MiB buffer per call and hands the result back through its
+-- IO pool, which cost more than everything else the widget does.
 function update()
-	if pending then
-		return
-	end
-	pending = noctalia.readFileAsync(DISKSTATS, onStats)
+	onStats(noctalia.readFile(DISKSTATS))
+end
+
+-- A click opens the panel that lists the disks with their stable IDs.
+function onClick()
+	noctalia.togglePanel(PANEL_ID)
 end
 
 function onConfigChanged()

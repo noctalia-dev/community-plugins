@@ -83,6 +83,8 @@ local snapshot = {
   artist = "",
   album = "",
   artUrl = "",
+  artAspect = 1, -- width/height of the art file (1 when unknown)
+  trackUrl = "",
   playing = false,
   canSeek = false,
   canGoNext = false,
@@ -253,8 +255,29 @@ local function currentOffsetMs()
   return lyrics_lib.effectiveOffsetMs(global, override)
 end
 
+-- Overlay surface lifetime (see overlay.luau): show while a track with
+-- lyrics plays, hide on pause/stop/no lyrics. Old hosts without
+-- noctalia.layer: a no-op, the panel and widgets are unaffected.
+local overlayShown = false
+
+local function updateOverlayVisibility()
+  local want = lyrics_lib.overlayVisible({
+    overlay_enabled = noctalia.getConfig("overlay_enabled"),
+    playing = snapshot.playing == true,
+    hasLyrics = #(snapshot.lyrics or {}) > 0,
+    status = snapshot.lyricsStatus,
+  })
+  if want == overlayShown then return end
+  overlayShown = want
+  local api = noctalia.layer
+  if type(api) ~= "table" then return end
+  local fn = want and api.show or api.hide
+  if type(fn) == "function" then pcall(fn, "overlay") end
+end
+
 local function publish()
   snapshot.offsetMs = currentOffsetMs()
+  updateOverlayVisibility()
   noctalia.state.set("media", snapshot)
 end
 
@@ -263,7 +286,7 @@ end
 -- Position is in the signature at 1 s resolution so a seek still publishes.
 local function publishIfChanged()
   local sig = table.concat({ snapshot.title, snapshot.artist, snapshot.album,
-    snapshot.artUrl, tostring(snapshot.playing), tostring(math.floor((snapshot.posSec or 0))),
+    snapshot.artUrl, tostring(snapshot.artAspect), tostring(snapshot.playing), tostring(math.floor(snapshot.posSec or 0)),
     tostring(snapshot.canSeek), tostring(snapshot.canGoNext), tostring(snapshot.canGoPrev),
     tostring(snapshot.hasPlayer), snapshot.lyricsStatus, tostring(#snapshot.lyrics),
     tostring(currentOffsetMs()) }, "\x1f")
@@ -302,6 +325,13 @@ local function acceptLyrics(provider, synced, plain, key)
   return true
 end
 
+-- Shell offline switch (`shell.offline_mode`): block network requests to
+-- lyric providers. Cache, sidecar .lrc and embedded texts keep working as usual.
+local function offlineMode()
+  local ok, v = pcall(function() return noctalia.getSetting("shell.offline_mode") end)
+  return ok and v == true
+end
+
 local function finishEmpty()
   snapshot.lyrics = {}
   snapshot.lyricsStatus = "empty"
@@ -320,12 +350,25 @@ local function finishError(msg)
   publish()
 end
 
+-- Offline: local sources gave nothing and the shell turned the network off. A separate
+-- status, so surfaces show "Offline" instead of "No lyrics found".
+local function finishOffline()
+  snapshot.lyrics = {}
+  snapshot.lyricsStatus = "offline"
+  snapshot.lyricsProvider = ""
+  snapshot.synced = false
+  snapshot.lyricsError = ""
+  publish()
+end
+
 -- Per-word times make the karaoke sweep track the voice. When the text on
 -- screen carries none, ask the word-timed source for the same recording and
 -- swap it in ONLY when the lyrics match line for line: the text the configured
 -- provider gave is never swapped for another variant.
 local function tryWordUpgrade(artist, title, album, durationSec, key, gen, shownSynced)
-  noctalia.runAsync({ "curl", "-sSf", "-m", "4", "--connect-timeout", "2", "-4",
+  -- Offline: the upgrade to a word-timed copy is a network request (lrcmux).
+  if offlineMode() then return end
+  noctalia.runAsync({ "curl", "-sSf", "-m", "8", "--connect-timeout", "5", "-4",
     lrcmuxUrl(artist, title, album, durationSec) }, function(res)
     if gen ~= fetchGeneration or res.exitCode ~= 0 then return end
     local data = type(res.stdout) == "string" and decode(res.stdout) or nil
@@ -383,11 +426,12 @@ local function after(ms, fn)
 end
 
 local function armLoadWatchdog(gen)
-  -- 40 s watchdog: with the new -m 4 curl timeouts the worst LEGAL chain
-  -- (lrcmux + lrclib get + lrclib search + netease + 3 lyric fetches) is
-  -- well under 40 s, while fast-fail now settles the network-down case in
-  -- ~8 s. 75 s left dead "Loading lyrics..." for over a minute.
-  after(40000, function()
+  -- 65 s watchdog: with -m 8 / --connect-timeout 5 the worst LEGAL chain
+  -- (lrcmux + lrclib get + lrclib search + netease + 3 lyric fetches, eight
+  -- requests) is ~64 s on a link that times out every time. 40 s would cut a
+  -- chain that is still honestly working. A dead callback still cannot leave
+  -- the panel on "Loading lyrics..." forever.
+  after(65000, function()
     if not (snapshot.lyricsStatus == "loading") then return end
     -- Generation check ONLY: gen is the load's real identity (key drift must
     -- not bail an in-flight load).
@@ -403,6 +447,7 @@ local function loadLyricsForTrack(artist, title, album, durationSec, key, embedd
   -- refreshPlayer() ticks must treat this track as UNCHANGED (otherwise every
   -- 500ms tick would invalidate the pending fetch and re-start it forever).
   currentTrackKey = key
+  snapshot.trackUrl = trackUrl or snapshot.trackUrl or ""
   snapshot.lyricsStatus = "loading"
   publish()
 
@@ -417,7 +462,22 @@ local function loadLyricsForTrack(artist, title, album, durationSec, key, embedd
   -- 0) sidecar .lrc next to the audio file (user file wins over cache)
   local sidecarRaw = nil
   local sp = lyrics_lib.sidecarLyricPath(trackUrl)
-  if sp then sidecarRaw = noctalia.readFile(sp) end
+  if sp then
+    -- Guard: a sidecar is a regular file of sane size. A FIFO or a huge file
+    -- at that path would block or blow the callback budget on readFile.
+    local info = nil
+    if type(noctalia.fileInfo) == "function" then
+      local okInfo, got = pcall(noctalia.fileInfo, sp)
+      info = okInfo and type(got) == "table" and got or nil
+    end
+    local readable = true
+    if info then
+      if info.isFile == false and info.type ~= nil and info.type ~= "file" then readable = false end
+      if tonumber(info.size or 0) > 524288 then readable = false end
+    end
+    if readable then sidecarRaw = noctalia.readFile(sp) end
+    if sidecarRaw and #sidecarRaw > 524288 then sidecarRaw = nil end
+  end
   if sidecarRaw and acceptLyrics(noctalia.tr("provider.local"), sidecarRaw, "", key) then
     return
   end
@@ -468,7 +528,7 @@ local function loadLyricsForTrack(artist, title, album, durationSec, key, embedd
     -- -f: 4xx/5xx -> non-zero exit (treated as fetch failure, not parse error).
     -- exitCode is passed through so callers can tell "HTTP miss" (curl -f
     -- exit 22) from a transport/network failure (DNS, timeout, conn reset).
-    local argv = { "curl", "-sSf", "-m", "4", "--connect-timeout", "2", "-4" }
+    local argv = { "curl", "-sSf", "-m", "8", "--connect-timeout", "5", "-4" }
     for _, h in ipairs(headers) do
       argv[#argv + 1] = "-H"
       argv[#argv + 1] = h
@@ -576,39 +636,52 @@ local function loadLyricsForTrack(artist, title, album, durationSec, key, embedd
             .. tostring(ranked[i].id) .. "&lv=1&yv=1&tv=-1"
           httpGetH(lyricUrl, neteaseHeaders, function(resp)
             if gen ~= fetchGeneration then return end
-            if resp.ok and type(resp.body) == "string" then
-              local d = decode(resp.body)
-              -- word-timed yrc first: the karaoke sweep rides on per-word times
-              local yrc = type(d) == "table" and d.yrc and type(d.yrc.lyric) == "string"
-                and d.yrc.lyric or ""
-              local lrc = lyrics_lib.yrcToLrc(yrc)
-              if lrc == "" then
-                lrc = type(d) == "table" and d.lrc and type(d.lrc.lyric) == "string"
-                  and trim(d.lrc.lyric) or ""
-              end
-              if lrc ~= "" then
-                lrc = stripNetEaseMeta(lrc)
-                if trim(lrc) ~= "" then
-                  if isPlaceholderLyrics(lrc) then
-                    -- instrumental placeholder (纯音乐/暂无歌词): next candidate
-                    tryLyric(i + 1)
-                    return
-                  end
-                  if lrcIsSynced(lrc) then
-                    if not acceptAndCache("NetEase", lrc, "") then
-                      tryLyric(i + 1)  -- parsed but unusable: next candidate
-                    end
-                    return
-                  end
-                  -- plain (untimed) LRC: keep as the fallback, keep hunting
-                  -- for a synced copy in the remaining candidates
-                  if not firstPlain then firstPlain = lrc end
-                end
-              end
-            else
+            if not (resp.ok and type(resp.body) == "string") then
               anyNetworkError = true
+              tryLyric(i + 1)
+              return
             end
-            tryLyric(i + 1)
+            local d = decode(resp.body)
+            -- word-timed yrc first: the karaoke sweep rides on per-word times
+            local yrc = type(d) == "table" and type(d.yrc) == "table"
+              and type(d.yrc.lyric) == "string" and d.yrc.lyric or ""
+            local lrcRaw = type(d) == "table" and type(d.lrc) == "table"
+              and type(d.lrc.lyric) == "string" and trim(d.lrc.lyric) or ""
+            -- The rest is TEXT work: yrc->LRC, metadata strip, parse. On a
+            -- word-timed lyric those measured 24.7 ms against the host's 25 ms
+            -- per-callback CPU budget (issue #1692), so one dense track killed
+            -- the callback and the chain reported a bogus network error. Run it
+            -- in a FRESH callback: every callback starts with a clean budget.
+            noctalia.runAsync({ "sleep", "0.02" }, function()
+              if gen ~= fetchGeneration then return end
+              local lrc = yrc ~= "" and lyrics_lib.yrcToLrc(yrc) or ""
+              if lrc == "" then lrc = lrcRaw end
+              if lrc == "" then
+                tryLyric(i + 1)
+                return
+              end
+              providerServed = true
+              lrc = stripNetEaseMeta(lrc)
+              if trim(lrc) == "" then
+                tryLyric(i + 1)
+                return
+              end
+              if isPlaceholderLyrics(lrc) then
+                -- instrumental placeholder (纯音乐/暂无歌词): next candidate
+                tryLyric(i + 1)
+                return
+              end
+              if lrcIsSynced(lrc) then
+                if not acceptAndCache("NetEase", lrc, "") then
+                  tryLyric(i + 1)  -- parsed but unusable: next candidate
+                end
+                return
+              end
+              -- plain (untimed) LRC: keep as the fallback, keep hunting
+              -- for a synced copy in the remaining candidates
+              if not firstPlain then firstPlain = lrc end
+              tryLyric(i + 1)
+            end)
           end)
         end
         tryLyric(1)
@@ -697,9 +770,22 @@ local function loadLyricsForTrack(artist, title, album, durationSec, key, embedd
           -- Score every candidate; keep the top-scoring ones. If exactly one
           -- wins, accept it directly. If several tie, surface them in the
           -- snapshot so the panel can offer a "choose lyrics" selector.
+          -- Only candidates that ARE this recording get in: title equal,
+          -- duration within 5 s, artist matching. Without this filter a
+          -- same-title live/remix version won a score-0 tie and its timings
+          -- desynced the whole track (the other lyric plugins reject those).
+          local matched = {}
+          for _, cand in ipairs(list) do
+            if lyrics_lib.trackMatches(
+              { title = title, artist = artist, durationSec = durationSec },
+              { title = cand.trackName, artist = cand.artistName,
+                duration = cand.duration }) then
+              matched[#matched + 1] = cand
+            end
+          end
           local best, bestScore = nil, -1
           local ties = {}
-          for _, cand in ipairs(list) do
+          for _, cand in ipairs(matched) do
             local score = 0
             if trim(cand.artistName or "") == artist then score = score + 2 end
             if trim(cand.trackName or "") == title then score = score + 2 end
@@ -764,7 +850,15 @@ local function loadLyricsForTrack(artist, title, album, durationSec, key, embedd
       if not acceptAndCache(stash.provider, stash.synced, stash.plain) then
         finishEmpty()
       end
-    elseif isError then
+    elseif providerServed then
+      -- A provider DID return lyric text, but no candidate survived parsing
+      -- or matching. Saying "network error" here is a lie that sent users
+      -- chasing their connection (issue #1692).
+      finishError(noctalia.tr("service.lyrics-unusable"))
+    elseif isError and cleanMisses == 0 then
+      -- "unreachable" only when EVERY provider failed at the transport level.
+      -- One slow provider (lrcmux times out at 4 s) among honest misses must
+      -- report the truthful "No lyrics found" (VM test 2026-11-25).
       finishError(noctalia.tr("service.lyrics-unreachable"))
     else
       finishEmpty()
@@ -774,14 +868,24 @@ local function loadLyricsForTrack(artist, title, album, durationSec, key, embedd
   local order = lyrics_lib.sourceOrder(noctalia.getConfig("source_order"))
   local stageIdx = 0
   local netErrors = 0
+  local cleanMisses = 0
+  -- set as soon as ANY provider hands back lyric text (even if it is later
+  -- rejected), so the final message can tell "nothing came back" from
+  -- "something came back and was unusable".
+  local providerServed = false
   local function runStage(stash, isError)
     if gen ~= fetchGeneration then return end
-    if isError then netErrors = netErrors + 1 end
+    if isError then
+      netErrors = netErrors + 1
+    elseif stageIdx > 0 then
+      cleanMisses = cleanMisses + 1
+    end
     -- Fast-fail: two transport failures on an empty stash mean the network is
     -- down; stop chaining (one dead host alone must not abort: the next
     -- provider may answer).
     if netErrors >= 2 and stash == nil and snapshot.lyricsStatus == "loading" then
-      finishError(noctalia.tr("service.lyrics-unreachable"))
+      finishError(noctalia.tr(providerServed and "service.lyrics-unusable"
+        or "service.lyrics-unreachable"))
       return
     end
     stageIdx = stageIdx + 1
@@ -792,7 +896,13 @@ local function loadLyricsForTrack(artist, title, album, durationSec, key, embedd
       finalSettle(stash, isError)
     end
   end
-  runStage(nil, false)
+  -- Offline: local sources (sidecar/catalog/embedded/cache) have already run
+  -- above — what remains is the network, which shell offline_mode forbids.
+  if offlineMode() then
+    finishOffline()
+  else
+    runStage(nil, false)
+  end
 end
 
 local function invalidateLyrics()
@@ -843,7 +953,7 @@ function openLyricChoices()
 
   local searchUrl = "https://lrclib.net/api/search?track_name=" .. noctalia.string.urlEncode(title)
     .. "&artist_name=" .. noctalia.string.urlEncode(artist)
-  noctalia.runAsync({ "curl", "-sSf", "-m", "4", "--connect-timeout", "2", "-4", "-H", "User-Agent: " .. LRCLIB_UA, searchUrl },
+  noctalia.runAsync({ "curl", "-sSf", "-m", "8", "--connect-timeout", "5", "-4", "-H", "User-Agent: " .. LRCLIB_UA, searchUrl },
     function(result)
       if pickGen ~= variantPickGeneration then return end
       -- the track changed while the search was in flight: drop the stale list
@@ -865,6 +975,10 @@ function openLyricChoices()
                   title = c.trackName or "", artist = c.artistName or "",
                   album = c.albumName or "", duration = c.duration or 0,
                   synced = synced, plain = plain,
+                  -- First lyric lines, so the picker is not a list of names:
+                  -- two candidates of the same song look identical otherwise.
+                  preview = lyrics_lib.previewLines(synced ~= "" and synced or plain, 2),
+                  wordTimed = synced:find("<%d+:%d%d") ~= nil,
                 }
               end
             end
@@ -961,6 +1075,7 @@ local function clearPlayer()
   if snapshot.hasPlayer or snapshot.title ~= "" then
     snapshot.hasPlayer = false
     snapshot.title, snapshot.artist, snapshot.album, snapshot.artUrl = "", "", "", ""
+    snapshot.trackUrl = ""
     snapshot.playing = false
     invalidateLyrics()
     publish()
@@ -1004,9 +1119,24 @@ local function artDestFor(url, ext)
   return dir .. "/art-" .. string.format("%08x", h) .. ext
 end
 
+-- Art aspect (w/h), parsed once per file: ui.image sizes itself from the
+-- container width and derives the height from the SOURCE aspect, so a square
+-- panel needs the number to fill the frame for non-square covers.
+local artAspectCache = {}
+local function aspectFor(path)
+  if not path or path == "" then return 1 end
+  local hit = artAspectCache[path]
+  if hit then return hit end
+  local ok, asp = pcall(lyrics_lib.imageAspect, path)
+  asp = (ok and type(asp) == "number" and asp > 0.05 and asp < 20) and asp or 1
+  artAspectCache[path] = asp
+  return asp
+end
+
 -- Publish a snapshot carrying a concrete local path (or "" while unresolved).
 local function publishArt(path)
   snapshot.artUrl = path or ""
+  snapshot.artAspect = aspectFor(snapshot.artUrl)
   publish()
 end
 
@@ -1098,6 +1228,7 @@ local function normalizeBusctlFields(f)
     artist = fa,
     album = parseBusctlVariant(f.album) or "",
     artUrl = parseBusctlVariant(f.art_url) or "",
+    trackUrl = parseBusctlVariant(f.track_url) or parseBusctlVariant(f.url) or parseBusctlVariant(f.xesam_url) or "",
     playing = (parseBusctlVariant(f.playback_status) == "Playing"),
     lengthUs = tonumber(parseBusctlVariant(f.length_us)) or 0,
     posUs = tonumber(parseBusctlVariant(f.position_us)) or 0,
@@ -1113,8 +1244,11 @@ end
 
 -- Plain-fields contract: title/artist split, seconds-based units accepted.
 local function applyPlayer(n)
-    local title = n.title or ""
-    local artist = n.artist or ""
+    -- yt-music folds "Artist - Title" into xesam:title with an empty artist.
+    -- Split CENTRALLY so the mediaPlayer() path — which hands plain fields over
+    -- directly, bypassing normalizeBusctlFields — gets the same treatment
+    -- (VM test 2026-11-25: the panel showed the folded pair unsplit).
+    local title, artist = lyrics_lib.splitTitleArtist(n.title or "", n.artist or "")
     local album = n.album or ""
     local rawArtUrl = n.artUrl or ""
     local playing = n.playing == true
@@ -1139,13 +1273,17 @@ local function applyPlayer(n)
     end
 
     -- art may be a remote URL: resolve to a local file (async) before rendering
-    resolveArt(rawArtUrl, key, function(path) snapshot.artUrl = path end)
+    resolveArt(rawArtUrl, key, function(path)
+      snapshot.artUrl = path
+      snapshot.artAspect = aspectFor(path)
+    end)
 
     snapshot.hasPlayer = true
     snapshot.playerName = ident
     snapshot.title = title
     snapshot.artist = artist
     snapshot.album = album
+    snapshot.trackUrl = n.trackUrl or n.track_url or ""
     snapshot.playing = playing
     snapshot.canSeek = canSeek
     snapshot.canGoNext = canNext
@@ -1189,7 +1327,7 @@ local function applyPlayer(n)
 end
 
 local function refreshPlayer()
-  -- Sync path: noctalia.mediaPlayer() (plugin_api 51) — без busctl и колбэка.
+  -- Sync path: noctalia.mediaPlayer() (plugin_api 51) — no busctl, no callback.
   do
     local ok, resp = pcall(function() return noctalia.mediaPlayer() end)
     if ok then
@@ -1206,8 +1344,8 @@ local function refreshPlayer()
   -- The in-flight guard must SELF-HEAL... when the async callback is lost —
   -- host spawn saturation during a burst of track flips — a plain boolean
   -- stayed set forever, the poll died and the snapshot froze on one track
-  -- while the interpolated clock kept running (owner: "плагин завис на треке,
-  -- время улетело"). A refresh stuck longer than 5 s is presumed dead and
+  -- while the interpolated clock kept running (owner: "the plugin hung on a track,
+  -- the time ran away"). A refresh stuck longer than 5 s is presumed dead and
   -- the poll re-arms.
   if refreshInFlight and (nowMs() - refreshStartedMs) < 5000 then return end
   refreshInFlight = true
@@ -1337,7 +1475,10 @@ noctalia.state.watch("panel_req", function(value)
   elseif value.action == "openLyricChoices" then
     -- User opened the lyrics-variant picker: fetch LRCLIB search candidates
     -- on demand and publish the list without touching the playing lyrics.
-    openLyricChoices()
+    -- Offline: candidates come from the network only — there is nothing to search.
+    if not offlineMode() then
+      openLyricChoices()
+    end
   elseif value.action == "adjustOffset" then
     -- per-track offset: delta ms (or reset to global). Rebuild timeline.
     local key = snapshotKey()
@@ -1354,13 +1495,69 @@ noctalia.state.watch("panel_req", function(value)
     -- snapshot.lyricsCandidates otherwise. The list is kept so the picker
     -- can be re-opened and the variant switched again at any time.
     applyLyricVariant(tonumber(value.index) or 0)
+  elseif value.action == "exportLrc" then
+    -- Save the current lyrics as a .lrc file: sidecar next to a local audio
+    -- file, otherwise the configured folder / the plugin data dir. An
+    -- existing .lrc is never overwritten (the owner's file wins).
+    local lines = snapshot.lyrics or {}
+    local body = lyrics_lib.serializeLrc(lines)
+    local localDir = noctalia.getConfig("local_lyrics_dir")
+    if type(localDir) == "string" and localDir ~= "" then localDir = noctalia.expandPath(localDir) end
+    local path = lyrics_lib.exportLrcPath(snapshot.trackUrl, snapshot.artist, snapshot.title, noctalia.pluginDataDir(), localDir)
+    if path and path ~= "" then
+      local exists = false
+      local okr, raw = pcall(function() return noctalia.readFile(path) end)
+      if okr and type(raw) == "string" and raw ~= "" then exists = true end
+      if not exists then
+        local fe = nil
+        local feok = pcall(function() fe = noctalia.fileExists(path) end)
+        if feok and fe == true then exists = true end
+      end
+      -- "Show in folder" button: plugin_api 56 calls the handler by its global
+      -- name (a closure in `options` is not callable across the host boundary).
+      -- Old shells reject action options - the first call tries with buttons,
+      -- the retry falls back to a plain toast (same pattern as 19e06b7).
+      local opts = {
+        actions = {
+          { id = "reveal", label = noctalia.tr("export.show-in-folder") },
+        },
+        onAction = "onExportNotifyAction",
+        context = path,
+      }
+      local function toast(trkey)
+        local okn = pcall(function() noctalia.notify(noctalia.tr(trkey), path, opts) end)
+        if not okn then
+          pcall(function() noctalia.notify(noctalia.tr(trkey), path) end)
+        end
+      end
+      if exists then
+        toast("export.already-exists")
+      else
+        local wok = pcall(function() noctalia.writeFile(path, body) end)
+        if wok then
+          toast("export.success")
+        else
+          pcall(function() noctalia.notify(noctalia.tr("export.error"), path) end)
+        end
+      end
+    end
   elseif value.action == "repaint" then
-    -- Панель изменила локальный флаг (hover). Публикуем НЕ здесь, а на своём
-    -- тике: state.set из pointer-callback не должен перестраивать дерево
-    -- панели в том же dispatch.
+    -- The panel changed a local flag (hover). Publish NOT here, but on its own
+    -- tick: state.set from a pointer callback must not rebuild the panel tree
+    -- in the same dispatch.
     pendingRepaint = true
   end
 end)
+
+-- Handler for the "Show in folder" button of export notifications (plugin_api 56
+-- calls it by global name, so the name survives a hot reload).
+function onExportNotifyAction(id, ctx)
+  if id == "reveal" and type(ctx) == "string" and ctx ~= "" then
+    local fn = noctalia.revealPath
+    if type(fn) ~= "function" then fn = noctalia.openPath end
+    if type(fn) == "function" then pcall(fn, ctx) end
+  end
+end
 
 -- ============================= lifecycle =============================
 
@@ -1380,7 +1577,9 @@ function onConfigChanged()
 end
 
 function onEnable()
+  overlayShown = false
   publish()
+  updateOverlayVisibility()
   refreshPlayer()
 end
 
@@ -1396,6 +1595,17 @@ function onResume()
   pcall(function() noctalia.setUpdateInterval(POLL_MS) end)
   refreshPlayer()
   publish()
+  -- Coming back from suspend the player may have moved on and a lookup may
+  -- have died with the network. Re-run it once, after the link is up.
+  local gen = fetchGeneration
+  after(3000, function()
+    if gen ~= fetchGeneration then return end
+    if snapshot.lyricsStatus == "loading" or snapshot.lyricsStatus == "error" then
+      local key = snapshotKey()
+      loadLyricsForTrack(snapshot.artist, snapshot.title, snapshot.album,
+        snapshot.lengthSec, key, (embeddedCacheKey == key) and embeddedCache or "")
+    end
+  end)
 end
 
 function update()

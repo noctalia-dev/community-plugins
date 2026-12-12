@@ -10,9 +10,14 @@
 
 id = "tranzem/media-lyrics"
 name = "Media Lyrics"
-version = "1.1.0"
-# plugin_api = 51: enables follow-layer panels and newer UI.
-plugin_api = 51
+version = "1.4.0"
+# plugin_api = 56 (Noctalia 5.6.0). The manifest must declare the HIGHEST
+# level the code actually calls: service.luau uses notify options `actions` /
+# `onAction` (level 56) for the "Save .lrc" toast. It was declared 52, so on a
+# 5.5.x host the toast silently lost its button instead of the plugin
+# reporting an honest incompatibility. Level 52 features (paint-only
+# translateY, clip) are all still used and included.
+plugin_api = 56
 author = "tranzem"
 license = "MIT"
 tags = ["media", "music", "panel", "service", "desktop"]
@@ -70,6 +75,32 @@ type = "string"
 label_key = "settings.source_order.label"
 description_key = "settings.source_order.description"
 default = "lrcmux, lrclib, netease"
+
+# Pause marker: during long instrumental gaps the lyric line is replaced by a
+# marker (lyrics_lib.activeOrPause). pause_gap_ms selects what counts as a long
+# gap: between the line's estimated sung end and the start of the next line.
+[[setting]]
+key = "pause_marker"
+type = "bool"
+label_key = "settings.pause_marker.label"
+description_key = "settings.pause_marker.description"
+default = true
+
+[[setting]]
+key = "pause_marker_text"
+type = "string"
+label_key = "settings.pause_marker_text.label"
+description_key = "settings.pause_marker_text.description"
+default = "♪♪♪"
+
+[[setting]]
+key = "pause_gap_ms"
+type = "int"
+label_key = "settings.pause_gap_ms.label"
+description_key = "settings.pause_gap_ms.description"
+default = 5000
+min = 500
+max = 60000
 
 # Player filtering: comma-separated identity or bus-name substrings. When
 # allowlist is non-empty, only matching players are shown; blocklist excludes
@@ -254,6 +285,18 @@ entry = "desktop.luau"
   min = 160
   max = 4000
 
+  # Cover background shape. On (default): the art reaches the widget edges - no
+  # frame from the host padding, corners follow the widget rounding (slightly
+  # blunter than the radius value, because the host clamps nodes to the content
+  # box). Off: the art is a rounded block inside the padding with exactly the
+  # radius you set, at the cost of a thin frame.
+  [[desktop_widget.setting]]
+  key = "cover_bleed"
+  type = "bool"
+  label_key = "settings.desktop_cover_bleed.label"
+  description_key = "settings.desktop_cover_bleed.description"
+  default = true
+
   # Lyric rows only; header and transport keep their own sizes. Row height is
   # font_size + 4 px (measured: 12px text renders a 16px line, 14px -> 18px).
   [[desktop_widget.setting]]
@@ -407,7 +450,57 @@ keyboard_focus = "none"
 dismiss_on_outside_click = false
 persistent = true
 
+# Desktop overlay settings
+[[setting]]
+key = "overlay_enabled"
+type = "bool"
+label_key = "settings.overlay_enabled.label"
+description_key = "settings.overlay_enabled.description"
+default = false
+
+[[setting]]
+key = "overlay_lines"
+type = "int"
+label_key = "settings.overlay_lines.label"
+description_key = "settings.overlay_lines.description"
+default = 1
+min = 1
+max = 3
+
+[[setting]]
+key = "overlay_anchor"
+type = "select"
+label_key = "settings.overlay_anchor.label"
+description_key = "settings.overlay_anchor.description"
+default = "bottom"
+options = [
+  { value = "top", label_key = "settings.overlay_anchor.options.top" },
+  { value = "center", label_key = "settings.overlay_anchor.options.center" },
+  { value = "bottom", label_key = "settings.overlay_anchor.options.bottom" },
+]
+
+# Album art dimmed behind the panel content (opt-in)
+[[setting]]
+key = "cover_background"
+type = "bool"
+label_key = "settings.cover_background.label"
+description_key = "settings.cover_background.description"
+default = false
+
 # Control-center tile: quick panel open.
 [[shortcut]]
 id = "toggle"
 entry = "shortcut.luau"
+
+# Full-screen click-through karaoke overlay (opt-in). The service shows it
+# only while a track with lyrics plays and hides it on pause/stop, so the
+# surface is lazy. An empty input region keeps desktop clicks below it, and
+# it never takes keyboard focus.
+[[layer]]
+id = "overlay"
+entry = "overlay.luau"
+layer = "top"
+anchors = ["top", "bottom", "left", "right"]
+exclusive_zone = -1
+click_through = true
+keyboard = "none"

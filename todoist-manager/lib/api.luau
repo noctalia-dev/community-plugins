@@ -50,6 +50,10 @@ function M.priorityFromApi(n)
 end
 
 -- ── error classification (plan §1.3) ────────────────────────────
+-- Set by the service: called once per completed request with the same table
+-- the caller receives.
+M.onResult = nil
+
 function M.classify(status)
 	if status == 401 then
 		return "auth"
@@ -101,30 +105,25 @@ function M.buildQuery(params, cursor)
 end
 
 -- ── single request ──────────────────────────────────────────────
--- cb({ ok, status, data, err = { kind, status, message } })
--- body may be nil (GET / DELETE without payload).
+-- Shared transport. `payload` is already encoded and `contentType` is explicit
+-- because the Sync endpoint takes a form-encoded body while every REST call is
+-- JSON.
 --
 -- POST with an empty body is special: noctalia.http's curl path sets
 -- CURLOPT_POST but only sets CURLOPT_POSTFIELDS when the body is non-empty.
 -- Without POSTFIELDS, libcurl reads the request body from stdin and blocks
 -- the shell's main thread — the Complete/Reopen freeze. Body-less POSTs
 -- (close/reopen) therefore send "{}"; Todoist accepts it (live-verified).
-function M.request(token, method, path, body, cb)
+local function send(token, method, path, payload, contentType, cb)
 	local headers = {
 		M.authHeader(token),
 		"Accept: application/json",
 	}
-	local payload = ""
-	if body ~= nil then
-		local encoded, err = noctalia.json.encode(body)
-		if not encoded then
-			cb({ ok = false, status = 0, err = { kind = "validation", status = 0, message = tostring(err) } })
-			return
-		end
-		payload = encoded
-		table.insert(headers, "Content-Type: application/json")
+	local body = payload
+	if body ~= nil and body ~= "" then
+		table.insert(headers, "Content-Type: " .. (contentType or "application/json"))
 	elseif method == "POST" then
-		payload = "{}"
+		body = "{}"
 		table.insert(headers, "Content-Type: application/json")
 	end
 
@@ -136,13 +135,19 @@ function M.request(token, method, path, body, cb)
 			return
 		end
 		settled = true
+		-- Single place where every request's outcome can be observed. The
+		-- service uses it to infer connectivity, since the runtime has no
+		-- network-state API.
+		if M.onResult ~= nil then
+			M.onResult(result)
+		end
 		cb(result)
 	end
 
 	local accepted = noctalia.http({
 		url = M.BASE .. path,
 		method = method,
-		body = payload,
+		body = body,
 		headers = headers,
 		follow_redirects = false,
 	}, function(res)
@@ -150,8 +155,8 @@ function M.request(token, method, path, body, cb)
 		if status >= 200 and status < 300 then
 			local data = nil
 			if status ~= 204 and res.body ~= nil and res.body ~= "" then
-				local decoded = noctalia.json.decode(res.body)
-				if decoded == nil then
+				local ok, decoded = pcall(noctalia.json.decode, res.body)
+				if not ok or decoded == nil then
 					finish({ ok = false, status = status, err = { kind = "server", status = status, message = "bad json" } })
 					return
 				end
@@ -170,6 +175,41 @@ function M.request(token, method, path, body, cb)
 	if not accepted then
 		finish({ ok = false, status = 0, err = { kind = "network", status = 0, message = "request not accepted" } })
 	end
+end
+
+-- cb({ ok, status, data, err = { kind, status, message } })
+-- body may be nil (GET / DELETE without payload); otherwise it is JSON-encoded.
+function M.request(token, method, path, body, cb)
+	-- "" not nil: callers have always handed GET/DELETE an empty body, and the
+	-- runtime distinguishes the two.
+	local payload = ""
+	if body ~= nil then
+		local encoded, err = noctalia.json.encode(body)
+		if not encoded then
+			cb({ ok = false, status = 0, err = { kind = "validation", status = 0, message = tostring(err) } })
+			return
+		end
+		payload = encoded
+	end
+	send(token, method, path, payload, "application/json", cb)
+end
+
+-- Sync batch. One request carries up to 100 commands, each with a client uuid;
+-- Todoist skips a uuid it has already applied, so replaying the exact same
+-- batch is safe in a way that REST v1 offers no equivalent for. This is the
+-- only endpoint here that is form-encoded: the body is
+-- `commands=<urlencoded JSON array>`.
+function M.syncCommands(token, commands, cb)
+	if type(commands) ~= "table" or #commands == 0 then
+		cb({ ok = false, status = 0, err = { kind = "validation", status = 0, message = "syncCommands requires at least one command" } })
+		return
+	end
+	local encoded, err = noctalia.json.encode(commands)
+	if not encoded then
+		cb({ ok = false, status = 0, err = { kind = "validation", status = 0, message = tostring(err) } })
+		return
+	end
+	send(token, "POST", "/sync", "commands=" .. noctalia.string.urlEncode(encoded), "application/x-www-form-urlencoded", cb)
 end
 
 -- ── paginated read ──────────────────────────────────────────────
@@ -240,13 +280,43 @@ function M.filterTasks(token, query, cb)
 end
 
 -- Quick Add: natural-language capture parsed by Todoist itself.
--- The server answers 200 with an empty body, so success carries no task id.
+-- For single-line notes, ' // <description>' is appended so Todoist NLP populates
+-- the task description directly. For multiline notes, Quick Add's NLP parser
+-- fails on newlines and would treat ' // ' as part of the title; instead, the
+-- task is created cleanly and its description updated with full line breaks.
 function M.quickAdd(token, text, note, cb)
 	local body = { text = text }
+	local trimmedNote = nil
 	if note ~= nil and note ~= "" then
-		body.note = note
+		trimmedNote = tostring(note):match("^%s*(.-)%s*$")
+		if trimmedNote ~= "" then
+			local hasNewline = trimmedNote:find("\n", 1, true) ~= nil
+			local hasDelimiter = text:match("%s//") ~= nil or text:sub(1, 2) == "//"
+			if not hasNewline and not hasDelimiter then
+				body.text = text .. " // " .. trimmedNote
+			end
+			body.note = trimmedNote
+		else
+			trimmedNote = nil
+		end
 	end
-	M.request(token, "POST", "/tasks/quick", body, cb)
+	M.request(token, "POST", "/tasks/quick", body, function(r)
+		if not r.ok then
+			cb(r)
+			return
+		end
+		if trimmedNote ~= nil and trimmedNote:find("\n", 1, true) ~= nil and r.data and r.data.id then
+			M.updateTask(token, r.data.id, { description = trimmedNote }, function(ur)
+				if ur.ok and ur.data then
+					cb({ ok = true, status = r.status, data = ur.data })
+				else
+					cb(r)
+				end
+			end)
+		else
+			cb(r)
+		end
+	end)
 end
 
 -- Lightweight credential probe: one page of projects.
@@ -296,13 +366,17 @@ local function invalid(message)
 end
 
 -- Structured create. Unlike quickAdd this returns the new task (with its id).
--- fields: content (required), project_id, section_id, priority, description,
--- due_string, labels.
+-- fields: content (required), project_id, section_id, parent_id, priority,
+-- description, due_string, labels.
+-- `parent_id` makes the task a sub-task; the API inherits the parent's project
+-- when project_id is omitted, and rejects a section_id that belongs to another
+-- project.
 function M.createTask(token, fields, cb)
 	local body, n = pick(fields, {
 		content = true,
 		project_id = true,
 		section_id = true,
+		parent_id = true,
 		priority = true,
 		description = true,
 		due_string = true,
@@ -315,8 +389,36 @@ function M.createTask(token, fields, cb)
 	M.request(token, "POST", "/tasks", body, cb)
 end
 
+-- ── search ─────────────────────────────────────────────────────
+-- Characters the filter parser reads as operators. Escaping them with a
+-- backslash is what the filter docs prescribe for literal `#`/`&` in names and
+-- what Todoist's own SDK does for search terms, so user text cannot change the
+-- meaning of the query.
+function M.escapeFilterTerm(term)
+	term = tostring(term or "")
+	term = noctalia.string.trim((term:gsub("%s+", " ")))
+	term = term:gsub("\\", "\\\\")
+	term = term:gsub("([&|!(),*%%#@])", "\\%1")
+	return term
+end
+
+-- Full-text search over task content and descriptions. `search: a b` matches
+-- tasks containing all of the words, in any order (no quoting needed).
+function M.searchTasks(token, query, cb)
+	local term = M.escapeFilterTerm(query)
+	if term == "" then
+		cb(invalid("searchTasks requires a query"))
+		return
+	end
+	getAll(token, "/tasks/filter", { query = "search: " .. term }, cb)
+end
+
+local function taskPath(id, suffix)
+	return "/tasks/" .. noctalia.string.urlEncode(tostring(id)) .. (suffix or "")
+end
+
 function M.getTask(token, id, cb)
-	M.request(token, "GET", "/tasks/" .. tostring(id), nil, cb)
+	M.request(token, "GET", taskPath(id), nil, cb)
 end
 
 -- Partial update; returns the full updated task object (200, not 204).
@@ -326,7 +428,7 @@ function M.updateTask(token, id, changes, cb)
 		cb(invalid("updateTask: no supported fields (content, description, priority, due_string, due_date, due_datetime, labels)"))
 		return
 	end
-	M.request(token, "POST", "/tasks/" .. tostring(id), body, cb)
+	M.request(token, "POST", taskPath(id), body, cb)
 end
 
 -- Move to a project and/or section; at least one is required ({} is a 400).
@@ -344,24 +446,65 @@ function M.moveTask(token, id, projectId, sectionId, cb)
 		cb(invalid("moveTask requires a project_id or section_id"))
 		return
 	end
-	M.request(token, "POST", "/tasks/" .. tostring(id) .. "/move", body, cb)
+	M.request(token, "POST", taskPath(id, "/move"), body, cb)
 end
 
 -- Close / reopen answer 204 with no body. A closed task stays readable:
 -- GET /tasks/{id} returns it with checked=true and completed_at set.
 function M.closeTask(token, id, cb)
-	M.request(token, "POST", "/tasks/" .. tostring(id) .. "/close", nil, cb)
+	M.request(token, "POST", taskPath(id, "/close"), nil, cb)
 end
 
 function M.reopenTask(token, id, cb)
-	M.request(token, "POST", "/tasks/" .. tostring(id) .. "/reopen", nil, cb)
+	M.request(token, "POST", taskPath(id, "/reopen"), nil, cb)
 end
 
 -- Delete answers 204; a later GET /tasks/{id} is 404. This wrapper does NOT
 -- fold 404 into success — the service decides that, because for delete a 404
 -- means the task is already gone (success for the user's intent).
 function M.deleteTask(token, id, cb)
-	M.request(token, "DELETE", "/tasks/" .. tostring(id), nil, cb)
+	M.request(token, "DELETE", taskPath(id), nil, cb)
+end
+
+-- ── entity creation ───────────────────────────────────────────
+-- POST /projects { name, color?, parent_id? }, POST /sections
+-- { project_id, name }, POST /labels { name }. Each returns the new object.
+function M.createProject(token, fields, cb)
+	local name = noctalia.string.trim(tostring((fields and fields.name) or ""))
+	if name == "" then
+		cb(invalid("createProject requires a name"))
+		return
+	end
+	local body = { name = name }
+	if type(fields.color) == "string" and fields.color ~= "" then
+		body.color = fields.color
+	end
+	if type(fields.parent_id) == "string" and fields.parent_id ~= "" then
+		body.parent_id = fields.parent_id
+	end
+	M.request(token, "POST", "/projects", body, cb)
+end
+
+function M.createSection(token, projectId, name, cb)
+	name = noctalia.string.trim(tostring(name or ""))
+	if type(projectId) ~= "string" or projectId == "" then
+		cb(invalid("createSection requires a project_id"))
+		return
+	end
+	if name == "" then
+		cb(invalid("createSection requires a name"))
+		return
+	end
+	M.request(token, "POST", "/sections", { project_id = projectId, name = name }, cb)
+end
+
+function M.createLabel(token, name, cb)
+	name = noctalia.string.trim(tostring(name or ""))
+	if name == "" then
+		cb(invalid("createLabel requires a name"))
+		return
+	end
+	M.request(token, "POST", "/labels", { name = name }, cb)
 end
 
 -- ── Phase 2: extra reads ────────────────────────────────────────
@@ -397,8 +540,8 @@ function M.errorMessage(body)
 	if type(body) ~= "string" or body == "" then
 		return nil
 	end
-	local decoded = noctalia.json.decode(body)
-	if type(decoded) == "table" and type(decoded.error) == "string" and decoded.error ~= "" then
+	local ok, decoded = pcall(noctalia.json.decode, body)
+	if ok and type(decoded) == "table" and type(decoded.error) == "string" and decoded.error ~= "" then
 		return decoded.error
 	end
 	return nil

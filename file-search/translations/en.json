@@ -9,6 +9,7 @@
   "cat_packages": "Packages",
   "cat_video": "Video",
   "copied_entry": "Path copied to clipboard",
+  "copied_file": "File copied",
   "copied_name": "Name copied to clipboard",
   "copied_path": "Search folder path copied to clipboard",
   "counts": "{shown} shown · {total} indexed",
@@ -18,6 +19,9 @@
   "err_index": "Failed to index the search folder",
   "err_no_fzf": "fzf not found — install fzf to use this plugin",
   "err_spawn": "Could not run the search command",
+  "history_clear": "Clear all",
+  "history_remove": "Remove from history",
+  "history_title": "Recent searches",
   "index_missing": "External disks are only indexed on demand — press ↻ to index this scope",
   "launcher": {
     "index_missing": "No index for this scope yet",
@@ -29,6 +33,7 @@
     "scope_title": "Searching: {current}"
   },
   "menu": {
+    "copy_file": "Copy file",
     "copy_name": "Copy name",
     "copy_path": "Copy full path",
     "open": "Open",
@@ -78,6 +83,10 @@
       "description": "Icon shown on the bar.",
       "label": "Glyph"
     },
+    "history_size": {
+      "description": "How many recent searches the panel remembers. 0 turns the history off and deletes it.",
+      "label": "Search history size"
+    },
     "max_results": {
       "description": "How many matches the panel lists at most.",
       "label": "Max results"
@@ -109,6 +118,8 @@
   },
   "space_capped": "Showing the {count} biggest files of this type",
   "space_common_path": "In {path}",
+  "space_done": "Scan of {path} finished",
+  "space_done_open": "Show folder",
   "space_elapsed_reduce": "Building the index… {time}",
   "space_elapsed_scan": "Scanning… {time}",
   "space_err": {

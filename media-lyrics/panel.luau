@@ -47,6 +47,14 @@ local T = {
   -- cover
   cover = 50,             -- inner cover size (logical px)
   coverRadius = 10,       -- inner cover corner radius
+  bgDim = 0.35,           -- cover-background image opacity (panel)
+  -- (the background no longer takes a radius: the panel clips the art to
+  -- its own rounded surface, so a radius on the image would double-cut the
+  -- corners and leave wallpaper wedges)
+  hostInset = 14,         -- the HOST insets panel content by 14 px on every
+                          -- side (re-measured on 2026-11-29 with a probe box:
+                          -- content origin = surface origin + 14 px; the old
+                          -- 13 came from an earlier host build)
 
   -- typography
   fsOverline = 11,        -- chrome header / footer
@@ -67,7 +75,10 @@ local T = {
   lyricActive = "primary",        -- is a ui.slider, which colours itself)
   lyricNear = "on_surface",
   lyricFar = "on_surface_variant",
-  footer = "on_surface_variant/0.7",
+  footer = "on_surface",      -- footer labels match the footer BUTTONS
+                          -- (ghost buttons set no color and take on_surface);
+                          -- the old on_surface_variant/0.7 drowned over the
+                          -- dimmed cover background
   hairline = "outline_variant/0.35",
   emptyState = "on_surface_variant",
 }
@@ -92,9 +103,33 @@ local lastSeekSentMs = 0      -- drag throttle: one SetPosition per 150 ms max
 
 local showCandidates = false -- "choose lyrics" selector open (toggled by the header button)
 local marqueePaused = false -- pointer over the title/artist block pauses marquees
+local lastArt = "" -- last known art path; keeps the bg stack's shape stable
 local lastTrackKey = "" -- track identity for cursor reset on track change
 local lastSnapMs = 0
 local tickMarquee = nil   -- set by buildInfoRow; advances marquee clocks
+
+-- Settings readers (same contract as desktop.luau): undeclared/absent values
+-- fall back instead of raising inside a render.
+local function cfgBool(key, fallback)
+  local ok, v = pcall(function() return noctalia.getConfig(key) end)
+  if ok and type(v) == "boolean" then return v end
+  return fallback
+end
+
+local function cfgInt(key, fallback, lo, hi)
+  local ok, v = pcall(function() return noctalia.getConfig(key) end)
+  local n = (ok and tonumber(v)) or fallback
+  n = math.floor(n)
+  if lo and n < lo then n = lo end
+  if hi and n > hi then n = hi end
+  return n
+end
+
+local function cfgStr(key, fallback)
+  local ok, v = pcall(function() return noctalia.getConfig(key) end)
+  if ok and type(v) == "string" and v ~= "" then return v end
+  return fallback
+end
 
 local function nowMs()
   local ok, v = pcall(function() return noctalia.nowMs() end)
@@ -149,7 +184,7 @@ local function queueSeek(sec, throttle)
   sendCmd("seekTo", { sec = sec })
   -- No OSD popup here: the seek slider already shows the target position and
   -- the overlay ("icon + seconds" over the screen) read as a surprise on every
-  -- scrub (owner: "что это сверху всплывает с приведением и цифрами").
+  -- scrub (owner: "what is that popping up on top with a cast and numbers").
 end
 
 -- marquee phase state lives at module scope: buildInfoRow runs on EVERY
@@ -165,8 +200,8 @@ local marqueeState = {}   -- [key] = { text, elapsed }
 -- cover-to-text gap, the text-to-transport gap and the header's own side
 -- insets all use GAP_PX (12 px - the cover-to-text gap the owner standardised
 -- on in the mini panel). The cover is ONE size in every preset: compact used to
--- run a 36 px cover while medium/large ran 50/56, which read as a bug ("только
--- в режиме compact обложка меньше чем во всех остальных"). The text column is
+-- run a 36 px cover while medium/large ran 50/56, which read as a bug ("the cover
+-- is smaller in compact than in all the others"). The text column is
 -- computed to take ALL the width left between the cover, the two gaps and the
 -- transport block - no dead slot (a flexGrow spring used to swallow ~127 px
 -- while the title was still truncated).
@@ -398,6 +433,13 @@ local function buildLyricsBody(s)
     for i, c in ipairs(cands) do
       local label = (c.title or "") .. " — " .. (c.artist or "")
       if (c.album or "") ~= "" then label = label .. " (" .. c.album .. ")" end
+      -- Second line: the first lyric lines of THIS candidate. Without it the
+      -- picker is a list of identical "Title — Artist (Album)" rows.
+      local preview = tostring(c.preview or "")
+      if preview ~= "" then
+        if #preview > 90 then preview = preview:sub(1, 90) .. "…" end
+        label = label .. "\n" .. preview
+      end
       local isActive = (s.lyricsVariantIndex == i)
       rows[#rows + 1] = ui.button({
         key = "cand" .. i,
@@ -422,14 +464,40 @@ local function buildLyricsBody(s)
     return rows
   end
   if s.lyricsStatus == "error" then
-    return { ui.label({ text = noctalia.tr("panel.lyrics-error") .. (s.lyricsError or ""),
-      color = "error", fontSize = T.fsFarLyric, textAlign = "center" }) }
+    -- The message alone left the user with nothing to do: a lookup can fail on
+    -- one slow provider while the next is fine, so offer an explicit retry.
+    return {
+      ui.label({ text = noctalia.tr("panel.lyrics-error") .. (s.lyricsError or ""),
+        color = "error", fontSize = T.fsFarLyric, textAlign = "center" }),
+      ui.button({
+        key = "retry-lyrics",
+        text = noctalia.tr("panel.retry"),
+        fontSize = T.fsFarLyric,
+        color = T.lyricActive,
+        variant = "ghost",
+        fill = "surface_container/0.4",
+        radius = 8,
+        padding = 6,
+        onClick = function()
+          noctalia.state.set("panel_req", { action = "reloadLyrics" })
+        end,
+      }),
+    }
   end
   if lyrics_lib.isLyricsShown(s.lyricsStatus) and #(s.lyrics or {}) > 0 then
     -- ready, or "choose" with the picker closed (or a picked variant live):
     -- render the karaoke/plain lyrics that are actually loaded.
     local pos = interpPos(s)
   local active = lyrics_lib.activeIndex(s.lyrics, pos)
+  -- Notes during gaps: at the tail of an instrumental pause the active line shows
+  -- a marker instead of stale text (synced only: plain lines carry no timings).
+  local pauseMarker = nil
+  if s.synced and cfgBool("pause_marker", true) then
+    local ap = lyrics_lib.activeOrPause(s.lyrics, pos,
+      cfgInt("pause_gap_ms", 5000, 500, 60000),
+      cfgStr("pause_marker_text", "♪♪♪"), s.lengthSec)
+    if ap.kind == "pause" and ap.index == active then pauseMarker = ap.text end
+  end
   if not s.synced then
       -- unsynced: static list inside a clipping scroll (a bare column does not
       -- clip its children), dimmed, centered, generous line spacing. The
@@ -504,8 +572,8 @@ local function buildLyricsBody(s)
   if anchor > n then anchor = n end
   -- the "current" line is the playing one only: before the first line starts
   -- nothing is highlighted yet (the opening line lights up exactly at its
-  -- timestamp, not earlier - owner: "первая строчка не должна подсвечиваться
-  -- сразу а только в положенный ей момент").
+  -- timestamp, not earlier - owner: "the first line must not light up
+  -- right away, only at its proper moment").
   local hl = active
   local budget = visibleLines()
   local half = math.floor((budget - 1) / 2)
@@ -559,10 +627,18 @@ local function buildLyricsBody(s)
           color = T.lyricActive,
         })
       end
-      local labelText = wrapLyric(s.lyrics[idx].text, fontSize, fontWeight, isCursor and 16 or 0)
+      local rowText = s.lyrics[idx].text
+      if pauseMarker and idx == active then
+        -- The line height must not change between text and marker: the marker
+        -- pads with empty substrings up to the original wrap budget.
+        local subs = 1 + select(2, wrapLyric(s.lyrics[idx].text, fontSize, fontWeight, 0):gsub("\n", ""))
+        rowText = pauseMarker
+        for _ = 2, subs do rowText = rowText .. "\n " end
+      end
+      local labelText = wrapLyric(rowText, fontSize, fontWeight, isCursor and 16 or 0)
       local hasFill = false
       pcall(function() if type(ui.fillLabel) == "function" then hasFill = true end end)
-      if isActive and hasFill then
+      if isActive and hasFill and not (pauseMarker and idx == active) then
         local lineStart = s.lyrics[idx].time or 0
         local nextLine = (idx < n) and s.lyrics[idx + 1] or nil
         local lineEnd = (nextLine and nextLine.time) or (s.lengthSec or (lineStart + 3))
@@ -602,10 +678,10 @@ local function buildLyricsBody(s)
         align = "center", justify = "center",
         onClick = (lineTime >= 0) and function() queueSeek(lineTime) end or nil,
       }
-      -- Hover highlight без rebuild'а дерева: НЕ вызывать render() внутри
-      -- onHover — пересоздание дерева в pointer-dispatch отключает плагин.
-      -- Запрашиваем публикацию у сервиса: он publish'ит на своём тике 150 мс,
-      -- панель перерисует строку по watch("media").
+      -- Hover highlight without a tree rebuild: do NOT call render() inside
+      -- onHover — recreating the tree in pointer dispatch disables the plugin.
+      -- Ask the service to publish: it publishes on its own 150 ms tick,
+      -- the panel repaints the row on watch("media").
       rowProps.onHover = function(state)
         local want = (state == "true") and idx or 0
         if want ~= hoveredLine then
@@ -642,8 +718,10 @@ local function buildLyricsBody(s)
   end
   return rows
   end
-  -- No lyrics after the whole chain (and the picker shows nothing else):
-  return { ui.label({ text = noctalia.tr("panel.no-lyrics"), color = T.emptyState,
+  -- No lyrics after the whole chain (and the picker shows nothing else).
+  -- Offline gets its own hint: the lookup was skipped, not missed.
+  local emptyKey = (s.lyricsStatus == "offline") and "panel.offline" or "panel.no-lyrics"
+  return { ui.label({ text = noctalia.tr(emptyKey), color = T.emptyState,
     fontSize = T.fsFarLyric, fontWeight = "medium", textAlign = "center" }) }
 end
 
@@ -661,7 +739,7 @@ local function buildCover(s, coverSize)
   if s.artUrl and s.artUrl ~= "" then
     return ui.image({
       key = "cover", path = s.artUrl, width = COVER, height = COVER,
-      fit = "cover", radius = T.coverRadius,
+      fit = "contain", radius = T.coverRadius,
       border = T.ringTrack, borderWidth = 1,
       onClick = function() sendCmd("toggle") end,
     })
@@ -824,7 +902,7 @@ local function buildInfoRow(s)
   -- MPRIS metadata can contain embedded newlines ("Golden Empire feat.\n
   -- Zitaa - Original Mix"): a button then WRAPS its text to 2 lines inside
   -- the fixed-height box and the overflow draws over the next line (the
-  -- "наложение букв" the user saw). Sanitize to a single line.
+  -- "overlapping letters" the user saw). Sanitize to a single line.
   local function singleLine(text)
     text = tostring(text or ""):gsub("[\r\n\t]+", " ")
     text = text:gsub("  +", " ")
@@ -851,8 +929,8 @@ local function buildInfoRow(s)
     -- Exact per-glyph advance in em - the same measured table wrapLyric uses
     -- (charAdv) - times a 1.12 SAFETY margin: the table under-measures the live
     -- font slightly, and the title/artist BUTTONS word-wrap when the real text
-    -- exceeds the slot (owner: "то названия пишутся в две строки, то артисты,
-    -- хотя места хватает"). The margin engages the marquee a touch early so the
+    -- exceeds the slot (owner: "sometimes titles run to two lines, sometimes artists,
+    -- although there is enough room"). The margin engages the marquee a touch early so the
     -- visible window always fits for real.
     return charAdv(char) * 1.12
   end
@@ -1017,7 +1095,7 @@ renderImpl = function()
         or (" - " .. noctalia.tr("panel.unsynced")))
   end
 
-  panel.render(ui.column({ flexGrow = 1, padding = T.pad, gap = T.gapBand }, {
+  local rootKids = {
     -- A. chrome header: overline left, two ghost glyph buttons right
     ui.row({ key = "chrome", align = "center", justify = "space_between" }, {
       ui.label({ text = noctalia.tr("panel.now-playing"), fontSize = T.fsOverline, fontWeight = "semibold",
@@ -1073,8 +1151,11 @@ renderImpl = function()
       -- with justify=space_between the offset buttons must stay pinned to the
       -- bottom-right even on a track without lyrics (a hidden child can be
       -- dropped from layout). An empty label draws nothing but holds the slot.
-      ui.label({ key = "footer", text = footerTxt, fontSize = T.fsOverline,
+      ui.label({ key = "footer", text = footerTxt, fontSize = 11,
         color = T.footer }),
+      ui.button({ key = "saveLrc", text = noctalia.tr("panel.save-lrc"), fontSize = 11, variant = "ghost",
+        visible = s.hasPlayer == true and #(s.lyrics or {}) > 0,
+        onClick = function() noctalia.state.set("panel_req", { action = "exportLrc" }) end }),
       ui.row({ key = "offsetRow", gap = T.gapMicro, align = "center",
         tooltip = noctalia.tr("panel.offset-hint") }, {
         -- current effective offset, e.g. "Offset +300 ms"; no maxWidth so
@@ -1086,7 +1167,7 @@ renderImpl = function()
           if off > 0 then sign = "+" end
           return ui.label({ key = "offsetValue",
             text = prefix .. " " .. sign .. tostring(off) .. " ms",
-            fontSize = T.fsOverline, color = T.footer, fontWeight = "semibold" })
+            fontSize = 11, color = T.footer, fontWeight = "semibold" })
         end)(),
         ui.button({ key = "offDown (-100)", text = "-", fontSize = 11, variant = "ghost",
           controlSize = "sm", onClick = function()
@@ -1099,7 +1180,72 @@ renderImpl = function()
             noctalia.state.set("panel_req", { action = "adjustOffset", reset = true }) end }),
       }),
     }),
-  }))
+  }
+  -- Cover as a dimmed panel background (opt-in `cover_background`): the art
+  -- fills the content box behind the UI. Two siblings in a fixed-size column:
+  -- the image first (painted below), then the content column shifted up over
+  -- it with a paint-only `translateY` (plugin API 52 - first shipped in
+  -- Noctalia 5.5.0, the same release as the declared plugin_api floor). Later
+  -- siblings paint above earlier ones, so the text stays on top and opaque.
+  --
+  -- GEOMETRY: the tree lives in the panel's CONTENT BOX - the host already
+  -- insets panel content by T.hostInset on every side - so every node is
+  -- (surface - 2 * hostInset) square; sizing to the full surface made the art
+  -- poke out of the frame, shifted right and down.
+  -- STABILITY: once art is known the stack keeps its shape and the toggle
+  -- only flips the image's opacity, so the retained-tree diff never changes
+  -- structure (`visible` is NOT used: a hidden child can be dropped from
+  -- layout, which would collapse the image slot the content slides over).
+  if s.artUrl and s.artUrl ~= "" then lastArt = s.artUrl end
+  local bgOn = cfgBool("cover_background", false)
+  local sz = cfgStr("panel_size", "medium")
+  local SURF = LYR_WIDTH[sz] or LYR_WIDTH.medium
+  local M = SURF - 2 * T.hostInset
+  local tree
+  -- MEASURED ON THE HOST (probe boxes, 2026-11-29): the panel surface is
+  -- exactly panel.width tall/wide, content starts at hostInset (14 px) inside
+  -- it, negative translate DOES paint outside the content box, and paint is
+  -- clipped to the surface rect. So the art covers the WHOLE surface by being
+  -- surface-sized and shifted back by the inset; the content column keeps the
+  -- content-box geometry and slides up over it.
+  -- The tree is IDENTICAL whether the background is on or off (only the art's
+  -- opacity changes). That matters: a different tree per state moves the text
+  -- by 11-27 px (measured) because the host centres a tree that does not fill
+  -- the content box, so toggling the setting made the whole panel jump.
+  if lastArt == "" then
+    -- No artwork yet: the original tree, so the first paint is pixel-identical
+    -- to the pre-background layout (the art branch only adds a paint layer).
+    tree = ui.column({ flexGrow = 1, padding = T.pad, gap = T.gapBand }, rootKids)
+  else
+    -- Cover background. MEASURED on this host build (probe boxes + a pixel
+    -- scan of real frames):
+    --  * the surface is the full panel (440/520/640), the content box starts at
+    --    T.hostInset (14 px) inside it, and paint is clipped to the SURFACE;
+    --  * the host sizes an image from the CONTAINER WIDTH and derives the
+    --    height from the source aspect (`fit = "cover"`), a declared height is
+    --    ignored; `fit = "fill"` honours the height but widens the node;
+    --  * ANY node wider/taller than the content box widens the tree, and the
+    --    host re-centres a wider tree - the transport row and the footer then
+    --    slide out of the panel. `maxWidth`/`maxHeight` stop that growth but
+    --    clamp the PAINT as well, so the art stops at the content box again;
+    --  * scaleX/scaleY are counted in layout in a panel; `clip` is an option
+    --    token in this build but it does not make the overflow paint-only;
+    --  * negative translate paints outside the content box without touching
+    --    layout.
+    -- Conclusion: the art can cover the content box on every preset for any
+    -- cover aspect, but not the 14 px inset around it - from a plugin the inset
+    -- is unpaintable. It is drawn flat (no own radius) so the panel's own
+    -- rounded corners clip it, which keeps the visible frame even.
+    local asp = (type(s.artAspect) == "number" and s.artAspect > 0.05) and s.artAspect or 1
+    tree = ui.column({ key = "bgwrap", width = M, height = M, gap = 0 }, {
+      ui.image({ key = "bgart", path = lastArt, width = M, height = M / asp,
+        fit = "cover",
+        opacity = bgOn and T.bgDim or 0 }),
+      ui.column({ key = "bgcontent", width = M, height = M,
+        padding = T.pad, gap = T.gapBand, translateY = -M }, rootKids),
+    })
+  end
+  panel.render(tree)
 end
 
 -- ============================= state wiring =============================
@@ -1111,8 +1257,12 @@ end
 -- the service re-sets noctalia.state("media") on every poll, and watch()
 -- fires per publish. So the marquee clock MUST tick inside the media watch,
 -- using the wall-clock delta between publishes.
+local keyRepeatTick -- forward-declared: the key-repeat machinery lives below
 noctalia.state.watch("media", function(value)
   local now = nowMs()
+  -- Drive the held-key repeat off the PUBLISH clock too (see keyRepeatTick):
+  -- frame ticks are not guaranteed for panels on every compositor.
+  if keyRepeatTick then keyRepeatTick() end
   if lastSnapMs > 0 then
     local deltaSec = (now - lastSnapMs) / 1000
     -- clamp: a long gap (panel closed / track change pause) must not
@@ -1206,8 +1356,7 @@ end
 -- Return/Space/Tab are declared. Up/Down step the cursor, Return/Space seek
 -- to the cursor line, Left/Right nudge the per-track offset, Tab resets it.
 -- The window never leaves [1..n] (clamped in buildLyricsBody).
-function onKey(chord, pressed)
-  if not pressed then return end
+local function dispatchKey(chord)
   if chord == "Up" then
     moveCursor(-1)
   elseif chord == "Down" then
@@ -1225,5 +1374,76 @@ function onKey(chord, pressed)
         { action = "adjustOffset", delta = (chord == "Right") and 100 or -100 })
     end
   end
+end
+
+-- Key auto-repeat for HELD chords (offset nudges / cursor steps). plugin_api 57
+-- can deliver native repeats through a third `repeated` argument; until the
+-- manifest declares that level the host gives us the filtered press/release
+-- pair only, so the panel repeats itself on frame ticks: a 400 ms hold delay,
+-- then a step every 80 ms. No /dev/input hacks (they need the input group).
+local REPEAT_DELAY_MS, REPEAT_INTERVAL_MS = 400, 80
+local REPEAT_MAX_MS = 15000  -- runaway guard for a release event we never saw
+local REPEATABLE = { Up = true, Down = true, Left = true, Right = true }
+local heldChord = nil
+local heldNextAt = 0
+local heldStartMs = 0
+
+local function stopKeyRepeat()
+  heldChord = nil
+  pcall(function() panel.setNeedsFrameTick(false) end)
+end
+
+function onKey(chord, pressed, repeated)
+  -- Forward-compatible with plugin_api 57: when the host repeats held keys it
+  -- passes `repeated = true`. Act once per repeat and never arm OUR timer, or a
+  -- single held press would step twice as fast.
+  if repeated then
+    if REPEATABLE[chord] then dispatchKey(chord) end
+    return
+  end
+  if pressed then
+    heldStartMs = nowMs()
+    dispatchKey(chord)
+    if REPEATABLE[chord] then
+      heldChord = chord
+      heldNextAt = heldStartMs + REPEAT_DELAY_MS
+      pcall(function() panel.setNeedsFrameTick(true) end)
+    else
+      stopKeyRepeat()
+    end
+  elseif chord == heldChord then
+    stopKeyRepeat()
+  end
+end
+
+-- One repeat clock for BOTH tick sources: onFrameTick where the host delivers
+-- frames (niri renders continuously) and the media watch, which fires on every
+-- service publish (~150 ms) regardless of compositor frame pacing — Umbriel
+-- renders on demand and never ticked the panel at all (VM test 2026-11-25: a
+-- 1.2 s hold produced a single step). heldNextAt makes sharing safe.
+keyRepeatTick = function()
+  if not heldChord then
+    stopKeyRepeat()
+    return
+  end
+  local now = nowMs()
+  -- Runaway guard: a synthetic release can be missed (panel closed or keyboard
+  -- focus lost mid-hold). No human holds a key for 15 s on purpose.
+  if now - heldStartMs > REPEAT_MAX_MS then
+    stopKeyRepeat()
+    return
+  end
+  if now >= heldNextAt then
+    heldNextAt = now + REPEAT_INTERVAL_MS
+    dispatchKey(heldChord)
+  end
+end
+
+function onFrameTick(_deltaMs)
+  keyRepeatTick()
+end
+
+function onClose()
+  stopKeyRepeat()
 end
 
