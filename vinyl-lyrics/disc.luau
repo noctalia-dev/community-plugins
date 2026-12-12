@@ -47,7 +47,7 @@ local function render(now, extended)
             key = "capsule", width = capsule.expandedWidth, height = capsuleHeight,
             translateX = (1 - extended) * capsule.expandedWidth,
             align = "center", justify = "end", radius = 16,
-            fill = "surface_container/0.94", border = "outline/0.60", borderWidth = 1,
+            fill = "surface_container/0.94", border = "outline_variant/0.60", borderWidth = 1,
         }, {
             ui.column({
                 key = "metadata", width = metadataWidth, height = capsuleHeight, paddingH = 12, paddingV = 5,

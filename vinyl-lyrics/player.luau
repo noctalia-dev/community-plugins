@@ -400,7 +400,7 @@ local function draw(song, player, cursor, now, history, closeHistory, historyMot
     return ui.column({
         width = track.capsule.expandedWidth, height = track.capsule.playerHeight, minHeight = track.capsule.playerHeight,
         gap = 7, padding = 12, justify = "start", radius = 18, fill = "surface/0.93",
-        border = "outline/0.60", borderWidth = 1,
+        border = "outline_variant/0.60", borderWidth = 1,
     }, {
         ui.row({
             width = track.capsule.expandedWidth - 24, height = 22, align = "center", justify = "start", gap = 4,
