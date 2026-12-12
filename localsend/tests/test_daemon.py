@@ -117,6 +117,33 @@ class DaemonTest(unittest.TestCase):
         # DNS-rebinding style request: right token, wrong Host
         self.assertEqual(self.raw_ctl({"X-LocalSend-Token": TOKENS[53341], "Host": "evil.example"}), 403)
 
+    def test_events_stream_pushes_changes(self):
+        c = http.client.HTTPConnection("127.0.0.1", 53341, timeout=10)
+        c.request("GET", "/events", headers={"X-LocalSend-Token": TOKENS[53341]})
+        r = c.getresponse()
+        self.assertEqual(r.status, 200)
+        first = json.loads(r.readline())
+        self.assertEqual(first["self"]["alias"], "A")  # current state arrives at once
+        status, resp = ctl(53341, "POST", "/send", {"fingerprint": self.fp_b, "text": "via events"})
+        self.assertEqual(status, 200, resp)
+        sid = resp["session"]
+        # Without any polling, the stream must report the new session until it finishes.
+        while True:
+            line = r.readline()
+            self.assertTrue(line, "stream closed")
+            if not line.strip():
+                continue
+            s = next((x for x in json.loads(line)["sessions"] if x["id"] == sid), None)
+            if s and s["status"] in ("done", "failed", "rejected"):
+                break
+        self.assertEqual(s["status"], "done", s)
+        c.close()
+        # A wrong token gets no stream.
+        c = http.client.HTTPConnection("127.0.0.1", 53341, timeout=10)
+        c.request("GET", "/events", headers={"X-LocalSend-Token": "wrong"})
+        self.assertEqual(c.getresponse().status, 403)
+        c.close()
+
     def test_failed_start_keeps_live_token(self):
         tok = os.path.join(self.tmp.name, "A", "data", "control.token")
         before = open(tok).read()

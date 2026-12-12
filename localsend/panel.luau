@@ -22,23 +22,30 @@ local function post(path, body)
   }, function() end)
 end
 
-local function sendTo(peer)
-  noctalia.runAsync({ "zenity", "--file-selection", "--multiple", "--separator=\n",
-    "--title=" .. noctalia.tr("panel.send_tooltip", { name = peer.alias }) }, function(res)
-    if res.exitCode ~= 0 then return end
+local function shellQuote(s)
+  return "'" .. (string.gsub(s, "'", "'\\''")) .. "'"
+end
+
+-- runAsync kills its process after 5 s (60 s at most), which closed the picker mid-selection.
+-- runStream has no deadline: zenity prints the chosen path(s) as one line, nothing on cancel.
+-- Multiple paths are joined with the unit separator (0x1F), which file names practically never contain.
+local function pick(extraArgs, title, onPaths)
+  noctalia.runStream("zenity --file-selection " .. extraArgs .. " --title=" .. shellQuote(title), function(line)
     local paths = {}
-    for line in string.gmatch(res.stdout, "[^\n]+") do table.insert(paths, line) end
-    if #paths > 0 then post("/send", { fingerprint = peer.fingerprint, paths = paths }) end
+    for p in string.gmatch(line, "[^\31]+") do table.insert(paths, p) end
+    if #paths > 0 then onPaths(paths) end
+  end)
+end
+
+local function sendTo(peer)
+  pick("--multiple --separator=\"$(printf '\\037')\"", noctalia.tr("panel.send_tooltip", { name = peer.alias }), function(paths)
+    post("/send", { fingerprint = peer.fingerprint, paths = paths })
   end)
 end
 
 local function sendFolderTo(peer)
-  noctalia.runAsync({ "zenity", "--file-selection", "--directory",
-    "--title=" .. noctalia.tr("panel.send_folder", { name = peer.alias }) }, function(res)
-    local dir = noctalia.string.trim(res.stdout)
-    if res.exitCode == 0 and dir ~= "" then
-      post("/send", { fingerprint = peer.fingerprint, paths = { dir } })
-    end
+  pick("--directory", noctalia.tr("panel.send_folder", { name = peer.alias }), function(paths)
+    post("/send", { fingerprint = peer.fingerprint, paths = { paths[1] } })
   end)
 end
 
