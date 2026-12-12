@@ -38,6 +38,8 @@ local OPEN_ANIM_MS   = 180
 local SWITCH_ANIM_MS = 150
 local ANIM_OPEN      = "open"
 local ANIM_SWITCH    = "switch"
+local CONFIRM_MS     = 4000   -- armed delete auto-cancels after this
+local ARM_CONFIRM_MS = 400    -- a confirm click sooner than this is a double-click
 
 local notes       = {}      -- array of { id, text, time, mtime }
 local currentId   = nil
@@ -52,9 +54,7 @@ local editorGen   = 0       -- bump ONLY when switching notes, so typing never r
 local hoverRow    = nil     -- note id whose list row is hovered
 local hoverBtn    = nil     -- note id whose delete button is hovered
 local pendingDel  = nil     -- note id awaiting a second click to confirm delete
-local pendingAt   = 0       -- when the delete was armed (auto-cancels after a few seconds)
-local CONFIRM_MS  = 4000
-local ARM_CONFIRM_MS = 400   -- a confirm click sooner than this is a double-click
+local pendingAt   = 0       -- when the delete was armed
 
 -- Shorthand: every user-visible string goes through the plugin's translations
 -- (community CI requires translation files; zh-Hans keeps the pad Chinese).
@@ -65,7 +65,7 @@ local tr = noctalia.tr
 -- shell. Useful for screenshots and for people who keep the shell in the other
 -- mode but want the note pad to stay in one. Noctalia's semantic colour tokens
 -- already follow the theme in "auto", so there is nothing to override there.
-local COLOR_MODE = noctalia.getConfig and noctalia.getConfig("color_mode") or "auto"
+local COLOR_MODE = noctalia.getConfig("color_mode")
 if COLOR_MODE ~= "dark" and COLOR_MODE ~= "light" then COLOR_MODE = "auto" end
 
 -- token -> { dark, light }. Alpha suffixes (e.g. "primary/0.14") are split and
@@ -79,18 +79,14 @@ local PALETTE = {
   surface            = { "#141317", "#ffffff" },
   surface_container  = { "#2b2a33", "#f5f3f7" },
 }
-local function pinColor(token)
+local function color(token)
+  if COLOR_MODE == "auto" then return token end
   local base, alpha = token:match("^([^/]+)/(%d*%.?%d+)$")
   if not base then base, alpha = token, nil end
   local pair = PALETTE[base]
-  if not pair then return token end -- unknown token: let the host resolve it
   local hex = (COLOR_MODE == "dark") and pair[1] or pair[2]
   if alpha then return hex .. string.format("%02x", math.floor(tonumber(alpha) * 255 + 0.5)) end
   return hex
-end
-local function c(token)
-  if COLOR_MODE == "auto" then return token end
-  return pinColor(token)
 end
 
 local render -- forward declaration
@@ -125,19 +121,15 @@ end
 -- text is neither miscounted nor cut mid-character. Emoji get the same care:
 -- truncation never ends on a dangling ZWJ / skin-tone / variation selector.
 local UTF8_CHAR = "[%z\1-\127\194-\244][\128-\191]*"
-local codePoint = (type(utf8) == "table" and type(utf8.codepoint) == "function")
-                  and utf8.codepoint or nil
 
 local function charCount(s)
   local n = 0
-  for _ in (s or ""):gmatch(UTF8_CHAR) do n += 1 end
+  for _ in s:gmatch(UTF8_CHAR) do n += 1 end
   return n
 end
 
 local function isGraphemeExtender(ch)
-  if not codePoint then return false end
-  local ok, cp = pcall(codePoint, ch)
-  if not ok or not cp then return false end
+  local cp = utf8.codepoint(ch)
   return (cp >= 0x0300 and cp <= 0x036F)   -- combining marks
       or cp == 0x200D                       -- ZWJ (family / profession emoji)
       or cp == 0xFE0E or cp == 0xFE0F       -- variation selectors
@@ -204,14 +196,9 @@ end
 
 local function saveNotes()
   lastAttempt = nowMs()   -- counted even on failure, for the retry back-off
-  local ok, encoded = pcall(noctalia.json.encode, notes)
-  if not ok or encoded == nil then
-    saveError = true
-    return
-  end
-  -- Treat only an explicit `false` as failure, so hosts that return nothing
-  -- still count as success.
-  if noctalia.writeFile(notesFile, encoded) == false then
+  -- Only an explicit `false` means failure; a host returning nothing still
+  -- counts as success.
+  if noctalia.writeFile(notesFile, noctalia.json.encode(notes)) == false then
     saveError = true
     return
   end
@@ -283,7 +270,7 @@ end
 
 -- A sticky note has no title field: its name is the first line of its body.
 local function noteTitle(n)
-  local first = (tostring(n.text or ""):match("([^\n]+)") or ""):gsub("^%s+", "")
+  local first = (n.text:match("([^\n]+)") or ""):gsub("^%s+", "")
   local t = truncate(first, 12)
   if t == "" then t = tr("empty_note") end
   return t
@@ -294,8 +281,7 @@ local function noteLabel(n, i)
 end
 
 local function noteChanged()
-  local n = currentNote()
-  if n then n.mtime = nowMs() end
+  currentNote().mtime = nowMs()
   dirty = true
   lastEditAt = nowMs()   -- idle-debounce anchor for auto-save
   uiDirty = true
@@ -423,10 +409,10 @@ render = function()
     local armed   = (pendingDel == id)
     local visible = (hoverRow == id) or (hoverBtn == id)
     local bg
-    if armed then bg = c("error/0.16")        -- red-ish tint while awaiting confirmation
-    elseif active then bg = c("primary/0.14")
-    elseif visible then bg = c("surface_container/0.60")
-    else bg = c("surface_container/0.28") end
+    if armed then bg = color("error/0.16")        -- red-ish tint while awaiting confirmation
+    elseif active then bg = color("primary/0.14")
+    elseif visible then bg = color("surface_container/0.60")
+    else bg = color("surface_container/0.28") end
     items[#items + 1] = ui.row({
       key       = "note-" .. id,
       gap       = 8,
@@ -449,7 +435,7 @@ render = function()
         text = noteTitle(item),
         fontSize = 13,
         fontWeight = active and "bold" or "normal",
-        color = c(active and "on_surface" or "on_surface_variant"),
+        color = color(active and "on_surface" or "on_surface_variant"),
         flexGrow = 1,
         maxLines = 1,
       }),
@@ -462,7 +448,7 @@ render = function()
         height = 20,
         radius = 3,
         align  = "center",
-        fill   = c(armed and "error"
+        fill   = color(armed and "error"
                  or ((hoverBtn == id) and "error/0.35" or "surface_container/0.55")),
         tooltip = armed and tr("delete_armed_tooltip") or tr("delete_hint"),
         visible = armed or visible,   -- stay visible while awaiting confirmation
@@ -472,7 +458,7 @@ render = function()
         ui.spacer({ flexGrow = 1 }),
         ui.label({
           text = "×", fontSize = 14, fontWeight = "bold",
-          color = c(armed and "on_error" or "on_surface_variant"),
+          color = color(armed and "on_error" or "on_surface_variant"),
         }),
         ui.spacer({ flexGrow = 1 }),
       }),
@@ -483,7 +469,7 @@ render = function()
       ui.spacer({ flexGrow = 1 }),
       ui.label({
         text = tr("list_heading"),
-        fontSize = 15, fontWeight = "bold", color = c("on_surface"),
+        fontSize = 15, fontWeight = "bold", color = color("on_surface"),
       }),
       ui.spacer({ flexGrow = 1 }),
     }),
@@ -497,11 +483,11 @@ render = function()
   -- (auto-save is assumed); the footer only speaks when it must.
   local statusText, statusColor
   if saveError then
-    statusText, statusColor = tr("status_save_failed"), c("error")
+    statusText, statusColor = tr("status_save_failed"), color("error")
   elseif dirty then
-    statusText, statusColor = tr("status_unsaved"), c("primary")
+    statusText, statusColor = tr("status_unsaved"), color("primary")
   else
-    statusText, statusColor = "", c("on_surface_variant")
+    statusText, statusColor = "", color("on_surface_variant")
   end
   local editorCol = ui.column({
     flexGrow = 1, padding = 14, gap = 8,
@@ -535,7 +521,7 @@ render = function()
       ui.spacer({ flexGrow = 1 }),
       ui.label({
         text = tr("stats", { chars = charCount(text) }),
-        fontSize = 10, color = c("on_surface_variant"),
+        fontSize = 10, color = color("on_surface_variant"),
       }),
       ui.button({
         glyph = "folder-open", variant = "ghost", controlSize = "sm", height = 20,
@@ -549,7 +535,7 @@ render = function()
     flexGrow = 1,
     -- In pinned modes the host surface may still be the other theme, so paint
     -- our own background. "auto" leaves it to the host as before.
-    fill = (COLOR_MODE == "auto") and nil or c("surface"),
+    fill = (COLOR_MODE == "auto") and nil or color("surface"),
     opacity = pageOpacity, translateY = pageY,
   }, {
     -- Body only: no banner, no big title — the content is the hero. Sidebar
@@ -618,8 +604,7 @@ end
 
 function onTextChange(value)
   local n = currentNote()
-  if not n then return end
-  local clean = sanitizeText(value or "")
+  local clean = sanitizeText(value)
   n.text = clean
   -- Typing cancels an armed delete: a user who goes back to editing clearly
   -- does not intend the pending confirm.
@@ -628,7 +613,7 @@ function onTextChange(value)
   -- Bytes were actually cleaned (a paste carried invisible artifacts): re-seed
   -- the input so its displayed text matches the clean note. Rare — ordinary
   -- typing never hits this branch, so the caret is never disturbed.
-  if clean ~= (value or "") then editorGen += 1 end
+  if clean ~= value then editorGen += 1 end
   -- Paint immediately: the list name and footer must follow the keystroke
   -- instead of waiting for the next update tick. The retained tree with
   -- stable keys makes a per-keystroke rebuild cheap.
@@ -637,8 +622,7 @@ end
 
 function onTextSubmit(value)
   local n = currentNote()
-  if not n then return end
-  n.text = value or ""
+  n.text = value
   noteChanged()
   saveNotes()
   render()
@@ -660,7 +644,6 @@ end
 function onIpc(event, payload)
   if event == "add" or event == "append" then
     local n = currentNote()
-    if not n then return end
     if n.text ~= "" and not n.text:match("\n$") then n.text = n.text .. "\n" end
     n.text = n.text .. sanitizeText(payload or "")
     noteChanged()
@@ -672,10 +655,10 @@ function onIpc(event, payload)
     if idx and notes[idx] then selectNote(notes[idx].id) end
   elseif event == "delete" then
     -- Explicit shell command: delete immediately (a typed command is itself intent).
-    local n = currentNote(); if n then deleteNote(n.id) end
+    deleteNote(currentNote().id)
   elseif event == "confirm-delete" then
     -- Two-step path (same one the UI button uses): first call arms, second deletes.
-    local n = currentNote(); if n then requestDelete(n.id) end
+    requestDelete(currentNote().id)
   elseif event == "list" then
     -- Cap the notification so a long list cannot flood it.
     local parts = {}
