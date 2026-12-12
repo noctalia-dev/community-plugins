@@ -6,9 +6,6 @@
 --   RIGHT : a slim icon toolbar (new / close) over one big plain-text editor;
 --           the footer only speaks when it must (unsaved / save failed), with
 --           the character count whispered in the corner.
---   (The inline-picture experiment was removed in 0.6.0 — pictures belong to
---   screenshot tools. Old {{img:<id>}} markers are stripped and their files
---   cleaned up on first load, so nothing stale survives the downgrade.)
 -- Data:  pluginDataDir()/notes.json — array of { id, text, time, mtime }
 --        pluginDataDir()/state.json — { lastId } so reopening shows the note
 --        edited last; a corrupt notes.json is kept as notes.json.bak first.
@@ -19,8 +16,6 @@
 local dataDir       = noctalia.pluginDataDir()
 local notesFile     = dataDir .. "/notes.json"
 local stateFile     = dataDir .. "/state.json"
-local legacyDoc     = dataDir .. "/document.txt"
-local imageDir      = dataDir .. "/images"   -- leftovers of the removed picture feature
 local openFolderCmd = "xdg-open '" .. dataDir .. "'"
 
 -- Tick rate for update() (auto-save + delete timeout + save-result repaint).
@@ -172,9 +167,7 @@ local function idExists(id)
 end
 
 -- Note ids: millisecond stamp + a per-run sequence, so same-millisecond
--- creations can never exhaust the id space (the old 10-99 random could, in
--- theory, loop forever under a same-millisecond flood). The idExists guard
--- also covers collisions with ids left behind by older plugin versions.
+-- creations stay unique; the idExists guard covers any collision.
 local idSeq = 0
 
 local function makeId()
@@ -243,44 +236,16 @@ local function loadNotes()
     end
     if #loaded > 0 then
       notes = loaded
-      local migrated = false
+      -- Type-harden what a corrupt or hand-edited file may bend: a non-string
+      -- text would crash every :match call further on.
+      local normalized = false
       for _, n in ipairs(notes) do
-        -- Type-harden what a corrupt or hand-edited file may bend: a
-        -- non-string text would crash every :match call further on.
         if type(n.text) ~= "string" then
           n.text = tostring(n.text or "")
-          migrated = true
-        end
-        -- 0.6.0 downgrade migration: the removed picture experiment stored
-        -- images as {{img:<id>}} markers plus an attachments array. Plain
-        -- text again — strip the markers, drop the records and their files,
-        -- and never let a stale images field linger in the JSON.
-        local imgs = n.images
-        n.images = nil
-        if imgs ~= nil then migrated = true end
-        if type(imgs) == "table" then
-          for _, img in ipairs(imgs) do
-            noctalia.removeFile(imageDir .. "/" .. tostring(img.file))
-          end
-        end
-        local stripped = tostring(n.text):gsub("{{img:[^}]+}}", "")
-        if stripped ~= n.text then
-          n.text = stripped
-          migrated = true
-        end
-        -- Drop the old title field entirely. If it held usable text, fold it
-        -- into the body first so nothing is lost; the body's first line is now
-        -- the name. A non-string title is corruption: drop it without folding.
-        if n.title ~= nil then
-          if type(n.title) == "string" and n.title ~= "" then
-            if n.text == "" then n.text = n.title
-            else n.text = n.title .. "\n" .. n.text end
-          end
-          n.title = nil
-          migrated = true
+          normalized = true
         end
       end
-      if migrated then saveNotes() end
+      if normalized then saveNotes() end
       -- Reopen on the note that was edited last (falls back to the first one).
       currentId = nil
       local rawState = noctalia.readFile(stateFile)
@@ -302,15 +267,12 @@ local function loadNotes()
     end
   end
 
-  -- Fresh start, or migrating the old single-document layout into note #1.
-  -- If the old file held anything, keep it as notes.json.bak before rebuilding.
+  -- Fresh start. If notes.json was unreadable, keep it as a backup first.
   if raw and raw ~= "" then
     noctalia.writeFile(dataDir .. "/notes.json.bak", raw)
   end
   notes = {}
   local first = makeNote("")
-  local legacy = noctalia.readFile(legacyDoc)
-  if legacy and legacy ~= "" then first.text = legacy end
   notes[1] = first
   currentId = first.id
   dirty = false

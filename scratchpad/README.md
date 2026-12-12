@@ -1,10 +1,11 @@
 # Scratchpad
 
 Plain-text sticky notes for the Noctalia bar: a stack of notes on the left, a
-big editor on the right. A note is just text — no titles, no extra
-fields; the first line of the body automatically becomes its name in the list.
-Everything is stored locally: no network access, no model, no external helper
-beyond one declared command.
+big editor on the right. A note is just text — no titles, no extra fields; the
+first line of the body automatically becomes its name in the list. Changes
+auto-save as you type, and the pad follows your shell theme (or stays in a
+fixed light/dark palette). Everything is stored locally: no network access, no
+model, no external helper beyond one declared command.
 
 ## Plugin
 
@@ -81,11 +82,6 @@ while the UI button and `confirm-delete` use the two-step confirmation.
   - `state.json` — `{ lastId }`; the pad reopens on the note edited last
   - `notes.json.bak` — only written if `notes.json` was unreadable, kept as a
     backup before the file is rebuilt
-- Upgrades: an old separate `title` field is folded into the body's first
-  line; the contents of a legacy `document.txt` become note #1. Notes from the
-  removed picture experiment (0.5.x, `{{img:id}}` markers + attachment files)
-  are converted back to plain text on first load — markers are stripped and
-  their picture files deleted; nothing else changes.
 - Privacy: fully offline. No network calls, no model, and the only spawned
   process is `xdg-open` on the data-folder button. Notes never leave the
   machine.

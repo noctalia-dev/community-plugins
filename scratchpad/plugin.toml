@@ -3,7 +3,7 @@
 
 id = "xinghui/scratchpad"
 name = "Scratchpad"
-version = "0.10.0"
+version = "0.1.0"
 # 52 = declarative compositing: translateY/opacity for the short in-panel
 # open/switch animations. Still runs on Noctalia 5.5+.
 plugin_api = 52
@@ -13,7 +13,7 @@ license = "MIT"
 dependencies = ["xdg-open"]
 tags = ["utility", "productivity", "panel", "shortcut"]
 icon = "note"
-description = "Plain-text sticky notes with auto-save. Local only, no network."
+description = "Plain-text sticky notes with idle auto-save and a colour mode that follows your theme. Local only, no network."
 
 # Control-center quick tile. Click it to open the pad.
 [[shortcut]]
