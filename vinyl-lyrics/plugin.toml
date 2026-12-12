@@ -1,7 +1,7 @@
 id = "xomis/vinyl-lyrics"
 name = "Vinyl Lyrics"
-version = "1.2.0"
-plugin_api = 54
+version = "1.2.1"
+plugin_api = 52
 author = "xomis"
 description = "Music overlay with synced lyrics, listening history, and Bluetooth headset status"
 license = "MIT"
