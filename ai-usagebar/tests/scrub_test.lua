@@ -41,7 +41,7 @@ end
 
 -- The first slice runs from the redaction constants through scrub, which is what
 -- the poller's callback actually calls; the second reaches on to classify.
-local safeText, scrub = loadSlice("local function failure", "safeText, scrub")
+local safeText, scrub, classifyKey = loadSlice("local function failure", "safeText, scrub, classifyKey")
 local classify = loadSlice("local inFlight", "classify")
 
 -- Each case names the material that must not survive.
@@ -242,6 +242,84 @@ if bytes > MAX_BYTES then
     fail("the redaction patterns were handed " .. bytes .. " bytes of a four-vendor report"
         .. " in " .. calls .. " gsub calls, past the " .. MAX_BYTES .. " bytes this callback"
         .. " budgets for")
+end
+
+-- Table keys are classified once and cached, since schema keys (`id`, `label`,
+-- `percent`, ...) repeat hundreds of times per report. The cache must give the
+-- same answer as a fresh classification, skip the work on a hit, and stay
+-- bounded without forgetting how to classify.
+local KEY_KINDS = {
+    { "label", "safe" },
+    { "percent", "safe" },
+    { "Authorization", "redact" },
+    { "cookie", "redact" },
+    { "API_KEY", "redact" },
+    { "password", "redact" },
+    { "client_secret", "redact" },
+    { "api_key_tokens", "redact" },
+    { "access_token", "token" },
+    { "input_tokens", "token" },
+}
+for _, case in ipairs(KEY_KINDS) do
+    local key, kind = case[1], case[2]
+    if classifyKey(key) ~= kind then fail("key " .. key .. " classified as " .. classifyKey(key) .. ", expected " .. kind) end
+end
+
+do
+    local lowerCalls = 0
+    local realLower = string.lower
+    string.lower = function(...)
+        lowerCalls = lowerCalls + 1
+        return realLower(...)
+    end
+    classifyKey("display_name")
+    lowerCalls = 0
+    for _ = 1, 50 do classifyKey("display_name") end
+    local hitCalls = lowerCalls
+
+    -- Past the 256-key bound the cache resets; every key must still classify
+    -- correctly, including the credential keys that were evicted.
+    for index = 1, 600 do classifyKey("field_" .. index) end
+    lowerCalls = 0
+    local evicted = classifyKey("display_name")
+    local missCalls = lowerCalls
+    string.lower = realLower
+
+    if hitCalls ~= 0 then fail("cached key classification still lowercased " .. hitCalls .. " times") end
+    if missCalls == 0 then fail("key cache did not evict past its bound") end
+    if evicted ~= "safe" then fail("evicted key reclassified as " .. evicted) end
+    for _, case in ipairs(KEY_KINDS) do
+        if classifyKey(case[1]) ~= case[2] then fail("key " .. case[1] .. " misclassified after eviction") end
+    end
+end
+
+-- The same report scrubbed twice must come out identical: the second pass is
+-- served from the key cache.
+do
+    local first, second = scrub(sampleReport()), scrub(sampleReport())
+    for index, entry in ipairs(first.entries) do
+        local other = second.entries[index]
+        if entry.error ~= other.error or entry.plan ~= other.plan
+            or entry.metrics[1].detail ~= other.metrics[1].detail then
+            fail("a warm key cache changed the scrubbed report for " .. tostring(entry.id))
+        end
+    end
+end
+
+-- safeText skips the pattern scans for text that has no separator, no `sk-`
+-- and no `bearer`: plain labels must not reach gsub at all.
+do
+    local plainCalls = 0
+    -- The stub trim above is written with gsub; the host's trim is not.
+    string.gsub = function(subject, pattern, ...)
+        if pattern ~= "^%s+" and pattern ~= "%s+$" then plainCalls = plainCalls + 1 end
+        return realGsub(subject, pattern, ...)
+    end
+    for _, input in ipairs({ "Claude Pro", "Session (5h)", "62% of monthly limit consumed", "Weekly (7d)" }) do
+        safeText(input)
+    end
+    string.gsub = realGsub
+    if plainCalls ~= 0 then fail("plain labels were handed to gsub " .. plainCalls .. " times") end
 end
 
 if failures > 0 then
