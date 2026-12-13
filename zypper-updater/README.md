@@ -3,6 +3,15 @@
 Bar widget, pop-up panel and background service that track and apply system updates on
 **openSUSE Tumbleweed / Leap**, plus Flatpak applications.
 
+## Plugin
+
+| Field           | Value                         |
+| --------------- | ----------------------------- |
+| ID              | `hjtan9809/zypper-updater` |
+|  Entries | Bar widget: `widget`; panel: `panel`; service: `service` |
+| Launcher Prefix | `/zypper-updater`             |
+
+
 ## Requirements
 
 - openSUSE Tumbleweed or Leap with `zypper` (always present)
@@ -27,7 +36,11 @@ Bar widget, pop-up panel and background service that track and apply system upda
    `sudo ./scripts/install.sh --uninstall`.
 3. Enable the widget in Noctalia and pick the icon you want.
 
-## How updates are applied
+## Usage
+
+```sh
+noctalia msg panel-toggle hjtan9809/zypper-updater:panel
+```
 
 | Selection | Command |
 | --- | --- |
@@ -51,6 +64,21 @@ The plugin therefore prefixes `sudo` (terminal) or calls the helper (background)
 `/var/lib/flatpak` is present; a per-user installation in `~/.local/share/flatpak` needs no
 privileges and runs unprefixed. zypper and Flatpak steps are chained with `;`, so one failing
 does not cancel the other.
+
+## Settings
+
+| Setting | Type | Default | Description |
+| --- | --- | --- | --- |
+| `Check Interval (Minutes)` | `int` | `30` | How often to automatically check for updates in minutes (0 to disable). |
+| `Enable Zypper` | `bool` | `true` | Check for and manage openSUSE system package updates with zypper. |
+| `Enable Flatpak` | `bool` | `true` | Check for and manage Flatpak application updates. |
+| `Include Flatpak Runtimes` | `bool` | `false` | Include Flatpak runtime and extension updates alongside applications. |
+| `Show Widget When Clean` | `bool` | `true` | Show the bar widget even when there are no pending updates. |
+| `Notify On New Updates` | `bool` | `true` | Send a desktop notification when new pending updates are found. |
+| `Run Updates In Terminal` | `bool` | `true` | Launch update commands inside a terminal emulator instead of running in background with polkit. |
+| `Refresh Metadata On Update` | `bool` | `false` | Run 'zypper refresh' before updating, forcing repository metadata to be re-downloaded. |
+| `Allow Vendor Change` | `bool` | `true` | Pass --allow-vendor-change so packages may switch repository (needed for Packman, NVIDIA and other third-party repos on Tumbleweed). |
+
 
 ## Behaviour notes
 

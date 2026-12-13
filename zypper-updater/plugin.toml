@@ -61,6 +61,13 @@ description_key = "settings.update_in_terminal.description"
 default = true
 
 [[setting]]
+key = "refresh_before_check"
+type = "bool"
+label_key = "settings.refresh_before_check.label"
+description_key = "settings.refresh_before_check.description"
+default = true
+
+[[setting]]
 key = "refresh_on_update"
 type = "bool"
 label_key = "settings.refresh_on_update.label"
