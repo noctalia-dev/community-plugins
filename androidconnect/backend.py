@@ -36,6 +36,22 @@ class OperationError(Exception):
     pass
 
 
+# A phone launcher names an activity explicitly. A package-only "am start"
+# silently excludes launcher filters without CATEGORY_DEFAULT (e.g. Discord).
+LAUNCH_APP = r"""
+package=$1
+display=$2
+component=$(cmd package query-activities --components --user current \
+    -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$package" | head -n 1)
+case "$component" in
+    "$package"/?*) ;;
+    *) echo "Error: No launcher activity found for $package" >&2; exit 1 ;;
+esac
+exec am start --user current --display "$display" --windowingMode 1 \
+    -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$component"
+"""
+
+
 @dataclass
 class AppWindow:
     display: Child
@@ -711,9 +727,8 @@ class Bridge:
                     if display:
                         # Some Android builds default to a floating task on
                         # secondary displays. Fill only this virtual display.
-                        command = ["adb", "-s", serial, "shell", "am", "start", "--user", "current",
-                                   "--display", display[1], "--windowingMode", "1", "-a",
-                                   "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-p", package]
+                        command = ["adb", "-s", serial, "shell",
+                                   shlex.join(["sh", "-c", LAUNCH_APP, "androidconnect", package, display[1]])]
                         window.launcher = Child(command)
                         window.deadline = time.monotonic() + 5
                 elif window.launcher.process.poll() is not None:
