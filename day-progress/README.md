@@ -15,4 +15,4 @@ Add the widget to your bar and set the time you desire to track.
 | `bar_width` | `int` | `50` | Width of the progress bar |
 | `bar_height` | `int` | `6` | Height of the progress bar |
 | `bar_radius` | `int` | `3` | Radius of the progress bar |
-| `show_percentage` | `bool` | `false` | Show percentage next to progress bar |
+| `show_percent` | `bool` | `false` | Show percentage next to progress bar |
