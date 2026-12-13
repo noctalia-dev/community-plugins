@@ -45,7 +45,7 @@
   },
   "settings": {
     "allow_vendor_change": {
-      "description": "Pass --allow-vendor-change so packages may switch repository (needed for Packman, NVIDIA and other third-party repos on Tumbleweed).",
+      "description": "Pass --allow-vendor-change so packages may switch repository.",
       "label": "Allow Vendor Change"
     },
     "check_interval": {
@@ -69,7 +69,7 @@
       "label": "Include Flatpak Runtimes"
     },
     "include_vendor_changes": {
-      "description": "Also list packages that are only installable by switching them to another repository (zypper list-updates --all). These come from third-party repos such as Packman, NVIDIA, home: projects or openSUSE OBS repos and are often skipped by zypper dup, so they can sit in the list forever. Leave it off to see exactly what a plain 'zypper list-updates' reports.",
+      "description": "Also list packages that are only installable by switching them to another repository (zypper list-updates --all).",
       "label": "Include Vendor-Change Candidates"
     },
     "notify_on_updates": {

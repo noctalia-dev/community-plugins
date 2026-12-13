@@ -45,7 +45,7 @@
   },
   "settings": {
     "allow_vendor_change": {
-      "description": "传递 --allow-vendor-change，允许软件包切换来源仓库（Tumbleweed 上使用 Packman、NVIDIA 等第三方源时必需）。",
+      "description": "传递 --allow-vendor-change，允许软件包切换来源仓库。",
       "label": "允许切换厂商"
     },
     "check_interval": {
@@ -69,7 +69,7 @@
       "label": "包含 Flatpak 运行时"
     },
     "include_vendor_changes": {
-      "description": "同时列出“只能换源安装”的包（zypper list-updates --all）。这类包来自 Packman、NVIDIA、home: 项目或 OBS 仓库等第三方源，zypper dup 常常会跳过它们，因此会一直挂在列表里。关掉这一项后，列表与终端里直接执行 zypper list-updates 的结果一致。",
+      "description": "同时列出“只能换源安装”的包（zypper list-updates --all）。",
       "label": "包含换源候选包"
     },
     "notify_on_updates": {
@@ -77,7 +77,7 @@
       "label": "有更新时通知"
     },
     "refresh_before_check": {
-      "description": "zypper 的仓库元数据存放在 root 专属缓存里，普通用户检查只能看到上次特权操作下载的内容。开启后，刷新默认走 PackageKit（pkcon）：活动会话下无需密码。",
+      "description": "zypper 的仓库元数据存放在 root 专属缓存里，普通用户检查只能看到上次特权操作下载的内容。开启后，刷新默认走 PackageKit（pkcon）活动会话下无需密码。",
       "label": "检查前刷新仓库元数据"
     },
     "refresh_on_update": {

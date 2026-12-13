@@ -86,7 +86,7 @@ key = "allow_vendor_change"
 type = "bool"
 label_key = "settings.allow_vendor_change.label"
 description_key = "settings.allow_vendor_change.description"
-default = true
+default = false
 
 [[service]]
 id = "service"
