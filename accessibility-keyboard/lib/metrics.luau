@@ -13,9 +13,18 @@ M.BORDER = 1
 M.TITLE_HEIGHT = 26
 M.SUGGESTION_UNITS = 0.85 -- height of the suggestion row, in key units
 
--- The key unit (the width of a letter key) from the key_size setting.
+-- The width of a letter key, in pixels, for each keyboard_size setting. The
+-- whole keyboard scales with it.
+local KEY_UNITS = {
+    small = 36,
+    medium = 46,
+    large = 56,
+    extra_large = 66,
+}
+
+-- The key unit (the width of a letter key) from the keyboard_size setting.
 function M.unit()
-    return math.clamp(tonumber(noctalia.getConfig("key_size")) or 46, 32, 80)
+    return KEY_UNITS[noctalia.getConfig("keyboard_size")] or KEY_UNITS.medium
 end
 
 -- Height of the suggestion row in pixels.

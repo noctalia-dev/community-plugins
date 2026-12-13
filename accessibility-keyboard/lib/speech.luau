@@ -16,9 +16,6 @@ local function isPiperModel(voice)
     return string.sub(voice, -5) == ".onnx" and noctalia.fileExists(voice)
 end
 
--- The engine to speak with, or nil when none is installed. A Piper voice model
--- in the voice setting picks Piper; otherwise speech-dispatcher, which follows
--- the system's voice setup, then espeak-ng.
 -- The voice setting as `engine` takes it: a Piper model path means nothing to
 -- the other engines, which then use their default voice.
 function M.voiceFor(engine, voice)
@@ -31,9 +28,6 @@ end
 function M.engine(voice)
     if isPiperModel(voice) and noctalia.commandExists("piper") and noctalia.commandExists("aplay") then
         return "piper"
-    end
-    if noctalia.commandExists("spd-say") then
-        return "speech-dispatcher"
     end
     if noctalia.commandExists("espeak-ng") then
         return "espeak-ng"
@@ -122,31 +116,26 @@ end
 -- The shell command that speaks one sentence at `speed` (1 is normal). It
 -- prints "pid <n>" for the process to kill to stop the speech, "failed" if
 -- Piper fails, and "done <exit status>" when it ends.
-function M.command(engine, sentence, speed, voice)
-    local text = quote(sentence)
+function M.command(engine, inputPath, speed, voice)
     local run
-    if engine == "speech-dispatcher" then
-        local rate = math.clamp(math.floor(100 * math.log(speed, 2) + 0.5), -100, 100)
-        -- A client can, rarely, keep waiting for a message that was stopped;
-        -- timeout ends it long after any sentence could still be playing.
-        run = "timeout 1800 spd-say -w -r " .. rate .. (voice ~= "" and (" -y " .. quote(voice)) or "") .. " -- " .. text
-    elseif engine == "espeak-ng" then
+    if engine == "espeak-ng" then
         local wordsPerMinute = math.clamp(math.floor(175 * speed + 0.5), 80, 500)
-        run = "espeak-ng -s " .. wordsPerMinute .. (voice ~= "" and (" -v " .. quote(voice)) or "") .. " -- " .. text
+        run = "espeak-ng --stdin -s " .. wordsPerMinute .. (voice ~= "" and (" -v " .. quote(voice)) or "") .. " <&4"
     else
-        -- aplay's exit status hides Piper's, so a Piper failure is reported on
-        -- the stream's own output (file descriptor 3).
-        run = "exec 3>&1; { printf '%s' "
-            .. text
-            .. " | piper --model "
+        -- aplay's exit status hides Piper's, so report a Piper failure on fd 3.
+        run = "exec 3>&1; { piper --model "
             .. quote(voice)
             .. " --length_scale "
             .. string.format("%.2f", 1 / speed)
-            .. " --output_raw 2>/dev/null || echo failed >&3; } | aplay -q -t raw -f S16_LE -c 1 -r "
+            .. " --output_raw <&4 2>/dev/null || echo failed >&3; } | aplay -q -t raw -f S16_LE -c 1 -r "
             .. piperSampleRate(voice)
     end
-    -- In a pipeline, $! is the last command, so killing it ends the speech.
-    return run .. ' & echo "pid $!"; wait $!; echo "done $?"'
+    -- Open the private input, then unlink it before starting playback. Explicit
+    -- redirection also keeps the background job from reading /dev/null.
+    local path = quote(inputPath)
+    return "{ rm -- " .. path .. ' || { echo "done 1"; exit 1; }; ' .. run
+        .. ' & echo "pid $!"; wait $!; echo "done $?"; } 4<' .. path
+        .. ' || echo "done 1"'
 end
 
 -- The controller's label for a speed factor, like "1.25×".

@@ -38,9 +38,15 @@
       "label": "Typing suggestions",
       "description": "Show up to six word completions above the keys."
     },
-    "key_size": {
-      "label": "Key size",
-      "description": "Width of one letter key in pixels. The whole keyboard scales with it."
+    "keyboard_size": {
+      "label": "Keyboard size",
+      "description": "How big the keyboard is. The keys, the text and the title bar all scale with it.",
+      "options": {
+        "small": "Small",
+        "medium": "Medium",
+        "large": "Large",
+        "extra_large": "Extra large"
+      }
     },
     "dwell_delay_ms": {
       "label": "Dwell time",
@@ -63,7 +69,7 @@
     },
     "speech_voice": {
       "label": "Speech voice",
-      "description": "Leave empty for the system voice. Otherwise a voice name from spd-say -L or espeak-ng --voices, or the full path to a Piper .onnx voice model."
+      "description": "Leave empty for the default eSpeak NG voice. Otherwise use a voice name from espeak-ng --voices, or the full path to a Piper .onnx voice model."
     },
     "speech_rate": {
       "label": "Speaking rate",
@@ -100,7 +106,7 @@
   "speech": {
     "title": "Speak Selection",
     "nothing": "Nothing to speak. Select some text first.",
-    "no_engine": "No speech engine found. Install speech-dispatcher, Piper or espeak-ng to have text read aloud.",
+    "no_engine": "No speech engine found. Install espeak-ng or configure Piper to have text read aloud.",
     "no_engine_short": "No speech engine installed",
     "failed": "The speech engine failed to speak the text.",
     "back": "Previous sentence",

@@ -14,7 +14,7 @@ local index = 1
 local factor = 1 -- the controller's speed, on top of the rate setting
 local engine = nil
 local voice = "" -- the voice setting as it suits `engine`
-local current = nil -- the process speaking the current sentence: { engine, pid, halted, after, failed }
+local current = nil -- the process speaking the current sentence: { path, pid, halted, after, failed }
 local loading = false -- reading the selection
 -- Bumped by every start, stop, pause, skip and speed change. A step queued
 -- before the latest one (a restart after a stop, a selection read) is dropped.
@@ -44,16 +44,10 @@ local function finish()
     publish()
 end
 
--- Stops a sentence process, then runs `after(ok)`; ok is false when it may
--- still be speaking. Killing an spd-say client leaves speech-dispatcher
--- speaking and dropping new messages for a while, so speech-dispatcher is told
--- to stop the message it is speaking instead. kill fails only for a process
--- that has already ended.
+-- Only signal our own eSpeak NG or aplay child. It may already have exited.
 local function stopProcess(process, after)
-    local dispatcher = process.engine == "speech-dispatcher"
-    local argv = dispatcher and { "spd-say", "-S" } or { "kill", process.pid }
-    local launched = noctalia.runAsync(argv, function(result)
-        after(not result.timedOut and (not dispatcher or result.exitCode == 0))
+    local launched = noctalia.runAsync({ "kill", process.pid }, function(result)
+        after(not result.timedOut)
     end, 2000)
     if not launched then
         after(false)
@@ -102,7 +96,10 @@ local function halt(after)
             nextStep()
         end
     end
-    if process.pid or process.engine == "speech-dispatcher" then
+    if not process.path then
+        -- Still waiting for mktemp. Its callback will discard the empty file.
+        stopped(true)
+    elseif process.pid then
         stopProcess(process, stopped)
     else
         process.halted = true
@@ -142,6 +139,9 @@ local function onLine(process, line)
     elseif line == "failed" then
         process.failed = true
     elseif string.sub(line, 1, 4) == "done" then
+        if not process.pid then
+            noctalia.removeFile(process.path)
+        end
         if process.halted and not process.pid and process.after then
             -- Ended before it could be stopped.
             process.after(true)
@@ -168,16 +168,44 @@ speakCurrent = function()
         finish()
         return
     end
-    local process = { engine = engine }
+    -- runStream has no stdin parameter. Stage one sentence in an owner-only
+    -- runtime file. Only its path reaches the shell, never the selection.
+    local process = {}
     current = process
-    local commandLine = Speech.command(engine, sentences[index], speed(), voice)
-    local started = noctalia.runStream(commandLine, function(line)
-        onLine(process, line)
-    end)
-    if not started then
+    local function failed()
         current = nil
         noctalia.notifyError(noctalia.tr("speech.title"), noctalia.tr("speech.failed"))
         finish()
+    end
+    local dir = noctalia.getenv("XDG_RUNTIME_DIR")
+    if not dir or string.sub(dir, 1, 1) ~= "/" then
+        failed()
+        return
+    end
+    local template = dir .. "/accessibility-keyboard.XXXXXXXXXX"
+    local launched = noctalia.runAsync({ "mktemp", template }, function(result)
+        local path = result.exitCode == 0 and string.match(result.stdout, "^(.+)\n$")
+        if process ~= current then
+            if path then
+                noctalia.removeFile(path)
+            end
+            return
+        end
+        if not path then
+            failed()
+            return
+        end
+        process.path = path
+        local command = Speech.command(engine, path, speed(), voice)
+        if not noctalia.writeFile(path, sentences[index] .. "\n") or not noctalia.runStream(command, function(line)
+            onLine(process, line)
+        end) then
+            noctalia.removeFile(path)
+            failed()
+        end
+    end, 2000)
+    if not launched then
+        failed()
         return
     end
     status = "speaking"
@@ -326,10 +354,12 @@ M.publish = publish
 
 -- Stops a sentence still playing when the service unloads.
 function M.shutdown()
+    epoch += 1
     if current then
-        local argv = current.engine == "speech-dispatcher" and { "spd-say", "-S" } or current.pid and { "kill", current.pid }
-        if argv then
-            noctalia.runAsync(argv)
+        if current.pid then
+            noctalia.runAsync({ "kill", current.pid })
+        elseif current.path then
+            noctalia.removeFile(current.path)
         end
         current = nil
     end

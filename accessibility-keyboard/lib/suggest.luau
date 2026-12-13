@@ -4,14 +4,11 @@
 --
 -- The keyboard only sees what is typed through it, so the current word is
 -- rebuilt from its own key presses and forgotten whenever the cursor may have
--- moved. Words finished on the keyboard are suggested first for the rest of
--- the session; they live in noctalia.state, so hiding the keyboard keeps them.
+-- moved. Completions come only from the bundled dictionary.
 --
 -- The keyboard only types ASCII, so byte-wise string handling is enough here.
 
 local M = {}
-
-local LEARNED = "learned_words"
 
 -- Common English words, most frequent first.
 local dictionary = {}
@@ -33,18 +30,6 @@ local function isWordChar(c)
     return string.match(c, "^[%w']$") ~= nil
 end
 
-local function finishWord()
-    -- A trailing apostrophe closes a quote or marks a plural possessive.
-    local word = string.gsub(string.lower(current), "'+$", "")
-    current = ""
-    local _, letters = string.gsub(word, "%a", "")
-    if letters >= 2 then
-        local learned = noctalia.state.get(LEARNED) or {}
-        learned[word] = (learned[word] or 0) + 1
-        noctalia.state.set(LEARNED, learned)
-    end
-end
-
 -- Applies what a key press does to the text:
 --   { kind = "char", char = "a" }, { kind = "break" } for space, return and tab,
 --   { kind = "backspace" }, or { kind = "reset" } when the cursor may have moved.
@@ -58,10 +43,10 @@ function M.apply(effect)
         if isWordChar(c) then
             current ..= c
         else
-            finishWord()
+            current = ""
         end
     elseif effect.kind == "break" then
-        finishWord()
+        current = ""
     elseif effect.kind == "backspace" then
         current = string.sub(current, 1, -2)
     elseif effect.kind == "reset" then
@@ -92,36 +77,12 @@ function M.suggestions(limit)
     end
     local prefix = string.lower(current)
 
-    local learned = {}
-    for word, count in pairs(noctalia.state.get(LEARNED) or {}) do
-        if word ~= prefix and startsWith(word, prefix) then
-            table.insert(learned, { word = word, count = count })
-        end
-    end
-    table.sort(learned, function(a, b)
-        if a.count ~= b.count then
-            return a.count > b.count
-        end
-        return a.word < b.word
-    end)
-
-    local seen = {}
-    local function add(word)
-        local completed = complete(word, prefix)
-        if not seen[completed] then
-            seen[completed] = true
-            table.insert(out, completed)
-        end
-        return #out >= limit
-    end
-    for _, entry in ipairs(learned) do
-        if add(entry.word) then
-            return out
-        end
-    end
     for _, word in ipairs(dictionary) do
-        if word ~= prefix and startsWith(word, prefix) and add(word) then
-            return out
+        if word ~= prefix and startsWith(word, prefix) then
+            table.insert(out, complete(word, prefix))
+            if #out >= limit then
+                break
+            end
         end
     end
     return out
@@ -131,8 +92,7 @@ end
 -- trailing space.
 function M.accept(suggestion)
     local rest = string.sub(suggestion, #current + 1)
-    current = suggestion
-    finishWord()
+    current = ""
     return rest .. " "
 end
 

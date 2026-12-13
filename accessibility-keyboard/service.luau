@@ -11,6 +11,9 @@ local Metrics = require("./lib/metrics.luau")
 local Speaker = require("./lib/speaker.luau")
 local warnMissingWtype = require("./lib/warn.luau")
 
+-- Discard any words left in memory by a live upgrade from the learning version.
+noctalia.state.set("learned_words", nil)
+
 local KEYBOARD = "keyboard"
 local CORNER = "corner"
 local CONTROLLER = "controller"

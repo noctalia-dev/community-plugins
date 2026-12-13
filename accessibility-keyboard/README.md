@@ -29,9 +29,9 @@ Speak Selection also needs:
 - A speech engine. The plugin uses the first one it finds:
   - **Piper**, when the `speech_voice` setting is the path to a Piper `.onnx` voice model. It needs `piper` and
     `aplay` (alsa-utils), which plays its audio. If Piper can't be used, the next engine reads with its default voice.
-  - **speech-dispatcher** (`spd-say`), which uses your system's voice setup.
   - **espeak-ng** (`espeak-ng`).
-- `kill` and `timeout` from coreutils, which stop a sentence early.
+- `mktemp` and `rm` for private speech input, `kill` to stop playback, and `sleep` for the stop watchdog.
+- A writable `XDG_RUNTIME_DIR` for the temporary input file.
 
 If no engine is installed, Speak Selection reads nothing and says so in a notification (and in the controller when
 `speech_controller` is `always`). If the engine fails while speaking, or a sentence can't be stopped, a notification
@@ -71,8 +71,9 @@ launcher, keyboard backlight, media playback and volume.
 ### Typing suggestions
 
 While you type a word, up to six completions appear above the keys. Click one to finish the word and add a space.
-Words you finish on the keyboard are suggested first for the rest of the session. The keyboard only sees what you
-type on it, so it starts a new word when you use the arrow keys, a shortcut, or hide the keyboard.
+Completions come only from the bundled English dictionary. The keyboard keeps the current prefix in memory
+while suggestions are on. It clears the prefix when you finish a word or turn suggestions off. It never learns
+completed words. Turn suggestions off to hide completions when entering sensitive text.
 
 ### Dwell clicking
 
@@ -122,12 +123,12 @@ Restart and Shut Down ask for confirmation first. The **⋯** button opens this 
 | --- | --- | --- | --- |
 | `position` | `select` | `top_right` | Where the keyboard sits: top left, top center, top right, middle left, center, middle right, bottom left, bottom center or bottom right. |
 | `suggestions` | `bool` | `true` | Show typing suggestions above the keys. |
-| `key_size` | `int` | `46` | Width of one letter key in pixels (32-80). The whole keyboard scales with it. |
+| `keyboard_size` | `select` | `medium` | How big the keyboard is: `small`, `medium`, `large` or `extra_large` (about 536, 681, 826 and 971 pixels wide). The whole keyboard scales with it. |
 | `dwell_delay_ms` | `int` | `1000` | Milliseconds the pointer must rest on a control before dwell clicking presses it (200-5000). |
 | `fade_after_seconds` | `int` | `10` | Seconds without use before the keyboard fades. `0` never fades. |
 | `faded_opacity` | `int` | `35` | Opacity of the faded keyboard, in percent. |
 | `hot_corner` | `select` | `top_right` | The screen corner that shows or hides the keyboard: off, top left, top right, bottom left or bottom right. |
-| `speech_voice` | `string` | empty | Empty for the system voice. Otherwise a voice name from `spd-say -L` or `espeak-ng --voices`, or the full path to a Piper `.onnx` voice model. |
+| `speech_voice` | `string` | empty | Empty for the default eSpeak NG voice. Otherwise a voice name from `espeak-ng --voices`, or the full path to a Piper `.onnx` voice model. |
 | `speech_rate` | `int` | `0` | Speaking rate, from `-100` (half speed) through `0` (normal) to `100` (double speed). |
 | `speech_controller` | `select` | `automatic` | When the speech controller shows: automatically while speaking, always, or never. |
 
@@ -179,16 +180,15 @@ bindsym Mod4+k exec noctalia msg plugin voltcrash/accessibility-keyboard:service
 
 - **Processes:** every key press runs `wtype` once. The function row and the power menu run `noctalia msg` (for
   example `noctalia msg volume-up` or `noctalia msg session lock`). Speak Selection runs `wl-paste` to read the
-  selection, then one speech engine process per sentence through `/bin/sh` (`timeout 1800 spd-say -w`,
-  `espeak-ng`, or `piper` piped into `aplay`). Pausing, skipping or stopping runs `spd-say -S` for
-  speech-dispatcher, or `kill` on the sentence's process for the others. Nothing else is started; the hot corner
-  check only looks at the running process list.
-- **speech-dispatcher:** `spd-say -S` stops whatever speech-dispatcher is speaking at that moment. That is almost
-  always this plugin's sentence, but if another app (a screen reader, say) is speaking when you pause, skip or stop,
-  its message is stopped too. Pausing resumes from the start of the sentence, not mid-word.
-- **Network and files:** the plugin makes no network calls and writes no files. To check hot corners it reads
-  `~/.config/umbriel/config.toml` or niri's `config.kdl` when you run those compositors. Learned words are kept in
-  memory only and are gone when Noctalia restarts.
+  selection and starts `espeak-ng` or `piper` piped into `aplay` through `/bin/sh` for each sentence. Playback
+  controls use `kill` only on the keyboard's own eSpeak NG or aplay process. If a stop arrives before the process
+  ID, `sleep 3` limits how long the controller waits for it. Speech Dispatcher is never stopped.
+- **Speech input:** `mktemp` creates an owner-only file in `$XDG_RUNTIME_DIR` for one sentence. The shell opens
+  it, removes its name with `rm` before playback and passes the open file to the engine as standard input.
+  Selected and copied text stays out of the speech commands' arguments.
+- **Network and files:** the plugin makes no network calls. Besides the temporary speech input, it reads the
+  configured Piper model's JSON for its sample rate and checks `~/.config/umbriel/config.toml` or niri's
+  `config.kdl` for hot corner conflicts on those compositors.
 - **Layout:** the keys follow the US Mac layout. `wtype` types the characters themselves, so they come out right
   whatever keyboard layout your system uses.
 - **Hot corner:** the corner is a 2-pixel transparent surface above everything else in the chosen corner of every

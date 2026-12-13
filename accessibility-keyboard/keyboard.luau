@@ -42,6 +42,9 @@ local function readSettings()
     fadeDelay = math.clamp(tonumber(noctalia.getConfig("fade_after_seconds")) or 10, 0, 3600) * 1000
     fadedOpacity = math.clamp(tonumber(noctalia.getConfig("faded_opacity")) or 35, 5, 100) / 100
     showSuggestions = noctalia.getConfig("suggestions") ~= false
+    if not showSuggestions then
+        Suggest.apply({ kind = "reset" })
+    end
 end
 
 readSettings()
@@ -250,7 +253,7 @@ local function flash(id)
 end
 
 local function press(key)
-    local effect = textEffect(key)
+    local effect = showSuggestions and textEffect(key)
     if key.kind == "modifier" then
         cycleModifier(key.mod, key.side)
     elseif key.kind == "caps" then
@@ -283,6 +286,9 @@ local function press(key)
 end
 
 local function acceptSuggestion(id, word)
+    if not showSuggestions then
+        return
+    end
     wtype({ "--", Suggest.accept(word) })
     flash(id)
     render()

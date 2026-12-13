@@ -6,7 +6,7 @@ author = "voltcrash"
 license = "MIT"
 icon = "keyboard"
 description = "An on-screen keyboard that looks like the macOS Accessibility Keyboard, with typing suggestions and dwell clicking."
-dependencies = ["wtype", "noctalia", "wl-paste", "spd-say", "espeak-ng", "piper", "aplay", "kill", "timeout"]
+dependencies = ["wtype", "noctalia", "wl-paste", "espeak-ng", "piper", "aplay", "kill", "sleep", "mktemp", "rm"]
 tags = ["bar", "service", "shortcut", "utility"]
 
 [[setting]]
@@ -35,14 +35,17 @@ description_key = "settings.suggestions.description"
 default = true
 
 [[setting]]
-key = "key_size"
-type = "int"
-label_key = "settings.key_size.label"
-description_key = "settings.key_size.description"
-default = 46
-min = 32
-max = 80
-step = 2
+key = "keyboard_size"
+type = "select"
+label_key = "settings.keyboard_size.label"
+description_key = "settings.keyboard_size.description"
+options = [
+  { value = "small", label_key = "settings.keyboard_size.options.small" },
+  { value = "medium", label_key = "settings.keyboard_size.options.medium" },
+  { value = "large", label_key = "settings.keyboard_size.options.large" },
+  { value = "extra_large", label_key = "settings.keyboard_size.options.extra_large" },
+]
+default = "medium"
 
 [[setting]]
 key = "dwell_delay_ms"
