@@ -2098,8 +2098,8 @@ tags = ["desktop", "clock", "time", "utility"]
 [[plugin]]
 id = "icefish/phone-operate"
 name = "Phone Operate"
-version = "1.0.4"
-updated_at = 1793025854
+version = "1.1.0"
+updated_at = 1797197660
 added_at = 1787152852
 author = "icefish"
 license = "MIT"
