@@ -5289,8 +5289,8 @@ tags = ["bar", "panel", "service", "privacy", "utility"]
 [[plugin]]
 id = "0rgl/localsend-plus"
 name = "LocalSend Plus"
-version = "1.5.0"
-updated_at = 1795567689
+version = "1.5.1"
+updated_at = 1797180479
 added_at = 1793058341
 author = "0rgl"
 license = "MIT"
