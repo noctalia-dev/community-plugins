@@ -31,7 +31,11 @@ local network = require("../utils/network.luau")
 -- redone at once with the default clients and cookies, and the fast path
 -- rests for FAST_BACKOFF_S. A miss about the video itself (age gate, private,
 -- members-only) does not rest it.
-local FAST_EXTRACTOR_ARGS = "youtube:player_client=visionos;player_skip=configs,initial_data"
+--
+-- No player_skip: since yt-dlp 2026.12.06, skipping configs crashes the
+-- visionos extraction ("cannot access local variable 'new_player_ytcfg'"),
+-- which sent every play down the slow path.
+local FAST_EXTRACTOR_ARGS = "youtube:player_client=visionos"
 local FAST_BACKOFF_S = 10 * 60
 local fast_disabled_until = 0
 local VIDEO_SPECIFIC_ERRORS = { "confirm your age", "Private video", "members-only", "Join this channel" }
