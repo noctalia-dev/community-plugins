@@ -1408,8 +1408,8 @@ tags = ["bar", "indicator", "service", "system"]
 [[plugin]]
 id = "salemsayed/codexbar-meter"
 name = "CodexBar Meter"
-version = "1.0.1"
-updated_at = 1792983494
+version = "1.1.0"
+updated_at = 1797198894
 added_at = 1785967052
 author = "salemsayed"
 license = "MIT"
