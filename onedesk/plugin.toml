@@ -1,0 +1,86 @@
+id = "sahulhustles/onedesk"
+name = "OneDesk"
+version = "1.0.0"
+plugin_api = 52
+author = "sahulhustles"
+license = "MIT"
+icon = "folder"
+description = "Compact floating desk panel for managed files, native file-copy, and header clock."
+dependencies = ["gio", "zenity", "python3", "realpath", "mkdir", "xdg-open"]
+tags = ["panel", "bar", "service", "utility", "productivity", "clock"]
+
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[setting]]
+key = "defaultDeskFolder"
+type = "string"
+label_key = "settings.default_desk_folder.label"
+description_key = "settings.default_desk_folder.description"
+default = "~/Desktop"
+
+[[setting]]
+key = "showHiddenFiles"
+type = "bool"
+label_key = "settings.show_hidden_files.label"
+description_key = "settings.show_hidden_files.description"
+default = false
+
+[[setting]]
+key = "useTrashOnRemove"
+type = "bool"
+label_key = "settings.use_trash_on_remove.label"
+description_key = "settings.use_trash_on_remove.description"
+default = true
+
+[[setting]]
+key = "autoSyncIntervalSec"
+type = "int"
+label_key = "settings.auto_sync_interval_sec.label"
+description_key = "settings.auto_sync_interval_sec.description"
+default = 5
+min = 0
+max = 60
+step = 5
+
+[[setting]]
+key = "clockUse24h"
+type = "bool"
+label_key = "settings.clock_use_24h.label"
+description_key = "settings.clock_use_24h.description"
+default = true
+
+[[setting]]
+key = "clockShowSeconds"
+type = "bool"
+label_key = "settings.clock_show_seconds.label"
+description_key = "settings.clock_show_seconds.description"
+default = false
+
+[[setting]]
+key = "timezone"
+type = "string"
+label_key = "settings.timezone.label"
+description_key = "settings.timezone.description"
+default = ""
+
+[[panel]]
+id = "main"
+entry = "panel.luau"
+width = 620
+height = 520
+placement = "floating"
+position = "center"
+open_near_click = true
+
+[[widget]]
+id = "launcher"
+entry = "widget.luau"
+
+  [[widget.setting]]
+  key = "glyph"
+  type = "glyph"
+  label_key = "settings.glyph.label"
+  description_key = "settings.glyph.description"
+  default = "folder"
