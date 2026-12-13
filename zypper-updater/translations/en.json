@@ -77,7 +77,7 @@
       "label": "Notify on New Updates"
     },
     "refresh_before_check": {
-      "description": "zypper keeps repository metadata in a root-only cache, so an unprivileged check only sees what the last privileged run downloaded. With this on, the plugin refreshes that cache when it is older than six hours, and on a manual check unless one already ran in the last 15 minutes. The refresh goes through PackageKit (pkcon), which needs no password in an active session and writes the same cache; the bundled helper is only used when PackageKit is missing. PackageKit can take several minutes on a full Tumbleweed repo set, so the windows are generous.",
+      "description": "zypper keeps repository metadata in a root-only cache, so an unprivileged check only sees what the last privileged run downloaded. With this on, The refresh goes through PackageKit (pkcon), which needs no password in an active session.",
       "label": "Refresh Repo Metadata Before Checking"
     },
     "refresh_on_update": {
@@ -115,7 +115,8 @@
     "zypper_idle": "zypper idle",
     "zypper_updating": "Updating system…",
     "zypper_waiting": "zypper waiting…",
-    "refreshing_metadata": "Refreshing repository metadata (can be slow)…"
+    "refreshing_metadata": "Refreshing repository metadata (can be slow)…",
+    "service_unresponsive": "The background service is not running, so the check and update buttons do nothing. Disable and re-enable the plugin; if it persists, run journalctl --user -b | grep zypper-updater."
   },
   "summary": {
     "disk_size": "Disk Size",

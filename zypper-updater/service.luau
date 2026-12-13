@@ -8,6 +8,10 @@ local enableFlatpak = noctalia.getConfig("enable_flatpak") ~= false
 local notifyOnUpdates = noctalia.getConfig("notify_on_updates") ~= false
 local updateInTerminal = noctalia.getConfig("update_in_terminal") ~= false
 local includeFlatpakRuntimes = noctalia.getConfig("include_flatpak_runtimes") == true
+-- `--all` adds packages that can only be updated by switching them to another repository.
+-- They are what a plain `zypper list-updates` hides and what `zypper dup` often skips, so
+-- they would otherwise sit in the list forever.
+local includeVendorChanges = noctalia.getConfig("include_vendor_changes") == true
 -- zypper keeps repo metadata in a root-owned cache, so an unprivileged `list-updates`
 -- only ever sees what the last privileged run downloaded. Without refreshing that cache
 -- the list silently lags behind until the user happens to run `sudo zypper dup`.
@@ -15,6 +19,7 @@ local refreshBeforeCheck = noctalia.getConfig("refresh_before_check") ~= false
 local refreshOnUpdate = noctalia.getConfig("refresh_on_update") == true
 local allowVendorChange = noctalia.getConfig("allow_vendor_change") ~= false
 
+local SERVICE_VERSION = "1.0.2"
 local PLUGIN_ID = "hjtan9809/zypper-updater"
 local HELPER_BIN = "/usr/local/bin/zypper-updater-helper"
 
@@ -94,13 +99,16 @@ local runningKernel = nil
 -- the UI would sit on "Checking…" forever. This bounds the whole cycle.
 local checkStartedAt = 0
 local CHECK_WATCHDOG_SECONDS = 900
--- Repo metadata older than this is refreshed before a check. PackageKit can spend several
--- minutes downloading metadata for a full Tumbleweed repo set, so this is deliberately
--- generous: six hours of TW snapshots is a small price for not stalling every check.
-local METADATA_MAX_AGE = 21600
--- Even a manual check will not re-refresh a cache written this recently: clicking the
--- button twice must not queue a second multi-minute download.
-local MIN_REFRESH_GAP = 900
+-- Repo metadata older than this is refreshed before a check. Two speeds exist and they are
+-- an order of magnitude apart, so the windows differ per path:
+--  * zypper refresh (through the helper) first downloads each repomd.xml only and compares
+--    checksums, so an unchanged repo costs a few KB and finishes in seconds -> 1 hour is fine.
+--  * PackageKit's force refresh re-downloads every repo unconditionally, which on this setup
+--    takes minutes -> six hours, and never twice within 15 minutes.
+local METADATA_MAX_AGE_FAST = 3600
+local METADATA_MAX_AGE_SLOW = 21600
+local MIN_REFRESH_GAP_FAST = 120
+local MIN_REFRESH_GAP_SLOW = 900
 -- Set by user-initiated checks (panel button, launcher, `noctalia msg ... check`): those must
 -- see the real remote state, so the age test is skipped for them.
 local forceRefreshNext = false
@@ -303,6 +311,7 @@ end
 -- state machine would then never reach a terminal state and the UI would sit in
 -- "Checking…" forever. Both helpers therefore swallow their own errors.
 local function publishState()
+  state.service_heartbeat = os.time()
   local ok, err = pcall(function()
     noctalia.state.set("update_state", state)
   end)
@@ -553,8 +562,39 @@ local function firstLine(text)
   return line
 end
 
+-- zypper refresh itself is incremental; PackageKit is not. Prefer the former whenever the
+-- passwordless helper is in place, and keep PackageKit for machines without it.
+local function fastRefreshAvailable()
+  return noctalia.fileExists(HELPER_BIN) and noctalia.commandExists("pkexec")
+end
+
+local function metadataMaxAge()
+  if fastRefreshAvailable() then
+    return METADATA_MAX_AGE_FAST
+  end
+  return METADATA_MAX_AGE_SLOW
+end
+
+local function minRefreshGap()
+  if fastRefreshAvailable() then
+    return MIN_REFRESH_GAP_FAST
+  end
+  return MIN_REFRESH_GAP_SLOW
+end
+
 local function refreshAttempts()
   local attempts = {}
+  -- Helper first: `zypper refresh` only re-downloads repos whose repomd checksum changed,
+  -- while `pkcon refresh force` ignores checksums and fetches everything again. On a full
+  -- Tumbleweed repo set that is seconds versus minutes for the same result.
+  if noctalia.fileExists(HELPER_BIN) then
+    if noctalia.commandExists("pkexec") then
+      table.insert(attempts, { name = "pkexec helper", args = { "pkexec", HELPER_BIN, "refresh" }, tolerant = true, timeout = 120000 })
+    end
+    if noctalia.commandExists("sudo") then
+      table.insert(attempts, { name = "sudo helper", args = { "sudo", "-n", HELPER_BIN, "refresh" }, tolerant = true, timeout = 120000 })
+    end
+  end
   -- Look for pkcon both the normal way and where distributions usually put it: this path
   -- must not silently disappear because a lookup returned false.
   local pkcon
@@ -565,15 +605,7 @@ local function refreshAttempts()
   end
   if pkcon then
     -- `force` is what makes PackageKit ignore its own cache age and really download.
-    table.insert(attempts, { name = "pkcon", args = { pkcon, "refresh"}, tolerant = false, timeout = 600000 })
-  end
-  if noctalia.fileExists(HELPER_BIN) then
-    if noctalia.commandExists("pkexec") then
-      table.insert(attempts, { name = "pkexec helper", args = { "pkexec", HELPER_BIN, "refresh" }, tolerant = true, timeout = 300000 })
-    end
-    if noctalia.commandExists("sudo") then
-      table.insert(attempts, { name = "sudo helper", args = { "sudo", "-n", HELPER_BIN, "refresh" }, tolerant = true, timeout = 300000 })
-    end
+    table.insert(attempts, { name = "pkcon", args = { pkcon, "refresh", "force" }, tolerant = false, timeout = 600000 })
   end
   return attempts
 end
@@ -678,6 +710,8 @@ local function checkZypper(onFinished, isRetry)
       "--no-refresh",
       "list-updates",
     }
+    if includeVendorChanges then
+      table.insert(args, "--all")
     end
 
     noctalia.runAsync(args, function(result)
@@ -720,7 +754,7 @@ local function checkZypper(onFinished, isRetry)
   -- when the cache has gone stale, so a 5-minute interval does not mean 5-minute downloads.
   if forced then
     withMetadataAge(function(age)
-      if age and age < MIN_REFRESH_GAP then
+      if age and age < minRefreshGap() then
         print("[zypper-updater] metadata was refreshed " .. tostring(age) .. "s ago; skipping manual refresh")
         state.zypper.metadata_stale = false
         state.zypper.refresh_error = nil
@@ -733,7 +767,7 @@ local function checkZypper(onFinished, isRetry)
   end
 
   withMetadataAge(function(age)
-    if age and age < METADATA_MAX_AGE then
+    if age and age < metadataMaxAge() then
       -- The cache is inside the freshness window, so nothing is stale: clear a flag left
       -- over from an earlier failed refresh instead of showing it forever.
       state.zypper.metadata_stale = false
@@ -1574,6 +1608,10 @@ noctalia.state.watch("service_command", function(cmd)
     return
   end
   lastCommandTimestamp = cmd.ts or os.time()
+  -- Echo the command back so the panel can tell "service never saw it" from "service is
+  -- busy checking". Without this a dead service looks exactly like a slow one.
+  state.command_ack = lastCommandTimestamp
+  publishState()
 
   if cmd.action == "check_now" then
     -- Panel button / launcher: always ask the repos, not the cache.
@@ -1605,6 +1643,7 @@ function onConfigChanged()
   enableZypper = noctalia.getConfig("enable_zypper") ~= false
   enableFlatpak = noctalia.getConfig("enable_flatpak") ~= false
   includeFlatpakRuntimes = noctalia.getConfig("include_flatpak_runtimes") == true
+  includeVendorChanges = noctalia.getConfig("include_vendor_changes") == true
   refreshBeforeCheck = noctalia.getConfig("refresh_before_check") ~= false
   notifyOnUpdates = noctalia.getConfig("notify_on_updates") ~= false
   updateInTerminal = noctalia.getConfig("update_in_terminal") ~= false
@@ -1645,6 +1684,12 @@ end
 noctalia.setUpdateInterval(60000)
 
 function update()
+  -- Heartbeat: the panel uses this to tell "service is gone" from "check is slow".
+  state.service_heartbeat = os.time()
+  if state.status ~= "CHECKING" then
+    publishState()
+  end
+
   -- The timer doubles as the watchdog: a cycle that never finalizes is abandoned so
   -- the widget shows an actionable error instead of a spinner that never resolves.
   if isChecking and checkStartedAt > 0 and os.time() - checkStartedAt > CHECK_WATCHDOG_SECONDS then
@@ -1677,6 +1722,7 @@ function update()
   end
 end
 
+print("[zypper-updater] service starting (v" .. SERVICE_VERSION .. ", id " .. PLUGIN_ID .. ")")
 local restored = loadState()
 publishState()
 ensureSystemInfo()

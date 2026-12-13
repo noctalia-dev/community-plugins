@@ -140,53 +140,6 @@ falls back to `en.json` when there is no match, so a file named `zh.json` is sim
 language = "zh-Hans"
 ```
 
-`zh-Hans.json` (simplified) and `zh-CN.json` (alias for locale-style codes) carry the same
-content; keep whichever your shell asks for and delete the other.
-
-## Troubleshooting
-
-**Stuck on "Checking for updates…"** — a check cycle spans several subprocesses. It is
-bounded to 120 s and then reports `Checking for updates timed out`, but you can check by
-hand with the exact commands the service runs:
-
-```bash
-zypper --non-interactive --xmlout --no-color --no-refresh list-updates --all; echo "exit=$?"
-zypper --non-interactive --xmlout --no-color --no-refresh list-updates --all | grep -m2 'edition-old'
-zypper --quiet needs-rebooting; echo "exit=$?"
-uname -m; uname -r
-sudo tail -n 600 /var/log/zypp/history | tail -3   # root-only file; the plugin does not read it
-```
-
-- `exit=0` and either `<update …/>` entries or an empty `<list-updates/>` → output shape is fine.
-- Hangs on "Loading repository data…" → metadata cache problem; run `sudo zypper refresh`.
-- `System management is locked` / `exit=7` → another zypper or YaST transaction is running.
-- Nothing printed at all → command not found in the plugin's PATH; check `command -v zypper`.
-
-**`exceeded its CPU budget`** — Noctalia aborts a plugin callback that spends too long.
-zypper's XML for a big update run can pass a megabyte, so the response is parsed in
-140 KB slices, each continued from a fresh callback; a normal-sized run still parses in
-one pass. If you see this message again, note that the package count reported there is
-what got through before the abort.
-
-**The Flatpak section reports 0 while `flatpak update` wants hundreds of megabytes** —
-runtime updates (`org.gnome.Platform`, …) are hidden unless "Include Flatpak runtimes" is
-on, and the section header then shows how many are hidden. Enable that setting to list and
-update them. The plugin asks for everything once (`--updates --all`, debug extensions
-dropped) and filters locally, so the numbers line up with what `flatpak update` reports.
-
-**Flatpak rows show an app id instead of a name** — `flatpak remote-ls --updates` only
-reports a display name when appstream data is present; otherwise the `name` column is empty
-and the app id is used as the title (the subtitle then shows branch and origin instead of
-repeating the id). Output is read as tab-separated `--columns` fields, not JSON: the JSON
-key names are not a documented interface and vary between flatpak builds.
-
-Progress and timings are written with `print`, so start Noctalia from a terminal
-(`journalctl --user -b | grep zypper-updater` usually has it too) and watch
-`[zypper-updater] check started` / `check watchdog fired`.
-
-After replacing `service.luau`, disable and re-enable the plugin (or restart the shell) so
-the new service is loaded.
-
 ## Files
 
 ```

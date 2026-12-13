@@ -77,7 +77,7 @@
       "label": "有更新时通知"
     },
     "refresh_before_check": {
-      "description": "zypper 的仓库元数据存放在 root 专属缓存里，普通用户检查只能看到上次特权操作下载的内容。开启后，缓存超过六小时就自动刷新一次；手动检查时也会刷新，但距上次刷新不足 15 分钟则跳过。刷新默认走 PackageKit（pkcon）：活动会话下无需密码，写的是同一份缓存；只有在没装 PackageKit 时才退回自带的 helper。PackageKit 刷一整套 TW 源可能要几分钟，所以这些时间窗口都放得比较宽。",
+      "description": "zypper 的仓库元数据存放在 root 专属缓存里，普通用户检查只能看到上次特权操作下载的内容。开启后，刷新默认走 PackageKit（pkcon）：活动会话下无需密码。",
       "label": "检查前刷新仓库元数据"
     },
     "refresh_on_update": {
@@ -115,7 +115,8 @@
     "zypper_idle": "zypper 空闲",
     "zypper_updating": "正在更新系统…",
     "zypper_waiting": "zypper 等待中…",
-    "refreshing_metadata": "正在刷新仓库元数据（首次可能较慢）…"
+    "refreshing_metadata": "正在刷新仓库元数据（首次可能较慢）…",
+    "service_unresponsive": "后台服务没有在运行，检查与更新按钮不会生效。请在插件设置里禁用再启用本插件，仍无效就运行 journalctl --user -b | grep zypper-updater 看日志。"
   },
   "summary": {
     "disk_size": "磁盘占用",

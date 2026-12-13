@@ -15,6 +15,20 @@ end
 
 local updateState = noctalia.state.get("update_state")
 
+-- A plugin whose service never started looks exactly like a slow one: the panel renders
+-- from the last state file and every button writes into the void. Compare the service
+-- heartbeat instead of guessing.
+local SERVICE_STALE_SECONDS = 180
+local optimisticChecking = false
+
+local function serviceStale()
+  local heartbeat = updateState and updateState.service_heartbeat
+  if not heartbeat then
+    return true
+  end
+  return os.time() - heartbeat > SERVICE_STALE_SECONDS
+end
+
 local excludedZypper = {}
 local excludedFlatpak = {}
 
@@ -284,7 +298,7 @@ local function tr(key, params)
 end
 
 local function statusCard(state)
-  local status = state and state.status or "IDLE"
+  local status = optimisticChecking and "CHECKING" or (state and state.status or "IDLE")
   local total = state and state.total_count or 0
 
   if status == "CHECKING" then
@@ -964,6 +978,26 @@ render = function()
 
   local footerChildren = {}
 
+  -- No heartbeat means the background service is not running: say so, because otherwise
+  -- every button silently does nothing and the stale list looks like a normal one.
+  if serviceStale() then
+    table.insert(footerChildren, ui.row({
+      key = "service-down-hint",
+      align = "center",
+      gap = 6,
+      paddingV = 2,
+    }, {
+      ui.glyph({ name = "alert-triangle", size = 13, color = "error" }),
+      ui.label({
+        text = tr("status.service_unresponsive"),
+        fontSize = 10,
+        color = "on_surface_variant",
+        flexGrow = 1,
+        maxLines = 3,
+      }),
+    }))
+  end
+
   -- zypper reads a root-owned metadata cache; when the refresh through the helper failed
   -- the numbers above can be older than the repos, so say it instead of pretending.
   if enableZypper and state and state.zypper and state.zypper.metadata_stale and not isBusy then
@@ -1043,10 +1077,17 @@ function onClose()
 end
 
 function onCheckNow()
+  optimisticChecking = not serviceStale()
+  render()
   noctalia.state.set("service_command", { action = "check_now", ts = os.time() })
 end
 
 -- The terminal takes over from here; the panel's own progress view only matters for pkexec runs.
+function acknowledgeClick()
+  optimisticChecking = not serviceStale()
+  render()
+end
+
 local function closeIfTerminal()
   if noctalia.getConfig("update_in_terminal") ~= false then
     panel.close()
@@ -1054,6 +1095,7 @@ local function closeIfTerminal()
 end
 
 function onUpdateAll()
+  acknowledgeClick()
   local excludedZypperList = {}
   local seenZypper = {}
   if updateState and updateState.zypper and updateState.zypper.packages then
@@ -1086,6 +1128,7 @@ function onUpdateAll()
 end
 
 function onUpdateZypper()
+  acknowledgeClick()
   local excludedZypperList = {}
   local seenZypper = {}
   if updateState and updateState.zypper and updateState.zypper.packages then
@@ -1107,6 +1150,7 @@ function onUpdateZypper()
 end
 
 function onUpdateFlatpak()
+  acknowledgeClick()
   local selectedFlatpakList = {}
   if updateState and updateState.flatpak and updateState.flatpak.packages then
     for _, pkg in ipairs(updateState.flatpak.packages) do
@@ -1136,6 +1180,7 @@ end
 -- Subscribe to state changes from background service
 noctalia.state.watch("update_state", function(newState)
   updateState = newState
+  optimisticChecking = false
   pruneExclusions(newState)
   render()
 end)
