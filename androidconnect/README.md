@@ -68,10 +68,17 @@ The live preview supports taps, drags, keyboard input, and wheel scrolling.
 Back, Home, and Recents sit below it. The header provides **Wake and unlock**,
 **Devices**, **Open in window**, audio, wireless tools, and **More**.
 
+**Keep awake** uses scrcpy 4.0 or newer to signal activity during mirroring.
+Your regular screen timeout applies again once you turn it off or end the
+mirror. Your saved display and charging preferences are preserved.
+
 Under **Keep awake** and **Screen off**, AndroidConnect shows app shortcuts for
 the selected phone, ordered by how often you launch them from the plugin. Open
-**All apps** to search by app name or package. Select an app to open a separate
-desktop window.
+**All apps** to search by app name or package. Selecting a shortcut or search
+result closes the panel once Android opens the app in its desktop window.
+Click a text field to type, or press **Ctrl+V** to paste text
+from the PC. While an app window is open, scrcpy also copies text from the
+phone's clipboard to the PC when the phone's clipboard changes.
 Resize the window to resize the Android virtual display and let the app adapt
 its layout. App windows require an authorized ADB connection and a scrcpy
 version with `--flex-display`. They can run alongside the preview and have

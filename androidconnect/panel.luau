@@ -339,6 +339,16 @@ local function appImage(app, size, onClick)
     width = size, height = size, fit = "contain", onClick = onClick })
 end
 
+local function requestDesktopWindow(action, package)
+  if not opened or not status.serial or status.serial == "" then return end
+  flushTyping()
+  gesture, pendingScroll = nil, nil
+  pointerX, pointerY = nil, nil
+  syncInputTicks()
+  pendingWindow = tostring(noctalia.nowMs()) .. "-" .. tostring(commandId + 1)
+  command(action, { token = pendingWindow, package = package }, true)
+end
+
 local function appsContent(active)
   if not active then return { caption("apps.connect") } end
   local appDrawer = status.appDrawer or {}
@@ -353,7 +363,7 @@ local function appsContent(active)
   for _, app in appDrawer.apps or {} do
     if string.find(string.lower(app.name), query, 1, true) or string.find(app.package, query, 1, true) then
       local function launch()
-        if drawer == "apps" and status.serial == serial then command("startApp", { package = app.package }, true) end
+        if drawer == "apps" and status.serial == serial then requestDesktopWindow("startApp", app.package) end
       end
       table.insert(rows, ui.row({ key = "row-" .. app.package, paddingH = 8, gap = 4, align = "center" }, {
         appImage(app, 22, launch) or ui.column({ width = 22, height = 22, align = "center", justify = "center" }, {
@@ -421,7 +431,7 @@ local function appShortcuts(width)
       key = key, width = tileWidth, height = 61, gap = 4, radius = 10, align = "center", justify = "center",
       fill = if hovered then "primary/0.12" else "transparent", tooltip = app.name,
       onHover = "onControlHover", onClick = function()
-        if status.serial == serial then command("startApp", { package = app.package }, true) end
+        if status.serial == serial then requestDesktopWindow("startApp", app.package) end
       end,
     }, {
       appImage(app, 36) or ui.column({ width = 36, height = 36, radius = 10, align = "center", justify = "center",
@@ -711,13 +721,7 @@ function onRenameDevice()
 end
 
 function onOpenWindow()
-  if not opened or not status.serial or status.serial == "" or status.busy then return end
-  flushTyping()
-  gesture, pendingScroll = nil, nil
-  pointerX, pointerY = nil, nil
-  syncInputTicks()
-  pendingWindow = tostring(noctalia.nowMs()) .. "-" .. tostring(commandId + 1)
-  command("window", { token = pendingWindow }, true)
+  if not status.busy then requestDesktopWindow("window") end
 end
 
 function onCyclePhoneSize()

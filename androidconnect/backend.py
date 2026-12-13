@@ -57,6 +57,7 @@ class AppWindow:
     display: Child
     deadline: float
     device_key: str
+    request_token: str | None = None
     launcher: Child | None = None
     started: bool = False
 
@@ -609,7 +610,7 @@ class Bridge:
         if not self.model["audio"]:
             command.append("--no-audio")
         if self.model["keepAwake"]:
-            command += ["--stay-awake", "--screen-off-timeout=2147483"]
+            command.append("--keep-active")
         if self.model["dim"]:
             command.append("--turn-screen-off")
         self.finish_recording()
@@ -680,8 +681,10 @@ class Bridge:
             if request is drawer:
                 self.app_icon_job = request, pool.submit(refresh_icons, adb, drawer["serial"], directory, packages, cached)
 
-    def start_app(self, package):
+    def start_app(self, package, token=None):
         serial = self.serial()
+        if token is not None and (not isinstance(token, str) or not 1 <= len(token) <= 64):
+            raise OperationError("Invalid window request")
         if not isinstance(package, str) or not PACKAGE.fullmatch(package):
             raise OperationError("Invalid Android package")
         drawer = self.model["appDrawer"]
@@ -694,6 +697,11 @@ class Bridge:
         previous = self.app_windows.get(key)
         if previous is not None:
             if previous.display.process.poll() is None:
+                if token is not None:
+                    if previous.started:
+                        self.model["windowRequest"] = token
+                    else:
+                        previous.request_token = token
                 return
             previous.stop()
             del self.app_windows[key]
@@ -701,9 +709,20 @@ class Bridge:
         # place. scrcpy audio capture is device-wide, so avoid competing streams.
         command = ["scrcpy", "--serial=" + serial, "--new-display=432x768/160", "--flex-display", "--verbosity=info",
                    "--no-vd-system-decorations", "--window-title=" + app["name"],
-                   "--no-audio", "--no-clipboard-autosync"]
+                   "--no-audio"]
+        if package in {"com.pedidosya", "com.whatsapp"}:
+            # Search can switch the active input method within the app. Keep it
+            # on this display, including when focus returns to a chat field.
+            command.append("--display-ime-policy=local")
+            # Android 15+ can bind a virtual hardware keyboard to its display.
+            try:
+                sdk = adb(serial, "shell", "if [ -w /dev/uhid ]; then getprop ro.build.version.sdk; fi", timeout=2)
+            except OperationError:
+                sdk = ""
+            if sdk.isdecimal() and int(sdk) >= 35:
+                command.append("--keyboard=uhid")
         try:
-            self.app_windows[key] = AppWindow(Child(command), time.monotonic() + 12, self.name_key())
+            self.app_windows[key] = AppWindow(Child(command), time.monotonic() + 12, self.name_key(), request_token=token)
         except OSError as error:
             self.notice("apps.launch_error", str(error), error=True)
 
@@ -738,6 +757,8 @@ class Bridge:
                     window.launcher.stop()
                     window.launcher = None
                     window.started = True
+                    if window.request_token is not None:
+                        self.model["windowRequest"] = window.request_token
                     counts = self.preferences["appLaunches"].setdefault(window.device_key, {})
                     counts[package] = counts.get(package, 0) + 1
                     drawer = self.model["appDrawer"]
@@ -746,10 +767,10 @@ class Bridge:
                                 and self.name_key() == window.device_key):
                             drawer["launches"] = counts
                             self.save_app_catalog()
-                            self.publish()
                         save_json(self.data / "devices.json", self.preferences)
                     except OSError as error:
                         print(f"Could not save Android app usage: {error}", file=sys.stderr)
+                    self.publish()
                     continue
                 if time.monotonic() >= window.deadline:
                     raise OperationError("Timed out waiting for the Android app window")
@@ -789,7 +810,7 @@ class Bridge:
         if not self.model["audio"]:
             command.append("--no-audio")
         if awake:
-            command += ["--stay-awake", "--screen-off-timeout=2147483"]
+            command.append("--keep-active")
         if dim:
             command.append("--turn-screen-off")
         try:
@@ -1039,7 +1060,7 @@ class Bridge:
         elif action == "listApps":
             self.request_apps(request.get("reloadIcons") is True)
         elif action == "startApp":
-            self.start_app(request.get("package"))
+            self.start_app(request.get("package"), request.get("token"))
         elif action == "start":
             self.auto_suppressed = True
             self.start_mirror()
@@ -1048,6 +1069,11 @@ class Bridge:
             self.auto_suppressed = True
             self.stop_mirror()
         elif action in {"audio", "keepAwake", "dim"}:
+            if action == "keepAwake":
+                if self.scrcpy is None:
+                    return
+                if not self.model[action] and "--keep-active" not in run(["scrcpy", "--help"]):
+                    raise OperationError("Keep awake requires scrcpy 4.0 or newer")
             self.model[action] = not self.model[action]
             if self.scrcpy is not None:
                 self.start_mirror()
