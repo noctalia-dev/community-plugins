@@ -8,6 +8,7 @@ preferences. No user-supplied shell command is executed.
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+from dataclasses import dataclass
 import fcntl
 import ipaddress
 import json
@@ -22,15 +23,31 @@ import shutil
 import signal
 import stat
 import subprocess
+import sys
 import tempfile
 import threading
 import time
 
+from app_icons import CACHE_AGE, PACKAGE, cache_directory, cached_icons, refresh_icons
 from video import Child, FrameServer, phone_filter, phone_geometry, preview_size
 
 
 class OperationError(Exception):
     pass
+
+
+@dataclass
+class AppWindow:
+    display: Child
+    deadline: float
+    device_key: str
+    launcher: Child | None = None
+    started: bool = False
+
+    def stop(self):
+        if self.launcher is not None:
+            self.launcher.stop()
+        self.display.stop()
 
 
 def run(argv, *, timeout=5, input=None):
@@ -47,6 +64,40 @@ def adb(serial, *args, **options):
     if not serial or "\0" in serial or len(serial) > 256:
         raise OperationError("Select an authorized ADB target first")
     return run(["adb", "-s", serial, *map(str, args)], **options)
+
+
+def list_apps(serial):
+    help_text = run(["scrcpy", "--help"])
+    if any(option not in help_text for option in ("--list-apps", "--new-display", "--flex-display")):
+        raise OperationError("Update scrcpy to a version with --flex-display")
+    output = run(["scrcpy", "--serial=" + serial, "--list-apps"], timeout=20)
+    apps = {}
+    for line in output.splitlines():
+        # Package is the final field. scrcpy marks system/third-party apps with
+        # symbols, and labels can contain spaces and non-ASCII characters.
+        match = re.fullmatch(r"\s*[*-]\s+(.+?)\s+(\S+)\s*", line)
+        if match and PACKAGE.fullmatch(match[2]):
+            name, package = match.groups()
+            name = "".join(character for character in name if character.isprintable()).strip()[:120] or package
+            apps[package] = {"package": package, "name": name}
+    if not apps and "List of apps:" not in output:
+        raise OperationError("scrcpy did not return an app list")
+    return sorted(apps.values(), key=lambda app: (app["name"].casefold(), app["package"]))
+
+
+def prepare_app_catalog(serial, directory, reload_icons):
+    apps = list_apps(serial)
+    cached = cached_icons(directory, (app["package"] for app in apps))
+    expired_before = time.time() - CACHE_AGE
+    pending = []
+    for app in apps:
+        package = app["package"]
+        entry = cached.get(package)
+        if entry:
+            app["icon"] = entry[0].stem.rsplit(".", 1)[1]
+        if reload_icons or not entry or entry[1] < expired_before:
+            pending.append(package)
+    return apps, pending, cached
 
 
 def parse_adb(text):
@@ -306,6 +357,11 @@ class Bridge:
         self.events = queue.Queue(maxsize=16)
         self.scrcpy = None
         self.window = None
+        self.app_windows = {}
+        self.app_list_job = None
+        self.app_icon_job = None
+        self.app_icon_request = None
+        self.app_catalog_revision = 0
         self.frames = None
         self.recorder = None
         self.qr = None
@@ -339,6 +395,12 @@ class Bridge:
             if isinstance(key, str) and key.startswith(("kde:", "adb:")) and len(key) <= 300
             and isinstance(value, str) and 0 < len(value) <= 80 and value.isprintable() and value.strip()
         }
+        launches = self.preferences.get("appLaunches", {})
+        self.preferences["appLaunches"] = {
+            key: {package: count for package, count in counts.items() if type(count) is int and count > 0}
+            for key, counts in (launches.items() if isinstance(launches, dict) else [])
+            if isinstance(counts, dict)
+        }
         size = self.preferences.get("phoneSize", 3)
         size = size if type(size) is int and 1 <= size <= 3 else 3
         direction = self.preferences.get("phoneSizeDirection", -1 if size == 3 else 1)
@@ -351,12 +413,27 @@ class Bridge:
             "phoneSizeDirection": direction if type(direction) is int and direction in (-1, 1) else (-1 if size == 3 else 1),
             "names": self.preferences["names"],
             "qrPath": "", "qrActive": False, "configured": False,
+            "appDrawer": {},
             "wirelessHost": "", "wirelessPort": "", "wirelessState": "idle", "wirelessError": "",
             "tools": {name: bool(shutil.which(name)) for name in ("adb", "scrcpy", "ffmpeg", "fuser", "busctl", "qrencode")},
         }
 
     def publish(self):
-        print(json.dumps({"kind": "status", "value": self.model}, ensure_ascii=True), flush=True)
+        # The shell's streaming pipe has a line limit. Large, unchanged
+        # catalogs stay in the private runtime directory instead.
+        drawer = {key: value for key, value in self.model["appDrawer"].items()
+                  if key not in {"apps", "launches", "reloadIcons"}}
+        model = dict(self.model, appDrawer=drawer)
+        print(json.dumps({"kind": "status", "value": model}, ensure_ascii=True), flush=True)
+
+    def save_app_catalog(self):
+        drawer = self.model["appDrawer"]
+        self.app_catalog_revision += 1
+        save_json(self.runtime / "apps.catalog", {
+            "revision": self.app_catalog_revision, "serial": drawer["serial"],
+            "apps": drawer["apps"], "launches": drawer["launches"],
+        })
+        drawer["catalogRevision"] = self.app_catalog_revision
 
     def notice(self, key, detail="", *, error=False):
         print(json.dumps({"kind": "notice", "key": key, "detail": str(detail)[-1500:], "error": error}), flush=True)
@@ -528,6 +605,144 @@ class Bridge:
         # panel close stops the embedded session, not this owned desktop window.
         self.model["windowRequest"] = token
 
+    def request_apps(self, reload_icons=False):
+        serial = self.serial()
+        if self.model["appDrawer"].get("serial") == serial and self.model["appDrawer"].get("loading"):
+            return
+        self.app_icon_request = None
+        key = self.name_key()
+        self.model["appDrawer"] = {
+            "serial": serial, "loading": True, "reloadIcons": reload_icons,
+            "launches": self.preferences["appLaunches"].get(key, {}),
+        }
+
+    def poll_apps(self, pool):
+        drawer = self.model["appDrawer"]
+        serial = self.model["serial"]
+        if drawer.get("serial") != serial:
+            self.model["appDrawer"] = drawer = {}
+        if self.app_list_job is not None:
+            request, future = self.app_list_job
+            if not future.done():
+                return
+            self.app_list_job = None
+            if request is drawer:
+                try:
+                    drawer["apps"], pending, cached = future.result()
+                    self.save_app_catalog()
+                    if pending:
+                        self.app_icon_request = (drawer, Path(drawer["iconDirectory"]), pending, cached)
+                except (OperationError, OSError) as error:
+                    drawer["error"] = str(error)
+                drawer["loading"] = False
+                self.publish()
+        if drawer.get("loading"):
+            directory = cache_directory(self.data, self.name_key())
+            drawer["iconDirectory"] = str(directory)
+            self.app_list_job = drawer, pool.submit(prepare_app_catalog, serial, directory, drawer.pop("reloadIcons"))
+
+    def poll_app_icons(self, pool):
+        drawer = self.model["appDrawer"]
+        if self.app_icon_job is not None:
+            request, future = self.app_icon_job
+            if not future.done():
+                return
+            self.app_icon_job = None
+            try:
+                icons = future.result()
+                if request is drawer and icons:
+                    for app in drawer["apps"]:
+                        if app["package"] in icons:
+                            app["icon"] = icons[app["package"]]
+                    self.save_app_catalog()
+                    self.publish()
+            except (OperationError, OSError) as error:
+                print(f"Could not read Android app icons: {error}", file=sys.stderr)
+        if self.app_icon_request is not None:
+            request, directory, packages, cached = self.app_icon_request
+            self.app_icon_request = None
+            if request is drawer:
+                self.app_icon_job = request, pool.submit(refresh_icons, adb, drawer["serial"], directory, packages, cached)
+
+    def start_app(self, package):
+        serial = self.serial()
+        if not isinstance(package, str) or not PACKAGE.fullmatch(package):
+            raise OperationError("Invalid Android package")
+        drawer = self.model["appDrawer"]
+        if drawer.get("serial") != serial:
+            raise OperationError("Reload apps for the selected phone")
+        app = next((app for app in drawer.get("apps", []) if app["package"] == package), None)
+        if app is None:
+            raise OperationError("Choose an app from the selected phone's app list")
+        key = (serial, package)
+        previous = self.app_windows.get(key)
+        if previous is not None:
+            if previous.display.process.poll() is None:
+                return
+            previous.stop()
+            del self.app_windows[key]
+        # A separate virtual display leaves the existing phone preview in
+        # place. scrcpy audio capture is device-wide, so avoid competing streams.
+        command = ["scrcpy", "--serial=" + serial, "--new-display=432x768/160", "--flex-display", "--verbosity=info",
+                   "--no-vd-system-decorations", "--window-title=" + app["name"],
+                   "--no-audio", "--no-clipboard-autosync"]
+        try:
+            self.app_windows[key] = AppWindow(Child(command), time.monotonic() + 12, self.name_key())
+        except OSError as error:
+            self.notice("apps.launch_error", str(error), error=True)
+
+    def poll_app_windows(self):
+        for key, window in list(self.app_windows.items()):
+            serial, package = key
+            if window.display.process.poll() is not None:
+                if window.display.process.returncode:
+                    self.notice("apps.launch_error", window.display.error() or package, error=True)
+                window.stop()
+                del self.app_windows[key]
+                continue
+            if window.started:
+                continue
+            try:
+                if window.launcher is None:
+                    # Use this scrcpy process's display ID, even when several
+                    # app windows are opening on the same phone.
+                    display = re.search(r"(?m)^\[server\] INFO: New (?:virtual )?display:[^\n]*\(id=([1-9][0-9]*)\)",
+                                        window.display.error())
+                    if display:
+                        # Some Android builds default to a floating task on
+                        # secondary displays. Fill only this virtual display.
+                        command = ["adb", "-s", serial, "shell", "am", "start", "--user", "current",
+                                   "--display", display[1], "--windowingMode", "1", "-a",
+                                   "android.intent.action.MAIN", "-c", "android.intent.category.LAUNCHER", "-p", package]
+                        window.launcher = Child(command)
+                        window.deadline = time.monotonic() + 5
+                elif window.launcher.process.poll() is not None:
+                    output = window.launcher.error()
+                    if window.launcher.process.returncode or re.search(r"(?mi)^Error(?: type \d+)?\b", output):
+                        raise OperationError(output or package)
+                    window.launcher.stop()
+                    window.launcher = None
+                    window.started = True
+                    counts = self.preferences["appLaunches"].setdefault(window.device_key, {})
+                    counts[package] = counts.get(package, 0) + 1
+                    drawer = self.model["appDrawer"]
+                    try:
+                        if (drawer.get("serial") == serial and drawer.get("apps") is not None
+                                and self.name_key() == window.device_key):
+                            drawer["launches"] = counts
+                            self.save_app_catalog()
+                            self.publish()
+                        save_json(self.data / "devices.json", self.preferences)
+                    except OSError as error:
+                        print(f"Could not save Android app usage: {error}", file=sys.stderr)
+                    continue
+                if time.monotonic() >= window.deadline:
+                    raise OperationError("Timed out waiting for the Android app window")
+            except (OperationError, OSError) as error:
+                self.notice("apps.launch_error", str(error), error=True)
+                window.stop()
+                del self.app_windows[key]
+
     def start_mirror(self):
         serial = self.serial()
         for name in ("adb", "scrcpy", "ffmpeg", "fuser"):
@@ -593,6 +808,7 @@ class Bridge:
         self.cancel_reconnect()
         self.cancel_qr()
         self.model["selectedKde"] = device_id
+        self.model["appDrawer"] = {}
         self.preferences["selectedKde"] = device_id
         if serial is not None:
             self.preferences["profiles"][self.selection_key()] = serial
@@ -805,6 +1021,10 @@ class Bridge:
             self.rename_device(request)
         elif action == "window":
             self.start_window(request.get("token"))
+        elif action == "listApps":
+            self.request_apps(request.get("reloadIcons") is True)
+        elif action == "startApp":
+            self.start_app(request.get("package"))
         elif action == "start":
             self.auto_suppressed = True
             self.start_mirror()
@@ -885,9 +1105,11 @@ class Bridge:
                 # must never control a different phone after device switching.
                 if "target" in request and request["target"] != self.model["serial"]:
                     continue
+                if request.get("action") in {"listApps", "startApp"} and not request.get("target"):
+                    continue
                 if "kdeTarget" in request and request["kdeTarget"] != self.model["selectedKde"]:
                     continue
-                if request.get("action") in {"key", "gesture", "text", "unlock", "screenshot", "record", "start", "audio", "keepAwake", "dim", "window", "rename", "wirelessOpen", "autoConnect", "pairAdb", "connectAdb", "qr"}:
+                if request.get("action") in {"key", "gesture", "text", "unlock", "screenshot", "record", "start", "audio", "keepAwake", "dim", "window", "listApps", "startApp", "rename", "wirelessOpen", "autoConnect", "pairAdb", "connectAdb", "qr"}:
                     if not self.panel_open:
                         continue
                 self.model["busy"] = True
@@ -915,6 +1137,7 @@ class Bridge:
             self.finish_recording()
             self.stop_mirror()
             self.model["serial"] = serial
+            self.model["appDrawer"] = {}
             self.auto_suppressed = False
         hosts = self.wireless_hosts()
         if hosts:
@@ -960,6 +1183,7 @@ class Bridge:
 
     def tick(self):
         self.poll_reconnect()
+        self.poll_app_windows()
         if self.window is not None and self.window.process.poll() is not None:
             if self.window.process.returncode:
                 detail = self.window.error() or "scrcpy stopped"
@@ -1010,12 +1234,14 @@ class Bridge:
     def loop(self):
         self.publish()
         # Slow device/DBus probes cannot block incoming pointer commands.
-        with ThreadPoolExecutor(max_workers=2) as pool:
+        with ThreadPoolExecutor(max_workers=3) as pool:
             future = None
             next_probe = 0
             while not self.stopped:
                 self.receive()
                 self.tick()
+                self.poll_apps(pool)
+                self.poll_app_icons(pool)
                 if self.reconnect is not None and "future" not in self.reconnect:
                     job = self.reconnect
                     job["future"] = pool.submit(connect_wireless, job["hosts"], job["cancel"], job["timeout"])
@@ -1040,6 +1266,9 @@ class Bridge:
         self.finish_recording()
         self.stop_mirror()
         self.stop_window()
+        for window in self.app_windows.values():
+            window.stop()
+        self.app_windows.clear()
 
 
 def main():

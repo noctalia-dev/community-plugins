@@ -47,8 +47,8 @@ the plugin never runs it.
 
 ## Usage
 
-1. Enable AndroidConnect from Noctalia's plugin store after this submission is
-   merged, or add the development checkout as a local plugin source.
+1. Enable AndroidConnect from Noctalia's plugin store or add a checkout as a
+   local plugin source.
 2. Add **AndroidConnect → bar** in the bar widget picker. Clicking it opens the
    `panel`. The `devices` service starts with the enabled plugin and owns device
    discovery, phone operations, and the preview companion.
@@ -67,6 +67,26 @@ noctalia msg panel-toggle demencia89/androidconnect:panel
 The live preview supports taps, drags, keyboard input, and wheel scrolling.
 Back, Home, and Recents sit below it. The header provides **Wake and unlock**,
 **Devices**, **Open in window**, audio, wireless tools, and **More**.
+
+Under **Keep awake** and **Screen off**, AndroidConnect shows app shortcuts for
+the selected phone, ordered by how often you launch them from the plugin. Open
+**All apps** to search by app name or package. Select an app to open a separate
+desktop window.
+Resize the window to resize the Android virtual display and let the app adapt
+its layout. App windows require an authorized ADB connection and a scrcpy
+version with `--flex-display`. They can run alongside the preview and have
+audio forwarding disabled to avoid competing for the phone's audio stream.
+
+The plugin copies its bundled, source-included icon reader to the selected
+phone over ADB and runs it once as the Android shell user. It reads launcher
+icons, then the plugin removes its temporary files from the phone. The desktop
+validates and caches the 96 × 96 PNGs in Noctalia's per-plugin data directory.
+**Reload apps** refreshes the catalog and icons. Apps with unavailable images
+use fallback icons.
+
+The `android/` directory contains the reader source and build script.
+Run `sh android/build.sh /path/to/android.jar /path/to/d8` with a JDK and `zip`
+available to rebuild `Assets/app-icons.jar`.
 Wake and unlock asks Android to dismiss the keyguard over authorized ADB;
 secure locks still require Android authentication.
 
@@ -150,10 +170,8 @@ phone screen for privacy; no desktop or phone messages are included.
   audio/QR pairing combinations have not been comprehensively tested.
 
 Source and regression tests: [AndroidConnect v5](https://github.com/demencia89/noctalia-androidconnect-v5).
-Version 2.4.2 preserves the preview when you reselect a phone and starts wireless
-reconnection sooner when you switch devices. The revised package outlines the header
-and action and status icons, and resumes device updates after a plugin reload.
-The v4 QML plugin remains a separate project.
+Version 2.6.0 adds app shortcuts, the searchable app drawer, real launcher icons,
+and resizable Android app windows. The v4 QML plugin remains a separate project.
 
 Licensed under GPL-2.0-only; see [LICENSE](LICENSE). Based on WerWolv's original
 [Noctalia KDE Connect plugin](https://github.com/WerWolv/noctalia-kde-connect),

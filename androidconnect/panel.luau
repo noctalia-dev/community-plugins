@@ -14,6 +14,7 @@ local pointerX, pointerY = nil, nil
 local lastScrollAt = 0
 local pendingWindow = nil
 local renameKey, renameText = "", ""
+local appQuery = ""
 local sizeIndex, sizeDirection, sizeReady, sizeHovered = 3, -1, false, false
 local hoveredControl = nil
 local SIZE_FACTORS = { 0.60, 0.75, 1.0 }
@@ -21,6 +22,27 @@ local SIZE_NAMES = { "small", "medium", "large" }
 local PANEL_INSET, HEADER_HEIGHT = 21, 64
 local SECTION_GAP, BODY_GAP = 14, 24
 local PANEL_OUTLINE = "outline_variant/0.16"
+local APP_BADGES = {
+  ["com.android.chrome"] = { "brand-chrome", "#74b3fc" },
+  ["com.android.providers.downloads.ui"] = { "download", "#8ad0ff" },
+  ["com.android.settings"] = { "settings", "#9fb2e8" },
+  ["com.google.android.apps.docs"] = { "brand-google-drive", "#f1bd72" },
+  ["com.google.android.apps.maps"] = { "brand-google-maps", "#74d8a2" },
+  ["com.google.android.apps.photos"] = { "photo", "#f1bd72" },
+  ["com.google.android.contacts"] = { "address-book", "#91baff" },
+  ["com.google.android.gm"] = { "brand-gmail", "#f4938b" },
+  ["com.google.android.googlequicksearchbox"] = { "brand-google", "#91baff" },
+  ["com.google.android.youtube"] = { "brand-youtube", "#ff8994" },
+  ["com.instagram.android"] = { "brand-instagram", "#ef97d2" },
+  ["com.mi.android.globalFileexplorer"] = { "folder", "#f1bd72" },
+  ["com.miui.gallery"] = { "photo", "#ef97d2" },
+  ["com.android.camera"] = { "camera", "#9fb2e8" },
+  ["com.Slack"] = { "brand-slack", "#db9bea" },
+  ["com.spotify.music"] = { "brand-spotify", "#7bd7a4" },
+  ["com.whatsapp"] = { "brand-whatsapp", "#7bd7a4" },
+  ["org.mozilla.firefox"] = { "brand-firefox", "#ffab78" },
+  ["org.telegram.messenger"] = { "brand-telegram", "#8ad0ff" },
+}
 local NETWORK_GLYPHS = {
   USB = "usb", ["WI-FI"] = "wifi", ["5G"] = "signal-5g", NR = "signal-5g",
   LTE = "signal-lte", ["4G"] = "signal-4g", HSPA = "signal-h", ["HSPA+"] = "signal-h",
@@ -101,6 +123,12 @@ local function toggleDrawer(name)
     host, pairPort, connectPort, code = status.wirelessHost or "", "", "", ""
     inputRevision += 1
     command("wirelessOpen", { kdeTarget = status.selectedKde or "" })
+  elseif drawer == "apps" then
+    appQuery = ""
+    inputRevision += 1
+    if status.serial and status.serial ~= "" and (status.appDrawer or {}).serial ~= status.serial then
+      command("listApps", nil, true)
+    end
   end
   render()
 end
@@ -170,7 +198,7 @@ local function sectionTitle(key)
 end
 
 local function metric(glyph, title, value, color, detail)
-  local badgeSize = ({ 34, 42, 50 })[sizeIndex]
+  local badgeSize = ({ 32, 36, 40 })[sizeIndex]
   local values = {
     label({ text = value, fontSize = ({ 18, 20, 22 })[sizeIndex], fontWeight = "bold",
       color = color or "on_surface", maxLines = 1 }),
@@ -178,7 +206,7 @@ local function metric(glyph, title, value, color, detail)
   if detail then
     table.insert(values, label({ text = tr(detail), fontSize = 11, color = "primary", maxLines = 1 }))
   end
-  return ui.row({ key = title, height = ({ 46, 60, 76 })[sizeIndex], gap = 12, align = "center" }, {
+  return ui.row({ key = title, height = ({ 42, 47, 54 })[sizeIndex], gap = 12, align = "center" }, {
     ui.column({ width = badgeSize, height = badgeSize, minWidth = badgeSize,
       align = "center", justify = "center", radius = math.round(badgeSize * 0.3), fill = "surface_container/0.65",
       border = PANEL_OUTLINE, borderWidth = 1,
@@ -195,9 +223,9 @@ end
 local function quickAction(key, glyph, action, enabled, active)
   local allowed = enabled ~= false
   local hovered = allowed and hoveredControl == key
-  local badgeSize = ({ 30, 36, 44 })[sizeIndex]
+  local badgeSize = ({ 28, 32, 38 })[sizeIndex]
   local outline = if active then "primary/0.4" elseif hovered then "primary/0.22" else PANEL_OUTLINE
-  return ui.column({ key = key, flexGrow = 1, minWidth = 0, height = ({ 70, 86, 108 })[sizeIndex],
+  return ui.column({ key = key, flexGrow = 1, minWidth = 0, height = ({ 64, 72, 84 })[sizeIndex],
     padding = 8, gap = 6, align = "center", justify = "center", radius = 18,
     fill = if active then "primary/0.14" elseif hovered then "primary/0.08" else "surface_container/0.45",
     border = outline, borderWidth = 1,
@@ -304,6 +332,121 @@ local function wirelessControls(width)
   }
 end
 
+local function appImage(app, size, onClick)
+  local directory = (status.appDrawer or {}).iconDirectory
+  if not directory or not app.icon then return nil end
+  return ui.image({ path = directory .. "/" .. app.package .. "." .. app.icon .. ".png",
+    width = size, height = size, fit = "contain", onClick = onClick })
+end
+
+local function appsContent(active)
+  if not active then return { caption("apps.connect") } end
+  local appDrawer = status.appDrawer or {}
+  local serial = status.serial
+  if appDrawer.serial ~= serial or appDrawer.loading then return { caption("apps.loading") } end
+  if appDrawer.error then
+    return { label({ text = appDrawer.error, color = "error", fontSize = 12, maxLines = 6 }) }
+  end
+
+  local query = string.lower(appQuery)
+  local rows = {}
+  for _, app in appDrawer.apps or {} do
+    if string.find(string.lower(app.name), query, 1, true) or string.find(app.package, query, 1, true) then
+      local function launch()
+        if drawer == "apps" and status.serial == serial then command("startApp", { package = app.package }, true) end
+      end
+      table.insert(rows, ui.row({ key = "row-" .. app.package, paddingH = 8, gap = 4, align = "center" }, {
+        appImage(app, 22, launch) or ui.column({ width = 22, height = 22, align = "center", justify = "center" }, {
+            ui.glyph({ name = "apps", size = 15, color = "on_surface_variant" }),
+          }),
+        ui.button({ key = app.package, text = app.name, tooltip = app.package, flexGrow = 1, minWidth = 0,
+          controlSize = "sm", variant = "ghost", contentAlign = "start", onClick = launch }),
+      }))
+    end
+  end
+  if #rows == 0 then
+    table.insert(rows, caption(if query == "" then "apps.empty" else "apps.no_matches"))
+  end
+  return {
+    ui.input({ key = "app-search-" .. inputRevision, value = appQuery, controlSize = "sm",
+      placeholder = tr("apps.search"), onChange = function(value)
+        appQuery = value
+        render()
+      end,
+    }),
+    ui.scroll({ key = "app-results-" .. appQuery, flexGrow = 1, minHeight = 0, gap = 3 }, rows),
+  }
+end
+
+local function appShortcuts(width)
+  local appDrawer = status.appDrawer or {}
+  local serial = status.serial or ""
+  local counts = appDrawer.launches or {}
+  local apps = {}
+  if appDrawer.serial == serial then
+    for index, app in appDrawer.apps or {} do
+      local count = counts[app.package] or 0
+      table.insert(apps, { app = app, count = count, index = index })
+    end
+  end
+  table.sort(apps, function(a, b)
+    if a.count ~= b.count then return a.count > b.count end
+    local aHasBadge = APP_BADGES[a.app.package] ~= nil
+    local bHasBadge = APP_BADGES[b.app.package] ~= nil
+    if aHasBadge ~= bHasBadge then return aHasBadge end
+    return a.index < b.index
+  end)
+  local visibleCount = math.min(8, #apps)
+  local mostUsed = visibleCount > 0 and apps[visibleCount].count > 0
+  local content = {
+    ui.row({ align = "center", gap = 6 }, {
+      label({ text = tr(if mostUsed then "apps.most_used" else "apps.title"),
+        fontSize = 12, fontWeight = "bold", flexGrow = 1 }),
+      ui.row({ key = "apps.all", height = 28, paddingH = 8, align = "center",
+        onClick = function() toggleDrawer("apps") end }, {
+        label({ text = tr("apps.all"), fontSize = 12, color = "primary", maxLines = 1 }),
+      }),
+    }),
+  }
+  local rows, tiles = {}, {}
+  local tileWidth = math.floor((width - 24 - 3 * 4) / 4)
+  for index = 1, visibleCount do
+    local entry = apps[index]
+    local app = entry.app
+    local key = "shortcut-" .. app.package
+    local hovered = hoveredControl == key
+    local badge = APP_BADGES[app.package]
+    local color = if badge then badge[2] else "primary"
+    table.insert(tiles, ui.column({
+      key = key, width = tileWidth, height = 61, gap = 4, radius = 10, align = "center", justify = "center",
+      fill = if hovered then "primary/0.12" else "transparent", tooltip = app.name,
+      onHover = "onControlHover", onClick = function()
+        if status.serial == serial then command("startApp", { package = app.package }, true) end
+      end,
+    }, {
+      appImage(app, 36) or ui.column({ width = 36, height = 36, radius = 10, align = "center", justify = "center",
+        fill = "surface_container_high", border = PANEL_OUTLINE, borderWidth = 1 }, {
+        if badge then ui.glyph({ name = badge[1], size = 20, color = color })
+          else label({ text = string.upper(string.sub(app.name, 1, (utf8.offset(app.name, 2) or #app.name + 1) - 1)),
+            fontSize = 15, fontWeight = "bold", color = color }),
+      }),
+      label({ text = app.name, fontSize = 11, maxWidth = tileWidth - 4, maxLines = 1 }),
+    }))
+    if #tiles == 4 then
+      table.insert(rows, ui.row({ gap = 4 }, tiles))
+      tiles = {}
+    end
+  end
+  if #tiles > 0 then table.insert(rows, ui.row({ gap = 4 }, tiles)) end
+  if #rows > 0 then
+    table.insert(content, ui.column({ padding = 8, gap = 4, radius = 14,
+      fill = "surface_container/0.4", border = PANEL_OUTLINE, borderWidth = 1 }, rows))
+  elseif serial ~= "" and appDrawer.error == nil then
+    table.insert(content, caption(if appDrawer.apps then "apps.empty" else "apps.loading"))
+  end
+  return ui.column({ key = "app-shortcuts", gap = 4 }, content)
+end
+
 local function drawerContent(width, device, active)
   if drawer == "rename" then
     return {
@@ -400,7 +543,7 @@ render = function()
   end
   local rightWidth = contentWidth - phoneWidth - BODY_GAP
   local phoneColumnHeight = phoneHeight + SECTION_GAP + navigationSize
-  local minimumBodyHeight = if drawer == "wireless" then 620 elseif drawer then 504 else ({ 478, 586, 704 })[sizeIndex]
+  local minimumBodyHeight = if drawer == "wireless" then 620 elseif drawer then 504 else ({ 570, 632, 704 })[sizeIndex]
   local bodyHeight = math.max(phoneColumnHeight, minimumBodyHeight)
   local frame = if streaming then ui.pixelStream({ key = "phone", path = status.socket or "",
     width = phoneWidth, height = phoneHeight, radius = 0,
@@ -416,16 +559,22 @@ render = function()
   if drawer then
     local heading = if drawer == "wireless" then "actions.wireless" elseif drawer == "share" then "actions.send_file"
       elseif drawer == "devices" then "actions.devices" elseif drawer == "text" then "actions.type_text"
-      elseif drawer == "more" then "actions.more"
+      elseif drawer == "more" then "actions.more" elseif drawer == "apps" then "apps.title"
       elseif drawer == "rename" then "actions.rename_device" else "actions.diagnostics"
-    local children = {
-      ui.row({ align = "center", gap = 8 }, {
-        label({ text = tr(heading), fontSize = 15, fontWeight = "bold", flexGrow = 1 }),
-        icon("actions.back_to_status", "x", function() drawer = nil; render() end),
-      }),
+    local header = {
+      label({ text = tr(heading), fontSize = 15, fontWeight = "bold", flexGrow = 1 }),
     }
-    for _, child in drawerContent(rightWidth - 24, device, active) do table.insert(children, child) end
-    info = ui.column({ key = "drawer", width = rightWidth, padding = 12, gap = 10, radius = 18,
+    if drawer == "apps" then
+      table.insert(header, icon("apps.refresh", "refresh", function() command("listApps", { reloadIcons = true }, true) end,
+        active and not (status.appDrawer or {}).loading))
+    end
+    table.insert(header, icon("actions.back_to_status", "x", function() drawer = nil; render() end))
+    local children = { ui.row({ align = "center", gap = 8 }, header) }
+    local content = if drawer == "apps" then appsContent(active)
+      else drawerContent(rightWidth - 24, device, active)
+    for _, child in content do table.insert(children, child) end
+    info = ui.column({ key = "drawer", width = rightWidth, height = if drawer == "apps" then bodyHeight else nil,
+      padding = 12, gap = 10, radius = 18,
       fill = "surface_container/0.4", border = "outline_variant/0.2", borderWidth = 1 }, children)
   else
     local telemetry = if kdeReady then device else (status.phone or {})
@@ -468,6 +617,7 @@ render = function()
             mirroring, status.keepAwake),
           quickAction("actions.dim", "moon", function() command("dim", nil, true) end, mirroring, status.dim),
         }),
+        appShortcuts(rightWidth),
       }),
     }
     if status.error and status.error ~= "" then
@@ -484,9 +634,10 @@ render = function()
       }),
     })
     local contentProps = { key = "status-content", flexGrow = 1, gap = if sizeIndex == 1 then 10 else 16 }
-    local content = if status.error and status.error ~= "" then ui.scroll(contentProps, children)
-      else ui.column(contentProps, children)
-    info = ui.column({ key = "status", width = rightWidth, height = bodyHeight,
+    local hasError = status.error and status.error ~= ""
+    local content = if hasError then ui.scroll(contentProps, children) else ui.column(contentProps, children)
+    info = ui.column({ key = "status", width = rightWidth, minHeight = bodyHeight,
+      height = if hasError then bodyHeight else nil,
       gap = if sizeIndex == 1 then 10 else 16, paddingV = 6, align = "stretch" }, {
       content,
       footer,
@@ -531,7 +682,8 @@ render = function()
         icon("actions.more", "dots", function() toggleDrawer("more") end, true, drawer == "more"),
       }),
     }),
-    ui.row({ key = "body", height = bodyHeight, gap = BODY_GAP, align = "start" }, {
+    ui.row({ key = "body", minHeight = bodyHeight, height = if drawer then bodyHeight else nil,
+      gap = BODY_GAP, align = "start" }, {
       ui.column({ key = "phone-column", width = phoneWidth, gap = SECTION_GAP, align = "center" }, {
         frame,
         ui.row({ width = phoneWidth, paddingH = phoneWidth * 0.02, gap = 0 }, {
@@ -601,6 +753,9 @@ function onOpen()
   sizeHovered = false
   hoveredControl = nil
   command("open")
+  if status.serial and status.serial ~= "" and (status.appDrawer or {}).serial ~= status.serial then
+    command("listApps", nil, true)
+  end
   render()
 end
 
@@ -744,7 +899,12 @@ noctalia.state.watch("status", function(value)
     host = value.wirelessHost or ""
   end
   if drawer == "wireless" and value.wirelessState == "connected" then connectPort = value.wirelessPort or "" end
-  if value.serial ~= status.serial then pendingWindow = nil end
+  local serialChanged = value.serial ~= status.serial
+  if serialChanged then
+    pendingWindow = nil
+    appQuery = ""
+    inputRevision += 1
+  end
   if opened and pendingWindow and value.windowRequest == pendingWindow then
     pendingWindow = nil
     status = value
@@ -763,6 +923,9 @@ noctalia.state.watch("status", function(value)
     panel.setNeedsFrameTick(false)
   end
   status = value
+  if opened and serialChanged and status.serial and status.serial ~= "" then
+    command("listApps", nil, true)
+  end
   if drawer == "rename" and renameKey ~= nameKey() then
     renameKey, renameText, drawer = "", "", nil
   end
