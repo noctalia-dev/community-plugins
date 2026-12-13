@@ -152,7 +152,3 @@ scripts/zypper-updater-helper.sh    privileged helper (dup/update only)
 scripts/install.sh                  installs helper + polkit rule
 polkit/50-zypper-updater.rules      passwordless policy for wheel/sudo
 ```
-
-## License
-
-MIT, following the original plugin.
