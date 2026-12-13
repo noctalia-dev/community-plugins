@@ -1,0 +1,432 @@
+--!nonstrict
+-- Video service: plays a theme's intro once and then its loop behind the
+-- desktop with mpvpaper, one player per output, the way Omarchy's wallpaper
+-- engine plays them in place of the still.
+--
+-- Hand-overs never leave a gap. Noctalia's own wallpaper always holds the
+-- new still underneath (it is every intro's last frame and every loop's
+-- first). Intros play on the `bottom` layer, above it. A small mpv script
+-- (mpv/handoff.lua) reports STARTED when a player's first frame is up and
+-- EOF when a clip ends; with keep-open the last frame stays up meanwhile.
+-- So: a new player starts, and only once it reports STARTED is the old one
+-- stopped; an intro with no loop to follow is stopped at EOF, revealing the
+-- identical still below.
+--
+-- Loops play on `bottom` too, unless Noctalia's desktop widgets are on
+-- (they live on that layer). Then loops go on `background` and Noctalia's
+-- wallpaper is switched off under them, as Noctalia's mpvpaper plugin does.
+--
+-- Also: theme IPC for keybinds and scripts, since this entry is always running.
+--   noctalia msg plugin iwasironman/omarchy-themes:video all apply tokyo-night
+--   … next | previous | random | wallpaper-next | wallpaper-previous | stop-video
+--   … install <themes.omarchy.org link | name | git URL>
+
+local themes = require("./lib/themes.luau")
+
+local HANDOFF = (noctalia.pluginDir() or ".") .. "/mpv/handoff.lua"
+local INTRO_TIMEOUT = 30 -- seconds, in case a player never reports EOF
+
+local entries = {} -- running players: { output, kind, layer, gen, pid, dead }
+local generation = 0
+local current = { intro = nil, loop = nil }
+local onBattery = false
+
+local function shq(s)
+  return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
+end
+
+local function available()
+  return noctalia.commandExists("mpvpaper")
+end
+
+local function outputs()
+  local names = {}
+  for _, o in ipairs(noctalia.outputs()) do table.insert(names, o.name) end
+  return names
+end
+
+local function loopAllowed()
+  return not onBattery or noctalia.getConfig("loops_on_battery") == true
+end
+
+-- On KDE Plasma, Noctalia draws its wallpaper on the bottom layer (above
+-- Plasma's desktop), not the background layer, so a player can't count on
+-- sitting above it. There the wallpaper is switched off while a video
+-- plays, and back on (before the player is stopped) for the still.
+local KDE = (noctalia.getenv("XDG_CURRENT_DESKTOP") or ""):upper():find("KDE") ~= nil
+
+local function hidesWallpaper(layer)
+  return KDE or layer == "background"
+end
+
+local function loopLayer()
+  return if noctalia.getSetting("desktop_widgets.enabled") == true then "background" else "bottom"
+end
+
+local function remove(e)
+  for i, o in ipairs(entries) do
+    if o == e then
+      table.remove(entries, i)
+      return
+    end
+  end
+end
+
+local function kill(pid)
+  if pid then noctalia.runAsync({ "kill", tostring(pid) }) end
+end
+
+-- Stops a player, now or after `delay` seconds (so a player that has just
+-- come up over it gets a few frames on screen first).
+local function stop(e, delay)
+  if e.dead then return end
+  e.dead = true
+  remove(e)
+  if delay then
+    noctalia.runAsync({ "sleep", tostring(delay) }, function() kill(e.pid) end)
+  else
+    kill(e.pid)
+  end
+end
+
+local function on(output, kind)
+  local out = {}
+  for _, e in ipairs(entries) do
+    if e.output == output and (kind == nil or e.kind == kind) then table.insert(out, e) end
+  end
+  return out
+end
+
+local function retireOthers(keep, delay)
+  for _, e in ipairs(on(keep.output)) do
+    if e ~= keep then stop(e, delay) end
+  end
+end
+
+local function spawn(output, kind, file, layer, handlers)
+  local e = { output = output, kind = kind, layer = layer, gen = generation }
+  local opts = table.concat({
+    -- load-scripts=no: skip scripts mpv would auto-load (mpv-mpris would
+    -- list the wallpaper as a media player and let media keys pause it);
+    -- our own hand-off script is named explicitly and still loads.
+    "no-audio", "panscan=1.0", "hwdec=auto-safe", "really-quiet", "keep-open=yes", "load-scripts=no",
+    if kind == "loop" then "loop-file=inf" else "loop-file=no",
+    "script=" .. HANDOFF,
+  }, " ")
+  local cmd = "mpvpaper -l " .. layer .. " -o " .. shq(opts) .. " " .. shq(output) .. " " .. shq(file)
+    .. " </dev/null 2>/dev/null & echo PID $!; wait $!; echo END"
+  local function live()
+    return not e.dead and e.gen == generation
+  end
+  noctalia.runStream(cmd, function(line)
+    local pid = line:match("^PID (%d+)")
+    if pid then
+      e.pid = tonumber(pid)
+      if e.dead then kill(e.pid) end
+    elseif line == "STARTED" then
+      if live() and handlers.started then handlers.started(e) end
+    elseif line == "EOF" then
+      if live() and handlers.eof then handlers.eof(e) end
+    elseif line == "END" then
+      local wasLive = live()
+      e.dead = true
+      remove(e)
+      if wasLive and handlers.ended then handlers.ended(e) end
+    end
+  end)
+  table.insert(entries, e)
+  return e
+end
+
+local startLoop
+
+-- Hands an output to Noctalia's own wallpaper.
+local function toStill(output)
+  local covered = false
+  for _, e in ipairs(on(output)) do
+    if hidesWallpaper(e.layer) then covered = true end
+  end
+  noctalia.setWallpaperEnabled(output, true)
+  for _, e in ipairs(on(output)) do
+    -- A background-layer loop sits where Noctalia's wallpaper draws, so give
+    -- that a moment to come back before the loop goes.
+    stop(e, if covered then 0.4 else nil)
+  end
+end
+
+startLoop = function(output)
+  local layer = loopLayer()
+  spawn(output, "loop", current.loop, layer, {
+    started = function(e)
+      if hidesWallpaper(layer) then noctalia.setWallpaperEnabled(output, false) end
+      retireOthers(e, 0.15)
+    end,
+    ended = function()
+      -- The player died; fall back to the still.
+      toStill(output)
+    end,
+  })
+end
+
+local function intoNext(e)
+  if current.loop and loopAllowed() then
+    startLoop(e.output) -- retires the intro once the loop is up
+  elseif KDE then
+    toStill(e.output)
+  else
+    stop(e) -- the still is right below
+  end
+end
+
+-- The new still waits until the intro covers the screen, so a theme
+-- change never flashes its final wallpaper before the intro plays.
+local function setStill(output, still, gen)
+  if still and gen == generation then noctalia.setWallpaper(output, still) end
+end
+
+local function playIntro(output)
+  local still, gen = current.still, generation
+  local stillSet = false
+  local function placeStill()
+    if stillSet then return end
+    stillSet = true
+    setStill(output, still, gen)
+  end
+  local e = spawn(output, "intro", current.intro, "bottom", {
+    started = function(intro)
+      -- The intro now covers the desktop background: put the new still in
+      -- Noctalia's wallpaper under it and drop whatever played before.
+      placeStill()
+      noctalia.setWallpaperEnabled(output, not KDE)
+      retireOthers(intro, 0.3)
+    end,
+    eof = intoNext,
+    ended = function(intro)
+      placeStill()
+      if current.loop and loopAllowed() then
+        startLoop(intro.output)
+      else
+        toStill(intro.output)
+      end
+    end,
+  })
+  e.deadline = os.time() + INTRO_TIMEOUT
+  -- If the player is slow to show a frame, don't hold the wallpaper back.
+  noctalia.runStream("sleep 3; echo late", function(line)
+    if line == "late" then placeStill() end
+  end)
+end
+
+local function play(video)
+  generation += 1
+  current = { intro = video and video.intro, loop = video and video.loop, still = video and video.still }
+  for _, output in ipairs(outputs()) do
+    if current.still and not (current.intro and available()) then
+      setStill(output, current.still, generation)
+    end
+    if not available() then
+      toStill(output)
+    elseif current.intro then
+      playIntro(output)
+    elseif current.loop and loopAllowed() then
+      startLoop(output)
+    else
+      toStill(output)
+    end
+  end
+end
+
+---------------------------------------------------------------------------
+-- Power: Omarchy stops loops on battery, since decoding one costs a laptop
+-- several watts. Checked every 10 s.
+---------------------------------------------------------------------------
+
+local function readBattery()
+  for _, name in ipairs(noctalia.listDir("/sys/class/power_supply") or {}) do
+    local dir = "/sys/class/power_supply/" .. name
+    if noctalia.string.trim(noctalia.readFile(dir .. "/type") or "") == "Battery" then
+      if noctalia.string.trim(noctalia.readFile(dir .. "/status") or "") == "Discharging" then return true end
+    end
+  end
+  return false
+end
+
+local function refreshLoops()
+  for _, output in ipairs(outputs()) do
+    if #on(output, "intro") == 0 then
+      local loops = on(output, "loop")
+      if loopAllowed() and current.loop and #loops == 0 then
+        startLoop(output)
+      elseif (not loopAllowed() or not current.loop) and #loops > 0 then
+        toStill(output)
+      end
+    end
+  end
+end
+
+noctalia.setUpdateInterval(10000)
+function update()
+  local battery = readBattery()
+  if battery ~= onBattery then
+    onBattery = battery
+    refreshLoops()
+  end
+  for _, e in ipairs(table.clone(entries)) do
+    if e.kind == "intro" and e.deadline and os.time() > e.deadline and not e.dead then
+      e.deadline = nil
+      intoNext(e)
+    end
+  end
+end
+
+function onOutputsChanged()
+  local present = {}
+  for _, name in ipairs(outputs()) do present[name] = true end
+  for _, e in ipairs(table.clone(entries)) do
+    if not present[e.output] then stop(e) end
+  end
+  -- Restart loops so each player matches its output's new geometry.
+  for _, name in ipairs(outputs()) do
+    if #on(name, "loop") > 0 then startLoop(name) end
+  end
+end
+
+---------------------------------------------------------------------------
+-- IPC
+---------------------------------------------------------------------------
+
+local function notifyResult(ok, msg)
+  if ok then
+    noctalia.osd.show("palette", msg)
+  else
+    noctalia.notifyError("Omarchy Themes", msg)
+  end
+end
+
+local function relative(list, step)
+  local id = themes.activeId(list) or themes.loadState().current
+  local idx = 0
+  for i, t in ipairs(list) do
+    if t.id == id then idx = i end
+  end
+  if idx == 0 then return list[1] end
+  return list[(idx - 1 + step) % #list + 1]
+end
+
+function onIpc(event, payload)
+  if event == "install" then
+    themes.installCommunity(payload, function(ok, result)
+      if ok then
+        noctalia.notify("Omarchy Themes", "Installed " .. themes.titleize(result))
+      else
+        noctalia.notifyError("Omarchy Themes", tostring(result))
+      end
+    end)
+    return
+  end
+  if event == "stop-video" then
+    play(nil)
+    return
+  end
+  if event == "update" then
+    themes.updateAll(function(ok, failed, count)
+      if ok then
+        noctalia.notify("Omarchy Themes", `Updated {count} theme source{if count == 1 then "" else "s"}`)
+      else
+        noctalia.notifyError("Omarchy Themes", if count == 0 then failed else "Some updates failed: " .. failed)
+      end
+    end)
+    return
+  end
+  -- Scan in steps (its own callbacks) and only then convert and apply:
+  -- doing both inside this callback can exceed the CPU budget.
+  themes.scanAllAsync(function(list)
+    handleThemeEvent(event, payload, list)
+  end)
+end
+
+function handleThemeEvent(event, payload, list)
+  if #list == 0 and event ~= "stop-video" then
+    noctalia.notifyError("Omarchy Themes", "No themes yet. Open the panel to download Omarchy's themes.")
+    return
+  end
+  if event == "apply" then
+    local t = themes.find(list, payload)
+    if not t then
+      noctalia.notifyError("Omarchy Themes", "No theme called " .. tostring(payload))
+      return
+    end
+    themes.apply(t, notifyResult)
+  elseif event == "remove" then
+    local t = themes.find(list, payload)
+    if not t or t.source ~= "community" then
+      noctalia.notifyError("Omarchy Themes", "No installed community theme called " .. tostring(payload))
+      return
+    end
+    themes.removeCommunity(t, function(ok)
+      if ok then noctalia.notify("Omarchy Themes", "Removed " .. t.title) end
+    end)
+  elseif event == "next" or event == "previous" then
+    themes.apply(relative(list, if event == "next" then 1 else -1), notifyResult)
+  elseif event == "random" then
+    themes.apply(list[math.random(1, #list)], notifyResult)
+  elseif event == "wallpaper-next" or event == "wallpaper-previous" then
+    local t = themes.find(list, themes.activeId(list) or themes.loadState().current)
+    if t then themes.stepWallpaper(t, if event == "wallpaper-next" then 1 else -1, notifyResult) end
+  end
+end
+
+---------------------------------------------------------------------------
+
+noctalia.state.watch("video", function(video)
+  play(video)
+end)
+
+-- Defined so that a theme change (which this entry reads through
+-- getSetting) updates in place instead of reloading the service, which
+-- would cut off a playing intro.
+function onConfigChanged()
+  local anim = themes.animations()
+  if anim == "off" then
+    play(nil)
+  elseif anim == "intros" then
+    current.loop = nil
+    refreshLoops()
+  end
+end
+
+-- On uninstall, also take back what the plugin put on the system: its
+-- palettes (switching Noctalia to its default scheme if one is in use) and
+-- its downloads. The commands are detached so they outlive this runtime.
+local function uninstallCleanup()
+  local ours = themes.writtenPalettes()
+  local active = noctalia.getSetting("theme.custom_palette")
+  if noctalia.getSetting("theme.source") == "custom" and table.find(ours, active) then
+    noctalia.runAsync({ "noctalia", "msg", "color-scheme-set", "builtin", "Noctalia" })
+  end
+  for _, name in ipairs(ours) do
+    if type(name) == "string" and not name:find("/", 1, true) then
+      noctalia.removeFile(themes.palettesDir() .. "/" .. name .. ".json")
+    end
+  end
+  local data = noctalia.pluginDataDir()
+  if data and data:find("/omarchy%-themes$") then
+    noctalia.runAsync({ "rm", "-rf", "--", data })
+  end
+end
+
+function onExit(_signal, reason)
+  for _, e in ipairs(table.clone(entries)) do stop(e) end
+  for _, name in ipairs(outputs()) do noctalia.setWallpaperEnabled(name, true) end
+  if reason == "uninstall" then uninstallCleanup() end
+end
+
+-- After a restart, bring the last loop back (no intro).
+onBattery = readBattery()
+do
+  local saved = themes.loadState().video
+  if available() and saved and saved.loop and noctalia.fileExists(saved.loop) and themes.animations() == "all" then
+    current = { loop = saved.loop }
+    refreshLoops()
+  end
+end

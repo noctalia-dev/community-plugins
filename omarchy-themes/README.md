@@ -1,0 +1,184 @@
+# Omarchy Themes
+
+Use [Omarchy](https://omarchy.org)'s themes in Noctalia: its 23 built-in themes
+and the 400+ community themes on [themes.omarchy.org](https://themes.omarchy.org).
+Applying a theme turns its colors into a Noctalia palette (so the shell and every
+enabled template follow it), switches light/dark mode, sets one of its
+wallpapers, and plays its intro and live loop the way Omarchy does.
+
+> An unofficial plugin, not affiliated with or endorsed by Omarchy, Basecamp or
+> 37signals. It downloads themes from Omarchy's public repos and
+> themes.omarchy.org's public catalog.
+
+![Theme browser](screenshots/themes.webp)
+
+## Plugin
+
+| Field | Value |
+| --- | --- |
+| ID | `iwasironman/omarchy-themes` |
+| Entries | Panel: `browser`; bar widget: `button`; shortcut: `toggle`; launcher provider: `themes`; service: `video` |
+| Launcher Prefix | `/omarchy` |
+
+## Requirements
+
+- `git`: downloads Omarchy's themes, their media, and community themes.
+- `mpvpaper`: plays intros and loops. Stills work without it. Don't run
+  Noctalia's Video Wallpaper plugin at the same time, since both drive mpvpaper.
+- Optional, for card thumbnails: `vipsthumbnail`, `magick` or `ffmpeg`.
+  `ffmpeg` also makes stills for video-only backgrounds.
+- A compositor with `wlr-layer-shell` for intros and loops (every compositor
+  Noctalia supports has it).
+
+## Usage
+
+Open the theme browser from the `button` bar widget, the `toggle` control-center
+shortcut, or:
+
+```sh
+noctalia msg panel-toggle iwasironman/omarchy-themes:browser
+```
+
+The first time it opens it downloads Omarchy's themes (about 12 MB of colors and
+previews). A theme's wallpapers, intros and loops are fetched the first time you
+apply it or open its wallpapers.
+
+- **Installed** tab: click a card to apply the theme. Its picture button opens
+  the theme's wallpapers: click one to set it (and the theme, if it isn't
+  active). Badges mark wallpapers with an intro or a live loop. Community themes
+  have a trash button to remove them; the refresh button updates everything
+  with git.
+- **Community** tab: browse themes.omarchy.org. Search by name, author or tag,
+  filter by dark/light and color, sort by stars, date added, last update or
+  name, and install with one click. Installed themes show **Apply**. You can
+  also paste a themes.omarchy.org link, a theme name or a GitHub URL.
+
+![Community themes](screenshots/community.webp)
+
+![Wallpaper picker](screenshots/wallpapers.webp)
+
+The panel takes an optional view, `themes`, `wallpapers` (the active theme's)
+or `community`, so each can have its own keybind:
+
+```sh
+noctalia msg panel-toggle iwasironman/omarchy-themes:browser themes
+noctalia msg panel-toggle iwasironman/omarchy-themes:browser wallpapers
+noctalia msg panel-toggle iwasironman/omarchy-themes:browser community
+```
+
+Omarchy uses Super+Ctrl+T and Super+Ctrl+W for these. With `T` standing for
+`noctalia msg panel-toggle iwasironman/omarchy-themes:browser`:
+
+| Compositor | Theme picker (the wallpapers bind is the same with `W` / `wallpapers`) |
+| --- | --- |
+| Umbriel (`config.toml`, `[keybinds]`) | `"Mod+Ctrl+T" = { action = "spawn T themes", repeat = false }` |
+| niri (`config.kdl`, `binds`) | `Mod+Ctrl+T { spawn-sh "T themes"; }` |
+| Hyprland 0.55+ (`hyprland.lua`) | `hl.bind("SUPER + CTRL + T", hl.dsp.exec_cmd("T themes"))` |
+| Hyprland before 0.55 (`hyprland.conf`) | `bind = SUPER CTRL, T, exec, T themes` |
+| Sway / Scroll (`config`) | `bindsym $mod+Ctrl+t exec T themes` |
+| Mango (`config.conf`) | `bind=SUPER+CTRL,t,spawn,T themes` |
+| labwc (`rc.xml`, `<keyboard>`) | `<keybind key="W-C-t"><action name="Execute" command="T themes"/></keybind>` |
+
+In the launcher, type `/omarchy` followed by part of a theme's name, for example
+`/omarchy tokyo`, and activate a result to apply that theme.
+
+## Settings
+
+| Setting | Type | Default | Description |
+| --- | --- | --- | --- |
+| `wallpaper_mode` | `select` | `remember` | Which background to show when a theme is applied: the one you last used with it, its first, a random one, or keep your current wallpaper. |
+| `animations` | `select` | `all` | Intros and loops, intros only, or off (stills only). Needs `mpvpaper`. |
+| `loops_on_battery` | `bool` | `false` | Keep playing loops on battery. Off by default, as on Omarchy, because decoding video costs several watts. Intros still play. |
+| `follow_mode` | `bool` | `true` | Switch Noctalia's light/dark mode to the theme's, so GTK and Qt apps follow. |
+| `auto_download` | `bool` | `true` | Download Omarchy's built-in themes the first time the browser opens. |
+| `extra_theme_dirs` | `string_list` | `["~/.config/omarchy/themes"]` | Folders of Omarchy themes (one per subfolder) listed as local themes. |
+
+## IPC
+
+The `video` service takes theme actions, for keybinds and scripts:
+
+```sh
+noctalia msg plugin iwasironman/omarchy-themes:video all apply tokyo-night
+noctalia msg plugin iwasironman/omarchy-themes:video all next             # or previous, random
+noctalia msg plugin iwasironman/omarchy-themes:video all wallpaper-next   # or wallpaper-previous
+noctalia msg plugin iwasironman/omarchy-themes:video all install aetheria # name, themes.omarchy.org link or git URL
+noctalia msg plugin iwasironman/omarchy-themes:video all remove aetheria  # a community theme
+noctalia msg plugin iwasironman/omarchy-themes:video all update           # git-update everything
+noctalia msg plugin iwasironman/omarchy-themes:video all stop-video
+```
+
+`apply`, `install` and `remove` take a theme's name or slug.
+
+## Notes
+
+### How themes map to Noctalia
+
+Colors go through a Luau port of Omarchy's own resolver (`omarchy-theme-color`),
+so legacy `color0`..`color15` themes, short names and derived shades come out as
+they do on Omarchy. Themes older than `colors.toml` are read from their
+`alacritty.toml`. Palettes are written to
+`~/.config/noctalia/palettes/Omarchy <Name>.json` and grouped under "Omarchy" in
+the palette picker.
+
+| Noctalia | Omarchy |
+| --- | --- |
+| `primary` | `accent` |
+| `secondary`, `tertiary`, `hover` | the theme's own ANSI colors, picked to differ in hue from the accent |
+| `surface` / `on_surface` | `background` / `foreground` |
+| `surface_container` | `lighter_background` |
+| `outline_variant` | `muted` |
+| `error` | `red` |
+| terminal colors | exactly as Omarchy's alacritty template |
+
+Fills are nudged where needed so text on them stays readable (contrast of at
+least 3:1).
+
+### Network, files and processes
+
+- **Network**: GitHub, through `git`, for Omarchy's
+  [themes](https://github.com/omacom/omarchy) and media repos
+  ([backgrounds](https://github.com/omacom/omarchy-themes-backgrounds),
+  [intros](https://github.com/omacom/omarchy-themes-intros),
+  [loops](https://github.com/omacom/omarchy-themes-loops)) and for community
+  theme repos you install. `cdn.themes.omarchy.org` for the community catalog
+  (cached for 6 hours) and its preview images. Nothing else, and nothing at all
+  in Noctalia's offline mode.
+- **Files**: everything downloaded lives in
+  `~/.local/state/noctalia/plugins/data/iwasironman/omarchy-themes/`. Palettes
+  go to `~/.config/noctalia/palettes/`. Omarchy's theme repos are small, but each
+  theme's media is fetched on first use, and community themes ship their
+  wallpapers in their repos (50 to several hundred MB with video). Remove
+  community themes you don't use with their trash button.
+- **Processes**: `git`, `mpvpaper` (one per output while a video plays), the
+  thumbnail tool, `rm` (only inside the plugin's data folder), `xdg-open` for
+  the website, and `noctalia msg` to set the color scheme and mode.
+- **Theme code is never run.** Only colors, images and videos are read from a
+  theme. The Lua, terminal, VS Code and script files some themes ship are
+  ignored.
+- **Uninstalling** the plugin deletes its data folder and the palettes it
+  wrote, and switches Noctalia back to its default scheme if an Omarchy palette
+  was active. Pick another wallpaper afterwards if yours was a theme background.
+
+### Compositors
+
+Theming works wherever Noctalia runs. Intros and loops play on the layer-shell
+`bottom` layer, above Noctalia's wallpaper, so hand-overs never show a gap. If
+Noctalia's desktop widgets are on, loops go on the `background` layer and
+Noctalia's wallpaper is switched off under them. On KDE Plasma, where Noctalia's
+own wallpaper is on the `bottom` layer, it is switched off while a video plays,
+so expect a brief blink when an intro ends.
+
+A see-through bar can show the still instead of the moving video: compositors
+often blur bars against a cached copy of the wallpaper layer, which holds the
+still. To blur the live video instead, set `blur_optimized = false` for the
+`noctalia-bar-*` layers on Umbriel, or `xray false` on niri (some GPU cost while
+a video plays).
+
+Developed and tested on Umbriel; reports from other compositors are welcome.
+
+### Credits
+
+Themes, backgrounds, intros and loops are Omarchy's and their authors'
+(MIT, © David Heinemeier Hansson and contributors). Community themes belong to
+their authors under their own licenses. The color resolver is a port of
+Omarchy's `bin/omarchy-theme-color`.

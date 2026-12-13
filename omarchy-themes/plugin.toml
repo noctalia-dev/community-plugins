@@ -1,0 +1,97 @@
+# Omarchy Themes: browse and apply Omarchy themes (built-in and community)
+# in Noctalia. A theme's colors.toml becomes a Noctalia palette, so the
+# shell and every enabled template (terminals, GTK, Qt, btop, compositor
+# borders, …) follow it. Backgrounds, intros and loops play as Omarchy plays
+# them, the videos through mpvpaper.
+
+id = "iwasironman/omarchy-themes"
+name = "Omarchy Themes"
+version = "0.1.0"
+plugin_api = 44
+author = "iwasironman"
+license = "MIT"
+dependencies = ["git", "mpvpaper"]
+tags = ["bar", "panel", "launcher", "service", "shortcut", "theming", "wallpaper", "video"]
+icon = "palette"
+description = "Omarchy's built-in and 400+ community themes in Noctalia: palettes, wallpapers, intros and live loops."
+
+[[setting]]
+key = "wallpaper_mode"
+type = "select"
+label_key = "settings.wallpaper_mode.label"
+description_key = "settings.wallpaper_mode.description"
+default = "remember"
+options = [
+  { value = "remember", label_key = "settings.wallpaper_mode.remember" },
+  { value = "first", label_key = "settings.wallpaper_mode.first" },
+  { value = "random", label_key = "settings.wallpaper_mode.random" },
+  { value = "keep", label_key = "settings.wallpaper_mode.keep" },
+]
+
+[[setting]]
+key = "animations"
+type = "select"
+label_key = "settings.animations.label"
+description_key = "settings.animations.description"
+default = "all"
+options = [
+  { value = "all", label_key = "settings.animations.all" },
+  { value = "intros", label_key = "settings.animations.intros" },
+  { value = "off", label_key = "settings.animations.off" },
+]
+
+[[setting]]
+key = "loops_on_battery"
+type = "bool"
+label_key = "settings.loops_on_battery.label"
+description_key = "settings.loops_on_battery.description"
+default = false
+
+[[setting]]
+key = "follow_mode"
+type = "bool"
+label_key = "settings.follow_mode.label"
+description_key = "settings.follow_mode.description"
+default = true
+
+[[setting]]
+key = "auto_download"
+type = "bool"
+label_key = "settings.auto_download.label"
+description_key = "settings.auto_download.description"
+default = true
+
+[[setting]]
+key = "extra_theme_dirs"
+type = "string_list"
+label_key = "settings.extra_theme_dirs.label"
+description_key = "settings.extra_theme_dirs.description"
+default = ["~/.config/omarchy/themes"]
+advanced = true
+
+[[panel]]
+id = "browser"
+entry = "panel.luau"
+width = 960
+height = 760
+placement = "floating"
+position = "center"
+keyboard_focus = "exclusive"
+
+[[widget]]
+id = "button"
+entry = "widget.luau"
+
+[[shortcut]]
+id = "toggle"
+entry = "shortcut.luau"
+
+[[launcher_provider]]
+id = "themes"
+entry = "launcher.luau"
+prefix = "omarchy"
+glyph = "palette"
+
+[[service]]
+id = "video"
+entry = "video.luau"
