@@ -3389,8 +3389,8 @@ rev = "1b00048dabf379ca7111afb6338b7340b6cc3a29"
 [[plugin]]
 id = "ashur-d/wallpaper-widget"
 name = "Wallpaper Widget"
-version = "1.0.2"
-updated_at = 1792983494
+version = "1.0.3"
+updated_at = 1797199669
 added_at = 1789339202
 author = "ashur-d"
 license = "MIT"
