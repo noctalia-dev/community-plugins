@@ -93,14 +93,13 @@ end
 -- is in flight. Never wipe a visible list for a refresh.
 local scanning = false
 
--- Memoized cover checks: one stat per path per session instead of one per
--- row per render.
+-- Memoized cover checks: positives are cached, negatives re-stat so a
+-- cover that lands on disk after the first render still shows up.
 local coverOk = {}
 local function coverShown(path)
-  local v = coverOk[path]
-  if v ~= nil then return v end
+  if coverOk[path] then return true end
   local ok = noctalia.fileExists(path)
-  coverOk[path] = ok
+  if ok then coverOk[path] = true end
   return ok
 end
 
@@ -135,7 +134,7 @@ local function listSig(list)
   if type(list) ~= "table" or #list == 0 then return "0" end
   local parts = { tostring(#list) }
   for _, g in ipairs(list) do
-    parts[#parts + 1] = tostring(g.id) .. ":" .. tostring(g.last_played or 0)
+    parts[#parts + 1] = tostring(g.id) .. ":" .. tostring(g.last_played or 0) .. ":" .. tostring(g.cover or "")
   end
   return table.concat(parts, "|")
 end
@@ -236,7 +235,7 @@ local function fetchSteamStoreCover(g, dest, cb)
           local appData = data2[g.id]
           if appData and appData.data and appData.data.header_image then
             noctalia.download(appData.data.header_image, dest, function(ok3)
-              pcall(function() if ok3 then g.cover = dest; render() end end)
+              pcall(function() if ok3 then g.cover = dest; coverOk[dest] = true; render() end end)
             end)
             return
         end
@@ -270,7 +269,7 @@ local function fetchSteampoacherCover(g, dest, fallback)
               end
               noctalia.download(cdnUrl, dest, function(ok2)
                 pcall(function()
-                  if ok2 then g.cover = dest; render() return end
+                  if ok2 then g.cover = dest; coverOk[dest] = true; render() return end
                   fallback()
                 end)
               end)
@@ -327,12 +326,41 @@ local function downloadHeroicCover(g)
     fetchAt[g.id] = os.time()
     noctalia.download(g.cover_url, dest, function(ok2)
       pcall(function()
-        if ok2 then g.cover = dest; render() end
+        if ok2 then g.cover = dest; coverOk[dest] = true; render() end
       end)
     end)
   end)
   if not ok then
     noctalia.log("downloadHeroicCover error: " .. tostring(err))
+  end
+end
+
+local lutrisCoverExts = { ".jpg", ".png", ".jpeg" }
+
+local function downloadLutrisCover(g)
+  local ok, err = pcall(function()
+    if g.cover and #g.cover > 0 then return end
+    if not g.slug or #g.slug == 0 then return end
+    local home = noctalia.getenv("HOME") or ""
+    if #home == 0 then return end
+    local dirs = {
+      home .. "/.local/share/lutris/coverart",
+      home .. "/.var/app/net.lutris.Lutris/data/lutris/coverart",
+      home .. "/.cache/lutris/coverart",
+    }
+    for _, d in ipairs(dirs) do
+      for _, e in ipairs(lutrisCoverExts) do
+        local p = d .. "/" .. g.slug .. e
+        if isImageFile(p) then
+          g.cover = p
+          coverOk[p] = true
+          return
+        end
+      end
+    end
+  end)
+  if not ok then
+    noctalia.log("downloadLutrisCover error: " .. tostring(err))
   end
 end
 
@@ -344,6 +372,8 @@ local function fetchMissingCovers()
       downloadSteamCover(g)
     elseif g.runner == "heroic" then
       downloadHeroicCover(g)
+    elseif g.runner == "lutris" then
+      downloadLutrisCover(g)
     end
   end
 end
@@ -528,9 +558,10 @@ local function render()
 end
 
 local scanGames
+local queuedForce = false
 
-local function buildBinary()
-  if building then return end
+local function buildBinary(force)
+  if building then queuedForce = queuedForce or (force == true); return end
   building = true
   if #games == 0 then
     loading = true
@@ -543,7 +574,9 @@ local function buildBinary()
     if res.exitCode == 0 then
       markBuilt()
       loading = false
-      scanGames(false)
+      local f = queuedForce or (force == true)
+      queuedForce = false
+      scanGames(f)
     else
       noctalia.log("build failed (cmd: " .. cmd .. "): " .. (res.stderr or "no stderr"))
       if #games == 0 then
@@ -564,9 +597,12 @@ local function buildBinary()
 end
 
 function scanGames(force)
-  if loading or building or scanning then return end
+  if building then queuedForce = queuedForce or (force == true); return end
+  if (loading or scanning) and not force then return end
+  -- A manual rescan always runs, even mid-refresh: the scan takes
+  -- milliseconds, so a second run is cheaper than dropping the press.
   if not binaryReady() then
-    buildBinary()
+    buildBinary(force)
     return
   end
   errorMsg = ""
@@ -583,9 +619,8 @@ function scanGames(force)
   if isRunnerEnabled("lutris") then flags = flags .. " --lutris" end
   if isRunnerEnabled("heroic") then flags = flags .. " --heroic" end
   if force then flags = flags .. " --force" end
-  -- Yield to whatever else the CPU is doing (compiles, games): the cached
-  -- list is already visible, so this refresh can wait its turn.
-  local ok = noctalia.runAsync("nice -n 10 " .. binary .. flags, function(res)
+  -- The scan takes milliseconds: run at normal priority so the button answers now.
+  local ok = noctalia.runAsync(binary .. flags, function(res)
     local ok3, err3 = pcall(function()
       loading = false
       scanning = false
@@ -609,6 +644,10 @@ function scanGames(force)
               end
             end
             if not kept then selectLastPlayed() end
+            fetchMissingCovers()
+            render()
+          else
+            -- Same ids, but art may have landed since: retry missing covers.
             fetchMissingCovers()
             render()
           end
@@ -717,6 +756,13 @@ function onClose()
 end
 
 function onRescan()
+  -- Manual rescan retries covers immediately instead of waiting out the throttle.
+  fetchAt = {}
+  errorMsg = ""
+  if #games == 0 and not loading then
+    loading = true
+    render()
+  end
   scanGames(true)
 end
 
@@ -735,6 +781,7 @@ function onSearch(value)
   else
     selectedIndex = 0
   end
+  fetchMissingCovers()
   render()
 end
 
