@@ -123,7 +123,7 @@ local function applyTheme(theme)
   busy = true
   setStatus("Applying " .. theme.title .. "…")
   render()
-  themes.apply(theme, function(ok, msg)
+  local function finish(ok, msg)
     busy = false
     if ok then
       activeId = theme.id
@@ -133,6 +133,13 @@ local function applyTheme(theme)
       setStatus(msg, true)
     end
     render()
+  end
+  -- Convert and apply in a callback of its own: on a cold start, the click
+  -- handler's render plus the palette conversion can exceed the CPU budget.
+  -- If it fails anyway, don't stay busy (that would ignore every later click).
+  noctalia.runAsync({ "true" }, function()
+    local ok, err = pcall(themes.apply, theme, finish)
+    if not ok then finish(false, "Couldn't apply " .. theme.title .. ": " .. tostring(err)) end
   end)
 end
 
@@ -272,11 +279,17 @@ local function pickWallpaper(theme, entry)
     end
     render()
   end
-  if theme.id == activeId then
-    themes.setBackground(theme, entry.name, done)
-  else
-    themes.apply(theme, done, entry.name)
-  end
+  -- In its own callback, and never left busy (see applyTheme).
+  noctalia.runAsync({ "true" }, function()
+    local ok, err = pcall(function()
+      if theme.id == activeId then
+        themes.setBackground(theme, entry.name, done)
+      else
+        themes.apply(theme, done, entry.name)
+      end
+    end)
+    if not ok then done(false, "Couldn't set " .. label .. ": " .. tostring(err)) end
+  end)
 end
 
 ---------------------------------------------------------------------------
