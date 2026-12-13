@@ -6796,13 +6796,13 @@ tags = ["desktop", "clock"]
 [[plugin]]
 id = "v1rus-dev/walleverything"
 name = "WallEverything"
-version = "0.1.0"
-updated_at = 1796780583
+version = "1.0.0"
+updated_at = 1797204878
 added_at = 1796780583
 author = "v1rus-dev"
 license = "MIT"
 icon = "photo"
-description = "One browser for image and video wallpapers: local library, favorites, Wallhaven, MoeWalls, MotionBGS, GitHub."
+description = "Images, videos and Wallpaper Engine scenes in one panel: browse, preview and set them per monitor."
 plugin_api = 56
 tags = ["wallpaper", "video", "panel", "service"]
 
