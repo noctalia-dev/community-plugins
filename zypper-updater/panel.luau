@@ -288,6 +288,13 @@ local function statusCard(state)
   local total = state and state.total_count or 0
 
   if status == "CHECKING" then
+    -- A refresh through PackageKit can legitimately take minutes; label it so the panel
+    -- does not look frozen.
+    local zypperStatus = state and state.zypper and state.zypper.status or nil
+    local checkingText = tr("status.checking")
+    if zypperStatus == "refreshing" then
+      checkingText = tr("status.refreshing_metadata")
+    end
     return ui.row({
       key = "status-card-checking",
       padding = 12,
@@ -299,7 +306,7 @@ local function statusCard(state)
     }, {
       ui.glyph({ name = "refresh", size = 18, color = "primary" }),
       ui.label({
-        text = tr("status.checking"),
+        text = checkingText,
         fontSize = 13,
         fontWeight = "semibold",
         color = "on_surface",
@@ -955,20 +962,48 @@ render = function()
     end
   end
 
-  local footer = ui.column({ gap = 8 }, {
-    ui.separator({ orientation = "horizontal" }),
-    ui.row({ align = "center", gap = 8 }, {
-      ui.button({
-        key = "btn-update-all",
-        text = btnText,
-        glyph = "download",
-        variant = "primary",
+  local footerChildren = {}
+
+  -- zypper reads a root-owned metadata cache; when the refresh through the helper failed
+  -- the numbers above can be older than the repos, so say it instead of pretending.
+  if enableZypper and state and state.zypper and state.zypper.metadata_stale and not isBusy then
+    -- Show why the refresh failed: without it the hint is unfalsifiable from the panel.
+    local staleText = tr("status.metadata_stale")
+    local staleDetail = state.zypper.refresh_error
+    if staleDetail and staleDetail ~= "" then
+      staleText = staleText .. "  —  " .. staleDetail
+    end
+    table.insert(footerChildren, ui.row({
+      key = "metadata-stale-hint",
+      align = "center",
+      gap = 6,
+      paddingV = 2,
+    }, {
+      ui.glyph({ name = "alert-circle", size = 13, color = "tertiary" }),
+      ui.label({
+        text = staleText,
+        fontSize = 10,
+        color = "on_surface_variant",
         flexGrow = 1,
-        enabled = (totalSelected > 0 and not isBusy),
-        onClick = "onUpdateAll",
+        maxLines = 2,
       }),
+    }))
+  end
+
+  table.insert(footerChildren, ui.separator({ orientation = "horizontal" }))
+  table.insert(footerChildren, ui.row({ align = "center", gap = 8 }, {
+    ui.button({
+      key = "btn-update-all",
+      text = btnText,
+      glyph = "download",
+      variant = "primary",
+      flexGrow = 1,
+      enabled = (totalSelected > 0 and not isBusy),
+      onClick = "onUpdateAll",
     }),
-  })
+  }))
+
+  local footer = ui.column({ gap = 8 }, footerChildren)
 
   local panelChildren = {
     header,

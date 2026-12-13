@@ -4,7 +4,8 @@
  * to active local users in the wheel or sudo group.
  *
  * The helper strictly restricts operations to `zypper dup` / `zypper update`
- * with validated package names, preventing arbitrary command execution as root.
+ * with validated package names, `zypper refresh`, and `flatpak update` with
+ * validated refs, preventing arbitrary command execution as root.
  *
  * Install:
  *   sudo ./scripts/install.sh

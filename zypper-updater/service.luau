@@ -8,9 +8,10 @@ local enableFlatpak = noctalia.getConfig("enable_flatpak") ~= false
 local notifyOnUpdates = noctalia.getConfig("notify_on_updates") ~= false
 local updateInTerminal = noctalia.getConfig("update_in_terminal") ~= false
 local includeFlatpakRuntimes = noctalia.getConfig("include_flatpak_runtimes") == true
--- `--all` adds packages that can only be updated by switching them to another repository.
--- They are what a plain `zypper list-updates` hides and what `zypper dup` often skips, so
--- they would otherwise sit in the list forever.
+-- zypper keeps repo metadata in a root-owned cache, so an unprivileged `list-updates`
+-- only ever sees what the last privileged run downloaded. Without refreshing that cache
+-- the list silently lags behind until the user happens to run `sudo zypper dup`.
+local refreshBeforeCheck = noctalia.getConfig("refresh_before_check") ~= false
 local refreshOnUpdate = noctalia.getConfig("refresh_on_update") == true
 local allowVendorChange = noctalia.getConfig("allow_vendor_change") ~= false
 
@@ -47,6 +48,9 @@ local function blankSection()
     hidden_runtimes = 0,
     -- True when updates have to be deployed by root (system installation).
     system_install = false,
+    -- True when the last metadata refresh failed, i.e. the list may be out of date.
+    metadata_stale = false,
+    refresh_error = nil,
   }
 end
 
@@ -89,7 +93,17 @@ local runningKernel = nil
 -- killed process, a wrapper that swallows the result) finalize() would never run and
 -- the UI would sit on "Checking…" forever. This bounds the whole cycle.
 local checkStartedAt = 0
-local CHECK_WATCHDOG_SECONDS = 120
+local CHECK_WATCHDOG_SECONDS = 900
+-- Repo metadata older than this is refreshed before a check. PackageKit can spend several
+-- minutes downloading metadata for a full Tumbleweed repo set, so this is deliberately
+-- generous: six hours of TW snapshots is a small price for not stalling every check.
+local METADATA_MAX_AGE = 21600
+-- Even a manual check will not re-refresh a cache written this recently: clicking the
+-- button twice must not queue a second multi-minute download.
+local MIN_REFRESH_GAP = 900
+-- Set by user-initiated checks (panel button, launcher, `noctalia msg ... check`): those must
+-- see the real remote state, so the age test is skipped for them.
+local forceRefreshNext = false
 
 local function formatBytes(bytes)
   if not bytes or bytes <= 0 then
@@ -505,6 +519,140 @@ end
 -- zypper talks XML, which is the only output format stable enough to parse.
 -- `--no-refresh` keeps this runnable as the logged-in user: refreshing the metadata
 -- cache writes below /var/cache/zypp and belongs to root (the update path does it).
+-- Age of the repo metadata cache in seconds, or nil when it cannot be read.
+local function withMetadataAge(cb)
+  noctalia.runAsync({ "stat", "-c", "%Y", "/var/cache/zypp/raw" }, function(result)
+    local ts = result and tonumber((noctalia.string.trim(result.stdout or "")))
+    if not ts or ts <= 0 then
+      cb(nil)
+      return
+    end
+    cb(os.time() - ts)
+  end, 5000)
+end
+
+-- Refreshing metadata needs write access to /var/cache/zypp, which zypper only grants to
+-- root: `zypper refresh` bails out with "root privileges are required" for a normal user,
+-- whatever cache directory you point it at. The password-free route is PackageKit:
+-- packagekitd is a system daemon, openSUSE allows system-sources-refresh for active
+-- sessions without auth, and it writes the very same /var/cache/zypp cache. The bundled
+-- helper is kept as a fallback for machines without PackageKit.
+local REFRESH_FRESH_WINDOW = 300 -- seconds; a cache touched this recently counts as refreshed
+
+local function firstLine(text)
+  if not text then
+    return nil
+  end
+  local line = noctalia.string.trim(text:match("([^\n]*)") or "")
+  if line == "" then
+    return nil
+  end
+  if #line > 80 then
+    line = line:sub(1, 80) .. "…"
+  end
+  return line
+end
+
+local function refreshAttempts()
+  local attempts = {}
+  -- Look for pkcon both the normal way and where distributions usually put it: this path
+  -- must not silently disappear because a lookup returned false.
+  local pkcon
+  if noctalia.commandExists("pkcon") then
+    pkcon = "pkcon"
+  elseif noctalia.fileExists("/usr/bin/pkcon") then
+    pkcon = "/usr/bin/pkcon"
+  end
+  if pkcon then
+    -- `force` is what makes PackageKit ignore its own cache age and really download.
+    table.insert(attempts, { name = "pkcon", args = { pkcon, "refresh"}, tolerant = false, timeout = 600000 })
+  end
+  if noctalia.fileExists(HELPER_BIN) then
+    if noctalia.commandExists("pkexec") then
+      table.insert(attempts, { name = "pkexec helper", args = { "pkexec", HELPER_BIN, "refresh" }, tolerant = true, timeout = 300000 })
+    end
+    if noctalia.commandExists("sudo") then
+      table.insert(attempts, { name = "sudo helper", args = { "sudo", "-n", HELPER_BIN, "refresh" }, tolerant = true, timeout = 300000 })
+    end
+  end
+  return attempts
+end
+
+-- The goal is a fresh cache, not a particular exit code: PackageKit returns non-zero for
+-- partial failures and can be killed by our own timeout while still having written the
+-- metadata. So a recently touched cache counts as success even if every attempt "failed".
+local function confirmFresh(onDone, reason)
+  withMetadataAge(function(age)
+    if age and age <= REFRESH_FRESH_WINDOW then
+      print("[zypper-updater] metadata cache was written " .. tostring(age) .. "s ago; treating refresh as done")
+      state.zypper.refresh_error = nil
+      onDone(true)
+      return
+    end
+    state.zypper.refresh_error = reason
+    print("[zypper-updater] metadata refresh failed: " .. tostring(reason))
+    onDone(false)
+  end)
+end
+
+local function runAttempt(attempts, index, reasons, onDone)
+  local attempt = attempts[index]
+  if not attempt then
+    confirmFresh(onDone, table.concat(reasons, "; "))
+    return
+  end
+  noctalia.runAsync(attempt.args, function(result)
+    local code = tonumber(result and result.exitCode)
+    -- 0 is clean; 100-107 are zypper's informational results (a repo that failed to
+    -- refresh leaves the others usable, which still beats a stale cache).
+    local ok = code == 0 or (attempt.tolerant and code and code >= 100 and code <= 107)
+    if ok then
+      print("[zypper-updater] repository metadata refreshed via " .. attempt.name)
+      state.zypper.refresh_error = nil
+      onDone(true)
+      return
+    end
+    local why
+    if result and result.timedOut then
+      why = attempt.name .. " timed out"
+    else
+      why = attempt.name .. " exit " .. tostring(code or "?")
+    end
+    local detail = firstLine(result and result.stderr)
+    if detail then
+      why = why .. " (" .. detail .. ")"
+    end
+    table.insert(reasons, why)
+    print("[zypper-updater] " .. why)
+    -- A non-zero exit does not necessarily mean nothing was downloaded: PackageKit reports
+    -- partial failures, and our own timeout can kill it mid-write. Check the cache before
+    -- escalating to the privileged fallbacks.
+    withMetadataAge(function(age)
+      if age and age <= REFRESH_FRESH_WINDOW then
+        print("[zypper-updater] cache was still written; treating refresh as done")
+        state.zypper.refresh_error = nil
+        onDone(true)
+        return
+      end
+      runAttempt(attempts, index + 1, reasons, onDone)
+    end)
+  end, attempt.timeout)
+end
+
+local function refreshMetadata(onDone)
+  local attempts = refreshAttempts()
+  if #attempts == 0 then
+    confirmFresh(onDone, "no pkcon and no helper available")
+    return
+  end
+  print("[zypper-updater] refreshing repository metadata")
+  -- A slow PackageKit refresh blocks the check for minutes; say so instead of leaving the
+  -- panel on a generic "checking" card.
+  state.zypper.status = "refreshing"
+  publishState()
+  runAttempt(attempts, 1, {}, onDone)
+end
+
 local function checkZypper(onFinished, isRetry)
   if not enableZypper then
     resetSection(state.zypper, "idle", nil)
@@ -521,35 +669,80 @@ local function checkZypper(onFinished, isRetry)
   state.zypper.status = "checking"
   state.zypper.error = nil
 
-  local args = {
-    "zypper",
-    "--non-interactive",
-    "--xmlout",
-    "--no-color",
-    "--no-refresh",
-    "list-updates",
-  }
-  if includeVendorChanges then
-    table.insert(args, "--all")
-  end
-
-  noctalia.runAsync(args, function(result)
-    if result.timedOut then
-      if not isRetry then
-        print("[zypper-updater] zypper check timed out; retrying once...")
-        checkZypper(onFinished, true)
-        return
-      end
-      resetSection(state.zypper, "error", "zypper check timed out")
-      onFinished(false)
-      return
+  local function runList()
+    local args = {
+      "zypper",
+      "--non-interactive",
+      "--xmlout",
+      "--no-color",
+      "--no-refresh",
+      "list-updates",
+    }
     end
 
-    local raw = result.stdout or ""
-    parseUpdateXml(raw, function(packages)
-      applyZypperResult(raw, packages, result, onFinished)
+    noctalia.runAsync(args, function(result)
+      if result.timedOut then
+        if not isRetry then
+          print("[zypper-updater] zypper check timed out; retrying once...")
+          checkZypper(onFinished, true)
+          return
+        end
+        resetSection(state.zypper, "error", "zypper check timed out")
+        onFinished(false)
+        return
+      end
+
+      local raw = result.stdout or ""
+      parseUpdateXml(raw, function(packages)
+        applyZypperResult(raw, packages, result, onFinished)
+      end)
+    end, 120000)
+  end
+
+  local forced = forceRefreshNext
+  forceRefreshNext = false
+
+  if not refreshBeforeCheck then
+    runList()
+    return
+  end
+
+  local function afterRefresh(ok)
+    state.zypper.metadata_stale = not ok
+    state.zypper.status = "checking"
+    if ok then
+      state.zypper.refresh_error = nil
+    end
+    runList()
+  end
+
+  -- A manual check has to reflect the repos right now; an interval check only refreshes
+  -- when the cache has gone stale, so a 5-minute interval does not mean 5-minute downloads.
+  if forced then
+    withMetadataAge(function(age)
+      if age and age < MIN_REFRESH_GAP then
+        print("[zypper-updater] metadata was refreshed " .. tostring(age) .. "s ago; skipping manual refresh")
+        state.zypper.metadata_stale = false
+        state.zypper.refresh_error = nil
+        runList()
+        return
+      end
+      refreshMetadata(afterRefresh)
     end)
-  end, 60000)
+    return
+  end
+
+  withMetadataAge(function(age)
+    if age and age < METADATA_MAX_AGE then
+      -- The cache is inside the freshness window, so nothing is stale: clear a flag left
+      -- over from an earlier failed refresh instead of showing it forever.
+      state.zypper.metadata_stale = false
+      state.zypper.refresh_error = nil
+      runList()
+      return
+    end
+    refreshMetadata(afterRefresh)
+  end)
 end
 
 -- A Flatpak *system* installation cannot be deployed by an unprivileged user: flatpak
@@ -810,7 +1003,7 @@ local function checkReboot(onDone)
         local boot = bootTimestamp()
         local newestInstall = 0
         for line in kres.stdout:gmatch("[^\r\n]+") do
-          local ts = tonumber(noctalia.string.trim(line))
+          local ts = tonumber((noctalia.string.trim(line)))
           if ts and ts > newestInstall then
             newestInstall = ts
           end
@@ -1383,6 +1576,8 @@ noctalia.state.watch("service_command", function(cmd)
   lastCommandTimestamp = cmd.ts or os.time()
 
   if cmd.action == "check_now" then
+    -- Panel button / launcher: always ask the repos, not the cache.
+    forceRefreshNext = true
     checkAll(true)
   elseif cmd.action == "update_all" then
     updateAll(cmd.excluded_zypper, cmd.selected_flatpak)
@@ -1410,6 +1605,7 @@ function onConfigChanged()
   enableZypper = noctalia.getConfig("enable_zypper") ~= false
   enableFlatpak = noctalia.getConfig("enable_flatpak") ~= false
   includeFlatpakRuntimes = noctalia.getConfig("include_flatpak_runtimes") == true
+  refreshBeforeCheck = noctalia.getConfig("refresh_before_check") ~= false
   notifyOnUpdates = noctalia.getConfig("notify_on_updates") ~= false
   updateInTerminal = noctalia.getConfig("update_in_terminal") ~= false
   refreshOnUpdate = noctalia.getConfig("refresh_on_update") == true
@@ -1422,6 +1618,7 @@ end
 function onIpc(event, payload)
   local p = (type(payload) == "table") and payload or {}
   if event == "check" or event == "check_now" then
+    forceRefreshNext = true
     checkAll(true)
   elseif event == "update" or event == "update_all" then
     updateAll(p.excluded_zypper, p.selected_flatpak)

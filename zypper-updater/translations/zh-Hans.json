@@ -76,6 +76,10 @@
       "description": "发现新的待安装更新时发送桌面通知。",
       "label": "有更新时通知"
     },
+    "refresh_before_check": {
+      "description": "zypper 的仓库元数据存放在 root 专属缓存里，普通用户检查只能看到上次特权操作下载的内容。开启后，缓存超过六小时就自动刷新一次；手动检查时也会刷新，但距上次刷新不足 15 分钟则跳过。刷新默认走 PackageKit（pkcon）：活动会话下无需密码，写的是同一份缓存；只有在没装 PackageKit 时才退回自带的 helper。PackageKit 刷一整套 TW 源可能要几分钟，所以这些时间窗口都放得比较宽。",
+      "label": "检查前刷新仓库元数据"
+    },
     "refresh_on_update": {
       "description": "更新前先执行 zypper refresh，强制重新下载仓库元数据。",
       "label": "更新前刷新元数据"
@@ -100,6 +104,7 @@
     "flatpak_waiting": "Flatpak 等待中…",
     "last_checked": "上次检查：{time}",
     "last_update": "上次更新 {time}",
+    "metadata_stale": "仓库元数据刷新失败，当前列表可能不是最新的。",
     "never_checked": "从未检查",
     "reboot_required": "需要重启以完成更新",
     "skipped": "已跳过",
@@ -109,7 +114,8 @@
     "zypper_error": "zypper 出错",
     "zypper_idle": "zypper 空闲",
     "zypper_updating": "正在更新系统…",
-    "zypper_waiting": "zypper 等待中…"
+    "zypper_waiting": "zypper 等待中…",
+    "refreshing_metadata": "正在刷新仓库元数据（首次可能较慢）…"
   },
   "summary": {
     "disk_size": "磁盘占用",

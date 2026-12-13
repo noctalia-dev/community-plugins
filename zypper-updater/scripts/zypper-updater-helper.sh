@@ -15,6 +15,7 @@ Usage:
   zypper-updater-helper dup [--refresh] [--no-vendor-change]
   zypper-updater-helper update <package>... [--refresh] [--no-vendor-change]
   zypper-updater-helper flatpak [<ref>...]
+  zypper-updater-helper refresh
 
 Options:
   --refresh           Run `zypper refresh` before updating.
@@ -76,10 +77,24 @@ case "$ACTION" in
         fi
         exec "${FP_CMD[@]}"
         ;;
+    refresh)
+        if [[ $# -gt 0 ]]; then
+            echo "Error: 'refresh' takes no arguments." >&2
+            exit 1
+        fi
+        # Repo metadata is a root-owned cache; without this the unprivileged
+        # `list-updates` keeps reading whatever the last dup left behind.
+        ZYPPER_BIN="/usr/bin/zypper"
+        if [[ ! -x "$ZYPPER_BIN" ]]; then
+            echo "Error: $ZYPPER_BIN not found. Is zypper installed?" >&2
+            exit 1
+        fi
+        exec "$ZYPPER_BIN" --non-interactive --no-color refresh
+        ;;
     dup|update)
         ;;
     *)
-        echo "Error: unsupported action '$ACTION'. Only 'dup', 'update' and 'flatpak' are allowed." >&2
+        echo "Error: unsupported action '$ACTION'. Only 'dup', 'update', 'flatpak' and 'refresh' are allowed." >&2
         usage >&2
         exit 1
         ;;
