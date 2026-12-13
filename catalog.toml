@@ -3917,8 +3917,8 @@ rev = "60fdb0fd979e280922d9b9fb1334074b3cbb7520"
 [[plugin]]
 id = "riversyx/noctaproton-vpn"
 name = "NoctaProton VPN"
-version = "1.0.2"
-updated_at = 1792983494
+version = "1.0.3"
+updated_at = 1797203461
 added_at = 1790251619
 author = "RiverSyx"
 license = "GPL-3.0"
