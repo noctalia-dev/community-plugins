@@ -76,6 +76,7 @@ does not cancel the other.
 | `Show Widget When Clean` | `bool` | `true` | Show the bar widget even when there are no pending updates. |
 | `Notify On New Updates` | `bool` | `true` | Send a desktop notification when new pending updates are found. |
 | `Run Updates In Terminal` | `bool` | `true` | Launch update commands inside a terminal emulator instead of running in background with polkit. |
+| `Refresh Repo Metadata Before Checking` | `bool` | `true` |  The refresh goes through PackageKit (pkcon), which needs no password in an active session. |
 | `Refresh Metadata On Update` | `bool` | `false` | Run 'zypper refresh' before updating, forcing repository metadata to be re-downloaded. |
 | `Allow Vendor Change` | `bool` | `true` | Pass --allow-vendor-change so packages may switch repository (needed for Packman, NVIDIA and other third-party repos on Tumbleweed). |
 
