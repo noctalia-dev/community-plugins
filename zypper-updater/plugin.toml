@@ -1,6 +1,6 @@
 id = "hjtan9809/zypper-updater"
 name = "Zypper Updater"
-version = "1.0.0"
+version = "1.0.1"
 plugin_api = 43
 author = "hjtan9809"
 license = "MIT"
