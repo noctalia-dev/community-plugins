@@ -4058,8 +4058,8 @@ tags = ["hardware", "bar", "panel", "service", "indicator", "hyprland"]
 [[plugin]]
 id = "omertahaoztop/vikunja"
 name = "Vikunja"
-version = "1.0.5"
-updated_at = 1792983494
+version = "1.0.6"
+updated_at = 1797199872
 added_at = 1790468776
 author = "omertahaoztop"
 license = "MIT"
