@@ -3,6 +3,7 @@
 
 Usage:
   capture_center.py monitor [--no-v4l2-scan]
+  capture_center.py stop-sharing ID SERIAL
   capture_center.py preview --socket PATH --target SERIAL [--width W] [--height H] [--no-mirror]
 
 monitor
@@ -12,8 +13,7 @@ monitor
 
   A capture is a running link from a source node into an application's input stream:
     Audio/Source*  -> Stream/Input/Audio   microphone
-    Video/Source   -> Stream/Input/Video   camera, or screen sharing when the source is
-                                           not a camera device (portal screencast streams)
+    Video/Source   -> Stream/Input/Video   camera or explicitly marked screen capture
   Apps that open /dev/video* directly, outside PipeWire, are found by scanning /proc.
 
 preview
@@ -263,7 +263,11 @@ def snapshot(objects, direct_camera, vcam=None):
         if in_class == "Stream/Input/Audio" and out_class.startswith("Audio/Source"):
             mic.add(app, out["id"])
         elif in_class == "Stream/Input/Video" and out_class == "Video/Source":
-            (camera if is_camera_source(op) else screen).add(app, out["id"])
+            if is_camera_source(op):
+                camera.add(app, out["id"])
+            elif op.get("media.role") == "Screen" and type(op.get("object.serial")) is int:
+                # Unknown video sources must never become targets for pw-cli destroy.
+                screen.add(app, out["id"])
 
     held = set()
     for app in direct_camera:
@@ -290,7 +294,8 @@ def snapshot(objects, direct_camera, vcam=None):
             sources.append(entry)
             if entry["isDefault"]:
                 default = entry
-        elif media_class == "Video/Source" and is_camera_source(p) and p.get("node.name") != VCAM_NODE_NAME:
+        elif (media_class == "Video/Source" and is_camera_source(p)
+              and p.get("node.name") and p["node.name"] != VCAM_NODE_NAME):
             cameras.append({
                 "id": node["id"],
                 "name": p.get("node.name"),
@@ -303,14 +308,31 @@ def snapshot(objects, direct_camera, vcam=None):
     sources.sort(key=lambda s: s["description"].lower())
     cameras.sort(key=lambda c: c["id"])
 
+    shares = screen.result()
+    for app in shares:
+        app["streams"] = [{"id": oid, "serial": props(objects[oid])["object.serial"]}
+                          for oid in app.pop("sources")]
     result = {
         "camera": {"apps": camera.result(), "devices": cameras},
         "mic": {"apps": mic.result(), "sources": sources, "default": default},
-        "screen": {"apps": screen.result()},
+        "screen": {"apps": shares},
     }
     if vcam is not None:
         result["camera"]["virtual"] = vcam
     return result
+
+
+def stop_sharing(oid, serial):
+    """Revalidate the active stream immediately before acting. PipeWire reuses node IDs."""
+    import subprocess
+
+    objects = {}
+    apply_batch(objects, json.loads(subprocess.check_output(["pw-dump"])))
+    for app in snapshot(objects, [])["screen"]["apps"]:
+        if {"id": oid, "serial": serial} in app["streams"]:
+            return subprocess.call(["pw-cli", "destroy", str(oid)])
+    print("The selected screen share is no longer active", file=sys.stderr)
+    return 1
 
 
 # ── Direct V4L2 users ────────────────────────────────────────────────────────
@@ -500,7 +522,7 @@ class VirtualCamera:
     # Decisions.
 
     def source(self, cameras):
-        """The real camera behind the virtual one: the one picked in the menu, else the first."""
+        """Pin even the automatic first choice so hotplug cannot redirect an active call."""
         try:
             mtime = os.stat(self.framing_path).st_mtime_ns
         except OSError:
@@ -508,11 +530,16 @@ class VirtualCamera:
         if mtime != self.framing_mtime:
             self.framing_mtime = mtime
             name = read_framing(self.framing_path).get("source")
-            self.source_name = name if isinstance(name, str) else None
+            if isinstance(name, str) and name:
+                self.source_name = name
+        if self.source_name is None and cameras:
+            self.source_name = cameras[0]["name"]
+        if not self.source_name:
+            return None
         for camera in cameras:
             if camera["name"] == self.source_name:
                 return camera
-        return cameras[0] if cameras else None
+        return None
 
     def update(self, objects, cameras, now):
         """Turns the real camera on or off for the current graph. Returns True when the
@@ -1291,6 +1318,8 @@ def vcam(args):
 
 
 def main(argv):
+    if len(argv) == 4 and argv[1] == "stop-sharing":
+        return stop_sharing(int(argv[2]), int(argv[3]))
     if len(argv) >= 2 and argv[1] == "monitor":
         # A stop or reload ends this process with SIGTERM, or by closing our stdout. Both
         # unwind through watch_pipewire(), which stops pw-dump on the way out.

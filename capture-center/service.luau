@@ -13,7 +13,7 @@
 --     mic    = { apps = { App }, sources = { Source }, default = Source? },
 --     screen = { apps = { App } },
 --   }
---   App    = { key, name, binary?, pid?, icon, sources = { PipeWire node id } }
+--   App    = { key, name, binary?, pid?, icon, sources = { PipeWire node id } or streams = { { id, serial } } for screen }
 --   Source = { id, name, description, isDefault, volume (0-100)?, muted? }
 --
 -- Detection runs in capture_center.py (`monitor`), one long-lived process that watches
@@ -91,9 +91,7 @@ end
 local function stopSharing(appKey)
   for _, app in current and current.screen.apps or {} do
     if appKey == nil or app.key == appKey then
-      for _, id in app.sources do
-        actions.stopScreenSource(id)
-      end
+      actions.stopSharing(app)
     end
   end
 end

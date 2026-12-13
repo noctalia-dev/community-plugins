@@ -27,9 +27,8 @@ microphone, switch inputs, and stop a screen share from one menu.
   (`python3-gobject` and `gstreamer1` on Fedora, `python-gobject` and `gstreamer` on Arch,
   `python3-gi` and `gir1.2-gstreamer-1.0` on Debian and Ubuntu), plus the GStreamer packages
   above.
-- A PipeWire session. Screen sharing is detected through the screencast streams that
-  xdg-desktop-portal backends create, so it works on any compositor with a PipeWire
-  screencast portal.
+- A PipeWire session. Screen sharing detection requires a portal backend that marks
+  its video source with `media.role=Screen`. Unidentified video streams are omitted.
 
 ## Usage
 
@@ -53,6 +52,8 @@ The menu has one card per sensor:
   camera, **Show Preview** turns it on for as long as the menu stays open. There is no
   preview while an app opens the camera directly instead of through PipeWire, as Chromium
   browsers do: opening it a second time can freeze that app's video.
+  If the selected camera disappears, capture stops. Reconnect it or pick another camera
+  in the menu. This also applies to the virtual camera during a call.
 - **Virtual camera** (turn on **Virtual camera with zoom and pan**): adds a camera named
   **Capture Center Camera** that apps can pick. The menu's preview then shows exactly what
   apps receive. Drag it to look around, scroll on it or use the slider to zoom from 1× to
@@ -95,7 +96,7 @@ noctalia msg plugin voltcrash/capture-center:service all dump
 ```
 
 - `toggle-mic-mute` mutes or unmutes the default microphone.
-- `stop-sharing` ends every active screen share.
+- `stop-sharing` ends all detected screen shares.
 - `dump` writes the current detection snapshot to the Noctalia log, which is useful for
   bug reports.
 
@@ -128,9 +129,9 @@ noctalia msg plugin voltcrash/capture-center:service all dump
   (`~/.local/state/noctalia/plugins/data/voltcrash/capture-center/`). The helper uses about
   45 MB, most of it GStreamer, and nothing runs when the setting is off.
 - **Actions.** Muting, volume, and input selection run `wpctl set-mute`, `wpctl
-  set-volume`, and `wpctl set-default`. **Stop Sharing** runs `pw-cli destroy` on the
-  screencast stream the app reads from, which ends the share; the app sees its stream
-  end, as if the share had been stopped from the portal.
+  set-volume`, and `wpctl set-default`. **Stop Sharing** runs `python3 -I capture_center.py
+  stop-sharing ID SERIAL`. The helper takes a fresh `pw-dump` snapshot and checks that
+  the ID and serial still identify an active screen share before running `pw-cli destroy`.
 - **No network access.** Nothing leaves your machine. The plugin creates only the preview
   socket and, with the virtual camera on, `framing.json`.
 - **Camera settings** such as zoom or exposure are not offered: apps choose those

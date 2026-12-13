@@ -51,8 +51,11 @@ end
 -- Ends a screen share by destroying the screencast stream node the app reads from.
 -- The portal backend sees its stream go away and closes the session, which the app
 -- reports as "sharing stopped".
-function M.stopScreenSource(id, onDone)
-  run({ "pw-cli", "destroy", nodeId(id) }, onDone)
+function M.stopSharing(app)
+  local script = (noctalia.pluginDir() or ".") .. "/capture_center.py"
+  for _, stream in app.streams or {} do
+    run({ "python3", "-I", script, "stop-sharing", nodeId(stream.id), nodeId(stream.serial) })
+  end
 end
 
 return M

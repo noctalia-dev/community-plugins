@@ -7,7 +7,7 @@
 id           = "voltcrash/capture-center"
 name         = "Capture Center"
 version      = "0.1.0"
-plugin_api   = 56
+plugin_api   = 53
 author       = "voltcrash"
 license      = "MIT"
 icon         = "video"

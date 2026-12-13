@@ -6,6 +6,7 @@
     "monitor_stopped": "The PipeWire monitor stopped. Restarting it…"
   },
   "panel": {
+    "camera_unavailable": "Selected camera unavailable",
     "choose_input": "Choose an input",
     "framing_hint": "Drag to look around, scroll or slide to zoom. Apps using Capture Center Camera see this view.",
     "in_use": "In use",

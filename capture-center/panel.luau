@@ -39,7 +39,8 @@ local PREVIEW_W, PREVIEW_H = 308, 173
 
 -- One companion per panel opening; a fresh socket path each time, so a companion still
 -- winding down from the previous opening never collides with the new one.
-local preview = { socket = nil, status = "off", detail = nil, requested = false, deviceId = nil, serial = nil }
+local selectedCamera = nil -- node.name survives panel closes and PipeWire ID reuse
+local preview = { socket = nil, status = "off", detail = nil, requested = false, serial = nil }
 
 -- Virtual camera framing, read when the panel opens. `drag` holds the pointer and centre
 -- where a pan started; writes during a drag or slide are spaced out to ~30 per second.
@@ -75,17 +76,17 @@ end
 -- menu, else the one an app is using, else the first one found.
 local function previewDevice(cam)
   local devices = cam.devices or {}
-  for _, device in devices do
-    if device.id == preview.deviceId then
-      return device
-    end
-  end
-  if virtualCamera(cam) ~= nil then
+  local virtual = noctalia.getConfig("virtual_camera") == true
+  local name = if virtual then framing.source or (cam.virtual and cam.virtual.source) else selectedCamera
+  if name ~= nil then
     for _, device in devices do
-      if device.name == framing.source then
+      if device.name == name then
         return device
       end
     end
+    return nil -- only a new selection may redirect a missing camera
+  end
+  if virtual then
     return devices[1]
   end
   for _, app in cam.apps or {} do
@@ -130,7 +131,10 @@ end
 -- shows what apps receive, else the real camera.
 local function previewSerial(cam, device)
   local virtual = virtualCamera(cam)
-  return tonumber(if virtual ~= nil then virtual.serial else device.serial)
+  if noctalia.getConfig("virtual_camera") == true then
+    return virtual and tonumber(virtual.serial)
+  end
+  return tonumber(device.serial)
 end
 
 local function startPreview(serial)
@@ -179,12 +183,15 @@ local function syncPreview()
   -- the second opener stalls the device for that app, freezing its video.
   if
     isOpen
-    and device ~= nil
+    and serial ~= nil
     and not device.heldDirectly
     and preview.socket == nil
     and preview.status ~= "error"
     and wantsPreview(cam)
   then
+    if noctalia.getConfig("virtual_camera") ~= true then
+      selectedCamera = device.name
+    end
     startPreview(serial)
   end
 end
@@ -439,15 +446,20 @@ local function cameraCard()
   local shown = previewDevice(cam)
   if #devices == 0 then
     table.insert(children, ui.label({ text = noctalia.tr("panel.no_camera"), fontSize = 12, color = "on_surface_variant" }))
-  elseif #devices == 1 then
+  elseif #devices == 1 and shown ~= nil then
     table.insert(children, ui.label({ key = "device", text = shown.description, fontSize = 12, color = "on_surface_variant", maxLines = 1 }))
   else
-    -- Several cameras: choose which one the preview shows. Apps keep their own choice.
+    -- Keep the picker usable even if only one alternative remains.
+    -- Noctalia 5.5 clamps negative selection indices to zero.
     local options, selected = {}, 0
+    if shown == nil then
+      table.insert(options, noctalia.tr("panel.camera_unavailable"))
+    end
+    local offset = #options
     for i, device in devices do
       table.insert(options, device.description)
-      if device.id == shown.id then
-        selected = i - 1
+      if device == shown then
+        selected = i - 1 + offset
       end
     end
     table.insert(children, ui.select({
@@ -456,14 +468,14 @@ local function cameraCard()
       selectedIndex = selected,
       controlSize = "sm",
       onChange = function(index)
-        local device = devices[(tonumber(index) or -1) + 1]
-        if device ~= nil and device.id ~= shown.id then
-          preview.deviceId = device.id
-          if virtualCamera(cam) ~= nil then
+        local device = devices[(tonumber(index) or -1) + 1 - offset]
+        if device ~= nil and device ~= shown then
+          if noctalia.getConfig("virtual_camera") == true then
             -- The virtual camera switches to this camera; the preview keeps reading it.
             framing.source = device.name
             saveFraming(true)
           else
+            selectedCamera = device.name
             -- Dropping the old stream lets its companion exit; render() starts a new one.
             preview.socket, preview.status, preview.detail = nil, "off", nil
           end
@@ -569,9 +581,7 @@ local function screenCard()
       variant = "destructive",
       controlSize = "sm",
       onClick = function()
-        for _, id in app.sources do
-          actions.stopScreenSource(id)
-        end
+        actions.stopSharing(app)
       end,
     })
   end) do
@@ -626,7 +636,7 @@ end
 function onClose()
   isOpen = false
   -- Dropping the pixel stream disconnects the companion, which then exits by itself.
-  preview = { socket = nil, status = "off", detail = nil, requested = false, deviceId = nil, serial = nil }
+  preview = { socket = nil, status = "off", detail = nil, requested = false, serial = nil }
   if drag ~= nil then
     drag = nil
     saveFraming(true)
