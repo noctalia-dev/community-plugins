@@ -1,0 +1,8 @@
+{
+    "settings.start_time.label": "Start time (HH:MM)",
+    "settings.end_time.label": "End time (HH:MM)",
+    "settings.bar_width.label": "Bar width",
+    "settings.bar_height.label": "Bar height",
+    "settings.bar_radius.label": "Bar radius",
+    "settings.show_percentage.label": "Show percentage"
+}
