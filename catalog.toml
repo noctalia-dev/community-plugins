@@ -307,8 +307,8 @@ rev = "681e8ee0576211ce3d1f6bb1de8cb2244bfc20bd"
 [[plugin]]
 id = "nightwatch75/file-search"
 name = "File Search"
-version = "0.8.1"
-updated_at = 1796256339
+version = "1.0.2"
+updated_at = 1797180158
 added_at = 1784296152
 author = "nightwatch75"
 license = "MIT"
@@ -567,8 +567,8 @@ rev = "00da2cd2910b2c562ceebd9b3f72829884b16946"
 [[plugin]]
 id = "alexander/game-launcher"
 name = "Game Launcher"
-version = "1.7.3"
-updated_at = 1796776722
+version = "1.7.6"
+updated_at = 1797180210
 added_at = 1784595753
 author = "Alexander"
 license = "MIT"
@@ -874,8 +874,8 @@ tags = ["utility", "productivity", "bar", "panel"]
 [[plugin]]
 id = "nightwatch75/topgrade-wrapper"
 name = "Topgrade Wrapper"
-version = "0.1.1"
-updated_at = 1796770224
+version = "0.3.0"
+updated_at = 1797180185
 added_at = 1785089703
 author = "nightwatch75"
 license = "MIT"
@@ -1020,15 +1020,21 @@ tags = ["launcher", "network", "utility", "development"]
 [[plugin]]
 id = "dunarand/bookmarks"
 name = "Bookmarks"
-version = "1.4.2"
-updated_at = 1795567654
+version = "1.5.0"
+updated_at = 1797180132
 added_at = 1785350683
 author = "dunarand"
 license = "MIT"
 icon = "bookmark"
 description = "A user-defined list of bookmarks. Each item has a label, a glyph, and a shell command."
-plugin_api = 43
+plugin_api = 57
 tags = ["launcher", "panel", "productivity", "utility"]
+
+[[plugin.release]]
+plugin_api = 43
+version = "1.4.2"
+updated_at = 1795567654
+rev = "54f8add6badaa111587876a6abf6b7742ba5cab3"
 
 [[plugin.release]]
 plugin_api = 33
@@ -5750,13 +5756,13 @@ tags = ["bar", "panel", "service", "network", "system"]
 [[plugin]]
 id = "demencia89/androidconnect"
 name = "AndroidConnect"
-version = "2.4.2"
-updated_at = 1795735206
+version = "2.6.0"
+updated_at = 1797180261
 added_at = 1793976618
 author = "demencia89"
 license = "GPL-2.0-only"
 icon = "device-mobile"
-description = "Android status, KDE Connect actions, and an interactive scrcpy preview using upstream pixel streams."
+description = "Android status, KDE Connect actions, and a scrcpy preview with resizable Android app windows."
 plugin_api = 43
 tags = ["hardware", "media", "network", "panel", "utility", "video"]
 
