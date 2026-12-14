@@ -19,21 +19,25 @@ local refreshBeforeCheck = noctalia.getConfig("refresh_before_check") ~= false
 local refreshOnUpdate = noctalia.getConfig("refresh_on_update") == true
 local allowVendorChange = noctalia.getConfig("allow_vendor_change") ~= false
 
-local SERVICE_VERSION = "1.1.0"
+local SERVICE_VERSION = "1.2.0"
 local PLUGIN_ID = "hjtan9809/zypper-updater"
 local HELPER_BIN = "/usr/local/bin/zypper-updater-helper"
 
--- zypper reports "finished, but ..." as codes above 100 (100 = no updates left,
--- 102 = reboot needed, 103/104/105 = security/update/restart pending). All are
--- successful runs as far as a caller is concerned.
+-- Codes above 100 are zypper's informational results: 100/101 = patches available,
+-- 102 = reboot suggested, 103 = the package manager itself was replaced and the command
+-- has to run again. Those still mean the transaction happened.
+-- Deliberately NOT here:
+--   104 ZYPPER_EXIT_INF_CAP_NOT_FOUND - a requested package name did not match, and in
+--       non-interactive mode zypper aborts instead of installing the rest;
+--   105 ZYPPER_EXIT_ON_SIGNAL          - zypper exited on SIGINT/SIGTERM, i.e. interrupted;
+--   106 repositories were skipped, 107 a %post script failed.
+-- Treating 105 as success turned a Ctrl-C'd update into "Update complete".
 local OK_EXIT = {
   [0] = true,
   [100] = true,
   [101] = true,
   [102] = true,
   [103] = true,
-  [104] = true,
-  [105] = true,
 }
 
 local function blankSection()
@@ -461,7 +465,9 @@ local function parseUpdateSlice(job)
 
     local head = raw:sub(hs, gt)
     local name = attrValue(head, ATTR_NAME)
-    if name and name ~= "" then
+    -- Names reach a privileged `zypper update` later, so validate them at the source:
+    -- repository output is not a trusted input just because it is XML.
+    if name and name ~= "" and isValidPackageName(name) then
       local arch = attrValue(head, ATTR_ARCH) or ""
       local key = name .. "." .. arch
       if not seen[key] then
@@ -930,34 +936,137 @@ local function checkZypper(onFinished, isRetry)
   end)
 end
 
--- A Flatpak *system* installation cannot be deployed by an unprivileged user: flatpak
--- asks polkit for org.freedesktop.Flatpak.update and a plain session is usually denied
--- ("Flatpak system operation Deploy not allowed for user"). So system installs need
--- sudo (terminal) or the privileged helper (background).
-local function flatpakNeedsRoot()
-  if state.flatpak and state.flatpak.system_install == true then
-    return true
-  end
-  -- The default system installation lives below /var/lib/flatpak; a per-user one lives
-  -- in ~/.local/share/flatpak and needs no privileges.
+-- Flatpak has two installations and they need opposite treatment: a *system* installation
+-- must be deployed by root, a *per-user* one must not be (`sudo flatpak update` looks at
+-- root's own installation, which usually does not exist, so a user app listed in the panel
+-- could never update). "A system installation exists" is therefore NOT a reason to run
+-- everything as root - the scope is tracked per row instead.
+local function flatpakSystemPresent()
   return noctalia.fileExists("/var/lib/flatpak/repo") or noctalia.fileExists("/var/lib/flatpak/app")
 end
 
-local function flatpakUpdateArgs(selected)
-  local args = {}
-  if flatpakNeedsRoot() then
+-- Ref -> installation, from the rows we listed. Rows written by an older build carry no
+-- scope, so fall back to the old rule for those.
+local function flatpakScopeOf(ref)
+  for _, pkg in ipairs((state.flatpak and state.flatpak.packages) or {}) do
+    if pkg.ref == ref then
+      return pkg.scope or (flatpakSystemPresent() and "system" or "user")
+    end
+  end
+  return flatpakSystemPresent() and "system" or "user"
+end
+
+-- Terminal form. The helper wraps flatpak for the system installation (polkit, no password
+-- prompt); a user installation runs as the desktop user with --user and no prefix at all.
+local function flatpakCommandFor(refs, scope)
+  local cmd
+  if scope == "system" then
+    if noctalia.fileExists(HELPER_BIN) and noctalia.commandExists("pkexec") then
+      cmd = "pkexec " .. HELPER_BIN .. " flatpak"
+    elseif noctalia.commandExists("pkexec") then
+      cmd = "pkexec flatpak update -y --noninteractive"
+    else
+      cmd = (noctalia.commandExists("sudo") and "sudo " or "") .. "flatpak update -y --noninteractive"
+    end
+  else
+    cmd = "flatpak update -y --noninteractive --user"
+  end
+  for _, ref in ipairs(refs or {}) do
+    cmd = cmd .. " " .. shellQuote(ref)
+  end
+  return cmd
+end
+
+-- Background form: the same split, as an argument vector.
+local function flatpakUpdateArgs(refs, scope)
+  local args
+  if scope == "system" then
     if noctalia.fileExists(HELPER_BIN) then
       args = { "pkexec", HELPER_BIN, "flatpak" }
     else
       args = { "pkexec", "flatpak", "update", "-y", "--noninteractive" }
     end
   else
-    args = { "flatpak", "update", "-y", "--noninteractive" }
+    args = { "flatpak", "update", "-y", "--noninteractive", "--user" }
   end
-  for _, ref in ipairs(selected or {}) do
+  for _, ref in ipairs(refs or {}) do
     table.insert(args, ref)
   end
   return args
+end
+
+local FLATPAK_SCOPES = { "system", "user" }
+
+-- Installations that actually have something pending, as seen by the last check.
+local function flatpakScopesToUpdate()
+  local present = state.flatpak and state.flatpak.scopes
+  local out = {}
+  for _, scope in ipairs(FLATPAK_SCOPES) do
+    local has
+    if type(present) == "table" then
+      has = present[scope] == true
+    else
+      -- State written by a build that did not track scopes: the system installation is
+      -- all those builds could ever update, so do not invent a user one.
+      has = (scope == "system" and flatpakSystemPresent())
+        or (scope == "user" and not flatpakSystemPresent())
+    end
+    if has then
+      table.insert(out, scope)
+    end
+  end
+  if #out == 0 then
+    table.insert(out, flatpakSystemPresent() and "system" or "user")
+  end
+  return out
+end
+
+-- The panel sends "system:<ref>" / "user:<ref>" so the same ref installed twice stays two
+-- rows; a bare ref (older panel build) is resolved from the last check.
+local function parseFlatpakSelection(entry)
+  if type(entry) ~= "string" then
+    return nil, nil
+  end
+  local scope, ref = entry:match("^(%a+):(.+)$")
+  if scope and (scope == "system" or scope == "user") and isValidFlatpakId(ref) then
+    return scope, ref
+  end
+  if isValidFlatpakId(entry) then
+    return nil, entry
+  end
+  return nil, nil
+end
+
+-- What to run, split per installation. `items` nil means "everything pending"; a list is
+-- the subset selected in the panel, as {"scope","ref"} records. Splitting matters: a
+-- user-installed app must NOT be handed to sudo/pkexec, or it can never update.
+local function flatpakPlan(items)
+  local plan = {}
+  if items and #items > 0 then
+    local byScope = {}
+    for _, item in ipairs(items) do
+      local scope, ref
+      if type(item) == "table" then
+        ref = item.ref
+        scope = item.scope
+      else
+        ref = item
+      end
+      scope = scope or flatpakScopeOf(ref)
+      byScope[scope] = byScope[scope] or {}
+      table.insert(byScope[scope], ref)
+    end
+    for _, scope in ipairs(FLATPAK_SCOPES) do
+      if byScope[scope] then
+        table.insert(plan, { scope = scope, refs = byScope[scope] })
+      end
+    end
+  else
+    for _, scope in ipairs(flatpakScopesToUpdate()) do
+      table.insert(plan, { scope = scope, refs = nil })
+    end
+  end
+  return plan
 end
 
 local function checkFlatpak(onFinished, isRetry)
@@ -978,53 +1087,39 @@ local function checkFlatpak(onFinished, isRetry)
 
   state.flatpak.status = "checking"
   state.flatpak.error = nil
-  state.flatpak.system_install = flatpakNeedsRoot()
+  state.flatpak.system_install = flatpakSystemPresent()
+
+  local packages = {}
+  local seen = {}
+  local flatpakTotalDownload = 0
+  local flatpakTotalInstall = 0
+  local hiddenRuntimes = 0
+  local scopesOk = 0
+  local firstError = nil
+  local scopesPresent = {}
 
   -- Tab-separated columns instead of `-j`: the JSON key names are not part of flatpak's
   -- documented interface and differ between builds, while the column order is exactly
-  -- what was requested. One call for everything, too — `--app` alone would hide runtime
-  -- updates and make "nothing to do" indistinguishable from "only runtimes pending".
-  local flatpakArgs = {
-    "flatpak",
-    "remote-ls",
-    "--updates",
-    -- Locale extensions are hidden without --all, yet `flatpak update` counts them
-    -- (org.gnome.Platform.Locale is often the bigger half of the download). Debug
-    -- extensions come along with --all and are dropped below.
-    "--all",
-    "--columns=application,name,version,branch,origin,installed-size,download-size,ref",
-  }
+  -- what was requested. `--all` because `flatpak update` counts locale extensions that
+  -- plain `remote-ls` hides; `.Debug` rows are dropped below.
+  local function rowsFor(scope)
+    return {
+      "flatpak",
+      "remote-ls",
+      "--" .. scope,
+      "--updates",
+      "--all",
+      "--columns=application,name,version,branch,origin,installed-size,download-size,ref",
+    }
+  end
 
-  noctalia.runAsync(flatpakArgs, function(result)
-    if result.timedOut then
-      if not isRetry then
-        print("[zypper-updater] Flatpak check timed out; retrying once...")
-        checkFlatpak(onFinished, true)
-        return
-      end
-      resetSection(state.flatpak, "error", "Flatpak check timed out")
-      onFinished(false)
-      return
-    end
-
-    if tonumber(result.exitCode) ~= 0 then
-      resetSection(state.flatpak, "error", errText(result, "Flatpak check failed"))
-      onFinished(false)
-      return
-    end
-
-    local raw = noctalia.string.trim(result.stdout)
+  local function consume(scope, result)
+    scopesOk = scopesOk + 1
+    scopesPresent[scope] = true
+    local raw = noctalia.string.trim((result and result.stdout) or "")
     if raw == "" then
-      resetSection(state.flatpak, "done", nil)
-      onFinished(true)
       return
     end
-
-    local packages = {}
-    local flatpakTotalDownload = 0
-    local flatpakTotalInstall = 0
-    local hiddenRuntimes = 0
-
     for line in raw:gmatch("[^\r\n]+") do
       local cols = splitTabs(line)
       local appId = cols[1] or ""
@@ -1051,77 +1146,125 @@ local function checkFlatpak(onFinished, isRetry)
             -- and stable, unlike a placeholder.
             label = id ~= "" and id or ref
           end
-          local dlBytes = parseSizeToBytes(dlText)
-          local instBytes = parseSizeToBytes(instText)
-          flatpakTotalDownload = flatpakTotalDownload + dlBytes
-          flatpakTotalInstall = flatpakTotalInstall + instBytes
+          -- The same ref can be installed in both installations; they are separate rows
+          -- because they are separate deployments with separate versions.
+          local dedupeKey = scope .. ":" .. ref
+          if ref == "" or not seen[dedupeKey] then
+            seen[dedupeKey] = true
+            local dlBytes = parseSizeToBytes(dlText)
+            local instBytes = parseSizeToBytes(instText)
+            flatpakTotalDownload = flatpakTotalDownload + dlBytes
+            flatpakTotalInstall = flatpakTotalInstall + instBytes
 
-          table.insert(packages, {
-            name = label,
-            id = id,
-            ref = ref,
-            version = version ~= "" and version or branch,
-            branch = branch,
-            origin = origin,
-            is_runtime = isRuntime,
-            download_bytes = dlBytes,
-            install_bytes = instBytes,
-            download_formatted = dlText ~= "" and dlText or formatBytes(dlBytes),
-            install_formatted = instText ~= "" and instText or formatBytes(instBytes),
-          })
+            table.insert(packages, {
+              name = label,
+              id = id,
+              ref = ref,
+              scope = scope,
+              version = version ~= "" and version or branch,
+              branch = branch,
+              origin = origin,
+              is_runtime = isRuntime,
+              download_bytes = dlBytes,
+              install_bytes = instBytes,
+              download_formatted = dlText ~= "" and dlText or formatBytes(dlBytes),
+              install_formatted = instText ~= "" and instText or formatBytes(instBytes),
+            })
+          end
         end
       end
     end
+  end
 
-      state.flatpak.count = #packages
-      state.flatpak.packages = packages
-      state.flatpak.hidden_runtimes = hiddenRuntimes
+  local function finish()
+    state.flatpak.count = #packages
+    state.flatpak.scopes = scopesPresent
+    state.flatpak.packages = packages
+    state.flatpak.hidden_runtimes = hiddenRuntimes
 
-      if #packages > 0 then
-        -- Same rule as for zypper: settle the section first, then compute the disk
-        -- delta in a follow-up call that is allowed to fail silently.
-        state.flatpak.total_download_bytes = flatpakTotalDownload
-        state.flatpak.total_install_bytes = flatpakTotalInstall
-        state.flatpak.total_download_formatted = formatBytes(flatpakTotalDownload)
-        state.flatpak.total_install_formatted = formatBytes(flatpakTotalInstall)
-        state.flatpak.status = "done"
-        state.flatpak.error = nil
-        onFinished(true)
+    if #packages > 0 then
+      -- Same rule as for zypper: settle the section first, then compute the disk
+      -- delta in a follow-up call that is allowed to fail silently.
+      state.flatpak.total_download_bytes = flatpakTotalDownload
+      state.flatpak.total_install_bytes = flatpakTotalInstall
+      state.flatpak.total_download_formatted = formatBytes(flatpakTotalDownload)
+      state.flatpak.total_install_formatted = formatBytes(flatpakTotalInstall)
+      state.flatpak.status = "done"
+      state.flatpak.error = nil
+      onFinished(true)
 
-        noctalia.runAsync({ "flatpak", "list", "--columns=ref,size" }, function(resList)
-          local oldFpSizes = {}
-          if resList and resList.stdout and resList.stdout ~= "" then
-            for line in resList.stdout:gmatch("[^\r\n]+") do
-              local ref, sz = line:match("(%S+)%s+(.+)")
-              if ref and sz then
-                local b = parseSizeToBytes(sz)
-                oldFpSizes[ref] = b
-                local shortRef = ref:gsub("^[^/]+/", "")
-                oldFpSizes[shortRef] = b
-              end
+      noctalia.runAsync({ "flatpak", "list", "--columns=ref,size" }, function(resList)
+        local oldFpSizes = {}
+        if resList and resList.stdout and resList.stdout ~= "" then
+          for line in resList.stdout:gmatch("[^\r\n]+") do
+            local ref, sz = line:match("(%S+)%s+(.+)")
+            if ref and sz then
+              local b = parseSizeToBytes(sz)
+              oldFpSizes[ref] = b
+              local shortRef = ref:gsub("^[^/]+/", "")
+              oldFpSizes[shortRef] = b
             end
           end
+        end
 
-          local fpTotalDelta = 0
-          for _, pkg in ipairs(packages) do
-            local shortRef = (pkg.ref or ""):gsub("^[^/]+/", "")
-            local oldSize = oldFpSizes[pkg.ref] or oldFpSizes[shortRef] or 0
-            local delta = (pkg.install_bytes or 0) - oldSize
-            pkg.delta_bytes = delta
-            pkg.delta_formatted = formatDeltaBytes(delta)
-            fpTotalDelta = fpTotalDelta + delta
-          end
+        local fpTotalDelta = 0
+        for _, pkg in ipairs(packages) do
+          local shortRef = (pkg.ref or ""):gsub("^[^/]+/", "")
+          -- An unknown old size (for example a per-user install that the default listing
+          -- did not cover) is reported as no change instead of a bogus full download.
+          local oldSize = oldFpSizes[pkg.ref] or oldFpSizes[shortRef]
+          local delta = oldSize and ((pkg.install_bytes or 0) - oldSize) or 0
+          pkg.delta_bytes = delta
+          pkg.delta_formatted = oldSize and formatDeltaBytes(delta) or ""
+          fpTotalDelta = fpTotalDelta + delta
+        end
 
-          state.flatpak.total_delta_bytes = fpTotalDelta
-          state.flatpak.total_delta_formatted = formatDeltaBytes(fpTotalDelta)
-          publishState()
-          saveState()
-        end, 10000)
-      else
-        resetSection(state.flatpak, "done", nil)
-        onFinished(true)
+        state.flatpak.total_delta_bytes = fpTotalDelta
+        state.flatpak.total_delta_formatted = formatDeltaBytes(fpTotalDelta)
+        publishState()
+        saveState()
+      end, 10000)
+    else
+      resetSection(state.flatpak, "done", nil)
+      onFinished(true)
+    end
+  end
+
+  local scopeIndex = 1
+  local function nextScope()
+    if scopeIndex > #FLATPAK_SCOPES then
+      if scopesOk == 0 then
+        resetSection(state.flatpak, "error", firstError or "Flatpak check failed")
+        onFinished(false)
+        return
       end
-  end, 30000)
+      finish()
+      return
+    end
+    local scope = FLATPAK_SCOPES[scopeIndex]
+    scopeIndex = scopeIndex + 1
+
+    noctalia.runAsync(rowsFor(scope), function(result)
+      if result and result.timedOut then
+        if not isRetry then
+          print("[zypper-updater] Flatpak check timed out; retrying once...")
+          checkFlatpak(onFinished, true)
+          return
+        end
+        firstError = firstError or "Flatpak check timed out"
+      elseif tonumber(result and result.exitCode) ~= 0 then
+        -- A missing installation answers non-zero too ("No installations"), which is not
+        -- an error as long as the other scope produced something.
+        firstError = firstError or errText(result, "Flatpak check failed (" .. scope .. ")")
+        print("[zypper-updater] flatpak " .. scope .. " listing failed: " .. tostring(firstError))
+      else
+        consume(scope, result)
+      end
+      nextScope()
+    end, 30000)
+  end
+
+  nextScope()
 end
 
 -- zypper has no transaction history command. /var/log/zypp/history is the record, but it
@@ -1349,8 +1492,26 @@ end
 
 -- runInTerminal is fire-and-forget: nothing comes back to us when the terminal process
 -- exits, so the result is picked up by the post-update re-check on the timer tick.
+-- It does return whether a terminal could be started at all, and that answer matters:
+-- without it a host without a terminal leaves the panel saying "updating" forever while
+-- nothing runs. Returns true when the command was handed to a terminal.
 local function runInTerminalThenRecheck(cmd, zypperBusy, flatpakBusy)
-  noctalia.runInTerminal(cmd)
+  local launched = noctalia.runInTerminal(cmd)
+  if launched == false then
+    -- Keep the sections exactly as they are: the packages are still pending, and the
+    -- selection the user made is still valid.
+    state.status = "ERROR"
+    state.error_message = "Could not open a terminal to run the update"
+    state.updating_since = nil
+    publishState()
+    noctalia.notifyError(
+      noctalia.tr("notifications.update_failed_title"),
+      noctalia.tr("notifications.update_failed_body")
+    )
+    print("[zypper-updater] runInTerminal refused to launch; nothing was run")
+    return false
+  end
+
   -- Nothing tells us when the terminal finishes, and the lists we are showing describe
   -- the system *before* the update, so they would keep listing packages that are gone.
   -- Drop the affected sections now, then let the tick re-check until zypper's lock is
@@ -1385,6 +1546,7 @@ local function runInTerminalThenRecheck(cmd, zypperBusy, flatpakBusy)
   recheckConsumed = 0
   publishState()
   saveState()
+  return true
 end
 
 -- The panel sends the keys it unchecked; everything else is what we update.
@@ -1402,29 +1564,47 @@ local function selectedZypperNames(excludedList)
 
   local packages = (state.zypper and state.zypper.packages) or {}
   local names = {}
+  local skipped = 0
   for _, pkg in ipairs(packages) do
-    local pkgKey = (pkg.name or "") .. "." .. (pkg.arch or "")
-    if pkg.name and pkg.name ~= "" and not excluded[pkgKey] then
+    -- Must match the panel's key exactly (name.arch, or the bare name when zypper gave
+    -- no arch), otherwise an excluded row would silently be updated anyway.
+    local pkgKey = (pkg.name or "")
+    if pkg.arch and pkg.arch ~= "" then
+      pkgKey = pkgKey .. "." .. pkg.arch
+    end
+    if not isValidPackageName(pkg.name) then
+      -- A name that fails validation is never passed on; the row is simply not updated.
+      skipped = skipped + 1
+      if pkg.name and pkg.name ~= "" then
+        print("[zypper-updater] refusing invalid package name: " .. tostring(pkg.name))
+      end
+    elseif not excluded[pkgKey] then
       table.insert(names, pkg.name)
     end
   end
 
-  return names, #packages
+  return names, #packages, skipped
 end
 
+-- Command options come first and package names only after `--`: shell quoting keeps an
+-- argument intact, it does not stop zypper from reading a name that starts with "-" as an
+-- option. Names are validated as well (see isValidPackageName), so this is the second lock.
 local function zypperUpdateArgs(names, full)
   local args = { "zypper", "--non-interactive" }
   if full then
     table.insert(args, "dup")
   else
     table.insert(args, "update")
-    for _, name in ipairs(names) do
-      table.insert(args, name)
-    end
   end
   table.insert(args, "--auto-agree-with-licenses")
   if allowVendorChange then
     table.insert(args, "--allow-vendor-change")
+  end
+  if not full then
+    table.insert(args, "--")
+    for _, name in ipairs(names) do
+      table.insert(args, name)
+    end
   end
   return args
 end
@@ -1469,20 +1649,24 @@ local function updateZypper(excludedList, onFinished)
       cmd = cmd .. "dup"
     else
       cmd = cmd .. "update"
-      for _, name in ipairs(names) do
-        cmd = cmd .. " " .. shellQuote(name)
-      end
     end
     cmd = cmd .. " --auto-agree-with-licenses"
     if allowVendorChange then
       cmd = cmd .. " --allow-vendor-change"
     end
+    if not full then
+      -- `--` before the operands: quoting protects the shell, not zypper's option parser.
+      cmd = cmd .. " --"
+      for _, name in ipairs(names) do
+        cmd = cmd .. " " .. shellQuote(name)
+      end
+    end
     if refreshOnUpdate then
       cmd = sudoCmd .. " zypper refresh && " .. cmd
     end
-    runInTerminalThenRecheck(cmd, true, false)
+    local launched = runInTerminalThenRecheck(cmd, true, false)
     if onFinished then
-      onFinished(true)
+      onFinished(launched)
     end
     return
   end
@@ -1527,12 +1711,20 @@ local function updateZypper(excludedList, onFinished)
     else
       state.zypper.status = "error"
       local errMsg = "zypper update failed"
-      if result.timedOut then
+      if code == 105 then
+        errMsg = "zypper was interrupted (SIGINT/SIGTERM); the update is incomplete"
+      elseif code == 104 then
+        errMsg = "zypper did not find all requested packages; nothing was updated"
+      elseif result.timedOut then
         errMsg = "zypper update timed out (consider running updates in terminal)"
       else
         errMsg = errText(result, errMsg)
       end
       state.zypper.error = errMsg
+      -- Also at the top level: the caller suppresses the immediate re-check on failure,
+      -- and without this the panel would show an ERROR status with no message.
+      state.status = "ERROR"
+      state.error_message = errMsg
       if onFinished then
         onFinished(false)
       end
@@ -1555,12 +1747,16 @@ local function updateFlatpak(selectedList, onFinished)
   if selectedList and type(selectedList) == "table" then
     validSelected = {}
     local seen = {}
-    for _, ref in ipairs(selectedList) do
-      if isValidFlatpakId(ref) and not seen[ref] then
-        seen[ref] = true
-        table.insert(validSelected, ref)
-      elseif not isValidFlatpakId(ref) then
-        print(string.format("[zypper-updater] Warning: invalid Flatpak ID skipped: %s", tostring(ref)))
+    for _, entry in ipairs(selectedList) do
+      local scope, ref = parseFlatpakSelection(entry)
+      if ref then
+        local key = tostring(scope) .. ":" .. ref
+        if not seen[key] then
+          seen[key] = true
+          table.insert(validSelected, { scope = scope, ref = ref })
+        end
+      else
+        print(string.format("[zypper-updater] Warning: invalid Flatpak ID skipped: %s", tostring(entry)))
       end
     end
   end
@@ -1587,20 +1783,24 @@ local function updateFlatpak(selectedList, onFinished)
   local flatpakCount = (state.flatpak and state.flatpak.count) or 0
   local hasSubset = validSelected and #validSelected > 0 and #validSelected < flatpakCount
 
+  local plan = flatpakPlan(hasSubset and validSelected or nil)
+
   if updateInTerminal then
-    local prefix = ""
-    if flatpakNeedsRoot() then
-      prefix = noctalia.commandExists("sudo") and "sudo " or "pkexec "
+    local cmds = {}
+    for _, step in ipairs(plan) do
+      table.insert(cmds, flatpakCommandFor(step.refs, step.scope))
     end
-    local cmd = prefix .. "flatpak update -y"
-    if hasSubset then
-      for _, ref in ipairs(validSelected) do
-        cmd = cmd .. " " .. shellQuote(ref)
+    if #cmds == 0 then
+      if onFinished then
+        onFinished(true)
       end
+      return
     end
-    runInTerminalThenRecheck(cmd, false, true)
+    -- `;`: one installation failing must not stop the other, and the recheck after the
+    -- terminal closes is what decides whether it worked.
+    local launched = runInTerminalThenRecheck(table.concat(cmds, "; "), false, true)
     if onFinished then
-      onFinished(true)
+      onFinished(launched)
     end
     return
   end
@@ -1610,33 +1810,49 @@ local function updateFlatpak(selectedList, onFinished)
   state.updating_since = os.time()
   publishState()
 
-  local args = flatpakUpdateArgs(hasSubset and validSelected or nil)
+  local failedMessage = nil
 
-  noctalia.runAsync(args, function(result)
-    if result.exitCode == 0 then
-      state.flatpak.status = "done"
-      state.flatpak.error = nil
-      if onFinished then
-        onFinished(true)
-      end
-    else
-      state.flatpak.status = "error"
-      local errMsg = "Flatpak update failed"
-      if result.timedOut then
-        errMsg = "Flatpak update timed out (consider running updates in terminal)"
+  local function runStep(index)
+    local step = plan[index]
+    if not step then
+      if failedMessage then
+        state.flatpak.status = "error"
+        state.flatpak.error = failedMessage
+        state.status = "ERROR"
+        state.error_message = failedMessage
+        publishState()
+        if onFinished then
+          onFinished(false)
+        end
       else
-        errMsg = errText(result, errMsg)
-        if errMsg:lower():find("not allowed for user", 1, true) then
-          errMsg = "Flatpak system install needs root: enable \"Run Updates in Terminal\" or install the helper"
+        state.flatpak.status = "done"
+        state.flatpak.error = nil
+        publishState()
+        if onFinished then
+          onFinished(true)
         end
       end
-      state.flatpak.error = errMsg
-      if onFinished then
-        onFinished(false)
-      end
+      return
     end
-    publishState()
-  end, 600000)
+
+    noctalia.runAsync(flatpakUpdateArgs(step.refs, step.scope), function(result)
+      if tonumber(result and result.exitCode) ~= 0 and not failedMessage then
+        local errMsg = "Flatpak update failed (" .. step.scope .. ")"
+        if result and result.timedOut then
+          errMsg = "Flatpak update timed out (consider running updates in terminal)"
+        else
+          errMsg = errText(result, errMsg)
+          if errMsg:lower():find("not allowed for user", 1, true) then
+            errMsg = "Flatpak system install needs root: enable \"Run Updates in Terminal\" or install the helper"
+          end
+        end
+        failedMessage = errMsg
+      end
+      runStep(index + 1)
+    end, 600000)
+  end
+
+  runStep(1)
 end
 
 local function updateAll(excludedZypper, selectedFlatpaks)
@@ -1656,10 +1872,14 @@ local function updateAll(excludedZypper, selectedFlatpaks)
   if selectedFlatpaks and type(selectedFlatpaks) == "table" then
     validSelected = {}
     local seen = {}
-    for _, ref in ipairs(selectedFlatpaks) do
-      if isValidFlatpakId(ref) and not seen[ref] then
-        seen[ref] = true
-        table.insert(validSelected, ref)
+    for _, entry in ipairs(selectedFlatpaks) do
+      local scope, ref = parseFlatpakSelection(entry)
+      if ref then
+        local key = tostring(scope) .. ":" .. ref
+        if not seen[key] then
+          seen[key] = true
+          table.insert(validSelected, { scope = scope, ref = ref })
+        end
       end
     end
   end
@@ -1684,13 +1904,16 @@ local function updateAll(excludedZypper, selectedFlatpaks)
         zypperCmd = zypperCmd .. "dup"
       else
         zypperCmd = zypperCmd .. "update"
-        for _, name in ipairs(zypperNames) do
-          zypperCmd = zypperCmd .. " " .. shellQuote(name)
-        end
       end
       zypperCmd = zypperCmd .. " --auto-agree-with-licenses"
       if allowVendorChange then
         zypperCmd = zypperCmd .. " --allow-vendor-change"
+      end
+      if not zypperFull then
+        zypperCmd = zypperCmd .. " --"
+        for _, name in ipairs(zypperNames) do
+          zypperCmd = zypperCmd .. " " .. shellQuote(name)
+        end
       end
       if refreshOnUpdate then
         zypperCmd = sudoCmd .. " zypper refresh && " .. zypperCmd
@@ -1699,17 +1922,11 @@ local function updateAll(excludedZypper, selectedFlatpaks)
     end
 
     if flatpakNeedsUpdate then
-      local fpPrefix = ""
-      if flatpakNeedsRoot() then
-        fpPrefix = noctalia.commandExists("sudo") and "sudo " or "pkexec "
+      local subset = (validSelected and #validSelected > 0 and #validSelected < flatpakCount)
+        and validSelected or nil
+      for _, step in ipairs(flatpakPlan(subset)) do
+        table.insert(cmds, flatpakCommandFor(step.refs, step.scope))
       end
-      local fpCmd = fpPrefix .. "flatpak update -y"
-      if validSelected and #validSelected > 0 and #validSelected < flatpakCount then
-        for _, ref in ipairs(validSelected) do
-          fpCmd = fpCmd .. " " .. shellQuote(ref)
-        end
-      end
-      table.insert(cmds, fpCmd)
     end
 
     if #cmds > 0 then
@@ -1717,7 +1934,8 @@ local function updateAll(excludedZypper, selectedFlatpaks)
       local fullCmd = table.concat(cmds, "; ")
       -- runInTerminalThenRecheck already marks the touched sections "updating" and
       -- clears their stale lists; do not paint "done"/"SUCCESS" over an update the
-      -- terminal has not finished yet.
+      -- terminal has not finished yet. When no terminal could be started it leaves the
+      -- lists alone and reports the failure itself.
       runInTerminalThenRecheck(fullCmd, zypperNeedsUpdate, flatpakNeedsUpdate)
     end
 
@@ -1751,7 +1969,13 @@ local function updateAll(excludedZypper, selectedFlatpaks)
       updateFlatpak(selectedFlatpaks, function(flatpakOk)
         isUpdating = false
         notifyResult(zypperOk and flatpakOk)
-        checkAll(true)
+        -- On failure keep the error on screen (a re-check would overwrite it with a fresh
+        -- list within the same tick); the normal interval picks it up again later.
+        if zypperOk and flatpakOk then
+          checkAll(true)
+        else
+          publishState()
+        end
       end)
     end)
   elseif zypperNeedsUpdate then
@@ -1760,7 +1984,11 @@ local function updateAll(excludedZypper, selectedFlatpaks)
     updateZypper(excludedZypper, function(ok)
       isUpdating = false
       notifyResult(ok)
-      checkAll(true)
+      if ok then
+        checkAll(true)
+      else
+        publishState()
+      end
     end)
   elseif flatpakNeedsUpdate then
     state.flatpak.status = "updating"
@@ -1768,7 +1996,11 @@ local function updateAll(excludedZypper, selectedFlatpaks)
     updateFlatpak(selectedFlatpaks, function(ok)
       isUpdating = false
       notifyResult(ok)
-      checkAll(true)
+      if ok then
+        checkAll(true)
+      else
+        publishState()
+      end
     end)
   end
 end
@@ -1805,17 +2037,25 @@ noctalia.state.watch("service_command", function(cmd)
   elseif cmd.action == "update_zypper" then
     if not isUpdating and not isChecking then
       isUpdating = true
-      updateZypper(cmd.excluded_zypper, function()
+      updateZypper(cmd.excluded_zypper, function(ok)
         isUpdating = false
-        checkAll(true)
+        if ok then
+          checkAll(true)
+        else
+          publishState()
+        end
       end)
     end
   elseif cmd.action == "update_flatpak" then
     if not isUpdating and not isChecking then
       isUpdating = true
-      updateFlatpak(cmd.selected_flatpak, function()
+      updateFlatpak(cmd.selected_flatpak, function(ok)
         isUpdating = false
-        checkAll(true)
+        if ok then
+          checkAll(true)
+        else
+          publishState()
+        end
       end)
     end
   end
@@ -1849,17 +2089,25 @@ function onIpc(event, payload)
   elseif event == "update_zypper" then
     if not isUpdating then
       isUpdating = true
-      updateZypper(p.excluded_zypper, function()
+      updateZypper(p.excluded_zypper, function(ok)
         isUpdating = false
-        checkAll(true)
+        if ok then
+          checkAll(true)
+        else
+          publishState()
+        end
       end)
     end
   elseif event == "update_flatpak" then
     if not isUpdating then
       isUpdating = true
-      updateFlatpak(p.selected_flatpak, function()
+      updateFlatpak(p.selected_flatpak, function(ok)
         isUpdating = false
-        checkAll(true)
+        if ok then
+          checkAll(true)
+        else
+          publishState()
+        end
       end)
     end
   end

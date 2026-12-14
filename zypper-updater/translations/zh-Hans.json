@@ -41,7 +41,9 @@
     "runtime": "运行时",
     "zypper": "zypper · {count} 个更新",
     "zypper_selected": "zypper · 已选 {selected}/{total} 个",
-    "flatpak_hidden_runtimes": "隐藏的运行时更新：{count} 个"
+    "flatpak_hidden_runtimes": "隐藏的运行时更新：{count} 个",
+    "scope_system": "系统级",
+    "scope_user": "用户级"
   },
   "settings": {
     "allow_vendor_change": {

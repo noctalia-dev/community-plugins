@@ -176,11 +176,16 @@ local function getZypperKey(pkg)
   return pkg.name or ""
 end
 
+-- The same ref can be installed system-wide and per user; those are two deployments with
+-- their own selection state, so the installation is part of the key.
 local function getFlatpakKey(pkg)
   if not pkg then
     return ""
   end
   if pkg.ref and pkg.ref ~= "" then
+    if pkg.scope and pkg.scope ~= "" then
+      return pkg.scope .. ":" .. pkg.ref
+    end
     return pkg.ref
   end
   if pkg.id and pkg.id ~= "" then
@@ -752,6 +757,18 @@ local function renderFlatpakSection(state)
   local q = searchQuery:lower():match("^%s*(.-)%s*$") or ""
   local visibleCount = 0
 
+  -- Only worth labelling when both installations show up, otherwise every row would say
+  -- the same thing.
+  local scopeSystem, scopeUser = false, false
+  for _, pkg in ipairs(packages) do
+    if pkg.scope == "user" then
+      scopeUser = true
+    elseif pkg.scope == "system" then
+      scopeSystem = true
+    end
+  end
+  local showScope = scopeSystem and scopeUser
+
   if not flatpakCollapsed then
 
     for idx, pkg in ipairs(packages) do
@@ -780,6 +797,10 @@ local function renderFlatpakSection(state)
         end
         if pkg.is_runtime then
           subtitle = (subtitle ~= "" and (subtitle .. " · ") or "") .. tr("sections.runtime")
+        end
+        if showScope then
+          local scopeLabel = (pkg.scope == "user") and tr("sections.scope_user") or tr("sections.scope_system")
+          subtitle = (subtitle ~= "" and (subtitle .. " · ") or "") .. scopeLabel
         end
 
         local sizeLabel = (pkg.download_formatted and pkg.download_formatted ~= "") and pkg.download_formatted or (pkg.install_formatted or "")

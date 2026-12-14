@@ -5,17 +5,19 @@ Bar widget, pop-up panel and background service that track and apply system upda
 
 ## Plugin
 
-| Field           | Value                         |
-| --------------- | ----------------------------- |
-| ID              | `hjtan9809/zypper-updater` |
-|  Entries | Bar widget: `widget`; panel: `panel`; service: `service` |
-| Launcher Prefix | `/zypper-updater`             |
+| Field | Value |
+| --- | --- |
+| ID | `hjtan9809/zypper-updater` |
+| Version | 1.2.0 (`plugin_api = 43`) |
+| Entries | Bar widget `widget`, panel `panel`, headless service `service` (no launcher entry) |
 
 
 ## Requirements
 
 - openSUSE Tumbleweed or Leap with `zypper` (always present)
-- `PackageKit` is used for refresh repo data (It's recommended to set up auto-refresh for all the repositories you want the plugin to update.)
+- `PackageKit` — **optional**. It is only the last-resort metadata refresh route; see
+  *How repository metadata is refreshed* below. Without it the plugin still works, as long
+  as the helper or `sudo -n` is available.
 - `polkit` / `pkexec` (present in a default desktop install)
 - `flatpak` — optional; Flatpak checks are skipped when it is not installed
 - A user in the `wheel` group (openSUSE's administrative group) for passwordless updates
@@ -45,9 +47,12 @@ noctalia msg panel-toggle hjtan9809/zypper-updater:panel
 | Selection | Command |
 | --- | --- |
 | Everything selected | `zypper --non-interactive dup --auto-agree-with-licenses` |
-| Some packages skipped | `zypper --non-interactive update <selected...> --auto-agree-with-licenses` |
-| Flatpak (system install) | `sudo flatpak update -y` |
-| Flatpak (user install) | `flatpak update -y` |
+| Some packages skipped | `zypper --non-interactive update --auto-agree-with-licenses -- <selected...>` |
+| Flatpak, system installation | `sudo flatpak update -y <refs...>` (helper when installed) |
+| Flatpak, per-user installation | `flatpak update -y --user <refs...>`, never elevated |
+
+Package names always come after `--`: shell quoting keeps an argument in one piece, it does
+not stop zypper from reading a name that begins with `-` as an option.
 
 `--allow-vendor-change` is appended to both zypper forms when *Allow Vendor Change* is on.
 
@@ -59,13 +64,19 @@ silently create). Prefer "Update All" on Tumbleweed.
 With **Run Updates in Terminal** enabled (the default) the command runs in your terminal
 emulator via `sudo`; otherwise it runs in the background through `pkexec` and the helper.
 
-A Flatpak *system* installation (the default when Flatpak is installed system-wide) can only
-be deployed by root: as a normal user flatpak asks polkit for `org.freedesktop.Flatpak.update`
-and a plain session usually answers `Flatpak system operation Deploy not allowed for user`.
-The plugin therefore prefixes `sudo` (terminal) or calls the helper (background) whenever
-`/var/lib/flatpak` is present; a per-user installation in `~/.local/share/flatpak` needs no
-privileges and runs unprefixed. zypper and Flatpak steps are chained with `;`, so one failing
-does not cancel the other.
+Flatpak has two installations and they need opposite treatment. A *system* installation
+(`/var/lib/flatpak`) can only be deployed by root: as a normal user flatpak asks polkit for
+`org.freedesktop.Flatpak.update` and a plain session usually answers `Flatpak system
+operation Deploy not allowed for user`. A *per-user* installation
+(`~/.local/share/flatpak`) must **not** be elevated - `sudo flatpak update` would look at
+root's own installation, which normally does not exist, so a user app listed in the panel
+could never update through it.
+
+The check therefore lists both installations (`flatpak remote-ls --updates` once with
+`--system`, once with `--user`) and remembers the installation on every row. Updates are
+split the same way: system rows go through the helper (or `sudo` in terminal mode), user
+rows run as you with `--user`. The two commands are chained with `;`, as are the zypper and
+Flatpak steps, so one failing does not cancel the other.
 
 ## Settings
 
@@ -92,13 +103,15 @@ does not cancel the other.
   With *Refresh Repo Metadata Before Checking* on (the default) the plugin refreshes that
   cache when it is older than an hour, and always on a manual check (panel button, widget,
   `noctalia msg ... check`).
-- **The refresh prefers the incremental path.** `zypper refresh` only downloads the
-  `repomd.xml` of each repo and compares checksums, so an unchanged repo costs a few KB.
-  It refuses to run as a normal user ("root privileges are required"), so it goes through
-  the helper: `pkexec /usr/local/bin/zypper-updater-helper refresh`, then `sudo -n`, and
-  only then `pkcon refresh force`. PackageKit is the password-free path on machines without
-  the helper, but it ignores checksums and re-downloads everything, which is minutes instead
-  of seconds on a full repo set - it is the fallback, not the default.
+- **How repository metadata is refreshed.** In order: `pkexec
+  /usr/local/bin/zypper-updater-helper refresh`, then `sudo -n` with the same helper, then
+  `pkcon refresh force`. The first two are `zypper refresh`, which only downloads each
+  repo's `repomd.xml` and compares checksums, so an unchanged repo costs a few KB. PackageKit
+  is the password-free route on machines without the helper, but it ignores checksums and
+  re-downloads everything, which is minutes instead of seconds on a full repo set - it is the
+  fallback, not the default. With PackageKit absent the plugin still checks; when no route
+  succeeds it lists whatever `zypper list-updates --no-refresh` can read from the cache and
+  marks the result `metadata_stale` rather than pretending it is current.
 - **A slow first refresh is given time.** One refresh round has a wall-clock budget instead
   of a short per-command timeout: 20 minutes for the first round of a service session (cold
   cache, every repo from scratch) and 10 minutes afterwards. The budget is split across the
@@ -144,6 +157,16 @@ does not cancel the other.
   rebuilds from third-party repos (Packman, NVIDIA, `home:` projects, OBS repos) showed up as
   permanent "updates" that `zypper dup` never applies. The *Include Vendor-Change Candidates*
   setting turns them back on; it is off by default, which matches what the terminal reports.
+- **Exit codes are read, not assumed.** `zypper`'s informational results above 100 are
+  accepted (100/101 = patches, 102 = reboot suggested, 103 = the package manager was
+  replaced and the command has to run again). 104 (a requested package name did not match,
+  which aborts a non-interactive run) and 105 (`SIGINT`/`SIGTERM` - the update was
+  interrupted) are reported as failures, because they mean the transaction did not finish.
+  A failed update also keeps its message on screen: the immediate re-check is skipped on
+  failure instead of overwriting the error with a fresh list.
+- **A missing terminal is reported.** `runInTerminal` says whether a terminal could be
+  started. If it could not, the selection and the lists stay as they were and the panel
+  shows an error, instead of claiming an update is running.
 - **zypper and Flatpak are independent steps.** They are chained with `;`, not `&&`, so a failing
   `zypper dup` no longer silently keeps `flatpak update` from running.
 
@@ -156,7 +179,7 @@ three minutes. Check the journal first:
 journalctl --user -b --no-pager | grep zypper-updater
 ```
 
-A working install prints `service starting (v1.1.0, id hjtan9809/zypper-updater)`.
+A working install prints `service starting (v1.2.0, id hjtan9809/zypper-updater)`.
 Two copies of the plugin installed side by side is the other classic:
 `grep -rn "zypper-updater" ~/.local/state/noctalia/settings.toml`.
 
@@ -199,6 +222,21 @@ scripts/install.sh                  installs helper + polkit rule
 scripts/diagnose.sh                 reproduces the refresh routes for troubleshooting
 polkit/50-zypper-updater.rules      passwordless policy for wheel/sudo
 ```
+
+## Changes in 1.2.0
+
+- Flatpak is checked and updated per installation: system rows are deployed by root (helper
+  or `sudo`), per-user rows with `flatpak update --user` and no elevation. Previously the
+  mere presence of `/var/lib/flatpak` sent everything through `sudo`, so a user-installed
+  app could be listed but never updated.
+- zypper exit 105 (interrupted by `SIGINT`/`SIGTERM`) and 104 (requested package not found)
+  are failures now; 105 used to end in an "Update Complete" notification.
+- Package names are validated where they are parsed *and* where they are handed to the
+  privileged side, and they are separated from options with `--`, in both the direct and the
+  helper path.
+- A terminal that cannot be started no longer leaves the panel in "updating": the lists and
+  the selection are kept and the error is shown.
+- A failed update keeps its error message instead of being re-checked away in the same tick.
 
 ## Changes in 1.1.0
 

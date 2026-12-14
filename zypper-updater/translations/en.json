@@ -41,7 +41,9 @@
     "runtime": "Runtime",
     "zypper": "zypper · {count} updates",
     "zypper_selected": "zypper · {selected}/{total} updates",
-    "flatpak_hidden_runtimes": "Runtime updates hidden: {count}"
+    "flatpak_hidden_runtimes": "Runtime updates hidden: {count}",
+    "scope_system": "system",
+    "scope_user": "user"
   },
   "settings": {
     "allow_vendor_change": {
@@ -77,7 +79,7 @@
       "label": "Notify on New Updates"
     },
     "refresh_before_check": {
-      "description": "zypper keeps repository metadata in a root-only cache, With this on, The refresh goes through PackageKit (pkcon), which needs no password in an active session.",
+      "description": "zypper keeps repository metadata in a root-only cache, so an unprivileged check only sees what the last privileged run downloaded. With this on, The refresh goes through PackageKit (pkcon), which needs no password in an active session.",
       "label": "Refresh Repo Metadata Before Checking"
     },
     "refresh_on_update": {
