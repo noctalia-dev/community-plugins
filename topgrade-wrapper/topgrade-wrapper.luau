@@ -20,9 +20,7 @@ local shared = require("./shared.luau")
 
 local snapshot = nil
 
-local function tr(key, args)
-    return shared.tr(key, args)
-end
+local tr = noctalia.tr
 
 -- "pacman 5 · Flatpak 1" — the per-manager breakdown, non-zero entries only.
 local function breakdown()

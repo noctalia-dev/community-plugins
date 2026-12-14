@@ -307,8 +307,8 @@ rev = "681e8ee0576211ce3d1f6bb1de8cb2244bfc20bd"
 [[plugin]]
 id = "nightwatch75/file-search"
 name = "File Search"
-version = "0.8.1"
-updated_at = 1796256339
+version = "1.0.2"
+updated_at = 1797180158
 added_at = 1784296152
 author = "nightwatch75"
 license = "MIT"
@@ -567,8 +567,8 @@ rev = "00da2cd2910b2c562ceebd9b3f72829884b16946"
 [[plugin]]
 id = "alexander/game-launcher"
 name = "Game Launcher"
-version = "1.7.3"
-updated_at = 1796776722
+version = "1.7.6"
+updated_at = 1797180210
 added_at = 1784595753
 author = "Alexander"
 license = "MIT"
@@ -874,8 +874,8 @@ tags = ["utility", "productivity", "bar", "panel"]
 [[plugin]]
 id = "nightwatch75/topgrade-wrapper"
 name = "Topgrade Wrapper"
-version = "0.1.1"
-updated_at = 1796770224
+version = "0.3.0"
+updated_at = 1797180185
 added_at = 1785089703
 author = "nightwatch75"
 license = "MIT"
@@ -1020,15 +1020,21 @@ tags = ["launcher", "network", "utility", "development"]
 [[plugin]]
 id = "dunarand/bookmarks"
 name = "Bookmarks"
-version = "1.4.2"
-updated_at = 1795567654
+version = "1.5.0"
+updated_at = 1797180132
 added_at = 1785350683
 author = "dunarand"
 license = "MIT"
 icon = "bookmark"
 description = "A user-defined list of bookmarks. Each item has a label, a glyph, and a shell command."
-plugin_api = 43
+plugin_api = 57
 tags = ["launcher", "panel", "productivity", "utility"]
+
+[[plugin.release]]
+plugin_api = 43
+version = "1.4.2"
+updated_at = 1795567654
+rev = "54f8add6badaa111587876a6abf6b7742ba5cab3"
 
 [[plugin.release]]
 plugin_api = 33
@@ -1415,8 +1421,8 @@ tags = ["bar", "indicator", "service", "system"]
 [[plugin]]
 id = "salemsayed/codexbar-meter"
 name = "CodexBar Meter"
-version = "1.0.1"
-updated_at = 1792983494
+version = "1.1.0"
+updated_at = 1797198894
 added_at = 1785967052
 author = "salemsayed"
 license = "MIT"
@@ -1884,8 +1890,8 @@ rev = "8bf825d5dce2ba8548b36e597f5b450984c95452"
 [[plugin]]
 id = "felipeartur/ai-usagebar"
 name = "AI Usage"
-version = "2.16.1"
-updated_at = 1794963443
+version = "2.16.2"
+updated_at = 1797199966
 added_at = 1786903781
 author = "felipeartur"
 license = "MIT"
@@ -2105,8 +2111,8 @@ tags = ["desktop", "clock", "time", "utility"]
 [[plugin]]
 id = "icefish/phone-operate"
 name = "Phone Operate"
-version = "1.0.4"
-updated_at = 1793025854
+version = "1.1.0"
+updated_at = 1797197660
 added_at = 1787152852
 author = "icefish"
 license = "MIT"
@@ -2612,8 +2618,8 @@ tags = ["desktop", "utility"]
 [[plugin]]
 id = "aabidk20/yt-music"
 name = "YouTube Music"
-version = "0.4.6"
-updated_at = 1796770463
+version = "0.4.7"
+updated_at = 1797198836
 added_at = 1788315521
 author = "Aabid"
 license = "MIT"
@@ -3396,8 +3402,8 @@ rev = "1b00048dabf379ca7111afb6338b7340b6cc3a29"
 [[plugin]]
 id = "ashur-d/wallpaper-widget"
 name = "Wallpaper Widget"
-version = "1.0.2"
-updated_at = 1792983494
+version = "1.0.3"
+updated_at = 1797199669
 added_at = 1789339202
 author = "ashur-d"
 license = "MIT"
@@ -3924,8 +3930,8 @@ rev = "60fdb0fd979e280922d9b9fb1334074b3cbb7520"
 [[plugin]]
 id = "riversyx/noctaproton-vpn"
 name = "NoctaProton VPN"
-version = "1.0.2"
-updated_at = 1792983494
+version = "1.0.3"
+updated_at = 1797203461
 added_at = 1790251619
 author = "RiverSyx"
 license = "GPL-3.0"
@@ -4065,8 +4071,8 @@ tags = ["hardware", "bar", "panel", "service", "indicator", "hyprland"]
 [[plugin]]
 id = "omertahaoztop/vikunja"
 name = "Vikunja"
-version = "1.0.5"
-updated_at = 1792983494
+version = "1.0.6"
+updated_at = 1797199872
 added_at = 1790468776
 author = "omertahaoztop"
 license = "MIT"
@@ -4211,8 +4217,8 @@ rev = "3f019fa7ee8e618d8949f397e7e17bc0888db96b"
 [[plugin]]
 id = "lfdominguez/claude-sessions"
 name = "Claude Sessions"
-version = "1.7.2"
-updated_at = 1796436074
+version = "1.7.3"
+updated_at = 1797200810
 added_at = 1790894453
 author = "lfdominguez"
 license = "MIT"
@@ -5296,8 +5302,8 @@ tags = ["bar", "panel", "service", "privacy", "utility"]
 [[plugin]]
 id = "0rgl/localsend-plus"
 name = "LocalSend Plus"
-version = "1.5.0"
-updated_at = 1795567689
+version = "1.5.1"
+updated_at = 1797180479
 added_at = 1793058341
 author = "0rgl"
 license = "MIT"
@@ -5763,13 +5769,13 @@ tags = ["bar", "panel", "service", "network", "system"]
 [[plugin]]
 id = "demencia89/androidconnect"
 name = "AndroidConnect"
-version = "2.4.2"
-updated_at = 1795735206
+version = "2.6.0"
+updated_at = 1797180261
 added_at = 1793976618
 author = "demencia89"
 license = "GPL-2.0-only"
 icon = "device-mobile"
-description = "Android status, KDE Connect actions, and an interactive scrcpy preview using upstream pixel streams."
+description = "Android status, KDE Connect actions, and a scrcpy preview with resizable Android app windows."
 plugin_api = 43
 tags = ["hardware", "media", "network", "panel", "utility", "video"]
 
@@ -6803,13 +6809,13 @@ tags = ["desktop", "clock"]
 [[plugin]]
 id = "v1rus-dev/walleverything"
 name = "WallEverything"
-version = "0.1.0"
-updated_at = 1796780583
+version = "1.0.0"
+updated_at = 1797204878
 added_at = 1796780583
 author = "v1rus-dev"
 license = "MIT"
 icon = "photo"
-description = "One browser for image and video wallpapers: local library, favorites, Wallhaven, MoeWalls, MotionBGS, GitHub."
+description = "Images, videos and Wallpaper Engine scenes in one panel: browse, preview and set them per monitor."
 plugin_api = 56
 tags = ["wallpaper", "video", "panel", "service"]
 
@@ -6851,3 +6857,17 @@ icon = "settings-automation"
 description = "Bar button opening a panel with a curated list of systemd units, each with a start/stop toggle."
 plugin_api = 32
 tags = ["bar", "system", "utility"]
+
+[[plugin]]
+id = "enastri/day-progress"
+name = "Day Progress"
+version = "1.0.0"
+updated_at = 1797205094
+added_at = 1797205094
+author = "enastri"
+license = "MIT"
+icon = "clock"
+description = "A progress bar to track how much time has elapsed in a day."
+deprecated = false
+plugin_api = 3
+tags = ["countdown", "clock", "time"]

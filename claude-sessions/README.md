@@ -254,8 +254,8 @@ list of Remote Control sessions on other machines.
 | --- | --- |
 | Accounts | `~/.claude`, the `config_dirs` setting, config dirs inside the `workspace_dirs` folders, and the `CLAUDE_CONFIG_DIR` of running `claude` processes (or, in a separate mount namespace, the dir mounted over `~/.claude`, from `/proc/<pid>/mountinfo`), found by `running.sh` once a minute. The account email is read from `.claude.json`. |
 | Live sessions | `<config dir>/sessions/*.json`, written by Claude Code and read every 2 seconds. Leftover files from crashed sessions are ignored by checking `/proc/<pid>`. |
-| Session details | The session transcript in `<config dir>/projects/`, read by `details.sh` only when it changes. |
-| Recent sessions | Transcripts in `<config dir>/projects/`, plus whether `<config dir>/session-env/<session id>` exists and when it was created, to tell which account a session belongs to when config dirs share a `projects` dir. Read by `recent.sh` once a minute. |
+| Session details | The session transcript in `<config dir>/projects/` and its subagent transcripts, read by `details.sh` only when they change and only from where the previous read stopped. |
+| Recent sessions | Transcripts in `<config dir>/projects/`, plus whether `<config dir>/session-env/<session id>` exists and when it was created, to tell which account a session belongs to when config dirs share a `projects` dir. Read by `recent.sh` once a minute; a session is read again only when its transcript's mtime or size changes. |
 | Last prompt | `<config dir>/history.jsonl` |
 | Cost | Estimated from token usage and `pricing-cache.json`. |
 | Terminal | The session process's environment (`/proc/<pid>/environ`), checked once for `KITTY_PID`, `KITTY_WINDOW_ID` and `TERM_PROGRAM`, and for `TMUX` and `TMUX_PANE` when you click a session. For a session inside tmux, the tmux client's environment is also checked for `KITTY_PID` and `KITTY_WINDOW_ID` when you click it. Nothing else from either is kept. |
@@ -282,7 +282,7 @@ kept, and only their title, status summary, model, permission mode, context use 
 
 **Processes it runs:**
 
-- `jq`, `grep`, `tail`, `find` and `sha256sum` to extract data;
+- `jq`, `grep`, `tail`, `head`, `tac`, `stat`, `find` and `sha256sum` to extract data;
 - `pgrep` (in `running.sh`) to find running `claude` processes;
 - `kitty @`, `tmux`, `hyprctl`, `niri msg`, `swaymsg` or `umbriel` to focus windows, panes and tabs, and to open
   tabs;
@@ -290,7 +290,10 @@ kept, and only their title, status summary, model, permission mode, context use 
 - `kill -TERM <pid>` when you stop a session;
 - `claude --resume` when you resume one.
 
-**Files written:** `accounts.json` in the plugin's data dir, which lists the config dirs seen so far.
+**Files written:** `accounts.json` in the plugin's data dir, which lists the config dirs seen so far. Under
+`~/.cache/noctalia-claude-sessions/` (or `$XDG_CACHE_HOME`): `details/<session id>.json`, each transcript's read
+offset plus the summary built so far (title, mode, tool, todos, token totals), and `recent/<session id>`, one cached
+recent-sessions entry. Files untouched for 30 days are deleted.
 
 ### Troubleshooting
 

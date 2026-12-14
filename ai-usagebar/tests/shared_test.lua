@@ -410,3 +410,42 @@ assert(shared.unavailable(cachedMistral), "an undated rejected reading must rema
 assert(shared.providerGlyph("mistral") ~= "brain", "Mistral needs a provider glyph")
 assert(shared.providerDashboard("mistral@work") == "https://console.mistral.ai/",
     "Mistral accounts open the fixed provider dashboard")
+
+-- parseIso runs for every reset_at and fetched_at on every bar tick, so results
+-- are memoized. A cached answer must match a fresh parse and skip os.time.
+do
+    local realTime = clock.time
+    local timeCalls = 0
+    clock.time = function(...)
+        timeCalls = timeCalls + 1
+        return realTime(...)
+    end
+
+    local stamp = "2024-07-10T12:00:00Z"
+    local first = shared.parseIso(stamp)
+    timeCalls = 0
+    local second = shared.parseIso(stamp)
+    assert(second == first and second == 1720612800, "a cached timestamp must parse to the same instant")
+    assert(timeCalls == 0, "a cached timestamp must not reach os.time again, got " .. timeCalls .. " calls")
+
+    -- Malformed stamps are not cached as a value: they stay missing data.
+    assert(shared.parseIso("2026-02-30T00:00:00Z") == nil, "malformed stamps stay nil")
+    assert(shared.parseIso("2026-02-30T00:00:00Z") == nil, "malformed stamps stay nil when repeated")
+
+    -- Fill past the 128-entry bound: the cache resets instead of growing, and
+    -- every answer after the reset is still a correct parse.
+    local base = 1767225600 -- 2026-01-01T00:00:00Z
+    for minute = 0, 299 do
+        local value = string.format("2026-01-01T%02d:%02d:00Z", math.floor(minute / 60), minute % 60)
+        assert(shared.parseIso(value) == base + minute * 60, "wrong instant while filling the cache: " .. value)
+    end
+    timeCalls = 0
+    assert(shared.parseIso(stamp) == 1720612800, "an evicted timestamp must parse again correctly")
+    assert(timeCalls > 0, "the cache must have been bounded and evicted the oldest batch")
+    for minute = 0, 299 do
+        local value = string.format("2026-01-01T%02d:%02d:00Z", math.floor(minute / 60), minute % 60)
+        assert(shared.parseIso(value) == base + minute * 60, "wrong instant on a second pass: " .. value)
+    end
+
+    clock.time = realTime
+end

@@ -51,7 +51,7 @@
 --      then jq into a temp file, `mv -f` onto the index, scan file removed, a
 --      one-word marker file written. The script text is a constant; every path,
 --      exclude and the jq program are positional parameters. Binaries are
---      absolute (TOOL_DIRS).
+--      absolute (shared.findTool).
 --   4. step() polls the marker and the phase file about once a second, then
 --      loads the index.
 --
@@ -88,7 +88,6 @@ space.HEAP_SOFT_BYTES = 72 * 1048576
 local DEPTH, TOP_N, MIN_BYTES, REL_MIN = 6, 10, 1048576, 0.0005
 space.TOP_N = TOP_N -- read by tests/space_ui_test.lua
 
-local TOOL_DIRS = { "/usr/bin", "/usr/local/bin", "/bin", "~/.local/bin" }
 
 -- $1 ncdu  $2 jq  $3 jq program  $4 scan file  $5 temp  $6 index  $7 marker
 -- $8 nice ("" = none), then the ncdu arguments. "$d.phase" says "reduce" while
@@ -178,16 +177,6 @@ local function dropOldIndexes(dir, root, tag)
     end
 end
 
-local function findTool(name)
-    for _, dir in ipairs(TOOL_DIRS) do
-        local path = noctalia.expandPath(dir) .. "/" .. name
-        if noctalia.fileExists(path) then
-            return path
-        end
-    end
-    return nil
-end
-
 -- ── settings ─────────────────────────────────────────────────────────────────
 
 -- space_skip_network, space_skip_external; nil (not set yet) reads as true.
@@ -225,13 +214,13 @@ function space.excludeArgs()
 end
 
 function space.checkTools()
-    if findTool("ncdu") == nil then
+    if shared.findTool("ncdu") == nil then
         return "ncdu"
     end
     if ncduOld then
         return "ncdu_old"
     end
-    if findTool("jq") == nil then
+    if shared.findTool("jq") == nil then
         return "jq"
     end
     return nil
@@ -440,9 +429,9 @@ local function start(current)
     sweep(dir)
     local argv = {
         "/bin/sh", "-c", SCAN_SCRIPT, "sh",
-        findTool("ncdu"), findTool("jq"), idx.jqProgram(DEPTH, TOP_N, MIN_BYTES, REL_MIN),
+        shared.findTool("ncdu"), shared.findTool("jq"), idx.jqProgram(DEPTH, TOP_N, MIN_BYTES, REL_MIN),
         stem .. ".scan", stem .. ".tmp", indexPath(dir, root, current.tag), stem .. ".done",
-        findTool("nice") or "",
+        shared.findTool("nice") or "",
     }
     for _, arg in ipairs(space.excludeArgs()) do
         table.insert(argv, arg)
@@ -567,7 +556,7 @@ function space.scan(root, force, done)
         return
     end
     local current = job
-    local started = noctalia.runAsync({ findTool("ncdu"), "--version" }, function(result)
+    local started = noctalia.runAsync({ shared.findTool("ncdu"), "--version" }, function(result)
         local major = tonumber((result.stdout or ""):match("ncdu (%d+)%."))
         if major ~= nil then
             ncduOld = major < 2
@@ -792,6 +781,10 @@ function space.menuAction(action, path)
     if action == "copy_file" then
         shared.copyFile(path)
     elseif action == "copy_path" or action == "copy_name" then
+        if path:find("%c") ~= nil then
+            noctalia.notify(shared.tr("title"), shared.tr("copy_refused"))
+            return
+        end
         noctalia.copyToClipboard(action == "copy_path" and path or path:match("[^/]+$") or path, "text/plain")
         noctalia.notify(shared.tr("title"), shared.tr(action == "copy_path" and "copied_entry" or "copied_name"))
     elseif action == "open" or action == "reveal" then
@@ -1045,6 +1038,9 @@ function space.render()
         ui.button({ key = "space-search-here", glyph = "search", variant = "ghost",
             tooltip = shared.tr("space_tip_search_here"),
             onClick = function() if space.onSearchHere then space.onSearchHere(absolute()) end end }),
+        ui.button({ key = "space-search-content", glyph = "file-search", variant = "ghost",
+            tooltip = shared.tr("space_tip_search_content"),
+            onClick = function() if space.onSearchContent then space.onSearchContent(absolute()) end end }),
         ui.button({ key = "space-refresh", glyph = "refresh", variant = "ghost", enabled = not space.scanning,
             tooltip = shared.tr("space_tip_refresh"), onClick = space.refresh }),
     })

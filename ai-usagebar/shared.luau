@@ -195,12 +195,18 @@ function M.asFailure(value)
     }
 end
 
+local ISO_CACHE_LIMIT = 128
+local isoCache = {}
+local isoCacheCount = 0
+
 -- "2026-08-15T11:29:59.872624Z" -> unix seconds. The stamps are UTC and
 -- os.time() reads its table as local, so the offset is measured and added back.
 -- Force standard time on both conversions: DST must not normalize the UTC
 -- fields through a nonexistent or ambiguous local wall time.
 function M.parseIso(value)
     if type(value) ~= "string" or #value > 64 then return nil end
+    local cached = isoCache[value]
+    if cached ~= nil then return cached end
     local y, mo, d, h, mi, s, tail = value:match("^(%d%d%d%d)%-(%d%d)%-(%d%d)T(%d%d):(%d%d):(%d%d)(.*)$")
     if y == nil then return nil end
     y, mo, d, h, mi, s = tonumber(y), tonumber(mo), tonumber(d), tonumber(h), tonumber(mi), tonumber(s)
@@ -223,7 +229,14 @@ function M.parseIso(value)
     local utc = os.date("!*t", asLocal)
     utc.isdst = false
     local utcAsLocal = os.time(utc)
-    return asLocal + (asLocal - utcAsLocal) - offset
+    local result = asLocal + (asLocal - utcAsLocal) - offset
+    if isoCacheCount >= ISO_CACHE_LIMIT then
+        isoCache = {}
+        isoCacheCount = 0
+    end
+    isoCache[value] = result
+    isoCacheCount = isoCacheCount + 1
+    return result
 end
 
 local function formatDuration(seconds)
