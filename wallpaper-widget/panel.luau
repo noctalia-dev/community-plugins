@@ -7,6 +7,8 @@ local navToken = 0
 local generatingPending = {}
 local batchRunning = false
 local isOpen = false
+local scannedRootDir = nil
+local scannedDirMtimes = {}
 
 math.randomseed(math.floor((os.clock() * 1000000) % 2147483647) + os.time())
 
@@ -181,6 +183,10 @@ end
 
 local function scanDirRecursive(dir, list, depth)
   if depth > 2 then return end
+  local dirInfo = noctalia.fileInfo(dir)
+  if dirInfo then
+    scannedDirMtimes[dir] = dirInfo.mtime
+  end
   local entries = noctalia.listDir(dir)
   if not entries then return end
 
@@ -205,11 +211,27 @@ local function scanDirRecursive(dir, list, depth)
   end
 end
 
+local function wallpaperDirsChanged()
+  if getWallpaperDir() ~= scannedRootDir then return true end
+  for dirPath, scannedMtime in pairs(scannedDirMtimes) do
+    local dirInfo = noctalia.fileInfo(dirPath)
+    if not dirInfo or dirInfo.mtime ~= scannedMtime then return true end
+  end
+  return false
+end
+
 local function getDisplayedWallpaperAt(offset)
   local total = #allWallpapers
   if total == 0 then return nil, 1 end
   local idx = ((displayedIndex - 1 + offset) % total) + 1
   return allWallpapers[idx], idx
+end
+
+local function clampIndices()
+  local total = #allWallpapers
+  if total == 0 then return end
+  selectedIndex = math.max(1, math.min(selectedIndex, total))
+  displayedIndex = math.max(1, math.min(displayedIndex, total))
 end
 
 local function syncSelectedIndexToActive()
@@ -255,6 +277,8 @@ local function loadWallpapers(forceRescan)
   local dir = getWallpaperDir()
   local list = {}
 
+  scannedRootDir = dir
+  scannedDirMtimes = {}
   scanDirRecursive(dir, list, 0)
 
   if #list == 0 then
@@ -277,6 +301,7 @@ local function loadWallpapers(forceRescan)
           return a.sortKey < b.sortKey
         end)
         allWallpapers = fallbackList
+        clampIndices()
         triggerBatchThumbnails()
       else
         allWallpapers = {}
@@ -293,6 +318,7 @@ local function loadWallpapers(forceRescan)
       return a.sortKey < b.sortKey
     end)
     allWallpapers = list
+    clampIndices()
     isScanning = false
     triggerBatchThumbnails()
     refreshActiveWallpaper(function()
@@ -588,11 +614,11 @@ function onOpen(_context)
     syncSelectedIndexToActive()
   end
 
-  if #allWallpapers > 0 then
+  if #allWallpapers > 0 and not wallpaperDirsChanged() then
     displayedIndex = selectedIndex
     render()
   else
-    loadWallpapers(false)
+    loadWallpapers(true)
   end
 end
 

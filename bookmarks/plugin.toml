@@ -1,7 +1,7 @@
 id           = "dunarand/bookmarks"
 name         = "Bookmarks"
-version      = "1.4.2"
-plugin_api   = 43
+version      = "1.5.0"
+plugin_api   = 57
 author       = "dunarand"
 license      = "MIT"
 icon         = "bookmark"
@@ -64,6 +64,30 @@ visible_when    = { key = "enable_bk_provider", values = ["true"] }
   value     = "usage_count"
   label_key = "settings.bk_sort_by.options.usage_count"
 
+[[setting]]
+key             = "sort_by"
+type            = "select"
+label_key       = "settings.sort_by.label"
+description_key = "settings.sort_by.description"
+default         = "manual"
+
+  [[setting.options]]
+  value     = "manual"
+  label_key = "settings.sort_by.options.manual"
+  [[setting.options]]
+  value     = "alpha_asc"
+  label_key = "settings.sort_by.options.alpha_asc"
+  [[setting.options]]
+  value     = "alpha_desc"
+  label_key = "settings.sort_by.options.alpha_desc"
+
+[[setting]]
+key             = "folders_first"
+type            = "bool"
+label_key       = "settings.folders_first.label"
+description_key = "settings.folders_first.description"
+default         = false
+
 [[launcher_provider]]
 id                       = "provider"
 entry                    = "bk_provider.luau"
@@ -83,10 +107,12 @@ position        = "auto"
 open_near_click = true
 capture_keys    = [
     "ctrl+h",
+    "ctrl+shift+h",
     "ctrl+j",
     "ctrl+k",
     "ctrl+l",
     "left",
+    "shift+left",
     "down",
     "up",
     "right",
