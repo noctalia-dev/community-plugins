@@ -81,7 +81,9 @@ end)
 local function safe(s)
   s = tostring(s or ""):gsub('[/\\:*?"<>|%c]', "_")
   s = noctalia.string.trim(s)
-  return s ~= "" and s or "untitled"
+  -- "." and ".." (or any all-dot name) would escape the download folder
+  if s == "" or s:match("^%.+$") then return "untitled" end
+  return s
 end
 
 -- ───────────────────────── library (saved to disk) ─────────────────────────
