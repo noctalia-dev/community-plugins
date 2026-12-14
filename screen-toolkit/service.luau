@@ -81,7 +81,6 @@ end
 -- shell's own [shell.screenshot] cursor policy; this flag only reaches the
 -- external recorder backends (see their cursor flags in buildRecorderArgv).
 local cursorHidden = true
-local CAPTURE_DELAY = 0.15
 
 local function publish(key, value)
   noctalia.state.set(key, value)
@@ -162,9 +161,13 @@ end
 
 -- ── Native shell capture ───────────────────────────────────────────────────
 
-local SHELL_TIMEOUT_INTERACTIVE = 600000
-local SHELL_TIMEOUT_QUICK = 120000
+local SHELL_TIMEOUT_INTERACTIVE = 59000
+local SHELL_TIMEOUT_QUICK = 59000
 local SHELL_TIMEOUT_EDIT = 30000
+-- runAsync clamps timeoutMs to [50, 60000] (kMaxCommandTimeout in core's
+-- luau_host), so these are set just under the 60 s kill. The region scripts
+-- above wait up to ~55 s for a slow selection; anything larger would be
+-- killed mid-poll and report a capture failure instead of a clean no-file.
 
 -- Runs a shell-capture.sh action and maps its exit codes:
 --   10 cancelled → silent; 11 nothing saved → no_file hint;
@@ -335,12 +338,21 @@ end
 -- ── Tools: color picker ────────────────────────────────────────────────────
 
 local function runColorPicker()
-  -- hyprpicker waits for an interactive pointer selection. Keep it on the
-  -- long-lived stream API; captured runAsync callbacks can time out while the
-  -- user is still choosing a color.
+  -- Native shell loupe first (color-pick IPC + clipboard readback in
+  -- color-picker.sh), hyprpicker fallback. Stays on the long-lived stream
+  -- API: picking is interactive, and a runAsync callback would time out
+  -- while the user is still choosing.
+  -- The settle lets the just-closed panel finish its close animation before
+  -- the shell freezes the screens; too short a delay captures the panel
+  -- mid-close behind the picker (visible as clipping on slower compositors).
   -- runStream only accepts a shell string on the host, so this one keeps the
   -- shell form. COLOR_PNG is a constant without spaces, needing no quoting.
-  noctalia.runStream(`sleep {CAPTURE_DELAY}; {SCRIPT_PICKER} {COLOR_PNG}`, function(line)
+  -- The backend comes from the color-picker-backend setting (auto = native
+  -- shell loupe when available, else hyprpicker); validated against the
+  -- fixed option set before interpolating.
+  local backend = cfg("color-picker-backend")
+  if backend ~= "native" and backend ~= "hyprpicker" then backend = "auto" end
+  noctalia.runStream(`sleep 0.4; {SCRIPT_PICKER} {COLOR_PNG} {backend}`, function(line)
     local r, g, b = tostring(line):match("^(%d+)%s+(%d+)%s+(%d+)$")
     if not r then return end
     r, g, b = clamp(tonumber(r)), clamp(tonumber(g)), clamp(tonumber(b))
