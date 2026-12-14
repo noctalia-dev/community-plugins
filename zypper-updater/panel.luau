@@ -29,6 +29,30 @@ local function serviceStale()
   return os.time() - heartbeat > SERVICE_STALE_SECONDS
 end
 
+-- A terminal update never reports back: once `zypper dup` exits, the shell only learns
+-- about it through the next check. If that check has not come around (or the state file
+-- still says "updating" from a previous session) the panel would otherwise keep the old
+-- list and grey out its buttons forever. Older state files have no updating_since, so
+-- the last check time is the fallback.
+local UPDATING_STALE_SECONDS = 900
+
+local function updatingStale(state)
+  if not state then
+    return false
+  end
+  local busy = state.status == "UPDATING"
+    or (state.zypper and state.zypper.status == "updating")
+    or (state.flatpak and state.flatpak.status == "updating")
+  if not busy then
+    return false
+  end
+  local since = state.updating_since or 0
+  if since <= 0 then
+    since = state.last_check_timestamp or 0
+  end
+  return since > 0 and (os.time() - since) > UPDATING_STALE_SECONDS
+end
+
 local excludedZypper = {}
 local excludedFlatpak = {}
 
@@ -866,7 +890,9 @@ render = function()
       key = "header-refresh",
       glyph = "refresh",
       variant = "ghost",
-      enabled = not isBusy,
+      -- Deliberately not tied to isBusy: a state stuck on "updating" (terminal update
+      -- already finished) used to disable this button, so a refresh was impossible.
+      enabled = not (state and state.status == "CHECKING"),
       tooltip = tr("actions.check_now"),
       onClick = "onCheckNow",
     }),
@@ -998,6 +1024,26 @@ render = function()
     }))
   end
 
+  -- An update that has been "in progress" for a quarter of an hour is far more likely a
+  -- terminal dup that finished without telling us. Say how to clear it.
+  if updatingStale(state) then
+    table.insert(footerChildren, ui.row({
+      key = "updating-stale-hint",
+      align = "center",
+      gap = 6,
+      paddingV = 2,
+    }, {
+      ui.glyph({ name = "refresh", size = 13, color = "tertiary" }),
+      ui.label({
+        text = tr("status.updating_stale_hint"),
+        fontSize = 10,
+        color = "on_surface_variant",
+        flexGrow = 1,
+        maxLines = 3,
+      }),
+    }))
+  end
+
   -- zypper reads a root-owned metadata cache; when the refresh through the helper failed
   -- the numbers above can be older than the repos, so say it instead of pretending.
   if enableZypper and state and state.zypper and state.zypper.metadata_stale and not isBusy then
@@ -1065,11 +1111,19 @@ function onClearSearch()
   render()
 end
 
+local lastAutoCheck = 0
+
 function onOpen(_context)
   updateState = noctalia.state.get("update_state")
   pruneExclusions(updateState)
   searchQuery = ""
   render()
+  -- Opening the panel after a terminal update is the moment the user expects the list to
+  -- be current. Ask the service once (throttled) instead of waiting for the next tick.
+  if updatingStale(updateState) and os.time() - lastAutoCheck > 120 then
+    lastAutoCheck = os.time()
+    noctalia.state.set("service_command", { action = "check_now", ts = os.time() })
+  end
 end
 
 function onClose()

@@ -77,7 +77,7 @@
       "label": "Notify on New Updates"
     },
     "refresh_before_check": {
-      "description": "zypper keeps repository metadata in a root-only cache, so an unprivileged check only sees what the last privileged run downloaded. With this on, The refresh goes through PackageKit (pkcon), which needs no password in an active session.",
+      "description": "zypper keeps repository metadata in a root-only cache, With this on, The refresh goes through PackageKit (pkcon), which needs no password in an active session.",
       "label": "Refresh Repo Metadata Before Checking"
     },
     "refresh_on_update": {
@@ -116,7 +116,8 @@
     "zypper_updating": "Updating system…",
     "zypper_waiting": "zypper waiting…",
     "refreshing_metadata": "Refreshing repository metadata (can be slow)…",
-    "service_unresponsive": "The background service is not running, so the check and update buttons do nothing. Disable and re-enable the plugin; if it persists, run journalctl --user -b | grep zypper-updater."
+    "service_unresponsive": "The background service is not running, so the check and update buttons do nothing. Disable and re-enable the plugin; if it persists, run journalctl --user -b | grep zypper-updater.",
+    "updating_stale_hint": "The update has been marked as running for a while. If the terminal has finished, press refresh above to check again."
   },
   "summary": {
     "disk_size": "Disk Size",

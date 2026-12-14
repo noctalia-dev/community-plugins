@@ -116,7 +116,8 @@
     "zypper_updating": "正在更新系统…",
     "zypper_waiting": "zypper 等待中…",
     "refreshing_metadata": "正在刷新仓库元数据（首次可能较慢）…",
-    "service_unresponsive": "后台服务没有在运行，检查与更新按钮不会生效。请在插件设置里禁用再启用本插件，仍无效就运行 journalctl --user -b | grep zypper-updater 看日志。"
+    "service_unresponsive": "后台服务没有在运行，检查与更新按钮不会生效。请在插件设置里禁用再启用本插件，仍无效就运行 journalctl --user -b | grep zypper-updater 看日志。",
+    "updating_stale_hint": "更新状态已保持较长时间。如果终端里的更新已经结束，点右上角的刷新按钮重新检查。"
   },
   "summary": {
     "disk_size": "磁盘占用",

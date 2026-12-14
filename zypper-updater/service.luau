@@ -19,7 +19,7 @@ local refreshBeforeCheck = noctalia.getConfig("refresh_before_check") ~= false
 local refreshOnUpdate = noctalia.getConfig("refresh_on_update") == true
 local allowVendorChange = noctalia.getConfig("allow_vendor_change") ~= false
 
-local SERVICE_VERSION = "1.0.2"
+local SERVICE_VERSION = "1.1.0"
 local PLUGIN_ID = "hjtan9809/zypper-updater"
 local HELPER_BIN = "/usr/local/bin/zypper-updater-helper"
 
@@ -56,6 +56,11 @@ local function blankSection()
     -- True when the last metadata refresh failed, i.e. the list may be out of date.
     metadata_stale = false,
     refresh_error = nil,
+    -- True when a refresh was killed halfway: some repos are current, some are not.
+    metadata_partial = false,
+    -- Diagnostics for the panel/journal: when the current/last round started and which.
+    refresh_started = nil,
+    refresh_round = nil,
   }
 end
 
@@ -93,12 +98,22 @@ local recheckRetries = 0
 local retryingCheck = false
 local lockBlocked = false
 local MAX_RECHECK_ATTEMPTS = 40
+-- A terminal update can legitimately run for a long time, and every minute we spend
+-- retrying while zypper holds the lock must not eat the budget: that is what left the
+-- panel sitting on the pre-update list after a slow dup. The wall clock is the real
+-- bound; the attempt counter only limits *unproductive* retries.
+local terminalUpdatePending = false
+local recheckStartedAt = 0
+local RECHECK_WINDOW_SECONDS = 5400
+local recheckConsumed = 0
 local runningKernel = nil
 -- A check spans several async hops; if any of them never calls back (spawn failure,
 -- killed process, a wrapper that swallows the result) finalize() would never run and
 -- the UI would sit on "Checking…" forever. This bounds the whole cycle.
 local checkStartedAt = 0
-local CHECK_WATCHDOG_SECONDS = 900
+-- Must stay above one refresh round plus the two list-updates runs, otherwise a slow
+-- first refresh gets abandoned halfway and its cache looks "fresh but incomplete".
+local CHECK_WATCHDOG_SECONDS = 1500
 -- Repo metadata older than this is refreshed before a check. Two speeds exist and they are
 -- an order of magnitude apart, so the windows differ per path:
 --  * zypper refresh (through the helper) first downloads each repomd.xml only and compares
@@ -109,9 +124,32 @@ local METADATA_MAX_AGE_FAST = 3600
 local METADATA_MAX_AGE_SLOW = 21600
 local MIN_REFRESH_GAP_FAST = 120
 local MIN_REFRESH_GAP_SLOW = 900
+-- How long one refresh round may take. The first refresh after a service start has to
+-- download every repo from scratch on a cold cache, which on a slow mirror is minutes,
+-- so it gets a much larger budget than the incremental rounds that follow.
+local REFRESH_BUDGET_FIRST = 1200
+local REFRESH_BUDGET_LATER = 600
+local REFRESH_ATTEMPT_TIMEOUT_MS = 600000
+-- A round that fails or times out is retried automatically, twice. Retries are driven by
+-- the timer tick (60 s apart) so the UI keeps answering in between instead of freezing on
+-- a spinner for another ten minutes.
+local MAX_REFRESH_ROUNDS = 3
+
 -- Set by user-initiated checks (panel button, launcher, `noctalia msg ... check`): those must
 -- see the real remote state, so the age test is skipped for them.
 local forceRefreshNext = false
+-- Bookkeeping for the refresh itself:
+--  * refreshOkLast  nil = not tried in this session, true = cache current, false = failed.
+--    A failed round must not be hidden behind the minimum gap, otherwise the next button
+--    press just re-reads the same stale cache and reports "no updates".
+--  * refreshRoundsUsed counts rounds of the current attempt (1 initial + up to 2 retries).
+--  * pendingRefreshRetry is set when a round failed and the timer should try again.
+local refreshOkLast = nil
+local refreshRoundsUsed = 0
+local pendingRefreshRetry = false
+local firstRefreshDone = false
+local refreshDeadline = 0
+local lastRefreshAttemptAt = 0
 
 local function formatBytes(bytes)
   if not bytes or bytes <= 0 then
@@ -548,24 +586,30 @@ end
 -- helper is kept as a fallback for machines without PackageKit.
 local REFRESH_FRESH_WINDOW = 300 -- seconds; a cache touched this recently counts as refreshed
 
-local function firstLine(text)
-  if not text then
-    return nil
-  end
-  local line = noctalia.string.trim(text:match("([^\n]*)") or "")
-  if line == "" then
-    return nil
-  end
-  if #line > 80 then
-    line = line:sub(1, 80) .. "…"
-  end
-  return line
-end
-
 -- zypper refresh itself is incremental; PackageKit is not. Prefer the former whenever the
 -- passwordless helper is in place, and keep PackageKit for machines without it.
 local function fastRefreshAvailable()
   return noctalia.fileExists(HELPER_BIN) and noctalia.commandExists("pkexec")
+end
+
+-- zypper keeps its transaction lock in /run/zypp.pid and deletes it on exit. Both the
+-- pid file and /proc are world readable, so this answers "is an update still running?"
+-- without privileges. Without the probe every refresh attempt during a terminal `dup`
+-- could only fail with "System management is locked", which used to be recorded as a
+-- real refresh failure (and retried forever).
+local function zypperLockPid()
+  local text = noctalia.readFile("/run/zypp.pid")
+  if type(text) ~= "string" then
+    return nil
+  end
+  local pid = text:match("(%d+)")
+  if not pid then
+    return nil
+  end
+  if noctalia.fileExists("/proc/" .. pid) then
+    return pid
+  end
+  return nil
 end
 
 local function metadataMaxAge()
@@ -582,17 +626,32 @@ local function minRefreshGap()
   return MIN_REFRESH_GAP_SLOW
 end
 
+-- One refresh round gets a wall-clock budget instead of a per-command timeout alone: the
+-- sum of the attempts must not exceed it, otherwise the watchdog would abandon the check
+-- while a third attempt is still downloading.
+local function refreshBudget()
+  if firstRefreshDone then
+    return REFRESH_BUDGET_LATER
+  end
+  return REFRESH_BUDGET_FIRST
+end
+
 local function refreshAttempts()
   local attempts = {}
+  -- Split the round's budget across the attempts up front instead of letting the first
+  -- one swallow all of it: a single hung mirror must not be able to starve the fallbacks.
+  local budgetMs = refreshBudget() * 1000
+  local helperTimeout = math.min(REFRESH_ATTEMPT_TIMEOUT_MS, math.floor(budgetMs * 0.45))
+  local pkconTimeout = math.min(REFRESH_ATTEMPT_TIMEOUT_MS * 2, math.floor(budgetMs * 0.7))
   -- Helper first: `zypper refresh` only re-downloads repos whose repomd checksum changed,
   -- while `pkcon refresh force` ignores checksums and fetches everything again. On a full
   -- Tumbleweed repo set that is seconds versus minutes for the same result.
   if noctalia.fileExists(HELPER_BIN) then
     if noctalia.commandExists("pkexec") then
-      table.insert(attempts, { name = "pkexec helper", args = { "pkexec", HELPER_BIN, "refresh" }, tolerant = true, timeout = 120000 })
+      table.insert(attempts, { name = "pkexec helper", args = { "pkexec", HELPER_BIN, "refresh" }, tolerant = true, timeout = helperTimeout })
     end
     if noctalia.commandExists("sudo") then
-      table.insert(attempts, { name = "sudo helper", args = { "sudo", "-n", HELPER_BIN, "refresh" }, tolerant = true, timeout = 120000 })
+      table.insert(attempts, { name = "sudo helper", args = { "sudo", "-n", HELPER_BIN, "refresh" }, tolerant = true, timeout = helperTimeout })
     end
   end
   -- Look for pkcon both the normal way and where distributions usually put it: this path
@@ -605,23 +664,31 @@ local function refreshAttempts()
   end
   if pkcon then
     -- `force` is what makes PackageKit ignore its own cache age and really download.
-    table.insert(attempts, { name = "pkcon", args = { pkcon, "refresh", "force" }, tolerant = false, timeout = 600000 })
+    table.insert(attempts, { name = "pkcon", args = { pkcon, "refresh", "force" }, tolerant = false, timeout = pkconTimeout })
   end
   return attempts
 end
 
 -- The goal is a fresh cache, not a particular exit code: PackageKit returns non-zero for
 -- partial failures and can be killed by our own timeout while still having written the
--- metadata. So a recently touched cache counts as success even if every attempt "failed".
-local function confirmFresh(onDone, reason)
+-- metadata. So a recently touched cache counts as usable even if every attempt "failed" -
+-- but a round that was cut short only refreshed part of the repos, so it is marked
+-- partial and one more round is scheduled in the background.
+local function confirmFresh(onDone, reason, partial)
   withMetadataAge(function(age)
     if age and age <= REFRESH_FRESH_WINDOW then
       print("[zypper-updater] metadata cache was written " .. tostring(age) .. "s ago; treating refresh as done")
       state.zypper.refresh_error = nil
+      state.zypper.metadata_partial = partial == true
+      if partial and refreshRoundsUsed < MAX_REFRESH_ROUNDS then
+        pendingRefreshRetry = true
+        print("[zypper-updater] refresh was cut short; scheduling a round to finish it")
+      end
       onDone(true)
       return
     end
     state.zypper.refresh_error = reason
+    state.zypper.metadata_partial = false
     print("[zypper-updater] metadata refresh failed: " .. tostring(reason))
     onDone(false)
   end)
@@ -630,9 +697,22 @@ end
 local function runAttempt(attempts, index, reasons, onDone)
   local attempt = attempts[index]
   if not attempt then
-    confirmFresh(onDone, table.concat(reasons, "; "))
+    confirmFresh(onDone, table.concat(reasons, "; "), false)
     return
   end
+  -- Never let one attempt overrun the round's budget: a single hung mirror would eat the
+  -- whole allowance and leave the later attempts (pkcon) no time to run at all.
+  local remaining = refreshDeadline - os.time()
+  if remaining < 10 then
+    table.insert(reasons, "refresh budget of " .. tostring(refreshBudget()) .. "s used up")
+    confirmFresh(onDone, table.concat(reasons, "; "), true)
+    return
+  end
+  local timeout = attempt.timeout
+  if timeout > remaining * 1000 then
+    timeout = remaining * 1000
+  end
+
   noctalia.runAsync(attempt.args, function(result)
     local code = tonumber(result and result.exitCode)
     -- 0 is clean; 100-107 are zypper's informational results (a repo that failed to
@@ -641,6 +721,7 @@ local function runAttempt(attempts, index, reasons, onDone)
     if ok then
       print("[zypper-updater] repository metadata refreshed via " .. attempt.name)
       state.zypper.refresh_error = nil
+      state.zypper.metadata_partial = false
       onDone(true)
       return
     end
@@ -660,27 +741,48 @@ local function runAttempt(attempts, index, reasons, onDone)
     -- partial failures, and our own timeout can kill it mid-write. Check the cache before
     -- escalating to the privileged fallbacks.
     withMetadataAge(function(age)
-      if age and age <= REFRESH_FRESH_WINDOW then
+      if age and age <= REFRESH_FRESH_WINDOW and not (result and result.timedOut) then
         print("[zypper-updater] cache was still written; treating refresh as done")
         state.zypper.refresh_error = nil
+        state.zypper.metadata_partial = false
         onDone(true)
+        return
+      end
+      if age and age <= REFRESH_FRESH_WINDOW and result and result.timedOut then
+        -- Killed mid-download: some repos are current, the rest are not. Escalate to the
+        -- next attempt if the budget allows, otherwise report a partial refresh.
+        if index < #attempts and refreshDeadline - os.time() > 10 then
+          runAttempt(attempts, index + 1, reasons, onDone)
+          return
+        end
+        confirmFresh(onDone, table.concat(reasons, "; "), true)
         return
       end
       runAttempt(attempts, index + 1, reasons, onDone)
     end)
-  end, attempt.timeout)
+  end, timeout)
 end
 
 local function refreshMetadata(onDone)
   local attempts = refreshAttempts()
   if #attempts == 0 then
-    confirmFresh(onDone, "no pkcon and no helper available")
+    confirmFresh(onDone, "no pkcon and no helper available", false)
     return
   end
-  print("[zypper-updater] refreshing repository metadata")
+  refreshRoundsUsed = refreshRoundsUsed + 1
+  refreshDeadline = os.time() + refreshBudget()
+  lastRefreshAttemptAt = os.time()
+  -- This round is the queued retry: clear the flag now so a success is not mistaken for
+  -- "another round still pending".
+  pendingRefreshRetry = false
+  print("[zypper-updater] refreshing repository metadata (round "
+    .. tostring(refreshRoundsUsed) .. "/" .. tostring(MAX_REFRESH_ROUNDS)
+    .. ", budget " .. tostring(refreshBudget()) .. "s)")
   -- A slow PackageKit refresh blocks the check for minutes; say so instead of leaving the
   -- panel on a generic "checking" card.
   state.zypper.status = "refreshing"
+  state.zypper.refresh_started = os.time()
+  state.zypper.refresh_round = refreshRoundsUsed
   publishState()
   runAttempt(attempts, 1, {}, onDone)
 end
@@ -730,7 +832,7 @@ local function checkZypper(onFinished, isRetry)
       parseUpdateXml(raw, function(packages)
         applyZypperResult(raw, packages, result, onFinished)
       end)
-    end, 120000)
+    end, 180000)
   end
 
   local forced = forceRefreshNext
@@ -742,22 +844,66 @@ local function checkZypper(onFinished, isRetry)
   end
 
   local function afterRefresh(ok)
+    refreshOkLast = ok
     state.zypper.metadata_stale = not ok
     state.zypper.status = "checking"
     if ok then
       state.zypper.refresh_error = nil
+      if not state.zypper.metadata_partial then
+        refreshRoundsUsed = 0
+        pendingRefreshRetry = false
+      end
+      -- metadata_partial keeps the round that confirmFresh queued to finish the job.
+    elseif refreshRoundsUsed < MAX_REFRESH_ROUNDS then
+      -- The round failed or was cut short; let the timer run another one instead of
+      -- leaving the user with a stale list and no way to tell why.
+      pendingRefreshRetry = true
+      print("[zypper-updater] refresh round " .. tostring(refreshRoundsUsed) .. "/"
+        .. tostring(MAX_REFRESH_ROUNDS) .. " did not finish; a retry is queued")
+    else
+      pendingRefreshRetry = false
+      print("[zypper-updater] metadata refresh failed after " .. tostring(refreshRoundsUsed) .. " rounds")
     end
+    firstRefreshDone = true
     runList()
+  end
+
+  -- An update started in a terminal owns the zypper lock. A refresh attempt can only
+  -- answer "System management is locked", which is not a metadata problem: wait for the
+  -- lock and just list what we have.
+  local lockPid = zypperLockPid()
+  if lockPid then
+    print("[zypper-updater] zypper lock held by pid " .. tostring(lockPid) .. "; listing with the current cache")
+    state.zypper.status = "checking"
+    runList()
+    return
+  end
+
+  -- Giving up does not mean never trying again: an hour after the last failed round the
+  -- budget starts over, so a mirror that was down at breakfast heals by itself.
+  if refreshOkLast == false and refreshRoundsUsed >= MAX_REFRESH_ROUNDS
+    and os.time() - lastRefreshAttemptAt > 3600 then
+    print("[zypper-updater] an hour has passed since the failed refresh; starting a new round budget")
+    refreshRoundsUsed = 0
   end
 
   -- A manual check has to reflect the repos right now; an interval check only refreshes
   -- when the cache has gone stale, so a 5-minute interval does not mean 5-minute downloads.
   if forced then
     withMetadataAge(function(age)
-      if age and age < minRefreshGap() then
+      -- Only skip the download when the previous round actually succeeded. A failed round
+      -- leaves a freshly *touched* but incomplete cache behind, and skipping on that is
+      -- exactly what made a second press repeat the same empty list.
+      if refreshOkLast ~= false and not state.zypper.metadata_partial
+        and age and age < minRefreshGap() then
         print("[zypper-updater] metadata was refreshed " .. tostring(age) .. "s ago; skipping manual refresh")
         state.zypper.metadata_stale = false
         state.zypper.refresh_error = nil
+        runList()
+        return
+      end
+      if refreshRoundsUsed >= MAX_REFRESH_ROUNDS then
+        print("[zypper-updater] refresh rounds exhausted; listing with the current cache")
         runList()
         return
       end
@@ -767,11 +913,16 @@ local function checkZypper(onFinished, isRetry)
   end
 
   withMetadataAge(function(age)
-    if age and age < metadataMaxAge() then
+    if refreshOkLast ~= false and not state.zypper.metadata_partial
+      and age and age < metadataMaxAge() then
       -- The cache is inside the freshness window, so nothing is stale: clear a flag left
       -- over from an earlier failed refresh instead of showing it forever.
       state.zypper.metadata_stale = false
       state.zypper.refresh_error = nil
+      runList()
+      return
+    end
+    if refreshRoundsUsed >= MAX_REFRESH_ROUNDS then
       runList()
       return
     end
@@ -1133,6 +1284,12 @@ local function checkAll(force)
       state.zypper.status = "updating"
       state.zypper.error = nil
       state.error_message = nil
+      if recheckConsumed > 0 then
+        -- Waiting for the lock is not an attempt that failed: give the minute back so a
+        -- long dup cannot exhaust the budget before it finishes.
+        recheckRetries = math.min(recheckRetries + 1, MAX_RECHECK_ATTEMPTS)
+        recheckConsumed = recheckConsumed - 1
+      end
     elseif state.zypper.error and state.flatpak.error then
       state.status = "ERROR"
       state.error_message = state.zypper.error .. " | " .. state.flatpak.error
@@ -1147,10 +1304,23 @@ local function checkAll(force)
       state.error_message = nil
     end
 
-    -- A clean answer ends the post-update re-check loop.
+    if state.status ~= "UPDATING" then
+      -- Only a genuinely running update may keep this stamp; anything else would leave the
+      -- "update still running" hint (and the busy state) alive forever.
+      state.updating_since = nil
+    end
+
+    -- A clean answer ends the post-update re-check loop. Also drop "updating", otherwise
+    -- the panel keeps the update button disabled after the terminal has finished.
     if not lockBlocked and not state.zypper.error then
       recheckRetries = 0
       retryingCheck = false
+      if terminalUpdatePending then
+        print("[zypper-updater] post-update re-check finished ("
+          .. tostring(state.total_count) .. " remaining)")
+        terminalUpdatePending = false
+      end
+      state.updating_since = nil
     end
 
     -- Send notification when new updates are detected
@@ -1200,12 +1370,19 @@ local function runInTerminalThenRecheck(cmd, zypperBusy, flatpakBusy)
   state.total_delta_formatted = formatDeltaBytes(state.total_delta_bytes)
   state.error_message = nil
   state.status = "UPDATING"
+  -- The panel uses this to tell a running update from an update whose terminal has long
+  -- finished without telling us (which is the normal case: runInTerminal never reports
+  -- back). Without it a stuck "UPDATING" disabled both buttons forever.
+  state.updating_since = os.time()
   -- The stored result no longer describes the system: make a check due immediately,
   -- also after a shell restart (loadState restores this timestamp).
   state.last_check_timestamp = 0
   retryingCheck = true
   lockBlocked = false
   recheckRetries = MAX_RECHECK_ATTEMPTS
+  terminalUpdatePending = true
+  recheckStartedAt = os.time()
+  recheckConsumed = 0
   publishState()
   saveState()
 end
@@ -1312,6 +1489,7 @@ local function updateZypper(excludedList, onFinished)
 
   state.zypper.status = "updating"
   state.status = "UPDATING"
+  state.updating_since = os.time()
   publishState()
 
   local args
@@ -1429,6 +1607,7 @@ local function updateFlatpak(selectedList, onFinished)
 
   state.flatpak.status = "updating"
   state.status = "UPDATING"
+  state.updating_since = os.time()
   publishState()
 
   local args = flatpakUpdateArgs(hasSubset and validSelected or nil)
@@ -1614,7 +1793,11 @@ noctalia.state.watch("service_command", function(cmd)
   publishState()
 
   if cmd.action == "check_now" then
-    -- Panel button / launcher: always ask the repos, not the cache.
+    -- Panel button / launcher: always ask the repos, not the cache. An explicit click
+    -- also restarts the refresh budget, so a user can retry a slow refresh right away
+    -- instead of waiting for the automatic rounds.
+    refreshRoundsUsed = 0
+    pendingRefreshRetry = false
     forceRefreshNext = true
     checkAll(true)
   elseif cmd.action == "update_all" then
@@ -1657,6 +1840,8 @@ end
 function onIpc(event, payload)
   local p = (type(payload) == "table") and payload or {}
   if event == "check" or event == "check_now" then
+    refreshRoundsUsed = 0
+    pendingRefreshRetry = false
     forceRefreshNext = true
     checkAll(true)
   elseif event == "update" or event == "update_all" then
@@ -1704,17 +1889,53 @@ function update()
     saveState()
   end
 
+  -- A refresh round that failed or was cut short gets up to two more tries, one per tick.
+  -- Spacing them keeps the panel answerable between attempts and lets a transient mirror
+  -- problem clear; a fresh user click restarts the budget (see the command handler).
+  if pendingRefreshRetry and not isChecking and not isUpdating then
+    if refreshRoundsUsed < MAX_REFRESH_ROUNDS then
+      print("[zypper-updater] retrying the metadata refresh (round "
+        .. tostring(refreshRoundsUsed + 1) .. "/" .. tostring(MAX_REFRESH_ROUNDS) .. ")")
+      forceRefreshNext = true
+      checkAll(true)
+      return
+    end
+    pendingRefreshRetry = false
+  end
+
   -- Post-update re-check: the terminal cannot call back into the service, so the tick
   -- does it. Each attempt is cheap and a locked zypper just means "still running", so
-  -- keep trying (up to MAX_RECHECK_ATTEMPTS minutes) instead of leaving a stale list.
-  if recheckRetries > 0 and not isChecking and not isUpdating then
-    recheckRetries = recheckRetries - 1
-    lockBlocked = false
-    -- The last attempt is a normal check again: a lock that outlives the whole budget is
-    -- a real problem and deserves the error message instead of a endless "updating".
-    retryingCheck = recheckRetries > 0
-    checkAll(true)
-    return
+  -- keep asking until the lock disappears - bounded by wall clock, not by the number of
+  -- minutes an update happened to need.
+  if terminalUpdatePending and not isChecking and not isUpdating then
+    if recheckRetries <= 0 or os.time() - recheckStartedAt > RECHECK_WINDOW_SECONDS then
+      -- Ninety minutes of a held lock is not a slow update any more; say that the result
+      -- is unknown instead of leaving "updating" (and greyed-out buttons) forever.
+      print("[zypper-updater] post-update re-check window closed; stopping")
+      terminalUpdatePending = false
+      state.updating_since = nil
+      state.status = "ERROR"
+      state.error_message = "zypper still reports a running transaction; update result unknown"
+      if state.zypper.status == "updating" then
+        state.zypper.status = "error"
+        state.zypper.error = state.error_message
+      end
+      if state.flatpak.status == "updating" then
+        state.flatpak.status = "error"
+        state.flatpak.error = state.error_message
+      end
+      publishState()
+      saveState()
+    else
+      recheckRetries = recheckRetries - 1
+      recheckConsumed = recheckConsumed + 1
+      lockBlocked = false
+      -- The last attempt is a normal check again: a lock that outlives the whole budget is
+      -- a real problem and deserves the error message instead of an endless "updating".
+      retryingCheck = recheckRetries > 0
+      checkAll(true)
+      return
+    end
   end
 
   if checkDue() then
@@ -1730,8 +1951,21 @@ ensureSystemInfo()
 -- the lists it carries are guesses. Never show those: check right away.
 local restoredMidUpdate = restored
   and (state.zypper.status == "updating" or state.flatpak.status == "updating")
+if restoredMidUpdate then
+  -- Same situation as a terminal update in this session: the lists are guesses and
+  -- zypper may still be busy, so keep re-checking instead of freezing on "updating".
+  terminalUpdatePending = true
+  recheckStartedAt = os.time()
+  recheckRetries = MAX_RECHECK_ATTEMPTS
+  recheckConsumed = 0
+  retryingCheck = true
+  state.updating_since = state.updating_since or os.time()
+  print("[zypper-updater] restored mid-update state; re-checking until zypper is free")
+end
 if not restored or restoredMidUpdate or checkDue() then
-  recheckRetries = 0
+  if not restoredMidUpdate then
+    recheckRetries = 0
+  end
   checkAll(true)
 else
   refreshLastUpdate()

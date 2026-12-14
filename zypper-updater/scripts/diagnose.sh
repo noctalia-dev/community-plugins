@@ -35,38 +35,54 @@ done
 printf '  %-9s %s\n' "helper" "$(ls -l "$HELPER_BIN" 2>/dev/null || echo MISSING)"
 
 hr
-echo "attempt 1: pkcon refresh force"
+echo "zypper lock:"
+if [ -r /run/zypp.pid ] && [ -s /run/zypp.pid ]; then
+    pid=$(tr -dc '0-9' < /run/zypp.pid)
+    if [ -n "$pid" ] && [ -d "/proc/$pid" ]; then
+        echo "  held by pid $pid ($(tr -d '\0' < "/proc/$pid/comm" 2>/dev/null || echo '?'))"
+        echo "  -> an update is running; the plugin skips the refresh and only lists the cache"
+    else
+        echo "  stale pid file, no running process"
+    fi
+else
+    echo "  free"
+fi
+
+hr
+# Same order and same budgets as the service: incremental helper first, PackageKit last.
+echo "attempt 1: pkexec helper refresh (600s cap)"
+if [ -x "$HELPER_BIN" ] && command -v pkexec >/dev/null 2>&1; then
+    start=$(date +%s)
+    timeout 600 pkexec "$HELPER_BIN" refresh
+    rc=$?
+    echo "  -> exit=$rc elapsed=$(( $(date +%s) - start ))s"
+    echo "  cache now: $(cache_age)"
+else
+    echo "  -> skipped, helper or pkexec missing (run scripts/install.sh)"
+fi
+
+hr
+echo "attempt 2: sudo -n helper refresh (600s cap)"
+if [ -x "$HELPER_BIN" ] && command -v sudo >/dev/null 2>&1; then
+    start=$(date +%s)
+    timeout 600 sudo -n "$HELPER_BIN" refresh
+    rc=$?
+    echo "  -> exit=$rc elapsed=$(( $(date +%s) - start ))s"
+    echo "  cache now: $(cache_age)"
+else
+    echo "  -> skipped"
+fi
+
+hr
+echo "attempt 3: pkcon refresh force (fallback, ignores checksums)"
 if command -v pkcon >/dev/null 2>&1; then
     start=$(date +%s)
-    pkcon refresh force
+    timeout 600 pkcon refresh force
     rc=$?
     echo "  -> exit=$rc elapsed=$(( $(date +%s) - start ))s"
     echo "  cache now: $(cache_age)"
 else
     echo "  -> skipped, pkcon not installed"
-fi
-
-hr
-echo "attempt 2: pkexec helper refresh"
-if [ -x "$HELPER_BIN" ]; then
-    start=$(date +%s)
-    pkexec "$HELPER_BIN" refresh
-    rc=$?
-    echo "  -> exit=$rc elapsed=$(( $(date +%s) - start ))s"
-    echo "  cache now: $(cache_age)"
-else
-    echo "  -> skipped, helper not installed (run scripts/install.sh)"
-fi
-
-hr
-echo "attempt 3: sudo -n helper refresh"
-if [ -x "$HELPER_BIN" ] && command -v sudo >/dev/null 2>&1; then
-    start=$(date +%s)
-    sudo -n "$HELPER_BIN" refresh
-    rc=$?
-    echo "  -> exit=$rc elapsed=$(( $(date +%s) - start ))s"
-else
-    echo "  -> skipped"
 fi
 
 hr
