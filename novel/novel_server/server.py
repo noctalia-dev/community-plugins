@@ -35,15 +35,31 @@ The providers package handles stripping/adding prefixes transparently.
 
 import json
 import os
+import secrets
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingMixIn
-from urllib.parse import urlparse, parse_qs, quote, unquote
+from urllib.parse import urlparse, parse_qs, quote
 
 import providers
 
 PORT = 5151
+TOKEN = ""  # proves to the panel that this is its own backend
+
+
+def load_token() -> str:
+    path = os.environ.get("NOVEL_TOKEN_FILE")
+    if not path:
+        return ""
+    try:
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        with os.fdopen(fd, "w") as f:
+            f.write(secrets.token_hex(32))
+    except FileExistsError:
+        pass
+    with open(path) as f:
+        return f.read().strip()
 
 # The plugin starts us on demand; quit once nobody has used the panel for a
 # while so the panel costs no RAM in the background.
@@ -134,15 +150,18 @@ class ThreadingHTTPServer(ThreadingMixIn, HTTPServer):
 
 
 class Handler(BaseHTTPRequestHandler):
+    def log_request(self, code="-", size="-"):
+        route = urlparse(getattr(self, "path", "")).path
+        print(f"[novel-server] {self.command} {route} {int(code) if code != '-' else code}")
+
     def log_message(self, fmt, *args):
-        print(f"[novel-server] {fmt % args}")
+        pass  # the default messages can include the full request line
 
     def _json(self, data, status=200):
         body = json.dumps(data).encode()
         self.send_response(status)
         self.send_header("Content-Type",   "application/json")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
         self.wfile.write(body)
 
@@ -154,7 +173,6 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type",   ctype)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control",  "public, max-age=86400")
-        self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
         try:
             self.wfile.write(body)
@@ -195,6 +213,10 @@ class Handler(BaseHTTPRequestHandler):
 
         def param(key, default=""):
             return (qs.get(key) or [default])[0]
+
+        # blocks DNS rebinding from web pages
+        if self.headers.get("Host") != f"127.0.0.1:{PORT}":
+            return self._error("bad host", 403)
 
         try:
             p   = parsed.path
@@ -244,13 +266,13 @@ class Handler(BaseHTTPRequestHandler):
                 self._json(_get_chapter(cid))
 
             elif p == "/image":
-                img_url = unquote(param("url"))
+                img_url = param("url")
                 if not img_url:
                     return self._error("missing url", 400)
                 self._proxy_image(img_url, int(param("w", "0") or 0))
 
             elif p == "/health":
-                self._json({"ok": True, "provider": pn})
+                self._json({"ok": True, "app": "noctalia-novel", "token": TOKEN, "provider": pn})
 
             else:
                 self._error("not found", 404)
@@ -260,8 +282,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as e:
             self._error(str(e), 400)
         except Exception as e:
-            import traceback
-            traceback.print_exc()
+            print(f"[novel-server] {parsed.path} failed: {type(e).__name__}")
             self._error(str(e))
 
     # ── POST ───────────────────────────────────────────────────────────────
@@ -295,8 +316,7 @@ class Handler(BaseHTTPRequestHandler):
         except ValueError as e:
             self._error(str(e), 400)
         except Exception as e:
-            import traceback
-            traceback.print_exc()
+            print(f"[novel-server] {parsed.path} failed: {type(e).__name__}")
             self._error(str(e))
 
 
@@ -332,6 +352,8 @@ def exit_when_idle():
 def run():
     exit_with_parent()
     exit_when_idle()
+    global TOKEN
+    TOKEN = load_token()
     try:
         server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     except OSError as e:
