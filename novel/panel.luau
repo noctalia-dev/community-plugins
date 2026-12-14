@@ -168,6 +168,8 @@ end
 -- ───────────────────────── image cache ─────────────────────────
 
 local files, pending = {}, {}
+local backend = { verified = false }
+local tokenPath = dataDir .. "/token"
 
 local function fetchImage(url, w)
   if not url or url == "" then return nil end
@@ -179,6 +181,7 @@ local function fetchImage(url, w)
   if pending[key] then return nil end
   local dest = cacheDir .. "/" .. hash(key) .. ".jpg"
   if noctalia.fileExists(dest) then files[key] = dest return dest end
+  if not backend.verified then return nil end
   pending[key] = true
   local full = url .. (string.find(url, "?", 1, true) and "&" or "?") .. "w=" .. w
   noctalia.download(full, dest .. ".part", function(ok)
@@ -214,44 +217,7 @@ end
 -- ───────────────────────── backend server ─────────────────────────
 
 local server = { starting = false, tries = 0, polling = false, waiters = {} }
-
-local function finishStart(ok)
-  server.starting = false
-  panel.setWantsSecondTicks(false)
-  local w = server.waiters
-  server.waiters = {}
-  for _, cb in ipairs(w) do cb(ok) end
-end
-
-local function startServer(cb)
-  table.insert(server.waiters, cb)
-  if server.starting then return end
-  server.starting, server.tries = true, 0
-  local py = noctalia.getConfig("python") or "python3"
-  local script = noctalia.pluginDir() .. "/novel_server/main.py"
-  local env = "NOVEL_CACHE_DIR=" .. shq(cacheDir .. "/chapters") .. " "
-  local ok = noctalia.runStream(env .. "exec " .. shq(py) .. " " .. shq(script) .. " 2>&1", function(line)
-    noctalia.log("[novel-server] " .. line)
-  end)
-  noctalia.log("[novel] backend start: py=" .. tostring(py) .. " ok=" .. tostring(ok))
-  if not ok then finishStart(false) return end
-  panel.setWantsSecondTicks(true)
-end
-
-function update()
-  if not server.starting or server.polling then return end
-  server.polling = true
-  noctalia.http({ url = API .. "/health" }, function(r)
-    server.polling = false
-    if not server.starting then return end
-    if r.ok and r.status == 200 then
-      finishStart(true)
-    else
-      server.tries = server.tries + 1
-      if server.tries >= 20 then finishStart(false) end
-    end
-  end)
-end
+local CONFLICT = "Port 5151 is in use by another program (or an old backend). Close it and retry."
 
 local function decode(r)
   local ok, v = pcall(noctalia.json.decode, r.body or "")
@@ -259,7 +225,22 @@ local function decode(r)
   return nil
 end
 
-local function apiPost(path, tbl, cb)
+-- "ours", "foreign" (something else holds the port) or "down"
+local function probe(cb)
+  noctalia.http({ url = API .. "/health" }, function(r)
+    local state = "down"
+    if r.ok then
+      local v = r.status == 200 and decode(r) or nil
+      local token = noctalia.string.trim(noctalia.readFile(tokenPath) or "")
+      local match = v and token ~= "" and v.app == "noctalia-novel" and v.token == token
+      state = match and "ours" or "foreign"
+    end
+    backend.verified = state == "ours"
+    cb(state)
+  end)
+end
+
+local function rawPost(path, tbl, cb)
   noctalia.http({
     url = API .. path, method = "POST",
     body = noctalia.json.encode(tbl),
@@ -274,50 +255,94 @@ local function apiPost(path, tbl, cb)
   end)
 end
 
--- Bring the chosen source back after a restart (the server always boots on
--- freewebnovel), then run the request.
-local function afterStart(cb, ok)
-  if not ok then cb() return end
-  if S.provider ~= "freewebnovel" then
-    apiPost("/provider/switch", { provider = S.provider }, function() cb() end)
+local function finishStart(ok, why)
+  server.starting = false
+  panel.setWantsSecondTicks(false)
+  local w = server.waiters
+  server.waiters = {}
+  local function flush()
+    for _, cb in ipairs(w) do cb(ok, why) end
+  end
+  -- The server always boots on freewebnovel: restore the chosen source
+  if ok and S.provider ~= "freewebnovel" then
+    rawPost("/provider/switch", { provider = S.provider }, flush)
   else
-    cb()
+    flush()
   end
 end
 
-local function api(path, cb, retried)
-  noctalia.http({ url = API .. path }, function(r)
-    if r.ok and r.status == 200 then
-      local v = decode(r)
-      if v and v.error then cb(nil, tostring(v.error)) else cb(v, nil) end
-    elseif not retried and not r.ok then
-      startServer(function(up)
-        afterStart(function()
-          if up then api(path, cb, true)
-          else cb(nil, "backend did not start (see Noctalia log)") end
-        end, up)
-      end)
+local function spawnServer()
+  if server.starting then return end
+  server.starting, server.tries = true, 0
+  local py = noctalia.getConfig("python") or "python3"
+  local script = noctalia.pluginDir() .. "/novel_server/main.py"
+  local env = "NOVEL_CACHE_DIR=" .. shq(cacheDir .. "/chapters")
+    .. " NOVEL_TOKEN_FILE=" .. shq(tokenPath) .. " "
+  local ok = noctalia.runStream(env .. "exec " .. shq(py) .. " " .. shq(script) .. " 2>&1", function(line)
+    noctalia.log("[novel-server] " .. line)
+  end)
+  if not ok then finishStart(false, "Backend did not start (see Noctalia log)") return end
+  panel.setWantsSecondTicks(true)
+end
+
+function update()
+  if not server.starting or server.polling then return end
+  server.polling = true
+  probe(function(state)
+    server.polling = false
+    if not server.starting then return end
+    if state == "ours" then
+      finishStart(true)
+    elseif state == "foreign" then
+      finishStart(false, CONFLICT)
     else
-      local v = decode(r)
-      cb(nil, (v and v.error) or ("request failed (HTTP " .. tostring(r.status) .. ")"))
+      server.tries = server.tries + 1
+      if server.tries >= 20 then finishStart(false, "Backend did not start (see Noctalia log)") end
     end
   end)
 end
 
--- If the backend idle-exited since last time, bring it back for covers/actions
--- without reloading the list the user was looking at.
-local function ensureServer()
-  if server.starting then return end
-  noctalia.http({ url = API .. "/health" }, function(r)
-    if r.ok and r.status == 200 then return end
-    startServer(function(up)
-      if not up then return end
-      if S.provider ~= "freewebnovel" then
-        apiPost("/provider/switch", { provider = S.provider }, function() if S.opened then render() end end)
-      elseif S.opened then
-        render()
+-- Verify the backend (starting it if needed) before anything is sent to it
+local function startServer(cb)
+  probe(function(state)
+    if state == "ours" then
+      cb(true)
+    elseif state == "foreign" then
+      cb(false, CONFLICT)
+    else
+      table.insert(server.waiters, cb)
+      spawnServer()
+    end
+  end)
+end
+
+local function apiPost(path, tbl, cb)
+  startServer(function(up, why)
+    if up then rawPost(path, tbl, cb) else cb(nil, why) end
+  end)
+end
+
+local function api(path, cb, retried)
+  startServer(function(up, why)
+    if not up then cb(nil, why) return end
+    noctalia.http({ url = API .. path }, function(r)
+      if r.ok and r.status == 200 then
+        local v = decode(r)
+        if v and v.error then cb(nil, tostring(v.error)) else cb(v, nil) end
+      elseif not retried and not r.ok then
+        api(path, cb, true)
+      else
+        local v = decode(r)
+        cb(nil, (v and v.error) or ("request failed (HTTP " .. tostring(r.status) .. ")"))
       end
     end)
+  end)
+end
+
+-- If the backend idle-exited, bring it back for covers without reloading the list
+local function ensureServer()
+  startServer(function(up)
+    if up and S.opened then render() end
   end)
 end
 
@@ -435,7 +460,7 @@ local function openChapter(ch)
       id = v.id or ch.id, title = v.title or ("Chapter " .. chNum(ch.chapter)),
       paragraphs = paras, wordCount = v.wordCount or 0,
     }
-    S.paraCount = math.min(#paras, PARA_CAP)
+    S.paraCount = #paras
     if S.paraFocus > S.paraCount then S.paraFocus = 1 end
     setLastRead(S.novel, ch)
     render()
@@ -540,10 +565,10 @@ local function bootstrap()
   if S.starting then return end
   S.starting, S.err = true, nil
   render()
-  startServer(function(up)
+  startServer(function(up, why)
     if not up then
       S.starting = false
-      S.err = "Backend did not start (see Noctalia log)"
+      S.err = why or "Backend did not start (see Noctalia log)"
       render()
       return
     end
@@ -803,10 +828,27 @@ local function progressLine(frac)
   })
 end
 
+local function windowStart()
+  return math.floor(((S.paraFocus or 1) - 1) / PARA_CAP) * PARA_CAP + 1
+end
+
+local function jumpPara(i)
+  S.paraFocus = i
+  S.prog = (i - 1) / math.max(1, S.paraCount)
+  render()
+end
+
 local function paragraphsColumn(paras)
-  local kids, n = {}, math.min(#paras, PARA_CAP)
-  local chId = S.curChId
-  for i = 1, n do
+  local kids, chId = {}, S.curChId
+  local first = windowStart()
+  local last = math.min(#paras, first + PARA_CAP - 1)
+  if first > 1 then
+    table.insert(kids, ui.button({
+      key = "p-earlier", text = "Earlier paragraphs", variant = "outline",
+      onClick = function() jumpPara(first - PARA_CAP) end,
+    }))
+  end
+  for i = first, last do
     local focused = S.paraFocus == i
     local hl = isHighlighted(chId, i)
     table.insert(kids, ui.column({
@@ -827,10 +869,10 @@ local function paragraphsColumn(paras)
       }),
     }))
   end
-  if #paras > n then
-    table.insert(kids, ui.label({
-      key = "p-rest", fontSize = 11, color = "on_surface_variant",
-      text = "… " .. (#paras - n) .. " more paragraphs not shown",
+  if last < #paras then
+    table.insert(kids, ui.button({
+      key = "p-later", text = "Continue reading (" .. (#paras - last) .. " paragraphs left)",
+      variant = "outline", onClick = function() jumpPara(last + 1) end,
     }))
   end
   return kids
@@ -879,12 +921,16 @@ local function readerView()
     progressLine(S.prog),
     readerBar(),
     ui.scroll({
-      key = "reader-" .. tostring(S.curChId or ""), flexGrow = 1,
+      key = "reader-" .. tostring(S.curChId or "") .. "-" .. windowStart(), flexGrow = 1,
       padding = PAD, gap = 4, align = "stretch",
       revealKey = "p-" .. tostring(S.paraFocus or 1),
       onScroll = function(off, max)
         off, max = tonumber(off) or 0, tonumber(max) or 0
         local f = max > 0 and off / max or 0
+        local total, first = S.paraCount or 0, windowStart()
+        if total > 0 then
+          f = (first - 1 + f * math.min(PARA_CAP, total - first + 1)) / total
+        end
         local now = noctalia.nowMs()
         if math.abs(f - (S.prog or 0)) >= 0.02 and now - (S.progMs or 0) > 80 then
           S.prog, S.progMs = f, now
@@ -966,4 +1012,3 @@ end
 function onClose()
   S.opened = false
 end
-
