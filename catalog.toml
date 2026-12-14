@@ -1313,8 +1313,8 @@ rev = "b78a83b2b9923be34f24cbc20a9a5531ebdf37c5"
 [[plugin]]
 id = "alexander/screen-toolkit"
 name = "Screen Toolkit"
-version = "2.1.3"
-updated_at = 1796530508
+version = "2.2.0"
+updated_at = 1797260881
 added_at = 1785759728
 author = "alexander"
 license = "MIT"
