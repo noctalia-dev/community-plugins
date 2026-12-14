@@ -149,8 +149,9 @@ local function weOptions(dir)
     (if type(entry.properties) == "table" then entry.properties else {})
 end
 
--- linux-wallpaperengine on the bottom layer: above Noctalia's (disabled) background surface,
--- below windows. Per-wallpaper settings override the plugin settings (fps, mute, mouse).
+-- linux-wallpaperengine on the background layer, like mpvpaper: Noctalia's wallpaper surface is
+-- destroyed while it is disabled, and on niri only background surfaces can be placed in the
+-- overview backdrop (layer-rule place-within-backdrop). Per-wallpaper settings override the plugin settings (fps, mute, mouse).
 local function lwpeArgs(name, projectJson)
   local dir = projectJson:sub(1, -14)
   local engine, props = weOptions(dir)
@@ -165,7 +166,7 @@ local function lwpeArgs(name, projectJson)
     table.insert(args, tostring(engine.clamp))
   end
   table.insert(args, "--layer")
-  table.insert(args, "bottom")
+  table.insert(args, "background")
   table.insert(args, "--fps")
   table.insert(args, tostring(math.clamp(math.floor(tonumber(pick("fps", cfg("we_fps"))) or 30), 5, 240)))
   if pick("silent", cfg("video_mute") ~= false) == true then

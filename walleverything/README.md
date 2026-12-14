@@ -120,6 +120,21 @@ reconnected; a monitor cleared with `stop-video` stays on its image.
 
 ## Notes
 
+- **niri overview.** Videos and Wallpaper Engine scenes play on the `background` layer, and Noctalia's own
+  wallpaper surface is removed while they play. If your niri config places Noctalia's wallpaper in the overview
+  backdrop, add the players to that rule, or the overview shows a plain background:
+
+  ```kdl
+  layer-rule {
+      match namespace="^noctalia-wallpaper"
+      match namespace="^mpvpaper$"
+      match namespace="^linux-wallpaperengine"
+      place-within-backdrop true
+  }
+  ```
+
+  niri gives no mouse input to surfaces in the backdrop, so with this rule Wallpaper Engine scenes do not react
+  to the mouse.
 - **Network.** The plugin talks to `moewalls.com` and `motionbgs.com` (their pages are parsed, as they have no
   API), `wallhaven.cc` (official API), `api.github.com` (one file-list request per collection, cached until
   you press the reload button next to the source; the unauthenticated limit is 60 requests per hour) and
