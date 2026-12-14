@@ -7,6 +7,8 @@ local monitors = {}
 local modesMap = {} -- connector -> { res = "1920x1080", currentHz = 144, rates = { ... } }
 local ddcBusMap = {} -- connector -> i2c bus number string
 local selectedName = nil
+local openOutput = nil
+local preserveSelectionOnOpen = false
 local brightnessMap = {} -- connector -> 0..100
 local ddcAvailable = false
 local mirrorAvailable = false
@@ -107,10 +109,10 @@ local function flushExternalBrightness()
 	end)
 end
 
-local function refreshOutputs()
+local function refreshOutputs(autoSelectFocused)
 	local raw = noctalia.outputs() or {}
 	monitors = {}
-	local focusedName = nil
+	local focusedName = (noctalia.focusedOutput and noctalia.focusedOutput()) or nil
 	local hasExternal = false
 	for _, o in ipairs(raw) do
 		local m = {
@@ -126,7 +128,7 @@ local function refreshOutputs()
 			focused = o.focused == true,
 		}
 		table.insert(monitors, m)
-		if m.focused then focusedName = m.name end
+		if not focusedName and m.focused then focusedName = m.name end
 		if isInternal(m.name) then
 			local b = readInternalBrightness()
 			if b then brightnessMap[m.name] = b end
@@ -144,7 +146,10 @@ local function refreshOutputs()
 		return a.name < b.name
 	end)
 
-	if not selectedName or not findMonitor(selectedName) then
+	openOutput = focusedName or openOutput
+	if autoSelectFocused and focusedName and findMonitor(focusedName) then
+		selectedName = focusedName
+	elseif not selectedName or not findMonitor(selectedName) then
 		selectedName = focusedName or (monitors[1] and monitors[1].name)
 	end
 
@@ -208,6 +213,7 @@ local function saveConfig(updates, rollbackMonitors, recenter)
 				-- Trigger reload explicitly in case atomic rename replaced the watched inode.
 				noctalia.umbriel.action({ action = "config-reload" })
 				if recenter then
+					preserveSelectionOnOpen = true
 					-- Re-open after compositor applies new logical size so floating panel re-centers.
 					noctalia.runAsync({ "sh", "-c", "sleep 0.15 && noctalia msg panel-close 1kaye/better-monitor-control:panel && noctalia msg panel-open 1kaye/better-monitor-control:panel" })
 				end
@@ -241,7 +247,7 @@ local function applyScale(scale)
 			position = { m.x, m.y },
 		}
 	end
-	saveConfig(updates, snapshot, true)
+	saveConfig(updates, snapshot, mon.name == openOutput)
 end
 
 local function applyRefreshRate(hz)
@@ -338,7 +344,7 @@ local function applyDrop(dragName, target)
 		updates[m.name] = { position = { m.x, m.y } }
 	end
 	selectedName = dragName
-	saveConfig(updates, snapshot, true)
+	saveConfig(updates, snapshot, false)
 end
 
 -- Clean rectangular drop zone; `accepts` restricts drops to monitors that aren't already in that slot.
@@ -768,7 +774,9 @@ function onOpen()
 	ddcAvailable = noctalia.commandExists("ddcutil")
 	mirrorAvailable = noctalia.commandExists("wl-mirror")
 	statusMsg = ""
-	refreshOutputs()
+	local autoSelect = not preserveSelectionOnOpen
+	preserveSelectionOnOpen = false
+	refreshOutputs(autoSelect)
 	render()
 end
 
