@@ -346,7 +346,7 @@ local function providerChip(entry, refreshFailed, isVertical)
                 if barNode ~= nil then rowChildren[#rowChildren + 1] = barNode end
             end
             if #parts > 0 then
-                parts[#parts + 1] = separator(isVertical)
+                parts[#parts + 1] = ui.label({ text = "·", color = "on_surface_variant", maxLines = 1 })
             end
             local target = { key = "model-click-" .. tostring(item.model), gap = isVertical and 2 or 4,
                 align = "center", onClick = function() openDetail(entry.id, item.model) end }

@@ -458,7 +458,8 @@ local function separatorCount(node, width, height)
     for _, child in ipairs(node.children or {}) do count = count + separatorCount(child, width, height) end
     return count
 end
-assert(separatorCount(countdownBar.rendered(), 1, 14) == 1, "models use the same divider as providers")
+assert(containsText(countdownBar.rendered(), "·") and separatorCount(countdownBar.rendered(), 1, 14) == 0,
+    "models must use a middle dot instead of a provider divider")
 local modelTargets = {}
 local function findModelTargets(node)
     if node.props and node.props.key and tostring(node.props.key):match("^model%-click%-") then
@@ -497,8 +498,9 @@ local report = { entries = {
 } }
 for _, vertical in ipairs({ false, true }) do
     local mixed = loadBar({ provider_limit = 3, vertical = vertical, visualization = "none", panel_view = "provider" }, report)
-    local targets = {}
+    local targets, dots = {}, 0
     local function walk(node)
+        if node.kind == "label" and node.props.text == "·" then dots = dots + 1 end
         if node.props and node.props.key and tostring(node.props.key):match("^model%-click%-") then
             targets[node.props.key] = node
         end
@@ -511,8 +513,9 @@ for _, vertical in ipairs({ false, true }) do
         assert(mixed.values.selected == "antigravity@work" and mixed.values.bar_model == family,
             "each target must select its own family and named account")
     end
-    assert(separatorCount(mixed.rendered(), vertical and 12 or 1, vertical and 1 or 14) == 5,
-        "all three model and two provider dividers must match")
+    assert(separatorCount(mixed.rendered(), vertical and 12 or 1, vertical and 1 or 14) == 2,
+        "provider dividers must remain distinct from model separators")
+    assert(dots == 3, "four models must have exactly three middle-dot separators in either orientation")
 end
 end
 
