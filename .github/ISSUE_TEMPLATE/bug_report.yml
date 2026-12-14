@@ -199,6 +199,7 @@ body:
         - lyrics
         - lyrics-carousel
         - maildir
+        - manga
         - mango-displays
         - mango_layouts
         - mangowm-keymode
