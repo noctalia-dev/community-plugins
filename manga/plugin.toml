@@ -1,7 +1,7 @@
 id           = "deadduck-09/manga"
 name         = "Manga Reader"
 version      = "1.3.0"
-plugin_api   = 43
+plugin_api   = 52
 author       = "deadduck-09"
 license      = "GPL-3.0-or-later"
 icon         = "book"
