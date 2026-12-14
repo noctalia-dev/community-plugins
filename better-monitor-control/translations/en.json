@@ -1,3 +1,5 @@
 {
-  "panel.title": "Better Monitor Control"
+  "panel": {
+    "title": "Better Monitor Control"
+  }
 }
