@@ -15,6 +15,44 @@ end
 
 local updateState = noctalia.state.get("update_state")
 
+-- A plugin whose service never started looks exactly like a slow one: the panel renders
+-- from the last state file and every button writes into the void. Compare the service
+-- heartbeat instead of guessing.
+local SERVICE_STALE_SECONDS = 180
+local optimisticChecking = false
+
+local function serviceStale()
+  local heartbeat = updateState and updateState.service_heartbeat
+  if not heartbeat then
+    return true
+  end
+  return os.time() - heartbeat > SERVICE_STALE_SECONDS
+end
+
+-- A terminal update never reports back: once `zypper dup` exits, the shell only learns
+-- about it through the next check. If that check has not come around (or the state file
+-- still says "updating" from a previous session) the panel would otherwise keep the old
+-- list and grey out its buttons forever. Older state files have no updating_since, so
+-- the last check time is the fallback.
+local UPDATING_STALE_SECONDS = 900
+
+local function updatingStale(state)
+  if not state then
+    return false
+  end
+  local busy = state.status == "UPDATING"
+    or (state.zypper and state.zypper.status == "updating")
+    or (state.flatpak and state.flatpak.status == "updating")
+  if not busy then
+    return false
+  end
+  local since = state.updating_since or 0
+  if since <= 0 then
+    since = state.last_check_timestamp or 0
+  end
+  return since > 0 and (os.time() - since) > UPDATING_STALE_SECONDS
+end
+
 local excludedZypper = {}
 local excludedFlatpak = {}
 
@@ -138,11 +176,16 @@ local function getZypperKey(pkg)
   return pkg.name or ""
 end
 
+-- The same ref can be installed system-wide and per user; those are two deployments with
+-- their own selection state, so the installation is part of the key.
 local function getFlatpakKey(pkg)
   if not pkg then
     return ""
   end
   if pkg.ref and pkg.ref ~= "" then
+    if pkg.scope and pkg.scope ~= "" then
+      return pkg.scope .. ":" .. pkg.ref
+    end
     return pkg.ref
   end
   if pkg.id and pkg.id ~= "" then
@@ -284,7 +327,7 @@ local function tr(key, params)
 end
 
 local function statusCard(state)
-  local status = state and state.status or "IDLE"
+  local status = optimisticChecking and "CHECKING" or (state and state.status or "IDLE")
   local total = state and state.total_count or 0
 
   if status == "CHECKING" then
@@ -714,6 +757,18 @@ local function renderFlatpakSection(state)
   local q = searchQuery:lower():match("^%s*(.-)%s*$") or ""
   local visibleCount = 0
 
+  -- Only worth labelling when both installations show up, otherwise every row would say
+  -- the same thing.
+  local scopeSystem, scopeUser = false, false
+  for _, pkg in ipairs(packages) do
+    if pkg.scope == "user" then
+      scopeUser = true
+    elseif pkg.scope == "system" then
+      scopeSystem = true
+    end
+  end
+  local showScope = scopeSystem and scopeUser
+
   if not flatpakCollapsed then
 
     for idx, pkg in ipairs(packages) do
@@ -742,6 +797,10 @@ local function renderFlatpakSection(state)
         end
         if pkg.is_runtime then
           subtitle = (subtitle ~= "" and (subtitle .. " · ") or "") .. tr("sections.runtime")
+        end
+        if showScope then
+          local scopeLabel = (pkg.scope == "user") and tr("sections.scope_user") or tr("sections.scope_system")
+          subtitle = (subtitle ~= "" and (subtitle .. " · ") or "") .. scopeLabel
         end
 
         local sizeLabel = (pkg.download_formatted and pkg.download_formatted ~= "") and pkg.download_formatted or (pkg.install_formatted or "")
@@ -852,7 +911,9 @@ render = function()
       key = "header-refresh",
       glyph = "refresh",
       variant = "ghost",
-      enabled = not isBusy,
+      -- Deliberately not tied to isBusy: a state stuck on "updating" (terminal update
+      -- already finished) used to disable this button, so a refresh was impossible.
+      enabled = not (state and state.status == "CHECKING"),
       tooltip = tr("actions.check_now"),
       onClick = "onCheckNow",
     }),
@@ -964,6 +1025,46 @@ render = function()
 
   local footerChildren = {}
 
+  -- No heartbeat means the background service is not running: say so, because otherwise
+  -- every button silently does nothing and the stale list looks like a normal one.
+  if serviceStale() then
+    table.insert(footerChildren, ui.row({
+      key = "service-down-hint",
+      align = "center",
+      gap = 6,
+      paddingV = 2,
+    }, {
+      ui.glyph({ name = "alert-triangle", size = 13, color = "error" }),
+      ui.label({
+        text = tr("status.service_unresponsive"),
+        fontSize = 10,
+        color = "on_surface_variant",
+        flexGrow = 1,
+        maxLines = 3,
+      }),
+    }))
+  end
+
+  -- An update that has been "in progress" for a quarter of an hour is far more likely a
+  -- terminal dup that finished without telling us. Say how to clear it.
+  if updatingStale(state) then
+    table.insert(footerChildren, ui.row({
+      key = "updating-stale-hint",
+      align = "center",
+      gap = 6,
+      paddingV = 2,
+    }, {
+      ui.glyph({ name = "refresh", size = 13, color = "tertiary" }),
+      ui.label({
+        text = tr("status.updating_stale_hint"),
+        fontSize = 10,
+        color = "on_surface_variant",
+        flexGrow = 1,
+        maxLines = 3,
+      }),
+    }))
+  end
+
   -- zypper reads a root-owned metadata cache; when the refresh through the helper failed
   -- the numbers above can be older than the repos, so say it instead of pretending.
   if enableZypper and state and state.zypper and state.zypper.metadata_stale and not isBusy then
@@ -1031,11 +1132,19 @@ function onClearSearch()
   render()
 end
 
+local lastAutoCheck = 0
+
 function onOpen(_context)
   updateState = noctalia.state.get("update_state")
   pruneExclusions(updateState)
   searchQuery = ""
   render()
+  -- Opening the panel after a terminal update is the moment the user expects the list to
+  -- be current. Ask the service once (throttled) instead of waiting for the next tick.
+  if updatingStale(updateState) and os.time() - lastAutoCheck > 120 then
+    lastAutoCheck = os.time()
+    noctalia.state.set("service_command", { action = "check_now", ts = os.time() })
+  end
 end
 
 function onClose()
@@ -1043,10 +1152,17 @@ function onClose()
 end
 
 function onCheckNow()
+  optimisticChecking = not serviceStale()
+  render()
   noctalia.state.set("service_command", { action = "check_now", ts = os.time() })
 end
 
 -- The terminal takes over from here; the panel's own progress view only matters for pkexec runs.
+function acknowledgeClick()
+  optimisticChecking = not serviceStale()
+  render()
+end
+
 local function closeIfTerminal()
   if noctalia.getConfig("update_in_terminal") ~= false then
     panel.close()
@@ -1054,6 +1170,7 @@ local function closeIfTerminal()
 end
 
 function onUpdateAll()
+  acknowledgeClick()
   local excludedZypperList = {}
   local seenZypper = {}
   if updateState and updateState.zypper and updateState.zypper.packages then
@@ -1086,6 +1203,7 @@ function onUpdateAll()
 end
 
 function onUpdateZypper()
+  acknowledgeClick()
   local excludedZypperList = {}
   local seenZypper = {}
   if updateState and updateState.zypper and updateState.zypper.packages then
@@ -1107,6 +1225,7 @@ function onUpdateZypper()
 end
 
 function onUpdateFlatpak()
+  acknowledgeClick()
   local selectedFlatpakList = {}
   if updateState and updateState.flatpak and updateState.flatpak.packages then
     for _, pkg in ipairs(updateState.flatpak.packages) do
@@ -1136,6 +1255,7 @@ end
 -- Subscribe to state changes from background service
 noctalia.state.watch("update_state", function(newState)
   updateState = newState
+  optimisticChecking = false
   pruneExclusions(newState)
   render()
 end)

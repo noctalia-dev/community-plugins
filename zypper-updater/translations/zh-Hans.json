@@ -41,11 +41,13 @@
     "runtime": "运行时",
     "zypper": "zypper · {count} 个更新",
     "zypper_selected": "zypper · 已选 {selected}/{total} 个",
-    "flatpak_hidden_runtimes": "隐藏的运行时更新：{count} 个"
+    "flatpak_hidden_runtimes": "隐藏的运行时更新：{count} 个",
+    "scope_system": "系统级",
+    "scope_user": "用户级"
   },
   "settings": {
     "allow_vendor_change": {
-      "description": "传递 --allow-vendor-change，允许软件包切换来源仓库（Tumbleweed 上使用 Packman、NVIDIA 等第三方源时必需）。",
+      "description": "传递 --allow-vendor-change，允许软件包切换来源仓库。",
       "label": "允许切换厂商"
     },
     "check_interval": {
@@ -69,7 +71,7 @@
       "label": "包含 Flatpak 运行时"
     },
     "include_vendor_changes": {
-      "description": "同时列出“只能换源安装”的包（zypper list-updates --all）。这类包来自 Packman、NVIDIA、home: 项目或 OBS 仓库等第三方源，zypper dup 常常会跳过它们，因此会一直挂在列表里。关掉这一项后，列表与终端里直接执行 zypper list-updates 的结果一致。",
+      "description": "同时列出“只能换源安装”的包（zypper list-updates --all）。",
       "label": "包含换源候选包"
     },
     "notify_on_updates": {
@@ -77,7 +79,7 @@
       "label": "有更新时通知"
     },
     "refresh_before_check": {
-      "description": "zypper 的仓库元数据存放在 root 专属缓存里，普通用户检查只能看到上次特权操作下载的内容。开启后，缓存超过六小时就自动刷新一次；手动检查时也会刷新，但距上次刷新不足 15 分钟则跳过。刷新默认走 PackageKit（pkcon）：活动会话下无需密码，写的是同一份缓存；只有在没装 PackageKit 时才退回自带的 helper。PackageKit 刷一整套 TW 源可能要几分钟，所以这些时间窗口都放得比较宽。",
+      "description": "zypper 的仓库元数据存放在 root 专属缓存里，普通用户检查只能看到上次特权操作下载的内容。开启后，刷新默认走 PackageKit（pkcon）活动会话下无需密码。",
       "label": "检查前刷新仓库元数据"
     },
     "refresh_on_update": {
@@ -115,7 +117,9 @@
     "zypper_idle": "zypper 空闲",
     "zypper_updating": "正在更新系统…",
     "zypper_waiting": "zypper 等待中…",
-    "refreshing_metadata": "正在刷新仓库元数据（首次可能较慢）…"
+    "refreshing_metadata": "正在刷新仓库元数据（首次可能较慢）…",
+    "service_unresponsive": "后台服务没有在运行，检查与更新按钮不会生效。请在插件设置里禁用再启用本插件，仍无效就运行 journalctl --user -b | grep zypper-updater 看日志。",
+    "updating_stale_hint": "更新状态已保持较长时间。如果终端里的更新已经结束，点右上角的刷新按钮重新检查。"
   },
   "summary": {
     "disk_size": "磁盘占用",

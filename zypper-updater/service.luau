@@ -8,6 +8,10 @@ local enableFlatpak = noctalia.getConfig("enable_flatpak") ~= false
 local notifyOnUpdates = noctalia.getConfig("notify_on_updates") ~= false
 local updateInTerminal = noctalia.getConfig("update_in_terminal") ~= false
 local includeFlatpakRuntimes = noctalia.getConfig("include_flatpak_runtimes") == true
+-- `--all` adds packages that can only be updated by switching them to another repository.
+-- They are what a plain `zypper list-updates` hides and what `zypper dup` often skips, so
+-- they would otherwise sit in the list forever.
+local includeVendorChanges = noctalia.getConfig("include_vendor_changes") == true
 -- zypper keeps repo metadata in a root-owned cache, so an unprivileged `list-updates`
 -- only ever sees what the last privileged run downloaded. Without refreshing that cache
 -- the list silently lags behind until the user happens to run `sudo zypper dup`.
@@ -15,20 +19,25 @@ local refreshBeforeCheck = noctalia.getConfig("refresh_before_check") ~= false
 local refreshOnUpdate = noctalia.getConfig("refresh_on_update") == true
 local allowVendorChange = noctalia.getConfig("allow_vendor_change") ~= false
 
+local SERVICE_VERSION = "1.2.0"
 local PLUGIN_ID = "hjtan9809/zypper-updater"
 local HELPER_BIN = "/usr/local/bin/zypper-updater-helper"
 
--- zypper reports "finished, but ..." as codes above 100 (100 = no updates left,
--- 102 = reboot needed, 103/104/105 = security/update/restart pending). All are
--- successful runs as far as a caller is concerned.
+-- Codes above 100 are zypper's informational results: 100/101 = patches available,
+-- 102 = reboot suggested, 103 = the package manager itself was replaced and the command
+-- has to run again. Those still mean the transaction happened.
+-- Deliberately NOT here:
+--   104 ZYPPER_EXIT_INF_CAP_NOT_FOUND - a requested package name did not match, and in
+--       non-interactive mode zypper aborts instead of installing the rest;
+--   105 ZYPPER_EXIT_ON_SIGNAL          - zypper exited on SIGINT/SIGTERM, i.e. interrupted;
+--   106 repositories were skipped, 107 a %post script failed.
+-- Treating 105 as success turned a Ctrl-C'd update into "Update complete".
 local OK_EXIT = {
   [0] = true,
   [100] = true,
   [101] = true,
   [102] = true,
   [103] = true,
-  [104] = true,
-  [105] = true,
 }
 
 local function blankSection()
@@ -51,6 +60,11 @@ local function blankSection()
     -- True when the last metadata refresh failed, i.e. the list may be out of date.
     metadata_stale = false,
     refresh_error = nil,
+    -- True when a refresh was killed halfway: some repos are current, some are not.
+    metadata_partial = false,
+    -- Diagnostics for the panel/journal: when the current/last round started and which.
+    refresh_started = nil,
+    refresh_round = nil,
   }
 end
 
@@ -88,22 +102,58 @@ local recheckRetries = 0
 local retryingCheck = false
 local lockBlocked = false
 local MAX_RECHECK_ATTEMPTS = 40
+-- A terminal update can legitimately run for a long time, and every minute we spend
+-- retrying while zypper holds the lock must not eat the budget: that is what left the
+-- panel sitting on the pre-update list after a slow dup. The wall clock is the real
+-- bound; the attempt counter only limits *unproductive* retries.
+local terminalUpdatePending = false
+local recheckStartedAt = 0
+local RECHECK_WINDOW_SECONDS = 5400
+local recheckConsumed = 0
 local runningKernel = nil
 -- A check spans several async hops; if any of them never calls back (spawn failure,
 -- killed process, a wrapper that swallows the result) finalize() would never run and
 -- the UI would sit on "Checking…" forever. This bounds the whole cycle.
 local checkStartedAt = 0
-local CHECK_WATCHDOG_SECONDS = 900
--- Repo metadata older than this is refreshed before a check. PackageKit can spend several
--- minutes downloading metadata for a full Tumbleweed repo set, so this is deliberately
--- generous: six hours of TW snapshots is a small price for not stalling every check.
-local METADATA_MAX_AGE = 21600
--- Even a manual check will not re-refresh a cache written this recently: clicking the
--- button twice must not queue a second multi-minute download.
-local MIN_REFRESH_GAP = 900
+-- Must stay above one refresh round plus the two list-updates runs, otherwise a slow
+-- first refresh gets abandoned halfway and its cache looks "fresh but incomplete".
+local CHECK_WATCHDOG_SECONDS = 1500
+-- Repo metadata older than this is refreshed before a check. Two speeds exist and they are
+-- an order of magnitude apart, so the windows differ per path:
+--  * zypper refresh (through the helper) first downloads each repomd.xml only and compares
+--    checksums, so an unchanged repo costs a few KB and finishes in seconds -> 1 hour is fine.
+--  * PackageKit's force refresh re-downloads every repo unconditionally, which on this setup
+--    takes minutes -> six hours, and never twice within 15 minutes.
+local METADATA_MAX_AGE_FAST = 3600
+local METADATA_MAX_AGE_SLOW = 21600
+local MIN_REFRESH_GAP_FAST = 120
+local MIN_REFRESH_GAP_SLOW = 900
+-- How long one refresh round may take. The first refresh after a service start has to
+-- download every repo from scratch on a cold cache, which on a slow mirror is minutes,
+-- so it gets a much larger budget than the incremental rounds that follow.
+local REFRESH_BUDGET_FIRST = 1200
+local REFRESH_BUDGET_LATER = 600
+local REFRESH_ATTEMPT_TIMEOUT_MS = 600000
+-- A round that fails or times out is retried automatically, twice. Retries are driven by
+-- the timer tick (60 s apart) so the UI keeps answering in between instead of freezing on
+-- a spinner for another ten minutes.
+local MAX_REFRESH_ROUNDS = 3
+
 -- Set by user-initiated checks (panel button, launcher, `noctalia msg ... check`): those must
 -- see the real remote state, so the age test is skipped for them.
 local forceRefreshNext = false
+-- Bookkeeping for the refresh itself:
+--  * refreshOkLast  nil = not tried in this session, true = cache current, false = failed.
+--    A failed round must not be hidden behind the minimum gap, otherwise the next button
+--    press just re-reads the same stale cache and reports "no updates".
+--  * refreshRoundsUsed counts rounds of the current attempt (1 initial + up to 2 retries).
+--  * pendingRefreshRetry is set when a round failed and the timer should try again.
+local refreshOkLast = nil
+local refreshRoundsUsed = 0
+local pendingRefreshRetry = false
+local firstRefreshDone = false
+local refreshDeadline = 0
+local lastRefreshAttemptAt = 0
 
 local function formatBytes(bytes)
   if not bytes or bytes <= 0 then
@@ -303,6 +353,7 @@ end
 -- state machine would then never reach a terminal state and the UI would sit in
 -- "Checking…" forever. Both helpers therefore swallow their own errors.
 local function publishState()
+  state.service_heartbeat = os.time()
   local ok, err = pcall(function()
     noctalia.state.set("update_state", state)
   end)
@@ -414,7 +465,9 @@ local function parseUpdateSlice(job)
 
     local head = raw:sub(hs, gt)
     local name = attrValue(head, ATTR_NAME)
-    if name and name ~= "" then
+    -- Names reach a privileged `zypper update` later, so validate them at the source:
+    -- repository output is not a trusted input just because it is XML.
+    if name and name ~= "" and isValidPackageName(name) then
       local arch = attrValue(head, ATTR_ARCH) or ""
       local key = name .. "." .. arch
       if not seen[key] then
@@ -539,22 +592,74 @@ end
 -- helper is kept as a fallback for machines without PackageKit.
 local REFRESH_FRESH_WINDOW = 300 -- seconds; a cache touched this recently counts as refreshed
 
-local function firstLine(text)
-  if not text then
+-- zypper refresh itself is incremental; PackageKit is not. Prefer the former whenever the
+-- passwordless helper is in place, and keep PackageKit for machines without it.
+local function fastRefreshAvailable()
+  return noctalia.fileExists(HELPER_BIN) and noctalia.commandExists("pkexec")
+end
+
+-- zypper keeps its transaction lock in /run/zypp.pid and deletes it on exit. Both the
+-- pid file and /proc are world readable, so this answers "is an update still running?"
+-- without privileges. Without the probe every refresh attempt during a terminal `dup`
+-- could only fail with "System management is locked", which used to be recorded as a
+-- real refresh failure (and retried forever).
+local function zypperLockPid()
+  local text = noctalia.readFile("/run/zypp.pid")
+  if type(text) ~= "string" then
     return nil
   end
-  local line = noctalia.string.trim(text:match("([^\n]*)") or "")
-  if line == "" then
+  local pid = text:match("(%d+)")
+  if not pid then
     return nil
   end
-  if #line > 80 then
-    line = line:sub(1, 80) .. "…"
+  if noctalia.fileExists("/proc/" .. pid) then
+    return pid
   end
-  return line
+  return nil
+end
+
+local function metadataMaxAge()
+  if fastRefreshAvailable() then
+    return METADATA_MAX_AGE_FAST
+  end
+  return METADATA_MAX_AGE_SLOW
+end
+
+local function minRefreshGap()
+  if fastRefreshAvailable() then
+    return MIN_REFRESH_GAP_FAST
+  end
+  return MIN_REFRESH_GAP_SLOW
+end
+
+-- One refresh round gets a wall-clock budget instead of a per-command timeout alone: the
+-- sum of the attempts must not exceed it, otherwise the watchdog would abandon the check
+-- while a third attempt is still downloading.
+local function refreshBudget()
+  if firstRefreshDone then
+    return REFRESH_BUDGET_LATER
+  end
+  return REFRESH_BUDGET_FIRST
 end
 
 local function refreshAttempts()
   local attempts = {}
+  -- Split the round's budget across the attempts up front instead of letting the first
+  -- one swallow all of it: a single hung mirror must not be able to starve the fallbacks.
+  local budgetMs = refreshBudget() * 1000
+  local helperTimeout = math.min(REFRESH_ATTEMPT_TIMEOUT_MS, math.floor(budgetMs * 0.45))
+  local pkconTimeout = math.min(REFRESH_ATTEMPT_TIMEOUT_MS * 2, math.floor(budgetMs * 0.7))
+  -- Helper first: `zypper refresh` only re-downloads repos whose repomd checksum changed,
+  -- while `pkcon refresh force` ignores checksums and fetches everything again. On a full
+  -- Tumbleweed repo set that is seconds versus minutes for the same result.
+  if noctalia.fileExists(HELPER_BIN) then
+    if noctalia.commandExists("pkexec") then
+      table.insert(attempts, { name = "pkexec helper", args = { "pkexec", HELPER_BIN, "refresh" }, tolerant = true, timeout = helperTimeout })
+    end
+    if noctalia.commandExists("sudo") then
+      table.insert(attempts, { name = "sudo helper", args = { "sudo", "-n", HELPER_BIN, "refresh" }, tolerant = true, timeout = helperTimeout })
+    end
+  end
   -- Look for pkcon both the normal way and where distributions usually put it: this path
   -- must not silently disappear because a lookup returned false.
   local pkcon
@@ -565,31 +670,31 @@ local function refreshAttempts()
   end
   if pkcon then
     -- `force` is what makes PackageKit ignore its own cache age and really download.
-    table.insert(attempts, { name = "pkcon", args = { pkcon, "refresh"}, tolerant = false, timeout = 600000 })
-  end
-  if noctalia.fileExists(HELPER_BIN) then
-    if noctalia.commandExists("pkexec") then
-      table.insert(attempts, { name = "pkexec helper", args = { "pkexec", HELPER_BIN, "refresh" }, tolerant = true, timeout = 300000 })
-    end
-    if noctalia.commandExists("sudo") then
-      table.insert(attempts, { name = "sudo helper", args = { "sudo", "-n", HELPER_BIN, "refresh" }, tolerant = true, timeout = 300000 })
-    end
+    table.insert(attempts, { name = "pkcon", args = { pkcon, "refresh", "force" }, tolerant = false, timeout = pkconTimeout })
   end
   return attempts
 end
 
 -- The goal is a fresh cache, not a particular exit code: PackageKit returns non-zero for
 -- partial failures and can be killed by our own timeout while still having written the
--- metadata. So a recently touched cache counts as success even if every attempt "failed".
-local function confirmFresh(onDone, reason)
+-- metadata. So a recently touched cache counts as usable even if every attempt "failed" -
+-- but a round that was cut short only refreshed part of the repos, so it is marked
+-- partial and one more round is scheduled in the background.
+local function confirmFresh(onDone, reason, partial)
   withMetadataAge(function(age)
     if age and age <= REFRESH_FRESH_WINDOW then
       print("[zypper-updater] metadata cache was written " .. tostring(age) .. "s ago; treating refresh as done")
       state.zypper.refresh_error = nil
+      state.zypper.metadata_partial = partial == true
+      if partial and refreshRoundsUsed < MAX_REFRESH_ROUNDS then
+        pendingRefreshRetry = true
+        print("[zypper-updater] refresh was cut short; scheduling a round to finish it")
+      end
       onDone(true)
       return
     end
     state.zypper.refresh_error = reason
+    state.zypper.metadata_partial = false
     print("[zypper-updater] metadata refresh failed: " .. tostring(reason))
     onDone(false)
   end)
@@ -598,9 +703,22 @@ end
 local function runAttempt(attempts, index, reasons, onDone)
   local attempt = attempts[index]
   if not attempt then
-    confirmFresh(onDone, table.concat(reasons, "; "))
+    confirmFresh(onDone, table.concat(reasons, "; "), false)
     return
   end
+  -- Never let one attempt overrun the round's budget: a single hung mirror would eat the
+  -- whole allowance and leave the later attempts (pkcon) no time to run at all.
+  local remaining = refreshDeadline - os.time()
+  if remaining < 10 then
+    table.insert(reasons, "refresh budget of " .. tostring(refreshBudget()) .. "s used up")
+    confirmFresh(onDone, table.concat(reasons, "; "), true)
+    return
+  end
+  local timeout = attempt.timeout
+  if timeout > remaining * 1000 then
+    timeout = remaining * 1000
+  end
+
   noctalia.runAsync(attempt.args, function(result)
     local code = tonumber(result and result.exitCode)
     -- 0 is clean; 100-107 are zypper's informational results (a repo that failed to
@@ -609,6 +727,7 @@ local function runAttempt(attempts, index, reasons, onDone)
     if ok then
       print("[zypper-updater] repository metadata refreshed via " .. attempt.name)
       state.zypper.refresh_error = nil
+      state.zypper.metadata_partial = false
       onDone(true)
       return
     end
@@ -628,27 +747,48 @@ local function runAttempt(attempts, index, reasons, onDone)
     -- partial failures, and our own timeout can kill it mid-write. Check the cache before
     -- escalating to the privileged fallbacks.
     withMetadataAge(function(age)
-      if age and age <= REFRESH_FRESH_WINDOW then
+      if age and age <= REFRESH_FRESH_WINDOW and not (result and result.timedOut) then
         print("[zypper-updater] cache was still written; treating refresh as done")
         state.zypper.refresh_error = nil
+        state.zypper.metadata_partial = false
         onDone(true)
+        return
+      end
+      if age and age <= REFRESH_FRESH_WINDOW and result and result.timedOut then
+        -- Killed mid-download: some repos are current, the rest are not. Escalate to the
+        -- next attempt if the budget allows, otherwise report a partial refresh.
+        if index < #attempts and refreshDeadline - os.time() > 10 then
+          runAttempt(attempts, index + 1, reasons, onDone)
+          return
+        end
+        confirmFresh(onDone, table.concat(reasons, "; "), true)
         return
       end
       runAttempt(attempts, index + 1, reasons, onDone)
     end)
-  end, attempt.timeout)
+  end, timeout)
 end
 
 local function refreshMetadata(onDone)
   local attempts = refreshAttempts()
   if #attempts == 0 then
-    confirmFresh(onDone, "no pkcon and no helper available")
+    confirmFresh(onDone, "no pkcon and no helper available", false)
     return
   end
-  print("[zypper-updater] refreshing repository metadata")
+  refreshRoundsUsed = refreshRoundsUsed + 1
+  refreshDeadline = os.time() + refreshBudget()
+  lastRefreshAttemptAt = os.time()
+  -- This round is the queued retry: clear the flag now so a success is not mistaken for
+  -- "another round still pending".
+  pendingRefreshRetry = false
+  print("[zypper-updater] refreshing repository metadata (round "
+    .. tostring(refreshRoundsUsed) .. "/" .. tostring(MAX_REFRESH_ROUNDS)
+    .. ", budget " .. tostring(refreshBudget()) .. "s)")
   -- A slow PackageKit refresh blocks the check for minutes; say so instead of leaving the
   -- panel on a generic "checking" card.
   state.zypper.status = "refreshing"
+  state.zypper.refresh_started = os.time()
+  state.zypper.refresh_round = refreshRoundsUsed
   publishState()
   runAttempt(attempts, 1, {}, onDone)
 end
@@ -678,6 +818,8 @@ local function checkZypper(onFinished, isRetry)
       "--no-refresh",
       "list-updates",
     }
+    if includeVendorChanges then
+      table.insert(args, "--all")
     end
 
     noctalia.runAsync(args, function(result)
@@ -696,7 +838,7 @@ local function checkZypper(onFinished, isRetry)
       parseUpdateXml(raw, function(packages)
         applyZypperResult(raw, packages, result, onFinished)
       end)
-    end, 120000)
+    end, 180000)
   end
 
   local forced = forceRefreshNext
@@ -708,22 +850,66 @@ local function checkZypper(onFinished, isRetry)
   end
 
   local function afterRefresh(ok)
+    refreshOkLast = ok
     state.zypper.metadata_stale = not ok
     state.zypper.status = "checking"
     if ok then
       state.zypper.refresh_error = nil
+      if not state.zypper.metadata_partial then
+        refreshRoundsUsed = 0
+        pendingRefreshRetry = false
+      end
+      -- metadata_partial keeps the round that confirmFresh queued to finish the job.
+    elseif refreshRoundsUsed < MAX_REFRESH_ROUNDS then
+      -- The round failed or was cut short; let the timer run another one instead of
+      -- leaving the user with a stale list and no way to tell why.
+      pendingRefreshRetry = true
+      print("[zypper-updater] refresh round " .. tostring(refreshRoundsUsed) .. "/"
+        .. tostring(MAX_REFRESH_ROUNDS) .. " did not finish; a retry is queued")
+    else
+      pendingRefreshRetry = false
+      print("[zypper-updater] metadata refresh failed after " .. tostring(refreshRoundsUsed) .. " rounds")
     end
+    firstRefreshDone = true
     runList()
+  end
+
+  -- An update started in a terminal owns the zypper lock. A refresh attempt can only
+  -- answer "System management is locked", which is not a metadata problem: wait for the
+  -- lock and just list what we have.
+  local lockPid = zypperLockPid()
+  if lockPid then
+    print("[zypper-updater] zypper lock held by pid " .. tostring(lockPid) .. "; listing with the current cache")
+    state.zypper.status = "checking"
+    runList()
+    return
+  end
+
+  -- Giving up does not mean never trying again: an hour after the last failed round the
+  -- budget starts over, so a mirror that was down at breakfast heals by itself.
+  if refreshOkLast == false and refreshRoundsUsed >= MAX_REFRESH_ROUNDS
+    and os.time() - lastRefreshAttemptAt > 3600 then
+    print("[zypper-updater] an hour has passed since the failed refresh; starting a new round budget")
+    refreshRoundsUsed = 0
   end
 
   -- A manual check has to reflect the repos right now; an interval check only refreshes
   -- when the cache has gone stale, so a 5-minute interval does not mean 5-minute downloads.
   if forced then
     withMetadataAge(function(age)
-      if age and age < MIN_REFRESH_GAP then
+      -- Only skip the download when the previous round actually succeeded. A failed round
+      -- leaves a freshly *touched* but incomplete cache behind, and skipping on that is
+      -- exactly what made a second press repeat the same empty list.
+      if refreshOkLast ~= false and not state.zypper.metadata_partial
+        and age and age < minRefreshGap() then
         print("[zypper-updater] metadata was refreshed " .. tostring(age) .. "s ago; skipping manual refresh")
         state.zypper.metadata_stale = false
         state.zypper.refresh_error = nil
+        runList()
+        return
+      end
+      if refreshRoundsUsed >= MAX_REFRESH_ROUNDS then
+        print("[zypper-updater] refresh rounds exhausted; listing with the current cache")
         runList()
         return
       end
@@ -733,7 +919,8 @@ local function checkZypper(onFinished, isRetry)
   end
 
   withMetadataAge(function(age)
-    if age and age < METADATA_MAX_AGE then
+    if refreshOkLast ~= false and not state.zypper.metadata_partial
+      and age and age < metadataMaxAge() then
       -- The cache is inside the freshness window, so nothing is stale: clear a flag left
       -- over from an earlier failed refresh instead of showing it forever.
       state.zypper.metadata_stale = false
@@ -741,38 +928,145 @@ local function checkZypper(onFinished, isRetry)
       runList()
       return
     end
+    if refreshRoundsUsed >= MAX_REFRESH_ROUNDS then
+      runList()
+      return
+    end
     refreshMetadata(afterRefresh)
   end)
 end
 
--- A Flatpak *system* installation cannot be deployed by an unprivileged user: flatpak
--- asks polkit for org.freedesktop.Flatpak.update and a plain session is usually denied
--- ("Flatpak system operation Deploy not allowed for user"). So system installs need
--- sudo (terminal) or the privileged helper (background).
-local function flatpakNeedsRoot()
-  if state.flatpak and state.flatpak.system_install == true then
-    return true
-  end
-  -- The default system installation lives below /var/lib/flatpak; a per-user one lives
-  -- in ~/.local/share/flatpak and needs no privileges.
+-- Flatpak has two installations and they need opposite treatment: a *system* installation
+-- must be deployed by root, a *per-user* one must not be (`sudo flatpak update` looks at
+-- root's own installation, which usually does not exist, so a user app listed in the panel
+-- could never update). "A system installation exists" is therefore NOT a reason to run
+-- everything as root - the scope is tracked per row instead.
+local function flatpakSystemPresent()
   return noctalia.fileExists("/var/lib/flatpak/repo") or noctalia.fileExists("/var/lib/flatpak/app")
 end
 
-local function flatpakUpdateArgs(selected)
-  local args = {}
-  if flatpakNeedsRoot() then
+-- Ref -> installation, from the rows we listed. Rows written by an older build carry no
+-- scope, so fall back to the old rule for those.
+local function flatpakScopeOf(ref)
+  for _, pkg in ipairs((state.flatpak and state.flatpak.packages) or {}) do
+    if pkg.ref == ref then
+      return pkg.scope or (flatpakSystemPresent() and "system" or "user")
+    end
+  end
+  return flatpakSystemPresent() and "system" or "user"
+end
+
+-- Terminal form. The helper wraps flatpak for the system installation (polkit, no password
+-- prompt); a user installation runs as the desktop user with --user and no prefix at all.
+local function flatpakCommandFor(refs, scope)
+  local cmd
+  if scope == "system" then
+    if noctalia.fileExists(HELPER_BIN) and noctalia.commandExists("pkexec") then
+      cmd = "pkexec " .. HELPER_BIN .. " flatpak"
+    elseif noctalia.commandExists("pkexec") then
+      cmd = "pkexec flatpak update -y --noninteractive"
+    else
+      cmd = (noctalia.commandExists("sudo") and "sudo " or "") .. "flatpak update -y --noninteractive"
+    end
+  else
+    cmd = "flatpak update -y --noninteractive --user"
+  end
+  for _, ref in ipairs(refs or {}) do
+    cmd = cmd .. " " .. shellQuote(ref)
+  end
+  return cmd
+end
+
+-- Background form: the same split, as an argument vector.
+local function flatpakUpdateArgs(refs, scope)
+  local args
+  if scope == "system" then
     if noctalia.fileExists(HELPER_BIN) then
       args = { "pkexec", HELPER_BIN, "flatpak" }
     else
       args = { "pkexec", "flatpak", "update", "-y", "--noninteractive" }
     end
   else
-    args = { "flatpak", "update", "-y", "--noninteractive" }
+    args = { "flatpak", "update", "-y", "--noninteractive", "--user" }
   end
-  for _, ref in ipairs(selected or {}) do
+  for _, ref in ipairs(refs or {}) do
     table.insert(args, ref)
   end
   return args
+end
+
+local FLATPAK_SCOPES = { "system", "user" }
+
+-- Installations that actually have something pending, as seen by the last check.
+local function flatpakScopesToUpdate()
+  local present = state.flatpak and state.flatpak.scopes
+  local out = {}
+  for _, scope in ipairs(FLATPAK_SCOPES) do
+    local has
+    if type(present) == "table" then
+      has = present[scope] == true
+    else
+      -- State written by a build that did not track scopes: the system installation is
+      -- all those builds could ever update, so do not invent a user one.
+      has = (scope == "system" and flatpakSystemPresent())
+        or (scope == "user" and not flatpakSystemPresent())
+    end
+    if has then
+      table.insert(out, scope)
+    end
+  end
+  if #out == 0 then
+    table.insert(out, flatpakSystemPresent() and "system" or "user")
+  end
+  return out
+end
+
+-- The panel sends "system:<ref>" / "user:<ref>" so the same ref installed twice stays two
+-- rows; a bare ref (older panel build) is resolved from the last check.
+local function parseFlatpakSelection(entry)
+  if type(entry) ~= "string" then
+    return nil, nil
+  end
+  local scope, ref = entry:match("^(%a+):(.+)$")
+  if scope and (scope == "system" or scope == "user") and isValidFlatpakId(ref) then
+    return scope, ref
+  end
+  if isValidFlatpakId(entry) then
+    return nil, entry
+  end
+  return nil, nil
+end
+
+-- What to run, split per installation. `items` nil means "everything pending"; a list is
+-- the subset selected in the panel, as {"scope","ref"} records. Splitting matters: a
+-- user-installed app must NOT be handed to sudo/pkexec, or it can never update.
+local function flatpakPlan(items)
+  local plan = {}
+  if items and #items > 0 then
+    local byScope = {}
+    for _, item in ipairs(items) do
+      local scope, ref
+      if type(item) == "table" then
+        ref = item.ref
+        scope = item.scope
+      else
+        ref = item
+      end
+      scope = scope or flatpakScopeOf(ref)
+      byScope[scope] = byScope[scope] or {}
+      table.insert(byScope[scope], ref)
+    end
+    for _, scope in ipairs(FLATPAK_SCOPES) do
+      if byScope[scope] then
+        table.insert(plan, { scope = scope, refs = byScope[scope] })
+      end
+    end
+  else
+    for _, scope in ipairs(flatpakScopesToUpdate()) do
+      table.insert(plan, { scope = scope, refs = nil })
+    end
+  end
+  return plan
 end
 
 local function checkFlatpak(onFinished, isRetry)
@@ -793,53 +1087,39 @@ local function checkFlatpak(onFinished, isRetry)
 
   state.flatpak.status = "checking"
   state.flatpak.error = nil
-  state.flatpak.system_install = flatpakNeedsRoot()
+  state.flatpak.system_install = flatpakSystemPresent()
+
+  local packages = {}
+  local seen = {}
+  local flatpakTotalDownload = 0
+  local flatpakTotalInstall = 0
+  local hiddenRuntimes = 0
+  local scopesOk = 0
+  local firstError = nil
+  local scopesPresent = {}
 
   -- Tab-separated columns instead of `-j`: the JSON key names are not part of flatpak's
   -- documented interface and differ between builds, while the column order is exactly
-  -- what was requested. One call for everything, too — `--app` alone would hide runtime
-  -- updates and make "nothing to do" indistinguishable from "only runtimes pending".
-  local flatpakArgs = {
-    "flatpak",
-    "remote-ls",
-    "--updates",
-    -- Locale extensions are hidden without --all, yet `flatpak update` counts them
-    -- (org.gnome.Platform.Locale is often the bigger half of the download). Debug
-    -- extensions come along with --all and are dropped below.
-    "--all",
-    "--columns=application,name,version,branch,origin,installed-size,download-size,ref",
-  }
+  -- what was requested. `--all` because `flatpak update` counts locale extensions that
+  -- plain `remote-ls` hides; `.Debug` rows are dropped below.
+  local function rowsFor(scope)
+    return {
+      "flatpak",
+      "remote-ls",
+      "--" .. scope,
+      "--updates",
+      "--all",
+      "--columns=application,name,version,branch,origin,installed-size,download-size,ref",
+    }
+  end
 
-  noctalia.runAsync(flatpakArgs, function(result)
-    if result.timedOut then
-      if not isRetry then
-        print("[zypper-updater] Flatpak check timed out; retrying once...")
-        checkFlatpak(onFinished, true)
-        return
-      end
-      resetSection(state.flatpak, "error", "Flatpak check timed out")
-      onFinished(false)
-      return
-    end
-
-    if tonumber(result.exitCode) ~= 0 then
-      resetSection(state.flatpak, "error", errText(result, "Flatpak check failed"))
-      onFinished(false)
-      return
-    end
-
-    local raw = noctalia.string.trim(result.stdout)
+  local function consume(scope, result)
+    scopesOk = scopesOk + 1
+    scopesPresent[scope] = true
+    local raw = noctalia.string.trim((result and result.stdout) or "")
     if raw == "" then
-      resetSection(state.flatpak, "done", nil)
-      onFinished(true)
       return
     end
-
-    local packages = {}
-    local flatpakTotalDownload = 0
-    local flatpakTotalInstall = 0
-    local hiddenRuntimes = 0
-
     for line in raw:gmatch("[^\r\n]+") do
       local cols = splitTabs(line)
       local appId = cols[1] or ""
@@ -866,77 +1146,125 @@ local function checkFlatpak(onFinished, isRetry)
             -- and stable, unlike a placeholder.
             label = id ~= "" and id or ref
           end
-          local dlBytes = parseSizeToBytes(dlText)
-          local instBytes = parseSizeToBytes(instText)
-          flatpakTotalDownload = flatpakTotalDownload + dlBytes
-          flatpakTotalInstall = flatpakTotalInstall + instBytes
+          -- The same ref can be installed in both installations; they are separate rows
+          -- because they are separate deployments with separate versions.
+          local dedupeKey = scope .. ":" .. ref
+          if ref == "" or not seen[dedupeKey] then
+            seen[dedupeKey] = true
+            local dlBytes = parseSizeToBytes(dlText)
+            local instBytes = parseSizeToBytes(instText)
+            flatpakTotalDownload = flatpakTotalDownload + dlBytes
+            flatpakTotalInstall = flatpakTotalInstall + instBytes
 
-          table.insert(packages, {
-            name = label,
-            id = id,
-            ref = ref,
-            version = version ~= "" and version or branch,
-            branch = branch,
-            origin = origin,
-            is_runtime = isRuntime,
-            download_bytes = dlBytes,
-            install_bytes = instBytes,
-            download_formatted = dlText ~= "" and dlText or formatBytes(dlBytes),
-            install_formatted = instText ~= "" and instText or formatBytes(instBytes),
-          })
+            table.insert(packages, {
+              name = label,
+              id = id,
+              ref = ref,
+              scope = scope,
+              version = version ~= "" and version or branch,
+              branch = branch,
+              origin = origin,
+              is_runtime = isRuntime,
+              download_bytes = dlBytes,
+              install_bytes = instBytes,
+              download_formatted = dlText ~= "" and dlText or formatBytes(dlBytes),
+              install_formatted = instText ~= "" and instText or formatBytes(instBytes),
+            })
+          end
         end
       end
     end
+  end
 
-      state.flatpak.count = #packages
-      state.flatpak.packages = packages
-      state.flatpak.hidden_runtimes = hiddenRuntimes
+  local function finish()
+    state.flatpak.count = #packages
+    state.flatpak.scopes = scopesPresent
+    state.flatpak.packages = packages
+    state.flatpak.hidden_runtimes = hiddenRuntimes
 
-      if #packages > 0 then
-        -- Same rule as for zypper: settle the section first, then compute the disk
-        -- delta in a follow-up call that is allowed to fail silently.
-        state.flatpak.total_download_bytes = flatpakTotalDownload
-        state.flatpak.total_install_bytes = flatpakTotalInstall
-        state.flatpak.total_download_formatted = formatBytes(flatpakTotalDownload)
-        state.flatpak.total_install_formatted = formatBytes(flatpakTotalInstall)
-        state.flatpak.status = "done"
-        state.flatpak.error = nil
-        onFinished(true)
+    if #packages > 0 then
+      -- Same rule as for zypper: settle the section first, then compute the disk
+      -- delta in a follow-up call that is allowed to fail silently.
+      state.flatpak.total_download_bytes = flatpakTotalDownload
+      state.flatpak.total_install_bytes = flatpakTotalInstall
+      state.flatpak.total_download_formatted = formatBytes(flatpakTotalDownload)
+      state.flatpak.total_install_formatted = formatBytes(flatpakTotalInstall)
+      state.flatpak.status = "done"
+      state.flatpak.error = nil
+      onFinished(true)
 
-        noctalia.runAsync({ "flatpak", "list", "--columns=ref,size" }, function(resList)
-          local oldFpSizes = {}
-          if resList and resList.stdout and resList.stdout ~= "" then
-            for line in resList.stdout:gmatch("[^\r\n]+") do
-              local ref, sz = line:match("(%S+)%s+(.+)")
-              if ref and sz then
-                local b = parseSizeToBytes(sz)
-                oldFpSizes[ref] = b
-                local shortRef = ref:gsub("^[^/]+/", "")
-                oldFpSizes[shortRef] = b
-              end
+      noctalia.runAsync({ "flatpak", "list", "--columns=ref,size" }, function(resList)
+        local oldFpSizes = {}
+        if resList and resList.stdout and resList.stdout ~= "" then
+          for line in resList.stdout:gmatch("[^\r\n]+") do
+            local ref, sz = line:match("(%S+)%s+(.+)")
+            if ref and sz then
+              local b = parseSizeToBytes(sz)
+              oldFpSizes[ref] = b
+              local shortRef = ref:gsub("^[^/]+/", "")
+              oldFpSizes[shortRef] = b
             end
           end
+        end
 
-          local fpTotalDelta = 0
-          for _, pkg in ipairs(packages) do
-            local shortRef = (pkg.ref or ""):gsub("^[^/]+/", "")
-            local oldSize = oldFpSizes[pkg.ref] or oldFpSizes[shortRef] or 0
-            local delta = (pkg.install_bytes or 0) - oldSize
-            pkg.delta_bytes = delta
-            pkg.delta_formatted = formatDeltaBytes(delta)
-            fpTotalDelta = fpTotalDelta + delta
-          end
+        local fpTotalDelta = 0
+        for _, pkg in ipairs(packages) do
+          local shortRef = (pkg.ref or ""):gsub("^[^/]+/", "")
+          -- An unknown old size (for example a per-user install that the default listing
+          -- did not cover) is reported as no change instead of a bogus full download.
+          local oldSize = oldFpSizes[pkg.ref] or oldFpSizes[shortRef]
+          local delta = oldSize and ((pkg.install_bytes or 0) - oldSize) or 0
+          pkg.delta_bytes = delta
+          pkg.delta_formatted = oldSize and formatDeltaBytes(delta) or ""
+          fpTotalDelta = fpTotalDelta + delta
+        end
 
-          state.flatpak.total_delta_bytes = fpTotalDelta
-          state.flatpak.total_delta_formatted = formatDeltaBytes(fpTotalDelta)
-          publishState()
-          saveState()
-        end, 10000)
-      else
-        resetSection(state.flatpak, "done", nil)
-        onFinished(true)
+        state.flatpak.total_delta_bytes = fpTotalDelta
+        state.flatpak.total_delta_formatted = formatDeltaBytes(fpTotalDelta)
+        publishState()
+        saveState()
+      end, 10000)
+    else
+      resetSection(state.flatpak, "done", nil)
+      onFinished(true)
+    end
+  end
+
+  local scopeIndex = 1
+  local function nextScope()
+    if scopeIndex > #FLATPAK_SCOPES then
+      if scopesOk == 0 then
+        resetSection(state.flatpak, "error", firstError or "Flatpak check failed")
+        onFinished(false)
+        return
       end
-  end, 30000)
+      finish()
+      return
+    end
+    local scope = FLATPAK_SCOPES[scopeIndex]
+    scopeIndex = scopeIndex + 1
+
+    noctalia.runAsync(rowsFor(scope), function(result)
+      if result and result.timedOut then
+        if not isRetry then
+          print("[zypper-updater] Flatpak check timed out; retrying once...")
+          checkFlatpak(onFinished, true)
+          return
+        end
+        firstError = firstError or "Flatpak check timed out"
+      elseif tonumber(result and result.exitCode) ~= 0 then
+        -- A missing installation answers non-zero too ("No installations"), which is not
+        -- an error as long as the other scope produced something.
+        firstError = firstError or errText(result, "Flatpak check failed (" .. scope .. ")")
+        print("[zypper-updater] flatpak " .. scope .. " listing failed: " .. tostring(firstError))
+      else
+        consume(scope, result)
+      end
+      nextScope()
+    end, 30000)
+  end
+
+  nextScope()
 end
 
 -- zypper has no transaction history command. /var/log/zypp/history is the record, but it
@@ -1099,6 +1427,12 @@ local function checkAll(force)
       state.zypper.status = "updating"
       state.zypper.error = nil
       state.error_message = nil
+      if recheckConsumed > 0 then
+        -- Waiting for the lock is not an attempt that failed: give the minute back so a
+        -- long dup cannot exhaust the budget before it finishes.
+        recheckRetries = math.min(recheckRetries + 1, MAX_RECHECK_ATTEMPTS)
+        recheckConsumed = recheckConsumed - 1
+      end
     elseif state.zypper.error and state.flatpak.error then
       state.status = "ERROR"
       state.error_message = state.zypper.error .. " | " .. state.flatpak.error
@@ -1113,10 +1447,23 @@ local function checkAll(force)
       state.error_message = nil
     end
 
-    -- A clean answer ends the post-update re-check loop.
+    if state.status ~= "UPDATING" then
+      -- Only a genuinely running update may keep this stamp; anything else would leave the
+      -- "update still running" hint (and the busy state) alive forever.
+      state.updating_since = nil
+    end
+
+    -- A clean answer ends the post-update re-check loop. Also drop "updating", otherwise
+    -- the panel keeps the update button disabled after the terminal has finished.
     if not lockBlocked and not state.zypper.error then
       recheckRetries = 0
       retryingCheck = false
+      if terminalUpdatePending then
+        print("[zypper-updater] post-update re-check finished ("
+          .. tostring(state.total_count) .. " remaining)")
+        terminalUpdatePending = false
+      end
+      state.updating_since = nil
     end
 
     -- Send notification when new updates are detected
@@ -1145,8 +1492,26 @@ end
 
 -- runInTerminal is fire-and-forget: nothing comes back to us when the terminal process
 -- exits, so the result is picked up by the post-update re-check on the timer tick.
+-- It does return whether a terminal could be started at all, and that answer matters:
+-- without it a host without a terminal leaves the panel saying "updating" forever while
+-- nothing runs. Returns true when the command was handed to a terminal.
 local function runInTerminalThenRecheck(cmd, zypperBusy, flatpakBusy)
-  noctalia.runInTerminal(cmd)
+  local launched = noctalia.runInTerminal(cmd)
+  if launched == false then
+    -- Keep the sections exactly as they are: the packages are still pending, and the
+    -- selection the user made is still valid.
+    state.status = "ERROR"
+    state.error_message = "Could not open a terminal to run the update"
+    state.updating_since = nil
+    publishState()
+    noctalia.notifyError(
+      noctalia.tr("notifications.update_failed_title"),
+      noctalia.tr("notifications.update_failed_body")
+    )
+    print("[zypper-updater] runInTerminal refused to launch; nothing was run")
+    return false
+  end
+
   -- Nothing tells us when the terminal finishes, and the lists we are showing describe
   -- the system *before* the update, so they would keep listing packages that are gone.
   -- Drop the affected sections now, then let the tick re-check until zypper's lock is
@@ -1166,14 +1531,22 @@ local function runInTerminalThenRecheck(cmd, zypperBusy, flatpakBusy)
   state.total_delta_formatted = formatDeltaBytes(state.total_delta_bytes)
   state.error_message = nil
   state.status = "UPDATING"
+  -- The panel uses this to tell a running update from an update whose terminal has long
+  -- finished without telling us (which is the normal case: runInTerminal never reports
+  -- back). Without it a stuck "UPDATING" disabled both buttons forever.
+  state.updating_since = os.time()
   -- The stored result no longer describes the system: make a check due immediately,
   -- also after a shell restart (loadState restores this timestamp).
   state.last_check_timestamp = 0
   retryingCheck = true
   lockBlocked = false
   recheckRetries = MAX_RECHECK_ATTEMPTS
+  terminalUpdatePending = true
+  recheckStartedAt = os.time()
+  recheckConsumed = 0
   publishState()
   saveState()
+  return true
 end
 
 -- The panel sends the keys it unchecked; everything else is what we update.
@@ -1191,29 +1564,47 @@ local function selectedZypperNames(excludedList)
 
   local packages = (state.zypper and state.zypper.packages) or {}
   local names = {}
+  local skipped = 0
   for _, pkg in ipairs(packages) do
-    local pkgKey = (pkg.name or "") .. "." .. (pkg.arch or "")
-    if pkg.name and pkg.name ~= "" and not excluded[pkgKey] then
+    -- Must match the panel's key exactly (name.arch, or the bare name when zypper gave
+    -- no arch), otherwise an excluded row would silently be updated anyway.
+    local pkgKey = (pkg.name or "")
+    if pkg.arch and pkg.arch ~= "" then
+      pkgKey = pkgKey .. "." .. pkg.arch
+    end
+    if not isValidPackageName(pkg.name) then
+      -- A name that fails validation is never passed on; the row is simply not updated.
+      skipped = skipped + 1
+      if pkg.name and pkg.name ~= "" then
+        print("[zypper-updater] refusing invalid package name: " .. tostring(pkg.name))
+      end
+    elseif not excluded[pkgKey] then
       table.insert(names, pkg.name)
     end
   end
 
-  return names, #packages
+  return names, #packages, skipped
 end
 
+-- Command options come first and package names only after `--`: shell quoting keeps an
+-- argument intact, it does not stop zypper from reading a name that starts with "-" as an
+-- option. Names are validated as well (see isValidPackageName), so this is the second lock.
 local function zypperUpdateArgs(names, full)
   local args = { "zypper", "--non-interactive" }
   if full then
     table.insert(args, "dup")
   else
     table.insert(args, "update")
-    for _, name in ipairs(names) do
-      table.insert(args, name)
-    end
   end
   table.insert(args, "--auto-agree-with-licenses")
   if allowVendorChange then
     table.insert(args, "--allow-vendor-change")
+  end
+  if not full then
+    table.insert(args, "--")
+    for _, name in ipairs(names) do
+      table.insert(args, name)
+    end
   end
   return args
 end
@@ -1258,26 +1649,31 @@ local function updateZypper(excludedList, onFinished)
       cmd = cmd .. "dup"
     else
       cmd = cmd .. "update"
-      for _, name in ipairs(names) do
-        cmd = cmd .. " " .. shellQuote(name)
-      end
     end
     cmd = cmd .. " --auto-agree-with-licenses"
     if allowVendorChange then
       cmd = cmd .. " --allow-vendor-change"
     end
+    if not full then
+      -- `--` before the operands: quoting protects the shell, not zypper's option parser.
+      cmd = cmd .. " --"
+      for _, name in ipairs(names) do
+        cmd = cmd .. " " .. shellQuote(name)
+      end
+    end
     if refreshOnUpdate then
       cmd = sudoCmd .. " zypper refresh && " .. cmd
     end
-    runInTerminalThenRecheck(cmd, true, false)
+    local launched = runInTerminalThenRecheck(cmd, true, false)
     if onFinished then
-      onFinished(true)
+      onFinished(launched)
     end
     return
   end
 
   state.zypper.status = "updating"
   state.status = "UPDATING"
+  state.updating_since = os.time()
   publishState()
 
   local args
@@ -1315,12 +1711,20 @@ local function updateZypper(excludedList, onFinished)
     else
       state.zypper.status = "error"
       local errMsg = "zypper update failed"
-      if result.timedOut then
+      if code == 105 then
+        errMsg = "zypper was interrupted (SIGINT/SIGTERM); the update is incomplete"
+      elseif code == 104 then
+        errMsg = "zypper did not find all requested packages; nothing was updated"
+      elseif result.timedOut then
         errMsg = "zypper update timed out (consider running updates in terminal)"
       else
         errMsg = errText(result, errMsg)
       end
       state.zypper.error = errMsg
+      -- Also at the top level: the caller suppresses the immediate re-check on failure,
+      -- and without this the panel would show an ERROR status with no message.
+      state.status = "ERROR"
+      state.error_message = errMsg
       if onFinished then
         onFinished(false)
       end
@@ -1343,12 +1747,16 @@ local function updateFlatpak(selectedList, onFinished)
   if selectedList and type(selectedList) == "table" then
     validSelected = {}
     local seen = {}
-    for _, ref in ipairs(selectedList) do
-      if isValidFlatpakId(ref) and not seen[ref] then
-        seen[ref] = true
-        table.insert(validSelected, ref)
-      elseif not isValidFlatpakId(ref) then
-        print(string.format("[zypper-updater] Warning: invalid Flatpak ID skipped: %s", tostring(ref)))
+    for _, entry in ipairs(selectedList) do
+      local scope, ref = parseFlatpakSelection(entry)
+      if ref then
+        local key = tostring(scope) .. ":" .. ref
+        if not seen[key] then
+          seen[key] = true
+          table.insert(validSelected, { scope = scope, ref = ref })
+        end
+      else
+        print(string.format("[zypper-updater] Warning: invalid Flatpak ID skipped: %s", tostring(entry)))
       end
     end
   end
@@ -1375,55 +1783,76 @@ local function updateFlatpak(selectedList, onFinished)
   local flatpakCount = (state.flatpak and state.flatpak.count) or 0
   local hasSubset = validSelected and #validSelected > 0 and #validSelected < flatpakCount
 
+  local plan = flatpakPlan(hasSubset and validSelected or nil)
+
   if updateInTerminal then
-    local prefix = ""
-    if flatpakNeedsRoot() then
-      prefix = noctalia.commandExists("sudo") and "sudo " or "pkexec "
+    local cmds = {}
+    for _, step in ipairs(plan) do
+      table.insert(cmds, flatpakCommandFor(step.refs, step.scope))
     end
-    local cmd = prefix .. "flatpak update -y"
-    if hasSubset then
-      for _, ref in ipairs(validSelected) do
-        cmd = cmd .. " " .. shellQuote(ref)
+    if #cmds == 0 then
+      if onFinished then
+        onFinished(true)
       end
+      return
     end
-    runInTerminalThenRecheck(cmd, false, true)
+    -- `;`: one installation failing must not stop the other, and the recheck after the
+    -- terminal closes is what decides whether it worked.
+    local launched = runInTerminalThenRecheck(table.concat(cmds, "; "), false, true)
     if onFinished then
-      onFinished(true)
+      onFinished(launched)
     end
     return
   end
 
   state.flatpak.status = "updating"
   state.status = "UPDATING"
+  state.updating_since = os.time()
   publishState()
 
-  local args = flatpakUpdateArgs(hasSubset and validSelected or nil)
+  local failedMessage = nil
 
-  noctalia.runAsync(args, function(result)
-    if result.exitCode == 0 then
-      state.flatpak.status = "done"
-      state.flatpak.error = nil
-      if onFinished then
-        onFinished(true)
-      end
-    else
-      state.flatpak.status = "error"
-      local errMsg = "Flatpak update failed"
-      if result.timedOut then
-        errMsg = "Flatpak update timed out (consider running updates in terminal)"
+  local function runStep(index)
+    local step = plan[index]
+    if not step then
+      if failedMessage then
+        state.flatpak.status = "error"
+        state.flatpak.error = failedMessage
+        state.status = "ERROR"
+        state.error_message = failedMessage
+        publishState()
+        if onFinished then
+          onFinished(false)
+        end
       else
-        errMsg = errText(result, errMsg)
-        if errMsg:lower():find("not allowed for user", 1, true) then
-          errMsg = "Flatpak system install needs root: enable \"Run Updates in Terminal\" or install the helper"
+        state.flatpak.status = "done"
+        state.flatpak.error = nil
+        publishState()
+        if onFinished then
+          onFinished(true)
         end
       end
-      state.flatpak.error = errMsg
-      if onFinished then
-        onFinished(false)
-      end
+      return
     end
-    publishState()
-  end, 600000)
+
+    noctalia.runAsync(flatpakUpdateArgs(step.refs, step.scope), function(result)
+      if tonumber(result and result.exitCode) ~= 0 and not failedMessage then
+        local errMsg = "Flatpak update failed (" .. step.scope .. ")"
+        if result and result.timedOut then
+          errMsg = "Flatpak update timed out (consider running updates in terminal)"
+        else
+          errMsg = errText(result, errMsg)
+          if errMsg:lower():find("not allowed for user", 1, true) then
+            errMsg = "Flatpak system install needs root: enable \"Run Updates in Terminal\" or install the helper"
+          end
+        end
+        failedMessage = errMsg
+      end
+      runStep(index + 1)
+    end, 600000)
+  end
+
+  runStep(1)
 end
 
 local function updateAll(excludedZypper, selectedFlatpaks)
@@ -1443,10 +1872,14 @@ local function updateAll(excludedZypper, selectedFlatpaks)
   if selectedFlatpaks and type(selectedFlatpaks) == "table" then
     validSelected = {}
     local seen = {}
-    for _, ref in ipairs(selectedFlatpaks) do
-      if isValidFlatpakId(ref) and not seen[ref] then
-        seen[ref] = true
-        table.insert(validSelected, ref)
+    for _, entry in ipairs(selectedFlatpaks) do
+      local scope, ref = parseFlatpakSelection(entry)
+      if ref then
+        local key = tostring(scope) .. ":" .. ref
+        if not seen[key] then
+          seen[key] = true
+          table.insert(validSelected, { scope = scope, ref = ref })
+        end
       end
     end
   end
@@ -1471,13 +1904,16 @@ local function updateAll(excludedZypper, selectedFlatpaks)
         zypperCmd = zypperCmd .. "dup"
       else
         zypperCmd = zypperCmd .. "update"
-        for _, name in ipairs(zypperNames) do
-          zypperCmd = zypperCmd .. " " .. shellQuote(name)
-        end
       end
       zypperCmd = zypperCmd .. " --auto-agree-with-licenses"
       if allowVendorChange then
         zypperCmd = zypperCmd .. " --allow-vendor-change"
+      end
+      if not zypperFull then
+        zypperCmd = zypperCmd .. " --"
+        for _, name in ipairs(zypperNames) do
+          zypperCmd = zypperCmd .. " " .. shellQuote(name)
+        end
       end
       if refreshOnUpdate then
         zypperCmd = sudoCmd .. " zypper refresh && " .. zypperCmd
@@ -1486,17 +1922,11 @@ local function updateAll(excludedZypper, selectedFlatpaks)
     end
 
     if flatpakNeedsUpdate then
-      local fpPrefix = ""
-      if flatpakNeedsRoot() then
-        fpPrefix = noctalia.commandExists("sudo") and "sudo " or "pkexec "
+      local subset = (validSelected and #validSelected > 0 and #validSelected < flatpakCount)
+        and validSelected or nil
+      for _, step in ipairs(flatpakPlan(subset)) do
+        table.insert(cmds, flatpakCommandFor(step.refs, step.scope))
       end
-      local fpCmd = fpPrefix .. "flatpak update -y"
-      if validSelected and #validSelected > 0 and #validSelected < flatpakCount then
-        for _, ref in ipairs(validSelected) do
-          fpCmd = fpCmd .. " " .. shellQuote(ref)
-        end
-      end
-      table.insert(cmds, fpCmd)
     end
 
     if #cmds > 0 then
@@ -1504,7 +1934,8 @@ local function updateAll(excludedZypper, selectedFlatpaks)
       local fullCmd = table.concat(cmds, "; ")
       -- runInTerminalThenRecheck already marks the touched sections "updating" and
       -- clears their stale lists; do not paint "done"/"SUCCESS" over an update the
-      -- terminal has not finished yet.
+      -- terminal has not finished yet. When no terminal could be started it leaves the
+      -- lists alone and reports the failure itself.
       runInTerminalThenRecheck(fullCmd, zypperNeedsUpdate, flatpakNeedsUpdate)
     end
 
@@ -1538,7 +1969,13 @@ local function updateAll(excludedZypper, selectedFlatpaks)
       updateFlatpak(selectedFlatpaks, function(flatpakOk)
         isUpdating = false
         notifyResult(zypperOk and flatpakOk)
-        checkAll(true)
+        -- On failure keep the error on screen (a re-check would overwrite it with a fresh
+        -- list within the same tick); the normal interval picks it up again later.
+        if zypperOk and flatpakOk then
+          checkAll(true)
+        else
+          publishState()
+        end
       end)
     end)
   elseif zypperNeedsUpdate then
@@ -1547,7 +1984,11 @@ local function updateAll(excludedZypper, selectedFlatpaks)
     updateZypper(excludedZypper, function(ok)
       isUpdating = false
       notifyResult(ok)
-      checkAll(true)
+      if ok then
+        checkAll(true)
+      else
+        publishState()
+      end
     end)
   elseif flatpakNeedsUpdate then
     state.flatpak.status = "updating"
@@ -1555,7 +1996,11 @@ local function updateAll(excludedZypper, selectedFlatpaks)
     updateFlatpak(selectedFlatpaks, function(ok)
       isUpdating = false
       notifyResult(ok)
-      checkAll(true)
+      if ok then
+        checkAll(true)
+      else
+        publishState()
+      end
     end)
   end
 end
@@ -1574,9 +2019,17 @@ noctalia.state.watch("service_command", function(cmd)
     return
   end
   lastCommandTimestamp = cmd.ts or os.time()
+  -- Echo the command back so the panel can tell "service never saw it" from "service is
+  -- busy checking". Without this a dead service looks exactly like a slow one.
+  state.command_ack = lastCommandTimestamp
+  publishState()
 
   if cmd.action == "check_now" then
-    -- Panel button / launcher: always ask the repos, not the cache.
+    -- Panel button / launcher: always ask the repos, not the cache. An explicit click
+    -- also restarts the refresh budget, so a user can retry a slow refresh right away
+    -- instead of waiting for the automatic rounds.
+    refreshRoundsUsed = 0
+    pendingRefreshRetry = false
     forceRefreshNext = true
     checkAll(true)
   elseif cmd.action == "update_all" then
@@ -1584,17 +2037,25 @@ noctalia.state.watch("service_command", function(cmd)
   elseif cmd.action == "update_zypper" then
     if not isUpdating and not isChecking then
       isUpdating = true
-      updateZypper(cmd.excluded_zypper, function()
+      updateZypper(cmd.excluded_zypper, function(ok)
         isUpdating = false
-        checkAll(true)
+        if ok then
+          checkAll(true)
+        else
+          publishState()
+        end
       end)
     end
   elseif cmd.action == "update_flatpak" then
     if not isUpdating and not isChecking then
       isUpdating = true
-      updateFlatpak(cmd.selected_flatpak, function()
+      updateFlatpak(cmd.selected_flatpak, function(ok)
         isUpdating = false
-        checkAll(true)
+        if ok then
+          checkAll(true)
+        else
+          publishState()
+        end
       end)
     end
   end
@@ -1605,6 +2066,7 @@ function onConfigChanged()
   enableZypper = noctalia.getConfig("enable_zypper") ~= false
   enableFlatpak = noctalia.getConfig("enable_flatpak") ~= false
   includeFlatpakRuntimes = noctalia.getConfig("include_flatpak_runtimes") == true
+  includeVendorChanges = noctalia.getConfig("include_vendor_changes") == true
   refreshBeforeCheck = noctalia.getConfig("refresh_before_check") ~= false
   notifyOnUpdates = noctalia.getConfig("notify_on_updates") ~= false
   updateInTerminal = noctalia.getConfig("update_in_terminal") ~= false
@@ -1618,6 +2080,8 @@ end
 function onIpc(event, payload)
   local p = (type(payload) == "table") and payload or {}
   if event == "check" or event == "check_now" then
+    refreshRoundsUsed = 0
+    pendingRefreshRetry = false
     forceRefreshNext = true
     checkAll(true)
   elseif event == "update" or event == "update_all" then
@@ -1625,17 +2089,25 @@ function onIpc(event, payload)
   elseif event == "update_zypper" then
     if not isUpdating then
       isUpdating = true
-      updateZypper(p.excluded_zypper, function()
+      updateZypper(p.excluded_zypper, function(ok)
         isUpdating = false
-        checkAll(true)
+        if ok then
+          checkAll(true)
+        else
+          publishState()
+        end
       end)
     end
   elseif event == "update_flatpak" then
     if not isUpdating then
       isUpdating = true
-      updateFlatpak(p.selected_flatpak, function()
+      updateFlatpak(p.selected_flatpak, function(ok)
         isUpdating = false
-        checkAll(true)
+        if ok then
+          checkAll(true)
+        else
+          publishState()
+        end
       end)
     end
   end
@@ -1645,6 +2117,12 @@ end
 noctalia.setUpdateInterval(60000)
 
 function update()
+  -- Heartbeat: the panel uses this to tell "service is gone" from "check is slow".
+  state.service_heartbeat = os.time()
+  if state.status ~= "CHECKING" then
+    publishState()
+  end
+
   -- The timer doubles as the watchdog: a cycle that never finalizes is abandoned so
   -- the widget shows an actionable error instead of a spinner that never resolves.
   if isChecking and checkStartedAt > 0 and os.time() - checkStartedAt > CHECK_WATCHDOG_SECONDS then
@@ -1659,17 +2137,53 @@ function update()
     saveState()
   end
 
+  -- A refresh round that failed or was cut short gets up to two more tries, one per tick.
+  -- Spacing them keeps the panel answerable between attempts and lets a transient mirror
+  -- problem clear; a fresh user click restarts the budget (see the command handler).
+  if pendingRefreshRetry and not isChecking and not isUpdating then
+    if refreshRoundsUsed < MAX_REFRESH_ROUNDS then
+      print("[zypper-updater] retrying the metadata refresh (round "
+        .. tostring(refreshRoundsUsed + 1) .. "/" .. tostring(MAX_REFRESH_ROUNDS) .. ")")
+      forceRefreshNext = true
+      checkAll(true)
+      return
+    end
+    pendingRefreshRetry = false
+  end
+
   -- Post-update re-check: the terminal cannot call back into the service, so the tick
   -- does it. Each attempt is cheap and a locked zypper just means "still running", so
-  -- keep trying (up to MAX_RECHECK_ATTEMPTS minutes) instead of leaving a stale list.
-  if recheckRetries > 0 and not isChecking and not isUpdating then
-    recheckRetries = recheckRetries - 1
-    lockBlocked = false
-    -- The last attempt is a normal check again: a lock that outlives the whole budget is
-    -- a real problem and deserves the error message instead of a endless "updating".
-    retryingCheck = recheckRetries > 0
-    checkAll(true)
-    return
+  -- keep asking until the lock disappears - bounded by wall clock, not by the number of
+  -- minutes an update happened to need.
+  if terminalUpdatePending and not isChecking and not isUpdating then
+    if recheckRetries <= 0 or os.time() - recheckStartedAt > RECHECK_WINDOW_SECONDS then
+      -- Ninety minutes of a held lock is not a slow update any more; say that the result
+      -- is unknown instead of leaving "updating" (and greyed-out buttons) forever.
+      print("[zypper-updater] post-update re-check window closed; stopping")
+      terminalUpdatePending = false
+      state.updating_since = nil
+      state.status = "ERROR"
+      state.error_message = "zypper still reports a running transaction; update result unknown"
+      if state.zypper.status == "updating" then
+        state.zypper.status = "error"
+        state.zypper.error = state.error_message
+      end
+      if state.flatpak.status == "updating" then
+        state.flatpak.status = "error"
+        state.flatpak.error = state.error_message
+      end
+      publishState()
+      saveState()
+    else
+      recheckRetries = recheckRetries - 1
+      recheckConsumed = recheckConsumed + 1
+      lockBlocked = false
+      -- The last attempt is a normal check again: a lock that outlives the whole budget is
+      -- a real problem and deserves the error message instead of an endless "updating".
+      retryingCheck = recheckRetries > 0
+      checkAll(true)
+      return
+    end
   end
 
   if checkDue() then
@@ -1677,6 +2191,7 @@ function update()
   end
 end
 
+print("[zypper-updater] service starting (v" .. SERVICE_VERSION .. ", id " .. PLUGIN_ID .. ")")
 local restored = loadState()
 publishState()
 ensureSystemInfo()
@@ -1684,8 +2199,21 @@ ensureSystemInfo()
 -- the lists it carries are guesses. Never show those: check right away.
 local restoredMidUpdate = restored
   and (state.zypper.status == "updating" or state.flatpak.status == "updating")
+if restoredMidUpdate then
+  -- Same situation as a terminal update in this session: the lists are guesses and
+  -- zypper may still be busy, so keep re-checking instead of freezing on "updating".
+  terminalUpdatePending = true
+  recheckStartedAt = os.time()
+  recheckRetries = MAX_RECHECK_ATTEMPTS
+  recheckConsumed = 0
+  retryingCheck = true
+  state.updating_since = state.updating_since or os.time()
+  print("[zypper-updater] restored mid-update state; re-checking until zypper is free")
+end
 if not restored or restoredMidUpdate or checkDue() then
-  recheckRetries = 0
+  if not restoredMidUpdate then
+    recheckRetries = 0
+  end
   checkAll(true)
 else
   refreshLastUpdate()

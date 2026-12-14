@@ -149,7 +149,7 @@ CMD=("$ZYPPER_BIN" --non-interactive)
 if [[ "$ACTION" == "dup" ]]; then
     CMD+=(dup)
 else
-    CMD+=(update "${PKGS[@]}")
+    CMD+=(update)
 fi
 CMD+=(--auto-agree-with-licenses)
 
@@ -157,6 +157,13 @@ if [[ $VENDOR_CHANGE -eq 1 ]]; then
     CMD+=(--allow-vendor-change)
 else
     CMD+=(--no-allow-vendor-change)
+fi
+
+# Package names go after `--`: the name regex already rejects anything starting with a
+# dash, and this keeps a future pattern change from turning a name into an option.
+if [[ "$ACTION" == "update" ]]; then
+    CMD+=(--)
+    CMD+=("${PKGS[@]}")
 fi
 
 # Inhibit sleep/shutdown so a suspend mid-transaction cannot leave the system
@@ -187,14 +194,21 @@ run_cmd() {
 RC=0
 run_cmd "${CMD[@]}" || RC=$?
 
-# zypper reports informational results above 100: 100 = nothing left to do,
-# 101 = no patches, 102 = reboot needed, 103/104/105 = security/update/restart
-# pending. None of them are failures.
+# zypper's informational results above 100: 100/101 = patches available, 102 = reboot
+# suggested, 103 = the package manager was replaced and the command must run again.
+# Those all mean the transaction happened. Everything else is passed through unchanged:
+#   104 ZYPPER_EXIT_INF_CAP_NOT_FOUND (a name did not match, abort in non-interactive mode)
+#   105 ZYPPER_EXIT_ON_SIGNAL          (SIGINT/SIGTERM: the update was interrupted)
+#   106 repositories skipped, 107 a %post script failed
+# Folding 105 into 0 made an interrupted dup report "Update complete".
 case "$RC" in
-    0|100|101|102|103|104|105)
+    0|100|101|102|103)
         exit 0
         ;;
     *)
+        if [[ "$RC" -eq 105 ]]; then
+            echo "Error: zypper was interrupted (SIGINT/SIGTERM); the update is incomplete." >&2
+        fi
         exit "$RC"
         ;;
 esac

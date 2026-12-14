@@ -1,12 +1,14 @@
 id = "hjtan9809/zypper-updater"
 name = "Zypper Updater"
-version = "1.0.1"
+version = "1.2.0"
 plugin_api = 43
 author = "hjtan9809"
 license = "MIT"
 icon = "package"
-description = "Manage zypper (openSUSE Tumbleweed) and Flatpak updates."
+description = "Manage zypper (openSUSE Tumbleweed) and Flatpak updates (plugin API 43, tested release 1.2.0)."
 dependencies = ["zypper", "flatpak", "pkexec"]
+# PackageKit is optional: it is only used as the last-resort metadata refresh route
+# (pkcon refresh force) when the helper and sudo -n are unavailable.
 tags = ["bar", "panel", "service", "system", "opensuse", "utility"]
 
 [[setting]]
@@ -61,6 +63,13 @@ description_key = "settings.update_in_terminal.description"
 default = true
 
 [[setting]]
+key = "include_vendor_changes"
+type = "bool"
+label_key = "settings.include_vendor_changes.label"
+description_key = "settings.include_vendor_changes.description"
+default = false
+
+[[setting]]
 key = "refresh_before_check"
 type = "bool"
 label_key = "settings.refresh_before_check.label"
@@ -79,7 +88,7 @@ key = "allow_vendor_change"
 type = "bool"
 label_key = "settings.allow_vendor_change.label"
 description_key = "settings.allow_vendor_change.description"
-default = true
+default = false
 
 [[service]]
 id = "service"

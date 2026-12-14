@@ -41,11 +41,13 @@
     "runtime": "Runtime",
     "zypper": "zypper · {count} updates",
     "zypper_selected": "zypper · {selected}/{total} updates",
-    "flatpak_hidden_runtimes": "Runtime updates hidden: {count}"
+    "flatpak_hidden_runtimes": "Runtime updates hidden: {count}",
+    "scope_system": "system",
+    "scope_user": "user"
   },
   "settings": {
     "allow_vendor_change": {
-      "description": "Pass --allow-vendor-change so packages may switch repository (needed for Packman, NVIDIA and other third-party repos on Tumbleweed).",
+      "description": "Pass --allow-vendor-change so packages may switch repository.",
       "label": "Allow Vendor Change"
     },
     "check_interval": {
@@ -69,7 +71,7 @@
       "label": "Include Flatpak Runtimes"
     },
     "include_vendor_changes": {
-      "description": "Also list packages that are only installable by switching them to another repository (zypper list-updates --all). These come from third-party repos such as Packman, NVIDIA, home: projects or openSUSE OBS repos and are often skipped by zypper dup, so they can sit in the list forever. Leave it off to see exactly what a plain 'zypper list-updates' reports.",
+      "description": "Also list packages that are only installable by switching them to another repository (zypper list-updates --all).",
       "label": "Include Vendor-Change Candidates"
     },
     "notify_on_updates": {
@@ -77,7 +79,7 @@
       "label": "Notify on New Updates"
     },
     "refresh_before_check": {
-      "description": "zypper keeps repository metadata in a root-only cache, so an unprivileged check only sees what the last privileged run downloaded. With this on, the plugin refreshes that cache when it is older than six hours, and on a manual check unless one already ran in the last 15 minutes. The refresh goes through PackageKit (pkcon), which needs no password in an active session and writes the same cache; the bundled helper is only used when PackageKit is missing. PackageKit can take several minutes on a full Tumbleweed repo set, so the windows are generous.",
+      "description": "zypper keeps repository metadata in a root-only cache, so an unprivileged check only sees what the last privileged run downloaded. With this on, The refresh goes through PackageKit (pkcon), which needs no password in an active session.",
       "label": "Refresh Repo Metadata Before Checking"
     },
     "refresh_on_update": {
@@ -115,7 +117,9 @@
     "zypper_idle": "zypper idle",
     "zypper_updating": "Updating system…",
     "zypper_waiting": "zypper waiting…",
-    "refreshing_metadata": "Refreshing repository metadata (can be slow)…"
+    "refreshing_metadata": "Refreshing repository metadata (can be slow)…",
+    "service_unresponsive": "The background service is not running, so the check and update buttons do nothing. Disable and re-enable the plugin; if it persists, run journalctl --user -b | grep zypper-updater.",
+    "updating_stale_hint": "The update has been marked as running for a while. If the terminal has finished, press refresh above to check again."
   },
   "summary": {
     "disk_size": "Disk Size",
