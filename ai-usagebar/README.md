@@ -374,6 +374,16 @@ labels; long technical details require an explicit click inside Diagnostics.
   contains no sensitive data. Review account labels and diagnostics before
   sharing screenshots.
 
+## Screenshots
+
+![Bar readings and blocking reset](screenshots/bar.png)
+
+![Account overview](screenshots/accounts-overview.png)
+
+[Account details](screenshots/codex-details.png) ·
+[Widget settings](screenshots/widget-settings.png) ·
+[Plugin settings](screenshots/plugin-settings.png)
+
 ## Tests
 
 Run the tests from the `ai-usagebar` directory:
