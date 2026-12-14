@@ -261,6 +261,7 @@ body:
         - ocr
         - omniroute-quota
         - omp-launcher
+        - onedesk
         - opencode-companion
         - opencode-go-usage
         - opencode-monitor
