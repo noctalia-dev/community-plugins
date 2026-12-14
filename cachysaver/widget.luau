@@ -1,17 +1,26 @@
 --!nonstrict
 local enabled = true
+local ready = false
+local busy = false
 
 local function paint()
-  barWidget.setGlyph(enabled and "device-desktop-filled" or "device-desktop")
+  barWidget.setGlyph(ready and enabled and "device-desktop-filled" or "device-desktop")
   barWidget.setText("")
-  barWidget.setGlyphColor(enabled and "primary" or "on_surface")
-  barWidget.setTooltip(enabled and "CachySaver on · click to turn off automatic animations" or "CachySaver off · click to turn on automatic animations")
+  barWidget.setGlyphColor(ready and enabled and "primary" or "on_surface")
+  barWidget.setTooltip(not ready and "Update CachySaver to v0.12.3 or newer and run its Noctalia setup" or (enabled and "CachySaver on · click to turn off automatic animations" or "CachySaver off · click to turn on automatic animations"))
 end
 
 local function refresh()
-  noctalia.runAsync({ "cachysaver", "--enabled" }, function(result)
-    enabled = result.exitCode == 0 and string.find(result.stdout or "", "enabled", 1, true) ~= nil
-    paint()
+  noctalia.runAsync({ "cachysaver", "--noctalia-ready" }, function(check)
+    ready = check.exitCode == 0 and (check.stdout or ""):match("^cachysaver%-noctalia%-safe%-v1%s*$") ~= nil
+    if not ready then
+      paint()
+      return
+    end
+    noctalia.runAsync({ "cachysaver", "--enabled" }, function(result)
+      enabled = result.exitCode == 0 and (result.stdout or ""):match("^enabled%s*$") ~= nil
+      paint()
+    end)
   end)
 end
 
@@ -21,7 +30,20 @@ function update()
 end
 
 function onClick()
-  noctalia.runAsync({ "cachysaver", enabled and "--disable" or "--enable" }, function(_) refresh() end)
+  if busy then return end
+  busy = true
+  noctalia.runAsync({ "cachysaver", "--noctalia-ready" }, function(check)
+    ready = check.exitCode == 0 and (check.stdout or ""):match("^cachysaver%-noctalia%-safe%-v1%s*$") ~= nil
+    if not ready then
+      busy = false
+      paint()
+      return
+    end
+    noctalia.runAsync({ "cachysaver", enabled and "--disable" or "--enable" }, function(_)
+      busy = false
+      refresh()
+    end)
+  end)
 end
 
 function onIpc(event, _payload)
