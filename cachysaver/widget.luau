@@ -7,12 +7,12 @@ local function paint()
   barWidget.setGlyph(ready and enabled and "device-desktop-filled" or "device-desktop")
   barWidget.setText("")
   barWidget.setGlyphColor(ready and enabled and "primary" or "on_surface")
-  barWidget.setTooltip(not ready and "Update CachySaver to v0.12.3 or newer and run its Noctalia setup" or (enabled and "CachySaver on · click to turn off automatic animations" or "CachySaver off · click to turn on automatic animations"))
+  barWidget.setTooltip(not ready and "Update CachySaver to v0.12.4 or newer and run its Noctalia setup" or (enabled and "CachySaver on · click to turn off automatic animations" or "CachySaver off · click to turn on automatic animations"))
 end
 
 local function refresh()
   noctalia.runAsync({ "cachysaver", "--noctalia-ready" }, function(check)
-    ready = check.exitCode == 0 and (check.stdout or ""):match("^cachysaver%-noctalia%-safe%-v1%s*$") ~= nil
+    ready = check.exitCode == 0 and (check.stdout or ""):match("^cachysaver%-noctalia%-safe%-v2%s*$") ~= nil
     if not ready then
       paint()
       return
@@ -33,7 +33,7 @@ function onClick()
   if busy then return end
   busy = true
   noctalia.runAsync({ "cachysaver", "--noctalia-ready" }, function(check)
-    ready = check.exitCode == 0 and (check.stdout or ""):match("^cachysaver%-noctalia%-safe%-v1%s*$") ~= nil
+    ready = check.exitCode == 0 and (check.stdout or ""):match("^cachysaver%-noctalia%-safe%-v2%s*$") ~= nil
     if not ready then
       busy = false
       paint()
