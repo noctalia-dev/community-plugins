@@ -6897,3 +6897,16 @@ icon = "device-desktop"
 description = "Arrange displays with a timed preview and safe, persistent configuration."
 plugin_api = 43
 tags = ["niri", "hyprland", "system", "bar", "panel", "service", "shortcut"]
+
+[[plugin]]
+id = "sahulhustles/onedesk"
+name = "OneDesk"
+version = "1.0.0"
+updated_at = 1797287674
+added_at = 1797287674
+author = "sahulhustles"
+license = "MIT"
+icon = "folder"
+description = "Compact floating desk panel for managed files, native file-copy, and header clock."
+plugin_api = 52
+tags = ["panel", "bar", "service", "utility", "productivity", "clock"]
