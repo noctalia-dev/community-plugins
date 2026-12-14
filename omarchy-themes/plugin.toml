@@ -6,7 +6,7 @@
 
 id = "iwasironman/omarchy-themes"
 name = "Omarchy Themes"
-version = "0.1.0"
+version = "0.2.1"
 plugin_api = 44
 author = "iwasironman"
 license = "MIT"
@@ -60,6 +60,72 @@ type = "bool"
 label_key = "settings.auto_download.label"
 description_key = "settings.auto_download.description"
 default = true
+
+[[setting]]
+key = "theme_rotation"
+type = "select"
+label_key = "settings.theme_rotation.label"
+description_key = "settings.theme_rotation.description"
+default = "off"
+options = [
+  { value = "off", label_key = "settings.theme_rotation.off" },
+  { value = "starred", label_key = "settings.theme_rotation.starred" },
+  { value = "all", label_key = "settings.theme_rotation.all" },
+]
+
+[[setting]]
+key = "theme_interval"
+type = "int"
+label_key = "settings.theme_interval.label"
+description_key = "settings.theme_interval.description"
+default = 120
+min = 0
+max = 1440
+step = 5
+visible_when = { key = "theme_rotation", values = ["starred", "all"] }
+
+[[setting]]
+key = "wallpaper_rotation"
+type = "bool"
+label_key = "settings.wallpaper_rotation.label"
+description_key = "settings.wallpaper_rotation.description"
+default = false
+
+[[setting]]
+key = "wallpaper_interval"
+type = "int"
+label_key = "settings.wallpaper_interval.label"
+description_key = "settings.wallpaper_interval.description"
+default = 30
+min = 0
+max = 1440
+step = 5
+visible_when = { key = "wallpaper_rotation", values = ["true"] }
+
+[[setting]]
+key = "rotation_order"
+type = "select"
+label_key = "settings.rotation_order.label"
+description_key = "settings.rotation_order.description"
+default = "random"
+options = [
+  { value = "random", label_key = "settings.rotation_order.random" },
+  { value = "in_order", label_key = "settings.rotation_order.in_order" },
+]
+
+[[setting]]
+key = "rotate_on_login"
+type = "bool"
+label_key = "settings.rotate_on_login.label"
+description_key = "settings.rotate_on_login.description"
+default = false
+
+[[setting]]
+key = "rotate_on_wake"
+type = "bool"
+label_key = "settings.rotate_on_wake.label"
+description_key = "settings.rotate_on_wake.description"
+default = false
 
 [[setting]]
 key = "extra_theme_dirs"

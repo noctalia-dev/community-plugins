@@ -25,15 +25,17 @@ wallpapers, and plays its intro and live loop the way Omarchy does.
 - `git`: downloads Omarchy's themes, their media, and community themes.
 - `mpvpaper`: plays intros and loops. Stills work without it. Don't run
   Noctalia's Video Wallpaper plugin at the same time, since both drive mpvpaper.
-- Optional, for card thumbnails: `vipsthumbnail`, `magick` or `ffmpeg`.
-  `ffmpeg` also makes stills for video-only backgrounds.
+- Optional, for card thumbnails: `vipsthumbnail`, `magick` or `ffmpeg`. Without
+  one, cards show the full-size images, which is slower. `ffmpeg` also makes
+  stills for video-only backgrounds and shows video wallpapers in the
+  Community tab's previews.
 - A compositor with `wlr-layer-shell` for intros and loops (every compositor
   Noctalia supports has it).
 
 ## Usage
 
-Open the theme browser from the `button` bar widget, the `toggle` control-center
-shortcut, or:
+Open the theme browser from the `button` bar widget (right-click it for the
+active theme's wallpapers), the `toggle` control-center shortcut, or:
 
 ```sh
 noctalia msg panel-toggle iwasironman/omarchy-themes:browser
@@ -45,13 +47,40 @@ apply it or open its wallpapers.
 
 - **Installed** tab: click a card to apply the theme. Its picture button opens
   the theme's wallpapers: click one to set it (and the theme, if it isn't
-  active). Badges mark wallpapers with an intro or a live loop. Community themes
-  have a trash button to remove them; the refresh button updates everything
-  with git.
+  active). Badges mark wallpapers with an intro or a live loop. The star button
+  adds a theme to your starred themes (the filter menu has a **Starred**
+  option). Community themes have a trash button to remove them. In the header,
+  the shuffle button switches to another theme and the refresh button updates
+  everything with git.
 - **Community** tab: browse themes.omarchy.org. Search by name, author or tag,
-  filter by dark/light and color, sort by stars, date added, last update or
-  name, and install with one click. Installed themes show **Apply**. You can
-  also paste a themes.omarchy.org link, a theme name or a GitHub URL.
+  filter by dark/light, color, or **Animated** (themes with video wallpapers,
+  intros or loops), sort by stars, date added, last update or name, and install
+  with one click. A card's picture button previews the theme's wallpapers before
+  you install it, with the same intro, loop and video badges. Installed themes
+  show **Apply**. You can also paste a themes.omarchy.org link, a theme name or a
+  GitHub URL.
+
+### Rotating themes and wallpapers
+
+The plugin can switch themes, wallpapers, or both on its own, as set in its
+settings:
+
+- **Rotate themes**: among your starred themes or all of them, every so many
+  minutes. A new theme brings one of its wallpapers (per **Wallpaper**).
+- **Rotate wallpapers**: among the active theme's wallpapers, on its own timer,
+  which restarts whenever the theme changes.
+- **Switch at login** and **Switch after waking from sleep**: switch the theme
+  if theme rotation is on, otherwise the wallpaper. An interval of 0 switches
+  only on these.
+- Random or in order. A timer starts counting when you turn its rotation on.
+
+To switch when you unlock, add a Noctalia hook (in any `*.toml` under
+`~/.config/noctalia/`):
+
+```toml
+[hooks]
+session_unlocked = "noctalia msg plugin iwasironman/omarchy-themes:video all rotate"
+```
 
 ![Community themes](screenshots/community.webp)
 
@@ -66,7 +95,16 @@ noctalia msg panel-toggle iwasironman/omarchy-themes:browser wallpapers
 noctalia msg panel-toggle iwasironman/omarchy-themes:browser community
 ```
 
-Omarchy uses Super+Ctrl+T and Super+Ctrl+W for these. With `T` standing for
+To switch to another theme or wallpaper from a key (starred themes only when
+theme rotation is set to starred), bind:
+
+```sh
+noctalia msg plugin iwasironman/omarchy-themes:video all rotate theme
+noctalia msg plugin iwasironman/omarchy-themes:video all rotate wallpaper
+```
+
+Omarchy uses Super+Ctrl+T and Super+Ctrl+W for the pickers; Super+Ctrl+Shift+T
+and Super+Ctrl+Shift+W suit the two above. With `T` standing for
 `noctalia msg panel-toggle iwasironman/omarchy-themes:browser`:
 
 | Compositor | Theme picker (the wallpapers bind is the same with `W` / `wallpapers`) |
@@ -91,6 +129,13 @@ In the launcher, type `/omarchy` followed by part of a theme's name, for example
 | `loops_on_battery` | `bool` | `false` | Keep playing loops on battery. Off by default, as on Omarchy, because decoding video costs several watts. Intros still play. |
 | `follow_mode` | `bool` | `true` | Switch Noctalia's light/dark mode to the theme's, so GTK and Qt apps follow. |
 | `auto_download` | `bool` | `true` | Download Omarchy's built-in themes the first time the browser opens. |
+| `theme_rotation` | `select` | `off` | Rotate themes: off, among starred themes, or among all. |
+| `theme_interval` | `int` | `120` | Minutes between theme switches; 0 switches only at login or on waking. |
+| `wallpaper_rotation` | `bool` | `false` | Rotate the active theme's wallpapers. |
+| `wallpaper_interval` | `int` | `30` | Minutes between wallpaper switches; 0 switches only at login or on waking. |
+| `rotation_order` | `select` | `random` | Pick the next theme or wallpaper at random, or in order. |
+| `rotate_on_login` | `bool` | `false` | Switch when Noctalia starts. |
+| `rotate_on_wake` | `bool` | `false` | Switch after the computer wakes from sleep. |
 | `extra_theme_dirs` | `string_list` | `["~/.config/omarchy/themes"]` | Folders of Omarchy themes (one per subfolder) listed as local themes. |
 
 ## IPC
@@ -105,9 +150,13 @@ noctalia msg plugin iwasironman/omarchy-themes:video all install aetheria # name
 noctalia msg plugin iwasironman/omarchy-themes:video all remove aetheria  # a community theme
 noctalia msg plugin iwasironman/omarchy-themes:video all update           # git-update everything
 noctalia msg plugin iwasironman/omarchy-themes:video all stop-video
+noctalia msg plugin iwasironman/omarchy-themes:video all rotate           # what the rotation settings say
+noctalia msg plugin iwasironman/omarchy-themes:video all rotate theme     # or wallpaper
+noctalia msg plugin iwasironman/omarchy-themes:video all star tokyo-night # or unstar, toggle-star
 ```
 
-`apply`, `install` and `remove` take a theme's name or slug.
+`apply`, `install`, `remove`, `star`, `unstar` and `toggle-star` take a theme's
+name or slug; the star commands default to the active theme.
 
 ## Notes
 
@@ -118,7 +167,9 @@ so legacy `color0`..`color15` themes, short names and derived shades come out as
 they do on Omarchy. Themes older than `colors.toml` are read from their
 `alacritty.toml`. Palettes are written to
 `~/.config/noctalia/palettes/Omarchy <Name>.json` and grouped under "Omarchy" in
-the palette picker.
+the palette picker. The plugin only replaces or deletes palettes it wrote
+itself: if you already have a palette by that name, the theme's palette is
+saved as `Omarchy <Name> (2)` instead.
 
 | Noctalia | Omarchy |
 | --- | --- |
@@ -141,20 +192,30 @@ least 3:1).
   [intros](https://github.com/omacom/omarchy-themes-intros),
   [loops](https://github.com/omacom/omarchy-themes-loops)) and for community
   theme repos you install. `cdn.themes.omarchy.org` for the community catalog
-  (cached for 6 hours) and its preview images. Nothing else, and nothing at all
-  in Noctalia's offline mode.
+  (cached for 6 hours) and its preview images. `raw.githubusercontent.com` for
+  wallpaper previews in the Community tab: a theme's stills, and the first frame
+  of its video wallpapers (read by `ffmpeg`), at the catalog's commit. Nothing
+  else, and nothing at all in Noctalia's offline mode.
 - **Files**: everything downloaded lives in
   `~/.local/state/noctalia/plugins/data/iwasironman/omarchy-themes/`. Palettes
   go to `~/.config/noctalia/palettes/`. Omarchy's theme repos are small, but each
   theme's media is fetched on first use, and community themes ship their
   wallpapers in their repos (50 to several hundred MB with video). Remove
-  community themes you don't use with their trash button.
-- **Processes**: `git`, `mpvpaper` (one per output while a video plays), the
-  thumbnail tool, `rm` (only inside the plugin's data folder), `xdg-open` for
-  the website, and `noctalia msg` to set the color scheme and mode.
+  community themes you don't use with their trash button. Wallpaper previews
+  are shrunk to card size, and only the last theme previewed is kept.
+- **Processes**: `git`, `find` (removes links from downloads, only inside the
+  plugin's data folder), `mpvpaper` (one per output while a video plays), the
+  thumbnail tool, `ffmpeg` for preview frames, `rm` (only inside the plugin's
+  data folder), `pkill` (on start, only players running this plugin's own mpv
+  script), `xdg-open` for the website, and `noctalia msg` to set the color
+  scheme and mode and to pass the panel's shuffle button to the service.
 - **Theme code is never run.** Only colors, images and videos are read from a
   theme. The Lua, terminal, VS Code and script files some themes ship are
   ignored.
+- **No links in downloads.** `git` checks symlinks out as plain text files
+  (`core.symlinks=false`), and every download is swept for anything that isn't
+  a regular file or folder before it is used, so a theme can't point the
+  plugin at files outside its own folder.
 - **Uninstalling** the plugin deletes its data folder and the palettes it
   wrote, and switches Noctalia back to its default scheme if an Omarchy palette
   was active. Pick another wallpaper afterwards if yours was a theme background.

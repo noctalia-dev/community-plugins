@@ -47,6 +47,41 @@ local function compact(t)
   local preview = if type(t.preview) == "table" then t.preview else {}
   local bgs = if type(t.backgrounds) == "table" then t.backgrounds else {}
   local hue = if type(t.hue) == "string" then t.hue else ""
+  -- What its backgrounds folder holds, for the Animated filter and previews.
+  local stills, videos, intros, loops = {}, 0, 0, 0
+  local videoFiles, introStems, loopStems = {}, {}, {}
+  local function stem(path) return ((path:match("([^/]+)$") or path):gsub("%.[%w]+$", "")) end
+  for _, f in ipairs(if type(t.installed_files) == "table" then t.installed_files else {}) do
+    if type(f) == "string" then
+      local lower = f:lower()
+      if lower:sub(1, 19) == "backgrounds/intros/" then
+        intros += 1
+        introStems[stem(f)] = true
+      elseif lower:sub(1, 18) == "backgrounds/loops/" then
+        loops += 1
+        loopStems[stem(f)] = true
+      elseif lower:sub(1, 12) == "backgrounds/" and not lower:find("/", 13, true) then
+        local ext = lower:match("%.(%w+)$")
+        if ext == "jpg" or ext == "jpeg" or ext == "png" or ext == "webp" or ext == "gif" then
+          table.insert(stills, f:sub(13))
+        elseif ext == "mp4" or ext == "webm" or ext == "mkv" or ext == "mov" then
+          videos += 1
+          table.insert(videoFiles, f:sub(13))
+        end
+      end
+    end
+  end
+  table.sort(stills, function(a, b)
+    local na, nb = tonumber(a:match("^(%d+)")), tonumber(b:match("^(%d+)"))
+    if na and nb and na ~= nb then return na < nb end
+    if (na == nil) ~= (nb == nil) then return na ~= nil end
+    return a < b
+  end)
+  local owner, repoName = nil, nil
+  if type(t.repo) == "string" then
+    owner, repoName = t.repo:match("^https://github%.com/([%w%-_%.]+)/([%w%-_%.]+)")
+    if repoName then repoName = repoName:gsub("%.git$", "") end
+  end
   return {
     slug = t.slug,
     name = name,
@@ -65,6 +100,15 @@ local function compact(t)
     placeholder = hex(preview.placeholder, bg),
     commit = tostring(t.commit or ""),
     hasVideo = bgs.has_video == true,
+    stills = stills,
+    videos = videos,
+    videoFiles = videoFiles,
+    introStems = introStems,
+    loopStems = loopStems,
+    intros = intros,
+    loops = loops,
+    animated = bgs.has_video == true or videos > 0 or intros > 0 or loops > 0,
+    github = if owner and repoName then owner .. "/" .. repoName else nil,
     wallpapers = tonumber(bgs.count) or 0,
     bytes = tonumber(bgs.total_bytes) or 0,
     swatches = {
@@ -186,19 +230,19 @@ local memo = nil
 -- Items matching a search string, mode ("all"/"dark"/"light") and hue (""
 -- for any), in the given sort. The last answer is kept, since the panel
 -- re-renders each time a thumbnail arrives.
-function C.query(items, text, mode, hue, sortKey)
-  local key = table.concat({ text or "", mode, hue, sortKey }, "\0")
+function C.query(items, text, mode, hue, sortKey, animated)
+  local key = table.concat({ text or "", mode, hue, sortKey, if animated then "a" else "" }, "\0")
   if memo and memo.items == items and memo.key == key then return memo.out end
   local list = C.sorted(items, sortKey)
   local words = {}
   for w in (text or ""):lower():gmatch("%S+") do table.insert(words, w) end
   local out
-  if #words == 0 and mode == "all" and hue == "" then
+  if #words == 0 and mode == "all" and hue == "" and not animated then
     out = list
   else
     out = {}
     for _, it in ipairs(list) do
-      local ok = (mode == "all" or it.mode == mode) and (hue == "" or it.hue == hue)
+      local ok = (mode == "all" or it.mode == mode) and (hue == "" or it.hue == hue) and (not animated or it.animated)
       if ok then
         for _, w in ipairs(words) do
           if not it.search:find(w, 1, true) then
@@ -233,6 +277,107 @@ function C.fetchThumb(item, cb)
   noctalia.mkdirAll(C.thumbDir())
   local accepted = noctalia.download(item.thumb, C.thumbPath(item), function(ok) cb(ok) end)
   if not accepted then cb(false) end
+end
+
+---------------------------------------------------------------------------
+-- Wallpaper previews: a theme's stills, fetched from its repo at the
+-- catalog's commit and shrunk to card size. Only the theme being previewed
+-- is kept; the full-size downloads are deleted once shrunk.
+---------------------------------------------------------------------------
+
+function C.previewRoot() return noctalia.pluginDataDir() .. "/market-walls" end
+
+local function safe(s) return (s:gsub("[^%w%-_%.]", "_")) end
+
+function C.previewDir(item)
+  return C.previewRoot() .. "/" .. safe(item.slug) .. "-" .. item.commit:sub(1, 10)
+end
+
+function C.previewPath(item, file)
+  return C.previewDir(item) .. "/" .. safe(file) .. ".png"
+end
+
+local function urlEncode(s)
+  return (s:gsub("[^%w%-_%.~]", function(c) return string.format("%%%02X", c:byte()) end))
+end
+
+function C.canPreview(item)
+  if noctalia.getSetting("shell.offline_mode") == true then return false end
+  return item.github ~= nil and item.commit:match("^%x+$") ~= nil and (#item.stills > 0 or #item.videoFiles > 0)
+end
+
+-- Whether a still has an intro or a live loop (matched by name, as Omarchy does).
+function C.stillExtras(item, file)
+  local s = (file:gsub("%.[%w]+$", ""))
+  return item.introStems[s] == true, item.loopStems[s] == true
+end
+
+-- cb(path or nil)
+function C.fetchPreview(item, file, cb)
+  if not C.canPreview(item) then
+    cb(nil)
+    return
+  end
+  local dst = C.previewPath(item, file)
+  if noctalia.fileExists(dst) then
+    cb(dst)
+    return
+  end
+  noctalia.mkdirAll(C.previewDir(item))
+  local url = "https://raw.githubusercontent.com/" .. item.github .. "/" .. item.commit
+    .. "/backgrounds/" .. urlEncode(file)
+  local tmp = C.previewDir(item) .. "/" .. safe(file) .. ".download"
+  local accepted = noctalia.download(url, tmp, function(ok)
+    if not ok then
+      noctalia.removeFile(tmp)
+      cb(nil)
+      return
+    end
+    themes.thumbnail(tmp, dst, function(made)
+      noctalia.removeFile(tmp)
+      cb(if made then dst else nil)
+    end)
+  end)
+  if not accepted then cb(nil) end
+end
+
+local function shq(v) return "'" .. tostring(v):gsub("'", "'\\''") .. "'" end
+
+function C.canPreviewVideo() return noctalia.commandExists("ffmpeg") end
+
+-- A video wallpaper's first frame, read straight from the repo: ffmpeg
+-- only fetches the start of the file it needs. cb(path or nil)
+function C.fetchVideoFrame(item, file, cb)
+  if not C.canPreview(item) or not C.canPreviewVideo() then
+    cb(nil)
+    return
+  end
+  local dst = C.previewPath(item, file)
+  if noctalia.fileExists(dst) then
+    cb(dst)
+    return
+  end
+  noctalia.mkdirAll(C.previewDir(item))
+  local url = "https://raw.githubusercontent.com/" .. item.github .. "/" .. item.commit
+    .. "/backgrounds/" .. urlEncode(file)
+  -- runStream: on a slow connection this can outlast runAsync's time limit.
+  local cmd = "timeout 30 ffmpeg -nostdin -loglevel error -y -protocol_whitelist https,tls,tcp,crypto -i " .. shq(url)
+    .. " -vf scale=640:360:force_original_aspect_ratio=increase,crop=640:360 -frames:v 1 " .. shq(dst)
+    .. " </dev/null >/dev/null 2>&1; echo \"__FF__ $?\""
+  noctalia.runStream(cmd, function(line)
+    local code = line:match("^__FF__ (%d+)")
+    if code then cb(if code == "0" and noctalia.fileExists(dst) then dst else nil) end
+  end)
+end
+
+-- Deletes the previews of every theme but `keep` (nil for all).
+function C.prunePreviews(keep)
+  local keepName = keep and C.previewDir(keep):match("[^/]+$")
+  for _, name in ipairs(noctalia.listDir(C.previewRoot()) or {}) do
+    if name ~= keepName and not name:find("/", 1, true) and name ~= "." and name ~= ".." then
+      themes.removeTree(C.previewRoot() .. "/" .. name)
+    end
+  end
 end
 
 function C.sizeText(bytes)

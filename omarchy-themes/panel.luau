@@ -10,8 +10,9 @@ local THUMB_JOBS = 4
 
 local list = {}
 local query = ""
-local filterIndex = 0 -- 0 all, 1 dark, 2 light
-local FILTERS = { "All themes", "Dark", "Light" }
+local filterIndex = 0 -- 0 all, 1 dark, 2 light, 3 starred
+local FILTERS = { "All themes", "Dark", "Light", "Starred" }
+local starred = {} -- theme id -> true
 local status = nil -- { text, error }
 local busy = false
 local activeId = nil
@@ -36,6 +37,9 @@ local cQuery = ""
 local cMode = 0 -- 0 all, 1 dark, 2 light
 local cHue = "" -- "" for any color
 local cSort = 0 -- index into community.SORT_KEYS, 0-based
+local cAnimated = false -- only themes with videos, intros or loops
+local preview = nil -- community item whose wallpapers are being previewed
+local previewThumbs = {} -- file -> path, false (failed) or "pending"
 local PAGE = 24
 local cShown = PAGE
 local marketThumbs = {} -- slug -> path, false (none), or "pending"
@@ -101,6 +105,7 @@ local function visible()
   local out = {}
   for _, t in ipairs(list) do
     local modeOk = filterIndex == 0 or (filterIndex == 1 and t.mode == "dark") or (filterIndex == 2 and t.mode == "light")
+      or (filterIndex == 3 and starred[t.id] == true)
     local textOk = query == "" or noctalia.fuzzyScore(query, t.title .. " " .. t.source) ~= nil
     if modeOk and textOk then table.insert(out, t) end
   end
@@ -146,7 +151,9 @@ end
 local function downloadBuiltin()
   if busy then return end
   busy = true
-  setStatus("Downloading Omarchy's themes (about 12 MB)…")
+  setStatus(if themes.builtinThemesPresent()
+    then "Finishing the download of Omarchy's wallpapers, intros and loops…"
+    else "Downloading Omarchy's themes (about 12 MB)…")
   render()
   themes.downloadBuiltin(function(ok, err)
     busy = false
@@ -328,7 +335,7 @@ end
 
 local function marketResults()
   local mode = if cMode == 1 then "dark" elseif cMode == 2 then "light" else "all"
-  return community.query(market or {}, cQuery, mode, cHue, community.SORT_KEYS[cSort + 1])
+  return community.query(market or {}, cQuery, mode, cHue, community.SORT_KEYS[cSort + 1], cAnimated)
 end
 
 local function resetPage()
@@ -426,6 +433,16 @@ local function card(theme)
   if theme.source ~= "omarchy" then
     table.insert(footer, ui.label({ text = theme.source, fontSize = 11, color = "on_surface_variant" }))
   end
+  local isStarred = starred[theme.id] == true
+  table.insert(footer, ui.button({
+    glyph = if isStarred then "star-filled" else "star", variant = "ghost", controlSize = "sm",
+    tooltip = if isStarred then "Unstar (leave the starred rotation)" else "Star (add to the starred rotation)",
+    onClick = function()
+      themes.setStarred(theme.id, not isStarred)
+      starred[theme.id] = if isStarred then nil else true
+      render()
+    end,
+  }))
   table.insert(footer, ui.button({
     glyph = "photo", variant = "ghost", controlSize = "sm", tooltip = "Wallpapers",
     onClick = function() openWallpapers(theme) end,
@@ -476,6 +493,9 @@ local function wallTile(theme, entry, current)
   local image
   if thumb then
     image = ui.image({ path = thumb, width = CARD_W, height = CARD_H, fit = "cover", radius = 10 })
+  elseif thumb == false and not isVideo then
+    -- No thumbnail could be made (no tool installed): show the still itself.
+    image = ui.image({ path = entry.path, width = CARD_W, height = CARD_H, fit = "cover", radius = 10 })
   else
     image = ui.column({
       width = CARD_W, height = CARD_H, radius = 10, fill = theme.swatches[1], align = "center", justify = "center",
@@ -560,6 +580,48 @@ local function wallpaperView()
   return children, body
 end
 
+local function openPreview(item)
+  preview = item
+  previewThumbs = {}
+  setStatus(nil)
+  -- Keep only this theme's previews on disk.
+  community.prunePreviews(item)
+  local jobs = {}
+  for _, file in ipairs(item.stills) do table.insert(jobs, { file = file, fetch = community.fetchPreview }) end
+  if community.canPreviewVideo() then
+    for _, file in ipairs(item.videoFiles) do table.insert(jobs, { file = file, fetch = community.fetchVideoFrame }) end
+  end
+  for _, job in ipairs(jobs) do
+    local have = community.previewPath(item, job.file)
+    previewThumbs[job.file] = if noctalia.fileExists(have) then have else "pending"
+  end
+  -- Last first, each to the front of the shared queue: previews jump ahead of
+  -- card thumbnails and still load in order.
+  for i = #jobs, 1, -1 do
+    local job = jobs[i]
+    if previewThumbs[job.file] == "pending" then
+      table.insert(thumbQueue, 1, function(done)
+        if preview ~= item then
+          done() -- closed before its turn: skip the download
+          return
+        end
+        job.fetch(item, job.file, function(path)
+          if preview == item then previewThumbs[job.file] = path or false end
+          done()
+        end)
+      end)
+    end
+  end
+  render()
+  noctalia.runAsync({ "true" }, function() pumpThumbs() end)
+end
+
+local function closePreview()
+  preview = nil
+  previewThumbs = {}
+  render()
+end
+
 local function marketCard(item)
   local installed = installedTheme(item)
   local active = installed ~= nil and installed.id == activeId
@@ -581,13 +643,19 @@ local function marketCard(item)
       ui.label({ text = if item.author ~= "" then "by " .. item.author else " ", fontSize = 11, color = "on_surface_variant", maxLines = 1 }),
     }),
   }
-  if item.hasVideo then
+  if item.animated then
     table.insert(footer, ui.row({ tooltip = "Has animated wallpapers" }, { ui.glyph({ name = "movie", size = 14, color = "on_surface_variant" }) }))
   end
   table.insert(footer, ui.row({ gap = 2, align = "center", tooltip = "GitHub stars" }, {
     ui.glyph({ name = "star", size = 13, color = "on_surface_variant" }),
     ui.label({ text = tostring(item.stars), fontSize = 12, color = "on_surface_variant" }),
   }))
+  if community.canPreview(item) then
+    table.insert(footer, ui.button({
+      glyph = "photo", variant = "ghost", controlSize = "sm", tooltip = "Preview wallpapers",
+      onClick = function() openPreview(item) end,
+    }))
+  end
   table.insert(footer, ui.button({
     glyph = "external-link", variant = "ghost", controlSize = "sm", tooltip = "Open on themes.omarchy.org",
     onClick = function() community.openPage(item) end,
@@ -651,6 +719,16 @@ local function hueChips()
       }),
     }))
   end
+  table.insert(chips, ui.box({ width = 8, height = 1 }))
+  table.insert(chips, ui.button({
+    text = "Animated", glyph = "movie", controlSize = "sm", variant = if cAnimated then "primary" else "ghost",
+    tooltip = "Only themes with video wallpapers, intros or loops",
+    onClick = function()
+      cAnimated = not cAnimated
+      resetPage()
+      render()
+    end,
+  }))
   return ui.row({ gap = 6, align = "center" }, chips)
 end
 
@@ -737,6 +815,93 @@ local function communityView()
   return controls, body, `{#results} of {#market}`
 end
 
+local function previewView()
+  local item = preview
+  local installed = installedTheme(item)
+  local active = installed ~= nil and installed.id == activeId
+  local action
+  if installed then
+    action = ui.button({
+      glyph = "check", text = if active then "Active" else "Apply", controlSize = "sm",
+      enabled = not busy and not active, onClick = function() applyTheme(installed) end,
+    })
+  else
+    local size = if item.bytes > 0 then " (" .. community.sizeText(item.bytes) .. ")" else ""
+    action = ui.button({
+      glyph = "download", text = if installing == item.slug then "Installing…" else "Install" .. size,
+      controlSize = "sm", variant = "primary", enabled = not busy, onClick = function() installMarket(item) end,
+    })
+  end
+  local done, total = 0, 0
+  for _, t in pairs(previewThumbs) do
+    total += 1
+    if t ~= "pending" then done += 1 end
+  end
+  local top = ui.row({ gap = 8, align = "center" }, {
+    ui.button({ glyph = "arrow-left", text = "Community", variant = "ghost", controlSize = "sm", onClick = closePreview }),
+    ui.label({ text = item.name .. " wallpapers", fontSize = 15, fontWeight = "bold", flexGrow = 1, maxLines = 1 }),
+    ui.label({
+      text = if done < total then `Fetching {done}/{total}` else `{#item.stills + #item.videoFiles}`,
+      color = "on_surface_variant",
+    }),
+    action,
+  })
+  local note = "Previews from the theme's GitHub repo."
+  if item.animated then
+    note ..= if community.canPreviewVideo()
+      then " Badges mark wallpapers with an intro, a live loop or video; videos show their first frame."
+      else " Badges mark wallpapers with an intro, a live loop or video. Install ffmpeg to see video frames."
+  end
+
+  local tiles = {}
+  for _, file in ipairs(item.stills) do table.insert(tiles, { file = file }) end
+  for _, file in ipairs(item.videoFiles) do table.insert(tiles, { file = file, video = true }) end
+  local function badge(glyph, tip)
+    return ui.row({ tooltip = tip }, { ui.glyph({ name = glyph, size = 14, color = "on_surface_variant" }) })
+  end
+
+  local rows, row = {}, {}
+  for i, tile in ipairs(tiles) do
+    local file = tile.file
+    local thumb = previewThumbs[file]
+    local image
+    if type(thumb) == "string" and thumb ~= "pending" then
+      image = ui.image({ path = thumb, width = CARD_W, height = CARD_H, fit = "cover", radius = 10 })
+    else
+      image = ui.column({
+        width = CARD_W, height = CARD_H, radius = 10, fill = item.swatches[1], align = "center", justify = "center",
+      }, {
+        if thumb == false
+          then ui.label({ text = "Couldn't load", color = item.swatches[2] })
+          else ui.glyph({ name = if tile.video then "movie" else "photo", size = 32, color = item.swatches[2] }),
+      })
+    end
+    local footer = { ui.label({ text = wallLabel(file), maxLines = 1, flexGrow = 1 }) }
+    if tile.video then
+      table.insert(footer, badge("movie", "Video wallpaper"))
+    else
+      local intro, loop = community.stillExtras(item, file)
+      if intro then table.insert(footer, badge("player-play", "Plays an intro when shown")) end
+      if loop then table.insert(footer, badge("repeat", "Has a live loop")) end
+    end
+    table.insert(row, ui.column({
+      key = "p:" .. file, gap = 6, padding = 6, radius = 14, width = CARD_W + 12,
+      fill = "surface_container", border = "outline_variant/0.4", borderWidth = 1,
+    }, {
+      image,
+      ui.row({ gap = 6, align = "center", paddingH = 2 }, footer),
+    }))
+    if #row == COLUMNS or i == #tiles then
+      while #row < COLUMNS do
+        table.insert(row, ui.box({ width = CARD_W + 12, height = 1 }))
+      end
+      table.insert(rows, ui.row({ key = "prow" .. #rows, gap = 12 }, row))
+      row = {}
+    end
+  end
+  return { top, ui.label({ text = note, color = "on_surface_variant", maxLines = 2 }) }, ui.scroll({ flexGrow = 1, gap = 12 }, rows)
+end
+
 local function tabButtons()
   local function tabButton(id, text, glyph)
     return ui.button({
@@ -757,6 +922,21 @@ local function tabButtons()
 end
 
 function render()
+  if preview and tab == "community" then
+    local header = ui.row({ gap = 8, align = "center" }, {
+      ui.glyph({ name = "palette", size = 20, color = "primary" }),
+      ui.label({ text = "Omarchy Themes", fontSize = 17, fontWeight = "bold", flexGrow = 1 }),
+      ui.button({ glyph = "x", variant = "ghost", tooltip = "Close", onClick = function() panel.close() end }),
+    })
+    local children, body = previewView()
+    table.insert(children, 1, header)
+    if status then
+      table.insert(children, ui.label({ text = status.text, color = if status.error then "error" else "on_surface_variant", maxLines = 2 }))
+    end
+    table.insert(children, body)
+    panel.render(ui.column({ gap = 10, flexGrow = 1 }, children))
+    return
+  end
   if wallTheme then
     local header = ui.row({ gap = 8, align = "center" }, {
       ui.glyph({ name = "palette", size = 20, color = "primary" }),
@@ -841,10 +1021,21 @@ function render()
     ui.label({ text = "Omarchy Themes", fontSize = 17, fontWeight = "bold" }),
     tabButtons(),
     ui.label({ text = `{#list}`, color = "on_surface_variant", flexGrow = 1 }),
+    ui.button({
+      glyph = "arrows-shuffle", variant = "ghost", enabled = not busy and #list > 1,
+      tooltip = if noctalia.getConfig("theme_rotation") == "starred"
+        then "Switch to another starred theme"
+        else "Switch to another theme",
+      -- The video service owns rotation (it also runs the timer), so ask it,
+      -- exactly as a keybind would.
+      onClick = function()
+        noctalia.runAsync({ "noctalia", "msg", "plugin", "iwasironman/omarchy-themes:video", "all", "rotate", "theme" })
+      end,
+    }),
     ui.button({ glyph = "settings", variant = "ghost", tooltip = "Settings", onClick = function() noctalia.openSettings() end }),
     ui.button({
       glyph = "refresh", variant = "ghost", tooltip = "Update all themes from git",
-      enabled = not busy and (themes.builtinInstalled() or #list > 0), onClick = updateAll,
+      enabled = not busy and (themes.builtinThemesPresent() or #list > 0), onClick = updateAll,
     }),
     ui.button({ glyph = "x", variant = "ghost", tooltip = "Close", onClick = function() panel.close() end }),
   })
@@ -870,6 +1061,16 @@ function render()
   if status then
     table.insert(children, ui.label({ text = status.text, color = if status.error then "error" else "on_surface_variant", maxLines = 2 }))
   end
+  -- The themes came down but a media repo didn't: offer to finish.
+  if not busy and themes.builtinThemesPresent() and not themes.builtinInstalled() then
+    table.insert(children, ui.row({ gap = 8, align = "center" }, {
+      ui.label({
+        text = "The download of Omarchy's wallpapers, intros and loops didn't finish.",
+        color = "on_surface_variant", flexGrow = 1, maxLines = 2,
+      }),
+      ui.button({ text = "Finish download", glyph = "download", controlSize = "sm", onClick = downloadBuiltin }),
+    }))
+  end
   table.insert(children, body)
   panel.render(ui.column({ gap = 10, flexGrow = 1 }, children))
 end
@@ -879,6 +1080,9 @@ end
 -- Contexts: "themes" (or none), "wallpapers", "community".
 function onOpen(context)
   wallTheme = nil
+  starred = themes.starred()
+  preview = nil
+  previewThumbs = {}
   if not busy then setStatus(nil) end -- don't greet with an old message
   openWallsAfterScan = context == "wallpapers"
   tab = if context == "community" then "community" else "installed"

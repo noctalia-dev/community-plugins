@@ -12,6 +12,12 @@
 -- Only data is read from a theme: colors.toml (or alacritty.toml, parsed as
 -- text), light.mode, hardware and images/videos. Nothing a theme ships is
 -- executed or copied into another app's config.
+--
+-- Downloaded repos never contain links: git checks symlinks out as plain
+-- text files (core.symlinks=false), and every clone, update and media
+-- checkout is swept for anything that is not a regular file or directory
+-- before it is used. So everything read from a checkout is a regular file
+-- inside it.
 
 local colors = require("./colors.luau")
 
@@ -272,7 +278,18 @@ function T.find(list, key)
   return nil
 end
 
+-- Setup is complete only when every repo is there: the media repos can
+-- fail after the themes repo succeeded, and downloadBuiltin() retries
+-- just the missing ones.
 function T.builtinInstalled()
+  for _, which in ipairs({ "themes", "stills", "intros", "loops" }) do
+    if not isDir(T.repoDir(which) .. "/.git") then return false end
+  end
+  return true
+end
+
+-- Whether the built-in themes repo itself is there (themes can be listed).
+function T.builtinThemesPresent()
   return isDir(T.repoDir("themes") .. "/.git")
 end
 
@@ -281,7 +298,7 @@ function T.activeId(list)
   if noctalia.getSetting("theme.source") ~= "custom" then return nil end
   local name = noctalia.getSetting("theme.custom_palette")
   for _, t in ipairs(list) do
-    if t.paletteName == name then return t.id end
+    if T.paletteNameOf(t) == name then return t.id end
   end
   return nil
 end
@@ -311,6 +328,9 @@ local NETWORK = { clone = true, fetch = true, ["sparse-checkout"] = true, pull =
 local function git(args, cb)
   local sub = args[1]
   if sub == "-C" then sub = args[3] end
+  -- Never check a symlink out as a link (see the top of this file).
+  table.insert(args, 1, "core.symlinks=false")
+  table.insert(args, 1, "-c")
   if NETWORK[sub] and offline() then
     cb(false, OFFLINE_MSG)
     return false
@@ -343,11 +363,64 @@ local function removeTree(path, cb)
   end)
 end
 
+T.removeTree = removeTree
+
+-- Deletes everything in a checkout that is not a regular file or a
+-- directory (symlinks above all), outside .git. Belt and braces with
+-- core.symlinks=false, and it cleans checkouts made before that was set.
+-- Only ever called on paths built under this plugin's data directory.
+local function sweepLinks(dir, cb)
+  local cmd = "find " .. shq(dir) .. " -name .git -prune -o ! -type f ! -type d -exec rm -f -- {} + </dev/null >/dev/null 2>&1; echo \"__SWEEP__ $?\""
+  noctalia.runStream(cmd, function(line)
+    local code = line:match("^__SWEEP__ (%d+)$")
+    if code then cb(code == "0") end
+  end)
+end
+
+-- Every checkout the plugin has made.
+local function checkouts()
+  local dirs = {}
+  for _, which in ipairs({ "themes", "stills", "intros", "loops" }) do
+    if isDir(T.repoDir(which) .. "/.git") then table.insert(dirs, T.repoDir(which)) end
+  end
+  for _, name in ipairs(sortedList(T.communityDir())) do
+    local d = T.communityDir() .. "/" .. name
+    if name:sub(1, 1) ~= "." and isDir(d .. "/.git") then table.insert(dirs, d) end
+  end
+  return dirs
+end
+
+-- Once per version of this check: sets core.symlinks=false in, and sweeps,
+-- checkouts made by older versions of the plugin. cb() when done.
+local HARDEN_VERSION = "1"
+function T.hardenCheckouts(cb)
+  local marker = dataDir() .. "/hardened"
+  if noctalia.readFile(marker) == HARDEN_VERSION then
+    if cb then cb() end
+    return
+  end
+  local dirs = checkouts()
+  local i = 0
+  local function step()
+    i += 1
+    local dir = dirs[i]
+    if not dir then
+      noctalia.writeFile(marker, HARDEN_VERSION)
+      if cb then cb() end
+      return
+    end
+    git({ "-C", dir, "config", "core.symlinks", "false" }, function()
+      sweepLinks(dir, function() step() end)
+    end)
+  end
+  step()
+end
+
 -- Blobless, shallow, sparse clone into `final`, checking out only `patterns`.
 local function sparseClone(url, final, patterns, cb)
   local tmp = final .. ".partial"
   removeTree(tmp, function()
-    git({ "clone", "--quiet", "--depth", "1", "--filter=blob:none", "--sparse", "--", url, tmp }, function(ok, err)
+    git({ "clone", "--quiet", "--config", "core.symlinks=false", "--depth", "1", "--filter=blob:none", "--sparse", "--", url, tmp }, function(ok, err)
       if not ok then
         removeTree(tmp)
         cb(false, err)
@@ -361,8 +434,15 @@ local function sparseClone(url, final, patterns, cb)
           cb(false, err2)
           return
         end
-        removeTree(final, function()
-          cb(noctalia.renameFile(tmp, final))
+        sweepLinks(tmp, function(swept)
+          if not swept then
+            removeTree(tmp)
+            cb(false, "Couldn't check the download for links")
+            return
+          end
+          removeTree(final, function()
+            cb(noctalia.renameFile(tmp, final))
+          end)
         end)
       end)
     end)
@@ -414,7 +494,10 @@ local function updateRepo(dir, cb)
       cb(false, err)
       return
     end
-    git({ "-C", dir, "reset", "--quiet", "--hard", "FETCH_HEAD" }, cb)
+    git({ "-C", dir, "reset", "--quiet", "--hard", "FETCH_HEAD" }, function(ok2, err2)
+      -- Sweep even when the reset failed: it may have got partway.
+      sweepLinks(dir, function() cb(ok2, err2) end)
+    end)
   end)
 end
 
@@ -424,14 +507,7 @@ function T.updateAll(cb)
     cb(false, OFFLINE_MSG, 0)
     return
   end
-  local dirs = {}
-  for _, which in ipairs({ "themes", "stills", "intros", "loops" }) do
-    if isDir(T.repoDir(which) .. "/.git") then table.insert(dirs, T.repoDir(which)) end
-  end
-  for _, name in ipairs(sortedList(T.communityDir())) do
-    local d = T.communityDir() .. "/" .. name
-    if name:sub(1, 1) ~= "." and isDir(d .. "/.git") then table.insert(dirs, d) end
-  end
+  local dirs = checkouts()
   local failed = {}
   local i = 0
   local function step()
@@ -567,19 +643,26 @@ function T.installFromGit(input, name, cb)
   end
   local tmp = T.communityDir() .. "/." .. slug .. ".partial"
   removeTree(tmp, function()
-    git({ "clone", "--quiet", "--depth", "1", "--", url, tmp }, function(ok, err)
+    git({ "clone", "--quiet", "--config", "core.symlinks=false", "--depth", "1", "--", url, tmp }, function(ok, err)
       if not ok then
         removeTree(tmp)
         cb(false, err)
         return
       end
-      if not noctalia.fileExists(tmp .. "/colors.toml") and not noctalia.fileExists(tmp .. "/alacritty.toml") then
-        removeTree(tmp)
-        cb(false, "No colors.toml or alacritty.toml in that repo, so it isn't an Omarchy theme")
-        return
-      end
-      local moved, mvErr = noctalia.renameFile(tmp, dest)
-      cb(moved, if moved then slug else mvErr)
+      sweepLinks(tmp, function(swept)
+        if not swept then
+          removeTree(tmp)
+          cb(false, "Couldn't check the download for links")
+          return
+        end
+        if not noctalia.fileExists(tmp .. "/colors.toml") and not noctalia.fileExists(tmp .. "/alacritty.toml") then
+          removeTree(tmp)
+          cb(false, "No colors.toml or alacritty.toml in that repo, so it isn't an Omarchy theme")
+          return
+        end
+        local moved, mvErr = noctalia.renameFile(tmp, dest)
+        cb(moved, if moved then slug else mvErr)
+      end)
     end)
   end)
 end
@@ -664,7 +747,9 @@ function T.ensureMedia(theme, withVideo, cb)
       step()
       return
     end
-    git({ "-C", repo, "sparse-checkout", "add", "/" .. theme.slug .. "/" }, function() step() end)
+    git({ "-C", repo, "sparse-checkout", "add", "/" .. theme.slug .. "/" }, function()
+      sweepLinks(repo .. "/" .. theme.slug, function() step() end)
+    end)
   end
   step()
 end
@@ -730,6 +815,8 @@ local function thumbnail(src, dst, cb)
   end
   noctalia.runAsync(argv, function(r) cb(r.exitCode == 0) end)
 end
+
+T.thumbnail = thumbnail
 
 function T.makeThumb(theme, cb)
   if not theme.preview then
@@ -817,6 +904,25 @@ function T.saveState(state)
   noctalia.writeFile(statePath(), noctalia.json.encode(state, true))
 end
 
+-- Starred themes, by id, for the panel's filter and the auto-switcher.
+function T.starred(state)
+  state = state or T.loadState()
+  local set = {}
+  for _, id in ipairs(state.starred or {}) do set[id] = true end
+  return set
+end
+
+function T.setStarred(id, on)
+  local state = T.loadState()
+  local out = {}
+  for _, s in ipairs(state.starred or {}) do
+    if s ~= id then table.insert(out, s) end
+  end
+  if on then table.insert(out, id) end
+  state.starred = out
+  T.saveState(state)
+end
+
 -- "off", "intros" or "all" (intros and loops).
 function T.animations()
   local a = noctalia.getConfig("animations") or "all"
@@ -824,28 +930,102 @@ function T.animations()
   return a
 end
 
--- Palettes this plugin has written, so uninstalling removes exactly those.
+-- Palettes this plugin has written, by theme id, so it only ever replaces
+-- or removes its own. A palette of the same name that the plugin didn't
+-- write is left alone: the theme gets a name with a number instead.
+-- (Older versions kept a plain list of names; those palettes are ours too.)
 local function palettesListPath() return dataDir() .. "/palettes.json" end
 
-function T.writtenPalettes()
+local function loadOwned()
   local raw = noctalia.readFile(palettesListPath())
-  local ok, list = pcall(noctalia.json.decode, raw or "[]")
-  return if ok and type(list) == "table" then list else {}
-end
-
-local function writePalette(theme)
-  noctalia.mkdirAll(T.palettesDir())
-  local palette = colors.toPalette(theme.colors, "Omarchy")
-  local wrote = noctalia.writeFile(T.palettesDir() .. "/" .. theme.paletteName .. ".json", noctalia.json.encode(palette, true))
-  if wrote then
-    local list = T.writtenPalettes()
-    if not table.find(list, theme.paletteName) then
-      table.insert(list, theme.paletteName)
-      noctalia.writeFile(palettesListPath(), noctalia.json.encode(list))
+  local ok, data = pcall(noctalia.json.decode, raw or "{}")
+  local owned = { byTheme = {}, legacy = {} }
+  if not ok or type(data) ~= "table" then return owned end
+  if data[1] ~= nil then
+    for _, name in ipairs(data) do
+      if type(name) == "string" then owned.legacy[name] = true end
+    end
+  else
+    for id, name in pairs(data.byTheme or {}) do
+      if type(id) == "string" and type(name) == "string" then owned.byTheme[id] = name end
+    end
+    for _, name in ipairs(data.legacy or {}) do
+      if type(name) == "string" then owned.legacy[name] = true end
     end
   end
-  return wrote
+  return owned
 end
+
+local function saveOwned(owned)
+  local legacy = {}
+  for name in pairs(owned.legacy) do table.insert(legacy, name) end
+  table.sort(legacy)
+  noctalia.writeFile(palettesListPath(), noctalia.json.encode({ byTheme = owned.byTheme, legacy = legacy }))
+end
+
+local function isOwned(owned, name)
+  if owned.legacy[name] then return true end
+  for _, n in pairs(owned.byTheme) do
+    if n == name then return true end
+  end
+  return false
+end
+
+local function paletteFile(name) return T.palettesDir() .. "/" .. name .. ".json" end
+
+-- Names of every palette the plugin has written (for uninstall).
+function T.writtenPalettes()
+  local owned = loadOwned()
+  local list, seen = {}, {}
+  for _, name in pairs(owned.byTheme) do
+    if not seen[name] then seen[name] = true; table.insert(list, name) end
+  end
+  for name in pairs(owned.legacy) do
+    if not seen[name] then seen[name] = true; table.insert(list, name) end
+  end
+  return list
+end
+
+-- The name a theme's palette goes by: the one it was given when first
+-- written, else its plain name.
+function T.paletteNameOf(theme)
+  return loadOwned().byTheme[theme.id] or theme.paletteName
+end
+
+-- Picks (and records) a palette name for the theme that is free or ours.
+local function claimPaletteName(theme, owned)
+  local mine = owned.byTheme[theme.id]
+  if mine then return mine end
+  local base = theme.paletteName
+  local n = 1
+  local name = base
+  while true do
+    local takenByOtherTheme = false
+    for id, other in pairs(owned.byTheme) do
+      if other == name and id ~= theme.id then takenByOtherTheme = true end
+    end
+    if not takenByOtherTheme and (owned.legacy[name] or not noctalia.fileExists(paletteFile(name))) then
+      break
+    end
+    n += 1
+    name = base .. " (" .. n .. ")"
+  end
+  owned.byTheme[theme.id] = name
+  owned.legacy[name] = nil
+  return name
+end
+
+-- Writes the theme's palette; returns its name, or nil on failure.
+local function writePalette(theme)
+  noctalia.mkdirAll(T.palettesDir())
+  local owned = loadOwned()
+  local name = claimPaletteName(theme, owned)
+  local palette = colors.toPalette(theme.colors, "Omarchy")
+  if not noctalia.writeFile(paletteFile(name), noctalia.json.encode(palette, true)) then return nil end
+  saveOwned(owned)
+  return name
+end
+T.isOwnedPalette = function(name) return isOwned(loadOwned(), name) end
 
 -- Picks a background. `step` moves through the theme's backgrounds from
 -- the last one used (wallpaper next / previous).
@@ -869,6 +1049,10 @@ local function chooseBackground(theme, state, step, name)
   end
   if idx then
     -- chosen outright
+  elseif step == "random" then
+    -- Any but the current one, when there is a choice.
+    idx = math.random(1, #bgs)
+    if #bgs > 1 and idx == lastIdx then idx = idx % #bgs + 1 end
   elseif step then
     idx = ((lastIdx or 1) - 1 + step) % #bgs + 1
   elseif mode == "random" then
@@ -938,14 +1122,15 @@ function T.apply(theme, cb, bgName)
     cb(false, "Still applying the last theme")
     return
   end
-  if not writePalette(theme) then
+  local paletteName = writePalette(theme)
+  if not paletteName then
     cb(false, "Couldn't write the palette to " .. T.palettesDir())
     return
   end
   applying = true
   local keepWallpaper = noctalia.getConfig("wallpaper_mode") == "keep"
   T.ensureMedia(theme, not keepWallpaper and T.animations() ~= "off", function()
-    noctalia.runAsync({ "noctalia", "msg", "color-scheme-set", "custom", theme.paletteName }, function(r)
+    noctalia.runAsync({ "noctalia", "msg", "color-scheme-set", "custom", paletteName }, function(r)
       if r.exitCode ~= 0 then
         applying = false
         cb(false, noctalia.string.trim(r.stderr or "color-scheme-set failed"))

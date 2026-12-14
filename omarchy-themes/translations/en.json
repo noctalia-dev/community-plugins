@@ -27,6 +27,39 @@
       "label": "Download Omarchy's themes automatically",
       "description": "Fetch the built-in themes the first time the browser opens (about 12 MB; wallpapers are fetched per theme)."
     },
+    "theme_rotation": {
+      "label": "Rotate themes",
+      "description": "Switch to another theme on a timer, at login or after waking. Star themes in the browser to rotate only between those.",
+      "off": "Off",
+      "starred": "Starred themes",
+      "all": "All themes"
+    },
+    "theme_interval": {
+      "label": "Switch themes every (minutes)",
+      "description": "0 switches only at login or after waking, if those are on."
+    },
+    "wallpaper_rotation": {
+      "label": "Rotate wallpapers",
+      "description": "Switch to another of the active theme's wallpapers on a timer. Works on its own or between theme switches."
+    },
+    "wallpaper_interval": {
+      "label": "Switch wallpapers every (minutes)",
+      "description": "0 switches only at login or after waking, if those are on."
+    },
+    "rotation_order": {
+      "label": "Rotation order",
+      "description": "Pick the next theme or wallpaper at random, or go through them in order.",
+      "random": "Random",
+      "in_order": "In order"
+    },
+    "rotate_on_login": {
+      "label": "Switch at login",
+      "description": "Switch when Noctalia starts: the theme if theme rotation is on, otherwise the wallpaper."
+    },
+    "rotate_on_wake": {
+      "label": "Switch after waking from sleep",
+      "description": "Switch when the computer wakes up: the theme if theme rotation is on, otherwise the wallpaper."
+    },
     "extra_theme_dirs": {
       "label": "Extra theme folders",
       "description": "Folders of Omarchy themes (one theme per subfolder) to list as local themes."

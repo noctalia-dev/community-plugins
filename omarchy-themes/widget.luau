@@ -10,7 +10,7 @@ local function refresh()
   local t = id and themes.find(list, id)
   barWidget.setTooltip({
     { "Omarchy theme", if t then t.title else "none" },
-    { "Right-click", "browse community themes" },
+    { "Right-click", "wallpapers" },
   })
 end
 
@@ -21,9 +21,10 @@ function onClick()
   noctalia.togglePanel("iwasironman/omarchy-themes:browser")
 end
 
--- Right-click: Omarchy's community theme marketplace.
+-- Right-click: the active theme's wallpapers. togglePanel takes no view,
+-- so this goes through IPC, as a keybind would.
 function onRightClick()
-  themes.openMarketplace()
+  noctalia.runAsync({ "noctalia", "msg", "panel-toggle", "iwasironman/omarchy-themes:browser", "wallpapers" })
 end
 
 function onConfigChanged()

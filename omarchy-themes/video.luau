@@ -20,6 +20,10 @@
 --   noctalia msg plugin iwasironman/omarchy-themes:video all apply tokyo-night
 --   … next | previous | random | wallpaper-next | wallpaper-previous | stop-video
 --   … install <themes.omarchy.org link | name | git URL>
+--   … rotate [theme | wallpaper] | star [name] | unstar [name] | toggle-star [name]
+--
+-- And the auto-switcher: rotates themes (all or starred) and/or the active
+-- theme's wallpapers on a timer, at login and after waking from sleep.
 
 local themes = require("./lib/themes.luau")
 
@@ -264,8 +268,13 @@ local function refreshLoops()
   end
 end
 
+local rotationDue -- defined with the auto-switcher, below
+
 noctalia.setUpdateInterval(10000)
 function update()
+  -- Never let the switcher stop this timer: it also ends stuck intros.
+  local ok, err = pcall(rotationDue)
+  if not ok then noctalia.log("omarchy-themes: auto-switch: " .. tostring(err)) end
   local battery = readBattery()
   if battery ~= onBattery then
     onBattery = battery
@@ -289,6 +298,150 @@ function onOutputsChanged()
   for _, name in ipairs(outputs()) do
     if #on(name, "loop") > 0 then startLoop(name) end
   end
+end
+
+---------------------------------------------------------------------------
+-- Auto-switcher
+---------------------------------------------------------------------------
+
+-- Last rotation times live in their own file, so they never race the
+-- theme state that applying a theme rewrites.
+local function rotationPath() return (noctalia.pluginDataDir() or ".") .. "/rotation.json" end
+
+local function loadRotation()
+  local raw = noctalia.readFile(rotationPath())
+  local ok, decoded = pcall(function() return raw and noctalia.json.decode(raw) end)
+  if ok and type(decoded) == "table" then return decoded end
+  return {}
+end
+
+local rotation = loadRotation()
+local rotating = false
+
+local function saveRotation()
+  noctalia.writeFile(rotationPath(), noctalia.json.encode(rotation))
+end
+
+local function themeRotation() return noctalia.getConfig("theme_rotation") or "off" end
+local function wallpaperRotation() return noctalia.getConfig("wallpaper_rotation") == true end
+
+-- A rotation's clock starts when it is switched on, not at its last switch
+-- (which may be long past, and would make it fire at once).
+local wasRotating = { theme = themeRotation() ~= "off", wallpaper = wallpaperRotation() }
+local function restartClocksIfTurnedOn()
+  local now = os.time()
+  local themeOn, wallOn = themeRotation() ~= "off", wallpaperRotation()
+  local changed = false
+  if themeOn and not wasRotating.theme then
+    rotation.theme = now
+    changed = true
+  end
+  if wallOn and not wasRotating.wallpaper then
+    rotation.wallpaper = now
+    changed = true
+  end
+  wasRotating = { theme = themeOn, wallpaper = wallOn }
+  if changed then saveRotation() end
+end
+local function minutes(key)
+  local m = tonumber(noctalia.getConfig(key)) or 0
+  return if m > 0 then m * 60 else nil
+end
+
+-- The themes the switcher picks from: all of them, or the starred ones.
+local function pool(list)
+  if themeRotation() ~= "starred" then return list end
+  local starred = themes.starred()
+  local out = {}
+  for _, t in ipairs(list) do
+    if starred[t.id] then table.insert(out, t) end
+  end
+  return out
+end
+
+local function pickTheme(list)
+  local candidates = pool(list)
+  local id = themes.activeId(list) or themes.loadState().current
+  local others = {}
+  local idx = 0
+  for i, t in ipairs(candidates) do
+    if t.id == id then idx = i else table.insert(others, t) end
+  end
+  if #others == 0 then return nil end
+  if noctalia.getConfig("rotation_order") == "in_order" then
+    return candidates[idx % #candidates + 1]
+  end
+  return others[math.random(1, #others)]
+end
+
+local function quiet(ok, msg)
+  if not ok then noctalia.log("omarchy-themes: auto-switch: " .. tostring(msg)) end
+end
+
+-- what: "theme", "wallpaper", or nil for whichever rotation is on
+-- (the theme, when both are, since a new theme brings a new wallpaper).
+-- Returns false when there was nothing to rotate.
+local function rotate(what, cb)
+  cb = cb or quiet
+  if what == nil then
+    if themeRotation() ~= "off" then what = "theme"
+    elseif wallpaperRotation() then what = "wallpaper"
+    else return false end
+  end
+  if rotating then return true end
+  rotating = true
+  local now = os.time()
+  if what == "theme" then rotation.theme = now end
+  rotation.wallpaper = now
+  saveRotation()
+  themes.scanAllAsync(function(list)
+    local active = themes.find(list, themes.activeId(list) or themes.loadState().current or "")
+    if what == "theme" then
+      local t = pickTheme(list)
+      if t then
+        themes.apply(t, function(ok, msg) rotating = false; cb(ok, msg) end)
+        return
+      end
+      rotating = false
+      cb(false, if themeRotation() == "starred" then "Star at least two themes to rotate between" else "No other theme to switch to")
+    elseif active then
+      local step = if noctalia.getConfig("rotation_order") == "in_order" then 1 else "random"
+      themes.stepWallpaper(active, step, function(ok, msg) rotating = false; cb(ok, msg) end)
+    else
+      rotating = false
+      cb(false, "No active Omarchy theme")
+    end
+  end)
+  return true
+end
+
+rotationDue = function()
+  local now = os.time()
+  local themeEvery = minutes("theme_interval")
+  if themeRotation() ~= "off" and themeEvery and now - (rotation.theme or now) >= themeEvery then
+    rotate("theme")
+    return
+  end
+  local wallEvery = minutes("wallpaper_interval")
+  if wallpaperRotation() and wallEvery and now - (rotation.wallpaper or now) >= wallEvery then
+    rotate("wallpaper")
+  end
+end
+
+-- A login (or a Noctalia restart) is a new boot id or a new Noctalia
+-- process; a plugin reload is neither.
+local function sessionKey()
+  local boot = noctalia.string.trim(noctalia.readFile("/proc/sys/kernel/random/boot_id") or "")
+  local stat = noctalia.readFile("/proc/self/stat") or ""
+  -- Field 22 is the start time; fields after the ")" of the command name.
+  local rest = stat:match("%) (.*)$") or ""
+  local fields = {}
+  for f in rest:gmatch("%S+") do table.insert(fields, f) end
+  return boot .. "/" .. (fields[20] or "")
+end
+
+function onResume()
+  if noctalia.getConfig("rotate_on_wake") == true then rotate(nil) end
 end
 
 ---------------------------------------------------------------------------
@@ -326,6 +479,13 @@ function onIpc(event, payload)
   end
   if event == "stop-video" then
     play(nil)
+    return
+  end
+  if event == "rotate" then
+    local what = if payload == "theme" or payload == "wallpaper" then payload else nil
+    if not rotate(what, notifyResult) then
+      noctalia.notifyError("Omarchy Themes", "Turn on theme or wallpaper rotation in the plugin's settings, or use: rotate theme")
+    end
     return
   end
   if event == "update" then
@@ -366,6 +526,16 @@ function handleThemeEvent(event, payload, list)
     themes.removeCommunity(t, function(ok)
       if ok then noctalia.notify("Omarchy Themes", "Removed " .. t.title) end
     end)
+  elseif event == "star" or event == "unstar" or event == "toggle-star" then
+    local key = if payload and payload ~= "" then payload else (themes.activeId(list) or themes.loadState().current or "")
+    local t = themes.find(list, key)
+    if not t then
+      noctalia.notifyError("Omarchy Themes", "No theme called " .. tostring(key))
+      return
+    end
+    local on = if event == "toggle-star" then not themes.starred()[t.id] else event == "star"
+    themes.setStarred(t.id, on)
+    noctalia.osd.show(if on then "star-filled" else "star", (if on then "Starred " else "Unstarred ") .. t.title)
   elseif event == "next" or event == "previous" then
     themes.apply(relative(list, if event == "next" then 1 else -1), notifyResult)
   elseif event == "random" then
@@ -378,7 +548,15 @@ end
 
 ---------------------------------------------------------------------------
 
+-- Until the start-up sweep below has run, hold any request to play.
+local sweeping = true
+local heldVideo = nil
+
 noctalia.state.watch("video", function(video)
+  if sweeping then
+    heldVideo = { video = video }
+    return
+  end
   play(video)
 end)
 
@@ -386,6 +564,7 @@ end)
 -- getSetting) updates in place instead of reloading the service, which
 -- would cut off a playing intro.
 function onConfigChanged()
+  restartClocksIfTurnedOn()
   local anim = themes.animations()
   if anim == "off" then
     play(nil)
@@ -405,7 +584,7 @@ local function uninstallCleanup()
     noctalia.runAsync({ "noctalia", "msg", "color-scheme-set", "builtin", "Noctalia" })
   end
   for _, name in ipairs(ours) do
-    if type(name) == "string" and not name:find("/", 1, true) then
+    if type(name) == "string" and name ~= "" and not name:find("/", 1, true) and name:sub(1, 1) ~= "." then
       noctalia.removeFile(themes.palettesDir() .. "/" .. name .. ".json")
     end
   end
@@ -421,12 +600,38 @@ function onExit(_signal, reason)
   if reason == "uninstall" then uninstallCleanup() end
 end
 
--- After a restart, bring the last loop back (no intro).
-onBattery = readBattery()
+-- Checkouts made by plugin versions before 0.2.1 may hold symlinks: turn
+-- links off in them and sweep them, once (see lib/themes.luau).
+noctalia.runAsync({ "true" }, function() themes.hardenCheckouts() end)
+
+-- Timers count from the last rotation; start them now if there is none.
 do
+  local now = os.time()
+  local key = sessionKey()
+  local newSession = rotation.session ~= key
+  rotation.session = key
+  rotation.theme = rotation.theme or now
+  rotation.wallpaper = rotation.wallpaper or now
+  saveRotation()
+  if newSession and noctalia.getConfig("rotate_on_login") == true then
+    -- In its own callback: scanning and applying here could exceed the budget.
+    noctalia.runAsync({ "true" }, function() rotate(nil) end)
+  end
+end
+
+-- On start this runtime owns no players, so any mpvpaper still running our
+-- hand-off script was left behind by an earlier one (a crash, or a reload
+-- mid-intro): stop those first, then bring the last loop back (no intro).
+onBattery = readBattery()
+noctalia.runAsync({ "pkill", "-f", "--", "script=" .. HANDOFF }, function()
+  sweeping = false
+  if heldVideo then
+    play(heldVideo.video)
+    return
+  end
   local saved = themes.loadState().video
   if available() and saved and saved.loop and noctalia.fileExists(saved.loop) and themes.animations() == "all" then
     current = { loop = saved.loop }
     refreshLoops()
   end
-end
+end)
