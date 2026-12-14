@@ -230,7 +230,7 @@ class ProfileDuplicationTest(unittest.TestCase):
             mirror = mirror_class.return_value
             mirror.plan.return_value = GROUP
             mirror.check.return_value = None
-            self.assertTrue(session.preview({"eDP-1": {"enabled": True}}, profile=True))
+            self.assertTrue(session.preview({name: {"enabled": True} for name in hardware}, profile=True))
             mirror.apply.assert_not_called()
             session.restore(session.pending())
             # The prior group is still running, so do not replace it on cancel.

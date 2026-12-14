@@ -23,7 +23,18 @@ Inspect and arrange Wayland displays from Noctalia. On backends that allow editi
 - Pillow for the draggable arrangement canvas (`python3-pillow` on Fedora).
 - `wl-mirror` 0.18 or newer to duplicate a display on Niri or Umbriel.
 
-See [compositor setup](docs/setup.md) for native clients and editing opt-ins.
+The manifest lists tools for all supported desktops. Install only the tools for your session and the features you use.
+
+| Session | Additional commands |
+| --- | --- |
+| Niri | `niri` for inventory and validation, `journalctl` for verified saves |
+| Hyprland | No extra client required for runtime IPC |
+| Sway or Scroll | `swaymsg` or `scrollmsg`, respectively |
+| Labwc, Mango or dwl | `wlr-randr` |
+| Umbriel | `wlr-randr` for editing, `umbriel` for configuration validation |
+| KDE Plasma Wayland | `env` and `kscreen-doctor` for inventory, `kcmshell6` to open Display Settings |
+
+See [compositor setup](docs/setup.md) for versions and editing opt-ins.
 
 ## Usage
 

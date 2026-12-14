@@ -2,6 +2,10 @@
 
 See [local compositor testing](local-compositor-testing.md) for smoke test commands and [compositor support](../README.md#compositor-support) for the features available on each backend.
 
+## Partial profiles and duplication on 2026-12-14
+
+Display Manager 0.7.1 passed 218 automated tests with Luau and local Unix sockets. A three-output Hyprland fixture preserved an unrelated native mirror and its position. A simulated Niri preview and Keep left an unmatched window group alone. Conflicting profiles were rejected before arming the timer. No nested or physical displays were used, and no native IPC readback or live rollback was tested for this change. Live checks remain open on Hyprland 0.57.2, Niri 26.04 and Umbriel 1.0.0 nightly.
+
 ## Display Manager 0.7.0 rename on 2026-12-14
 
 All 215 tests passed with Luau and local Unix sockets, including the service IPC panel target. Plugin lint passed. These are fixture checks. No nested compositor, physical output or native IPC readback was exercised for the rename. The earlier Hyprland 0.57.2 and Umbriel 1.0.0 nightly results below predate the new managed file names and markers. Live enrollment and timed rollback with the new names remain unverified.

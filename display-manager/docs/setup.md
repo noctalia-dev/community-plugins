@@ -18,7 +18,7 @@ Profiles belong to the compositor where you saved them. When you preview a saved
 
 The plugin requires a known make and model to match a saved display, even on its original connector. A matching display on the saved connector keeps its settings. A display can move to another connector when the make, model and usable serial number together identify exactly one saved display and one connected display. Missing, placeholder and repeated serials cannot identify a move. Two indistinguishable screens swapped between the same ports retain the settings for those ports.
 
-The confirmation lists missing displays and connected displays outside the profile. The latter keep their current settings. If no display matches or a duplication group is incomplete, the plugin skips the preview. Moving a display does not rewrite the saved profile or change the connector required for automatic laptop panel recovery.
+The confirmation lists missing displays and connected displays outside the profile. The latter keep their current settings. A running duplication group that includes an unmatched display stays intact. If the profile would disable its source, reconfigure a target or replace the group, stop duplication before applying the profile. If no display matches or a duplication group is incomplete, the plugin skips the preview. Moving a display does not rewrite the saved profile or change the connector required for automatic laptop panel recovery.
 
 ## Using Duplicate
 

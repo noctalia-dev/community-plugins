@@ -1,13 +1,17 @@
 id = "jonilchan/display-manager"
 name = "Display Manager"
-version = "0.7.0"
+version = "0.7.1"
 plugin_api = 43
 author = "jonilchan"
 license = "MIT"
 icon = "device-desktop"
 description = "Arrange displays with a timed preview and safe, persistent configuration."
 tags = ["niri", "hyprland", "system", "bar", "panel", "service", "shortcut"]
-dependencies = ["systemd-run", "systemctl", "python3"]
+dependencies = [
+    "python3", "systemd-run", "systemctl", "loginctl", "sh", "sleep", "rmdir",
+    "niri", "journalctl", "swaymsg", "scrollmsg", "wlr-randr", "umbriel",
+    "env", "kscreen-doctor", "kcmshell6", "wl-mirror",
+]
 
 [[panel]]
 id = "panel"

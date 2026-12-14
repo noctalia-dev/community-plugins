@@ -1,11 +1,13 @@
 from contextlib import ExitStack
 import json
 import os
+from pathlib import Path
 import tempfile
 import unittest
 from unittest.mock import patch
 
 from backend.display_manager import Session, main
+from backend.hyprland_adapter import HyprlandBackend
 from backend.matching import ProfileIssue, match_connectors, preset, resolve_profile, saved_layout
 from backend.niri import NiriBackend
 from backend.profiles import profile_request
@@ -131,6 +133,48 @@ class NamedPreviewTest(unittest.TestCase):
             restored = main("restore", json.dumps({"id": result["pending"]["id"]}))
             self.assertEqual(restored["current"]["DP-1"]["x"], 0)
             self.assertEqual(restored["current"]["DP-2"]["x"], 1920)
+
+    def test_unmatched_native_mirror_is_not_detached_or_repositioned(self):
+        backend = HyprlandBackend(Path("/fixture"))
+        live = {name: dict(output, mirror="") for name, output in self.live.items()}
+        live["DP-3"] = dict(screen("DP-3", "c", 1920), mirror="DP-2")
+        with (patch.object(backend, "outputs", return_value=live),
+              patch.object(backend, "stage_config") as stage):
+            session = Session(backend)
+            self.assertFalse(session.preview({"DP-1": {"x": 0}}, profile=True))
+            stage.assert_not_called()
+            self.timer.assert_not_called()
+
+    def test_partial_profile_keeps_unmatched_window_mirror_on_confirm(self):
+        self.live["DP-3"] = screen("DP-3", "c", 3840)
+        group = {"source": "DP-2", "targets": ["DP-3"]}
+        def move(name, verb, method, separator, x, y):
+            self.live[name]["logical"].update(x=x, y=y)
+
+        with (patch.object(self.backend, "duplication", return_value=group),
+              patch.object(self.backend, "apply_window_mirror") as apply,
+              patch("backend.niri.output_command", side_effect=move)):
+            self.request["topologyToken"] = main("view")["topologyToken"]
+            pending = main("preview-profile", json.dumps(self.request))["pending"]
+            self.assertFalse(pending["duplicationChanged"])
+            self.assertEqual(pending["duplication"], group)
+            main("keep", json.dumps({"id": pending["id"]}))
+            self.assertEqual(self.live["DP-1"]["logical"]["x"], -50)
+            apply.assert_not_called()
+
+    def test_partial_profile_cannot_break_or_replace_active_duplication(self):
+        group = {"source": "DP-1", "targets": ["DP-2"]}
+        self.live["DP-3"] = screen("DP-3", "c", 3840)
+        replacement = {"source": "DP-1", "targets": ["DP-3"]}
+        with patch.object(self.backend, "duplication", return_value=group):
+            session = Session(self.backend)
+            for edits, plan in (({"DP-1": {"enabled": False}}, None),
+                                ({"DP-2": {"x": 2000}}, None),
+                                ({"DP-1": {}, "DP-3": {}}, replacement)):
+                with self.subTest(edits=edits), self.assertRaisesRegex(ValueError, "Stop duplication"):
+                    session.preview(edits, profile=True, duplication=plan)
+            self.assertIsNone(session.pending())
+            self.timer.assert_not_called()
 
     def test_stale_revision_or_topology_never_arms_timer(self):
         stale = {**self.request, "expected": "obsolete"}

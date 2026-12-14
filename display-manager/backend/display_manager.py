@@ -369,8 +369,16 @@ class Session:
         before, desired = target_states(detected, edits, check_layout=False)
         mirror_before = self.backend.duplication(detected)
         enabled_after = {name for name, state in desired.items() if state["enabled"]}
-        mirror_after = (self.backend.check_group(duplication, enabled_after) if profile or mirror_action
-                        else eligible(mirror_before, enabled_after))
+        # A partial profile cannot take ownership of another display's mirror group.
+        if profile and mirror_before and not {mirror_before["source"], *mirror_before["targets"]} <= edits.keys():
+            if (duplication or mirror_before["source"] not in enabled_after
+                    or any(name in edits for name in mirror_before["targets"])):
+                raise ValueError("Stop duplication before applying a profile that conflicts with unmatched displays")
+            mirror_after = mirror_before
+        elif profile or mirror_action:
+            mirror_after = self.backend.check_group(duplication, enabled_after)
+        else:
+            mirror_after = eligible(mirror_before, enabled_after)
         self.backend.prepare_layout(desired, mirror_after, before, edits)
         check_replacement(detected, before, desired, planned=True)
         changed = self.backend.changed(before, desired)
@@ -437,8 +445,7 @@ class Session:
                 self.check_rollback_session(pending)
                 check_replacement(detected, pending["before"], pending["desired"])
                 saved = self.write_layout(pending) if pending["changed"] else None
-                if self.backend.mirror_mode == "window" and (
-                        pending.get("profile") or pending.get("mirrorBefore") != pending.get("mirrorAfter")):
+                if self.backend.mirror_mode == "window" and pending.get("mirrorBefore") != pending.get("mirrorAfter"):
                     pending["mirrorWriteStarted"] = True
                     self.record(pending)
                     self.backend.apply_window_mirror(pending.get("mirrorAfter"), self.detect())
