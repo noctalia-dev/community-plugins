@@ -4,6 +4,7 @@ local runtime = nil
 local pending = {}
 local sequence = 0
 local lastStatus = 0
+local catalog = nil
 local helper = noctalia.pluginDir() .. "/backend.py"
 local data, dataError = noctalia.pluginDataDir()
 
@@ -39,6 +40,26 @@ local function configure()
   } })
 end
 
+local function attachAppCatalog(status)
+  local drawer = status.appDrawer
+  if not drawer or not drawer.catalogRevision then
+    catalog = nil
+    return
+  end
+  local revision = drawer.catalogRevision
+  if not catalog or catalog.revision ~= revision then
+    local contents = noctalia.readFile(runtime .. "/apps.catalog")
+    catalog = if contents then noctalia.json.decode(contents) else nil
+  end
+  if type(catalog) == "table" and catalog.revision == revision and catalog.serial == drawer.serial then
+    drawer.apps, drawer.launches = catalog.apps, catalog.launches
+  else
+    -- The companion may have replaced its catalog before this status arrived.
+    catalog = nil
+    drawer.loading = true
+  end
+end
+
 noctalia.state.watch("command", function(request)
   if type(request) == "table" then
     send(request)
@@ -63,6 +84,7 @@ else
       local first = runtime == nil
       runtime = event.value.runtime
       lastStatus = noctalia.nowMs()
+      attachAppCatalog(event.value)
       noctalia.state.set("status", event.value)
       if first then
         configure()

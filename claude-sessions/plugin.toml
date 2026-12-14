@@ -1,6 +1,6 @@
 id = "lfdominguez/claude-sessions"
 name = "Claude Sessions"
-version = "1.7.2"
+version = "1.7.3"
 plugin_api = 43
 author = "lfdominguez"
 icon = "brain"

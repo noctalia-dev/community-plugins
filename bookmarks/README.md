@@ -15,7 +15,7 @@ and a shell command to execute. You can backup your bookmarks as well!
 
 ## Requirements
 
-- Noctalia v5.4.0 or higher
+- Noctalia v5.7.0 or higher
 
 ## IPC & Keybinds
 
@@ -38,7 +38,8 @@ You can interact with the bookmarks list via keybinds:
 | ------------------------------------------------- | ---------------------------------------------------------------- |
 | `CTRL + J` or Down Arrow                          | Select the next (below) item                                     |
 | `CTRL + K` or Up Arrow                            | Select the previous (above) item                                 |
-| `CTRL + H` or Left Arrow                          | Return to the root level when in a folder                        |
+| `CTRL + H` or Left Arrow                          | Go up one folder level                                           |
+| `CTRL + SHIFT + H` or `SHIFT + Left Arrow`        | Return to the root (Home) level when in a folder                 |
 | `CTRL + L` or Right Arrow                         | Get into a folder                                                |
 | `CTRL + F`                                        | Search bookmarks                                                 |
 | `CTRL + N`                                        | New bookmark                                                     |
@@ -79,12 +80,12 @@ hl.bind(
     mutually exclusive so you can only choose one. Toggling on a switch will result the other to
     turn off.
 
-- You can create folders and nest other bookmarks within folders.
+- You can create folders and nest both bookmarks and other folders arbitrarily deep.
+  - Inside a folder, the header provides Home (`home`) and Back (`<`) buttons, an editable folder title, and a clickable breadcrumb strip (`/` returns Home, and the parent segment jumps up one level; hovering shows the full path).
+  - You can also choose or change the destination folder directly from the create/edit form using the folder selector.
+  - You can edit a folder's name or glyph by clicking on the "pen" icon next to its name.
 
-  Folders cannot nest other folders. This is by design and it'll not change unless I find a
-  genuine use case. You can edit folders by clicking on the "pen" icon next to its name.
-
-- You can press the "eye" icon to enter edit mode where you can edit, delete, and reorder bookmarks.
+- You can press the "edit" icon to enter edit mode where you can edit, delete, and reorder bookmarks or move bookmarks and folders into sibling folders or back out (`Move Up` / `Move to Home`).
 
   ![](./assets/preview-3.png)
 
@@ -147,7 +148,7 @@ Two types of entries exist: `bookmark` and `folder`.
   "type": "folder",
   "glyph": "folder",
   "label": "My Folder",
-  "items": [ <bookmark>, <bookmark>, ... ]
+  "items": [ <entry>, <entry>, ... ]
 }
 ```
 
@@ -156,7 +157,7 @@ Two types of entries exist: `bookmark` and `folder`.
 | `type`  | string | `"folder"`                                                              |
 | `glyph` | string | falls back to `"folder"` if empty/missing                               |
 | `label` | string | required                                                                |
-| `items` | array  | optional, treated as `{}` if missing, `folder.items=folder.items or {}` | contents — bookmarks only, one level of nesting |
+| `items` | array  | optional, treated as `{}` if missing, `folder.items=folder.items or {}` | contents — bookmarks and/or nested folders |
 
 ## Settings
 
@@ -175,6 +176,8 @@ The plugin itself has the following settings:
 | `data_path`          | `file`   |             | data.json file to store the saved bookmarks. Leave empty to use the default location. |
 | `enable_bk_provider` | `bool`   | `true`      | Enable bookmarks launcher provider                                                    |
 | `bk_sort_by`         | `select` | `"history"` | Provider's sorting strategy. Options: `"history"`, `"usage_count"`                    |
+| `sort_by`            | `select` | `"manual"`  | Panel sort order. Options: `"manual"`, `"alpha_asc"`, `"alpha_desc"`                  |
+| `folders_first`      | `bool`   | `false`     | Display folders above bookmarks in the panel list                                     |
 
 ## Changelog
 
@@ -232,3 +235,17 @@ The plugin itself has the following settings:
 
 - `/bk` launcher provider and panel search now fuzzy-search bookmark descriptions and folder names in addition to labels (with label matches prioritized)
 - `/bk` launcher results now display `Folder · Description` (or whichever is present) as the subtitle below the bookmark title
+
+### v1.5.0
+
+- Added nested folder support:
+  - Folders can now contain both bookmarks and subfolders at arbitrary depth
+  - Added a two-row folder header with Home and Back buttons, plus a clickable breadcrumb strip (`/` returns Home, parent segment jumps up one level, full path shown on hover)
+  - Added `CTRL + SHIFT + H` / `SHIFT + Left Arrow` shortcut to return straight to Home (`CTRL + H` / `Left Arrow` steps up one level)
+  - Edit mode now supports dragging both bookmarks and folders into sibling folders or back out (`Move Up` / `Move to Home` drop zones)
+  - Recursive search across all nested folders in both panel search and `/bk`
+- Added a folder path selector to the create and edit forms so bookmarks and folders can be placed or moved to any folder without dragging
+- Improved search result layout and hover tooltips: long folder paths are truncated cleanly so bookmark names stay readable, and truncated labels/paths automatically appear in the hover tooltip
+- Added `sort_by` (`Custom order`, `Alphabetical (A–Z)`, `Alphabetical (Z–A)`) and `folders_first` (`Show folders first`) settings
+- Replaced the `eye`/`eye-off` edit mode toggle glyph with `edit`/`edit-off`
+- Adopted plugin API `57` (Noctalia v5.7.0 or higher) for held-key repeat on up/down selection navigation and item reordering
