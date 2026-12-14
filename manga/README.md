@@ -11,7 +11,7 @@ Browse WeebCentral from a Noctalia panel, keep a local library, and read manga o
 
 ## Requirements
 
-- Noctalia with plugin API 43 or newer.
+- Noctalia with plugin API 52 or newer.
 - `python3` to run the backend.
 - `python-curl_cffi` for browser-like TLS that WeebCentral expects.
 - `python-requests` as a fallback when `python-curl_cffi` is not available.
