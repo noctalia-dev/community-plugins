@@ -112,6 +112,10 @@
       "description": "Bar widget's glyph",
       "label": "Glyph"
     },
+    "show_info_button": {
+      "description": "Show a \"?\" button on bookmarks (not folders) to view their description and command on hover.",
+      "label": "Show info button"
+    },
     "sort_by": {
       "description": "How bookmarks and folders are ordered in the panel.",
       "label": "Sort order",

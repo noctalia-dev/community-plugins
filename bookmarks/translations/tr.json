@@ -102,7 +102,7 @@
     },
     "enable_bk_provider": {
       "description": "Başlatıcıya, yer imlerini fuzzy-aramak ve çalıştırmak için \"/bk\" komutunu ekler.",
-      "label": "/bk başlatıcı sağlayıcısını etkinleştir"
+      "label": "Enable /bk launcher provider"
     },
     "folders_first": {
       "description": "Panel listesinde klasörleri yer imlerinin üstünde gösterir.",
@@ -111,6 +111,10 @@
     "glyph": {
       "description": "Çubuk aracının simgesi (ör. bookmark)",
       "label": "Simge"
+    },
+    "show_info_button": {
+      "description": "Yer imlerinde (klasörlerde değil) üzerine gelindiğinde açıklamalarını ve komutlarını görüntülemek için bir \"?\" düğmesi göster.",
+      "label": "Bilgi butonunu göster"
     },
     "sort_by": {
       "description": "Yer imlerinin ve klasörlerin panelde nasıl sıralanacağını belirler.",
