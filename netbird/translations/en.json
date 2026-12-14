@@ -215,7 +215,7 @@
     },
     "terminal": {
       "label": "Terminal command",
-      "description": "Terminal used for ping and SSH, run as <terminal> -e (empty: $TERMINAL, then Noctalia's default)."
+      "description": "Terminal used for ping and SSH, run as <terminal> -e (empty: Noctalia's terminal launcher)."
     },
     "show_peers": {
       "label": "Show peer count",

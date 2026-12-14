@@ -401,6 +401,16 @@ local function sectionHeader(key, title, button)
   })
 end
 
+-- "Select all" only touches ordinary networks (the service never changes exit nodes with it).
+local function hasUnselectedRoute()
+  for _, network in ipairs(snapshot.networks or {}) do
+    if not network.isExit and not network.selected then
+      return true
+    end
+  end
+  return false
+end
+
 local function networksTab()
   local exits, routes = {}, {}
   for _, network in ipairs(snapshot.networks or {}) do
@@ -430,7 +440,7 @@ local function networksTab()
     table.insert(rows, sectionHeader("route-header", tr("networks.routes"), smallButton({
       text = tr("actions.select_all"),
       glyph = "checks",
-      enabled = not busy(),
+      enabled = not busy() and hasUnselectedRoute(),
       onClick = function()
         send("select_all_networks")
       end,

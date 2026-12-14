@@ -18,7 +18,7 @@ settings and switch profiles, from a panel, a Control Center tile or the launche
   service). The machine must already be registered, or able to log in through `netbird up`.
 - `xdg-open`: opens the NetBird dashboard and the SSO login page.
 - `ping`: used by the peer "Ping" action.
-- A terminal emulator for "Ping" and "SSH": the `terminal` setting, then `$TERMINAL`, then Noctalia's default terminal.
+- A terminal emulator for "Ping" and "SSH": the `terminal` setting, otherwise Noctalia's own terminal launcher (which honours `$TERMINAL`).
 
 ## Usage
 
@@ -31,7 +31,7 @@ Add **NetBird** (`tensae8/netbird:status`) to a bar in Settings → Bar. The log
 | Connected | logo with a green check, plus `connected/total` peers and a globe while an exit node is in use |
 | Connecting | logo with a spinner badge |
 | Disconnected | plain logo |
-| Login required | logo with a lock badge (`NeedsLogin`, `LoginFailed`, `SessionExpired`) |
+| Login required | plain logo with a red lock next to it (`NeedsLogin`, `LoginFailed`, `SessionExpired`) |
 | Unavailable | logo with an error badge (`netbird` failed, e.g. the daemon is not running) |
 
 Left click opens the panel, right click connects or disconnects (the `left_click` setting swaps them). The tooltip
@@ -88,7 +88,7 @@ Type `/nb` in the launcher:
 | `netbird_bin` | `string` | `netbird` | Advanced. Name or path of the NetBird CLI. |
 | `admin_url` | `string` | empty | Advanced. Dashboard URL. Empty: `https://app.netbird.io` for NetBird Cloud, otherwise the management server's host. |
 | `ssh_user` | `string` | empty | Advanced. User for `netbird ssh`; empty uses the CLI default. |
-| `terminal` | `string` | empty | Advanced. Terminal for Ping and SSH, started as `<terminal> -e <command>`. Empty: `$TERMINAL`, then Noctalia's default. |
+| `terminal` | `string` | empty | Advanced. Terminal for Ping and SSH, started as `<terminal> -e <command>`. Empty: Noctalia's launcher (`$TERMINAL`, then its list). |
 
 Bar widget settings (per widget instance):
 
@@ -122,7 +122,9 @@ noctalia msg plugin tensae8/netbird:service all exit "Exit Node (VPS)"
   and keeps nothing else.
 - No network calls of its own and no files written: everything goes through the NetBird CLI, and the only shared state
   is Noctalia's in-memory plugin state.
-- `netbird up` waits while the SSO page is open in the browser; disconnecting stays possible meanwhile.
+- `netbird up` waits while the SSO page is open in the browser; disconnecting stays possible meanwhile. Commands that
+  may wait for a sign-in (`up`, `login --extend`, option changes, profile switches) run through `noctalia.runStream`,
+  which has no time limit, because `runAsync` stops at 60 seconds and killing `netbird up` cancels the sign-in.
 - Not offered on purpose: deregistering the peer, debug bundles and `netbird expose`.
 - The icons in `assets/` are NetBird's tray icons under the BSD 3-Clause license (see `assets/LICENSE`); NetBird and its
   logo are trademarks of their owners. The rest of the plugin is MIT.

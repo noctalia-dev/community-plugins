@@ -51,6 +51,7 @@ local function render()
       visible = connected and noctalia.getConfig("show_peers") ~= false,
     }),
     ui.glyph({ name = "world", size = 12, color = common.COLOR_OK, visible = connected and (snapshot.exitNode or "") ~= "" }),
+    ui.glyph({ name = "lock", size = 12, color = "error", visible = state == "login" }),
     -- "connecting" is not a problem: lazy connections and reconnects pass through it
     ui.box({
       width = 7,

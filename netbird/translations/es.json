@@ -215,7 +215,7 @@
     },
     "terminal": {
       "label": "Comando del terminal",
-      "description": "Terminal usado para ping y SSH, lanzado como <terminal> -e (vacío: $TERMINAL y después el de Noctalia)."
+      "description": "Terminal usado para ping y SSH, lanzado como <terminal> -e (vacío: el lanzador de terminal de Noctalia)."
     },
     "show_peers": {
       "label": "Mostrar número de pares",

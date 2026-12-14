@@ -510,8 +510,37 @@ local function finishAction(command, ok, message)
   refresh(true)
 end
 
--- Runs a shell command line as the one action in flight; `okMessage` is the success text.
-local function runAction(command, commandLine, okMessage, timeoutMs)
+-- Noctalia clamps runAsync to 60 s, too short for a browser sign-in, and killing `netbird up` also cancels the
+-- daemon's SSO wait. runStream has no deadline, so `long` commands run through it with stderr folded into stdout
+-- and the exit code printed as the last line; `onDone` gets a runAsync-like result either way.
+local EXIT_MARK = "__netbird_exit__"
+local MAX_OUTPUT_LINES = 20
+
+local function runCommand(commandLine, long, onDone)
+  if long then
+    local output = {}
+    local started = noctalia.runStream(`\{ {commandLine}; \} 2>&1; echo {EXIT_MARK} $?`, function(line)
+      local code = line:match("^" .. EXIT_MARK .. " (%d+)$")
+      if code then
+        onDone({ exitCode = tonumber(code), stdout = table.concat(output, "\n"), stderr = "" })
+      else
+        table.insert(output, line)
+        if #output > MAX_OUTPUT_LINES then
+          table.remove(output, 1)
+        end
+      end
+    end)
+    if started then
+      return
+    end
+    -- the per-plugin stream cap (4) is full: fall back to the 60 s limit rather than not running at all
+  end
+  noctalia.runAsync(commandLine, onDone, 60000)
+end
+
+-- Runs a shell command line as the one action in flight; `okMessage` is the success text, `long` marks commands
+-- that may wait for a browser sign-in (see runCommand).
+local function runAction(command, commandLine, okMessage, long)
   if actionBusy then
     setResult(command, false, tr("result.busy"))
     return
@@ -523,13 +552,13 @@ local function runAction(command, commandLine, okMessage, timeoutMs)
   actionBusy = true
   snapshot.busyLabel = okMessage
   publish()
-  noctalia.runAsync(commandLine, function(result)
+  runCommand(commandLine, long == true, function(result)
     if result.exitCode == 0 then
       finishAction(command, true, okMessage)
     else
       finishAction(command, false, failureText(result))
     end
-  end, timeoutMs or 60000)
+  end)
 end
 
 -- `netbird up` blocks while the SSO page waits in the browser, so it does not hold the action lock (that would
@@ -541,25 +570,23 @@ local function connect(command)
   end
   upRunning = true
   setResult(command, true, tr("result.connecting"))
-  noctalia.runAsync(nb("up"), function(result)
+  runCommand(nb("up"), true, function(result)
     upRunning = false
     if result.exitCode ~= 0 then
       noctalia.notifyError(tr("title"), failureText(result))
     end
     refresh(true)
-  end, 300000)
+  end)
 end
 
--- Opens `commandLine` in a terminal: the `terminal` setting, then $TERMINAL, then Noctalia's own choice.
+-- Opens `commandLine` in a terminal: the `terminal` setting (run as `<terminal> -e`), otherwise Noctalia's own
+-- launcher, which reads $TERMINAL and knows the right separator for each terminal (`--` for GNOME Terminal...).
 -- The window stays open after a failure (or always, with `pause`) so the output can be read.
 local function runInTerminal(commandLine, pause)
   local hold = "printf '\\n[Enter to close] '; read _"
   local script = pause and (commandLine .. "; " .. hold) or (commandLine .. " || { " .. hold .. "; }")
   local full = "sh -c " .. shellQuote(script)
   local terminal = trim(noctalia.getConfig("terminal"))
-  if terminal == "" then
-    terminal = trim(noctalia.getenv("TERMINAL"))
-  end
   if terminal ~= "" and noctalia.commandExists(terminal) then
     noctalia.runAsync(shellQuote(terminal) .. " -e " .. full)
   else
@@ -598,7 +625,7 @@ end
 ACTIONS.up = connect
 ACTIONS.login = connect
 ACTIONS.down = function(command)
-  runAction(command, nb("down"), tr("result.down"), 30000)
+  runAction(command, nb("down"), tr("result.down"))
 end
 ACTIONS.toggle = function(command)
   if common.isUp(snapshot) then
@@ -608,7 +635,7 @@ ACTIONS.toggle = function(command)
   end
 end
 ACTIONS.extend_session = function(command)
-  runAction(command, nb("login", "--extend"), tr("result.session_extended"), 180000)
+  runAction(command, nb("login", "--extend"), tr("result.session_extended"), true)
 end
 ACTIONS.open_admin = openAdmin
 
@@ -623,7 +650,7 @@ ACTIONS.set_config = function(command)
     local enabled = command.enabled == true or command.enabled == "true"
     local flag = `--{toggle.flag}={tostring(enabled ~= (toggle.invert == true))}`
     local message = tr(enabled and "result.setting_on" or "result.setting_off", { name = tr("settings_tab." .. key) })
-    runAction(command, nb("down") .. " && " .. nb("up", flag), message, 300000)
+    runAction(command, nb("down") .. " && " .. nb("up", flag), message, true)
   end
 end
 
@@ -650,8 +677,20 @@ end
 ACTIONS.deselect_network = function(command, id)
   runAction(command, nb("networks", "deselect", id), tr("result.network_deselected", { name = id }))
 end
+-- Not `networks select all`: NetBird applies it to every route, exit nodes included, and resets the exit node
+-- to the management defaults. Only the unselected ordinary networks are appended; exit nodes stay as they are.
 ACTIONS.select_all_networks = function(command)
-  runAction(command, nb("networks", "select", "all"), tr("result.networks_all"))
+  local ids = {}
+  for _, network in ipairs(snapshot.networks) do
+    if not network.isExit and not network.selected then
+      table.insert(ids, network.id)
+    end
+  end
+  if #ids == 0 then
+    setResult(command, true, tr("result.networks_all"))
+  else
+    runAction(command, nbList({ "networks", "select", "-a" }, ids), tr("result.networks_all"))
+  end
 end
 
 -- `profile select` disconnects the old profile; reconnect only if the VPN was up.
@@ -660,7 +699,7 @@ ACTIONS.select_profile = function(command, name)
   if common.isUp(snapshot) then
     line = line .. " && " .. nb("up")
   end
-  runAction(command, line, tr("result.profile_selected", { name = name }), 300000)
+  runAction(command, line, tr("result.profile_selected", { name = name }), true)
 end
 
 ACTIONS.ping = function(command, host)

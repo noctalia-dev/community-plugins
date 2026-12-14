@@ -17,7 +17,9 @@ M.ICONS = {
   connected = "assets/connected.png",
   connecting = "assets/connecting.png",
   disconnected = "assets/disconnected.png",
-  login = "assets/needs-login.png",
+  -- NetBird ships no sign-in icon (its "needs login" one is the error badge): plain logo, plus a lock glyph
+  -- drawn next to it by the widget
+  login = "assets/disconnected.png",
   error = "assets/error.png",
 }
 
