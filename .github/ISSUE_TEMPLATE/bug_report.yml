@@ -109,6 +109,7 @@ body:
         - desktop-lyrics
         - discord-voice
         - discord-voice-controls
+        - display-manager
         - display-profiles
         - dnf-updater
         - dns-switcher
