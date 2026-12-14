@@ -3,18 +3,23 @@
 -- 8 color sprite packs) against CPU, RAM, CPU Temp, or GPU load with idle sleep.
 
 local runnersData = require("./runners_data.luau")
-local runnerFont = noctalia.loadFont("fonts/kumacat-v3.ttf")
+local runnerFont = noctalia.loadFont("fonts/kumacat-v5.ttf")
 
 local RAINBOW_PALETTE = { "#FF5E7E", "#FFAA5A", "#FFEE55", "#55EE88", "#55AAFF", "#AA66FF" }
-local SLEEP_Z_FRAMES = { "z", "zZ", "zZz" }
+local ZZZ_FRAMES = runnersData.zzzFrames or {}
+local ZWSP = "\u{200B}"
 
-local TICK_MS = 60
+local SLEEP_ZZZ_TICK_MS = 340
 local WALK_MAX_MS = 340
-local WALK_MIN_MS = 140
-local RUN_MAX_MS = 130
-local RUN_MIN_MS = 45
+local WALK_MIN_MS = 120
+local RUN_MAX_MS = 115
+local RUN_MIN_MS = 40
+local MIN_FRAME_MS = 30
+local MAX_FRAME_MS = 500
 local SLEEP_GRACE_MS = 12000
+local SLEEP_WAKE_HYSTERESIS = 3
 local TURBO_ALERT_MS = 30000
+local SMOOTH_WINDOW = 5
 
 local VALID_METRICS = { cpu = true, memory = true, temp = true, gpu = true }
 
@@ -92,8 +97,8 @@ local colorMode = noctalia.getConfig("cat_color_mode") or "theme"
 local customColor = noctalia.getConfig("cat_color") or "#E8A24C"
 
 local frameIndex = 1
-local frameElapsed = 0
-local activeTickMs = TICK_MS
+local activeTickMs = WALK_MAX_MS
+local lastTickClock = os.clock()
 local rainbowIndex = 1
 
 local idleElapsedMs = 0
@@ -102,40 +107,90 @@ local sleepZIndex = 1
 local turboElapsedMs = 0
 local turboNotified = false
 
-local sampleElapsed = pollIntervalMs
+local sampleElapsed = 0
+local metricSamples = {}
 local cpuPercent = 0
 local ramPercent = 0
 local ramUsedGiB = 0
 local ramTotalGiB = 0
-local gpuPercent = 0
+local gpuPercent = nil
 local cpuTempC = nil
 local gpuTempC = nil
+
+local panelOpen = false
+local gpuMonitoringDesired = false
+local gpuMonitoringAccepted = false
 
 local function activeRunner()
   return runnersData.byId[runnerStyle] or runnersData.list[1]
 end
 
 local function syncGpuMonitoring()
+  gpuMonitoringDesired = driveMetric == "gpu"
   if noctalia.setGpuMonitoring ~= nil then
-    noctalia.setGpuMonitoring(driveMetric == "gpu")
+    local ok, accepted = pcall(noctalia.setGpuMonitoring, gpuMonitoringDesired)
+    gpuMonitoringAccepted = ok and accepted == true
   end
 end
 
 local function setTickInterval(targetMs)
-  if targetMs ~= activeTickMs then
-    activeTickMs = targetMs
-    noctalia.setUpdateInterval(targetMs)
+  local clamped = math.max(MIN_FRAME_MS, math.floor(targetMs + 0.5))
+  if clamped ~= activeTickMs then
+    activeTickMs = clamped
+    noctalia.setUpdateInterval(clamped)
   end
 end
 
+local function resetSmoothing()
+  metricSamples = {}
+end
+
+local function rawMetricValue()
+  if driveMetric == "memory" then
+    return ramPercent
+  elseif driveMetric == "temp" then
+    if cpuTempC ~= nil then
+      return math.clamp((cpuTempC - 35) * 1.6, 0, 100)
+    end
+    return cpuPercent
+  elseif driveMetric == "gpu" then
+    return gpuPercent ~= nil and gpuPercent or 0
+  end
+  return cpuPercent
+end
+
+local function pushMetricSample(val)
+  table.insert(metricSamples, val)
+  while #metricSamples > SMOOTH_WINDOW do
+    table.remove(metricSamples, 1)
+  end
+end
+
+local function smoothedMetricValue()
+  if #metricSamples == 0 then
+    return rawMetricValue()
+  end
+  local sum = 0
+  for _, s in ipairs(metricSamples) do
+    sum += s
+  end
+  return sum / #metricSamples
+end
+
 local function sampleTelemetry()
+  if gpuMonitoringDesired and not gpuMonitoringAccepted then
+    syncGpuMonitoring()
+  end
+
   local stats = noctalia.systemStats()
   if stats == nil then
     return
   end
 
-  if stats.cpu and stats.cpu.usagePercent ~= nil then
-    cpuPercent = math.clamp(stats.cpu.usagePercent, 0, 100)
+  if stats.cpu then
+    if stats.cpu.usagePercent ~= nil then
+      cpuPercent = math.clamp(stats.cpu.usagePercent, 0, 100)
+    end
     cpuTempC = stats.cpu.tempC
   end
 
@@ -148,23 +203,14 @@ local function sampleTelemetry()
   if stats.gpu then
     if stats.gpu.usagePercent ~= nil then
       gpuPercent = math.clamp(stats.gpu.usagePercent, 0, 100)
+    else
+      gpuPercent = nil
     end
     gpuTempC = stats.gpu.tempC
+  else
+    gpuPercent = nil
+    gpuTempC = nil
   end
-end
-
-local function activeValue()
-  if driveMetric == "memory" then
-    return ramPercent
-  elseif driveMetric == "temp" then
-    if cpuTempC ~= nil then
-      return math.clamp((cpuTempC - 30) * 1.5, 0, 100)
-    end
-    return cpuPercent
-  elseif driveMetric == "gpu" then
-    return gpuPercent
-  end
-  return cpuPercent
 end
 
 local function paceFor(metricVal)
@@ -172,18 +218,22 @@ local function paceFor(metricVal)
   local mult = math.max(0.5, speedMultiplier)
 
   if sleepEnabled and isSleeping then
-    return "sleep", WALK_MAX_MS
+    local sleepMs = (sleepIndicator == "zzz" and #ZZZ_FRAMES > 0) and SLEEP_ZZZ_TICK_MS or pollIntervalMs
+    if panelOpen and sleepMs > 1000 then
+      sleepMs = 1000
+    end
+    return "sleep", sleepMs
   elseif metricVal < effectiveTurbo then
     local low = sleepEnabled and sleepThreshold or 0
     local range = math.max(effectiveTurbo - low, 1)
     local t = math.clamp((metricVal - low) / range, 0, 1)
     local base = WALK_MAX_MS - t * (WALK_MAX_MS - WALK_MIN_MS)
-    return "walk", math.max(35, base / mult)
+    return "walk", math.clamp(math.floor(base / mult + 0.5), MIN_FRAME_MS, MAX_FRAME_MS)
   else
     local range = math.max(100 - effectiveTurbo, 1)
     local t = math.clamp((metricVal - effectiveTurbo) / range, 0, 1)
     local base = RUN_MAX_MS - t * (RUN_MAX_MS - RUN_MIN_MS)
-    return "sprint", math.max(30, base / mult)
+    return "sprint", math.clamp(math.floor(base / mult + 0.5), MIN_FRAME_MS, MAX_FRAME_MS)
   end
 end
 
@@ -208,15 +258,29 @@ local function currentVisual(pace)
   if runner.kind == "sprite" then
     return nil, runner.frames[idx], runner.aspect or 1
   end
-  return runner.frames[idx], nil, 1
+  return runner.frames[idx], nil, runner.aspect or 1
 end
 
 local lastPublishedKey = nil
-local function publishState(pace, glyph, imagePath, imageAspect, color, currentVal, sleepText)
+local lastClosedSummaryKey = nil
+local function publishState(pace, glyph, imagePath, imageAspect, color, currentVal, sleepGlyph, force)
   local runner = activeRunner()
   local visualKey = imagePath or glyph or ""
-  local key = `{runner.id}|{visualKey}|{math.floor(currentVal)}|{color}|{pace}|{sleepText or ""}|{math.floor(cpuPercent)}|{math.floor(ramPercent)}|{math.floor(gpuPercent)}`
-  if key == lastPublishedKey then
+  local cpuTempKey = cpuTempC ~= nil and tostring(math.floor(cpuTempC)) or ""
+  local gpuPctKey = gpuPercent ~= nil and tostring(math.floor(gpuPercent)) or ""
+  local gpuTempKey = gpuTempC ~= nil and tostring(math.floor(gpuTempC)) or ""
+  local ramUsedKey = string.format("%.1f", ramUsedGiB)
+
+  if not panelOpen and not force then
+    local summaryKey = `{runner.id}|{driveMetric}|{pace}|{sleepIndicator}|{math.floor(cpuPercent)}|{cpuTempKey}|{math.floor(ramPercent)}|{ramUsedKey}|{gpuPctKey}|{gpuTempKey}`
+    if summaryKey == lastClosedSummaryKey then
+      return
+    end
+    lastClosedSummaryKey = summaryKey
+  end
+
+  local key = `{runner.id}|{visualKey}|{math.floor(currentVal)}|{color}|{pace}|{sleepGlyph or ""}|{sleepIndicator}|{driveMetric}|{math.floor(cpuPercent)}|{cpuTempKey}|{math.floor(ramPercent)}|{ramUsedKey}|{gpuPctKey}|{gpuTempKey}`
+  if not force and key == lastPublishedKey then
     return
   end
   lastPublishedKey = key
@@ -227,7 +291,8 @@ local function publishState(pace, glyph, imagePath, imageAspect, color, currentV
     imagePath = imagePath,
     imageAspect = imageAspect,
     pace = pace,
-    sleepText = sleepText,
+    sleepGlyph = sleepGlyph,
+    sleepIndicator = sleepIndicator,
     color = color,
     driveMetric = driveMetric,
     metricValue = math.floor(currentVal),
@@ -236,74 +301,129 @@ local function publishState(pace, glyph, imagePath, imageAspect, color, currentV
     ramPercent = math.floor(ramPercent),
     ramUsedGiB = ramUsedGiB,
     ramTotalGiB = ramTotalGiB,
-    gpuPercent = math.floor(gpuPercent),
+    gpuPercent = gpuPercent ~= nil and math.floor(gpuPercent) or nil,
     gpuTemp = gpuTempC,
   })
 end
 
-local function render(pace)
-  local currentVal = activeValue()
+local lastBarRenderKey = nil
+local lastTooltipText = nil
+
+local function render(pace, forcePublish)
+  local currentVal = rawMetricValue()
   local glyph, imagePath, imageAspect = currentVisual(pace)
   local color = resolveColor()
-  local sleepText = (pace == "sleep" and sleepIndicator == "zzz") and SLEEP_Z_FRAMES[sleepZIndex] or nil
+  local sleepGlyph = (pace == "sleep" and sleepIndicator == "zzz" and #ZZZ_FRAMES > 0) and ZZZ_FRAMES[sleepZIndex] or nil
 
-  publishState(pace, glyph, imagePath, imageAspect, color, currentVal, sleepText)
+  publishState(pace, glyph, imagePath, imageAspect, color, currentVal, sleepGlyph, forcePublish)
 
-  local runnerNode
-  if imagePath then
-    runnerNode = ui.image({
-      path = imagePath,
-      width = math.max(12, math.floor(catSize * imageAspect + 0.5)),
-      height = catSize,
-      fit = "contain",
-    })
-  else
-    runnerNode = ui.label({
-      text = glyph,
-      fontFamily = runnerFont,
-      baseline = "inkCentered",
-      fontSize = catSize,
-      color = color,
-    })
-  end
-
-  local children = { runnerNode }
-  if sleepText ~= nil then
-    table.insert(
-      children,
-      ui.label({
-        text = sleepText,
-        fontSize = 10,
-        color = "on_surface_variant",
-      })
-    )
-  end
+  local vertical = barWidget.isVertical()
+  local badgeText = ""
   if showMetricPercent then
-    local suffix = driveMetric == "temp" and cpuTempC ~= nil and `{math.floor(cpuTempC)}°C` or `{math.floor(currentVal)}%`
-    table.insert(
-      children,
-      ui.label({
-        text = suffix,
-        fontSize = 11,
+    if driveMetric == "temp" and cpuTempC ~= nil then
+      badgeText = `{math.floor(cpuTempC)}°C`
+    elseif driveMetric == "gpu" and gpuPercent == nil then
+      badgeText = "--"
+    else
+      badgeText = `{math.floor(currentVal)}%`
+    end
+  end
+
+  local barKey = `{vertical and "v" or "h"}|{catSize}|{imagePath or glyph or ""}|{sleepGlyph or ""}|{color}|{colorMode}|{badgeText}`
+  if barKey ~= lastBarRenderKey then
+    lastBarRenderKey = barKey
+
+    local effectiveSize = catSize
+    if vertical then
+      local maxVerticalW = math.max(24, math.floor(catSize * 1.4 + 0.5))
+      if (catSize * imageAspect) > maxVerticalW then
+        effectiveSize = math.max(12, math.floor(maxVerticalW / imageAspect + 0.5))
+      end
+    end
+
+    local runnerNode
+    if imagePath then
+      runnerNode = ui.image({
+        path = imagePath,
+        width = math.max(12, math.floor(effectiveSize * imageAspect + 0.5)),
+        height = effectiveSize,
+        fit = "contain",
+      })
+    else
+      -- Append U+200B so Noctalia treats the label as TextFixedHeight rather than single-PUA inkCentered.
+      runnerNode = ui.label({
+        text = glyph .. ZWSP,
+        fontFamily = runnerFont,
+        baseline = "textFixedHeight",
+        fontSize = effectiveSize,
         color = color,
       })
-    )
+    end
+
+    local runnerGroupNode = runnerNode
+    if sleepGlyph ~= nil then
+      local zNode = ui.label({
+        text = sleepGlyph .. ZWSP,
+        fontFamily = runnerFont,
+        baseline = "textFixedHeight",
+        fontSize = math.max(14, math.floor(effectiveSize * 0.88 + 0.5)),
+        color = "on_surface_variant",
+      })
+      if vertical then
+        runnerGroupNode = ui.column({ gap = 1, align = "center" }, { zNode, runnerNode })
+      else
+        runnerGroupNode = ui.row({ gap = 1, align = "center" }, { runnerNode, zNode })
+      end
+    end
+
+    local children = { runnerGroupNode }
+    if showMetricPercent then
+      local badgeLabel = ui.label({
+        text = badgeText,
+        fontSize = 11,
+        textAlign = "center",
+        color = colorMode == "rainbow" and "on_surface" or color,
+      })
+      if vertical then
+        table.insert(children, badgeLabel)
+      else
+        table.insert(children, ui.row({ minWidth = 28, align = "center", justify = "center" }, { badgeLabel }))
+      end
+    end
+
+    local container = vertical and ui.column or ui.row
+    barWidget.render(container({ gap = 4, align = "center" }, children))
   end
 
-  local container = barWidget.isVertical() and ui.column or ui.row
-  barWidget.render(container({ gap = 4, align = "center" }, children))
-
   local runner = activeRunner()
-  local paceLabel = pace == "sleep" and "Sleeping (0 FPS)" or (pace == "walk" and "Walking" or "Sprinting")
+  local paceLabel = pace == "sleep"
+      and (sleepIndicator == "zzz" and "Sleeping (~3 FPS)" or "Sleeping (0 FPS)")
+    or (pace == "walk" and "Walking" or "Sprinting")
   local tipLines = {
     `{runner.name} · {paceLabel}`,
     `CPU: {math.floor(cpuPercent)}%` .. (cpuTempC and ` ({math.floor(cpuTempC)}°C)` or ""),
     `RAM: {string.format("%.1f", ramUsedGiB)} / {string.format("%.1f", ramTotalGiB)} GiB`,
   }
-  if gpuPercent > 0 or gpuTempC ~= nil then
-    table.insert(tipLines, `GPU: {math.floor(gpuPercent)}%` .. (gpuTempC and ` ({math.floor(gpuTempC)}°C)` or ""))
+  if gpuPercent ~= nil or gpuTempC ~= nil then
+    local gpuPctText = gpuPercent ~= nil and `{math.floor(gpuPercent)}%` or "--"
+    table.insert(tipLines, `GPU: {gpuPctText}` .. (gpuTempC and ` ({math.floor(gpuTempC)}°C)` or ""))
+  elseif driveMetric == "gpu" then
+    table.insert(tipLines, "GPU: unavailable")
   end
-  barWidget.setTooltip(table.concat(tipLines, "\n"))
+  local tipText = table.concat(tipLines, "\n")
+  if tipText ~= lastTooltipText then
+    lastTooltipText = tipText
+    barWidget.setTooltip(tipText)
+  end
+end
+
+local function resetMetricTimers()
+  idleElapsedMs = 0
+  isSleeping = false
+  sleepZIndex = 1
+  turboElapsedMs = 0
+  turboNotified = false
+  resetSmoothing()
 end
 
 noctalia.state.watch("kumacat_selected_runner", function(newId)
@@ -311,9 +431,9 @@ noctalia.state.watch("kumacat_selected_runner", function(newId)
     runnerStyle = newId
     savePersistedPair("selected_runner.txt", newId, configRunnerStyle)
     frameIndex = 1
-    frameElapsed = 0
-    local pace = paceFor(activeValue())
-    render(pace)
+    local pace, frameMs = paceFor(smoothedMetricValue())
+    setTickInterval(frameMs)
+    render(pace, true)
   end
 end)
 
@@ -321,48 +441,81 @@ noctalia.state.watch("kumacat_selected_metric", function(newMetric)
   if type(newMetric) == "string" and VALID_METRICS[newMetric] and newMetric ~= driveMetric then
     driveMetric = newMetric
     savePersistedPair("selected_metric.txt", newMetric, configDriveMetric)
-    idleElapsedMs = 0
-    isSleeping = false
+    resetMetricTimers()
     syncGpuMonitoring()
-    local pace = paceFor(activeValue())
-    setTickInterval(pace == "sleep" and pollIntervalMs or TICK_MS)
-    render(pace)
+    sampleTelemetry()
+    pushMetricSample(rawMetricValue())
+    local pace, frameMs = paceFor(smoothedMetricValue())
+    setTickInterval(frameMs)
+    render(pace, true)
   end
 end)
 
-syncGpuMonitoring()
-noctalia.setUpdateInterval(TICK_MS)
+noctalia.state.watch("kumacat_panel_open", function(isOpen)
+  local nowOpen = isOpen == true
+  if nowOpen == panelOpen then
+    return
+  end
+  panelOpen = nowOpen
+  if panelOpen then
+    sampleTelemetry()
+    if #metricSamples == 0 then
+      pushMetricSample(rawMetricValue())
+    end
+  end
+  local pace, frameMs = paceFor(smoothedMetricValue())
+  setTickInterval(frameMs)
+  render(pace, panelOpen)
+end)
 
 function update()
-  local dt = activeTickMs
-  sampleElapsed += dt
-  if sampleElapsed >= pollIntervalMs then
-    sampleElapsed = 0
+  local now = os.clock()
+  local dtMs = math.clamp(math.floor((now - lastTickClock) * 1000 + 0.5), 1, 60000)
+  lastTickClock = now
+
+  sampleElapsed += dtMs
+  local effectivePollMs = (panelOpen and pollIntervalMs > 1000) and 1000 or pollIntervalMs
+  if sampleElapsed >= effectivePollMs then
+    sampleElapsed = sampleElapsed % effectivePollMs
     sampleTelemetry()
+    pushMetricSample(rawMetricValue())
   end
 
-  local val = activeValue()
+  local val = smoothedMetricValue()
 
-  if sleepEnabled and val <= sleepThreshold then
-    idleElapsedMs += dt
-    if idleElapsedMs >= SLEEP_GRACE_MS then
-      isSleeping = true
-    end
-  else
+  if not sleepEnabled then
     idleElapsedMs = 0
     isSleeping = false
+  elseif isSleeping then
+    local wakeThreshold = sleepThreshold + SLEEP_WAKE_HYSTERESIS
+    if val > wakeThreshold then
+      idleElapsedMs = 0
+      isSleeping = false
+    end
+  else
+    if val <= sleepThreshold then
+      idleElapsedMs += dtMs
+      if idleElapsedMs >= SLEEP_GRACE_MS then
+        isSleeping = true
+      end
+    else
+      idleElapsedMs = 0
+    end
   end
 
   local effectiveTurbo = math.max(turboThreshold, sleepThreshold + 1)
   if enableOverheatAlert and val >= effectiveTurbo then
-    turboElapsedMs += dt
+    turboElapsedMs += dtMs
     if turboElapsedMs >= TURBO_ALERT_MS and not turboNotified then
       turboNotified = true
       if noctalia.notify ~= nil then
-        noctalia.notify(
-          "KumaCat: Sustained Turbo Load",
-          `High load ({math.floor(val)}%) detected for 30s.`
-        )
+        local body
+        if driveMetric == "temp" and cpuTempC ~= nil then
+          body = `High CPU temperature ({math.floor(cpuTempC)}°C) detected for 30s.`
+        else
+          body = `High load ({math.floor(val)}%) detected for 30s.`
+        end
+        noctalia.notify("KumaCat: Sustained Turbo Load", body)
       end
     end
   else
@@ -370,32 +523,26 @@ function update()
     turboNotified = false
   end
 
-  local pace, duration = paceFor(val)
+  local pace, frameMs = paceFor(val)
 
   if pace == "sleep" then
-    frameElapsed = 0
     frameIndex = 1
-    if activeTickMs == pollIntervalMs then
-      sleepZIndex = (sleepZIndex % #SLEEP_Z_FRAMES) + 1
+    if sleepIndicator == "zzz" and #ZZZ_FRAMES > 0 then
+      sleepZIndex = (sleepZIndex % #ZZZ_FRAMES) + 1
     else
       sleepZIndex = 1
     end
-    setTickInterval(pollIntervalMs)
   else
     sleepZIndex = 1
-    setTickInterval(TICK_MS)
-    frameElapsed += dt
-    if frameElapsed >= duration then
-      frameElapsed = 0
-      local runner = activeRunner()
-      frameIndex = (frameIndex % #runner.frames) + 1
-      if colorMode == "rainbow" and (frameIndex % 2 == 1) then
-        rainbowIndex = (rainbowIndex % #RAINBOW_PALETTE) + 1
-      end
+    local runner = activeRunner()
+    frameIndex = (frameIndex % #runner.frames) + 1
+    if colorMode == "rainbow" and (frameIndex % 2 == 1) then
+      rainbowIndex = (rainbowIndex % #RAINBOW_PALETTE) + 1
     end
   end
 
-  render(pace)
+  setTickInterval(frameMs)
+  render(pace, false)
 end
 
 function onClick()
@@ -413,6 +560,7 @@ function onConfigChanged()
     clearPersistedPair("selected_runner.txt")
   end
 
+  local metricChanged = false
   local newCfgMetric = noctalia.getConfig("drive_metric") or "cpu"
   if not VALID_METRICS[newCfgMetric] then
     newCfgMetric = "cpu"
@@ -421,6 +569,7 @@ function onConfigChanged()
     configDriveMetric = newCfgMetric
     driveMetric = newCfgMetric
     clearPersistedPair("selected_metric.txt")
+    metricChanged = true
   end
 
   catSize = noctalia.getConfig("cat_size") or 24
@@ -435,15 +584,31 @@ function onConfigChanged()
   colorMode = noctalia.getConfig("cat_color_mode") or "theme"
   customColor = noctalia.getConfig("cat_color") or "#E8A24C"
 
-  if not sleepEnabled then
+  if metricChanged then
+    resetMetricTimers()
+  elseif not sleepEnabled then
     isSleeping = false
     idleElapsedMs = 0
   end
 
   frameIndex = 1
   syncGpuMonitoring()
+  sampleTelemetry()
+  if metricChanged or #metricSamples == 0 then
+    pushMetricSample(rawMetricValue())
+  end
 
-  local pace = paceFor(activeValue())
-  setTickInterval(pace == "sleep" and pollIntervalMs or TICK_MS)
-  render(pace)
+  local pace, frameMs = paceFor(smoothedMetricValue())
+  setTickInterval(frameMs)
+  render(pace, true)
 end
+
+-- Prime telemetry and publish initial state before first scheduled tick.
+syncGpuMonitoring()
+sampleTelemetry()
+pushMetricSample(rawMetricValue())
+local initPace, initMs = paceFor(smoothedMetricValue())
+noctalia.setUpdateInterval(initMs)
+activeTickMs = initMs
+lastTickClock = os.clock()
+render(initPace, true)

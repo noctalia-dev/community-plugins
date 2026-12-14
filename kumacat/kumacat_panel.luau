@@ -3,41 +3,46 @@
 -- telemetry strip, and searchable/filterable 53-runner gallery.
 
 local runnersData = require("./runners_data.luau")
-local runnerFont = noctalia.loadFont("fonts/kumacat-v3.ttf")
+local runnerFont = noctalia.loadFont("fonts/kumacat-v5.ttf")
+local ZWSP = "\u{200B}"
 
-local FUN_RUNNER_IDS = {
-  ["alien-wave"] = true,
-  ["blinky-eyes"] = true,
-  ["cow-abduction"] = true,
-  ["cutting-chai"] = true,
-  ["dogeza"] = true,
-  ["dojo-panda"] = true,
-  ["dots"] = true,
-  ["double-crank"] = true,
-  ["escapement"] = true,
-  ["flash-cat"] = true,
-  ["formula-car"] = true,
-  ["hecken-link"] = true,
-  ["icosahedron"] = true,
-  ["lift-bro"] = true,
-  ["light-stick-dance"] = true,
-  ["record-player"] = true,
-  ["reindeer-sleigh"] = true,
-  ["rubber-duck"] = true,
-  ["sisyphus"] = true,
-  ["spinning-bonfire"] = true,
-  ["stick-figure"] = true,
-  ["sushi"] = true,
-  ["uhooi"] = true,
-  ["wall-breaker"] = true,
-  ["wankel-engine"] = true,
-  ["wind-chime"] = true,
+local function hasTag(runner, tag)
+  if type(runner.tags) ~= "table" then
+    return false
+  end
+  for _, t in ipairs(runner.tags) do
+    if t == tag then
+      return true
+    end
+  end
+  return false
+end
+
+local ANIMAL_COUNT = 0
+local FUN_COUNT = 0
+for _, runner in ipairs(runnersData.list) do
+  local isAnimal = hasTag(runner, "animal")
+  if isAnimal then
+    ANIMAL_COUNT += 1
+  end
+  if runner.kind == "sprite" or not isAnimal then
+    FUN_COUNT += 1
+  end
+end
+
+local METRIC_LABELS = {
+  cpu = "CPU",
+  temp = "Temp",
+  memory = "RAM",
+  gpu = "GPU",
 }
 
 local snapshot = nil
+local panelOpen = false
 local searchQuery = ""
 local activeFilter = "all" -- "all" | "animals" | "fun"
 local searchResetKey = 0
+local revealRunnerKey = nil
 
 local function selectRunner(runnerId)
   if runnersData.byId[runnerId] == nil then
@@ -50,24 +55,12 @@ local function selectMetric(metricKey)
   noctalia.state.set("kumacat_selected_metric", metricKey)
 end
 
-local function shuffleRunner()
-  local list = runnersData.list
-  if #list <= 1 then
-    return
-  end
-  local currentId = snapshot and snapshot.runnerStyle or "classic-cat"
-  local idx = math.random(1, #list)
-  if list[idx].id == currentId then
-    idx = (idx % #list) + 1
-  end
-  selectRunner(list[idx].id)
-end
-
 local function matchesFilter(runner)
-  local isFun = runner.kind == "sprite" or FUN_RUNNER_IDS[runner.id] == true
-  if activeFilter == "animals" and isFun then
+  local isAnimal = hasTag(runner, "animal")
+  local isFunOrColor = runner.kind == "sprite" or not isAnimal
+  if activeFilter == "animals" and not isAnimal then
     return false
-  elseif activeFilter == "fun" and not isFun then
+  elseif activeFilter == "fun" and not isFunOrColor then
     return false
   end
 
@@ -78,7 +71,30 @@ local function matchesFilter(runner)
   return runner.name:lower():find(q, 1, true) ~= nil or runner.id:lower():find(q, 1, true) ~= nil
 end
 
-local function statCell(label, value, sub, isDriving, accentColor, metricKey)
+local function shuffleRunner()
+  local pool = {}
+  for _, runner in ipairs(runnersData.list) do
+    if matchesFilter(runner) then
+      table.insert(pool, runner)
+    end
+  end
+  if #pool <= 1 then
+    pool = runnersData.list
+  end
+  if #pool <= 1 then
+    return
+  end
+  local currentId = snapshot and snapshot.runnerStyle or "classic-cat"
+  local idx = math.random(1, #pool)
+  if pool[idx].id == currentId then
+    idx = (idx % #pool) + 1
+  end
+  local pickedId = pool[idx].id
+  revealRunnerKey = "runner-" .. pickedId
+  selectRunner(pickedId)
+end
+
+local function statCell(label, value, sub, isDriving, accentColor, metricKey, tooltip, onCellClick)
   return ui.column({
     key = "stat-" .. metricKey,
     flexGrow = 1,
@@ -90,8 +106,8 @@ local function statCell(label, value, sub, isDriving, accentColor, metricKey)
     fill = isDriving and "surface_container" or nil,
     border = isDriving and "outline_variant" or nil,
     borderWidth = isDriving and 1 or 0,
-    tooltip = `Click to drive runner with {label}`,
-    onClick = function()
+    tooltip = tooltip or `Click to drive runner with {label}`,
+    onClick = onCellClick or function()
       selectMetric(metricKey)
     end,
   }, {
@@ -121,15 +137,15 @@ local function runnerTile(runner, isActive, accentColor)
     local h = 24
     preview = ui.image({
       path = runner.frames[1],
-      width = math.min(60, math.max(24, math.floor(h * (runner.aspect or 1) + 0.5))),
+      width = math.min(72, math.max(24, math.floor(h * (runner.aspect or 1) + 0.5))),
       height = h,
       fit = "contain",
     })
   else
     preview = ui.label({
-      text = runner.frames[1],
+      text = runner.frames[1] .. ZWSP,
       fontFamily = runnerFont,
-      baseline = "inkCentered",
+      baseline = "textFixedHeight",
       fontSize = 22,
       color = isActive and "on_primary_container" or accentColor,
     })
@@ -226,7 +242,13 @@ local function buildGallery(activeId, accentColor)
       table.insert(rows, ui.row({ gap = 6, align = "stretch" }, rowItems))
       i += cols
     end
-    gridBody = ui.scroll({ key = "kumacat-gallery-" .. activeFilter, flexGrow = 1, gap = 6, align = "stretch" }, rows)
+    gridBody = ui.scroll({
+      key = "kumacat-gallery-" .. activeFilter,
+      revealKey = revealRunnerKey,
+      flexGrow = 1,
+      gap = 6,
+      align = "stretch",
+    }, rows)
   end
 
   local searchRowChildren = {
@@ -263,14 +285,18 @@ local function buildGallery(activeId, accentColor)
     ui.row({ gap = 6, align = "center" }, searchRowChildren),
     ui.row({ gap = 4, align = "center" }, {
       filterTab("all", `All ({#runnersData.list})`),
-      filterTab("animals", "Animals"),
-      filterTab("fun", "Fun & Color"),
+      filterTab("animals", `Animals ({ANIMAL_COUNT})`),
+      filterTab("fun", `Fun & Color ({FUN_COUNT})`),
     }),
     gridBody,
   })
 end
 
 render = function()
+  if not panelOpen then
+    return
+  end
+
   local runnerStyle = snapshot and snapshot.runnerStyle or "classic-cat"
   local runner = runnersData.byId[runnerStyle] or runnersData.list[1]
   local glyph = snapshot and snapshot.glyph or (runner.kind == "font" and runner.frames[1] or nil)
@@ -284,16 +310,18 @@ render = function()
   local ramPct = snapshot and snapshot.ramPercent or 0
   local ramUsed = snapshot and snapshot.ramUsedGiB or 0
   local ramTotal = snapshot and snapshot.ramTotalGiB or 0
-  local gpu = snapshot and snapshot.gpuPercent or 0
+  local gpu = snapshot and snapshot.gpuPercent
   local gpuTemp = snapshot and snapshot.gpuTemp
 
-  local sleepText = snapshot and snapshot.sleepText
-  local paceWord = sleepText and `Sleeping · {sleepText}` or "Sleeping"
+  local sleepGlyph = snapshot and snapshot.sleepGlyph
+  local paceWord = "Sleeping"
   if pace == "walk" then
     paceWord = "Walking"
   elseif pace == "sprint" then
     paceWord = "Sprinting"
   end
+  local metricTag = METRIC_LABELS[driveMetric] or "CPU"
+  local statusSubtitle = `{paceWord} · {metricTag}`
 
   local previewNode
   if imagePath then
@@ -306,16 +334,37 @@ render = function()
     })
   else
     previewNode = ui.label({
-      text = glyph,
+      text = glyph .. ZWSP,
       fontFamily = runnerFont,
-      baseline = "inkCentered",
+      baseline = "textFixedHeight",
       fontSize = 32,
       color = color,
     })
   end
 
+  local cpuDriving = driveMetric == "cpu" or driveMetric == "temp"
+  local cpuLabel = driveMetric == "temp" and "CPU Temp" or "CPU"
+  local cpuTooltip = driveMetric == "temp"
+      and "Driving with CPU Temp (click for CPU usage)"
+    or (cpuTemp ~= nil and "Click to drive with CPU (click again for Temp)" or "Click to drive runner with CPU")
+
   local statCells = {
-    statCell("CPU", `{cpu}%`, cpuTemp and `{math.floor(cpuTemp)}°C` or nil, driveMetric == "cpu" or driveMetric == "temp", color, "cpu"),
+    statCell(
+      cpuLabel,
+      `{cpu}%`,
+      cpuTemp and `{math.floor(cpuTemp)}°C` or nil,
+      cpuDriving,
+      color,
+      "cpu",
+      cpuTooltip,
+      function()
+        if driveMetric == "cpu" and cpuTemp ~= nil then
+          selectMetric("temp")
+        else
+          selectMetric("cpu")
+        end
+      end
+    ),
     statCell(
       "RAM",
       `{ramPct}%`,
@@ -325,21 +374,42 @@ render = function()
       "memory"
     ),
   }
-  if gpu > 0 or gpuTemp ~= nil then
+  if gpu ~= nil or gpuTemp ~= nil or driveMetric == "gpu" then
     table.insert(
       statCells,
-      statCell("GPU", `{gpu}%`, gpuTemp and `{math.floor(gpuTemp)}°C` or nil, driveMetric == "gpu", color, "gpu")
+      statCell(
+        "GPU",
+        gpu ~= nil and `{gpu}%` or "--",
+        gpuTemp and `{math.floor(gpuTemp)}°C` or nil,
+        driveMetric == "gpu",
+        color,
+        "gpu"
+      )
+    )
+  end
+
+  local previewGroup = { previewNode }
+  if sleepGlyph ~= nil then
+    table.insert(
+      previewGroup,
+      ui.label({
+        text = sleepGlyph .. ZWSP,
+        fontFamily = runnerFont,
+        baseline = "textFixedHeight",
+        fontSize = 26,
+        color = "on_surface_variant",
+      })
     )
   end
 
   local titleText = (snapshot and snapshot.runnerName) or runner.name or "KumaCat"
   local children = {
     ui.row({ align = "center", gap = 12 }, {
-      previewNode,
+      ui.row({ align = "center", gap = 2 }, previewGroup),
       ui.column({ gap = 2, flexGrow = 1 }, {
         ui.label({ text = titleText, fontSize = 15, fontWeight = "bold", maxLines = 1, ellipsize = true }),
         ui.label({
-          text = paceWord,
+          text = statusSubtitle,
           fontSize = 11,
           color = pace == "sleep" and "on_surface_variant" or color,
         }),
@@ -372,18 +442,26 @@ end
 
 noctalia.state.watch("kumacat", function(value)
   snapshot = value
-  render()
+  if panelOpen then
+    render()
+  end
 end)
 
 function onOpen()
+  panelOpen = true
   if noctalia.setGpuMonitoring ~= nil then
     noctalia.setGpuMonitoring(true)
   end
   snapshot = noctalia.state.get("kumacat")
+  local activeId = snapshot and snapshot.runnerStyle or "classic-cat"
+  revealRunnerKey = "runner-" .. activeId
+  noctalia.state.set("kumacat_panel_open", true)
   render()
 end
 
 function onClose()
+  panelOpen = false
+  noctalia.state.set("kumacat_panel_open", false)
   if noctalia.setGpuMonitoring ~= nil then
     noctalia.setGpuMonitoring(false)
   end

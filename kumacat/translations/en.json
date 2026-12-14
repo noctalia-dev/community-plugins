@@ -100,10 +100,10 @@
       "label": "Enable Idle Sleep"
     },
     "sleep_indicator": {
-      "description": "Show a gentle z -> zZ -> zZz indicator on poll ticks while sleeping, or freeze on frame 1.",
+      "description": "Show a floating cartoon zZz vector animation (~3 FPS) while sleeping, or drop to poll_interval for a 0-FPS frame-1 freeze.",
       "label": "Idle Sleep Indicator",
-      "option_none": "None (Freeze Frame)",
-      "option_zzz": "Animated zZz"
+      "option_none": "None (0-FPS Freeze)",
+      "option_zzz": "Animated zZz (~3 FPS)"
     },
     "sleep_threshold": {
       "description": "Load percentage below which the runner enters idle sleep.",

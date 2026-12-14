@@ -1,7 +1,9 @@
 KumaCat Plugin License (MIT AND Apache-2.0)
 
 ========================================================================
-1. KumaCat Source Code (kumacat.luau, kumacat_panel.luau, runners_data.luau, plugin.toml)
+1. KumaCat Source Code & Custom Sleep Glyphs
+   (kumacat.luau, kumacat_panel.luau, runners_data.luau, plugin.toml,
+    and the 8 custom floating sleep_zzz glyphs in fonts/kumacat-v5.ttf)
 ========================================================================
 
 MIT License
@@ -30,9 +32,10 @@ SOFTWARE.
 2. Third-Party Apache-2.0 Assets
 ========================================================================
 
-- 45 monochrome runner glyph sets inside fonts/kumacat-v3.ttf and
-  8 color sprite packs (runners/blinky-eyes/*, runners/dojo-panda/*,
-  runners/flash-cat/*, runners/light-stick-dance/*,
+- 45 monochrome runner glyph sets inside fonts/kumacat-v5.ttf (modified from
+  the upstream monochrome PNG frames by converting pixel silhouettes into
+  TrueType vector contours) and 8 color sprite packs (runners/blinky-eyes/*,
+  runners/dojo-panda/*, runners/flash-cat/*, runners/light-stick-dance/*,
   runners/spinning-bonfire/*, runners/sushi/*, runners/uhooi/*,
   runners/wall-breaker/*):
   Copyright (c) Takuto Nakamura (@Kyome22) and RunnerGallery contributors
