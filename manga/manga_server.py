@@ -17,7 +17,7 @@ Endpoints:
   GET /search?q=<query>&type=<Manga|Manhwa|Manhua>&offset=<n>
   GET /info?id=<series_id>        (id = "SERIESID/Slug-Name")
   GET /pages?chapterId=<id>
-  GET /image?url=<encoded_url>    (image proxy — bypasses CDN UA checks)
+  GET /image?url=<encoded_url>    (image proxy for WeebCentral and its CDNs only)
   GET /hot
   GET /latest?page=<n>
   GET /health
@@ -30,7 +30,7 @@ import time
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from socketserver import ThreadingMixIn
-from urllib.parse import urlparse, parse_qs, quote, unquote
+from urllib.parse import urlparse, parse_qs, quote
 from concurrent.futures import ThreadPoolExecutor
 
 # ── Use curl_cffi for browser-grade TLS fingerprinting (bypasses Cloudflare)
@@ -51,6 +51,18 @@ COVER_BASE  = "https://temp.compsci88.com/cover/fallback"
 PAGE_LIMIT  = 32
 # WeebCentral links are root-relative now ("/series/…"); older markup was absolute
 HREF        = r'href="(?:https://weebcentral\.com)?'
+
+# The image proxy only fetches from these domains and their subdomains.
+# Chapter pages are served from rotating mirrors. Keep README.md in sync.
+IMAGE_DOMAINS = (
+    "weebcentral.com",
+    "compsci88.com",
+    "planeptune.us",
+    "lastation.us",
+    "lowee.us",
+    "leanbox.us",
+)
+IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"}
 
 HEADERS = {
     "User-Agent":                "Mozilla/5.0 (X11; Linux x86_64; rv:128.0) Gecko/20100101 Firefox/128.0",
@@ -92,15 +104,15 @@ def _session():
     return sess
 
 
-def _get(url, headers, timeout):
+def _get(url, headers, timeout, **kwargs):
     """GET with one retry on connection-level errors (TLS resets, timeouts)."""
     try:
-        return _session().get(url, headers=headers, timeout=timeout)
+        return _session().get(url, headers=headers, timeout=timeout, **kwargs)
     except Exception as e:
         if getattr(e, "response", None) is not None:
             raise
         _tls.session = None
-        return _session().get(url, headers=headers, timeout=timeout)
+        return _session().get(url, headers=headers, timeout=timeout, **kwargs)
 
 
 # ── TTL Cache ──────────────────────────────────────────────────────────────
@@ -130,6 +142,24 @@ def _cached(key, ttl, fn):
 
 # ── Helpers ────────────────────────────────────────────────────────────────
 
+class BlockedURL(Exception):
+    pass
+
+
+def _check_image_url(url):
+    u = urlparse(url)
+    host = u.netloc.lower()
+    # The character check also rejects ports, user@host and backslash tricks
+    allowed = (
+        u.scheme == "https"
+        and re.fullmatch(r"[a-z0-9.-]+", host) is not None
+        and any(host == d or host.endswith("." + d) for d in IMAGE_DOMAINS)
+    )
+    if not allowed:
+        print(f"[manga-server] blocked image URL, host: {host!r}")
+        raise BlockedURL("URL not allowed")
+
+
 def fetch(url, extra_headers=None, timeout=30):
     headers = {**HEADERS, **(extra_headers or {})}
     r = _get(url, headers, timeout)
@@ -139,9 +169,14 @@ def fetch(url, extra_headers=None, timeout=30):
 
 def _raw_get(url, timeout=30):
     """Return raw bytes + content-type for image proxy."""
-    r = _get(url, HEADERS, timeout)
-    r.raise_for_status()
-    return r.content, r.headers.get("Content-Type", "image/jpeg")
+    _check_image_url(url)
+    r = _get(url, HEADERS, timeout, allow_redirects=False)
+    if r.status_code != 200:  # redirects are refused, not followed
+        raise BlockedURL(f"upstream returned {r.status_code}")
+    ctype = r.headers.get("Content-Type", "").split(";")[0].strip().lower()
+    if ctype not in IMAGE_TYPES:
+        raise BlockedURL("upstream is not an image")
+    return r.content, ctype
 
 
 def series_id(full_id):
@@ -400,7 +435,7 @@ def _send_image(handler, body, ctype):
     handler.send_header("Content-Type", ctype)
     handler.send_header("Content-Length", str(len(body)))
     handler.send_header("Cache-Control", "public, max-age=86400")
-    handler.send_header("Access-Control-Allow-Origin", "*")
+    handler.send_header("X-Content-Type-Options", "nosniff")
     handler.end_headers()
     try:
         handler.wfile.write(body)
@@ -464,7 +499,6 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Access-Control-Allow-Origin", "*")
         self.end_headers()
         self.wfile.write(body)
 
@@ -515,7 +549,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self._error("missing chapterId", 400)
                 self._json(pages(cid))
             elif p == "/image":
-                img_url = unquote(param("url"))
+                img_url = param("url")  # parse_qs has already decoded it
                 if not img_url:
                     return self._error("missing url", 400)
                 proxy_image(self, img_url, int(param("w", "0") or 0))
@@ -526,6 +560,8 @@ class Handler(BaseHTTPRequestHandler):
 
         except (BrokenPipeError, ConnectionResetError):
             pass
+        except BlockedURL as e:
+            self._error(str(e), 403)
         except Exception as e:
             import traceback; traceback.print_exc()
             self._error(str(e))
