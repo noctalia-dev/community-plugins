@@ -71,6 +71,23 @@ noctalia.mkdirAll(cacheDir)
 local libPath   = dataDir .. "/library.json"
 local prefsPath = dataDir .. "/prefs.json"
 local hlPath    = dataDir .. "/highlights.json"
+local tokenPath = dataDir .. "/token"
+
+-- The shared secret is established out-of-band: the server writes it to
+-- tokenPath (mode 0600) and the panel reads it from there. It is never
+-- returned by any HTTP response, and every data-bearing request carries it
+-- as an Authorization header.
+local function readToken()
+  return noctalia.string.trim(noctalia.readFile(tokenPath) or "")
+end
+
+local function authHeaders(extra)
+  local out = {}
+  local t = readToken()
+  if t ~= "" then table.insert(out, "Authorization = Bearer " .. t) end
+  if extra then for _, v in ipairs(extra) do table.insert(out, v) end end
+  return out
+end
 
 local function loadPrefs()
   local raw = noctalia.readFile(prefsPath)
@@ -168,9 +185,11 @@ end
 -- ───────────────────────── image cache ─────────────────────────
 
 local files, pending = {}, {}
-local backend = { verified = false }
-local tokenPath = dataDir .. "/token"
 
+-- Covers are fetched through the authenticated backend: the request carries
+-- the Authorization header, and the server rejects any request without it.
+-- No cached "verified" flag is used, so a replacement listener that lacks the
+-- token cannot serve covers.
 local function fetchImage(url, w)
   if not url or url == "" then return nil end
   local key = url .. "|" .. w
@@ -181,17 +200,22 @@ local function fetchImage(url, w)
   if pending[key] then return nil end
   local dest = cacheDir .. "/" .. hash(key) .. ".jpg"
   if noctalia.fileExists(dest) then files[key] = dest return dest end
-  if not backend.verified then return nil end
+
+  local token = readToken()
+  if token == "" then return nil end -- server has not written the token yet
+
   pending[key] = true
   local full = url .. (string.find(url, "?", 1, true) and "&" or "?") .. "w=" .. w
-  noctalia.download(full, dest .. ".part", function(ok)
+  noctalia.http({
+    url = full,
+    headers = { "Authorization = Bearer " .. token },
+  }, function(r)
     pending[key] = nil
-    if ok then
+    if r.ok and r.status == 200 and type(r.body) == "string" and #r.body > 0 then
+      noctalia.writeFile(dest .. ".part", r.body)
       noctalia.renameFile(dest .. ".part", dest)
       files[key] = dest
       if S.opened then render() end
-    else
-      noctalia.removeFile(dest .. ".part")
     end
   end)
   return nil
@@ -225,26 +249,27 @@ local function decode(r)
   return nil
 end
 
--- "ours", "foreign" (something else holds the port) or "down"
+-- /health is a liveness check only: it reports the app id so we can tell our
+-- backend apart from an unrelated listener, but it never returns the secret.
+-- Identity is proven by the Authorization header on data requests.
+-- Returns "ours", "foreign" (something else holds the port) or "down".
 local function probe(cb)
   noctalia.http({ url = API .. "/health" }, function(r)
     local state = "down"
     if r.ok then
       local v = r.status == 200 and decode(r) or nil
-      local token = noctalia.string.trim(noctalia.readFile(tokenPath) or "")
-      local match = v and token ~= "" and v.app == "noctalia-novel" and v.token == token
-      state = match and "ours" or "foreign"
+      state = (v and v.app == "noctalia-novel") and "ours" or "foreign"
     end
-    backend.verified = state == "ours"
     cb(state)
   end)
 end
 
 local function rawPost(path, tbl, cb)
+  local headers = authHeaders({ "Content-Type = application/json" })
   noctalia.http({
     url = API .. path, method = "POST",
     body = noctalia.json.encode(tbl),
-    headers = { "Content-Type: application/json" },
+    headers = headers,
   }, function(r)
     if r.ok and r.status == 200 then
       cb(decode(r), nil)
@@ -325,7 +350,7 @@ end
 local function api(path, cb, retried)
   startServer(function(up, why)
     if not up then cb(nil, why) return end
-    noctalia.http({ url = API .. path }, function(r)
+    noctalia.http({ url = API .. path, headers = authHeaders() }, function(r)
       if r.ok and r.status == 200 then
         local v = decode(r)
         if v and v.error then cb(nil, tostring(v.error)) else cb(v, nil) end
