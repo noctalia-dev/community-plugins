@@ -2150,4 +2150,21 @@ do
     assert(has(labels(tree),"Gemini 85%") and not has(labels(tree),"Gemini 5h 85%"),
         "unknown model windows must not inherit an assumed duration")
 end
+do
+    local report = { stale = true, entries = {
+        { id = "openai", display_name = "Codex", status = "ready", metrics = {{ label = "Weekly", percent = 40 }} },
+        { id = "anthropic", display_name = "Claude", status = "ready", metrics = {{ label = "Weekly", percent = 30 }} },
+    } }
+    local tree, _, runtime, _, _, _, host = loadPanel(report)
+    assert(has(labels(tree), "ui.stale_hint"), "report-level stale status must reach account details")
+    runtime.onOpen("overview")
+    local staleCount = 0
+    for _, text in ipairs(labels(host.tree())) do
+        if text == "ui.stale_hint" then staleCount = staleCount + 1 end
+    end
+    assert(staleCount == 2, "every overview card must identify a stale report")
+    report.stale = false
+    host.publishState("report", report)
+    assert(not has(labels(host.tree()), "ui.stale_hint"), "a fresh report must clear old-reading labels")
+end
 io.write("ok: panel degrades safely, sorts usage, and removes unavailable providers\n")

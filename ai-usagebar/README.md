@@ -2,14 +2,10 @@
 
 Track AI plan usage and quota resets in the Noctalia bar and panel.
 
-The numbers come from [ai-usagebar](https://github.com/akitaonrails/ai-usagebar),
-a Rust CLI that reads Claude, Codex, GitHub Copilot, Cursor, Antigravity, Kiro,
-Z.AI, Nous Research, OpenCode Go, Command Code, OpenRouter, DeepSeek, Kimi and Grok, among
-others. The selector also includes DeepInfra, Grok Bot, Ollama Cloud, OrcaRouter,
-Model Studio, Lyceum, Devin, Cline, Muse Code, Synthetic, Droid, DeepRelay and Mistral. The plugin runs
-`ai-usagebar usage --json` and displays the report.
-Diagnostics reads the provider catalog with `ai-usagebar vendors --json` on demand.
-It does not call provider APIs or read credential files.
+Usage comes from [ai-usagebar](https://github.com/akitaonrails/ai-usagebar).
+The plugin runs `ai-usagebar usage --json`; Diagnostics reads the provider catalog
+with `ai-usagebar vendors --json` on demand. The CLI handles provider connections
+and credentials. The plugin does not call provider APIs or read credential files.
 
 ## Plugin
 
@@ -58,7 +54,7 @@ the active reading prominent and adds a smaller countdown at `>= 90%` usage or c
 Add `felipeartur/ai-usagebar:bar` to a bar in Settings, Bar. The capsule shows
 one provider's headline reading beside its icon. Readings use the bar's text
 color, the theme's `secondary` color for high usage, and `error` for critical
-usage. A stale reading tints its existing identity icon `secondary`; a failed
+usage. A stale account or report tints its existing identity icon `secondary`; a failed
 refresh tints it `error`. Refreshing is reported in the tooltip without adding
 an element to the bar.
 
@@ -264,15 +260,27 @@ advanced settings are hidden.
 | `panel_view` | `select` | `overview` | Open All accounts or the selected provider's details. An empty capsule opens All accounts. |
 | `provider_limit` | `int` | `1` | Maximum accounts per capsule, ranked by severity and usage, from 1 to 4. Only applies on `auto`. |
 
-The seven individual controls for value, exhausted percentage, icon visibility,
-icon position, names, usage colors and extra readings have been removed. Existing
-`none` and `gauge` layouts, account selection, filters and quota windows retain
-their keys. Remove `show_value`, `show_exhausted_value`, `glyph_position`,
-`show_name`, `color_by_usage` and `extras` from this widget's saved configuration
-before updating. Noctalia reports these removed plugin keys as unknown settings.
-Use `visualization = "named"` for names. The native `show_glyph` setting remains
-valid, but the plugin's rendered provider and model marks stay visible.
-Noctalia still owns font, scale, capsule, tooltip and gesture settings.
+### Updating from 2.x
+
+Version 3.0.0 replaces the individual presentation toggles with **Bar layout**.
+Before updating, remove these keys from each saved instance of this widget:
+`show_value`, `show_exhausted_value`, `glyph_position`, `show_name`,
+`color_by_usage` and `extras`. Noctalia reports them as unknown settings if they
+remain. The plugin does not rewrite your configuration.
+
+| Previous choice | Current behavior |
+| --- | --- |
+| `show_name = true` | Set `visualization = "named"`. |
+| `show_value = false` | Readings remain visible in every layout. |
+| `show_exhausted_value = true` | A known blocking reset replaces the exhausted percentage. |
+| `glyph_position = "after"` | Provider and model marks precede their readings. |
+| `color_by_usage = false` | Warning colors always follow quota consumption. |
+| `extras` | Reset countdowns appear near the limit; pace stays in the panel. |
+
+Existing `none` and `gauge` layout values, account selection, filters and quota
+windows retain their keys. The native `show_glyph` setting remains valid, but it
+does not hide the provider and model marks rendered inside the widget.
+Noctalia owns font, scale, capsule, tooltip and gesture settings.
 
 ## Diagnostics
 
@@ -374,7 +382,9 @@ lua tests/scrub_test.lua
 lua tests/refresh_test.lua
 lua tests/bar_test.lua
 lua tests/panel_test.lua
+TZ=UTC lua tests/shared_test.lua
 TZ=America/New_York lua tests/shared_test.lua
+TZ=America/Bahia lua tests/shared_test.lua
 lua tests/catalog_test.lua
 ```
 

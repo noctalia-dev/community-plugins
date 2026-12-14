@@ -1214,4 +1214,19 @@ do
     assert(reading and reading.props.fontSize==nil and reading.props.fontWeight==nil and reading.props.color==nil,
         "healthy main readings must inherit native font, weight and foreground")
 end
+do
+    local report = { stale = true, entries = { entry("openai", "Codex", 40) } }
+    local bar = loadBar({ visualization = "none" }, report)
+    assert(containsGlyph(bar.rendered(), "brand-openai", "secondary"),
+        "a stale report must mark the provider even when its entry has no stale flag")
+    local staleTooltip = false
+    for _, row in ipairs(bar.tooltip()) do
+        if row.value:find("ui.stale", 1, true) then staleTooltip = true end
+    end
+    assert(staleTooltip, "report-level stale status must reach the tooltip")
+    report.stale = false
+    bar.publish(report)
+    assert(not containsGlyph(bar.rendered(), "brand-openai", "secondary"),
+        "a fresh report must clear the stale identity color")
+end
 io.write("ok: account selection, unavailable providers, and a steady capsule\n")

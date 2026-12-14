@@ -291,7 +291,8 @@ end
 
 local function providerChip(entry, refreshFailed, isVertical)
     entry = barQuotaEntry(entry)
-    local identityColor = refreshFailed and "error" or entry.stale == true and "secondary" or nil
+    local stale = entry.stale == true or (report ~= nil and report.stale == true)
+    local identityColor = refreshFailed and "error" or stale and "secondary" or nil
     if shared.readFailure(entry) then
         local nodes = {
             readingGlyph(providerGlyph(entry.id, entry.brand), "error"),
@@ -438,7 +439,7 @@ local function tooltipSummary(picked, hidden)
     local readings = {}
     local hasQuota, needsPanel = false, false
     local function finishReading(rowKey, value, entry)
-        if entry.stale == true then
+        if entry.stale == true or (report ~= nil and report.stale == true) then
             value = value .. " · " .. noctalia.tr("ui.stale")
             needsPanel = true
         end

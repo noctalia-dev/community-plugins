@@ -709,7 +709,8 @@ local function copySummary(entry)
 end
 
 local function statusIndicator(entry)
-    if failure.code ~= "" or (entry ~= nil and entry.stale == true) then
+    if failure.code ~= "" or (report ~= nil and report.stale == true)
+        or (entry ~= nil and entry.stale == true) then
         local children = {
             ui.glyph({ name = "clock-exclamation", size = 12, color = "secondary" }),
             ui.label({ text = noctalia.tr("ui.stale_hint"), fontSize = 11,
@@ -1147,7 +1148,7 @@ end
 
 local function overviewCard(entry)
     local name = tostring(entry.display_name or entry.name or entry.id or "")
-    local old = entry.stale == true or failure.code ~= ""
+    local old = entry.stale == true or failure.code ~= "" or (report ~= nil and report.stale == true)
     local body = { ui.row({ gap = 8, align = "center" }, {
         ui.glyph({ name = providerGlyph(entry.id, entry.brand), size = 16, color = "on_surface" }),
         ui.label({ text = name, fontSize = 12, fontWeight = "semibold", color = "on_surface",

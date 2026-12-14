@@ -1,6 +1,6 @@
 id = "felipeartur/ai-usagebar"
 name = "AI Usage"
-version = "2.18.2"
+version = "3.0.0"
 plugin_api = 43
 author = "felipeartur"
 license = "MIT"
@@ -36,6 +36,7 @@ type = "bool"
 label_key = "settings.show_priorities.label"
 description_key = "settings.show_priorities.description"
 default = false
+
 [[service]]
 id = "poller"
 entry = "service.luau"
@@ -46,6 +47,7 @@ entry = "bar.luau"
 # Keep right-click configurable through the native gesture editor.
   [widget.actions]
   right = "plugin felipeartur/ai-usagebar:poller all refresh"
+
 [[widget.setting]]
 key = "vendor"
 type = "select"
