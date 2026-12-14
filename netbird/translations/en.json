@@ -1,0 +1,233 @@
+{
+  "title": "NetBird",
+  "status": {
+    "connected": "Connected",
+    "connecting": "Connecting…",
+    "disconnected": "Disconnected",
+    "login": "Login required",
+    "error": "Unavailable",
+    "no_daemon": "NetBird daemon is not running",
+    "bad_output": "Unexpected output from netbird"
+  },
+  "tooltip": {
+    "ip": "IP",
+    "name": "Name",
+    "peers": "Peers",
+    "exit": "Exit node",
+    "hint_panel": "Click: open panel · Right click: connect / disconnect",
+    "hint_toggle": "Click: connect / disconnect · Right click: open panel"
+  },
+  "notify": {
+    "connected": "Connected to the NetBird network",
+    "disconnected": "Disconnected from the NetBird network",
+    "login": "Login required: open the NetBird panel to sign in"
+  },
+  "health": {
+    "management": "Management server unreachable {error}",
+    "signal": "Signal server unreachable {error}",
+    "relays": "No relay server is available"
+  },
+  "tabs": {
+    "status": "Status",
+    "peers": "Peers",
+    "networks": "Networks",
+    "settings": "Settings"
+  },
+  "filter": {
+    "placeholder": "Filter…  e.g. p2p  or  !idle"
+  },
+  "panel": {
+    "not_installed": "netbird is not installed or not on PATH.",
+    "login_needed": "This device must log in again.",
+    "loading": "Querying NetBird…",
+    "busy": "Working…",
+    "no_match": "Nothing matches the filter.",
+    "updated": "Updated {time}"
+  },
+  "actions": {
+    "login": "Log in",
+    "extend_session": "Extend session",
+    "open_admin": "Dashboard",
+    "refresh": "Refresh",
+    "close": "Close",
+    "copy": "Copy",
+    "copy_ip": "Copy IP",
+    "copy_ipv6": "Copy IPv6",
+    "copy_name": "Copy name",
+    "ping": "Ping",
+    "ssh": "SSH",
+    "clear_exit": "Clear exit node",
+    "select_all": "Select all",
+    "use_exit": "Use",
+    "exit_in_use": "In use",
+    "switch_profile": "Switch"
+  },
+  "status_tab": {
+    "device": "This device",
+    "connection": "Connection",
+    "client": "Client",
+    "problems": "Problems",
+    "name": "Name",
+    "ipv4": "IPv4",
+    "ipv6": "IPv6",
+    "profile": "Profile",
+    "peers": "Peers",
+    "peers_value": "{online} of {total} connected",
+    "exit": "Exit node",
+    "none": "none",
+    "management": "Management",
+    "signal": "Signal",
+    "relays": "Relays",
+    "ok": "connected",
+    "down": "unreachable",
+    "interface": "Interface",
+    "interface_value": "{name} ({kind}) · UDP {port}",
+    "ssh": "SSH server",
+    "ssh_value": "{state} · {sessions} session(s)",
+    "on": "on",
+    "off": "off",
+    "version": "Version",
+    "update": "Update"
+  },
+  "peers": {
+    "hint": "Click a peer for details · right click for actions",
+    "empty": "No peers in this network."
+  },
+  "peer": {
+    "ip": "IP",
+    "name": "Name",
+    "traffic": "Traffic",
+    "traffic_value": "↓ {rx}  ↑ {tx}",
+    "relay": "Relay",
+    "routes": "Routes"
+  },
+  "networks": {
+    "exit_nodes": "Exit nodes",
+    "routes": "Networks",
+    "selected": "selected",
+    "unselected": "not selected",
+    "empty": "No networks are shared with this device."
+  },
+  "settings_tab": {
+    "hint": "Changing a setting reconnects the VPN for a few seconds.",
+    "needs_connection": "Connect to change these settings: they are applied by reconnecting.",
+    "config_unavailable": "The client configuration could not be read (netbird debug config).",
+    "profiles": "Profiles",
+    "active": "active",
+    "block_inbound": "Block inbound connections",
+    "block_inbound_desc": "Reject every connection started by other peers.",
+    "dns": "NetBird DNS",
+    "dns_desc": "Let NetBird configure DNS (names of the network and its nameservers).",
+    "client_routes": "Accept routes",
+    "client_routes_desc": "Use routes and exit nodes published by other peers.",
+    "server_routes": "Act as router",
+    "server_routes_desc": "Serve routes and exit-node traffic to other peers when the dashboard says so.",
+    "block_lan": "Block LAN access",
+    "block_lan_desc": "Cut access to the local network while acting as router or exit node.",
+    "ssh_server": "SSH server",
+    "ssh_server_desc": "Accept SSH connections from other peers through NetBird.",
+    "ipv6": "IPv6 overlay",
+    "ipv6_desc": "Request and use an IPv6 address inside the NetBird network.",
+    "rosenpass": "Post-quantum (Rosenpass)",
+    "rosenpass_desc": "Experimental. Peers must support it too.",
+    "auto_connect": "Connect automatically",
+    "auto_connect_desc": "Reconnect on its own when the NetBird service starts."
+  },
+  "result": {
+    "missing": "netbird CLI not found.",
+    "busy": "Another operation is running.",
+    "connecting": "Connecting… (complete the login in the browser if it opens)",
+    "down": "NetBird disconnected",
+    "command_failed": "The netbird command failed",
+    "failed": "Failed: {error}",
+    "needs_connection": "Connect first: settings are applied by reconnecting.",
+    "setting_on": "{name} enabled",
+    "setting_off": "{name} disabled",
+    "exit_set": "Exit node set to {name}",
+    "exit_cleared": "Exit node cleared",
+    "network_selected": "Network {name} selected",
+    "network_deselected": "Network {name} deselected",
+    "networks_all": "All networks selected",
+    "profile_selected": "Profile {name} selected",
+    "session_extended": "Session extended",
+    "ping_started": "Pinging {name}…",
+    "ssh_started": "Opening SSH to {name}…",
+    "copied": "Copied {name}",
+    "admin_opened": "Opening the dashboard…",
+    "no_admin_url": "Dashboard URL unknown: set it in the plugin settings.",
+    "peer_offline": "{name} went offline",
+    "peer_online": "{name} is online"
+  },
+  "launcher": {
+    "cat": {
+      "peers": "Peers",
+      "peers-sub": "Browse the machines of the network",
+      "exit": "Exit nodes & networks",
+      "exit-sub": "Choose or clear an exit node, toggle routes",
+      "profiles": "Profiles",
+      "profiles-sub": "Switch the NetBird account",
+      "status": "Status",
+      "status-sub": "Connection summary",
+      "up": "Connect",
+      "up-sub": "netbird up",
+      "down": "Disconnect",
+      "down-sub": "netbird down",
+      "panel": "Open panel",
+      "panel-sub": "Full NetBird manager",
+      "admin": "Dashboard",
+      "admin-sub": "Open the NetBird dashboard in the browser",
+      "refresh": "Refresh",
+      "refresh-sub": "Re-query the client"
+    },
+    "loading": "Loading NetBird…",
+    "missing": "netbird not found"
+  },
+  "settings": {
+    "refresh_interval": {
+      "label": "Refresh interval (seconds)",
+      "description": "How often the status is read from the NetBird client."
+    },
+    "notify_on_change": {
+      "label": "Notify on changes",
+      "description": "Show a notification when the VPN connects, disconnects or needs a login."
+    },
+    "notify_on_peer_change": {
+      "label": "Notify on peer connect/disconnect",
+      "description": "Show a notification when a peer goes from connected to not connected, or back."
+    },
+    "left_click": {
+      "label": "Left click",
+      "description": "What the bar widget does on a left click; the right click does the other one.",
+      "panel": "Open the panel",
+      "toggle": "Connect / disconnect"
+    },
+    "netbird_bin": {
+      "label": "NetBird command",
+      "description": "Path or name of the netbird executable."
+    },
+    "admin_url": {
+      "label": "Dashboard URL",
+      "description": "Override the dashboard opened from the panel (empty: derived from the management server)."
+    },
+    "ssh_user": {
+      "label": "Default SSH user",
+      "description": "User for netbird ssh (empty: the CLI default)."
+    },
+    "terminal": {
+      "label": "Terminal command",
+      "description": "Terminal used for ping and SSH, run as <terminal> -e (empty: $TERMINAL, then Noctalia's default)."
+    },
+    "show_peers": {
+      "label": "Show peer count",
+      "description": "Show connected/total peers next to the logo while connected."
+    },
+    "hide_when_healthy": {
+      "label": "Hide when connected",
+      "description": "Hide the widget while the VPN is connected; it reappears when it is down or needs attention."
+    },
+    "flag_problem": {
+      "label": "Flag problems in red",
+      "description": "Show a red dot while the VPN is neither connected nor connecting."
+    }
+  }
+}
