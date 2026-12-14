@@ -3,13 +3,57 @@
 -- and local playback through mpv (falls back to ffplay).
 
 local COUNTRIES_CACHE_AGE = 4 * 3600
-local STATIONS_PAGE = 100
+local STATIONS_PAGE = 40
 local COUNTRIES_PAGE = 50
 local TOP_COUNTRIES = 12
 local SEARCH_DEBOUNCE_MS = 350
 local FAV_ANIM_MS = 500
 local API_BASE = "https://all.api.radio-browser.info"
 local USER_AGENT = "nilsonlinux/world-radio/1.2.0"
+
+-- Noctalia gives each script callback a small CPU budget and disables a panel
+-- that keeps overrunning it, so the work done per callback has to stay bounded.
+-- (One table: the main chunk is close to Luau's limit on locals.)
+local perf = {
+  rowsPerPage = 40,     -- station rows built in a single render
+  maxDownloads = 3,     -- favicon downloads in flight
+  renderEveryMs = 150,  -- coalesced redraws and mini player animation
+  active = 0,
+  queue = {},
+  page = {},            -- current page per view
+  wantNext = {},        -- views waiting on a fetch before turning the page
+  dirty = false,
+  lastRender = 0,
+}
+
+-- Ask for a redraw on a later frame; many requests collapse into one.
+function perf.requestRender()
+  perf.dirty = true
+  panel.setNeedsFrameTick(true)
+end
+
+-- Run queued downloads, a few at a time.
+function perf.pump()
+  while perf.active < perf.maxDownloads and #perf.queue > 0 do
+    local job = table.remove(perf.queue, 1)
+    if job.wanted() then
+      perf.active += 1
+      local finished = false
+      local function done(ok)
+        if finished then
+          return
+        end
+        finished = true
+        perf.active -= 1
+        job.done(ok)
+        perf.pump()
+      end
+      if noctalia.download(job.url, job.dest, done) == false then
+        done(false)
+      end
+    end
+  end
+end
 
 local GENRES = {
   { name = "Rock",      icon = "guitar-pick", tag = "rock" },
@@ -717,6 +761,7 @@ local function fetchAllStations(offset)
 end
 
 local function selectCountry(code, name)
+  perf.page, perf.wantNext = {}, {}
   view = "country"
   selectedCode = code
   selectedName = name
@@ -734,6 +779,7 @@ local function selectCountry(code, name)
 end
 
 local function selectGenre(genre)
+  perf.page, perf.wantNext = {}, {}
   view = "genre"
   selectedGenre = genre
   genreStations = nil
@@ -750,6 +796,7 @@ local function selectGenre(genre)
 end
 
 local function openAllStations()
+  perf.page, perf.wantNext = {}, {}
   view = "all_stations"
   allStations = nil
   allOffset = 0
@@ -848,13 +895,14 @@ function artwork.thumbFor(uuid)
     return nil
   end
   local path = thumbs[uuid]
+  if path == false then
+    return nil -- already looked up; a finished download overwrites this
+  end
   if path ~= nil and noctalia.fileInfo(path) ~= nil then
     return path
   end
   path = artwork.cachedThumb(uuid)
-  if path ~= nil then
-    thumbs[uuid] = path
-  end
+  thumbs[uuid] = path or false
   return path
 end
 
@@ -901,6 +949,14 @@ local function ensureFavicon(station, onDone)
   end
   local list = faviconJobs[station.uuid]
   if list ~= nil then
+    if station.uuid == playingUuid then
+      for i, job in ipairs(perf.queue) do
+        if job.uuid == station.uuid then
+          table.insert(perf.queue, 1, table.remove(perf.queue, i))
+          break
+        end
+      end
+    end
     table.insert(list, onDone)
     return
   end
@@ -912,7 +968,11 @@ local function ensureFavicon(station, onDone)
   local dir = getDataDir() .. "/thumbs"
   noctalia.mkdirAll(dir)
   local tmp = dir .. "/" .. station.uuid .. ".download"
-  noctalia.download(src, tmp, function(ok)
+  local job = { url = src, dest = tmp, uuid = station.uuid }
+  function job.wanted()
+    return artwork.thumbGen[station.uuid] == gen
+  end
+  function job.done(ok)
     if artwork.thumbGen[station.uuid] ~= gen then
       pcall(noctalia.removeFile, tmp)
       return
@@ -940,11 +1000,18 @@ local function ensureFavicon(station, onDone)
     else
       failedFavicons[station.uuid] = true
     end
-    render()
+    perf.requestRender()
     for _, cb in ipairs(list) do
       cb(saved)
     end
-  end)
+  end
+  -- The station being played goes first.
+  if station.uuid == playingUuid then
+    table.insert(perf.queue, 1, job)
+  else
+    table.insert(perf.queue, job)
+  end
+  perf.pump()
 end
 
 local function loadFavicon(station)
@@ -1394,7 +1461,7 @@ resolveAutoCover = function(station, onDone)
           startPlayerProcess(station, ensurePlayQueue(station), playerSession)
         end
       end
-      render()
+      perf.requestRender()
       for _, cb in ipairs(jobs) do
         cb(dest)
       end
@@ -1649,7 +1716,7 @@ local function toggleFavorite(station)
   end
   table.insert(favorites, station)
   favAnimUuid = station.uuid
-  favAnimStart = os.clock() * 1000
+  favAnimStart = noctalia.nowMs()
   panel.setNeedsFrameTick(true)
   saveFavorites()
   render()
@@ -1681,7 +1748,7 @@ local function loadCustomStations()
         -- Warm the cache for stations with no stored art, so starting one is
         -- immediate and already shows a cover in the media widget.
         resolveAutoCover(s, function()
-          render()
+          perf.requestRender()
         end)
       end
     end
@@ -1689,6 +1756,7 @@ local function loadCustomStations()
 end
 
 local function openCustom()
+  perf.page, perf.wantNext = {}, {}
   view = "custom"
   errorMessage = ""
   customFormName = ""
@@ -2281,9 +2349,63 @@ local function stationRow(s, sourceView)
     height      = 40,
     onHover = function(isHovering)
       hoveredKey = isHovering and key or nil
-      render()
+      perf.requestRender()
     end,
   }, parts)
+end
+
+-- Adds one page of station rows, plus a pager when there is more to show.
+function perf.addPage(children, viewName, list, done, busy, onMore)
+  local total = #list
+  local pages = math.max(1, math.ceil(total / perf.rowsPerPage))
+  local page = math.min(perf.page[viewName] or 1, pages)
+  if perf.wantNext[viewName] and page < pages then
+    page += 1
+    perf.wantNext[viewName] = nil
+  elseif not busy then
+    perf.wantNext[viewName] = nil
+  end
+  perf.page[viewName] = page
+
+  local rows = {}
+  for i = (page - 1) * perf.rowsPerPage + 1, math.min(page * perf.rowsPerPage, total) do
+    table.insert(rows, stationRow(list[i], viewName))
+  end
+  local scrollName = viewName == "all_stations" and "allstations" or viewName
+  table.insert(children, ui.scroll({ key = "scroll-" .. scrollName .. "-" .. revealNonce .. "-" .. page, gap = 2, flexGrow = 1 }, rows))
+
+  if pages == 1 and done then
+    return
+  end
+  table.insert(children, ui.row({ gap = 8, align = "center", justify = "center" }, {
+    ui.button({
+      glyph       = "chevron-left",
+      variant     = "secondary",
+      controlSize = "md",
+      enabled     = page > 1,
+      onClick     = function()
+        perf.page[viewName] = page - 1
+        perf.wantNext[viewName] = nil
+        render()
+      end,
+    }),
+    ui.label({ text = tostring(page) .. " / " .. tostring(pages) .. (done and "" or "+"), fontSize = 11, color = "outline_variant" }),
+    ui.button({
+      glyph       = "chevron-right",
+      variant     = "secondary",
+      controlSize = "md",
+      enabled     = page < pages or (not done and not busy),
+      onClick     = function()
+        if page < pages then
+          perf.page[viewName] = page + 1
+          render()
+        else
+          perf.wantNext[viewName] = true
+          onMore()
+        end
+      end,
+    }),
+  }))
 end
 
 renderCountry = function()
@@ -2324,21 +2446,7 @@ renderCountry = function()
     elseif #visible == 0 then
       table.insert(children, centeredLabel(tr("panel.stations_none_match")))
     else
-      local rows = {}
-      for _, s in ipairs(visible) do
-        table.insert(rows, stationRow(s, "country"))
-      end
-      table.insert(children, ui.scroll({ key = "scroll-country-" .. revealNonce, gap = 2, flexGrow = 1 }, rows))
-      if not stationsDone then
-        table.insert(children, ui.button({
-          text         = tr("panel.load_more"),
-          variant      = "secondary",
-          controlSize  = "md",
-          contentAlign = "center",
-          enabled      = not loading,
-          onClick      = "onLoadMore",
-        }))
-      end
+      perf.addPage(children, "country", visible, stationsDone, loading, onLoadMore)
     end
   end
 
@@ -2383,21 +2491,7 @@ renderGenre = function()
     elseif #visible == 0 then
       table.insert(children, centeredLabel(tr("panel.stations_none_match")))
     else
-      local rows = {}
-      for _, s in ipairs(visible) do
-        table.insert(rows, stationRow(s, "genre"))
-      end
-      table.insert(children, ui.scroll({ key = "scroll-genre-" .. revealNonce, gap = 2, flexGrow = 1 }, rows))
-      if not genreDone then
-        table.insert(children, ui.button({
-          text         = tr("panel.load_more"),
-          variant      = "secondary",
-          controlSize  = "md",
-          contentAlign = "center",
-          enabled      = not genreLoading,
-          onClick      = "onLoadMoreGenre",
-        }))
-      end
+      perf.addPage(children, "genre", visible, genreDone, genreLoading, onLoadMoreGenre)
     end
   end
 
@@ -2433,21 +2527,7 @@ renderGlobalSearch = function()
   elseif #globalResults == 0 then
     table.insert(children, centeredLabel(tr("panel.search_no_results")))
   else
-    local rows = {}
-for _, s in ipairs(globalResults) do
-        table.insert(rows, stationRow(s, "search"))
-      end
-      table.insert(children, ui.scroll({ key = "scroll-search-" .. revealNonce, gap = 2, flexGrow = 1 }, rows))
-      if not globalDone then
-      table.insert(children, ui.button({
-        text         = tr("panel.load_more"),
-        variant      = "secondary",
-        controlSize  = "md",
-        contentAlign = "center",
-        enabled      = not globalLoading,
-        onClick      = "onLoadMoreGlobal",
-      }))
-    end
+      perf.addPage(children, "search", globalResults, globalDone, globalLoading, onLoadMoreGlobal)
   end
 
   return children
@@ -2514,21 +2594,7 @@ renderAllStations = function()
     if #allStations == 0 then
       table.insert(children, centeredLabel(tr("panel.stations_empty")))
     else
-      local rows = {}
-      for _, s in ipairs(allStations) do
-        table.insert(rows, stationRow(s, "all_stations"))
-      end
-      table.insert(children, ui.scroll({ key = "scroll-allstations-" .. revealNonce, gap = 2, flexGrow = 1 }, rows))
-      if not allDone then
-        table.insert(children, ui.button({
-          text         = tr("panel.load_more"),
-          variant      = "secondary",
-          controlSize  = "md",
-          contentAlign = "center",
-          enabled      = not allLoading,
-          onClick      = "onLoadMoreAllStations",
-        }))
-      end
+      perf.addPage(children, "all_stations", allStations, allDone, allLoading, onLoadMoreAllStations)
     end
   end
 
@@ -2592,11 +2658,7 @@ renderFavorites = function()
   if #favorites == 0 then
     table.insert(children, centeredLabel(tr("panel.favorites_empty")))
   else
-    local rows = {}
-    for _, s in ipairs(favorites) do
-      table.insert(rows, stationRow(s, "favorites"))
-    end
-    table.insert(children, ui.scroll({ key = "scroll-favorites-" .. revealNonce, gap = 2, flexGrow = 1 }, rows))
+    perf.addPage(children, "favorites", favorites, true, false)
   end
 
   return children
@@ -2799,6 +2861,7 @@ local function pinPlaying(list)
 end
 
 local function gotoPlayingStation()
+  perf.page, perf.wantNext = {}, {}
   if playingUuid == nil then
     return
   end
@@ -3070,6 +3133,8 @@ renderMiniPlayer = function()
 end
 
 render = function()
+  perf.dirty = false
+  perf.lastRender = noctalia.nowMs()
   local children = {}
 
   local headerParts = {
@@ -3148,6 +3213,7 @@ render = function()
 end
 
 function onOpen(_context)
+  perf.page, perf.wantNext = {}, {}
   restorePlayingState()
   local cachedCountries = readCachedJson("countries.json", COUNTRIES_CACHE_AGE)
   if cachedCountries ~= nil then
@@ -3167,6 +3233,7 @@ function onOpen(_context)
 end
 
 function onBack()
+  perf.page, perf.wantNext = {}, {}
   if view == "add_custom" then
     customFormName = ""
     customFormUrl = ""
@@ -3212,6 +3279,7 @@ function onStop()
 end
 
 function onOpenFavorites()
+  perf.page, perf.wantNext = {}, {}
   view = "favorites"
   errorMessage = ""
   render()
@@ -3223,11 +3291,13 @@ function onSearchCountries(value)
 end
 
 function onStationSearch(value)
+  perf.page, perf.wantNext = {}, {}
   stationQuery = value or ""
   render()
 end
 
 function onGenreSearch(value)
+  perf.page, perf.wantNext = {}, {}
   genreQuery = value or ""
   render()
 end
@@ -3239,6 +3309,7 @@ function onLoadMore()
 end
 
 function onOpenGlobalSearch()
+  perf.page, perf.wantNext = {}, {}
   view = "search"
   errorMessage = ""
   globalSearch = ""
@@ -3261,6 +3332,7 @@ function onOpenCountrySearch()
 end
 
 function onDashboardSearchRadio(value)
+  perf.page, perf.wantNext = {}, {}
   view = "search"
   globalSearch = value or ""
   globalSearchKey = globalSearchKey + 1
@@ -3277,6 +3349,7 @@ function onDashboardSearchRadio(value)
 end
 
 function onGlobalSearchChanged(value)
+  perf.page, perf.wantNext = {}, {}
   globalSearch = value or ""
   local q = noctalia.string.trim(globalSearch)
   if #q < 2 then
@@ -3325,20 +3398,21 @@ function onFrameTick(_deltaMs)
       pollSongTitle()
     end
   end
-  if favAnimUuid ~= nil then
-    local elapsed = os.clock() * 1000 - favAnimStart
-    if elapsed >= FAV_ANIM_MS then
-      favAnimUuid = nil
-    end
+  local nowMs = noctalia.nowMs()
+  if favAnimUuid ~= nil and nowMs - favAnimStart >= FAV_ANIM_MS then
+    favAnimUuid = nil
+    perf.dirty = true
   end
   if pulseStart >= 0 and view ~= "dashboard" then
     pulseStart = -1
   end
-  if favAnimUuid == nil and playingUuid == nil and pulseStart < 0 then
-    panel.setNeedsFrameTick(false)
-  end
-  if favAnimUuid ~= nil or playingUuid ~= nil or pulseStart >= 0 then
+  -- The dashboard count-up runs at full rate. Everything else (mini player,
+  -- finished downloads, hover) is rate limited, as each render rebuilds the list.
+  if pulseStart >= 0 or ((playingUuid ~= nil or perf.dirty) and nowMs - perf.lastRender >= perf.renderEveryMs) then
     render()
+  end
+  if favAnimUuid == nil and playingUuid == nil and pulseStart < 0 and not perf.dirty then
+    panel.setNeedsFrameTick(false)
   end
 end
 
