@@ -59,6 +59,26 @@ The panel follows Noctalia’s interface language and falls back to English. Sel
 
 [Display Settings](docs/screenshots/settings.png) · [Preview countdown](docs/screenshots/preview.png) · [Identify overlay](docs/screenshots/identify.png)
 
+## IPC
+
+Run one of these commands to toggle the panel, briefly show display numbers, or refresh the detected outputs and their settings.
+
+```sh
+noctalia msg plugin jonilchan/noctalia-display-manager:service all open
+noctalia msg plugin jonilchan/noctalia-display-manager:service all identify
+noctalia msg plugin jonilchan/noctalia-display-manager:service all refresh
+```
+
+On an editable backend, `profile` starts a **15-second preview**. Choose a **Keep** option before time runs out or rollback begins automatically. Choose **Restore** to revert immediately.
+
+```sh
+noctalia msg plugin jonilchan/noctalia-display-manager:service all profile "Home Office"
+```
+
+Replace `"Home Office"` with the exact name of a profile saved for the current compositor. Quote names containing spaces so the shell passes a single argument.
+
+If the backend can enable and disable outputs, you can also pass `internal` (built-in display only), `external` (external displays only), or `extend` (all displays side by side). The first two presets require an internal display with an `eDP` connector.
+
 ## Compositor support
 
 | Compositor | What the plugin can change | Duplication | VRR |
