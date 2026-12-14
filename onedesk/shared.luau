@@ -63,6 +63,223 @@ function M.utf8TruncateBytes(str, maxBytes)
   return str:sub(1, cut)
 end
 
+local function isDangerousUnicodeCodepoint(cp)
+  if cp >= 0x0080 and cp <= 0x009F then
+    return true
+  end
+  if cp == 0x00A0 or cp == 0x00AD or cp == 0x034F or cp == 0x061C or cp == 0x115F or cp == 0x1160 or cp == 0x1680 then
+    return true
+  end
+  if cp == 0x17B4 or cp == 0x17B5 or cp == 0x180E then
+    return true
+  end
+  if (cp >= 0x2000 and cp <= 0x200F) or (cp >= 0x2028 and cp <= 0x202F) or (cp >= 0x205F and cp <= 0x206F) then
+    return true
+  end
+  if cp == 0x3000 or cp == 0x3164 or cp == 0xFEFF or cp == 0xFFA0 or (cp >= 0xFFF9 and cp <= 0xFFFB) then
+    return true
+  end
+  return false
+end
+
+local function decodeUtf8At(str, i, n)
+  local b1 = string.byte(str, i)
+  if b1 == nil or b1 < 0x80 then
+    return nil, 1
+  elseif b1 >= 0xC2 and b1 <= 0xDF then
+    if i + 1 > n then
+      return nil, 1
+    end
+    local b2 = string.byte(str, i + 1)
+    if b2 < 0x80 or b2 > 0xBF then
+      return nil, 1
+    end
+    return (b1 - 0xC0) * 64 + (b2 - 0x80), 2
+  elseif b1 >= 0xE0 and b1 <= 0xEF then
+    if i + 2 > n then
+      return nil, 1
+    end
+    local b2, b3 = string.byte(str, i + 1, i + 2)
+    if b2 < 0x80 or b2 > 0xBF or b3 < 0x80 or b3 > 0xBF then
+      return nil, 1
+    end
+    local cp = (b1 - 0xE0) * 4096 + (b2 - 0x80) * 64 + (b3 - 0x80)
+    if cp < 0x800 or (cp >= 0xD800 and cp <= 0xDFFF) then
+      return nil, 1
+    end
+    return cp, 3
+  elseif b1 >= 0xF0 and b1 <= 0xF4 then
+    if i + 3 > n then
+      return nil, 1
+    end
+    local b2, b3, b4 = string.byte(str, i + 1, i + 3)
+    if b2 < 0x80 or b2 > 0xBF or b3 < 0x80 or b3 > 0xBF or b4 < 0x80 or b4 > 0xBF then
+      return nil, 1
+    end
+    local cp = (b1 - 0xF0) * 262144 + (b2 - 0x80) * 4096 + (b3 - 0x80) * 64 + (b4 - 0x80)
+    if cp < 0x10000 or cp > 0x10FFFF then
+      return nil, 1
+    end
+    return cp, 4
+  end
+  return nil, 1
+end
+
+-- Presentation-only injective escaping so control chars, invalid UTF-8, bidi/invisible chars,
+-- and leading/trailing spaces cannot create ambiguous labels or collisions with literal backslashes.
+function M.escapeDisplayText(str, escapeEdgeSpaces)
+  if type(str) ~= "string" then
+    return ""
+  end
+  local n = #str
+  if n == 0 then
+    return ""
+  end
+
+  local firstNonSpace = nil
+  local lastNonSpace = nil
+  if escapeEdgeSpaces == true then
+    for idx = 1, n do
+      if string.byte(str, idx) ~= 0x20 then
+        firstNonSpace = idx
+        break
+      end
+    end
+    if firstNonSpace ~= nil then
+      for idx = n, firstNonSpace, -1 do
+        if string.byte(str, idx) ~= 0x20 then
+          lastNonSpace = idx
+          break
+        end
+      end
+    end
+  end
+
+  local out = {}
+  local i = 1
+  while i <= n do
+    local b = string.byte(str, i)
+    if b < 0x80 then
+      if b == 0x5C then
+        table.insert(out, "\\\\")
+      elseif b == 0x0A then
+        table.insert(out, "\\n")
+      elseif b == 0x0D then
+        table.insert(out, "\\r")
+      elseif b == 0x09 then
+        table.insert(out, "\\t")
+      elseif b < 0x20 or b == 0x7F then
+        table.insert(out, string.format("\\x%02X", b))
+      elseif b == 0x20 and escapeEdgeSpaces == true and (firstNonSpace == nil or i < firstNonSpace or i > lastNonSpace) then
+        table.insert(out, "\\x20")
+      else
+        table.insert(out, string.char(b))
+      end
+      i += 1
+    else
+      local cp, seqLen = decodeUtf8At(str, i, n)
+      if cp == nil then
+        table.insert(out, string.format("\\x%02X", b))
+        i += 1
+      elseif isDangerousUnicodeCodepoint(cp) then
+        table.insert(out, string.format("\\u{%04X}", cp))
+        i += seqLen
+      else
+        table.insert(out, str:sub(i, i + seqLen - 1))
+        i += seqLen
+      end
+    end
+  end
+  return table.concat(out)
+end
+
+function M.formatFilename(name)
+  return M.escapeDisplayText(tostring(name or ""), true)
+end
+
+function M.truncateMiddleDisplay(escapedText, maxTokens)
+  local text = tostring(escapedText or "")
+  local limit = math.floor(tonumber(maxTokens) or 0)
+  if limit < 5 or text == "" then
+    return text
+  end
+
+  local tokens = {}
+  local i = 1
+  local n = #text
+  while i <= n do
+    local ch = text:sub(i, i)
+    if ch == "\\" then
+      local nxt = text:sub(i + 1, i + 1)
+      if nxt == "\\" or nxt == "n" or nxt == "r" or nxt == "t" then
+        table.insert(tokens, text:sub(i, i + 1))
+        i += 2
+      elseif nxt == "x" and text:sub(i + 2, i + 3):match("^%x%x$") then
+        table.insert(tokens, text:sub(i, i + 3))
+        i += 4
+      elseif nxt == "u" and text:sub(i + 2, i + 2) == "{" then
+        local closeBrace = text:find("}", i + 3, true)
+        if closeBrace ~= nil then
+          table.insert(tokens, text:sub(i, closeBrace))
+          i = closeBrace + 1
+        else
+          table.insert(tokens, ch)
+          i += 1
+        end
+      else
+        table.insert(tokens, ch)
+        i += 1
+      end
+    else
+      local _, seqLen = decodeUtf8At(text, i, n)
+      local step = seqLen > 0 and seqLen or 1
+      table.insert(tokens, text:sub(i, i + step - 1))
+      i += step
+    end
+  end
+
+  if #tokens <= limit then
+    return text
+  end
+
+  local headCount = math.ceil((limit - 1) / 2)
+  local tailCount = math.floor((limit - 1) / 2)
+  local parts = {}
+  for idx = 1, headCount do
+    table.insert(parts, tokens[idx])
+  end
+  table.insert(parts, "…")
+  for idx = #tokens - tailCount + 1, #tokens do
+    table.insert(parts, tokens[idx])
+  end
+  return table.concat(parts)
+end
+
+function M.formatFilenameShort(name, maxTokens)
+  return M.truncateMiddleDisplay(M.formatFilename(name), maxTokens or 52)
+end
+
+function M.formatFilenameList(items, maxShown, maxNameTokens)
+  local list = type(items) == "table" and items or {}
+  local cap = math.max(1, math.floor(tonumber(maxShown) or 2))
+  local nameLimit = math.max(8, math.floor(tonumber(maxNameTokens) or 28))
+  local preview = {}
+  local full = {}
+  for idx, item in ipairs(list) do
+    local rawName = type(item) == "table" and item.name or item
+    local fullEsc = M.formatFilename(rawName)
+    table.insert(full, fullEsc)
+    if idx <= cap then
+      table.insert(preview, M.truncateMiddleDisplay(fullEsc, nameLimit))
+    end
+  end
+  local previewText = table.concat(preview, ", ")
+  if #list > cap then
+    previewText = previewText .. ", +" .. tostring(#list - cap)
+  end
+  return previewText, table.concat(full, "\n")
+end
+
 function M.formatBytes(bytes)
   local n = tonumber(bytes)
   if type(n) ~= "number" or n ~= n or n == math.huge or n == -math.huge or n < 0 then

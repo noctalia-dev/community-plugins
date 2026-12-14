@@ -59,7 +59,11 @@ local function matchesQuery(item, needle)
   if type(hay) ~= "string" or hay == "" then
     hay = string.lower((item.name or "") .. " " .. (item.ext or ""))
   end
-  return hay:find(needle, 1, true) ~= nil
+  if hay:find(needle, 1, true) ~= nil then
+    return true
+  end
+  local escName = string.lower(shared.formatFilename(item.name or ""))
+  return escName:find(needle, 1, true) ~= nil
 end
 
 function M.filterItems(items, query)
@@ -223,6 +227,9 @@ local function fileRow(ctx, item)
     }),
   }
 
+  local fullEscName = shared.formatFilename(item.name)
+  local rowConfirmPrompt = tr(useTrash and "panel.confirm_trash_single_prompt" or "panel.confirm_delete_single_prompt", { name = fullEscName })
+
   if confirmingTrash then
     table.insert(actions, ui.button({
       glyph = "check",
@@ -231,6 +238,7 @@ local function fileRow(ctx, item)
       glyphSize = 14,
       controlSize = "sm",
       selected = true,
+      tooltip = rowConfirmPrompt,
       onClick = makeRowCallback(ctx, "fileTrashYes", id, function()
         if ctx.onConfirmTrash then ctx.onConfirmTrash(item) end
       end),
@@ -261,7 +269,7 @@ local function fileRow(ctx, item)
     }))
   end
 
-  local displayName = tostring(item.name or ""):gsub("[\r\n]", " ")
+  local displayName = shared.truncateMiddleDisplay(fullEscName, 52)
   local node = ui.row({
     key = "file-row-" .. id,
     gap = 6,
@@ -301,6 +309,7 @@ local function fileRow(ctx, item)
       variant = "ghost",
       controlSize = "sm",
       contentAlign = "start",
+      tooltip = fullEscName,
       flexGrow = 1,
       onClick = makeRowCallback(ctx, "fileSelect", id, function()
         if ctx.onSelectFile then ctx.onSelectFile(item) end
@@ -444,6 +453,7 @@ local function renderFilesSection(ctx, state, limit)
     }),
   })
 
+  local filtered = {}
   local body
   if files.loading and #items == 0 then
     body = ui.column({ key = "files-loading", flexGrow = 1, align = "center", justify = "center", gap = 8 }, {
@@ -456,7 +466,6 @@ local function renderFilesSection(ctx, state, limit)
       ui.label({ text = files.error, color = "error", textAlign = "center", maxWidth = 440 }),
     })
   else
-    local filtered
     if filteredCache.result ~= nil
       and filteredCache.itemsRef == items
       and filteredCache.itemCount == #items
@@ -546,10 +555,17 @@ local function renderFilesSection(ctx, state, limit)
 
   local selectedMap = type(ctx.selectedFiles) == "table" and ctx.selectedFiles or {}
   local selectedCount = 0
-  for _, item in ipairs(items) do
+  local confirmSingleItem = nil
+  for _, item in ipairs(filtered) do
     local id = tostring(item.path or item.name or "")
     if selectedMap[id] == true then
       selectedCount += 1
+    end
+    if ctx.confirmTrashPath ~= nil
+      and ctx.confirmTrashPath == id
+      and (ctx.confirmTrashRoot == nil or ctx.confirmTrashRoot == tostring(item.rootDir or files.rootDir or ""))
+    then
+      confirmSingleItem = item
     end
   end
 
@@ -568,6 +584,7 @@ local function renderFilesSection(ctx, state, limit)
     body,
   }
   if groupConfirmActive then
+    local previewNames, fullNames = shared.formatFilenameList(confirmItems, 2, 24)
     table.insert(sectionChildren, ui.row({
       key = "files-selection-bar",
       gap = 6,
@@ -580,7 +597,7 @@ local function renderFilesSection(ctx, state, limit)
       borderWidth = 1,
       radius = 6,
     }, {
-      fixedLabel("group-delete-confirm-label", tr(useTrash and "panel.confirm_trash_group_prompt" or "panel.confirm_delete_group_prompt", { count = #confirmItems }), {
+      fixedLabel("group-delete-confirm-label", tr(useTrash and "panel.confirm_trash_group_prompt" or "panel.confirm_delete_group_prompt", { count = #confirmItems, names = previewNames }), {
         fontSize = 12,
         fontWeight = "bold",
         color = "error",
@@ -595,6 +612,7 @@ local function renderFilesSection(ctx, state, limit)
           glyphSize = 14,
           controlSize = "sm",
           selected = true,
+          tooltip = fullNames,
           onClick = makeCallback(ctx, "confirmGroupTrash", function()
             if ctx.onConfirmGroupTrash then ctx.onConfirmGroupTrash() end
           end),
@@ -611,6 +629,41 @@ local function renderFilesSection(ctx, state, limit)
             if ctx.onCancelGroupTrash then ctx.onCancelGroupTrash() end
           end),
         }),
+      }),
+    }))
+  elseif confirmSingleItem ~= nil then
+    local shortSingleName = shared.formatFilenameShort(confirmSingleItem.name, 42)
+    local fullSingleName = shared.formatFilename(confirmSingleItem.name)
+    table.insert(sectionChildren, ui.row({
+      key = "single-delete-confirm-bar",
+      gap = 6,
+      align = "center",
+      justify = "space_between",
+      paddingH = 10,
+      paddingV = 6,
+      fill = "secondary_container",
+      border = "error",
+      borderWidth = 1,
+      radius = 6,
+    }, {
+      fixedLabel("single-delete-confirm-label", tr(useTrash and "panel.confirm_trash_single_prompt" or "panel.confirm_delete_single_prompt", { name = shortSingleName }), {
+        fontSize = 12,
+        fontWeight = "bold",
+        color = "error",
+        maxLines = 1,
+      }, 20),
+      ui.button({
+        key = "cancel-single-delete-btn",
+        glyph = "x",
+        text = tr("panel.cancel"),
+        height = 26,
+        glyphSize = 14,
+        variant = "ghost",
+        controlSize = "sm",
+        tooltip = fullSingleName,
+        onClick = makeCallback(ctx, "cancelSingleTrashBar", function()
+          if ctx.onCancelTrash then ctx.onCancelTrash() end
+        end),
       }),
     }))
   elseif selectedCount > 0 then
@@ -680,7 +733,8 @@ end
 
 local function pickerRow(ctx, entry, isSelected)
   local fullPath = tostring(entry.fullPath or "")
-  local displayName = tostring(entry.name or ""):gsub("[\r\n]", " ")
+  local fullEscName = shared.formatFilename(entry.name)
+  local displayName = shared.truncateMiddleDisplay(fullEscName, 52)
   if entry.isDir then
     return ui.row({
       key = "pick-dir-" .. fullPath,
@@ -699,6 +753,7 @@ local function pickerRow(ctx, entry, isSelected)
         variant = "ghost",
         controlSize = "sm",
         contentAlign = "start",
+        tooltip = fullEscName,
         flexGrow = 1,
         onClick = makeRowCallback(ctx, "pickDir", fullPath, function()
           if ctx.onPickerOpenDir then ctx.onPickerOpenDir(entry) end
@@ -744,6 +799,7 @@ local function pickerRow(ctx, entry, isSelected)
       controlSize = "sm",
       selected = isSelected,
       contentAlign = "start",
+      tooltip = fullEscName,
       flexGrow = 1,
       onClick = makeRowCallback(ctx, "pickToggle", fullPath, function()
         if ctx.onPickerToggleFile then ctx.onPickerToggleFile(entry) end
@@ -758,32 +814,65 @@ local function pickerRow(ctx, entry, isSelected)
   })
 end
 
+function M.resolvePickerVisibleState(picker, pickerSearch, pickerSelected)
+  local p = type(picker) == "table" and picker or {}
+  local isBusy = p.loading == true or p.importing == true or (type(p.error) == "string" and p.error ~= "")
+  local entries = type(p.entries) == "table" and p.entries or {}
+  local curDir = type(p.currentDir) == "string" and p.currentDir or ""
+  local showHidden = p.showHidden == true
+  local selectedMap = type(pickerSelected) == "table" and pickerSelected or {}
+  local needle = string.lower(shared.trim(pickerSearch or ""))
+
+  local filtered = {}
+  local visibleFiles = {}
+  local eligibleSelected = {}
+  local eligibleSet = {}
+
+  for _, entry in ipairs(entries) do
+    if type(entry) == "table" then
+      local entryName = tostring(entry.name or "")
+      local hiddenOk = showHidden or entryName:sub(1, 1) ~= "."
+      local dirOk = curDir == "" or entry.dirPath == nil or entry.dirPath == curDir
+      if hiddenOk and dirOk then
+        local lowerName = entry.lowerName or string.lower(entryName)
+        local lowerEsc = string.lower(shared.formatFilename(entryName))
+        if needle == "" or lowerName:find(needle, 1, true) ~= nil or lowerEsc:find(needle, 1, true) ~= nil then
+          table.insert(filtered, entry)
+          if not entry.isDir then
+            table.insert(visibleFiles, entry)
+            if not isBusy and type(entry.fullPath) == "string" and entry.fullPath ~= "" then
+              eligibleSet[entry.fullPath] = entry
+              if selectedMap[entry.fullPath] == true then
+                table.insert(eligibleSelected, entry)
+              end
+            end
+          end
+        end
+      end
+    end
+  end
+
+  return {
+    isBusy = isBusy,
+    filtered = filtered,
+    visibleFiles = visibleFiles,
+    eligibleSelected = eligibleSelected,
+    eligibleSet = eligibleSet,
+    selectedCount = #eligibleSelected,
+  }
+end
+
 local function renderPickerSection(ctx, state, limit)
   local picker = type(ctx.picker) == "table" and ctx.picker or {}
   local currentDir = tostring(picker.currentDir or "")
   local homeDir = tostring(picker.homeDir or "")
   local entries = type(picker.entries) == "table" and picker.entries or {}
   local selectedMap = type(ctx.pickerSelected) == "table" and ctx.pickerSelected or {}
-  local needle = string.lower(shared.trim(ctx.pickerSearch or ""))
-
-  local filtered = {}
-  local visibleFiles = {}
-  for _, entry in ipairs(entries) do
-    local lowerName = entry.lowerName or string.lower(tostring(entry.name or ""))
-    if needle == "" or lowerName:find(needle, 1, true) ~= nil then
-      table.insert(filtered, entry)
-      if not entry.isDir then
-        table.insert(visibleFiles, entry)
-      end
-    end
-  end
-
-  local selectedCount = 0
-  for _, flag in pairs(selectedMap) do
-    if flag == true then
-      selectedCount += 1
-    end
-  end
+  local vis = M.resolvePickerVisibleState(picker, ctx.pickerSearch, selectedMap)
+  local filtered = vis.filtered
+  local visibleFiles = vis.visibleFiles
+  local selectedCount = vis.selectedCount
+  local isBusy = vis.isBusy
 
   local navBar = ui.row({ key = "picker-nav-bar", gap = 4, align = "center" }, {
     ui.button({
@@ -880,7 +969,7 @@ local function renderPickerSection(ctx, state, limit)
       height = 26,
       variant = "ghost",
       controlSize = "sm",
-      enabled = #visibleFiles > 0,
+      enabled = (not isBusy) and #visibleFiles > 0,
       onClick = makeCallback(ctx, "pickerSelectAll", function()
         if ctx.onPickerSelectAll then ctx.onPickerSelectAll(visibleFiles) end
       end),
@@ -890,7 +979,7 @@ local function renderPickerSection(ctx, state, limit)
       height = 26,
       variant = "ghost",
       controlSize = "sm",
-      enabled = selectedCount > 0,
+      enabled = (picker.importing ~= true) and selectedCount > 0,
       onClick = makeCallback(ctx, "pickerClearSel", function()
         if ctx.onPickerClearSelection then ctx.onPickerClearSelection() end
       end),
@@ -903,7 +992,7 @@ local function renderPickerSection(ctx, state, limit)
       variant = selectedCount > 0 and "primary" or "ghost",
       selected = selectedCount > 0,
       controlSize = "sm",
-      enabled = selectedCount > 0,
+      enabled = (not isBusy) and selectedCount > 0,
       onClick = makeCallback(ctx, "pickerImportGo", function()
         if ctx.onPickerConfirmImport then ctx.onPickerConfirmImport() end
       end),
@@ -985,6 +1074,7 @@ local function renderStatusBar(ctx)
   elseif type(ctx.status) == "string" and ctx.status ~= "" then
     statusText = ctx.status
   end
+  statusText = shared.escapeDisplayText(statusText, false)
 
   return ui.row({
     key = "panel-status-bar",

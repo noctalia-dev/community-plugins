@@ -270,7 +270,7 @@ function M.sanitizeStorageError(err, storageRoot, fallback)
     end
     msg = table.concat(out)
   end
-  return msg
+  return shared.escapeDisplayText(msg, false)
 end
 
 function M.ensureDir(dirPath, cb, mode)
@@ -472,7 +472,7 @@ function M.canonicalizeExisting(targetPath, cb)
     invoke(cb, false, nil, "realpath command not found")
     return
   end
-  local started = noctalia.runAsync({ "realpath", "-e", "--", path }, function(result)
+  local started = noctalia.runAsync({ "realpath", "-z", "-e", "--", path }, function(result)
     if not result then
       invoke(cb, false, nil, "realpath failed")
       return
@@ -481,13 +481,23 @@ function M.canonicalizeExisting(targetPath, cb)
       invoke(cb, false, nil, "realpath timed out")
       return
     end
+    if result.stdoutTruncated == true then
+      invoke(cb, false, nil, "realpath output truncated")
+      return
+    end
     if result.exitCode ~= 0 then
       local errMsg = shared.trim(result.stderr or "")
       invoke(cb, false, nil, errMsg ~= "" and errMsg or "path does not exist")
       return
     end
-    local canonical = (result.stdout or ""):gsub("\r?\n$", "")
-    if not M.isValidLiteralPath(canonical) then
+    local rawOut = result.stdout
+    -- Strip only the single NUL terminator from realpath -z so trailing CR/LF/space bytes stay intact.
+    if type(rawOut) ~= "string" or #rawOut < 2 or rawOut:sub(-1) ~= "\0" then
+      invoke(cb, false, nil, "failed to canonicalize path")
+      return
+    end
+    local canonical = rawOut:sub(1, -2)
+    if canonical:find("\0", 1, true) ~= nil or not M.isValidLiteralPath(canonical) then
       invoke(cb, false, nil, "failed to canonicalize path")
       return
     end

@@ -228,6 +228,15 @@ local function selectAllListedFiles()
   render(true)
 end
 
+local function prunePickerSelection()
+  local vis = uiViews.resolvePickerVisibleState(pickerSnap, pickerSearch, pickerSelected)
+  local nextSel = {}
+  for _, entry in ipairs(vis.eligibleSelected) do
+    nextSel[entry.fullPath] = true
+  end
+  pickerSelected = nextSel
+end
+
 render = function(preserveLimit)
   if not panelOpen then
     return
@@ -287,6 +296,19 @@ render = function(preserveLimit)
       fileSearch = tostring(val or "")
       confirmTrashTarget = nil
       confirmGroupTrash = nil
+      local visibleSet = {}
+      for _, it in ipairs(uiViews.filterItems(type(filesSnap.items) == "table" and filesSnap.items or {}, fileSearch)) do
+        if type(it) == "table" and type(it.path) == "string" then
+          visibleSet[it.path] = true
+        end
+      end
+      local keptSel = {}
+      for path, entry in pairs(selectedFiles) do
+        if visibleSet[path] then
+          keptSel[path] = entry
+        end
+      end
+      selectedFiles = keptSel
       fileFocus = true
       render(false)
     end,
@@ -541,11 +563,13 @@ render = function(preserveLimit)
     end,
     onPickerSearchChange = function(val)
       pickerSearch = tostring(val or "")
+      prunePickerSelection()
       render(false)
     end,
     onPickerClearSearch = function()
       pickerSearch = ""
       pickerSearchRev += 1
+      prunePickerSelection()
       render(false)
     end,
     onPickerOpenDir = function(entry)
@@ -554,7 +578,14 @@ render = function(preserveLimit)
       end
     end,
     onPickerToggleFile = function(entry)
+      if pickerSnap.loading == true or pickerSnap.importing == true then
+        return
+      end
       if type(entry) == "table" and type(entry.fullPath) == "string" and not entry.isDir then
+        local vis = uiViews.resolvePickerVisibleState(pickerSnap, pickerSearch, pickerSelected)
+        if not vis.eligibleSet[entry.fullPath] then
+          return
+        end
         if pickerSelected[entry.fullPath] then
           pickerSelected[entry.fullPath] = nil
         else
@@ -563,27 +594,35 @@ render = function(preserveLimit)
         render(true)
       end
     end,
-    onPickerSelectAll = function(visibleEntries)
-      if type(visibleEntries) == "table" then
-        for _, entry in ipairs(visibleEntries) do
-          if type(entry) == "table" and not entry.isDir and type(entry.fullPath) == "string" then
-            pickerSelected[entry.fullPath] = true
-          end
-        end
-        render(true)
+    onPickerSelectAll = function(_visibleEntries)
+      local vis = uiViews.resolvePickerVisibleState(pickerSnap, pickerSearch, {})
+      if vis.isBusy then
+        return
       end
+      local nextSel = {}
+      for _, entry in ipairs(vis.visibleFiles) do
+        if type(entry) == "table" and type(entry.fullPath) == "string" then
+          nextSel[entry.fullPath] = true
+        end
+      end
+      pickerSelected = nextSel
+      render(true)
     end,
     onPickerClearSelection = function()
+      if pickerSnap.importing == true then
+        return
+      end
       pickerSelected = {}
       render(true)
     end,
     onPickerConfirmImport = function()
+      local vis = uiViews.resolvePickerVisibleState(pickerSnap, pickerSearch, pickerSelected)
+      if vis.isBusy then
+        return
+      end
       local sources = {}
-      local entries = type(pickerSnap.entries) == "table" and pickerSnap.entries or {}
-      for _, entry in ipairs(entries) do
-        if type(entry) == "table" and not entry.isDir and type(entry.fullPath) == "string" and pickerSelected[entry.fullPath] == true then
-          table.insert(sources, entry.fullPath)
-        end
+      for _, entry in ipairs(vis.eligibleSelected) do
+        table.insert(sources, entry.fullPath)
       end
       if #sources > 0 then
         dispatchAction("import_selected", { sources = sources })
@@ -637,6 +676,27 @@ noctalia.state.watch(shared.STATE_PICKER, function(value)
     pickerSearchRev += 1
     pickerPathDraft = curDir
     pickerPathRev += 1
+  elseif not isOpen or (type(pickerSnap.error) == "string" and pickerSnap.error ~= "") then
+    pickerSelected = {}
+  elseif pickerSnap.loading ~= true then
+    local vis = uiViews.resolvePickerVisibleState(pickerSnap, pickerSearch, pickerSelected)
+    if type(pickerSnap.failedSources) == "table" then
+      local failedSet = {}
+      for _, src in ipairs(pickerSnap.failedSources) do
+        if type(src) == "string" then
+          failedSet[src] = true
+        end
+      end
+      local kept = {}
+      for _, entry in ipairs(vis.visibleFiles) do
+        if failedSet[entry.fullPath] then
+          kept[entry.fullPath] = true
+        end
+      end
+      pickerSelected = kept
+    else
+      prunePickerSelection()
+    end
   end
   if panelOpen then
     render(not contextChanged)

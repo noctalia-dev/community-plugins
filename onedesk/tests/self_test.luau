@@ -304,13 +304,14 @@ function M.runAll()
       hostMock.setAsyncHandler(function(cmd)
         table.insert(calls, cmd)
         if cmd[1] == "realpath" then
-          local target = cmd[4]
+          assertTrue(cmd[2] == "-z" and cmd[3] == "-e" and cmd[4] == "--", "realpath must invoke -z -e --")
+          local target = cmd[5]
           if target == "/desk" then
-            return { exitCode = 0, timedOut = false, stdout = "/desk\n", stderr = "" }
+            return { exitCode = 0, timedOut = false, stdout = "/desk\0", stderr = "" }
           elseif target == "/desk/escape_link" then
-            return { exitCode = 0, timedOut = false, stdout = "/etc/passwd\n", stderr = "" }
+            return { exitCode = 0, timedOut = false, stdout = "/etc/passwd\0", stderr = "" }
           elseif target == "/desk/ok.txt" then
-            return { exitCode = 0, timedOut = false, stdout = "/desk/ok.txt\n", stderr = "" }
+            return { exitCode = 0, timedOut = false, stdout = "/desk/ok.txt\0", stderr = "" }
           end
           return { exitCode = 1, timedOut = false, stdout = "", stderr = "missing" }
         elseif cmd[1] == "gio" then
@@ -360,13 +361,13 @@ function M.runAll()
       hostMock.setAsyncHandler(function(cmd)
         table.insert(calls, cmd)
         if cmd[1] == "realpath" then
-          local target = cmd[4]
+          local target = cmd[5]
           if target == "/desk" then
-            return { exitCode = 0, timedOut = false, stdout = "/desk\n", stderr = "" }
+            return { exitCode = 0, timedOut = false, stdout = "/desk\0", stderr = "" }
           elseif target == "/desk/escape_link" then
-            return { exitCode = 0, timedOut = false, stdout = "/etc/passwd\n", stderr = "" }
+            return { exitCode = 0, timedOut = false, stdout = "/etc/passwd\0", stderr = "" }
           elseif target == "/desk/my file (1).txt" then
-            return { exitCode = 0, timedOut = false, stdout = "/desk/my file (1).txt\n", stderr = "" }
+            return { exitCode = 0, timedOut = false, stdout = "/desk/my file (1).txt\0", stderr = "" }
           end
           return { exitCode = 1, timedOut = false, stdout = "", stderr = "missing" }
         elseif cmd[1] == "python3" then
@@ -407,7 +408,7 @@ function M.runAll()
 
       hostMock.setAsyncHandler(function(cmd)
         if cmd[1] == "realpath" then
-          return { exitCode = 0, timedOut = false, stdout = cmd[4] .. "\n", stderr = "" }
+          return { exitCode = 0, timedOut = false, stdout = cmd[5] .. "\0", stderr = "" }
         elseif cmd[1] == "python3" then
           return { exitCode = 1, timedOut = false, stdout = '{"ok":false,"error":"clipboard unavailable"}', stderr = "" }
         end
@@ -420,6 +421,64 @@ function M.runAll()
       end)
       assertEq(copyFailOk, false, "copyFileToClipboard must propagate helper failure")
       assertEq(copyFailErr, "clipboard unavailable")
+
+      hostMock.setAsyncHandler(nil)
+      hostMock.setAvailableCommands({})
+    end)
+
+    check("files.canonicalizeExisting_cr_and_malformed_mock", function()
+      hostMock.setAvailableCommands({ realpath = true, gio = true })
+      local decoy = "/vault"
+      local crDir = "/vault\r"
+      hostMock.setDir(decoy, 10)
+      hostMock.setDir(crDir, 10)
+      hostMock.setFile(decoy .. "/note.txt", "DECOY", 10)
+      hostMock.setFile(crDir .. "/note.txt", "REAL_CR", 10)
+
+      local trashedPaths = {}
+      hostMock.setAsyncHandler(function(cmd)
+        if cmd[1] == "realpath" then
+          local t = cmd[5]
+          if t == decoy or t == crDir or t == crDir .. "/note.txt" or t == decoy .. "/note.txt" then
+            return { exitCode = 0, timedOut = false, stdout = t .. "\0", stderr = "" }
+          end
+          return { exitCode = 1, timedOut = false, stdout = "", stderr = "missing" }
+        elseif cmd[1] == "gio" then
+          table.insert(trashedPaths, cmd[4])
+          hostMock.noctalia.removeFile(cmd[4])
+          return { exitCode = 0, timedOut = false, stdout = "", stderr = "" }
+        end
+        return { exitCode = 1, timedOut = false, stdout = "", stderr = "" }
+      end)
+
+      local okCr, canCr = false, nil
+      files.canonicalizeExisting(crDir, function(ok, c) okCr = ok; canCr = c end)
+      assertTrue(okCr and canCr == crDir, "must preserve trailing \\r")
+      local okDec, canDec = false, nil
+      files.canonicalizeExisting(decoy, function(ok, c) okDec = ok; canDec = c end)
+      assertTrue(okDec and canDec == decoy)
+      assertTrue(canCr ~= canDec, "sibling CR and non-CR directories must stay distinct")
+
+      local okTrash = false
+      files.trashFile(crDir, "note.txt", true, function(ok) okTrash = ok end)
+      assertTrue(okTrash, "trashFile against CR-ending root must succeed")
+      assertEq(trashedPaths[1], crDir .. "/note.txt", "trash must target CR directory, not sibling")
+      assertEq(hostMock.noctalia.fileExists(crDir .. "/note.txt"), false)
+      assertEq(hostMock.noctalia.fileExists(decoy .. "/note.txt"), true, "sibling non-CR file must remain untouched")
+
+      -- Malformed / truncated realpath stdout must fail closed
+      for _, badRes in ipairs({
+        { exitCode = 0, timedOut = false, stdout = "/vault\n", stderr = "" },
+        { exitCode = 0, timedOut = false, stdout = "\0", stderr = "" },
+        { exitCode = 0, timedOut = false, stdout = "/a\0/b\0", stderr = "" },
+        { exitCode = 0, timedOut = false, stdout = "/vault\0", stdoutTruncated = true, stderr = "" },
+      }) do
+        hostMock.setAsyncHandler(function() return badRes end)
+        local okBad, canBad = true, nil
+        files.canonicalizeExisting("/vault", function(ok, c) okBad = ok; canBad = c end)
+        assertEq(okBad, false, "malformed/truncated realpath output must fail closed")
+        assertEq(canBad, nil)
+      end
 
       hostMock.setAsyncHandler(nil)
       hostMock.setAvailableCommands({})
@@ -573,6 +632,23 @@ function M.runAll()
     assertEq(shared.safeNonNegInt(-5, 7), 0)
     assertEq(shared.safeNonNegInt(12.9, 7), 12)
     assertEq(shared.formatBytes(nan), "0 B")
+
+    -- Unambiguous injective display formatting checks
+    assertEq(shared.formatFilename("my report.txt"), "my report.txt")
+    assertEq(shared.formatFilename("report\nfinal.txt"), "report\\nfinal.txt")
+    assertEq(shared.formatFilename("report final.txt"), "report final.txt")
+    assertEq(shared.formatFilename("report\\nfinal.txt"), "report\\\\nfinal.txt")
+    assertEq(shared.formatFilename("cr\rname"), "cr\\rname")
+    assertEq(shared.formatFilename("tab\tname"), "tab\\tname")
+    assertEq(shared.formatFilename(" lead "), "\\x20lead\\x20")
+    assertEq(shared.formatFilename("   "), "\\x20\\x20\\x20")
+    assertEq(shared.formatFilename("café 日本語 🚀.txt"), "café 日本語 🚀.txt")
+    assertTrue(shared.formatFilename("a\226\128\139b") ~= shared.formatFilename("ab"), "zero-width chars must be escaped")
+    assertTrue(shared.formatFilename("a\226\128\174txt.exe") ~= shared.formatFilename("atxt.exe"), "bidi controls must be escaped")
+    assertTrue(shared.formatFilename("a\n\t\r b") ~= shared.formatFilename("a   b"), "consecutive control chars must stay distinct")
+    local longA = string.rep("x", 70) .. "_1\n.txt"
+    local longB = string.rep("x", 70) .. "_2\n.txt"
+    assertTrue(shared.formatFilenameShort(longA, 48) ~= shared.formatFilenameShort(longB, 48), "middle truncation must preserve distinguishing suffix")
   end)
 
   -- 4. ui_views.luau regression checks (only when ui global exists; [[service]] has no ui global)
@@ -738,7 +814,35 @@ function M.runAll()
       local confirmPromptLbl = findNode(builtGroupConfirm.tree, function(n)
         return type(n.props) == "table" and n.props.key == "group-delete-confirm-label"
       end)
-      assertTrue(confirmPromptLbl ~= nil and confirmPromptLbl.props.text == noctalia.tr("panel.confirm_trash_group_prompt", { count = 2 }))
+      assertTrue(confirmPromptLbl ~= nil and confirmPromptLbl.props.text == noctalia.tr("panel.confirm_trash_group_prompt", { count = 2, names = "a.txt, c.txt" }))
+
+      -- Disambiguated newline vs space filenames in file list, picker, and delete confirmation
+      uiViews.clearRowCache()
+      local ambCtx = {
+        clock = { timeText = "12:34", dateText = "Mon, Dec 14, 2026" },
+        useTrash = false,
+        confirmTrashPath = storageSecretRoot .. "/report\nfinal.txt",
+        confirmTrashRoot = storageSecretRoot,
+        files = {
+          rootDir = storageSecretRoot,
+          folderSeq = 3,
+          items = {
+            { name = "report\nfinal.txt", path = storageSecretRoot .. "/report\nfinal.txt", rootDir = storageSecretRoot, isDir = false, size = 10, mtime = 10 },
+            { name = "report final.txt", path = storageSecretRoot .. "/report final.txt", rootDir = storageSecretRoot, isDir = false, size = 10, mtime = 10 },
+            { name = "report\\nfinal.txt", path = storageSecretRoot .. "/report\\nfinal.txt", rootDir = storageSecretRoot, isDir = false, size = 10, mtime = 10 },
+          },
+        },
+      }
+      local builtAmb = uiViews.buildPanel(ambCtx)
+      local btnNl = findNode(builtAmb.tree, function(n) return type(n.props) == "table" and n.props.key == ("file-select-" .. storageSecretRoot .. "/report\nfinal.txt") end)
+      local btnSp = findNode(builtAmb.tree, function(n) return type(n.props) == "table" and n.props.key == ("file-select-" .. storageSecretRoot .. "/report final.txt") end)
+      local btnBs = findNode(builtAmb.tree, function(n) return type(n.props) == "table" and n.props.key == ("file-select-" .. storageSecretRoot .. "/report\\nfinal.txt") end)
+      assertTrue(btnNl ~= nil and btnSp ~= nil and btnBs ~= nil)
+      assertTrue(btnNl.props.text ~= btnSp.props.text and btnNl.props.text ~= btnBs.props.text and btnSp.props.text ~= btnBs.props.text, "fileRow labels must distinguish newline, space, and literal backslash-n")
+      assertEq(btnNl.props.text, "report\\nfinal.txt")
+      assertEq(btnNl.props.tooltip, "report\\nfinal.txt")
+      local singleConfirmLbl = findNode(builtAmb.tree, function(n) return type(n.props) == "table" and n.props.key == "single-delete-confirm-label" end)
+      assertTrue(singleConfirmLbl ~= nil and singleConfirmLbl.props.text == noctalia.tr("panel.confirm_delete_single_prompt", { name = "report\\nfinal.txt" }), "single permanent-delete confirmation must show escaped filename")
 
       multiCtx.confirmGroup.rootDir = "/other_storage"
       local builtStaleGroup = uiViews.buildPanel(multiCtx)
@@ -812,6 +916,32 @@ function M.runAll()
         return n.type == "button" and n.props.text == "Select Folder"
       end)
       assertEq(selectFolderBtn, nil, "Select Folder button must never render even with legacy mode")
+
+      local ambPickerBuilt = uiViews.buildPanel({
+        clock = { timeText = "12:34", dateText = "Mon, Dec 14, 2026" },
+        picker = {
+          open = true,
+          currentDir = "/src",
+          showHidden = false,
+          entries = {
+            { name = "report\nfinal.txt", fullPath = "/src/report\nfinal.txt", dirPath = "/src", isDir = false, size = 10 },
+            { name = "report final.txt", fullPath = "/src/report final.txt", dirPath = "/src", isDir = false, size = 10 },
+            { name = ".hidden_leftover", fullPath = "/src/.hidden_leftover", dirPath = "/src", isDir = false, size = 5 },
+          },
+        },
+        pickerSelected = {
+          ["/src/report\nfinal.txt"] = true,
+          ["/src/.hidden_leftover"] = true,
+        },
+      })
+      local pickNl = findNode(ambPickerBuilt.tree, function(n) return type(n.props) == "table" and n.props.key == "pick-file-/src/report\nfinal.txt" end)
+      local pickSp = findNode(ambPickerBuilt.tree, function(n) return type(n.props) == "table" and n.props.key == "pick-file-/src/report final.txt" end)
+      assertTrue(pickNl ~= nil and pickSp ~= nil)
+      local pickNlBtn = findNode(pickNl, function(n) return n.type == "button" end)
+      local pickSpBtn = findNode(pickSp, function(n) return n.type == "button" end)
+      assertTrue(pickNlBtn.props.text == "report\\nfinal.txt" and pickSpBtn.props.text == "report final.txt", "pickerRow must distinguish newline vs space filenames")
+      local pickSelLbl = findNode(ambPickerBuilt.tree, function(n) return type(n.props) == "table" and n.props.key == "picker-selection-count" end)
+      assertTrue(pickSelLbl ~= nil and pickSelLbl.props.text == noctalia.tr("panel.picker_selected_count", { count = 1 }), "resolvePickerVisibleState must ignore hidden leftover selections")
     end)
   end
   check("shared.normalizePreferences_and_atomicJson", function()

@@ -444,7 +444,8 @@ end
 local function translation(key, substitutions)
   local value = tostring(key or "")
   for name, replacement in pairs(substitutions or {}) do
-    value = value:gsub("{" .. name .. "}", tostring(replacement))
+    local safeRepl = tostring(replacement):gsub("%%", "%%%%")
+    value = value:gsub("{" .. name .. "}", safeRepl)
   end
   return value
 end

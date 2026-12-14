@@ -49,8 +49,10 @@ local pickerState = {
   homeDir = "",
   showHidden = false,
   loading = false,
+  importing = false,
   truncated = false,
   entries = {},
+  failedSources = nil,
   error = nil,
   generation = 0,
 }
@@ -73,7 +75,7 @@ end
 
 local function publishStatus(text, kind)
   noctalia.state.set(shared.STATE_STATUS, {
-    text = tostring(text or ""),
+    text = shared.escapeDisplayText(tostring(text or ""), false),
     kind = kind or "info",
     ts = os.time(),
   })
@@ -424,8 +426,10 @@ local function closePicker()
     homeDir = resolvedHomeDir(),
     showHidden = pickerState.showHidden == true,
     loading = false,
+    importing = false,
     truncated = false,
     entries = {},
+    failedSources = nil,
     error = nil,
     generation = pickerGeneration,
   }
@@ -448,8 +452,10 @@ local function navigatePicker(targetDir, showHiddenVal)
     homeDir = home,
     showHidden = showHiddenVal == true,
     loading = true,
+    importing = false,
     truncated = false,
     entries = {},
+    failedSources = nil,
     error = nil,
     generation = myGen,
   }
@@ -476,8 +482,10 @@ local function navigatePicker(targetDir, showHiddenVal)
           homeDir = home,
           showHidden = showHiddenVal == true,
           loading = false,
+          importing = false,
           truncated = false,
           entries = {},
+          failedSources = nil,
           error = err or "Unable to open folder",
           generation = myGen,
         }
@@ -492,8 +500,10 @@ local function navigatePicker(targetDir, showHiddenVal)
         homeDir = home,
         showHidden = showHiddenVal == true,
         loading = false,
+        importing = false,
         truncated = truncated == true,
         entries = type(entries) == "table" and entries or {},
+        failedSources = nil,
         error = nil,
         generation = myGen,
       }
@@ -507,26 +517,67 @@ local function runImportSources(sources)
     publishStatus("No source files selected", "error")
     return
   end
+  if pickerState.importing == true then
+    return
+  end
+  if pickerState.open == true then
+    pickerState.importing = true
+    pickerState.failedSources = nil
+    publishPickerState()
+  end
   files.initStorageDir(function(dirOk, ensuredDir, dirErr)
     if not dirOk or not ensuredDir then
-      publishStatus(dirErr or "Storage directory unavailable", "error")
+      if pickerState.open == true then
+        pickerState.importing = false
+        publishPickerState()
+      end
+      local msg = dirErr or "Storage directory unavailable"
+      publishStatus(msg, "error")
+      noctalia.notifyError(noctalia.tr("panel.title"), msg)
       return
     end
     local pluginDir = noctalia.pluginDir() or "."
     local helperPath = pluginDir:gsub("/+$", "") .. "/helpers/fs_ops.py"
     files.importFiles(sources, ensuredDir, helperPath, function(impOk, report, impErr)
       if not impOk then
-        publishStatus(files.sanitizeStorageError(impErr, ensuredDir, "Import failed"), "error")
+        if pickerState.open == true then
+          pickerState.importing = false
+          pickerState.failedSources = sources
+          publishPickerState()
+        end
+        local msg = files.sanitizeStorageError(impErr, ensuredDir, "Import failed")
+        publishStatus(msg, "error")
+        noctalia.notifyError(noctalia.tr("panel.title"), msg)
         return
       end
       local importedCount = type(report.imported) == "table" and #report.imported or 0
       local errCount = type(report.errors) == "table" and #report.errors or 0
       if errCount > 0 then
         local firstErr = report.errors[1] and report.errors[1].error or "some files failed"
-        publishStatus("Imported " .. tostring(importedCount) .. " (" .. tostring(errCount) .. " failed: " .. tostring(files.sanitizeStorageError(firstErr, ensuredDir, "error")) .. ")", "error")
-      else
-        publishStatus("Imported " .. tostring(importedCount) .. " file(s)", "success")
+        local failedList = {}
+        for _, item in ipairs(report.errors) do
+          if type(item) == "table" and type(item.source) == "string" then
+            table.insert(failedList, item.source)
+          end
+        end
+        if #failedList == 0 then
+          failedList = sources
+        end
+        if pickerState.open == true then
+          pickerState.importing = false
+          pickerState.failedSources = failedList
+          publishPickerState()
+        end
+        local msg = "Imported " .. tostring(importedCount) .. " (" .. tostring(errCount) .. " failed: " .. tostring(files.sanitizeStorageError(firstErr, ensuredDir, "error")) .. ")"
+        publishStatus(msg, "error")
+        noctalia.notifyError(noctalia.tr("panel.title"), msg)
+        if importedCount > 0 then
+          refreshSeq += 1
+          refreshFiles(false)
+        end
+        return
       end
+      publishStatus("Imported " .. tostring(importedCount) .. " file(s)", "success")
       closePicker()
       refreshSeq += 1
       refreshFiles(false)
@@ -543,6 +594,9 @@ local function validateRequestRoot(payload, currentRoot, requireExplicit)
     return false, noctalia.tr("panel.stale_delete_rejected")
   end
   local reqSeq = tonumber(payload.folderSeq)
+  if requireExplicit and (reqSeq == nil or reqSeq ~= folderSeq) then
+    return false, noctalia.tr("panel.stale_delete_rejected")
+  end
   if reqSeq ~= nil and reqSeq ~= folderSeq then
     return false, noctalia.tr("panel.stale_delete_rejected")
   end
@@ -623,8 +677,13 @@ local function handleAction(req)
 
   if action == "picker_navigate" then
     if type(payload.path) ~= "string" or not files.isValidLiteralPath(payload.path) then
-      pickerState.error = "Invalid directory path"
+      pickerGeneration += 1
       pickerState.loading = false
+      pickerState.importing = false
+      pickerState.entries = {}
+      pickerState.failedSources = nil
+      pickerState.error = "Invalid directory path"
+      pickerState.generation = pickerGeneration
       publishPickerState()
       return
     end
@@ -635,15 +694,25 @@ local function handleAction(req)
   if action == "picker_manual_path" then
     local expanded = files.expandAndNormalize(payload.path)
     if expanded == "" or not files.isValidLiteralPath(expanded) then
-      pickerState.error = "Invalid folder or file path"
+      pickerGeneration += 1
       pickerState.loading = false
+      pickerState.importing = false
+      pickerState.entries = {}
+      pickerState.failedSources = nil
+      pickerState.error = "Invalid folder or file path"
+      pickerState.generation = pickerGeneration
       publishPickerState()
       return
     end
     local info, infoErr = noctalia.fileInfo(expanded)
     if info == nil then
-      pickerState.error = infoErr or "Path not found"
+      pickerGeneration += 1
       pickerState.loading = false
+      pickerState.importing = false
+      pickerState.entries = {}
+      pickerState.failedSources = nil
+      pickerState.error = infoErr or "Path not found"
+      pickerState.generation = pickerGeneration
       publishPickerState()
       return
     end
@@ -700,7 +769,7 @@ local function handleAction(req)
       if not ok then
         publishStatus(files.sanitizeStorageError(err, root, "Could not open file"), "error")
       else
-        publishStatus("Opened " .. tostring(payload.name), "info")
+        publishStatus("Opened " .. shared.formatFilename(payload.name), "info")
       end
     end)
     return
@@ -721,7 +790,7 @@ local function handleAction(req)
     local pidPath = shared.dataFilePath("file-clipboard.pid")
     files.copyFileToClipboard(root, payload.name, helperPath, pidPath, function(ok, err)
       if ok then
-        local msg = noctalia.tr("panel.copy_file_success", { name = tostring(payload.name or "") })
+        local msg = noctalia.tr("panel.copy_file_success", { name = shared.formatFilename(payload.name or "") })
         publishStatus(msg, "success")
         noctalia.notify(noctalia.tr("panel.title"), msg)
       else
@@ -754,7 +823,7 @@ local function handleAction(req)
         prefs.pinnedFiles[payload.name] = nil
         savePrefs()
       end
-      publishStatus((cfg.useTrashOnRemove and "Moved to Trash: " or "Removed: ") .. tostring(payload.name), "success")
+      publishStatus((cfg.useTrashOnRemove and "Moved to Trash: " or "Removed: ") .. shared.formatFilename(payload.name), "success")
       refreshSeq += 1
       refreshFiles(false)
     end)
@@ -891,6 +960,8 @@ function onExit(_signal)
   syncSteps = {}
   scanInFlight = false
   pickerState.open = false
+  pickerState.importing = false
+  pickerState.failedSources = nil
   pickerState.entries = {}
 end
 
