@@ -546,7 +546,7 @@ local verticalBlocked = loadBar({ vendor = "openai", vertical = true, visualizat
         { label = "Session", percent = 100, window_secs = 18000, reset_at = resetSoon },
     } },
 } })
-assert(not containsText(verticalBlocked.rendered(), "100%") and containsText(verticalBlocked.rendered(), "2h 00m"),
+assert(not containsText(verticalBlocked.rendered(), "100%") and containsText(verticalBlocked.rendered(), "2h\n00m"),
     "vertical bars show reset instead of exhausted percentage")
 local quotaEntry = entry("openai", "Codex", 100)
 quotaEntry.metrics = {
@@ -1158,14 +1158,14 @@ do
         for _, selected in ipairs({"auto","session","monthly"}) do
             weekly.percent, monthly.percent = 30, 70
             local bar = loadBar({vertical=vertical,quota_window=selected}, report)
-            assert(containsText(bar.rendered(),"2h 00m") and not containsText(bar.rendered(),"100%"),
+            assert(containsText(bar.rendered(),vertical and "2h\n00m" or "2h 00m") and not containsText(bar.rendered(),"100%"),
                 "only the exhausted 5h window must control the reset while longer quotas remain usable")
             weekly.percent = 100
             bar.publish(report)
-            assert(containsText(bar.rendered(),"3d 0h"), "an exhausted weekly quota must control availability")
+            assert(containsText(bar.rendered(),vertical and "3d\n0h" or "3d 0h"), "an exhausted weekly quota must control availability")
             monthly.percent = 100
             bar.publish(report)
-            assert(containsText(bar.rendered(),"10d 0h"), "an exhausted monthly quota must control availability")
+            assert(containsText(bar.rendered(),vertical and "10d\n0h" or "10d 0h"), "an exhausted monthly quota must control availability")
         end
     end
 end
@@ -1231,5 +1231,19 @@ do
     bar.publish(report)
     assert(not containsGlyph(bar.rendered(), "brand-openai", "secondary"),
         "a fresh report must clear the stale identity color")
+end
+do
+    for _, percent in ipairs({94, 100}) do
+        local account = entry("openai", "Codex", percent)
+        account.metrics[1].reset_at = os.date("!%Y-%m-%dT%H:%M:%SZ", os.time() + 59520)
+        local bar = loadBar({vertical = true, visualization = "none"}, {entries = {account}})
+        local countdown = findAllNodes(bar.rendered(), function(node)
+            return node.kind == "label" and node.props.text == "16h\n32m"
+        end)[1]
+        assert(countdown and countdown.props.maxLines == 2 and countdown.props.fontSize == 10,
+            "vertical reset times must use two compact lines instead of clipping across the bar")
+        assert((percent == 100) == not containsText(bar.rendered(), tostring(percent) .. "%"),
+            "only exhausted quotas must replace the percentage")
+    end
 end
 io.write("ok: account selection, unavailable providers, and a steady capsule\n")

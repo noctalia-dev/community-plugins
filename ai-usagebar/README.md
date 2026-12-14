@@ -82,6 +82,7 @@ Every layout keeps account and model click targets. Vertical bars omit names
 rather than widening the bar. A reset countdown appears near the limit and
 replaces the percentage when the quota is exhausted. Pace stays in the panel.
 Countdowns show days and hours from 24 hours onward, and hours and minutes below that.
+Vertical bars split the countdown across two compact lines to keep it within the bar.
 
 When editing `config.toml` by hand, create a named instance. A raw widget id in
 the bar list creates an anonymous instance with no settings of its own:

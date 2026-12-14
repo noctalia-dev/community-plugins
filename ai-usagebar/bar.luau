@@ -265,12 +265,14 @@ local function withCountdown(value, metric, isVertical)
     if not isCritical(metric) and usedPercent < 90 then return value end
     local left = fixedCountdown(metric)
     if left == "" then return value end
+    if isVertical then left = left:gsub(" ", "\n") end
     if value == nil then
-        return ui.label({ text = left, maxLines = 1,
+        return ui.label({ text = left, maxLines = isVertical and 2 or 1,
+            fontSize = isVertical and 10 or nil, textAlign = isVertical and "center" or nil,
             color = usedPercent >= 100 and "error" or "on_surface" })
     end
     local countdown = ui.label({ text = left, fontSize = 10,
-        color = "on_surface_variant", maxLines = 1 })
+        color = "on_surface_variant", maxLines = isVertical and 2 or 1, textAlign = isVertical and "center" or nil })
     return isVertical and ui.column({ gap = 2, align = "center" }, { value, countdown })
         or ui.row({ gap = 6, align = "center" }, { value, countdown })
 end
