@@ -76,10 +76,10 @@ local function render()
   else
     viewport = ui.box({ width = width * ratioWidth, height = THICKNESS, fill = VIEWPORT_COLOR, radius = RADIUS })
   end
-  barWidget.render(ui.row({ width = width, height = THICKNESS, gap = 0, padding = 0 }, {
-    ui.box({ width = width * ratioStart, height = THICKNESS, fill = BAR_COLOR }),
+  barWidget.render(ui.row({ width = width, height = THICKNESS, gap = 0, padding = 0, fill = BAR_COLOR, radius = RADIUS }, {
+    ui.box({ width = width * ratioStart, height = THICKNESS }),
     viewport,
-    ui.box({ width = width * math.max(0, 1 - ratioStart - ratioWidth), height = THICKNESS, fill = BAR_COLOR }),
+    ui.box({ width = width * math.max(0, 1 - ratioStart - ratioWidth), height = THICKNESS }),
   }))
 end
 
