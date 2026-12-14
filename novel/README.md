@@ -16,7 +16,7 @@ Browse and read novels from FreeWebNovel, Chikari, and NovelArrow in a Noctalia 
 - `python-curl_cffi` for browser-like TLS that the sources expect.
 - `python-requests` as a fallback when `python-curl_cffi` is not available.
 - `python-pillow` to resize cover images.
-- Network access to `freewebnovel.com`, `chikari.moe`, and `novelping.com`, plus their image CDNs.
+- Network access to `freewebnovel.com`, `chikari.moe`, and `novelping.com` (and their subdomains).
 
 On Arch Linux:
 
@@ -62,6 +62,9 @@ Clicking a paragraph also toggles its highlight. Highlights are stored per chapt
 ## Notes
 
 - The panel starts `novel_server/main.py` with the configured Python the first time it needs data. The backend listens only on `127.0.0.1:5151`, exits after 15 minutes without requests, and also exits when Noctalia goes away. Set `NOVEL_IDLE_SECONDS` in the environment that launches Noctalia to change the timeout.
+- The image proxy only fetches covers over HTTPS from `freewebnovel.com`, `chikari.moe`, and `novelping.com` (including subdomains). Redirects and non-image responses are rejected.
+- The backend stores a random token in the plugin data directory, and the panel checks it before sending requests. If another program holds port 5151, the panel reports the conflict.
+- Backend logs show the route and status, without query strings.
 - The plugin reads public pages from the selected source. It does not use an account, cookies, or credentials.
 - Library, preferences, and highlight files live in the plugin data directory. Cached chapter lists live in its `cache/chapters/` subdirectory and are trimmed to the 20 newest files.
 - FreeWebNovel chapter lists are fetched in paced requests and cached on disk, so reopening a very long novel does not refetch every page.
