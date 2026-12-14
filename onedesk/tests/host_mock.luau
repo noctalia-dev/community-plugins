@@ -661,6 +661,7 @@ for _, kind in ipairs({
   "row",
   "box",
   "label",
+  "fillLabel",
   "glyph",
   "image",
   "separator",

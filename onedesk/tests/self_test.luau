@@ -815,6 +815,49 @@ function M.runAll()
         return type(n.props) == "table" and n.props.key == "group-delete-confirm-label"
       end)
       assertTrue(confirmPromptLbl ~= nil and confirmPromptLbl.props.text == noctalia.tr("panel.confirm_trash_group_prompt", { count = 2, names = "a.txt, c.txt" }))
+      local groupBar = findNode(builtGroupConfirm.tree, function(n)
+        return type(n.props) == "table" and n.props.key == "files-group-confirm-bar"
+      end)
+      local groupActions = findNode(groupBar, function(n)
+        return type(n.props) == "table" and n.props.key == "group-confirm-actions"
+      end)
+      local confirmGroupBtn = findNode(groupActions, function(n)
+        return type(n.props) == "table" and n.props.key == "confirm-group-delete-btn"
+      end)
+      local cancelGroupBtn = findNode(groupActions, function(n)
+        return type(n.props) == "table" and n.props.key == "cancel-group-delete-btn"
+      end)
+      assertTrue(groupBar ~= nil and groupBar.type == "column", "group confirm bar must stack prompt above actions")
+      assertTrue(groupActions ~= nil and groupActions.type == "row" and groupActions.props.justify == "end")
+      assertTrue(confirmGroupBtn ~= nil and cancelGroupBtn ~= nil, "Confirm and Cancel buttons must both render inside group-confirm-actions")
+
+      -- Large selection with long filenames keeps Confirm Delete accessible and bounds prompt preview/tooltip
+      local manyLong = {}
+      for idx = 1, 40 do
+        table.insert(manyLong, { name = string.rep("x", 180) .. "_" .. tostring(idx) .. ".txt" })
+      end
+      multiCtx.useTrash = false
+      multiCtx.confirmGroup = {
+        rootDir = storageSecretRoot,
+        folderSeq = 2,
+        items = manyLong,
+      }
+      local builtMany = uiViews.buildPanel(multiCtx)
+      local manyConfirmBtn = findNode(builtMany.tree, function(n)
+        return type(n.props) == "table" and n.props.key == "confirm-group-delete-btn"
+      end)
+      local manyLbl = findNode(builtMany.tree, function(n)
+        return type(n.props) == "table" and n.props.key == "group-delete-confirm-label"
+      end)
+      assertTrue(manyConfirmBtn ~= nil and manyConfirmBtn.props.text == noctalia.tr("panel.confirm_delete"))
+      assertTrue(manyLbl ~= nil and manyLbl.props.maxLines == 2)
+      assertTrue(type(manyConfirmBtn.props.tooltip) == "string" and manyConfirmBtn.props.tooltip:find("... (+20)", 1, true) ~= nil, "large tooltip must be bounded")
+      multiCtx.useTrash = true
+      multiCtx.confirmGroup = {
+        rootDir = storageSecretRoot,
+        folderSeq = 2,
+        items = { { name = "a.txt" }, { name = "c.txt" } },
+      }
 
       -- Disambiguated newline vs space filenames in file list, picker, and delete confirmation
       uiViews.clearRowCache()

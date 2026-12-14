@@ -330,6 +330,36 @@ local function fileRow(ctx, item)
   return node
 end
 
+local function renderConfirmBanner(barKey, labelKey, actionsKey, promptText, actionButtons)
+  local promptCtor = type(ui.fillLabel) == "function" and ui.fillLabel or ui.label
+  return ui.column({
+    key = barKey,
+    gap = 6,
+    align = "stretch",
+    paddingH = 10,
+    paddingV = 8,
+    fill = "secondary_container",
+    border = "error",
+    borderWidth = 1,
+    radius = 6,
+  }, {
+    promptCtor({
+      key = labelKey,
+      text = promptText,
+      fontSize = 12,
+      fontWeight = "bold",
+      color = "error",
+      maxLines = 2,
+    }),
+    ui.row({
+      key = actionsKey,
+      gap = 6,
+      align = "center",
+      justify = "end",
+    }, actionButtons),
+  })
+end
+
 local function appendTruncationNotice(ctx, sectionPrefix, rows, shown, total)
   local noticeChildren = {
     ui.label({
@@ -584,26 +614,29 @@ local function renderFilesSection(ctx, state, limit)
     body,
   }
   if groupConfirmActive then
-    local previewNames, fullNames = shared.formatFilenameList(confirmItems, 2, 24)
-    table.insert(sectionChildren, ui.row({
-      key = "files-selection-bar",
-      gap = 6,
-      align = "center",
-      justify = "space_between",
-      paddingH = 10,
-      paddingV = 6,
-      fill = "secondary_container",
-      border = "error",
-      borderWidth = 1,
-      radius = 6,
-    }, {
-      fixedLabel("group-delete-confirm-label", tr(useTrash and "panel.confirm_trash_group_prompt" or "panel.confirm_delete_group_prompt", { count = #confirmItems, names = previewNames }), {
-        fontSize = 12,
-        fontWeight = "bold",
-        color = "error",
-        maxLines = 1,
-      }, 20),
-      ui.row({ key = "group-confirm-actions", gap = 4, align = "center" }, {
+    local previewNames, fullNames = shared.formatFilenameList(confirmItems, 2, 18)
+    local promptText = tr(useTrash and "panel.confirm_trash_group_prompt" or "panel.confirm_delete_group_prompt", {
+      count = #confirmItems,
+      names = previewNames,
+    })
+    table.insert(sectionChildren, renderConfirmBanner(
+      "files-group-confirm-bar",
+      "group-delete-confirm-label",
+      "group-confirm-actions",
+      promptText,
+      {
+        ui.button({
+          key = "cancel-group-delete-btn",
+          glyph = "x",
+          text = tr("panel.cancel"),
+          height = 26,
+          glyphSize = 14,
+          variant = "ghost",
+          controlSize = "sm",
+          onClick = makeCallback(ctx, "cancelGroupTrash", function()
+            if ctx.onCancelGroupTrash then ctx.onCancelGroupTrash() end
+          end),
+        }),
         ui.button({
           key = "confirm-group-delete-btn",
           glyph = "check",
@@ -617,55 +650,35 @@ local function renderFilesSection(ctx, state, limit)
             if ctx.onConfirmGroupTrash then ctx.onConfirmGroupTrash() end
           end),
         }),
+      }
+    ))
+  elseif confirmSingleItem ~= nil then
+    local shortSingleName = shared.formatFilenameShort(confirmSingleItem.name, 42)
+    local fullSingleName = shared.formatFilename(confirmSingleItem.name)
+    local promptText = tr(useTrash and "panel.confirm_trash_single_prompt" or "panel.confirm_delete_single_prompt", {
+      name = shortSingleName,
+    })
+    table.insert(sectionChildren, renderConfirmBanner(
+      "files-single-confirm-bar",
+      "single-delete-confirm-label",
+      "single-confirm-actions",
+      promptText,
+      {
         ui.button({
-          key = "cancel-group-delete-btn",
+          key = "cancel-single-delete-btn",
           glyph = "x",
           text = tr("panel.cancel"),
           height = 26,
           glyphSize = 14,
           variant = "ghost",
           controlSize = "sm",
-          onClick = makeCallback(ctx, "cancelGroupTrash", function()
-            if ctx.onCancelGroupTrash then ctx.onCancelGroupTrash() end
+          tooltip = fullSingleName,
+          onClick = makeCallback(ctx, "cancelSingleTrashBar", function()
+            if ctx.onCancelTrash then ctx.onCancelTrash() end
           end),
         }),
-      }),
-    }))
-  elseif confirmSingleItem ~= nil then
-    local shortSingleName = shared.formatFilenameShort(confirmSingleItem.name, 42)
-    local fullSingleName = shared.formatFilename(confirmSingleItem.name)
-    table.insert(sectionChildren, ui.row({
-      key = "single-delete-confirm-bar",
-      gap = 6,
-      align = "center",
-      justify = "space_between",
-      paddingH = 10,
-      paddingV = 6,
-      fill = "secondary_container",
-      border = "error",
-      borderWidth = 1,
-      radius = 6,
-    }, {
-      fixedLabel("single-delete-confirm-label", tr(useTrash and "panel.confirm_trash_single_prompt" or "panel.confirm_delete_single_prompt", { name = shortSingleName }), {
-        fontSize = 12,
-        fontWeight = "bold",
-        color = "error",
-        maxLines = 1,
-      }, 20),
-      ui.button({
-        key = "cancel-single-delete-btn",
-        glyph = "x",
-        text = tr("panel.cancel"),
-        height = 26,
-        glyphSize = 14,
-        variant = "ghost",
-        controlSize = "sm",
-        tooltip = fullSingleName,
-        onClick = makeCallback(ctx, "cancelSingleTrashBar", function()
-          if ctx.onCancelTrash then ctx.onCancelTrash() end
-        end),
-      }),
-    }))
+      }
+    ))
   elseif selectedCount > 0 then
     table.insert(sectionChildren, ui.row({
       key = "files-selection-bar",

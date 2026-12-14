@@ -265,10 +265,13 @@ function M.formatFilenameList(items, maxShown, maxNameTokens)
   local nameLimit = math.max(8, math.floor(tonumber(maxNameTokens) or 28))
   local preview = {}
   local full = {}
+  local fullCap = 20
   for idx, item in ipairs(list) do
     local rawName = type(item) == "table" and item.name or item
     local fullEsc = M.formatFilename(rawName)
-    table.insert(full, fullEsc)
+    if idx <= fullCap then
+      table.insert(full, fullEsc)
+    end
     if idx <= cap then
       table.insert(preview, M.truncateMiddleDisplay(fullEsc, nameLimit))
     end
@@ -277,7 +280,11 @@ function M.formatFilenameList(items, maxShown, maxNameTokens)
   if #list > cap then
     previewText = previewText .. ", +" .. tostring(#list - cap)
   end
-  return previewText, table.concat(full, "\n")
+  local fullText = table.concat(full, "\n")
+  if #list > fullCap then
+    fullText = fullText .. "\n... (+" .. tostring(#list - fullCap) .. ")"
+  end
+  return previewText, fullText
 end
 
 function M.formatBytes(bytes)
