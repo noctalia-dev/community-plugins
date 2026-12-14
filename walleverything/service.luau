@@ -19,6 +19,18 @@ local STATE_FILE = DATA_DIR .. "/state.json"
 -- Per-wallpaper Wallpaper Engine settings written by the panel:
 -- { [workshop id] = { engine = { volume, silent, fps, scaling, clamp, disable_* ... }, properties = { key = value } } }
 local WE_OPTIONS_FILE = DATA_DIR .. "/we-options.json"
+-- Full-size frames of video and live wallpapers (ffmpeg / linux-wallpaperengine --screenshot), one
+-- per output, used as Noctalia's wallpaper: the lock screen, the greeter sync and the theme colors
+-- read that image (mpvpaper gives Noctalia none, and the Workshop preview is tiny, often 224x224).
+local STILLS_DIR = DATA_DIR .. "/stills"
+-- Waits for the screenshot file ($1) to appear (the player writes it after a few frames).
+local WAIT_STILL_SCRIPT = 'for i in $(seq 120); do [ -s "$1" ] && sleep 1 && exit 0; sleep 0.5; done; exit 1'
+-- Video files: one full-size frame of video $1 into $2 (at 1 s, or the first frame of a shorter
+-- clip), written to a temp file first so a half-written frame is never picked up as cached.
+local VIDEO_STILL_SCRIPT = 'tmp="$2.part.jpg"; '
+  .. 'ffmpeg -v error -nostdin -y -ss 1 -i "$1" -frames:v 1 -q:v 2 "$tmp" || true; '
+  .. '[ -s "$tmp" ] || ffmpeg -v error -nostdin -y -i "$1" -frames:v 1 -q:v 2 "$tmp"; '
+  .. '[ -s "$tmp" ] && mv -f "$tmp" "$2"'
 local CACHE_DIR = (noctalia.getenv("XDG_CACHE_HOME") or ((noctalia.getenv("HOME") or "") .. "/.cache")) .. "/noctalia/walleverything"
 -- mpvpaper pid files, one per output. XDG_RUNTIME_DIR is cleared at logout and reboot, so a
 -- pid file left by a crash cannot outlive the session (fallback: the cache dir).
@@ -205,7 +217,44 @@ local function stopVideo(name, done)
     end)
 end
 
-local function startVideo(name, path)
+-- djb2 of the player's command line: same wallpaper + same settings -> same still file
+local function hashString(text)
+  local h = 5381
+  for i = 1, #text do
+    h = bit32.band(h * 33 + string.byte(text, i), 0xFFFFFFFF)
+  end
+  return string.format("%08x", h)
+end
+
+local function safeName(name)
+  return (name:gsub("[^%w%-_]", "_"))
+end
+
+local function stillPath(name, args)
+  return `{STILLS_DIR}/{safeName(name)}-{hashString(table.concat(args, "\0"))}.png`
+end
+
+-- Video files: the frame depends only on the file, not on the mpvpaper options.
+local function videoStillPath(name, path)
+  return `{STILLS_DIR}/{safeName(name)}-v{hashString(path)}.jpg`
+end
+
+-- Sets the frame as Noctalia's wallpaper once job (argv) has made it, and removes this output's
+-- older frames.
+local function useStill(name, path, shot, job, timeoutMs)
+  noctalia.runAsync(job, function(res)
+    if res.exitCode ~= 0 or videos[name] ~= path or not noctalia.fileExists(shot) then
+      return
+    end
+    noctalia.setWallpaper(name, shot)
+    noctalia.runAsync({ "find", STILLS_DIR, "-maxdepth", "1", "-name", safeName(name) .. "-*",
+      "!", "-path", shot, "-delete" })
+  end, timeoutMs)
+end
+
+-- still: an image for Noctalia's wallpaper while the player runs (theme colors, lock screen).
+-- For a live wallpaper it is only a stand-in until the player's own full-size frame is captured.
+local function startVideo(name, path, still)
   local live = isLive(path)
   if live and not lwpeAvailable then
     noctalia.notifyError("WallEverything", noctalia.tr("errors.no_lwpe"))
@@ -217,14 +266,38 @@ local function startVideo(name, path)
   stopVideo(name, function()
     noctalia.setWallpaperEnabled(name, false)
     running[name] = true
+    local args = if live then lwpeArgs(name, path) else mpvpaperArgs(name, path)
+    -- live: the player takes the frame (--screenshot); video file: ffmpeg cuts one
+    local shot = nil
+    local cached = if live then stillPath(name, args) else videoStillPath(name, path)
+    if noctalia.fileExists(cached) then
+      still = cached
+    else
+      shot = cached
+    end
+    if type(still) == "string" and still ~= "" and noctalia.fileExists(still) then
+      noctalia.setWallpaper(name, still)
+    end
     -- setsid -f: the player outlives this callback; the wrapper records its pid, then execs it.
     local argv = { "setsid", "-f", "sh", "-c", 'pid="$1"; shift; echo $$ > "$pid"; exec "$@"',
       "walleverything", pidFile(name), if live then "linux-wallpaperengine" else "mpvpaper" }
-    for _, a in ipairs(if live then lwpeArgs(name, path) else mpvpaperArgs(name, path)) do
+    for _, a in ipairs(args) do
       table.insert(argv, a)
     end
-    noctalia.runAsync({ "mkdir", "-p", RUN_DIR }, function()
+    if shot and live then
+      -- a few more frames than the default 5, so slow scenes have their textures loaded
+      table.insert(argv, "--screenshot")
+      table.insert(argv, shot)
+      table.insert(argv, "--screenshot-delay")
+      table.insert(argv, "30")
+    end
+    noctalia.runAsync({ "mkdir", "-p", RUN_DIR, STILLS_DIR }, function()
       noctalia.runAsync(argv)
+      if shot and live then
+        useStill(name, path, shot, { "sh", "-c", WAIT_STILL_SCRIPT, "walleverything", shot }, 70000)
+      elseif shot then
+        useStill(name, path, shot, { "sh", "-c", VIDEO_STILL_SCRIPT, "walleverything", path, shot }, 60000)
+      end
     end)
   end)
 end
@@ -264,13 +337,10 @@ end
 
 local function applyVideo(path, outputs, still)
   for _, name in ipairs(targets(outputs)) do
-    -- A still image of the live wallpaper (Workshop preview) as Noctalia's wallpaper, so the
+    -- A still image of the live wallpaper becomes Noctalia's wallpaper (see startVideo), so the
     -- theme colors follow it; the surface itself stays disabled while the player runs.
-    if type(still) == "string" and still ~= "" and noctalia.fileExists(still) then
-      noctalia.setWallpaper(name, still)
-    end
     videos[name] = path
-    startVideo(name, path)
+    startVideo(name, path, still)
   end
   persist()
   publish()
