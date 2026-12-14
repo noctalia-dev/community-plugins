@@ -2488,8 +2488,8 @@ tags = ["hyprland", "animation", "theming", "panel", "bar"]
 [[plugin]]
 id = "mellotanica/launcher-pass"
 name = "Launcher pass"
-version = "2.7.2"
-updated_at = 1793622634
+version = "2.8.0"
+updated_at = 1797287558
 added_at = 1788118014
 author = "Marco Melletti"
 license = "MIT"
