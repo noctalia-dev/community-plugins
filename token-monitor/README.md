@@ -147,6 +147,10 @@ noctalia msg plugin shangshui0302/token-monitor:panel all view activity
   while retaining the previous data. Other displayed detail has explicit size limits. Missing values stay
   unknown; a successful Hub request does not imply fresh provider collection.
   [API coverage and limitations](docs/hub-api-assessment.md) describe the contract.
+- Refresh recovery: Noctalia enforces a per-callback CPU budget, so a native
+  callback can be aborted mid-flight. A refresh that has not settled within
+  45 seconds is dropped, reported as `stalled` and retried in the same call
+  instead of leaving every later refresh skipped.
 - Session model detail shares a 512-row allowance across today's and this month's
   retained sessions. Each period still supports 200 sessions and 128 aggregate
   model rows. Session and period totals are unchanged; expanded sessions report

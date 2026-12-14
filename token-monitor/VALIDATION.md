@@ -1,15 +1,78 @@
 # Validation and development
 
-Current source as of 2026-10-28 is 0.1.2 and requires API 43, retaining
-the upstream API 43 theme-role migration. The standalone Luau suites pass
-with the duplicate-history and shared session-model budget regressions below.
+Current source is 0.1.3 (2026-12-14) and requires API 43, retaining
+the upstream API 43 theme-role migration. It adds the service refresh recovery
+below on top of the 0.1.2 revision accepted on 2026-10-28. The standalone Luau
+suites pass with the duplicate-history, shared session-model budget and stalled
+refresh regressions below, and the 2026-12-14 native runs above also cover
+0.1.3.
 Native publication stress and focused session-detail UI acceptance also pass
-on Noctalia 5.4.0 (`d8d6616`) with private headless Sway 1.12.
+on Noctalia 5.4.0 (`d8d6616`) with private headless Sway 1.12; those runs
+predate the 0.1.3 recovery change.
 
 The historical acceptance described below ran on 2026-10-25 with
 Noctalia 5.3.0 (`0c192f8`), API 32 and a host supporting APIs 3–39; it does
 not establish native acceptance of the current API 43 revision.
 Token Monitor 0.68.0 supplies the read-only Hub contract.
+
+## 2026-12-14 service refresh recovery
+
+A live host running Noctalia 5.7.0 / API 43 loaded this plugin 65 times between
+2026-12-11 and 2026-12-14 without ever writing `snapshot.json`, so the panel and
+bar kept their empty state. The Hub itself was healthy: `/api/stats` and
+`/api/history` returned `401` without a secret and `200` with the configured
+`credentials.hostSecret`, and `hub_url`, `credentials_file`, `auto_refresh` and
+`refresh_interval_seconds` all read back correctly. The host logged one matching
+failure:
+
+```
+[ERR] [luau] plugin shangshui0302/token-monitor:service: call to
+'async file callback' failed: lib/service.luau:21:
+script callback 'async file callback' exceeded its CPU budget
+```
+
+The aborted callback never settled its ticket, so `busy` stayed set and
+`engine.refresh()` returned early on every later poll with no error, no retry
+and no log entry. Only an explicit `test-connection` dispatch restored syncing,
+which the panel does not request by default (`refresh_on_open` is false).
+
+`engine.refresh()` now drops work whose request stayed unsettled for 45 seconds:
+it advances the generation so the abandoned callback can no longer publish,
+clears the tickets, records a `refresh`/`stalled` processing diagnostic, marks
+the affected endpoint `stalled` and retries within the same call. `configure()`
+and `testConnection()` reset the same timer. `README.md`,
+[docs/guide.md](docs/guide.md) and `translations/en.json` describe the new
+`stalled` state; other locales need the platform translation flow.
+
+Evidence for 0.1.3 (2026-12-14): the two new standalone Luau cases
+(`a refresh whose native callback never settles is dropped and retried`,
+`a cache read that never settles does not block the next poll`) pass with all
+other suites on Luau CLI 0.748 (21 service cases), and `noctalia plugins lint`
+reports 0 errors / 0 warnings.
+
+Native runs of this source passed on 2026-12-14: `tests/runtime_probe.py`
+against a private headless Sway 1.12 with the synthetic Hub, and again against
+the real local Hub (`--hub-url http://127.0.0.1:17321 --discover-credentials`),
+both `--no-screenshot`, both `passed: true`.
+
+A live session on Noctalia v5.7.0 (`7468f8f`, API 43, Hyprland) was exercised
+through a temporary `dev` path source: the log shows
+`.../development/token-monitor overrides .../community/token-monitor` and
+`plugins list` reported 0.1.3, with `snapshot.json` ticking every ~60 s.
+Pointing `hub_url` at a silent local listener (127.0.0.1:17399) showed the
+host's own 30 s HTTP timeout settling those requests as `network` errors, so a
+hanging network cannot wedge the plugin; after restoring `hub_url` the next
+poll recovered automatically (snapshot 17:29:53 → 17:33:51) with no manual
+`test-connection`. An 8 MB credentials file settled as invalid without wedging.
+The session was then restored: dev source removed, plugin re-enabled at 0.1.2
+from the community source, the three Nix-declared sources and all settings
+back to their declared values.
+
+The wedge itself needs a callback aborted by the CPU budget, which cannot be
+induced deterministically from outside; that exact state (callback never
+settles) is covered by the two standalone cases above. The `stalled` panel hint
+is covered by lint and the mock state; its on-screen rendering was not
+captured.
 
 ## 2026-10-28 review fixes
 
