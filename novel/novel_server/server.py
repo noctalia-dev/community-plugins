@@ -13,14 +13,20 @@
 Novel backend server for the Noctalia Novel plugin.
 Serves clean JSON on http://127.0.0.1:5151
 
+Auth model:
+  The server generates a random token on startup and writes it to
+  NOVEL_TOKEN_FILE (mode 0600). The panel reads that file and sends
+  "Authorization: Bearer <token>" on every data-bearing request.
+  /health is the only unauthenticated endpoint and it never returns the token.
+
 Endpoints:
   GET  /search?q=<query>&genre=<genre>&status=<All|Ongoing|Completed>&page=<n>
   GET  /info?id=<novel-id>
   GET  /chapter?id=<chapter-id>
   GET  /hot
   GET  /latest?page=<n>
-  GET  /image?url=<encoded-url>
-  GET  /health
+  GET  /image?url=<encoded-url>&w=<px>
+  GET  /health                       (unauthenticated, no secrets)
 
 Provider switching:
   GET  /provider/list         → [{name, label}, ...]
@@ -45,7 +51,7 @@ from urllib.parse import urlparse, parse_qs, quote
 import providers
 
 PORT = 5151
-TOKEN = ""  # proves to the panel that this is its own backend
+TOKEN = ""  # proves the caller is the panel; NEVER returned in any response
 
 
 def load_token() -> str:
@@ -191,6 +197,23 @@ class Handler(BaseHTTPRequestHandler):
         _img_put(key, body, ctype)
         self._send_image(body, ctype)
 
+    # ── Auth ───────────────────────────────────────────────────────────────
+
+    def _authorized(self) -> bool:
+        """True when the request carries the shared secret in Authorization."""
+        if not TOKEN:
+            return False
+        hdr = self.headers.get("Authorization", "")
+        if not hdr.startswith("Bearer "):
+            return False
+        return secrets.compare_digest(hdr[len("Bearer "):].strip(), TOKEN)
+
+    def _require_auth(self) -> bool:
+        if self._authorized():
+            return True
+        self._error("unauthorized", 401)
+        return False
+
     # ── GET ────────────────────────────────────────────────────────────────
 
     def do_HEAD(self):
@@ -198,6 +221,8 @@ class Handler(BaseHTTPRequestHandler):
         _last_request = time.monotonic()
         parsed = urlparse(self.path)
         if parsed.path == "/image":
+            if not self._require_auth():
+                return
             self.send_response(200)
             self.send_header("Content-Type", "image/jpeg")
             self.end_headers()
@@ -222,6 +247,14 @@ class Handler(BaseHTTPRequestHandler):
             p   = parsed.path
             prv = providers.get()           # active provider
             pn  = prv.name                  # its name, for prefixing
+
+            # ── Health: unauthenticated, reveals nothing secret ──────────
+            if p == "/health":
+                return self._json({"ok": True, "app": "noctalia-novel", "provider": pn})
+
+            # Every other endpoint requires the shared secret.
+            if not self._require_auth():
+                return
 
             # ── Provider management ──────────────────────────────────────
             if p == "/provider/list":
@@ -271,9 +304,6 @@ class Handler(BaseHTTPRequestHandler):
                     return self._error("missing url", 400)
                 self._proxy_image(img_url, int(param("w", "0") or 0))
 
-            elif p == "/health":
-                self._json({"ok": True, "app": "noctalia-novel", "token": TOKEN, "provider": pn})
-
             else:
                 self._error("not found", 404)
 
@@ -296,6 +326,12 @@ class Handler(BaseHTTPRequestHandler):
             body   = json.loads(self.rfile.read(length)) if length else {}
         except Exception:
             return self._error("bad request body", 400)
+
+        if self.headers.get("Host") != f"127.0.0.1:{PORT}":
+            return self._error("bad host", 403)
+
+        if not self._require_auth():
+            return
 
         try:
             p = parsed.path
