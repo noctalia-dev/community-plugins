@@ -86,7 +86,7 @@ def _save_list(novel_id: str, chapters: list):
         os.replace(tmp, _list_path(novel_id))
         _prune_list_cache()
     except OSError as e:
-        print(f"[freewebnovel] couldn't save chapter list for {novel_id}: {e}")
+        print(f"[freewebnovel] couldn't save chapter list: {type(e).__name__}")
 
 
 def _prune_list_cache(max_files: int = 20):
@@ -287,7 +287,7 @@ class FreeWebNovelProvider(NovelProvider):
 
         if not out or (total and len(out) < total * 0.9):
             print(f"[freewebnovel] chapterlist.php gave {len(out)}/{total} "
-                  f"for {novel_id}; falling back to paging")
+                  f"; falling back to paging")
             return None
         return out
 
@@ -317,7 +317,7 @@ class FreeWebNovelProvider(NovelProvider):
             try:
                 full = self._chapterlist_api(novel_id, html)
             except Exception as e:
-                print(f"[freewebnovel] chapterlist.php failed for {novel_id}: {e}")
+                print(f"[freewebnovel] chapterlist.php failed: {type(e).__name__}")
                 full = None
             if full:
                 chapters = self._dedupe_sort_chapters(full + inline)
@@ -344,8 +344,8 @@ class FreeWebNovelProvider(NovelProvider):
                 try:
                     more, _ = self._ajax_page(novel_id, page)
                 except Exception as e:
-                    print(f"[freewebnovel] chapter list for {novel_id} stopped at "
-                          f"page {page}/{total_page}: {e}")
+                    print(f"[freewebnovel] chapter list stopped at "
+                          f"page {page}/{total_page}: {type(e).__name__}")
                     partial = True
                     break
                 chapters.extend(more)
@@ -424,7 +424,7 @@ class FreeWebNovelProvider(NovelProvider):
         except Exception as e:
             # Even page 1 failed: show what the novel page itself listed
             # (plus anything saved) rather than failing the whole detail view.
-            print(f"[freewebnovel] chapter list for {novel_id} unavailable: {e}")
+            print(f"[freewebnovel] chapter list unavailable: {type(e).__name__}")
             chapters = self._dedupe_sort_chapters(_load_list(novel_id) + inline)
             partial  = True
 
