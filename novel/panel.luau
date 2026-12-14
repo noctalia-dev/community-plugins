@@ -55,6 +55,74 @@ local S = {
 
 local render
 
+-- ───────────────────────── pure-Luau SHA-256 ─────────────────────────
+-- Needed for the challenge-response handshake: the panel proves the backend
+-- holds the shared token by comparing SHA256(token .. ":" .. nonce). The token
+-- itself is never sent to the backend during verification.
+
+local function sha256(msg)
+  local K = {
+    0x428a2f98,0x71374491,0xb5c0fbcf,0xe9b5dba5,0x3956c25b,0x59f111f1,0x923f82a4,0xab1c5ed5,
+    0xd807aa98,0x12835b01,0x243185be,0x550c7dc3,0x72be5d74,0x80deb1fe,0x9bdc06a7,0xc19bf174,
+    0xe49b69c1,0xefbe4786,0x0fc19dc6,0x240ca1cc,0x2de92c6f,0x4a7484aa,0x5cb0a9dc,0x76f988da,
+    0x983e5152,0xa831c66d,0xb00327c8,0xbf597fc7,0xc6e00bf3,0xd5a79147,0x06ca6351,0x14292967,
+    0x27b70a85,0x2e1b2138,0x4d2c6dfc,0x53380d13,0x650a7354,0x766a0abb,0x81c2c92e,0x92722c85,
+    0xa2bfe8a1,0xa81a664b,0xc24b8b70,0xc76c51a3,0xd192e819,0xd6990624,0xf40e3585,0x106aa070,
+    0x19a4c116,0x1e376c08,0x2748774c,0x34b0bcb5,0x391c0cb3,0x4ed8aa4a,0x5b9cca4f,0x682e6ff3,
+    0x748f82ee,0x78a5636f,0x84c87814,0x8cc70208,0x90befffa,0xa4506ceb,0xbef9a3f7,0xc67178f2,
+  }
+  local function rrot(x, n) return ((x >> n) | (x << (32 - n))) & 0xffffffff end
+  local function add(...)
+    local s = 0
+    for _, v in ipairs({...}) do s = (s + v) & 0xffffffff end
+    return s
+  end
+
+  local h0,h1,h2,h3,h4,h5,h6,h7 =
+    0x6a09e667,0xbb67ae85,0x3c6ef372,0xa54ff53a,
+    0x510e527f,0x9b05688c,0x1f83d9ab,0x5be0cd19
+
+  local bytes = {}
+  for i = 1, #msg do bytes[i] = string.byte(msg, i) end
+  local bitlen = #msg * 8
+  bytes[#bytes + 1] = 0x80
+  while (#bytes % 64) ~= 56 do bytes[#bytes + 1] = 0 end
+  for i = 7, 0, -1 do bytes[#bytes + 1] = (bitlen >> (i * 8)) & 0xff end
+
+  local w = {}
+  for chunk = 0, (#bytes / 64) - 1 do
+    local base = chunk * 64
+    for i = 0, 15 do
+      local j = base + i * 4 + 1
+      w[i] = ((bytes[j] or 0) << 24) | ((bytes[j+1] or 0) << 16)
+           | ((bytes[j+2] or 0) << 8) | (bytes[j+3] or 0)
+    end
+    for i = 16, 63 do
+      local s0 = rrot(w[i-15], 7) ~ rrot(w[i-15], 18) ~ (w[i-15] >> 3)
+      local s1 = rrot(w[i-2], 17) ~ rrot(w[i-2], 19) ~ (w[i-2] >> 10)
+      w[i] = add(w[i-16], s0, w[i-7], s1)
+    end
+    local a,b,c,d,e,f,g,hh = h0,h1,h2,h3,h4,h5,h6,h7
+    for i = 0, 63 do
+      local S1 = rrot(e,6) ~ rrot(e,11) ~ rrot(e,25)
+      local ch = (e & f) ~ ((~e) & g)
+      local t1 = add(hh, S1, ch, K[i+1], w[i])
+      local S0 = rrot(a,2) ~ rrot(a,13) ~ rrot(a,22)
+      local maj = (a & b) ~ (a & c) ~ (b & c)
+      local t2 = add(S0, maj)
+      hh,g,f,e,d,c,b,a = g,f,e,add(d,t1),c,b,a,add(t1,t2)
+    end
+    h0,h1,h2,h3,h4,h5,h6,h7 =
+      add(h0,a),add(h1,b),add(h2,c),add(h3,d),
+      add(h4,e),add(h5,f),add(h6,g),add(h7,hh)
+  end
+  local out = {}
+  for _, v in ipairs({h0,h1,h2,h3,h4,h5,h6,h7}) do
+    out[#out+1] = string.format("%08x", v)
+  end
+  return table.concat(out)
+end
+
 -- ───────────────────────── helpers ─────────────────────────
 
 local function shq(s) return "'" .. (tostring(s):gsub("'", "'\\''")) .. "'" end
@@ -73,10 +141,6 @@ local prefsPath = dataDir .. "/prefs.json"
 local hlPath    = dataDir .. "/highlights.json"
 local tokenPath = dataDir .. "/token"
 
--- The shared secret is established out-of-band: the server writes it to
--- tokenPath (mode 0600) and the panel reads it from there. It is never
--- returned by any HTTP response, and every data-bearing request carries it
--- as an Authorization header.
 local function readToken()
   return noctalia.string.trim(noctalia.readFile(tokenPath) or "")
 end
@@ -84,7 +148,7 @@ end
 local function authHeaders(extra)
   local out = {}
   local t = readToken()
-  if t ~= "" then table.insert(out, "Authorization = Bearer " .. t) end
+  if t ~= "" then table.insert(out, "Authorization: Bearer " .. t) end
   if extra then for _, v in ipairs(extra) do table.insert(out, v) end end
   return out
 end
@@ -110,7 +174,7 @@ local function safe(s)
   return s ~= "" and s or "untitled"
 end
 
--- ───────────────────────── library (saved to disk) ─────────────────────────
+-- ───────────────────────── library / highlights ─────────────────────────
 
 local function loadLibrary()
   local raw = noctalia.readFile(libPath)
@@ -122,8 +186,6 @@ end
 local function saveLibrary()
   noctalia.writeFile(libPath, noctalia.json.encode(S.library))
 end
-
--- ───────────────────────── highlights (saved to disk) ─────────────────────
 
 local function loadHighlights()
   local raw = noctalia.readFile(hlPath)
@@ -141,7 +203,6 @@ local function isHighlighted(chId, i)
   return (h and h[tostring(i)]) and true or false
 end
 
--- Toggle one paragraph of the current chapter and persist it right away.
 local function toggleHighlight(chId, i)
   if not chId or not i then return end
   local h = S.highlights[chId]
@@ -186,10 +247,9 @@ end
 
 local files, pending = {}, {}
 
--- Covers are fetched through the authenticated backend: the request carries
--- the Authorization header, and the server rejects any request without it.
--- No cached "verified" flag is used, so a replacement listener that lacks the
--- token cannot serve covers.
+-- Covers are fetched only after the backend has proven it holds the token,
+-- and the request carries the Authorization header so an unverified listener
+-- cannot serve them.
 local function fetchImage(url, w)
   if not url or url == "" then return nil end
   local key = url .. "|" .. w
@@ -201,22 +261,25 @@ local function fetchImage(url, w)
   local dest = cacheDir .. "/" .. hash(key) .. ".jpg"
   if noctalia.fileExists(dest) then files[key] = dest return dest end
 
-  local token = readToken()
-  if token == "" then return nil end -- server has not written the token yet
-
   pending[key] = true
-  local full = url .. (string.find(url, "?", 1, true) and "&" or "?") .. "w=" .. w
-  noctalia.http({
-    url = full,
-    headers = { "Authorization = Bearer " .. token },
-  }, function(r)
+  -- Ensure the backend we are about to talk to is the authenticated one.
+  startServer(function(up)
     pending[key] = nil
-    if r.ok and r.status == 200 and type(r.body) == "string" and #r.body > 0 then
-      noctalia.writeFile(dest .. ".part", r.body)
-      noctalia.renameFile(dest .. ".part", dest)
-      files[key] = dest
-      if S.opened then render() end
-    end
+    if not up then return end
+    local token = readToken()
+    if token == "" then return end
+    local full = url .. (string.find(url, "?", 1, true) and "&" or "?") .. "w=" .. w
+    noctalia.http({
+      url = full,
+      headers = { "Authorization: Bearer " .. token },
+    }, function(r)
+      if r.ok and r.status == 200 and type(r.body) == "string" and #r.body > 0 then
+        noctalia.writeFile(dest .. ".part", r.body)
+        noctalia.renameFile(dest .. ".part", dest)
+        files[key] = dest
+        if S.opened then render() end
+      end
+    end)
   end)
   return nil
 end
@@ -249,23 +312,37 @@ local function decode(r)
   return nil
 end
 
--- /health is a liveness check only: it reports the app id so we can tell our
--- backend apart from an unrelated listener, but it never returns the secret.
--- Identity is proven by the Authorization header on data requests.
+local function makeNonce()
+  return string.format("%x%x", noctalia.nowMs(), math.random(0, 0x7fffffff))
+end
+
+-- Challenge-response: the panel sends a fresh nonce to /verify, and the
+-- backend returns SHA256(TOKEN .. ":" .. nonce). Only a backend that holds the
+-- token can produce the right digest, and the token itself is never sent.
 -- Returns "ours", "foreign" (something else holds the port) or "down".
 local function probe(cb)
-  noctalia.http({ url = API .. "/health" }, function(r)
+  local token = readToken()
+  if token == "" then cb("down") return end
+  local nonce = makeNonce()
+  noctalia.http({ url = API .. "/verify?nonce=" .. enc(nonce) }, function(r)
     local state = "down"
-    if r.ok then
-      local v = r.status == 200 and decode(r) or nil
-      state = (v and v.app == "noctalia-novel") and "ours" or "foreign"
+    if r.ok and r.status == 200 then
+      local v = decode(r)
+      local expected = sha256(token .. ":" .. nonce)
+      if v and v.app == "noctalia-novel" and v.proof == expected then
+        state = "ours"
+      else
+        state = "foreign"
+      end
+    elseif r.ok and r.status ~= 200 then
+      state = "foreign"
     end
     cb(state)
   end)
 end
 
 local function rawPost(path, tbl, cb)
-  local headers = authHeaders({ "Content-Type = application/json" })
+  local headers = authHeaders({ "Content-Type: application/json" })
   noctalia.http({
     url = API .. path, method = "POST",
     body = noctalia.json.encode(tbl),
@@ -288,7 +365,6 @@ local function finishStart(ok, why)
   local function flush()
     for _, cb in ipairs(w) do cb(ok, why) end
   end
-  -- The server always boots on freewebnovel: restore the chosen source
   if ok and S.provider ~= "freewebnovel" then
     rawPost("/provider/switch", { provider = S.provider }, flush)
   else
@@ -327,7 +403,6 @@ function update()
   end)
 end
 
--- Verify the backend (starting it if needed) before anything is sent to it
 local function startServer(cb)
   probe(function(state)
     if state == "ours" then
@@ -364,7 +439,6 @@ local function api(path, cb, retried)
   end)
 end
 
--- If the backend idle-exited, bring it back for covers without reloading the list
 local function ensureServer()
   startServer(function(up)
     if up and S.opened then render() end
@@ -388,8 +462,6 @@ local function chapterLabel(ch)
 end
 
 local function sortChapters(list)
-  -- Precompute the numeric value once per chapter: comparing with string.match
-  -- inside table.sort blows the async callback CPU budget on 3000+ chapters.
   for _, ch in ipairs(list) do
     if ch._n == nil then ch._n = chNumVal(ch.chapter) end
   end
@@ -499,8 +571,6 @@ local function stepChapter(delta)
   if ch then openChapter(ch) end
 end
 
--- j/k walk the paragraph cursor and scroll it into view (revealKey); at the
--- ends of a chapter they fall through to the neighbouring chapter, like manga.
 local function movePara(delta)
   if S.chLoading then return end
   local n = S.paraCount or 0
