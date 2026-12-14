@@ -4,6 +4,10 @@
     "share_url": "Link copiado"
   },
   "settings": {
+    "color_picker_backend": {
+      "description": "Qual seletor de cor a ferramenta Cor usa. No automático, usa a lupa nativa do shell quando disponível (correta em monitores rotacionados) e recorre ao hyprpicker; as outras opções forçam um seletor.",
+      "label": "Seletor de cor"
+    },
     "share_skip_popover": {
       "description": "Ignore o popover de compartilhamento e copie o link diretamente para a área de transferência. Uma notificação confirma a ação.",
       "label": "Copiar link diretamente"
