@@ -6871,3 +6871,16 @@ icon = "device-desktop"
 description = "Saves a monitor layout per set of displays and restores it on hotplug; new ones get max refresh and DPI scale."
 plugin_api = 56
 tags = ["bar", "niri", "panel", "service", "system", "utility"]
+
+[[plugin]]
+id = "deadduck-09/manga"
+name = "Manga Reader"
+version = "1.3.0"
+updated_at = 1797260169
+added_at = 1797260169
+author = "deadduck-09"
+license = "GPL-3.0-or-later"
+icon = "book"
+description = "Browse, search, save, and read manga and manhwa from WeebCentral in a Noctalia panel."
+plugin_api = 52
+tags = ["panel", "fun", "media"]
