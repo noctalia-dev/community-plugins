@@ -1,0 +1,108 @@
+id = "monkipot/rakoon"
+name = "Rakoon"
+version = "0.1.0"
+plugin_api = 52
+author = "monkipot"
+license = "MIT"
+dependencies = []
+tags = ["bar", "desktop", "panel", "service", "fun", "animation"]
+icon = "paw"
+description = "A raccoon living in your bar"
+
+[[setting]]
+key = "size"
+type = "int"
+label_key = "settings.size.label"
+default = 96
+min = 48
+max = 200
+
+[[setting]]
+key = "speed"
+type = "int"
+label_key = "settings.speed.label"
+default = 40
+min = 10
+max = 120
+
+[[setting]]
+key = "wander"
+type = "bool"
+label_key = "settings.wander.label"
+default = true
+
+[[setting]]
+key = "clickable"
+type = "bool"
+label_key = "settings.clickable.label"
+description_key = "settings.clickable.description"
+default = false
+
+[[setting]]
+key = "pet_layer"
+type = "select"
+label_key = "settings.pet_layer.label"
+options = [
+  { value = "bottom", label_key = "settings.pet_layer.bottom" },
+  { value = "top", label_key = "settings.pet_layer.top" },
+  { value = "overlay", label_key = "settings.pet_layer.overlay" },
+]
+default = "bottom"
+
+[[setting]]
+key = "start_detached"
+type = "bool"
+label_key = "settings.start_detached.label"
+default = false
+
+[[setting]]
+key = "sleep_after_min"
+type = "int"
+label_key = "settings.sleep_after_min.label"
+default = 10
+min = 1
+max = 120
+
+[[setting]]
+key = "bar_size"
+type = "int"
+label_key = "settings.bar_size.label"
+default = 26
+min = 20
+max = 40
+
+[[widget]]
+id = "pet"
+entry = "widget.luau"
+
+[[layer]]
+id = "desk"
+entry = "layer.luau"
+layer = "bottom"
+anchors = ["top", "left"]
+margins = { top = 0, left = 0 }
+width = 220
+height = 220
+output = "focused"
+click_through = true
+
+[[layer]]
+id = "place"
+entry = "place.luau"
+layer = "overlay"
+anchors = ["top", "bottom", "left", "right"]
+margins = { top = 0, left = 0, right = 0, bottom = 0 }
+output = "focused"
+click_through = false
+
+[[service]]
+id = "brain"
+entry = "service.luau"
+
+[[panel]]
+id = "menu"
+entry = "menu.luau"
+width = 200
+height = 150
+placement = "attached"
+open_near_click = true

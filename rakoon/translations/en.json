@@ -1,0 +1,22 @@
+{
+  "settings.size.label": "Pet size",
+  "settings.speed.label": "Walk speed",
+  "settings.wander.label": "Wander around the desktop",
+  "settings.clickable.label": "Clickable pet",
+  "settings.clickable.description": "Pet him by clicking him, he might love it",
+  "settings.pet_layer.label": "Desktop layer",
+  "settings.pet_layer.bottom": "Bottom",
+  "settings.pet_layer.top": "Top",
+  "settings.pet_layer.overlay": "Overlay",
+  "settings.start_detached.label": "On the desktop at startup",
+  "settings.sleep_after_min.label": "Sleep after (minutes)",
+  "settings.bar_size.label": "Bar head size",
+  "menu.recall": "Recall",
+  "menu.detach": "Detach",
+  "menu.place": "Place him",
+  "menu.settings": "Settings",
+  "tooltip.mood": "mood",
+  "tooltip.sleeping": "sleeping",
+  "tooltip.dancing": "dancing",
+  "tooltip.restless": "restless"
+}
