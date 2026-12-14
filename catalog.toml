@@ -6858,3 +6858,16 @@ description = "A progress bar to track how much time has elapsed in a day."
 deprecated = false
 plugin_api = 3
 tags = ["countdown", "clock", "time"]
+
+[[plugin]]
+id = "tiehung23/display-profiles"
+name = "Display Profiles"
+version = "1.4.0"
+updated_at = 1797258968
+added_at = 1797258968
+author = "TieHung23"
+license = "MIT"
+icon = "device-desktop"
+description = "Saves a monitor layout per set of displays and restores it on hotplug; new ones get max refresh and DPI scale."
+plugin_api = 56
+tags = ["bar", "niri", "panel", "service", "system", "utility"]
