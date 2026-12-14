@@ -30,10 +30,11 @@ SOFTWARE.
 2. Third-Party Apache-2.0 Assets
 ========================================================================
 
-- 37 monochrome runner glyph sets inside fonts/kumacat-v2.ttf and
-  color sprite packs (runners/dojo-panda/*, runners/flash-cat/*,
-  runners/light-stick-dance/*, runners/spinning-bonfire/*,
-  runners/uhooi/*, runners/wall-breaker/*):
+- 45 monochrome runner glyph sets inside fonts/kumacat-v3.ttf and
+  8 color sprite packs (runners/blinky-eyes/*, runners/dojo-panda/*,
+  runners/flash-cat/*, runners/light-stick-dance/*,
+  runners/spinning-bonfire/*, runners/sushi/*, runners/uhooi/*,
+  runners/wall-breaker/*):
   Copyright (c) Takuto Nakamura (@Kyome22) and RunnerGallery contributors
   Source: https://github.com/runcat-dev/RunnerGallery
   License: Apache License, Version 2.0 (full text below)

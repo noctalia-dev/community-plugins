@@ -1,11 +1,12 @@
 --!nonstrict
--- KumaCat bar widget: paces 43 animated runners (37 vector-font silhouettes +
--- 6 color sprite packs) against CPU, RAM, CPU Temp, or GPU load with 0-FPS idle sleep.
+-- KumaCat bar widget: paces 53 animated runners (45 vector-font silhouettes +
+-- 8 color sprite packs) against CPU, RAM, CPU Temp, or GPU load with idle sleep.
 
 local runnersData = require("./runners_data.luau")
-local runnerFont = noctalia.loadFont("fonts/kumacat-v2.ttf")
+local runnerFont = noctalia.loadFont("fonts/kumacat-v3.ttf")
 
 local RAINBOW_PALETTE = { "#FF5E7E", "#FFAA5A", "#FFEE55", "#55EE88", "#55AAFF", "#AA66FF" }
+local SLEEP_Z_FRAMES = { "z", "zZ", "zZz" }
 
 local TICK_MS = 60
 local WALK_MAX_MS = 340
@@ -82,6 +83,7 @@ local catSize = noctalia.getConfig("cat_size") or 24
 local speedMultiplier = math.clamp(tonumber(noctalia.getConfig("speed_multiplier")) or 1.0, 0.5, 2.0)
 local showMetricPercent = noctalia.getConfig("show_metric_percent") or false
 local sleepEnabled = noctalia.getConfig("sleep_enabled") ~= false
+local sleepIndicator = noctalia.getConfig("sleep_indicator") or "zzz"
 local sleepThreshold = noctalia.getConfig("sleep_threshold") or 5
 local turboThreshold = noctalia.getConfig("turbo_threshold") or 75
 local enableOverheatAlert = noctalia.getConfig("enable_overheat_alert") ~= false
@@ -96,6 +98,7 @@ local rainbowIndex = 1
 
 local idleElapsedMs = 0
 local isSleeping = false
+local sleepZIndex = 1
 local turboElapsedMs = 0
 local turboNotified = false
 
@@ -209,10 +212,10 @@ local function currentVisual(pace)
 end
 
 local lastPublishedKey = nil
-local function publishState(pace, glyph, imagePath, imageAspect, color, currentVal)
+local function publishState(pace, glyph, imagePath, imageAspect, color, currentVal, sleepText)
   local runner = activeRunner()
   local visualKey = imagePath or glyph or ""
-  local key = `{runner.id}|{visualKey}|{math.floor(currentVal)}|{color}|{pace}|{math.floor(cpuPercent)}|{math.floor(ramPercent)}|{math.floor(gpuPercent)}`
+  local key = `{runner.id}|{visualKey}|{math.floor(currentVal)}|{color}|{pace}|{sleepText or ""}|{math.floor(cpuPercent)}|{math.floor(ramPercent)}|{math.floor(gpuPercent)}`
   if key == lastPublishedKey then
     return
   end
@@ -224,6 +227,7 @@ local function publishState(pace, glyph, imagePath, imageAspect, color, currentV
     imagePath = imagePath,
     imageAspect = imageAspect,
     pace = pace,
+    sleepText = sleepText,
     color = color,
     driveMetric = driveMetric,
     metricValue = math.floor(currentVal),
@@ -241,8 +245,9 @@ local function render(pace)
   local currentVal = activeValue()
   local glyph, imagePath, imageAspect = currentVisual(pace)
   local color = resolveColor()
+  local sleepText = (pace == "sleep" and sleepIndicator == "zzz") and SLEEP_Z_FRAMES[sleepZIndex] or nil
 
-  publishState(pace, glyph, imagePath, imageAspect, color, currentVal)
+  publishState(pace, glyph, imagePath, imageAspect, color, currentVal, sleepText)
 
   local runnerNode
   if imagePath then
@@ -263,6 +268,16 @@ local function render(pace)
   end
 
   local children = { runnerNode }
+  if sleepText ~= nil then
+    table.insert(
+      children,
+      ui.label({
+        text = sleepText,
+        fontSize = 10,
+        color = "on_surface_variant",
+      })
+    )
+  end
   if showMetricPercent then
     local suffix = driveMetric == "temp" and cpuTempC ~= nil and `{math.floor(cpuTempC)}°C` or `{math.floor(currentVal)}%`
     table.insert(
@@ -360,8 +375,14 @@ function update()
   if pace == "sleep" then
     frameElapsed = 0
     frameIndex = 1
+    if activeTickMs == pollIntervalMs then
+      sleepZIndex = (sleepZIndex % #SLEEP_Z_FRAMES) + 1
+    else
+      sleepZIndex = 1
+    end
     setTickInterval(pollIntervalMs)
   else
+    sleepZIndex = 1
     setTickInterval(TICK_MS)
     frameElapsed += dt
     if frameElapsed >= duration then
@@ -406,6 +427,7 @@ function onConfigChanged()
   speedMultiplier = math.clamp(tonumber(noctalia.getConfig("speed_multiplier")) or 1.0, 0.5, 2.0)
   showMetricPercent = noctalia.getConfig("show_metric_percent") or false
   sleepEnabled = noctalia.getConfig("sleep_enabled") ~= false
+  sleepIndicator = noctalia.getConfig("sleep_indicator") or "zzz"
   sleepThreshold = noctalia.getConfig("sleep_threshold") or 5
   turboThreshold = noctalia.getConfig("turbo_threshold") or 75
   enableOverheatAlert = noctalia.getConfig("enable_overheat_alert") ~= false

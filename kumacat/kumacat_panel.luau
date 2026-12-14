@@ -1,24 +1,33 @@
 --!nonstrict
 -- KumaCat HUD panel: minimal companion header with shuffle, clickable
--- telemetry strip, and searchable/filterable 43-runner gallery.
+-- telemetry strip, and searchable/filterable 53-runner gallery.
 
 local runnersData = require("./runners_data.luau")
-local runnerFont = noctalia.loadFont("fonts/kumacat-v2.ttf")
+local runnerFont = noctalia.loadFont("fonts/kumacat-v3.ttf")
 
 local FUN_RUNNER_IDS = {
+  ["alien-wave"] = true,
+  ["blinky-eyes"] = true,
   ["cow-abduction"] = true,
+  ["cutting-chai"] = true,
+  ["dogeza"] = true,
   ["dojo-panda"] = true,
   ["dots"] = true,
   ["double-crank"] = true,
   ["escapement"] = true,
   ["flash-cat"] = true,
+  ["formula-car"] = true,
   ["hecken-link"] = true,
   ["icosahedron"] = true,
   ["lift-bro"] = true,
   ["light-stick-dance"] = true,
   ["record-player"] = true,
+  ["reindeer-sleigh"] = true,
   ["rubber-duck"] = true,
+  ["sisyphus"] = true,
   ["spinning-bonfire"] = true,
+  ["stick-figure"] = true,
+  ["sushi"] = true,
   ["uhooi"] = true,
   ["wall-breaker"] = true,
   ["wankel-engine"] = true,
@@ -278,7 +287,8 @@ render = function()
   local gpu = snapshot and snapshot.gpuPercent or 0
   local gpuTemp = snapshot and snapshot.gpuTemp
 
-  local paceWord = "Sleeping"
+  local sleepText = snapshot and snapshot.sleepText
+  local paceWord = sleepText and `Sleeping · {sleepText}` or "Sleeping"
   if pace == "walk" then
     paceWord = "Walking"
   elseif pace == "sprint" then
