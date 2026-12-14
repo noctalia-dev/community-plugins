@@ -1877,8 +1877,8 @@ rev = "8bf825d5dce2ba8548b36e597f5b450984c95452"
 [[plugin]]
 id = "felipeartur/ai-usagebar"
 name = "AI Usage"
-version = "2.16.2"
-updated_at = 1797199966
+version = "3.0.0"
+updated_at = 1797262807
 added_at = 1786903781
 author = "felipeartur"
 license = "MIT"
@@ -3510,8 +3510,8 @@ tags = ["ai", "wallpaper", "desktop"]
 [[plugin]]
 id = "nilsonlinux/world-radio"
 name = "World Radio"
-version = "1.4.0"
-updated_at = 1796770823
+version = "1.4.1"
+updated_at = 1797262844
 added_at = 1789561212
 author = "Nilsonlinux"
 license = "MIT"
@@ -6884,3 +6884,16 @@ icon = "book"
 description = "Browse, search, save, and read manga and manhwa from WeebCentral in a Noctalia panel."
 plugin_api = 52
 tags = ["panel", "fun", "media"]
+
+[[plugin]]
+id = "jonilchan/display-manager"
+name = "Display Manager"
+version = "0.7.1"
+updated_at = 1797262779
+added_at = 1797262779
+author = "jonilchan"
+license = "MIT"
+icon = "device-desktop"
+description = "Arrange displays with a timed preview and safe, persistent configuration."
+plugin_api = 43
+tags = ["niri", "hyprland", "system", "bar", "panel", "service", "shortcut"]
