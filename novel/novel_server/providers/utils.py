@@ -41,7 +41,8 @@ _pool: list = []
 _pool_lock = threading.Lock()
 
 
-def _get(url: str, headers: dict, timeout: int, attempts: int = 3, data=None):
+def _get(url: str, headers: dict, timeout: int, attempts: int = 3, data=None,
+         follow: bool = True):
     # A burst of new connections (a grid of covers) sometimes gets its TLS
     # handshake refused; those connection-level failures are retried with a
     # fresh session after a short backoff. HTTP error statuses are not.
@@ -52,7 +53,8 @@ def _get(url: str, headers: dict, timeout: int, attempts: int = 3, data=None):
             s = _SessionClass(**_SESSION_KW)
         try:
             if data is None:
-                r = s.get(url, headers=headers, timeout=timeout)
+                r = s.get(url, headers=headers, timeout=timeout,
+                          allow_redirects=follow)
             else:
                 r = s.post(url, headers=headers, data=data, timeout=timeout)
         except Exception:
@@ -141,7 +143,7 @@ def fetch(url: str, extra_headers: dict | None = None, timeout: int = 30,
         except ValueError:
             wait = 0
         wait = max(wait, _RATE_WAIT * (attempt + 1))
-        print(f"[novel-utils] 429 from site, waiting {wait:.0f}s: {url}")
+        print(f"[novel-utils] 429 from site, waiting {wait:.0f}s: {host}")
         _backoff(host, wait)
     r.raise_for_status()
     return r.text
@@ -153,11 +155,33 @@ def fetch_json(url: str, extra_headers: dict | None = None, timeout: int = 30):
                                   **(extra_headers or {})}, timeout))
 
 
+# Covers are only fetched from these domains and their subdomains.
+# Keep novel/README.md in sync.
+IMAGE_DOMAINS = (
+    "freewebnovel.com",
+    "chikari.moe",
+    "novelping.com",
+)
+IMAGE_TYPES = {"image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"}
+
+
 def fetch_bytes(url: str, timeout: int = 30) -> tuple[bytes, str]:
-    """GET url, return (body_bytes, content_type). Used for image proxy."""
-    r = _get(url, BASE_HEADERS, timeout)
-    r.raise_for_status()
-    return r.content, r.headers.get("Content-Type", "image/jpeg")
+    """GET an approved cover URL, return (body_bytes, content_type)."""
+    u = urlsplit(url)
+    host = u.netloc.lower()
+    allowed = (
+        u.scheme == "https"
+        and re.fullmatch(r"[a-z0-9.-]+", host) is not None
+        and any(host == d or host.endswith("." + d) for d in IMAGE_DOMAINS)
+    )
+    if not allowed:
+        print(f"[novel-utils] blocked cover host: {host!r}")
+        raise ValueError("URL not allowed")
+    r = _get(url, BASE_HEADERS, timeout, follow=False)
+    ctype = r.headers.get("Content-Type", "").split(";")[0].strip().lower()
+    if r.status_code != 200 or ctype not in IMAGE_TYPES:
+        raise ValueError("upstream did not return an image")
+    return r.content, ctype
 
 
 # ── TTL cache (shared across all providers) ────────────────────────────────
