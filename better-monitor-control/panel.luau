@@ -9,6 +9,8 @@ local ddcBusMap = {} -- connector -> i2c bus number string
 local selectedName = nil
 local openOutput = nil
 local preserveSelectionOnOpen = false
+local outputSubId = nil
+local ignoreFirstSnapshot = false
 local brightnessMap = {} -- connector -> 0..100
 local ddcAvailable = false
 local mirrorAvailable = false
@@ -112,7 +114,7 @@ end
 local function refreshOutputs(autoSelectFocused)
 	local raw = noctalia.outputs() or {}
 	monitors = {}
-	local focusedName = (noctalia.focusedOutput and noctalia.focusedOutput()) or nil
+	local focusedName = (noctalia.focusedOutputName and noctalia.focusedOutputName()) or nil
 	local hasExternal = false
 	for _, o in ipairs(raw) do
 		local m = {
@@ -282,6 +284,35 @@ local function pushBrightness(connector, val, isFinal)
 	end
 end
 
+local function restoreMirrorPositions(cb)
+	local cmds = {}
+	for _, m in ipairs(monitors) do
+		table.insert(cmds, "umbriel config unset output." .. m.name .. ".position 2>/dev/null || true")
+	end
+	if #cmds == 0 then
+		if cb then cb() end
+		return
+	end
+	noctalia.runAsync({ "sh", "-c", table.concat(cmds, "; ") }, function()
+		if cb then cb() end
+	end)
+end
+
+local function buildFocusWarpCmd(srcName, monitorCount)
+	-- Wait for wl-mirror to map, then temporarily enable cursor.follows_focus and cycle focus
+	-- so BOTH keyboard focus and the physical mouse cursor warp onto srcName (never left trapped on target).
+	local maxSteps = tostring(math.max(2, monitorCount + 1))
+	return table.concat({
+		"for i in 1 2 3 4 5 6 7 8 9 10 11 12; do umbriel windows | grep -q 'at.yrlf.wl_mirror' && break; sleep 0.1; done",
+		"sleep 0.1",
+		"umbriel config set input.cursor.follows_focus true",
+		"umbriel msg output-focus-next",
+		"for s in $(seq 1 " .. maxSteps .. "); do umbriel outputs | awk -v o='" .. srcName .. "' '$1==o{f=1;next} f && /Focused: yes/{exit 0} f && /Focused: no/{exit 1}' && break; umbriel msg output-focus-next; sleep 0.05; done",
+		"sleep 0.05",
+		"umbriel config unset input.cursor.follows_focus",
+	}, "; ")
+end
+
 local function setDisplayMode(mode, explicitSource)
 	if #monitors < 2 then return end
 	if mode == "extend" then
@@ -291,6 +322,11 @@ local function setDisplayMode(mode, explicitSource)
 		statusMsg = ""
 		render()
 		noctalia.runAsync({ "pkill", "-x", "wl-mirror" })
+		restoreMirrorPositions(function()
+			for _, m in ipairs(monitors) do
+				noctalia.runAsync({ "umbriel", "msg", "workspace-switch", "--index", "1", "--output", m.name })
+			end
+		end)
 		return
 	end
 	if mirrorActive and (not explicitSource or explicitSource == mirrorSource) then
@@ -314,10 +350,28 @@ local function setDisplayMode(mode, explicitSource)
 	mirrorSource = src.name
 	statusMsg = ""
 	render()
+	panel.close()
 	noctalia.runAsync({ "pkill", "-x", "wl-mirror" }, function()
-		for _, target in ipairs(targets) do
-			noctalia.runAsync({ "wl-mirror", "--fullscreen-output", target, src.name })
-		end
+		restoreMirrorPositions(function()
+			local pending = #targets
+			local monCount = #monitors
+			for i, target in ipairs(targets) do
+				local offset = tostring(10000 * i)
+				-- Isolate mirrored target in logical space, switch it to its last workspace, then launch wl-mirror.
+				noctalia.runAsync(
+					{ "umbriel", "config", "set", "output." .. target .. ".position", "[" .. offset .. ", " .. offset .. "]" },
+					function()
+						noctalia.runAsync({ "umbriel", "msg", "workspace-switch", "--index", "5", "--output", target }, function()
+							noctalia.runAsync({ "wl-mirror", "--fullscreen-output", target, src.name })
+							pending = pending - 1
+							if pending == 0 then
+								noctalia.runAsync({ "sh", "-c", buildFocusWarpCmd(src.name, monCount) })
+							end
+						end)
+					end
+				)
+			end
+		end)
 	end)
 end
 
@@ -337,7 +391,21 @@ local function applyDrop(dragName, target)
 	if not anchorName or anchorName == dragName then return end
 
 	local snapshot = cloneMonitors()
+	local keepMon = openOutput and findMonitor(openOutput)
+	local keepX = keepMon and keepMon.x or nil
+	local keepY = keepMon and keepMon.y or nil
+
 	if not logic.placeRelative(monitors, dragName, anchorName, dir) then return end
+
+	-- Keep the monitor holding this panel at its current global (x, y) so the cursor never jumps away.
+	if keepMon and keepX and keepY then
+		local dx = keepX - keepMon.x
+		local dy = keepY - keepMon.y
+		for _, m in ipairs(monitors) do
+			m.x = m.x + dx
+			m.y = m.y + dy
+		end
+	end
 
 	local updates = {}
 	for _, m in ipairs(monitors) do
@@ -672,19 +740,6 @@ render = function()
 			ui.label({ text = "Better Monitor Control", fontSize = 14, fontWeight = "bold" }),
 			ui.spacer({ flexGrow = 1 }),
 			ui.label({ text = statusMsg, fontSize = 11, color = "on_surface_variant" }),
-			ui.button({
-				key = "refresh-btn",
-				glyph = "refresh",
-				glyphSize = 13,
-				variant = "ghost",
-				controlSize = "sm",
-				tooltip = "Refresh",
-				onClick = function()
-					statusMsg = ""
-					refreshOutputs()
-					render()
-				end,
-			}),
 		}),
 
 		ui.row({ gap = 6 }, monButtons),
@@ -778,6 +833,27 @@ function onOpen()
 	preserveSelectionOnOpen = false
 	refreshOutputs(autoSelect)
 	render()
+
+	-- Event-driven live output updates while panel is open (0% CPU idle, no polling).
+	if not outputSubId and noctalia.compositor and noctalia.compositor.subscribe then
+		ignoreFirstSnapshot = true
+		outputSubId = noctalia.compositor.subscribe({ events = { "outputs" } }, function(event)
+			if event == "reset" or event == "error" then return end
+			if ignoreFirstSnapshot then
+				ignoreFirstSnapshot = false
+				return
+			end
+			refreshOutputs(false)
+			render()
+		end)
+	end
+end
+
+function onClose()
+	if outputSubId and noctalia.compositor and noctalia.compositor.unsubscribe then
+		noctalia.compositor.unsubscribe(outputSubId)
+		outputSubId = nil
+	end
 end
 
 function onIpc(event, payload)

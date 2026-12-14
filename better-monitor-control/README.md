@@ -11,8 +11,8 @@ A better way to configure displays on the **Umbriel** Wayland compositor with No
 - **Per-monitor refresh rate presets:** Reads supported refresh rates for the active resolution from `umbriel outputs` and shows them as a 1-row button bar.
 - **Unified internal and external brightness:** Reads laptop sysfs backlight (`/sys/class/backlight/*`) directly, and controls external displays via per-bus `ddcutil` (`--bus <N>`) with write coalescing so dragging the slider does not flood the I2C bus.
 - **Drag-and-drop layout:** Arrange displays left, right, above, below, or swap them. Directional drop zones ignore redundant no-op drops and lift the dragged card while moving.
-- **Extend / Mirror mode:** Switch between Extend and Mirror (`wl-mirror`) with an adaptive `Source → Mirrored` preview where clicking a target display switches the mirror source.
-- **No background polling:** Runs only while the panel is open and follows Noctalia's active theme and `shell.corner_radius_scale`.
+- **Extend / Mirror mode:** Switch between Extend and Mirror (`wl-mirror`) with an adaptive `Source → Mirrored` preview where clicking a target display switches the mirror source. During Mirror mode, target displays are isolated at runtime so the pointer and focus stay locked on the source display.
+- **Event-driven live updates:** Subscribes to Umbriel's `outputs` stream only while the panel is open (0% CPU when idle, no polling), auto-selects the monitor where the panel is opened, and follows Noctalia's active theme and `shell.corner_radius_scale`.
 
 ## Plugin
 
@@ -57,6 +57,7 @@ Recommended Umbriel window rule for Mirror mode (`wl-mirror`) so the mirror cove
 [[window_rule]]
 match.app_id = "^at\\.yrlf\\.wl_mirror$"
 default_fullscreen = true
+default_pinned = true
 border_width = 0
 ```
 
@@ -77,6 +78,7 @@ noctalia msg plugin 1kaye/better-monitor-control:panel all brightness <0-100>
   - `umbriel config validate -c ~/.config/umbriel/.config.toml.tmp` — validates config before applying.
   - `noctalia msg brightness-set <connector> <0-100>` — adjusts internal laptop backlight.
   - `ddcutil detect --brief`, `ddcutil [--bus N] getvcp 10 --brief`, `ddcutil [--bus N] setvcp 10 <0-100> --noverify` — reads and sets external monitor brightness.
+  - `umbriel config set/unset output.<target>.position`, `umbriel msg workspace-switch`, `umbriel config set/unset input.cursor.follows_focus`, `umbriel msg output-focus-next` — isolates mirrored target displays and keeps focus/cursor on the source output while Mirror mode is active (runtime-only, never edits `config.toml`).
   - `pgrep -ax wl-mirror`, `pkill -x wl-mirror`, `wl-mirror --fullscreen-output <target> <source>` — manages Mirror/Extend mode.
   - `sh -c "sleep 0.15 && noctalia msg panel-close ... && noctalia msg panel-open ..."` — re-centers the floating panel after scale or layout changes.
 - **No network access:** The plugin makes zero network requests.
