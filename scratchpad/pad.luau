@@ -16,7 +16,7 @@
 local dataDir       = noctalia.pluginDataDir()
 local notesFile     = dataDir .. "/notes.json"
 local stateFile     = dataDir .. "/state.json"
-local openFolderCmd = "xdg-open '" .. dataDir .. "'"
+local openFolderCmd = { "xdg-open", dataDir }
 
 -- Tick rate for update() (auto-save + delete timeout + save-result repaint).
 -- This is a persistent setting: call it once at load time, not on every tick.
@@ -42,6 +42,7 @@ local CONFIRM_MS     = 4000   -- armed delete auto-cancels after this
 local ARM_CONFIRM_MS = 400    -- a confirm click sooner than this is a double-click
 
 local notes       = {}      -- array of { id, text, time, mtime }
+local loaded      = false   -- notes have been read from disk at least once
 local currentId   = nil
 local dirty       = false
 local saveError   = false   -- last writeFile failed; surfaced in the footer
@@ -84,6 +85,7 @@ local function color(token)
   local base, alpha = token:match("^([^/]+)/(%d*%.?%d+)$")
   if not base then base, alpha = token, nil end
   local pair = PALETTE[base]
+  if not pair then return token end
   local hex = (COLOR_MODE == "dark") and pair[1] or pair[2]
   if alpha then return hex .. string.format("%02x", math.floor(tonumber(alpha) * 255 + 0.5)) end
   return hex
@@ -196,9 +198,18 @@ end
 
 local function saveNotes()
   lastAttempt = nowMs()   -- counted even on failure, for the retry back-off
-  -- Only an explicit `false` means failure; a host returning nothing still
-  -- counts as success.
-  if noctalia.writeFile(notesFile, noctalia.json.encode(notes)) == false then
+  -- Atomic write: only an explicit `false` means failure, so a host returning
+  -- nothing still counts as success. Write to a temp file in the same directory
+  -- and rename it over notes.json, so a truncated/full-disk write can never
+  -- destroy the only good copy. On failure `dirty` stays true for a later retry.
+  local tmpFile = notesFile .. ".tmp"
+  local encoded = noctalia.json.encode(notes)
+  if noctalia.writeFile(tmpFile, encoded) == false then
+    saveError = true
+    return
+  end
+  if noctalia.renameFile(tmpFile, notesFile) == false then
+    noctalia.removeFile(tmpFile)
     saveError = true
     return
   end
@@ -215,14 +226,14 @@ local function loadNotes()
   end
   if ok and type(decoded) == "table" and #decoded > 0 then
     -- Keep only usable entries so a half-corrupt file cannot crash the pad.
-    local loaded = {}
+    local usable = {}
     for _, n in ipairs(decoded) do
       if type(n) == "table" and type(n.id) == "string" then
-        loaded[#loaded + 1] = n
+        usable[#usable + 1] = n
       end
     end
-    if #loaded > 0 then
-      notes = loaded
+    if #usable > 0 then
+      notes = usable
       -- Type-harden what a corrupt or hand-edited file may bend: a non-string
       -- text would crash every :match call further on.
       local normalized = false
@@ -254,18 +265,21 @@ local function loadNotes()
     end
   end
 
-  -- Fresh start. If notes.json was unreadable, keep it as a backup first.
+  -- Fresh start. An unreadable notes.json is kept as a backup before it is
+  -- replaced. If that backup fails, leave the original file untouched (no
+  -- saveNotes), but still give the user an in-memory note to work with.
+  local backupOk = true
   if raw and raw ~= "" then
-    noctalia.writeFile(dataDir .. "/notes.json.bak", raw)
+    backupOk = noctalia.writeFile(dataDir .. "/notes.json.bak", raw) ~= false
   end
-  notes = {}
-  local first = makeNote("")
-  notes[1] = first
-  currentId = first.id
-  dirty = false
-  saveError = false
-  saveNotes()
-  persistLastId()
+  notes = { makeNote("") }
+  currentId = notes[1].id
+  saveError = not backupOk
+  dirty = not backupOk   -- retry the write once the disk is writable again
+  if backupOk then
+    saveNotes()
+    persistLastId()
+  end
 end
 
 -- A sticky note has no title field: its name is the first line of its body.
@@ -340,6 +354,7 @@ local function newNote(firstText)
   currentId = n.id
   persistLastId()
   editorGen += 1
+  dirty = true          -- stay pending if the save fails, so update() retries
   saveNotes()
   startAnimation(ANIM_SWITCH)
 end
@@ -367,6 +382,7 @@ local function deleteNote(id)
   end
   clearPending()
   hoverRow, hoverBtn = nil, nil
+  dirty = true          -- stay pending if the save fails, so update() retries
   saveNotes()
   if switched then startAnimation(ANIM_SWITCH) else render() end
 end
@@ -440,7 +456,7 @@ render = function()
         maxLines = 1,
       }),
       -- Squared-off delete control, drawn as a 20×20 block: ui.button has no
-      -- radius prop, so a custom block is the way to get 方正 corners. It
+      -- radius prop, so a custom block is the way to get square corners. It
       -- tints red on hover and turns solid red while delete is armed.
       ui.row({
         key = "del-" .. id,
@@ -550,7 +566,10 @@ render = function()
 end
 
 function onOpen(_context)
-  loadNotes()
+  -- The panel is persistent: closing only hides it, so the in-memory notes
+  -- survive. Only load from disk on the first open — reloading later would
+  -- overwrite unsaved edits (e.g. a save that failed when the panel closed).
+  if not loaded then loadNotes(); loaded = true end
   clearPending()
   hoverRow, hoverBtn = nil, nil
   savedAt = nowMs()
