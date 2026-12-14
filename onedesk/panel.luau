@@ -26,18 +26,25 @@ local renderLimit = shared.RENDER_FIRST
 local renderTruncated = false
 
 local filesSnap = noctalia.state.get(shared.STATE_FILES) or {}
+local pickerSnap = noctalia.state.get(shared.STATE_PICKER) or {}
 local prefsSnap = noctalia.state.get(shared.STATE_PREFS) or shared.normalizePreferences(nil)
 local clockSnap = noctalia.state.get(shared.STATE_CLOCK)
 local statusSnap = noctalia.state.get(shared.STATE_STATUS)
 
-local pathDraft = nil
-local pathDirty = false
-local pathInputRev = 0
-local lastFolderSeq = tonumber(filesSnap.folderSeq) or 0
 local fileSearch = ""
 local fileSearchRev = 0
 local fileFocus = false
-local confirmTrashPath = nil
+local confirmTrashTarget = nil
+local selectedFiles = {}
+local confirmGroupTrash = nil
+
+local pickerSelected = {}
+local pickerSearch = ""
+local pickerSearchRev = 0
+local pickerPathDraft = type(pickerSnap.currentDir) == "string" and pickerSnap.currentDir or ""
+local pickerPathRev = 0
+local lastPickerDir = pickerPathDraft
+local lastPickerOpen = pickerSnap.open == true
 
 local actionSeq = 0
 
@@ -139,6 +146,88 @@ local function currentClock()
   )
 end
 
+local function clearFileSelection()
+  selectedFiles = {}
+  confirmGroupTrash = nil
+end
+
+local function pruneSelectionToSnapshot()
+  local curRoot = type(filesSnap.rootDir) == "string" and filesSnap.rootDir or ""
+  local curSeq = tonumber(filesSnap.folderSeq) or 0
+  local items = type(filesSnap.items) == "table" and filesSnap.items or {}
+  local validPaths = {}
+  for _, item in ipairs(items) do
+    if type(item) == "table" and type(item.path) == "string" then
+      validPaths[item.path] = item
+    end
+  end
+  local nextSelected = {}
+  local count = 0
+  for path, entry in pairs(selectedFiles) do
+    local liveItem = validPaths[path]
+    if liveItem ~= nil and type(entry) == "table" and entry.rootDir == curRoot and entry.folderSeq == curSeq then
+      nextSelected[path] = entry
+      count += 1
+    end
+  end
+  selectedFiles = nextSelected
+  if confirmGroupTrash ~= nil then
+    if confirmGroupTrash.rootDir ~= curRoot or confirmGroupTrash.folderSeq ~= curSeq or count == 0 then
+      confirmGroupTrash = nil
+    else
+      for _, entry in ipairs(confirmGroupTrash.items or {}) do
+        if selectedFiles[entry.path] == nil then
+          confirmGroupTrash = nil
+          break
+        end
+      end
+    end
+  end
+end
+
+local function activeSelectedMap()
+  local curRoot = type(filesSnap.rootDir) == "string" and filesSnap.rootDir or ""
+  local curSeq = tonumber(filesSnap.folderSeq) or 0
+  local map = {}
+  for path, entry in pairs(selectedFiles) do
+    if type(entry) == "table" and entry.rootDir == curRoot and entry.folderSeq == curSeq then
+      map[path] = true
+    end
+  end
+  return map
+end
+
+local function selectAllListedFiles()
+  if not panelOpen or pickerSnap.open == true then
+    return
+  end
+  local curRoot = type(filesSnap.rootDir) == "string" and filesSnap.rootDir or ""
+  if curRoot == "" or filesSnap.loading == true then
+    return
+  end
+  local curSeq = tonumber(filesSnap.folderSeq) or 0
+  local listed = uiViews.filterItems(type(filesSnap.items) == "table" and filesSnap.items or {}, fileSearch)
+  local nextSel = {}
+  for _, item in ipairs(listed) do
+    if type(item) == "table" and type(item.path) == "string" and type(item.name) == "string" then
+      local itemRoot = type(item.rootDir) == "string" and item.rootDir or curRoot
+      if itemRoot == curRoot then
+        nextSel[item.path] = {
+          name = item.name,
+          path = item.path,
+          rootDir = itemRoot,
+          folderSeq = curSeq,
+        }
+      end
+    end
+  end
+  selectedFiles = nextSel
+  confirmTrashTarget = nil
+  confirmGroupTrash = nil
+  fileFocus = false
+  render(true)
+end
+
 render = function(preserveLimit)
   if not panelOpen then
     return
@@ -167,37 +256,25 @@ render = function(preserveLimit)
     end,
 
     files = filesSnap,
-    pathDraft = pathDraft ~= nil and pathDraft or ((type(filesSnap.rootDir) == "string" and filesSnap.rootDir ~= "") and filesSnap.rootDir or ""),
-    pathInputRev = pathInputRev,
-    onPathChange = function(val)
-      pathDraft = tostring(val or "")
-      pathDirty = true
-      fileFocus = false
-    end,
-    onApplyPath = function(val)
-      local nextPath = shared.trim(val ~= nil and tostring(val) or (pathDraft or ""))
-      pathDraft = nextPath
-      pathDirty = false
-      fileFocus = false
-      pathInputRev += 1
-      dispatchAction("set_folder", { path = nextPath })
-      render(false)
-    end,
-    onBrowseFolder = function()
-      fileFocus = false
-      dispatchAction("choose_folder", {})
-    end,
+    selectedFiles = activeSelectedMap(),
+    confirmGroup = confirmGroupTrash,
     onImportFiles = function()
+      confirmTrashTarget = nil
+      confirmGroupTrash = nil
       fileFocus = false
-      dispatchAction("import_files", {})
+      dispatchAction("open_picker", {})
     end,
     onRefreshFiles = function()
+      confirmTrashTarget = nil
+      clearFileSelection()
       fileFocus = false
       dispatchAction("refresh_files", { announce = true })
     end,
     sortBy = prefsSnap.sortBy or "name",
     onSetSort = function(sortBy)
       prefsSnap.sortBy = sortBy
+      confirmTrashTarget = nil
+      confirmGroupTrash = nil
       fileFocus = false
       uiViews.clearFileRowCache()
       dispatchAction("set_sort", { sortBy = sortBy })
@@ -208,58 +285,309 @@ render = function(preserveLimit)
     fileFocus = fileFocus,
     onFileSearchChange = function(val)
       fileSearch = tostring(val or "")
-      confirmTrashPath = nil
+      confirmTrashTarget = nil
+      confirmGroupTrash = nil
       fileFocus = true
       render(false)
     end,
     onClearFileSearch = function()
       fileSearch = ""
+      confirmTrashTarget = nil
+      confirmGroupTrash = nil
       fileFocus = false
       fileSearchRev += 1
       render(false)
     end,
-    confirmTrashPath = confirmTrashPath,
+    confirmTrashPath = confirmTrashTarget and confirmTrashTarget.path or nil,
+    confirmTrashRoot = confirmTrashTarget and confirmTrashTarget.rootDir or nil,
+    onToggleFileSelect = function(item)
+      if type(item) ~= "table" or type(item.path) ~= "string" or type(item.name) ~= "string" then
+        return
+      end
+      local curRoot = type(filesSnap.rootDir) == "string" and filesSnap.rootDir or ""
+      local itemRoot = type(item.rootDir) == "string" and item.rootDir or curRoot
+      if curRoot == "" or itemRoot ~= curRoot then
+        return
+      end
+      local curSeq = tonumber(filesSnap.folderSeq) or 0
+      confirmTrashTarget = nil
+      confirmGroupTrash = nil
+      fileFocus = false
+      if selectedFiles[item.path] ~= nil then
+        selectedFiles[item.path] = nil
+      else
+        selectedFiles[item.path] = {
+          name = item.name,
+          path = item.path,
+          rootDir = itemRoot,
+          folderSeq = curSeq,
+        }
+      end
+      render(true)
+    end,
+    onSelectFile = function(item)
+      if type(item) ~= "table" or type(item.path) ~= "string" or type(item.name) ~= "string" then
+        return
+      end
+      local curRoot = type(filesSnap.rootDir) == "string" and filesSnap.rootDir or ""
+      local itemRoot = type(item.rootDir) == "string" and item.rootDir or curRoot
+      if curRoot == "" or itemRoot ~= curRoot then
+        return
+      end
+      local curSeq = tonumber(filesSnap.folderSeq) or 0
+      confirmTrashTarget = nil
+      confirmGroupTrash = nil
+      fileFocus = false
+
+      local onlyThisSelected = false
+      if selectedFiles[item.path] ~= nil then
+        local total = 0
+        for _ in pairs(selectedFiles) do
+          total += 1
+        end
+        onlyThisSelected = (total == 1)
+      end
+      if onlyThisSelected then
+        selectedFiles = {}
+      else
+        selectedFiles = {
+          [item.path] = {
+            name = item.name,
+            path = item.path,
+            rootDir = itemRoot,
+            folderSeq = curSeq,
+          },
+        }
+      end
+      render(true)
+    end,
+    onSelectAllFiles = function()
+      selectAllListedFiles()
+    end,
+    onClearSelection = function()
+      confirmTrashTarget = nil
+      clearFileSelection()
+      fileFocus = false
+      render(true)
+    end,
+    onRequestGroupTrash = function()
+      local curRoot = type(filesSnap.rootDir) == "string" and filesSnap.rootDir or ""
+      local curSeq = tonumber(filesSnap.folderSeq) or 0
+      if curRoot == "" then
+        return
+      end
+      local ordered = {}
+      local items = type(filesSnap.items) == "table" and filesSnap.items or {}
+      for _, item in ipairs(items) do
+        if type(item) == "table" and type(item.path) == "string" then
+          local entry = selectedFiles[item.path]
+          if type(entry) == "table" and entry.rootDir == curRoot and entry.folderSeq == curSeq then
+            table.insert(ordered, entry)
+          end
+        end
+      end
+      if #ordered == 0 then
+        clearFileSelection()
+        render(true)
+        return
+      end
+      confirmTrashTarget = nil
+      confirmGroupTrash = {
+        items = ordered,
+        rootDir = curRoot,
+        folderSeq = curSeq,
+      }
+      fileFocus = false
+      render(true)
+    end,
+    onConfirmGroupTrash = function()
+      if type(confirmGroupTrash) ~= "table" or type(confirmGroupTrash.items) ~= "table" or #confirmGroupTrash.items == 0 then
+        confirmGroupTrash = nil
+        render(true)
+        return
+      end
+      local targetRoot = confirmGroupTrash.rootDir
+      local targetSeq = confirmGroupTrash.folderSeq
+      local names = {}
+      for _, entry in ipairs(confirmGroupTrash.items) do
+        if type(entry) == "table" and type(entry.name) == "string" and entry.rootDir == targetRoot and entry.folderSeq == targetSeq then
+          table.insert(names, entry.name)
+        end
+      end
+      clearFileSelection()
+      fileFocus = false
+      if #names > 0 then
+        dispatchAction("trash_files", {
+          names = names,
+          expectedRoot = targetRoot,
+          folderSeq = targetSeq,
+        })
+      end
+      render(true)
+    end,
+    onCancelGroupTrash = function()
+      confirmGroupTrash = nil
+      fileFocus = false
+      render(true)
+    end,
     onPinFile = function(item)
       if type(item) == "table" and item.name then
+        confirmGroupTrash = nil
         fileFocus = false
-        dispatchAction("toggle_pin_file", { name = item.name })
+        dispatchAction("toggle_pin_file", {
+          name = item.name,
+          expectedRoot = item.rootDir or filesSnap.rootDir,
+          folderSeq = filesSnap.folderSeq,
+        })
       end
     end,
     onOpenFile = function(item)
       if type(item) == "table" and item.name then
-        confirmTrashPath = nil
+        confirmTrashTarget = nil
+        confirmGroupTrash = nil
         fileFocus = false
-        dispatchAction("open_file", { name = item.name })
+        dispatchAction("open_file", {
+          name = item.name,
+          expectedRoot = item.rootDir or filesSnap.rootDir,
+          folderSeq = filesSnap.folderSeq,
+        })
         render(true)
       end
     end,
     onCopyFile = function(item)
       if type(item) == "table" and item.name then
-        confirmTrashPath = nil
+        confirmTrashTarget = nil
+        confirmGroupTrash = nil
         fileFocus = false
-        dispatchAction("copy_file", { name = item.name })
+        dispatchAction("copy_file", {
+          name = item.name,
+          expectedRoot = item.rootDir or filesSnap.rootDir,
+          folderSeq = filesSnap.folderSeq,
+        })
         render(true)
       end
     end,
     onRequestTrash = function(item)
       if type(item) == "table" and item.path then
-        confirmTrashPath = item.path
+        confirmGroupTrash = nil
+        confirmTrashTarget = {
+          path = item.path,
+          rootDir = item.rootDir or filesSnap.rootDir,
+          name = item.name,
+          folderSeq = filesSnap.folderSeq,
+        }
         fileFocus = false
         render(true)
       end
     end,
     onConfirmTrash = function(item)
       if type(item) == "table" and item.name then
-        confirmTrashPath = nil
+        local targetRoot = (confirmTrashTarget and confirmTrashTarget.rootDir) or item.rootDir or filesSnap.rootDir
+        local targetSeq = (confirmTrashTarget and confirmTrashTarget.folderSeq) or filesSnap.folderSeq
+        local targetName = (confirmTrashTarget and confirmTrashTarget.name) or item.name
+        local targetPath = (confirmTrashTarget and confirmTrashTarget.path) or item.path
+        confirmTrashTarget = nil
+        confirmGroupTrash = nil
+        if type(targetPath) == "string" then
+          selectedFiles[targetPath] = nil
+        end
         fileFocus = false
-        dispatchAction("trash_file", { name = item.name })
+        dispatchAction("trash_file", {
+          name = targetName,
+          expectedRoot = targetRoot,
+          folderSeq = targetSeq,
+        })
         render(true)
       end
     end,
     onCancelTrash = function()
-      confirmTrashPath = nil
+      confirmTrashTarget = nil
       fileFocus = false
       render(true)
+    end,
+
+    picker = pickerSnap,
+    pickerSelected = pickerSelected,
+    pickerSearch = pickerSearch,
+    pickerSearchRev = pickerSearchRev,
+    pickerPathDraft = pickerPathDraft,
+    pickerPathRev = pickerPathRev,
+    onPickerClose = function()
+      pickerSelected = {}
+      pickerSearch = ""
+      dispatchAction("picker_close", {})
+    end,
+    onPickerUp = function()
+      if type(pickerSnap.parentDir) == "string" and pickerSnap.parentDir ~= "" then
+        dispatchAction("picker_navigate", { path = pickerSnap.parentDir })
+      end
+    end,
+    onPickerHome = function()
+      if type(pickerSnap.homeDir) == "string" and pickerSnap.homeDir ~= "" then
+        dispatchAction("picker_navigate", { path = pickerSnap.homeDir })
+      end
+    end,
+    onPickerPathChange = function(val)
+      pickerPathDraft = tostring(val or "")
+    end,
+    onPickerApplyPath = function(val)
+      local nextPath = val ~= nil and tostring(val) or (pickerPathDraft or "")
+      pickerPathDraft = nextPath
+      pickerPathRev += 1
+      dispatchAction("picker_manual_path", { path = nextPath })
+    end,
+    onPickerToggleHidden = function()
+      dispatchAction("picker_toggle_hidden", {})
+    end,
+    onPickerSearchChange = function(val)
+      pickerSearch = tostring(val or "")
+      render(false)
+    end,
+    onPickerClearSearch = function()
+      pickerSearch = ""
+      pickerSearchRev += 1
+      render(false)
+    end,
+    onPickerOpenDir = function(entry)
+      if type(entry) == "table" and type(entry.fullPath) == "string" then
+        dispatchAction("picker_navigate", { path = entry.fullPath })
+      end
+    end,
+    onPickerToggleFile = function(entry)
+      if type(entry) == "table" and type(entry.fullPath) == "string" and not entry.isDir then
+        if pickerSelected[entry.fullPath] then
+          pickerSelected[entry.fullPath] = nil
+        else
+          pickerSelected[entry.fullPath] = true
+        end
+        render(true)
+      end
+    end,
+    onPickerSelectAll = function(visibleEntries)
+      if type(visibleEntries) == "table" then
+        for _, entry in ipairs(visibleEntries) do
+          if type(entry) == "table" and not entry.isDir and type(entry.fullPath) == "string" then
+            pickerSelected[entry.fullPath] = true
+          end
+        end
+        render(true)
+      end
+    end,
+    onPickerClearSelection = function()
+      pickerSelected = {}
+      render(true)
+    end,
+    onPickerConfirmImport = function()
+      local sources = {}
+      local entries = type(pickerSnap.entries) == "table" and pickerSnap.entries or {}
+      for _, entry in ipairs(entries) do
+        if type(entry) == "table" and not entry.isDir and type(entry.fullPath) == "string" and pickerSelected[entry.fullPath] == true then
+          table.insert(sources, entry.fullPath)
+        end
+      end
+      if #sources > 0 then
+        dispatchAction("import_selected", { sources = sources })
+      end
     end,
 
     error = filesSnap.error,
@@ -277,19 +605,41 @@ end
 
 noctalia.state.watch(shared.STATE_FILES, function(value)
   local prevRoot = filesSnap.rootDir
+  local prevSeq = tonumber(filesSnap.folderSeq) or 0
+  local prevRefreshSeq = tonumber(filesSnap.refreshSeq) or 0
   filesSnap = type(value) == "table" and value or {}
-  local nextFolderSeq = tonumber(filesSnap.folderSeq) or 0
-  local folderExplicit = nextFolderSeq ~= lastFolderSeq
-  lastFolderSeq = nextFolderSeq
-  if type(filesSnap.rootDir) == "string" and filesSnap.rootDir ~= "" and (folderExplicit or pathDraft == nil or (not pathDirty and pathDraft == "")) then
-    pathDraft = filesSnap.rootDir
-    pathDirty = false
-    pathInputRev += 1
+  local nextSeq = tonumber(filesSnap.folderSeq) or 0
+  local nextRefreshSeq = tonumber(filesSnap.refreshSeq) or 0
+  local rootChanged = (filesSnap.rootDir ~= prevRoot) or (nextSeq ~= prevSeq)
+  local refreshed = nextRefreshSeq ~= prevRefreshSeq
+  if rootChanged or refreshed or filesSnap.loading == true then
+    confirmTrashTarget = nil
+    clearFileSelection()
+  else
+    pruneSelectionToSnapshot()
   end
-  confirmTrashPath = nil
   uiViews.clearFileRowCache()
   if panelOpen then
-    render(filesSnap.rootDir == prevRoot)
+    render(not rootChanged)
+  end
+end)
+
+noctalia.state.watch(shared.STATE_PICKER, function(value)
+  pickerSnap = type(value) == "table" and value or {}
+  local isOpen = pickerSnap.open == true
+  local curDir = type(pickerSnap.currentDir) == "string" and pickerSnap.currentDir or ""
+  local contextChanged = (isOpen ~= lastPickerOpen) or (curDir ~= lastPickerDir)
+  lastPickerOpen = isOpen
+  lastPickerDir = curDir
+  if contextChanged then
+    pickerSelected = {}
+    pickerSearch = ""
+    pickerSearchRev += 1
+    pickerPathDraft = curDir
+    pickerPathRev += 1
+  end
+  if panelOpen then
+    render(not contextChanged)
   end
 end)
 
@@ -297,13 +647,7 @@ noctalia.state.watch(shared.STATE_PREFS, function(value)
   local prev = prefsSnap
   local nextPrefs = shared.normalizePreferences(value)
   prefsSnap = nextPrefs
-  local deskChanged = nextPrefs.deskFolder ~= prev.deskFolder
-  if deskChanged and nextPrefs.deskFolder ~= "" then
-    pathDraft = nextPrefs.deskFolder
-    pathDirty = false
-    pathInputRev += 1
-  end
-  if panelOpen and (deskChanged or nextPrefs.sortBy ~= prev.sortBy) then
+  if panelOpen and nextPrefs.sortBy ~= prev.sortBy then
     render(true)
   end
 end)
@@ -328,18 +672,21 @@ function onOpen(_context)
   panelOpen = false
   fillQueued = false
   fileFocus = false
-  confirmTrashPath = nil
+  confirmTrashTarget = nil
+  clearFileSelection()
+  pickerSelected = {}
+  pickerSearch = ""
   filesSnap = noctalia.state.get(shared.STATE_FILES) or {}
+  pickerSnap = noctalia.state.get(shared.STATE_PICKER) or {}
+  if pickerSnap.open == true then
+    dispatchAction("picker_close", {})
+    pickerSnap = { open = false }
+  end
+  lastPickerOpen = false
+  lastPickerDir = ""
   prefsSnap = shared.normalizePreferences(noctalia.state.get(shared.STATE_PREFS))
   clockSnap = noctalia.state.get(shared.STATE_CLOCK)
   statusSnap = noctalia.state.get(shared.STATE_STATUS)
-
-  local initialRoot = (type(filesSnap.rootDir) == "string" and filesSnap.rootDir ~= "") and filesSnap.rootDir
-    or ((type(prefsSnap.deskFolder) == "string" and prefsSnap.deskFolder ~= "") and prefsSnap.deskFolder or "")
-  pathDraft = initialRoot
-  pathDirty = false
-  lastFolderSeq = tonumber(filesSnap.folderSeq) or 0
-  pathInputRev += 1
 
   noctalia.state.set(shared.STATE_PANEL_OPEN, true)
   clockSnap = noctalia.state.get(shared.STATE_CLOCK) or clockSnap
@@ -358,8 +705,13 @@ function onClose()
   panelOpen = false
   fillQueued = false
   fileFocus = false
-  pathDirty = false
-  confirmTrashPath = nil
+  confirmTrashTarget = nil
+  clearFileSelection()
+  pickerSelected = {}
+  pickerSearch = ""
+  if pickerSnap.open == true then
+    dispatchAction("picker_close", {})
+  end
   noctalia.state.set(shared.STATE_PANEL_OPEN, false)
   resetCallbacks()
   clearRowCallbacks()
@@ -372,7 +724,9 @@ function onExit(_signal)
   panelOpen = false
   fillQueued = false
   fileFocus = false
-  pathDirty = false
+  confirmTrashTarget = nil
+  clearFileSelection()
+  pickerSelected = {}
   noctalia.state.set(shared.STATE_PANEL_OPEN, false)
   resetCallbacks()
   clearRowCallbacks()
@@ -386,8 +740,21 @@ function onConfigChanged()
   end
 end
 
+function onKey(chord, pressed, _isRepeat)
+  if type(chord) ~= "string" then
+    return
+  end
+  if chord == "Ctrl+A" and pressed == true then
+    if panelOpen and pickerSnap.open ~= true then
+      selectAllListedFiles()
+    end
+  end
+end
+
 function onIpc(event, _payload)
   if event == "refresh" then
+    clearFileSelection()
+    confirmTrashTarget = nil
     dispatchAction("refresh_files", { announce = true })
   elseif event == "close" then
     panel.close()

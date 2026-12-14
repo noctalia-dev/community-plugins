@@ -1,13 +1,13 @@
 {
   "widget_tooltip": "Open OneDesk",
   "settings": {
-    "default_desk_folder": {
-      "label": "Default desk folder",
-      "description": "Initial directory displayed in the Files section (supports ~ and environment variables)."
+    "storage_dir": {
+      "label": "Storage directory",
+      "description": "Location where OneDesk stores imported and managed files. Leave empty to use the default XDG data directory."
     },
     "show_hidden_files": {
       "label": "Show hidden files",
-      "description": "Include dotfiles when scanning the desk folder."
+      "description": "Include dotfiles when scanning OneDesk storage."
     },
     "use_trash_on_remove": {
       "label": "Move files to Trash",
@@ -15,7 +15,7 @@
     },
     "auto_sync_interval_sec": {
       "label": "Auto-sync interval (seconds)",
-      "description": "Check folder modification time while the panel is open (0 disables automatic checks)."
+      "description": "Check OneDesk storage modification time while the panel is open (0 disables automatic checks)."
     },
     "clock_use_24h": {
       "label": "Use 24-hour clock",
@@ -37,9 +37,6 @@
   "panel": {
     "title": "OneDesk",
     "close": "Close",
-    "files_path_placeholder": "Desk folder path (e.g. ~/Desktop)",
-    "apply": "Apply",
-    "browse": "Browse",
     "import": "Import",
     "refresh": "Refresh",
     "sort_label": "Sort:",
@@ -48,9 +45,9 @@
     "sort_size": "Size",
     "search_files_placeholder": "Filter files...",
     "clear": "Clear",
-    "files_loading": "Scanning folder...",
-    "files_empty": "No files in this folder yet",
-    "files_empty_hint": "Use Import to copy files here or clear your filter.",
+    "files_loading": "Scanning files...",
+    "files_empty": "OneDesk is empty",
+    "files_empty_hint": "Use Import to copy files into OneDesk or clear your filter.",
     "files_no_matches": "No matching files",
     "folder_tag": "Folder",
     "pin": "Pin",
@@ -64,9 +61,28 @@
     "confirm_delete": "Confirm Delete",
     "delete": "Delete",
     "cancel": "Cancel",
+    "selection_count": "{count} selected",
+    "select_file": "Toggle selection",
+    "deselect_file": "Deselect",
+    "delete_selected": "Delete Selected",
+    "confirm_trash_group_prompt": "Move {count} selected item(s) to Trash?",
+    "confirm_delete_group_prompt": "Permanently delete {count} selected item(s)?",
     "showing_partial": "Showing {shown} of {total} items...",
     "load_more": "Load more",
-    "folder_summary": "{folder} ({count} items)",
-    "status_ready": "Ready"
+    "items_count": "{count} items",
+    "status_ready": "Ready",
+    "stale_delete_rejected": "Storage state changed; stale remove request cancelled",
+    "picker_up": "Parent folder",
+    "picker_home": "Home folder",
+    "picker_go": "Go",
+    "picker_path_placeholder": "Navigate or enter folder/file path",
+    "picker_filter_placeholder": "Filter...",
+    "picker_hidden": "Toggle hidden files",
+    "picker_select_all": "Select All",
+    "picker_selected_count": "{count} selected",
+    "picker_confirm_import": "Import ({count})",
+    "picker_open_dir": "Open folder",
+    "picker_empty": "This folder is empty",
+    "picker_no_matches": "No matching items"
   }
 }

@@ -102,13 +102,35 @@ function M.runAll()
   check("files.isSafeBasename", function()
     assertTrue(files.isSafeBasename("notes.txt"))
     assertTrue(files.isSafeBasename(".env"))
+    assertTrue(files.isSafeBasename("  leading and trailing  "))
+    assertTrue(files.isSafeBasename("line1\nline2.txt"), "valid Linux newline filename allowed")
+    assertTrue(files.isSafeBasename("$HOME_quote (1).txt"))
     assertEq(files.isSafeBasename(""), false)
     assertEq(files.isSafeBasename("."), false)
     assertEq(files.isSafeBasename(".."), false)
     assertEq(files.isSafeBasename("a/b"), false)
     assertEq(files.isSafeBasename("a\0b"), false)
-    assertEq(files.isSafeBasename("bad\nname"), false)
+    assertEq(files.isSafeBasename("bad\rname"), false)
+    assertEq(files.isSafeBasename("bad" .. string.char(27) .. "esc"), false)
     assertEq(files.isSafeBasename(string.rep("a", 256)), false)
+  end)
+
+  check("files.literalPaths_and_noZenityPickers", function()
+    assertEq(files.pickFolder, nil, "Zenity folder picker must be removed")
+    assertEq(files.pickImportFiles, nil, "Zenity file picker must be removed")
+    assertTrue(files.isValidLiteralPath("/tmp/  leading/file "))
+    assertTrue(files.isValidLiteralPath("/tmp/$HOME/line1\nline2 (1).txt"))
+    assertTrue(files.isValidLiteralPath("/tmp/~backup.md"))
+    assertEq(files.isValidLiteralPath("/tmp/../evil"), false)
+    assertEq(files.isValidLiteralPath("/tmp/a\0b"), false)
+    assertEq(files.isValidLiteralPath("relative/path"), false)
+
+    local child = files.joinChildPath("/tmp/$HOME", "  file  ")
+    assertEq(child, "/tmp/$HOME/  file  ", "joinChildPath must not trim or expand env vars")
+    local nlChild = files.joinChildPath("/tmp/dir ", "a\nb.txt")
+    assertEq(nlChild, "/tmp/dir /a\nb.txt", "joinChildPath must preserve spaces and newlines")
+    assertEq(files.parentLiteralPath("/tmp/$HOME/  sub "), "/tmp/$HOME")
+    assertEq(files.parentLiteralPath("/tmp"), "/")
   end)
 
   check("files.nextCollisionName", function()
@@ -151,6 +173,128 @@ function M.runAll()
   end)
 
   if usingHostMock and hostMock ~= nil then
+    check("files.resolveStorageDir_and_initStorageDir_mock", function()
+      -- Priority 1: Explicit storageDir config overrides XDG_DATA_HOME and HOME
+      hostMock.setEnv({ HOME = "/home/test", XDG_DATA_HOME = "/xdg/data" })
+      hostMock.setConfig({ storageDir = "/custom/vault" })
+      local pCfg, eCfg = files.resolveStorageDir()
+      assertEq(eCfg, nil)
+      assertEq(pCfg, "/custom/vault")
+
+      hostMock.setConfig({ storageDir = "/custom/vault/" })
+      local pCfgSlash = files.resolveStorageDir()
+      assertEq(pCfgSlash, "/custom/vault", "trailing slash stripped cleanly")
+
+      hostMock.setConfig({ storageDir = "/custom/space_dir " })
+      local pCfgTrail = files.resolveStorageDir()
+      assertEq(pCfgTrail, "/custom/space_dir ", "must not trim trailing spaces on valid literal path")
+
+      -- Invalid explicit storageDir values must fail safely without falling back to XDG or HOME
+      for _, badStorage in ipairs({
+        "relative/dir",
+        "   ",
+        "  /tmp/leading_space",
+        "~/mydesk",
+        "$HOME/mydesk",
+        "/tmp/../evil",
+        "/tmp/./sub",
+        "/tmp/.",
+        "/tmp/..",
+        "/tmp/bad\0null",
+      }) do
+        hostMock.setConfig({ storageDir = badStorage })
+        local pBad, eBad = files.resolveStorageDir()
+        assertEq(pBad, nil, "invalid storageDir must fail closed without fallback: " .. tostring(badStorage))
+        assertTrue(type(eBad) == "string" and eBad ~= "")
+      end
+
+      -- Priority 2 & 3: Empty/unset storageDir falls back to XDG_DATA_HOME/onedesk then HOME/.local/share/onedesk
+      hostMock.setConfig({ storageDir = "" })
+      local p1, e1 = files.resolveStorageDir()
+      assertEq(e1, nil)
+      assertEq(p1, "/xdg/data/onedesk")
+
+      hostMock.setConfig({})
+      hostMock.setEnv({ HOME = "/home/test/", XDG_DATA_HOME = "/xdg/data/" })
+      local p2 = files.resolveStorageDir()
+      assertEq(p2, "/xdg/data/onedesk", "trailing slashes trimmed cleanly")
+
+      hostMock.setEnv({ HOME = "/home/test" })
+      local pUnset, eUnset = files.resolveStorageDir()
+      assertEq(eUnset, nil)
+      assertEq(pUnset, "/home/test/.local/share/onedesk")
+
+      hostMock.setEnv({ HOME = "/home/test/", XDG_DATA_HOME = "" })
+      local pEmpty, eEmpty = files.resolveStorageDir()
+      assertEq(eEmpty, nil)
+      assertEq(pEmpty, "/home/test/.local/share/onedesk")
+
+      hostMock.setEnv({ HOME = "/home/test", XDG_DATA_HOME = "relative/xdg" })
+      local pRel, eRel = files.resolveStorageDir()
+      assertEq(pRel, nil, "relative XDG_DATA_HOME must fail closed")
+      assertTrue(type(eRel) == "string" and eRel ~= "")
+
+      hostMock.setEnv({ HOME = "/home/test", XDG_DATA_HOME = "/tmp/../escape" })
+      local pTrav = files.resolveStorageDir()
+      assertEq(pTrav, nil, "traversal in XDG_DATA_HOME must fail closed")
+
+      hostMock.setEnv({ HOME = "" })
+      local pNoHome, eNoHome = files.resolveStorageDir()
+      assertEq(pNoHome, nil, "missing HOME must fail closed")
+      assertTrue(type(eNoHome) == "string" and eNoHome ~= "")
+
+      -- initStorageDir creates missing directory with mode 0700 and never leaks path in error strings
+      hostMock.setConfig({})
+      hostMock.setEnv({ HOME = "/home/test", XDG_DATA_HOME = "/auto_xdg" })
+      hostMock.setAvailableCommands({ mkdir = true })
+      local mkdirCalls = {}
+      hostMock.setAsyncHandler(function(cmd)
+        table.insert(mkdirCalls, cmd)
+        local target = cmd[#cmd]
+        hostMock.setDir(target, 200)
+        return { exitCode = 0, timedOut = false, stdout = "", stderr = "" }
+      end)
+      local initOk, initDir, initErr = false, nil, nil
+      files.initStorageDir(function(ok, dir, err)
+        initOk = ok
+        initDir = dir
+        initErr = err
+      end)
+      assertTrue(initOk, "initStorageDir must auto-create storage dir: " .. tostring(initErr))
+      assertEq(initDir, "/auto_xdg/onedesk")
+      assertTrue(mkdirCalls[1] ~= nil and mkdirCalls[1][1] == "mkdir" and mkdirCalls[1][2] == "-p" and mkdirCalls[1][3] == "-m" and mkdirCalls[1][4] == "0700" and mkdirCalls[1][5] == "--" and mkdirCalls[1][6] == "/auto_xdg/onedesk")
+
+      -- Permission error in mkdir fails closed and strips raw storage path from UI error
+      hostMock.setEnv({ HOME = "/home/test", XDG_DATA_HOME = "/locked_xdg" })
+      hostMock.setAsyncHandler(function(cmd)
+        return { exitCode = 1, timedOut = false, stdout = "", stderr = "mkdir: cannot create directory '" .. cmd[#cmd] .. "': Permission denied" }
+      end)
+      local permOk, permDir, permErr = true, nil, nil
+      files.initStorageDir(function(ok, dir, err)
+        permOk = ok
+        permDir = dir
+        permErr = err
+      end)
+      assertEq(permOk, false, "initStorageDir must fail closed on permission error")
+      assertEq(permDir, nil)
+      assertTrue(type(permErr) == "string" and permErr:find("Permission denied", 1, true) ~= nil)
+      assertEq(permErr:find("/locked_xdg/onedesk", 1, true), nil, "UI-facing error must not expose storage path")
+
+      -- Regular file blocking storage directory fails closed
+      hostMock.setEnv({ HOME = "/home/test", XDG_DATA_HOME = "/blocked_xdg" })
+      hostMock.setFile("/blocked_xdg/onedesk", "not-a-dir", 10)
+      local fileBlockOk = true
+      files.initStorageDir(function(ok)
+        fileBlockOk = ok
+      end)
+      assertEq(fileBlockOk, false, "existing regular file at storage root must fail closed")
+
+      hostMock.setAsyncHandler(nil)
+      hostMock.setAvailableCommands({})
+      hostMock.setConfig({})
+      hostMock.setEnv({ HOME = "/home/test" })
+    end)
+
     check("files.containment_open_vs_trash_mock", function()
       hostMock.setDir("/desk", 100)
       hostMock.setFile("/desk/ok.txt", "hello", 100)
@@ -302,6 +446,73 @@ function M.runAll()
       assertEq(#scanEntries, files.MAX_SCAN_ENTRIES, "must cap entries at MAX_SCAN_ENTRIES")
       assertEq(scanMtime, 123)
       assertEq(scanTruncated, true, "must report truncated=true when exceeding MAX_SCAN_ENTRIES")
+      assertEq(scanEntries[1].rootDir, "/bigdesk", "each entry must record exact rootDir")
+    end)
+
+    check("files.literal_import_and_native_picker_mock", function()
+      local pickerRoot = "/picker_src"
+      hostMock.setDir(pickerRoot, 55)
+      hostMock.setDir(pickerRoot .. "/sub dir", 55)
+      local trickyNames = {
+        "  lead and trail  ",
+        "$HOME_cost.txt",
+        "~tilde.md",
+        "multi\nline.txt",
+        "unicodé (1).bin",
+      }
+      for _, name in ipairs(trickyNames) do
+        hostMock.setFile(pickerRoot .. "/" .. name, "payload", 55)
+      end
+
+      local pickOk, pickEntries, pickErr = false, nil, nil
+      files.scanPickerDirectory(pickerRoot, true, 10, nil, nil, function(ok, entries, err)
+        pickOk = ok
+        pickEntries = entries
+        pickErr = err
+      end)
+      assertTrue(pickOk, "scanPickerDirectory must succeed: " .. tostring(pickErr))
+      assertEq(#pickEntries, 6)
+      assertTrue(pickEntries[1].isDir == true and pickEntries[1].name == "sub dir", "directories must sort first")
+
+      local exactPaths = {}
+      for _, e in ipairs(pickEntries) do
+        if not e.isDir then
+          table.insert(exactPaths, e.fullPath)
+        end
+      end
+      assertEq(#exactPaths, 5)
+
+      hostMock.setDir("/desk_dest", 55)
+      hostMock.setAvailableCommands({ python3 = true })
+      local capturedArgv = nil
+      hostMock.setAsyncHandler(function(cmd)
+        capturedArgv = cmd
+        return { exitCode = 0, timedOut = false, stdout = '{"imported":[],"errors":[]}', stderr = "" }
+      end)
+
+      local impOk = false
+      files.importFiles(exactPaths, "/desk_dest", "/plugin/helpers/fs_ops.py", function(ok)
+        impOk = ok
+      end)
+      assertTrue(impOk, "importFiles must pass literal paths without error")
+      assertTrue(capturedArgv ~= nil and capturedArgv[4] == "--" and capturedArgv[5] == "/desk_dest")
+
+      local passedSet = {}
+      for idx = 6, #capturedArgv do
+        passedSet[capturedArgv[idx]] = true
+      end
+      for _, expectedPath in ipairs(exactPaths) do
+        assertTrue(passedSet[expectedPath] == true, "Literal path altered before python3 helper: " .. expectedPath)
+      end
+
+      local missingOk = true
+      files.scanPickerDirectory("/nonexistent_picker_dir", false, 10, nil, nil, function(ok)
+        missingOk = ok
+      end)
+      assertEq(missingOk, false, "scanPickerDirectory must fail gracefully on missing dir")
+
+      hostMock.setAsyncHandler(nil)
+      hostMock.setAvailableCommands({})
     end)
   else
     check("files.max_scan_entries_constant", function()
@@ -377,21 +588,60 @@ function M.runAll()
         return nil
       end
 
+      local function findStringMatch(node, pattern)
+        if type(node) ~= "table" then return nil end
+        local props = node.props or {}
+        for _, field in ipairs({ "text", "value", "placeholder", "tooltip" }) do
+          local v = props[field]
+          if type(v) == "string" and v:find(pattern, 1, true) ~= nil then
+            return field .. ":" .. v
+          end
+        end
+        for _, child in ipairs(node.children or {}) do
+          local hit = findStringMatch(child, pattern)
+          if hit then return hit end
+        end
+        return nil
+      end
+
       uiViews.clearRowCache()
+      local storageSecretRoot = "/home/test/.local/share/onedesk"
       local baseCtx = {
         activeTab = "calculator",
         clock = { timeText = "12:34", dateText = "Mon, Dec 14, 2026" },
         useTrash = false,
-        confirmTrashPath = "/desk/a.txt",
+        confirmTrashPath = storageSecretRoot .. "/a.txt",
+        confirmTrashRoot = storageSecretRoot,
         files = {
-          rootDir = "/desk",
+          rootDir = storageSecretRoot,
           items = {
-            { name = "a.txt", path = "/desk/a.txt", isDir = false, size = 10, mtime = 10, pinned = false },
+            { name = "a.txt", path = storageSecretRoot .. "/a.txt", rootDir = storageSecretRoot, isDir = false, size = 10, mtime = 10, pinned = false },
           },
         },
       }
       local builtFiles = uiViews.buildPanel(baseCtx)
       assertEq(builtFiles.tree.props.key, "onedesk-panel-single")
+
+      -- Ensure storage path and all folder-configuration controls are completely absent from rendered UI
+      assertEq(findStringMatch(builtFiles.tree, storageSecretRoot), nil, "UI must never display permanent storage path")
+      assertEq(findStringMatch(builtFiles.tree, ".local/share"), nil, "UI must never display XDG share path")
+      for _, forbiddenKey in ipairs({ "files-path-bar", "status-folder", "desk-path-0", "section-calculator", "calc-keypad", "calc-input-row", "header-nav-sep" }) do
+        local hit = findNode(builtFiles.tree, function(n)
+          return type(n.props) == "table" and n.props.key == forbiddenKey
+        end)
+        assertEq(hit, nil, "Forbidden node present: " .. forbiddenKey)
+      end
+      for _, forbiddenText in ipairs({ "Apply", "Browse", "Select Folder" }) do
+        local hitBtn = findNode(builtFiles.tree, function(n)
+          return n.type == "button" and n.props.text == forbiddenText
+        end)
+        assertEq(hitBtn, nil, "Removed folder-config button present: " .. forbiddenText)
+      end
+
+      local statusSummary = findNode(builtFiles.tree, function(n)
+        return type(n.props) == "table" and n.props.key == "status-summary"
+      end)
+      assertTrue(statusSummary ~= nil and statusSummary.props.text == noctalia.tr("panel.items_count", { count = 1 }), "status-summary must show item count without path")
 
       local filesSection = findNode(builtFiles.tree, function(n)
         return type(n.props) == "table" and n.props.key == "section-files"
@@ -406,12 +656,96 @@ function M.runAll()
       local confirmBtn = findNode(builtFiles.tree, function(n)
         return n.type == "button" and n.props.text == noctalia.tr("panel.confirm_delete")
       end)
-      assertTrue(confirmBtn ~= nil, "useTrash=false must show confirm_delete label")
+      assertTrue(confirmBtn ~= nil, "useTrash=false must show confirm_delete label when root matches")
+
+      -- Mismatched confirmTrashRoot (stale folder switch guard) must NOT show confirm button
+      uiViews.clearRowCache()
+      baseCtx.confirmTrashRoot = "/other_desk"
+      local builtStaleConfirm = uiViews.buildPanel(baseCtx)
+      local staleConfirmBtn = findNode(builtStaleConfirm.tree, function(n)
+        return n.type == "button" and n.props.text == noctalia.tr("panel.confirm_delete")
+      end)
+      assertEq(staleConfirmBtn, nil, "Mismatched confirmTrashRoot must suppress stale delete confirmation")
+      baseCtx.confirmTrashRoot = storageSecretRoot
+      uiViews.clearRowCache()
+      builtFiles = uiViews.buildPanel(baseCtx)
 
       local copyFileBtn = findNode(builtFiles.tree, function(n)
         return n.type == "button" and n.props.tooltip == noctalia.tr("panel.copy_file")
       end)
       assertTrue(copyFileBtn ~= nil, "Copy File button must remain present")
+
+      -- Multi-select visual indication, selection bar, and group delete confirmation
+      uiViews.clearRowCache()
+      local multiCtx = {
+        clock = { timeText = "12:34", dateText = "Mon, Dec 14, 2026" },
+        useTrash = true,
+        files = {
+          rootDir = storageSecretRoot,
+          folderSeq = 2,
+          items = {
+            { name = "a.txt", path = storageSecretRoot .. "/a.txt", rootDir = storageSecretRoot, isDir = false, size = 10, mtime = 10, pinned = false },
+            { name = "b.txt", path = storageSecretRoot .. "/b.txt", rootDir = storageSecretRoot, isDir = false, size = 20, mtime = 20, pinned = false },
+            { name = "c.txt", path = storageSecretRoot .. "/c.txt", rootDir = storageSecretRoot, isDir = false, size = 30, mtime = 30, pinned = false },
+          },
+        },
+        selectedFiles = {
+          [storageSecretRoot .. "/a.txt"] = true,
+          [storageSecretRoot .. "/c.txt"] = true,
+        },
+      }
+      local builtMulti = uiViews.buildPanel(multiCtx)
+      local rowA = findNode(builtMulti.tree, function(n)
+        return type(n.props) == "table" and n.props.key == ("file-row-" .. storageSecretRoot .. "/a.txt")
+      end)
+      local rowB = findNode(builtMulti.tree, function(n)
+        return type(n.props) == "table" and n.props.key == ("file-row-" .. storageSecretRoot .. "/b.txt")
+      end)
+      assertTrue(rowA ~= nil and rowA.props.border == "primary" and rowA.props.borderWidth == 1, "selected row must show primary border")
+      assertTrue(rowB ~= nil and (rowB.props.borderWidth or 0) == 0, "unselected row must not show primary selection border")
+      local checkA = findNode(rowA, function(n)
+        return type(n.props) == "table" and n.props.key == ("file-check-" .. storageSecretRoot .. "/a.txt")
+      end)
+      local checkB = findNode(rowB, function(n)
+        return type(n.props) == "table" and n.props.key == ("file-check-" .. storageSecretRoot .. "/b.txt")
+      end)
+      assertTrue(checkA ~= nil and checkA.props.glyph == "square-check" and checkA.props.selected == true, "selected row checkbox must show checked glyph")
+      assertTrue(checkB ~= nil and checkB.props.glyph == "square" and checkB.props.selected == false, "unselected row checkbox must show square glyph")
+      local nameBtnA = findNode(rowA, function(n)
+        return type(n.props) == "table" and n.props.key == ("file-select-" .. storageSecretRoot .. "/a.txt")
+      end)
+      assertTrue(nameBtnA ~= nil and nameBtnA.props.contentAlign == "start", "filename button must use valid contentAlign='start'")
+      local selCountLbl = findNode(builtMulti.tree, function(n)
+        return type(n.props) == "table" and n.props.key == "selection-count-label"
+      end)
+      assertTrue(selCountLbl ~= nil and selCountLbl.props.text == noctalia.tr("panel.selection_count", { count = 2 }))
+      local selAllBtn = findNode(builtMulti.tree, function(n)
+        return type(n.props) == "table" and n.props.key == "select-all-btn"
+      end)
+      assertTrue(selAllBtn ~= nil and selAllBtn.props.text == noctalia.tr("panel.picker_select_all"))
+      local delSelBtn = findNode(builtMulti.tree, function(n)
+        return type(n.props) == "table" and n.props.key == "delete-selected-btn"
+      end)
+      assertTrue(delSelBtn ~= nil and delSelBtn.props.text == noctalia.tr("panel.delete_selected"))
+
+      -- Matching group delete confirmation shows count; mismatched root suppresses it
+      multiCtx.confirmGroup = {
+        rootDir = storageSecretRoot,
+        folderSeq = 2,
+        items = { { name = "a.txt" }, { name = "c.txt" } },
+      }
+      local builtGroupConfirm = uiViews.buildPanel(multiCtx)
+      local confirmPromptLbl = findNode(builtGroupConfirm.tree, function(n)
+        return type(n.props) == "table" and n.props.key == "group-delete-confirm-label"
+      end)
+      assertTrue(confirmPromptLbl ~= nil and confirmPromptLbl.props.text == noctalia.tr("panel.confirm_trash_group_prompt", { count = 2 }))
+
+      multiCtx.confirmGroup.rootDir = "/other_storage"
+      local builtStaleGroup = uiViews.buildPanel(multiCtx)
+      local staleConfirmLbl = findNode(builtStaleGroup.tree, function(n)
+        return type(n.props) == "table" and n.props.key == "group-delete-confirm-label"
+      end)
+      assertEq(staleConfirmLbl, nil, "Mismatched confirmGroup.rootDir must suppress stale group confirmation")
 
       for _, forbiddenKey in ipairs({ "section-calculator", "calc-keypad", "calc-input-row", "header-nav-sep" }) do
         local hit = findNode(builtFiles.tree, function(n)
@@ -449,6 +783,35 @@ function M.runAll()
         return n.type == "button" and n.props.text == noctalia.tr("panel.clear")
       end)
       assertTrue(noMatchClearBtn ~= nil, "Clear button must render in files-no-matches")
+
+      -- Native multi-file import picker view renders without Zenity and without Select Folder
+      local builtPicker = uiViews.buildPanel({
+        clock = { timeText = "12:34", dateText = "Mon, Dec 14, 2026" },
+        picker = {
+          open = true,
+          mode = "folder",
+          currentDir = "/src",
+          parentDir = "/",
+          homeDir = "/home/test",
+          entries = {
+            { name = "sub", fullPath = "/src/sub", isDir = true, size = 0 },
+            { name = "pic.png", fullPath = "/src/pic.png", isDir = false, size = 2048 },
+          },
+        },
+        pickerSelected = { ["/src/pic.png"] = true },
+      })
+      local pickerSection = findNode(builtPicker.tree, function(n)
+        return type(n.props) == "table" and n.props.key == "section-picker"
+      end)
+      assertTrue(pickerSection ~= nil, "Native import picker section must render")
+      local importBtn = findNode(pickerSection, function(n)
+        return n.type == "button" and n.props.text == noctalia.tr("panel.picker_confirm_import", { count = 1 })
+      end)
+      assertTrue(importBtn ~= nil and importBtn.props.selected == true, "Import (1) primary button must render")
+      local selectFolderBtn = findNode(pickerSection, function(n)
+        return n.type == "button" and n.props.text == "Select Folder"
+      end)
+      assertEq(selectFolderBtn, nil, "Select Folder button must never render even with legacy mode")
     end)
   end
   check("shared.normalizePreferences_and_atomicJson", function()
@@ -463,27 +826,30 @@ function M.runAll()
       pinnedFiles = {
         ["ok.txt"] = true,
         [".env"] = true,
+        ["line1\nline2.txt"] = true,
         ["."] = true,
         [".."] = true,
         ["bad/path"] = true,
         ["bad\0null"] = true,
-        ["bad\nctrl"] = true,
+        ["bad\rctrl"] = true,
         ["bad" .. string.char(1) .. "soh"] = true,
         ["bad" .. string.char(127) .. "del"] = true,
         [string.rep("p", 256)] = true,
         ["notbool"] = "yes",
       },
     })
-    assertEq(prefs.deskFolder, "~/Desktop")
+    assertEq(prefs.deskFolder, nil, "obsolete deskFolder must not persist in normalized preferences")
     assertEq(prefs.activeTab, "files")
     assertEq(prefs.sortBy, "mtime")
     assertEq(prefs.pinnedFiles["ok.txt"], true)
     assertEq(prefs.pinnedFiles[".env"], true)
+    assertEq(prefs.pinnedFiles["line1\nline2.txt"], true)
     assertEq(prefs.pinnedFiles["."], nil)
     assertEq(prefs.pinnedFiles[".."], nil)
     assertEq(prefs.pinnedFiles["bad/path"], nil)
     assertEq(prefs.pinnedFiles["bad\0null"], nil)
-    assertEq(prefs.pinnedFiles["bad\nctrl"], nil)
+    assertEq(prefs.pinnedFiles["bad\rctrl"], nil)
+    assertEq(shared.normalizePreferences({ deskFolder = "/tmp/custom" }).deskFolder, nil)
     assertEq(prefs.pinnedFiles["bad" .. string.char(1) .. "soh"], nil)
     assertEq(prefs.pinnedFiles["bad" .. string.char(127) .. "del"], nil)
     assertEq(prefs.pinnedFiles[string.rep("p", 256)], nil)
@@ -495,8 +861,9 @@ function M.runAll()
     assertTrue(wrote, writeErr)
     local readBack, readErr = shared.readJsonFile(tmpPath)
     assertTrue(type(readBack) == "table", readErr)
-    assertEq(readBack.deskFolder, "~/Desktop")
+    assertEq(readBack.deskFolder, nil)
     assertEq(readBack.activeTab, "files")
+    assertEq(readBack.sortBy, "mtime")
     assertEq(readBack.pinnedFiles["ok.txt"], true)
     noctalia.removeFile(tmpPath)
   end)

@@ -6,7 +6,7 @@ author = "sahulhustles"
 license = "MIT"
 icon = "folder"
 description = "Compact floating desk panel for managed files, native file-copy, and header clock."
-dependencies = ["gio", "zenity", "python3", "realpath", "mkdir", "xdg-open"]
+dependencies = ["gio", "python3", "realpath", "mkdir", "xdg-open"]
 tags = ["panel", "bar", "service", "utility", "productivity", "clock"]
 
 [[service]]
@@ -14,11 +14,11 @@ id = "service"
 entry = "service.luau"
 
 [[setting]]
-key = "defaultDeskFolder"
-type = "string"
-label_key = "settings.default_desk_folder.label"
-description_key = "settings.default_desk_folder.description"
-default = "~/Desktop"
+key = "storageDir"
+type = "folder"
+label_key = "settings.storage_dir.label"
+description_key = "settings.storage_dir.description"
+default = ""
 
 [[setting]]
 key = "showHiddenFiles"
@@ -73,6 +73,8 @@ height = 520
 placement = "floating"
 position = "center"
 open_near_click = true
+keyboard_focus = "on_demand"
+capture_keys = ["Ctrl+A"]
 
 [[widget]]
 id = "launcher"

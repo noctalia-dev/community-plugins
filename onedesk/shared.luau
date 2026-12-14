@@ -10,6 +10,7 @@ M.WIDGET_ENTRY_ID = "sahulhustles/onedesk:launcher"
 
 -- Shared noctalia.state keys
 M.STATE_FILES = "onedesk.files-snapshot"
+M.STATE_PICKER = "onedesk.picker-state"
 M.STATE_PREFS = "onedesk.preferences"
 M.STATE_CLOCK = "onedesk.clock-tick"
 M.STATE_PANEL_OPEN = "onedesk.panel-open"
@@ -128,7 +129,7 @@ function M.isSafeFilename(name)
   if type(name) ~= "string" or name == "" or #name > 255 or name == "." or name == ".." then
     return false
   end
-  if name:find("/", 1, true) or name:find("\0", 1, true) or name:find("[\1-\31\127]") then
+  if name:find("/", 1, true) or name:find("\0", 1, true) or name:find("[\1-\9\11-\31\127]") then
     return false
   end
   return true
@@ -137,16 +138,12 @@ end
 function M.normalizePreferences(raw)
   local prefs = {
     version = 1,
-    deskFolder = "",
     activeTab = "files",
     sortBy = "name",
     pinnedFiles = {},
   }
   if type(raw) ~= "table" then
     return prefs
-  end
-  if type(raw.deskFolder) == "string" then
-    prefs.deskFolder = M.trim(raw.deskFolder)
   end
   -- OneDesk is Files-only; normalize legacy activeTab values ("calculator", "clipboard") to "files".
   prefs.activeTab = "files"

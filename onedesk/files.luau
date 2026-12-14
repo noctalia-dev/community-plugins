@@ -75,10 +75,64 @@ function M.isSafeBasename(name)
   if name:find("/", 1, true) ~= nil or name:find("\0", 1, true) ~= nil then
     return false
   end
-  if name:find("[\1-\31]") ~= nil then
+  if name:find("[\1-\9\11-\31\127]") ~= nil then
     return false
   end
   return true
+end
+
+function M.isValidLiteralPath(path)
+  if type(path) ~= "string" or path == "" then
+    return false
+  end
+  if path:sub(1, 1) ~= "/" or path:find("\0", 1, true) ~= nil then
+    return false
+  end
+  if path == "/." or path == "/.." or path:find("/./", 1, true) ~= nil or path:find("/../", 1, true) ~= nil then
+    return false
+  end
+  if path:sub(-2) == "/." or path:sub(-3) == "/.." then
+    return false
+  end
+  return true
+end
+
+function M.joinChildPath(dirPath, childName)
+  if not M.isValidLiteralPath(dirPath) or not M.isSafeBasename(childName) then
+    return nil
+  end
+  if dirPath == "/" then
+    return "/" .. childName
+  end
+  return dirPath:gsub("/+$", "") .. "/" .. childName
+end
+
+function M.parentLiteralPath(dirPath)
+  if type(dirPath) ~= "string" or dirPath == "" or dirPath:sub(1, 1) ~= "/" then
+    return "/"
+  end
+  local clean = dirPath == "/" and "/" or dirPath:gsub("/+$", "")
+  if clean == "" or clean == "/" then
+    return "/"
+  end
+  local parent = clean:match("^(.+)/[^/]+$")
+  if type(parent) == "string" and parent ~= "" then
+    return parent
+  end
+  return "/"
+end
+
+local function resolveRootArg(raw)
+  if type(raw) ~= "string" or raw == "" or raw:find("\0", 1, true) ~= nil then
+    return ""
+  end
+  if raw:sub(1, 1) == "/" then
+    if not M.isValidLiteralPath(raw) then
+      return ""
+    end
+    return raw == "/" and "/" or raw:gsub("/+$", "")
+  end
+  return M.expandAndNormalize(raw)
 end
 
 function M.splitExt(name)
@@ -151,8 +205,76 @@ function M.isContainedInRoot(canonicalTarget, canonicalRoot)
   return target:sub(1, #prefix) == prefix
 end
 
-function M.ensureDir(dirPath, cb)
-  local dir = M.expandAndNormalize(dirPath)
+function M.resolveStorageDir(configuredOverride)
+  local configured = configuredOverride
+  if configured == nil then
+    configured = noctalia.getConfig("storageDir")
+  end
+  if configured ~= nil and configured ~= "" then
+    if type(configured) ~= "string" then
+      return nil, "Configured storage directory is invalid"
+    end
+    -- Reject relative paths, NUL bytes, and '.'/'..' segments without silently trimming or rewriting.
+    if not M.isValidLiteralPath(configured) then
+      return nil, "Configured storage directory must be an absolute path without traversal or NUL bytes"
+    end
+    local cleanConfigured = configured:gsub("/+$", "")
+    if cleanConfigured == "" then
+      cleanConfigured = "/"
+    end
+    return cleanConfigured, nil
+  end
+
+  local xdgDataHome = noctalia.getenv("XDG_DATA_HOME")
+  if type(xdgDataHome) == "string" and xdgDataHome ~= "" then
+    if not M.isValidLiteralPath(xdgDataHome) then
+      return nil, "Storage directory configuration is invalid"
+    end
+    local cleanXdg = xdgDataHome:gsub("/+$", "")
+    if cleanXdg == "" then
+      cleanXdg = "/"
+    end
+    return (cleanXdg == "/" and "/onedesk" or (cleanXdg .. "/onedesk")), nil
+  elseif xdgDataHome ~= nil and type(xdgDataHome) ~= "string" then
+    return nil, "Storage directory configuration is invalid"
+  end
+
+  local home = noctalia.getenv("HOME")
+  if type(home) ~= "string" or home == "" or not M.isValidLiteralPath(home) then
+    return nil, "Storage directory unavailable"
+  end
+  local cleanHome = home:gsub("/+$", "")
+  if cleanHome == "" then
+    cleanHome = "/"
+  end
+  return (cleanHome == "/" and "/.local/share/onedesk" or (cleanHome .. "/.local/share/onedesk")), nil
+end
+
+function M.sanitizeStorageError(err, storageRoot, fallback)
+  local msg = shared.trim(tostring(err or ""))
+  if msg == "" then
+    return fallback or "Storage directory unavailable"
+  end
+  if type(storageRoot) == "string" and storageRoot ~= "" then
+    local out = {}
+    local idx = 1
+    while true do
+      local hit = msg:find(storageRoot, idx, true)
+      if hit == nil then
+        table.insert(out, msg:sub(idx))
+        break
+      end
+      table.insert(out, msg:sub(idx, hit - 1))
+      table.insert(out, "OneDesk storage")
+      idx = hit + #storageRoot
+    end
+    msg = table.concat(out)
+  end
+  return msg
+end
+
+function M.ensureDir(dirPath, cb, mode)
+  local dir = resolveRootArg(dirPath)
   if dir == "" or dir:sub(1, 1) ~= "/" then
     invoke(cb, false, nil, "invalid directory path")
     return
@@ -170,7 +292,14 @@ function M.ensureDir(dirPath, cb)
     invoke(cb, false, nil, "mkdir command not found")
     return
   end
-  local started = noctalia.runAsync({ "mkdir", "-p", "--", dir }, function(result)
+  local argv = { "mkdir", "-p" }
+  if type(mode) == "string" and mode:match("^0?[0-7][0-7][0-7]$") ~= nil then
+    table.insert(argv, "-m")
+    table.insert(argv, mode)
+  end
+  table.insert(argv, "--")
+  table.insert(argv, dir)
+  local started = noctalia.runAsync(argv, function(result)
     if not result then
       invoke(cb, false, nil, "mkdir failed")
       return
@@ -196,118 +325,145 @@ function M.ensureDir(dirPath, cb)
   end
 end
 
-local function zenityInitialPath(startDir)
-  local dir = M.expandAndNormalize(startDir)
-  if dir == "" or dir:sub(1, 1) ~= "/" then
-    dir = M.expandAndNormalize(noctalia.getenv("HOME") or "/")
-  end
-  if dir == "" then
-    dir = "/"
-  end
-  local info = noctalia.fileInfo(dir)
-  if info ~= nil and info.isDir and dir ~= "/" and dir:sub(-1) ~= "/" then
-    return dir .. "/"
-  end
-  return dir
-end
-
-function M.pickFolder(startDir, cb)
-  if not noctalia.commandExists("zenity") then
-    invoke(cb, false, nil, "zenity is not installed")
+function M.initStorageDir(cb)
+  local storageDir, resolveErr = M.resolveStorageDir()
+  if storageDir == nil then
+    invoke(cb, false, nil, resolveErr or "Storage directory unavailable")
     return
   end
-  local initial = zenityInitialPath(startDir)
-  local started = noctalia.runAsync({
-    "zenity",
-    "--file-selection",
-    "--directory",
-    "--title=Select Desk Folder",
-    "--filename=" .. initial,
-  }, function(result)
-    if not result then
-      invoke(cb, false, nil, "folder picker failed")
+  M.ensureDir(storageDir, function(ok, ensuredDir, ensureErr)
+    if not ok then
+      noctalia.log("OneDesk storage init failed (" .. tostring(storageDir) .. "): " .. tostring(ensureErr or "unknown"))
+      invoke(cb, false, nil, M.sanitizeStorageError(ensureErr, storageDir, "Storage directory unavailable"))
       return
     end
-    if result.timedOut then
-      invoke(cb, false, nil, "folder picker timed out")
-      return
-    end
-    if result.exitCode == 1 or result.exitCode == 5 then
-      invoke(cb, false, nil, "cancelled")
-      return
-    end
-    if result.exitCode ~= 0 then
-      local errMsg = shared.trim(result.stderr or "")
-      invoke(cb, false, nil, errMsg ~= "" and errMsg or ("zenity failed (" .. tostring(result.exitCode) .. ")"))
-      return
-    end
-    local raw = (result.stdout or ""):gsub("[\r\n]+$", "")
-    local picked = M.normalizePath(raw)
-    if picked == "" or picked:sub(1, 1) ~= "/" then
-      invoke(cb, false, nil, "cancelled")
-      return
-    end
-    invoke(cb, true, picked, nil)
-  end, 300000)
-  if not started then
-    invoke(cb, false, nil, "failed to launch zenity")
-  end
+    invoke(cb, true, ensuredDir, nil)
+  end, "0700")
 end
 
-function M.pickImportFiles(startDir, cb)
-  if not noctalia.commandExists("zenity") then
-    invoke(cb, false, nil, "zenity is not installed")
+local function comparePickerEntries(a, b)
+  if a.isDir ~= b.isDir then
+    return a.isDir
+  end
+  local la = a.lowerName or string.lower(a.name)
+  local lb = b.lowerName or string.lower(b.name)
+  if la ~= lb then
+    return la < lb
+  end
+  return a.name < b.name
+end
+
+function M.scanPickerDirectory(dirPath, showHidden, batchSize, scheduleStep, isCancelled, onDone)
+  local function cancelled()
+    return type(isCancelled) == "function" and isCancelled() == true
+  end
+
+  if cancelled() then
     return
   end
-  local initial = zenityInitialPath(startDir)
-  local started = noctalia.runAsync({
-    "zenity",
-    "--file-selection",
-    "--multiple",
-    "--separator=\n",
-    "--title=Import Files to Desk",
-    "--filename=" .. initial,
-  }, function(result)
-    if not result then
-      invoke(cb, false, nil, "file picker failed")
+
+  if type(dirPath) ~= "string" or not M.isValidLiteralPath(dirPath) then
+    invoke(onDone, false, nil, "invalid directory path")
+    return
+  end
+  local dir = dirPath == "/" and "/" or dirPath:gsub("/+$", "")
+
+  local dirInfo, dirErr = noctalia.fileInfo(dir)
+  if dirInfo == nil then
+    invoke(onDone, false, nil, dirErr or "directory not accessible")
+    return
+  end
+  if not dirInfo.isDir then
+    invoke(onDone, false, nil, "path is not a directory")
+    return
+  end
+
+  local rawEntries, listErr = noctalia.listDir(dir)
+  if rawEntries == nil then
+    invoke(onDone, false, nil, listErr or "unable to list directory")
+    return
+  end
+
+  local names = {}
+  local truncated = false
+  for _, name in ipairs(rawEntries) do
+    if M.isSafeBasename(name) and (showHidden == true or name:sub(1, 1) ~= ".") then
+      if #names >= MAX_SCAN_ENTRIES then
+        truncated = true
+        break
+      end
+      table.insert(names, name)
+    end
+  end
+
+  if #names == 0 then
+    invoke(onDone, true, {}, nil, false)
+    return
+  end
+
+  local chunk = math.max(1, tonumber(batchSize) or shared.SYNC_BATCH_SIZE)
+  local entries = {}
+  local index = 1
+
+  local function step()
+    if cancelled() then
       return
     end
-    if result.timedOut then
-      invoke(cb, false, nil, "file picker timed out")
-      return
-    end
-    if result.exitCode == 1 or result.exitCode == 5 then
-      invoke(cb, false, nil, "cancelled")
-      return
-    end
-    if result.exitCode ~= 0 then
-      local errMsg = shared.trim(result.stderr or "")
-      invoke(cb, false, nil, errMsg ~= "" and errMsg or ("zenity failed (" .. tostring(result.exitCode) .. ")"))
-      return
-    end
-    local paths = {}
-    for line in ((result.stdout or "") .. "\n"):gmatch("(.-)\r?\n") do
-      local cleaned = line:gsub("[\r\n]+$", "")
-      if cleaned ~= "" then
-        local normalized = M.normalizePath(cleaned)
-        if normalized ~= "" and normalized:sub(1, 1) == "/" then
-          table.insert(paths, normalized)
+    local limit = math.min(#names, index + chunk - 1)
+    while index <= limit do
+      local name = names[index]
+      local fullPath = M.joinChildPath(dir, name)
+      if fullPath ~= nil then
+        local info = noctalia.fileInfo(fullPath)
+        if info ~= nil then
+          local isDir = info.isDir == true
+          table.insert(entries, {
+            name = name,
+            lowerName = string.lower(name),
+            fullPath = fullPath,
+            dirPath = dir,
+            isDir = isDir,
+            size = shared.safeNonNegInt(info.size, 0),
+            mtime = shared.safeNonNegInt(info.mtime, 0),
+          })
         end
       end
+      index += 1
     end
-    if #paths == 0 then
-      invoke(cb, false, nil, "cancelled")
+
+    if index <= #names then
+      if type(scheduleStep) == "function" then
+        scheduleStep(step)
+      else
+        step()
+      end
       return
     end
-    invoke(cb, true, paths, nil)
-  end, 300000)
-  if not started then
-    invoke(cb, false, nil, "failed to launch zenity")
+
+    local function finishSort()
+      if cancelled() then
+        return
+      end
+      table.sort(entries, comparePickerEntries)
+      invoke(onDone, true, entries, nil, truncated)
+    end
+
+    if type(scheduleStep) == "function" then
+      scheduleStep(finishSort)
+    else
+      finishSort()
+    end
+  end
+
+  if type(scheduleStep) == "function" then
+    scheduleStep(step)
+  else
+    step()
   end
 end
 
 function M.canonicalizeExisting(targetPath, cb)
-  local path = M.expandAndNormalize(targetPath)
+  local path = resolveRootArg(targetPath)
   if path == "" or path:sub(1, 1) ~= "/" then
     invoke(cb, false, nil, "invalid path")
     return
@@ -330,9 +486,8 @@ function M.canonicalizeExisting(targetPath, cb)
       invoke(cb, false, nil, errMsg ~= "" and errMsg or "path does not exist")
       return
     end
-    local canonical = (result.stdout or ""):gsub("[\r\n]+$", "")
-    canonical = M.normalizePath(canonical)
-    if canonical == "" or canonical:sub(1, 1) ~= "/" then
+    local canonical = (result.stdout or ""):gsub("\r?\n$", "")
+    if not M.isValidLiteralPath(canonical) then
       invoke(cb, false, nil, "failed to canonicalize path")
       return
     end
@@ -348,7 +503,7 @@ local function resolveContainedEntry(rootDir, itemName, cb)
     cb(false, nil, nil, "invalid filename")
     return
   end
-  local root = M.expandAndNormalize(rootDir)
+  local root = resolveRootArg(rootDir)
   if root == "" or root:sub(1, 1) ~= "/" then
     cb(false, nil, nil, "invalid folder path")
     return
@@ -401,7 +556,7 @@ function M.importFiles(sources, destDir, helperScriptPath, cb)
     invoke(cb, false, nil, "python3 is not installed")
     return
   end
-  local dest = M.expandAndNormalize(destDir)
+  local dest = resolveRootArg(destDir)
   if dest == "" or dest:sub(1, 1) ~= "/" then
     invoke(cb, false, nil, "invalid destination directory")
     return
@@ -419,9 +574,9 @@ function M.importFiles(sources, destDir, helperScriptPath, cb)
   local argv = { "python3", script, "import", "--", dest }
   local count = 0
   for _, src in ipairs(sources) do
-    local normalized = M.expandAndNormalize(src)
-    if normalized ~= "" and normalized:sub(1, 1) == "/" then
-      table.insert(argv, normalized)
+    -- Preserve picker-selected source paths literally: do not trim or expand ~/$VAR.
+    if M.isValidLiteralPath(src) then
+      table.insert(argv, src)
       count += 1
     end
   end
@@ -635,7 +790,7 @@ function M.scanDirectory(rootDir, showHidden, pinnedFiles, sortBy, batchSize, sc
     return
   end
 
-  local dir = M.expandAndNormalize(rootDir)
+  local dir = resolveRootArg(rootDir)
   if dir == "" or dir:sub(1, 1) ~= "/" then
     invoke(onDone, false, nil, "invalid directory path")
     return
@@ -704,6 +859,7 @@ function M.scanDirectory(rootDir, showHidden, pinnedFiles, sortBy, batchSize, sc
           name = name,
           lowerName = lowerName,
           path = fullPath,
+          rootDir = dir,
           isDir = isDir,
           size = shared.safeNonNegInt(info.size, 0),
           mtime = shared.safeNonNegInt(info.mtime, 0),

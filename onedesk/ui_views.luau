@@ -62,6 +62,21 @@ local function matchesQuery(item, needle)
   return hay:find(needle, 1, true) ~= nil
 end
 
+function M.filterItems(items, query)
+  local list = type(items) == "table" and items or {}
+  local needle = string.lower(shared.trim(query or ""))
+  if needle == "" then
+    return list
+  end
+  local out = {}
+  for _, item in ipairs(list) do
+    if matchesQuery(item, needle) then
+      table.insert(out, item)
+    end
+  end
+  return out
+end
+
 local function makeCallback(ctx, prefix, fn)
   if type(ctx.cb) == "function" then
     return ctx.cb(prefix, fn)
@@ -147,13 +162,20 @@ end
 
 local function fileRow(ctx, item)
   local id = tostring(item.path or item.name or "")
-  local confirmingTrash = ctx.confirmTrashPath ~= nil and ctx.confirmTrashPath == id
+  local itemRoot = tostring(item.rootDir or "")
+  local selectedMap = type(ctx.selectedFiles) == "table" and ctx.selectedFiles or {}
+  local isSelected = selectedMap[id] == true
+  local confirmingTrash = ctx.confirmTrashPath ~= nil
+    and ctx.confirmTrashPath == id
+    and (ctx.confirmTrashRoot == nil or ctx.confirmTrashRoot == itemRoot)
   local useTrash = ctx.useTrash ~= false
   local cacheKey = id
+    .. "|" .. itemRoot
     .. "|" .. (item.isDir and "d" or "f")
     .. "|" .. tostring(item.size or 0)
     .. "|" .. tostring(item.mtime or 0)
     .. "|" .. (item.pinned and "p" or "-")
+    .. "|" .. (isSelected and "s" or "-")
     .. "|" .. (useTrash and "t" or "x")
     .. "|" .. (confirmingTrash and "confirm" or "-")
   local cached = fileRowCache[cacheKey]
@@ -239,35 +261,57 @@ local function fileRow(ctx, item)
     }))
   end
 
+  local displayName = tostring(item.name or ""):gsub("[\r\n]", " ")
   local node = ui.row({
     key = "file-row-" .. id,
-    gap = 8,
+    gap = 6,
     align = "center",
-    paddingH = 10,
-    paddingV = 6,
-    fill = item.pinned and "secondary_container" or "surface_container",
+    paddingH = 8,
+    paddingV = 5,
+    fill = (isSelected or item.pinned) and "secondary_container" or "surface_container",
+    border = isSelected and "primary" or nil,
+    borderWidth = isSelected and 1 or 0,
     radius = 6,
   }, {
-    ui.glyph({
-      name = item.isDir and "folder" or "file",
-      size = 16,
-      color = item.pinned and "primary" or "on_surface_variant",
+    ui.button({
+      key = "file-check-" .. id,
+      glyph = isSelected and "square-check" or "square",
+      width = 26,
+      height = 26,
+      glyphSize = 15,
+      variant = isSelected and "primary" or "ghost",
+      controlSize = "sm",
+      selected = isSelected,
+      tooltip = isSelected and tr("panel.deselect_file") or tr("panel.select_file"),
+      onClick = makeRowCallback(ctx, "fileCheck", id, function()
+        if ctx.onToggleFileSelect then
+          ctx.onToggleFileSelect(item)
+        elseif ctx.onSelectFile then
+          ctx.onSelectFile(item)
+        end
+      end),
     }),
-    ui.column({ key = "file-info-" .. id, flexGrow = 1 }, {
-      fixedLabel("file-name-" .. id, tostring(item.name or ""), {
-        fontSize = 13,
-        fontWeight = item.pinned and "bold" or "medium",
-        color = item.pinned and "on_secondary_container" or "on_surface",
-        maxLines = 1,
-        wrapAlign = "stretch",
-      }, 20),
+    ui.button({
+      key = "file-select-" .. id,
+      glyph = item.isDir and "folder" or "file",
+      text = displayName,
+      height = 28,
+      glyphSize = 15,
+      fontSize = 13,
+      variant = "ghost",
+      controlSize = "sm",
+      contentAlign = "start",
+      flexGrow = 1,
+      onClick = makeRowCallback(ctx, "fileSelect", id, function()
+        if ctx.onSelectFile then ctx.onSelectFile(item) end
+      end),
     }),
     fixedLabel("file-meta-" .. id, metaText, {
       fontSize = 11,
-      color = item.pinned and "on_secondary_container" or "on_surface_variant",
+      color = (isSelected or item.pinned) and "on_secondary_container" or "on_surface_variant",
       width = 62,
       maxLines = 1,
-      textAlign = "right",
+      textAlign = "end",
       wrapAlign = "stretch",
     }, 20),
     ui.row({ key = "file-actions-" .. id, gap = 3, align = "center" }, actions),
@@ -308,129 +352,95 @@ local function renderFilesSection(ctx, state, limit)
   local sortBy = ctx.sortBy or "name"
   local needle = string.lower(shared.trim(ctx.fileSearch or ""))
 
-  local pathBar = ui.row({ key = "files-path-bar", gap = 4, align = "center" }, {
-    ui.input({
-      key = "desk-path-" .. tostring(ctx.pathInputRev or 0),
-      value = ctx.pathDraft ~= nil and ctx.pathDraft or (files.rootDir or ""),
-      placeholder = tr("panel.files_path_placeholder"),
-      controlSize = "sm",
-      flexGrow = 1,
-      onChange = makeCallback(ctx, "pathChange", function(val)
-        if ctx.onPathChange then ctx.onPathChange(val) end
-      end),
-      onSubmit = makeCallback(ctx, "pathSubmit", function(val)
-        if ctx.onApplyPath then ctx.onApplyPath(val) end
-      end),
-    }),
-    ui.button({
-      text = tr("panel.apply"),
-      height = 28,
-      variant = "ghost",
-      controlSize = "sm",
-      onClick = makeCallback(ctx, "pathApply", function()
-        if ctx.onApplyPath then
-          ctx.onApplyPath(ctx.pathDraft ~= nil and ctx.pathDraft or (files.rootDir or ""))
-        end
-      end),
-    }),
-    ui.button({
-      glyph = "folder",
-      text = tr("panel.browse"),
-      height = 28,
-      glyphSize = 14,
-      variant = "ghost",
-      controlSize = "sm",
-      onClick = makeCallback(ctx, "browseFolder", function()
-        if ctx.onBrowseFolder then ctx.onBrowseFolder() end
-      end),
-    }),
+  local actionBar = ui.row({ key = "files-action-bar", gap = 6, align = "center", justify = "space_between" }, {
     ui.button({
       glyph = "plus",
       text = tr("panel.import"),
       height = 28,
       glyphSize = 14,
+      variant = "primary",
       controlSize = "sm",
       onClick = makeCallback(ctx, "importFiles", function()
         if ctx.onImportFiles then ctx.onImportFiles() end
       end),
     }),
-    ui.button({
-      glyph = "refresh",
-      width = 28,
-      height = 28,
-      glyphSize = 14,
-      variant = "ghost",
-      controlSize = "sm",
-      enabled = not files.syncing,
-      tooltip = tr("panel.refresh"),
-      onClick = makeCallback(ctx, "refreshFiles", function()
-        if ctx.onRefreshFiles then ctx.onRefreshFiles() end
-      end),
-    }),
-  })
-
-  local filterBar = ui.row({ key = "files-filter-bar", gap = 6, align = "center" }, {
-    ui.row({ key = "files-sort-group", gap = 3, align = "center" }, {
-      fixedLabel("files-sort-lbl", tr("panel.sort_label"), {
-        fontSize = 11,
-        color = "on_surface_variant",
-      }, 20),
-      ui.button({
-        text = tr("panel.sort_name"),
-        height = 26,
-        variant = "ghost",
-        controlSize = "sm",
-        selected = sortBy == "name",
-        onClick = makeCallback(ctx, "sortName", function()
-          if ctx.onSetSort then ctx.onSetSort("name") end
-        end),
+    ui.row({ key = "files-sort-refresh-group", gap = 6, align = "center" }, {
+      ui.row({ key = "files-sort-group", gap = 3, align = "center" }, {
+        fixedLabel("files-sort-lbl", tr("panel.sort_label"), {
+          fontSize = 11,
+          color = "on_surface_variant",
+        }, 20),
+        ui.button({
+          text = tr("panel.sort_name"),
+          height = 26,
+          variant = "ghost",
+          controlSize = "sm",
+          selected = sortBy == "name",
+          onClick = makeCallback(ctx, "sortName", function()
+            if ctx.onSetSort then ctx.onSetSort("name") end
+          end),
+        }),
+        ui.button({
+          text = tr("panel.sort_date"),
+          height = 26,
+          variant = "ghost",
+          controlSize = "sm",
+          selected = sortBy == "mtime",
+          onClick = makeCallback(ctx, "sortDate", function()
+            if ctx.onSetSort then ctx.onSetSort("mtime") end
+          end),
+        }),
+        ui.button({
+          text = tr("panel.sort_size"),
+          height = 26,
+          variant = "ghost",
+          controlSize = "sm",
+          selected = sortBy == "size",
+          onClick = makeCallback(ctx, "sortSize", function()
+            if ctx.onSetSort then ctx.onSetSort("size") end
+          end),
+        }),
       }),
       ui.button({
-        text = tr("panel.sort_date"),
-        height = 26,
-        variant = "ghost",
-        controlSize = "sm",
-        selected = sortBy == "mtime",
-        onClick = makeCallback(ctx, "sortDate", function()
-          if ctx.onSetSort then ctx.onSetSort("mtime") end
-        end),
-      }),
-      ui.button({
-        text = tr("panel.sort_size"),
-        height = 26,
-        variant = "ghost",
-        controlSize = "sm",
-        selected = sortBy == "size",
-        onClick = makeCallback(ctx, "sortSize", function()
-          if ctx.onSetSort then ctx.onSetSort("size") end
-        end),
-      }),
-    }),
-    ui.row({ key = "files-search-group", gap = 4, align = "center", flexGrow = 1 }, {
-      ui.input({
-        key = "files-search-" .. tostring(ctx.fileSearchRev or 0),
-        value = ctx.fileSearch or "",
-        placeholder = tr("panel.search_files_placeholder"),
-        controlSize = "sm",
-        flexGrow = 1,
-        focus = ctx.fileFocus == true,
-        onChange = makeCallback(ctx, "fileSearch", function(val)
-          if ctx.onFileSearchChange then ctx.onFileSearchChange(val) end
-        end),
-      }),
-      ui.button({
-        glyph = "x",
+        glyph = "refresh",
         width = 28,
         height = 28,
         glyphSize = 14,
         variant = "ghost",
         controlSize = "sm",
-        enabled = (ctx.fileSearch or "") ~= "",
-        tooltip = tr("panel.clear"),
-        onClick = makeCallback(ctx, "clearFileSearch", function()
-          if ctx.onClearFileSearch then ctx.onClearFileSearch() end
+        enabled = not files.syncing,
+        tooltip = tr("panel.refresh"),
+        onClick = makeCallback(ctx, "refreshFiles", function()
+          if ctx.onRefreshFiles then ctx.onRefreshFiles() end
         end),
       }),
+    }),
+  })
+
+  local filterBar = ui.row({ key = "files-search-group", gap = 4, align = "center" }, {
+    ui.input({
+      key = "files-search-" .. tostring(ctx.fileSearchRev or 0),
+      value = ctx.fileSearch or "",
+      placeholder = tr("panel.search_files_placeholder"),
+      controlSize = "sm",
+      flexGrow = 1,
+      focus = ctx.fileFocus == true,
+      onChange = makeCallback(ctx, "fileSearch", function(val)
+        if ctx.onFileSearchChange then ctx.onFileSearchChange(val) end
+      end),
+    }),
+    ui.button({
+      glyph = "x",
+      width = 28,
+      height = 28,
+      glyphSize = 14,
+      variant = "ghost",
+      controlSize = "sm",
+      enabled = (ctx.fileSearch or "") ~= "",
+      tooltip = tr("panel.clear"),
+      onClick = makeCallback(ctx, "clearFileSearch", function()
+        if ctx.onClearFileSearch then ctx.onClearFileSearch() end
+      end),
     }),
   })
 
@@ -458,12 +468,7 @@ local function renderFilesSection(ctx, state, limit)
     then
       filtered = filteredCache.result
     else
-      filtered = {}
-      for _, item in ipairs(items) do
-        if matchesQuery(item, needle) then
-          table.insert(filtered, item)
-        end
-      end
+      filtered = M.filterItems(items, needle)
       filteredCache = {
         itemsRef = items,
         itemCount = #items,
@@ -539,24 +544,431 @@ local function renderFilesSection(ctx, state, limit)
     end
   end
 
+  local selectedMap = type(ctx.selectedFiles) == "table" and ctx.selectedFiles or {}
+  local selectedCount = 0
+  for _, item in ipairs(items) do
+    local id = tostring(item.path or item.name or "")
+    if selectedMap[id] == true then
+      selectedCount += 1
+    end
+  end
+
+  local confirmGroup = type(ctx.confirmGroup) == "table" and ctx.confirmGroup or nil
+  local confirmItems = (confirmGroup ~= nil and type(confirmGroup.items) == "table") and confirmGroup.items or {}
+  local groupConfirmActive = confirmGroup ~= nil
+    and #confirmItems > 0
+    and confirmGroup.rootDir == files.rootDir
+    and tonumber(confirmGroup.folderSeq) == tonumber(files.folderSeq)
+  local useTrash = ctx.useTrash ~= false
+
+  local sectionChildren = {
+    actionBar,
+    filterBar,
+    ui.separator({ color = "outline_variant", thickness = 1, spacing = 0 }),
+    body,
+  }
+  if groupConfirmActive then
+    table.insert(sectionChildren, ui.row({
+      key = "files-selection-bar",
+      gap = 6,
+      align = "center",
+      justify = "space_between",
+      paddingH = 10,
+      paddingV = 6,
+      fill = "secondary_container",
+      border = "error",
+      borderWidth = 1,
+      radius = 6,
+    }, {
+      fixedLabel("group-delete-confirm-label", tr(useTrash and "panel.confirm_trash_group_prompt" or "panel.confirm_delete_group_prompt", { count = #confirmItems }), {
+        fontSize = 12,
+        fontWeight = "bold",
+        color = "error",
+        maxLines = 1,
+      }, 20),
+      ui.row({ key = "group-confirm-actions", gap = 4, align = "center" }, {
+        ui.button({
+          key = "confirm-group-delete-btn",
+          glyph = "check",
+          text = useTrash and tr("panel.confirm_trash") or tr("panel.confirm_delete"),
+          height = 26,
+          glyphSize = 14,
+          controlSize = "sm",
+          selected = true,
+          onClick = makeCallback(ctx, "confirmGroupTrash", function()
+            if ctx.onConfirmGroupTrash then ctx.onConfirmGroupTrash() end
+          end),
+        }),
+        ui.button({
+          key = "cancel-group-delete-btn",
+          glyph = "x",
+          text = tr("panel.cancel"),
+          height = 26,
+          glyphSize = 14,
+          variant = "ghost",
+          controlSize = "sm",
+          onClick = makeCallback(ctx, "cancelGroupTrash", function()
+            if ctx.onCancelGroupTrash then ctx.onCancelGroupTrash() end
+          end),
+        }),
+      }),
+    }))
+  elseif selectedCount > 0 then
+    table.insert(sectionChildren, ui.row({
+      key = "files-selection-bar",
+      gap = 6,
+      align = "center",
+      justify = "space_between",
+      paddingH = 10,
+      paddingV = 6,
+      fill = "surface_container",
+      border = "primary",
+      borderWidth = 1,
+      radius = 6,
+    }, {
+      fixedLabel("selection-count-label", tr("panel.selection_count", { count = selectedCount }), {
+        fontSize = 12,
+        fontWeight = "bold",
+        color = "primary",
+        maxLines = 1,
+      }, 20),
+      ui.row({ key = "selection-actions", gap = 4, align = "center" }, {
+        ui.button({
+          key = "select-all-btn",
+          text = tr("panel.picker_select_all"),
+          height = 26,
+          variant = "ghost",
+          controlSize = "sm",
+          onClick = makeCallback(ctx, "selectAllFiles", function()
+            if ctx.onSelectAllFiles then ctx.onSelectAllFiles() end
+          end),
+        }),
+        ui.button({
+          key = "clear-selection-btn",
+          text = tr("panel.clear"),
+          height = 26,
+          variant = "ghost",
+          controlSize = "sm",
+          onClick = makeCallback(ctx, "clearSelection", function()
+            if ctx.onClearSelection then ctx.onClearSelection() end
+          end),
+        }),
+        ui.button({
+          key = "delete-selected-btn",
+          glyph = "trash",
+          text = tr("panel.delete_selected"),
+          height = 26,
+          glyphSize = 14,
+          variant = "primary",
+          selected = true,
+          controlSize = "sm",
+          onClick = makeCallback(ctx, "deleteSelected", function()
+            if ctx.onRequestGroupTrash then ctx.onRequestGroupTrash() end
+          end),
+        }),
+      }),
+    }))
+  end
+
   return ui.column({
     key = "section-files",
     flexGrow = 1,
     gap = 8,
     align = "stretch",
+  }, sectionChildren)
+end
+
+local function pickerRow(ctx, entry, isSelected)
+  local fullPath = tostring(entry.fullPath or "")
+  local displayName = tostring(entry.name or ""):gsub("[\r\n]", " ")
+  if entry.isDir then
+    return ui.row({
+      key = "pick-dir-" .. fullPath,
+      gap = 6,
+      align = "center",
+      paddingH = 6,
+      paddingV = 3,
+      fill = "surface_container",
+      radius = 6,
+    }, {
+      ui.button({
+        glyph = "folder",
+        text = displayName,
+        height = 28,
+        glyphSize = 14,
+        variant = "ghost",
+        controlSize = "sm",
+        contentAlign = "start",
+        flexGrow = 1,
+        onClick = makeRowCallback(ctx, "pickDir", fullPath, function()
+          if ctx.onPickerOpenDir then ctx.onPickerOpenDir(entry) end
+        end),
+      }),
+      fixedLabel("pick-dir-tag-" .. fullPath, tr("panel.folder_tag"), {
+        fontSize = 11,
+        color = "on_surface_variant",
+        width = 50,
+        textAlign = "end",
+      }, 20),
+      ui.button({
+        glyph = "chevron-right",
+        width = 26,
+        height = 26,
+        glyphSize = 13,
+        variant = "ghost",
+        controlSize = "sm",
+        tooltip = tr("panel.picker_open_dir"),
+        onClick = makeRowCallback(ctx, "pickDirGo", fullPath, function()
+          if ctx.onPickerOpenDir then ctx.onPickerOpenDir(entry) end
+        end),
+      }),
+    })
+  end
+
+  local metaText = shared.formatBytes(entry.size or 0)
+  return ui.row({
+    key = "pick-file-" .. fullPath,
+    gap = 6,
+    align = "center",
+    paddingH = 6,
+    paddingV = 3,
+    fill = isSelected and "secondary_container" or "surface_container",
+    radius = 6,
   }, {
-    pathBar,
-    filterBar,
+    ui.button({
+      glyph = isSelected and "check" or "file",
+      text = displayName,
+      height = 28,
+      glyphSize = 14,
+      variant = isSelected and "primary" or "ghost",
+      controlSize = "sm",
+      selected = isSelected,
+      contentAlign = "start",
+      flexGrow = 1,
+      onClick = makeRowCallback(ctx, "pickToggle", fullPath, function()
+        if ctx.onPickerToggleFile then ctx.onPickerToggleFile(entry) end
+      end),
+    }),
+    fixedLabel("pick-file-meta-" .. fullPath, metaText, {
+      fontSize = 11,
+      color = isSelected and "on_secondary_container" or "on_surface_variant",
+      width = 60,
+      textAlign = "end",
+    }, 20),
+  })
+end
+
+local function renderPickerSection(ctx, state, limit)
+  local picker = type(ctx.picker) == "table" and ctx.picker or {}
+  local currentDir = tostring(picker.currentDir or "")
+  local homeDir = tostring(picker.homeDir or "")
+  local entries = type(picker.entries) == "table" and picker.entries or {}
+  local selectedMap = type(ctx.pickerSelected) == "table" and ctx.pickerSelected or {}
+  local needle = string.lower(shared.trim(ctx.pickerSearch or ""))
+
+  local filtered = {}
+  local visibleFiles = {}
+  for _, entry in ipairs(entries) do
+    local lowerName = entry.lowerName or string.lower(tostring(entry.name or ""))
+    if needle == "" or lowerName:find(needle, 1, true) ~= nil then
+      table.insert(filtered, entry)
+      if not entry.isDir then
+        table.insert(visibleFiles, entry)
+      end
+    end
+  end
+
+  local selectedCount = 0
+  for _, flag in pairs(selectedMap) do
+    if flag == true then
+      selectedCount += 1
+    end
+  end
+
+  local navBar = ui.row({ key = "picker-nav-bar", gap = 4, align = "center" }, {
+    ui.button({
+      glyph = "arrow-up",
+      width = 28,
+      height = 28,
+      glyphSize = 14,
+      variant = "ghost",
+      controlSize = "sm",
+      enabled = currentDir ~= "" and currentDir ~= "/",
+      tooltip = tr("panel.picker_up"),
+      onClick = makeCallback(ctx, "pickerUp", function()
+        if ctx.onPickerUp then ctx.onPickerUp() end
+      end),
+    }),
+    ui.button({
+      glyph = "home",
+      width = 28,
+      height = 28,
+      glyphSize = 14,
+      variant = "ghost",
+      controlSize = "sm",
+      enabled = homeDir ~= "",
+      tooltip = tr("panel.picker_home"),
+      onClick = makeCallback(ctx, "pickerHome", function()
+        if ctx.onPickerHome then ctx.onPickerHome() end
+      end),
+    }),
+    ui.input({
+      key = "picker-path-" .. tostring(ctx.pickerPathRev or 0),
+      value = ctx.pickerPathDraft ~= nil and ctx.pickerPathDraft or currentDir,
+      placeholder = tr("panel.picker_path_placeholder"),
+      controlSize = "sm",
+      flexGrow = 1,
+      onChange = makeCallback(ctx, "pickerPathChange", function(val)
+        if ctx.onPickerPathChange then ctx.onPickerPathChange(val) end
+      end),
+      onSubmit = makeCallback(ctx, "pickerPathSubmit", function(val)
+        if ctx.onPickerApplyPath then ctx.onPickerApplyPath(val) end
+      end),
+    }),
+    ui.button({
+      text = tr("panel.picker_go"),
+      height = 28,
+      variant = "ghost",
+      controlSize = "sm",
+      onClick = makeCallback(ctx, "pickerGo", function()
+        if ctx.onPickerApplyPath then ctx.onPickerApplyPath(ctx.pickerPathDraft) end
+      end),
+    }),
+    ui.button({
+      text = tr("panel.cancel"),
+      height = 28,
+      variant = "ghost",
+      controlSize = "sm",
+      onClick = makeCallback(ctx, "pickerCancel", function()
+        if ctx.onPickerClose then ctx.onPickerClose() end
+      end),
+    }),
+  })
+
+  local actionChildren = {
+    fixedLabel("picker-selection-count", tr("panel.picker_selected_count", { count = selectedCount }), {
+      fontSize = 11,
+      fontWeight = selectedCount > 0 and "bold" or "normal",
+      color = selectedCount > 0 and "primary" or "on_surface_variant",
+      width = 74,
+    }, 20),
+    ui.input({
+      key = "picker-search-" .. tostring(ctx.pickerSearchRev or 0),
+      value = ctx.pickerSearch or "",
+      placeholder = tr("panel.picker_filter_placeholder"),
+      controlSize = "sm",
+      flexGrow = 1,
+      onChange = makeCallback(ctx, "pickerSearch", function(val)
+        if ctx.onPickerSearchChange then ctx.onPickerSearchChange(val) end
+      end),
+    }),
+    ui.button({
+      glyph = "eye",
+      width = 28,
+      height = 28,
+      glyphSize = 14,
+      variant = "ghost",
+      controlSize = "sm",
+      selected = picker.showHidden == true,
+      tooltip = tr("panel.picker_hidden"),
+      onClick = makeCallback(ctx, "pickerHidden", function()
+        if ctx.onPickerToggleHidden then ctx.onPickerToggleHidden() end
+      end),
+    }),
+    ui.button({
+      text = tr("panel.picker_select_all"),
+      height = 26,
+      variant = "ghost",
+      controlSize = "sm",
+      enabled = #visibleFiles > 0,
+      onClick = makeCallback(ctx, "pickerSelectAll", function()
+        if ctx.onPickerSelectAll then ctx.onPickerSelectAll(visibleFiles) end
+      end),
+    }),
+    ui.button({
+      text = tr("panel.clear"),
+      height = 26,
+      variant = "ghost",
+      controlSize = "sm",
+      enabled = selectedCount > 0,
+      onClick = makeCallback(ctx, "pickerClearSel", function()
+        if ctx.onPickerClearSelection then ctx.onPickerClearSelection() end
+      end),
+    }),
+    ui.button({
+      glyph = "check",
+      text = tr("panel.picker_confirm_import", { count = selectedCount }),
+      height = 28,
+      glyphSize = 14,
+      variant = selectedCount > 0 and "primary" or "ghost",
+      selected = selectedCount > 0,
+      controlSize = "sm",
+      enabled = selectedCount > 0,
+      onClick = makeCallback(ctx, "pickerImportGo", function()
+        if ctx.onPickerConfirmImport then ctx.onPickerConfirmImport() end
+      end),
+    }),
+  }
+
+  local actionsBar = ui.row({ key = "picker-actions-bar", gap = 5, align = "center" }, actionChildren)
+
+  local body
+  if picker.loading and #entries == 0 then
+    body = ui.column({ key = "picker-loading", flexGrow = 1, align = "center", justify = "center", gap = 8 }, {
+      ui.glyph({ name = "loader", size = 28, color = "primary" }),
+      ui.label({ text = tr("panel.files_loading"), color = "on_surface_variant" }),
+    })
+  elseif type(picker.error) == "string" and picker.error ~= "" then
+    body = ui.column({ key = "picker-error", flexGrow = 1, align = "center", justify = "center", gap = 8, padding = 16 }, {
+      ui.glyph({ name = "alert-triangle", size = 28, color = "error" }),
+      ui.label({ text = picker.error, color = "error", textAlign = "center", maxWidth = 440 }),
+    })
+  elseif #filtered == 0 then
+    body = ui.column({ key = "picker-empty", flexGrow = 1, align = "center", justify = "center", gap = 8, padding = 16 }, {
+      ui.glyph({ name = #entries > 0 and "search-off" or "folder", size = 28, color = "on_surface_variant" }),
+      ui.label({
+        text = #entries > 0 and tr("panel.picker_no_matches") or tr("panel.picker_empty"),
+        color = "on_surface_variant",
+        textAlign = "center",
+      }),
+    })
+  else
+    local rows = {}
+    local shown = 0
+    for _, entry in ipairs(filtered) do
+      if state.renderedRows >= limit then
+        state.truncated = true
+        break
+      end
+      state.renderedRows += 1
+      shown += 1
+      local isSel = (not entry.isDir) and selectedMap[entry.fullPath] == true
+      table.insert(rows, pickerRow(ctx, entry, isSel))
+    end
+    if state.truncated and shown < #filtered then
+      appendTruncationNotice(ctx, "picker", rows, shown, #filtered)
+    end
+    body = ui.scroll({ key = "picker-scroll", flexGrow = 1, gap = 4 }, rows)
+  end
+
+  return ui.column({
+    key = "section-picker",
+    flexGrow = 1,
+    gap = 8,
+    align = "stretch",
+  }, {
+    navBar,
+    actionsBar,
     ui.separator({ color = "outline_variant", thickness = 1, spacing = 0 }),
     body,
   })
 end
 
 local function renderStatusBar(ctx)
+  local picker = type(ctx.picker) == "table" and ctx.picker or {}
   local files = type(ctx.files) == "table" and ctx.files or {}
-  local items = type(files.items) == "table" and files.items or {}
-  local folder = tostring(files.rootDir or "")
-  local summary = tr("panel.folder_summary", { folder = folder, count = #items })
+  local items = picker.open == true and (type(picker.entries) == "table" and picker.entries or {}) or (type(files.items) == "table" and files.items or {})
+  local summary = tr("panel.items_count", { count = #items })
 
   local statusText = tr("panel.status_ready")
   local isError = false
@@ -585,12 +997,12 @@ local function renderStatusBar(ctx)
     radius = 6,
   }, {
     ui.label({
-      key = "status-folder",
+      key = "status-summary",
       text = summary,
       fontSize = 11,
       color = "on_surface_variant",
       maxLines = 1,
-      maxWidth = 310,
+      maxWidth = 220,
     }),
     ui.label({
       key = "status-message",
@@ -598,7 +1010,7 @@ local function renderStatusBar(ctx)
       fontSize = 11,
       color = isError and "error" or "on_surface_variant",
       maxLines = 1,
-      maxWidth = 230,
+      maxWidth = 320,
     }),
   })
 end
@@ -607,7 +1019,10 @@ function M.buildPanel(ctx)
   ctx = type(ctx) == "table" and ctx or {}
   local limit = tonumber(ctx.renderLimit) or shared.RENDER_FIRST
   local renderState = { renderedRows = 0, truncated = false }
-  local body = renderFilesSection(ctx, renderState, limit)
+  local picker = type(ctx.picker) == "table" and ctx.picker or {}
+  local body = picker.open == true
+    and renderPickerSection(ctx, renderState, limit)
+    or renderFilesSection(ctx, renderState, limit)
 
   local tree = ui.column({
     key = "onedesk-panel-single",

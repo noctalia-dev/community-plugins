@@ -16,6 +16,7 @@ import stat
 import struct
 import subprocess
 import sys
+import tempfile
 import time
 
 
@@ -23,16 +24,23 @@ CHUNK_SIZE = 1024 * 1024
 MAX_COLLISIONS = 999
 MAX_BASENAME_BYTES = 255
 _ACTIVE_TEMP_PATHS: set[str] = set()
+_ACTIVE_TEMP_DIRS: set[str] = set()
 
 
 def _cleanup_temp_paths() -> None:
-    """Remove any active hidden staging files created during interrupted imports."""
+    """Remove any active hidden staging files and private staging dirs created during interrupted imports."""
     for path in list(_ACTIVE_TEMP_PATHS):
         try:
             os.unlink(path)
         except OSError:
             pass
         _ACTIVE_TEMP_PATHS.discard(path)
+    for stage_dir in list(_ACTIVE_TEMP_DIRS):
+        try:
+            os.rmdir(stage_dir)
+        except OSError:
+            pass
+        _ACTIVE_TEMP_DIRS.discard(stage_dir)
 
 
 def is_safe_basename(name: str) -> bool:
@@ -41,7 +49,7 @@ def is_safe_basename(name: str) -> bool:
         return False
     if "/" in name or "\x00" in name:
         return False
-    if any(ord(ch) < 32 for ch in name):
+    if any((ord(ch) < 32 and ch != "\n") or ord(ch) == 127 for ch in name):
         return False
     try:
         raw_bytes = os.fsencode(name)
@@ -94,26 +102,42 @@ def candidate_names(base_name: str):
         yield f"{fallback_stem}{suffix}"
 
 
-def _copy_stage_fallback(stage_path: str, dest_path: str, safe_mode: int) -> None:
+def _read_process_umask() -> int:
+    cur = os.umask(0o077)
+    os.umask(cur)
+    return cur
+
+
+def _copy_stage_fallback(stage_path: str, dest_path: str, safe_mode: int, atime_ns: int, mtime_ns: int) -> None:
     """Fallback exclusive copy when os.link is unsupported on destination filesystem."""
     flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_CLOEXEC", 0)
-    dst_fd = os.open(dest_path, flags, safe_mode)
+    dst_fd = os.open(dest_path, flags, 0o600)
     try:
-        with os.fdopen(dst_fd, "wb") as dst_file, open(stage_path, "rb") as src_file:
+        os.fchmod(dst_fd, 0o600)
+        with os.fdopen(dst_fd, "wb", closefd=False) as dst_file, open(stage_path, "rb") as src_file:
             shutil.copyfileobj(src_file, dst_file, length=CHUNK_SIZE)
             dst_file.flush()
             os.fsync(dst_file.fileno())
-        os.chmod(dest_path, safe_mode)
+        try:
+            os.utime(dest_path, ns=(atime_ns, mtime_ns))
+        except OSError:
+            pass
+        os.fchmod(dst_fd, safe_mode)
     except OSError:
         try:
             os.unlink(dest_path)
         except OSError:
             pass
         raise
+    finally:
+        try:
+            os.close(dst_fd)
+        except OSError:
+            pass
 
 
 def copy_with_collision_handling(raw_src: str, dest_dir: str) -> tuple[dict | None, str | None]:
-    """Copy a single regular file into dest_dir via hidden staging + atomic link without overwriting."""
+    """Copy a single regular file into dest_dir via private 0700 dir + 0600 staging without overwriting."""
     if not raw_src or "\x00" in raw_src:
         return None, "Invalid source path"
 
@@ -128,6 +152,7 @@ def copy_with_collision_handling(raw_src: str, dest_dir: str) -> tuple[dict | No
     except OSError as exc:
         return None, str(exc)
 
+    stage_dir: str | None = None
     stage_path: str | None = None
     try:
         try:
@@ -140,19 +165,27 @@ def copy_with_collision_handling(raw_src: str, dest_dir: str) -> tuple[dict | No
             os.close(src_fd)
             return None, "Source is not a regular file"
 
-        preferred_name = os.path.basename(os.path.normpath(raw_src))
+        preferred_name = os.path.basename(raw_src)
         if not is_safe_basename(preferred_name):
             preferred_name = os.path.basename(src_real)
         if not is_safe_basename(preferred_name):
             os.close(src_fd)
             return None, "Unsafe source filename"
 
-        stage_name = f".onedesk-import-{os.getpid()}-{secrets.token_hex(6)}.tmp"
-        stage_path = os.path.join(dest_dir, stage_name)
+        try:
+            stage_dir = tempfile.mkdtemp(prefix=".onedesk-stage-", dir=dest_dir)
+            os.chmod(stage_dir, 0o700)
+        except OSError as exc:
+            os.close(src_fd)
+            return None, str(exc)
+        _ACTIVE_TEMP_DIRS.add(stage_dir)
+
+        stage_path = os.path.join(stage_dir, "payload.tmp")
         stage_flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, "O_CLOEXEC", 0)
         _ACTIVE_TEMP_PATHS.add(stage_path)
         try:
-            stage_fd = os.open(stage_path, stage_flags, 0o644)
+            stage_fd = os.open(stage_path, stage_flags, 0o600)
+            os.fchmod(stage_fd, 0o600)
         except OSError as exc:
             os.close(src_fd)
             return None, str(exc)
@@ -166,17 +199,12 @@ def copy_with_collision_handling(raw_src: str, dest_dir: str) -> tuple[dict | No
             return None, str(exc)
 
         try:
-            shutil.copystat(src_real, stage_path, follow_symlinks=True)
+            os.utime(stage_path, ns=(src_stat.st_atime_ns, src_stat.st_mtime_ns))
         except OSError:
             pass
 
-        safe_mode = 0o644
-        try:
-            stage_st = os.stat(stage_path)
-            safe_mode = stat.S_IMODE(stage_st.st_mode) & 0o755
-            os.chmod(stage_path, safe_mode)
-        except OSError:
-            pass
+        cur_umask = _read_process_umask()
+        safe_mode = (stat.S_IMODE(src_stat.st_mode) & 0o755) & (~cur_umask)
 
         unsupported_link_errnos = {
             errno.EPERM,
@@ -194,13 +222,28 @@ def copy_with_collision_handling(raw_src: str, dest_dir: str) -> tuple[dict | No
                 return None, "Destination path escaped root directory"
 
             try:
+                os.chmod(stage_path, safe_mode)
+            except OSError:
+                pass
+
+            try:
                 os.link(stage_path, dest_path)
             except FileExistsError:
+                try:
+                    os.chmod(stage_path, 0o600)
+                except OSError:
+                    pass
                 continue
             except OSError as exc:
+                try:
+                    os.chmod(stage_path, 0o600)
+                except OSError:
+                    pass
                 if exc.errno in unsupported_link_errnos:
                     try:
-                        _copy_stage_fallback(stage_path, dest_path, safe_mode)
+                        _copy_stage_fallback(
+                            stage_path, dest_path, safe_mode, src_stat.st_atime_ns, src_stat.st_mtime_ns
+                        )
                     except FileExistsError:
                         continue
                     except OSError as fallback_exc:
@@ -223,6 +266,12 @@ def copy_with_collision_handling(raw_src: str, dest_dir: str) -> tuple[dict | No
             except OSError:
                 pass
             _ACTIVE_TEMP_PATHS.discard(stage_path)
+        if stage_dir is not None:
+            try:
+                os.rmdir(stage_dir)
+            except OSError:
+                pass
+            _ACTIVE_TEMP_DIRS.discard(stage_dir)
 
 
 def cmd_import(dest_dir_raw: str, sources: list[str]) -> int:
