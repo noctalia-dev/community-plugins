@@ -6796,8 +6796,8 @@ tags = ["desktop", "clock"]
 [[plugin]]
 id = "v1rus-dev/walleverything"
 name = "WallEverything"
-version = "1.0.0"
-updated_at = 1797204878
+version = "1.0.1"
+updated_at = 1797260971
 added_at = 1796780583
 author = "v1rus-dev"
 license = "MIT"
