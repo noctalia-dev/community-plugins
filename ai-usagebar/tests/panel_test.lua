@@ -28,6 +28,10 @@ local function loadPanel(entry, failure, config)
     }
     local noctalia = {
         getConfig = function(key) return config and config[key] end,
+        getSetting = function(key)
+            assert(key == "shell.corner_radius_scale")
+            return config and config.corner_radius_scale
+        end,
         state = {
             get = function(key) return values[key] end,
             set = function(key, value) values[key] = value end,
@@ -40,6 +44,9 @@ local function loadPanel(entry, failure, config)
             if key == "ui.regenerates_in" and args then return "Regenerates " .. args.amount .. " in " .. args.time end
             if key == "ui.regenerates_at" and args then return "Regenerates " .. args.amount .. " at " .. args.time end
             if (key == "ui.priority_unused" or key == "ui.priority_remaining") and args then return key .. ": " .. args.percent end
+            if key == "ui.pace_even" then return "on track" end
+            if key == "ui.pace_ahead" and args then return args.points .. "pts ahead" end
+            if key == "ui.pace_behind" and args then return args.points .. "pts behind" end
             if key == "ui.session" then return "Session" end
             if key == "ui.weekly" then return "Weekly" end
             if key == "ui.quota_reset" and args then return key .. ": " .. args.time end
@@ -71,12 +78,18 @@ local function loadPanel(entry, failure, config)
         end,
     })
     local drawn = nil
+    local renders, ticks, priorityCalls = 0, false, 0
     local panel = {
-        render = function(tree) drawn = tree end,
-        setWantsSecondTicks = function() end,
+        render = function(tree) drawn = tree; renders = renders + 1 end,
+        setWantsSecondTicks = function(value) ticks = value end,
     }
     local sharedEnv = setmetatable({ noctalia = noctalia, os = os }, { __index = _G })
     local shared = assert(load(read("shared.luau"), "shared", "t", sharedEnv))()
+    local originalPriorities = shared.priorities
+    shared.priorities = function(...)
+        priorityCalls = priorityCalls + 1
+        return originalPriorities(...)
+    end
     local env = setmetatable({
         noctalia = noctalia,
         ui = ui,
@@ -98,6 +111,9 @@ local function loadPanel(entry, failure, config)
     end
     return drawn, publish, env, opened, copied, notifications, {
         tree = function() return drawn end, values = values,
+        renders = function() return renders end,
+        ticks = function() return ticks end,
+        priorityCalls = function() return priorityCalls end,
         publishState = function(key, value) values[key] = value; watchers[key](value) end,
     }
 end
@@ -147,7 +163,7 @@ for _, mode in ipairs({ "used", "remaining" }) do
     assert(gauges[2].props.progress == (mode == "used" and 0.6 or 0.4), "temporal direction follows display mode")
     local timeHint = false
     for _, column in ipairs(collect(tree, "column")) do
-        if column.props.tooltip == (mode == "used" and "ui.elapsed" or "ui.time_remaining")
+        if type(column.props.tooltip) == "string" and column.props.tooltip:find(mode == "used" and "ui.elapsed" or "ui.time_remaining", 1, true)
             and has(labels(column), "Weekly") then timeHint = true end
     end
     for _, label in ipairs(collect(tree, "label")) do
@@ -190,7 +206,7 @@ local menuTree = loadPanel(timedEntry(""))
 local foundSettings, foundCopy = false, false
 for _, button in ipairs(collect(menuTree, "button")) do
     assert(button.props.tooltip ~= "ui.more_actions", "the more-actions control is removed")
-    if button.props.tooltip == "ui.settings" then foundSettings = button.props.variant == "outline" end
+    if button.props.tooltip == "ui.settings" then foundSettings = button.props.variant == "ghost" end
     if button.props.tooltip == "ui.copy_summary" then foundCopy = button.props.variant == "ghost" end
 end
 assert(foundSettings and foundCopy, "settings and unobtrusive copy action remain accessible")
@@ -248,9 +264,7 @@ local rejectedLabels = labels(loadPanel(rejectedProvider))
 assert(not has(rejectedLabels, "Claude"),
        "a terminal provider should leave the panel immediately")
 
--- Antigravity reports each model once per window, under "Session"/"Weekly"
--- headings the CLI sends as text sections with no value. Claude and Codex send
--- neither.
+-- Antigravity groups each model's session and weekly readings in one card.
 local WINDOWS = {
     { type = "spacer" },
     { type = "text", label = "Session", value = "" },
@@ -277,16 +291,13 @@ local function withSections(sections, plan)
         plan = plan or "Google AI Pro",
         status = "ready",
         metrics = {},
-        -- Dated well in the past: the header only dates a report it has a stamp
-        -- for, so leaving this out would let the header's own assertions pass by
-        -- never drawing the line they are about.
+        -- A dated report keeps its original update time after refresh failure.
         fetched_at = "2020-01-01T00:00:00Z",
         sections = copy,
     }
 end
 
--- The cards that gauge. Every card in the panel is filled the same way, so what
--- tells a reading's card from a record of one is the bar inside it.
+-- Find quota cards by their gauges.
 local function cards(node)
     local out = {}
     for _, column in ipairs(collect(node, "column")) do
@@ -390,8 +401,7 @@ local downTree = loadPanel(withSections(DOWN))
 local downLabels = labels(downTree)
 assert(not has(downLabels, "Antigravity"), "an unavailable provider should leave the panel")
 
--- A provider that sends no headings keeps one card, its readings heading
--- themselves: the panel's own header already names Codex.
+-- Reports without headings share a single quota card.
 local paced = {
     id = "openai",
     display_name = "Codex",
@@ -457,8 +467,7 @@ assert(plainLabels[1] == "Session", "the selected provider starts with its first
 assert(has(plainLabels, "Session") and has(plainLabels, "Weekly"),
        "the two windows share the provider card")
 
--- A failed read with a report behind it is a banner over numbers that are merely
--- older than the panel would like, not a reason to blank the panel.
+-- Failed refreshes keep the last reading visible.
 local failed = loadPanel(paced, { code = "timed_out", detail = "" })
 local failedLabels = labels(failed)
 assert(has(failedLabels, "ui.stale_hint"), "cached data names its stale state")
@@ -562,18 +571,18 @@ local agyPanelEntry = {
     plan = "Google AI Pro",
     status = "ready",
     metrics = {
-        { label = "Gemini", percent = 0, severity = "low", value = "0%" },
-        { label = "Claude & GPT OSS", percent = 0, severity = "low", value = "0%" },
-        { label = "Gemini", percent = 24, severity = "low", value = "24%" },
-        { label = "Claude & GPT OSS", percent = 100, severity = "critical", value = "100%" },
+        { label = "Gemini", window_secs = 18000, percent = 0, severity = "low", value = "0%" },
+        { label = "Claude & GPT OSS", window_secs = 18000, percent = 0, severity = "low", value = "0%" },
+        { label = "Gemini", window_secs = 604800, percent = 24, severity = "low", value = "24%" },
+        { label = "Claude & GPT OSS", window_secs = 604800, percent = 100, severity = "critical", value = "100%" },
     },
     sections = {
         { type = "text", label = "Session", value = "" },
-        { label = "Gemini", percent = 0, severity = "low", type = "metric", value = "0%" },
-        { label = "Claude & GPT OSS", percent = 0, severity = "low", type = "metric", value = "0%" },
+        { label = "Gemini", window_secs = 18000, percent = 0, severity = "low", type = "metric", value = "0%" },
+        { label = "Claude & GPT OSS", window_secs = 18000, percent = 0, severity = "low", type = "metric", value = "0%" },
         { type = "text", label = "Weekly", value = "" },
-        { label = "Gemini", percent = 24, severity = "low", type = "metric", value = "24%" },
-        { label = "Claude & GPT OSS", percent = 100, severity = "critical", type = "metric", value = "100%" },
+        { label = "Gemini", window_secs = 604800, percent = 24, severity = "low", type = "metric", value = "24%" },
+        { label = "Claude & GPT OSS", window_secs = 604800, percent = 100, severity = "critical", type = "metric", value = "100%" },
     },
 }
 do
@@ -703,8 +712,8 @@ assert(hasGlyph(agyPanelTree, "robot"), "panel detail card should display robot 
 local healthyAgy = {
     id = "antigravity", display_name = "Antigravity", status = "ready",
     metrics = {
-        { label = "Gemini", percent = 50, severity = "low" },
-        { label = "Claude & GPT OSS", percent = 18, severity = "low" },
+        { label = "Gemini", window_secs = 18000, percent = 50, severity = "low" },
+        { label = "Claude & GPT OSS", window_secs = 18000, percent = 18, severity = "low" },
     },
     sections = agyPanelEntry.sections,
 }
@@ -873,7 +882,7 @@ for _, providerId in ipairs({ "openai", "gemini", "openrouter" }) do
     })
     assert(#cards(providerTree) == 1 and #collect(providerTree, "scroll") == 1,
            providerId .. " should use the shared card layout")
-    assert(has(labels(providerTree), "5h 92%"),
+    assert(has(labels(providerTree), "Session 92%"),
            providerId .. " should show the same compact status")
 end
 
@@ -900,8 +909,8 @@ assert(has(labels(parserPanel), "ui.error.failed"), "parser failures should be d
 assert(has(labels(parserPanel), parserError), "the panel must retain the diagnostic explaining missing usage")
 
 local oneModelEntry = { id = "antigravity", display_name = "Antigravity", status = "ready", sections = {}, metrics = {
-    { label = "Gemini", percent = 0, severity = "low" },
-    { label = "Gemini", percent = 100, severity = "critical",
+    { label = "Gemini", window_secs = 18000, percent = 0, severity = "low" },
+    { label = "Gemini", window_secs = 604800, percent = 100, severity = "critical",
       reset_at = os.date("!%Y-%m-%dT%H:%M:%SZ", os.time() + 590400) },
 } }
 local singleModelTree = loadPanel(oneModelEntry)
@@ -1003,7 +1012,8 @@ for _, metric in ipairs({
 }) do
     local windowTree = loadPanel({ id = "copilot", display_name = "Copilot", status = "ready",
         metrics = { metric }, sections = {} })
-    assert(has(labels(windowTree), metric.label .. " 70%"),
+    local expected = metric.window_secs == 2592000 and "30d" or metric.window_secs == 10800 and "3h" or "Monthly"
+    assert(has(labels(windowTree), expected .. " 70%"),
            "status pills must preserve nonstandard quota windows instead of inventing 5h or 7d")
 end
 
@@ -1016,7 +1026,6 @@ end
 assert(balanceMeta ~= nil and has(labels(balanceMeta), "$5.00")
     and not has(labels(balanceTree), "ui.waiting"),
        "a healthy balance-only report must show its balance rather than waiting for quota metrics")
-
 
 local function clickButton(tree, key)
     for _, row in ipairs(collect(tree, "row")) do
@@ -1111,9 +1120,7 @@ setupHost.publishState("catalog_loading", true)
 assert(has(labels(setupHost.tree()), "ui.setup_loading"), "catalog acquisition must expose loading state")
 
 do
--- Noctalia matches controls by (type, key) and retains omitted layout props.
--- Exercise the same reuse rule: a growing diagnostics pane must never become
--- the usage header when returning from diagnostics.
+-- Native controls retain layout props; different screens need different root keys.
 local function reconcileLayout(previous, desired)
     local reusable = previous and previous.kind == desired.kind
         and previous.key == desired.props.key
@@ -1162,7 +1169,6 @@ assert(#collect(quotaHost.tree(), "progress") == 0, "setup failures must not exp
 clickButton(quotaHost.tree(), "ui.back_to_usage")
 assert(has(labels(quotaHost.tree()), "42%"), "closing setup must preserve quota cards")
 assert(quotaHost.values.selected == "openai", "setup must preserve selected quota tab")
-
 
 local remainingEntry = provider("openai", "Codex", 70)
 remainingEntry.metrics[1].value = "7 of 10"
@@ -1469,7 +1475,7 @@ local tree, _, _, _, _, _, host = loadPanel({ entries = {
 clickButton(tree, "ui.provider_setup")
 local function expandAccount(name)
     for _, card in ipairs(collect(host.tree(), "column")) do
-        if card.props.fill == "error/0.06" and has(labels(card), name) then
+        if card.props.fill == "error/0.04" and has(labels(card), name) then
             clickButton(card, "ui.details")
             return
         end
@@ -1493,7 +1499,7 @@ clickButton(tree, "ui.provider_setup")
 local function cards()
     local found = {}
     for _, column in ipairs(collect(host.tree(), "column")) do
-        if column.props.fill == "error/0.06" then found[#found + 1] = column end
+        if column.props.fill == "error/0.04" then found[#found + 1] = column end
     end
     return found
 end
@@ -1666,7 +1672,6 @@ assert(has(labels(host.tree()), "HTTP 403: authentication rejected"),
     "Diagnostics must retain the status code supplied separately from its message")
 end
 
-
 -- One account goes straight to details and has no overview button.
 do
 local _, _, runtime, _, _, _, host = loadPanel(provider("openai", "Codex", 42))
@@ -1689,7 +1694,7 @@ assert(host.tree().props.key == "overview", "a direct panel open must start with
 local diagnosticsHeader = false
 for _, button in ipairs(collect(host.tree(), "button")) do
     if button.props.tooltip == "ui.provider_setup" and button.props.glyph == "stethoscope"
-        and button.props.variant == "outline" then diagnosticsHeader = true end
+        and button.props.variant == "ghost" then diagnosticsHeader = true end
 end
 assert(diagnosticsHeader, "overview header must include a compact diagnostics action")
 assert(has(labels(host.tree()), "Codex · Work") and has(labels(host.tree()), "Codex · Personal"),
@@ -1734,7 +1739,7 @@ local overviewTab
 for _, row in ipairs(collect(host.tree(), "row")) do
     if row.props.key == "overview-tab" then overviewTab = row end
 end
-assert(overviewTab and overviewTab.props.fill == "surface_container/0.22" and overviewTab.props.borderWidth == 1,
+assert(overviewTab and overviewTab.props.fill == "surface_container/0.00" and overviewTab.props.borderWidth == 1,
     "All accounts must use the same block style as provider tabs")
 assert(type(overviewTab.props.onHover) == "function", "overview tab responds to hover")
 overviewTab.props.onHover("true")
@@ -1991,8 +1996,175 @@ assert(conta2Tab and #labels(conta2Tab) == 0 and conta2Tab.props.tooltip == "Ant
     "named Antigravity tab should show icon only with full tooltip")
 assert(identityRow and has(labels(identityRow), "Antigravity") and not has(labels(identityRow), "Antigravity · conta2") and has(labels(identityRow), "Google AI Pro"),
     "identity row must show the provider and plan without the account label")
-assert(detailTree.props.height >= 320 and detailTree.props.height <= 345,
+assert(detailTree.props.height >= 280 and detailTree.props.height <= 315,
     "detail height must fit two windowed metrics without dead space or clipping")
 end
 
+-- Copied cached data retains its timestamp and stale state outside the panel.
+do
+for _, failed in ipairs({false, true}) do
+    local entry = { id="openai", display_name="Codex", status="ready", stale=not failed,
+        fetched_at="2020-01-01T00:00:00Z", metrics={{label="Session",percent=42}}, sections={} }
+    local tree,_,_,_,copies = loadPanel(entry, failed and {code="timed_out",detail=""} or nil)
+    for _,button in ipairs(collect(tree,"button")) do
+        if button.props.tooltip=="ui.copy_summary" then button.props.onClick() end
+    end
+    assert(copies[1].text:find("2020-01-01T00:00:00Z",1,true), "copied quota must carry its reading timestamp")
+    assert(copies[1].text:find("ui.stale_hint",1,true), "copied quota must identify stale and failed reads")
+end
+end
+
+-- Both surfaces use the same five-point tolerance for locally estimated pace.
+do
+for _,case in ipairs({{52,"check","on track"},{60,"trending-up","10pts ahead"},{40,"trending-down","10pts behind"}}) do
+    local metric={type="metric",label="Gemini",percent=case[1],window_secs=18000,
+        reset_at="2026-10-16T18:30:00Z",detail="50% elapsed"}
+    local _,_,runtime,_,_,_,host=loadPanel({entries={
+        {id="antigravity",display_name="Antigravity",status="ready",metrics={metric},sections={metric}},
+        {id="openai",display_name="Codex",status="ready",metrics={},sections={}},
+    }})
+    runtime.onOpen("overview")
+    local icon=false
+    for _,node in ipairs(collect(host.tree(),"glyph")) do if node.props.name==case[2] then icon=true end end
+    assert(icon,"overview must use the shared pace tolerance")
+    runtime.onOpen("antigravity")
+    assert(has(labels(host.tree()),case[3]),"detail must agree with overview pace")
+end
+end
+
+-- Static diagnostics, empty data and closed panels need no second-tick rendering.
+do
+local _,_,runtime,_,_,_,host=loadPanel(timedEntry(""))
+assert(not host.ticks(),"readings without timestamps must not request second ticks")
+local entry=timedEntry(""); entry.fetched_at="2026-10-16T15:59:00Z"
+host.publishState("report",{entries={entry}})
+assert(host.ticks(),"dated readings must keep their age up to date")
+runtime.onOpen("setup")
+local count=host.renders()
+assert(not host.ticks(),"diagnostics must disable second ticks")
+runtime.update()
+assert(host.renders()==count,"diagnostics must not rebuild on a tick")
+runtime.onOpen("openai")
+assert(host.ticks(),"returning to dated usage must restore ticks")
+runtime.onClose()
+count=host.renders()
+host.publishState("polling",true)
+assert(not host.ticks() and host.renders()==count,"closed panels must not rebuild or restart ticks")
+end
+
+-- One priority projection serves every model card in a render.
+do
+local sectionA={type="metric",label="Gemini",percent=20}
+local sectionB={type="metric",label="Claude & GPT OSS",percent=30}
+local _,_,runtime,_,_,_,host=loadPanel({id="antigravity",display_name="Antigravity",status="ready",
+    metrics={sectionA,sectionB},sections={{type="text",label="Session",value=""},sectionA,sectionB}},nil,
+    {show_priorities=true})
+local before=host.priorityCalls()
+runtime.onOpen("antigravity")
+assert(host.priorityCalls()-before==1,"multiple model cards must project priorities only once per render")
+end
+
+-- Repeated state values do not change the visible UI.
+do
+    local _,_,_,_,_,_,host = loadPanel(timedEntry(""))
+    local before = host.renders()
+    host.publishState("error", {code="",detail=""})
+    host.publishState("polling", false)
+    host.publishState("refresh_queued", false)
+    assert(host.renders() == before, "unchanged state must not rebuild the panel")
+    host.publishState("polling", true)
+    assert(host.renders() == before + 1, "changed state must still rebuild the panel")
+end
+do
+    local tree = loadPanel(timedEntry("Resets in 2d · 60% elapsed"))
+    local primaryReading, quietSettings = false, false
+    for _, label in ipairs(collect(tree, "label")) do
+        if label.props.text == "40%" and label.props.fontSize == 16 then primaryReading = true end
+    end
+    for _, button in ipairs(collect(tree, "button")) do
+        if button.props.tooltip == "ui.settings" then quietSettings = button.props.variant == "ghost" end
+    end
+    local withoutTiming = loadPanel(timedEntry(""))
+    local withTiming = timedEntry("")
+    withTiming.sections[1].reset_at = os.date("!%Y-%m-%dT%H:%M:%SZ", os.time() + 3600)
+    assert(loadPanel(withTiming).props.height > withoutTiming.props.height,
+        "absent timing must not reserve an empty metadata row")
+    local gauges = collect(tree, "progress")
+    assert(primaryReading and quietSettings, "quota readings must lead the visual hierarchy")
+    assert(gauges[1].props.height > gauges[2].props.height, "elapsed time must remain secondary to usage")
+    local _, _, runtime, _, _, _, host = loadPanel({entries={
+        {id="openai@a",display_name="Codex A",status="ready",metrics={{label="Session",percent=30}}},
+        {id="openai@b",display_name="Codex B",status="ready",metrics={{label="Session",percent=40}}},
+    }})
+    runtime.onOpen("overview")
+    local countLabel = false
+    for _, label in ipairs(collect(host.tree(), "label")) do
+        if label.props.text == "ui.account_count" then countLabel = true end
+    end
+    assert(countLabel and host.tree().props.height < 360, "short overviews must show account count without a tall empty viewport")
+end
+do
+    for _, scale in ipairs({0, 0.2, 1, 1.5}) do
+        local tree = loadPanel(timedEntry("Resets in 2d · 60% elapsed"), nil, {corner_radius_scale=scale})
+        local matchedCard = false
+        for _, node in ipairs(collect(tree, "column")) do
+            if node.props.fill == "surface_container" then
+                matchedCard = true
+                assert(node.props.radius == math.floor(10 * scale + 0.5), "cards must follow shell corner rounding")
+            end
+        end
+        assert(matchedCard, "rounding fixture must include a quota card")
+        if scale == 0 then
+            for _, kind in ipairs({"row", "column", "progress", "box"}) do
+                for _, node in ipairs(collect(tree, kind)) do
+                    assert(node.props.radius == nil or node.props.radius == 0, "square shell must have no fixed rounded corners")
+                end
+            end
+        end
+    end
+end
+do
+    local config = {corner_radius_scale=0}
+    local _, _, runtime, _, _, _, host = loadPanel(timedEntry(""), nil, config)
+    config.corner_radius_scale = 1.5
+    runtime.onConfigChanged()
+    local updated = false
+    for _, node in ipairs(collect(host.tree(), "column")) do
+        if node.props.fill == "surface_container" then
+            updated = true
+            assert(node.props.radius == 15, "rerender must read the current shell radius")
+        end
+    end
+    assert(updated, "radius update fixture must include a card")
+end
+do
+    for _, case in ipairs({{3600,"1h"},{604800,"7d"},{2592000,"30d"}}) do
+        local metric={label="Gemini",percent=85,window_secs=case[1]}
+        local tree=loadPanel({id="antigravity",status="ready",metrics={metric},sections={metric}})
+        assert(has(labels(tree),"Gemini " .. case[2] .. " 85%"),"status must use actual quota duration")
+    end
+end
+do
+    local metric={label="Gemini",percent=85}
+    local tree=loadPanel({id="antigravity",status="ready",metrics={metric},sections={metric}})
+    assert(has(labels(tree),"Gemini 85%") and not has(labels(tree),"Gemini 5h 85%"),
+        "unknown model windows must not inherit an assumed duration")
+end
+do
+    local report = { stale = true, entries = {
+        { id = "openai", display_name = "Codex", status = "ready", metrics = {{ label = "Weekly", percent = 40 }} },
+        { id = "anthropic", display_name = "Claude", status = "ready", metrics = {{ label = "Weekly", percent = 30 }} },
+    } }
+    local tree, _, runtime, _, _, _, host = loadPanel(report)
+    assert(has(labels(tree), "ui.stale_hint"), "report-level stale status must reach account details")
+    runtime.onOpen("overview")
+    local staleCount = 0
+    for _, text in ipairs(labels(host.tree())) do
+        if text == "ui.stale_hint" then staleCount = staleCount + 1 end
+    end
+    assert(staleCount == 2, "every overview card must identify a stale report")
+    report.stale = false
+    host.publishState("report", report)
+    assert(not has(labels(host.tree()), "ui.stale_hint"), "a fresh report must clear old-reading labels")
+end
 io.write("ok: panel degrades safely, sorts usage, and removes unavailable providers\n")
