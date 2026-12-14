@@ -15,9 +15,11 @@ Serves clean JSON on http://127.0.0.1:5151
 
 Auth model:
   The server generates a random token on startup and writes it to
-  NOVEL_TOKEN_FILE (mode 0600). The panel reads that file and sends
-  "Authorization: Bearer <token>" on every data-bearing request.
-  /health is the only unauthenticated endpoint and it never returns the token.
+  NOVEL_TOKEN_FILE (mode 0600). The panel reads that file and proves the
+  backend holds the token via a challenge-response on /verify:
+    GET /verify?nonce=<n>  ->  {app, proof: SHA256(TOKEN + ":" + n)}
+  The token itself is never returned by any endpoint. Every data-bearing
+  endpoint requires "Authorization: Bearer <token>".
 
 Endpoints:
   GET  /search?q=<query>&genre=<genre>&status=<All|Ongoing|Completed>&page=<n>
@@ -27,6 +29,7 @@ Endpoints:
   GET  /latest?page=<n>
   GET  /image?url=<encoded-url>&w=<px>
   GET  /health                       (unauthenticated, no secrets)
+  GET  /verify?nonce=<n>             (unauthenticated; returns proof only)
 
 Provider switching:
   GET  /provider/list         → [{name, label}, ...]
@@ -39,6 +42,7 @@ All novel/chapter IDs crossing the HTTP boundary are PREFIXED:
 The providers package handles stripping/adding prefixes transparently.
 """
 
+import hashlib
 import json
 import os
 import secrets
@@ -123,7 +127,6 @@ def _get_info(prefixed_id: str) -> dict:
     pname, raw_id = providers.strip_prefix(prefixed_id)
     p             = providers.provider_for(prefixed_id)
     data          = p.info(raw_id)
-    # Re-prefix every chapter id before returning to client
     data["id"]       = providers.prefix_id(data["id"], pname)
     data["chapters"] = [
         {**c, "id": providers.prefix_id(c["id"], pname)}
@@ -136,7 +139,6 @@ def _get_chapter(prefixed_id: str) -> dict:
     pname, raw_id = providers.strip_prefix(prefixed_id)
     p             = providers.provider_for(prefixed_id)
     data          = p.chapter(raw_id)
-    # Re-prefix prev/next so the client can pass them straight back
     data["id"]     = providers.prefix_id(data["id"], pname)
     data["prevId"] = providers.prefix_id(data["prevId"], pname) if data.get("prevId") else ""
     data["nextId"] = providers.prefix_id(data["nextId"], pname) if data.get("nextId") else ""
@@ -146,6 +148,11 @@ def _get_chapter(prefixed_id: str) -> dict:
 def _prefix_results(results: list, pname: str) -> list:
     """Add provider prefix to every id in a list of novel cards."""
     return [{**r, "id": providers.prefix_id(r["id"], pname)} for r in results]
+
+
+def _proof(nonce: str) -> str:
+    """SHA256(TOKEN + ":" + nonce). The panel computes the same and compares."""
+    return hashlib.sha256((TOKEN + ":" + nonce).encode()).hexdigest()
 
 
 # ── HTTP Server ────────────────────────────────────────────────────────────
@@ -200,7 +207,6 @@ class Handler(BaseHTTPRequestHandler):
     # ── Auth ───────────────────────────────────────────────────────────────
 
     def _authorized(self) -> bool:
-        """True when the request carries the shared secret in Authorization."""
         if not TOKEN:
             return False
         hdr = self.headers.get("Authorization", "")
@@ -239,20 +245,24 @@ class Handler(BaseHTTPRequestHandler):
         def param(key, default=""):
             return (qs.get(key) or [default])[0]
 
-        # blocks DNS rebinding from web pages
         if self.headers.get("Host") != f"127.0.0.1:{PORT}":
             return self._error("bad host", 403)
 
         try:
             p   = parsed.path
-            prv = providers.get()           # active provider
-            pn  = prv.name                  # its name, for prefixing
+            prv = providers.get()
+            pn  = prv.name
 
-            # ── Health: unauthenticated, reveals nothing secret ──────────
+            # ── Health / verify: unauthenticated, no secrets ─────────────
             if p == "/health":
                 return self._json({"ok": True, "app": "noctalia-novel", "provider": pn})
 
-            # Every other endpoint requires the shared secret.
+            if p == "/verify":
+                nonce = param("nonce")
+                if not nonce:
+                    return self._error("missing nonce", 400)
+                return self._json({"app": "noctalia-novel", "proof": _proof(nonce)})
+
             if not self._require_auth():
                 return
 
@@ -336,7 +346,6 @@ class Handler(BaseHTTPRequestHandler):
         try:
             p = parsed.path
 
-            # ── Provider switching ───────────────────────────────────────
             if p == "/provider/switch":
                 name = body.get("provider", "")
                 if not name:
@@ -359,8 +368,6 @@ class Handler(BaseHTTPRequestHandler):
 # ── Entry point ────────────────────────────────────────────────────────────
 
 def exit_with_parent():
-    """Quit once the shell that started us is gone: a killed Noctalia
-    leaves its children running, and a stale server would hold the port."""
     parent = os.getppid()
 
     def watch():
@@ -372,8 +379,6 @@ def exit_with_parent():
 
 
 def exit_when_idle():
-    """Free the RAM when nobody has used the panel for a while; the plugin
-    starts the server again on the next request."""
     def watch():
         interval = max(1, min(30, IDLE_SECONDS))
         while True:
@@ -393,8 +398,6 @@ def run():
     try:
         server = ThreadingHTTPServer(("127.0.0.1", PORT), Handler)
     except OSError as e:
-        # Another instance already owns the port (e.g. a reload race): quit
-        # quietly so the running server keeps serving.
         print(f"[novel-server] port {PORT} busy ({e}); exiting")
         return
     print(f"[novel-server] Listening on http://127.0.0.1:{PORT}")
