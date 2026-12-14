@@ -30,6 +30,18 @@
     "wake": "Wake",
     "wireless": "Wireless"
   },
+  "apps": {
+    "all": "All apps",
+    "connect": "Connect a phone with ADB to browse its apps.",
+    "empty": "No launchable apps found.",
+    "launch_error": "Could not open the Android app window.",
+    "loading": "Loading apps…",
+    "most_used": "Most used",
+    "no_matches": "No matching apps.",
+    "refresh": "Reload apps",
+    "search": "Search apps or packages",
+    "title": "Android apps"
+  },
   "device": {
     "battery": "Battery",
     "charging": "Charging",

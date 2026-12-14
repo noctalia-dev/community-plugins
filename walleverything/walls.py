@@ -3,15 +3,19 @@
 
 Every command prints exactly one JSON object on stdout: {"ok": true, ...} or {"ok": false, "error": "..."}.
 
-  list     --source S [--page N] [--query Q] [--category C] [--min-res WxH] [--sort K] [--kind image|video]
+  list     --source S [--page N] [--query Q] [--category C] [--min-res WxH] [--orient landscape|portrait] [--sort K] [--kind image|video]
   fetch    --item JSON --progress FILE         download a remote item into the library (detached by the panel)
   frames   --item JSON --out DIR               cut a video preview into JPEG frames for the panel
   preview  --item JSON                         URL (or path) of a video preview clip, for mpv
   random   --source library|favorites|images|videos   pick one local file (wallpaper rotation)
   categories --source S                         category list of a source
+  we-props --path <item>/project.json           editable properties of a Wallpaper Engine scene/web wallpaper
 
-Sources: library, favorites, moewalls, motionbgs, wallhaven, gh:<owner>/<repo>
-Common options: --image-dir --video-dir --cache-dir --data-dir [--wallhaven-key] [--quality 4k|hd]
+Sources: library, favorites, moewalls, motionbgs, wallhaven, wallpaperengine, gh:<owner>/<repo>
+Common options: --image-dir --video-dir --cache-dir --data-dir [--wallhaven-key-file F] [--quality 4k|hd]
+
+Wallpaper Engine items: kind "video" (path = the video file, played by mpvpaper) or "live" (scene/web,
+path = <item dir>/project.json, played by linux-wallpaperengine); still = an image for Noctalia's colors.
 
 Unified item: {id, source, kind, title, category, res "WxH" or "4K", w, h, size, mtime,
                thumb (URL or local path), url (download/page URL), path (local file, if any), fav, downloaded}
@@ -637,13 +641,16 @@ WH_SORTS = {"date": "date_added", "toplist": "toplist", "views": "views", "favor
             "random": "random", "relevance": "relevance"}
 
 
-def wh_list(page, query, category, min_res, sort):
+def wh_list(page, query, category, min_res, sort, orient=""):
     params = {"categories": WH_CATS.get(category, "111"), "purity": "100", "page": str(page),
               "sorting": WH_SORTS.get(sort, "date_added"), "order": "desc"}
     if query:
         params["q"] = query
+    if orient in ("landscape", "portrait"):
+        params["ratios"] = orient
     if min_res:
-        params["atleast"] = min_res
+        mw, mh = parse_res(min_res)
+        params["atleast"] = f"{mh}x{mw}" if orient == "portrait" else min_res
     if ARGS.wallhaven_key:
         params["apikey"] = ARGS.wallhaven_key
     d = fetch_json("https://wallhaven.cc/api/v1/search?" + urllib.parse.urlencode(params))
@@ -651,7 +658,7 @@ def wh_list(page, query, category, min_res, sort):
     for x in d.get("data", []):
         it = {"id": "wh-" + x["id"], "source": "wallhaven", "kind": "image", "title": f"wallhaven-{x['id']}",
               "category": x.get("category", ""), "res": "", "w": 0, "h": 0, "size": x.get("file_size", 0),
-              "mtime": 0, "thumb": x.get("thumbs", {}).get("large", ""), "url": x.get("path", ""), "path": "",
+              "mtime": 0, "thumb": x.get("thumbs", {}).get("original") or x.get("thumbs", {}).get("large", ""), "url": x.get("path", ""), "path": "",
               "views": x.get("views", 0), "favorites": x.get("favorites", 0)}
         set_dims(it, parse_res(x.get("resolution", "")))
         items.append(it)
@@ -661,12 +668,156 @@ def wh_list(page, query, category, min_res, sort):
 
 # =============================================================================== list
 
+# =============================================================================== Wallpaper Engine
+
+WE_APP = "431960"
+WE_TYPES = ("scene", "video", "web")
+STEAM_ROOTS = ("~/.local/share/Steam", "~/.steam/steam", "~/.var/app/com.valvesoftware.Steam/.local/share/Steam")
+
+
+def steam_libraries():
+    """Every Steam library folder (the default one plus those in libraryfolders.vdf), deduped."""
+    libs = []
+    for root in STEAM_ROOTS:
+        root = os.path.expanduser(root)
+        vdf = os.path.join(root, "steamapps", "libraryfolders.vdf")
+        if not os.path.isdir(os.path.join(root, "steamapps")):
+            continue
+        libs.append(root)
+        try:
+            with open(vdf, encoding="utf-8", errors="replace") as f:
+                libs += re.findall(r'"path"\s+"([^"]+)"', f.read())
+        except OSError:
+            pass
+    seen, out_ = set(), []
+    for lib in libs:
+        real = os.path.realpath(lib)
+        if real not in seen and os.path.isdir(real):
+            seen.add(real)
+            out_.append(real)
+    return out_
+
+
+def we_assets_dir():
+    for lib in steam_libraries():
+        d = os.path.join(lib, "steamapps", "common", "wallpaper_engine", "assets")
+        if os.path.isdir(d):
+            return d
+    return ""
+
+
+def we_items():
+    items = []
+    for lib in steam_libraries():
+        root = os.path.join(lib, "steamapps", "workshop", "content", WE_APP)
+        try:
+            entries = os.listdir(root)
+        except OSError:
+            continue
+        for wid in entries:
+            d = os.path.join(root, wid)
+            try:  # Wallpaper Engine writes project.json with a BOM
+                with open(os.path.join(d, "project.json"), encoding="utf-8-sig") as f:
+                    proj = json.load(f)
+            except (OSError, ValueError):
+                continue
+            if not isinstance(proj, dict):
+                continue
+            typ = str(proj.get("type", "")).lower()
+            if typ not in WE_TYPES:
+                continue
+            preview = os.path.join(d, str(proj.get("preview") or "preview.jpg"))
+            if not os.path.isfile(preview):
+                preview = ""
+            if typ == "video":
+                path = os.path.join(d, str(proj.get("file") or ""))
+                if not os.path.isfile(path):
+                    continue
+                kind = "video"
+            else:
+                path = os.path.join(d, "project.json")
+                kind = "live"
+            try:
+                mtime = int(os.path.getmtime(d))
+            except OSError:
+                mtime = 0
+            items.append({"id": "we-" + wid, "source": "wallpaperengine", "kind": kind,
+                          "title": str(proj.get("title") or wid), "category": typ, "res": "", "w": 0, "h": 0,
+                          "size": 0, "mtime": mtime, "thumb": "", "url": f"steam://url/CommunityFilePage/{wid}",
+                          "path": path, "preview": preview, "still": preview})
+    return items
+
+
+WE_PROP_TYPES = ("bool", "slider", "combo", "color", "textinput")
+WE_LABELS = {"ui_browse_properties_scheme_color": "Scheme color"}
+
+
+def we_label(key, text):
+    """Readable label: HTML stripped; untranslated ui_* keys and empty labels fall back to the key."""
+    t = html.unescape(re.sub(r"<[^>]+>", " ", str(text or ""))).replace("\u200e", "")
+    t = re.sub(r"\s+", " ", t).strip()
+    if t in WE_LABELS:
+        return WE_LABELS[t]
+    if not t or t.startswith("ui_"):
+        t = re.sub(r"^ui_(browse_properties_)?", "", t or key).replace("_", " ")
+        t = t[:1].upper() + t[1:]
+    return t
+
+
+def cmd_we_props():
+    """User properties of a scene/web wallpaper (project.json general.properties) that the
+    panel can edit and linux-wallpaperengine can override with --set-property."""
+    try:
+        with open(ARGS.path, encoding="utf-8-sig") as f:
+            proj = json.load(f)
+    except (OSError, ValueError) as e:
+        raise Fail(f"cannot read project.json: {e}")
+    props = []
+    for key, v in ((proj.get("general") or {}).get("properties") or {}).items():
+        if not isinstance(v, dict) or str(v.get("type", "")).lower() not in WE_PROP_TYPES:
+            continue
+        typ = str(v["type"]).lower()
+        p = {"key": key, "type": typ, "label": we_label(key, v.get("text")), "value": v.get("value"),
+             "order": v.get("order", v.get("index", 0)), "condition": str(v.get("condition") or "")}
+        if typ == "slider":
+            p.update(min=v.get("min", 0), max=v.get("max", 100), step=v.get("step") or (1 if not v.get("fraction") else 0.01))
+        elif typ == "combo":
+            p["options"] = [{"label": we_label(str(o.get("value")), o.get("label")), "value": str(o.get("value"))}
+                            for o in v.get("options") or [] if isinstance(o, dict)]
+            p["value"] = str(v.get("value"))
+        props.append(p)
+    props.sort(key=lambda p: (p["order"] if isinstance(p["order"], (int, float)) else 0))
+    out({"ok": True, "props": props, "title": proj.get("title", "")})
+
+
+def we_status():
+    return {"steam": bool(steam_libraries()) or shutil.which("steam") is not None,
+            "lwpe": shutil.which("linux-wallpaperengine") is not None, "assets": we_assets_dir(),
+            "workshop": any(os.path.isdir(os.path.join(l, "steamapps", "workshop", "content", WE_APP))
+                            for l in steam_libraries())}
+
+
 SORT_KEYS = {
     "new": lambda i: -i.get("mtime", 0),
     "name": lambda i: i.get("title", "").lower(),
     "size": lambda i: -i.get("size", 0),
     "res": lambda i: -(i.get("w", 0) * i.get("h", 0)),
 }
+
+
+def res_ok(it, mw, mh):
+    """Minimum resolution in either orientation: long side >= mw, short side >= mh."""
+    w, h = it.get("w", 0), it.get("h", 0)
+    return max(w, h) >= mw and min(w, h) >= mh
+
+
+def orient_ok(it, orient):
+    w, h = it.get("w", 0), it.get("h", 0)
+    if orient == "portrait":
+        return h > w
+    if orient == "landscape":
+        return w >= h
+    return True
 
 
 def filter_sort_page(items, page, query, category, min_res, sort, kind):
@@ -680,7 +831,9 @@ def filter_sort_page(items, page, query, category, min_res, sort, kind):
             continue
         if q and q not in it["title"].lower() and q not in it.get("category", "").lower():
             continue
-        if mw and (it.get("w", 0) < mw or it.get("h", 0) < mh):
+        if mw and not res_ok(it, mw, mh):
+            continue
+        if not orient_ok(it, ARGS.orient):
             continue
         res.append(it)
     if sort == "random":
@@ -713,7 +866,7 @@ def cmd_list():
     elif src.startswith("gh:"):
         repo = src[3:]
         all_items, cache = gh_items(repo)
-        if a.min_res or a.sort == "res":
+        if a.min_res or a.orient or a.sort == "res":
             # Needs the size of every image: read their headers once (cached forever), a
             # few seconds per run; the panel repeats the request while "probing" comes back.
             paths = [i["ghpath"] for i in all_items]
@@ -735,14 +888,24 @@ def cmd_list():
         items, has_next = moe_list(page, query, a.category, a.min_res)
         if a.min_res:
             mw, mh = parse_res(a.min_res)
-            items = [i for i in items if i["w"] >= mw and i["h"] >= mh]
+            items = [i for i in items if res_ok(i, mw, mh)]
+        items = [i for i in items if orient_ok(i, a.orient)]
     elif src == "motionbgs":
         items, has_next = mbg_list(page, query, a.category, a.min_res)
         if a.min_res:
             mw, mh = parse_res(a.min_res)
-            items = [i for i in items if i["w"] >= mw and i["h"] >= mh]
+            items = [i for i in items if res_ok(i, mw, mh)]
+        items = [i for i in items if orient_ok(i, a.orient)]
     elif src == "wallhaven":
-        items, has_next = wh_list(page, query, a.category, a.min_res, a.sort)
+        items, has_next = wh_list(page, query, a.category, a.min_res, a.sort, a.orient)
+    elif src == "wallpaperengine":
+        items, has_next, total = filter_sort_page(we_items(), page, query, a.category, "", a.sort or "new", "")
+        for it in items:  # the Workshop preview (jpg/png/gif) is the thumbnail
+            it["thumb"] = local_thumb(it["preview"], "image", it["mtime"]) if it["preview"] else ""
+        touch_thumbs(items)
+        prune_thumbs()
+        out({"ok": True, "items": decorate(items), "hasNext": has_next, "total": total, "we": we_status()})
+        return
     else:
         raise Fail("unknown source " + src)
     seen, uniq = set(), []
@@ -786,6 +949,8 @@ def cmd_categories():
         cats = list(MBG_CATS)
     elif src == "wallhaven":
         cats = list(WH_CATS)
+    elif src == "wallpaperengine":
+        cats = list(WE_TYPES)
     else:
         cats = []
     out({"ok": True, "categories": cats})
@@ -869,6 +1034,8 @@ def cmd_fetch():
 # =============================================================================== previews
 
 def preview_source(item):
+    if item.get("kind") == "live":
+        return item.get("preview", "")  # scene/web: the Workshop preview, often an animated gif
     if item.get("path") and os.path.exists(item["path"]):
         return item["path"]
     src = item.get("source", "")
@@ -960,12 +1127,14 @@ def cmd_random():
     else:
         kind = {"images": "image", "videos": "video"}.get(src, "")
         pool = library_items(kind)
+    if shutil.which("linux-wallpaperengine") is None:  # scenes cannot play: rotation skips them
+        pool = [i for i in pool if i.get("kind") != "live"]
     exclude = set(ARGS.exclude or [])
     choices = [i for i in pool if i.get("path") not in exclude] or pool
     if not choices:
         raise Fail("nothing to choose from")
     it = random.choice(choices)
-    out({"ok": True, "path": it["path"], "kind": it.get("kind") or kind_of(it["path"])})
+    out({"ok": True, "path": it["path"], "kind": it.get("kind") or kind_of(it["path"]), "still": it.get("still", "")})
 
 
 # =============================================================================== main
@@ -973,12 +1142,14 @@ def cmd_random():
 def main():
     global ARGS
     p = argparse.ArgumentParser()
-    p.add_argument("cmd", choices=["list", "categories", "fetch", "preview", "frames", "random", "reset-gh", "dims", "crop"])
+    p.add_argument("cmd", choices=["list", "categories", "fetch", "preview", "frames", "random", "reset-gh", "dims", "crop",
+                                   "we-props"])
     p.add_argument("--source", default="library")
     p.add_argument("--page", type=int, default=1)
     p.add_argument("--query", default="")
     p.add_argument("--category", default="")
     p.add_argument("--min-res", dest="min_res", default="")
+    p.add_argument("--orient", default="", choices=["", "landscape", "portrait"])
     p.add_argument("--sort", default="")
     p.add_argument("--kind", default="", choices=["", "image", "video"])
     p.add_argument("--seed", type=int, default=0)
@@ -986,7 +1157,8 @@ def main():
     p.add_argument("--video-dir", dest="video_dir", default="")
     p.add_argument("--cache-dir", dest="cache_dir", default=os.path.expanduser("~/.cache/noctalia/walleverything"))
     p.add_argument("--data-dir", dest="data_dir", default=os.path.expanduser("~/.local/state/noctalia/walleverything"))
-    p.add_argument("--wallhaven-key", dest="wallhaven_key", default="")
+    # a file, not the key itself: argv is readable by any local process
+    p.add_argument("--wallhaven-key-file", dest="wallhaven_key_file", default="")
     p.add_argument("--quality", default="4k", choices=["4k", "hd"])
     p.add_argument("--item", default="{}")
     p.add_argument("--progress", default="")
@@ -998,10 +1170,18 @@ def main():
     p.add_argument("--path", default="")
     p.add_argument("--rect", default="")
     ARGS = p.parse_args()
+    ARGS.wallhaven_key = ""
+    if ARGS.wallhaven_key_file:
+        try:
+            with open(ARGS.wallhaven_key_file, encoding="utf-8") as f:
+                ARGS.wallhaven_key = f.read().strip()
+            os.chmod(ARGS.wallhaven_key_file, 0o600)
+        except OSError:
+            pass
     try:
         {"list": cmd_list, "categories": cmd_categories, "fetch": cmd_fetch, "preview": cmd_preview,
          "frames": cmd_frames, "random": cmd_random, "reset-gh": cmd_reset_gh,
-         "dims": cmd_dims, "crop": cmd_crop}[ARGS.cmd]()
+         "dims": cmd_dims, "crop": cmd_crop, "we-props": cmd_we_props}[ARGS.cmd]()
     except Fail as e:
         out({"ok": False, "error": str(e)})
     except Exception as e:  # network errors, site layout changes

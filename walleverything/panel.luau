@@ -15,6 +15,9 @@ local THUMB_DIR = CACHE_DIR .. "/thumbs"
 local FRAMES_DIR = CACHE_DIR .. "/frames"
 local PROGRESS_FILE = CACHE_DIR .. "/download.json"
 local CROPS_FILE = DATA_DIR .. "/crops.json"
+local WE_OPTIONS_FILE = DATA_DIR .. "/we-options.json" -- read by the service at launch (see lwpeArgs there)
+local KEY_FILE = DATA_DIR .. "/wallhaven.key" -- written by helperArgs, read by walls.py
+local writtenKey = nil -- key last written to KEY_FILE this session (nil: not yet)
 
 local PANEL_WIDTH = 960
 local PANEL_PADDING = 28
@@ -27,14 +30,16 @@ local POLL_MS = 250
 local DETAIL_WIDTH = 1280 -- wsrv.nl width for the detail image of GitHub items
 local CROP_MAX_ZOOM = 4
 
-local BUILTIN_SOURCES = { "library", "favorites", "moewalls", "motionbgs", "wallhaven" }
+local BUILTIN_SOURCES = { "library", "favorites", "moewalls", "motionbgs", "wallhaven", "wallpaperengine" }
 local MIN_RES = { "", "1920x1080", "2560x1440", "3840x2160" }
 local KINDS = { "", "image", "video" }
+local ORIENTS = { "", "landscape", "portrait" }
 local SORTS = {
   library = { "new", "name", "size", "res", "random" },
   favorites = { "new", "name", "size", "res", "random" },
   github = { "name", "size", "res", "random" },
   wallhaven = { "date", "toplist", "views", "favorites", "random" },
+  wallpaperengine = { "new", "name", "random" },
 }
 
 -- ---------------------------------------------------------------- state
@@ -46,6 +51,7 @@ local kindIndex = 0
 local categories = {}     -- category values of the current source ("" = all is index 0)
 local categoryIndex = 0
 local minResIndex = 0
+local orientIndex = 0
 local sortIndex = 0
 local randomSeed = 1
 local query = ""
@@ -66,12 +72,14 @@ local thumbActive = 0
 
 local favorites = {}      -- id -> item
 local current = {}        -- output -> { kind, path } from the service
+local weStatus = nil      -- { lwpe, assets, workshop } from walls.py while the Wallpaper Engine source is shown
 
 local preview = nil       -- item in the detail view
 local detailImage = nil   -- larger image for the detail view (GitHub)
 local targetIndex = 0     -- 0 = all outputs
 local download = nil      -- { item, done, total, applyAfter = true | "crop" }
 local crop = nil          -- { item, w, h, aspect, outW, zoom, px, py, busy } while cropping
+local weCfg = nil         -- Wallpaper Engine settings view: { item, wid, props, values, defaults, engine, loading, error }
 local savedCrops = nil    -- item id -> { zoom, px, py }, loaded on first use
 local pollMs = 0
 
@@ -134,6 +142,9 @@ end
 
 local function itemMeta(item)
   local parts = {}
+  if item.source == "wallpaperengine" and item.category and item.category ~= "" then
+    table.insert(parts, item.category)
+  end
   if item.res and item.res ~= "" then
     table.insert(parts, (item.res:gsub("x", "×")))
   end
@@ -155,10 +166,19 @@ local function helperArgs(cmd)
     table.insert(argv, "--video-dir")
     table.insert(argv, noctalia.expandPath(videoDir))
   end
+  -- The API key goes through a file in the private data dir (0700), never on the command
+  -- line, where any local process could read it from /proc/<pid>/cmdline.
   local key = cfgString("wallhaven_api_key")
   if key ~= "" then
-    table.insert(argv, "--wallhaven-key")
-    table.insert(argv, key)
+    if key ~= writtenKey then
+      noctalia.writeFile(KEY_FILE, key)
+      writtenKey = key
+    end
+    table.insert(argv, "--wallhaven-key-file")
+    table.insert(argv, KEY_FILE)
+  elseif writtenKey ~= "" then
+    noctalia.removeFile(KEY_FILE)
+    writtenKey = ""
   end
   table.insert(argv, "--quality")
   table.insert(argv, if cfgString("motionbgs_quality") == "hd" then "hd" else "4k")
@@ -359,6 +379,7 @@ local function fetchItems(continueProbing)
   add("--query", noctalia.string.trim(query))
   add("--category", categories[categoryIndex] or "")
   add("--min-res", MIN_RES[minResIndex + 1])
+  add("--orient", ORIENTS[orientIndex + 1])
   local sort = sortOptions()[sortIndex + 1] or ""
   add("--sort", sort)
   if sort == "random" then
@@ -396,6 +417,7 @@ local function fetchItems(continueProbing)
       return
     end
     items = data.items or {}
+    weStatus = if type(data.we) == "table" then data.we else nil
     hasNext = data.hasNext == true
     total = tonumber(data.total)
     noctalia.runAsync({ "mkdir", "-p", THUMB_DIR }, function()
@@ -478,8 +500,8 @@ end
 local function openDetail(item)
   preview = item
   detailImage = nil
-  if item.kind == "video" then
-    startAnim(item)
+  if item.kind == "video" or item.kind == "live" and item.preview and item.preview ~= "" then
+    startAnim(item) -- live: frames of the Workshop preview (often an animated gif)
   else
     loadDetailImage(item)
   end
@@ -488,6 +510,7 @@ end
 
 local function closeDetail()
   crop = nil
+  weCfg = nil
   if preview ~= nil then
     preview = nil
     detailImage = nil
@@ -507,7 +530,8 @@ local function outputTargets()
 end
 
 local function applyItem(item)
-  sendCommand({ action = "apply", path = item.path, kind = item.kind, outputs = outputTargets() })
+  sendCommand({ action = "apply", path = item.path, kind = item.kind, outputs = outputTargets(), still = item.still,
+    weAssets = if weStatus and type(weStatus.assets) == "string" then weStatus.assets else nil })
   noctalia.notify("WallEverything", tr("applied") .. ": " .. item.title)
 end
 
@@ -734,8 +758,20 @@ local function tileSize()
   return w, math.floor(w * 9 / 16)
 end
 
+-- Masonry tiles keep the picture's aspect ratio, clamped so one tile never dominates.
+local TILE_MIN_RATIO = 0.5 -- height / width
+local TILE_MAX_RATIO = 1.9
+local TILE_TEXT_HEIGHT = 36 -- title + meta lines under the picture
+
+local function tileHeight(item, w)
+  local iw, ih = tonumber(item.w) or 0, tonumber(item.h) or 0
+  local ratio = if iw > 0 and ih > 0 then ih / iw else 9 / 16
+  return math.floor(w * math.clamp(ratio, TILE_MIN_RATIO, TILE_MAX_RATIO))
+end
+
 local function itemTile(item)
-  local w, h = tileSize()
+  local w = tileSize()
+  local h = tileHeight(item, w)
   local thumb = thumbPaths[item.id]
   local onClick = function()
     openDetail(item)
@@ -745,14 +781,14 @@ local function itemTile(item)
     then ui.image({ width = w, height = h, path = thumb, fit = "cover", radius = TILE_RADIUS, border = border, borderWidth = 1, onClick = onClick })
     else ui.box({ width = w, height = h, fill = "surface_container", radius = TILE_RADIUS, border = border, borderWidth = 1, onClick = onClick })
   local titleRow = {}
-  if item.kind == "video" then
+  if item.kind == "video" or item.kind == "live" then
     table.insert(titleRow, ui.glyph({ name = "movie", size = 12, color = "primary" }))
   end
   table.insert(titleRow, ui.label({ text = item.title, fontSize = 11, color = "on_surface", maxLines = 1, flexGrow = 1 }))
   if favorites[item.id] then
     table.insert(titleRow, ui.glyph({ name = "star-filled", size = 12, color = "tertiary" }))
   end
-  return ui.column({ key = item.id, gap = 3, flexGrow = 1, align = "stretch", width = w }, {
+  return ui.column({ key = item.id, gap = 3, align = "stretch", width = w }, {
     frame,
     ui.row({ gap = 4, align = "center" }, titleRow),
     ui.label({ text = itemMeta(item), fontSize = 10, color = "on_surface_variant", maxLines = 1 }),
@@ -764,7 +800,7 @@ local function grid()
     local text = tr("loading")
     if probing then
       text = `{tr("indexing")} {probing.done or 0} / {probing.total or 0}`
-    elseif sourceGroup() == "github" and (minResIndex > 0 or sortOptions()[sortIndex + 1] == "res") then
+    elseif sourceGroup() == "github" and (minResIndex > 0 or orientIndex > 0 or sortOptions()[sortIndex + 1] == "res") then
       text = tr("indexing") .. " …"
     end
     return ui.label({ text = text, color = "on_surface_variant" })
@@ -775,18 +811,27 @@ local function grid()
   if #items == 0 then
     return ui.label({ text = tr("empty"), color = "on_surface_variant" })
   end
-  local rows, row = {}, {}
-  for i, item in ipairs(items) do
-    table.insert(row, itemTile(item))
-    if #row == COLUMNS or i == #items then
-      while #row < COLUMNS do
-        table.insert(row, ui.box({ flexGrow = 1 }))
-      end
-      table.insert(rows, ui.row({ gap = COLUMN_GAP, align = "start" }, row))
-      row = {}
-    end
+  -- Masonry: each item goes to the currently shortest column.
+  local w = tileSize()
+  local cols, heights = {}, {}
+  for c = 1, COLUMNS do
+    cols[c], heights[c] = {}, 0
   end
-  return ui.column({ gap = 14, align = "stretch" }, rows)
+  for _, item in ipairs(items) do
+    local best = 1
+    for c = 2, COLUMNS do
+      if heights[c] < heights[best] then
+        best = c
+      end
+    end
+    table.insert(cols[best], itemTile(item))
+    heights[best] += tileHeight(item, w) + TILE_TEXT_HEIGHT + 14
+  end
+  local row = {}
+  for c = 1, COLUMNS do
+    table.insert(row, ui.column({ gap = 14, align = "stretch", width = w }, cols[c]))
+  end
+  return ui.row({ gap = COLUMN_GAP, align = "start" }, row)
 end
 
 local function labels(prefix, values)
@@ -821,8 +866,11 @@ local function filters()
   end
   table.insert(row1, ui.select({ key = "category_" .. source(), options = categoryLabels(), selectedIndex = categoryIndex,
     onChange = "onCategoryChange", width = 170, controlSize = "sm" }))
-  table.insert(row1, ui.select({ key = "minres", options = labels("min_res.", MIN_RES), selectedIndex = minResIndex,
-    onChange = "onMinResChange", width = 150, controlSize = "sm" }))
+  local sized = sourceGroup() ~= "wallpaperengine" -- Workshop items have no pixel size
+  if sized then
+    table.insert(row1, ui.select({ key = "minres", options = labels("min_res.", MIN_RES), selectedIndex = minResIndex,
+      onChange = "onMinResChange", width = 150, controlSize = "sm" }))
+  end
   local sorts = sortOptions()
   if #sorts > 0 then
     table.insert(row1, ui.select({ key = "sort_" .. sourceGroup(), options = labels("sorts.", sorts), selectedIndex = sortIndex,
@@ -837,6 +885,9 @@ local function filters()
     ui.row({ gap = 8, align = "center" }, {
       ui.input({ key = "search", placeholder = tr("search_placeholder"), value = query, flexGrow = 1, controlSize = "sm",
         onChange = "onSearchChange", onSubmit = "onSearchSubmit" }),
+      -- Here, not in row1: row1 is full at PANEL_WIDTH.
+      ui.select({ key = "orient", options = labels("orient.", ORIENTS), selectedIndex = orientIndex,
+        onChange = "onOrientChange", width = 190, controlSize = "sm", visible = sized }),
       ui.button({ text = tr("search"), glyph = "search", variant = "primary", controlSize = "sm", onClick = "onSearchClicked", enabled = not loading }),
     }),
   })
@@ -848,9 +899,10 @@ local function currentSummary()
   for _, o in ipairs(noctalia.outputs() or {}) do
     local c = current[o.name]
     if c and c.path and c.path ~= "" then
-      local name = c.path:match("([^/]+)$") or c.path
-      table.insert(parts, `{o.name}: {if c.kind == "video" then "▶ " else ""}{name}`)
-      anyVideo = anyVideo or c.kind == "video"
+      local name = c.path:match("([^/]+)/project%.json$") or c.path:match("([^/]+)$") or c.path
+      local playing = c.kind == "video" or c.kind == "live"
+      table.insert(parts, `{o.name}: {if playing then "▶ " else ""}{name}`)
+      anyVideo = anyVideo or playing
     end
   end
   return table.concat(parts, "   "), anyVideo
@@ -875,9 +927,52 @@ local function footer()
   })
 end
 
+-- What the Wallpaper Engine source still needs, in the order to fix it: Steam, Wallpaper Engine
+-- (its assets), linux-wallpaperengine, Workshop items. One hint row with a button for the first
+-- missing piece; with everything in place it explains where the wallpapers come from.
+local function weHint()
+  if sourceGroup() ~= "wallpaperengine" or weStatus == nil then
+    return nil
+  end
+  local function open(url)
+    return function()
+      noctalia.runAsync({ "xdg-open", url })
+    end
+  end
+  local text, button, action
+  if weStatus.steam ~= true then
+    -- no Steam client: a steam:// link would go nowhere, so open the store page in the browser
+    text, button, action = tr("we.need_steam"), tr("we.open_store"), open("https://store.steampowered.com/app/431960/")
+  elseif weStatus.assets == nil or weStatus.assets == "" then
+    text, button, action = tr("we.need_assets"), tr("we.open_steam"), open("steam://install/431960")
+  elseif weStatus.lwpe ~= true then
+    text = tr("we.need_lwpe")
+    local helper = if noctalia.commandExists("paru") then "paru" elseif noctalia.commandExists("yay") then "yay" else nil
+    if helper then
+      button = tr("we.install")
+      action = function()
+        noctalia.runInTerminal(helper .. " -S --needed linux-wallpaperengine-git")
+      end
+    else
+      button, action = tr("we.how_install"), open("https://github.com/Almamu/linux-wallpaperengine")
+    end
+  else
+    text = if weStatus.workshop ~= true then tr("we.need_workshop") else tr("we.where_from")
+    button, action = tr("we.open_workshop"), open("steam://url/SteamWorkshopPage/431960")
+  end
+  local row = { ui.glyph({ name = "info-circle", size = 16, color = "primary" }),
+    ui.label({ text = text, fontSize = 12, color = "on_surface", flexGrow = 1, maxLines = 3 }) }
+  if button then
+    table.insert(row, ui.button({ key = "wefix", text = button, variant = "outline", controlSize = "sm", onClick = action }))
+  end
+  return ui.row({ key = "wehint", gap = 8, align = "center" }, row)
+end
+
 local function browseView()
+  local hint = weHint()
   return ui.column({ key = "browse", visible = preview == nil, flexGrow = 1, gap = 12, align = "stretch" }, {
     filters(),
+    hint or ui.box({ key = "wehint", visible = false }),
     ui.scroll({ flexGrow = 1 }, { grid() }),
     footer(),
   })
@@ -929,8 +1024,11 @@ local function cropView()
     local x, y, cw, ch = cropRect(c)
     local s = vw / cw
     viewport = ui.column({ key = "cropview", width = vw, height = vh, clip = true, radius = TILE_RADIUS, fill = "surface_container" }, {
-      ui.image({ key = "cropimg", path = item.path, width = c.w * s, height = c.h * s, fit = "stretch",
-        translateX = -x * s, translateY = -y * s }),
+      -- The row wrapper keeps the image at full size: a column squeezes a wider child to its own
+      -- width (minWidth does not help), which emptied the frame for portrait outputs.
+      ui.row({ key = "cropwrap", width = c.w * s, height = c.h * s, translateX = -x * s, translateY = -y * s }, {
+        ui.image({ key = "cropimg", path = item.path, width = c.w * s, height = c.h * s, fit = "stretch" }),
+      }),
     })
   else
     viewport = ui.box({ width = vw, height = vh, fill = "surface_container", radius = TILE_RADIUS })
@@ -979,9 +1077,420 @@ local function cropView()
   })
 end
 
+-- ---------------------------------------------------------------- Wallpaper Engine settings
+
+local WE_SCALING = { "fill", "fit", "stretch", "default" }
+local WE_CLAMP = { "", "clamp", "border", "repeat" }
+
+local function readWeOptions()
+  local text = noctalia.fileExists(WE_OPTIONS_FILE) and noctalia.readFile(WE_OPTIONS_FILE) or nil
+  local data = text and noctalia.json.decode(text) or nil
+  return if type(data) == "table" then data else {}
+end
+
+-- Wallpaper Engine shows a property only while its "condition" holds, a small JS expression
+-- over other properties ("audiobars.value == true && clock.value != '3'"). This evaluates the
+-- subset used in practice: names (.value), numbers, strings, true/false, ! && || ( ) and
+-- comparisons. Anything it cannot parse counts as true, so the property stays visible.
+local function truthy(v)
+  return v ~= nil and v ~= false and v ~= 0 and v ~= "" and v ~= "0" and v ~= "false"
+end
+
+local function looseEqual(a, b)
+  if type(a) == "boolean" or type(b) == "boolean" then
+    return truthy(a) == truthy(b)
+  end
+  local na, nb = tonumber(a), tonumber(b)
+  if na and nb then
+    return math.abs(na - nb) < 1e-9
+  end
+  return tostring(a) == tostring(b)
+end
+
+local function evalCondition(expr, values)
+  if type(expr) ~= "string" or expr == "" then
+    return true
+  end
+  local toks, i = {}, 1
+  while i <= #expr do
+    local c = expr:sub(i, i)
+    local op = expr:match("^[=!]==", i) or expr:match("^[=!<>]=", i) or expr:match("^&&", i) or expr:match("^||", i)
+    if c:match("%s") then
+      i += 1
+    elseif op then
+      table.insert(toks, { op = op })
+      i += #op
+    elseif c:match("[!<>()]") then
+      table.insert(toks, { op = c })
+      i += 1
+    elseif c == "'" or c == '"' then
+      local j = expr:find(c, i + 1, true)
+      if not j then
+        return true
+      end
+      table.insert(toks, { val = expr:sub(i + 1, j - 1) })
+      i = j + 1
+    else
+      local w = expr:match("^[%w_%.%-]+", i)
+      if not w then
+        return true
+      end
+      i += #w
+      local v
+      if tonumber(w) then
+        v = tonumber(w)
+      elseif w == "true" or w == "false" then
+        v = w == "true"
+      else
+        v = values[(w:gsub("%.value$", ""))]
+      end
+      table.insert(toks, { val = v, isVal = true })
+    end
+  end
+  local p = 1
+  local orExpr
+  local function primary()
+    local t = toks[p]
+    if t == nil then
+      error("eof")
+    end
+    p += 1
+    if t.op == "!" then
+      return not truthy(primary())
+    elseif t.op == "(" then
+      local v = orExpr()
+      if not (toks[p] and toks[p].op == ")") then
+        error("paren")
+      end
+      p += 1
+      return v
+    elseif t.op then
+      error("op")
+    end
+    return t.val
+  end
+  local function compare()
+    local a = primary()
+    local t = toks[p]
+    if t and t.op and t.op ~= "&&" and t.op ~= "||" and t.op ~= ")" and t.op ~= "!" and t.op ~= "(" then
+      p += 1
+      local b = primary()
+      if t.op == "==" or t.op == "===" then
+        return looseEqual(a, b)
+      elseif t.op == "!=" or t.op == "!==" then
+        return not looseEqual(a, b)
+      end
+      local na, nb = tonumber(a) or 0, tonumber(b) or 0
+      if t.op == "<" then return na < nb end
+      if t.op == ">" then return na > nb end
+      if t.op == "<=" then return na <= nb end
+      return na >= nb
+    end
+    return a
+  end
+  local function andExpr()
+    local v = truthy(compare())
+    while toks[p] and toks[p].op == "&&" do
+      p += 1
+      local rhs = truthy(compare())
+      v = v and rhs
+    end
+    return v
+  end
+  orExpr = function()
+    local v = andExpr()
+    while toks[p] and toks[p].op == "||" do
+      p += 1
+      local rhs = andExpr()
+      v = v or rhs
+    end
+    return v
+  end
+  local ok, result = pcall(orExpr)
+  return if ok then truthy(result) else true
+end
+
+-- "r g b" (0..1 floats, Wallpaper Engine) <-> "#rrggbb"
+local function weColorToHex(v)
+  local r, g, b = tostring(v or ""):match("^%s*([%d%.]+)%s+([%d%.]+)%s+([%d%.]+)")
+  if not r then
+    return "#000000"
+  end
+  local function c(x)
+    return math.clamp(math.floor((tonumber(x) or 0) * 255 + 0.5), 0, 255)
+  end
+  return string.format("#%02x%02x%02x", c(r), c(g), c(b))
+end
+
+local function hexToWeColor(hex)
+  local r, g, b = tostring(hex or ""):match("^%s*#?(%x%x)(%x%x)(%x%x)%s*$")
+  if not r then
+    return nil
+  end
+  return string.format("%.5f %.5f %.5f", tonumber(r, 16) / 255, tonumber(g, 16) / 255, tonumber(b, 16) / 255)
+end
+
+local function openWeSettings(item)
+  local wid = (item.path or ""):match("([^/]+)/project%.json$")
+  if not wid then
+    return
+  end
+  local saved = readWeOptions()[wid] or {}
+  weCfg = { item = item, wid = wid, props = {}, values = {}, defaults = {},
+    engine = table.clone(type(saved.engine) == "table" and saved.engine or {}), loading = true, error = nil }
+  local cfg = weCfg
+  local argv = helperArgs("we-props")
+  table.insert(argv, "--path")
+  table.insert(argv, item.path)
+  noctalia.runAsync(argv, function(res)
+    if weCfg ~= cfg then
+      return
+    end
+    local data = decodeResult(res)
+    cfg.loading = false
+    if not data.ok then
+      cfg.error = tostring(data.error or tr("errors.helper"))
+    else
+      cfg.props = data.props or {}
+      local savedProps = type(saved.properties) == "table" and saved.properties or {}
+      for _, prop in ipairs(cfg.props) do
+        cfg.defaults[prop.key] = prop.value
+        local v = savedProps[prop.key]
+        cfg.values[prop.key] = if v == nil then prop.value else v
+      end
+    end
+    render()
+  end, HELPER_TIMEOUT_MS)
+  render()
+end
+
+-- Saves only what differs from the wallpaper's own defaults, then restarts it where it plays.
+local function saveWeSettings()
+  local cfg = weCfg
+  if cfg == nil then
+    return
+  end
+  local all = readWeOptions()
+  local props = {}
+  local anyProp = false
+  for _, prop in ipairs(cfg.props) do
+    local v = cfg.values[prop.key]
+    if not looseEqual(v, cfg.defaults[prop.key]) then
+      props[prop.key] = v
+      anyProp = true
+    end
+  end
+  if next(cfg.engine) == nil and not anyProp then
+    all[cfg.wid] = nil
+  else
+    all[cfg.wid] = { engine = cfg.engine, properties = props }
+  end
+  noctalia.writeFile(WE_OPTIONS_FILE, noctalia.json.encode(all))
+  sendCommand({ action = "we-restart", path = cfg.item.path })
+  noctalia.notify("WallEverything", tr("we.saved"))
+end
+
+local function weRow(key, label, control, hint)
+  local left = { ui.label({ text = label, fontSize = 13, color = "on_surface", maxLines = 2 }) }
+  if hint and hint ~= "" then
+    table.insert(left, ui.label({ text = hint, fontSize = 11, color = "on_surface_variant", maxLines = 2 }))
+  end
+  return ui.row({ key = key, gap = 12, align = "center" }, {
+    ui.column({ gap = 2, flexGrow = 1, align = "stretch" }, left),
+    control,
+  })
+end
+
+local function weSection(title)
+  return ui.label({ text = title, fontSize = 14, fontWeight = "bold", color = "primary" })
+end
+
+local function fmtNum(v)
+  local n = tonumber(v) or 0
+  if math.abs(n - math.floor(n)) < 1e-9 then
+    return tostring(math.floor(n))
+  end
+  return string.format("%.2f", n)
+end
+
+local function weEngineRows(cfg)
+  local e = cfg.engine
+  local function get(key, default)
+    local v = e[key]
+    return if v == nil then default else v
+  end
+  local function toggle(key, label, default, hint)
+    return weRow("we_e_" .. key, label, ui.toggle({ checked = get(key, default) == true, onChange = function(v)
+      e[key] = v == "true" or v == true
+      render()
+    end }), hint)
+  end
+  local muteDefault = noctalia.getConfig("video_mute") ~= false
+  local interactive = noctalia.getConfig("we_interactive") ~= false
+  local fpsDefault = tonumber(noctalia.getConfig("we_fps")) or 30
+  local silent = get("silent", muteDefault) == true
+  local volume = tonumber(get("volume", 15)) or 15
+  local fps = tonumber(get("fps", fpsDefault)) or fpsDefault
+  local scalingIndex = table.find(WE_SCALING, get("scaling", "fill")) or 1
+  local clampIndex = table.find(WE_CLAMP, get("clamp", "")) or 1
+  return {
+    weSection(tr("we.sound")),
+    toggle("silent", tr("we.silent"), muteDefault),
+    weRow("we_e_volume", `{tr("we.volume")}: {math.floor(volume)}`, ui.slider({ key = "we_volume", min = 0, max = 100, step = 1,
+      value = volume, enabled = not silent, width = 260, onChange = function(v)
+        e.volume = math.floor(tonumber(v) or 15)
+        render()
+      end })),
+    toggle("noautomute", tr("we.noautomute"), false, tr("we.noautomute_hint")),
+    toggle("no_audio_processing", tr("we.no_audio_processing"), false, tr("we.no_audio_processing_hint")),
+    weSection(tr("we.effects")),
+    toggle("disable_particles", tr("we.disable_particles"), false),
+    toggle("disable_mouse", tr("we.disable_mouse"), not interactive),
+    toggle("disable_parallax", tr("we.disable_parallax"), not interactive),
+    weSection(tr("we.performance")),
+    weRow("we_e_fps", `{tr("we.fps")}: {math.floor(fps)}`, ui.slider({ key = "we_fps", min = 5, max = 240, step = 5, value = fps,
+      width = 260, onChange = function(v)
+        e.fps = math.floor(tonumber(v) or fpsDefault)
+        render()
+      end })),
+    toggle("no_fullscreen_pause", tr("we.no_fullscreen_pause"), false, tr("we.no_fullscreen_pause_hint")),
+    weSection(tr("we.display")),
+    weRow("we_e_scaling", tr("we.scaling"), ui.select({ key = "we_scaling", options = labels("we.scaling_opts.", WE_SCALING),
+      selectedIndex = scalingIndex - 1, width = 220, controlSize = "sm", onChange = function(index)
+        e.scaling = WE_SCALING[(tonumber(index) or 0) + 1]
+        render()
+      end })),
+    weRow("we_e_clamp", tr("we.clamp"), ui.select({ key = "we_clamp", options = labels("we.clamp_opts.", WE_CLAMP),
+      selectedIndex = clampIndex - 1, width = 220, controlSize = "sm", onChange = function(index)
+        local v = WE_CLAMP[(tonumber(index) or 0) + 1]
+        e.clamp = if v == "" then nil else v
+        render()
+      end }), tr("we.clamp_hint")),
+  }
+end
+
+local function wePropRows(cfg)
+  local rows = { weSection(tr("we.properties")) }
+  if cfg.loading then
+    table.insert(rows, ui.label({ text = tr("loading"), color = "on_surface_variant" }))
+    return rows
+  end
+  if cfg.error then
+    table.insert(rows, ui.label({ text = cfg.error, color = "error" }))
+    return rows
+  end
+  local shown = 0
+  for _, prop in ipairs(cfg.props) do
+    if evalCondition(prop.condition, cfg.values) then
+      shown += 1
+      local k = prop.key
+      local v = cfg.values[k]
+      local control
+      local label = prop.label
+      if prop.type == "bool" then
+        control = ui.toggle({ checked = truthy(v), onChange = function(nv)
+          cfg.values[k] = nv == "true" or nv == true
+          render()
+        end })
+      elseif prop.type == "slider" then
+        label = `{label}: {fmtNum(v)}`
+        control = ui.slider({ key = "we_p_" .. k, min = tonumber(prop.min) or 0, max = tonumber(prop.max) or 100,
+          step = tonumber(prop.step) or 1, value = tonumber(v) or 0, width = 260, onChange = function(nv)
+            cfg.values[k] = tonumber(nv) or 0
+            render()
+          end })
+      elseif prop.type == "combo" then
+        local opts, sel = {}, 0
+        for i, o in ipairs(prop.options or {}) do
+          opts[i] = o.label
+          if tostring(o.value) == tostring(v) then
+            sel = i - 1
+          end
+        end
+        control = ui.select({ key = "we_p_" .. k, options = opts, selectedIndex = sel, width = 220, controlSize = "sm",
+          onChange = function(index)
+            local o = (prop.options or {})[(tonumber(index) or 0) + 1]
+            if o then
+              cfg.values[k] = o.value
+              render()
+            end
+          end })
+      elseif prop.type == "color" then
+        control = ui.input({ key = "we_p_" .. k, value = weColorToHex(v), width = 120, controlSize = "sm",
+          onSubmit = function(text)
+            local c = hexToWeColor(text)
+            if c then
+              cfg.values[k] = c
+              render()
+            end
+          end, onChange = function(text)
+            local c = hexToWeColor(text)
+            if c then
+              cfg.values[k] = c
+            end
+          end })
+        label = `{label} (#rrggbb)`
+      else -- textinput
+        control = ui.input({ key = "we_p_" .. k, value = tostring(v or ""), width = 220, controlSize = "sm",
+          onChange = function(text)
+            cfg.values[k] = text
+          end })
+      end
+      table.insert(rows, weRow("we_p_row_" .. k, label, control))
+    end
+  end
+  if shown == 0 then
+    table.insert(rows, ui.label({ text = tr("we.no_properties"), color = "on_surface_variant", fontSize = 12 }))
+  end
+  return rows
+end
+
+local function weSettingsView()
+  local cfg = weCfg
+  local body = {}
+  -- the wallpaper's own properties first: they are what makes each scene different
+  for _, row in ipairs(wePropRows(cfg)) do
+    table.insert(body, row)
+  end
+  for _, row in ipairs(weEngineRows(cfg)) do
+    table.insert(body, row)
+  end
+  return ui.column({ key = "wesettings", flexGrow = 1, gap = 12, align = "stretch" }, {
+    ui.row({ gap = 8, align = "center" }, {
+      ui.label({ text = cfg.item.title, fontSize = 15, fontWeight = "bold", color = "on_surface", maxLines = 1, flexGrow = 1 }),
+      ui.label({ text = tr("we.settings_hint"), color = "on_surface_variant", fontSize = 12, maxLines = 1 }),
+    }),
+    ui.scroll({ key = "wescroll", flexGrow = 1 }, { ui.column({ gap = 10, align = "stretch" }, body) }),
+    ui.row({ align = "center", gap = 8 }, {
+      ui.button({ key = "weback", text = tr("back"), glyph = "chevron-left", variant = "ghost",
+        onClick = function() weCfg = nil; render() end }),
+      ui.box({ flexGrow = 1 }),
+      ui.button({ key = "wereset", text = tr("we.reset"), glyph = "refresh", variant = "ghost", enabled = not cfg.loading,
+        onClick = function()
+          cfg.engine = {}
+          for key, dv in pairs(cfg.defaults) do
+            cfg.values[key] = dv
+          end
+          render()
+        end }),
+      ui.button({ key = "wesave", text = tr("we.save"), glyph = "device-floppy", variant = "outline", enabled = not cfg.loading,
+        onClick = saveWeSettings }),
+      ui.select({ key = "target", options = targetLabels(), selectedIndex = targetIndex, onChange = "onTargetChange", width = 190 }),
+      ui.button({ key = "weapply", glyph = "wallpaper", variant = "primary", text = tr("set_wallpaper"), enabled = not cfg.loading,
+        onClick = function()
+          saveWeSettings()
+          setWallpaper(cfg.item)
+        end }),
+    }),
+  })
+end
+
 local function detailView()
   if crop ~= nil and preview and crop.item.id == preview.id then
     return cropView()
+  end
+  if weCfg ~= nil and preview and weCfg.item.id == preview.id then
+    return weSettingsView()
   end
   local item = preview
   local busyHere = download ~= nil and download.item.id == item.id
@@ -1001,6 +1510,14 @@ local function detailView()
   else
     table.insert(actions, ui.button({ key = "download", glyph = "download", variant = "outline", text = tr("download"),
       enabled = download == nil, onClick = function() startDownload(item, false) end }))
+  end
+  if item.kind == "live" then
+    table.insert(actions, ui.button({ key = "wesettings", glyph = "adjustments", variant = "outline", text = tr("we.settings"),
+      onClick = function() openWeSettings(item) end }))
+  end
+  if item.source == "wallpaperengine" then
+    table.insert(actions, ui.button({ key = "steampage", glyph = "brand-steam", variant = "ghost", tooltip = tr("we.steam_page"),
+      onClick = function() noctalia.runAsync({ "xdg-open", item.url }) end }))
   end
   if item.kind == "image" then
     table.insert(actions, ui.button({ key = "crop", glyph = "crop", variant = "outline", text = tr("crop"),
@@ -1178,6 +1695,11 @@ end
 
 function onMinResChange(index, _text)
   minResIndex = tonumber(index) or 0
+  refetch()
+end
+
+function onOrientChange(index, _text)
+  orientIndex = tonumber(index) or 0
   refetch()
 end
 

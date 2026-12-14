@@ -2,8 +2,10 @@
 -- WallEverything service: applies wallpapers and keeps video wallpapers running.
 --
 -- Images go through noctalia.setWallpaper(output, path), which Noctalia persists itself.
--- Videos run one mpvpaper per output; Noctalia's own wallpaper surface is disabled on that
--- output while it plays. Video assignments are persisted here and restored on start.
+-- Videos run one mpvpaper per output, Wallpaper Engine scene/web wallpapers ("live", path =
+-- <item>/project.json) one linux-wallpaperengine per output; Noctalia's own wallpaper surface
+-- is disabled on that output while it plays. These assignments are persisted here and
+-- restored on start.
 -- The service also runs the timed wallpaper rotation.
 --
 -- Talks to the panel through noctalia.state ("command" in, "current" out) and to the CLI
@@ -14,13 +16,27 @@ local HELPER = noctalia.pluginDir() .. "/walls.py"
 local HELPER_TIMEOUT_MS = 120000
 local DATA_DIR = noctalia.pluginDataDir()
 local STATE_FILE = DATA_DIR .. "/state.json"
+-- Per-wallpaper Wallpaper Engine settings written by the panel:
+-- { [workshop id] = { engine = { volume, silent, fps, scaling, clamp, disable_* ... }, properties = { key = value } } }
+local WE_OPTIONS_FILE = DATA_DIR .. "/we-options.json"
 local CACHE_DIR = (noctalia.getenv("XDG_CACHE_HOME") or ((noctalia.getenv("HOME") or "") .. "/.cache")) .. "/noctalia/walleverything"
-local RUN_DIR = CACHE_DIR .. "/run" -- mpvpaper pid files, one per output
+-- mpvpaper pid files, one per output. XDG_RUNTIME_DIR is cleared at logout and reboot, so a
+-- pid file left by a crash cannot outlive the session (fallback: the cache dir).
+local RUNTIME_DIR = noctalia.getenv("XDG_RUNTIME_DIR") or ""
+local RUN_DIR = if RUNTIME_DIR ~= "" then RUNTIME_DIR .. "/noctalia-walleverything" else CACHE_DIR .. "/run"
+-- Kill the pid in file $1 only if it still is one of our players (the kernel cuts comm to 15
+-- chars: "linux-wallpaper"): after a crash the pid may have been reused by an unrelated
+-- process. Removes the pid file either way.
+local KILL_SCRIPT = 'if [ -f "$1" ]; then p=$(cat "$1"); '
+  .. 'case "$(cat "/proc/$p/comm" 2>/dev/null)" in mpvpaper|linux-wallpaper) kill "$p" 2>/dev/null;; esac; '
+  .. 'rm -f "$1"; fi'
 
 local videos = {}      -- output -> video path (persisted)
 local running = {}     -- output -> true while our mpvpaper runs there
 local lastRotationMs = 0
 local available = noctalia.commandExists("mpvpaper")
+local lwpeAvailable = noctalia.commandExists("linux-wallpaperengine")
+local weAssets = ""    -- Wallpaper Engine assets dir, reported by the panel (walls.py finds it)
 
 -- ---------------------------------------------------------------- helpers
 
@@ -51,7 +67,7 @@ local function isPresent(name)
 end
 
 local function persist()
-  noctalia.writeFile(STATE_FILE, noctalia.json.encode({ videos = videos, lastRotationMs = lastRotationMs }))
+  noctalia.writeFile(STATE_FILE, noctalia.json.encode({ videos = videos, lastRotationMs = lastRotationMs, weAssets = weAssets }))
 end
 
 local function load()
@@ -62,20 +78,26 @@ local function load()
       videos = data.videos
     end
     lastRotationMs = tonumber(data.lastRotationMs) or 0
+    weAssets = if type(data.weAssets) == "string" then data.weAssets else ""
   end
+end
+
+local function isLive(path)
+  return type(path) == "string" and path:sub(-13) == "/project.json"
 end
 
 local function publish()
   local current = {}
   for _, name in ipairs(outputNames()) do
     if videos[name] then
-      current[name] = { kind = "video", path = videos[name] }
+      current[name] = { kind = if isLive(videos[name]) then "live" else "video", path = videos[name] }
     else
       current[name] = { kind = "image", path = noctalia.wallpaperPath(name) or "" }
     end
   end
   noctalia.state.set("current", current)
   noctalia.state.set("mpvpaperAvailable", available)
+  noctalia.state.set("lwpeAvailable", lwpeAvailable)
 end
 
 local function pidFile(name)
@@ -104,10 +126,78 @@ local function mpvpaperArgs(name, path)
   return args
 end
 
+local function weOptions(dir)
+  local text = noctalia.fileExists(WE_OPTIONS_FILE) and noctalia.readFile(WE_OPTIONS_FILE) or nil
+  local all = text and noctalia.json.decode(text) or nil
+  local entry = type(all) == "table" and all[dir:match("([^/]+)$") or ""] or nil
+  if type(entry) ~= "table" then
+    return {}, {}
+  end
+  return (if type(entry.engine) == "table" then entry.engine else {}),
+    (if type(entry.properties) == "table" then entry.properties else {})
+end
+
+-- linux-wallpaperengine on the bottom layer: above Noctalia's (disabled) background surface,
+-- below windows. Per-wallpaper settings override the plugin settings (fps, mute, mouse).
+local function lwpeArgs(name, projectJson)
+  local dir = projectJson:sub(1, -14)
+  local engine, props = weOptions(dir)
+  local function pick(key, default)
+    local v = engine[key]
+    return if v == nil then default else v
+  end
+  -- --scaling / --clamp bind to the --bg before them
+  local args = { "--screen-root", name, "--bg", dir, "--scaling", tostring(pick("scaling", "fill")) }
+  if pick("clamp", "") ~= "" then
+    table.insert(args, "--clamp")
+    table.insert(args, tostring(engine.clamp))
+  end
+  table.insert(args, "--layer")
+  table.insert(args, "bottom")
+  table.insert(args, "--fps")
+  table.insert(args, tostring(math.clamp(math.floor(tonumber(pick("fps", cfg("we_fps"))) or 30), 5, 240)))
+  if pick("silent", cfg("video_mute") ~= false) == true then
+    table.insert(args, "--silent")
+  elseif tonumber(engine.volume) then
+    table.insert(args, "--volume")
+    table.insert(args, tostring(math.clamp(math.floor(tonumber(engine.volume)), 0, 100)))
+  end
+  local interactive = cfg("we_interactive") ~= false
+  local flags = {
+    { "noautomute", false, "--noautomute" },
+    { "no_audio_processing", false, "--no-audio-processing" },
+    { "disable_particles", false, "--disable-particles" },
+    { "disable_mouse", not interactive, "--disable-mouse" },
+    { "disable_parallax", not interactive, "--disable-parallax" },
+    { "no_fullscreen_pause", false, "--no-fullscreen-pause" },
+  }
+  for _, f in ipairs(flags) do
+    if pick(f[1], f[2]) == true then
+      table.insert(args, f[3])
+    end
+  end
+  -- Sorted: unchanged settings give an identical command line.
+  local keys = {}
+  for k in pairs(props) do
+    table.insert(keys, k)
+  end
+  table.sort(keys)
+  for _, k in ipairs(keys) do
+    local v = props[k]
+    table.insert(args, "--set-property")
+    table.insert(args, `{k}={if type(v) == "boolean" then (if v then "true" else "false") else tostring(v)}`)
+  end
+  if weAssets ~= "" then
+    table.insert(args, "--assets-dir")
+    table.insert(args, weAssets)
+  end
+  return args
+end
+
 local function stopVideo(name, done)
   running[name] = nil
   -- kill by the pid we recorded at launch; never pkill by pattern (could hit other mpvpapers)
-  noctalia.runAsync({ "sh", "-c", 'if [ -f "$1" ]; then kill "$(cat "$1")" 2>/dev/null; rm -f "$1"; fi', "walleverything", pidFile(name) },
+  noctalia.runAsync({ "sh", "-c", KILL_SCRIPT, "walleverything", pidFile(name) },
     function()
       if done then
         done()
@@ -116,17 +206,21 @@ local function stopVideo(name, done)
 end
 
 local function startVideo(name, path)
-  if not available then
+  local live = isLive(path)
+  if live and not lwpeAvailable then
+    noctalia.notifyError("WallEverything", noctalia.tr("errors.no_lwpe"))
+    return
+  elseif not live and not available then
     noctalia.notifyError("WallEverything", noctalia.tr("errors.no_mpvpaper"))
     return
   end
   stopVideo(name, function()
     noctalia.setWallpaperEnabled(name, false)
     running[name] = true
-    -- setsid -f: mpvpaper outlives this callback; the wrapper records its pid, then execs it.
-    local argv = { "setsid", "-f", "sh", "-c", 'pid="$1"; shift; echo $$ > "$pid"; exec mpvpaper "$@"',
-      "walleverything", pidFile(name) }
-    for _, a in ipairs(mpvpaperArgs(name, path)) do
+    -- setsid -f: the player outlives this callback; the wrapper records its pid, then execs it.
+    local argv = { "setsid", "-f", "sh", "-c", 'pid="$1"; shift; echo $$ > "$pid"; exec "$@"',
+      "walleverything", pidFile(name), if live then "linux-wallpaperengine" else "mpvpaper" }
+    for _, a in ipairs(if live then lwpeArgs(name, path) else mpvpaperArgs(name, path)) do
       table.insert(argv, a)
     end
     noctalia.runAsync({ "mkdir", "-p", RUN_DIR }, function()
@@ -168,8 +262,13 @@ local function applyImage(path, outputs)
   publish()
 end
 
-local function applyVideo(path, outputs)
+local function applyVideo(path, outputs, still)
   for _, name in ipairs(targets(outputs)) do
+    -- A still image of the live wallpaper (Workshop preview) as Noctalia's wallpaper, so the
+    -- theme colors follow it; the surface itself stays disabled while the player runs.
+    if type(still) == "string" and still ~= "" and noctalia.fileExists(still) then
+      noctalia.setWallpaper(name, still)
+    end
     videos[name] = path
     startVideo(name, path)
   end
@@ -177,13 +276,13 @@ local function applyVideo(path, outputs)
   publish()
 end
 
-local function apply(path, kind, outputs)
+local function apply(path, kind, outputs, still)
   if type(path) ~= "string" or path == "" or not noctalia.fileExists(path) then
     noctalia.notifyError("WallEverything", noctalia.tr("errors.file_missing"))
     return
   end
-  if kind == "video" then
-    applyVideo(path, outputs)
+  if kind == "video" or kind == "live" then
+    applyVideo(path, outputs, still)
   else
     applyImage(path, outputs)
   end
@@ -206,6 +305,9 @@ local function kindOf(path)
   local ext = string.lower(path:match("%.(%w+)$") or "")
   if ext == "mp4" or ext == "webm" or ext == "mkv" or ext == "mov" then
     return "video"
+  end
+  if isLive(path) then
+    return "live"
   end
   return "image"
 end
@@ -237,7 +339,7 @@ local function pickRandom(exclude, done)
   noctalia.runAsync(argv, function(res)
     local data = res and res.exitCode == 0 and noctalia.json.decode(res.stdout or "") or nil
     if type(data) == "table" and data.ok then
-      done(data.path, data.kind)
+      done(data.path, data.kind, data.still)
     else
       noctalia.log("walleverything: rotation: " .. tostring(type(data) == "table" and data.error or "helper failed"))
     end
@@ -253,14 +355,14 @@ local function rotate()
   persist()
   if cfg("rotation_per_output") == true then
     for _, name in ipairs(outputNames()) do
-      pickRandom(currentPath(name), function(path, kind)
-        apply(path, kind, { name })
+      pickRandom(currentPath(name), function(path, kind, still)
+        apply(path, kind, { name }, still)
       end)
     end
   else
     local names = outputNames()
-    pickRandom(names[1] and currentPath(names[1]) or "", function(path, kind)
-      apply(path, kind, nil)
+    pickRandom(names[1] and currentPath(names[1]) or "", function(path, kind, still)
+      apply(path, kind, nil, still)
     end)
   end
 end
@@ -282,9 +384,19 @@ noctalia.state.watch("command", function(cmd)
     return
   end
   if cmd.action == "apply" then
-    apply(cmd.path, cmd.kind, cmd.outputs)
+    if type(cmd.weAssets) == "string" and cmd.weAssets ~= "" then
+      weAssets = cmd.weAssets
+    end
+    apply(cmd.path, cmd.kind, cmd.outputs, cmd.still)
   elseif cmd.action == "stop-video" then
     stopVideos(cmd.outputs)
+  elseif cmd.action == "we-restart" then
+    -- the panel saved new Wallpaper Engine settings: restart the outputs playing that wallpaper
+    for name, path in pairs(videos) do
+      if path == cmd.path and isPresent(name) then
+        startVideo(name, path)
+      end
+    end
   elseif cmd.action == "rotate" then
     rotate()
   end
@@ -321,14 +433,14 @@ function onResume()
 end
 
 function onConfigChanged()
-  startAllVideos() -- mute / hwdec / auto-pause only apply to a fresh mpvpaper
+  startAllVideos() -- mute / hwdec / auto-pause / fps only apply to a fresh player
 end
 
 function onExit()
   -- Detached kills (no callback) so they finish after this VM is gone; give the
   -- outputs their Noctalia wallpaper back in case only the plugin is being disabled.
   for name in pairs(running) do
-    noctalia.runAsync({ "sh", "-c", 'if [ -f "$1" ]; then kill "$(cat "$1")" 2>/dev/null; rm -f "$1"; fi', "walleverything", pidFile(name) })
+    noctalia.runAsync({ "sh", "-c", KILL_SCRIPT, "walleverything", pidFile(name) })
     noctalia.setWallpaperEnabled(name, true)
   end
 end

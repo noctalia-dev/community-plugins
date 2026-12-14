@@ -8,7 +8,8 @@ directories open in the file manager. A `/fs` launcher entry
 gives the same search with native keyboard navigation. The panel can widen
 the search to folders you add and to mounted USB/removable disks, and show a
 disk-usage donut for the search folder. A second panel tab, **Space**, browses disk usage with
-`ncdu`: a donut, a sortable folder list and a file-type view.
+`ncdu`: a donut, a sortable folder list and a file-type view. A third tab, **Content**,
+searches the text inside the files of a folder with `rg` (or `grep`).
 
 ## Plugin
 
@@ -203,6 +204,38 @@ open / show in file manager / copy file / copy path / copy name. While a
 scan runs, a ring shows the progress; a scan longer than 30 seconds ends with a
 notification that has a *Show folder* button.
 
+### Content tab
+
+You can turn this tab off with the `content_enabled` setting.
+
+The *Content* tab finds text inside files. Type at least 3 characters and press
+Enter (or *Search*): nothing runs while you type. The search folder starts as
+your home folder. Click the folder button to open the folder map: click a folder
+to go in, the arrow to go up, the house for home, and *Search here* to take the
+folder shown. The Space tab has a matching button, *Search inside the files of
+this folder*.
+
+- **Fixed text or regex.** The `.*` button switches to regular expressions; a
+  short legend of the common patterns appears under the options. `Aa` matches
+  case; off, a lower-case search ignores case and a search with a capital
+  letter does not.
+- **File types.** The type buttons (*Text*, *Code*, *Config*, *Data*,
+  *Logs*) cycle through *include*, *exclude* and *off*; hover one to see its
+  globs. A line under the buttons shows what is in effect. The *Also* field
+  takes more globs separated by commas or spaces: `*.txt, !*.min.js`. A `!`
+  excludes; `.md` means `*.md`.
+- **Results.** Matches are grouped by file, with the line number and a snippet.
+  A click opens the file. Right-click for open / show in file manager / copy
+  file / copy path / copy name / copy path and line. The panel lists the first
+  400 matches and up to 5 per file, and the status line says when the list is
+  cut.
+- **No hang.** The search runs in a detached process at low priority and stops
+  by itself after 25 seconds, keeping what it found. Matches appear while it
+  runs; a new search, the stop button or closing the panel ends the old one.
+  Files over 2 MiB, binary files and (with `rg`) other file systems are
+  skipped. `rg` also honors `.gitignore`. The folders in `exclude_dirs` and,
+  unless `show_hidden` is on, hidden files are left out.
+
 ### Launcher
 
 ```
@@ -231,6 +264,8 @@ results whenever the index is out of date.
   if no file manager can select it
 - Copy file puts a result on the clipboard like a file manager's Copy
 - Recent searches, with fzf expressions, listed when the query box is empty
+- Content tab: text search inside the files of a folder, with a folder map,
+  file type filters and a regex legend
 - Panel placement (attached/floating), position and open-near-click are the
   standard per-panel settings noctalia exposes in *Settings → Plugins*
 
@@ -240,9 +275,12 @@ results whenever the index is out of date.
 | --- | --- | --- | --- |
 | `search_folder` | `folder` | *(empty)* | Root folder the search indexes. Empty = your home folder. |
 | `exclude_dirs` | `string` | `.git, node_modules, .cache, .venv` | Folder names skipped while indexing, separated by `,` or `;`, matched anywhere in the tree. |
+| `follow_symlinks` | `bool` | `false` | Walk links to folders in the Search index and in the Content tab, so `~/Documents -> /data/docs` is searched too. The walk stays on one filesystem (`-xdev`) and skips Wine `dosdevices`. Changing it rebuilds the index. |
 | `show_hidden` | `bool` | `false` | Index files and folders whose name starts with a dot. |
 | `usage_exclude_dirs` | `string` | *(empty)* | Folders left out of the usage chart and the Space scan, separated by `,` or `;`. A name matches anywhere below the search folder. An absolute or `~` path skips that one folder, e.g. a disk under `/mnt`. |
 | `space_enabled` | `bool` | `true` | Show the Space tab. Turn it off to use only the search: the tab bar is hidden and nothing is scanned. The panel keeps its width. |
+| `content_enabled` | `bool` | `true` | Show the Content tab (text search inside files). Turn it off to hide it. |
+| `content_editor` | `string` | `vim` | Content tab: editor for *Open in editor at this line* (right-click a match). `vim`, `nvim`, `nano`, `hx` run in a terminal; `code`, `zed`, `subl` open a window. |
 | `space_skip_network` | `bool` | `true` | Space tab: do not scan network mounts (NFS, SMB…) and FUSE mounts (rclone, sshfs, OneDrive…). |
 | `space_skip_external` | `bool` | `true` | Space tab: do not scan external (removable) disks. |
 | `history_size` | `int` | `10` | How many recent searches the panel remembers (0–50). `0` turns the history off and deletes it. |
@@ -267,8 +305,13 @@ results whenever the index is out of date.
   Space tab (needed only for the Space tab)
 - [`jq`](https://jqlang.github.io/jq/) — reduces the scan to the Space index
   (needed only for the Space tab)
-- `nice` (GNU coreutils) — runs the scan at low priority (needed only for the
-  Space tab)
+- `nice` (GNU coreutils) — runs the scan and the content search at low
+  priority
+- [`rg`](https://github.com/BurntSushi/ripgrep) (ripgrep) or `grep` (GNU
+  grep) — the engine of the Content tab; `rg` is used when installed. The
+  `timeout`, `cut` and `pkill` commands (coreutils and procps) bound and stop
+  the content search; without `pkill` a search still ends at its timeout
+  (needed only for the Content tab)
 - `lsblk` (util-linux) — lists mounted USB/removable volumes, only run when
   USB disks are on. Missing, it falls back to `/proc/mounts` and the
   udisks2 layout (`/run/media/<user>/…`, `/media/…`)

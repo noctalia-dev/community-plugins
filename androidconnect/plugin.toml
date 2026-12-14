@@ -1,11 +1,11 @@
 id = "demencia89/androidconnect"
 name = "AndroidConnect"
-version = "2.4.2"
+version = "2.6.0"
 plugin_api = 43
 author = "demencia89"
 license = "GPL-2.0-only"
 icon = "device-mobile"
-description = "Android status, KDE Connect actions, and an interactive scrcpy preview using upstream pixel streams."
+description = "Android status, KDE Connect actions, and a scrcpy preview with resizable Android app windows."
 tags = ["hardware", "media", "network", "panel", "utility", "video"]
 dependencies = ["python3", "adb", "scrcpy", "ffmpeg", "fuser", "busctl", "qrencode", "avahi-browse", "xdg-open", "xdg-user-dir"]
 

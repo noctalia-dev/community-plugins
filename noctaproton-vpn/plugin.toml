@@ -1,6 +1,6 @@
 id           = "riversyx/noctaproton-vpn"
 name         = "NoctaProton VPN"
-version      = "1.0.2"
+version      = "1.0.3"
 plugin_api   = 43
 author       = "RiverSyx"
 license      = "GPL-3.0"
@@ -14,7 +14,7 @@ key             = "refresh_interval"
 type            = "int"
 label_key       = "settings.refresh_interval.label"
 description_key = "settings.refresh_interval.description"
-default         = 5
+default         = 30
 min             = 2
 max             = 60
 
