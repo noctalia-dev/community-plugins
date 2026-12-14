@@ -1,6 +1,8 @@
 {
   "action_check": "Check Updates",
   "action_dismiss": "Dismiss",
+  "action_include_all": "Include all",
+  "action_only_system": "Only system",
   "action_update": "Update",
   "caption_checked": "checked {time}",
   "caption_config": "config {path}",
@@ -9,6 +11,7 @@
     "one": "1 step excluded",
     "other": "{count} steps excluded"
   },
+  "copied_command": "Command copied",
   "count": {
     "apt": "APT",
     "aur_paru": "AUR (paru)",
@@ -29,8 +32,11 @@
   "err_no_terminal": "No terminal emulator found — set one in the plugin settings",
   "err_no_topgrade": "topgrade not found — install it and check your PATH",
   "err_spawn": "Could not run topgrade",
+  "flag_hint": "Use the switches to leave a manager out of this update. Managers that share a topgrade step switch together.",
   "hover_hint": "Hover a package for its full versions",
+  "left_out": "Left out of this update: {steps}",
   "more_packages": "+{count} more",
+  "not_counted": "not counted",
   "notify_updates": {
     "one": "1 package to upgrade",
     "other": "{count} packages to upgrade"
@@ -108,6 +114,8 @@
   "step_unnamed": "topgrade",
   "tip_check": "Check for updates now",
   "tip_close": "Close",
+  "tip_copy_command": "Copy the update command with the current options",
+  "tip_only_system": "Leave out everything except the system step (pacman, apt, dnf...)",
   "tip_run_now": "Run topgrade now, skipping the check",
   "tip_settings": "Plugin settings",
   "tip_update": "Run topgrade in a terminal window",

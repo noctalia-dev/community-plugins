@@ -16,6 +16,7 @@ M.searchCache = {}
 M.apiRetries = 0
 M.apiRetryPending = false
 M.apiRetryAt = 0
+M.stopped = false
 local WEB_USER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36"
 local MAX_WEB_ATTEMPTS = 2
 local WEB_RETRY_DELAY_SECONDS = 2
@@ -230,6 +231,7 @@ end
 
 local function think(input)
   setStatus("thinking")
+  M.stopped = false
   local config = loadConfig()
 
   if #M.conversation > config.maxHistory then
@@ -530,6 +532,20 @@ local function processToolQueue()
 end
 
 function update()
+  if M.stopped then
+    M.stopped = false
+    M.pendingResponses = {}
+    M.pendingToolResults = {}
+    M.pendingToolCalls = {}
+    M.pendingApproval = nil
+    M.toolBatchActive = false
+    M.apiRetryPending = false
+    noctalia.state.set("mimir.pending_tool", false)
+    setStatus("idle")
+    addMessage("assistant", "(stopped)")
+    return
+  end
+
   for _, call in ipairs(M.pendingToolCalls) do
     if call.status == "running" and call.retryPending and os.time() >= (call.retryAt or 0) then
       call.retryPending = false
@@ -769,6 +785,42 @@ end
 
 noctalia.state.watch("mimir.refresh_models", function(v)
   if v then fetchModels() noctalia.state.set("mimir.refresh_models", false) end
+end)
+
+local function testConnection()
+  local config = loadConfig()
+  if config.endpoint == "" then
+    noctalia.notifyError("Mimir", "No API endpoint configured.")
+    return
+  end
+  noctalia.http({
+    url = config.endpoint .. "/models",
+    headers = { "x-opencode-session: " .. makeSessionId() },
+  }, function(res)
+    local detail = ""
+    if type(res.body) == "string" and res.body ~= "" then
+      local ok, data = pcall(noctalia.json.decode, res.body)
+      if ok and type(data) == "table" and type(data.error) == "table" and type(data.error.message) == "string" then
+        detail = ": " .. data.error.message
+      end
+    end
+    if res.ok then
+      noctalia.notify("Mimir", "Connection OK" .. detail)
+    else
+      noctalia.notifyError("Mimir", "HTTP " .. tostring(res.status) .. detail)
+    end
+  end)
+end
+
+noctalia.state.watch("mimir.test", function(v)
+  if v then testConnection() noctalia.state.set("mimir.test", false) end
+end)
+
+noctalia.state.watch("mimir.stop", function(v)
+  if v then
+    M.stopped = true
+    noctalia.state.set("mimir.stop", false)
+  end
 end)
 
 noctalia.setUpdateInterval(500)

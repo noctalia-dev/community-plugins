@@ -1,0 +1,43 @@
+id          = "xhelliom/service-toggles"
+name        = "Service Toggles"
+version     = "0.2.1"
+plugin_api  = 32
+author      = "xhelliom"
+license     = "MIT"
+icon        = "settings-automation"
+description = "Bar button opening a panel with a curated list of systemd units, each with a start/stop toggle."
+tags        = ["bar", "system", "utility"]
+dependencies = ["systemctl"]
+
+[[setting]]
+key       = "units"
+type      = "string_list"
+label_key = "settings.units.label"
+description_key = "settings.units.description"
+default   = []
+
+[[setting]]
+key       = "system_wrapper"
+type      = "string"
+label_key = "settings.system_wrapper.label"
+description_key = "settings.system_wrapper.description"
+default   = ""
+advanced  = true
+
+[[widget]]
+id    = "button"
+entry = "widget.luau"
+
+[[panel]]
+id         = "list"
+entry      = "panel.luau"
+width      = 360
+height     = 400
+placement  = "attached"
+position   = "auto"
+open_near_click = true
+dismiss_on_outside_click = true
+
+[[service]]
+id    = "actions"
+entry = "service.luau"

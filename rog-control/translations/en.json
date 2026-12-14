@@ -1,0 +1,128 @@
+{
+  "action": {
+    "charge_limit": "change the charge limit",
+    "full_charge": "start a full charge",
+    "gpu_mode": "change the graphics mode",
+    "keyboard": "change the keyboard lighting",
+    "keyboard_colour": "change the keyboard colour",
+    "overdrive": "change panel overdrive",
+    "profile": "change the performance mode",
+    "slash": "change the Slash lighting"
+  },
+  "aura": {
+    "breathe": "Breathe",
+    "other": "Other",
+    "pulse": "Pulse",
+    "rainbow_cycle": "Rainbow cycle",
+    "rainbow_wave": "Rainbow wave",
+    "static": "Static"
+  },
+  "battery": {
+    "full_once": "Charge to 100% once",
+    "limit": "Limit charge to {percent}%"
+  },
+  "display": {
+    "overdrive": "Panel overdrive"
+  },
+  "error": {
+    "busy": "Too many commands are running. Try again in a moment.",
+    "hint": "Install asusctl and enable asusd.service.",
+    "no_asusd": "asusd isn't running",
+    "no_platform": "asusd doesn't expose platform controls on this machine",
+    "no_tools": "busctl and gdbus are needed (systemd and glib2)"
+  },
+  "gpu": {
+    "asleep": "{vendor} GPU asleep",
+    "awake": "{vendor} GPU awake",
+    "cancel": "Cancel",
+    "eco": "Eco",
+    "log_out": "Log out",
+    "mode": "Mode",
+    "off": "Discrete GPU off",
+    "other": "Custom",
+    "pending_logout": "Log out to switch to {mode}",
+    "pending_reboot": "Restart to switch to {mode}",
+    "restart": "Restart",
+    "standard": "Standard",
+    "ultimate": "Ultimate"
+  },
+  "keyboard": {
+    "high": "High",
+    "low": "Low",
+    "medium": "Medium",
+    "off": "Off"
+  },
+  "lighting": {
+    "animation": "Animation",
+    "colour": "Colour",
+    "effect": "Effect",
+    "follow_theme": "Match theme colour",
+    "keyboard": "Keyboard",
+    "slash": "Slash lighting"
+  },
+  "notify": {
+    "failed": "Couldn't {action}"
+  },
+  "panel": {
+    "settings": "Settings"
+  },
+  "performance": {
+    "defaults": "On battery: {battery} · Plugged in: {ac}"
+  },
+  "plugin": {
+    "name": "ROG Control"
+  },
+  "power": {
+    "battery": "On battery",
+    "charging": "Charging",
+    "held": "Held at limit",
+    "plugged_in": "Plugged in"
+  },
+  "profile": {
+    "balanced": "Balanced",
+    "custom": "Custom",
+    "silent": "Silent",
+    "turbo": "Turbo"
+  },
+  "section": {
+    "battery": "Battery",
+    "display": "Display",
+    "graphics": "Graphics",
+    "lighting": "Lighting",
+    "performance": "Performance",
+    "sensors": "Sensors"
+  },
+  "sensors": {
+    "cpu": "CPU",
+    "cpu_fan": "CPU fan",
+    "gpu_fan": "GPU fan",
+    "idle": "Off",
+    "mid_fan": "Mid fan",
+    "rpm": "{rpm} rpm"
+  },
+  "settings": {
+    "rgb_keyboard": {
+      "description": "Turn off if your keyboard lights in one colour only (many ROG models are white). Hides the colour and rainbow options and stops matching the theme colour.",
+      "label": "Colour keyboard backlight"
+    },
+    "scroll_changes_mode": {
+      "description": "One scroll flick over the icon steps to the next mode.",
+      "label": "Scroll changes mode"
+    },
+    "show_label": {
+      "description": "Adds the mode name next to the icon on horizontal bars.",
+      "label": "Show mode name"
+    },
+    "show_osd": {
+      "description": "Briefly shows the new mode or lighting effect, including when the fan or Aura key changes it.",
+      "label": "Show mode changes on screen"
+    }
+  },
+  "tooltip": {
+    "battery": "Battery",
+    "full": "Charges to 100%",
+    "graphics": "Graphics",
+    "limit": "Limit {percent}%",
+    "mode": "Mode"
+  }
+}

@@ -1,0 +1,96 @@
+{
+  "error": {
+    "city": "City cannot be empty",
+    "coords": "Invalid latitude/longitude",
+    "location": "Could not resolve location",
+    "network": "Network error",
+    "parse": "Could not parse response"
+  },
+  "notify": {
+    "body": "At {time}",
+    "title": "{name} time"
+  },
+  "panel": {
+    "in": "left",
+    "loading": "Loading prayer times…",
+    "location": "Location",
+    "next": "Next",
+    "now": "now",
+    "refresh": "Refresh",
+    "settings": "Settings",
+    "title": "Prayer Times"
+  },
+  "plugin_name": "Prayer Times",
+  "prayer": {
+    "asr": "Asr",
+    "dhuhr": "Dhuhr",
+    "fajr": "Fajr",
+    "isha": "Isha",
+    "jumuah": "Jumu'ah",
+    "maghrib": "Maghrib",
+    "sunrise": "Sunrise"
+  },
+  "settings": {
+    "city": {
+      "description": "e.g. London, Istanbul, Jakarta",
+      "label": "City"
+    },
+    "country": {
+      "description": "e.g. UK, Turkey, Indonesia",
+      "label": "Country"
+    },
+    "glyph": {
+      "label": "Icon"
+    },
+    "latitude": {
+      "description": "e.g. 51.5074",
+      "label": "Latitude"
+    },
+    "location_mode": {
+      "auto": "Automatic (IP)",
+      "city": "City / country",
+      "coords": "Latitude / longitude",
+      "description": "Where prayer times are calculated from",
+      "label": "Location source"
+    },
+    "longitude": {
+      "description": "e.g. -0.1278",
+      "label": "Longitude"
+    },
+    "method": {
+      "description": "Choose the calculation authority used in your region",
+      "diyanet": "Diyanet (Turkey)",
+      "egypt": "Egyptian General Authority",
+      "isna": "ISNA",
+      "karachi": "University of Islamic Sciences, Karachi",
+      "label": "Calculation method",
+      "makkah": "Umm al-Qura (Makkah)",
+      "moonsighting": "Moonsighting Committee",
+      "mwl": "Muslim World League"
+    },
+    "notify": {
+      "description": "Notify when a prayer time begins",
+      "label": "Notifications"
+    },
+    "school": {
+      "description": "Juristic method for Asr",
+      "hanafi": "Hanafi",
+      "label": "Asr school",
+      "shafi": "Shafi / Maliki / Hanbali"
+    },
+    "show_countdown": {
+      "description": "Show time remaining until the next prayer",
+      "label": "Countdown"
+    },
+    "show_name": {
+      "description": "Show the next prayer name on the bar",
+      "label": "Prayer name"
+    }
+  },
+  "tooltip": {
+    "in": "In",
+    "location": "Location",
+    "next": "Next",
+    "time": "Time"
+  }
+}

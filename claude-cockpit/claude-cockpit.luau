@@ -161,10 +161,21 @@ local function sessionAndWeek()
     return session, week
 end
 
+-- "auto" keeps the first vertical reading; the setting forces a layout.
+local verticalSeen = false
+local function isVertical()
+    local setting = noctalia.getConfig("orientation")
+    if setting == "vertical" or setting == "horizontal" then
+        return setting == "vertical"
+    end
+    verticalSeen = verticalSeen or barWidget.isVertical()
+    return verticalSeen
+end
+
 local DOT_COLOR = { waiting = "error", busy = "primary", idle = "on_surface_variant" }
 
 local function renderActivity()
-    local vertical = barWidget.isVertical()
+    local vertical = isVertical()
     -- A session waiting for the user swaps the glyph for a red bell.
     local waiting = type(liveGroups) == "table" and #(liveGroups.waiting or {}) > 0
     local children = {
@@ -176,15 +187,19 @@ local function renderActivity()
     }
     local shown = 0
     local total = 0
+    local dots = {}
     for _, group in ipairs({ "waiting", "busy", "idle" }) do
         local list = type(liveGroups) == "table" and liveGroups[group] or {}
         for _ in ipairs(list) do
             total += 1
             if shown < MAX_DOTS then
                 shown += 1
-                table.insert(children, ui.box({ width = 8, height = 8, radius = 4, fill = DOT_COLOR[group] }))
+                table.insert(dots, ui.box({ width = 8, height = 8, radius = 4, fill = DOT_COLOR[group] }))
             end
         end
+    end
+    for i = 1, #dots, vertical and 2 or 1 do
+        table.insert(children, vertical and ui.row({ gap = 4, align = "center" }, { dots[i], dots[i + 1] }) or dots[i])
     end
     if total > shown then
         table.insert(children, ui.label({ text = `+{total - shown}`, fontSize = 10, color = "on_surface_variant" }))
@@ -203,11 +218,19 @@ local function renderActivity()
             local w = pair.w
             local img = w and ringImage(w.percent, shared.paceColor(w.status, "primary"))
             if img then
-                table.insert(children, ui.image({ path = img, width = RING_SIZE, height = RING_SIZE }))
-                table.insert(children, ui.label({
-                    text = `{pair.prefix}{shared.round(w.percent)}%`,
-                    color = shared.paceColor(w.status, "on_surface"),
-                }))
+                local ring = ui.image({ path = img, width = RING_SIZE, height = RING_SIZE })
+                if vertical then
+                    table.insert(children, ui.column({ gap = 2, align = "center" }, {
+                        ring,
+                        ui.label({ text = `{shared.round(w.percent)}%`, fontSize = 10, color = shared.paceColor(w.status, "on_surface") }),
+                    }))
+                else
+                    table.insert(children, ring)
+                    table.insert(children, ui.label({
+                        text = `{pair.prefix}{shared.round(w.percent)}%`,
+                        color = shared.paceColor(w.status, "on_surface"),
+                    }))
+                end
             end
         end
     end
@@ -251,7 +274,7 @@ local function render()
 
     if usedTree then
         local text = usageText()
-        barWidget.render(ui.row({ gap = 4, align = "center" }, {
+        barWidget.render((isVertical() and ui.column or ui.row)({ gap = 4, align = "center" }, {
             ui.glyph({ name = noctalia.getConfig("glyph") or "robot", size = 16, color = open and "primary" or "on_surface" }),
             text ~= "" and ui.label({ text = text, color = shared.paceColor(worstPaceStatus(), "on_surface") }) or nil,
         }))

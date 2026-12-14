@@ -1,0 +1,67 @@
+{
+  "notify": {
+    "status": {
+      "body": "Sticker: {sticker}\nEstado: {state}",
+      "title": "Reaction"
+    }
+  },
+  "panel": {
+    "no_sticker": "No hay sticker configurado"
+  },
+  "settings": {
+    "extra_ms": {
+      "description": "Mantiene el sticker visible este tiempo después de que el GIF animado termine.",
+      "label": "Tiempo extra tras el GIF (ms)"
+    },
+    "hold_ms": {
+      "description": "Cuánto tiempo permanece un sticker estático en pantalla.",
+      "label": "Tiempo en pantalla (ms)"
+    },
+    "opacity": {
+      "description": "Opacidad máxima del sticker, antes del desvanecido final.",
+      "label": "Opacidad"
+    },
+    "size_px": {
+      "description": "Caja del sticker, en píxeles lógicos. La imagen siempre se ajusta dentro de este cuadrado.",
+      "label": "Tamaño del sticker (px)"
+    },
+    "sound_path": {
+      "description": "Sonido que suena al aparecer el sticker.",
+      "label": "Sonido"
+    },
+    "sticker_dir": {
+      "description": "Carpeta con archivos PNG, JPEG, WebP, SVG o GIF animados. Si está configurada, se elige uno en cada activación en lugar de la imagen única.",
+      "label": "Carpeta de stickers"
+    },
+    "sticker_path": {
+      "description": "PNG, JPEG, WebP, SVG o GIF animado que se muestra sobre la pantalla. Usa tu propio archivo.",
+      "label": "Imagen del sticker"
+    },
+    "sticker_position": {
+      "auto": "Auto",
+      "bottom_center": "Abajo centro",
+      "bottom_left": "Abajo izquierda",
+      "bottom_right": "Abajo derecha",
+      "center": "Centro",
+      "center_left": "Centro izquierda",
+      "center_right": "Centro derecha",
+      "description": "Dónde aparece el sticker en pantalla. «Auto» lo mantiene centrado.",
+      "label": "Posición del sticker",
+      "top_center": "Arriba centro",
+      "top_left": "Arriba izquierda",
+      "top_right": "Arriba derecha"
+    },
+    "sticker_selection": {
+      "description": "Cómo se elige el siguiente sticker de la carpeta.",
+      "label": "Selección de sticker",
+      "random": "Aleatorio",
+      "sequential": "Secuencial"
+    }
+  },
+  "status": {
+    "unset": "(sin configurar)"
+  },
+  "widget": {
+    "tooltip": "Sticker de reacción\nClic izquierdo: mostrar · Clic derecho: ocultar"
+  }
+}

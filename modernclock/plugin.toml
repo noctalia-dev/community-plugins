@@ -1,6 +1,6 @@
 id = "styrish/modernclock"
 name = "Modern Clock"
-version = "1.0.1"
+version = "1.0.2"
 plugin_api = 43
 author = "styrish"
 license = "GPL-3.0"
@@ -22,7 +22,7 @@ type = "int"
 label_key = "settings.day_font_size.label"
 description_key = "settings.day_font_size.description"
 default = 72
-min = 12
+min = 1
 max = 200
 
 [[setting]]
@@ -61,7 +61,7 @@ type = "int"
 label_key = "settings.date_font_size.label"
 description_key = "settings.date_font_size.description"
 default = 19
-min = 8
+min = 1
 max = 100
 
 [[setting]]
@@ -100,7 +100,7 @@ type = "int"
 label_key = "settings.time_font_size.label"
 description_key = "settings.time_font_size.description"
 default = 19
-min = 8
+min = 1
 max = 100
 
 [[setting]]

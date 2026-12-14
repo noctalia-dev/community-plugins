@@ -28,6 +28,16 @@ local REMOTE_MS = 60000
 local accounts = {} -- dir -> { dir, label, email, hash, limits, api = { windows, at, lastTry, pending }, remote = { list, lastTry, pending } }
 local details = {} -- pid -> { mtime, data, pending }
 local terminals = {} -- pid -> terminal kind; a process's env never changes
+
+-- Publish only when the value changed: every state.set makes the bar and panel rebuild their
+-- whole widget tree, and polling every 2 s with three keys kept noctalia churning nonstop.
+local lastSent = {} -- key -> JSON of the last published value
+local function setState(key, value)
+  local enc = noctalia.json.encode(value)
+  if lastSent[key] == enc then return end
+  lastSent[key] = enc
+  noctalia.state.set(key, value)
+end
 local tracked = {} -- pid -> { status, busySince }
 local current = {}
 local ticks = 0
@@ -156,7 +166,7 @@ local function publishAccounts()
   for _, a in ipairs(accountList()) do
     out[#out + 1] = { dir = a.dir, label = a.label, email = a.email, default = a.dir == DEFAULT_DIR, limits = a.limits }
   end
-  noctalia.state.set("accounts", out)
+  setState("accounts", out)
 end
 
 -- ── Plan limits ─────────────────────────────────────────────────────────────
@@ -265,7 +275,7 @@ local function publishElsewhere()
     if (x.category == "need_input") ~= (y.category == "need_input") then return x.category == "need_input" end
     return x.since > y.since
   end)
-  noctalia.state.set("elsewhere", out)
+  setState("elsewhere", out)
 end
 
 local function fetchRemote(a)
@@ -308,7 +318,7 @@ local function publish()
     local d = details[s.pid]
     s.d = d and d.data or nil
   end
-  noctalia.state.set("sessions", current)
+  setState("sessions", current)
 end
 
 local function refreshDetails(s)
@@ -332,7 +342,7 @@ end
 
 local function refreshRecent()
   local count = tonumber(cfg("recent_count", 8)) or 8
-  if count <= 0 then noctalia.state.set("recent", {}) return end
+  if count <= 0 then setState("recent", {}) return end
   if recentPending then return end
   recentPending = true
   local cmd = { PLUGIN .. "/recent.sh", tostring(count + 10) }
@@ -347,7 +357,7 @@ local function refreshRecent()
     for _, x in ipairs(list) do
       if not live[x.sessionId] and #out < count then out[#out + 1] = x end
     end
-    noctalia.state.set("recent", out)
+    setState("recent", out)
   end, 15000)
 end
 

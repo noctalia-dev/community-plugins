@@ -1,0 +1,12 @@
+{
+  "settings": {
+    "hide_inactive": {
+      "description": "Hide the bar widget when no capture or recording is active",
+      "label": "Hide widget when idle"
+    },
+    "record_upload": {
+      "description": "Upload a finished recording when an upload service is configured (adds --no-upload when off)",
+      "label": "Upload recordings"
+    }
+  }
+}

@@ -19,13 +19,24 @@ local KEYWORDS = {
 
 local MAX_INLINE = 80
 
+local ESCAPE = { ["\\"] = "\\\\", ['"'] = '\\"', ["\n"] = "\\n", ["\r"] = "\\r", ["\t"] = "\\t" }
+
+-- Inside Noctalia every step of a pattern scan runs a CPU-budget check, so a gsub costs
+-- about one check per character. Most strings need no escaping; plain finds (memchr-like,
+-- no pattern steps) tell that first, and the rest is escaped in two passes instead of six.
 function M.string(s)
-	s = string.gsub(s, "\\", "\\\\")
-	s = string.gsub(s, '"', '\\"')
-	s = string.gsub(s, "%${", "\\${")
-	s = string.gsub(s, "\n", "\\n")
-	s = string.gsub(s, "\r", "\\r")
-	s = string.gsub(s, "\t", "\\t")
+	local find = string.find
+	if
+		find(s, "\\", 1, true)
+		or find(s, '"', 1, true)
+		or find(s, "${", 1, true)
+		or find(s, "\n", 1, true)
+		or find(s, "\r", 1, true)
+		or find(s, "\t", 1, true)
+	then
+		s = string.gsub(s, '[\\"\n\r\t]', ESCAPE)
+		s = string.gsub(s, "%${", "\\${")
+	end
 	return '"' .. s .. '"'
 end
 
@@ -60,6 +71,8 @@ local function scalar(node, inList)
 end
 
 local value
+-- Set for the duration of M.render; called once per binding and list element.
+local checkpoint = nil
 
 local function sortedKeys(tbl)
 	local keys = table.clone(tbl.keys)
@@ -85,6 +98,9 @@ local function attrset(node, indent)
 	local inner = indent .. "  "
 	local lines = { "{" }
 	for _, k in sortedKeys(node) do
+		if checkpoint then
+			checkpoint()
+		end
 		if not node.map[k].special then
 			table.insert(lines, inner .. binding(k, node.map[k], inner))
 		end
@@ -101,6 +117,9 @@ local function list(node, indent)
 		-- Nix has no literal for inf/nan; such list elements are left out.
 		if item.special then
 			continue
+		end
+		if checkpoint then
+			checkpoint()
 		end
 		if item.t == "table" or item.t == "array" then
 			simple = false
@@ -130,8 +149,15 @@ end
 
 -- Renders a root table node as a Nix attribute set. `indent` is the indentation of the
 -- line the set starts on; the result has no trailing newline.
-function M.render(root, indent)
-	return value(root, indent or "", false)
+-- `check`, when given, is called regularly (see toml.parse).
+function M.render(root, indent, check)
+	checkpoint = check
+	local ok, result = pcall(value, root, indent or "", false)
+	checkpoint = nil
+	if not ok then
+		error(result, 0)
+	end
+	return result
 end
 
 return M

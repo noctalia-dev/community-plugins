@@ -9,15 +9,19 @@
 -- settings does that in a terminal, under the user's eyes.
 
 local diff = require("./lib/diff.luau")
+local view = require("./lib/view.luau")
 
 local RESULT_KEY = "nixos_updates"
+local SYSTEM_KEY = "nixos_updates_system"
 local COMMAND_KEY = "nixos_updates_command"
 -- A check that has not finished after this long is given up (the stream has
 -- no exit callback, so a killed script would otherwise block every check).
--- Longer than check.sh can run (its nix and flatpak calls have time limits, 52
+-- Longer than check.sh can run (63 minutes at most) (its nix and flatpak calls have time limits, 52
 -- minutes in all), so no two runs overlap; plugins cannot stop a stream
 -- themselves.
-local STALE_RUN_S = 60 * 60
+local STALE_RUN_S = 70 * 60
+-- The same for the download estimate (estimate.sh: 10.5 minutes at most).
+local STALE_ESTIMATE_S = 15 * 60
 -- Wait this long after flake.lock or a Flatpak installation changed before
 -- checking again, so an update in progress can finish.
 local SETTLE_S = 20
@@ -31,6 +35,9 @@ local runStarted = 0
 -- Each run's stream callback carries its id; lines from a run that was given
 -- up are ignored, so a late "done" cannot overwrite a newer result.
 local runId = 0
+local estimating = false
+local estimateStarted = 0
+local estimateId = 0
 local step = ""
 local errors = {}
 local changedAt = 0
@@ -60,6 +67,16 @@ local function flakeDir()
 	return (noctalia.expandPath(dir):gsub("/+$", ""))
 end
 
+-- "path" only when the user asked for it: path:<dir> copies the whole
+-- directory, untracked files included, to the world-readable Nix store.
+local function refMode()
+	return config("flake_as_path", false) == true and "path" or "git"
+end
+
+local function homeConfiguration()
+	return noctalia.string.trim(tostring(config("home_configuration", "")))
+end
+
 -- Only ever the path: the token stays in its file, and settings may be exported.
 local function tokenFile()
 	local path = noctalia.string.trim(tostring(config("github_token_file", "")))
@@ -86,11 +103,12 @@ local function mtime(path)
 	return info ~= nil and math.floor(info.mtime) or 0
 end
 
--- Files that change when the user updates: the flake's lock and Flatpak's
--- per-installation change marker.
+-- Files that change when the user updates: the flake's lock, tack's lock and
+-- Flatpak's per-installation change marker.
 local function stamps()
 	return {
 		lock = flakeDir() ~= "" and mtime(flakeDir() .. "/flake.lock") or 0,
+		pins = flakeDir() ~= "" and mtime(flakeDir() .. "/.tack/pins.lock.json") or 0,
 		flatpakSystem = mtime("/var/lib/flatpak/.changed"),
 		flatpakUser = mtime(noctalia.expandPath("~/.local/share/flatpak/.changed")),
 	}
@@ -98,9 +116,11 @@ end
 
 local function publish()
 	result.running = running
+	result.estimating = estimating
 	result.step = step
 	result.count = diff.pendingCount(result)
 	result.hasUpdateCommand = noctalia.string.trim(tostring(config("update_command", ""))) ~= ""
+	result.hasCleanupButton = config("cleanup_button", true) == true
 	noctalia.state.set(RESULT_KEY, result)
 end
 
@@ -147,10 +167,22 @@ local function stepError(name, message)
 		return noctalia.tr("errors.no_lock", { dir = flakeDir() })
 	elseif name == "lock" and (message == "rate-limit" or message == "stale" or message == "bad-token") then
 		return noctalia.tr("errors.lock_" .. message:gsub("%-", "_"))
+	elseif name == "tack" and message == "missing" then
+		return noctalia.tr("errors.tack_missing", { dir = flakeDir() })
+	elseif name == "size" and message == "no-lock" then
+		return noctalia.tr("errors.estimate_no_lock")
+	elseif message:match("^untracked ") ~= nil then
+		return noctalia.tr("errors.untracked", { file = message:match("^untracked (.*)$"), dir = flakeDir() })
 	elseif name == "token" then
 		return noctalia.tr("errors.token_" .. message:gsub("%-", "_"), { path = tokenFile() })
 	end
 	return noctalia.tr("errors.step_failed", { step = noctalia.tr("steps." .. name), message = message })
+end
+
+-- The updated locks of the last check as estimate.sh records them in
+-- estimate.lock: new.lock, then tack's pins-new.lock.json, each if there.
+local function updatedLocks(dir)
+	return (noctalia.readFile(dir .. "/new.lock") or "") .. (noctalia.readFile(dir .. "/pins-new.lock.json") or "")
 end
 
 -- Replaces the result with what this run found. What a failed step could not
@@ -173,25 +205,56 @@ local function collect()
 		failed[e.step] = true
 	end
 
-	if flakeDir() ~= "" and not failed.lock then
-		local oldLock = readJson(flakeDir() .. "/flake.lock")
-		local newLock = readJson(dir .. "/new.lock")
-		local rows = diff.inputs(oldLock, newLock, config("ignored_inputs", {}))
-		if rows ~= nil then
-			fresh.inputs = rows
+	if flakeDir() ~= "" then
+		-- Flake inputs and tack pins separately: what one kind could not ask
+		-- for new revisions keeps its rows from the last result.
+		local ignored = config("ignored_inputs", {})
+		local inputs, pins
+		if failed.lock then
+			inputs = sameFlake and diff.inputsOfKind(previous.inputs, false) or nil
+		else
+			inputs = diff.inputs(readJson(flakeDir() .. "/flake.lock"), readJson(dir .. "/new.lock"), ignored)
 		end
+		if failed.tack then
+			pins = sameFlake and diff.inputsOfKind(previous.inputs, true) or nil
+		else
+			pins = diff.pins(readJson(flakeDir() .. "/.tack/pins.lock.json"), readJson(dir .. "/pins-new.lock.json"), ignored)
+		end
+		fresh.inputs = diff.mergeInputs(inputs, pins)
+	end
+	if flakeDir() ~= "" and not failed.lock and not failed.tack then
 		if config("check_packages", true) == true and not failed["eval-old"] and not failed["eval-new"] then
 			local oldPkgs = readJson(dir .. "/packages-old.json")
 			local newPkgs = readJson(dir .. "/packages-new.json")
+			-- A standalone Home Manager configuration counts as more packages;
+			-- if it failed, both sides go without it.
+			if homeConfiguration() ~= "" and not failed.home and oldPkgs ~= nil and newPkgs ~= nil then
+				oldPkgs = diff.concat(oldPkgs, readJson(dir .. "/home-old.json"))
+				newPkgs = diff.concat(newPkgs, readJson(dir .. "/home-new.json"))
+			end
 			if oldPkgs ~= nil and newPkgs ~= nil then
 				fresh.packages = diff.packages(oldPkgs, newPkgs)
 			end
 		end
 	end
-	if sameFlake and failed.lock then
-		fresh.inputs = previous.inputs
+	-- An estimate is made on request for one updated lock; it stays as long as
+	-- the check finds the same one.
+	if previous.estimate ~= nil and sameFlake then
+		local made = noctalia.readFile(dir .. "/estimate.lock")
+		if made ~= nil and made == updatedLocks(dir) then
+			fresh.estimate = previous.estimate
+		end
 	end
-	if config("check_packages", true) == true and sameFlake and (failed.lock or failed["eval-old"] or failed["eval-new"]) then
+	if sameFlake and (failed.lock or failed.tack) then
+		fresh.estimate = previous.estimate
+	end
+	-- How long the last estimate took stays, as the expected duration.
+	fresh.estimateMs = previous.estimateMs
+	if
+		config("check_packages", true) == true
+		and sameFlake
+		and (failed.lock or failed.tack or failed["eval-old"] or failed["eval-new"])
+	then
 		fresh.packages = previous.packages
 	end
 
@@ -230,7 +293,7 @@ end
 local quote = diff.quote
 
 local function check()
-	if running then
+	if running or estimating then
 		return
 	end
 	local dir = dataDir()
@@ -259,6 +322,8 @@ local function check()
 		config("check_packages", true) == true and "1" or "0",
 		config("check_flatpak", true) == true and "1" or "0",
 		quote(tokenFile()),
+		quote(homeConfiguration()),
+		refMode(),
 	}, " ")
 
 	running = true
@@ -290,12 +355,69 @@ local function check()
 	end
 end
 
-local function runUpdate()
-	local cmd = noctalia.string.trim(tostring(config("update_command", "")))
-	if cmd == "" then
-		noctalia.openSettings()
+-- On request only (button, IPC): asks nix build --dry-run what the system from
+-- the last check's updated lock would download and build. Needs that lock, so
+-- not before a check, and not while one runs.
+local function estimate()
+	local dir = dataDir()
+	local pluginDir = noctalia.pluginDir()
+	local flake = flakeDir()
+	if running or estimating or dir == nil or pluginDir == nil or flake == "" or not validFlakeDir(flake) then
 		return
 	end
+	if not noctalia.fileExists(dir .. "/new.lock") and not noctalia.fileExists(dir .. "/pins-new.lock.json") then
+		return
+	end
+	estimating = true
+	estimateStarted = os.time()
+	result.estimateStartedMs = noctalia.nowMs()
+	estimateId += 1
+	local id = estimateId
+	result.estimateError = nil
+	publish()
+	local message = nil
+	local command = table.concat({
+		"sh",
+		quote(pluginDir .. "/scripts/estimate.sh"),
+		quote(dir),
+		quote(flake),
+		quote(noctalia.string.trim(tostring(config("nixos_configuration", "")))),
+		refMode(),
+	}, " ")
+	local accepted = noctalia.runStream(command, function(line)
+		if id ~= estimateId or not estimating then
+			return
+		end
+		local kind, rest = line:match("^(%S+)%s*(.*)$")
+		if kind == "fail" then
+			local name, text = rest:match("^(%S+)%s*(.*)$")
+			message = stepError(name or "size", noctalia.string.trim(text or ""))
+		elseif kind == "done" then
+			estimating = false
+			-- How long it took, as the expected duration of the next one.
+			if message == nil then
+				result.estimateMs = noctalia.nowMs() - (tonumber(result.estimateStartedMs) or noctalia.nowMs())
+			end
+			local ok, value = pcall(diff.dryRun, noctalia.readFile(dir .. "/dry-run.txt") or "")
+			result.estimate = ok and value or nil
+			result.estimateError = message
+			if message == nil and result.estimate == nil then
+				result.estimateError = noctalia.tr("errors.bad_result")
+			end
+			save()
+			publish()
+		end
+	end)
+	if not accepted then
+		estimating = false
+		result.estimateError = noctalia.tr("errors.not_started")
+		publish()
+	end
+end
+
+-- Runs a command in a terminal, where the user sees it and can answer a
+-- password prompt.
+local function runInTerminal(cmd)
 	local terminal = noctalia.string.trim(tostring(config("terminal", "")))
 	if terminal == "" then
 		noctalia.runInTerminal(cmd)
@@ -303,6 +425,29 @@ local function runUpdate()
 	end
 	-- Not runInTerminal: that would open Noctalia's terminal around this one.
 	noctalia.runAsync(diff.terminalCommand(terminal, cmd))
+end
+
+-- The update command from the settings; without one, the settings, so the
+-- user can set one.
+local function runUpdate()
+	local cmd = noctalia.string.trim(tostring(config("update_command", "")))
+	if cmd == "" then
+		noctalia.openSettings()
+		return
+	end
+	local flake = flakeDir()
+	local tack = flake ~= "" and validFlakeDir(flake) and noctalia.fileExists(flake .. "/.tack/pins.lock.json")
+	runInTerminal(diff.updateCommand(cmd, flake, tack))
+end
+
+-- The plugin's own cleanup script, the same on every system (see its header).
+-- Nothing to check afterwards: it removes only what nothing uses, the pending
+-- updates stay the same.
+local function runCleanup()
+	local pluginDir = noctalia.pluginDir()
+	if pluginDir ~= nil and config("cleanup_button", true) == true then
+		runInTerminal("sh " .. quote(pluginDir .. "/scripts/cleanup.sh"))
+	end
 end
 
 local function offline()
@@ -317,6 +462,10 @@ noctalia.state.watch(COMMAND_KEY, function(cmd)
 		check()
 	elseif cmd.action == "update" then
 		runUpdate()
+	elseif cmd.action == "estimate" then
+		estimate()
+	elseif cmd.action == "cleanup" then
+		runCleanup()
 	end
 end)
 
@@ -325,6 +474,10 @@ function onIpc(event, _payload)
 		check()
 	elseif event == "update" then
 		runUpdate()
+	elseif event == "estimate" then
+		estimate()
+	elseif event == "cleanup" then
+		runCleanup()
 	end
 end
 
@@ -332,8 +485,118 @@ end
 -- last check (then wait SETTLE_S for it to finish).
 noctalia.setUpdateInterval(60 * 1000)
 
+-- Restart and storage facts for the panel: the running and the current
+-- system's kernel, initrd and modules (NixOS keeps both under /run), free space
+-- of the store's file system, system generations. Every tick, but without a
+-- process start where nothing changed: each one forks the whole shell.
+local BOOTED, CURRENT = "/run/booted-system/", "/run/current-system/"
+local system = {}
+-- readlink only after /run changed: switching to another system replaces the
+-- /run/current-system link, which changes the directory; the booted system
+-- stays the same until the next boot.
+local runStamp = nil
+local reading = false
+-- Nothing is published before the first readlink answered, so a pending
+-- restart does not blink on after a moment.
+local rebootRead = false
+
+-- Published only when it changed, so widget and panels do not redraw for
+-- nothing every minute.
+local systemSent = nil
+local function sendSystem()
+	if not rebootRead then
+		return
+	end
+	local reboot = system.reboot
+	-- Free space as the panel shows it: the bytes change all the time.
+	local key = table.concat({
+		system.free ~= nil and view.bytes(system.free) or "",
+		system.size ~= nil and view.bytes(system.size) or "",
+		tostring(system.generations),
+		type(reboot) == "table" and (reboot.running .. "\n" .. reboot.installed) or "",
+	}, "|")
+	if key ~= systemSent then
+		systemSent = key
+		noctalia.state.set(SYSTEM_KEY, {
+			free = system.free,
+			size = system.size,
+			generations = system.generations,
+			reboot = reboot,
+		})
+	end
+end
+
+local function readReboot()
+	local links = {
+		"readlink", "-f",
+		BOOTED .. "kernel", CURRENT .. "kernel",
+		BOOTED .. "initrd", CURRENT .. "initrd",
+		BOOTED .. "kernel-modules", CURRENT .. "kernel-modules",
+	}
+	reading = true
+	local started = noctalia.runAsync(links, function(r)
+		reading = false
+		rebootRead = true
+		local reboot = nil
+		if r.exitCode == 0 then
+			local paths = {}
+			for line in tostring(r.stdout or ""):gmatch("[^\n]+") do
+				table.insert(paths, line)
+			end
+			reboot = diff.reboot(paths)
+		end
+		system.reboot = reboot
+		sendSystem()
+	end)
+	if not started then
+		reading = false
+		rebootRead = true
+		runStamp = nil
+	end
+end
+
+local function refreshSystem()
+	local generations = 0
+	local names = noctalia.listDir("/nix/var/nix/profiles")
+	for _, name in ipairs(type(names) == "table" and names or {}) do
+		if tostring(name):match("^system%-%d+%-link$") then
+			generations += 1
+		end
+	end
+	system.generations = generations
+
+	local run = noctalia.fileInfo("/run")
+	local stamp = run ~= nil and run.mtime or nil
+	if not reading and (stamp == nil or stamp ~= runStamp) then
+		runStamp = stamp
+		readReboot()
+	end
+
+	-- Noctalia's system monitor samples the file system itself (statvfs, the
+	-- same numbers as df); df only where the monitor is not running.
+	local disk = noctalia.diskStats ~= nil and noctalia.diskStats("/nix/store") or nil
+	if disk ~= nil then
+		system.free = disk.availableBytes
+		system.size = disk.totalBytes
+		sendSystem()
+	else
+		noctalia.runAsync({ "df", "-B1", "--output=avail,size", "/nix/store" }, function(df)
+			local free, size = tostring(df.stdout or ""):match("\n%s*(%d+)%s+(%d+)")
+			system.free = tonumber(free)
+			system.size = tonumber(size)
+			sendSystem()
+		end)
+	end
+end
+
 function update()
+	refreshSystem()
 	local now = os.time()
+	if estimating and now - estimateStarted > STALE_ESTIMATE_S then
+		estimating = false
+		estimateId += 1
+		publish()
+	end
 	if running then
 		if now - runStarted > STALE_RUN_S then
 			running = false
@@ -352,7 +615,11 @@ function update()
 	end
 	local old = result.stamps or {}
 	local current = stamps()
-	local touched = old.lock ~= current.lock or old.flatpakSystem ~= current.flatpakSystem or old.flatpakUser ~= current.flatpakUser
+	-- A result saved before tack support has no pins stamp: 0, as without tack.
+	local touched = old.lock ~= current.lock
+		or (old.pins or 0) ~= current.pins
+		or old.flatpakSystem ~= current.flatpakSystem
+		or old.flatpakUser ~= current.flatpakUser
 	if touched and last > 0 then
 		if changedAt == 0 then
 			changedAt = now
@@ -374,3 +641,4 @@ if type(saved) == "table" then
 	result = saved
 end
 publish()
+refreshSystem()

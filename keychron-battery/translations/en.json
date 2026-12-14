@@ -1,4 +1,8 @@
 {
+  "bar": {
+    "no_value": "No battery level",
+    "no_value_hint": "The mouse may be off or asleep, or the receiver passes nothing on. Replugging the receiver often helps."
+  },
   "connection": {
     "bluetooth": "Bluetooth",
     "receiver": "Receiver / cable"

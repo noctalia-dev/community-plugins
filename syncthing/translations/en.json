@@ -1,4 +1,10 @@
 {
+  "colors": {
+    "default": "Default",
+    "primary": "Primary",
+    "secondary": "Secondary",
+    "tertiary": "Tertiary"
+  },
   "detail": {
     "no-api-key": "The API key is missing. Set it manually or expose it via config.xml.",
     "no-folders": "No monitored folders are configured.",
@@ -53,6 +59,10 @@
     "folders": {
       "description": "Folder IDs to monitor. Leave empty to monitor all folders.",
       "label": "Monitored folder IDs"
+    },
+    "icon_color": {
+      "description": "Color of the Syncthing logo in the bar. It follows the active theme.",
+      "label": "Icon color"
     },
     "insecure_tls": {
       "description": "Accept self-signed certificates on HTTPS GUI URLs.",

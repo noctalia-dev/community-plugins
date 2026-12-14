@@ -16,6 +16,18 @@ function M.terminalCommand(terminal, cmd)
 	return "systemd-run --user --scope --collect --quiet " .. terminal .. " sh -lc " .. M.quote(cmd)
 end
 
+-- The update command as the Update button runs it. tack finds its pins from the
+-- working directory upwards, and the terminal starts in the home directory, so
+-- with tack pins the command runs in the flake directory: a plain `tack update`
+-- (or `sudo tack update`, sudo keeps the directory) then finds them. Without
+-- tack the command runs as it always did.
+function M.updateCommand(cmd, flakeDir, tack)
+	if not tack or flakeDir == nil or flakeDir == "" then
+		return cmd
+	end
+	return "cd " .. M.quote(flakeDir) .. " || exit 1\n" .. cmd
+end
+
 -- Links come from flake.lock and package metadata, i.e. from whoever controls
 -- an input. Only plain http(s) URLs pass: a host, then a port, path, query or
 -- fragment. That rules out file://, local paths, a leading dash xdg-open could
@@ -133,6 +145,91 @@ function M.inputs(oldLock, newLock, ignored)
 	end
 	table.sort(rows, function(a, b)
 		return a.name:lower() < b.name:lower()
+	end)
+	return rows
+end
+
+-- Where a tack pin comes from, in the shape of a flake.lock "original": owner,
+-- repo and host from the locked entry for forges, the ref from the URL the pin
+-- was declared with (github:owner/repo/ref), else that URL itself.
+local function tackOriginal(entry, declared)
+	declared = type(declared) == "string" and declared or nil
+	if type(entry.owner) == "string" and type(entry.repo) == "string" then
+		return {
+			type = entry.type,
+			owner = entry.owner,
+			repo = entry.repo,
+			host = type(entry.host) == "string" and entry.host or nil,
+			ref = declared and declared:match("^[%w%-]+:[^/?#]+/[^/?#]+/([^?#]+)") or nil,
+		}
+	end
+	return { type = entry.type, url = declared or entry.url }
+end
+
+-- tack (github:manic-systems/tack) keeps its pins in .tack/pins.lock.json: one
+-- entry per pin with the locked attributes at its top level, beside tack's own
+-- keys starting with "$" ("$declared": pin name -> declared URL). Shaped like a
+-- flake.lock here, so M.inputs compares pins the way it compares inputs.
+function M.tackLock(pins)
+	if type(pins) ~= "table" then
+		return nil
+	end
+	local declared = type(pins["$declared"]) == "table" and pins["$declared"] or {}
+	local nodes = { root = { inputs = {} } }
+	for name, entry in pairs(pins) do
+		if type(name) == "string" and name:sub(1, 1) ~= "$" and type(entry) == "table" then
+			-- Own keys, so a pin named "root" cannot replace the root node.
+			local key = "pin:" .. name
+			nodes.root.inputs[name] = key
+			nodes[key] = { locked = entry, original = tackOriginal(entry, declared[name]) }
+		end
+	end
+	return { root = "root", version = 7, nodes = nodes }
+end
+
+-- Changed tack pins as input rows, marked with tack = true and "tack" before
+-- the source, so the panel tells them from flake inputs of the same name.
+function M.pins(oldPins, newPins, ignored)
+	local rows = M.inputs(M.tackLock(oldPins), M.tackLock(newPins), ignored)
+	for _, row in ipairs(rows or {}) do
+		row.tack = true
+		row.source = row.source ~= "" and ("tack · " .. row.source) or "tack"
+	end
+	return rows
+end
+
+-- The rows of one kind (tack pins or flake inputs) from an earlier result, to
+-- keep them when this run could not ask that kind for new revisions.
+function M.inputsOfKind(rows, tack)
+	if type(rows) ~= "table" then
+		return nil
+	end
+	local out = {}
+	for _, row in ipairs(rows) do
+		if (row.tack == true) == tack then
+			table.insert(out, row)
+		end
+	end
+	return out
+end
+
+-- Flake input rows and tack pin rows in one list, by name; nil when neither
+-- side has a lock to compare.
+function M.mergeInputs(inputs, pins)
+	if inputs == nil and pins == nil then
+		return nil
+	end
+	local rows = {}
+	for _, list in ipairs({ inputs or {}, pins or {} }) do
+		for _, row in ipairs(list) do
+			table.insert(rows, row)
+		end
+	end
+	table.sort(rows, function(a, b)
+		if a.name:lower() ~= b.name:lower() then
+			return a.name:lower() < b.name:lower()
+		end
+		return a.tack ~= true and b.tack == true
 	end)
 	return rows
 end
@@ -272,6 +369,72 @@ function M.pendingCount(r)
 		end
 	end
 	return n
+end
+
+-- One size as Nix prints it ("1.2 GiB"), or "" for anything else.
+local function size(text)
+	return tostring(text or ""):match("^%s*(%d[%d%.]* %a?i?B)%s*$") or ""
+end
+
+-- What `nix build --dry-run` says the new system needs: store paths to download
+-- with their sizes, derivations to build. nil when it said nothing usable.
+function M.dryRun(text)
+	if type(text) ~= "string" or text == "" then
+		return nil
+	end
+	local estimate = { build = 0, fetch = 0, download = "", unpacked = "" }
+	local found = false
+	local built = text:match("these (%d+) derivations will be built")
+	if built ~= nil then
+		estimate.build = tonumber(built)
+		found = true
+	elseif text:find("this derivation will be built", 1, true) ~= nil then
+		estimate.build = 1
+		found = true
+	end
+	local fetched, download, unpacked = text:match("these (%d+) paths will be fetched %(([^,]+) download, ([^%)]+) unpacked%)")
+	if fetched == nil then
+		download, unpacked = text:match("this path will be fetched %(([^,]+) download, ([^%)]+) unpacked%)")
+		fetched = download ~= nil and "1" or nil
+	end
+	if fetched ~= nil then
+		estimate.fetch = tonumber(fetched)
+		estimate.download = size(download)
+		estimate.unpacked = size(unpacked)
+		found = true
+	end
+	if not found and text:find("will be", 1, true) ~= nil then
+		return nil
+	end
+	return estimate
+end
+
+-- Two package lists as one, either may be missing.
+function M.concat(a, b)
+	local out = {}
+	-- Not ipairs({ a, b }): it would stop at a missing first list.
+	for _, list in { a, b } do
+		for _, entry in ipairs(type(list) == "table" and list or {}) do
+			table.insert(out, entry)
+		end
+	end
+	return out
+end
+
+-- Restart needed when the running kernel, initrd or kernel modules are not the
+-- ones of the current system. `paths` are the resolved links in the order
+-- booted/current kernel, initrd, kernel-modules; nil when they say nothing.
+function M.reboot(paths)
+	if type(paths) ~= "table" or #paths ~= 6 then
+		return nil
+	end
+	if paths[1] == paths[2] and paths[3] == paths[4] and paths[5] == paths[6] then
+		return nil
+	end
+	local function kernel(path)
+		return tostring(path):match("%-linux%-([%w%.%-_]+)/") or ""
+	end
+	return { running = kernel(paths[1]), installed = kernel(paths[2]) }
 end
 
 return M

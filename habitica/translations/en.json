@@ -1,0 +1,134 @@
+{
+  "colors": {
+    "error": "Error",
+    "none": "None",
+    "on_error": "On error",
+    "primary": "Primary",
+    "secondary": "Secondary",
+    "tertiary": "Tertiary"
+  },
+  "panel": {
+    "close": "Close",
+    "complete": "Complete task",
+    "credentials_description": "Add your Habitica User ID and API Token under Settings → Plugins → Habitica.",
+    "credentials_required": "Credentials required",
+    "experience": "Experience",
+    "gold": "Gold",
+    "habits": "Habits",
+    "health": "Health",
+    "loading": "Loading Habitica…",
+    "loading_description": "Fetching your profile and active tasks.",
+    "mana": "Mana",
+    "no_dailies": "No due dailies.",
+    "no_habits": "No habits to show.",
+    "no_todos": "No open todos.",
+    "not_configured": "Habitica is not configured.",
+    "notes": "Notes",
+    "open_settings": "Open plugin settings",
+    "rate": "Rate",
+    "refresh": "Refresh Habitica",
+    "score_down": "Score down",
+    "score_down_disabled": "Score down is disabled for this habit",
+    "score_up": "Score up",
+    "score_up_disabled": "Score up is disabled for this habit",
+    "tag_filtered": "Tag filter: {tag}",
+    "today": "Today",
+    "todos": "Todos",
+    "toggle_checklist": "Toggle checklist item",
+    "unknown_tag": "unknown tag",
+    "untitled": "Untitled task",
+    "updated": "Updated {time}"
+  },
+  "settings": {
+    "api_token": {
+      "description": "Habitica API Token, sent as the x-api-key header. It is stored in Noctalia plugin settings.",
+      "label": "API Token"
+    },
+    "badge_color": {
+      "label": "Badge color"
+    },
+    "badge_text_color": {
+      "label": "Badge text color"
+    },
+    "colorization": {
+      "description": "Apply theme colors to the bar icon and pending count.",
+      "label": "Enable colorization"
+    },
+    "icon_color": {
+      "label": "Icon color"
+    },
+    "max_dailies": {
+      "description": "Maximum number of due dailies in the panel.",
+      "label": "Dailies shown"
+    },
+    "max_habits": {
+      "description": "Maximum number of habits in the panel.",
+      "label": "Habits shown"
+    },
+    "max_todos": {
+      "description": "Maximum number of open todos in the panel.",
+      "label": "Todos shown"
+    },
+    "notification_badge": {
+      "description": "Show the pending count on the bar widget.",
+      "label": "Show notification badge"
+    },
+    "refresh_interval": {
+      "description": "How often to sync with Habitica, in seconds.",
+      "label": "Refresh interval"
+    },
+    "selected_tag": {
+      "description": "Habitica tag UUID. Leave empty to show every task.",
+      "label": "Selected Tag ID"
+    },
+    "show_checklist": {
+      "description": "Show dailies and todos checklists, and let them be scored.",
+      "label": "Show checklist items"
+    },
+    "show_habits": {
+      "description": "Add a Habits section with up and down scoring.",
+      "label": "Show habits"
+    },
+    "tag_filter": {
+      "description": "Only show tasks that carry the selected Habitica tag.",
+      "label": "Enable tag filtering"
+    },
+    "user_id": {
+      "description": "Habitica User ID, sent as the x-api-user header. Find it under Settings → API.",
+      "label": "User ID"
+    }
+  },
+  "task": {
+    "difficulty": "difficulty {n}",
+    "streak": "streak {n}",
+    "tone_high_risk": "high risk",
+    "tone_neutral": "neutral",
+    "tone_steady": "steady",
+    "tone_strong": "strong",
+    "tone_weak": "weak",
+    "value": "value {n}"
+  },
+  "toast": {
+    "configure": "Configure Habitica credentials in plugin settings",
+    "refreshing": "Refreshing Habitica",
+    "score_failed": "Could not score task: {error}"
+  },
+  "widget": {
+    "actions_hint": "Left-click to open · Right-click to refresh",
+    "configure": "Habitica\nConfigure User ID and API Token",
+    "error": "Habitica\nError: {error}",
+    "gold": "{gold} gold",
+    "hp": "{hp} HP",
+    "level": "Level {level}",
+    "level_unknown": "Level --",
+    "loading": "Habitica\nLoading…",
+    "player": "Player",
+    "refresh_requested": "Refreshing Habitica",
+    "summary": "{dailies} dailies · {todos} todos",
+    "updated_hours": "Updated {n}h ago",
+    "updated_mins": "Updated {n}m ago",
+    "updated_now": "Updated just now",
+    "xp": "{exp} / {next} XP",
+    "xp_total": "{exp} XP"
+  }
+}

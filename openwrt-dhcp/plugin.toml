@@ -1,0 +1,93 @@
+# OpenWrt DHCP Monitor - watch a router's dnsmasq lease file over SSH and
+# notify when an address is handed to a device the monitor has never seen.
+#
+# A headless [[service]] owns the polling and the persistent "known devices"
+# list, so notifications keep working even when the bar widget is not placed.
+# The [[widget]] is a thin status indicator and the [[panel]] lists the
+# currently active leases.
+
+id           = "kallisti5/openwrt-dhcp"
+name         = "OpenWrt DHCP Monitor"
+version      = "0.1.0"
+plugin_api   = 43
+author       = "kallisti5"
+license      = "MIT"
+icon         = "router"
+description  = "Watch an OpenWrt router's DHCP leases and get notified when a new device joins the network."
+tags         = ["bar", "panel", "service", "network", "indicator"]
+dependencies = ["ssh"]
+
+[[setting]]
+key             = "host"
+type            = "string"
+label_key       = "settings.host.label"
+description_key = "settings.host.description"
+default         = ""
+
+[[setting]]
+key             = "user"
+type            = "string"
+label_key       = "settings.user.label"
+description_key = "settings.user.description"
+default         = "root"
+
+[[setting]]
+key     = "port"
+type    = "int"
+label_key = "settings.port.label"
+default = 22
+min     = 1
+max     = 65535
+
+[[setting]]
+key             = "identity_file"
+type            = "file"
+label_key       = "settings.identity_file.label"
+description_key = "settings.identity_file.description"
+default         = ""
+
+[[setting]]
+key             = "interval"
+type            = "int"
+label_key       = "settings.interval.label"
+description_key = "settings.interval.description"
+default         = 60
+min             = 10
+max             = 3600
+step            = 10
+
+[[setting]]
+key             = "notify_new"
+type            = "bool"
+label_key       = "settings.notify_new.label"
+description_key = "settings.notify_new.description"
+default         = true
+
+[[setting]]
+key             = "glyph"
+type            = "glyph"
+label_key       = "settings.glyph.label"
+description_key = "settings.glyph.description"
+default         = "router"
+
+# Polls the router and publishes the current lease list as plugin state.
+[[service]]
+id    = "monitor"
+entry = "monitor.luau"
+
+# Bar icon: muted until configured, accent while unseen devices wait, red on
+# an SSH failure. Left click opens the device panel, right click refreshes.
+[[widget]]
+id    = "status"
+entry = "status.luau"
+
+# Active lease list, with a two-step reset for the known-device history.
+[[panel]]
+id             = "devices"
+entry          = "devices.luau"
+width          = 460
+height         = "content"
+max_height     = 560
+placement      = "floating"
+position       = "center"
+open_near_click = true

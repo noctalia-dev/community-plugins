@@ -6,11 +6,18 @@
     "cancel": "Cancel",
     "copied": "Copied",
     "copy_tooltip": "Copy the command that starts {provider} as this account",
-    "count": "{n} accounts",
+    "count": {
+      "one": "{count} account",
+      "other": "{count} accounts"
+    },
     "default": "Default",
     "default_tooltip": "The account {provider} uses unless you pick another",
     "duplicate_body": "This folder is signed in to {account} too, so it shares those limits. Sign in with another account in a private browser window, or remove it.",
     "duplicate_title": "Same account as {account}",
+    "hidden": {
+      "one": "{count} hidden folder",
+      "other": "{count} hidden folders"
+    },
     "hide_confirm": "Hide?",
     "hide_tooltip": "Hide this account. Its folder stays as it is.",
     "hint": "Sign in again to see this account's usage.",
@@ -27,6 +34,7 @@
     "sign_in": "Sign in",
     "sign_in_again": "Sign in again",
     "sign_in_tooltip": "Opens the sign-in in a terminal",
+    "unhide": "Show",
     "unnamed": "Account {n}",
     "waiting": "Waiting for sign-in…"
   },
@@ -88,6 +96,11 @@
   "notify": {
     "body": "{window} is at {percent}%.",
     "body_reset": "{window} is at {percent}%. Resets in {reset}.",
+    "credit_body": "{credit} expires in {duration}.",
+    "credit_title": {
+      "one": "{provider}: a reset credit expires soon",
+      "other": "{provider}: reset credits expire soon"
+    },
     "reset_body": "Usage is back to {percent}%.",
     "reset_title": "{provider} {window} has reset",
     "title": "{provider} usage is running low"
@@ -102,6 +115,7 @@
     "elapsed_tooltip": "{percent}% of this window has elapsed",
     "empty_body": "Headroom reads the sign-ins your AI coding tools have already saved. Sign in to one and it appears here.",
     "empty_title": "No signed-in providers",
+    "no_matching_models": "No matching models",
     "not_connected": "{provider} · not connected",
     "not_refreshed": "Not refreshed yet",
     "open_dashboard": "Open {provider} usage page",
@@ -132,7 +146,29 @@
     "in": "Resets in {until_reset}",
     "now": "Resetting now"
   },
+  "resets": {
+    "count": {
+      "one": "{count} reset",
+      "other": "{count} resets"
+    },
+    "expires": "in {duration} · {when}",
+    "hint": "You have a reset credit. Spend it on the usage page to get this limit back now.",
+    "label": "Reset credits",
+    "unnamed": {
+      "one": "Limit reset",
+      "other": "{count} limit resets"
+    }
+  },
   "settings": {
+    "antigravity_models": {
+      "description": "Which Antigravity model quota groups to track.",
+      "label": "Antigravity models",
+      "option": {
+        "all": "All models",
+        "claude_gpt": "Claude & GPT only",
+        "gemini": "Gemini only"
+      }
+    },
     "bar_accounts": {
       "description": "Which accounts the bar shows when a provider has several. The panel always shows them all.",
       "label": "Bar · Accounts",
@@ -162,6 +198,10 @@
         "used": "Used"
       }
     },
+    "max_items": {
+      "description": "The most items the capsule shows. If more qualify, it keeps the ones closest to their limits.",
+      "label": "Maximum items"
+    },
     "max_providers": {
       "description": "The bar shows at most this many. If more qualify, it keeps the ones closest to their limits.",
       "label": "Bar · Maximum providers"
@@ -169,6 +209,10 @@
     "notify": {
       "description": "Notify once when a window crosses the critical threshold, and again when it resets.",
       "label": "Alerts · Notifications"
+    },
+    "notify_reset_credits": {
+      "description": "Notify once when a reset credit has two days left before it expires.",
+      "label": "Reset credit reminders"
     },
     "provider": {
       "description": "Where this provider appears. Off: never fetched or shown.",
@@ -190,6 +234,14 @@
     "refresh_minutes": {
       "description": "Minutes between fetches for each provider. Failed fetches retry sooner.",
       "label": "Data · Refresh interval (min)"
+    },
+    "ring_style": {
+      "description": "How the usage gauge looks next to the logo.",
+      "label": "Ring style",
+      "option": {
+        "filled": "Modern (filled circle)",
+        "hollow": "Classic (hollow ring)"
+      }
     },
     "warn_percent": {
       "description": "Usage at or above this turns the warning color.",
@@ -218,6 +270,7 @@
     "code_review": "Code review",
     "other": "Limit",
     "session": "Session",
+    "session_model": "Session · {model}",
     "weekly": "Weekly",
     "weekly_model": "Weekly · {model}"
   }

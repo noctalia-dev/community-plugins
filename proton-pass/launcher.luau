@@ -165,8 +165,31 @@ end
 
 -- Entry points ----------------------------------------------------------------
 
+-- Vault names may contain spaces, so match the longest known vault name
+local function splitVaultQuery(query: string): (string?, string)
+	local best: string? = nil
+	for _, v in cachedVaults do
+		if query:sub(1, #v.name + 1) == v.name .. " " and #v.name > #(best or "") then
+			best = v.name
+		end
+	end
+	if best then
+		return best, query:sub(#best + 2)
+	end
+	return nil, query
+end
+
 function onQuery(query: string)
-	local vault, rest = query:match("^(%S+)%s+(.*)$")
+	if query:find(" ") and #cachedVaults == 0 then
+		getVaultsAsync(function(vaults)
+			if #vaults > 0 then
+				onQuery(query)
+			end
+		end)
+		return
+	end
+
+	local vault, rest = splitVaultQuery(query)
 
 	-- Reset cache when query is empty
 	if query == "" then

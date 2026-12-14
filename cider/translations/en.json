@@ -107,6 +107,15 @@
       "description": "Pace relative to song length (25–300%). 100 is default.",
       "label": "Scroll speed"
     },
+    "lyrics_romanization": {
+      "description": "How to show romanized lyrics on songs where Apple Music provides them, such as Korean or Japanese.",
+      "label": "Romanized lyrics",
+      "options": {
+        "both": "Original and romanized",
+        "original": "Original only",
+        "romaji": "Romanized only"
+      }
+    },
     "lyrics_show_untimed": {
       "description": "Off by default. Show plain lyrics that have no timestamps. Synced karaoke always shows.",
       "label": "Show untimed lyrics"

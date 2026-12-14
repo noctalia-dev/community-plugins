@@ -1,0 +1,100 @@
+id = "mouizahmed/discord-voice-controls"
+name = "Discord Voice Controls"
+version = "0.1.0"
+plugin_api = 56
+author = "mouizahmed"
+license = "MIT"
+dependencies = ["python3"]
+tags = ["audio", "bar", "network", "panel", "service"]
+icon = "brand-discord"
+description = "Discord voice and DM calls in your bar: see who you're talking to, mute and deafen inline, scroll for volume."
+
+[[setting]]
+key = "client_command"
+type = "string"
+label_key = "settings.client_command.label"
+description_key = "settings.client_command.description"
+default = ""
+advanced = true
+
+[[service]]
+id = "bridge"
+entry = "service.luau"
+
+[[widget]]
+id = "bar"
+entry = "bar.luau"
+
+  # Free middle-click (Noctalia binds it to "open settings") for deafen.
+  [widget.actions]
+  middle = "none"
+
+  [[widget.setting]]
+  key = "show_title"
+  type = "bool"
+  label_key = "settings.show_title.label"
+  description_key = "settings.show_title.description"
+  default = true
+
+  [[widget.setting]]
+  key = "show_server_icon"
+  type = "bool"
+  label_key = "settings.show_server_icon.label"
+  description_key = "settings.show_server_icon.description"
+  default = true
+
+  [[widget.setting]]
+  key = "show_controls"
+  type = "bool"
+  label_key = "settings.show_controls.label"
+  description_key = "settings.show_controls.description"
+  default = true
+
+  [[widget.setting]]
+  key = "controls_when_idle"
+  type = "bool"
+  label_key = "settings.controls_when_idle.label"
+  description_key = "settings.controls_when_idle.description"
+  default = false
+  visible_when = { key = "show_controls", values = ["true"] }
+
+  [[widget.setting]]
+  key = "show_hangup"
+  type = "bool"
+  label_key = "settings.show_hangup.label"
+  default = false
+  visible_when = { key = "show_controls", values = ["true"] }
+
+  [[widget.setting]]
+  key = "scroll_action"
+  type = "select"
+  label_key = "settings.scroll_action.label"
+  default = "input"
+  options = [
+    { value = "input", label_key = "settings.scroll_action.input" },
+    { value = "output", label_key = "settings.scroll_action.output" },
+    { value = "none", label_key = "settings.scroll_action.none" },
+  ]
+
+  [[widget.setting]]
+  key = "hide_when_idle"
+  type = "bool"
+  label_key = "settings.hide_when_idle.label"
+  description_key = "settings.hide_when_idle.description"
+  default = false
+
+  [[widget.setting]]
+  key = "glyph"
+  type = "glyph"
+  label_key = "settings.glyph.label"
+  default = "brand-discord"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 380
+height = "content"
+max_height = 600
+placement = "attached"
+position = "auto"
+open_near_click = true

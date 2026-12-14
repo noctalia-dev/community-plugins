@@ -1,0 +1,130 @@
+{
+  "error": {
+    "stream_closed": "Lost the connection to Umbriel; reconnecting."
+  },
+  "notify": {
+    "action_failed": "Umbriel action failed: {action}"
+  },
+  "settings": {
+    "active_indicator": {
+      "description": "Show a small dot below the focused window's icon.",
+      "label": "Active window indicator"
+    },
+    "active_opacity": {
+      "description": "Opacity of the focused window's icon.",
+      "label": "Active icon opacity"
+    },
+    "dim_unfocused": {
+      "description": "While a scratchpad window has focus, dim the other icons in its scratchpad.",
+      "label": "Dim unfocused windows"
+    },
+    "empty_color": {
+      "description": "Color role for empty known scratchpads; fixed hex colors are also supported.",
+      "label": "Empty color"
+    },
+    "group_by_scratchpad": {
+      "description": "Group icons into scratchpad capsules. Turn off for one flat row of icons.",
+      "label": "Group by scratchpad"
+    },
+    "group_capsule": {
+      "description": "Draw the border around each scratchpad group. Turn off to keep grouping and labels only.",
+      "label": "Scratchpad group capsule"
+    },
+    "group_content": {
+      "description": "What each scratchpad group shows: app icons, a window count, or dots (up to five, then +N for the rest).",
+      "label": "Group content",
+      "options": {
+        "count": "Count",
+        "dots": "Dots",
+        "icons": "Icons"
+      }
+    },
+    "hidden_color": {
+      "description": "Color role for hidden scratchpads that hold windows; fixed hex colors are also supported.",
+      "label": "Hidden color"
+    },
+    "hidden_opacity": {
+      "description": "Opacity of icons while their scratchpad is hidden.",
+      "label": "Hidden icon opacity"
+    },
+    "hidden_scratchpads": {
+      "description": "Scratchpad names left out of the bar unless that scratchpad is shown.",
+      "label": "Hidden scratchpads"
+    },
+    "hide_empty": {
+      "description": "Omit known scratchpads that have no windows.",
+      "label": "Hide empty scratchpads"
+    },
+    "hide_when_empty": {
+      "description": "Take no bar space when there is nothing to show.",
+      "label": "Hide when empty"
+    },
+    "highlight_focused_monitor_only": {
+      "description": "Only use the shown color when the scratchpad is shown on the monitor that has keyboard focus.",
+      "label": "Highlight focused monitor only"
+    },
+    "icon_size": {
+      "description": "Size of the app icons, in pixels.",
+      "label": "Icon size"
+    },
+    "indicator_color": {
+      "description": "Color of the dot below the focused window's icon.",
+      "label": "Active indicator color"
+    },
+    "known_scratchpads": {
+      "description": "Scratchpad names listed first, in this order; shown even when empty if empty scratchpads are not hidden.",
+      "label": "Known scratchpads"
+    },
+    "label_placement": {
+      "description": "Top corner, vertically centered on the edge, or inside the pill.",
+      "label": "Label placement",
+      "options": {
+        "corner": "Corner",
+        "edge": "Edge",
+        "inside": "Inside"
+      }
+    },
+    "minimal_style": {
+      "description": "Text-only scratchpad labels without colored disc backgrounds.",
+      "label": "Minimal style"
+    },
+    "only_shown": {
+      "description": "Hide scratchpads that are currently hidden.",
+      "label": "Only shown scratchpads"
+    },
+    "show_all_monitors": {
+      "description": "Include scratchpad windows from every monitor on this widget. Recommended with several monitors: a hidden scratchpad has no real monitor, so with this off its icons jump between bars as it is shown on different outputs.",
+      "label": "Show all monitors"
+    },
+    "show_label": {
+      "description": "Show the small scratchpad name tag on each group; turn off for icon-only groups.",
+      "label": "Scratchpad capsule label"
+    },
+    "shown_color": {
+      "description": "Color role for shown scratchpads; fixed hex colors are also supported.",
+      "label": "Shown color"
+    },
+    "single_icon_per_app": {
+      "description": "Collapse multiple windows from the same app into one icon with a count badge; clicking cycles through them.",
+      "label": "Single icon per app"
+    },
+    "unfocused_opacity": {
+      "description": "Opacity of the other icons while a scratchpad window has focus.",
+      "label": "Inactive icon opacity"
+    },
+    "urgent_color": {
+      "description": "Color role for scratchpads with an urgent window; fixed hex colors are also supported.",
+      "label": "Urgent color"
+    },
+    "urgent_outline": {
+      "description": "Draw a box in the urgent color around icons of windows that request attention. Many apps do this right after launching.",
+      "label": "Outline urgent icons"
+    }
+  },
+  "tooltip": {
+    "empty": "No scratchpad windows",
+    "scratchpad": "scratchpad {name}",
+    "toggle": "Show or hide scratchpad {name}",
+    "windows": "{count} windows"
+  }
+}

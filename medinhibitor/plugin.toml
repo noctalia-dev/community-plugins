@@ -1,0 +1,39 @@
+id = "maeromono/medinhibitor"
+name = "Medinhibitor"
+version = "0.1.1"
+plugin_api = 51
+author = "MaeroMono"
+license = "GPL-3.0"
+icon = "music-exclamation"
+description = "Keep your system awake while media is playing."
+tags = ["audio"]
+dependencies = []
+
+[[setting]]
+key = "enable-monitoring"
+type = "bool"
+label_key = "monitoringlabel"
+description_key = "monitoringdescription"
+default = true
+
+[[setting]]
+key = "interval"
+type = "int"
+label_key = "intervallabel"
+description_key = "intervaldescription"
+default = 3
+
+[[setting]]
+key = "disable-caffeine-on-shutdown"
+type = "bool"
+label_key = "shutdowndisable"
+description_key = "shutdowndisabledescription"
+default = true
+
+[[shortcut]]
+id = "toggle"
+entry = "toggle.luau"
+
+[[service]]
+id = "monitor"
+entry = "monitor.luau"

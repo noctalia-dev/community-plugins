@@ -30,6 +30,14 @@
         "before": "Before"
       }
     },
+    "panel_view": {
+      "description": "Choose whether this capsule opens all accounts or the clicked provider's details.",
+      "label": "Open panel in",
+      "option": {
+        "overview": "All accounts",
+        "provider": "Provider in capsule"
+      }
+    },
     "provider_limit": {
       "description": "How many providers one capsule shows, busiest first, with a +N for the rest. Only applies when the provider is Automatic.",
       "label": "Providers in the capsule"
@@ -48,6 +56,10 @@
       "description": "How often the CLI is asked for fresh usage. Countdowns tick locally between calls.",
       "label": "Refresh interval (minutes)"
     },
+    "show_exhausted_value": {
+      "description": "Keep the percentage visible beside the reset time when a quota is exhausted.",
+      "label": "Show exhausted percentage"
+    },
     "show_glyph": {
       "description": "The provider's icon. Off leaves the reading on its own.",
       "label": "Show icon"
@@ -55,6 +67,10 @@
     "show_name": {
       "description": "Adds the product name next to the percentage, so two capsules do not look alike.",
       "label": "Show provider name"
+    },
+    "show_priorities": {
+      "description": "Show priority estimates inside each model card. Records quota history locally while enabled.",
+      "label": "Show priorities"
     },
     "show_value": {
       "description": "The percentage as text. Off leaves the gauge to say it.",
@@ -91,8 +107,10 @@
         "copilot": "GitHub Copilot",
         "cursor": "Cursor",
         "deepinfra": "DeepInfra",
+        "deeprelay": "DeepRelay",
         "deepseek": "DeepSeek",
         "devin": "Devin",
+        "droid": "Droid",
         "grok": "Grok",
         "grokbot": "Grok Bot",
         "kilo": "Kilo",
@@ -100,6 +118,7 @@
         "kiro": "Kiro",
         "lyceum": "Lyceum",
         "minimax": "MiniMax",
+        "mistral": "Mistral",
         "modelstudio": "Model Studio",
         "moonshot": "Moonshot",
         "muse_code": "Muse Code",
@@ -125,10 +144,13 @@
     }
   },
   "ui": {
+    "account_count": "Accounts: {count}",
+    "account_details": "View {account} details",
     "back_to_usage": "Back to usage",
     "close": "Close",
     "copy_summary": "Copy usage summary",
     "details": "Details",
+    "diagnostics_antigravity_auth": "Run agy -p /quota first. If quota works, check local-server integration; otherwise check your Antigravity login.",
     "diagnostics_check_cli": "Check this provider and account in ai-usagebar for more details, then refresh usage.",
     "diagnostics_configure": "Configure this provider's credentials for ai-usagebar, then refresh status and usage.",
     "diagnostics_disabled": "Disabled providers ({count})",
@@ -145,6 +167,7 @@
     "diagnostics_update_cli": "Update ai-usagebar, then refresh usage to retry reading this report.",
     "diagnostics_usage_status": "Usage report unavailable",
     "elapsed": "{percent}% of the window elapsed",
+    "empty_hint": "Configure a provider in ai-usagebar, then refresh. Diagnostics explains unavailable accounts.",
     "error": {
       "failed": "Could not read usage",
       "failed_hint": "ai-usagebar exited with an error.",
@@ -155,7 +178,9 @@
       "spawn_failed": "Could not start ai-usagebar",
       "spawn_failed_hint": "The process never started. Try again in a moment.",
       "timed_out": "ai-usagebar did not answer",
-      "timed_out_hint": "The read took too long. A provider may be answering slowly."
+      "timed_out_hint": "The read took too long. A provider may be answering slowly.",
+      "too_large": "Usage report is too large",
+      "too_large_hint": "The CLI report exceeded display limits. The last reading is preserved; reduce the report size or check the CLI output, then retry."
     },
     "hidden_label": "Not shown",
     "hidden_value": "{count} more, click to open the panel",
@@ -163,19 +188,46 @@
     "last_reading": "Last reading, {minutes} min ago",
     "last_reading_now": "Last reading, moments ago",
     "loading": "Loading…",
+    "monthly": "Monthly",
     "more_actions": "More actions",
+    "more_statuses": "{count} more status alerts",
+    "more_windows": "+{count} more windows in details",
+    "next_account": "Next account",
+    "next_page": "Next accounts",
     "no_matching_providers": "No matching providers",
     "no_usage": "No usage reported",
     "not_configured": "`{vendor}` is not configured in ai-usagebar",
     "now": "now",
     "open_dashboard": "Open dashboard",
+    "overview": "All accounts",
     "plan_changed": "The plan changed; readings taken under the previous one were dropped.",
+    "previous_account": "Previous account",
+    "previous_page": "Previous accounts",
+    "priorities": "Priorities",
+    "priorities_no_history": "Recent history is unavailable. Estimates use the window average.",
+    "priorities_unavailable": "This report has no priorities. Refresh, or use ai-usagebar 1.46 or newer.",
+    "priority_expired": "Reset time passed. Refresh to confirm the next window.",
+    "priority_not_reported": "No priority estimate for this account.",
+    "priority_recommended": "Suggested",
+    "priority_remaining": "{percent}% remaining",
+    "priority_scope_account": "Account priorities",
+    "priority_session_blocked": "Session quota exhausted. Check its reset in Usage.",
+    "priority_status": {
+      "blocked": "Weekly quota exhausted",
+      "on_track": "On track",
+      "priority": "Priority",
+      "unavailable": "Usage unavailable",
+      "unknown": "Not enough data to estimate"
+    },
+    "priority_unused": "{percent}% projected unused at reset",
     "provider_setup": "Diagnostics",
     "quota_exhausted": "Quota exhausted",
     "quota_reset": "Renews in {time}",
     "refresh": "Refresh now",
     "refresh_queued": "Refresh queued",
     "refreshing": "Refreshing usage",
+    "regenerates_at": "Regenerates {amount} at {time}",
+    "regenerates_in": "Regenerates {amount} in {time}",
     "remaining": "Remaining",
     "reset": "Reset",
     "retry": "Try again",

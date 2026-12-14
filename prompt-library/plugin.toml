@@ -1,0 +1,146 @@
+id = "ghillb/prompt-library"
+name = "Prompt Library"
+version = "0.1.3"
+plugin_api = 33
+author = "ghillb"
+license = "MIT"
+icon = "books"
+description = "Organise reusable prompts in categories, then copy or paste them into the focused window."
+tags = ["bar", "panel", "productivity", "ai", "utility"]
+dependencies = ["wtype"]
+
+[[setting]]
+key = "row_action"
+type = "select"
+label_key = "settings.row_action.label"
+description_key = "settings.row_action.description"
+default = "insert"
+options = [
+  { value = "insert", label_key = "settings.row_action.insert" },
+  { value = "copy", label_key = "settings.row_action.copy" },
+]
+
+[[setting]]
+key = "paste_shortcut"
+type = "select"
+label_key = "settings.paste_shortcut.label"
+description_key = "settings.paste_shortcut.description"
+default = "off"
+options = [
+  { value = "off", label_key = "settings.paste_shortcut.off" },
+  { value = "follow", label_key = "settings.paste_shortcut.follow" },
+  { value = "ctrl_shift_v", label_key = "settings.paste_shortcut.ctrl_shift_v" },
+  { value = "ctrl_v", label_key = "settings.paste_shortcut.ctrl_v" },
+  { value = "shift_insert", label_key = "settings.paste_shortcut.shift_insert" },
+]
+
+[[setting]]
+key = "insert_press_enter"
+type = "bool"
+label_key = "settings.insert_press_enter.label"
+description_key = "settings.insert_press_enter.description"
+default = false
+
+[[setting]]
+key = "icon"
+type = "select"
+label_key = "settings.icon.label"
+description_key = "settings.icon.description"
+default = "books"
+options = [
+  { value = "books", label_key = "settings.icon.books" },
+  { value = "prompt", label_key = "settings.icon.prompt" },
+  { value = "library", label_key = "settings.icon.library" },
+  { value = "message-chatbot", label_key = "settings.icon.message_chatbot" },
+  { value = "sparkles", label_key = "settings.icon.sparkles" },
+  { value = "bookmarks", label_key = "settings.icon.bookmarks" },
+  { value = "quote", label_key = "settings.icon.quote" },
+  { value = "notes", label_key = "settings.icon.notes" },
+  { value = "script", label_key = "settings.icon.script" },
+  { value = "ai", label_key = "settings.icon.ai" },
+  { value = "message-circle-bolt", label_key = "settings.icon.message_circle_bolt" },
+  { value = "clipboard-text", label_key = "settings.icon.clipboard_text" },
+]
+
+[[setting]]
+key = "show_view_switch"
+type = "bool"
+label_key = "settings.show_view_switch.label"
+description_key = "settings.show_view_switch.description"
+default = true
+
+[[setting]]
+key = "open_in_list_view"
+type = "bool"
+label_key = "settings.open_in_list_view.label"
+description_key = "settings.open_in_list_view.description"
+default = false
+
+[[setting]]
+key = "tree_open_state"
+type = "select"
+label_key = "settings.tree_open_state.label"
+description_key = "settings.tree_open_state.description"
+default = "collapsed"
+options = [
+  { value = "collapsed", label_key = "settings.tree_open_state.collapsed" },
+  { value = "expanded", label_key = "settings.tree_open_state.expanded" },
+  { value = "remember", label_key = "settings.tree_open_state.remember" },
+]
+
+[[setting]]
+key = "show_recent"
+type = "bool"
+label_key = "settings.show_recent.label"
+description_key = "settings.show_recent.description"
+default = true
+
+[[setting]]
+key = "recent_skip_pinned"
+type = "bool"
+label_key = "settings.recent_skip_pinned.label"
+description_key = "settings.recent_skip_pinned.description"
+default = true
+
+[[setting]]
+key = "paste_delay_ms"
+type = "int"
+label_key = "settings.paste_delay_ms.label"
+description_key = "settings.paste_delay_ms.description"
+default = 150
+min = 0
+max = 2000
+advanced = true
+
+[[setting]]
+key = "library_file"
+type = "file"
+label_key = "settings.library_file.label"
+description_key = "settings.library_file.description"
+default = ""
+extensions = [".json"]
+advanced = true
+
+[[widget]]
+id = "launcher"
+entry = "widget.luau"
+
+[[panel]]
+id = "library"
+entry = "panel.luau"
+width = 560
+height = 620
+open_near_click = true
+keyboard_focus = "exclusive"
+capture_keys = ["Up", "Down", "Left", "Right", "Tab", "shift+Tab", "shift+ISO_Left_Tab", "shift+Return"]
+
+[[panel]]
+id = "editor"
+entry = "editor_panel.luau"
+width = 560
+height = 620
+# Opened from the library, not a bar widget, so there is no click to anchor to.
+placement = "floating"
+position = "center"
+open_near_click = false
+keyboard_focus = "exclusive"

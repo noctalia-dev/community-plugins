@@ -674,6 +674,19 @@ local function niriHeaderDescription(header)
   return ""
 end
 
+-- niri applies an include in place, and a bind replaces an earlier bind of the
+-- same key. A bind's order is the line of every include on the way down to its
+-- file, then its own line, zero-padded so that comparing two orders as strings
+-- sorts the binds the way niri reads them.
+local function niriOrder(prefix, line)
+  return (prefix or "") .. string.format("%07d.", line)
+end
+
+-- The order prefix of the index-th file an include resolved to.
+local function niriFileOrder(includeOrder, index)
+  return includeOrder ~= nil and includeOrder .. string.format("%04d.", index) or nil
+end
+
 local function niriIncludes(content)
   -- Plain find() candidates plus short anchored matches around them: on this
   -- runtime both the per-line gmatch scan and a single whole-content pattern
@@ -681,6 +694,20 @@ local function niriIncludes(content)
   -- substring search is microseconds.
   local includes = {}
   local from = 1
+  -- Lines are counted only up to each include found, with plain find() for
+  -- the same reason as the scan below.
+  local line = 1
+  local counted = 0
+  local function lineAt(position)
+    while true do
+      local newline = content:find("\n", counted + 1, true)
+      if newline == nil or newline >= position then
+        return line
+      end
+      line += 1
+      counted = newline
+    end
+  end
   while true do
     local found = content:find("include", from, true)
     if found == nil then
@@ -698,7 +725,7 @@ local function niriIncludes(content)
         local closing = content:find(quote, opening + 1, true)
         local lineEnd = content:find("\n", opening + 1, true) or (#content + 1)
         if closing ~= nil and closing < lineEnd and closing > opening + 1 then
-          table.insert(includes, { path = content:sub(opening + 1, closing - 1), optional = false })
+          table.insert(includes, { path = content:sub(opening + 1, closing - 1), optional = false, line = lineAt(found) })
         end
       end
     end
@@ -774,11 +801,14 @@ local function niriWalkStep(walk, context, maxTokens)
         end
         local key = table.remove(keyParts) or hotkey
         local description = niriHeaderDescription(header)
+        local modifiers = normalizeModifiers(table.concat(keyParts, " "), {})
         addBinding(context.bindings, {
           compositor = "niri",
           bindingType = "bind",
-          modifiers = normalizeModifiers(table.concat(keyParts, " "), {}),
+          modifiers = modifiers,
           key = key,
+          slot = table.concat(modifiers, "+") .. "+" .. lower(key),
+          order = niriOrder(context.fileOrder[sourceFile], sourceLine),
           action = action,
           description = description,
           category = walk.category ~= "" and walk.category or niriCategoryFor(action),
@@ -802,8 +832,33 @@ end
 
 local function parseNiriContent(content, sourceFile, context)
   local includes = niriIncludes(content)
+  for _, include in ipairs(includes) do
+    include.order = niriOrder(context.fileOrder[sourceFile], include.line)
+  end
   parseNiriTokens(niriTokens(content), sourceFile, context)
   return includes
+end
+
+-- Keeps, for every key, the one bind niri ends up with: the last in order.
+local function niriEffectiveBindings(bindings)
+  local winners = {}
+  for _, binding in ipairs(bindings) do
+    local current = winners[binding.slot]
+    if current == nil or binding.order >= current.order then
+      winners[binding.slot] = binding
+    end
+  end
+  local result = {}
+  for _, binding in ipairs(bindings) do
+    if winners[binding.slot] == binding then
+      table.insert(result, binding)
+    end
+  end
+  for _, binding in ipairs(result) do
+    binding.slot = nil
+    binding.order = nil
+  end
+  return result
 end
 
 local function walkConfig(rootPath, parser)
@@ -816,10 +871,11 @@ local function walkConfig(rootPath, parser)
     rootRead = false,
     sources = {},
     globs = {},
+    fileOrder = {},
   }
 
   local visit
-  visit = function(pattern, depth, optional, isRoot)
+  visit = function(pattern, depth, optional, isRoot, order)
     if depth > MAX_PARSE_DEPTH then
       table.insert(context.warnings, "Include depth exceeded at " .. pattern)
       return
@@ -836,11 +892,12 @@ local function walkConfig(rootPath, parser)
       end
       return
     end
-    for _, file in ipairs(files) do
+    for index, file in ipairs(files) do
       file = normalizePath(file)
       if not context.visited[file] and context.fileCount < MAX_PARSE_FILES then
         context.visited[file] = true
         context.fileCount += 1
+        context.fileOrder[file] = niriFileOrder(order, index)
         local content, err = noctalia.readFile(file)
         if content == nil then
           if not optional then
@@ -857,7 +914,7 @@ local function walkConfig(rootPath, parser)
           local includes = parser(content, file, context) or {}
           for _, include in ipairs(includes) do
             local resolved = resolvePath(include.path, file)
-            visit(resolved, depth + 1, include.optional == true, false)
+            visit(resolved, depth + 1, include.optional == true, false, include.order)
           end
         end
       end
@@ -1647,6 +1704,7 @@ local function newParseContext()
     rootRead = false,
     sources = {},
     globs = {},
+    fileOrder = {},
   }
 end
 
@@ -1682,8 +1740,8 @@ local function parseStepFile(job, entry)
       end
       return
     end
-    for _, file in ipairs(files) do
-      table.insert(job.queue, { file = normalizePath(file), depth = entry.depth, optional = entry.optional, isRoot = entry.isRoot })
+    for index, file in ipairs(files) do
+      table.insert(job.queue, { file = normalizePath(file), depth = entry.depth, optional = entry.optional, isRoot = entry.isRoot, order = niriFileOrder(entry.order, index) })
     end
     return
   end
@@ -1693,6 +1751,7 @@ local function parseStepFile(job, entry)
   end
   context.visited[file] = true
   context.fileCount += 1
+  context.fileOrder[file] = entry.order
   local content, err = noctalia.readFile(file)
   if content == nil then
     if not entry.optional then
@@ -1740,7 +1799,7 @@ local function parseStep()
     -- The include scan is a whole-file pass of its own, so it gets its own
     -- budget window before tokenizing starts.
     for _, include in ipairs(niriIncludes(job.content)) do
-      table.insert(job.queue, { pattern = resolvePath(include.path, job.file), depth = job.depth + 1, optional = include.optional == true, isRoot = false })
+      table.insert(job.queue, { pattern = resolvePath(include.path, job.file), depth = job.depth + 1, optional = include.optional == true, isRoot = false, order = niriOrder(context.fileOrder[job.file], include.line) })
     end
     job.tokenizer = newNiriTokenizer(job.content)
     job.content = nil
@@ -1755,7 +1814,7 @@ local function parseStep()
       return
     end
     parseJob = nil
-    finishRefresh(job.generation, job.request, context.bindings, context.warnings, configReadError(context), context)
+    finishRefresh(job.generation, job.request, niriEffectiveBindings(context.bindings), context.warnings, configReadError(context), context)
     return
   end
   parseStepFile(job, entry)
@@ -2013,7 +2072,7 @@ local function selfTestCaseBindings(name, fixtureRoot)
   elseif name == "hypr_conf" then
     return walkConfig(fixtureRoot .. "/hypr/hyprland.conf", parseHyprContent).bindings
   elseif name == "niri" then
-    return walkConfig(fixtureRoot .. "/niri/config.kdl", parseNiriContent).bindings
+    return niriEffectiveBindings(walkConfig(fixtureRoot .. "/niri/config.kdl", parseNiriContent).bindings)
   elseif name == "fcitx" then
     return fcitxBindings(fixtureRoot .. "/fcitx")
   else

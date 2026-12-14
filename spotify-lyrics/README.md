@@ -11,7 +11,7 @@ A seamless, time-synced scrolling lyrics panel for the Noctalia desktop shell. I
 
 ## Requirements
 
-This plugin requires `playerctl`, `python3`, and the `syncedlyrics` Python package.
+This plugin requires `noctalia` on PATH for system volume control, `playerctl`, `python3`, and the `syncedlyrics` Python package.
 
 ```bash
 # Arch Linux
@@ -58,19 +58,31 @@ systemctl --user enable --now noctalia-lyrics.service
 noctalia msg plugins enable goatnath/spotify-lyrics
 ```
 
-3. (Optional) Add the `lyrics` widget to your bar's layout in your `~/.local/state/noctalia/settings.toml` (next to the `media` widget).
+### 3. Open lyrics from the media widget
+
+Keep `media` in the bar layout. Add these settings to `~/.config/noctalia/config.toml` to show the track title, scroll long titles on hover and open the lyrics panel from the title.
 
 ```toml
-start = [ "launcher", "workspaces", "media", "lyrics" ]
+[widget.media]
+type = "media"
+hide_artist = true
+hide_when_no_media = true
+min_length = 0
+max_length = 330
+title_scroll = "on_hover"
+
+[widget.media.actions]
+left = "panel-toggle goatnath/spotify-lyrics:lyrics-panel"
+middle = "panel-toggle control-center media"
 ```
 
-### 3. Toggle the Lyrics Panel
-
-Click the `♫` bar icon to toggle the panel, or run:
+You can also add the optional `lyrics` bar widget, open `lyrics-desktop` in the desktop widget editor, or toggle the panel directly:
 
 ```sh
 noctalia msg panel-toggle goatnath/spotify-lyrics:lyrics-panel
 ```
+
+Previous, play/pause and next use `playerctl` to control the player named by the lyrics daemon. The volume buttons use Noctalia's volume commands to adjust the desktop output. When upgrading, copy the updated daemon to the path in your service and restart it to enable transport controls.
 
 ## Notes
 

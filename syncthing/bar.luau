@@ -5,12 +5,49 @@
 -- syncing (widget setting "show_pending"). The tooltip carries the full
 -- summary. Left click opens the detail panel, right click forces a refresh.
 
--- Real Syncthing logo, shipped with the plugin: light fill for dark themes,
--- dark fill for light themes. State is conveyed by a small glyph overlay and
--- the pending count, since the image itself cannot be tinted.
+-- Real Syncthing logo, shipped with the plugin. The bar cannot tint an image,
+-- so the widget writes a copy of icon.svg filled with the palette role picked
+-- in the "icon_color" setting into the plugin's data dir. Each color gets its
+-- own file, because reusing one path would keep showing the cached image; a
+-- theme change therefore shows up on the next tick. If the copy cannot be
+-- written, the stock light/dark logo is used. State is conveyed by a small
+-- glyph overlay and the pending count.
+local LOGO_FILL = 'fill="#f0f0f0"'
+local logoTemplate = nil
+local tintedLogos = {} -- hex -> path, or false once writing it failed
+
+local function tintedLogo(role)
+  local hex = noctalia.getColor(role)
+  if not hex or not hex:match("^#%x%x%x%x%x%x$") then
+    return nil
+  end
+  hex = hex:lower()
+  local cached = tintedLogos[hex]
+  if cached ~= nil then
+    return cached or nil
+  end
+  tintedLogos[hex] = false
+  logoTemplate = logoTemplate or noctalia.readFile("icon.svg")
+  local dir = noctalia.pluginDataDir()
+  if not logoTemplate or not dir then
+    return nil
+  end
+  local svg, count = logoTemplate:gsub(LOGO_FILL, `fill="{hex}"`, 1)
+  if count ~= 1 then
+    return nil
+  end
+  local path = `{dir}/icon-{hex:sub(2)}.svg`
+  if not noctalia.fileExists(path) and not noctalia.writeFile(path, svg) then
+    return nil
+  end
+  tintedLogos[hex] = path
+  return path
+end
+
 local function logo(state)
+  local path = tintedLogo(noctalia.getConfig("icon_color") or "on_surface")
   return ui.image({
-    path = noctalia.isDarkMode() and "icon.svg" or "icon-light.svg",
+    path = path or (noctalia.isDarkMode() and "icon.svg" or "icon-light.svg"),
     width = 16,
     height = 16,
     fit = "contain",

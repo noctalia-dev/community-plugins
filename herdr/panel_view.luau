@@ -146,7 +146,7 @@ function M.build(snapshot, options)
   local function paneRow(session, pane)
     local meta = statusMeta(pane.status)
     local attention = pane.status == "blocked" or pane.status == "done"
-    local remote = session.remote == true
+    local focusable = session.remote ~= true or session.app == true
     local tab = pane.tab ~= nil and pane.tab ~= "" and pane.tab or tostring(pane.pane or "")
     local title = pane.title ~= nil and pane.title ~= "" and pane.title or tostring(pane.pane or "")
 
@@ -162,9 +162,9 @@ function M.build(snapshot, options)
       -- Noctalia only supports alpha suffixes on role tokens; fall back to surface_container if custom hex.
       fill = attention and (isRoleToken(meta.color) and (meta.color .. "/0.10") or "surface_container/0.24")
         or "surface_container/0.16",
-      onClick = remote and nil or function()
+      onClick = focusable and function()
         request("focus_agent", session.name, pane.pane)
-      end,
+      end or nil,
     }, {
       ui.glyph({ name = meta.glyph, size = 13, color = meta.color }),
       ui.column({ gap = 1, flexGrow = 1 }, {
@@ -236,7 +236,7 @@ function M.build(snapshot, options)
     local remote = session.remote == true
     local detail = pane ~= nil and pane.title ~= nil and pane.title ~= "" and pane.title
       or (pane ~= nil and pane.tab ~= nil and pane.tab ~= "" and pane.tab or "")
-    local clickable = pane ~= nil and not remote
+    local clickable = pane ~= nil and (not remote or session.app == true)
 
     return ui.row({
       key = "ws-" .. session.name .. "-" .. tostring(group.id),
@@ -396,17 +396,18 @@ function M.build(snapshot, options)
       }),
     }
 
-    -- Another machine's session cannot be stopped or deleted from here.
-    if not isRemote then
+    -- Another machine's session cannot be stopped or deleted from here, and the Herdr
+    -- app has no session to stop or delete.
+    if not isRemote and session.app ~= true then
       table.insert(headerChildren, ui.row({ gap = 5, align = "center" }, sessionActions(session)))
     end
 
     table.insert(children, ui.row({
       gap = 8,
       align = "center",
-      onClick = isRemote and nil or function()
+      onClick = (not isRemote or session.app == true) and function()
         request("open_session", session.name)
-      end,
+      end or nil,
     }, headerChildren))
 
     -- Saved workspace names are not listed as a text blob: each visible row

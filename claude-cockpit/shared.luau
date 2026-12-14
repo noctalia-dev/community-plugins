@@ -17,6 +17,13 @@ end
 
 -- ── process spawning ─────────────────────────────────────────────────────
 
+-- Absolute fallback: the installer's ~/.local/bin may not be on the shell's PATH.
+M.CLAUDE = noctalia.commandExists("claude") and "claude" or noctalia.expandPath("~/.local/bin/claude")
+
+function M.claudeAvailable()
+    return M.CLAUDE == "claude" or noctalia.fileExists(M.CLAUDE)
+end
+
 function M.shellQuote(value)
     return "'" .. value:gsub("'", "'\\''") .. "'"
 end
@@ -368,8 +375,6 @@ function M.paceColor(status, calm)
     end
     return calm
 end
-
-M.SEVERITY_RANK = { normal = 0, high = 1, critical = 2 }
 
 local function severityStatus(severity)
     if severity == "critical" then

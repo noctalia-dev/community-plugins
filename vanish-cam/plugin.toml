@@ -1,0 +1,83 @@
+id           = "mhdomer/vanish-cam"
+name         = "VanishCam"
+version      = "2.0.0"
+plugin_api   = 43
+author       = "Mohamed Makhlouf (Mhdomer)"
+license      = "MIT"
+dependencies = ["vanish-cam", "zenity"]
+icon         = "video-off"
+description  = "Virtual webcam studio for VanishCam with live mode hot-swap, freeze, blur, mirror, Snap excuses, and virtual BGs."
+tags         = ["bar", "panel", "media", "privacy"]
+
+[[setting]]
+key             = "default_mode"
+type            = "select"
+label_key       = "settings.default_mode.label"
+description_key = "settings.default_mode.description"
+default         = "snap"
+options         = [
+  { value = "snap", label_key = "settings.default_mode.option_snap" },
+  { value = "naruto", label_key = "settings.default_mode.option_naruto" },
+  { value = "normal", label_key = "settings.default_mode.option_normal" },
+  { value = "particles", label_key = "settings.default_mode.option_particles" },
+  { value = "itachi", label_key = "settings.default_mode.option_itachi" },
+  { value = "goku", label_key = "settings.default_mode.option_goku" },
+]
+
+[[setting]]
+key             = "compact_bar"
+type            = "bool"
+label_key       = "settings.compact_bar.label"
+description_key = "settings.compact_bar.description"
+default         = false
+
+[[setting]]
+key             = "hide_when_off"
+type            = "bool"
+label_key       = "settings.hide_when_off.label"
+description_key = "settings.hide_when_off.description"
+default         = false
+
+[[setting]]
+key             = "start_hidden"
+type            = "bool"
+label_key       = "settings.start_hidden.label"
+description_key = "settings.start_hidden.description"
+default         = true
+
+[[setting]]
+key             = "eco_mode"
+type            = "bool"
+label_key       = "settings.eco_mode.label"
+description_key = "settings.eco_mode.description"
+default         = false
+
+[[setting]]
+key             = "cli_command"
+type            = "string"
+label_key       = "settings.cli_command.label"
+description_key = "settings.cli_command.description"
+default         = "vanish-cam"
+
+[[panel]]
+id              = "panel"
+entry           = "vanish_panel.luau"
+width           = 420
+height          = "content"
+max_height      = 860
+placement       = "attached"
+open_near_click = true
+keyboard_focus  = "on_demand"
+
+[[panel]]
+id              = "menu"
+entry           = "vanish_menu.luau"
+width           = 230
+height          = "content"
+max_height      = 420
+placement       = "attached"
+open_near_click = true
+
+[[widget]]
+id    = "vanish-cam"
+entry = "vanish_widget.luau"

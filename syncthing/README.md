@@ -33,7 +33,8 @@ goes through `noctalia.http`.
 
 - **Bar widget** (`bar`): add it from the Add-widget picker. The Syncthing logo
   is dimmed/badged by state (syncing, paused, error, offline, …) and shows the
-  overall completion percentage while syncing. Left click opens the panel,
+  overall completion percentage while syncing. The logo takes its color from
+  the active theme (**Icon color** setting). Left click opens the panel,
   right click forces a refresh. The tooltip shows devices, folders, pending
   items, transfer rates, and the last check time.
 - **Panel** (`panel`): header with pause-all/resume-all, open web GUI, and
@@ -68,6 +69,7 @@ goes through `noctalia.http`.
 | `folders` | `string_list` | `[]` | Folder IDs to monitor. Empty = all folders (advanced). |
 | `insecure_tls` | `bool` | `false` | Accept self-signed certificates on HTTPS GUI URLs (advanced). |
 | `show_pending` | `bool` | `true` | Bar widget: show completion %/pending count while syncing. |
+| `icon_color` | `select` | `on_surface` | Bar widget: logo color, a palette role (`on_surface`, `primary`, `secondary`, `tertiary`) that follows the active theme. |
 
 ## IPC
 
@@ -97,7 +99,8 @@ noctalia msg panel-toggle rylos/syncthing:panel
   through `noctalia.http`, including the `insecure_tls` case, which sets
   `allow_insecure_tls` instead of shelling out to an external HTTP client.
 - **Filesystem**: reads Syncthing's `config.xml` for URL/API key autodetection.
-  Nothing is written.
+  The bar widget writes small recolored copies of its logo (`icon-<hex>.svg`)
+  to the plugin's data directory; nothing else is written.
 - The API key never leaves the machine: it is only sent as the `X-API-Key`
   header to the Syncthing GUI endpoint it belongs to.
 

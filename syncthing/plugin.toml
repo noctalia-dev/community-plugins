@@ -5,7 +5,7 @@
 
 id = "rylos/syncthing"
 name = "Syncthing"
-version = "2.1.2"
+version = "2.2.0"
 plugin_api = 43
 author = "Marco Ziliani"
 license = "MIT"
@@ -86,6 +86,19 @@ entry = "bar.luau"
   label_key = "settings.show_pending.label"
   description_key = "settings.show_pending.description"
   default = true
+
+  [[widget.setting]]
+  key = "icon_color"
+  type = "select"
+  label_key = "settings.icon_color.label"
+  description_key = "settings.icon_color.description"
+  default = "on_surface"
+  options = [
+    { value = "on_surface", label_key = "colors.default" },
+    { value = "primary", label_key = "colors.primary" },
+    { value = "secondary", label_key = "colors.secondary" },
+    { value = "tertiary", label_key = "colors.tertiary" },
+  ]
 
 [[panel]]
 id = "panel"

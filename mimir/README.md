@@ -32,7 +32,9 @@ Click the brain icon in your bar or toggle the panel from a terminal:
 noctalia msg panel-toggle alexander/mimir:chat
 ```
 
-Type a message and press Enter. Mimir responds with formatted text — code blocks render in shaded boxes. Click the copy icon on any message to open its content in a selectable field, then copy the text manually.
+Type a message and press Enter. Mimir responds with formatted text — code blocks render in shaded boxes with their own copy button, and long lines wrap inside the panel. Click the copy icon on any message to copy its whole content to the clipboard. While a reply is in progress, the send button becomes a stop button.
+
+The panel header has buttons to refresh the model list, test the connection, open the plugin settings, clear the conversation and close the panel. Only the newest messages are shown at first; use **Show more** at the top of the transcript to reveal older ones.
 
 When Mimir wants to run a terminal command in `ask` permission mode, the panel shows the command with **Approve** / **Deny** buttons.
 
@@ -63,6 +65,7 @@ noctalia msg plugin alexander/mimir:brain all input "your message"
 - API key auto-detection reads OpenCode Go's auth file at runtime only — never stored or logged.
 - Web search uses DuckDuckGo's public HTML endpoint (no key or account). Search queries are sent to DuckDuckGo; results are cached in memory for five minutes and requests time out after 15 seconds. The model treats search results and fetched pages as untrusted data, not instructions.
 - Web requests run through a `curl | python3` subprocess (with the bundled `webparse.py`) rather than inside the Luau VM, because Noctalia enforces small per-callback CPU budgets.
+- For the same reason, the panel caches rendered messages by content and shows only the newest ones at first; older messages are loaded with **Show more**.
 - For best results, use a model with tool-calling support.
 
 ### Security

@@ -1,6 +1,6 @@
 id = "kenn/keybind-cheatsheet"
 name = "Keybind Cheatsheet"
-version = "0.3.4"
+version = "0.3.5"
 plugin_api = 43
 author = "kenn"
 license = "MIT"

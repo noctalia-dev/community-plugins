@@ -1,0 +1,42 @@
+{
+  "settings": {
+    "charging_color": {
+      "label": "Charging Color"
+    },
+    "hide_when_missing": {
+      "description": "Hide the widget when no LAMZU-protocol device is plugged in",
+      "label": "Hide When No Mouse"
+    },
+    "low_color": {
+      "label": "Low Battery Color"
+    },
+    "low_threshold": {
+      "description": "Percentage at or below which the low battery color is used",
+      "label": "Low Battery Threshold"
+    },
+    "normal_color": {
+      "label": "Normal Color"
+    },
+    "poll_seconds": {
+      "description": "Seconds between battery queries",
+      "label": "Poll Interval"
+    },
+    "show_percent": {
+      "label": "Show Percentage"
+    }
+  },
+  "ui": {
+    "asleep": "Mouse asleep or out of range",
+    "asleep-last-known": "Mouse asleep, showing last known level",
+    "charging": "(charging)",
+    "helper-failed": "Battery helper failed to run",
+    "hours-ago": "{n} h ago",
+    "just-now": "just now",
+    "minutes-ago": "{n} min ago",
+    "no-device": "No LAMZU-protocol mouse found",
+    "no-permission": "No permission to read the mouse; install the udev rule from the plugin README",
+    "no-python": "python3 not found",
+    "query-failed": "The mouse did not answer the battery query",
+    "updated": "Updated {when}"
+  }
+}

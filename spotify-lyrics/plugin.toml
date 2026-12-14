@@ -1,10 +1,10 @@
 id = "goatnath/spotify-lyrics"
 name = "Spotify Lyrics"
-version = "1.2.1"
-plugin_api = 3
+version = "1.3.0"
+plugin_api = 24
 author = "goatnath"
 license = "MIT"
-dependencies = ["playerctl", "python3", "syncedlyrics"]
+dependencies = ["noctalia", "playerctl", "python3", "syncedlyrics"]
 tags = ["music", "bar", "panel", "desktop", "service"]
 icon = "music"
 description = "Time-synced lyrics panel linked to the media widget."

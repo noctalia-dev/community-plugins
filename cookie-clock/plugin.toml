@@ -1,0 +1,86 @@
+id = "imkruma/cookie-clock"
+name = "Cookie Clock"
+version = "2.0.0"
+plugin_api = 52
+author = "imkruma"
+license = "GPL-3.0-or-later"
+icon = "clock"
+description = "A cookie-shaped analog desktop clock for Noctalia v5."
+dependencies = []
+tags = ["desktop", "clock"]
+
+[[desktop_widget]]
+id = "clock"
+entry = "clock.luau"
+
+[[desktop_widget.setting]]
+key = "sides"
+type = "int"
+label_key = "settings.sides.label"
+default = 9
+min = 3
+max = 20
+step = 1
+
+[[desktop_widget.setting]]
+key = "showSeconds"
+type = "bool"
+label_key = "settings.show_seconds.label"
+default = true
+
+[[desktop_widget.setting]]
+key = "dialStyle"
+type = "select"
+label_key = "settings.dial_style.label"
+default = "dots"
+options = [
+  { value = "dots", label_key = "settings.dial_style.dots" },
+  { value = "numbers", label_key = "settings.dial_style.numbers" },
+  { value = "full", label_key = "settings.dial_style.full" },
+  { value = "none", label_key = "settings.dial_style.none" },
+]
+
+[[desktop_widget.setting]]
+key = "hourHandStyle"
+type = "select"
+label_key = "settings.hour_hand.label"
+default = "classic"
+options = [
+  { value = "fill", label_key = "settings.style.fill" },
+  { value = "classic", label_key = "settings.style.classic" },
+  { value = "hide", label_key = "settings.style.hide" },
+]
+
+[[desktop_widget.setting]]
+key = "minuteHandStyle"
+type = "select"
+label_key = "settings.minute_hand.label"
+default = "medium"
+options = [
+  { value = "bold", label_key = "settings.style.bold" },
+  { value = "medium", label_key = "settings.style.medium" },
+  { value = "thin", label_key = "settings.style.thin" },
+  { value = "hide", label_key = "settings.style.hide" },
+]
+
+[[desktop_widget.setting]]
+key = "secondHandStyle"
+type = "select"
+label_key = "settings.second_hand.label"
+default = "line"
+options = [
+  { value = "dot", label_key = "settings.style.dot" },
+  { value = "line", label_key = "settings.style.line" },
+  { value = "hide", label_key = "settings.style.hide" },
+]
+
+[[desktop_widget.setting]]
+key = "dateStyle"
+type = "select"
+label_key = "settings.date_style.label"
+default = "bubble"
+options = [
+  { value = "bubble", label_key = "settings.date_style.bubble" },
+  { value = "rect", label_key = "settings.date_style.rect" },
+  { value = "hide", label_key = "settings.style.hide" },
+]

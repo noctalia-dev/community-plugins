@@ -1,6 +1,6 @@
 --!nonstrict
 
-local g_plugin_version = "2.1.0"
+local g_plugin_version = "3.0.0"
 
 -- Data from the nvtop command, which is updated in real-time.
 local g_data = nil
@@ -30,9 +30,6 @@ local view_show_processes = noctalia.getConfig("show_processes")
 local render
 local write_stats_params
 
--- Data load time in milliseconds. Used as part of key for gauge images controls.
-local g_data_load_ms = "none"
-
 -- Update time in seconds since the epoch. Used to track when the data was last updated.
 local g_update_time = 0
 
@@ -58,6 +55,40 @@ local g_info_row_hover_key = ""
 
 -- The key of the value currently being hovered in the process view. Used to change the appearance of the value on hover.
 local g_process_view_hover_key = nil
+
+local g_theme_cpu = {
+    light = {
+        fill = noctalia.getConfig("color_light_cpu_fill") or "primary",
+        track = noctalia.getConfig("color_light_cpu_track") or  "surface",
+        value = noctalia.getConfig("color_light_cpu_value") or "on_surface",
+        label = noctalia.getConfig("color_light_cpu_label") or "on_primary_container",
+        subtext = noctalia.getConfig("color_light_cpu_subtext") or "on_surface_variant",
+    },
+    dark = {
+        fill = noctalia.getConfig("color_dark_cpu_fill") or "primary",
+        track = noctalia.getConfig("color_dark_cpu_track") or  "surface",
+        value = noctalia.getConfig("color_dark_cpu_value") or "on_surface",
+        label = noctalia.getConfig("color_dark_cpu_label") or "on_primary_container",
+        subtext = noctalia.getConfig("color_dark_cpu_subtext") or "on_surface_variant"
+    },
+}
+
+local g_theme_mem = {
+    light = {
+        fill = noctalia.getConfig("color_light_mem_fill") or "primary",
+        track = noctalia.getConfig("color_light_mem_track") or  "surface",
+        value = noctalia.getConfig("color_light_mem_value") or "on_surface",
+        label = noctalia.getConfig("color_light_mem_label") or "on_primary_container",
+        subtext = noctalia.getConfig("color_light_mem_subtext") or "on_surface_variant",
+    },
+    dark = {
+        fill = noctalia.getConfig("color_dark_mem_fill") or "primary",
+        track = noctalia.getConfig("color_dark_mem_track") or  "surface",
+        value = noctalia.getConfig("color_dark_mem_value") or "on_surface",
+        label = noctalia.getConfig("color_dark_mem_label") or "on_primary_container",
+        subtext = noctalia.getConfig("color_dark_mem_subtext") or "on_surface_variant",
+    },
+}
 
 -- Get the file path for the stats data.
 local function get_params_file_path()
@@ -473,6 +504,47 @@ local function render_process_view()
     return children
 end
 
+local function render_gauge(progress, label, text1, text2, text3, theme)
+    return ui.row({width = 110, height = 110, align = "center"}, {
+        ui.ring({
+            key = label .. "-ring",
+            progress = progress,
+            thickness = 10,
+            track = theme["track"],
+            fill = theme["fill"],
+            width = 110,
+            height = 110,
+        }),
+        ui.column({ width = 110,translateX = -110, gap = 4 }, {
+            ui.label({
+                key = label .. "-text1",
+                text = text1 or "",
+                width = 110,
+                color = theme["value"],
+                fontSize = 16,
+                fontWeight = "bold",
+                textAlign = "center"
+            }),
+            ui.label({
+                key = label .. "-text2",
+                text = text2 or "",
+                fontSize = 14,
+                color = theme["label"],
+                width = 110,
+                textAlign = "center"
+            }),
+            ui.label({
+                key = label .. "-text3",
+                text = text3 or "",
+                width = 110,
+                fontSize = 12,
+                color = theme["subtext"],
+                textAlign = "center"
+            })
+        })
+    })
+end
+
 -- Render the system information.
 local function render_info()
     local children = {}
@@ -498,22 +570,26 @@ local function render_info()
 
     if g_data ~= nil and g_data["system_stats"] ~= nil then
         local system_stats = g_data["system_stats"]
-        if system_stats["cpu_graph_path"] ~= nil and noctalia.fileExists(system_stats["cpu_graph_path"]) then
-            table.insert(children, ui.image({
-                key = "img-cpu-" .. g_data_load_ms,
-                path = system_stats["cpu_graph_path"],
-                width = 110,
-                height = 110,
-            }))
+        local mode
+        if noctalia.isDarkMode() then
+            mode = "dark"
+        else
+            mode = "light"
         end
-        if system_stats["mem_graph_path"] ~= nil and noctalia.fileExists(system_stats["mem_graph_path"]) then
-            table.insert(children, ui.image({
-                key = "img-mem-" .. g_data_load_ms,
-                path = system_stats["mem_graph_path"],
-                width = 110,
-                height = 110,
-            }))
-        end
+        table.insert(
+            children,
+            render_gauge(system_stats["cpu_percent"] / 100.0, "cpu",
+                            string.format("%.0f%%", system_stats["cpu_percent"]),
+                            "CPU",
+                            system_stats["cpu_temp"], g_theme_cpu[mode])
+        )
+        table.insert(
+            children,
+            render_gauge(system_stats["mem_percent"] / 100.0, "mem",
+                            string.format("%.0fG", system_stats["mem_used"] / (1024 * 1024 * 1024)),
+                            "Memory",
+                            string.format("+%.0fG", system_stats["mem_free"] / (1024 * 1024 * 1024)), g_theme_mem[mode])
+        )
     end
 
     return ui.row({
@@ -1188,13 +1264,7 @@ end
 -- Run scripts/stats.py to get stats updates for processes
 local function run_processes_stream()
     local plugin_dir = noctalia.pluginDir()
-    local theme
-    if noctalia.isDarkMode() then
-        theme = "dark"
-    else
-        theme = "light"
-    end
-    local cmd = "python3 " .. plugin_dir .. "/scripts/stats.py " .. tostring(noctalia.getConfig("delay")) .. " " .. theme
+    local cmd = "python3 " .. plugin_dir .. "/scripts/stats.py " .. tostring(noctalia.getConfig("delay"))
     g_error_message = nil
     noctalia.runStream(cmd,
         function(line)
@@ -1207,7 +1277,6 @@ local function run_processes_stream()
                         local decoded = noctalia.json.decode(content) or nil
                         if decoded then
                             g_data = decoded
-                            g_data_load_ms = tostring(noctalia.nowMs())
                             g_update_time = os.time()
                             reset_processes_cache()
                             render()
