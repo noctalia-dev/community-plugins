@@ -408,10 +408,11 @@ local function guardSteps(outputs)
 end
 
 -- Steps that bring the outputs to a saved layout. Order: turn on, then
--- mode/scale/transform, then positions, then turn off (so a screen is always lit).
+-- mode/scale/transform, then positions. The screens to turn off are returned
+-- separately: they are only switched off by runOffs, after re-reading which
+-- screens are actually lit, so a failed "on" never leaves every screen dark.
 local function restoreSteps(outputs, entry)
   local ons, sets, moves, offs = {}, {}, {}, {}
-  local willBeLit = 0
   for connector, raw in pairs(outputs) do
     if isOutput(raw) then
       local key = currentKeys[connector]
@@ -424,7 +425,6 @@ local function restoreSteps(outputs, entry)
           table.insert(offs, { connector, "off" })
         end
       else
-        willBeLit += 1
         local cur = describe(raw)
         if raw.logical == nil then
           table.insert(ons, { connector, "on" })
@@ -442,7 +442,8 @@ local function restoreSteps(outputs, entry)
         end
         if s.x ~= nil and s.y ~= nil then
           if cur.x ~= s.x or cur.y ~= s.y then
-            table.insert(moves, { connector, "position", "set", tostring(s.x), tostring(s.y) })
+            -- "--" so a negative coordinate (left of / above the origin) is not read as a flag
+            table.insert(moves, { connector, "position", "set", "--", tostring(s.x), tostring(s.y) })
           end
         elseif raw.logical == nil then
           table.insert(moves, { connector, "position", "auto" })
@@ -450,28 +451,29 @@ local function restoreSteps(outputs, entry)
       end
     end
   end
-  if willBeLit == 0 then
-    offs = {} -- a saved layout never leaves every screen dark
-  end
   local steps = {}
-  for _, list in ipairs({ ons, sets, moves, offs }) do
+  for _, list in ipairs({ ons, sets, moves }) do
     for _, st in ipairs(list) do
       table.insert(steps, st)
     end
   end
-  return steps
+  return steps, offs
 end
 
 -- Defaults for a set of monitors never saved: every screen on, positions automatic.
 -- Mode and scale then come from the normal per-output pass (rules / auto).
-local function defaultSteps(outputs)
+-- On the first refresh (login, shell restart) only screens being turned on are
+-- positioned, so a layout set in niri's config is not overridden every time.
+local function defaultSteps(outputs, firstRun)
   local ons, moves = {}, {}
   for connector, raw in pairs(outputs) do
     if isOutput(raw) then
       if raw.logical == nil then
         table.insert(ons, { connector, "on" })
       end
-      table.insert(moves, { connector, "position", "auto" })
+      if not firstRun or raw.logical == nil then
+        table.insert(moves, { connector, "position", "auto" })
+      end
     end
   end
   for _, st in ipairs(moves) do
@@ -549,6 +551,48 @@ local function fetchOutputs(fn)
   end, COMMAND_TIMEOUT_MS)
 end
 
+-- Switch off the screens a saved layout turns off, but only after re-reading
+-- the outputs: the "on" steps before this may have failed, so count the screens
+-- that are actually lit now and will stay lit. If none would be left, skip the
+-- off steps entirely rather than turn off the only working screen.
+local function runOffs(offs, done)
+  if #offs == 0 then
+    done()
+    return
+  end
+  fetchOutputs(function(outputs)
+    if outputs == nil then
+      noctalia.log("display-profiles: could not re-read outputs, not turning any screen off")
+      done()
+      return
+    end
+    local turningOff = {}
+    for _, st in ipairs(offs) do
+      turningOff[st[1]] = true
+    end
+    local staying = 0
+    for connector, raw in pairs(outputs) do
+      if isOutput(raw) and raw.logical ~= nil and not turningOff[connector] then
+        staying += 1
+      end
+    end
+    if staying == 0 then
+      noctalia.log("display-profiles: no other screen is lit, not turning any screen off")
+      notify("last_screen")
+      done()
+      return
+    end
+    local steps = {}
+    for _, st in ipairs(offs) do
+      local raw = outputs[st[1]]
+      if isOutput(raw) and raw.logical ~= nil then
+        table.insert(steps, st)
+      end
+    end
+    runSteps(steps, done)
+  end)
+end
+
 local refresh
 
 local function finishRefresh()
@@ -585,17 +629,18 @@ refresh = function()
 
     publish(outputs)
 
-    -- 1. a different set of monitors: saved layout, or defaults
-    local steps = {}
+    -- 1. a different set of monitors (or the first refresh after login/start):
+    --    saved layout, or defaults
+    local steps, offs = {}, {}
     if changed then
       if currentEntry ~= nil then
-        steps = restoreSteps(outputs, currentEntry)
+        steps, offs = restoreSteps(outputs, currentEntry)
         noctalia.log("display-profiles: setup " .. setupKey .. " -> saved layout")
         if not firstRun then
           notify("restored", { setup = currentEntry.label or setupLabel(outputs) })
         end
-      elseif not firstRun then
-        steps = defaultSteps(outputs)
+      else
+        steps = defaultSteps(outputs, firstRun)
         noctalia.log("display-profiles: setup " .. setupKey .. " -> defaults")
       end
     end
@@ -617,14 +662,16 @@ refresh = function()
       end
     end
 
-    if #steps > 0 then
+    if #steps > 0 or #offs > 0 then
       if changed then
         known = {} -- mode/scale pass again for every output after a setup change
       end
       runSteps(steps, function()
-        busy = false
-        pending = false
-        refresh() -- re-read, then the per-output pass below sees the new state
+        runOffs(offs, function()
+          busy = false
+          pending = false
+          refresh() -- re-read, then the per-output pass below sees the new state
+        end)
       end)
       return
     end

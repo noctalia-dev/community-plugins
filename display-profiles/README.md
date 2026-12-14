@@ -57,10 +57,15 @@ A set of monitors (a "setup") is identified by every monitor's make, model and
 serial, so the same monitors on different ports still match.
 
 - **Saved setup**: the saved layout is re-applied (on/off, mode, scale,
-  transform and position of every monitor).
+  transform and position of every monitor). Screens are turned on first; the
+  ones the layout keeps off are only turned off once another screen is
+  confirmed to be on, so a screen that fails to turn on never leaves you with
+  every screen dark.
 - **New setup**: every screen is turned on with automatic positioning, and each
   monitor gets, in order of priority, the mode and scale from a matching rule,
   or its native resolution at the highest refresh rate and a DPI-based scale.
+  At login or a shell restart, screens that are already on keep the position
+  niri gave them; only screens turned on are positioned automatically.
 - **Always**: if the laptop panel (`eDP`, `LVDS` or `DSI`) is the only
   connected output, or no screen is on at all, the laptop panel is turned on.
 
@@ -117,7 +122,9 @@ noctalia msg plugin tiehung23/display-profiles:profiles all status    # show a n
 
 - **Processes**: runs `niri msg --json outputs` when outputs change (plus a
   15-second fallback poll) and `niri msg output <connector> ...` to change
-  mode, scale, transform, position and on/off. The `status` event also runs
+  mode, scale, transform, position and on/off. While restoring a saved layout
+  it runs `sleep 1` after each scale change, so niri and the shell are not hit
+  with back-to-back scale changes. The `status` event also runs
   `niri msg outputs` for its notification text.
 - **Files**: saved layouts are written to
   `~/.config/noctalia/display-setups.json`. Delete it to start over.
