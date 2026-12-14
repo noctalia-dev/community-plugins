@@ -161,7 +161,7 @@ local function render()
     for _, w in ipairs(a.limits and a.limits.windows or {}) do
       local resets = resetsIn(w.resetsAt)
       rows[#rows + 1] = { multi and `{a.label} · {w.label} limit` or `{w.label} limit`,
-        `{math.floor(w.percent + 0.5)}%` .. (resets and ` · resets in {resets}` or "") }
+        `{math.floor(w.percent + 0.5)}%` .. (resets and ` · {resets}` or "") }
     end
   end
   barWidget.setTooltip(rows)
