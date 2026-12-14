@@ -13,7 +13,7 @@ A raccoon for your Noctalia bar. His head sits in the bar, click it and he steps
 
 ## Usage
 
-Settings → Bar → Add Widget → "Rakoon". Click the head to detach it to the desktop; right-click it there for the menu — recall/detach, "Place him", plugin settings (`noctalia msg panel-toggle monkipot/rakoon:menu`).
+Settings → Bar → Add Widget → "Rakoon". Left-click the icon in the bar to detach it to the desktop; right-click the icon in the bar for the menu — recall/detach, "Place him", plugin settings (`noctalia msg panel-toggle monkipot/rakoon:menu`).
 
 "Place him" opens a full-screen click grid and moves its home to where you click.
 
