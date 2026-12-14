@@ -513,9 +513,9 @@ for _, vertical in ipairs({ false, true }) do
         assert(mixed.values.selected == "antigravity@work" and mixed.values.bar_model == family,
             "each target must select its own family and named account")
     end
-    assert(separatorCount(mixed.rendered(), vertical and 12 or 1, vertical and 1 or 14) == 2,
-        "provider dividers must remain distinct from model separators")
-    assert(dots == 3, "four models must have exactly three middle-dot separators in either orientation")
+    assert(separatorCount(mixed.rendered(), vertical and 12 or 1, vertical and 1 or 14) == 0,
+        "provider boundaries must use dots instead of line dividers")
+    assert(dots == 5, "four models and three providers must have five middle-dot separators in either orientation")
 end
 end
 

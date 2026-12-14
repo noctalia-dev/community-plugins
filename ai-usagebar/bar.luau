@@ -275,10 +275,8 @@ local function withCountdown(value, metric, isVertical)
         or ui.row({ gap = 6, align = "center" }, { value, countdown })
 end
 
-local function separator(isVertical)
-    return isVertical
-        and ui.box({ width = 12, height = 1, fill = "on_surface_variant", opacity = 0.18 })
-        or ui.box({ width = 1, height = 14, fill = "on_surface_variant", opacity = 0.18 })
+local function separator()
+    return ui.label({ text = "·", color = "on_surface_variant", maxLines = 1 })
 end
 
 local function openDetail(id, model)
@@ -346,7 +344,7 @@ local function providerChip(entry, refreshFailed, isVertical)
                 if barNode ~= nil then rowChildren[#rowChildren + 1] = barNode end
             end
             if #parts > 0 then
-                parts[#parts + 1] = ui.label({ text = "·", color = "on_surface_variant", maxLines = 1 })
+                parts[#parts + 1] = separator()
             end
             local target = { key = "model-click-" .. tostring(item.model), gap = isVertical and 2 or 4,
                 align = "center", onClick = function() openDetail(entry.id, item.model) end }
@@ -512,7 +510,7 @@ local function render()
 
     local children = {}
     for _, entry in ipairs(picked) do
-        if #children > 0 then children[#children + 1] = separator(isVertical) end
+        if #children > 0 then children[#children + 1] = separator() end
         local content, hasSubmodels = providerChip(entry, refreshFailed, isVertical)
         if not hasSubmodels then
             local props = { key = "provider-click-" .. tostring(entry.id),
