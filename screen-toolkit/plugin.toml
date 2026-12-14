@@ -8,7 +8,7 @@
 
 id = "alexander/screen-toolkit"
 name = "Screen Toolkit"
-version = "2.1.3"
+version = "2.1.4"
 plugin_api = 43
 author = "alexander"
 license = "MIT"

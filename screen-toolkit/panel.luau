@@ -501,7 +501,3 @@ noctalia.state.watch("recording", function(v)
   recording = v == true
   if panelOpen then render() end
 end)
-
-function update()
-  noctalia.setUpdateInterval(500)
-end
