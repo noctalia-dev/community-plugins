@@ -1,16 +1,16 @@
 --!nonstrict
 -- JoseloFlores/updates-debian:service
--- Logica para aplicar actualizaciones .deb (sistema + backports) y Flatpak.
--- Singleton: sobrevive a rebuilds del widget/panel.
+-- Logic to apply Debian .deb (system + backports) and Flatpak updates.
+-- Singleton: survives widget/panel rebuilds.
 
 local checking = false
 local lastResult = {
-    ok = false,
-    message = "listo",
-    deb = 0,
-    backports = 0,
-    flat = 0,
-    total = 0,
+	ok = false,
+	message = "ready",
+	deb = 0,
+	backports = 0,
+	flat = 0,
+	total = 0,
 }
 
 local function cfg(key) return noctalia.getConfig(key) end
@@ -20,7 +20,7 @@ local function publish()
 	noctalia.state.set("status", lastResult)
 end
 
--- Recibe comandos del panel via noctalia.state.set("command", ...)
+-- Receives commands from the panel via noctalia.state.set("command", ...)
 function onCommand(cmd)
 	if cmd.action == "check" then
 		doCheck()
@@ -47,7 +47,7 @@ function doCheck()
 			local d, b, f, t = string.match(res.stdout or "", "(%d+)%s+(%d+)%s+(%d+)%s+(%d+)")
 			lastResult = {
 				ok = true,
-				message = "Actualizaciones verificadas",
+				message = "Updates checked",
 				deb = tonumber(d) or 0,
 				backports = tonumber(b) or 0,
 				flat = tonumber(f) or 0,
@@ -56,7 +56,7 @@ function doCheck()
 		else
 			lastResult = {
 				ok = false,
-				message = "Error al verificar: rc=" .. tostring(res.exitCode),
+				message = "Error checking updates: rc=" .. tostring(res.exitCode),
 				deb = 0, backports = 0, flat = 0, total = 0,
 			}
 		end
@@ -69,7 +69,7 @@ function doUpgrade(target)
 	if not noctalia.commandExists(term) then
 		lastResult = {
 			ok = false,
-			message = "Terminal no encontrada: " .. tostring(term),
+			message = "Terminal not found: " .. tostring(term),
 			deb = 0, backports = 0, flat = 0, total = 0,
 		}
 		publish()
@@ -81,14 +81,15 @@ function doUpgrade(target)
 	local noFlat = cfg("enable_flatpak") == false and " --no-flatpak" or ""
 	local script = (noctalia.pluginDir() or "") .. "/scripts/upgrade.sh"
 	local cmd = term .. " -e bash '" .. script .. "'" .. yesFlag .. noBp .. noFlat .. " " .. tostring(target)
+	-- Spawns a terminal process running sudo apt upgrade / flatpak update.
 	noctalia.runAsync(cmd, function(res)
 		lastResult = {
 			ok = res.exitCode == 0,
-			message = res.exitCode == 0 and "Actualizaciones aplicadas" or "Error aplicando actualizaciones (rc=" .. tostring(res.exitCode) .. ")",
+			message = res.exitCode == 0 and "Updates applied" or "Error applying updates (rc=" .. tostring(res.exitCode) .. ")",
 			deb = 0, backports = 0, flat = 0, total = 0,
 		}
 		publish()
-		-- Re-check silencioso para ocultar el widget si ya no hay pendientes
+		-- Silent re-check so the widget hides if nothing is pending.
 		doCheck()
 	end)
 end

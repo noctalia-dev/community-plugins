@@ -1,6 +1,6 @@
 --!nonstrict
 -- JoseloFlores/updates-debian:panel
--- Panel para ver y aplicar actualizaciones de Debian (sistema + backports + flatpak).
+-- Panel to view and apply Debian updates (system + backports + Flatpak).
 
 local function cfg(key) return noctalia.getConfig(key) end
 
@@ -68,40 +68,45 @@ local function render()
 	})
 end
 
--- Escuchar cambios de estado del service (singleton)
+-- Watch status changes from the service (singleton)
 noctalia.state.watch("status", applyStatus)
 
--- Comandos del panel (botones)
+-- Panel commands (buttons)
 function onCommand(cmd)
 	if cmd.action == "check" then
 		status = "checking"
 		message = noctalia.tr("panel.checking")
 		render()
+		-- Spawns a background check process via the service.
 		noctalia.state.set("command", { action = "check", nonce = noctalia.nowMs() })
 	elseif cmd.action == "upgrade_system" then
 		status = "upgrading"
 		message = noctalia.tr("panel.upgrading_system")
 		render()
+		-- Spawns a terminal with sudo apt upgrade.
 		noctalia.state.set("command", { action = "upgrade_system", nonce = noctalia.nowMs() })
 	elseif cmd.action == "upgrade_backports" then
 		status = "upgrading"
 		message = noctalia.tr("panel.upgrading_backports")
 		render()
+		-- Spawns a terminal with sudo apt -t backports upgrade.
 		noctalia.state.set("command", { action = "upgrade_backports", nonce = noctalia.nowMs() })
 	elseif cmd.action == "upgrade_flatpak" then
 		status = "upgrading"
 		message = noctalia.tr("panel.upgrading_flatpak")
 		render()
+		-- Spawns a terminal with flatpak update.
 		noctalia.state.set("command", { action = "upgrade_flatpak", nonce = noctalia.nowMs() })
 	elseif cmd.action == "upgrade_all" then
 		status = "upgrading"
 		message = noctalia.tr("panel.upgrading_all")
 		render()
+		-- Spawns a terminal applying all updates.
 		noctalia.state.set("command", { action = "upgrade_all", nonce = noctalia.nowMs() })
 	end
 end
 
--- Estado inicial
+-- Initial state
 status = "idle"
 message = ""
 render()

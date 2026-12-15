@@ -1,8 +1,8 @@
 --!nonstrict
 -- JoseloFlores/updates-debian:widget
--- Muestra el numero de actualizaciones .deb (sistema + backports) + flatpak.
--- Solo visible cuando hay actualizaciones. Click = abre el panel.
--- Click derecho = re-chequeo manual.
+-- Shows the number of pending updates (.deb system + backports + Flatpak).
+-- Visible only when there are updates. Click opens the panel.
+-- Right-click forces a manual re-check.
 
 local checking = false
 local debCount = 0
@@ -29,7 +29,7 @@ local function render()
 			barWidget.setText("")
 		end
 		barWidget.setTooltip({
-			{ key = "sistema", value = tostring(debCount) },
+			{ key = "system", value = tostring(debCount) },
 			{ key = "backports", value = tostring(backportsCount) },
 			{ key = "flatpak", value = tostring(flatCount) },
 		})
@@ -41,7 +41,7 @@ local function render()
 end
 
 local function parseCounts(stdout)
-	-- Espera "DEB BACKPORTS FLAT TOTAL", ej. "3 1 2 6".
+	-- Expects "DEB BACKPORTS FLAT TOTAL", e.g. "3 1 2 6".
 	local d, b, f, t = string.match(stdout or "", "(%d+)%s+(%d+)%s+(%d+)%s+(%d+)")
 	if d == nil then
 		return
@@ -59,7 +59,7 @@ local function parseCounts(stdout)
 		lastNotified = totalCount
 		noctalia.notify(
 			noctalia.tr("notification.updates_available"),
-			"sistema: " .. tostring(debCount) .. " / backports: " .. tostring(backportsCount) .. " / flatpak: " .. tostring(flatCount)
+			"system: " .. tostring(debCount) .. " / backports: " .. tostring(backportsCount) .. " / flatpak: " .. tostring(flatCount)
 		)
 	elseif totalCount == 0 then
 		lastNotified = 0
@@ -80,7 +80,7 @@ local function runCheck()
 		if res.exitCode == 0 then
 			parseCounts(res.stdout)
 		else
-			noctalia.log("check-updates fallo rc=" .. tostring(res.exitCode))
+			noctalia.log("check-updates failed rc=" .. tostring(res.exitCode))
 		end
 	end)
 end
@@ -101,7 +101,7 @@ function update()
 end
 
 function onClick()
-	-- Abre el panel de actualizaciones del plugin
+	-- Open the updates panel of this plugin
 	noctalia.msg("panel-toggle", "JoseloFlores/updates-debian:panel")
 end
 
