@@ -487,18 +487,81 @@ noctalia.setUpdateInterval(60 * 1000)
 
 -- Restart and storage facts for the panel: the running and the current
 -- system's kernel, initrd and modules (NixOS keeps both under /run), free space
--- of the store's file system, system generations. Every tick, but without a
--- process start where nothing changed: each one forks the whole shell.
+-- of the store's file system, the size of the whole store, the closure size of
+-- the running system, and the generations of the system and of Home Manager.
+-- Every tick, but without a process start where nothing changed: each one
+-- forks the whole shell.
 local BOOTED, CURRENT = "/run/booted-system/", "/run/current-system/"
 local system = {}
--- readlink only after /run changed: switching to another system replaces the
--- /run/current-system link, which changes the directory; the booted system
--- stays the same until the next boot.
+-- readlink and nix path-info only after /run changed: switching to another
+-- system replaces the /run/current-system link, which changes the directory;
+-- the booted system stays the same until the next boot.
 local runStamp = nil
 local reading = false
 -- Nothing is published before the first readlink answered, so a pending
 -- restart does not blink on after a moment.
 local rebootRead = false
+local readingClosure = false
+
+-- Profiles whose generations the panel shows: <dir>/<link> points to the
+-- current generation, <dir>/<link>-<n>-link are all of them. Home Manager keeps
+-- its profile under ~/.local/state since Nix 2.14, before that under per-user;
+-- without either it is left out. The current generation is read only after the
+-- profile directory changed: a new generation, a rollback and a cleanup all
+-- replace links in it.
+local home = noctalia.expandPath("~")
+local profiles = {
+	{ key = "system", link = "system", dirs = { "/nix/var/nix/profiles" } },
+	{
+		key = "home",
+		link = "home-manager",
+		dirs = {
+			noctalia.expandPath("~/.local/state/nix/profiles"),
+			"/nix/var/nix/profiles/per-user/" .. tostring(home):match("([^/]+)/*$"),
+		},
+	},
+}
+
+-- Size of the whole store (setting store_size, on by default): du reads every
+-- store path, which takes from seconds to minutes, so it runs at low priority,
+-- only after the store changed (its directory gets a new or one fewer entry)
+-- and then at most once an hour, except right after a cleanup freed space.
+-- The last measurement is kept in the plugin data directory, so a restart of
+-- the shell does not measure again.
+local STORE_MIN_S = 60 * 60
+local STALE_STORE_S = 30 * 60
+local CLEANUP_BYTES = 1024 * 1024 * 1024
+local storeFile = dataDir() ~= nil and (dataDir() .. "/store.json") or nil
+local store = storeFile ~= nil and readJson(storeFile) or nil
+if type(store) ~= "table" or tonumber(store.bytes) == nil then
+	store = nil
+end
+local measuring = false
+local measureStarted = 0
+local measureId = 0
+
+local function storeEnabled()
+	return config("store_size", true) == true
+end
+
+-- A profile as the panel shows it: { generation, older, count }, or nil
+-- without the profile. Older: generations before the current one, what a
+-- cleanup may delete, depending on its rules (nix.gc.options).
+local function profileFacts(p)
+	if p.dir == nil then
+		return nil
+	end
+	local older = nil
+	if p.generation ~= nil then
+		older = 0
+		for _, n in ipairs(p.numbers or {}) do
+			if n < p.generation then
+				older += 1
+			end
+		end
+	end
+	return { generation = p.generation, older = older, count = #(p.numbers or {}) }
+end
 
 -- Published only when it changed, so widget and panels do not redraw for
 -- nothing every minute.
@@ -508,19 +571,34 @@ local function sendSystem()
 		return
 	end
 	local reboot = system.reboot
-	-- Free space as the panel shows it: the bytes change all the time.
-	local key = table.concat({
+	local enabled = storeEnabled()
+	local storeBytes = enabled and store ~= nil and store.bytes or nil
+	local gens = {}
+	local key = {
+		-- Sizes as the panel shows them: the bytes change all the time.
 		system.free ~= nil and view.bytes(system.free) or "",
 		system.size ~= nil and view.bytes(system.size) or "",
-		tostring(system.generations),
+		system.closure ~= nil and view.bytes(system.closure) or "",
+		storeBytes ~= nil and view.bytes(storeBytes) or "",
+		tostring(enabled and measuring),
 		type(reboot) == "table" and (reboot.running .. "\n" .. reboot.installed) or "",
-	}, "|")
-	if key ~= systemSent then
-		systemSent = key
+	}
+	for _, p in ipairs(profiles) do
+		local facts = profileFacts(p)
+		gens[p.key] = facts
+		table.insert(key, facts ~= nil and (tostring(facts.generation) .. "/" .. tostring(facts.older) .. "/" .. facts.count) or "-")
+	end
+	local joined = table.concat(key, "|")
+	if joined ~= systemSent then
+		systemSent = joined
 		noctalia.state.set(SYSTEM_KEY, {
 			free = system.free,
 			size = system.size,
-			generations = system.generations,
+			closure = system.closure,
+			store = storeBytes,
+			storeMeasuring = enabled and storeBytes == nil and measuring or nil,
+			system = gens.system,
+			home = gens.home,
 			reboot = reboot,
 		})
 	end
@@ -555,21 +633,144 @@ local function readReboot()
 	end
 end
 
-local function refreshSystem()
-	local generations = 0
-	local names = noctalia.listDir("/nix/var/nix/profiles")
-	for _, name in ipairs(type(names) == "table" and names or {}) do
-		if tostring(name):match("^system%-%d+%-link$") then
-			generations += 1
+-- Closure size of the running system: what it needs in the store, all its
+-- dependencies included. Nix answers from its database, in a fraction of a
+-- second.
+local function readClosure()
+	if readingClosure or not noctalia.commandExists("nix") then
+		return
+	end
+	readingClosure = true
+	local started = noctalia.runAsync({ "nix", "path-info", "--closure-size", "/run/current-system" }, function(r)
+		readingClosure = false
+		system.closure = r.exitCode == 0 and diff.closureSize(r.stdout) or nil
+		sendSystem()
+	end, 30000)
+	if not started then
+		readingClosure = false
+	end
+end
+
+local function readGeneration(p)
+	p.reading = true
+	local started = noctalia.runAsync({ "readlink", p.dir .. "/" .. p.link }, function(r)
+		p.reading = false
+		p.generation = r.exitCode == 0 and diff.generation(r.stdout) or nil
+		sendSystem()
+	end)
+	if not started then
+		p.reading = false
+		p.stamp = nil
+	end
+end
+
+-- Generations of one profile: listed every tick (no process), the current one
+-- read again only after its directory changed.
+local function refreshProfile(p)
+	local dir = nil
+	for _, candidate in ipairs(p.dirs) do
+		if noctalia.fileExists(candidate .. "/" .. p.link) then
+			dir = candidate
+			break
 		end
 	end
-	system.generations = generations
+	if dir ~= p.dir then
+		p.dir = dir
+		p.stamp = nil
+		p.generation = nil
+	end
+	if dir == nil then
+		p.numbers = nil
+		return
+	end
+	local numbers = {}
+	local pattern = "^" .. p.link:gsub("%-", "%%-") .. "%-(%d+)%-link$"
+	local names = noctalia.listDir(dir)
+	for _, name in ipairs(type(names) == "table" and names or {}) do
+		local n = tostring(name):match(pattern)
+		if n ~= nil then
+			table.insert(numbers, tonumber(n))
+		end
+	end
+	p.numbers = numbers
+	local stamp = mtime(dir)
+	if not p.reading and stamp ~= p.stamp then
+		p.stamp = stamp
+		readGeneration(p)
+	end
+end
+
+local function saveStore()
+	if storeFile ~= nil and store ~= nil then
+		noctalia.writeFile(storeFile, noctalia.json.encode(store))
+	end
+end
+
+local function measureStore(now, stamp)
+	measuring = true
+	measureStarted = now
+	measureId += 1
+	local id = measureId
+	local bytes = nil
+	-- nice and ionice: the measurement yields to everything else. ionice is
+	-- part of util-linux, but not needed. du counts files hard-linked by
+	-- auto-optimise-store once, as they take space once.
+	local command = "command -v ionice >/dev/null 2>&1 && io='ionice -c 3'; "
+		.. "nice -n 19 $io du -s -B1 /nix/store 2>/dev/null; echo done"
+	local accepted = noctalia.runStream(command, function(line)
+		if id ~= measureId or not measuring then
+			return
+		end
+		if line == "done" then
+			measuring = false
+			if bytes ~= nil then
+				store = { bytes = bytes, stamp = stamp, measuredAt = now, free = system.free }
+				saveStore()
+			end
+			sendSystem()
+		else
+			bytes = diff.duSize(line) or bytes
+		end
+	end)
+	if not accepted then
+		measuring = false
+	end
+end
+
+local function refreshStore()
+	local now = os.time()
+	if measuring and now - measureStarted > STALE_STORE_S then
+		measuring = false
+		measureId += 1
+	end
+	if measuring or not storeEnabled() then
+		return
+	end
+	local stamp = mtime("/nix/store")
+	if store == nil then
+		measureStore(now, stamp)
+		return
+	end
+	if stamp == store.stamp then
+		return
+	end
+	local freed = system.free ~= nil and tonumber(store.free) ~= nil and system.free - store.free >= CLEANUP_BYTES
+	if freed or now - (tonumber(store.measuredAt) or 0) >= STORE_MIN_S then
+		measureStore(now, stamp)
+	end
+end
+
+local function refreshSystem()
+	for _, p in ipairs(profiles) do
+		refreshProfile(p)
+	end
 
 	local run = noctalia.fileInfo("/run")
 	local stamp = run ~= nil and run.mtime or nil
 	if not reading and (stamp == nil or stamp ~= runStamp) then
 		runStamp = stamp
 		readReboot()
+		readClosure()
 	end
 
 	-- Noctalia's system monitor samples the file system itself (statvfs, the
@@ -578,12 +779,14 @@ local function refreshSystem()
 	if disk ~= nil then
 		system.free = disk.availableBytes
 		system.size = disk.totalBytes
+		refreshStore()
 		sendSystem()
 	else
 		noctalia.runAsync({ "df", "-B1", "--output=avail,size", "/nix/store" }, function(df)
 			local free, size = tostring(df.stdout or ""):match("\n%s*(%d+)%s+(%d+)")
 			system.free = tonumber(free)
 			system.size = tonumber(size)
+			refreshStore()
 			sendSystem()
 		end)
 	end
