@@ -15,6 +15,7 @@
 
 local dataDir       = noctalia.pluginDataDir()
 local notesFile     = dataDir .. "/notes.json"
+local backupFile    = dataDir .. "/notes.json.bak"
 local stateFile     = dataDir .. "/state.json"
 local openFolderCmd = { "xdg-open", dataDir }
 
@@ -41,21 +42,22 @@ local ANIM_SWITCH    = "switch"
 local CONFIRM_MS     = 4000   -- armed delete auto-cancels after this
 local ARM_CONFIRM_MS = 400    -- a confirm click sooner than this is a double-click
 
-local notes       = {}      -- array of { id, text, time, mtime }
-local loaded      = false   -- notes have been read from disk at least once
-local currentId   = nil
-local dirty       = false
-local saveError   = false   -- last writeFile failed; surfaced in the footer
-local savedAt     = 0
-local lastEditAt  = 0       -- last keystroke (idle-debounce anchor)
-local lastAttempt = 0       -- last save attempt, successful or not (back-off)
-local uiDirty     = false   -- deferred repaint (typing / status / save result)
-local anim        = nil     -- { kind, elapsed, duration }, advanced by onFrameTick
-local editorGen   = 0       -- bump ONLY when switching notes, so typing never rebuilds the input
-local hoverRow    = nil     -- note id whose list row is hovered
-local hoverBtn    = nil     -- note id whose delete button is hovered
-local pendingDel  = nil     -- note id awaiting a second click to confirm delete
-local pendingAt   = 0       -- when the delete was armed
+local notes         = {}      -- array of { id, text, time, mtime }
+local loaded        = false   -- notes have been read from disk at least once
+local currentId     = nil
+local dirty         = false
+local saveError     = false   -- last writeFile failed; surfaced in the footer
+local pendingBackup = nil     -- unusable notes.json still waiting to be preserved
+local savedAt       = 0
+local lastEditAt    = 0       -- last keystroke (idle-debounce anchor)
+local lastAttempt   = 0       -- last save attempt, successful or not (back-off)
+local uiDirty       = false   -- deferred repaint (typing / status / save result)
+local anim          = nil     -- { kind, elapsed, duration }, advanced by onFrameTick
+local editorGen     = 0       -- bump ONLY when switching notes, so typing never rebuilds the input
+local hoverRow      = nil     -- note id whose list row is hovered
+local hoverBtn      = nil     -- note id whose delete button is hovered
+local pendingDel    = nil     -- note id awaiting a second click to confirm delete
+local pendingAt     = 0       -- when the delete was armed
 
 -- Shorthand: every user-visible string goes through the plugin's translations
 -- (community CI requires translation files; zh-Hans keeps the pad Chinese).
@@ -196,8 +198,34 @@ local function persistLastId()
   noctalia.writeFile(stateFile, noctalia.json.encode({ lastId = currentId }))
 end
 
+-- Preserve an unusable notes.json before it can be replaced. Readable content
+-- is copied to notes.json.bak; an unreadable original (the path exists but
+-- readFile returned nil) is moved there intact instead. Returns true once
+-- nothing is left to preserve, false to block the save and retry later.
+local function preserveOriginal()
+  if not pendingBackup then return true end
+  local ok
+  if pendingBackup.unreadable then
+    if not noctalia.fileExists(notesFile) then
+      ok = true
+    else
+      ok = noctalia.renameFile(notesFile, backupFile) ~= false
+    end
+  else
+    ok = noctalia.writeFile(backupFile, pendingBackup.raw) ~= false
+  end
+  if ok then pendingBackup = nil end
+  return ok
+end
+
 local function saveNotes()
   lastAttempt = nowMs()   -- counted even on failure, for the retry back-off
+  -- Never replace notes.json while its previous content is still waiting to
+  -- be preserved: retry the backup first and fail the save until it succeeds.
+  if not preserveOriginal() then
+    saveError = true
+    return
+  end
   -- Atomic write: only an explicit `false` means failure, so a host returning
   -- nothing still counts as success. Write to a temp file in the same directory
   -- and rename it over notes.json, so a truncated/full-disk write can never
@@ -219,7 +247,10 @@ local function saveNotes()
 end
 
 local function loadNotes()
-  local raw = noctalia.readFile(notesFile)
+  -- An existing path that readFile cannot read (nil) is not a missing file:
+  -- it must be preserved, not silently treated as a fresh start.
+  local exists = noctalia.fileExists(notesFile)
+  local raw = exists and noctalia.readFile(notesFile) or nil
   local ok, decoded = false, nil
   if raw and raw ~= "" then
     ok, decoded = pcall(function() return noctalia.json.decode(raw) end)
@@ -243,7 +274,6 @@ local function loadNotes()
           normalized = true
         end
       end
-      if normalized then saveNotes() end
       -- Reopen on the note that was edited last (falls back to the first one).
       currentId = nil
       local rawState = noctalia.readFile(stateFile)
@@ -260,23 +290,33 @@ local function loadNotes()
       dirty = false
       saveError = false
       savedAt = nowMs()
+      if normalized then
+        dirty = true
+        saveNotes()
+      end
       persistLastId()
       return
     end
   end
 
-  -- Fresh start. An unreadable notes.json is kept as a backup before it is
-  -- replaced. If that backup fails, leave the original file untouched (no
-  -- saveNotes), but still give the user an in-memory note to work with.
-  local backupOk = true
-  if raw and raw ~= "" then
-    backupOk = noctalia.writeFile(dataDir .. "/notes.json.bak", raw) ~= false
+  -- Fresh start. Keep an unusable notes.json as notes.json.bak before it is
+  -- replaced; an unreadable original is moved there by preserveOriginal().
+  -- Until that succeeds every save is blocked by pendingBackup, so no path
+  -- can replace the original with a blank note.
+  pendingBackup = nil
+  if exists then
+    if raw == nil then
+      pendingBackup = { unreadable = true }
+    elseif raw ~= "" then
+      pendingBackup = { raw = raw }
+    end
   end
   notes = { makeNote("") }
   currentId = notes[1].id
-  saveError = not backupOk
-  dirty = not backupOk   -- retry the write once the disk is writable again
-  if backupOk then
+  local preserved = preserveOriginal()
+  saveError = not preserved
+  dirty = true   -- retry preservation and the fresh-note write if either failed
+  if preserved then
     saveNotes()
     persistLastId()
   end
