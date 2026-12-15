@@ -1309,6 +1309,197 @@ expect(focusHashesSeen["34:def456"] == nil, "the focus fallback drops the score<
 expect(focusPage.paywall ~= true, "a usable merged focus page is not paywalled")
 fixtures.riverPaywall = nil
 
+print("server config: invalid values are rejected, not replaced by the default")
+local authMod = __load(".", "./lib/auth.luau")
+expect(authMod.normalizeServer("") == authMod.DEFAULT_SERVER, "a blank server means the hosted default")
+local badServer, badReason = authMod.normalizeServer("http://self.example")
+expect(badServer == nil and badReason == "invalid_server", "plain HTTP is an error, not the default")
+local mixedCase = authMod.normalizeServer("HTTPS://self.example/")
+expect(mixedCase == "https://self.example", "the scheme is case-insensitive and trailing slashes are removed")
+
+cfg.server = "http://self.example"
+watchers = {}
+stateStore["nb.cmd"] = nil
+local requestsBeforeInvalid = #requests
+loadEntry("service.luau")
+activeUpdate = update
+expect(metaState().status == "error", "an invalid server publishes an error")
+expect(metaState().message == "error.server_config", "the error names the server setting")
+expect(#requests == requestsBeforeInvalid, "no request is made with an invalid server")
+local beforeBadSignIn = #requests
+command("auth", "auth.cookie", { cookie = "newsblur_sessionid=should-not-travel" })
+expect(#requests == beforeBadSignIn, "a sign-in attempt cannot send the cookie to a fallback host")
+expect(metaState().status == "error", "the sign-in attempt keeps the configuration error")
+cfg.server = "https://www.newsblur.com"
+
+print("server binding: a session belongs to the server that issued it")
+resetFixtures()
+files["/data/session.json"] = nil
+watchers = {}
+stateStore["nb.cmd"] = nil
+loadEntry("service.luau")
+activeUpdate = update
+command("auth", "auth.cookie", { cookie = "newsblur_sessionid=bound" })
+expect(metaState().auth == "signed_in", "signed in to the configured server")
+expect(files["/data/session.json"] ~= nil, "the session records its server")
+
+-- A live setting change must drop the credential before the next request.
+cfg.server = "https://other.example"
+local beforeLiveSwitch = #requests
+onConfigChanged()
+expect(metaState().auth == "signed_out", "a live server change signs the account out")
+expect(#requests == beforeLiveSwitch, "no request goes to the new server")
+expect(files["/data/session.json"] == nil, "the old session file is removed")
+
+-- A restart must not replay the old server's cookie against a new setting.
+cfg.server = "https://www.newsblur.com"
+loadEntry("service.luau")
+activeUpdate = update
+command("auth", "auth.cookie", { cookie = "newsblur_sessionid=bound2" })
+expect(metaState().auth == "signed_in", "signed in again on the original server")
+cfg.server = "https://other.example"
+watchers = {}
+stateStore["nb.cmd"] = nil
+local beforeRestartSwitch = #requests
+loadEntry("service.luau")
+activeUpdate = update
+expect(metaState().auth == "signed_out", "a stale session is not restored for another server")
+local leaked = false
+for i = beforeRestartSwitch + 1, #requests do
+	if tostring(requests[i].url):find("other.example", 1, true) then
+		leaked = true
+	end
+end
+expect(not leaked, "the old cookie never reaches the new server")
+expect(files["/data/session.json"] == nil, "the stale session is deleted at startup")
+expect(files["/data/feeds.json"] == nil and files["/data/queue.json"] == nil, "feeds and queued marks from the old server are cleared")
+cfg.server = "https://www.newsblur.com"
+
+print("queue identity: an old acknowledgment cannot delete a newer intent")
+local queueMod = __load(".", "./lib/queue.luau")
+local queue = queueMod.empty()
+local firstRead = { hash = "12:abc123", op = "read", feedId = 12, score = 1 }
+queueMod.add(queue, firstRead)
+local newerUnread = { hash = "12:abc123", op = "unread", feedId = 12, score = 1 }
+queueMod.add(queue, newerUnread)
+expect(firstRead.id ~= newerUnread.id, "a replacement gets a fresh id")
+expect(queueMod.pending(queue).reads == 1, "the pair still coalesces to one intent")
+queueMod.ack(queue, firstRead)
+expect(queueMod.pending(queue).reads == 1, "acking the old read keeps the newer unread")
+expect(queueMod.due(queue, "read", os.time() + 1000, 10)[1].id == newerUnread.id, "the surviving intent is the unread")
+
+local oldStar = { hash = "12:abc123", op = "star", feedId = 12 }
+queueMod.add(queue, oldStar)
+local newUnstar = { hash = "12:abc123", op = "unstar", feedId = 12 }
+queueMod.add(queue, newUnstar)
+queueMod.ack(queue, oldStar)
+expect(queueMod.pending(queue).stars == 1, "acking an old star keeps the newer unstar")
+
+expect(not queueMod.isCurrent(queue, firstRead), "an acknowledged intent is no longer current")
+queueMod.defer(queue, firstRead, os.time() + 900, true)
+expect(newerUnread.nextAt == 0, "deferring an old intent does not delay its replacement")
+
+queueMod.save(queue)
+local reloaded = queueMod.load()
+local afterReload = { hash = "34:def456", op = "read", feedId = 34, score = 0 }
+queueMod.add(reloaded, afterReload)
+expect(afterReload.id > newerUnread.id, "ids keep rising after a reload")
+
+print("command cleanup: credentials do not stay in nb.cmd or tmp")
+command("auth", "diag.ping", {})
+expect(stateStore["nb.cmd"] == nil, "the command envelope is cleared after handling")
+
+for path in pairs(files) do
+	if path:sub(1, #"/data/tmp/") == "/data/tmp/" then
+		files[path] = nil
+	end
+end
+local realRunAsync = noctalia.runAsync
+noctalia.runAsync = function()
+	return false
+end
+command("auth", "auth.password", { username = "alice", password = "secret-value" })
+noctalia.runAsync = realRunAsync
+expect(metaState().auth == "signed_out", "a refused dispatch leaves the account signed out")
+expect(stateStore["nb.cmd"] == nil, "a failed password command leaves no envelope behind")
+local loginFiles, secretLeft = 0, false
+for path, contents in pairs(files) do
+	if path:sub(1, #"/data/tmp/") == "/data/tmp/" then
+		loginFiles = loginFiles + 1
+		if type(contents) == "string" and contents:find("secret-value", 1, true) then
+			secretLeft = true
+		end
+	end
+end
+expect(loginFiles == 0, "a refused dispatch removes every login temp file")
+expect(not secretLeft, "the password never remains on disk")
+
+print("server rules: one definition, shared by every layer")
+local httpMod = __load(".", "./lib/http.luau")
+expect(httpMod.normalizeServer("https://self.example/path") == "https://self.example/path", "a server path is kept")
+for _, bad in ipairs({ "https://self.example?x=1", "https://self.example#frag", "https://user:pw@self.example", "https://", "https:///path", "https://self.example/a b", "https://self.example\1" }) do
+	expect(select(1, httpMod.normalizeServer(bad)) == nil, "rejects malformed server " .. string.format("%q", bad))
+end
+expect(httpMod.isHttpsUrl("https://self.example"), "a normalized origin is accepted")
+expect(not httpMod.isHttpsUrl("HTTPS://self.example"), "an unnormalized origin is refused")
+expect(not httpMod.isHttpsUrl("http://self.example"), "a plain HTTP origin is refused")
+
+local beforeRefusal = #requests
+local refusedKind = nil
+httpMod.send({ server = "http://self.example", path = "/reader/feeds", method = "GET", protected = true }, function(result)
+	refusedKind = result.kind
+end)
+expect(refusedKind == httpMod.KIND.server, "http.send refuses a non-HTTPS origin")
+expect(#requests == beforeRefusal, "a refused request never reaches the network")
+
+local sessionMod = __load(".", "./lib/session.luau")
+files["/data/session.json"] = json.encode({ schema = 1, cookie = "abc", server = "http://self.example" })
+expect(sessionMod.load() == nil, "a saved session with an unusable server is refused")
+files["/data/session.json"] = json.encode({ schema = 1, cookie = "abc", server = "https://self.example/" })
+local normalizedSession = sessionMod.load()
+expect(normalizedSession ~= nil and normalizedSession.server == "https://self.example", "a saved server is normalized on load")
+files["/data/session.json"] = nil
+
+print("refused request: the caller gets an error instead of waiting")
+for path in pairs(files) do
+	files[path] = nil
+end
+resetFixtures()
+cfg.server = "https://www.newsblur.com"
+watchers = {}
+stateStore["nb.cmd"] = nil
+stateStore["nb.evt"] = nil
+loadEntry("service.luau")
+activeUpdate = update
+command("auth", "auth.cookie", { cookie = "newsblur_sessionid=refused" })
+expect(metaState().auth == "signed_in", "signed in before the refused request")
+cfg.server = "http://self.example"
+command("quick", "feed.markOlder", { feedId = 12, cutoff = 1 })
+local refusedReply = stateStore["nb.evt"] or {}
+expect(refusedReply.ok == false and refusedReply.error == "server", "a refused request still replies with an error")
+expect(metaState().message == "error.server_config", "the refused request keeps the configuration error")
+
+print("config change: an expired session stays expired")
+for path in pairs(files) do
+	files[path] = nil
+end
+resetFixtures()
+cfg.server = "https://www.newsblur.com"
+watchers = {}
+stateStore["nb.cmd"] = nil
+stateStore["nb.evt"] = nil
+forcedStatus = nil
+loadEntry("service.luau")
+activeUpdate = update
+command("auth", "auth.cookie", { cookie = "newsblur_sessionid=expiring" })
+expect(metaState().auth == "signed_in", "signed in before the expiry")
+forcedStatus = 401
+command("quick", "feed.markOlder", { feedId = 12, cutoff = 1 })
+expect(metaState().auth == "expired", "a 401 expires the session")
+onConfigChanged()
+expect(metaState().auth == "expired", "a settings change does not revive an expired session")
+forcedStatus = nil
+
 print("")
 print(string.format("%d checks, %d failed", checks, failures))
 if failures > 0 then
