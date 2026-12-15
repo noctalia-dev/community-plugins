@@ -6,9 +6,12 @@ AI Triage is an intelligent AI quota monitoring, smart routing, and rolling sess
 
 Using [ai-usagebar](https://github.com/akitaonrails/ai-usagebar) by default, AI Triage elevates quota numbers into actionable routing decisions, real-time pace analysis, and automated session priming. An optional [Shuvquota](https://github.com/shuv1337/shuvquota) backend reads the shared local collector API.
 
-**Version 1.13.2 supports the 36-provider ai-usagebar 1.58 catalogue.**
-The selector also offers Experiential Labs, Fireworks, MartLLM and Mistral,
-with translated labels, glyphs and dashboard links.
+**Version 1.14.0 supports the 37-provider ai-usagebar 1.59 catalogue.**
+Use **Hide Antigravity third-party models** to hide the shared non-Gemini quota
+from the bar, panel, and reset schedule. Existing preferences and pinned
+third-party widgets follow the renamed quota. Venice is now selectable and
+shows its USD balance in the bar and tooltip.
+[Compatibility notes](docs/ai_usagebar_compatibility.md#ai-usagebar-159-and-antigravity).
 
 **Version 1.13.1 recovers Antigravity quota when ai-usagebar cannot read it.**
 The default account can use recent Herdr telemetry or structured output from the
@@ -200,7 +203,7 @@ Install the respective CLI on `PATH` for any backend provider you wish to prime.
 - **Weekly Reset Change Notices & Logs**: Unexpected changes show a compact before/after notice for 24 hours at the bottom of Resets & Credits, below urgent alerts, the schedule and reset credits. Date-only changes explicitly leave renewal unconfirmed; scheduled renewals and drifting idle timers do not trigger notices. The last 32 events and per-account/window baselines remain in `weekly-resets.json`; permanent `weekly-reset-event-*.json` files preserve both readings, source, usage and reset-credit counts when available. Archive writes are atomic and failures are queued for retry. Existing saved events are archived on upgrade. Dates always come from the provider; unscheduled renewals cannot be predicted.
 - **Reset Credit Collision & Staggering Engine**: Detects concurrent on-demand reset credit expirations across providers and keeps last-chance credits active. A separate, value-weighted incentive uses the real expiry and work remaining to reach 95%, reserving one available hour for claiming and at least one session to use the refill before natural renewal. Current session capacity is respected; exhausted providers stay blocked. Tooltips show needed/available time and identify potentially unreachable targets. Recommends claiming a reset (`⭐ Claim Reset`) once the week is spent ($\ge 95\%$) or when nearing expiration peril, with one-click dashboard access.
 - **Streamlined Triage Panel**: An aligned, three-column ranking view displaying provider identity, dynamic urgency score, real-time status badges, weekly renewal timeline, and credit staggering strategy. The top row is always your optimal routing choice.
-- **Service & Model Visibility Filtering**: Allows hiding specific sub-models or third-party tiers (such as Antigravity's "Claude & GPT OSS") via `hide_claude_oss` or `hidden_services` while retaining full visibility, pacing, and telemetry for other tiers like Gemini, Codex, or Claude Pro across both the status bar capsule and the triage panel. Hidden exhausted tiers are excluded from blocking warnings. When a pinned bar capsule targets a hidden tier or service, the capsule dynamically collapses (`barWidget.setVisible(false)`), reclaiming taskbar space without leaving empty gaps or fallback glyphs.
+- **Service & Model Visibility Filtering**: Hide Antigravity's shared third-party quota with `hide_claude_oss` or hide individual models and providers with `hidden_services`. The bar and panel exclude hidden quotas from blocking warnings and reset schedules. A capsule pinned to a hidden quota or service collapses.
 - **Provider Identity & Outage Resilience**: Transient outages (such as upstream HTTP 429 Rate Limits or connectivity interruptions) preserve the provider's recognizable icon and identity in error tint rather than falling back to an ambiguous scale icon, presenting actionable diagnostic tooltips on the bar and maintaining dedicated diagnostic cards within the triage panel.
 - **Actionable Failure Diagnostics**: Failed providers stay visible in the panel with the cause, recommended action and original CLI detail. Missing or rejected Claude credentials show `claude auth login` and a copy button; rate limits, server outages, permissions, network failures and response format errors have separate guidance. Automatic bar tooltips retain these diagnostics alongside working providers, and successful refreshes clear them.
 - **Adaptive Geometry & Native Scrolling**: Content-sized panel with a calibrated 675px maximum and per-column native scrolling (`ui.scroll`) for model cards, renewal timelines, and reset credits across typography presets (including Huge / 130%), fitting without scrollbars or vertical empty space under typical configurations.
@@ -244,10 +247,10 @@ Plugin-level settings (shared across poller, capsules, and panel):
 | `weekend_sleep_start_hour` | `double` | `1` | Weekend off-hours start (0 to 23.5, half-hour steps). Visible when schedule-aware triage is enabled. |
 | `weekend_sleep_end_hour` | `double` | `9` | Weekend active hours resume (0 to 23.5; `8.5` = 08:30). Visible when schedule-aware triage is enabled. |
 | `meal_pause_hours` | `double` | `1` | Other daily unavailable hours for meals, breaks or tasks (0 to 24, half-hour steps), spread proportionally across waking hours without fixed break times. Visible when schedule-aware triage is enabled. |
-| `hide_claude_oss` | `bool` | `false` | Hides the Claude & GPT OSS tier from Antigravity in both the bar and panel, keeping Gemini active. |
+| `hide_claude_oss` | `bool` | `false` | **Hide Antigravity third-party models** hides the shared quota in the bar and panel and keeps Gemini visible. Noctalia keeps the setting under its original key. |
 | `show_claude_fable` | `bool` | `false` | Adds Fable panel cards and readings in Claude's tooltip when reported. Clearly identifies the shared five-hour session and the Fable weekly limit. |
 | `hidden_services` | `string` | `""` | *(Advanced)* Comma-separated list of provider or model IDs to hide from both bar and panel (e.g. `claude-oss, moonshot`). |
-| `gearing_claude_oss` | `double` | `2.5` | *(Advanced)* Sessions per week for Claude & GPT OSS (1 session burns ~40% weekly quota). Calibrated dynamically by telemetry. |
+| `gearing_claude_oss` | `double` | `2.5` | *(Advanced)* Sessions per week for Antigravity's third-party pool (1 session burns ~40% weekly quota). Calibrated dynamically by telemetry. |
 | `gearing_gemini` | `double` | `8.0` | *(Advanced)* Sessions per week for Gemini (1 session burns ~12.5% weekly quota). Calibrated dynamically by telemetry. |
 | `gearing_anthropic` | `double` | `7.0` | *(Advanced)* Sessions per week for Claude Pro (1 session burns ~14.3% weekly quota). Calibrated dynamically by telemetry. |
 | `gearing_openai` | `double` | `6.3` | *(Advanced)* Sessions per week for Codex / OpenAI (1 session burns ~15.9%; estimated from usage telemetry). |

@@ -64,10 +64,14 @@ def main():
     manifest = tomllib.loads((REPO_ROOT / "plugin.toml").read_text())
     offered = next(s for widget in manifest["widget"] for s in widget.get("setting", [])
                    if s["key"] == "vendor")["options"]
+    version = cli("--version").strip()
     catalog = json.loads(cli("vendors", "--json"))["vendors"]
-    expected = json.loads((REPO_ROOT / "tests/fixtures/ai_usagebar_1_58_catalog.json").read_text())
+    baseline = json.loads((REPO_ROOT / "tests/fixtures/ai_usagebar_1_58_catalog.json").read_text())
+    expected = {entry["id"] for entry in baseline}
+    if not version.startswith("ai-usagebar 1.58."):
+        expected.add("venice")
     ids = {entry["id"] for entry in catalog}
-    assert ids == {entry["id"] for entry in expected}, "CLI provider catalog changed: review compatibility"
+    assert ids == expected, "CLI provider catalog changed: review compatibility"
     assert ids <= {option["value"] for option in offered}, "provider selector misses CLI providers"
     for path in (REPO_ROOT / "translations").glob("*.json"):
         translations = json.loads(path.read_text())
@@ -89,7 +93,7 @@ def main():
             for key, message in messages.items():
                 assert set(re.findall(r"{(\w+)}", message)) == set(re.findall(r"{(\w+)}", english[group][key])), \
                     f"incorrect diagnostic placeholders: {path} {key}"
-    print(f"ok: {cli('--version').strip()}, {len(ids)} providers selectable; translations complete", flush=True)
+    print(f"ok: {version}, {len(ids)} providers selectable; translations complete", flush=True)
     command = ["lua", str(REPO_ROOT / "tests/compatibility_test.lua")]
     env = {**os.environ, "TZ": "America/New_York"}
     check_query_process(env)

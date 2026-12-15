@@ -440,25 +440,23 @@ local panelAgyReport = {
             status = "ready",
             metrics = {
                 { label = "Gemini", percent = 20, window_secs = 18000, reset_at = isoIn(4 * 3600) },
-                { label = "Claude & GPT OSS", percent = 70, window_secs = 18000, reset_at = isoIn(3 * 3600) },
+                { label = "Third-party models", percent = 70, window_secs = 18000, reset_at = isoIn(3 * 3600) },
                 { label = "Gemini", percent = 45, window_secs = 604800, reset_at = isoIn(96 * 3600) },
-                { label = "Claude & GPT OSS", percent = 85, window_secs = 604800, reset_at = isoIn(80 * 3600) },
+                { label = "Third-party models", percent = 85, window_secs = 604800, reset_at = isoIn(80 * 3600) },
             },
         },
         creditEntry("anthropic", "Claude", 30, 100, {}),
     },
 }
 
--- 1. Default (hide_claude_oss = false): Both Gemini and Claude & GPT OSS are rendered
 local defaultPanelLabels = labels(loadPanel(panelAgyReport, nil, { hide_claude_oss = false }))
 assert(has(defaultPanelLabels, "Gemini"), "Gemini should be rendered in panel by default")
-assert(has(defaultPanelLabels, "Claude & GPT OSS"), "Claude & GPT OSS should be rendered in panel by default")
+assert(has(defaultPanelLabels, "Third-party models"), "the renamed pool should be visible by default")
 assert(has(defaultPanelLabels, "Claude"), "Anthropic Claude should be rendered in panel by default")
 
--- 2. hide_claude_oss = true: Only Gemini and Anthropic Claude are rendered, Claude & GPT OSS is hidden
 local filteredPanelLabels = labels(loadPanel(panelAgyReport, nil, { hide_claude_oss = true }))
-assert(has(filteredPanelLabels, "Gemini"), "Gemini must remain visible in panel when Claude OSS is hidden")
-assert(not has(filteredPanelLabels, "Claude & GPT OSS"), "Claude & GPT OSS must NOT be rendered anywhere in panel when hidden")
+assert(has(filteredPanelLabels, "Gemini"), "Gemini must remain visible when the third-party pool is hidden")
+assert(not mentions(filteredPanelLabels, "Third-party models"), "the hidden pool must also leave the reset schedule")
 assert(has(filteredPanelLabels, "Claude"), "Anthropic Claude Pro must NOT be hidden in panel")
 
 -- Unexpected changes remain visible for 24h, with explicit before/after dates.

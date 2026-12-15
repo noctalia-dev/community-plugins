@@ -74,16 +74,16 @@
       "label": "Mostrar uso do Fable"
     },
     "hide_claude_oss": {
-      "description": "Oculta o nível Claude & GPT OSS do Antigravity na barra e no painel, mantendo o Gemini ativo.",
-      "label": "Ocultar Claude & GPT OSS"
+      "description": "Oculta a cota compartilhada de modelos de terceiros do Antigravity na barra e no painel, mantendo o Gemini visível.",
+      "label": "Ocultar modelos de terceiros do Antigravity"
     },
     "hidden_services": {
       "description": "Lista separada por vírgulas de IDs de provedores ou modelos para ocultar da barra e do painel.",
       "label": "Serviços e modelos ocultos"
     },
     "gearing_claude_oss": {
-      "description": "Estimativa de sessões completas de 5h por cota semanal para Claude & GPT OSS. O painel mostra números inteiros; os cálculos e a calibração automática mantêm a precisão decimal.",
-      "label": "Razão de escalonamento: Claude & GPT OSS (sessões/sem)"
+      "description": "Estimativa de sessões completas de 5h por cota semanal para os modelos de terceiros do Antigravity. O painel mostra números inteiros; os cálculos e a calibração automática mantêm a precisão decimal.",
+      "label": "Razão de escalonamento: modelos de terceiros do Antigravity (sessões/sem)"
     },
     "gearing_gemini": {
       "description": "Estimativa de sessões completas de 5h por cota semanal para Gemini. O painel mostra números inteiros; os cálculos e a calibração automática mantêm a precisão decimal.",
@@ -130,7 +130,7 @@
         "anthropic": "Claude",
         "anthropic_api": "API da Anthropic",
         "auto": "Automático (primário)",
-        "claude_oss": "Claude & GPT OSS",
+        "claude_oss": "Modelos de terceiros do Antigravity",
         "cursor": "Cursor",
         "deepseek": "DeepSeek",
         "gemini": "Gemini",
@@ -152,6 +152,7 @@
         "martllm": "MartLLM",
         "mistral": "Mistral",
         "deeprelay": "DeepRelay",
+        "venice": "Venice",
         "antigravity": "Antigravity",
         "commandcode": "Command Code",
         "copilot": "GitHub Copilot",

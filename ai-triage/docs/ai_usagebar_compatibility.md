@@ -30,6 +30,25 @@ rate-limit backoff. The plugin consumes the report without modifying credentials
 See upstream's [report projection](https://github.com/akitaonrails/ai-usagebar/blob/v1.43.0/src/report.rs)
 and [Antigravity CLI deadlines](https://github.com/akitaonrails/ai-usagebar/blob/v1.43.0/src/antigravity/agy.rs).
 
+## ai-usagebar 1.59 and Antigravity
+
+ai-usagebar 1.59 renamed Antigravity's shared non-Gemini quota to **Third-party
+models**. AI Triage matches the current and historical names during local quota
+recovery and retains the `hide_claude_oss` preference, the `claude-oss` widget
+ID, gearing, per-account telemetry, and weekly reset baseline for the shared
+pool.
+
+The 1.59 catalogue adds Venice as its 37th provider. Its USD balance feeds the
+existing balance display in the bar and tooltip. Codex tooltip changes,
+Kimi's paced fixed windows, DeepSeek currency selection, custom value scaling,
+and collector retries fit the existing schema v1 adapter. AI Triage requests
+the plain report, so ai-usagebar's opt-in trend history stays with the collector.
+The installed `agy usage --json` on 1.5.30 still exposes the same four quota
+bucket IDs. ai-usagebar handles the newer Antigravity credential names.
+
+[ai-usagebar 1.59 release notes](https://github.com/akitaonrails/ai-usagebar/releases/tag/v1.59.0)
+and [Antigravity CLI 1.5.30 release notes](https://github.com/google-antigravity/antigravity-cli/releases/tag/1.5.30).
+
 ## Antigravity quota recovery in 1.13.1
 
 Investigated on 2026-12-07 with ai-usagebar 1.57.2, Antigravity CLI 1.5.22 and

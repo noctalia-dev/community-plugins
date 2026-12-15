@@ -107,7 +107,7 @@ case "$TARGET" in
         ;;
       *)
         TARGET=claude-oss
-        TITLE="Claude & GPT OSS (Antigravity)"
+        TITLE="Third-party models (Antigravity)"
         ;;
     esac
     CMD="$(command -v agy || echo "/usr/bin/agy")"

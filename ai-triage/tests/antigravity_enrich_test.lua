@@ -110,6 +110,9 @@ assert(qCli.gemini_5h.reset_at:find("T21:33:00Z") or qCli.gemini_5h.reset_at:fin
 assert(qCli.gemini_weekly.percent == 74, "qCli gemini_weekly percent should be 74 (100 - 26)")
 assert(qCli.third_party_weekly.percent == 1, "qCli third_party_weekly percent should be 1")
 assert(qCli.third_party_5h.percent == 0, "qCli third_party_5h percent should be 0")
+local renamedCli = shared.parseAgyCliQuota((cliOutput:gsub("Claude and GPT models", "Third-party models")))
+assert(renamedCli.third_party_weekly.percent == qCli.third_party_weekly.percent
+    and renamedCli.third_party_5h.percent == qCli.third_party_5h.percent)
 
 local utcQuota = shared.parseAgyCliQuota(
     "Gemini Models\tWeekly Limit Remaining\t98%\t2026-12-13T08:44:53Z")
@@ -270,7 +273,15 @@ local partial = { metrics = { modelPool } }
 shared.enrichAntigravityEntry(partial, qJson)
 assert(#partial.metrics == 3 and modelPool.percent == 92
     and partial.metrics[2].label == "Gemini" and partial.metrics[2].window_secs == 604800
-    and partial.metrics[3].label == "Claude & GPT OSS" and partial.metrics[3].reset_at == nil,
+    and partial.metrics[3].label == "Third-party models" and partial.metrics[3].reset_at == nil,
     "partial shared quotas should be inserted without overwriting model-pool readings")
+
+local renamed = {
+    metrics = { { label = "Third-party models", window_secs = 604800, percent = 90 } },
+    sections = { { type = "metric", label = "Third-party models", window_secs = 604800, percent = 90 } },
+}
+shared.enrichAntigravityEntry(renamed, { third_party_weekly = q1.third_party_weekly })
+assert(#renamed.metrics == 1 and renamed.metrics[1].percent == 1 and renamed.sections[1].percent == 1,
+    "local recovery must update the renamed metric and its section without inserting a duplicate")
 
 print("ok: all Antigravity enrichment tests passed!")

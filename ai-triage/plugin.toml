@@ -1,6 +1,6 @@
 id = "miguelfm/ai-triage"
 name = "AI Triage"
-version = "1.13.2"
+version = "1.14.0"
 plugin_api = 43
 author = "miguelfm"
 license = "MIT"
@@ -141,6 +141,7 @@ description_key = "settings.show_claude_fable.description"
 default = false
 
 [[setting]]
+# Keep the stored key for the renamed Antigravity quota.
 key = "hide_claude_oss"
 type = "bool"
 label_key = "settings.hide_claude_oss.label"
@@ -283,6 +284,7 @@ options = [
   { value = "martllm", label_key = "settings.vendor.option.martllm" },
   { value = "mistral", label_key = "settings.vendor.option.mistral" },
   { value = "deeprelay", label_key = "settings.vendor.option.deeprelay" },
+  { value = "venice", label_key = "settings.vendor.option.venice" },
 ]
 
 # One capsule can carry more than one provider; "auto" fills it with the busiest.

@@ -78,16 +78,16 @@
       "label": "Show Fable usage"
     },
     "hide_claude_oss": {
-      "description": "Hides the Claude & GPT OSS tier from Antigravity in both the bar and panel, keeping Gemini active.",
-      "label": "Hide Claude & GPT OSS"
+      "description": "Hides Antigravity's shared third-party quota from the bar and panel while keeping Gemini visible.",
+      "label": "Hide Antigravity third-party models"
     },
     "hidden_services": {
       "description": "Comma-separated list of provider or model IDs to hide from both the bar and panel (e.g. claude-oss, moonshot).",
       "label": "Hidden services & models"
     },
     "gearing_claude_oss": {
-      "description": "Estimated full 5h sessions per weekly quota for Claude & GPT OSS. The panel displays whole numbers; calculations and automatic calibration retain decimal precision.",
-      "label": "Gearing ratio: Claude & GPT OSS (sessions/wk)"
+      "description": "Estimated full 5h sessions per weekly quota for Antigravity's third-party models. The panel displays whole numbers; calculations and automatic calibration retain decimal precision.",
+      "label": "Gearing ratio: Antigravity third-party models (sessions/wk)"
     },
     "gearing_gemini": {
       "description": "Estimated full 5h sessions per weekly quota for Gemini. The panel displays whole numbers; calculations and automatic calibration retain decimal precision.",
@@ -135,7 +135,7 @@
         "anthropic_api": "Anthropic API",
         "antigravity": "Antigravity",
         "auto": "Automatic (primary)",
-        "claude_oss": "Claude & GPT OSS",
+        "claude_oss": "Antigravity third-party models",
         "commandcode": "Command Code",
         "copilot": "GitHub Copilot",
         "cursor": "Cursor",
@@ -169,7 +169,8 @@
         "fireworks": "Fireworks",
         "martllm": "MartLLM",
         "mistral": "Mistral",
-        "deeprelay": "DeepRelay"
+        "deeprelay": "DeepRelay",
+        "venice": "Venice"
       }
     },
     "visualization": {

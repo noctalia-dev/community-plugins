@@ -695,9 +695,9 @@ local agyDualReport = {
             status = "ready",
             metrics = {
                 { label = "Gemini", percent = 15, window_secs = 18000, reset_at = os.date("!%Y-%m-%dT%H:%M:%SZ", os.time() + 10800) },
-                { label = "Claude & GPT OSS", percent = 100, severity = "critical", window_secs = 18000, reset_at = os.date("!%Y-%m-%dT%H:%M:%SZ", os.time() + 7200) },
+                { label = "Third-party models", percent = 100, severity = "critical", window_secs = 18000, reset_at = os.date("!%Y-%m-%dT%H:%M:%SZ", os.time() + 7200) },
                 { label = "Gemini", percent = 80, window_secs = 604800, reset_at = os.date("!%Y-%m-%dT%H:%M:%SZ", os.time() + 400000) },
-                { label = "Claude & GPT OSS", percent = 100, severity = "critical", window_secs = 604800, reset_at = os.date("!%Y-%m-%dT%H:%M:%SZ", os.time() + 300000) },
+                { label = "Third-party models", percent = 100, severity = "critical", window_secs = 604800, reset_at = os.date("!%Y-%m-%dT%H:%M:%SZ", os.time() + 300000) },
             },
         },
     },
@@ -712,13 +712,11 @@ assert(not containsText(hiddenAgyBar.rendered(), "100%"), "hidden Claude OSS 100
 
 local hiddenAgyTooltip = hiddenAgyBar.tooltip()
 local hasGeminiRow = false
-local hasClaudeRow = false
 for _, row in ipairs(hiddenAgyTooltip) do
     if row.key == "Gemini" then hasGeminiRow = true end
-    if row.key == "Claude & GPT OSS" or row.key:find("Claude") then hasClaudeRow = true end
+    assert(row.key ~= "Third-party models", "the hidden pool must not appear in the tooltip")
 end
 assert(hasGeminiRow == true, "Gemini must be present in Antigravity tooltip")
-assert(hasClaudeRow == false, "Claude & GPT OSS must NOT be present in Antigravity tooltip when hidden")
 
 -- 2. Pinned vendor = "claude-oss" with hide_claude_oss = true should completely hide the capsule
 local hiddenPinnedBar = loadBar({ vendor = "claude-oss", hide_claude_oss = true }, agyDualReport)
@@ -730,6 +728,7 @@ local visiblePinnedBar = loadBar({ vendor = "claude-oss", hide_claude_oss = fals
 assert(visiblePinnedBar.visible() == true, "pinned claude-oss when not hidden must be visible")
 assert(containsText(visiblePinnedBar.rendered(), "100%"), "pinned claude-oss when not hidden must render 100%")
 assert(not containsText(visiblePinnedBar.rendered(), "15%"), "pinned claude-oss when not hidden must NOT render Gemini 15%")
+assert(visiblePinnedBar.tooltip()[1].key == "Third-party models", "the old widget ID must select the renamed pool")
 
 -- 3. Anthropic Claude Pro must NOT be hidden by hide_claude_oss = true
 local anthropicReport = {

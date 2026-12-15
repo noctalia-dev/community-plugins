@@ -68,6 +68,7 @@ local PROVIDER_GLYPHS = {
     martllm = "wallet",
     mistral = "bolt",
     deeprelay = "route",
+    venice = "wallet",
     gemini = "brand-google",
     ["claude-oss"] = "robot",
     ["claude_oss"] = "robot",
@@ -101,6 +102,7 @@ local PROVIDER_DASHBOARDS = {
     martllm = "https://martllm.com/dashboard",
     mistral = "https://console.mistral.ai/",
     deeprelay = "https://deeprelay.ai/cloud/api-keys",
+    venice = "https://venice.ai/settings/api",
     gemini = "https://aistudio.google.com/",
     copilot = "https://github.com/settings/copilot",
     minimax = "https://platform.minimaxi.com/",
@@ -218,7 +220,7 @@ local API_KEY_PROVIDERS = {
     anthropic_api = true, zai = true, openrouter = true, deepseek = true,
     deepinfra = true, kilo = true, novita = true, synthetic = true,
     moonshot = true, grok = true, minimax = true, ["opencode-go"] = true,
-    ollama = true, orcarouter = true, lyceum = true, deeprelay = true,
+    ollama = true, orcarouter = true, lyceum = true, deeprelay = true, venice = true,
 }
 
 function M.diagnostic(entry)
@@ -473,6 +475,20 @@ local function isCritical(metric)
 end
 M.isCritical = isCritical
 
+M.THIRD_PARTY_POOL_LABEL = "Third-party models"
+
+-- ai-usagebar 1.59 renamed the shared Antigravity pool. Older cached reports
+-- and the agy text fallback can still use the previous names.
+function M.isThirdPartyPool(label)
+    local name = trim(tostring(label or "")):lower()
+    return name == "third-party models" or name == "claude & gpt oss" or name == "claude and gpt models"
+end
+
+function M.isThirdPartyModel(label)
+    local name = tostring(label or ""):lower()
+    return M.isThirdPartyPool(name) or name:find("claude", 1, true) ~= nil or name:find("oss", 1, true) ~= nil
+end
+
 function M.isModelHidden(providerId, modelName)
     local hideOss = false
     local hiddenList = ""
@@ -483,10 +499,12 @@ function M.isModelHidden(providerId, modelName)
     local pid = tostring(providerId or ""):lower()
     local name = tostring(modelName or ""):lower()
     local basePid = M.baseProvider(pid):lower()
+    local thirdParty = basePid == "antigravity" and M.isThirdPartyPool(name)
 
     if hideOss then
         if pid == "claude-oss" or pid == "claude_oss"
             or basePid == "claude-oss" or basePid == "claude_oss"
+            or thirdParty
             or name:find("oss", 1, true)
             or (name:find("claude", 1, true) and not pid:find("anthropic")) then
             return true
@@ -502,8 +520,8 @@ function M.isModelHidden(providerId, modelName)
                     or (pid ~= "" and pid:find(lowerItem, 1, true)) then
                     return true
                 end
-                if (lowerItem == "claude-oss" or lowerItem == "claude_oss" or lowerItem == "claudeoss")
-                    and (name:find("claude", 1, true) and name:find("oss", 1, true)) then
+                local poolAlias = lowerItem == "claude-oss" or lowerItem == "claude_oss" or lowerItem == "claudeoss"
+                if thirdParty and (poolAlias or M.isThirdPartyPool(lowerItem)) then
                     return true
                 end
             end
@@ -541,7 +559,8 @@ end
 function M.providerMetrics(entry)
     local metrics = {}
     for _, metric in ipairs(type(entry) == "table" and type(entry.metrics) == "table" and entry.metrics or {}) do
-        if M.isQuotaMetric(metric) and not (M.baseProvider(entry.id) == "anthropic"
+        if M.isQuotaMetric(metric) and not M.isModelHidden(entry.id, metric.label)
+            and not (M.baseProvider(entry.id) == "anthropic"
             and tostring(metric.label or ""):lower():find("%f[%w]fable%f[%W]")) then
             metrics[#metrics + 1] = metric
         end
@@ -560,18 +579,7 @@ end
 
 function M.headline(entry)
     if type(entry) ~= "table" or type(entry.metrics) ~= "table" then return nil end
-    local metrics = M.providerMetrics(entry)
-    if #metrics == 0 then return nil end
-
-    local visibleMetrics = {}
-    for _, m in ipairs(metrics) do
-        if M.isQuotaMetric(m) then
-            local lbl = tostring(m.label or "")
-            if not M.isModelHidden(entry.id, lbl) then
-                visibleMetrics[#visibleMetrics + 1] = m
-            end
-        end
-    end
+    local visibleMetrics = M.providerMetrics(entry)
     if #visibleMetrics == 0 then return nil end
 
     -- Per-model quota pools (ai-usagebar 1.40+ model_pool) should not block the headline
@@ -645,7 +653,7 @@ end
 
 function M.modelGlyph(label)
     local lower = tostring(label or ""):lower()
-    if lower:find("oss", 1, true) or lower:find("claude", 1, true) then return "robot" end
+    if M.isThirdPartyModel(lower) then return "robot" end
     if lower:find("gemini", 1, true) then return "brand-google" end
     if lower:find("gpt", 1, true) or lower:find("openai", 1, true) then return "brand-openai" end
     return "sparkles"
@@ -664,8 +672,8 @@ end
 local AGY_WINDOWS = {
     { id = "gemini-5h", key = "gemini_5h", label = "Gemini", seconds = 18000 },
     { id = "gemini-weekly", key = "gemini_weekly", label = "Gemini", seconds = 604800 },
-    { id = "3p-5h", key = "third_party_5h", label = "Claude & GPT OSS", seconds = 18000 },
-    { id = "3p-weekly", key = "third_party_weekly", label = "Claude & GPT OSS", seconds = 604800 },
+    { id = "3p-5h", key = "third_party_5h", label = M.THIRD_PARTY_POOL_LABEL, seconds = 18000 },
+    { id = "3p-weekly", key = "third_party_weekly", label = M.THIRD_PARTY_POOL_LABEL, seconds = 604800 },
 }
 
 local function agyWindow(fraction, reset, isSession, remainingSecs)
@@ -749,6 +757,7 @@ function M.parseAgyCliQuota(text)
     for line in text:gmatch("[^\r\n]+") do
         local isGemini = line:find("Gemini", 1, true) ~= nil
         local isThirdParty = line:find("Claude", 1, true) or line:find("GPT", 1, true)
+            or line:lower():find("third-party models", 1, true)
         local isSession = line:find("Five Hour", 1, true) ~= nil
         local isWeekly = line:find("Weekly", 1, true) ~= nil
         if (isGemini or isThirdParty) and (isSession or isWeekly) then
@@ -779,7 +788,7 @@ local function agyMetricKey(metric)
     local prefix
     if label == "gemini" or label == "gemini models" then
         prefix = "gemini"
-    elseif label == "claude & gpt oss" or label == "claude and gpt models" then
+    elseif M.isThirdPartyPool(label) then
         prefix = "third_party"
     end
     return prefix and (prefix .. ((tonumber(metric.window_secs) or 0) <= 43200 and "_5h" or "_weekly"))
@@ -1420,7 +1429,7 @@ function M.kickstartTarget(itemOrId, optionalName)
     elseif id == "claude-oss" or id == "claude_oss" or name:find("oss") then
         return "claude-oss"
     elseif id == "antigravity" then
-        if name:find("claude") or name:find("oss") then
+        if M.isThirdPartyModel(name) then
             return "claude-oss"
         else
             return "gemini"
@@ -1473,7 +1482,7 @@ function M.collectModelItems(candidates)
                     local sMetric, wMetric = M.dualMetrics(model.metrics)
                     local modelName = tostring(model.model or ""):lower()
                     local subId = modelName == "gemini" and "gemini"
-                        or (modelName:find("claude") or modelName:find("oss")) and "claude-oss"
+                        or M.isThirdPartyModel(modelName) and "claude-oss"
                         or (id .. ":" .. modelName)
                     local suffix = tostring(id):match("(@.*)$")
                     if suffix and (subId == "gemini" or subId == "claude-oss") then
@@ -1797,7 +1806,7 @@ function M.modelTelemetryKey(providerId, modelName)
     local mname = tostring(modelName or ""):lower()
     local base, suffix = pid:match("^(.-)(@.*)$")
     if suffix then return M.modelTelemetryKey(base, modelName) .. suffix end
-    if pid:find("oss") or mname:find("oss") then
+    if pid:find("oss") or mname:find("oss") or (pid == "antigravity" and M.isThirdPartyPool(mname)) then
         return "claude-oss"
     elseif pid:find("gemini") or mname:find("gemini") then
         return "gemini"
@@ -1922,15 +1931,14 @@ function M.recordTelemetrySample(item)
 end
 
 function M.getModelGearing(providerId, modelName, item)
-    local rawId = tostring(providerId or ""):lower()
-    local rawName = tostring(modelName or ""):lower()
     local key = M.modelTelemetryKey(providerId, modelName)
 
     local baseKey = M.baseProvider(key)
 
     -- 1. Check user manual override in configuration
     if type(noctalia) == "table" and type(noctalia.getConfig) == "function" then
-        local configKey = "gearing_" .. (baseKey:gsub("%-", "_"))
+        local setting = M.DEFAULT_GEARING[baseKey] and baseKey or "default"
+        local configKey = "gearing_" .. (setting:gsub("%-", "_"))
         local v = tonumber(noctalia.getConfig(configKey))
         if v and v > 0 then
             local defVal = M.DEFAULT_GEARING[baseKey] or 10.0
@@ -1963,6 +1971,30 @@ function M.reconcileReportCycles(report, _nowTime)
     return report
 end
 
+local function weeklySampleKey(entry, metric, samples)
+    local window = tostring(metric.window_secs or 604800)
+    local label = tostring(metric.label or "Weekly")
+    if M.baseProvider(entry.id) ~= "antigravity" or metric.model_pool == true or not M.isThirdPartyPool(label) then
+        return label .. "/" .. window
+    end
+
+    local key = M.THIRD_PARTY_POOL_LABEL .. "/" .. window
+    local newest = samples[key]
+    -- An older installation can already have both names in its saved history.
+    for previousKey, sample in pairs(samples) do
+        local previousLabel, previousWindow = tostring(previousKey):match("^(.*)/([^/]+)$")
+        if previousKey ~= key and previousWindow == window and M.isThirdPartyPool(previousLabel) then
+            if type(sample) == "table" and (type(newest) ~= "table"
+                or (tonumber(sample.at) or 0) > (tonumber(newest.at) or 0)) then
+                newest = sample
+            end
+            samples[previousKey] = nil
+        end
+    end
+    samples[key] = newest
+    return key
+end
+
 -- Keep observations, never a second calendar. The service archives new events;
 -- only the recent 32 and the latest baseline are needed in the working state.
 function M.trackWeeklyResets(report, history, nowTime, changes)
@@ -1985,7 +2017,7 @@ function M.trackWeeklyResets(report, history, nowTime, changes)
             for _, metric in ipairs(type(entry.metrics) == "table" and entry.metrics or {}) do
                 local _, weekly = M.dualMetrics({ metric })
                 if weekly then
-                    local key = tostring(metric.label or "Weekly") .. "/" .. tostring(metric.window_secs or 604800)
+                    local key = weeklySampleKey(entry, metric, samples)
                     local previous = samples[key]
                     previous = type(previous) == "table" and previous or nil
                     local at = M.parseIso(entry.fetched_at) or now

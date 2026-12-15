@@ -164,6 +164,34 @@ h.load("bar.luau")
 assert(hasText(h.bar(), "$5 / $20"), "headline=value must show the amount on the bar")
 assert(h.tooltip()[1].value == "$5 / $20", "the tooltip must agree with headline=value")
 
+local venice = { id = "venice", display_name = "Venice", status = "ready", metrics = {}, sections = {
+    { type = "text", label = "USD balance", value = "$50.23" },
+    { type = "text", label = "DIEM", value = "100.023" },
+    { type = "text", label = "Bundled credits", value = "2.125" },
+    { type = "text", label = "API access", value = "Blocked" },
+} }
+h = host({ entries = { venice } }, { vendor = "venice" })
+h.load("bar.luau")
+assert(h.shared.providerGlyph(venice.id) == "wallet"
+    and h.shared.providerDashboard(venice.id) == "https://venice.ai/settings/api")
+assert(h.shared.headline(venice) == nil and hasText(h.bar(), "$50.23") and h.tooltip()[1].value == "$50.23",
+    "Venice must show its USD balance without fabricating a usage quota")
+
+local renamedPool = { id = "antigravity@work", metrics = {
+    metric("Gemini", 20, 18000), metric("Gemini", 40, 604800),
+    metric("Third-party models", 60, 18000), metric("Third-party models", 100, 604800),
+} }
+h = host(nil, { gearing_claude_oss = 3.5 })
+local thirdParty = h.shared.collectModelItems({ renamedPool })[2]
+assert(thirdParty.providerId == "claude-oss@work" and thirdParty.weeklyMetric.percent == 100)
+assert(h.shared.modelTelemetryKey(thirdParty.providerId, thirdParty.name) == "claude-oss@work")
+assert(h.shared.getModelGearing(thirdParty.providerId, thirdParty.name) == 3.5)
+assert(h.shared.kickstartTarget(thirdParty) == nil
+    and h.shared.kickstartTarget("antigravity", "Third-party models") == "claude-oss")
+h = host(nil, { hidden_services = "claude-oss" })
+assert(#h.shared.collectModelItems({ renamedPool }) == 1 and h.shared.headline(renamedPool).label == "Gemini",
+    "legacy hidden-services settings must cover the renamed pool across accounts")
+
 local named = { entries = {
     { id = "antigravity@aaa", display_name = "Antigravity · a***", status = "ready",
         metrics = { metric("Gemini", 10, 18000), metric("Gemini", 20, 604800) } },
@@ -279,4 +307,4 @@ if arg[1] then
             .. " tooltip=" .. tostring(h.tooltip() and #h.tooltip()) .. " " .. table.concat(h.logs, "; "))
     end
 end
-io.write("ok: 1.47 contract, Droid/DeepRelay selection/rendering, partial quotas, amounts, accounts, reset inventories, timeout and diagnostics\n")
+io.write("ok: provider selection, third-party pools, partial quotas, balances, accounts, reset inventories, timeout and diagnostics\n")
