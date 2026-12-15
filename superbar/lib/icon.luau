@@ -304,23 +304,48 @@ local function roundedBarFill(x, level, color)
     local h = math.max(2 * PT, BAR_HEIGHT * level)
     local yTop = BAR_BOTTOM - h
     local w = BAR_WIDTH
-    local r = math.min(BAR_RADIUS, h)
+    local r = BAR_RADIUS
+    local xl, xr = x, x + w
+    local bottom = BAR_BOTTOM
 
-    if h >= BAR_HEIGHT - 0.001 then
-        return string.format(
-            '<rect x="%s" y="%s" width="%s" height="%s" rx="%s" fill="%s"/>',
-            f(x),
-            f(BAR_TOP),
-            f(w),
-            f(BAR_HEIGHT),
-            f(BAR_RADIUS),
-            color
+    -- Fill starts at the bottom and is clipped by the rounded track. Once it
+    -- reaches the track's top corner radius its top corners follow those arcs.
+    if yTop < BAR_TOP + r then
+        local dy = BAR_TOP + r - yTop
+        local half = math.sqrt(math.max(0, r * r - dy * dy))
+        local inset = r - half
+        local d = string.format(
+            "M %s %s L %s %s A %s %s 0 0 1 %s %s L %s %s Q %s %s %s %s L %s %s Q %s %s %s %s L %s %s A %s %s 0 0 1 %s %s Z",
+            f(xl + inset),
+            f(yTop),
+            f(xr - inset),
+            f(yTop),
+            f(r),
+            f(r),
+            f(xr),
+            f(BAR_TOP + r),
+            f(xr),
+            f(bottom - r),
+            f(xr),
+            f(bottom),
+            f(xr - r),
+            f(bottom),
+            f(xl + r),
+            f(bottom),
+            f(xl),
+            f(bottom),
+            f(xl),
+            f(bottom - r),
+            f(xl),
+            f(BAR_TOP + r),
+            f(r),
+            f(r),
+            f(xl + inset),
+            f(yTop)
         )
+        return string.format('<path d="%s" fill="%s"/>', d, color)
     end
 
-    local xl = x
-    local xr = x + w
-    local bottom = BAR_BOTTOM
     local d = string.format(
         "M %s %s L %s %s L %s %s Q %s %s %s %s L %s %s Q %s %s %s %s Z",
         f(xl),

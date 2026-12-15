@@ -36,7 +36,7 @@ eq(countOf(svg, 'r="1.1"'), 4, "four volume dots on ring")
 contains(svg, '<rect x="0.000" y="2.917" width="3.333" height="14.167" rx="1.667"', "gpu outer bar track")
 contains(svg, '<rect x="5.417" y="2.917" width="3.333" height="14.167" rx="1.667"', "disk inner bar track")
 contains(svg, '<path d="M 0.000 12.833', "gpu fill 30% (bottom-up)")
-contains(svg, '<path d="M 5.417 3.200', "disk fill 98% (bottom-up)")
+contains(svg, '<path d="M 6.154 3.200', "disk fill 98% follows the track's top corner arcs")
 contains(svg, '<g transform="translate(12.083 0)">', "round icon shifted right by the left bars")
 contains(svg, '<rect x="35.417"', "cpu bar right of icon")
 contains(svg, '<rect x="40.833"', "memory bar right of icon")
@@ -167,8 +167,9 @@ local barsSvg = icon.build({
     battery = nil,
 })
 contains(barsSvg, 'rx="1.667"', "bar corner radius 2pt scaled")
-eq(countOf(barsSvg, '<rect '), 3, "2 bar tracks + 1 full cpu fill rect")
+eq(countOf(barsSvg, '<rect '), 2, "only the two bar tracks are rects")
 contains(barsSvg, '<path d="M 28.750', "partial memory bar uses bottom-rounded path")
+eq(countOf(barsSvg, 'A 1.667 1.667'), 2, "full cpu bar fill follows both top corner arcs")
 
 local dimDotSvg = icon.build({
     palette = palette,
