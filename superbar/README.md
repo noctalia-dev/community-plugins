@@ -5,7 +5,7 @@ volume dots, flanked by GPU/disk bars on the left and CPU/memory bars on the
 right. Click it to open a details panel with live system metrics, volume
 controls and a Wi-Fi switcher. An optional network speed widget is included.
 
-The icon geometry is based on [KirinAu/LuckyBar](https://github.com/KirinAu/LuckyBar)
+The icon geometry and design are based on [KirinAu/LuckyBar](https://github.com/KirinAu/LuckyBar)
 (MIT); the Linux/Noctalia implementation, sampling and panel are rewritten in Luau.
 
 ![SuperBar icon preview](docs/icon.png)
@@ -124,6 +124,8 @@ toggles the details panel.
   persisted.
 - Low-power ring colour uses `/sys/firmware/acpi/platform_profile` when present,
   otherwise `powerprofilesctl get` (`power-saver`).
+- Reference: [KirinAu/LuckyBar](https://github.com/KirinAu/LuckyBar) — combined
+  battery ring, Wi-Fi and volume icon design (MIT), which itself draws on Status Trio.
 - Credits: icon design inspired by [KirinAu/LuckyBar](https://github.com/KirinAu/LuckyBar)
   (MIT) and its Status Trio inspiration.
 

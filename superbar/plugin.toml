@@ -1,6 +1,8 @@
 # SuperBar: one combined bar icon for battery, Wi-Fi, volume, GPU, disk, CPU and
 # memory, with an optional network speed widget and a details panel.
 #
+# Icon reference: https://github.com/KirinAu/LuckyBar (MIT)
+#
 # Entries:
 #   bar.luau       combined bar icon (SVG rendered through ui.image)
 #   netspeed.luau  optional live network speed bar widget
