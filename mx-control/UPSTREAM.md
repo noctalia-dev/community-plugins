@@ -16,7 +16,7 @@ SHA-256 of the copied files. `mxctl.py` differs from upstream by the local chang
 the other two are byte-identical:
 
 ```
-84b5f4b705e5db3c7377656b31cab3bea63941869ec7954c97d08a335a5736b1  backend/mxctl.py
+6249be81c0938db2f53426ff0966a619b0ee222d68f796a2a6afd6e8d3856593  backend/mxctl.py
 6f14325f8710bb185adf19712d0acfb7dc2440ea58bbe8c793fcbdd02467a767  backend/mxactions.py
 f22cb52bb21e399e40f13fd00f38f661252dd9759013d82b89e03277bfaa3157  backend/mxpointer.py
 ```
@@ -41,6 +41,12 @@ restarted, because no kernel `hidpp_battery` node covers it either. Such a devic
 pinged and read again. The HID++ battery read also no longer runs every `HEARTBEAT_SEC`:
 it runs when the reset check (which already pings every device) sees a device come back
 online, and otherwise every `BATTERY_POLL_SEC` (10 min). Re-apply this change too.
+
+A device that answers pings but whose battery is still unknown is retried every
+`MISSING_BATTERY_RETRY_SEC` (30 s). If Solaar first probed it while it slept, its
+cached feature table stays empty and `battery()` keeps returning `None` although the
+device is awake; `refresh_batteries()` then rebuilds that table once and reads again.
+Re-apply this change too.
 
 ## Kept on purpose
 

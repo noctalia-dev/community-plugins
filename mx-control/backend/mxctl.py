@@ -57,6 +57,8 @@ HEARTBEAT_SEC = 60.0
 BATTERY_POLL_SEC = 600.0
 # How often to look for devices that reset and lost their saved settings.
 RESET_CHECK_SEC = 10.0
+# Retry interval for an online device whose battery is still unknown.
+MISSING_BATTERY_RETRY_SEC = 30.0
 # Written to HID++ ConfigChange after applying; a device reset clears it.
 RESET_COOKIE = b"MX"
 EXIT_PEER_SERVING = 3
@@ -1993,6 +1995,19 @@ def refresh_batteries(
             except Exception:
                 continue
         battery = battery_payload(dev)
+        if battery is None and item.get("battery") is None and getattr(dev, "online", None):
+            # Solaar caches the feature table from the first probe. If the device
+            # was asleep then (MX Mechanical on Bolt at boot), that table stays
+            # empty and every later battery() returns None although the device
+            # answers pings. Rebuild it once per retry and read again.
+            features = getattr(dev, "features", None)
+            if features is not None and features.__class__.__name__ == "FeaturesArray":
+                try:
+                    dev.features = features.__class__(dev)
+                except Exception:
+                    pass
+                else:
+                    battery = battery_payload(dev)
         if battery is not None and battery_differs(item.get("battery"), battery):
             item["battery"] = battery
             changed = True
@@ -2095,6 +2110,7 @@ def serve_command() -> int:
         publish(payload)
         last_heartbeat = time.monotonic()
         last_battery_poll = time.monotonic()
+        last_missing_battery_retry = 0.0
         was_online = {device_id(d) for d in iter_devices(opened) if getattr(d, "online", None)}
         while True:
             cmds = _read_cmds(paths)
@@ -2121,6 +2137,17 @@ def serve_command() -> int:
                     # of one that woke up without another radio round trip.
                     online = {device_id(d) for d in iter_devices(opened) if getattr(d, "online", None)}
                     woke, was_online = online - was_online, online
+                    # A device that was online but whose first battery read
+                    # failed (MX Mechanical right after boot) would otherwise
+                    # wait for the slow poll: retry it every MISSING_BATTERY_RETRY_SEC.
+                    missing = {
+                        str(item.get("id") or "")
+                        for item in (payload or {}).get("devices") or []
+                        if item.get("battery") is None and not item.get("readonly")
+                    } & online
+                    if missing and time.monotonic() - last_missing_battery_retry >= MISSING_BATTERY_RETRY_SEC:
+                        last_missing_battery_retry = time.monotonic()
+                        woke |= missing
                 # Worker failures restore input on the command-handle owner
                 # immediately; only failed sessions retry, with backoff.
                 actions.sync(list(iter_devices(opened)), actions.bindings)
