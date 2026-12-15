@@ -547,36 +547,31 @@ local function fetchDeviceExtras(id)
 end
 
 -- ── Full device list refresh ─────────────────────────────────────────────────
-local refreshing = false
-local refreshLockedAt = 0 -- os.clock() when the lock was taken
+local deviceListRequest
+local DEVICE_LIST_TIMEOUT_MS = 5000
 -- forward-declared: refreshDevices calls ensureMonitors, defined below
 local ensureMonitors
 local function refreshDevices()
-	if refreshing then
-		-- Watchdog: if a refresh callback never fires (e.g. the gdbus child
-		-- was reaped without a result), the lock would wedge and every later
-		-- refresh would be swallowed. Release it after 3s so polling recovers.
-		if os.clock() - refreshLockedAt > 3.0 then
-			refreshing = false
-			noctalia.log("[phone-connect] refresh lock stale; reset")
-		else
-			return
-		end
+	if deviceListRequest and noctalia.nowMs() < deviceListRequest.deadline then
+		return
 	end
-	refreshing = true
-	refreshLockedAt = os.clock()
-	noctalia.runAsync(
+	local request = { deadline = noctalia.nowMs() + DEVICE_LIST_TIMEOUT_MS }
+	deviceListRequest = request
+	local launched = noctalia.runAsync(
 		"gdbus call --session --dest "
 			.. SVC
 			.. " --object-path "
 			.. DAEMON_PATH
 			.. " --method "
 			.. DAEMON_IFACE
-			.. ".devices false false",
+			.. ".devices false false --timeout 4",
 		function(res)
-			refreshing = false
-			if not res or res.error then
-				noctalia.log("[phone-connect] devices() failed: " .. (res and res.error or "nil"))
+			if deviceListRequest ~= request then
+				return
+			end
+			deviceListRequest = nil
+			if not res or res.error or res.timedOut or (res.exitCode and res.exitCode ~= 0) then
+				noctalia.log("[phone-connect] KDE Connect device discovery failed")
 				for id, device in pairs(devices) do
 					device.isReachable = false
 					messaging.connection(id, false)
@@ -624,6 +619,9 @@ local function refreshDevices()
 			fetchNext()
 		end
 	)
+	if not launched then
+		deviceListRequest = nil
+	end
 end
 
 connectionMonitor = require("./connection-service.luau").start(noctalia, {

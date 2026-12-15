@@ -10,6 +10,8 @@ local SYNC_TIMEOUT_SECONDS = 12
 local DEFERRED_REQUEST_TIMEOUT_SECONDS = 15
 local WATCHDOG_TIMEOUT_SECONDS = 35
 local SEND_CONFIRMATION_SECONDS = 30
+local REFRESH_DELAY_SECONDS = 2
+local REPLAY_DELAY_SECONDS = 6
 
 -- Start one watcher per service. The caller must invoke tick once per second.
 -- All tables below are session state; none are persisted to plugin storage.
@@ -19,7 +21,8 @@ function MessagingService.start(api, onConnection, onUnconfirmed)
 	local results = {}
 	local deferredRequests = {}
 	local sendChecks = {}
-	local observedSendRecords = {}
+	local nextSubmission = 0
+	local firstSeen = {}
 	local activeRequests = {}
 	local finishRequest -- Signals may corroborate a send before its process exits.
 
@@ -27,7 +30,8 @@ function MessagingService.start(api, onConnection, onUnconfirmed)
 	-- requests for that phone; both are checked when asynchronous replies arrive.
 	local generation = 0
 	local lastHeartbeat = 0
-	local watcherStarting = false
+	local watcherCheck
+	local activeStream
 	local watcherReady = false
 	local streamStalled = false
 	local command -- Forward declaration: ready events release deferred commands.
@@ -62,40 +66,75 @@ function MessagingService.start(api, onConnection, onUnconfirmed)
 		return devices[id]
 	end
 
+	-- Checks outlive the input that created them. A subsequent submission can
+	-- own this target by the time a phone record arrives.
+	local function resolveSend(check, status)
+		local target = check.target
+		local device = devices[check.cmd.device]
+		local copy = device.submissions[check.id]
+		if status == "unconfirmed" then
+			check.confirmBy = nil
+			copy.status = status
+		else
+			sendChecks[check] = nil
+			device.submissions[check.id] = nil
+		end
+		if pending[target] == check.slot or results[target] == check.slot then
+			finishRequest(target, check.cmd, status == "sent", status, copy)
+			check.slot = results[target]
+		end
+		snapshotDirty = true
+	end
+
 	local function invalidateSends(id)
-		for target, check in pairs(sendChecks) do
+		for check in pairs(sendChecks) do
 			if not id or check.cmd.device == id then
-				sendChecks[target] = nil
-				activeRequests[target] = nil
-				finishRequest(
-					target,
-					check.cmd,
-					false,
-					"Connection changed; check the phone before retrying."
-				)
+				sendChecks[check] = nil
+				if check.confirmBy then
+					resolveSend(check, "unconfirmed")
+				elseif not check.accepted then
+					activeRequests[check.target] = nil
+					finishRequest(
+						check.target,
+						check.cmd,
+						false,
+						"Connection changed; check the phone before retrying."
+					)
+				end
 			end
 		end
 	end
 
 	local function observeSend(id, message)
-		local identity = message.thread .. ":" .. message.id .. ":" .. tostring(message.date)
-		local observed = observedSendRecords[id] or {}
-		if observed[identity] then
+		-- Index each phone row once instead of copying the entire history into
+		-- every outstanding check. Zero means cached before any send or claimed.
+		local identity = message.thread .. ":" .. message.id
+		firstSeen[id] = firstSeen[id] or {}
+		local seen = firstSeen[id]
+		seen[identity] = seen[identity] or nextSubmission
+		if seen[identity] == 0 or (message.type ~= 2 and message.type ~= 5) then
 			return
 		end
-		for target, check in pairs(sendChecks) do
+		local match
+		for check in pairs(sendChecks) do
 			if
 				check.cmd.device == id
-				and Model.matchesSend(check.cmd, message, check.since, check.known)
+				and check.serial <= seen[identity]
+				and not check.observed
+				and (not match or check.serial < match.serial)
+				and Model.matchesSend(check.cmd, message, check.since)
 			then
-				observed[identity] = true
-				observedSendRecords[id] = observed
-				check.observed = message.type == 2 and "sent" or "failed"
-				if check.accepted then
-					sendChecks[target] = nil
-					finishRequest(target, check.cmd, check.observed == "sent", check.observed)
-				end
-				return -- One phone record must not corroborate two submissions.
+				match = check
+			end
+		end
+		if match then
+			-- One phone record must not corroborate two submissions. Also keep
+			-- matches found only in a thread snapshot in the open history.
+			seen[identity] = 0
+			Model.reduce(devices[id], { type = "message", message = message })
+			match.observed = message.type == 2 and "sent" or "failed"
+			if match.accepted then
+				resolveSend(match, match.observed)
 			end
 		end
 	end
@@ -135,6 +174,7 @@ function MessagingService.start(api, onConnection, onUnconfirmed)
 				onConnection(bridgeEvent.device, false)
 			end
 			devices[bridgeEvent.device] = nil
+			firstSeen[bridgeEvent.device] = nil
 		elseif bridgeEvent.device then
 			local deviceState = deviceFor(bridgeEvent.device)
 			if
@@ -221,12 +261,19 @@ function MessagingService.start(api, onConnection, onUnconfirmed)
 			snapshotChunkCount = 0
 		end
 		if bridgeEvent then
-			if streamStalled then
+			if
+				streamStalled
+				and (
+					bridgeEvent.type == "ready"
+					or (bridgeEvent.type == "heartbeat" and bridgeEvent.ready)
+				)
+			then
 				streamStalled = false
 				applyEvent({ type = "ready" })
 				for id in pairs(devices) do
 					command({ op = "sync", device = id })
 				end
+				return
 			end
 			applyEvent(bridgeEvent)
 		end
@@ -235,17 +282,23 @@ function MessagingService.start(api, onConnection, onUnconfirmed)
 	-- Start the long-running signal subscription after checking Python/Gio.
 	-- No history command is released until the helper announces ready.
 	local function startWatcher()
-		if watcherStarting then
+		if watcherCheck and now() < watcherCheck.deadline then
 			return
 		end
-		watcherStarting = true
+		local check = { deadline = now() + REQUEST_TIMEOUT_MS / 1000 }
+		watcherCheck = check
+		activeStream = nil
+		lastHeartbeat = now()
 		streamStalled = false
 		watcherReady = false
 		bridgeStatus = "starting"
 		snapshotChunks = {}
 		snapshotChunkCount = 0
 		local launched = api.runAsync({ "python3", helperPath, "check" }, function(processResult)
-			watcherStarting = false
+			if watcherCheck ~= check then
+				return
+			end
+			watcherCheck = nil
 			local result = decodeObject(processResult and processResult.stdout)
 			if not processResult or processResult.exitCode ~= 0 or not result or not result.ok then
 				bridgeStatus = "unavailable"
@@ -256,16 +309,21 @@ function MessagingService.start(api, onConnection, onUnconfirmed)
 				return
 			end
 			local quoted = "'" .. helperPath:gsub("'", "'\\''") .. "'"
-			local ok = api.runStream("exec python3 -u " .. quoted .. " watch", receiveStreamLine)
+			activeStream = check
+			local ok = api.runStream("exec python3 -u " .. quoted .. " watch", function(line)
+				if activeStream == check then
+					receiveStreamLine(line)
+				end
+			end)
 			if not ok then
 				bridgeStatus = "unavailable"
 				bridgeError = "Could not start the KDE Connect bridge"
 			end
 			lastHeartbeat = now()
 			publish()
-		end)
+		end, REQUEST_TIMEOUT_MS)
 		if not launched then
-			watcherStarting = false
+			watcherCheck = nil
 			bridgeStatus = "unavailable"
 			lastHeartbeat = now()
 			bridgeError = "Install Python 3 and PyGObject to use messages and notifications."
@@ -273,20 +331,101 @@ function MessagingService.start(api, onConnection, onUnconfirmed)
 		end
 	end
 
-	-- SMS drafts clear only after a matching sent row is observed. Notification
-	-- replies have no observable sent record, so retain their acceptance semantics.
-	finishRequest = function(target, command, ok, message)
+	-- Park the submitted text behind a fresh native input. A failed phone
+	-- record can restore it, and typing the next draft detaches it permanently.
+	local function acceptSend(check)
+		check.accepted = true
+		if check.observed then
+			resolveSend(check, check.observed)
+			return
+		end
+		local cmd = check.cmd
+		local device = devices[cmd.device]
+		local thread = device.threads[cmd.thread]
+		check.confirmBy = now() + SEND_CONFIRMATION_SECONDS
+		check.refreshAt = now() + REFRESH_DELAY_SECONDS
+		check.slot.confirming = true
+		check.slot.submission = check.id
+		device.submissions[check.id] = {
+			id = check.id,
+			serial = check.serial,
+			target = check.target,
+			thread = cmd.thread,
+			destination = cmd.destination,
+			addresses = thread and thread.addresses or { cmd.destination },
+			body = cmd.text,
+			date = check.since * 1000,
+			outgoing = true,
+			status = "submitted",
+		}
+		local drafts = api.state.get("pc.drafts") or {}
+		local draft = drafts[check.target]
+		if draft and draft.text == cmd.text then
+			draft.submission = check.id
+			draft.rev = (draft.rev or 0) + 1
+			api.state.set("pc.drafts", drafts)
+		end
+		publish()
+	end
+
+	-- A read is never a send retry. Do not pass the text, disturb pagination
+	-- or let a failed read replace the result of the original request.
+	local function refreshSend(check)
+		local cmd = check.cmd
+		local read = {
+			op = check.refreshed and "sms_recent" or "sms_refresh",
+			device = cmd.device,
+			thread = cmd.thread,
+			destination = cmd.destination,
+		}
+		check.refreshAt = not check.refreshed and now() + REPLAY_DELAY_SECONDS or nil
+		check.refreshed = true
+		api.runAsync({ "python3", helperPath, "request", api.json.encode(read) }, function(result)
+			if not sendChecks[check] or not result or result.exitCode ~= 0 then
+				return
+			end
+			local reply = decodeObject(result.stdout)
+			if reply and reply.ok then
+				for _, event in ipairs(reply.events or {}) do
+					if event.device == cmd.device and event.type == "message" then
+						applyEvent(event)
+					end
+				end
+			end
+		end, REQUEST_TIMEOUT_MS)
+	end
+
+	finishRequest = function(target, command, ok, message, copy)
 		pending[target] = nil
 		results[target] = { ok = ok, message = message, requestId = command.requestId }
+		if command.thread and (message == "sent" or message == "failed") then
+			-- Render the status on the actual phone row, even if a newer
+			-- incoming message is already at the bottom of the chat.
+			results[target].inThread = true
+		elseif message == "unconfirmed" and copy then
+			results[target].submission = copy.id
+		end
 		if command.op == "sms_send" and message == "unconfirmed" and onUnconfirmed then
 			onUnconfirmed(command.device)
 		end
-		if ok and (command.op == "sms_send" or command.op == "notification_reply") then
+		if
+			(ok and command.op == "notification_reply")
+			or (command.op == "sms_send" and (ok or message == "failed"))
+		then
 			local drafts = api.state.get("pc.drafts") or {}
 			local draft = drafts[target]
-			if draft and draft.text == command.text then
-				draft.text = ""
-				draft.rev = (draft.rev or 0) + 1
+			if
+				draft
+				and draft.text == command.text
+				and (not copy or draft.submission == copy.id)
+			then
+				draft.submission = nil
+				if ok then
+					draft.text = ""
+				end
+				if not copy or not ok then
+					draft.rev = (draft.rev or 0) + 1
+				end
 				api.state.set("pc.drafts", drafts)
 			end
 		end
@@ -307,7 +446,10 @@ function MessagingService.start(api, onConnection, onUnconfirmed)
 		end
 		local deviceState = deviceFor(id)
 		local target = cmd.target or (id .. ":" .. cmd.op)
-		if pending[target] then
+		if pending[target] and not pending[target].confirming then
+			return
+		end
+		if cmd.op == "sms_send" and Model.awaitingCopy(deviceState, target, cmd.text) then
 			return
 		end
 		cmd.requestId = cmd.requestId or tostring(api.nowMs())
@@ -352,21 +494,25 @@ function MessagingService.start(api, onConnection, onUnconfirmed)
 			deviceState.history[cmd.thread] = history
 		end
 		publish()
+		local request = { cmd = cmd, deadline = now() + REQUEST_TIMEOUT_MS / 1000 }
 		if cmd.op == "sms_send" then
-			local known = {}
-			for _, message in pairs(deviceState.threads) do
-				known[message.thread .. ":" .. message.id] = true
-			end
-			for _, messages in pairs(deviceState.messages) do
-				for _, message in pairs(messages) do
-					known[message.thread .. ":" .. message.id] = true
+			-- A manual retry of identical text supersedes its old check. Keep
+			-- the local copy, but don't let it claim the new send's phone row.
+			for check in pairs(sendChecks) do
+				if check.target == target and check.cmd.text == cmd.text then
+					sendChecks[check] = nil
 				end
 			end
-			sendChecks[target] = { cmd = cmd, since = now(), known = known }
+			nextSubmission = nextSubmission + 1
+			request.id = "local:" .. tostring(nextSubmission)
+			request.serial = nextSubmission
+			request.target = target
+			request.slot = pending[target]
+			request.since = now()
+			sendChecks[request] = true
 		end
 		local requestDeviceEpoch, requestGeneration, notificationRevision =
 			deviceState.epoch or 0, generation, deviceState.notificationRevision or 0
-		local request = { cmd = cmd, deadline = now() + REQUEST_TIMEOUT_MS / 1000 }
 		activeRequests[target] = request
 		local launched = api.runAsync(
 			{ "python3", helperPath, "request", api.json.encode(cmd) },
@@ -380,7 +526,7 @@ function MessagingService.start(api, onConnection, onUnconfirmed)
 					or (deviceState.epoch or 0) ~= requestDeviceEpoch
 					or devices[id] ~= deviceState
 				then
-					sendChecks[target] = nil
+					sendChecks[request] = nil
 					finishRequest(
 						target,
 						cmd,
@@ -433,20 +579,16 @@ function MessagingService.start(api, onConnection, onUnconfirmed)
 						end
 					end
 				end
-				if ok and cmd.op == "sms_send" then
-					local check = sendChecks[target]
-					check.accepted = true
-					if check.observed then
-						sendChecks[target] = nil
-						finishRequest(target, cmd, check.observed == "sent", check.observed)
-					else
-						check.deadline = now() + SEND_CONFIRMATION_SECONDS
-						pending[target].confirming = true
-						publish()
+				if cmd.op == "sms_send" then
+					if not sendChecks[request] then
+						return -- A connection event already invalidated the request.
 					end
-					return
+					if ok then
+						acceptSend(request)
+						return
+					end
+					sendChecks[request] = nil
 				end
-				sendChecks[target] = nil
 				finishRequest(
 					target,
 					cmd,
@@ -462,7 +604,7 @@ function MessagingService.start(api, onConnection, onUnconfirmed)
 		)
 		if not launched then
 			activeRequests[target] = nil
-			sendChecks[target] = nil
+			sendChecks[request] = nil
 			finishRequest(target, cmd, false, "Could not start Python 3")
 		end
 	end
@@ -473,7 +615,7 @@ function MessagingService.start(api, onConnection, onUnconfirmed)
 		for target, request in pairs(activeRequests) do
 			if now() >= request.deadline then
 				activeRequests[target] = nil
-				sendChecks[target] = nil
+				sendChecks[request] = nil
 				finishRequest(
 					target,
 					request.cmd,
@@ -482,12 +624,11 @@ function MessagingService.start(api, onConnection, onUnconfirmed)
 				)
 			end
 		end
-		for target, check in pairs(sendChecks) do
-			if check.deadline and now() >= check.deadline then
-				-- Keep observing for a late phone record until another send replaces
-				-- this check. Never retry automatically: the outcome is unknown.
-				check.deadline = nil
-				finishRequest(target, check.cmd, false, "unconfirmed")
+		for check in pairs(sendChecks) do
+			if check.confirmBy and now() >= check.confirmBy then
+				resolveSend(check, "unconfirmed")
+			elseif check.confirmBy and check.refreshAt and now() >= check.refreshAt then
+				refreshSend(check)
 			end
 		end
 		for target, item in pairs(deferredRequests) do
@@ -528,19 +669,20 @@ function MessagingService.start(api, onConnection, onUnconfirmed)
 		if changed or snapshotDirty then
 			publish()
 		end
-		if now() - lastHeartbeat > WATCHDOG_TIMEOUT_SECONDS and not watcherStarting then
-			lastHeartbeat = now()
+		if now() - lastHeartbeat > WATCHDOG_TIMEOUT_SECONDS then
+			local inspectedAt = now()
+			lastHeartbeat = inspectedAt
 			if watcherReady then
 				-- A live helper process is not proof that subscriptions still work.
-				-- Stop signal-dependent sends while it is silent. A resumed stream
-				-- resynchronizes reads; a dead process is restarted below.
+				-- Defer signal-dependent commands until the stream has recovered.
+				-- The helper exits on a prolonged stall and is restarted below.
 				streamStalled = true
 				applyEvent({ type = "reset" })
 				bridgeError = "Phone connection updates stopped. Refresh to reconnect."
 				publish()
 			end
 			api.processMatches(function(running)
-				if not running then
+				if not running and lastHeartbeat == inspectedAt then
 					startWatcher()
 				end
 			end, helperPath, "watch")

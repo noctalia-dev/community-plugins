@@ -15,6 +15,7 @@ import json
 import os
 import quopri
 import re
+import signal
 import sys
 import tempfile
 import time
@@ -27,7 +28,9 @@ ROOT = "/modules/kdeconnect"
 DEVICE = SERVICE + ".device"
 PROPERTIES = "org.freedesktop.DBus.Properties"
 PAGE_SIZE = 50
+RECENT_MESSAGES = 5
 MAX_PHOTO_BYTES = 256 * 1024
+WATCH_TIMEOUT_SECONDS = 60
 
 
 class DependencyError(RuntimeError):
@@ -363,6 +366,7 @@ class Bridge:
         self.bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
         self.loop = GLib.MainLoop()
         self.pending_snapshots = set()
+        self.watch_ready = False
 
     def call(self, path, interface, method, signature=None, args=()):
         """Invoke a method with an explicit GVariant argument signature."""
@@ -506,6 +510,40 @@ class Bridge:
         conversation_interface = DEVICE + ".conversations"
         if operation == "connection_check":
             return [self.check_connection(device)]
+        if operation == "sms_refresh":
+            # The conversations interface pages the desktop cache. Ask the SMS
+            # plugin for fresh rows from the phone, even for a fully cached chat.
+            if command.get("thread"):
+                self.call(
+                    path + "/sms",
+                    DEVICE + ".sms",
+                    "requestConversation",
+                    "(xxx)",
+                    (int(command["thread"]), -1, RECENT_MESSAGES),
+                )
+            else:
+                self.call(path, conversation_interface, "requestAllConversationThreads")
+            return []
+        if operation == "sms_recent":
+            # Replay after the phone has had time to respond. The daemon may
+            # have announced only a newer incoming message from the same batch.
+            if command.get("thread"):
+                self.call(
+                    path,
+                    conversation_interface,
+                    "requestConversation",
+                    "(xii)",
+                    (int(command["thread"]), 0, RECENT_MESSAGES),
+                )
+                return []
+            records = unpack(self.call(path, conversation_interface, "activeConversations"))[0]
+            destination = normalize_number(command["destination"])
+            return [
+                {"type": "message", "device": device, "message": item}
+                for item in map(decode_message, records)
+                if len(item["addresses"]) == 1
+                and normalize_number(item["addresses"][0]) == destination
+            ]
         if operation == "sync":
             events = self.snapshot(device)
             capabilities = events[0].get("capabilities", {})
@@ -686,6 +724,7 @@ class Bridge:
             )[0]
             for device in devices:
                 self.snapshot_later(device)
+            self.watch_ready = True
             emit({"type": "ready"})
         except self.GLib.Error as exc:
             emit({"type": "error", "message": safe_error(exc)})
@@ -693,12 +732,16 @@ class Bridge:
     def owner_changed(self, _bus, _sender, _path, _interface, _signal, params, _data=None):
         """Invalidate outstanding requests when the daemon's bus owner changes."""
         _name, _old, new = unpack(params)
+        self.watch_ready = False
         emit({"type": "reset"})
         if new:
             self.initial()
 
     def watch(self):
         """Subscribe before snapshots and announce readiness before any history load."""
+        # A blocked GLib callback or stdout pipe cannot emit a heartbeat. Let
+        # this helper exit so Noctalia can start a fresh subscription.
+        signal.alarm(WATCH_TIMEOUT_SECONDS)
         self.bus.signal_subscribe(
             SERVICE, None, None, None, None, self.Gio.DBusSignalFlags.NONE, self.signal
         )
@@ -714,11 +757,17 @@ class Bridge:
         self.initial()
 
         def heartbeat():
-            emit({"type": "heartbeat"})
+            if not self.watch_ready:
+                self.initial()
+            emit({"type": "heartbeat", "ready": self.watch_ready})
+            signal.alarm(WATCH_TIMEOUT_SECONDS)
             return True
 
         self.GLib.timeout_add_seconds(10, heartbeat)
-        self.loop.run()
+        try:
+            self.loop.run()
+        finally:
+            signal.alarm(0)
 
 
 def safe_error(exc):

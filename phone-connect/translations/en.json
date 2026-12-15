@@ -217,9 +217,11 @@
     "collapse_contact": "Hide phone numbers",
     "numbers_count": "{count} numbers",
     "reconnect": "Reconnect and refresh",
-    "confirming": "Waiting for a sent message from the phone…",
-    "phone_sent": "Phone reports this message as sent. Recipient delivery is not confirmed.",
-    "phone_failed": "Phone reports this message failed. Draft kept; check the phone before retrying.",
-    "unconfirmed": "SMS not confirmed. The phone may still be connected. Draft kept; check it on the phone before retrying."
+    "confirming": "Accepted by KDE Connect. Checking phone history…",
+    "submitted": "Accepted by KDE Connect",
+    "phone_sent": "Sent by phone",
+    "phone_failed": "Your phone reported a send failure.",
+    "unconfirmed": "No phone update. Check your phone before resending.",
+    "restore_draft": "Restore draft"
   }
 }

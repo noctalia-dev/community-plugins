@@ -49,21 +49,32 @@ local function viewFor(id)
 	return preferences.devices[id]
 end
 
--- Targets include device and conversation/notification identity. rev changes
--- after a corroborated SMS (or accepted notification reply) to clear the input.
+-- Submitted text belongs to its local chat bubble until the phone responds.
+-- Never seed a fresh input with a message that might already have been sent.
 local function draftFor(target)
 	local drafts = noctalia.state.get("pc.drafts") or {}
 	if not drafts[target] then
 		drafts[target] = { text = "", rev = 0 }
 		noctalia.state.set("pc.drafts", drafts)
 	end
-	return drafts[target]
+	local draft = drafts[target]
+	if draft.submission then
+		return { text = "", rev = draft.rev }
+	end
+	return draft
 end
 
-local function setDraft(target, value)
+local function setDraft(target, value, revision)
 	local drafts = noctalia.state.get("pc.drafts") or {}
 	local draft = drafts[target] or { rev = 0 }
+	if revision and draft.rev ~= revision then
+		return -- Ignore callbacks from an input that was already replaced.
+	end
 	draft.text = value
+	draft.submission = nil
+	if not revision then
+		draft.rev = draft.rev + 1
+	end
 	drafts[target] = draft
 	noctalia.state.set("pc.drafts", drafts)
 end
@@ -161,6 +172,7 @@ local function compose(id, number, name)
 	view.recipient = number
 	view.recipientName = name
 	view.composing = true
+	view.messageOffset = 0
 	view.showThread = true
 	preferences.tab = "messages"
 	saveView()
@@ -270,11 +282,41 @@ local function header(devices, order, device)
 	return ui.row({ gap = 10, align = "center" }, children)
 end
 
--- Draft edits stay local. Only the service clears corroborated SMS text; pending
--- requests disable the input and Send to prevent duplicate submissions.
+-- Put all variable-height feedback in the scrollable content. The fixed
+-- composer below it always occupies exactly one input row.
+local function addSendStatus(rows, target, state)
+	local pending, result = state.pending[target], state.results[target]
+	if pending then
+		if not pending.submission then
+			table.insert(rows, note(t(pending.confirming and "chat.confirming" or "chat.sending")))
+		end
+	elseif result and not result.submission and not result.inThread then
+		local messages = {
+			sent = "chat.phone_sent",
+			failed = "chat.phone_failed",
+			unconfirmed = "chat.unconfirmed",
+		}
+		local key = messages[result.message]
+		table.insert(
+			rows,
+			note(
+				key and t(key) or (result.ok and t("chat.accepted") or result.message),
+				not result.ok and result.message ~= "unconfirmed"
+			)
+		)
+	end
+end
+
 local function composer(id, target, state, command, allowed)
 	local draft = draftFor(target)
-	local pending, result = state.pending[target] ~= nil, state.results[target]
+	local pending = state.pending[target]
+	local sending = pending and not pending.confirming
+	local function canSend(text)
+		return allowed
+			and not sending
+			and text:match("%S") ~= nil
+			and not Model.awaitingCopy(state.devices[id], target, text)
+	end
 	local lines = 0
 	for line in (draft.text .. "\n"):gmatch("(.-)\n") do
 		lines = lines
@@ -290,9 +332,12 @@ local function composer(id, target, state, command, allowed)
 			submitOnEnter = false,
 			height = height,
 			flexGrow = 1,
-			enabled = not pending,
+			enabled = not sending,
 			onChange = function(value)
-				setDraft(target, value)
+				if sending then
+					return
+				end
+				setDraft(target, value, draft.rev)
 				render()
 			end,
 		}),
@@ -301,49 +346,29 @@ local function composer(id, target, state, command, allowed)
 		controls,
 		button("panel.sms_send", "send", function()
 			local current = draftFor(target)
-			if state.pending[target] or not allowed or current.text:match("^%s*$") then
+			if current.rev ~= draft.rev or not canSend(current.text) then
 				return
+			end
+			if command.op == "sms_send" then
+				viewFor(id).messageOffset = 0
 			end
 			command.device = id
 			command.text = current.text
 			command.target = target
 			send(command)
 		end, {
-			enabled = allowed and not pending and draft.text:match("%S") ~= nil,
+			enabled = canSend(draft.text),
 			variant = "primary",
 			width = 90,
 			height = 40,
 		})
 	)
-	local children = { ui.row({ gap = 8, align = "end" }, controls) }
-	if pending then
-		table.insert(
-			children,
-			note(t(state.pending[target].confirming and "chat.confirming" or "chat.sending"))
-		)
-	elseif result then
-		local messages = {
-			sent = "chat.phone_sent",
-			failed = "chat.phone_failed",
-			unconfirmed = "chat.unconfirmed",
-		}
-		table.insert(
-			children,
-			note(
-				messages[result.message] and t(messages[result.message])
-					or (result.ok and t("chat.accepted") or result.message),
-				not result.ok
-			)
-		)
-	end
-	return ui.column({
+	return ui.row({
 		key = "composer-row:" .. target,
-		gap = 6,
-		padding = 0,
-		align = "stretch",
-		height = height + ((pending or result) and 54 or 0),
-		fill = "surface/0",
-	}, children)
+		gap = 8,
+		align = "end",
+		height = height,
+	}, controls)
 end
 
 -- Shared by Contacts and New message. Expansion reveals every number, while
@@ -562,16 +587,14 @@ local function threadView(id, deviceMessages, state)
 				end),
 			})
 		)
+		local target = id .. ":sms:" .. (view.thread or ("new:" .. view.recipient))
 		local bubbles, history = {}, view.thread and deviceMessages.history[view.thread]
-		if message then
-			local messages = Model.sorted(deviceMessages.messages[view.thread])
-			if #messages == 0 then
-				messages = { message }
-			end
-			local offset = math.min(
-				view.messageOffset or 0,
-				math.floor((#messages - 1) / messagePageSize) * messagePageSize
-			)
+		local messages = Model.timeline(deviceMessages, target, view.thread)
+		local offset = math.min(
+			view.messageOffset or 0,
+			math.floor(math.max(0, #messages - 1) / messagePageSize) * messagePageSize
+		)
+		if message or #messages > offset + messagePageSize then
 			table.insert(
 				bubbles,
 				button(
@@ -580,7 +603,7 @@ local function threadView(id, deviceMessages, state)
 					function()
 						view.messageOffset = offset + messagePageSize
 						saveView()
-						if #messages <= offset + messagePageSize then
+						if message and #messages <= offset + messagePageSize then
 							send({
 								op = "history",
 								device = id,
@@ -599,17 +622,38 @@ local function threadView(id, deviceMessages, state)
 			if history and (history.error or history.incomplete) then
 				table.insert(bubbles, note(t("chat.history_hint"), history.error))
 			end
+		end
+		if #messages > 0 then
+			local canRestore = draftFor(target).text == ""
 			for i = math.min(offset + messagePageSize, #messages), offset + 1, -1 do
 				local item = messages[i]
+				local status = item.outgoing and "chat.outgoing" or "chat.incoming"
+				if item.status then
+					status = "chat." .. item.status
+				elseif item.type == 2 then
+					status = "chat.phone_sent"
+				elseif item.type == 5 then
+					status = "chat.phone_failed"
+				end
 				local content = {
 					label(item.body or "", { fontSize = 13, maxLines = 0 }),
-					label(
-						timeText(item.date)
-							.. " · "
-							.. t(item.outgoing and "chat.outgoing" or "chat.incoming"),
-						{ fontSize = 10, color = "on_surface_variant" }
-					),
+					label(timeText(item.date) .. " · " .. t(status), {
+						fontSize = 10,
+						color = item.type == 5 and "error" or "on_surface_variant",
+						maxLines = 0,
+					}),
 				}
+				if item.status == "unconfirmed" then
+					table.insert(
+						content,
+						button("chat.restore_draft", "pencil", function()
+							if draftFor(target).text == "" then
+								setDraft(target, item.body)
+								render()
+							end
+						end, { variant = "ghost", enabled = canRestore })
+					)
+				end
 				if (item.attachments or 0) > 0 then
 					table.insert(
 						content,
@@ -621,7 +665,7 @@ local function threadView(id, deviceMessages, state)
 				table.insert(
 					bubbles,
 					ui.column({
-						key = "message:" .. id .. ":" .. item.thread .. ":" .. item.id,
+						key = "message:" .. id .. ":" .. (item.thread or target) .. ":" .. item.id,
 						gap = 6,
 						padding = 12,
 						radius = 10,
@@ -640,6 +684,8 @@ local function threadView(id, deviceMessages, state)
 				)
 			end
 		end
+		addSendStatus(bubbles, target, state)
+		local sendState = state.pending[target] or state.results[target]
 		table.insert(
 			children,
 			ui.scroll({
@@ -647,9 +693,9 @@ local function threadView(id, deviceMessages, state)
 				flexGrow = 1,
 				gap = 10,
 				stickToBottom = true,
+				scrollToBottomRev = sendState and tonumber(sendState.requestId) or 0,
 			}, bubbles)
 		)
-		local target = id .. ":sms:" .. (view.thread or ("new:" .. view.recipient))
 		table.insert(
 			children,
 			composer(
@@ -673,7 +719,7 @@ local function messagesView(id, deviceMessages, state)
 		return threadView(id, deviceMessages, state)
 	end
 	local matches = {}
-	for _, thread in ipairs(Model.sorted(deviceMessages.threads)) do
+	for _, thread in ipairs(Model.previews(deviceMessages)) do
 		if Model.matches(deviceMessages, thread, view.search) then
 			table.insert(matches, thread)
 		end
@@ -684,13 +730,19 @@ local function messagesView(id, deviceMessages, state)
 		table.insert(
 			rows,
 			ui.column({
-				key = "thread:" .. id .. ":" .. thread.thread,
+				key = "thread:" .. id .. ":" .. (thread.thread or thread.target),
 				gap = 5,
 				padding = 12,
 				radius = 9,
-				fill = view.thread == thread.thread and "primary/0.13" or "surface/0.5",
+				fill = (view.thread == thread.thread and view.recipient == thread.destination)
+						and "primary/0.13"
+					or "surface/0.5",
 				onClick = function()
-					selectThread(id, thread.thread)
+					if thread.thread then
+						selectThread(id, thread.thread)
+					else
+						compose(id, thread.destination, Model.title(deviceMessages, thread))
+					end
 				end,
 			}, {
 				label(
@@ -701,7 +753,10 @@ local function messagesView(id, deviceMessages, state)
 					thread.body or "",
 					{ fontSize = 12, maxLines = 2, color = "on_surface_variant" }
 				),
-				label(timeText(thread.date), { fontSize = 10, color = "on_surface_variant" }),
+				label(
+					timeText(thread.date) .. (thread.status and " · " .. t("chat.submitted") or ""),
+					{ fontSize = 10, color = "on_surface_variant", maxLines = 1 }
+				),
 			})
 		)
 	end
@@ -825,6 +880,7 @@ local function notificationsView(id, deviceMessages, state)
 			table.insert(children, note(result.message, true))
 		end
 		if item.replyId and item.replyId ~= "" then
+			addSendStatus(children, target .. ":" .. item.replyId, state)
 			table.insert(
 				children,
 				composer(

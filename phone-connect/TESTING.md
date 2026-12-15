@@ -34,7 +34,7 @@ guidance. Lua tests cover missing Python, a failed dependency probe, prompt
 command failure with draft retention, successful recovery, the notice on all
 three enhanced tabs, and Device actions while the helper is unavailable.
 
-All 23 Python tests and the Lua suites pass. Repository validation passes for
+All 26 Python tests and the Lua suites pass. Repository validation passes for
 299 manifests. Plugin lint reports no errors and one existing unused-setting
 warning for `migrated_notice`.
 
@@ -42,12 +42,25 @@ Stalled-send regressions cover backend acceptance without phone confirmation,
 sent/failed/outbox records, wrong threads/recipients, cached records, late phone
 records, events arriving before method completion, edited drafts, disconnects,
 missing subprocess callbacks and ignoring expired callbacks. Watcher tests cover
-a silent but running helper and recovery after heartbeats resume. Device tests
-check that explicit Refresh reconnects before reading caches and that discovery
-failures remove stale reachable flags. Panel tests cover the waiting, unconfirmed
-and phone-sent labels. These checks use synthetic data, not real SMS sends.
+a silent helper, daemon discovery retries, recovery after verified heartbeats,
+and a missing startup callback. Device tests check that explicit Refresh
+reconnects before reading caches, that late discovery results are ignored, and
+that discovery failures remove stale reachable flags. Tests exercise the fresh
+phone read and subsequent desktop replay, new recipients, two submissions in
+one thread, a late snapshot, and duplicate suppression. Panel checks cover
+the submitted bubble, typing the next message, restoring without sending,
+and a long error above a full-height input. These checks use synthetic data.
 
 ## Completed native checks
+
+Noctalia 5.7.0 on a headless Sway display with synthetic data, 1366×768 at
+1.5× scale, showed wrapping errors above a five-line draft and the submitted
+and missing-update states in all three placements. The compact view also
+kept **Restore draft** and the composer inside the panel.
+In a separate run, the native service and panel used a simulated bridge.
+Two successive submissions appeared as local copies, then each matching
+sent record replaced one copy. A subsequent incoming message had its own
+status. The simulated bridge received exactly two send commands.
 
 Environment: Noctalia 5.4.0, KDE Connect 26.08.2, Hyprland and 1.333 display scale.
 

@@ -34,7 +34,7 @@ Noctalia shared state is session memory, cleared when the plugin stops.
 | `pc.trTable` | Device service: flattened translation keys with English fallback. |
 | `pc.cmd` | UI/IPC command channel consumed by the service. Each command has an operation, optional device/arguments and a sequence number. |
 | `pc.messaging` | Messaging service: `{devices, pending, results, error, bridgeStatus}`. Device entries contain contacts, threads, fetched messages, notifications, calls, capabilities and loading state. |
-| `pc.drafts` | Panel edits; the service clears corroborated SMS text or accepted notification replies. Maps a target to `{text, rev}`. |
+| `pc.drafts` | Panel edits keyed by target. Each entry has `text`, `rev` and an optional `submission` identifying text held behind an empty input. |
 | `pc.view` | Panel: active tab, compact mode and per-device selection/search/page preferences. |
 
 `messaging-model.luau` defines the device record. Its principal collections are:
@@ -43,6 +43,7 @@ Noctalia shared state is session memory, cleared when the plugin stops.
 contacts[]                    decoded contacts with numbers and optional photo paths
 threads[threadId]              latest message for each conversation
 messages[threadId][messageId]  fetched history merged by identity
+submissions[localId]          session copies of accepted SMS missing a terminal phone record
 history[threadId]              loading, start offset, counts and deadline
 notifications[notificationId]  current mirrored notifications and available actions
 calls[]                       up to 20 observed call events, newest first
@@ -101,30 +102,37 @@ empty caches or a disconnected phone. Commands fail promptly while unavailable,
 retaining drafts. The watcher health check retries startup after 35 seconds;
 a successful `ready` event clears the error and restores the enhanced tabs.
 
-The service allows one pending request per target. SMS targets include the
-device and thread or recipient; notification replies also include notification
-and reply-action identity. This isolates drafts and prevents duplicate sends.
+Each target allows one helper submission at a time. An SMS target identifies
+the device and thread or recipient. Notification replies also identify the
+notification and reply action. A 15-second deadline unlocks stalled helper
+requests. Late process callbacks cannot complete a newer request.
 
-A successful helper request means backend acceptance. It does not establish
-delivery. SMS remains pending for up to 30 seconds after acceptance, waiting for
-an unseen sent (Android type 2) or failed (type 5) record with the submitted text
-and thread, or the exact single recipient for a new conversation. Its timestamp
-must be at least the submission time minus five seconds, allowing small clock
-differences. Records cached before submission, incoming messages, drafts,
-outbox/queued records, other threads and other devices cannot corroborate a send.
-This is best-effort correlation: KDE Connect exposes no per-request receipt ID,
-and a matching phone record still does not prove delivery to the recipient.
+KDE Connect acceptance starts background confirmation. The panel overlays
+the submitted text on previews and chat history without modifying the phone's
+pagination offsets. A new draft revision creates an empty native input because
+the host uses `value` only at creation. The previous draft retains its submission
+ID until the user edits it or a matching phone record arrives. Different text
+can be submitted immediately. Identical text stays blocked for up to 30 seconds.
 
-Only a matching sent SMS, or an accepted notification reply, clears its draft,
-and only if the text still equals the submitted text. Failed or uncertain
-requests retain text. An unconfirmed SMS unlocks the composer with a warning;
-late matching records can still resolve it until another submission or a
-connection change. There are no automatic retries. Phone signals can arrive
-before the helper returns, so observation and method acceptance are tracked
-separately. A 15-second service deadline also unlocks a request whose subprocess
-callback never arrives; its eventual callback cannot complete a newer request.
-The draft revision changes on clearing so the native input is recreated with
-the new value; the host treats an input's `value` as its initial value.
+After two seconds without an update, `sms_refresh` asks the phone for five
+recent messages via the SMS interface. Six seconds later `sms_recent` replays
+the newest desktop rows through the conversations interface. New recipients
+have no thread ID, so the helper requests thread summaries and then reads only
+exact single-recipient matches from that cache. Neither read includes the
+message text in its arguments or submits a message.
+
+The service tracks each submission separately, including signals arriving before
+the helper returns. A per-device index records the latest submission sequence
+when each phone row first appeared. A row can match only once and only a send
+already started when it appeared. The body, device and thread (or exact single
+recipient) must match, with five seconds of clock tolerance. Only sent (Android
+type 2) and failed (type 5) rows resolve a send. KDE Connect provides no receipt
+ID or recipient delivery guarantee.
+
+After 30 seconds the local copy offers **Restore draft**. A late record can
+still replace it until a connection change or a manual retry of identical text.
+Only the current submission can clear or restore its original draft. Notification
+replies clear unchanged drafts on acceptance. The service never retries sends.
 
 Requests capture the daemon generation and device epoch. A daemon reset or
 device disconnect invalidates responses from the previous connection. A
@@ -133,20 +141,23 @@ removed while that request was in flight.
 
 History and SMS requests wait until the watch subscription is ready. A request fetches
 50 messages, with contents arriving through signals. The helper emits a
-heartbeat every 10 seconds. The service uses a 15-second subprocess timeout,
-12-second loading window, 15-second deferred-read deadline and 35-second watcher
-health threshold. An incomplete history page remains eligible for another read;
-an empty response does not establish that phone permissions are missing.
+heartbeat every 10 seconds with the daemon readiness state. The service uses a
+15-second subprocess timeout, 12-second loading window, 15-second deferred-read
+deadline and 35-second watcher health threshold. An incomplete history page
+remains eligible for another read; an empty response does not establish that
+phone permissions are missing.
 
 Daemon owner changes rebuild the watch snapshot. If the helper exits, the
 service checks for a matching process before starting a replacement. Noctalia
 terminates owned streams when the service reloads or stops.
 
-Only watch output refreshes the subscription watchdog; request snapshots cannot
-mask a dead stream. A silent but running watcher invalidates sends and defers
-new SMS until stream events resume, then resynchronizes reads. Watch connection
-events update `pc.devices`; device polling feeds disconnects back to messaging
-and triggers a snapshot on reconnection. Discovery failures mark devices offline.
+Only watch output refreshes the subscription watchdog. A silent watcher
+invalidates sends and defers new SMS until the watcher confirms readiness, then
+resynchronizes reads. The helper exits after 60 seconds without a heartbeat so
+the service can start a replacement. If daemon discovery fails during startup,
+the helper retries it before advertising readiness. Watch connection events
+update `pc.devices`; device polling feeds disconnects back to messaging and
+triggers a snapshot on reconnection. Discovery failures mark devices offline.
 The user-triggered Refresh runs `kdeconnect-cli --refresh` (global rediscovery)
 before local reads and the selected phone's sync. Neither daemon reachability
 nor a helper heartbeat verifies phone liveness, hence the **Link reported** label.
@@ -164,8 +175,8 @@ can also emit that signal. A missing media plugin is unsupported, not offline.
 Successful checks run about every 30 seconds. Two failed probes trigger global
 rediscovery. Offline paired devices also trigger it. A global 30-second cooldown
 and one in-flight reconnect prevent per-phone storms; each phone backs off from
-30 seconds to five minutes, resetting only after a successful check. CLI success
-does not establish recovery. `connectionStatus` on `pc.devices` drives Connected,
+30 seconds to five minutes, resetting when a check succeeds or is unsupported.
+CLI success does not establish recovery. `connectionStatus` on `pc.devices` drives Connected,
 Checking, Reconnecting or Link reported, independently of SMS outcomes. Pending
 requests have 15-second host deadlines and identity guards for late callbacks.
 An unconfirmed SMS schedules a new health check and read sync, not a resend or a

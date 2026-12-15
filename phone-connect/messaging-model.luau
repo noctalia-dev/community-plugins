@@ -25,6 +25,7 @@ function MessageModel.device()
 		contacts = {},
 		threads = {},
 		messages = {},
+		submissions = {}, -- Local copies only. Never count these in phone history offsets.
 		notifications = {},
 		calls = {},
 		history = {},
@@ -87,6 +88,9 @@ function MessageModel.sorted(map, ascending)
 	end
 	table.sort(items, function(a, b)
 		if a.date == b.date then
+			if a.serial or b.serial then
+				return (a.serial or 0) > (b.serial or 0)
+			end
 			return tostring(a.id) < tostring(b.id)
 		end
 		if ascending then
@@ -99,12 +103,11 @@ end
 
 -- KDE Connect has no request receipt ID. A newly observed sent/failed SMS can
 -- corroborate a send, but neither the method return nor an outbox row can.
-function MessageModel.matchesSend(command, message, since, known)
+function MessageModel.matchesSend(command, message, since)
 	if
 		(message.type ~= 2 and message.type ~= 5)
 		or message.body ~= command.text
 		or (message.date or 0) < since * 1000 - 5000
-		or known[message.thread .. ":" .. message.id]
 	then
 		return false
 	end
@@ -114,6 +117,61 @@ function MessageModel.matchesSend(command, message, since, known)
 	local addresses = message.addresses or {}
 	return #addresses == 1
 		and MessageModel.number(addresses[1]) == MessageModel.number(command.destination)
+end
+
+function MessageModel.awaitingCopy(deviceState, target, text)
+	for _, item in pairs(deviceState.submissions or {}) do
+		if item.target == target and item.body == text and item.status == "submitted" then
+			return true
+		end
+	end
+	return false
+end
+
+-- Overlay submitted text for display without replacing the phone's preview
+-- or inventing a thread ID for a new recipient.
+function MessageModel.previews(deviceState)
+	if not next(deviceState.submissions or {}) then
+		return MessageModel.sorted(deviceState.threads)
+	end
+	local previews = {}
+	for thread, item in pairs(deviceState.threads) do
+		previews[thread] = item
+	end
+	for _, item in pairs(deviceState.submissions or {}) do
+		local key = item.thread or item.target
+		local old = previews[key]
+		if not old then
+			if item.destination then
+				previews[key] = item
+			end
+		elseif
+			item.date > old.date
+			or (item.date == old.date and (item.serial or 0) > (old.serial or 0))
+		then
+			previews[key] = item
+		end
+	end
+	return MessageModel.sorted(previews)
+end
+
+-- Keep real message IDs and pagination independent of session-only copies.
+-- A refreshed thread preview may be newer than the page cached in messages.
+function MessageModel.timeline(deviceState, target, thread)
+	local rows = {}
+	for id, item in pairs(deviceState.messages[thread] or {}) do
+		rows[id] = item
+	end
+	local preview = deviceState.threads[thread]
+	if preview then
+		rows[preview.id] = preview
+	end
+	for id, item in pairs(deviceState.submissions or {}) do
+		if item.target == target then
+			rows[id] = item
+		end
+	end
+	return MessageModel.sorted(rows)
 end
 
 -- Merge snapshots and signals by identity. Older history must not replace a

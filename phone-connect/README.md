@@ -52,14 +52,18 @@ list → conversation navigation. The panel uses the shell palette and an 800×6
 logical-pixel surface; Noctalia clamps it to the available output. Drafts survive
 tab/device changes and closing the panel, but not a plugin restart.
 
-SMS sending waits up to 30 seconds after KDE Connect accepts the request for a
-new matching sent record from the phone. Only that record clears the submitted
-draft; a failed or unconfirmed send keeps it. This is not a recipient delivery
-receipt. Notification replies still report **accepted by KDE Connect** because
-their sent history is not exposed. Check the phone before retrying an uncertain
-send to avoid duplicates. No messages are retried automatically. Existing thread
-replies preserve KDE Connect's recipient/SIM selection; a conversation missing
-from KDE Connect's cache must be refreshed and reopened before replying.
+After **Accepted by KDE Connect**, you can write the next message immediately.
+Phone Connect keeps a local copy in the chat and checks phone history in the
+background. **Sent by phone** means a matching sent record appeared. Recipient
+delivery is unknown. Notification replies only report acceptance.
+
+Some phones [omit outgoing messages from KDE Connect history](https://bugs.kde.org/show_bug.cgi?id=523424).
+If no update arrives within 30 seconds, the copy stays in the chat for this
+session. Check your phone before resending. **Restore draft** puts the text
+back in an empty input without sending it. A reported failure restores the
+original draft automatically if you haven't edited it. Messages are never
+retried automatically. Replies preserve KDE Connect's recipient and SIM
+selection. Refresh and reopen any conversation missing from its cache.
 
 Automatic reconnection is enabled by default. A quiet media-status request checks
 phone responsiveness about every 30 seconds without changing playback. Two

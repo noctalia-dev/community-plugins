@@ -45,15 +45,11 @@ Model.reduce(d, { type = "thread_removed", thread = "42" })
 assert(d.messages["42"] == nil and d.threads["42"] == nil)
 local candidate = message("new", 100000, "hello")
 candidate.type = 2
-assert(Model.matchesSend({ destination = "+1 (555) 0100", text = "hello" }, candidate, 100, {}))
-assert(not Model.matchesSend({ destination = "5550100", text = "hello" }, candidate, 100, {}))
-assert(
-	not Model.matchesSend({ thread = "42", text = "hello" }, candidate, 100, { ["42:new"] = true }),
-	"Cached records are not confirmations"
-)
+assert(Model.matchesSend({ destination = "+1 (555) 0100", text = "hello" }, candidate, 100))
+assert(not Model.matchesSend({ destination = "5550100", text = "hello" }, candidate, 100))
 candidate.addresses = { "+15550100", "456" }
 assert(
-	not Model.matchesSend({ destination = "+15550100", text = "hello" }, candidate, 100, {}),
+	not Model.matchesSend({ destination = "+15550100", text = "hello" }, candidate, 100),
 	"A group record cannot confirm a single-recipient send"
 )
 
@@ -193,6 +189,9 @@ assert(
 	not state["pc.messaging"].devices.a.notifications.n,
 	"A late snapshot cannot resurrect a dismissed notification"
 )
+local cached = message("cached", clock * 1000, command.text)
+cached.type = 2
+emit({ type = "threads", device = "a", items = { cached } })
 service.command(command)
 emit({ type = "capabilities", device = "b", connected = true, capabilities = { messages = true } })
 complete(true)
@@ -201,6 +200,14 @@ assert(
 	"Backend acceptance must retain SMS text"
 )
 assert(state["pc.messaging"].pending["a:sms:42"].confirming, "Wait for the phone after acceptance")
+local session = state["pc.messaging"]
+local submitted = session.pending["a:sms:42"].submission
+assert(session.devices.a.submissions[submitted].status == "submitted")
+assert(state["pc.drafts"]["a:sms:42"].submission == submitted)
+service.command(command)
+assert(#callbacks == 0, "Do not resend identical text during background confirmation")
+emit({ type = "message", device = "a", message = cached })
+assert(session.pending["a:sms:42"], "A replay of a cached row cannot corroborate a new send")
 local function sent(id, kind, thread, text, date)
 	local m = message(id, date or clock * 1000, text or "Keep this")
 	m.type = kind or 2
@@ -216,6 +223,7 @@ assert(
 	"Wrong thread, old and outbox records cannot corroborate sent SMS"
 )
 emit(sent("confirmed"))
+assert(not session.devices.a.submissions[submitted], "The real message replaces its local copy")
 assert(state["pc.drafts"]["a:sms:42"].text == "", "Result belongs to original device")
 assert(state["pc.drafts"]["a:sms:42"].rev == 1, "Success must re-key the uncontrolled input")
 assert(state["pc.messaging"].results["a:sms:42"].message == "sent")
@@ -244,9 +252,24 @@ assert(
 state["pc.drafts"]["a:sms:42"].text = "Keep this"
 service.command(command)
 complete(true)
+clock = clock + 2
+service.tick()
+local refresh = api.json.decode(callbacks[1].argv[4])
+assert(refresh.op == "sms_refresh" and refresh.thread == "42" and refresh.device == "a")
+assert(not refresh.text and not refresh.attachment, "Confirmation checks must omit SMS content")
+complete(false)
+assert(session.pending["a:sms:42"].confirming, "A failed history read isn't a send failure")
+clock = clock + 6
+service.tick()
+local replay = api.json.decode(callbacks[1].argv[4])
+assert(replay.op == "sms_recent" and replay.thread == "42" and not replay.text)
+complete(true)
+assert(not session.devices.a.history["42"], "Confirmation checks cannot change page offsets")
+local missing = session.pending["a:sms:42"].submission
 clock = clock + 31
 emit({ type = "heartbeat" })
 assert(state["pc.messaging"].results["a:sms:42"].message == "unconfirmed")
+assert(session.devices.a.submissions[missing].status == "unconfirmed")
 assert(#suspects == 1 and suspects[1] == "a", "An unconfirmed SMS must schedule a health check")
 assert(
 	not state["pc.messaging"].pending["a:sms:42"] and #callbacks == 0,
@@ -255,6 +278,7 @@ assert(
 assert(state["pc.drafts"]["a:sms:42"].text == "Keep this")
 emit(sent("late-phone-record"))
 assert(state["pc.drafts"]["a:sms:42"].text == "", "A late phone record still corroborates the send")
+assert(not session.devices.a.submissions[missing])
 
 state["pc.drafts"]["a:sms:42"].text = "Keep this"
 service.command(command)
@@ -262,6 +286,7 @@ complete(true)
 emit(sent("failed", 5))
 assert(not state["pc.messaging"].results["a:sms:42"].ok)
 assert(state["pc.drafts"]["a:sms:42"].text == "Keep this")
+assert(not state["pc.drafts"]["a:sms:42"].submission, "An explicit failure restores the input")
 
 service.command(command)
 complete(true)
@@ -271,6 +296,53 @@ assert(
 	state["pc.drafts"]["a:sms:42"].text == "An edited draft",
 	"Confirmation cannot clear edited text"
 )
+
+-- Two different texts can be handed off in quick succession. An earlier
+-- confirmation must not complete the newer request, even within one tick.
+local target = "a:sms:42"
+state["pc.drafts"][target] = { text = "Keep this", rev = 10 }
+service.command(command)
+complete(true)
+local firstCopy = session.pending[target].submission
+state["pc.drafts"][target] = { text = "Second", rev = 11 }
+service.command({ op = "sms_send", device = "a", target = target, thread = "42", text = "Second" })
+assert(#callbacks == 1, "A new text can be sent without waiting for a phone echo")
+complete(true)
+local secondCopy = session.pending[target].submission
+assert(secondCopy ~= firstCopy and session.devices.a.submissions[firstCopy])
+local snapshot = sent("snapshot-only").message
+emit({ type = "threads", device = "a", items = { snapshot } })
+assert(session.devices.a.messages["42"]["snapshot-only"], "Snapshot confirmations enter history")
+assert(not session.devices.a.submissions[firstCopy])
+assert(
+	session.pending[target].submission == secondCopy and state["pc.drafts"][target].text == "Second"
+)
+emit(sent("second", 2, "42", "Second"))
+assert(not session.pending[target] and not session.devices.a.submissions[secondCopy])
+assert(state["pc.drafts"][target].text == "")
+
+-- A brand new recipient has no thread to refresh. A replayed message from
+-- the helper may be the only indication that the phone recorded the SMS.
+local newTarget = "a:sms:new:+15550100"
+service.command({
+	op = "sms_send",
+	device = "a",
+	destination = "+15550100",
+	text = "First",
+	target = newTarget,
+})
+complete(true)
+local newCopy = session.pending[newTarget].submission
+assert(Model.timeline(session.devices.a, newTarget, nil)[1].id == newCopy)
+clock = clock + 2
+service.tick()
+local read = api.json.decode(complete(true).argv[4])
+assert(read.op == "sms_refresh" and not read.thread)
+clock = clock + 6
+service.tick()
+read = api.json.decode(complete(true, { sent("new", 2, "51", "First") }).argv[4])
+assert(read.op == "sms_recent" and read.destination == "+15550100")
+assert(session.results[newTarget].message == "sent" and not session.devices.a.submissions[newCopy])
 
 -- A thread composer and a new-message composer can address the same person.
 -- Repeated signals for one phone row must not confirm both submissions.
@@ -321,8 +393,14 @@ assert(#callbacks == 1, "Dead stream should be restarted")
 -- A process that is still running can have a stalled event stream. Stop sends,
 -- retain drafts and recover reads when stream heartbeats resume.
 complete(true)
-emit({ type = "ready" })
-emit({ type = "capabilities", device = "a", connected = true, capabilities = { messages = true } })
+local replacement = streams[2]
+replacement(api.json.encode({ type = "ready" }))
+replacement(api.json.encode({
+	type = "capabilities",
+	device = "a",
+	connected = true,
+	capabilities = { messages = true },
+}))
 api.processMatches = function(cb)
 	cb(true)
 end
@@ -332,11 +410,16 @@ assert(not state["pc.messaging"].devices.a.connected)
 assert(state["pc.messaging"].bridgeStatus == "starting")
 service.command(command)
 assert(#callbacks == 0, "A stalled stream must defer SMS until subscriptions resume")
--- The replacement watch is streams[2].
-streams[2](api.json.encode({ type = "heartbeat" }))
+replacement(api.json.encode({ type = "heartbeat", ready = false }))
+service.tick()
+assert(state["pc.messaging"].bridgeStatus == "starting")
+assert(#callbacks == 0, "A heartbeat without daemon readiness must keep requests deferred")
+replacement(api.json.encode({ type = "heartbeat", ready = true }))
 service.tick()
 assert(state["pc.messaging"].bridgeStatus == "ready")
 assert(#callbacks > 0, "A resumed stream must release deferred requests and resync")
+emit({ type = "reset" })
+assert(state["pc.messaging"].bridgeStatus == "ready", "Ignore events from a replaced stream")
 api.processMatches = function(cb)
 	cb(false)
 end
@@ -359,6 +442,16 @@ complete(true)
 emit({ type = "ready" })
 assert(state["pc.messaging"].bridgeStatus == "ready", "Installing dependencies must recover")
 assert(state["pc.messaging"].error == "")
+
+state, callbacks, streams = {}, {}, {}
+service = assert(loadfile(directory .. "/messaging-service.luau", "t", env))().start(api)
+clock = clock + 40
+service.tick()
+assert(#callbacks == 2, "A lost dependency check callback must allow another attempt")
+complete(true)
+assert(#streams == 0, "A late dependency callback cannot start an extra watcher")
+complete(true)
+assert(#streams == 1, "The replacement dependency check starts one watcher")
 
 api.runAsync = function()
 	return false

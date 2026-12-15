@@ -1,6 +1,7 @@
 -- The plugin uses the Lua-compatible subset of Luau. No processes are spawned.
 local directory, mode = arg[1], arg[2]
 local values, queue, commands = {}, {}, {}
+local clock = 1000
 local function noop() end
 local api = {
 	state = {
@@ -33,7 +34,7 @@ local api = {
 	end,
 	setUpdateInterval = noop,
 	nowMs = function()
-		return 1000
+		return clock
 	end,
 	runStream = function()
 		return true
@@ -115,7 +116,15 @@ if mode == "service" then
 		end
 	end
 	assert(deviceList, "Reconnect completion must refresh device properties")
-	deviceList.callback({ error = "unavailable" })
+	clock = clock + 6000
+	nextCallback = #queue + 1
+	env.onIpc("refresh")
+	queue[nextCallback].callback({ exitCode = 0 })
+	local retry = queue[#queue]
+	assert(retry ~= deviceList and retry.command:find(".devices false false", 1, true))
+	deviceList.callback({ stdout = "([],)", exitCode = 0 })
+	assert(values["pc.devices"].test_phone.isReachable, "Ignore a superseded device list result")
+	retry.callback({ stdout = "", exitCode = 1 })
 	assert(
 		not values["pc.devices"].test_phone.isReachable,
 		"A failed discovery must not leave stale connected flags"

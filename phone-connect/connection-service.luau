@@ -86,6 +86,7 @@ function ConnectionService.start(api, options)
 		entry.nextCheck = now() + CHECK_INTERVAL
 		if result and result.supported == false then
 			-- Do not interpret a disabled media plugin as an unresponsive phone.
+			entry.failures, entry.delay, entry.nextRetry, entry.recovering = 0, RETRY_MIN, 0, false
 			entry.nextCheck = now() + RETRY_MAX
 			setStatus(device, "reported")
 			if entry.needsSync then

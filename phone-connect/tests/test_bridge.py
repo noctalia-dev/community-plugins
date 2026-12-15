@@ -241,6 +241,55 @@ class BridgeTests(unittest.TestCase):
         self.assertEqual(obj.calls[-1][2], "replyToConversation")
         self.assertEqual(obj.calls[-1][-1], (42, "hello", []))
 
+    def test_sms_checks_fetch_from_phone_then_replay_desktop_cache(self):
+        obj = self.fake_bridge()
+        path = obj.path("phone")
+        for operation in ("sms_refresh", "sms_recent"):
+            self.assertEqual(obj.request({"op": operation, "device": "phone", "thread": "42"}), [])
+        self.assertEqual(
+            obj.calls,
+            [
+                (
+                    path + "/sms",
+                    bridge.DEVICE + ".sms",
+                    "requestConversation",
+                    "(xxx)",
+                    (42, -1, 5),
+                ),
+                (
+                    path,
+                    bridge.DEVICE + ".conversations",
+                    "requestConversation",
+                    "(xii)",
+                    (42, 0, 5),
+                ),
+            ],
+        )
+
+    def test_new_sms_check_returns_only_the_exact_single_recipient(self):
+        obj = self.fake_bridge()
+        obj.request({"op": "sms_refresh", "device": "phone", "destination": "+1 23"})
+        self.assertEqual([call[2] for call in obj.calls], ["requestAllConversationThreads"])
+
+        def active(_path, _interface, method):
+            self.assertEqual(method, "activeConversations")
+            return Variant(
+                (
+                    [
+                        (1, "same", [("+123",)], 1000, 2, 1, 42, 1),
+                        (1, "same", [("+123",), ("456",)], 1000, 2, 1, 43, 2),
+                        (1, "same", [("123",)], 1000, 2, 1, 44, 3),
+                    ],
+                )
+            )
+
+        obj.call = active
+        events = obj.request({"op": "sms_recent", "device": "phone", "destination": "+1 23"})
+        self.assertEqual(len(events), 1)
+        self.assertEqual(events[0]["type"], "message")
+        self.assertEqual(events[0]["device"], "phone")
+        self.assertEqual(events[0]["message"]["thread"], "42")
+
     def test_connection_check_waits_for_signal_not_local_method_return(self):
         for responds in (True, False):
             with self.subTest(responds=responds):
@@ -295,6 +344,37 @@ class BridgeTests(unittest.TestCase):
             obj.request({"op": "connection_check", "device": "phone"}),
             [{"type": "health", "device": "phone", "supported": False}],
         )
+
+    def test_watcher_retries_readiness_and_renews_its_watchdog(self):
+        obj = self.fake_bridge()
+        obj.watch_ready = False
+        obj.Gio.DBusSignalFlags = SimpleNamespace(NONE=0)
+        obj.bus = SimpleNamespace(signal_subscribe=lambda *_: None)
+        callbacks = []
+        obj.GLib.timeout_add_seconds = lambda _, callback: callbacks.append(callback)
+        obj.loop = SimpleNamespace(run=lambda: [callbacks[0]() for _ in range(3)])
+        responses = iter([None, None, Variant(([],))])
+
+        def list_devices(*_args):
+            response = next(responses)
+            if response is None:
+                raise DBusError("ServiceUnknown")
+            return response
+
+        obj.call = list_devices
+        with patch.object(bridge, "emit") as emit, patch.object(bridge.signal, "alarm") as alarm:
+            obj.watch()
+
+        self.assertEqual(
+            [entry.args[0] for entry in emit.call_args_list if entry.args[0]["type"] != "error"],
+            [
+                {"type": "heartbeat", "ready": False},
+                {"type": "ready"},
+                {"type": "heartbeat", "ready": True},
+                {"type": "heartbeat", "ready": True},
+            ],
+        )
+        self.assertEqual([entry.args[0] for entry in alarm.call_args_list], [60, 60, 60, 60, 0])
 
     def test_missing_conversation_cannot_silently_accept_reply(self):
         obj = self.fake_bridge()

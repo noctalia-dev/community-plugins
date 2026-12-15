@@ -174,6 +174,76 @@ assert(text("panel.sms_send").props.enabled, "An uncertain send must unlock the 
 values["pc.messaging"].results["a:sms:42"] = { ok = true, message = "sent" }
 env.render()
 text("chat.phone_sent")
+
+-- Reproduce a full-height text field with a wrapping error. All feedback
+-- belongs to the history viewport and cannot extend below the input.
+local target = "a:sms:42"
+local originalDraft = values["pc.drafts"][target]
+local state = values["pc.messaging"]
+local longError = string.rep("Check the phone before retrying. ", 4)
+values["pc.drafts"][target] = { text = "1\n2\n3\n4\n5\n6", rev = 1 }
+state.results[target] = { ok = false, message = longError }
+for _, compact in ipairs({ false, true }) do
+	env.onIpc("view", { compact = compact })
+	local row = key("composer-row:" .. target)
+	assert(row.kind == "row" and #row.children == 2 and row.props.height == 106)
+	local history = key("history:a:42")
+	assert(history.kind == "scroll" and history.props.flexGrow == 1)
+	assert(history.children[#history.children].props.text == longError)
+end
+env.onIpc("view", { compact = false })
+
+local copy = {
+	id = "local:1",
+	serial = 1,
+	body = "Already submitted",
+	target = target,
+	thread = "42",
+	addresses = { "123" },
+	date = 2000,
+	outgoing = true,
+	status = "submitted",
+}
+d.submissions[copy.id] = copy
+values["pc.drafts"][target] = { text = copy.body, rev = 2, submission = copy.id }
+state.results = {}
+state.pending[target] = { confirming = true, submission = copy.id }
+env.render()
+local fresh = key(target .. ":input:2")
+assert(fresh.props.value == "" and fresh.props.enabled and not text("panel.sms_send").props.enabled)
+assert(key("thread:a:42").children[2].props.text == copy.body)
+assert(key("message:a:42:local:1").children[2].props.text:find("chat.submitted", 1, true))
+assert(not find(function(n)
+	return n.props.text == "chat.confirming"
+end), "An accepted bubble replaces the blocking wait")
+fresh.props.onChange(copy.body)
+assert(not text("panel.sms_send").props.enabled, "Block an identical pending text")
+fresh.props.onChange("Next draft")
+assert(text("panel.sms_send").props.enabled, "Different text is ready to send")
+state.pending = {}
+state.results[target] = { ok = false, message = "unconfirmed", submission = copy.id }
+copy.status = "unconfirmed"
+env.render()
+local info = key("message:a:42:local:1").children[2].props
+assert(info.color ~= "error" and info.text:find("chat.unconfirmed", 1, true))
+assert(not text("chat.restore_draft").props.enabled)
+text("chat.restore_draft").props.onClick()
+assert(values["pc.drafts"][target].text == "Next draft")
+fresh.props.onChange("")
+local previousCommands = #commands
+text("chat.restore_draft").props.onClick()
+assert(#commands == previousCommands and key(target .. ":input:3").props.value == copy.body)
+assert(not values["pc.drafts"][target].submission)
+d.submissions = {}
+state.results[target] = { ok = true, message = "sent", inThread = true }
+m.type, m.outgoing = 2, true
+env.render()
+assert(key("message:a:42:1").children[2].props.text:find("chat.phone_sent", 1, true))
+assert(not find(function(n)
+	return n.props.text == "chat.phone_sent"
+end), "Phone status goes on the matching bubble instead of a separate footer")
+m.type, m.outgoing = nil, nil
+values["pc.drafts"][target] = originalDraft
 values["pc.messaging"].results = {}
 text("chat.tab_contacts").props.onClick()
 assert(not find(function(n)
