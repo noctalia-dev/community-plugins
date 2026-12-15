@@ -24,13 +24,17 @@ if [ -f "$DBG_FILE" ]; then
     exit 0
 fi
 
+# apt list --upgradable no necesita root y funciona sin sudo.
+# Salida ejemplo:
+#   Listing... 
+#   fonts-noctalia-tabler/trixie 5.8.0-2+deb13u1 amd64 [upgradable from: 5.7.0-1+deb13u1]
 count_deb() {
-    apt-get -s -o Debug::NoLocking=1 upgrade 2>/dev/null | grep -c '^Inst' || true
+    apt list --upgradable 2>/dev/null | grep -c 'upgradable' || true
 }
 
 count_backports() {
     local suite="${1:-trixie-backports}"
-    apt-get -s -t "$suite" -o Debug::NoLocking=1 upgrade 2>/dev/null | grep -c '^Inst' || true
+    apt list --upgradable -t "$suite" 2>/dev/null | grep -c 'upgradable' || true
 }
 
 DEB=$(count_deb)
