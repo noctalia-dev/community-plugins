@@ -43,8 +43,8 @@ noctalia msg panel-toggle xinghui/scratchpad:pad
 - **Delete** — hover a row, click the delete button (it turns solid red), then
   click it again to confirm. A click within 400 ms of arming counts as a
   double-click and is ignored, so two fast clicks never delete in one motion.
-  The request cancels itself after 4 seconds, when you click the row, or when
-  you switch notes.
+  The request cancels itself after about 4 seconds, when you click the row, or
+  when you switch notes.
 - **Data folder** — the folder icon in the editor footer opens the plugin's
   data directory in your file manager (via `xdg-open`).
 - **Colour mode** — set `color_mode` in the plugin settings to `auto` (follow
@@ -81,8 +81,9 @@ while the UI button and `confirm-delete` use the two-step confirmation.
   `~/.local/state/noctalia/plugins/data/xinghui/scratchpad/`
   - `notes.json` — all notes: `[{ id, text, time, mtime }, …]`
   - `state.json` — `{ lastId }`; the pad reopens on the note edited last
-  - `notes.json.bak` — written before a corrupt or unreadable `notes.json` is
-    rebuilt (an unreadable original is moved aside intact first)
+  - `notes.json.bak` — written before a corrupt, unreadable, or partly invalid
+    `notes.json` is rebuilt (an unreadable original is moved aside intact
+    first)
 - Privacy: fully offline. No network calls, no model, and the only spawned
   process is `xdg-open` on the data-folder button. Notes never leave the
   machine.

@@ -8,8 +8,8 @@
 --           the character count whispered in the corner.
 -- Data:  pluginDataDir()/notes.json — array of { id, text, time, mtime }
 --        pluginDataDir()/state.json — { lastId } so reopening shows the note
---        edited last; an unusable (corrupt or unreadable) notes.json is
---        preserved as notes.json.bak before it is replaced.
+--        edited last; an unusable (corrupt, unreadable, or partly invalid)
+--        notes.json is preserved as notes.json.bak before it is replaced.
 -- Fully local: no network, no model. The only spawned process is `xdg-open`
 -- (data-folder button), declared in plugin.toml dependencies.
 -- All user-visible text goes through tr() (translations/en.json).
@@ -39,7 +39,7 @@ local OPEN_ANIM_MS   = 180
 local SWITCH_ANIM_MS = 150
 local ANIM_OPEN      = "open"
 local ANIM_SWITCH    = "switch"
-local CONFIRM_MS     = 4000   -- armed delete auto-cancels after this
+local CONFIRM_MS     = 3500   -- armed delete cancels on the next tick (~4 s)
 local ARM_CONFIRM_MS = 400    -- a confirm click sooner than this is a double-click
 
 local notes         = {}      -- array of { id, text, time, mtime }
@@ -253,6 +253,7 @@ end
 
 local function loadNotes()
   titles = {}
+  pendingBackup = nil
   -- An existing path that readFile cannot read (nil) is not a missing file:
   -- it must be preserved, not silently treated as a fresh start.
   local exists = noctalia.fileExists(notesFile)
@@ -271,6 +272,9 @@ local function loadNotes()
     end
     if #usable > 0 then
       notes = usable
+      -- Dropping malformed entries is a rewrite too: keep the original raw
+      -- file as notes.json.bak before any later save replaces it.
+      if #usable < #decoded then pendingBackup = { raw = raw } end
       -- Type-harden what a corrupt or hand-edited file may bend: a non-string
       -- text would crash every :match call further on.
       local normalized = false
