@@ -39,3 +39,7 @@ The widget checks `cachysaver --widget-capability` before reading state and agai
 Open this widget's settings and change **Animation idle timeout (seconds)**. Values from 1 to 86400 are accepted. The delay applies to CachySaver on this computer.
 
 You can also run `cachysaver --timeout 300` to set a five-minute delay or `cachysaver --timeout` to read the saved value. Noctalia receives changes immediately. The app installer also offers a timing prompt and checks missing dependencies before installation.
+
+## Fullscreen setup
+
+CachySaver v0.12.8 automatically installs and validates the niri fullscreen window rule. Update the separate app and rerun `./install.sh --widget` to apply it. Reinstalling avoids duplicate managed rules and saves a backup of the previous niri config.
