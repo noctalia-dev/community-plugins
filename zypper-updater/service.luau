@@ -13,18 +13,82 @@ local includeFlatpakRuntimes = noctalia.getConfig("include_flatpak_runtimes") ==
 -- they would otherwise sit in the list forever.
 local includeVendorChanges = noctalia.getConfig("include_vendor_changes") == true
 -- zypper keeps repo metadata in a root-owned cache, so an unprivileged `list-updates`
--- only ever sees what the last privileged run downloaded. Without refreshing that cache
--- the list silently lags behind until the user happens to run `sudo zypper dup`.
+-- only ever sees what the last privileged run downloaded. A check therefore refreshes that
+-- cache through the helper first, or the list silently lags behind until the user happens
+-- to run `sudo zypper dup`.
 local refreshBeforeCheck = noctalia.getConfig("refresh_before_check") ~= false
-local refreshOnUpdate = noctalia.getConfig("refresh_on_update") == true
 local allowVendorChange = noctalia.getConfig("allow_vendor_change") ~= false
 -- A terminal that closes on the last command is fine for a clean run and useless for a
 -- failed one: the error flashes past. Keep the window open unless the user opts out.
 local keepTerminalOpen = noctalia.getConfig("keep_terminal_open") ~= false
 
-local SERVICE_VERSION = "1.2.5"
+local SERVICE_VERSION = "1.3.0"
 local PLUGIN_ID = "hjtan9809/zypper-updater"
 local HELPER_BIN = "/usr/local/bin/zypper-updater-helper"
+
+-- When Noctalia is started from the compositor, this service's stdout goes to the session
+-- that spawned it, so nothing lands in `journalctl --user` and a failed refresh cannot be
+-- diagnosed at all. Mirror every line into a file next to the persisted state instead, and
+-- keep the last LOG_MAX_LINES so the file stays readable.
+local LOG_MAX_LINES = 400
+local LOG_PATH = (function()
+  local dir = noctalia.pluginDataDir()
+  if not dir then
+    return nil
+  end
+  return dir .. "/service.log"
+end)()
+
+local logBuffer = {}
+local function logStamp()
+  local ok, stamp = pcall(os.date, "%Y-%m-%d %H:%M:%S")
+  if ok and stamp then
+    return stamp .. " "
+  end
+  return ""
+end
+
+local function logFlush()
+  if not LOG_PATH then
+    return
+  end
+  local ok = pcall(function()
+    noctalia.writeFile(LOG_PATH, table.concat(logBuffer, "\n") .. "\n")
+  end)
+  -- A log that cannot be written must never take the service down with it.
+  if not ok then
+    LOG_PATH = nil
+  end
+end
+
+if LOG_PATH then
+  local existing = noctalia.readFile(LOG_PATH)
+  if type(existing) == "string" then
+    for line in existing:gmatch("[^\n]+") do
+      table.insert(logBuffer, line)
+    end
+    while #logBuffer > LOG_MAX_LINES do
+      table.remove(logBuffer, 1)
+    end
+  end
+end
+
+local stdoutPrint = print
+local function log(...)
+  local parts = {}
+  for index = 1, select("#", ...) do
+    parts[index] = tostring((select(index, ...)))
+  end
+  local line = logStamp() .. table.concat(parts, " ")
+  table.insert(logBuffer, line)
+  while #logBuffer > LOG_MAX_LINES do
+    table.remove(logBuffer, 1)
+  end
+  logFlush()
+  stdoutPrint(line)
+end
+-- Every `print` below writes to the journal (if anything reads stdout) and to the file.
+local print = log
 
 -- Codes above 100 are zypper's informational results: 100/101 = patches available,
 -- 102 = reboot suggested, 103 = the package manager itself was replaced and the command
@@ -42,6 +106,27 @@ local OK_EXIT = {
   [102] = true,
   [103] = true,
 }
+
+-- A refresh round is judged separately: 100-103 still mean "the repositories were read",
+-- while 104 (a configured repository is gone), 105 (SIGINT/SIGTERM), 106 (repositories
+-- skipped) and 107 (a %post script failed) leave the cache incomplete. Accepting all of
+-- 100-107 cleared the partial flag and suppressed the retry, so a half-refreshed cache
+-- was presented as current.
+local REFRESH_OK_EXIT = {
+  [0] = true,
+  [100] = true,
+  [101] = true,
+  [102] = true,
+  [103] = true,
+}
+-- Usable, but not complete: keep the partial flag and schedule the extra round.
+local REFRESH_PARTIAL_EXIT = {
+  [104] = true,
+  [106] = true,
+  [107] = true,
+}
+-- Refreshing was cut short before it got going.
+local REFRESH_INTERRUPTED_EXIT = 105
 
 local function blankSection()
   return {
@@ -65,9 +150,17 @@ local function blankSection()
     refresh_error = nil,
     -- True when a refresh was killed halfway: some repos are current, some are not.
     metadata_partial = false,
+    -- When a refresh round last reported success. An incremental refresh of an up-to-date
+    -- repo set writes nothing, so the cache timestamps alone would call the metadata stale
+    -- right after a successful refresh.
+    last_refresh_ok = nil,
     -- Diagnostics for the panel/journal: when the current/last round started and which.
     refresh_started = nil,
     refresh_round = nil,
+    -- "packagekit" when packagekitd holds /run/zypp.pid. Reading the cache still works,
+    -- so the list can look current while `zypper dup` refuses to run.
+    lock_holder = nil,
+    lock_pid = nil,
   }
 end
 
@@ -146,7 +239,11 @@ local METADATA_MAX_AGE_SLOW = 21600
 -- so it gets a much larger budget than the incremental rounds that follow.
 local REFRESH_BUDGET_FIRST = 1200
 local REFRESH_BUDGET_LATER = 600
-local REFRESH_ATTEMPT_TIMEOUT_MS = 600000
+-- Never omit the timeout argument: the host falls back to 5 seconds when it is missing, so
+-- "no timeout" killed `pkcon` four seconds into a refresh - the journal said `pkcon timed
+-- out` and every round looked cut short. This is the same allowance the background update
+-- path uses, and the round budget still shortens it.
+local PKCON_TIMEOUT_MS = 1800000
 -- A round that fails or times out is retried automatically, twice. Retries are driven by
 -- the timer tick (60 s apart) so the UI keeps answering in between instead of freezing on
 -- a spinner for another ten minutes.
@@ -166,15 +263,11 @@ local refreshRoundsUsed = 0
 local pendingRefreshRetry = false
 local firstRefreshDone = false
 local refreshDeadline = 0
--- Set while the user's own `sudo zypper refresh` runs in a terminal: the tick re-reads the
--- cache until it looks fresh, without running our own (failing) refresh routes again.
-local rootRefreshAt = 0
-local refreshSkipOnce = false
-local ROOT_REFRESH_DELAY = 15
+-- Set when the user asked for `systemctl stop packagekit`; the tick re-checks afterwards.
+local packagekitStoppedAt = 0
 -- Two clicks in a row must not download the metadata twice, but anything above a few
 -- seconds is a real "ask the repos now" request and has to be honoured.
 local MANUAL_REFRESH_MIN_GAP = 15
-local ROOT_REFRESH_WINDOW = 1200
 local lastRefreshAttemptAt = 0
 
 local function formatBytes(bytes)
@@ -309,6 +402,69 @@ local function isLockError(message)
   local lower = message:lower()
   return lower:find("locked", 1, true) ~= nil or lower:find("system management", 1, true) ~= nil
 end
+
+-- PackageKit's own lock, which is a different situation from "an update of ours is
+-- running": packagekitd is a daemon that keeps the zypp lock after its transaction and
+-- makes every later zypper call fail until it is stopped or times out.
+local PK_LOCK_HINT = "PackageKit (packagekitd) holds the zypper lock - run `sudo systemctl stop packagekit`"
+
+local function isPackageKitText(message)
+  if type(message) ~= "string" then
+    return false
+  end
+  return message:lower():find("packagekit", 1, true) ~= nil
+end
+
+-- Who holds the lock, best effort: /proc/<pid>/comm is world readable.
+local function lockHolderName(pid)
+  if not pid then
+    return nil
+  end
+  local comm = noctalia.readFile("/proc/" .. tostring(pid) .. "/comm")
+  if type(comm) == "string" then
+    comm = noctalia.string.trim(comm)
+    if comm ~= "" then
+      return comm
+    end
+  end
+  local cmdline = noctalia.readFile("/proc/" .. tostring(pid) .. "/cmdline")
+  if type(cmdline) == "string" then
+    local first = cmdline:match("^[^%z]+")
+    if first then
+      return first
+    end
+  end
+  return nil
+end
+
+local function processParentName(pid)
+  local status = noctalia.readFile("/proc/" .. tostring(pid) .. "/status")
+  if type(status) ~= "string" then
+    return nil
+  end
+  local ppid = status:match("PPid:%s*(%d+)")
+  if not ppid or ppid == "0" then
+    return nil
+  end
+  return lockHolderName(ppid)
+end
+
+-- Is this lock ours-to-report as PackageKit? The daemon holds the lock from a zypp worker
+-- whose comm is `Zypp-main`, not `packagekitd`, so a plain name match missed it and the
+-- panel then said "another update is running" while `sudo zypper dup` was refused with
+-- "PackageKit is blocking zypper". `zypper` itself must stay a different case.
+local function holderIsPackageKit(pid, holder)
+  if holder and isPackageKitText(holder) then
+    return true
+  end
+  local lower = holder and holder:lower() or ""
+  if lower:find("zypp-", 1, true) then
+    return true
+  end
+  local parent = pid and processParentName(pid)
+  return parent ~= nil and isPackageKitText(parent)
+end
+
 
 local function resetSection(section, status, err)
   section.count = 0
@@ -573,6 +729,13 @@ local function applyZypperResult(raw, packages, result, onFinished)
   local code = tonumber(result.exitCode) or 0
 
   if xmlError and noctalia.string.trim(xmlError) ~= "" then
+    if isPackageKitText(xmlError) then
+      resetSection(state.zypper, "error", PK_LOCK_HINT)
+      state.zypper.metadata_stale = true
+      state.zypper.refresh_error = PK_LOCK_HINT
+      onFinished(false)
+      return
+    end
     if retryingCheck and isLockError(xmlError) then
       lockBlocked = true
       onFinished(true)
@@ -582,6 +745,13 @@ local function applyZypperResult(raw, packages, result, onFinished)
     onFinished(false)
   elseif code ~= 0 and not OK_EXIT[code] then
     local message = errText(result, "zypper list-updates failed (exit " .. tostring(code) .. ")")
+    if isPackageKitText(message) then
+      resetSection(state.zypper, "error", PK_LOCK_HINT)
+      state.zypper.metadata_stale = true
+      state.zypper.refresh_error = PK_LOCK_HINT
+      onFinished(false)
+      return
+    end
     if retryingCheck and isLockError(message) then
       lockBlocked = true
       onFinished(true)
@@ -627,18 +797,35 @@ local function withMetadataAge(cb)
   end)
 end
 
+-- How old the metadata is, as far as we can tell: the newest cache file, or the last
+-- successful refresh, whichever is more recent. The second half matters because both
+-- refresh routes are incremental now - a repo set with nothing new produces no writes at
+-- all, and the plugin would otherwise keep reporting a stale cache it had just refreshed.
+local function effectiveMetadataAge(fileAge)
+  local lastOk = state.zypper.last_refresh_ok
+  if not lastOk or lastOk <= 0 then
+    return fileAge
+  end
+  local sinceOk = os.time() - lastOk
+  if not fileAge then
+    return sinceOk
+  end
+  if sinceOk < fileAge then
+    return sinceOk
+  end
+  return fileAge
+end
+
 -- Refreshing metadata needs write access to /var/cache/zypp, which zypper only grants to
 -- root: `zypper refresh` bails out with "root privileges are required" for a normal user,
--- whatever cache directory you point it at. The password-free route is PackageKit:
--- packagekitd is a system daemon, openSUSE allows system-sources-refresh for active
--- sessions without auth, and it writes the very same /var/cache/zypp cache. The bundled
--- helper is kept as a fallback for machines without PackageKit.
+-- whatever cache directory you point it at, and every workaround (ZYPP_CONF, alternate
+-- raw/solv cache dirs, a zero cache age) fails for the same reason. PackageKit is the route
+-- that works without becoming root: packagekitd is a system daemon, it is allowed to refresh
+-- system sources for an active session, and it writes the very same /var/cache/zypp cache.
 local REFRESH_FRESH_WINDOW = 300 -- seconds; a cache touched this recently counts as refreshed
 
--- zypper refresh itself is incremental; PackageKit is not. Prefer the former whenever the
--- passwordless helper is in place, and keep PackageKit for machines without it.
 local function fastRefreshAvailable()
-  return noctalia.fileExists(HELPER_BIN) and noctalia.commandExists("pkexec")
+  return noctalia.commandExists("pkcon") or noctalia.fileExists("/usr/bin/pkcon")
 end
 
 -- zypper keeps its transaction lock in /run/zypp.pid and deletes it on exit. Both the
@@ -678,51 +865,64 @@ local function refreshBudget()
   return REFRESH_BUDGET_FIRST
 end
 
+-- packagekitd is D-Bus activated and can keep the zypp lock for a moment after `pkcon`
+-- exits. The list that follows a refresh runs the moment the refresh finishes, so without
+-- this wait a *successful* refresh would be reported as a lock conflict. Wait for the lock
+-- to clear, but never block the check forever: if it is still there after the cap, list
+-- anyway and let the usual lock hint explain it.
+local PKCON_LOCK_WAIT_SECONDS = 20
+
+local function waitForLockRelease(maxSeconds, onDone)
+  local started = os.time()
+  local function tick()
+    local pid = zypperLockPid()
+    if not pid then
+      onDone()
+      return
+    end
+    if os.time() - started >= maxSeconds then
+      print("[zypper-updater] zypper lock still held by pid " .. tostring(pid) .. " "
+        .. tostring(maxSeconds) .. "s after the refresh; listing anyway")
+      onDone()
+      return
+    end
+    noctalia.runAsync({ "sleep", "1" }, tick, 5000)
+  end
+  tick()
+end
+
 local function refreshAttempts()
   local attempts = {}
-  -- Split the round's budget across the attempts up front instead of letting the first
-  -- one swallow all of it: a single hung mirror must not be able to starve the fallbacks.
-  local budgetMs = refreshBudget() * 1000
-  local helperTimeout = math.min(REFRESH_ATTEMPT_TIMEOUT_MS, math.floor(budgetMs * 0.45))
-  local pkconTimeout = math.min(REFRESH_ATTEMPT_TIMEOUT_MS * 2, math.floor(budgetMs * 0.7))
-  -- Helper first: `zypper refresh` only re-downloads repos whose repomd checksum changed,
-  -- while `pkcon refresh force` ignores checksums and fetches everything again. On a full
-  -- Tumbleweed repo set that is seconds versus minutes for the same result.
-  if noctalia.fileExists(HELPER_BIN) then
-    if noctalia.commandExists("pkexec") then
-      table.insert(attempts, { name = "pkexec helper", args = { "pkexec", HELPER_BIN, "refresh" }, tolerant = true, timeout = helperTimeout })
-    end
-    if noctalia.commandExists("sudo") then
-      table.insert(attempts, { name = "sudo helper", args = { "sudo", "-n", HELPER_BIN, "refresh" }, tolerant = true, timeout = helperTimeout })
-    end
-  elseif noctalia.commandExists("sudo") then
-    -- No helper installed: `sudo -n` still reaches zypper on machines with passwordless
-    -- sudo, and it is the only route that writes the cache from zypper itself. Without
-    -- this, a machine with no helper relied on PackageKit alone - and PackageKit can
-    -- report success without touching /var/cache/zypp.
-    table.insert(attempts, { name = "sudo zypper", args = { "sudo", "-n", "zypper", "--non-interactive", "refresh" }, tolerant = true, timeout = helperTimeout })
-  end
-  -- Look for pkcon both the normal way and where distributions usually put it: this path
-  -- must not silently disappear because a lookup returned false.
+  -- Look for pkcon both the normal way and where distributions put it: this route must not
+  -- silently disappear because a lookup returned false.
   local pkcon
   if noctalia.commandExists("pkcon") then
     pkcon = "pkcon"
   elseif noctalia.fileExists("/usr/bin/pkcon") then
     pkcon = "/usr/bin/pkcon"
   end
-  if pkcon then
-    -- `force` is what makes PackageKit ignore its own cache age and really download.
-    -- `verify`: PackageKit reports success for a refresh another backend (or a different
-    -- cache directory) performed, which leaves zypper's own cache stale. Its exit code is
-    -- therefore not proof - see runAttempt.
-    table.insert(attempts, { name = "pkcon", args = { pkcon, "refresh", "force" }, tolerant = false, verify = true, timeout = pkconTimeout })
+  if not pkcon then
+    return attempts
   end
+  -- Plain `refresh`, never `refresh force`: PackageKit honours its own cache age, so a
+  -- current cache costs seconds instead of re-downloading every repository. `force` was
+  -- the slow, lock-holding variant.
+  -- A generous explicit timeout, never a missing one: killing `pkcon` does not stop the job
+  -- inside packagekitd - the daemon keeps running and holds the zypp lock while the cache
+  -- lands with nobody watching. Because the client is given room to finish, its exit code is
+  -- the verdict. `waitsForLock` then keeps the list from running into that same lock.
+  table.insert(attempts, {
+    name = "pkcon",
+    args = { pkcon, "refresh" },
+    tolerant = false,
+    timeout = PKCON_TIMEOUT_MS,
+    waitsForLock = true,
+  })
   return attempts
 end
 
--- The goal is a fresh cache, not a particular exit code: PackageKit returns non-zero for
--- partial failures and can be killed by our own timeout while still having written the
--- metadata. So a recently touched cache counts as usable even if every attempt "failed" -
+-- The goal is a fresh cache, not a particular exit code: a refresh can be killed by our own
+-- timeout while still having written part of the metadata. So a recently touched cache counts as usable even if every attempt "failed" -
 -- but a round that was cut short only refreshed part of the repos, so it is marked
 -- partial and one more round is scheduled in the background.
 local function confirmFresh(onDone, reason, partial)
@@ -731,6 +931,9 @@ local function confirmFresh(onDone, reason, partial)
       print("[zypper-updater] metadata cache was written " .. tostring(age) .. "s ago; treating refresh as done")
       state.zypper.refresh_error = nil
       state.zypper.metadata_partial = partial == true
+      if partial ~= true then
+        state.zypper.last_refresh_ok = os.time()
+      end
       if partial and refreshRoundsUsed < MAX_REFRESH_ROUNDS then
         pendingRefreshRetry = true
         print("[zypper-updater] refresh was cut short; scheduling a round to finish it")
@@ -744,8 +947,11 @@ local function confirmFresh(onDone, reason, partial)
       short = short:sub(1, 67) .. "..."
     end
     state.zypper.refresh_error = short
-      .. " - run `sudo zypper refresh`, or install the helper"
-    state.zypper.metadata_partial = false
+      .. " - install PackageKit (`pkcon`) or run `sudo zypper refresh`"
+    -- Keep the partial flag on a failed round too: "nothing was refreshed" and "part of it
+    -- was" are both not-current, and the flag is what keeps the panel from calling the
+    -- cache up to date.
+    state.zypper.metadata_partial = partial == true
     print("[zypper-updater] metadata refresh failed: " .. tostring(reason))
     onDone(false)
   end)
@@ -753,77 +959,111 @@ end
 
 -- `sigBefore` is the newest cache write seen when the round started: an attempt that
 -- claims success without moving it did not write anything here.
-local function runAttempt(attempts, index, reasons, onDone, sigBefore)
+local function runAttempt(attempts, index, reasons, onDone, sigBefore, flags)
+  flags = flags or {}
   local attempt = attempts[index]
   if not attempt then
-    confirmFresh(onDone, table.concat(reasons, "; "), false)
+    -- An interrupted or partly skipped round must stay visible as incomplete even when
+    -- the cache it did write is recent enough to list from.
+    confirmFresh(onDone, table.concat(reasons, "; "), flags.incomplete == true)
     return
   end
   -- Never let one attempt overrun the round's budget: a single hung mirror would eat the
-  -- whole allowance and leave the later attempts (pkcon) no time to run at all.
+  -- whole allowance and leave no time for the next route.
   local remaining = refreshDeadline - os.time()
   if remaining < 10 then
     table.insert(reasons, "refresh budget of " .. tostring(refreshBudget()) .. "s used up")
     confirmFresh(onDone, table.concat(reasons, "; "), true)
     return
   end
+  -- Every recursive call has to carry the flag table along, otherwise a partial round
+  -- started on attempt 1 and finished on attempt 3 would look clean again.
+  local function retry(nextIndex)
+    runAttempt(attempts, nextIndex, reasons, onDone, sigBefore, flags)
+  end
   local timeout = attempt.timeout
-  if timeout > remaining * 1000 then
+  if timeout and timeout > remaining * 1000 then
     timeout = remaining * 1000
   end
 
-  noctalia.runAsync(attempt.args, function(result)
+  local function handleResult(result)
     local code = tonumber(result and result.exitCode)
-    -- 0 is clean; 100-107 are zypper's informational results (a repo that failed to
-    -- refresh leaves the others usable, which still beats a stale cache).
-    local ok = code == 0 or (attempt.tolerant and code and code >= 100 and code <= 107)
+    -- zypper's own exit codes, per class. Only the clean/informational ones count as a
+    -- finished refresh; 105/106 are a separate outcome further down.
+    local ok = code == 0 and true or (attempt.tolerant and code and REFRESH_OK_EXIT[code] == true) or false
+    local interrupted = attempt.tolerant and code == REFRESH_INTERRUPTED_EXIT
+    local incomplete = attempt.tolerant
+      and (interrupted or (code and REFRESH_PARTIAL_EXIT[code] == true))
 
     local function accept()
-      print("[zypper-updater] repository metadata refreshed via " .. attempt.name)
-      state.zypper.refresh_error = nil
-      state.zypper.metadata_partial = false
+      -- Remember the success itself before anything else: the files may not have moved, and
+      -- the next check has to be able to tell "just refreshed" from "nobody refreshed".
+      state.zypper.last_refresh_ok = os.time()
+      local function finish()
+        print("[zypper-updater] repository metadata refreshed via " .. attempt.name)
+        state.zypper.refresh_error = nil
+        state.zypper.metadata_partial = false
+        onDone(true)
+      end
+      if attempt.waitsForLock then
+        -- packagekitd can still hold the zypp lock right after pkcon exits, and the list
+        -- that follows would then fail with "PackageKit is blocking zypper" - a refresh
+        -- that reports failure precisely because it succeeded.
+        waitForLockRelease(PKCON_LOCK_WAIT_SECONDS, finish)
+      else
+        finish()
+      end
+    end
+
+    -- The cache moved, but the round did not finish: good enough to list from, not good
+    -- enough to call current. Keeps the partial flag and asks for another round.
+    local function acceptIncomplete()
+      flags.incomplete = true
+      state.zypper.metadata_partial = true
+      if interrupted then
+        state.zypper.refresh_error = "refresh was interrupted; another round will follow"
+      end
+      if refreshRoundsUsed < MAX_REFRESH_ROUNDS then
+        pendingRefreshRetry = true
+        print("[zypper-updater] refresh was incomplete; scheduling a round to finish it")
+      end
+      print("[zypper-updater] metadata was written, but the refresh of "
+        .. attempt.name .. " did not finish (exit " .. tostring(code) .. ")")
       onDone(true)
     end
 
     local function nextAttempt()
-      runAttempt(attempts, index + 1, reasons, onDone, sigBefore)
+      retry(index + 1)
     end
 
-    if ok and not attempt.verify then
+    if ok then
       accept()
-      return
-    end
-
-    if ok and attempt.verify then
-      -- PackageKit can answer "refresh finished" while zypper's cache stays untouched
-      -- (another backend, another cache directory). That is exactly the state where the
-      -- plugin keeps listing stale metadata until someone runs `sudo zypper refresh`.
-      cacheWriteTime(function(ts)
-        if not ts or not sigBefore or ts > sigBefore then
-          accept()
-          return
-        end
-        local why2 = attempt.name .. " reported success but wrote nothing to /var/cache/zypp"
-        table.insert(reasons, why2)
-        print("[zypper-updater] " .. why2)
-        nextAttempt()
-      end)
       return
     end
     local why
     if result and result.timedOut then
       why = attempt.name .. " timed out"
+    elseif interrupted then
+      why = attempt.name .. " was interrupted (exit 105)"
+    elseif incomplete then
+      why = attempt.name .. " skipped repositories (exit " .. tostring(code) .. ")"
     else
       why = attempt.name .. " exit " .. tostring(code or "?")
+    end
+    if incomplete then
+      flags.incomplete = true
     end
     local detail = firstLine(result and result.stderr)
     if detail then
       why = why .. " (" .. detail .. ")"
+      if isPackageKitText(detail) then
+        why = why .. " - " .. PK_LOCK_HINT
+      end
     end
     table.insert(reasons, why)
     print("[zypper-updater] " .. why)
-    -- A non-zero exit does not necessarily mean nothing was downloaded: PackageKit reports
-    -- partial failures, and our own timeout can kill it mid-write. Compare the cache with
+    -- A non-zero exit does not necessarily mean nothing was downloaded: zypper can exit
+    -- non-zero after a partial failure, and our own timeout can kill it mid-write. Compare the cache with
     -- what it looked like when the round started before escalating to the next route.
     cacheWriteTime(function(ts)
       local moved = (ts and sigBefore and ts > sigBefore) or false
@@ -832,6 +1072,10 @@ local function runAttempt(attempts, index, reasons, onDone, sigBefore)
       -- where the cache could not be read before the round started.
       local wrote = moved or (not sigBefore and age and age <= REFRESH_FRESH_WINDOW)
       if wrote and not (result and result.timedOut) then
+        if incomplete then
+          acceptIncomplete()
+          return
+        end
         print("[zypper-updater] cache was still written; treating refresh as done")
         state.zypper.refresh_error = nil
         state.zypper.metadata_partial = false
@@ -842,15 +1086,17 @@ local function runAttempt(attempts, index, reasons, onDone, sigBefore)
         -- Killed mid-download: some repos are current, the rest are not. Escalate to the
         -- next attempt if the budget allows, otherwise report a partial refresh.
         if index < #attempts and refreshDeadline - os.time() > 10 then
-          runAttempt(attempts, index + 1, reasons, onDone, sigBefore)
+          retry(index + 1)
           return
         end
         confirmFresh(onDone, table.concat(reasons, "; "), true)
         return
       end
-      runAttempt(attempts, index + 1, reasons, onDone, sigBefore)
+      retry(index + 1)
     end)
-  end, timeout)
+  end
+
+  noctalia.runAsync(attempt.args, handleResult, timeout)
 end
 
 -- The host closes the emulator when the command exits. For an update that is exactly wrong:
@@ -868,31 +1114,27 @@ local function terminalCommand(cmd)
     .. ' ; read -r _ || sleep 15'
 end
 
--- The last resort offered in the panel: run `sudo zypper refresh` in a terminal. Doing it
--- there means sudo can ask for a password interactively, which is exactly what no
--- unprivileged route can do - and it is the one command that is known to work on a machine
--- without the polkit helper.
-local function refreshMetadataAsRoot()
-  local cmd = (noctalia.commandExists("sudo") and "sudo " or "") .. "zypper refresh"
+-- packagekitd is D-Bus activated, so stopping it releases the zypp lock without touching
+-- anything else; it comes back the next time a client (GNOME Software, Discover) asks for
+-- it, which is why this is offered next to the hint instead of being done automatically.
+local function stopPackageKit()
+  local cmd = "sudo systemctl stop packagekit"
   local launched = noctalia.runInTerminal(terminalCommand(cmd))
   if launched == false then
-    state.status = "ERROR"
-    state.error_message = "Could not open a terminal for `sudo zypper refresh`"
+    state.zypper.refresh_error = "Could not open a terminal for `" .. cmd .. "`"
     publishState()
-    noctalia.notifyError(
-      noctalia.tr("notifications.update_failed_title"),
-      noctalia.tr("notifications.update_failed_body")
-    )
     return
   end
-  rootRefreshAt = os.time()
   print("[zypper-updater] running `" .. cmd .. "` in the terminal")
+  -- Nothing reports when the terminal command finishes, so ask again shortly: a stale
+  -- "packagekit holds the lock" line is worse than one extra check.
+  packagekitStoppedAt = os.time()
 end
 
 local function refreshMetadata(onDone)
   local attempts = refreshAttempts()
   if #attempts == 0 then
-    confirmFresh(onDone, "no pkcon and no helper available", false)
+    confirmFresh(onDone, "no refresh route: pkcon is not installed", false)
     return
   end
   refreshRoundsUsed = refreshRoundsUsed + 1
@@ -911,7 +1153,7 @@ local function refreshMetadata(onDone)
   state.zypper.refresh_round = refreshRoundsUsed
   publishState()
   cacheWriteTime(function(sigBefore)
-    runAttempt(attempts, 1, {}, onDone, sigBefore)
+    runAttempt(attempts, 1, {}, onDone, sigBefore, { incomplete = false })
   end)
 end
 
@@ -930,6 +1172,10 @@ local function checkZypper(onFinished, isRetry)
 
   state.zypper.status = "checking"
   state.zypper.error = nil
+  -- Re-derived below from /run/zypp.pid: a lock that has been released must stop being
+  -- reported, otherwise the hint would outlive the condition forever.
+  state.zypper.lock_holder = nil
+  state.zypper.lock_pid = nil
 
   local function runList()
     local args = {
@@ -966,23 +1212,6 @@ local function checkZypper(onFinished, isRetry)
   local forced = forceRefreshNext
   forceRefreshNext = false
 
-  if refreshSkipOnce then
-    -- The user just ran `sudo zypper refresh` in a terminal. Read the cache instead of
-    -- launching the refresh routes that could not work, and stop the retry loop as soon as
-    -- what they did has landed.
-    refreshSkipOnce = false
-    withMetadataAge(function(age)
-      if age and age <= REFRESH_FRESH_WINDOW then
-        rootRefreshAt = 0
-        state.zypper.metadata_stale = false
-        state.zypper.refresh_error = nil
-        print("[zypper-updater] cache written by the root refresh in the terminal")
-      end
-      runList()
-    end)
-    return
-  end
-
   if not refreshBeforeCheck then
     runList()
     return
@@ -990,7 +1219,9 @@ local function checkZypper(onFinished, isRetry)
 
   local function afterRefresh(ok)
     refreshOkLast = ok
-    state.zypper.metadata_stale = not ok
+    -- A round that only read part of the repositories leaves a usable but incomplete list;
+    -- that has to read as "may be out of date" in the panel, not as a clean result.
+    state.zypper.metadata_stale = (not ok) or state.zypper.metadata_partial == true
     state.zypper.status = "checking"
     if ok then
       state.zypper.refresh_error = nil
@@ -1003,8 +1234,12 @@ local function checkZypper(onFinished, isRetry)
       -- The round failed or was cut short; let the timer run another one instead of
       -- leaving the user with a stale list and no way to tell why.
       pendingRefreshRetry = true
-      print("[zypper-updater] refresh round " .. tostring(refreshRoundsUsed) .. "/"
-        .. tostring(MAX_REFRESH_ROUNDS) .. " did not finish; a retry is queued")
+      -- No round was started at all when there is no route (no helper installed); saying
+      -- "round 0/3" there would only be confusing.
+      if refreshRoundsUsed > 0 then
+        print("[zypper-updater] refresh round " .. tostring(refreshRoundsUsed) .. "/"
+          .. tostring(MAX_REFRESH_ROUNDS) .. " did not finish; a retry is queued")
+      end
     else
       pendingRefreshRetry = false
       print("[zypper-updater] metadata refresh failed after " .. tostring(refreshRoundsUsed) .. " rounds")
@@ -1033,7 +1268,26 @@ local function checkZypper(onFinished, isRetry)
 
   local lockPid = zypperLockPid()
   if lockPid then
-    print("[zypper-updater] zypper lock held by pid " .. tostring(lockPid) .. "; listing with the current cache")
+    local holder = lockHolderName(lockPid)
+    if holderIsPackageKit(lockPid, holder) then
+      -- Not our update: another PackageKit client (a desktop updater, Discover) can leave
+      -- packagekitd holding the lock, and zypper cannot run at all until it is stopped. Silence here is what made the plugin look
+      -- like it "cannot see updates" while zypper was blocked.
+      print("[zypper-updater] PackageKit (pid " .. tostring(lockPid) .. ") holds the zypper lock")
+      state.zypper.lock_holder = "packagekit"
+      state.zypper.lock_pid = lockPid
+      state.zypper.metadata_stale = true
+      state.zypper.refresh_error = PK_LOCK_HINT
+      state.zypper.status = "checking"
+      runList()
+      return
+    end
+    print("[zypper-updater] zypper lock held by pid " .. tostring(lockPid)
+      .. " (" .. tostring(holder or "unknown") .. "); listing with the current cache")
+    -- A zypper of our own holds it during an update, which is expected and not worth a
+    -- warning; anything else is reported by name so the panel can offer the fix.
+    state.zypper.lock_holder = holder and holder:lower():find("zypper", 1, true) and nil or (holder or "unknown")
+    state.zypper.lock_pid = lockPid
     state.zypper.status = "checking"
     runList()
     return
@@ -1073,12 +1327,14 @@ local function checkZypper(onFinished, isRetry)
   end
 
   withMetadataAge(function(age)
+    local freshAge = effectiveMetadataAge(age)
     if refreshOkLast ~= false and not state.zypper.metadata_partial
-      and age and age < metadataMaxAge() then
+      and age and freshAge and freshAge < metadataMaxAge() then
       -- The cache is inside the freshness window, so nothing is stale: clear a flag left
       -- over from an earlier failed refresh instead of showing it forever.
-      print("[zypper-updater] cache is " .. tostring(age) .. "s old (window "
-        .. tostring(metadataMaxAge()) .. "s); listing without refreshing")
+      print("[zypper-updater] cache is " .. tostring(age) .. "s old, refreshed "
+        .. tostring(freshAge) .. "s ago (window " .. tostring(metadataMaxAge())
+        .. "s); listing without refreshing")
       state.zypper.metadata_stale = false
       state.zypper.refresh_error = nil
       runList()
@@ -1122,9 +1378,11 @@ local function flatpakCommandFor(refs, scope)
     if noctalia.fileExists(HELPER_BIN) and noctalia.commandExists("pkexec") then
       cmd = "pkexec " .. HELPER_BIN .. " flatpak"
     elseif noctalia.commandExists("pkexec") then
-      cmd = "pkexec flatpak update -y --noninteractive"
+      cmd = "pkexec flatpak update -y --noninteractive --system"
     else
-      cmd = (noctalia.commandExists("sudo") and "sudo " or "") .. "flatpak update -y --noninteractive"
+      -- Without --system the elevated account's *own* installation is meant, which on a
+      -- normal install does not exist: the update would be a silent no-op.
+      cmd = (noctalia.commandExists("sudo") and "sudo " or "") .. "flatpak update -y --noninteractive --system"
     end
   else
     cmd = "flatpak update -y --noninteractive --user"
@@ -1142,7 +1400,7 @@ local function flatpakUpdateArgs(refs, scope)
     if noctalia.fileExists(HELPER_BIN) then
       args = { "pkexec", HELPER_BIN, "flatpak" }
     else
-      args = { "pkexec", "flatpak", "update", "-y", "--noninteractive" }
+      args = { "pkexec", "flatpak", "update", "-y", "--noninteractive", "--system" }
     end
   else
     args = { "flatpak", "update", "-y", "--noninteractive", "--user" }
@@ -1174,7 +1432,16 @@ local function flatpakScopesToUpdate()
     end
   end
   if #out == 0 then
-    table.insert(out, flatpakSystemPresent() and "system" or "user")
+    -- State written by a build that marked a scope without listing anything, or no scopes
+    -- at all: derive them from the rows instead of assuming the system installation.
+    local fromRows = {}
+    for _, pkg in ipairs((state.flatpak and state.flatpak.packages) or {}) do
+      local scope = pkg.scope or "system"
+      if not fromRows[scope] then
+        fromRows[scope] = true
+        table.insert(out, scope)
+      end
+    end
   end
   return out
 end
@@ -1220,8 +1487,36 @@ local function flatpakPlan(items)
       end
     end
   else
-    for _, scope in ipairs(flatpakScopesToUpdate()) do
-      table.insert(plan, { scope = scope, refs = nil })
+    -- "Everything pending" still goes out as the refs we listed: an empty argument list
+    -- lets flatpak update whatever it likes in that installation, including rows the
+    -- panel deliberately hides (runtimes, extensions).
+    local byScope = {}
+    for _, pkg in ipairs((state.flatpak and state.flatpak.packages) or {}) do
+      local ref = pkg.ref
+      local scope = pkg.scope or flatpakScopeOf(ref)
+      if type(ref) == "string" and ref ~= "" then
+        byScope[scope] = byScope[scope] or {}
+        local dup = false
+        for _, existing in ipairs(byScope[scope]) do
+          if existing == ref then
+            dup = true
+            break
+          end
+        end
+        if not dup then
+          table.insert(byScope[scope], ref)
+        end
+      end
+    end
+    for _, scope in ipairs(FLATPAK_SCOPES) do
+      if byScope[scope] and #byScope[scope] > 0 then
+        table.insert(plan, { scope = scope, refs = byScope[scope] })
+      end
+    end
+    if #plan == 0 then
+      for _, scope in ipairs(flatpakScopesToUpdate()) do
+        table.insert(plan, { scope = scope, refs = nil })
+      end
     end
   end
   return plan
@@ -1255,6 +1550,10 @@ local function checkFlatpak(onFinished, isRetry)
   local scopesOk = 0
   local firstError = nil
   local scopesPresent = {}
+  -- Rows per installation. A scope that answered successfully with an empty list has
+  -- nothing to update, so it must not be marked as pending: doing that made every
+  -- "update all" run an unrestricted elevated Flatpak update.
+  local scopeRows = {}
 
   -- Tab-separated columns instead of `-j`: the JSON key names are not part of flatpak's
   -- documented interface and differ between builds, while the column order is exactly
@@ -1273,7 +1572,6 @@ local function checkFlatpak(onFinished, isRetry)
 
   local function consume(scope, result)
     scopesOk = scopesOk + 1
-    scopesPresent[scope] = true
     local raw = noctalia.string.trim((result and result.stdout) or "")
     if raw == "" then
       return
@@ -1309,6 +1607,7 @@ local function checkFlatpak(onFinished, isRetry)
           local dedupeKey = scope .. ":" .. ref
           if ref == "" or not seen[dedupeKey] then
             seen[dedupeKey] = true
+            scopeRows[scope] = (scopeRows[scope] or 0) + 1
             local dlBytes = parseSizeToBytes(dlText)
             local instBytes = parseSizeToBytes(instText)
             flatpakTotalDownload = flatpakTotalDownload + dlBytes
@@ -1335,6 +1634,11 @@ local function checkFlatpak(onFinished, isRetry)
   end
 
   local function finish()
+    for scope, rows in pairs(scopeRows) do
+      if rows > 0 then
+        scopesPresent[scope] = true
+      end
+    end
     state.flatpak.count = #packages
     state.flatpak.scopes = scopesPresent
     state.flatpak.packages = packages
@@ -1820,9 +2124,6 @@ local function updateZypper(excludedList, onFinished)
         cmd = cmd .. " " .. shellQuote(name)
       end
     end
-    if refreshOnUpdate then
-      cmd = sudoCmd .. " zypper refresh && " .. cmd
-    end
     local launched = runInTerminalThenRecheck(cmd, true, false)
     if onFinished then
       onFinished(launched)
@@ -1845,9 +2146,6 @@ local function updateZypper(excludedList, onFinished)
       for _, name in ipairs(names) do
         table.insert(args, name)
       end
-    end
-    if refreshOnUpdate then
-      table.insert(args, "--refresh")
     end
     if not allowVendorChange then
       table.insert(args, "--no-vendor-change")
@@ -1939,10 +2237,9 @@ local function updateFlatpak(selectedList, onFinished)
     return
   end
 
-  local flatpakCount = (state.flatpak and state.flatpak.count) or 0
-  local hasSubset = validSelected and #validSelected > 0 and #validSelected < flatpakCount
-
-  local plan = flatpakPlan(hasSubset and validSelected or nil)
+  -- The selection is passed through even when it covers every row: dropping it turned a
+  -- per-user selection into an unrestricted elevated "update everything".
+  local plan = flatpakPlan(validSelected)
 
   if updateInTerminal then
     local cmds = {}
@@ -2074,16 +2371,11 @@ local function updateAll(excludedZypper, selectedFlatpaks)
           zypperCmd = zypperCmd .. " " .. shellQuote(name)
         end
       end
-      if refreshOnUpdate then
-        zypperCmd = sudoCmd .. " zypper refresh && " .. zypperCmd
-      end
       table.insert(cmds, zypperCmd)
     end
 
     if flatpakNeedsUpdate then
-      local subset = (validSelected and #validSelected > 0 and #validSelected < flatpakCount)
-        and validSelected or nil
-      for _, step in ipairs(flatpakPlan(subset)) do
+      for _, step in ipairs(flatpakPlan(validSelected)) do
         table.insert(cmds, flatpakCommandFor(step.refs, step.scope))
       end
     end
@@ -2191,8 +2483,8 @@ noctalia.state.watch("service_command", function(cmd)
     pendingRefreshRetry = false
     forceRefreshNext = true
     checkAll(true)
-  elseif cmd.action == "refresh_root" then
-    refreshMetadataAsRoot()
+  elseif cmd.action == "stop_packagekit" then
+    stopPackageKit()
   elseif cmd.action == "update_all" then
     updateAll(cmd.excluded_zypper, cmd.selected_flatpak)
   elseif cmd.action == "update_zypper" then
@@ -2228,10 +2520,9 @@ function onConfigChanged()
   enableFlatpak = noctalia.getConfig("enable_flatpak") ~= false
   includeFlatpakRuntimes = noctalia.getConfig("include_flatpak_runtimes") == true
   includeVendorChanges = noctalia.getConfig("include_vendor_changes") == true
-  refreshBeforeCheck = noctalia.getConfig("refresh_before_check") ~= false
   notifyOnUpdates = noctalia.getConfig("notify_on_updates") ~= false
   updateInTerminal = noctalia.getConfig("update_in_terminal") ~= false
-  refreshOnUpdate = noctalia.getConfig("refresh_on_update") == true
+  refreshBeforeCheck = noctalia.getConfig("refresh_before_check") ~= false
   allowVendorChange = noctalia.getConfig("allow_vendor_change") ~= false
   keepTerminalOpen = noctalia.getConfig("keep_terminal_open") ~= false
   if checkDue() then
@@ -2246,8 +2537,8 @@ function onIpc(event, payload)
     pendingRefreshRetry = false
     forceRefreshNext = true
     checkAll(true)
-  elseif event == "refresh_root" then
-    refreshMetadataAsRoot()
+  elseif event == "stop_packagekit" then
+    stopPackageKit()
   elseif event == "update" or event == "update_all" then
     updateAll(p.excluded_zypper, p.selected_flatpak)
   elseif event == "update_zypper" then
@@ -2288,13 +2579,17 @@ function update()
   -- old cache is visible without reading the journal.
   cacheWriteTime(function(ts)
     local age = ts and (os.time() - ts) or nil
-    if state.zypper.metadata_age ~= age then
-      state.zypper.metadata_age = age
+    -- A successful refresh of an unchanged repo set writes nothing; without this the panel
+    -- would keep showing the hint for metadata it had just refreshed.
+    local shownAge = effectiveMetadataAge(age)
+    if state.zypper.metadata_age ~= shownAge then
+      state.zypper.metadata_age = shownAge
     end
   end)
-  if state.status ~= "CHECKING" then
-    publishState()
-  end
+  -- Published on every tick, including during a check: the panel decides "the service is
+  -- gone" from this heartbeat, and a refresh that legitimately takes minutes used to look
+  -- exactly like a dead service.
+  publishState()
 
   -- The timer doubles as the watchdog: a cycle that never finalizes is abandoned so
   -- the widget shows an actionable error instead of a spinner that never resolves.
@@ -2310,14 +2605,11 @@ function update()
     saveState()
   end
 
-  -- `sudo zypper refresh` was started in a terminal by the panel's hint button. Nothing
-  -- reports when it finishes, so re-read the cache every tick for a while; checkZypper
-  -- clears this as soon as the cache it wrote shows up.
-  if rootRefreshAt > 0 and not isChecking and not isUpdating then
-    if os.time() - rootRefreshAt > ROOT_REFRESH_WINDOW then
-      rootRefreshAt = 0
-    elseif os.time() - rootRefreshAt >= ROOT_REFRESH_DELAY then
-      refreshSkipOnce = true
+  -- `sudo systemctl stop packagekit` was started in a terminal: give it a few seconds, then
+  -- look again, which is also what clears the lock hint in the panel.
+  if packagekitStoppedAt > 0 and not isChecking and not isUpdating then
+    if os.time() - packagekitStoppedAt >= 10 then
+      packagekitStoppedAt = 0
       checkAll(true)
       return
     end
@@ -2377,7 +2669,8 @@ function update()
   end
 end
 
-print("[zypper-updater] service starting (v" .. SERVICE_VERSION .. ", id " .. PLUGIN_ID .. ")")
+print("[zypper-updater] service starting (v" .. SERVICE_VERSION .. ", id " .. PLUGIN_ID .. ")"
+  .. (LOG_PATH and (", log " .. LOG_PATH) or ""))
 local restored = loadState()
 publishState()
 ensureSystemInfo()

@@ -12,13 +12,12 @@ set -euo pipefail
 usage() {
     cat <<'USAGE'
 Usage:
-  zypper-updater-helper dup [--refresh] [--no-vendor-change]
-  zypper-updater-helper update <package>... [--refresh] [--no-vendor-change]
-  zypper-updater-helper flatpak [<ref>...]
+  zypper-updater-helper dup [--no-vendor-change]
+  zypper-updater-helper update <package>... [--no-vendor-change]
+  zypper-updater-helper flatpak [<ref>...]   (always the system installation, --system)
   zypper-updater-helper refresh
 
 Options:
-  --refresh           Run `zypper refresh` before updating.
   --no-vendor-change  Do not pass --allow-vendor-change to zypper.
   -h, --help          Show this help.
 USAGE
@@ -66,7 +65,9 @@ case "$ACTION" in
                 exit 1
             fi
         done
-        FP_CMD=("$FLATPAK_BIN" update -y --noninteractive)
+        # --system is not the default for root: without it flatpak looks at root's own
+        # per-user installation, which usually does not exist, and the run becomes a no-op.
+        FP_CMD=("$FLATPAK_BIN" update -y --noninteractive --system)
         if [[ ${#REFS[@]} -gt 0 ]]; then
             FP_CMD+=("${REFS[@]}")
         fi
@@ -100,15 +101,11 @@ case "$ACTION" in
         ;;
 esac
 
-REFRESH=0
 VENDOR_CHANGE=1
 PKGS=()
 
 for arg in "$@"; do
     case "$arg" in
-        --refresh)
-            REFRESH=1
-            ;;
         --no-vendor-change)
             VENDOR_CHANGE=0
             ;;
@@ -138,11 +135,6 @@ ZYPPER_BIN="/usr/bin/zypper"
 if [[ ! -x "$ZYPPER_BIN" ]]; then
     echo "Error: $ZYPPER_BIN not found. Is zypper installed?" >&2
     exit 1
-fi
-
-if [[ $REFRESH -eq 1 ]]; then
-    # A failed refresh is not fatal: zypper dup will still use the cached metadata.
-    "$ZYPPER_BIN" --non-interactive refresh || echo "Warning: repository refresh failed; continuing with cached metadata." >&2
 fi
 
 CMD=("$ZYPPER_BIN" --non-interactive)

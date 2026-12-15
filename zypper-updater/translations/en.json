@@ -17,8 +17,8 @@
     "update_selected": "Update Selected ({count})",
     "update_selected_size": "Update Selected ({count} · {size})",
     "update_zypper": "Update System",
-    "refresh_root": "Refresh as root",
-    "refresh_root_tooltip": "Run `sudo zypper refresh` in a terminal, then re-read the cache"
+    "stop_packagekit": "Stop PackageKit",
+    "stop_packagekit_tooltip": "Run `sudo systemctl stop packagekit` in a terminal and check again"
   },
   "ago": {
     "days": "{n} d ago",
@@ -85,12 +85,8 @@
       "label": "Notify on New Updates"
     },
     "refresh_before_check": {
-      "description": "zypper keeps repository metadata in a root-only cache, so an unprivileged check only sees what the last privileged run downloaded. With this on, The refresh goes through PackageKit (pkcon), which needs no password in an active session.",
-      "label": "Refresh Repo Metadata Before Checking"
-    },
-    "refresh_on_update": {
-      "description": "Run 'zypper refresh' before updating, forcing repository metadata to be re-downloaded.",
-      "label": "Refresh Metadata on Upgrade"
+      "label": "Refresh Repo Metadata Before Checking",
+      "description": "Repository metadata is root-only, so an unprivileged check only sees what the last privileged run wrote. With this on, a check runs `pkcon refresh`. Without PackageKit nothing is refreshed and the check reads the cache as it is."
     },
     "show_widget_when_clean": {
       "description": "Show the bar widget even when there are no pending updates.",
@@ -128,7 +124,8 @@
     "zypper_waiting": "zypper waiting…",
     "refreshing_metadata": "Refreshing repository metadata (can be slow)…",
     "service_unresponsive": "The background service is not running, so the check and update buttons do nothing. Disable and re-enable the plugin; if it persists, run journalctl --user -b | grep zypper-updater.",
-    "updating_stale_hint": "The update has been marked as running for a while. If the terminal has finished, press refresh above to check again."
+    "updating_stale_hint": "The update has been marked as running for a while. If the terminal has finished, press refresh above to check again.",
+    "packagekit_lock": "PackageKit holds the zypper lock: `sudo zypper dup` will be refused until it is stopped."
   },
   "summary": {
     "disk_size": "Disk Size",

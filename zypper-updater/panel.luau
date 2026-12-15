@@ -20,6 +20,9 @@ local updateState = noctalia.state.get("update_state")
 -- heartbeat instead of guessing.
 local SERVICE_STALE_SECONDS = 180
 local optimisticChecking = false
+-- Set when a button was pressed with "Run Updates in Terminal" on; the panel closes once
+-- the service reports that the update really started (see armClose below).
+local pendingClose = false
 
 local function formatAge(seconds)
   if not seconds or seconds <= 0 then
@@ -339,13 +342,93 @@ local function tr(key, params)
   return text
 end
 
+-- Overview metrics for the pending updates (zypper, Flatpak, total).
+local function summaryCard(state, total)
+  local zypperCount = state and state.zypper and state.zypper.count or 0
+  local flatpakCount = state and state.flatpak and state.flatpak.count or 0
+  return ui.row({
+    key = "status-card-summary",
+    padding = 8,
+    paddingH = 10,
+    fill = "surface",
+    radius = 8,
+    align = "center",
+    gap = 8,
+    }, {
+    ui.row({
+      key = "summary-zypper-chip",
+      flexGrow = 1,
+      padding = 6,
+      paddingH = 10,
+      fill = "surface_container",
+      radius = 6,
+      align = "center",
+      justify = "space_between",
+    }, {
+      ui.label({ text = tr("summary.zypper"), fontSize = 11, color = "on_surface_variant" }),
+      ui.label({ text = tostring(zypperCount), fontSize = 12, fontWeight = "bold", color = "primary" }),
+    }),
+    ui.row({
+      key = "summary-flatpak-chip",
+      flexGrow = 1,
+      padding = 6,
+      paddingH = 10,
+      fill = "surface_container",
+      radius = 6,
+      align = "center",
+      justify = "space_between",
+    }, {
+      ui.label({ text = tr("summary.flatpak"), fontSize = 11, color = "on_surface_variant" }),
+      ui.label({ text = tostring(flatpakCount), fontSize = 12, fontWeight = "bold", color = "secondary" }),
+    }),
+    ui.row({
+      key = "summary-total-chip",
+      flexGrow = 1,
+      padding = 6,
+      paddingH = 10,
+      fill = "surface_container",
+      radius = 6,
+      align = "center",
+      justify = "space_between",
+    }, {
+      ui.label({ text = tr("summary.total"), fontSize = 11, color = "on_surface_variant" }),
+      ui.label({ text = tostring(total), fontSize = 12, fontWeight = "bold", color = "on_surface" }),
+    }),
+    })
+end
+
+-- The reason an update could not be started (or failed), on its own so it can sit above
+-- the pending list instead of replacing it.
+local function errorCard(state)
+  local errMsg = (state and state.error_message) or tr("status.zypper_error")
+  return ui.row({
+    key = "status-card-error",
+    padding = 12,
+    paddingH = 14,
+    fill = "surface",
+    radius = 8,
+    align = "center",
+    gap = 10,
+  }, {
+    ui.glyph({ name = "alert-circle", size = 18, color = "error" }),
+    ui.column({ gap = 2, flexGrow = 1 }, {
+      ui.label({
+        text = errMsg,
+        fontSize = 12,
+        color = "error",
+        maxLines = 2,
+      }),
+    }),
+  })
+end
+
 local function statusCard(state)
   local status = optimisticChecking and "CHECKING" or (state and state.status or "IDLE")
   local total = state and state.total_count or 0
 
   if status == "CHECKING" then
-    -- A refresh through PackageKit can legitimately take minutes; label it so the panel
-    -- does not look frozen.
+    -- A cold refresh can legitimately take minutes; label it so the panel does not look
+    -- frozen.
     local zypperStatus = state and state.zypper and state.zypper.status or nil
     local checkingText = tr("status.checking")
     if zypperStatus == "refreshing" then
@@ -399,27 +482,17 @@ local function statusCard(state)
         ui.label({ text = flatpakText, fontSize = 11, color = "on_surface_variant" }),
       }),
     })
-  elseif status == "ERROR" and total == 0 then
-    local errMsg = (state and state.error_message) or tr("status.zypper_error")
-    return ui.row({
-      key = "status-card-error",
-      padding = 12,
-      paddingH = 14,
-      fill = "surface",
-      radius = 8,
-      align = "center",
-      gap = 10,
-    }, {
-      ui.glyph({ name = "alert-circle", size = 18, color = "error" }),
-      ui.column({ gap = 2, flexGrow = 1 }, {
-        ui.label({
-          text = errMsg,
-          fontSize = 12,
-          color = "error",
-          maxLines = 2,
-        }),
-      }),
-    })
+  elseif status == "ERROR" then
+    -- The error has to stay readable even while packages are still pending: a terminal that
+    -- refused to launch leaves the list untouched, and hiding the reason behind the
+    -- summary card is what made "nothing happened" the only visible outcome.
+    if total > 0 then
+      return ui.column({ key = "status-card-error-with-updates", gap = 6, align = "stretch" }, {
+        errorCard(state),
+        summaryCard(state, total),
+      })
+    end
+    return errorCard(state)
   elseif total == 0 then
     -- Clean state: everything up to date
     return ui.column({
@@ -441,61 +514,11 @@ local function statusCard(state)
       }),
     })
   else
-    -- Updates available: overview metrics (zypper, Flatpak, Total only)
-    local zypperCount = state and state.zypper and state.zypper.count or 0
-    local flatpakCount = state and state.flatpak and state.flatpak.count or 0
-
-    return ui.row({
-      key = "status-card-summary",
-      padding = 8,
-      paddingH = 10,
-      fill = "surface",
-      radius = 8,
-      align = "center",
-      gap = 8,
-    }, {
-      ui.row({
-        key = "summary-zypper-chip",
-        flexGrow = 1,
-        padding = 6,
-        paddingH = 10,
-        fill = "surface_container",
-        radius = 6,
-        align = "center",
-        justify = "space_between",
-      }, {
-        ui.label({ text = tr("summary.zypper"), fontSize = 11, color = "on_surface_variant" }),
-        ui.label({ text = tostring(zypperCount), fontSize = 12, fontWeight = "bold", color = "primary" }),
-      }),
-      ui.row({
-        key = "summary-flatpak-chip",
-        flexGrow = 1,
-        padding = 6,
-        paddingH = 10,
-        fill = "surface_container",
-        radius = 6,
-        align = "center",
-        justify = "space_between",
-      }, {
-        ui.label({ text = tr("summary.flatpak"), fontSize = 11, color = "on_surface_variant" }),
-        ui.label({ text = tostring(flatpakCount), fontSize = 12, fontWeight = "bold", color = "secondary" }),
-      }),
-      ui.row({
-        key = "summary-total-chip",
-        flexGrow = 1,
-        padding = 6,
-        paddingH = 10,
-        fill = "surface_container",
-        radius = 6,
-        align = "center",
-        justify = "space_between",
-      }, {
-        ui.label({ text = tr("summary.total"), fontSize = 11, color = "on_surface_variant" }),
-        ui.label({ text = tostring(total), fontSize = 12, fontWeight = "bold", color = "on_surface" }),
-      }),
-    })
+    return summaryCard(state, total)
   end
 end
+
+
 
 local function renderZypperSection(state)
   local zypper = state and state.zypper
@@ -1083,6 +1106,38 @@ render = function()
   -- Two ways the numbers above can be older than the repos: the refresh failed, or nobody
   -- refreshed for a long time (interval checks read the cache when it looks current). Both
   -- are worth a line, because "no updates" is otherwise indistinguishable from "old data".
+  -- packagekitd holding the zypp lock does not stop us from reading the cache: the list
+  -- can be perfectly current while `sudo zypper dup` still refuses to run. Without this
+  -- line the panel's "everything is up to date" is the only thing the user sees.
+  if enableZypper and state and state.zypper
+    and state.zypper.lock_holder == "packagekit" and not isBusy then
+    table.insert(footerChildren, ui.row({
+      key = "packagekit-lock-hint",
+      align = "center",
+      gap = 6,
+      paddingV = 2,
+    }, {
+      ui.glyph({ name = "lock", size = 13, color = "tertiary" }),
+      ui.label({
+        text = tr("status.packagekit_lock"),
+        fontSize = 10,
+        color = "on_surface_variant",
+        flexGrow = 1,
+        maxLines = 3,
+      }),
+      ui.button({
+        key = "btn-stop-packagekit",
+        text = tr("actions.stop_packagekit"),
+        glyph = "close",
+        variant = "ghost",
+        controlSize = "sm",
+        enabled = not isBusy,
+        tooltip = tr("actions.stop_packagekit_tooltip"),
+        onClick = "onStopPackageKit",
+      }),
+    }))
+  end
+
   local metaAge = state and state.zypper and state.zypper.metadata_age
   local metadataOld = metaAge and metaAge > 900
   if enableZypper and state and state.zypper
@@ -1098,8 +1153,9 @@ render = function()
     else
       staleText = tr("status.metadata_old", { age = formatAge(metaAge) })
     end
-    -- Every password-free route failed, so offer the one command that always works:
-    -- `sudo zypper refresh` in a terminal, where sudo can prompt.
+    -- The reason only: the plugin no longer offers a privileged one-off refresh, so the fix
+    -- named in the text is the one that keeps working (install the helper). The text comes
+    -- from the service, so the two cannot disagree.
     table.insert(footerChildren, ui.row({
       key = "metadata-stale-hint",
       align = "center",
@@ -1112,17 +1168,7 @@ render = function()
         fontSize = 10,
         color = "on_surface_variant",
         flexGrow = 1,
-        maxLines = 3,
-      }),
-      ui.button({
-        key = "btn-refresh-root",
-        text = tr("actions.refresh_root"),
-        glyph = "refresh",
-        variant = "ghost",
-        controlSize = "sm",
-        enabled = not isBusy,
-        tooltip = tr("actions.refresh_root_tooltip"),
-        onClick = "onRefreshRoot",
+        maxLines = 4,
       }),
     }))
   end
@@ -1199,6 +1245,8 @@ local lastAutoCheck = 0
 
 function onOpen(_context)
   updateState = noctalia.state.get("update_state")
+  -- A panel reopened by hand is not waiting for a close any more.
+  pendingClose = false
   pruneExclusions(updateState)
   searchQuery = ""
   render()
@@ -1226,21 +1274,30 @@ function acknowledgeClick()
   render()
 end
 
-local function closeIfTerminal()
-  if noctalia.getConfig("update_in_terminal") ~= false then
-    panel.close()
+-- With the run going to a terminal, a panel floating above it only gets in the way - but
+-- only once the update is really running. `runInTerminal` can refuse to launch, and the
+-- service reports that by publishing an error while keeping the list; closing on the click
+-- itself made that error invisible. So the close is armed here and executed on the state
+-- change that says "an update started".
+local function armClose()
+  if noctalia.getConfig("update_in_terminal") == false then
+    return
   end
+  pendingClose = true
 end
 
-function onRefreshRoot()
-  acknowledgeClick()
+-- Releases the zypp lock packagekitd keeps after its own transaction, then re-checks so
+-- the panel reflects the state that has just become reachable.
+function onStopPackageKit()
+  -- One command only: the panel writes a single state key, so a second write in the same
+  -- callback would replace this one before the service saw it. The service schedules the
+  -- re-check by itself once the terminal has had time to stop the daemon.
   noctalia.state.set("service_command", {
-    action = "refresh_root",
+    action = "stop_packagekit",
     ts = os.time(),
   })
-  -- Same as the update actions: with the run going to a terminal, a panel floating above
-  -- it only gets in the way.
-  closeIfTerminal()
+  -- No panel.close(): the user stays here to watch the list refresh.
+  acknowledgeClick()
 end
 
 function onUpdateAll()
@@ -1273,7 +1330,7 @@ function onUpdateAll()
     selected_flatpak = selectedFlatpakList,
     ts = os.time(),
   })
-  closeIfTerminal()
+  armClose()
 end
 
 function onUpdateZypper()
@@ -1295,7 +1352,7 @@ function onUpdateZypper()
     excluded_zypper = excludedZypperList,
     ts = os.time(),
   })
-  closeIfTerminal()
+  armClose()
 end
 
 function onUpdateFlatpak()
@@ -1315,7 +1372,7 @@ function onUpdateFlatpak()
     selected_flatpak = selectedFlatpakList,
     ts = os.time(),
   })
-  closeIfTerminal()
+  armClose()
 end
 
 function onOpenSettings()
@@ -1331,6 +1388,16 @@ noctalia.state.watch("update_state", function(newState)
   updateState = newState
   optimisticChecking = false
   pruneExclusions(newState)
+  if pendingClose then
+    pendingClose = false
+    -- A refused launch (and a failed update) arrives as an error with the packages still
+    -- pending: keep the panel open so the reason is readable, buttons still usable.
+    local status = newState and newState.status
+    if status ~= "ERROR" then
+      panel.close()
+      return
+    end
+  end
   render()
 end)
 

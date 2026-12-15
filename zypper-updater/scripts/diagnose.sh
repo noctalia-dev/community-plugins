@@ -1,14 +1,17 @@
 #!/usr/bin/env bash
 # Diagnose why the plugin reports "repository metadata refresh failed".
 #
-# This runs exactly the same three refresh paths the plugin tries, from your normal user,
-# and prints the exit code and how long each one took. Whatever it prints is what the
-# plugin sees - paste the whole output when reporting a problem.
+# This runs the same refresh paths the plugin tries, from your normal user, and prints the
+# exit code and how long each one took. Whatever it prints is what the plugin sees.
+#
+# The output names your repositories and mirrors, so read it before sharing it: redact the
+# URLs and any host names you would rather not publish. The session bus address is
+# deliberately not printed.
 #
 #   bash scripts/diagnose.sh
 #
-# It never installs or upgrades anything: `zypper refresh` and `pkcon refresh` only
-# download repository metadata.
+# It never installs or upgrades anything: `pkcon refresh` only downloads repository
+# metadata.
 
 set -u
 
@@ -32,12 +35,17 @@ cache_age() {
 
 hr
 echo "cache before: $(cache_age)"
-echo "DBUS_SESSION_BUS_ADDRESS=${DBUS_SESSION_BUS_ADDRESS:-<unset>}"
+# Only whether a session bus exists: the address itself is machine- and session-specific.
+if [ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]; then
+    echo "DBUS_SESSION_BUS_ADDRESS=<set>"
+else
+    echo "DBUS_SESSION_BUS_ADDRESS=<unset>"
+fi
 echo "XDG_SESSION_TYPE=${XDG_SESSION_TYPE:-<unset>}"
 
 hr
 echo "binaries:"
-for b in pkcon pkexec sudo zypper pkaction; do
+for b in pkexec zypper pkaction; do
     printf '  %-9s %s\n' "$b" "$(command -v "$b" 2>/dev/null || echo MISSING)"
 done
 printf '  %-9s %s\n' "helper" "$(ls -l "$HELPER_BIN" 2>/dev/null || echo MISSING)"
@@ -57,56 +65,29 @@ else
 fi
 
 hr
-# Same order and same budgets as the service: incremental helper first, PackageKit last.
-echo "attempt 1: pkexec helper refresh (600s cap)"
-if [ -x "$HELPER_BIN" ] && command -v pkexec >/dev/null 2>&1; then
-    start=$(date +%s)
-    timeout 600 pkexec "$HELPER_BIN" refresh
-    rc=$?
-    echo "  -> exit=$rc elapsed=$(( $(date +%s) - start ))s"
-    echo "  cache now: $(cache_age)"
-else
-    echo "  -> skipped, helper or pkexec missing (run scripts/install.sh)"
-fi
-
-hr
-echo "attempt 2: sudo -n helper refresh (600s cap)"
-if [ -x "$HELPER_BIN" ] && command -v sudo >/dev/null 2>&1; then
-    start=$(date +%s)
-    timeout 600 sudo -n "$HELPER_BIN" refresh
-    rc=$?
-    echo "  -> exit=$rc elapsed=$(( $(date +%s) - start ))s"
-    echo "  cache now: $(cache_age)"
-elif command -v sudo >/dev/null 2>&1; then
-    # Same fallback the service uses when the helper is not installed.
-    echo "  helper missing; trying sudo -n zypper refresh instead"
-    start=$(date +%s)
-    timeout 600 sudo -n zypper --non-interactive refresh
-    rc=$?
-    echo "  -> exit=$rc elapsed=$(( $(date +%s) - start ))s"
-    echo "  cache now: $(cache_age)"
-else
-    echo "  -> skipped"
-fi
-
-hr
-echo "attempt 3: pkcon refresh force (fallback, ignores checksums)"
+# The plugin's only refresh route. Not capped, exactly like the plugin: killing the client
+# does not stop the job inside packagekitd.
+echo "refresh: pkcon refresh (incremental, no force, uncapped - the plugin's route)"
+PKCON_BIN=""
 if command -v pkcon >/dev/null 2>&1; then
-    start=$(date +%s)
+    PKCON_BIN=$(command -v pkcon)
+elif [ -x /usr/bin/pkcon ]; then
+    PKCON_BIN=/usr/bin/pkcon
+fi
+if [ -n "$PKCON_BIN" ]; then
     before=$(cache_newest)
-    timeout 600 pkcon refresh force
+    start=$(date +%s)
+    "$PKCON_BIN" refresh
     rc=$?
     after=$(cache_newest)
     echo "  -> exit=$rc elapsed=$(( $(date +%s) - start ))s"
     echo "  cache now: $(cache_age)"
-    # PackageKit can report success while zypper's cache stays untouched; the service
-    # treats that as a failed route and moves on.
     if [ "$rc" = 0 ] && [ "$after" = "$before" ]; then
-        echo "  !! exit 0 but the newest cache file did not change: this route does not"
-        echo "     write /var/cache/zypp here (backend or cache directory differs)"
+        echo "  note: exit 0 and the newest cache file did not move - normal when every"
+        echo "        repo was already current (PackageKit evaluates its own cache age)"
     fi
 else
-    echo "  -> skipped, pkcon not installed"
+    echo "  -> skipped: pkcon not installed, so the plugin has no refresh route"
 fi
 
 hr
@@ -144,3 +125,4 @@ fi
 
 hr
 echo "done. If a step failed, the plugin shows the same reason under the update list."
+echo "Review the output before sharing it: it contains your repository and mirror URLs."

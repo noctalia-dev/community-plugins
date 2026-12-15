@@ -8,16 +8,16 @@ Bar widget, pop-up panel and background service that track and apply system upda
 | Field | Value |
 | --- | --- |
 | ID | `hjtan9809/zypper-updater` |
-| Version | 1.2.5 (`plugin_api = 43`) |
+| Version | 1.3.0 (`plugin_api = 43`) |
 | Entries | Bar widget `widget`, panel `panel`, headless service `service` (no launcher entry) |
 
 
 ## Requirements
 
 - openSUSE Tumbleweed or Leap with `zypper` (always present)
-- `PackageKit` — **optional**. It is only the last-resort metadata refresh route; see
-  *How repository metadata is refreshed* below. Without it the plugin still works, as long
-  as the helper or `sudo -n` is available.
+- `PackageKit` (`pkcon`) - needed for metadata refresh. `pkcon refresh` runs through
+  `packagekitd`, which is allowed to write zypper's root-owned cache without a password.
+  Without it the check still lists from the existing cache and says so.
 - `polkit` / `pkexec` (present in a default desktop install)
 - `flatpak` — optional; Flatpak checks are skipped when it is not installed
 - A user in the `wheel` group (openSUSE's administrative group) for passwordless updates
@@ -48,7 +48,7 @@ noctalia msg panel-toggle hjtan9809/zypper-updater:panel
 | --- | --- |
 | Everything selected | `zypper --non-interactive dup --auto-agree-with-licenses` |
 | Some packages skipped | `zypper --non-interactive update --auto-agree-with-licenses -- <selected...>` |
-| Flatpak, system installation | `sudo flatpak update -y <refs...>` (helper when installed) |
+| Flatpak, system installation | `sudo flatpak update -y --system <refs...>` (helper when installed) |
 | Flatpak, per-user installation | `flatpak update -y --user <refs...>`, never elevated |
 
 Package names always come after `--`: shell quoting keeps an argument in one piece, it does
@@ -91,8 +91,7 @@ Flatpak steps, so one failing does not cancel the other.
 | `Run Updates In Terminal` | `bool` | `true` | Launch update commands inside a terminal emulator instead of running in background with polkit. |
 | `Keep Terminal Open` | `bool` | `true` | After a command in the terminal, hold the window with its exit code until Enter is pressed. |
 | `Include Vendor-Change Candidates` | `bool` | `false` | Also list packages that are only updatable by switching repository (`list-updates --all`). |
-| `Refresh Repo Metadata Before Checking` | `bool` | `true` | Refresh the root-owned metadata cache before a check (helper first, PackageKit as fallback). |
-| `Refresh Metadata On Update` | `bool` | `false` | Run 'zypper refresh' before updating, forcing repository metadata to be re-downloaded. |
+| `Refresh Repo Metadata Before Checking` | `bool` | `true` | Run `pkcon refresh` (incremental, never `force`) before a check, so the list is not read from a stale root-owned cache. |
 | `Allow Vendor Change` | `bool` | `false` | Pass --allow-vendor-change so packages may switch repository (needed for Packman, NVIDIA and other third-party repos on Tumbleweed). |
 
 
@@ -104,19 +103,27 @@ Flatpak steps, so one failing does not cancel the other.
   With *Refresh Repo Metadata Before Checking* on (the default) the plugin refreshes that
   cache when it is older than an hour, and always on a manual check (panel button, widget,
   `noctalia msg ... check`).
-- **How repository metadata is refreshed.** In order: `pkexec
-  /usr/local/bin/zypper-updater-helper refresh`, then `sudo -n` with the same helper, then
-  `pkcon refresh force`. The first two are `zypper refresh`, which only downloads each
-  repo's `repomd.xml` and compares checksums, so an unchanged repo costs a few KB. PackageKit
-  is the password-free route on machines without the helper, but it ignores checksums and
-  re-downloads everything, which is minutes instead of seconds on a full repo set - it is the
-  fallback, not the default. With PackageKit absent the plugin still checks; when no route
-  succeeds it lists whatever `zypper list-updates --no-refresh` can read from the cache and
-  marks the result `metadata_stale` rather than pretending it is current.
+- **How repository metadata is refreshed.** There is one route: `pkcon refresh`, never
+  `pkcon refresh force`. PackageKit honours its own cache age and downloads each repo's
+  `repomd.xml`, comparing checksums, so an unchanged repo set costs a few seconds instead of
+  a full re-download. The client gets a generous 30-minute allowance instead of a short
+  timeout - killing `pkcon` does not stop the job inside `packagekitd`, it only leaves the
+  cache to land with nobody watching - so its exit code is the verdict, and the cache timestamps are only logged, because a refresh of an
+  up-to-date repo set writes nothing at all. The success is also remembered
+  (`last_refresh_ok`), so a check an hour later reuses it instead of refreshing again just
+  because no file was touched. When the refresh fails the plugin lists whatever `zypper
+  list-updates --no-refresh` can read from the cache and marks the result `metadata_stale`
+  rather than pretending it is current.
+- **A refresh waits for the lock it just took.** `packagekitd` can still hold the zypp lock
+  for a moment after `pkcon` exits; the list that follows would then fail with *PackageKit is
+  blocking zypper*, reporting a failure for a refresh that succeeded. The check waits up to
+  20 seconds for the lock to clear, then lists anyway and shows the usual lock hint.
 - **A slow first refresh is given time.** One refresh round has a wall-clock budget instead
   of a short per-command timeout: 20 minutes for the first round of a service session (cold
-  cache, every repo from scratch) and 10 minutes afterwards. The budget is split across the
-  attempts, so one hung mirror cannot starve the fallbacks.
+  cache, every repo from scratch) and 10 minutes afterwards, and that budget also shortens
+  `pkcon`'s own 30-minute allowance. Never leave the timeout out: with no timeout argument
+  the host applies 5 seconds, which ends the refresh four seconds in - the journal then says
+  `pkcon timed out` and every round looks cut short.
 - **A failed or cut-short refresh is retried twice.** If a round fails, or if our own
   timeout kills it halfway, the panel keeps its result and says so, and the timer runs
   another round a minute later - up to three rounds in total. A fresh button press restarts
@@ -170,6 +177,20 @@ Flatpak steps, so one failing does not cancel the other.
   shows an error, instead of claiming an update is running.
 - **zypper and Flatpak are independent steps.** They are chained with `;`, not `&&`, so a failing
   `zypper dup` no longer silently keeps `flatpak update` from running.
+- **The terminal window stays open after a command.** The emulator closes when its command
+  exits, which for a failure means the error flashes past. Update commands (and the
+  PackageKit stop command) end with `read -r _`, so the window shows
+  `[zypper-updater] exit code N` and waits for Enter. The setting *Keep Terminal Open*
+  turns that off.
+- **A Flatpak row updates in the installation it came from.** Rows are keyed
+  `system:<ref>` / `user:<ref>`; a system row is deployed by root with `--system`, a user row
+  by your own account with `--user`. An installation that lists nothing is not touched.
+- **A packagekitd lock is reported, not fought.** Reading `/var/cache/zypp` works while the
+  lock is held, so "everything is up to date" and "zypper is blocked" can be true at the same
+  time. The footer names the holder and offers *Stop PackageKit*, which runs
+  `sudo systemctl stop packagekit` and re-checks ten seconds later. `packagekitd` is D-Bus
+  activated, so a client that wants it starts it again - the plugin reports the lock instead
+  of assuming it owns the machine.
 
 ## Translations
 
@@ -193,91 +214,6 @@ widget.luau                         bar widget
 translations/en.json, zh-Hans.json  strings
 scripts/zypper-updater-helper.sh    privileged helper (refresh/dup/update/flatpak)
 scripts/install.sh                  installs helper + polkit rule
-scripts/diagnose.sh                 reproduces the refresh routes for troubleshooting
+scripts/diagnose.sh                 reproduces the refresh route for troubleshooting
 polkit/50-zypper-updater.rules      passwordless policy for wheel/sudo
 ```
-
-## Changes in 1.2.5
-
-- **The terminal no longer closes on failure.** Update commands (and the root refresh) end
-  with `; rc=$?; printf ...; read -r _`, so the window shows `[zypper-updater] exit code N`
-  and waits for Enter. A terminal that closed right after the password prompt is what this
-  fixes: the command had already failed and took its output with it.
-- **A refresh round can no longer steal the lock from a terminal update.** While a terminal
-  update is pending (30 minutes, or while `/run/zypp.pid` is held) checks only re-read the
-  cache instead of refreshing - which is what produced `System management is locked` right
-  after authentication.
-- New setting *Keep Terminal Open* (default on) to restore the old behaviour.
-
-## Changes in 1.2.4
-
-- **Another zypper-updater copy is called out.** State carries the id of the plugin that
-  wrote it; when it is not `hjtan9809/zypper-updater` the panel says which one it is. This is
-  what a leftover `strob3/zypper-updater` (the Fedora original) or a second install looks
-  like, and it makes "Check" appear to do nothing.
-- `scripts/diagnose.sh` lists every installed copy and every `[plugin_settings."*zypper-updater*"]`
-  block, and warns when there is more than one.
-
-## Changes in 1.2.3
-
-- **The panel reports the metadata state itself**: the footer shows how old the repository
-  metadata is (and offers *Refresh as root*) once it is more than 15 minutes old, so "no
-  updates" can be told apart from "old data" without reading the journal.
-- **Service and plugin version are compared**: the panel warns when the running service is a
-  different version than the installed manifest, which is what two side-by-side copies look
-  like.
-- The service publishes its version and the current metadata age in the shared state.
-
-## Changes in 1.2.2
-
-- **A click always asks the repos.** The 120 s / 900 s debounce on manual checks is gone
-  (only presses within 15 seconds of a *successful* refresh are collapsed). Previously a
-  press shortly after an earlier round did nothing at all - no refresh, no error, the same
-  stale list, which is indistinguishable from "no updates".
-- **Every decision is logged**: interval skips, click collapses, the package count zypper
-  returned, and each refresh route's outcome. Silence in the journal is no longer a
-  possible answer.
-- Exhausted refresh rounds no longer swallow a manual click; it starts a new budget.
-
-## Changes in 1.2.1
-
-- **Refresh results are verified, not taken on trust.** Cache freshness now looks at the
-  newest file under `/var/cache/zypp` instead of the `raw` directory's own mtime, which a
-  refresh inside `raw/<alias>/` never updates. An attempt that reports success without
-  moving that timestamp (PackageKit with another backend, or another cache directory) is
-  logged and the next route is tried.
-- **`sudo -n zypper refresh` is a route of its own** when the helper is not installed, so a
-  machine with passwordless sudo is no longer dependent on PackageKit alone.
-- **Refresh as root**, a button in the stale-metadata hint: runs `sudo zypper refresh` in a
-  terminal and re-reads the cache until it shows up, without running the routes that already
-  failed.
-- The failure text in the footer now says what to do instead of only what went wrong.
-
-## Changes in 1.2.0
-
-- Flatpak is checked and updated per installation: system rows are deployed by root (helper
-  or `sudo`), per-user rows with `flatpak update --user` and no elevation. Previously the
-  mere presence of `/var/lib/flatpak` sent everything through `sudo`, so a user-installed
-  app could be listed but never updated.
-- zypper exit 105 (interrupted by `SIGINT`/`SIGTERM`) and 104 (requested package not found)
-  are failures now; 105 used to end in an "Update Complete" notification.
-- Package names are validated where they are parsed *and* where they are handed to the
-  privileged side, and they are separated from options with `--`, in both the direct and the
-  helper path.
-- A terminal that cannot be started no longer leaves the panel in "updating": the lists and
-  the selection are kept and the error is shown.
-- A failed update keeps its error message instead of being re-checked away in the same tick.
-
-## Changes in 1.1.0
-
-- First refresh of a session gets a 20-minute budget (10 minutes for later rounds) instead
-  of a 2-minute per-command timeout, so a cold cache on a slow mirror can actually finish.
-- A failed or timed-out refresh is retried automatically, twice, one round per timer tick.
-- Refresh attempts are skipped while zypper holds its lock, and a partially written cache is
-  marked `metadata_partial` instead of being trusted blindly.
-- A manual check no longer skips the refresh when the previous round failed - that was why a
-  second button press kept reporting the same empty list.
-- The post-update re-check is bounded by wall clock (90 minutes) and no longer burns its
-  budget while the update is still running; a clean check clears the busy state.
-- The refresh button stays clickable while an update lingers, and a 15-minute stale
-  "updating" state is called out in the footer.
