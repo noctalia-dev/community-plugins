@@ -1,12 +1,12 @@
-id = "JoseloFlores/updates-debian"
+id = "joseloflores/updates-debian"
 name = "Updates Debian"
 version = "1.1.0"
 plugin_api = 14
-author = "JoseloFlores"
+author = "joseloflores"
 license = "MIT"
 icon = "cloud-download"
 description = "Shows and manages Debian .deb (system + backports) and Flatpak updates."
-tags = ["utility", "debian", "updates", "flatpak"]
+tags = ["utility", "debian"]
 dependencies = ["apt-get", "flatpak"]
 
 [[setting]]

@@ -102,7 +102,7 @@ end
 
 function onClick()
 	-- Open the updates panel of this plugin
-	noctalia.msg("panel-toggle", "JoseloFlores/updates-debian:panel")
+	noctalia.msg("panel-toggle", "joseloflores/updates-debian:panel")
 end
 
 function onRightClick()
