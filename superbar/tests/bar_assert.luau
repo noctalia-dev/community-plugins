@@ -160,6 +160,17 @@ eq(imageNoLeft.props.width, 32, "width without left bars")
 cfgTable.show_gpu_bars = true
 cfgTable.show_disk_bars = true
 
+cfgTable.show_brightness = false
+setState("superbar.snap", snapshot)
+update()
+local imageNoBright = findNode(widgets.tree, function(n)
+    return n.type == "image"
+end)
+local svgNoBright = fs[imageNoBright.props.path]
+ok(svgNoBright:find('fill="#ffe680"', 1, true) == nil, "no brightness tint when brightness display is off")
+eq(countOf(svgNoBright, 'r="1.1" fill="#123456"'), 4, "volume dots use the text colour when brightness display is off")
+cfgTable.show_brightness = true
+
 stateTable["superbar.poke"] = nil
 onRightClick()
 ok(stateTable["superbar.poke"] ~= nil, "right click pokes service")

@@ -84,6 +84,7 @@ cfgTable = {
     show_wifi = true,
     show_volume_dots = true,
     icon_height = 20,
+    show_brightness = true,
     show_speed_rx = true,
     show_speed_tx = true,
 }

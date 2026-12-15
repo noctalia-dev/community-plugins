@@ -191,7 +191,10 @@ local function render()
     if brightness == nil then
         brightness = 1
     end
-    local dotColor = lb.brightnessColor(brightness)
+    local dotColor = ink
+    if lb.flag("show_brightness", true) then
+        dotColor = lb.brightnessColor(brightness)
+    end
 
     local ink = pal.on_surface
     local cpuColor = ink

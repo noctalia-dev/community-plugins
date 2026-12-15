@@ -329,7 +329,7 @@ render = function()
     end
 
     local brightness = tonumber(s.brightness)
-    if brightness ~= nil then
+    if brightness ~= nil and lb.flag("show_brightness", true) then
         local pct = lb.round(lb.clamp(brightness, 0, 1) * 100)
         metrics[#metrics + 1] = metric({
             glyph = "sun",

@@ -15,7 +15,7 @@ id = "ylxc/superbar"
 name = "SuperBar"
 description = "One combined bar icon for battery, Wi-Fi, volume, GPU, disk, CPU and memory, with network speed and a details panel."
 license = "MIT"
-version = "1.0.0"
+version = "1.0.1"
 plugin_api = 43
 icon = "battery-charging"
 dependencies = ["env", "nmcli", "pactl", "powerprofilesctl", "wpctl"]
@@ -71,6 +71,13 @@ min = 10
 max = 32
 label_key = "settings.icon_height.label"
 description_key = "settings.icon_height.description"
+
+[[setting]]
+key = "show_brightness"
+type = "bool"
+default = true
+label_key = "settings.show_brightness.label"
+description_key = "settings.show_brightness.description"
 
 [[setting]]
 key = "show_speed_rx"

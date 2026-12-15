@@ -49,21 +49,25 @@
       "description": "Height of the whole icon in the bar (10-32 px). Width follows the ratio.",
       "label": "Icon height (px)"
     },
+    "show_brightness": {
+      "description": "Tint the volume dots according to screen brightness (dark yellow, bright yellow, white) and show the brightness row in the panel. Turn off for plain text-coloured dots and no brightness row.",
+      "label": "Brightness display"
+    },
     "show_cpu_bars": {
       "description": "Show the CPU activity bar on the right of the combined icon.",
-      "label": "CPU bars"
+      "label": "CPU bar"
     },
     "show_disk_bars": {
       "description": "Show the root filesystem (/) usage bar on the left of the icon.",
       "label": "Disk bar"
     },
     "show_gpu_bars": {
-      "description": "Show the GPU activity bar on the far left of the icon. Uses the host GPU stats, or Intel i915 frequency as an approximation.",
+      "description": "Show the GPU activity bar at the far left of the combined icon. Uses the host GPU stats, or Intel i915 frequency as an approximation.",
       "label": "GPU bar"
     },
     "show_mem_bars": {
       "description": "Show the memory activity bar at the far right of the combined icon. It turns orange or red under memory pressure.",
-      "label": "Memory bars"
+      "label": "Memory bar"
     },
     "show_speed_rx": {
       "description": "Show the download rate in the network speed widget.",

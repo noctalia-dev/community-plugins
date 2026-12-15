@@ -86,6 +86,7 @@ Press Esc or click outside the panel to close it.
 | `show_wifi` | `bool` | `true` | Draw the Wi-Fi signal inside the battery ring. |
 | `show_volume_dots` | `bool` | `true` | Show the four brightness-tinted volume dots in the ring's bottom gap. |
 | `icon_height` | `int` (10–32) | `20` | Height of the whole icon in the bar, in pixels; width follows the aspect ratio. |
+| `show_brightness` | `bool` | `true` | Tint the volume dots by screen brightness and show the brightness row in the panel; turn off for plain text-coloured dots. |
 | `show_speed_rx` | `bool` | `true` | Show download speed in the network speed widget. |
 | `show_speed_tx` | `bool` | `true` | Show upload speed in the network speed widget. |
 

@@ -242,6 +242,11 @@ ok(connectButton ~= nil, "connect button exists")
 connectButton.props.onClick()
 ok(called("nmcli device wifi connect SecretNet password hunter2"), "password passed as argv to nmcli")
 
+cfgTable.show_brightness = false
+onOpen({})
+ok(metricRow("Brightness") == nil, "brightness row hidden when brightness display is off")
+cfgTable.show_brightness = true
+
 onClose()
 local treeBefore = panels.tree
 setState("superbar.snap", {
