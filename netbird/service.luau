@@ -120,11 +120,13 @@ local function publish()
   noctalia.state.set(common.STATE_KEY, snapshot)
 end
 
-local function setResult(command, ok, message)
+-- `neutral` marks a result that is neither a success nor a failure (the panel shows it as plain information).
+local function setResult(command, ok, message, neutral)
   noctalia.state.set(common.RESULT_KEY, {
     requestId = str(command.requestId),
     action = str(command.action),
     ok = ok,
+    neutral = neutral == true,
     message = message or "",
   })
 end
@@ -132,6 +134,49 @@ end
 -- The panel shows results inline; commands from anywhere else get a notification.
 local function fromPanel(command)
   return str(command.requestId):match("^panel%-") ~= nil
+end
+
+-- Noctalia queues callbacks per entry and rejects new events when that queue is full (script_runtime.cpp), so a
+-- runAsync result can be lost; the matching pending flag would then never clear. runAsync always answers within
+-- its timeout, so a callback still missing LOST_GRACE_MS after it is treated as lost: `onDone` gets `lost = true`.
+local LOST_GRACE_MS = 5000
+local pendingCalls = {} -- id -> { finish, deadline }
+local callCounter = 0
+
+local function lostResult()
+  return { exitCode = -1, stdout = "", stderr = "", lost = true }
+end
+
+local function runShort(commandLine, timeoutMs, onDone)
+  callCounter += 1
+  local id = callCounter
+  local finished = false
+  local function finish(result)
+    if not finished then
+      finished = true
+      pendingCalls[id] = nil
+      onDone(result)
+    end
+  end
+  pendingCalls[id] = { finish = finish, deadline = noctalia.nowMs() + timeoutMs + LOST_GRACE_MS }
+  if not noctalia.runAsync(commandLine, finish, timeoutMs) then
+    finish(lostResult())
+  end
+end
+
+-- Called on every poll. Expired calls are collected first: finishing one may start new calls (a refresh), and
+-- the table must not grow while it is being traversed.
+local function checkCalls()
+  local now = noctalia.nowMs()
+  local expired = {}
+  for _, call in pairs(pendingCalls) do
+    if now >= call.deadline then
+      table.insert(expired, call)
+    end
+  end
+  for _, call in ipairs(expired) do
+    call.finish(lostResult())
+  end
 end
 
 -- ── Parsers ──────────────────────────────────────────────────
@@ -406,8 +451,11 @@ local function refreshStatus()
     return
   end
   statusPending = true
-  noctalia.runAsync(nb("status", "--json"), function(result)
+  runShort(nb("status", "--json"), 15000, function(result)
     statusPending = false
+    if result.lost then
+      return -- keep the last snapshot; the next poll asks again
+    end
     local ok, err = pcall(function()
       if result.exitCode ~= 0 then
         local text = trim(result.stderr ~= "" and result.stderr or result.stdout)
@@ -426,7 +474,7 @@ local function refreshStatus()
     end
     firstPoll = false
     publish()
-  end, 15000)
+  end)
 end
 
 -- Networks, daemon config and profiles: three cheap queries on a slower cadence than the status.
@@ -445,7 +493,10 @@ local function refreshExtras()
     end
   end
 
-  noctalia.runAsync(nb("networks", "list"), function(result)
+  runShort(nb("networks", "list"), 15000, function(result)
+    if result.lost then
+      return finish()
+    end
     local ok, list = pcall(parseNetworks, result.exitCode == 0 and result.stdout or "")
     snapshot.networks = ok and list or {}
     snapshot.exitNode = ""
@@ -456,9 +507,9 @@ local function refreshExtras()
       end
     end
     finish()
-  end, 15000)
+  end)
 
-  noctalia.runAsync(nb("debug", "config"), function(result)
+  runShort(nb("debug", "config"), 15000, function(result)
     local ok, config, iface = false, nil, nil
     if result.exitCode == 0 then
       ok, config, iface = pcall(parseConfig, result.stdout)
@@ -469,9 +520,9 @@ local function refreshExtras()
       snapshot.interfaceName = iface or ""
     end
     finish()
-  end, 15000)
+  end)
 
-  noctalia.runAsync(nb("profile", "list"), function(result)
+  runShort(nb("profile", "list"), 15000, function(result)
     if result.exitCode == 0 then
       local ok, list = pcall(parseProfiles, result.stdout)
       if ok then
@@ -479,7 +530,7 @@ local function refreshExtras()
       end
     end
     finish()
-  end, 15000)
+  end)
 end
 
 local function refresh(full)
@@ -512,17 +563,31 @@ end
 
 -- Noctalia clamps runAsync to 60 s, too short for a browser sign-in, and killing `netbird up` also cancels the
 -- daemon's SSO wait. runStream has no deadline, so `long` commands run through it with stderr folded into stdout
--- and the exit code printed as the last line; `onDone` gets a runAsync-like result either way.
-local EXIT_MARK = "__netbird_exit__"
+-- and the exit code printed after a per-command marker; `onDone` gets a runAsync-like result either way.
+-- runStream has no close callback and Noctalia may drop a line when its event queue is full, so the marker can be
+-- lost: checkStreams() then notices that the shell is gone and calls `onDone` with `lost = true`.
 local MAX_OUTPUT_LINES = 20
+local streamCounter = 0
+local pendingStreams = {} -- marker -> { finish, gone }
 
 local function runCommand(commandLine, long, onDone)
   if long then
+    streamCounter += 1
+    -- the trailing ":" keeps marker 1 from matching marker 12 in processMatches
+    local marker = `__netbird_exit__:{streamCounter}:`
     local output = {}
-    local started = noctalia.runStream(`\{ {commandLine}; \} 2>&1; echo {EXIT_MARK} $?`, function(line)
-      local code = line:match("^" .. EXIT_MARK .. " (%d+)$")
+    local finished = false
+    local function finish(result)
+      if not finished then
+        finished = true
+        pendingStreams[marker] = nil
+        onDone(result)
+      end
+    end
+    local started = noctalia.runStream(`\{ {commandLine}; \} 2>&1; echo {marker} $?`, function(line)
+      local code = line:sub(1, #marker) == marker and line:sub(#marker + 1):match("^ (%d+)$")
       if code then
-        onDone({ exitCode = tonumber(code), stdout = table.concat(output, "\n"), stderr = "" })
+        finish({ exitCode = tonumber(code), stdout = table.concat(output, "\n"), stderr = "" })
       else
         table.insert(output, line)
         if #output > MAX_OUTPUT_LINES then
@@ -531,11 +596,31 @@ local function runCommand(commandLine, long, onDone)
       end
     end)
     if started then
+      pendingStreams[marker] = { finish = finish, gone = false }
       return
     end
     -- the per-plugin stream cap (4) is full: fall back to the 60 s limit rather than not running at all
   end
-  noctalia.runAsync(commandLine, onDone, 60000)
+  runShort(commandLine, 60000, onDone)
+end
+
+-- Called on every poll. The shell's command line contains its marker, so processMatches tells whether it still
+-- runs. It must be seen gone on two polls in a row: the marker line may still be queued right after the exit.
+local function checkStreams()
+  for marker, pending in pairs(pendingStreams) do
+    noctalia.processMatches(function(running)
+      if pendingStreams[marker] ~= pending then
+        return -- finished meanwhile
+      end
+      if running then
+        pending.gone = false
+      elseif pending.gone then
+        pending.finish({ exitCode = -1, stdout = "", stderr = "", lost = true })
+      else
+        pending.gone = true
+      end
+    end, marker)
+  end
 end
 
 -- Runs a shell command line as the one action in flight; `okMessage` is the success text, `long` marks commands
@@ -553,7 +638,14 @@ local function runAction(command, commandLine, okMessage, long)
   snapshot.busyLabel = okMessage
   publish()
   runCommand(commandLine, long == true, function(result)
-    if result.exitCode == 0 then
+    if result.lost then
+      -- outcome unknown: release the lock without claiming success or failure; the refresh shows the real state
+      actionBusy = false
+      snapshot.busyLabel = ""
+      setResult(command, true, tr("result.lost"), true)
+      publish()
+      refresh(true)
+    elseif result.exitCode == 0 then
       finishAction(command, true, okMessage)
     else
       finishAction(command, false, failureText(result))
@@ -572,7 +664,7 @@ local function connect(command)
   setResult(command, true, tr("result.connecting"))
   runCommand(nb("up"), true, function(result)
     upRunning = false
-    if result.exitCode ~= 0 then
+    if result.exitCode ~= 0 and not result.lost then
       noctalia.notifyError(tr("title"), failureText(result))
     end
     refresh(true)
@@ -654,28 +746,64 @@ ACTIONS.set_config = function(command)
   end
 end
 
+-- A value starting with "-" would be read as an option by netbird or ping (`netbird ssh` even parses its own
+-- arguments), so such ids, names, hosts and users are refused instead of passed on.
+local function looksLikeOption(value)
+  return str(value):sub(1, 1) == "-"
+end
+
+local function refuse(command, message)
+  setResult(command, false, message)
+  if not fromPanel(command) then
+    noctalia.notifyError(tr("title"), message)
+  end
+end
+
+-- `netbird networks select/deselect` read a lone `all` argument as "every network" even with -a, and select then
+-- also resets the exit nodes to the management defaults (client/cmd/networks.go). A network whose id really is
+-- `all` would hit that, so every network command is built here and that one case is refused.
+-- `steps` is a list of { verb, ids, append }, joined with &&.
+local function runNetworks(command, steps, okMessage)
+  local lines = {}
+  for _, step in ipairs(steps) do
+    local verb, ids, append = step[1], step[2], step[3]
+    if #ids == 1 and ids[1] == "all" then
+      refuse(command, tr("result.reserved_all"))
+      return
+    end
+    for _, id in ipairs(ids) do
+      if looksLikeOption(id) then
+        refuse(command, tr("result.bad_argument", { value = id }))
+        return
+      end
+    end
+    table.insert(lines, nbList(append and { "networks", verb, "-a" } or { "networks", verb }, ids))
+  end
+  runAction(command, table.concat(lines, " && "), okMessage)
+end
+
 -- Selects the new exit node first so there is no moment without an exit route, then drops the previous ones.
 ACTIONS.set_exit_node = function(command, id)
-  local line = nb("networks", "select", "-a", id)
+  local steps = { { "select", { id }, true } }
   local others = selectedExitIds(id)
   if #others > 0 then
-    line = line .. " && " .. nbList({ "networks", "deselect" }, others)
+    table.insert(steps, { "deselect", others })
   end
-  runAction(command, line, tr("result.exit_set", { name = id }))
+  runNetworks(command, steps, tr("result.exit_set", { name = id }))
 end
 ACTIONS.clear_exit_node = function(command)
   local ids = selectedExitIds(nil)
   if #ids == 0 then
     setResult(command, true, tr("result.exit_cleared"))
   else
-    runAction(command, nbList({ "networks", "deselect" }, ids), tr("result.exit_cleared"))
+    runNetworks(command, { { "deselect", ids } }, tr("result.exit_cleared"))
   end
 end
 ACTIONS.select_network = function(command, id)
-  runAction(command, nb("networks", "select", "-a", id), tr("result.network_selected", { name = id }))
+  runNetworks(command, { { "select", { id }, true } }, tr("result.network_selected", { name = id }))
 end
 ACTIONS.deselect_network = function(command, id)
-  runAction(command, nb("networks", "deselect", id), tr("result.network_deselected", { name = id }))
+  runNetworks(command, { { "deselect", { id } } }, tr("result.network_deselected", { name = id }))
 end
 -- Not `networks select all`: NetBird applies it to every route, exit nodes included, and resets the exit node
 -- to the management defaults. Only the unselected ordinary networks are appended; exit nodes stay as they are.
@@ -689,12 +817,18 @@ ACTIONS.select_all_networks = function(command)
   if #ids == 0 then
     setResult(command, true, tr("result.networks_all"))
   else
-    runAction(command, nbList({ "networks", "select", "-a" }, ids), tr("result.networks_all"))
+    runNetworks(command, { { "select", ids, true } }, tr("result.networks_all"))
   end
 end
 
 -- `profile select` disconnects the old profile; reconnect only if the VPN was up.
 ACTIONS.select_profile = function(command, name)
+  for _, profile in ipairs(snapshot.profiles or {}) do
+    if profile.name == name and profile.active then
+      setResult(command, true, tr("result.profile_active", { name = name }), true)
+      return
+    end
+  end
   local line = nb("profile", "select", name)
   if common.isUp(snapshot) then
     line = line .. " && " .. nb("up")
@@ -709,6 +843,10 @@ end
 ACTIONS.ssh = function(command, host)
   local user = trim(command.user)
   user = user ~= "" and user or trim(noctalia.getConfig("ssh_user"))
+  if looksLikeOption(user) then
+    refuse(command, tr("result.bad_argument", { value = user }))
+    return
+  end
   local target = user ~= "" and (user .. "@" .. host) or host
   runInTerminal(nb("ssh", target), false)
   setResult(command, true, tr("result.ssh_started", { name = target }))
@@ -748,6 +886,11 @@ local function executeAction(command)
     setResult(command, false, tr("result.failed", { error = "missing " .. field }))
     return
   end
+  -- `copy` only reaches the clipboard, any text is fine there
+  if field and command.action ~= "copy" and looksLikeOption(arg) then
+    refuse(command, tr("result.bad_argument", { value = arg }))
+    return
+  end
   handler(command, arg)
 end
 
@@ -759,6 +902,8 @@ publish()
 refresh(true)
 
 function update()
+  checkStreams()
+  checkCalls()
   refresh(false)
 end
 

@@ -5,7 +5,7 @@
 
 id           = "tensae8/netbird"
 name         = "NetBird"
-version      = "1.0.1"
+version      = "1.0.3"
 plugin_api   = 43
 author       = "tensae8"
 license      = "MIT"

@@ -11,9 +11,18 @@ local lower = common.lower
 local send = common.sender("launcher")
 local snapshot = common.snapshot()
 
+-- After an action the launcher may still be open on the same list: for a short while every new snapshot is
+-- pushed again for the last query, so a toggled network or a new exit node shows its new state.
+local REFRESH_AFTER_ACTION_MS = 30000
+local lastQuery = nil
+local refreshUntil = 0
+
 noctalia.state.watch(common.STATE_KEY, function(value)
   if type(value) == "table" then
     snapshot = value
+    if lastQuery ~= nil and noctalia.nowMs() < refreshUntil then
+      onQuery(lastQuery)
+    end
   end
 end)
 
@@ -159,6 +168,7 @@ local function listProfiles(filter)
 end
 
 function onQuery(query)
+  lastQuery = query
   query = common.trim(query)
 
   if not snapshot.installed and not snapshot.loading then
@@ -211,6 +221,7 @@ function onActivate(id)
   if type(id) ~= "string" or id == "" then
     return
   end
+  refreshUntil = noctalia.nowMs() + REFRESH_AFTER_ACTION_MS
   if SIMPLE[id] then
     send(SIMPLE[id])
   elseif SUBLISTS[id] then
@@ -232,7 +243,13 @@ function onActivate(id)
       send(network.selected and "deselect_network" or "select_network", { id = network.id })
     end
   elseif kind == "profile" then
-    send("select_profile", { name = ref })
+    local active = false
+    for _, profile in ipairs(snapshot.profiles or {}) do
+      active = active or (profile.name == ref and profile.active)
+    end
+    if not active then
+      send("select_profile", { name = ref })
+    end
   end
 
   local action, peerId = id:match("^peeract:([^:]+):(.+)$")

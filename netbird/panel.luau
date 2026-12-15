@@ -22,6 +22,7 @@ local filterText = ""
 local filterKey = 0
 local feedback = ""
 local feedbackError = false
+local feedbackNeutral = false
 local feedbackAt = 0
 local dirty = true
 
@@ -151,8 +152,13 @@ end
 
 local function statusTab()
   local items = {}
+  -- management/signal are only reported while the client tries to be connected (like the health warnings)
+  local up = common.isUp(snapshot)
   local okText = function(ok)
-    return tr(ok and "status_tab.ok" or "status_tab.down")
+    return up and tr(ok and "status_tab.ok" or "status_tab.down") or ""
+  end
+  local okColor = function(ok)
+    return (ok or not up) and "on_surface" or "error"
   end
 
   table.insert(items, card("device", tr("status_tab.device"), {
@@ -165,8 +171,8 @@ local function statusTab()
   table.insert(items, card("connection", tr("status_tab.connection"), {
     infoRow("peers", tr("status_tab.peers"), tr("status_tab.peers_value", { online = snapshot.connectedCount or 0, total = snapshot.totalCount or 0 })),
     infoRow("exit", tr("status_tab.exit"), (snapshot.exitNode or "") ~= "" and snapshot.exitNode or tr("status_tab.none")),
-    infoRow("management", tr("status_tab.management"), okText(snapshot.managementOk), { color = snapshot.managementOk and "on_surface" or "error" }),
-    infoRow("signal", tr("status_tab.signal"), okText(snapshot.signalOk), { color = snapshot.signalOk and "on_surface" or "error" }),
+    infoRow("management", tr("status_tab.management"), okText(snapshot.managementOk), { color = okColor(snapshot.managementOk) }),
+    infoRow("signal", tr("status_tab.signal"), okText(snapshot.signalOk), { color = okColor(snapshot.signalOk) }),
     infoRow("relays", tr("status_tab.relays"), `{snapshot.relaysAvailable or 0}/{snapshot.relaysTotal or 0}`),
   }))
 
@@ -572,6 +578,8 @@ local function notices()
   end
   if busy() then
     add("busy", "loader", (snapshot.busyLabel or "") ~= "" and snapshot.busyLabel or tr("panel.busy"), "primary")
+  elseif feedback ~= "" and feedbackNeutral then
+    add("feedback", "info-circle", feedback, "on_surface_variant")
   elseif feedback ~= "" then
     add("feedback", feedbackError and "alert-circle" or "check", feedback, feedbackError and "error" or "tertiary")
   end
@@ -666,6 +674,7 @@ noctalia.state.watch(common.RESULT_KEY, function(result)
   if type(result) == "table" and type(result.requestId) == "string" and result.requestId:match("^panel%-") then
     feedback = tostring(result.message or "")
     feedbackError = result.ok ~= true
+    feedbackNeutral = result.neutral == true
     feedbackAt = noctalia.nowMs()
     dirty = true
   end

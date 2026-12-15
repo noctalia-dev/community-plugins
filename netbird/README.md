@@ -55,6 +55,7 @@ The header shows the device, its state and an on/off switch for the VPN. Four ta
   actions in a context menu. The filter accepts several words and `!word` to exclude, e.g. `p2p !idle`.
 - **Networks**: exit nodes (networks with a default route) and other networks from `netbird networks`. "Use" selects
   an exit node and drops the previous one, "Clear exit node" removes it, and each other network has an on/off switch.
+  "Select all" turns on the remaining ordinary networks and never touches exit nodes.
 - **Settings**: switches for the client options (block inbound connections, NetBird DNS, accept routes, act as router,
   block LAN access, SSH server, IPv6, Rosenpass, connect automatically) and the profile list. The NetBird CLI only
   applies these options when it connects, so a change runs `netbird down && netbird up --<flag>=<value>`: it needs an
@@ -124,7 +125,15 @@ noctalia msg plugin tensae8/netbird:service all exit "Exit Node (VPS)"
   is Noctalia's in-memory plugin state.
 - `netbird up` waits while the SSO page is open in the browser; disconnecting stays possible meanwhile. Commands that
   may wait for a sign-in (`up`, `login --extend`, option changes, profile switches) run through `noctalia.runStream`,
-  which has no time limit, because `runAsync` stops at 60 seconds and killing `netbird up` cancels the sign-in.
+  which has no time limit, because `runAsync` stops at 60 seconds and killing `netbird up` cancels the sign-in. If
+  Noctalia drops the line that reports the exit code, the service sees on its next polls that the command is gone
+  (`noctalia.processMatches`), releases the controls and refreshes the status instead of staying busy. Results of the
+  short commands (`runAsync`) can be lost the same way when Noctalia's event queue is full: each one has a deadline
+  (its timeout plus 5 seconds), after which polling and the controls carry on as if it had come back empty.
+- A network whose id is literally `all` cannot be selected or deselected from the plugin: the NetBird CLI reads a lone
+  `all` argument as "every network" (and resets the exit nodes), so the plugin refuses it and says why.
+- Network ids, profile names, hosts and SSH users that start with `-` are refused, because `netbird` and `ping` would
+  read them as options.
 - Not offered on purpose: deregistering the peer, debug bundles and `netbird expose`.
 - The icons in `assets/` are NetBird's tray icons under the BSD 3-Clause license (see `assets/LICENSE`); NetBird and its
   logo are trademarks of their owners. The rest of the plugin is MIT.
