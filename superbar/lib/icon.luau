@@ -110,11 +110,12 @@ local function ringStroke(fraction, color, opacity, gap, hasGap)
 
     out[#out + 1] = capDot(RADIUS, 0, color, opacity, RING_WIDTH)
 
-    local endT = fraction
-    if endT > 0.0005 and endT < 0.9995 or (fraction >= 0.9995 and not hasGap) then
-        if not inGap(endT, gap[1], gap[2], hasGap) then
-            out[#out + 1] = capDot(RADIUS, math.min(endT, 1), color, opacity, RING_WIDTH)
-        end
+    -- Round cap at the end of the arc (track end at t=1 or the progress tip),
+    -- unless the top gap erased it. This applies even when a gap exists, so both
+    -- bottom ends of the open ring stay round.
+    local endT = math.min(fraction, 1)
+    if endT > 0.0005 and not inGap(endT, gap[1], gap[2], hasGap) then
+        out[#out + 1] = capDot(RADIUS, endT, color, opacity, RING_WIDTH)
     end
     return table.concat(out)
 end
