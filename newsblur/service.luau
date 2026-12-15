@@ -28,8 +28,10 @@ local function cfg(key)
 	return noctalia.getConfig(key)
 end
 
-local function serverUrl()
-	return authLib.normalizeServer(cfg("server")) or authLib.DEFAULT_SERVER
+-- (server, err). Blank means the hosted default; any other unusable value is
+-- an error, never a silent fallback to newsblur.com.
+local function configuredServer()
+	return authLib.normalizeServer(cfg("server"))
 end
 
 local function syncIntervalMs()
@@ -43,7 +45,7 @@ local function emptyMeta()
 	return {
 		schema = SCHEMA,
 		version = VERSION,
-		server = serverUrl(),
+		server = configuredServer(),
 		username = nil,
 		auth = "signed_out",
 		premium = nil,
@@ -154,6 +156,78 @@ local function publishAll()
 		publishPage(view)
 		publishArticle(view)
 	end
+end
+
+local function publishServerConfigError()
+	meta.status = "error"
+	meta.message = noctalia.tr("error.server_config")
+	publishMeta()
+end
+
+-- One reset for every reason an account stops being usable: sign-out, a
+-- changed server, or a restored session that belongs to another server.
+local function resetAccount()
+	session = nil
+	sessionLib.remove()
+	cache.clearAll()
+	q = queueLib.empty()
+	pageCache = {}
+	articleCache = {}
+	contentCache = {}
+	contentOrder = {}
+	feedModel = feedsLib.empty()
+	-- Backoff and scheduling belong to the old account too: a rate-limit pause
+	-- on one server must not delay the next sign-in.
+	pausedUntil = 0
+	rateFails = 0
+	offlineFails = 0
+	bucketReady = {}
+	jobs = {}
+	nextRefreshAt = 0
+	notificationState.focusPs = nil
+	notificationState.primed = false
+	notificationState.lastNotifyAt = 0
+	notificationState.pendingOpenHash = nil
+	notificationState.lastNotifiedHashes = {}
+	notificationState.lastNotifiedContext = {}
+	notificationState.seenHashOrder = {}
+	notificationState.seenHashSet = {}
+	for _, view in ipairs(VIEWS) do
+		pages[view] = storiesLib.emptyPage("unread", noctalia.tr("tabs.unread"))
+		articles[view] = emptyArticle()
+	end
+	meta = emptyMeta()
+end
+
+-- One exit for a request that cannot use the configured server: a changed
+-- origin drops the account, an unusable value only reports the setting.
+local function failServer(serverErr)
+	if serverErr == "server_changed" then
+		resetAccount()
+		meta.auth = "signed_out"
+		meta.status = "error"
+		meta.message = noctalia.tr("auth.server_changed")
+		publishAll()
+	else
+		publishServerConfigError()
+	end
+end
+
+-- The origin that owns the current credential. The setting is only a
+-- comparison value; session.server is the authority.
+local function requestServer()
+	if session == nil then
+		return nil, "signed_out"
+	end
+	local configured = configuredServer()
+	if configured == nil then
+		return nil, "bad_server"
+	end
+	local bound = session.server
+	if type(bound) ~= "string" or bound ~= configured then
+		return nil, "server_changed"
+	end
+	return bound, nil
 end
 
 -- ── persistence ─────────────────────────────────────────────────
@@ -345,18 +419,34 @@ local function request(spec, priority, bucket, handler)
 		priority = priority,
 		bucket = bucket,
 		run = function(done)
-			if session == nil then
+			-- Settle the in-flight job exactly once, even when a failure path
+			-- hands the handler its own error.
+			local settled = false
+			local function finish()
+				if settled then
+					return
+				end
+				settled = true
 				done()
+			end
+			local server, serverErr = requestServer()
+			if server == nil then
+				if serverErr ~= "signed_out" then
+					failServer(serverErr)
+				end
+				-- Tell the caller too, so its reply is sent and no panel waits on
+				-- a request that never left the process.
+				handler({ kind = http.KIND.server, status = 0, config = serverErr == "bad_server" }, false, finish)
 				return
 			end
 			local cookie = sessionLib.cookieHeader(session)
 			if cookie == nil then
-				done()
 				expireSession()
+				handler({ kind = http.KIND.auth, status = 0 }, false, finish)
 				return
 			end
 			http.send({
-				server = serverUrl(),
+				server = server,
 				path = spec.path,
 				method = spec.method,
 				query = spec.query,
@@ -365,7 +455,7 @@ local function request(spec, priority, bucket, handler)
 				protected = true,
 			}, function(result)
 				local ok = noteResult(result)
-				handler(result, ok, done)
+				handler(result, ok, finish)
 			end)
 		end,
 	})
@@ -642,7 +732,11 @@ local function queueFlush()
 		priority = 10,
 		bucket = "writes",
 		run = function(done)
-			if session == nil then
+			local server, serverErr = requestServer()
+			if server == nil then
+				if serverErr ~= "signed_out" then
+					failServer(serverErr)
+				end
 				done()
 				return
 			end
@@ -684,7 +778,7 @@ local function queueFlush()
 			end
 
 			http.send({
-				server = serverUrl(),
+				server = server,
 				path = spec.path,
 				method = spec.method,
 				query = spec.query,
@@ -696,7 +790,9 @@ local function queueFlush()
 				local ok = noteResult(result)
 				if ok then
 					for _, intent in ipairs(intents) do
-						queueLib.remove(q, intent.key)
+						-- Settle only the exact request that was sent. If the user
+						-- replaced it while it was in flight, the newer intent stays.
+						queueLib.ack(q, intent)
 					end
 					if result.data ~= nil and tonumber(result.data.starred_count) ~= nil then
 						meta.counts.saved = tonumber(result.data.starred_count)
@@ -704,28 +800,34 @@ local function queueFlush()
 					end
 				elseif result.kind == http.KIND.api or result.kind == http.KIND.too_old then
 					for _, intent in ipairs(intents) do
-						local story = findStory(intent.hash)
-						if intent.op == "unread" then
-							-- The unread counter was incremented optimistically.
-							adjustUnread({ feedId = intent.feedId, score = intent.score }, -1)
-							if story ~= nil then
-								story.read = true
+						-- A rejection of an old request says nothing about the
+						-- replacement the user has already made.
+						if queueLib.isCurrent(q, intent) then
+							local story = findStory(intent.hash)
+							if intent.op == "unread" then
+								-- The unread counter was incremented optimistically.
+								adjustUnread({ feedId = intent.feedId, score = intent.score }, -1)
+								if story ~= nil then
+									story.read = true
+								end
+							elseif intent.op == "read" then
+								-- The read mark was refused; put the row and the count back.
+								adjustUnread({ feedId = intent.feedId, score = intent.score }, 1)
+								if story ~= nil then
+									story.read = false
+								end
 							end
-						elseif intent.op == "read" then
-							-- The read mark was refused; put the row and the count back.
-							adjustUnread({ feedId = intent.feedId, score = intent.score }, 1)
-							if story ~= nil then
-								story.read = false
-							end
+							queueLib.ack(q, intent)
 						end
-						queueLib.remove(q, intent.key)
 					end
 					meta.message = result.message or noctalia.tr("error.too_old")
 				else
 					for _, intent in ipairs(intents) do
-						local attempts = (intent.attempts or 0) + 1
-						local delay = math.min(900, 2 ^ math.min(attempts, 9))
-						queueLib.defer(q, intent.key, os.time() + delay, true)
+						if queueLib.isCurrent(q, intent) then
+							local attempts = (intent.attempts or 0) + 1
+							local delay = math.min(900, 2 ^ math.min(attempts, 9))
+							queueLib.defer(q, intent, os.time() + delay, true)
+						end
 					end
 				end
 				queueLib.save(q)
@@ -780,7 +882,7 @@ local function jobFeeds()
 		feedModel = model
 		meta.auth = "signed_in"
 		meta.username = result.data.user_profile and result.data.user_profile.username or meta.username
-		meta.server = serverUrl()
+		meta.server = session and session.server or configuredServer()
 		meta.status = "idle"
 		meta.message = nil
 		meta.offline = false
@@ -1126,12 +1228,18 @@ end
 local handlers = {}
 
 handlers["auth.password"] = function(args, sender, id)
+	local server = configuredServer()
+	if server == nil then
+		publishServerConfigError()
+		reply(sender, id, false, "bad_server")
+		return
+	end
 	local previous = session
 	meta.auth = "signing_in"
 	meta.status = "syncing"
 	publishMeta()
 
-	authLib.loginPassword(serverUrl(), args.username, args.password, function(ok, result)
+	authLib.loginPassword(server, args.username, args.password, function(ok, result)
 		if not ok then
 			meta.auth = previous ~= nil and "signed_in" or "signed_out"
 			meta.status = "idle"
@@ -1141,8 +1249,16 @@ handlers["auth.password"] = function(args, sender, id)
 			reply(sender, id, false, code)
 			return
 		end
+		if configuredServer() ~= server then
+			meta.auth = previous ~= nil and "signed_in" or "signed_out"
+			meta.status = "error"
+			meta.message = noctalia.tr("auth.server_changed")
+			publishMeta()
+			reply(sender, id, false, "server_changed")
+			return
+		end
 
-					authLib.validateCookie(serverUrl(), result.cookie, function(valid, validation)
+		authLib.validateCookie(server, result.cookie, function(valid, validation)
 			if not valid then
 				meta.auth = previous ~= nil and "signed_in" or "signed_out"
 				meta.status = "idle"
@@ -1151,11 +1267,20 @@ handlers["auth.password"] = function(args, sender, id)
 				reply(sender, id, false, "credentials")
 				return
 			end
+			if configuredServer() ~= server then
+				meta.auth = previous ~= nil and "signed_in" or "signed_out"
+				meta.status = "error"
+				meta.message = noctalia.tr("auth.server_changed")
+				publishMeta()
+				reply(sender, id, false, "server_changed")
+				return
+			end
 			notificationState.primed = false
 			notificationState.focusPs = nil
 			session = result
 			sessionLib.save(session)
 			meta.auth = "signed_in"
+			meta.server = server
 			meta.username = session.username
 			meta.status = "idle"
 			meta.message = nil
@@ -1174,8 +1299,14 @@ handlers["auth.cookie"] = function(args, sender, id)
 		reply(sender, id, false, "missing_fields")
 		return
 	end
+	local server = configuredServer()
+	if server == nil then
+		publishServerConfigError()
+		reply(sender, id, false, "bad_server")
+		return
+	end
 
-	authLib.validateCookie(serverUrl(), value, function(valid, validation)
+	authLib.validateCookie(server, value, function(valid, validation)
 		if not valid then
 			meta.auth = "signed_out"
 			meta.status = "error"
@@ -1186,12 +1317,20 @@ handlers["auth.cookie"] = function(args, sender, id)
 			reply(sender, id, false, "credentials")
 			return
 		end
+		if configuredServer() ~= server then
+			meta.auth = "signed_out"
+			meta.status = "error"
+			meta.message = noctalia.tr("auth.server_changed")
+			publishMeta()
+			reply(sender, id, false, "server_changed")
+			return
+		end
 		local data = validation.data or {}
 		notificationState.primed = false
 		notificationState.focusPs = nil
 		session = {
 			schema = sessionLib.SCHEMA,
-			server = serverUrl(),
+			server = server,
 			username = data.user_profile and data.user_profile.username or data.username,
 			cookie = value,
 			userId = data.user_id,
@@ -1201,7 +1340,7 @@ handlers["auth.cookie"] = function(args, sender, id)
 		meta = emptyMeta()
 		meta.auth = "signed_in"
 		meta.username = session.username
-		meta.server = serverUrl()
+		meta.server = server
 		meta.status = "idle"
 		publishAll()
 		reply(sender, id, true)
@@ -1213,24 +1352,7 @@ end
 
 handlers["auth.logout"] = function(args, sender, id)
 	local old = session
-	session = nil
-	cache.clearAll()
-	q = queueLib.empty()
-	pageCache = {}
-	articleCache = {}
-	feedModel = feedsLib.empty()
-	notificationState.focusPs = nil
-	notificationState.primed = false
-	notificationState.lastNotifyAt = 0
-	notificationState.pendingOpenHash = nil
-	notificationState.lastNotifiedHashes = {}
-	notificationState.lastNotifiedContext = {}
-	restoreSeenFocusHashes(nil)
-	for _, view in ipairs(VIEWS) do
-		pages[view] = storiesLib.emptyPage("unread", noctalia.tr("tabs.unread"))
-		articles[view] = emptyArticle()
-	end
-	meta = emptyMeta()
+	resetAccount()
 	publishAll()
 	reply(sender, id, true)
 	if old ~= nil then
@@ -1415,12 +1537,22 @@ noctalia.state.watch("nb.cmd", function(cmd)
 		return
 	end
 	lastCmd[sender] = id
+
+	-- Take a copy, then remove the envelope before any async work. This keeps
+	-- a password or cookie out of long-lived plugin state and clears it even
+	-- if the handler replies with an error or never replies.
+	local args = cmd.args or {}
+	local current = noctalia.state.get("nb.cmd")
+	if type(current) == "table" and current.sender == cmd.sender and current.id == cmd.id then
+		noctalia.state.set("nb.cmd", nil)
+	end
+
 	local handler = handlers[cmd.op]
 	if handler == nil then
 		reply(sender, id, false, "unsupported")
 		return
 	end
-	handler(cmd.args or {}, sender, id)
+	handler(args, sender, id)
 end)
 
 -- ── restore ─────────────────────────────────────────────────────
@@ -1463,20 +1595,31 @@ if type(cachedMeta) == "table" then
 	restoreSeenFocusHashes(cachedMeta.seenFocusHashes)
 end
 
-meta.server = serverUrl()
+local restoreServer = configuredServer()
+meta.server = restoreServer
 refreshUnreadTotal()
 
 if session ~= nil then
-	meta.auth = "signed_in"
-	meta.username = session.username or meta.username
-	meta.status = "idle"
+	local bound = session.server
+	if restoreServer == nil or bound ~= restoreServer then
+		-- The reset already set meta.server to the configured value.
+		failServer(restoreServer == nil and "bad_server" or "server_changed")
+	else
+		meta.auth = "signed_in"
+		meta.username = session.username or meta.username
+		meta.status = "idle"
+	end
 else
 	meta.auth = "signed_out"
+	if restoreServer == nil then
+		meta.status = "error"
+		meta.message = noctalia.tr("error.server_config")
+	end
 end
 
 publishAll()
 
-if session ~= nil then
+if session ~= nil and restoreServer ~= nil then
 	jobFeeds()
 	nextRefreshAt = noctalia.nowMs() + syncIntervalMs()
 	queueLib.save(q)
@@ -1522,26 +1665,23 @@ function update()
 end
 
 function onConfigChanged()
-	local server = serverUrl()
-	if session ~= nil and meta.server ~= nil and server ~= meta.server then
-		session = nil
-		sessionLib.remove()
-		cache.clearAll()
-		q = queueLib.empty()
-		pageCache = {}
-		articleCache = {}
-		feedModel = feedsLib.empty()
-		for _, view in ipairs(VIEWS) do
-			pages[view] = storiesLib.emptyPage("unread", noctalia.tr("tabs.unread"))
-			articles[view] = emptyArticle()
-		end
-		meta = emptyMeta()
-		meta.server = server
-		meta.auth = "signed_out"
-		publishAll()
+	local server = configuredServer()
+	if session ~= nil and (server == nil or session.server ~= server) then
+		failServer(server == nil and "bad_server" or "server_changed")
+		return
+	end
+	if server == nil then
+		meta.server = nil
+		publishServerConfigError()
 		return
 	end
 	meta.server = server
+	-- Leave meta.auth alone: a session can be expired while still present, and
+	-- a settings change must not turn that back into "signed_in".
+	if session == nil then
+		meta.status = "idle"
+		meta.message = nil
+	end
 	nextRefreshAt = noctalia.nowMs() + 1000
 	publishMeta()
 end

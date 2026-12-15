@@ -11,7 +11,7 @@ M.SCHEMA = 1
 M.MAX_INTENTS = 1000
 
 function M.empty()
-	return { schema = M.SCHEMA, intents = {} }
+	return { schema = M.SCHEMA, intents = {}, nextId = 0 }
 end
 
 function M.load()
@@ -19,6 +19,23 @@ function M.load()
 	if type(data) ~= "table" or type(data.intents) ~= "table" then
 		return M.empty()
 	end
+	-- Ids are the acknowledgment handle. Give intents written by an older
+	-- version stable ids so a response can only settle the exact request it
+	-- belongs to.
+	local nextId = tonumber(data.nextId) or 0
+	for _, intent in ipairs(data.intents) do
+		if type(intent) == "table" then
+			local id = tonumber(intent.id)
+			if id == nil then
+				nextId = nextId + 1
+				intent.id = nextId
+			elseif id > nextId then
+				nextId = id
+			end
+			intent.at = intent.at or os.time()
+		end
+	end
+	data.nextId = nextId
 	return data
 end
 
@@ -26,7 +43,7 @@ function M.save(q)
 	if type(q) ~= "table" then
 		return false
 	end
-	return cache.save(M.FILE, { schema = M.SCHEMA, intents = q.intents })
+	return cache.save(M.FILE, { schema = M.SCHEMA, intents = q.intents, nextId = q.nextId or 0 })
 end
 
 local function classOf(op)
@@ -46,6 +63,8 @@ function M.add(q, intent)
 	if type(q) ~= "table" or type(intent) ~= "table" or type(intent.hash) ~= "string" then
 		return q
 	end
+	q.nextId = (tonumber(q.nextId) or 0) + 1
+	intent.id = q.nextId
 	intent.key = keyOf(intent.hash, intent.op)
 	intent.at = intent.at or os.time()
 	intent.attempts = intent.attempts or 0
@@ -97,35 +116,49 @@ function M.due(q, class, now, max)
 	return list
 end
 
-function M.remove(q, key)
-	local intents = {}
-	for _, intent in ipairs(q and q.intents or {}) do
-		if intent.key ~= key then
-			intents[#intents + 1] = intent
-		end
+function M.isCurrent(q, intent)
+	if type(intent) ~= "table" or intent.id == nil then
+		return false
 	end
-	q.intents = intents
-end
-
-function M.defer(q, key, nextAt, bumpAttempts)
-	for _, intent in ipairs(q and q.intents or {}) do
-		if intent.key == key then
-			intent.nextAt = nextAt
-			if bumpAttempts then
-				intent.attempts = (intent.attempts or 0) + 1
-			end
-		end
-	end
-end
-
-function M.has(q, hash, op)
-	local key = keyOf(hash, op)
-	for _, intent in ipairs(q and q.intents or {}) do
-		if intent.key == key then
+	for _, existing in ipairs(q and q.intents or {}) do
+		if existing.id == intent.id then
 			return true
 		end
 	end
 	return false
+end
+
+-- Remove only this exact intent. A response for an older request must not
+-- delete the replacement the user made while it was in flight.
+function M.ack(q, intent)
+	if type(intent) ~= "table" or intent.id == nil then
+		return false
+	end
+	local intents = {}
+	local removed = false
+	for _, existing in ipairs(q and q.intents or {}) do
+		if existing.id == intent.id then
+			removed = true
+		else
+			intents[#intents + 1] = existing
+		end
+	end
+	q.intents = intents
+	return removed
+end
+
+function M.defer(q, intent, nextAt, bumpAttempts)
+	if type(intent) ~= "table" or intent.id == nil then
+		return
+	end
+	for _, existing in ipairs(q and q.intents or {}) do
+		if existing.id == intent.id then
+			existing.nextAt = nextAt
+			if bumpAttempts then
+				existing.attempts = (existing.attempts or 0) + 1
+			end
+		end
+	end
 end
 
 M.classOf = classOf
