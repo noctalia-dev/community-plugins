@@ -40,5 +40,5 @@ id = "browser-bookmarks"
 entry = "browser-bookmarks.luau"
 prefix = "bb"
 glyph = "bookmark"
-include_in_global_search = true
+include_in_global_search = false
 debounce_ms = 150
