@@ -8,7 +8,8 @@
 --           the character count whispered in the corner.
 -- Data:  pluginDataDir()/notes.json — array of { id, text, time, mtime }
 --        pluginDataDir()/state.json — { lastId } so reopening shows the note
---        edited last; a corrupt notes.json is kept as notes.json.bak first.
+--        edited last; an unusable (corrupt or unreadable) notes.json is
+--        preserved as notes.json.bak before it is replaced.
 -- Fully local: no network, no model. The only spawned process is `xdg-open`
 -- (data-folder button), declared in plugin.toml dependencies.
 -- All user-visible text goes through tr() (translations/en.json).
@@ -19,19 +20,18 @@ local backupFile    = dataDir .. "/notes.json.bak"
 local stateFile     = dataDir .. "/state.json"
 local openFolderCmd = { "xdg-open", dataDir }
 
--- Tick rate for update() (auto-save + delete timeout + save-result repaint).
--- This is a persistent setting: call it once at load time, not on every tick.
--- Text input repaints immediately (onTextChange → render) so the list name
--- and footer follow every keystroke; the tick only coalesces the rest.
+-- The panel ticks once per second while open (setWantsSecondTicks): that tick
+-- drives auto-save, the delete-confirm timeout and deferred repaint. Text
+-- input repaints immediately (onTextChange → render) so the list name and
+-- footer follow every keystroke; the tick only coalesces the rest.
 -- Auto-save is an idle debounce anchored to the LAST KEYSTROKE: the note is
--- written once typing quiets down (SAVE_QUIET_MS), with a slow checkpoint
--- (SAVE_MAX_MS) as a crash safety net while typing non-stop, and a back-off
--- (SAVE_RETRY_MS) so a failing disk is not hammered every tick.
-local REFRESH_MS    = 180
+-- written on the first tick after typing quiets down (SAVE_QUIET_MS), with a
+-- slow checkpoint (SAVE_MAX_MS) as a crash safety net while typing non-stop,
+-- and a back-off (SAVE_RETRY_MS) so a failing disk is not hammered every tick.
 local SAVE_QUIET_MS = 900
 local SAVE_MAX_MS   = 5000
 local SAVE_RETRY_MS = 3000
-noctalia.setUpdateInterval(REFRESH_MS)
+panel.setWantsSecondTicks(true)
 
 -- Short, script-driven motion. The shell animates the panel surface itself;
 -- these add in-panel feedback without waiting on a layer-surface teardown.
@@ -322,9 +322,16 @@ local function loadNotes()
   end
 end
 
--- A sticky note has no title field: its name is the first line of its body.
+-- A sticky note has no title field: its name is the first non-blank line.
 local function noteTitle(n)
-  local first = (n.text:match("([^\n]+)") or ""):gsub("^%s+", "")
+  local first = ""
+  for line in n.text:gmatch("[^\n]+") do
+    local trimmed = line:gsub("^%s+", ""):gsub("%s+$", "")
+    if trimmed ~= "" then
+      first = trimmed
+      break
+    end
+  end
   local t = truncate(first, 12)
   if t == "" then t = tr("empty_note") end
   return t
@@ -389,7 +396,7 @@ end
 local function newNote(firstText)
   if pendingDel then clearPending() end
   if dirty then saveNotes() end
-  local n = makeNote(firstText or "")
+  local n = makeNote(sanitizeText(firstText or ""))
   notes[#notes + 1] = n
   currentId = n.id
   persistLastId()
@@ -637,7 +644,7 @@ function update()
   local t = nowMs()
   if pendingDel and t - pendingAt > CONFIRM_MS then
     clearPending()
-    render()
+    uiDirty = true
   end
   -- Idle debounce (900 ms after the last keystroke) with a 5 s checkpoint
   -- while typing non-stop; the attempt gate backs off to 3 s on failures.
@@ -681,7 +688,9 @@ end
 
 function onTextSubmit(value)
   local n = currentNote()
-  n.text = value
+  local clean = sanitizeText(value)
+  n.text = clean
+  if clean ~= value then editorGen += 1 end
   noteChanged()
   saveNotes()
   render()

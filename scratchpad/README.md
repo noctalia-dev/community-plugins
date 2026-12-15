@@ -2,10 +2,10 @@
 
 Plain-text sticky notes for the Noctalia bar: a stack of notes on the left, a
 big editor on the right. A note is just text — no titles, no extra fields; the
-first line of the body automatically becomes its name in the list. Changes
-auto-save as you type, and the pad follows your shell theme (or stays in a
-fixed light/dark palette). Everything is stored locally: no network access, no
-model, no external helper beyond one declared command.
+first non-blank line of the body automatically becomes its name in the list.
+Changes auto-save as you type, and the pad follows your shell theme (or stays
+in a fixed light/dark palette). Everything is stored locally: no network
+access, no model, no external helper beyond one declared command.
 
 ## Plugin
 
@@ -30,8 +30,9 @@ noctalia msg panel-toggle xinghui/scratchpad:pad
 
 - **New note** — the `+` button in the slim toolbar, or `Ctrl+N` while the
   panel has keyboard focus.
-- **Edit** — type in the editor; changes auto-save about a second after you
-  stop typing. The list name follows the first line as you type.
+- **Edit** — type in the editor; changes auto-save within a second or two
+  after you stop typing. The list name follows the first non-blank line as you
+  type.
 - **Paste** — ordinary `Ctrl+V`: the editor is a plain text field, so any
   formatting is dropped automatically and only the text lands at the caret.
   Invisible leftovers from web copies (zero-width spaces, BOM, soft hyphens,
@@ -80,24 +81,25 @@ while the UI button and `confirm-delete` use the two-step confirmation.
   `~/.local/state/noctalia/plugins/data/xinghui/scratchpad/`
   - `notes.json` — all notes: `[{ id, text, time, mtime }, …]`
   - `state.json` — `{ lastId }`; the pad reopens on the note edited last
-  - `notes.json.bak` — only written if `notes.json` was unreadable, kept as a
-    backup before the file is rebuilt
+  - `notes.json.bak` — written before a corrupt or unreadable `notes.json` is
+    rebuilt (an unreadable original is moved aside intact first)
 - Privacy: fully offline. No network calls, no model, and the only spawned
   process is `xdg-open` on the data-folder button. Notes never leave the
   machine.
 - Single instance: opening one panel position closes the others — two panels
   never run side by side, so their lists can never go stale or overwrite each
   other's saves.
-- Typing repaints immediately: the list name, preview, date and footer follow
-  every keystroke. Auto-save is an idle debounce: it writes 900 ms after your
-  last keystroke, checkpoints at most every 5 s while you type non-stop, and
-  retries a failed write with a 3 s back-off.
+- Typing repaints immediately: the list name and character count follow every
+  keystroke. Auto-save is an idle debounce: it writes on the panel tick once
+  typing has been quiet for ~0.9 s, checkpoints roughly every 5 s while you
+  type non-stop, and retries a failed write with a ~3 s back-off.
 - Saved state is silent by design (auto-save is assumed); the footer only
   shows "Unsaved" while typing and "Save failed" if a write fails.
 - Opening the panel and switching notes use a short (~150–180 ms) fade/slide
   driven by `onFrameTick`; frame callbacks stop as soon as the animation ends.
-- The panel's update tick only runs while the panel is open; closing it saves
-  pending edits, and edits are also flushed on reload, disable and shutdown.
+- The panel's one-second update tick only runs while the panel is open;
+  closing it saves pending edits, and edits are also flushed on reload,
+  disable and shutdown.
 - The panel is declared `persistent`: closing it only hides the surface
   instead of destroying it, so reopening is instant and the close animation
   never waits on a layer-surface teardown.

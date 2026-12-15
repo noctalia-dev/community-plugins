@@ -1,5 +1,5 @@
 # Scratchpad — a quick note pad for the Noctalia bar.
-# Paste or type short notes; they survive restarts in the plugin data dir.
+# Jot plain-text notes; they survive restarts in the plugin data dir.
 
 id = "xinghui/scratchpad"
 name = "Scratchpad"
