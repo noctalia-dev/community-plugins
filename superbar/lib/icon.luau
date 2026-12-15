@@ -451,7 +451,13 @@ function M.build(opts)
     end
 
     local iconParts = {}
-    iconParts[#iconParts + 1] = ringStroke(1, ink, DIM, gap, hasGap)
+    -- Track: draw arcs and round caps opaque inside one opacity group, so the
+    -- translucent track never doubles up where a cap overlaps the arc.
+    iconParts[#iconParts + 1] = string.format(
+        '<g opacity="%s">%s</g>',
+        f(DIM),
+        ringStroke(1, ink, 1, gap, hasGap)
+    )
     iconParts[#iconParts + 1] = ringStroke(ringFraction, ringColor, 1, gap, hasGap)
     iconParts[#iconParts + 1] = topContent
     iconParts[#iconParts + 1] = wifiSvg(opts.wifi, ink, opts.showWifi ~= false)

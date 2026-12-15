@@ -26,8 +26,9 @@ ok(math.abs(w - 44.1667) < 0.01, "icon width with two bars on each side")
 contains(svg, 'viewBox="0 0 44.167 20.000"', "icon viewBox")
 contains(svg, 'A 8.700 8.700', "battery ring radius 8.7")
 contains(svg, 'stroke="#34c759"', "plugged ring is green")
-contains(svg, 'cx="17.378" cy="14.610" r="0.950" fill="#e6e6e6" fill-opacity="0.280"', "ring track bottom-right end has a round cap")
-eq(countOf(svg, 'stroke-opacity="0.280"'), 2, "ring track split around the top gap")
+contains(svg, 'cx="17.378" cy="14.610" r="0.950" fill="#e6e6e6" fill-opacity="1.000"', "ring track bottom-right end has a round cap")
+eq(countOf(svg, '<g opacity="0.280">'), 1, "ring track is drawn inside one opacity group")
+eq(countOf(svg, 'stroke-opacity="0.280"'), 0, "ring track shapes are opaque inside the group")
 contains(svg, '<rect x="7.7" y="1.700" width="4.6" height="2.9" rx="1.1"', "plug body from original geometry")
 eq(countOf(svg, '<rect x="8.5"') + countOf(svg, '<rect x="10.6"'), 2, "plug prongs")
 contains(svg, 'A 3.300 3.300', "wifi inner arc r=3.3")
@@ -122,7 +123,7 @@ local noBattery = icon.build({
 })
 contains(noBattery, 'viewBox="0 0 20.000 20.000"', "icon only width 20")
 eq(countOf(noBattery, 'stroke-linejoin="round"'), 0, "no percentage digits without battery")
-eq(countOf(noBattery, 'stroke-opacity="0.280"'), 1, "full track arc without top gap")
+eq(countOf(noBattery, '<g opacity="0.280">'), 1, "full track arc without top gap is grouped")
 
 local offlineSvg = icon.build({
     palette = palette,
