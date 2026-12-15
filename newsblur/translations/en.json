@@ -66,7 +66,8 @@
     "privacy": "The password is used once and never stored. The session cookie is stored on this machine.",
     "curl_missing": "curl is not installed, so password sign-in is unavailable. Paste a session cookie instead.",
     "sign_out": "Sign out",
-    "signed_in_as": "Signed in as {username}"
+    "signed_in_as": "Signed in as {username}",
+    "server_changed": "The server changed during sign-in. Please sign in again."
   },
 
   "story": {
@@ -113,6 +114,7 @@
     "unexpected": "Unexpected response from NewsBlur.",
     "user_agent": "NewsBlur banned this client's user agent.",
     "not_found": "This story is no longer available.",
+    "server_config": "The NewsBlur server must be an HTTPS URL.",
     "retry": "Retry"
   },
 

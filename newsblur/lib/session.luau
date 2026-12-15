@@ -4,6 +4,7 @@
 -- act as a credential. It is written 0600, never published to noctalia.state,
 -- and removed by sign-out.
 local cache = require("./cache.luau")
+local http = require("./http.luau")
 
 local M = {}
 
@@ -53,9 +54,16 @@ function M.load()
 	if cookie == nil then
 		return nil
 	end
+		-- A credential is only meaningful for the origin that issued it. Refuse a
+	-- session with no usable server instead of guessing one later, and store
+	-- the value in the one shape the request layer accepts.
+	local server = http.normalizeServer(data.server)
+	if server == nil then
+		return nil
+	end
 	return {
-		schema = M.SCHEMA,
-		server = data.server,
+	schema = M.SCHEMA,
+	server = server,
 		username = data.username,
 		cookie = cookie,
 		userId = data.userId,
@@ -68,9 +76,13 @@ function M.save(session)
 	if cookie == nil then
 		return false
 	end
+	local server = http.normalizeServer(type(session) == "table" and session.server or nil)
+	if server == nil then
+		return false
+	end
 	return cache.save(M.FILE, {
-		schema = M.SCHEMA,
-		server = session.server,
+	schema = M.SCHEMA,
+	server = server,
 		username = session.username,
 		cookie = cookie,
 		userId = session.userId,

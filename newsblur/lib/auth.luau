@@ -10,22 +10,12 @@ local sessionLib = require("./session.luau")
 local M = {}
 
 M.UA = http.UA
-M.DEFAULT_SERVER = "https://www.newsblur.com"
+M.DEFAULT_SERVER = http.DEFAULT_SERVER
 
-function M.normalizeServer(value)
-	local server = noctalia.string.trim(type(value) == "string" and value or "")
-	if server == "" then
-		return M.DEFAULT_SERVER
-	end
-	server = server:gsub("/+$", "")
-	if server:match("^http://") then
-		return nil
-	end
-	if not server:match("^https://") then
-		return nil
-	end
-	return server
-end
+-- The server rules live in lib/http.luau, the layer that sends the request, so
+-- the auth, session and request layers cannot drift apart.
+M.normalizeServer = http.normalizeServer
+M.isHttps = http.isHttpsUrl
 
 function M.curlAvailable()
 	return noctalia.commandExists("curl")
@@ -76,6 +66,10 @@ end
 -- Password sign-in through curl. cb(ok, result) where result is a session
 -- shaped table on success, or { error = kind, message = text } on failure.
 function M.loginPassword(server, username, password, cb)
+	if not M.isHttps(server) then
+		cb(false, { error = "bad_server" })
+		return
+	end
 	if not M.curlAvailable() then
 		cb(false, { error = "no_curl" })
 		return
@@ -102,7 +96,9 @@ function M.loginPassword(server, username, password, cb)
 		return
 	end
 	if noctalia.commandExists("chmod") then
-		noctalia.runAsync({ "chmod", "600", bodyPath })
+		-- Best effort: the body is also inside the plugin data directory, and
+		-- a refused chmod must not abort the sign-in before cleanup is set up.
+		pcall(noctalia.runAsync, { "chmod", "600", bodyPath })
 	end
 
 	local argv = {
@@ -129,14 +125,19 @@ function M.loginPassword(server, username, password, cb)
 		server .. "/api/login",
 	}
 
+	local finished = false
 	local function finish(ok, result)
+		if finished then
+			return
+		end
+		finished = true
 		removeQuietly(bodyPath)
 		removeQuietly(jarPath)
 		removeQuietly(responsePath)
 		cb(ok, result)
 	end
 
-	noctalia.runAsync(argv, function(result)
+	local function onDone(result)
 		local status = tonumber(result and result.stdout) or 0
 		if result == nil or result.exitCode ~= 0 then
 			finish(false, { error = status == 0 and "network" or "curl" })
@@ -174,12 +175,23 @@ function M.loginPassword(server, username, password, cb)
 			userId = data.user_id,
 			savedAt = os.time(),
 		})
-	end, 40000)
+	end
+
+	-- A refused or throwing dispatch never runs onDone. Clean up here so the
+	-- body file cannot outlive the attempt.
+	local invoked, dispatched = pcall(noctalia.runAsync, argv, onDone, 40000)
+	if not invoked or dispatched == false then
+		finish(false, { error = "curl" })
+	end
 end
 
 -- Validate a cookie against /reader/feeds. Success requires authenticated data
 -- and a real feed map; a 200 with the anonymous dummy user is a failure.
 function M.validateCookie(server, cookie, cb)
+	if not M.isHttps(server) then
+		cb(false, { kind = http.KIND.server, status = 0, config = true })
+		return
+	end
 	noctalia.http({
 		url = server .. "/reader/feeds?flat=false&include_favicons=false",
 		method = "GET",
@@ -201,6 +213,12 @@ function M.validateCookie(server, cookie, cb)
 end
 
 function M.logout(server, cookie, cb)
+	if not M.isHttps(server) then
+		if cb ~= nil then
+			cb()
+		end
+		return
+	end
 	noctalia.http({
 		url = server .. "/api/logout",
 		method = "POST",

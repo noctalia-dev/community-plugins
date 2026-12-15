@@ -7,6 +7,43 @@ local M = {}
 
 M.UA = "noctalia-newsblur/0.2.0 (+https://github.com/snowballons/newsblur)"
 
+M.DEFAULT_SERVER = "https://www.newsblur.com"
+
+-- The one definition of a usable server. Returns (server, nil) for a valid
+-- value, (DEFAULT_SERVER, nil) when the setting is blank, and
+-- (nil, "invalid_server") for anything else. Callers must not replace the nil
+-- case with the default: that would send a self-hosted user's credential to
+-- the hosted service.
+function M.normalizeServer(value)
+	local raw = noctalia.string.trim(type(value) == "string" and value or "")
+	if raw == "" then
+		return M.DEFAULT_SERVER, nil
+	end
+	raw = raw:gsub("/+$", "")
+	local scheme, rest = raw:match("^(%a[%w+.-]*)://(.+)$")
+	if scheme == nil or scheme:lower() ~= "https" then
+		return nil, "invalid_server"
+	end
+	if rest == "" or rest:sub(1, 1) == "/" then
+		return nil, "invalid_server"
+	end
+	-- Only printable ASCII, and never a credential, query or fragment. The
+	-- value is joined with API paths, so "https://u:p@h", "...?q=1" and
+	-- "...#f" would build a request nobody intended.
+	for index = 1, #rest do
+		local byte = rest:byte(index)
+		if byte < 0x21 or byte > 0x7e or byte == 0x3f or byte == 0x23 or byte == 0x40 then
+			return nil, "invalid_server"
+		end
+	end
+	return "https://" .. rest, nil
+end
+
+-- True only for a value already in the shape M.normalizeServer returns.
+function M.isHttpsUrl(server)
+	return type(server) == "string" and M.normalizeServer(server) == server
+end
+
 -- Kinds match the plan's error taxonomy.
 M.KIND = {
 	ok = "ok",
@@ -40,7 +77,7 @@ function M.encode(params)
 end
 
 function M.url(server, path, query)
-	local base = server or "https://www.newsblur.com"
+	local base = server or M.DEFAULT_SERVER
 	local encoded = M.encode(query)
 	if encoded == "" then
 		return base .. path
@@ -134,6 +171,12 @@ end
 -- spec: { server, path, method, query, form, cookie, protected }
 -- cb(result) runs once, with a classified result.
 function M.send(spec, cb)
+	-- Refuse anything but a plain HTTPS origin. This is the last guard before a
+	-- credential-bearing request leaves the process.
+	if not M.isHttpsUrl(spec.server) then
+		cb({ kind = M.KIND.server, status = 0, config = true })
+		return false
+	end
 	local method = spec.method or "GET"
 	local headers = M.headers(spec.cookie)
 	local body = nil

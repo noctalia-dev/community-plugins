@@ -36,6 +36,10 @@ local function errorFor(code)
 		return noctalia.tr("auth.curl_missing")
 	elseif code == "missing_fields" then
 		return noctalia.tr("auth.missing_fields")
+	elseif code == "bad_server" then
+		return noctalia.tr("error.server_config")
+	elseif code == "server_changed" then
+		return noctalia.tr("auth.server_changed")
 	elseif code == "network" then
 		return noctalia.tr("error.network")
 	elseif code == "rate_limit" then
