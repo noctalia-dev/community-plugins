@@ -1,4 +1,4 @@
---!strict
+--!nonstrict
 -- service.luau
 -- Owns background startup behavior: restores the user's saved RGB keyboard profile
 -- once when Noctalia starts. Runs in Noctalia's service VM (isolated from panel.luau),

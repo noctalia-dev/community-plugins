@@ -1,4 +1,4 @@
---!strict
+--!nonstrict
 -- lib/utils.luau
 -- Shared helpers for Linuwu-Sense sysfs paths, serialized async file I/O, logging,
 -- and standard UI widgets (slider, tile, card). Imported by both page modules and

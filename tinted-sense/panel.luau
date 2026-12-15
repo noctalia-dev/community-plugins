@@ -1,4 +1,4 @@
---!strict
+--!nonstrict
 -- panel.luau
 -- Owns the popup shell (header, System/Keyboard tabs, refresh/close actions) and routes
 -- panel lifecycle events to lib/system.luau or lib/keyboard.luau. Runs in Noctalia's

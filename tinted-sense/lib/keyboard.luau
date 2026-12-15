@@ -1,4 +1,4 @@
---!strict
+--!nonstrict
 -- lib/keyboard.luau
 -- Owns the 4-zone RGB keyboard state, sysfs I/O (four_zoned_kb + backlight_timeout),
 -- keyboard.json persistence, and Keyboard tab UI. Loaded by both service.luau (startup

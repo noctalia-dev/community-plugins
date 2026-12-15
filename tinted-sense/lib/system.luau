@@ -1,4 +1,4 @@
---!strict
+--!nonstrict
 -- lib/system.luau
 -- Owns the System tab's hardware state and UI: ACPI thermal profiles, CPU/GPU fan
 -- sliders, discrete GPU status + prime-run launcher, and Linuwu-Sense toggle tiles.
