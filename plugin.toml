@@ -1,0 +1,12 @@
+id          = "NeroNozaki/os-finder"
+name        = "OS-Finder"
+version     = "1.0.0"
+plugin_api  = 56
+author      = "NeroNozaki"
+license     = "MIT"
+deprecated  = false
+description = "a widget to display an icon based on your operating system"
+
+[[widget]]
+id    = "os"
+entry = "os.luau"
