@@ -34,7 +34,7 @@ noctalia msg plugin kadhiravaneg/cachysaver:toggle all toggle
 
 The widget checks `cachysaver --widget-capability` before reading state and again before every toggle. It then runs `cachysaver --enabled` every two seconds and `cachysaver --enable` or `--disable` on click. These commands read or update CachySaver's local configuration and Noctalia idle action. The widget makes no network requests. CachySaver opens an external terminal window for its animation when Noctalia's idle action fires. The screensaver is visual and does not lock the session.
 
-## Idle timing
+## Settings
 
 Open this widget's settings and change **Animation idle timeout (seconds)**. Values from 1 to 86400 are accepted. The delay applies to CachySaver on this computer.
 
