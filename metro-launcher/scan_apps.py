@@ -38,7 +38,12 @@ def desktop_dirs(home):
 
 
 def parse_desktop_entry(path):
-    """Return {'name', 'generic'} or None if not a launchable app."""
+    """Return {'name', 'generic', 'actions'} or None if not launchable.
+
+    'actions' is a list of {'id', 'name', 'exec'} from the entry's
+    Actions= list plus matching [Desktop Action <id>] groups (the data
+    behind right-click jump lists). Capped for cache size safety.
+    """
     try:
         with open(path, "r", errors="ignore") as handle:
             lines = handle.read().splitlines()
@@ -49,34 +54,73 @@ def parse_desktop_entry(path):
     name = ""
     generic = ""
     executable = ""
+    actions_line = ""
     no_display = False
     hidden = False
+    action_sections = {}
+    current_action = None
     for raw in lines:
         line = raw.strip()
-        if line == "[Desktop Entry]":
-            in_entry = True
+        if line.startswith("[") and line.endswith("]"):
+            section = line[1:-1]
+            if section == "Desktop Entry":
+                in_entry = True
+                current_action = None
+                continue
+            if section.startswith("Desktop Action ") and len(section) > 15:
+                in_entry = False
+                current_action = section[15:].strip()
+                if current_action and current_action not in action_sections:
+                    action_sections[current_action] = {}
+                elif not current_action:
+                    current_action = None
+                continue
+            in_entry = False
+            current_action = None
             continue
-        if line.startswith("[") and in_entry:
-            break
-        if not in_entry or not line or line.startswith("#") or "=" not in line:
+        if not line or line.startswith("#") or "=" not in line:
             continue
         key, value = line.split("=", 1)
         key = key.strip()
         value = value.strip()
-        if key == "Name" and not name:
-            name = value
-        elif key == "GenericName" and not generic:
-            generic = value
-        elif key == "Exec" and not executable:
-            executable = value
-        elif key == "NoDisplay":
-            no_display = value.lower() == "true"
-        elif key == "Hidden":
-            hidden = value.lower() == "true"
+        if in_entry:
+            if key == "Name" and not name:
+                name = value
+            elif key == "GenericName" and not generic:
+                generic = value
+            elif key == "Exec" and not executable:
+                executable = value
+            elif key == "Actions" and not actions_line:
+                actions_line = value
+            elif key == "NoDisplay":
+                no_display = value.lower() == "true"
+            elif key == "Hidden":
+                hidden = value.lower() == "true"
+        elif current_action is not None:
+            section = action_sections[current_action]
+            if key == "Name" and "name" not in section:
+                section["name"] = value
+            elif key == "Exec" and "exec" not in section:
+                section["exec"] = value
 
     if not name or not executable or no_display or hidden:
         return None
-    return {"name": name, "generic": generic}
+    actions = []
+    if actions_line:
+        for action_id in actions_line.split(";"):
+            action_id = action_id.strip()
+            if not action_id or len(actions) >= 8:
+                break
+            section = action_sections.get(action_id)
+            if not section:
+                continue
+            action_name = str(section.get("name") or "").strip()[:80]
+            action_exec = str(section.get("exec") or "").strip()[:500]
+            if action_name and action_exec:
+                actions.append(
+                    {"id": action_id[:64], "name": action_name, "exec": action_exec}
+                )
+    return {"name": name, "generic": generic, "actions": actions}
 
 
 def clean_appimage_name(filename):
@@ -128,9 +172,17 @@ def collect_games(home):
                 "generic": labels.get(runner, runner + " game"),
                 "url": run_command,
                 "icon": cover,
+                "source": "game",
             }
         )
     return games
+
+
+def file_mtime(path):
+    try:
+        return int(os.path.getmtime(path))
+    except OSError:
+        return 0
 
 
 def collect_apps(home):
@@ -148,12 +200,26 @@ def collect_apps(home):
             desktop_id = filename[: -len(".desktop")]
             if desktop_id in seen:
                 continue
-            parsed = parse_desktop_entry(os.path.join(directory, filename))
+            desktop_path = os.path.join(directory, filename)
+            parsed = parse_desktop_entry(desktop_path)
             if parsed is None:
                 continue
             seen.add(desktop_id)
+            if "flatpak" in directory:
+                source = "flatpak"
+            elif "snapd" in directory:
+                source = "snap"
+            else:
+                source = "desktop"
             apps.append(
-                {"id": desktop_id, "name": parsed["name"], "generic": parsed["generic"]}
+                {
+                    "id": desktop_id,
+                    "name": parsed["name"],
+                    "generic": parsed["generic"],
+                    "mtime": file_mtime(desktop_path),
+                    "actions": parsed.get("actions") or [],
+                    "source": source,
+                }
             )
 
     appimage_dirs = [
@@ -182,6 +248,8 @@ def collect_apps(home):
                     "name": clean_appimage_name(filename),
                     "generic": "AppImage",
                     "exec": path,
+                    "mtime": file_mtime(path),
+                    "source": "appimage",
                 }
             )
 

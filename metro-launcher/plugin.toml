@@ -37,6 +37,40 @@ max = 30
 step = 1
 
 [[setting]]
+key = "recent_added_max"
+type = "int"
+label_key = "settings.recent_added_max.label"
+description_key = "settings.recent_added_max.description"
+default = 4
+min = 0
+max = 30
+step = 1
+
+[[setting]]
+key = "show_recent_added"
+type = "bool"
+label_key = "settings.show_recent_added.label"
+description_key = "settings.show_recent_added.description"
+default = true
+
+[[setting]]
+key = "panel_opacity"
+type = "int"
+label_key = "settings.panel_opacity.label"
+description_key = "settings.panel_opacity.description"
+default = 100
+min = 20
+max = 100
+step = 5
+
+[[setting]]
+key = "compact_tiles"
+type = "bool"
+label_key = "settings.compact_tiles.label"
+description_key = "settings.compact_tiles.description"
+default = false
+
+[[setting]]
 key = "list_action_size"
 type = "int"
 label_key = "settings.list_action_size.label"
@@ -66,19 +100,13 @@ entry = "bar.luau"
 [[panel]]
 id = "mlauncher"
 entry = "panel.luau"
-width = 1040
+width = 1320
 height = 680
 placement = "floating"
 position = "center"
 open_near_click = false
 dismiss_on_outside_click = true
 keyboard_focus = "exclusive"
+capture_keys = ["delete", "up", "down", "left", "right"]
 
-[[launcher_provider]]
-id = "apps"
-entry = "launcher.luau"
-prefix = "m"
-glyph = "layout-grid"
-include_in_global_search = true
-debounce_ms = 100
 
