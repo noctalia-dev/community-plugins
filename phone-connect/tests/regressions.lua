@@ -173,6 +173,42 @@ elseif mode == "panel" then
 	device.mediavolume = nil
 	env.render()
 	assert(renders == 3)
+
+	-- Inherit the bar theme unless charging fill is enabled. Recovery takes
+	-- priority even if the cached device still looks reachable and charging.
+	device.isReachable = true
+	device.batteryCharge = 70
+	device.batteryCharging = true
+	local highlight = false
+	api.getConfig = function(key)
+		if key == "enable_charging_animation" then
+			return highlight
+		end
+	end
+	local widget
+	env.barWidget = {
+		isVertical = function()
+			return false
+		end,
+		render = function(node)
+			widget = node.children
+		end,
+	}
+	assert(loadfile(directory .. "/widget.luau", "t", env))()
+	assert(#widget == 3)
+	for _, item in ipairs(widget) do
+		assert(item.props.color == nil)
+	end
+	highlight = true
+	env.update()
+	assert(#widget == 3)
+	for _, item in ipairs(widget) do
+		assert(item.props.color == "primary")
+	end
+	device.connectionStatus = "reconnecting"
+	env.update()
+	assert(#widget == 2 and widget[1].props.name == "phone-off")
+	assert(widget[2].props.text == "status.reconnecting")
 else
 	error("Unknown test case")
 end

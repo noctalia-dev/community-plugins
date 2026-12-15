@@ -63,8 +63,8 @@ options = [
   { value = "hidden", label_key = "settings.battery_display.hidden" },
 ]
 
-# 头像 (custom_image) 和设备名 (device_alias) 已在面板中直接内联编辑
-# （点击设备卡上的名字/头像），此处仅保留一条说明，不再提供独立设置项。
+# Edit the device image and alias directly in the Device tab. Keep this notice
+# for users migrating from separate settings.
 [[setting]]
 key = "migrated_notice"
 type = "string"

@@ -205,8 +205,10 @@ lua phone-connect/tests/panel.lua phone-connect
 lua phone-connect/tests/regressions.lua phone-connect service
 lua phone-connect/tests/regressions.lua phone-connect panel
 noctalia plugins lint phone-connect
-python3 .github/workflows/scripts/validate-plugins.py
 ```
+
+For the shared manifest validator, follow the
+[repository validation instructions](../README.md#manifest-validation).
 
 See [DEVELOPMENT.md](DEVELOPMENT.md) for the module map, state ownership, helper
 protocol and formatting commands. The automated tests use synthetic data and
