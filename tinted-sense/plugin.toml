@@ -1,20 +1,28 @@
 id = "tintedmage/tinted-sense"
-name = "Tinted Sense"
-version = "1.0.1"
-plugin_api = 43
-author = "TintedMage"
+name = "Tinted-Sense"
+version = "0.1.0"
+description = "Control Acer Predator/Nitro thermal profiles, fans, GPU status, and 4-zone RGB via Linuwu-Sense."
+author = "tintedmage"
 license = "MIT"
-dependencies = ["cat", "mv", "prime-run", "sh", "udevadm"]
-tags = ["hardware", "system", "panel", "shortcut", "service", "theming"]
-icon = "device-laptop"
-description = "Control Linuwu Sense features on supported Acer Predator and Nitro laptops."
+icon = "bolt"
+plugin_api = 43
+tags = ["panel", "service", "shortcut", "hardware", "system"]
+dependencies = ["sh", "udevadm", "prime-run"]
 
-[[setting]]
-key = "gpu_status_command"
-type = "string"
-label_key = "settings.gpu_status_command.label"
-description_key = "settings.gpu_status_command.description"
-default = ""
+[[shortcut]]
+id = "shortcut"
+entry = "shortcut.luau"
+
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 1000
+height = 500
+dismiss_on_outside_click = true
 
 [[setting]]
 key = "gpu_pci_address"
@@ -24,31 +32,8 @@ description_key = "settings.gpu_pci_address.description"
 default = "0000:01:00.0"
 
 [[setting]]
-key = "prime_run_command"
-type = "string"
-label_key = "settings.prime_run_command.label"
-description_key = "settings.prime_run_command.description"
-default = "prime-run"
-
-[[setting]]
-key = "show_all_settings"
+key = "debug_logging"
 type = "bool"
-label_key = "settings.show_all_settings.label"
-description_key = "settings.show_all_settings.description"
+label_key = "settings.debug_logging.label"
+description_key = "settings.debug_logging.description"
 default = false
-
-[[shortcut]]
-id = "open-panel"
-entry = "shortcut.luau"
-
-[[service]]
-id = "theme-sync"
-entry = "keyboard-theme-sync.luau"
-
-[[panel]]
-id = "panel"
-entry = "panel.luau"
-width = 920
-height = 760
-placement = "floating"
-position = "center"

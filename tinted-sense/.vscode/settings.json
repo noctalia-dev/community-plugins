@@ -1,5 +1,0 @@
-{
-    "luau-lsp.platform.type": "standard",
-    "luau-lsp.types.definitionFiles": [".vscode/noctalia.d.luau"],
-    "stylua.targetReleaseVersion": "latest"
-}

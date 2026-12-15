@@ -1,10 +1,11 @@
---!nonstrict
--- This separate entrypoint opens the panel from the Control Center shortcut.
+--!strict
+-- shortcut.luau
+-- Registers the Tinted-Sense quick-toggle tile in Noctalia's Control Center.
+-- Clicking it opens or closes the panel entry defined in plugin.toml.
 
-shortcut.setLabel("Tinted Sense")
-shortcut.setIcon("device-laptop")
-shortcut.setEnabled(true)
+shortcut.setIcon("bolt")
+shortcut.setLabel("Tinted-Sense")
 
 function onClick()
-  noctalia.togglePanel("tintedmage/tinted-sense:panel")
+	noctalia.togglePanel("tintedmage/tinted-sense:panel")
 end
