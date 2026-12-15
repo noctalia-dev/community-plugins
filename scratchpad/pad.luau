@@ -43,6 +43,7 @@ local CONFIRM_MS     = 4000   -- armed delete auto-cancels after this
 local ARM_CONFIRM_MS = 400    -- a confirm click sooner than this is a double-click
 
 local notes         = {}      -- array of { id, text, time, mtime }
+local titles        = {}      -- note id -> cached list title
 local loaded        = false   -- notes have been read from disk at least once
 local currentId     = nil
 local dirty         = false
@@ -127,7 +128,11 @@ end
 local UTF8_CHAR = "[%z\1-\127\194-\244][\128-\191]*"
 
 local function charCount(s)
-  local n = 0
+  -- utf8.len counts code points in C; fall back to the pattern loop only for
+  -- malformed UTF-8 from a hand-edited file.
+  local n = utf8.len(s)
+  if n then return n end
+  n = 0
   for _ in s:gmatch(UTF8_CHAR) do n += 1 end
   return n
 end
@@ -247,6 +252,7 @@ local function saveNotes()
 end
 
 local function loadNotes()
+  titles = {}
   -- An existing path that readFile cannot read (nil) is not a missing file:
   -- it must be preserved, not silently treated as a fresh start.
   local exists = noctalia.fileExists(notesFile)
@@ -323,9 +329,9 @@ local function loadNotes()
 end
 
 -- A sticky note has no title field: its name is the first non-blank line.
-local function noteTitle(n)
+local function computeTitle(text)
   local first = ""
-  for line in n.text:gmatch("[^\n]+") do
+  for line in text:gmatch("[^\n]+") do
     local trimmed = line:gsub("^%s+", ""):gsub("%s+$", "")
     if trimmed ~= "" then
       first = trimmed
@@ -337,12 +343,23 @@ local function noteTitle(n)
   return t
 end
 
+local function noteTitle(n)
+  local title = titles[n.id]
+  if title == nil then
+    title = computeTitle(n.text)
+    titles[n.id] = title
+  end
+  return title
+end
+
 local function noteLabel(n, i)
   return tostring(i) .. ". " .. noteTitle(n)
 end
 
 local function noteChanged()
-  currentNote().mtime = nowMs()
+  local n = currentNote()
+  n.mtime = nowMs()
+  titles[n.id] = computeTitle(n.text)
   dirty = true
   lastEditAt = nowMs()   -- idle-debounce anchor for auto-save
   uiDirty = true
@@ -354,7 +371,10 @@ end
 -- char count and any later copy-out. ZWJ (U+200D) is deliberately kept —
 -- composed emoji need it.
 local function sanitizeText(s)
-  s = s:gsub("\r\n", "\n"):gsub("\r", "\n")
+  -- Fast path: ordinary text contains none of the bytes involved in CRLF or
+  -- the invisible artifacts below, so skip the replacements entirely.
+  if not s:find("[\r\194\226\239]") then return s end
+  s = s:gsub("\r\n?", "\n")
   s = s:gsub("\226\128\139", "")   -- U+200B zero-width space
   s = s:gsub("\239\187\191", "")   -- U+FEFF BOM / zero-width no-break space
   s = s:gsub("\194\173", "")       -- U+00AD soft hyphen
@@ -413,6 +433,7 @@ local function deleteNote(id)
   end
   if not idx then return end
   table.remove(notes, idx)
+  titles[id] = nil
   local switched = false
   if #notes == 0 then
     local n = makeNote("")
@@ -689,6 +710,7 @@ end
 function onTextSubmit(value)
   local n = currentNote()
   local clean = sanitizeText(value)
+  if clean == n.text then return end
   n.text = clean
   if clean ~= value then editorGen += 1 end
   noteChanged()
