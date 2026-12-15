@@ -921,9 +921,15 @@ noctalia.state.watch(shared.APPS_KEY, function(value)
 	render()
 end)
 
-function onOpen(_context)
+function onOpen(context)
 	isOpen = true
 	status = noctalia.state.get(shared.STATUS_KEY)
+	-- "panel-toggle gamaraan/mx-control:panel keyboard" opens on the keyboard.
+	local wanted = shared.deviceIdForContext(status, context)
+	if wanted ~= nil and wanted ~= selectedId then
+		selectedId = wanted
+		armedHost = nil
+	end
 	if activeTab == "shortcuts" then
 		send({ op = "list-apps" })
 	end

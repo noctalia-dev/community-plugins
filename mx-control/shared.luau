@@ -113,6 +113,35 @@ function M.isKind(device, kind)
     return not isKeyboard
 end
 
+-- Device id for a panel open context: "mouse" / "keyboard" pick the first device
+-- of that kind (an online one first), any other text is taken as a device id.
+-- nil when nothing matches, so the panel keeps its current selection.
+function M.deviceIdForContext(status, context)
+    context = tostring(context or ""):match("^%s*(.-)%s*$")
+    if context == "" or type(status) ~= "table" or type(status.devices) ~= "table" then
+        return nil
+    end
+    local kind = context:lower()
+    if kind == "mouse" or kind == "keyboard" then
+        local first
+        for _, device in ipairs(status.devices) do
+            if M.isKind(device, kind) then
+                if device.online then
+                    return device.id
+                end
+                first = first or device.id
+            end
+        end
+        return first
+    end
+    for _, device in ipairs(status.devices) do
+        if device.id == context then
+            return device.id
+        end
+    end
+    return nil
+end
+
 -- kind ("mouse" / "keyboard", nil = any) limits the choice to that device type.
 function M.lowestDevice(status, kind)
     if type(status) ~= "table" or type(status.devices) ~= "table" then

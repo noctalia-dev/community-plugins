@@ -378,6 +378,19 @@ local apps = shared.appClasses({
 check("appClasses lists each open class once, sorted", table.concat(apps, ",") == "chromium,Code,kitty")
 check("appClasses tolerates bad input", #shared.appClasses(nil) == 0)
 
+-- deviceIdForContext: panel open context from the widget's click action
+local ctxStatus = { devices = {
+    { id = "M1", kind = "mouse", online = true },
+    { id = "K0", kind = "keyboard", online = false },
+    { id = "K1", kind = "keyboard", online = true },
+} }
+check("context keyboard picks the online keyboard", shared.deviceIdForContext(ctxStatus, "keyboard") == "K1")
+check("context mouse picks the mouse", shared.deviceIdForContext(ctxStatus, " Mouse ") == "M1")
+check("context may name a device id", shared.deviceIdForContext(ctxStatus, "K0") == "K0")
+check("an empty context keeps the selection", shared.deviceIdForContext(ctxStatus, "") == nil)
+check("an unknown context keeps the selection", shared.deviceIdForContext(ctxStatus, "nope") == nil)
+check("an offline-only kind still matches", shared.deviceIdForContext({ devices = { { id = "K0", kind = "keyboard" } } }, "keyboard") == "K0")
+
 if failures > 0 then
     print(failures .. " failure(s)")
     os.exit(1)
