@@ -1,6 +1,6 @@
 id = "kadhiravaneg/cachysaver"
 name = "CachySaver"
-version = "0.6.6"
+version = "0.6.7"
 plugin_api = 24
 author = "KADHIRAVANEG"
 license = "MIT"
@@ -12,3 +12,13 @@ dependencies = ["cachysaver"]
 [[widget]]
 id = "toggle"
 entry = "widget.luau"
+
+[[widget.setting]]
+key = "idle_timeout"
+type = "int"
+label_key = "settings.idle_timeout.label"
+description_key = "settings.idle_timeout.description"
+default = 180
+min = 1
+max = 86400
+step = 1

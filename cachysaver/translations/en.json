@@ -1,1 +1,8 @@
-{}
+{
+  "settings": {
+    "idle_timeout": {
+      "label": "Animation idle timeout (seconds)",
+      "description": "Seconds of inactivity before CachySaver starts. Applies to this computer."
+    }
+  }
+}
