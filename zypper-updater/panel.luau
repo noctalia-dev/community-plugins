@@ -21,6 +21,19 @@ local updateState = noctalia.state.get("update_state")
 local SERVICE_STALE_SECONDS = 180
 local optimisticChecking = false
 
+local function formatAge(seconds)
+  if not seconds or seconds <= 0 then
+    return "0 min"
+  end
+  local minutes = math.floor(seconds / 60)
+  if minutes < 60 then
+    return tostring(minutes) .. " min"
+  elseif minutes < 1440 then
+    return tostring(math.floor(minutes / 60)) .. " h"
+  end
+  return tostring(math.floor(minutes / 1440)) .. " d"
+end
+
 local function serviceStale()
   local heartbeat = updateState and updateState.service_heartbeat
   if not heartbeat then
@@ -1067,13 +1080,26 @@ render = function()
 
   -- zypper reads a root-owned metadata cache; when the refresh through the helper failed
   -- the numbers above can be older than the repos, so say it instead of pretending.
-  if enableZypper and state and state.zypper and state.zypper.metadata_stale and not isBusy then
+  -- Two ways the numbers above can be older than the repos: the refresh failed, or nobody
+  -- refreshed for a long time (interval checks read the cache when it looks current). Both
+  -- are worth a line, because "no updates" is otherwise indistinguishable from "old data".
+  local metaAge = state and state.zypper and state.zypper.metadata_age
+  local metadataOld = metaAge and metaAge > 900
+  if enableZypper and state and state.zypper
+    and (state.zypper.metadata_stale or metadataOld) and not isBusy then
     -- Show why the refresh failed: without it the hint is unfalsifiable from the panel.
-    local staleText = tr("status.metadata_stale")
-    local staleDetail = state.zypper.refresh_error
-    if staleDetail and staleDetail ~= "" then
-      staleText = staleText .. "  —  " .. staleDetail
+    local staleText
+    if state.zypper.metadata_stale then
+      staleText = tr("status.metadata_stale")
+      local staleDetail = state.zypper.refresh_error
+      if staleDetail and staleDetail ~= "" then
+        staleText = staleText .. "  —  " .. staleDetail
+      end
+    else
+      staleText = tr("status.metadata_old", { age = formatAge(metaAge) })
     end
+    -- Every password-free route failed, so offer the one command that always works:
+    -- `sudo zypper refresh` in a terminal, where sudo can prompt.
     table.insert(footerChildren, ui.row({
       key = "metadata-stale-hint",
       align = "center",
@@ -1086,8 +1112,45 @@ render = function()
         fontSize = 10,
         color = "on_surface_variant",
         flexGrow = 1,
-        maxLines = 2,
+        maxLines = 3,
       }),
+      ui.button({
+        key = "btn-refresh-root",
+        text = tr("actions.refresh_root"),
+        glyph = "refresh",
+        variant = "ghost",
+        controlSize = "sm",
+        enabled = not isBusy,
+        tooltip = tr("actions.refresh_root_tooltip"),
+        onClick = "onRefreshRoot",
+      }),
+    }))
+  end
+
+  -- Another zypper-updater copy writing the same state key shows up here: the panel would
+  -- otherwise render a list that this plugin never produced.
+  local writerId = state and state.plugin_id
+  if writerId and writerId ~= "" and writerId ~= "hjtan9809/zypper-updater" then
+    table.insert(footerChildren, ui.label({
+      key = "foreign-state-hint",
+      text = tr("status.foreign_state", { id = writerId }),
+      fontSize = 10,
+      color = "tertiary",
+      paddingV = 2,
+      maxLines = 2,
+    }))
+  end
+
+  local runningVersion = state and state.service_version
+  if runningVersion and runningVersion ~= "" and pluginVersion ~= ""
+    and runningVersion ~= pluginVersion then
+    table.insert(footerChildren, ui.label({
+      key = "version-mismatch-hint",
+      text = tr("status.version_mismatch", { service = runningVersion, plugin = pluginVersion }),
+      fontSize = 10,
+      color = "tertiary",
+      paddingV = 2,
+      maxLines = 2,
     }))
   end
 
@@ -1167,6 +1230,17 @@ local function closeIfTerminal()
   if noctalia.getConfig("update_in_terminal") ~= false then
     panel.close()
   end
+end
+
+function onRefreshRoot()
+  acknowledgeClick()
+  noctalia.state.set("service_command", {
+    action = "refresh_root",
+    ts = os.time(),
+  })
+  -- Same as the update actions: with the run going to a terminal, a panel floating above
+  -- it only gets in the way.
+  closeIfTerminal()
 end
 
 function onUpdateAll()

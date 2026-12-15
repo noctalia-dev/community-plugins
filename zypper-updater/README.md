@@ -8,7 +8,7 @@ Bar widget, pop-up panel and background service that track and apply system upda
 | Field | Value |
 | --- | --- |
 | ID | `hjtan9809/zypper-updater` |
-| Version | 1.2.0 (`plugin_api = 43`) |
+| Version | 1.2.5 (`plugin_api = 43`) |
 | Entries | Bar widget `widget`, panel `panel`, headless service `service` (no launcher entry) |
 
 
@@ -89,6 +89,7 @@ Flatpak steps, so one failing does not cancel the other.
 | `Show Widget When Clean` | `bool` | `true` | Show the bar widget even when there are no pending updates. |
 | `Notify On New Updates` | `bool` | `true` | Send a desktop notification when new pending updates are found. |
 | `Run Updates In Terminal` | `bool` | `true` | Launch update commands inside a terminal emulator instead of running in background with polkit. |
+| `Keep Terminal Open` | `bool` | `true` | After a command in the terminal, hold the window with its exit code until Enter is pressed. |
 | `Include Vendor-Change Candidates` | `bool` | `false` | Also list packages that are only updatable by switching repository (`list-updates --all`). |
 | `Refresh Repo Metadata Before Checking` | `bool` | `true` | Refresh the root-owned metadata cache before a check (helper first, PackageKit as fallback). |
 | `Refresh Metadata On Update` | `bool` | `false` | Run 'zypper refresh' before updating, forcing repository metadata to be re-downloaded. |
@@ -170,33 +171,6 @@ Flatpak steps, so one failing does not cancel the other.
 - **zypper and Flatpak are independent steps.** They are chained with `;`, not `&&`, so a failing
   `zypper dup` no longer silently keeps `flatpak update` from running.
 
-## Troubleshooting
-
-**Buttons seem to do nothing.** The panel states it when the service heartbeat is older than
-three minutes. Check the journal first:
-
-```bash
-journalctl --user -b --no-pager | grep zypper-updater
-```
-
-A working install prints `service starting (v1.2.0, id hjtan9809/zypper-updater)`.
-Two copies of the plugin installed side by side is the other classic:
-`grep -rn "zypper-updater" ~/.local/state/noctalia/settings.toml`.
-
-**The check sits on "Refreshing repository metadata".** That is the slow path doing real
-work; each round is logged with its number and budget:
-
-```bash
-journalctl --user -b --no-pager | grep -e "refreshing repository metadata" -e "refresh round" -e "retrying the metadata refresh"
-```
-
-Run `./scripts/diagnose.sh` to reproduce the three refresh routes by hand (exit codes,
-timings and the cache timestamp are printed).
-
-**Still showing updates after `sudo zypper dup` in the terminal.** Open the panel: if the
-footer hint is there, press refresh. The service re-checks by itself every minute while
-zypper holds `/run/zypp.pid`, and stops as soon as a check comes back clean.
-
 ## Translations
 
 `translations/` uses the language ids Noctalia itself ships, matched **exactly** against the
@@ -222,6 +196,62 @@ scripts/install.sh                  installs helper + polkit rule
 scripts/diagnose.sh                 reproduces the refresh routes for troubleshooting
 polkit/50-zypper-updater.rules      passwordless policy for wheel/sudo
 ```
+
+## Changes in 1.2.5
+
+- **The terminal no longer closes on failure.** Update commands (and the root refresh) end
+  with `; rc=$?; printf ...; read -r _`, so the window shows `[zypper-updater] exit code N`
+  and waits for Enter. A terminal that closed right after the password prompt is what this
+  fixes: the command had already failed and took its output with it.
+- **A refresh round can no longer steal the lock from a terminal update.** While a terminal
+  update is pending (30 minutes, or while `/run/zypp.pid` is held) checks only re-read the
+  cache instead of refreshing - which is what produced `System management is locked` right
+  after authentication.
+- New setting *Keep Terminal Open* (default on) to restore the old behaviour.
+
+## Changes in 1.2.4
+
+- **Another zypper-updater copy is called out.** State carries the id of the plugin that
+  wrote it; when it is not `hjtan9809/zypper-updater` the panel says which one it is. This is
+  what a leftover `strob3/zypper-updater` (the Fedora original) or a second install looks
+  like, and it makes "Check" appear to do nothing.
+- `scripts/diagnose.sh` lists every installed copy and every `[plugin_settings."*zypper-updater*"]`
+  block, and warns when there is more than one.
+
+## Changes in 1.2.3
+
+- **The panel reports the metadata state itself**: the footer shows how old the repository
+  metadata is (and offers *Refresh as root*) once it is more than 15 minutes old, so "no
+  updates" can be told apart from "old data" without reading the journal.
+- **Service and plugin version are compared**: the panel warns when the running service is a
+  different version than the installed manifest, which is what two side-by-side copies look
+  like.
+- The service publishes its version and the current metadata age in the shared state.
+
+## Changes in 1.2.2
+
+- **A click always asks the repos.** The 120 s / 900 s debounce on manual checks is gone
+  (only presses within 15 seconds of a *successful* refresh are collapsed). Previously a
+  press shortly after an earlier round did nothing at all - no refresh, no error, the same
+  stale list, which is indistinguishable from "no updates".
+- **Every decision is logged**: interval skips, click collapses, the package count zypper
+  returned, and each refresh route's outcome. Silence in the journal is no longer a
+  possible answer.
+- Exhausted refresh rounds no longer swallow a manual click; it starts a new budget.
+
+## Changes in 1.2.1
+
+- **Refresh results are verified, not taken on trust.** Cache freshness now looks at the
+  newest file under `/var/cache/zypp` instead of the `raw` directory's own mtime, which a
+  refresh inside `raw/<alias>/` never updates. An attempt that reports success without
+  moving that timestamp (PackageKit with another backend, or another cache directory) is
+  logged and the next route is tried.
+- **`sudo -n zypper refresh` is a route of its own** when the helper is not installed, so a
+  machine with passwordless sudo is no longer dependent on PackageKit alone.
+- **Refresh as root**, a button in the stale-metadata hint: runs `sudo zypper refresh` in a
+  terminal and re-reads the cache until it shows up, without running the routes that already
+  failed.
+- The failure text in the footer now says what to do instead of only what went wrong.
 
 ## Changes in 1.2.0
 

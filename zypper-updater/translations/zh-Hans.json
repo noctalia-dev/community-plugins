@@ -16,7 +16,9 @@
     "update_flatpak": "更新 Flatpak",
     "update_selected": "更新所选（{count} 个）",
     "update_selected_size": "更新所选（{count} 个 · {size}）",
-    "update_zypper": "更新系统"
+    "update_zypper": "更新系统",
+    "refresh_root": "以 root 刷新",
+    "refresh_root_tooltip": "在终端执行 `sudo zypper refresh`，随后重新读取缓存"
   },
   "ago": {
     "days": "{n} 天前",
@@ -70,6 +72,10 @@
       "description": "在应用之外，同时包含 Flatpak 运行时与扩展的更新。",
       "label": "包含 Flatpak 运行时"
     },
+    "keep_terminal_open": {
+      "label": "更新后保留终端窗口",
+      "description": "更新结束后保留终端窗口并显示退出码，按回车才关闭，便于查看报错。"
+    },
     "include_vendor_changes": {
       "description": "同时列出“只能换源安装”的包（zypper list-updates --all）。",
       "label": "包含换源候选包"
@@ -107,6 +113,9 @@
     "last_checked": "上次检查：{time}",
     "last_update": "上次更新 {time}",
     "metadata_stale": "仓库元数据刷新失败，当前列表可能不是最新的。",
+    "metadata_old": "仓库元数据已 {age} 未更新，列表可能不是最新的。",
+    "version_mismatch": "正在运行的服务是 v{service}，插件是 v{plugin}，请重新加载 shell。",
+    "foreign_state": "当前状态由 {id} 写入：还有另一份 zypper-updater 插件在运行。",
     "never_checked": "从未检查",
     "reboot_required": "需要重启以完成更新",
     "skipped": "已跳过",

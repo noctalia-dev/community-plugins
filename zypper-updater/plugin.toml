@@ -1,11 +1,11 @@
 id = "hjtan9809/zypper-updater"
 name = "Zypper Updater"
-version = "1.2.0"
+version = "1.2.5"
 plugin_api = 43
 author = "hjtan9809"
 license = "MIT"
 icon = "package"
-description = "Manage zypper (openSUSE Tumbleweed) and Flatpak updates (plugin API 43, tested release 1.2.0)."
+description = "Manage zypper (openSUSE Tumbleweed) and Flatpak updates."
 dependencies = ["zypper", "flatpak", "pkexec"]
 # PackageKit is optional: it is only used as the last-resort metadata refresh route
 # (pkcon refresh force) when the helper and sudo -n are unavailable.
@@ -60,6 +60,13 @@ key = "update_in_terminal"
 type = "bool"
 label_key = "settings.update_in_terminal.label"
 description_key = "settings.update_in_terminal.description"
+default = true
+
+[[setting]]
+key = "keep_terminal_open"
+type = "bool"
+label_key = "settings.keep_terminal_open.label"
+description_key = "settings.keep_terminal_open.description"
 default = true
 
 [[setting]]

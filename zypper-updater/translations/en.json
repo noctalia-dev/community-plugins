@@ -16,7 +16,9 @@
     "update_flatpak": "Update Flatpak",
     "update_selected": "Update Selected ({count})",
     "update_selected_size": "Update Selected ({count} · {size})",
-    "update_zypper": "Update System"
+    "update_zypper": "Update System",
+    "refresh_root": "Refresh as root",
+    "refresh_root_tooltip": "Run `sudo zypper refresh` in a terminal, then re-read the cache"
   },
   "ago": {
     "days": "{n} d ago",
@@ -70,6 +72,10 @@
       "description": "Include Flatpak runtime and extension updates alongside applications.",
       "label": "Include Flatpak Runtimes"
     },
+    "keep_terminal_open": {
+      "label": "Keep Terminal Open",
+      "description": "After an update, leave the terminal window open with the exit code until Enter is pressed, so failures stay readable."
+    },
     "include_vendor_changes": {
       "description": "Also list packages that are only installable by switching them to another repository (zypper list-updates --all).",
       "label": "Include Vendor-Change Candidates"
@@ -107,6 +113,9 @@
     "last_checked": "Last checked: {time}",
     "last_update": "last update {time}",
     "metadata_stale": "Repository metadata could not be refreshed; this list may be out of date.",
+    "metadata_old": "Repository metadata is {age} old; this list may be out of date.",
+    "version_mismatch": "Service v{service} is running, plugin is v{plugin} - reload the shell.",
+    "foreign_state": "This state was written by {id}: another zypper-updater copy is installed and enabled.",
     "never_checked": "Never checked",
     "reboot_required": "Restart required to complete updates",
     "skipped": "Skipped",

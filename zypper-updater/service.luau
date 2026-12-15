@@ -18,8 +18,11 @@ local includeVendorChanges = noctalia.getConfig("include_vendor_changes") == tru
 local refreshBeforeCheck = noctalia.getConfig("refresh_before_check") ~= false
 local refreshOnUpdate = noctalia.getConfig("refresh_on_update") == true
 local allowVendorChange = noctalia.getConfig("allow_vendor_change") ~= false
+-- A terminal that closes on the last command is fine for a clean run and useless for a
+-- failed one: the error flashes past. Keep the window open unless the user opts out.
+local keepTerminalOpen = noctalia.getConfig("keep_terminal_open") ~= false
 
-local SERVICE_VERSION = "1.2.0"
+local SERVICE_VERSION = "1.2.5"
 local PLUGIN_ID = "hjtan9809/zypper-updater"
 local HELPER_BIN = "/usr/local/bin/zypper-updater-helper"
 
@@ -90,6 +93,14 @@ local state = {
   state_version = 2,
 }
 
+-- Published so the panel can tell a stale service from a stale panel: the manifest version
+-- it reads is the *installed* plugin, not the one actually running.
+state.service_version = SERVICE_VERSION
+-- Which plugin wrote this state. If another zypper-updater copy (the Fedora original, or an
+-- older install) shares the same state key, the panel can say so instead of showing a stale
+-- list from the other one.
+state.plugin_id = PLUGIN_ID
+
 local previousCount = 0
 local isChecking = false
 local isUpdating = false
@@ -107,6 +118,10 @@ local MAX_RECHECK_ATTEMPTS = 40
 -- panel sitting on the pre-update list after a slow dup. The wall clock is the real
 -- bound; the attempt counter only limits *unproductive* retries.
 local terminalUpdatePending = false
+-- True while the terminal is expected to hold (or be about to take) zypper's lock: a
+-- refresh round in that window only produces "System management is locked" and, worse,
+-- competes for the lock with the dup the user just authenticated.
+local terminalZypperBusy = false
 local recheckStartedAt = 0
 local RECHECK_WINDOW_SECONDS = 5400
 local recheckConsumed = 0
@@ -126,8 +141,6 @@ local CHECK_WATCHDOG_SECONDS = 1500
 --    takes minutes -> six hours, and never twice within 15 minutes.
 local METADATA_MAX_AGE_FAST = 3600
 local METADATA_MAX_AGE_SLOW = 21600
-local MIN_REFRESH_GAP_FAST = 120
-local MIN_REFRESH_GAP_SLOW = 900
 -- How long one refresh round may take. The first refresh after a service start has to
 -- download every repo from scratch on a cold cache, which on a slow mirror is minutes,
 -- so it gets a much larger budget than the incremental rounds that follow.
@@ -153,6 +166,15 @@ local refreshRoundsUsed = 0
 local pendingRefreshRetry = false
 local firstRefreshDone = false
 local refreshDeadline = 0
+-- Set while the user's own `sudo zypper refresh` runs in a terminal: the tick re-reads the
+-- cache until it looks fresh, without running our own (failing) refresh routes again.
+local rootRefreshAt = 0
+local refreshSkipOnce = false
+local ROOT_REFRESH_DELAY = 15
+-- Two clicks in a row must not download the metadata twice, but anything above a few
+-- seconds is a real "ask the repos now" request and has to be honoured.
+local MANUAL_REFRESH_MIN_GAP = 15
+local ROOT_REFRESH_WINDOW = 1200
 local lastRefreshAttemptAt = 0
 
 local function formatBytes(bytes)
@@ -527,6 +549,10 @@ end
 
 -- Everything that follows a successful parse.
 local function applyZypperResult(raw, packages, result, onFinished)
+  -- One line per check: with the refresh logging above this answers "did it look, and did
+  -- it see anything" without guessing from the panel.
+  print("[zypper-updater] zypper list-updates: " .. tostring(#packages) .. " update(s)"
+    .. (includeVendorChanges and " (--all)" or ""))
   if #packages > 0 then
     state.zypper.count = #packages
     state.zypper.packages = packages
@@ -573,15 +599,32 @@ end
 -- `--no-refresh` keeps this runnable as the logged-in user: refreshing the metadata
 -- cache writes below /var/cache/zypp and belongs to root (the update path does it).
 -- Age of the repo metadata cache in seconds, or nil when it cannot be read.
-local function withMetadataAge(cb)
-  noctalia.runAsync({ "stat", "-c", "%Y", "/var/cache/zypp/raw" }, function(result)
+-- Newest write anywhere in zypper's metadata cache. The directory `/var/cache/zypp/raw`
+-- itself only changes when a repo directory appears or disappears, so a refresh that
+-- rewrites `raw/<alias>/repomd.xml` in place leaves the parent's mtime untouched - asking
+-- the directory gave a 12-hour-old timestamp on a cache that had just been refreshed.
+-- The newest file (plus the solv caches) is what answers "did anything get written".
+local function cacheWriteTime(cb)
+  local cmd = "stat -c %Y /var/cache/zypp/raw /var/cache/zypp/raw/*/repomd.xml"
+    .. " /var/cache/zypp/solv/* 2>/dev/null | sort -n | tail -1"
+  noctalia.runAsync({ "sh", "-c", cmd }, function(result)
     local ts = result and tonumber((noctalia.string.trim(result.stdout or "")))
     if not ts or ts <= 0 then
       cb(nil)
       return
     end
-    cb(os.time() - ts)
+    cb(ts)
   end, 5000)
+end
+
+local function withMetadataAge(cb)
+  cacheWriteTime(function(ts)
+    if not ts then
+      cb(nil)
+      return
+    end
+    cb(os.time() - ts)
+  end)
 end
 
 -- Refreshing metadata needs write access to /var/cache/zypp, which zypper only grants to
@@ -625,13 +668,6 @@ local function metadataMaxAge()
   return METADATA_MAX_AGE_SLOW
 end
 
-local function minRefreshGap()
-  if fastRefreshAvailable() then
-    return MIN_REFRESH_GAP_FAST
-  end
-  return MIN_REFRESH_GAP_SLOW
-end
-
 -- One refresh round gets a wall-clock budget instead of a per-command timeout alone: the
 -- sum of the attempts must not exceed it, otherwise the watchdog would abandon the check
 -- while a third attempt is still downloading.
@@ -659,6 +695,12 @@ local function refreshAttempts()
     if noctalia.commandExists("sudo") then
       table.insert(attempts, { name = "sudo helper", args = { "sudo", "-n", HELPER_BIN, "refresh" }, tolerant = true, timeout = helperTimeout })
     end
+  elseif noctalia.commandExists("sudo") then
+    -- No helper installed: `sudo -n` still reaches zypper on machines with passwordless
+    -- sudo, and it is the only route that writes the cache from zypper itself. Without
+    -- this, a machine with no helper relied on PackageKit alone - and PackageKit can
+    -- report success without touching /var/cache/zypp.
+    table.insert(attempts, { name = "sudo zypper", args = { "sudo", "-n", "zypper", "--non-interactive", "refresh" }, tolerant = true, timeout = helperTimeout })
   end
   -- Look for pkcon both the normal way and where distributions usually put it: this path
   -- must not silently disappear because a lookup returned false.
@@ -670,7 +712,10 @@ local function refreshAttempts()
   end
   if pkcon then
     -- `force` is what makes PackageKit ignore its own cache age and really download.
-    table.insert(attempts, { name = "pkcon", args = { pkcon, "refresh", "force" }, tolerant = false, timeout = pkconTimeout })
+    -- `verify`: PackageKit reports success for a refresh another backend (or a different
+    -- cache directory) performed, which leaves zypper's own cache stale. Its exit code is
+    -- therefore not proof - see runAttempt.
+    table.insert(attempts, { name = "pkcon", args = { pkcon, "refresh", "force" }, tolerant = false, verify = true, timeout = pkconTimeout })
   end
   return attempts
 end
@@ -693,14 +738,22 @@ local function confirmFresh(onDone, reason, partial)
       onDone(true)
       return
     end
-    state.zypper.refresh_error = reason
+    -- Short enough for the two-line hint in the panel; the full route log stays in the journal.
+    local short = tostring(reason)
+    if #short > 70 then
+      short = short:sub(1, 67) .. "..."
+    end
+    state.zypper.refresh_error = short
+      .. " - run `sudo zypper refresh`, or install the helper"
     state.zypper.metadata_partial = false
     print("[zypper-updater] metadata refresh failed: " .. tostring(reason))
     onDone(false)
   end)
 end
 
-local function runAttempt(attempts, index, reasons, onDone)
+-- `sigBefore` is the newest cache write seen when the round started: an attempt that
+-- claims success without moving it did not write anything here.
+local function runAttempt(attempts, index, reasons, onDone, sigBefore)
   local attempt = attempts[index]
   if not attempt then
     confirmFresh(onDone, table.concat(reasons, "; "), false)
@@ -724,11 +777,37 @@ local function runAttempt(attempts, index, reasons, onDone)
     -- 0 is clean; 100-107 are zypper's informational results (a repo that failed to
     -- refresh leaves the others usable, which still beats a stale cache).
     local ok = code == 0 or (attempt.tolerant and code and code >= 100 and code <= 107)
-    if ok then
+
+    local function accept()
       print("[zypper-updater] repository metadata refreshed via " .. attempt.name)
       state.zypper.refresh_error = nil
       state.zypper.metadata_partial = false
       onDone(true)
+    end
+
+    local function nextAttempt()
+      runAttempt(attempts, index + 1, reasons, onDone, sigBefore)
+    end
+
+    if ok and not attempt.verify then
+      accept()
+      return
+    end
+
+    if ok and attempt.verify then
+      -- PackageKit can answer "refresh finished" while zypper's cache stays untouched
+      -- (another backend, another cache directory). That is exactly the state where the
+      -- plugin keeps listing stale metadata until someone runs `sudo zypper refresh`.
+      cacheWriteTime(function(ts)
+        if not ts or not sigBefore or ts > sigBefore then
+          accept()
+          return
+        end
+        local why2 = attempt.name .. " reported success but wrote nothing to /var/cache/zypp"
+        table.insert(reasons, why2)
+        print("[zypper-updater] " .. why2)
+        nextAttempt()
+      end)
       return
     end
     local why
@@ -744,29 +823,70 @@ local function runAttempt(attempts, index, reasons, onDone)
     table.insert(reasons, why)
     print("[zypper-updater] " .. why)
     -- A non-zero exit does not necessarily mean nothing was downloaded: PackageKit reports
-    -- partial failures, and our own timeout can kill it mid-write. Check the cache before
-    -- escalating to the privileged fallbacks.
-    withMetadataAge(function(age)
-      if age and age <= REFRESH_FRESH_WINDOW and not (result and result.timedOut) then
+    -- partial failures, and our own timeout can kill it mid-write. Compare the cache with
+    -- what it looked like when the round started before escalating to the next route.
+    cacheWriteTime(function(ts)
+      local moved = (ts and sigBefore and ts > sigBefore) or false
+      local age = ts and (os.time() - ts) or nil
+      -- `moved` is the dependable signal. The age check remains as a fallback for the case
+      -- where the cache could not be read before the round started.
+      local wrote = moved or (not sigBefore and age and age <= REFRESH_FRESH_WINDOW)
+      if wrote and not (result and result.timedOut) then
         print("[zypper-updater] cache was still written; treating refresh as done")
         state.zypper.refresh_error = nil
         state.zypper.metadata_partial = false
         onDone(true)
         return
       end
-      if age and age <= REFRESH_FRESH_WINDOW and result and result.timedOut then
+      if wrote and result and result.timedOut then
         -- Killed mid-download: some repos are current, the rest are not. Escalate to the
         -- next attempt if the budget allows, otherwise report a partial refresh.
         if index < #attempts and refreshDeadline - os.time() > 10 then
-          runAttempt(attempts, index + 1, reasons, onDone)
+          runAttempt(attempts, index + 1, reasons, onDone, sigBefore)
           return
         end
         confirmFresh(onDone, table.concat(reasons, "; "), true)
         return
       end
-      runAttempt(attempts, index + 1, reasons, onDone)
+      runAttempt(attempts, index + 1, reasons, onDone, sigBefore)
     end)
   end, timeout)
+end
+
+-- The host closes the emulator when the command exits. For an update that is exactly wrong:
+-- a failing zypper prints a few lines and the window is gone before they can be read. Hold
+-- the window until Enter is pressed.
+local function terminalCommand(cmd)
+  if not keepTerminalOpen then
+    return cmd
+  end
+  return cmd
+    .. ' ; zypper_updater_rc=$? ; printf "\\n[zypper-updater] exit code %s'
+    .. ' - press Enter to close\\n" "$zypper_updater_rc"'
+    -- `read` returns at once when stdin is not a tty; the sleep keeps the window alive
+    -- long enough to read the message even then.
+    .. ' ; read -r _ || sleep 15'
+end
+
+-- The last resort offered in the panel: run `sudo zypper refresh` in a terminal. Doing it
+-- there means sudo can ask for a password interactively, which is exactly what no
+-- unprivileged route can do - and it is the one command that is known to work on a machine
+-- without the polkit helper.
+local function refreshMetadataAsRoot()
+  local cmd = (noctalia.commandExists("sudo") and "sudo " or "") .. "zypper refresh"
+  local launched = noctalia.runInTerminal(terminalCommand(cmd))
+  if launched == false then
+    state.status = "ERROR"
+    state.error_message = "Could not open a terminal for `sudo zypper refresh`"
+    publishState()
+    noctalia.notifyError(
+      noctalia.tr("notifications.update_failed_title"),
+      noctalia.tr("notifications.update_failed_body")
+    )
+    return
+  end
+  rootRefreshAt = os.time()
+  print("[zypper-updater] running `" .. cmd .. "` in the terminal")
 end
 
 local function refreshMetadata(onDone)
@@ -790,7 +910,9 @@ local function refreshMetadata(onDone)
   state.zypper.refresh_started = os.time()
   state.zypper.refresh_round = refreshRoundsUsed
   publishState()
-  runAttempt(attempts, 1, {}, onDone)
+  cacheWriteTime(function(sigBefore)
+    runAttempt(attempts, 1, {}, onDone, sigBefore)
+  end)
 end
 
 local function checkZypper(onFinished, isRetry)
@@ -844,6 +966,23 @@ local function checkZypper(onFinished, isRetry)
   local forced = forceRefreshNext
   forceRefreshNext = false
 
+  if refreshSkipOnce then
+    -- The user just ran `sudo zypper refresh` in a terminal. Read the cache instead of
+    -- launching the refresh routes that could not work, and stop the retry loop as soon as
+    -- what they did has landed.
+    refreshSkipOnce = false
+    withMetadataAge(function(age)
+      if age and age <= REFRESH_FRESH_WINDOW then
+        rootRefreshAt = 0
+        state.zypper.metadata_stale = false
+        state.zypper.refresh_error = nil
+        print("[zypper-updater] cache written by the root refresh in the terminal")
+      end
+      runList()
+    end)
+    return
+  end
+
   if not refreshBeforeCheck then
     runList()
     return
@@ -877,6 +1016,21 @@ local function checkZypper(onFinished, isRetry)
   -- An update started in a terminal owns the zypper lock. A refresh attempt can only
   -- answer "System management is locked", which is not a metadata problem: wait for the
   -- lock and just list what we have.
+  -- sudo may still be asking for the password here: zypper has not taken its lock yet, but
+  -- starting a refresh now would grab it the moment it does, and the dup the user just
+  -- authorised would die with "System management is locked" - right after the password.
+  -- Cleared first: once the re-check loop has ended there is no terminal update to avoid
+  -- any more, so the next check is free to refresh normally.
+  if not terminalUpdatePending then
+    terminalZypperBusy = false
+  end
+  if terminalZypperBusy and os.time() - (recheckStartedAt or 0) < 1800 then
+    print("[zypper-updater] a terminal update is running; listing with the current cache")
+    state.zypper.status = "checking"
+    runList()
+    return
+  end
+
   local lockPid = zypperLockPid()
   if lockPid then
     print("[zypper-updater] zypper lock held by pid " .. tostring(lockPid) .. "; listing with the current cache")
@@ -897,21 +1051,21 @@ local function checkZypper(onFinished, isRetry)
   -- when the cache has gone stale, so a 5-minute interval does not mean 5-minute downloads.
   if forced then
     withMetadataAge(function(age)
-      -- Only skip the download when the previous round actually succeeded. A failed round
-      -- leaves a freshly *touched* but incomplete cache behind, and skipping on that is
-      -- exactly what made a second press repeat the same empty list.
-      if refreshOkLast ~= false and not state.zypper.metadata_partial
-        and age and age < minRefreshGap() then
-        print("[zypper-updater] metadata was refreshed " .. tostring(age) .. "s ago; skipping manual refresh")
-        state.zypper.metadata_stale = false
-        state.zypper.refresh_error = nil
+      -- A click means "ask the repos now". This used to be debounced by MIN_REFRESH_GAP
+      -- (120s, or 900s without the helper): a press shortly after an earlier round was
+      -- silently skipped, which looked exactly like "the plugin cannot see any updates" -
+      -- no refresh, no error, the same stale list. Only back-to-back presses within
+      -- seconds are collapsed now, and only when the previous round really succeeded.
+      if refreshOkLast == true and not state.zypper.metadata_partial
+        and age and age < MANUAL_REFRESH_MIN_GAP then
+        print("[zypper-updater] last refresh finished " .. tostring(age)
+          .. "s ago; not repeating it for this click")
         runList()
         return
       end
       if refreshRoundsUsed >= MAX_REFRESH_ROUNDS then
-        print("[zypper-updater] refresh rounds exhausted; listing with the current cache")
-        runList()
-        return
+        print("[zypper-updater] refresh rounds were exhausted; this click starts a new budget")
+        refreshRoundsUsed = 0
       end
       refreshMetadata(afterRefresh)
     end)
@@ -923,12 +1077,16 @@ local function checkZypper(onFinished, isRetry)
       and age and age < metadataMaxAge() then
       -- The cache is inside the freshness window, so nothing is stale: clear a flag left
       -- over from an earlier failed refresh instead of showing it forever.
+      print("[zypper-updater] cache is " .. tostring(age) .. "s old (window "
+        .. tostring(metadataMaxAge()) .. "s); listing without refreshing")
       state.zypper.metadata_stale = false
       state.zypper.refresh_error = nil
       runList()
       return
     end
     if refreshRoundsUsed >= MAX_REFRESH_ROUNDS then
+      print("[zypper-updater] refresh rounds exhausted; listing with the cache at "
+        .. tostring(age) .. "s")
       runList()
       return
     end
@@ -1496,7 +1654,7 @@ end
 -- without it a host without a terminal leaves the panel saying "updating" forever while
 -- nothing runs. Returns true when the command was handed to a terminal.
 local function runInTerminalThenRecheck(cmd, zypperBusy, flatpakBusy)
-  local launched = noctalia.runInTerminal(cmd)
+  local launched = noctalia.runInTerminal(terminalCommand(cmd))
   if launched == false then
     -- Keep the sections exactly as they are: the packages are still pending, and the
     -- selection the user made is still valid.
@@ -1542,6 +1700,7 @@ local function runInTerminalThenRecheck(cmd, zypperBusy, flatpakBusy)
   lockBlocked = false
   recheckRetries = MAX_RECHECK_ATTEMPTS
   terminalUpdatePending = true
+  terminalZypperBusy = zypperBusy == true
   recheckStartedAt = os.time()
   recheckConsumed = 0
   publishState()
@@ -2032,6 +2191,8 @@ noctalia.state.watch("service_command", function(cmd)
     pendingRefreshRetry = false
     forceRefreshNext = true
     checkAll(true)
+  elseif cmd.action == "refresh_root" then
+    refreshMetadataAsRoot()
   elseif cmd.action == "update_all" then
     updateAll(cmd.excluded_zypper, cmd.selected_flatpak)
   elseif cmd.action == "update_zypper" then
@@ -2072,6 +2233,7 @@ function onConfigChanged()
   updateInTerminal = noctalia.getConfig("update_in_terminal") ~= false
   refreshOnUpdate = noctalia.getConfig("refresh_on_update") == true
   allowVendorChange = noctalia.getConfig("allow_vendor_change") ~= false
+  keepTerminalOpen = noctalia.getConfig("keep_terminal_open") ~= false
   if checkDue() then
     checkAll(true)
   end
@@ -2084,6 +2246,8 @@ function onIpc(event, payload)
     pendingRefreshRetry = false
     forceRefreshNext = true
     checkAll(true)
+  elseif event == "refresh_root" then
+    refreshMetadataAsRoot()
   elseif event == "update" or event == "update_all" then
     updateAll(p.excluded_zypper, p.selected_flatpak)
   elseif event == "update_zypper" then
@@ -2119,6 +2283,15 @@ noctalia.setUpdateInterval(60000)
 function update()
   -- Heartbeat: the panel uses this to tell "service is gone" from "check is slow".
   state.service_heartbeat = os.time()
+
+  -- One stat per tick, no privileges: the panel shows this next to "last checked" so an
+  -- old cache is visible without reading the journal.
+  cacheWriteTime(function(ts)
+    local age = ts and (os.time() - ts) or nil
+    if state.zypper.metadata_age ~= age then
+      state.zypper.metadata_age = age
+    end
+  end)
   if state.status ~= "CHECKING" then
     publishState()
   end
@@ -2135,6 +2308,19 @@ function update()
     state.last_check_timestamp = os.time()
     publishState()
     saveState()
+  end
+
+  -- `sudo zypper refresh` was started in a terminal by the panel's hint button. Nothing
+  -- reports when it finishes, so re-read the cache every tick for a while; checkZypper
+  -- clears this as soon as the cache it wrote shows up.
+  if rootRefreshAt > 0 and not isChecking and not isUpdating then
+    if os.time() - rootRefreshAt > ROOT_REFRESH_WINDOW then
+      rootRefreshAt = 0
+    elseif os.time() - rootRefreshAt >= ROOT_REFRESH_DELAY then
+      refreshSkipOnce = true
+      checkAll(true)
+      return
+    end
   end
 
   -- A refresh round that failed or was cut short gets up to two more tries, one per tick.
