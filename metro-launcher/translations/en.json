@@ -12,14 +12,32 @@
       "label": "Max search results",
       "description": "Maximum number of apps shown in the left list."
     },
+    "recent_added_max": {
+      "label": "Max recently added",
+      "description": "Maximum apps shown in Recently added at the top of the list. 0 hides the section."
+    },
+    "show_recent_added": {
+      "label": "Show recently added",
+      "description": "Show the Recently added section at the top of the list."
+    },
     "list_action_size": {
       "label": "List action button size",
       "description": "Size (px) of the small Hide/Edit buttons in the app list and the tile menu buttons."
     },
-    "glyph": { "label": "Bar icon" },
+    "glyph": {
+      "label": "Bar icon"
+    },
     "label": {
       "label": "Bar label",
       "description": "Optional text next to the icon."
+    },
+    "panel_opacity": {
+      "label": "Panel opacity",
+      "description": "Opacity of tile and card backgrounds as a percentage. 100 is unchanged; lower makes them more translucent (text stays opaque). For a translucent panel frame, also set Settings > Panels transparency to Soft or Glass."
+    },
+    "compact_tiles": {
+      "label": "Compact tiles",
+      "description": "80%-size tiles (96x88) in 5 columns so more fit on screen. Switching this repacks your existing layout into the matching column count."
     }
   }
 }
