@@ -1,0 +1,102 @@
+{
+  "battery_charging": "Charging",
+  "battery_discharging": "On battery",
+  "battery_full": "Fully charged",
+  "battery_not_charging": "Plugged in, not charging",
+  "battery_plugged": "Plugged in",
+  "battery_unknown": "Unknown",
+  "panel_active": "Active",
+  "panel_battery": "Battery",
+  "panel_brightness": "Brightness",
+  "panel_close": "Close",
+  "panel_connect_failed": "Connection failed",
+  "panel_connected": "Connected",
+  "panel_cpu": "CPU",
+  "panel_disk": "Storage",
+  "panel_error_start": "Could not start the command",
+  "panel_error_switch": "Could not switch output",
+  "panel_loading": "Loading…",
+  "panel_mem": "Memory",
+  "panel_mute": "Mute",
+  "panel_network": "Network",
+  "panel_networks": "Nearby networks",
+  "panel_no_outputs": "No audio output found",
+  "panel_no_pactl": "pactl is not available",
+  "panel_outputs": "Output devices",
+  "panel_overview": "Overview",
+  "panel_refresh": "Refresh",
+  "panel_scan_failed": "Scan failed",
+  "panel_swap": "Swap",
+  "panel_temperature": "Temperature %d°C",
+  "panel_time_full": "%s until full",
+  "panel_time_left": "%s left",
+  "panel_title": "SuperBar",
+  "panel_unmute": "Unmute",
+  "panel_used_of": "used %s of %s",
+  "panel_volume": "Volume",
+  "panel_wifi": "Wi-Fi",
+  "panel_wifi_cancel": "Cancel",
+  "panel_wifi_connect": "Connect",
+  "panel_wifi_connecting": "Connecting…",
+  "panel_wifi_no_nmcli": "NetworkManager (nmcli) is not available",
+  "panel_wifi_none": "No networks found",
+  "panel_wifi_not_connected": "Not connected",
+  "panel_wifi_password": "Password for %s",
+  "panel_wifi_rescan": "Scan again",
+  "panel_wifi_scanning": "Scanning networks…",
+  "settings": {
+    "icon_height": {
+      "description": "Height of the whole icon in the bar (10-32 px). Width follows the ratio.",
+      "label": "Icon height (px)"
+    },
+    "show_cpu_bars": {
+      "description": "Show the CPU activity bar on the right of the combined icon.",
+      "label": "CPU bars"
+    },
+    "show_disk_bars": {
+      "description": "Show the root filesystem (/) usage bar on the left of the icon.",
+      "label": "Disk bar"
+    },
+    "show_gpu_bars": {
+      "description": "Show the GPU activity bar on the far left of the icon. Uses the host GPU stats, or Intel i915 frequency as an approximation.",
+      "label": "GPU bar"
+    },
+    "show_mem_bars": {
+      "description": "Show the memory activity bar at the far right of the combined icon. It turns orange or red under memory pressure.",
+      "label": "Memory bars"
+    },
+    "show_speed_rx": {
+      "description": "Show the download rate in the network speed widget.",
+      "label": "Show download speed"
+    },
+    "show_speed_tx": {
+      "description": "Show the upload rate in the network speed widget.",
+      "label": "Show upload speed"
+    },
+    "show_volume_dots": {
+      "description": "Show the four volume dots to the right of the battery ring.",
+      "label": "Volume dots"
+    },
+    "show_wifi": {
+      "description": "Draw the Wi-Fi signal inside the battery ring.",
+      "label": "Wi-Fi signal"
+    }
+  },
+  "tt_battery": "Battery",
+  "tt_cpu": "CPU",
+  "tt_disk": "Disk",
+  "tt_download": "Download",
+  "tt_gpu": "GPU",
+  "tt_hint": "Left click: details · right click: refresh",
+  "tt_mem": "Memory",
+  "tt_mem_value": "%s / %s (%d%%)",
+  "tt_net": "Network",
+  "tt_net_value": "↓ %s/s ↑ %s/s",
+  "tt_time_left": "%s left",
+  "tt_until_full": "%s until full",
+  "tt_upload": "Upload",
+  "tt_volume": "Volume",
+  "tt_wifi": "Wi-Fi",
+  "volume_muted": "Muted",
+  "wifi_not_connected": "Not connected"
+}
