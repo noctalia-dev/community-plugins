@@ -940,9 +940,12 @@ local function pollBridgeFiles()
         local eid = tostring(decoded._id or "")
         if eid ~= "" and eid ~= lastEventId then
           lastEventId = eid
-          -- Skip lyrics edges here — lyrics.json is the durable source and avoids
-          -- double-clear races with track events in the same poll.
-          if decoded.type ~= "lyrics" then
+          if decoded.type == "lyrics" then
+            -- Only sent for a loaded track, and may overwrite its track event.
+            -- Reopen before state.json is read, or the track clears these lyrics.
+            ciderOnline = true
+          else
+            -- Lyrics themselves come from lyrics.json, after state.json.
             handleEvent(decoded)
           end
         end

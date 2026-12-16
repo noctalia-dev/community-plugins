@@ -8,6 +8,7 @@ import fcntl
 import hashlib
 import json
 import logging
+from logging.handlers import RotatingFileHandler
 import math
 import os
 import re
@@ -33,6 +34,8 @@ if str(_SCRIPTS_DIR) not in sys.path:
 from lyrics_overlay_cfg import display_track_id, restore_word_spacing  # noqa: E402
 
 log = logging.getLogger("cider-bridge")
+# Cider can stall for seconds while alive: timeouts are not failures until this much silence.
+_STALL_GRACE_SEC = 15.0
 
 TrackCallback = Callable[["TrackEvent"], None]
 
@@ -1645,6 +1648,8 @@ class CiderBridge:
         self._account_storefront_id = ""
         self._last: dict[str, Any] = {}
         self._api_fail_streak = 0
+        # Last time Cider answered over HTTP or the socket.
+        self._heard_at = time.monotonic()
         self._provider_clock_active = False
         self._provider_clock_sample: tuple[int, str] | None = None
         self._provider_clock_generation = 0
@@ -1653,6 +1658,7 @@ class CiderBridge:
     def _register(self) -> None:
         @self._sio.on("API:Playback")
         def on_playback(message: dict[str, Any]) -> None:
+            self._heard_at = time.monotonic()
             try:
                 self._handle_event(message.get("type", ""), message.get("data", {}))
             except Exception as exc:
@@ -1668,13 +1674,11 @@ class CiderBridge:
             with _EMIT_LOCK:
                 # A socket outage must not erase a healthy native snapshot.
                 if not getattr(self, "_provider_clock_active", False):
-                    self._track_key = ""
-                    self._lyrics_key = ""
-                    self._last = {}
-                    self._provider_clock_sample = None
                     _clear_loft()
-                    emit(TrackEvent(type="clear"))
-                emit(TrackEvent(type="status", message="disconnected"))
+                # While polling runs, only the poll loop decides Cider is gone.
+                if self.poll_interval_sec <= 0:
+                    self._clear_now_playing("socket disconnected")
+                    emit(TrackEvent(type="status", message="disconnected"))
 
     def start(self) -> None:
         # Drop leftovers from a previous session until a live snapshot arrives.
@@ -1764,16 +1768,12 @@ class CiderBridge:
                     wait_timeout=10,
                 )
             except Exception as exc:
-                # Wipe durable snapshots — otherwise Luau rehydrates a stale
-                # "playing" track from state.json and fires ghost notifications.
-                with _EMIT_LOCK:
-                    if not getattr(self, "_provider_clock_active", False):
-                        self._track_key = ""
-                        self._lyrics_key = ""
-                        self._last = {}
-                        self._provider_clock_sample = None
-                        emit(TrackEvent(type="clear"))
-                    emit(TrackEvent(type="status", message=f"connect_failed:{exc}"))
+                # Without polling, wipe the durable snapshots here — otherwise Luau
+                # rehydrates a stale "playing" track and fires ghost notifications.
+                if self.poll_interval_sec <= 0:
+                    with _EMIT_LOCK:
+                        self._clear_now_playing(f"socket connect failed: {exc}")
+                        emit(TrackEvent(type="status", message=f"connect_failed:{exc}"))
                 self._stop.wait(5)
 
     def _poll_loop(self) -> None:
@@ -1792,6 +1792,7 @@ class CiderBridge:
                 f"{self.base_url}/api/v2/playback",
                 timeout=1,
             )
+            self._heard_at = time.monotonic()
             legacy = resp.status_code in {403, 404}
             if legacy:
                 with _EMIT_LOCK:
@@ -1854,10 +1855,7 @@ class CiderBridge:
                     self._provider_clock_sample = None
                     # Empty payload with a live API usually means nothing loaded.
                     if self._last:
-                        self._track_key = ""
-                        self._lyrics_key = ""
-                        self._last = {}
-                        emit(TrackEvent(type="clear"))
+                        self._clear_now_playing("nothing loaded")
                     return
                 if not legacy:
                     self._emit_from_attrs(info, reason=reason)
@@ -1868,12 +1866,27 @@ class CiderBridge:
                 self._provider_clock_active = False
             log.debug("malformed snapshot: %s", exc)
         except Exception as exc:
+            import requests
+
             with _EMIT_LOCK:
                 self._provider_clock_active = False
-                self._note_api_dead(str(exc))
+                busy = (isinstance(exc, requests.Timeout)
+                        and time.monotonic() - self._heard_at < _STALL_GRACE_SEC)
+                if not busy:
+                    self._note_api_dead(str(exc))
             log.debug("snapshot failed: %s", exc)
         finally:
             self._snapshot_lock.release()
+
+    def _clear_now_playing(self, why: str) -> None:
+        """Forget the loaded track and tell the service. Caller holds _EMIT_LOCK."""
+        if self._last:
+            log.warning("clearing now-playing: %s", why)
+        self._track_key = ""
+        self._lyrics_key = ""
+        self._last = {}
+        self._provider_clock_sample = None
+        emit(TrackEvent(type="clear"))
 
     def _note_api_dead(self, reason: str) -> None:
         self._api_fail_streak = getattr(self, "_api_fail_streak", 0) + 1
@@ -1882,12 +1895,8 @@ class CiderBridge:
             return
         if not self._last and not self._track_key:
             return
-        log.info("cider api dead (%s) — clearing now-playing", reason)
-        self._track_key = ""
-        self._lyrics_key = ""
-        self._last = {}
         self._api_fail_streak = 0
-        emit(TrackEvent(type="clear"))
+        self._clear_now_playing(f"api dead: {reason}")
         emit(TrackEvent(type="status", message=f"api_dead:{reason}"))
 
     def _handle_event(self, event_type: str, data: Any) -> None:
@@ -1988,9 +1997,7 @@ class CiderBridge:
             ):
                 return
             if not title and not artist:
-                emit(TrackEvent(type="clear"))
-                self._track_key = ""
-                self._provider_clock_sample = None
+                self._clear_now_playing("track without title or artist")
                 return
             catalog_changed = bool(catalog_id) and catalog_id != self._last.get("catalog_id")
             is_new_track = key != self._track_key or (catalog_changed and bool(self._last.get("catalog_id")))
@@ -2353,6 +2360,11 @@ def main() -> int:
     logging.basicConfig(level=getattr(logging, args.log_level.upper(), logging.WARNING))
     global _STATE_DIR
     _STATE_DIR = Path(args.state_dir).expanduser()
+    # The service launches the bridge with stderr discarded.
+    _STATE_DIR.mkdir(parents=True, exist_ok=True)
+    file_log = RotatingFileHandler(_STATE_DIR / "bridge.log", maxBytes=200_000, backupCount=1)
+    file_log.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    logging.getLogger().addHandler(file_log)
 
     if args.toggle_loft or args.show_window:
         try:

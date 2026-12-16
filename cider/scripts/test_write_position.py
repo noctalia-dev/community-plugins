@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -12,6 +13,29 @@ from pathlib import Path
 from unittest import mock
 
 import cider_bridge
+
+
+class _StandInSocket:
+    """Records the bridge's socket handlers; every connect attempt fails."""
+
+    def __init__(self, **_options: object) -> None:
+        self.handlers: dict = {}
+        self.connected = False
+        self.on_connect = lambda: None
+
+    def on(self, name: str):
+        return lambda handler: self.handlers.setdefault(name, handler)
+
+    def event(self, handler):
+        self.handlers[handler.__name__] = handler
+        return handler
+
+    def connect(self, *_args: object, **_options: object) -> None:
+        self.on_connect()
+        raise OSError("refused")
+
+    def disconnect(self) -> None:
+        pass
 
 
 class WritePositionTests(unittest.TestCase):
@@ -307,6 +331,9 @@ class WritePositionTests(unittest.TestCase):
                 get.return_value = mock.Mock(status_code=503)
                 bridge.refresh_snapshot()
                 callbacks["disconnect"]()
+                self.assertTrue(all(path.exists() for path in paths))
+                bridge.refresh_snapshot()
+                bridge.refresh_snapshot()
                 self.assertEqual(bridge._last, {})
                 self.assertFalse(any(path.exists() for path in paths))
 
@@ -613,6 +640,87 @@ class WritePositionTests(unittest.TestCase):
                         "currentPlaybackTime": 60, "currentPlaybackDuration": 180, "isPlaying": True,
                     })
                     self.assertFalse((cider_bridge._STATE_DIR / "position.json").exists())
+
+    def _bridge_at(self, now: float, *, poll: float = 0.1) -> cider_bridge.CiderBridge:
+        """A bridge with one track loaded, driven through a stand-in socket."""
+        with mock.patch("socketio.Client", _StandInSocket), \
+                mock.patch.object(cider_bridge.time, "monotonic", return_value=now):
+            bridge, _attrs = self._snapshot_bridge()
+        bridge.poll_interval_sec = poll
+        return bridge
+
+    def _poll(self, bridge: cider_bridge.CiderBridge, now: float, **reply: object) -> None:
+        with mock.patch.object(cider_bridge.time, "monotonic", return_value=now), \
+                mock.patch.object(bridge._session, "get", **reply):
+            bridge.refresh_snapshot()
+
+    def _written_track(self) -> str | None:
+        path = cider_bridge._STATE_DIR / "state.json"
+        return json.loads(path.read_text(encoding="utf-8"))["title"] if path.exists() else None
+
+    def _written_status(self) -> str:
+        path = cider_bridge._STATE_DIR / "event.json"
+        return json.loads(path.read_text(encoding="utf-8"))["message"] if path.exists() else ""
+
+    def test_track_survives_stalls_but_not_a_dead_api(self) -> None:
+        import requests
+
+        slow = {"side_effect": requests.ReadTimeout("slow")}
+        refused = {"side_effect": requests.ConnectionError("refused")}
+        error = {"return_value": mock.Mock(status_code=500)}
+        unavailable = {"return_value": mock.Mock(status_code=503)}
+        # Cider last answered at t=100.
+        cases = {
+            "short stall": ([(102, slow), (106, slow), (110, slow), (114, slow)], "song"),
+            "long stall": ([(116, slow), (117, slow), (118, slow)], None),
+            "any reply restarts the wait": ([(119, error), (120, slow), (121, slow), (122, slow)], "song"),
+            "stalls are not failures": ([(101, slow), (102, slow), (103, slow), (104, unavailable)], "song"),
+            "refused three times": ([(101, refused), (102, refused), (103, refused)], None),
+        }
+        for name, (polls, expected) in cases.items():
+            with self.subTest(name):
+                bridge = self._bridge_at(100)
+                for now, reply in polls:
+                    self._poll(bridge, now, **reply)
+                self.assertEqual(self._written_track(), expected)
+
+    def test_socket_loss_is_left_to_polling(self) -> None:
+        import requests
+
+        for poll, expected in ((0.1, "song"), (0, None)):
+            for loss in ("disconnect", "connect failure"):
+                with self.subTest(poll=poll, loss=loss):
+                    (cider_bridge._STATE_DIR / "event.json").unlink(missing_ok=True)
+                    bridge = self._bridge_at(100, poll=poll)
+                    if poll:
+                        self._poll(bridge, 101, side_effect=requests.ReadTimeout("slow"))
+                    if loss == "disconnect":
+                        bridge._sio.handlers["disconnect"]()
+                    else:
+                        bridge._sio.on_connect = bridge.stop
+                        bridge._run_sio()
+                    self.assertEqual(self._written_track(), expected)
+                    status = self._written_status()
+                    self.assertEqual(status.startswith(("disconnected", "connect_failed")), poll == 0)
+
+    def test_socket_message_restarts_the_wait(self) -> None:
+        import requests
+
+        bridge = self._bridge_at(100)
+        with mock.patch.object(cider_bridge.time, "monotonic", return_value=119):
+            bridge._sio.handlers["API:Playback"]({"type": "unknown"})
+        for now in (120, 121, 122):
+            self._poll(bridge, now, side_effect=requests.ReadTimeout("slow"))
+        self.assertEqual(self._written_track(), "song")
+
+    def test_untitled_track_leaves_nothing_to_resurrect(self) -> None:
+        bridge = self._bridge_at(100)
+        bridge._emit_from_attrs({}, reason="track")
+        bridge._sio.handlers["API:Playback"]({
+            "type": "playbackStatus.playbackTimeDidChange",
+            "data": {"currentPlaybackTime": 5, "currentPlaybackDuration": 180, "isPlaying": True},
+        })
+        self.assertIn(self._written_track(), (None, ""))
 
     def test_trusted_time_event_accepts_seek_backward(self) -> None:
         cider_bridge._write_position(40_000, True, 180_000)
@@ -2615,14 +2723,9 @@ class DualTokenHeaderTests(unittest.TestCase):
         self.assertIn("resp = requests.get(url, timeout=10)", text)
         self.assertNotIn("self._session.get(url, timeout=10)", text)
 
-    def test_connect_failed_emits_clear_before_status(self) -> None:
+    def test_start_wipes_sidecars(self) -> None:
         source = Path(__file__).resolve().parent / "cider_bridge.py"
         text = source.read_text(encoding="utf-8")
-        failed = text.find('message=f"connect_failed:{exc}"')
-        self.assertGreater(failed, 0)
-        window = text[max(0, failed - 400) : failed]
-        self.assertIn('TrackEvent(type="clear")', window)
-        self.assertIn("_wipe_playback_sidecars()", text)
         self.assertIn("_wipe_playback_sidecars()", text[text.find("def start(self)") :][:500])
 
 
