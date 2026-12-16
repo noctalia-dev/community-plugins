@@ -118,8 +118,9 @@ folder.
   that account. A found account is hidden instead (eye button, then **Hide?**); its folder stays as it is. The
   default account can't be removed.
 
-Switching which account the CLI uses by default isn't supported yet. Antigravity keeps one sign-in in your keyring, so
-it has one account.
+Switching which account the CLI uses by default isn't supported yet. Headroom tracks one Antigravity account. It
+checks the keyring first. If that session is missing or expired, it checks the `agy` token file before asking `agy`
+to renew the session.
 
 ```sh
 noctalia msg panel-toggle ayagmar/headroom:panel

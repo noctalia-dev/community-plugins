@@ -177,6 +177,52 @@ t.group("antigravity", function()
     t.eq(parseErr.code, "parse")
   end)
 
+  t.test("an expired keyring entry doesn't hide a fresh agy sign-in or renewal", function()
+    local host, p, ctx = env.provider("antigravity")
+    local path = "/home/test/.gemini/antigravity-cli/antigravity-oauth-token"
+    local keyring = { access_token = "keyring", expiry = host.clock + 300 }
+    local renewals = 0
+    host.commands["secret-tool"] = true
+    host.commands.agy = true
+    host.runHandler = function(argv)
+      if argv[1] == "secret-tool" then
+        return { exitCode = 0, stdout = host.globals.noctalia.json.encode(keyring) }
+      elseif table.find(argv, "models") then
+        renewals += 1
+        env.write(host, path, { access_token = "renewed", expires_at = host.clock + 3600 })
+        return { exitCode = 0, stdout = "" }
+      end
+      return nil
+    end
+    env.serve(host, { retrieveUserQuotaSummary = env.fixture("antigravity_quota.json") })
+
+    local function expectQuota(source)
+      local nextRequest = #host.requests + 1
+      local snapshot, err = env.fetch(p, ctx)
+      t.eq(err and err.code, nil, source)
+      t.ok(snapshot ~= nil, "quota received")
+      t.eq(env.headerOf(host.requests[nextRequest], "Authorization"), `Bearer {source}`)
+    end
+
+    env.write(host, path, { access_token = "file", expires_at = host.clock + 3600 })
+    expectQuota("keyring")
+    host.clock += 301
+    expectQuota("file")
+    t.eq(renewals, 0, "no renewal needed")
+
+    -- Only the expired keyring entry remains. agy renews into the file.
+    host.files[path] = nil
+    expectQuota("renewed")
+    t.eq(renewals, 1)
+
+    -- A copy of the expired token without an expiry cannot revive it during cooldown.
+    env.write(host, path, { access_token = keyring.access_token })
+    local before = #host.requests
+    local _, err = env.fetch(p, ctx)
+    t.eq(err and err.code, "expired")
+    t.eq(#host.requests, before)
+  end)
+
   t.test("fetches live quota from daily-cloudcode-pa with a versioned hub User-Agent", function()
     local host, p, ctx = env.provider("antigravity")
     env.write(host, "/home/test/.gemini/antigravity-cli/antigravity-oauth-token", {
