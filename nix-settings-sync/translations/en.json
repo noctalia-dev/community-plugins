@@ -1,0 +1,76 @@
+{
+  "errors": {
+    "eval": "Could not read the settings from {path}: {error}",
+    "foreign": "{path} exists but was not written by this plugin, so it is not overwritten. Pick another target file or move that file away.",
+    "invalid": "nix-instantiate rejected the generated file, nothing was written: {error}",
+    "no_file": "{path} does not exist, so there is nothing to import.",
+    "no_nix": "nix-instantiate is not on PATH; it is needed to read the Nix file.",
+    "no_target": "No target file is set in the plugin settings.",
+    "parse": "Could not read {path}: {error}",
+    "read": "Could not read {path}: {error}",
+    "rejected": "Noctalia rejected the imported settings, settings.toml was not changed: {error}",
+    "strip_loop": "A stripped key keeps coming back into settings.toml. Stripping is paused; check the strip keys setting.",
+    "timeout": "{command} did not finish in time, nothing was written. The export is tried again on its own.",
+    "timeout_import": "{command} did not finish in time, settings.toml was not changed. It is tried again on its own.",
+    "unverifiable": "{path} exists, but it cannot be checked whether this plugin wrote it ({error}), so it is not replaced.",
+    "write": "Could not write {path}: {error}. Your user needs write access to the directory of the target file.",
+    "write_state": "Could not write {path}: {error}"
+  },
+  "notify": {
+    "conflict_body": "The GUI settings and {path} both changed. Open the Nix Settings Sync panel and choose which one to keep.",
+    "conflict_title": "Nix Settings Sync: both sides changed",
+    "done_body": {
+      "one": "1 setting written to {path}.",
+      "other": "{count} settings written to {path}."
+    },
+    "done_title": "Settings exported to Nix",
+    "failed_title": "Nix Settings Sync failed",
+    "imported_body": "The GUI settings now match {path}.",
+    "imported_title": "Settings imported from Nix",
+    "unchanged_body": "{path} already matches the GUI settings.",
+    "unchanged_title": "Nothing to export"
+  },
+  "panel": {
+    "conflict_body": "The GUI settings and the Nix file both changed since they last matched. Choose which one to keep; the other is overwritten.",
+    "export_button": "Export to Nix",
+    "export_current": {
+      "one": "1 setting in the Nix file, matches the GUI.",
+      "other": "{count} settings in the Nix file, matches the GUI."
+    },
+    "export_pending": {
+      "one": "1 setting, the GUI changed since the last export.",
+      "other": "{count} settings, the GUI changed since the last export."
+    },
+    "export_title": "Export",
+    "import_button": "Import from Nix",
+    "title": "Nix Settings Sync",
+    "usage_body": "The file mirrors settings.toml, deletions included. It is your backup: keep it safe, for example in git. To restore, run the nix-build command written at the top of the file, then restart Noctalia.",
+    "usage_title": "How the file is used",
+    "use_file_button": "Keep Nix file",
+    "use_gui_button": "Keep GUI settings"
+  },
+  "settings": {
+    "local_keys": {
+      "description": "Settings that belong to this device, as dotted paths (* matches one level), for example lockscreen_widgets. They are left out of the Nix file and an import does not touch them.",
+      "label": "Local keys"
+    },
+    "strip_keys": {
+      "description": "Settings your Nix configuration sets itself, as dotted paths, for example theme. They are left out of the Nix file and removed from settings.toml whenever they appear, so the value from your configuration applies.",
+      "label": "Strip keys"
+    },
+    "sync": {
+      "description": "Also import: when the Nix file changes from outside (for example a git pull), write it into settings.toml. Use this to share one file between several devices.",
+      "label": "Two-way sync"
+    },
+    "target_path": {
+      "description": "Nix file the settings are mirrored to, kept up to date on every change in the GUI. Keep it somewhere you back up, for example a git repository.",
+      "label": "Target Nix file"
+    }
+  },
+  "shortcut": {
+    "conflict": "Nix sync conflict",
+    "error": "Nix export failed",
+    "label": "Export to Nix",
+    "pending": "Export to Nix (changed)"
+  }
+}
