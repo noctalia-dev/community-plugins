@@ -1,0 +1,27 @@
+{
+  "settings": {
+    "ollama_base_url": {
+      "label": "ollama backend url",
+      "description": "server root. use http://127.0.0.1:11434"
+    },
+    "api_key": {
+      "label": "ollama api key",
+      "description": "required for ollama cloud capabilities"
+    },
+    "persona_file": {
+      "label": "chat with a personalized prompt",
+      "description": "you may optionally add a prompt that can serve as a personality"
+    },
+    "label": {
+      "label": "widget label",
+      "description": "text shown on the bar"
+    },
+    "glyph": {
+      "label": "widget glyph",
+      "description": "bar shortcut glyph"
+    },
+    "show_glyph": {
+      "label": "show glyph"
+    }
+  }
+}
