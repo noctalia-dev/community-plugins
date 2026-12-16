@@ -1,0 +1,19 @@
+id = "1kaye/better-monitor-control"
+name = "Better Monitor Control"
+version = "1.0.0"
+plugin_api = 59
+author = "1kaye"
+license = "MIT"
+icon = "device-desktop"
+description = "Umbriel-only monitor panel: 1-click scaling, refresh rate, DDC/CI brightness, drag layout, and Mirror/Extend."
+tags = ["panel", "system", "utility", "hardware", "umbriel"]
+dependencies = ["umbriel", "ddcutil", "wl-mirror"]
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 410
+height = "content"
+max_height = 640
+placement = "floating"
+position = "center"
