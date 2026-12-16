@@ -4,7 +4,7 @@
 
 id = "aristides/udiskie"
 name = "Udiskie Manager"
-version = "0.1.2"
+version = "0.1.3"
 plugin_api = 43
 author = "aristides"
 license = "MIT"

@@ -16,6 +16,12 @@ local function shellQuote(value)
     return "'" .. tostring(value):gsub("'", "'\\''") .. "'"
 end
 
+-- Force udiskie child processes to use the C locale (overriding both LC_ALL
+-- and LANGUAGE) so broken localized logging format strings in upstream udiskie
+-- do not crash stderr formatting and cleanError() can reliably strip English
+-- error prefixes.
+local UDISKIE_ENV = "LC_ALL=C LANGUAGE=C "
+
 local function openWithFileManager(path)
     local cmd = noctalia.getConfig("file_manager_cmd") or "xdg-open"
     noctalia.runAsync(cmd .. " " .. shellQuote(path))
@@ -152,7 +158,7 @@ local function processNotifications(rawDevices, currentMounted)
 end
 
 local function fetchDevices()
-    noctalia.runAsync("udiskie-info -a -o \"{device_file}\t{ui_label}\t{is_mounted}\t{mount_path}\t{is_luks}\t{is_drive}\t{is_partition}\t{is_filesystem}\t{is_detachable}\t{is_ejectable}\t{in_use}\t{device_size}\"", function(res)
+    noctalia.runAsync(UDISKIE_ENV .. "udiskie-info -a -o \"{device_file}\t{ui_label}\t{is_mounted}\t{mount_path}\t{is_luks}\t{is_drive}\t{is_partition}\t{is_filesystem}\t{is_detachable}\t{is_ejectable}\t{in_use}\t{device_size}\"", function(res)
         if not res or res.exitCode ~= 0 then
             noctalia.state.set("udiskie_devices", { drives = {}, standalone = {}, raw = {}, error = "missing_dep" })
             return
@@ -214,42 +220,42 @@ end
 -- IPC Handlers for Panel and Shortcuts
 function onIpc(event, payload)
     if event == "mount" and payload then
-        noctalia.runAsync("udiskie-mount -r " .. shellQuote(payload), function(res)
+        noctalia.runAsync(UDISKIE_ENV .. "udiskie-mount -r " .. shellQuote(payload), function(res)
             if res and res.exitCode ~= 0 and noctalia.getConfig("enable_notifications") ~= false then
                 noctalia.notifyError(noctalia.tr("notif_mount_failed_title"), cleanError(res.stderr, noctalia.tr("notif_mount_failed_fallback", { device = payload })))
             end
             fetchDevices()
         end, 30000)
     elseif event == "mount_all" then
-        noctalia.runAsync("udiskie-mount -a", function(res)
+        noctalia.runAsync(UDISKIE_ENV .. "udiskie-mount -a", function(res)
             if res and res.exitCode ~= 0 and noctalia.getConfig("enable_notifications") ~= false then
                 noctalia.notifyError(noctalia.tr("notif_mount_all_failed_title"), cleanError(res and res.stderr, noctalia.tr("notif_mount_all_failed_fallback")))
             end
             fetchDevices()
         end, 10000)
     elseif event == "unmount" and payload then
-        noctalia.runAsync("udiskie-umount " .. shellQuote(payload), function(res)
+        noctalia.runAsync(UDISKIE_ENV .. "udiskie-umount " .. shellQuote(payload), function(res)
             if res and res.exitCode ~= 0 and noctalia.getConfig("enable_notifications") ~= false then
                 noctalia.notifyError(noctalia.tr("notif_unmount_failed_title"), cleanError(res.stderr, noctalia.tr("notif_unmount_failed_fallback", { device = payload })))
             end
             fetchDevices()
         end, 10000)
     elseif event == "unmount_all" then
-        noctalia.runAsync("udiskie-umount -a", function(res)
+        noctalia.runAsync(UDISKIE_ENV .. "udiskie-umount -a", function(res)
             if res and res.exitCode ~= 0 and noctalia.getConfig("enable_notifications") ~= false then
                 noctalia.notifyError(noctalia.tr("notif_unmount_all_failed_title"), cleanError(res and res.stderr, noctalia.tr("notif_unmount_all_failed_fallback")))
             end
             fetchDevices()
         end, 10000)
     elseif event == "eject" and payload then
-        noctalia.runAsync("udiskie-umount -e " .. shellQuote(payload), function(res)
+        noctalia.runAsync(UDISKIE_ENV .. "udiskie-umount -e " .. shellQuote(payload), function(res)
             if res and res.exitCode ~= 0 and noctalia.getConfig("enable_notifications") ~= false then
                 noctalia.notifyError(noctalia.tr("notif_eject_failed_title"), cleanError(res.stderr, noctalia.tr("notif_eject_failed_fallback", { device = payload })))
             end
             fetchDevices()
         end, 10000)
     elseif event == "detach" and payload then
-        noctalia.runAsync("udiskie-umount -d " .. shellQuote(payload), function(res)
+        noctalia.runAsync(UDISKIE_ENV .. "udiskie-umount -d " .. shellQuote(payload), function(res)
             if res and res.exitCode ~= 0 and noctalia.getConfig("enable_notifications") ~= false then
                 noctalia.notifyError(noctalia.tr("notif_poweroff_failed_title"), cleanError(res.stderr, noctalia.tr("notif_poweroff_failed_fallback", { device = payload })))
             end
