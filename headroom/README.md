@@ -38,7 +38,7 @@ feature is skipped:
 - `codex` (the Codex CLI) signs in Codex accounts from the panel. Without it, Codex accounts can't be added.
 - `agy` (the Antigravity CLI) renews an expired Antigravity session, run through `env` to turn off its auto-updater
   for that run. Without them, the card asks you to sign in again.
-- `env` also points `claude` at an added account's folder when renewing that account's session.
+- `env` also points `claude` at a non-default account's folder when renewing that account's session.
 - `rm` deletes the folder of an account you remove.
 
 Signing in from the panel opens a terminal. Noctalia picks it: `$TERMINAL` if set, otherwise the first emulator it
@@ -202,8 +202,7 @@ noctalia msg plugin ayagmar/headroom:poller all refresh
   one here could sign your CLI out. When a session expires, Headroom asks the vendor's CLI to renew it instead
   (`claude`, `agy`; see *Processes*). If that CLI isn't installed or the renewal fails, the card asks you to sign in
   again, and Headroom notices the new session within 30 seconds. Codex sessions last about ten days and aren't renewed
-  by Headroom; if one expires, run `codex` once. Found accounts aren't renewed either: their sessions belong to
-  whoever runs the CLI in that folder. When you add an account, the CLI writes its sign-in, not Headroom.
+  by Headroom; if one expires, run `codex` once. When you add an account, the CLI writes its sign-in, not Headroom.
 - **Files written.** All in `~/.local/state/noctalia/plugins/data/ayagmar/headroom/`:
   - `cache.json`: the last usage numbers, so the bar has data right after login. No credentials.
   - `accounts.json`: the names you gave accounts, the accounts you added and the found folders you hid. No credentials.
@@ -213,7 +212,7 @@ noctalia msg plugin ayagmar/headroom:poller all refresh
   - `claude --version`, once per start, for the version in Claude's User-Agent.
   - `claude -p /status --no-session-persistence`, when the Claude session has expired, at most every 10 minutes per
     account. Claude Code renews its own session. No model call is made, no quota is used and no transcript is kept.
-    For an added account it runs as `env CLAUDE_CONFIG_DIR=<its folder> claude …`.
+    For a non-default account it runs as `env CLAUDE_CONFIG_DIR=<its folder> claude …`.
   - `claude auth login` or `codex login`, in a terminal, when you click **Sign in**. For any account other than the
     default, `CLAUDE_CONFIG_DIR` or `CODEX_HOME` points it at that account's folder. This is the one command run
     through a shell, because a terminal runs it; the folder is quoted.
