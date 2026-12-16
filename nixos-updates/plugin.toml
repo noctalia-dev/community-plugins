@@ -5,7 +5,7 @@
 
 id = "dmopp/nixos-updates"
 name = "NixOS Updates"
-version = "1.4.0"
+version = "1.4.1"
 plugin_api = 43
 author = "dMopp"
 license = "MIT"
