@@ -614,6 +614,30 @@ class WritePositionTests(unittest.TestCase):
                     })
                     self.assertFalse((cider_bridge._STATE_DIR / "position.json").exists())
 
+    def test_stalled_api_keeps_now_playing_until_the_grace_ends(self) -> None:
+        import requests
+
+        bridge, _attrs = self._snapshot_bridge()
+        state = cider_bridge._STATE_DIR / "state.json"
+        with mock.patch.object(bridge._session, "get", side_effect=requests.ReadTimeout("slow")), \
+                mock.patch.object(cider_bridge.time, "monotonic") as clock:
+            for now in (100.0, 102.0, 104.0, 114.0):
+                clock.return_value = now
+                bridge.refresh_snapshot()
+                self.assertTrue(state.exists())
+            clock.return_value = 116.0
+            bridge.refresh_snapshot()
+            self.assertFalse(state.exists())
+            bridge._last = {"title": "Reloaded"}
+            state.write_text("{}", encoding="utf-8")
+            clock.return_value = 117.0
+            bridge.refresh_snapshot()
+        self.assertTrue(state.exists())
+
+    def test_service_reopens_on_a_lyrics_event_after_a_clear(self) -> None:
+        text = (Path(__file__).resolve().parent.parent / "service.luau").read_text(encoding="utf-8")
+        self.assertRegex(text, r"else\n\s+-- Lyrics only follow[^\n]*\n\s+ciderOnline = true")
+
     def test_trusted_time_event_accepts_seek_backward(self) -> None:
         cider_bridge._write_position(40_000, True, 180_000)
         cider_bridge._POS_ANCHOR_WALL -= 0.5

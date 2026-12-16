@@ -944,6 +944,9 @@ local function pollBridgeFiles()
           -- double-clear races with track events in the same poll.
           if decoded.type ~= "lyrics" then
             handleEvent(decoded)
+          else
+            -- Lyrics only follow a loaded track, and can overwrite its track event.
+            ciderOnline = true
           end
         end
       end

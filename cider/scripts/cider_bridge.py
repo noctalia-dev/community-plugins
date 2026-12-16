@@ -8,6 +8,7 @@ import fcntl
 import hashlib
 import json
 import logging
+from logging.handlers import RotatingFileHandler
 import math
 import os
 import re
@@ -33,6 +34,8 @@ if str(_SCRIPTS_DIR) not in sys.path:
 from lyrics_overlay_cfg import display_track_id, restore_word_spacing  # noqa: E402
 
 log = logging.getLogger("cider-bridge")
+# Cider can stop answering for seconds while alive; only a longer silence clears.
+_STALL_GRACE_SEC = 15.0
 
 TrackCallback = Callable[["TrackEvent"], None]
 
@@ -1668,6 +1671,8 @@ class CiderBridge:
             with _EMIT_LOCK:
                 # A socket outage must not erase a healthy native snapshot.
                 if not getattr(self, "_provider_clock_active", False):
+                    if self._last:
+                        log.warning("cider socket disconnected, clearing now-playing")
                     self._track_key = ""
                     self._lyrics_key = ""
                     self._last = {}
@@ -1768,6 +1773,8 @@ class CiderBridge:
                 # "playing" track from state.json and fires ghost notifications.
                 with _EMIT_LOCK:
                     if not getattr(self, "_provider_clock_active", False):
+                        if self._last:
+                            log.warning("cider socket connect failed (%s), clearing now-playing", exc)
                         self._track_key = ""
                         self._lyrics_key = ""
                         self._last = {}
@@ -1850,10 +1857,12 @@ class CiderBridge:
                     self._provider_clock_generation = getattr(self, "_provider_clock_generation", 0) + 1
                 self._provider_clock_active = active
                 self._api_fail_streak = 0
+                self._stall_since = None
                 if not info:
                     self._provider_clock_sample = None
                     # Empty payload with a live API usually means nothing loaded.
                     if self._last:
+                        log.warning("cider reports nothing loaded, clearing now-playing")
                         self._track_key = ""
                         self._lyrics_key = ""
                         self._last = {}
@@ -1868,25 +1877,35 @@ class CiderBridge:
                 self._provider_clock_active = False
             log.debug("malformed snapshot: %s", exc)
         except Exception as exc:
+            import requests
+
             with _EMIT_LOCK:
                 self._provider_clock_active = False
-                self._note_api_dead(str(exc))
+                self._note_api_dead(str(exc), stalled=isinstance(exc, requests.Timeout))
             log.debug("snapshot failed: %s", exc)
         finally:
             self._snapshot_lock.release()
 
-    def _note_api_dead(self, reason: str) -> None:
+    def _note_api_dead(self, reason: str, *, stalled: bool = False) -> None:
         self._api_fail_streak = getattr(self, "_api_fail_streak", 0) + 1
+        now = time.monotonic()
+        since = getattr(self, "_stall_since", None) if stalled else None
+        self._stall_since = (since or now) if stalled else None
+        if stalled:
+            if now - self._stall_since < _STALL_GRACE_SEC:
+                return
         # A few blips are fine; sustained failure means Cider is gone.
-        if self._api_fail_streak < 3:
+        elif self._api_fail_streak < 3:
             return
         if not self._last and not self._track_key:
             return
-        log.info("cider api dead (%s) — clearing now-playing", reason)
+        log.warning("cider api dead (%s) — clearing now-playing", reason)
         self._track_key = ""
         self._lyrics_key = ""
         self._last = {}
         self._api_fail_streak = 0
+        # A socket event can reload a track mid-stall; it gets a full grace too.
+        self._stall_since = None
         emit(TrackEvent(type="clear"))
         emit(TrackEvent(type="status", message=f"api_dead:{reason}"))
 
@@ -2353,6 +2372,11 @@ def main() -> int:
     logging.basicConfig(level=getattr(logging, args.log_level.upper(), logging.WARNING))
     global _STATE_DIR
     _STATE_DIR = Path(args.state_dir).expanduser()
+    # The service launches the bridge with stderr discarded.
+    _STATE_DIR.mkdir(parents=True, exist_ok=True)
+    file_log = RotatingFileHandler(_STATE_DIR / "bridge.log", maxBytes=200_000, backupCount=1)
+    file_log.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(message)s"))
+    logging.getLogger().addHandler(file_log)
 
     if args.toggle_loft or args.show_window:
         try:
