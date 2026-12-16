@@ -1,0 +1,121 @@
+# Mic Backlight: lights an LED (the keyboard backlight by default) while any app
+# records from a microphone, optionally pulsing with your voice like a VU meter.
+
+id = "voltcrash/mic-backlight"
+name = "Mic Backlight"
+version = "0.1.0"
+plugin_api = 56
+author = "voltcrash"
+license = "MIT"
+icon = "microphone"
+description = "Lights your keyboard backlight while any app uses the microphone, pulsing with your voice like a level meter."
+tags = ["service", "shortcut", "audio", "hardware", "indicator", "privacy"]
+dependencies = ["python3", "pactl", "parec"]
+
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[shortcut]]
+id = "toggle"
+entry = "shortcut.luau"
+
+[[setting]]
+key = "mode"
+type = "select"
+label_key = "settings.mode.label"
+description_key = "settings.mode.description"
+default = "voice"
+options = [
+  { value = "voice", label_key = "settings.mode.voice" },
+  { value = "steady", label_key = "settings.mode.steady" },
+]
+
+[[setting]]
+key = "led"
+type = "string"
+label_key = "settings.led.label"
+description_key = "settings.led.description"
+default = "kbd_backlight"
+
+[[setting]]
+key = "floor_percent"
+type = "int"
+label_key = "settings.floor_percent.label"
+description_key = "settings.floor_percent.description"
+default = 3
+min = 0
+max = 100
+step = 1
+visible_when = { key = "mode", values = ["voice"] }
+
+[[setting]]
+key = "peak_percent"
+type = "int"
+label_key = "settings.peak_percent.label"
+description_key = "settings.peak_percent.description"
+default = 100
+min = 1
+max = 100
+step = 1
+
+[[setting]]
+key = "adaptive"
+type = "bool"
+label_key = "settings.adaptive.label"
+description_key = "settings.adaptive.description"
+default = true
+visible_when = { key = "mode", values = ["voice"] }
+
+[[setting]]
+key = "quiet_db"
+type = "int"
+label_key = "settings.quiet_db.label"
+description_key = "settings.quiet_db.description"
+default = -41
+min = -90
+max = -1
+step = 1
+visible_when = { key = "adaptive", values = ["false"] }
+
+[[setting]]
+key = "loud_db"
+type = "int"
+label_key = "settings.loud_db.label"
+description_key = "settings.loud_db.description"
+default = -30
+min = -89
+max = 0
+step = 1
+visible_when = { key = "adaptive", values = ["false"] }
+
+[[setting]]
+key = "ignored_apps"
+type = "string_list"
+label_key = "settings.ignored_apps.label"
+description_key = "settings.ignored_apps.description"
+default = []
+
+[[setting]]
+key = "attack"
+type = "double"
+label_key = "settings.attack.label"
+description_key = "settings.attack.description"
+default = 0.25
+min = 0.05
+max = 1.0
+step = 0.05
+advanced = true
+visible_when = { key = "mode", values = ["voice"] }
+
+[[setting]]
+key = "release"
+type = "double"
+label_key = "settings.release.label"
+description_key = "settings.release.description"
+default = 0.08
+min = 0.01
+max = 1.0
+step = 0.01
+advanced = true
+visible_when = { key = "mode", values = ["voice"] }
