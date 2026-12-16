@@ -128,6 +128,7 @@ local function workspaceControls(output)
       end
     end)),
     enumControl(output, "workspace_axis", AXIS, "vertical"),
+    boolControl(output, "cyclic_workspaces", "false"),
   }
 end
 
