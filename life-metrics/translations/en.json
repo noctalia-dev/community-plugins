@@ -1,0 +1,60 @@
+{
+  "plugin_name": "Life Metrics",
+  "plugin_description": "Track your life in years, days, weeks, and months with visual year dot-matrix progress.",
+  "settings": {
+    "birth_date": {
+      "label": "Birth Date (YYYY-MM-DD)",
+      "description": "Your date of birth in YYYY-MM-DD format (e.g. 1998-05-14)."
+    },
+    "bar_display_mode": {
+      "label": "Bar Display Mode",
+      "description": "Choose what metric is shown in the top bar widget.",
+      "year_percent": "Year Progress (e.g. 2026 • 93%)",
+      "days_lived": "Days Lived (e.g. 9,835d)",
+      "years_days": "Exact Age (e.g. 26y 338d)",
+      "year_days_left": "Days Left in Year (e.g. 26d left)"
+    },
+    "show_bar_icon": {
+      "label": "Show Bar Icon",
+      "description": "Display the hourglass icon next to the metric in the bar."
+    }
+  },
+  "bar": {
+    "days_left": "{days}d left"
+  },
+  "panel": {
+    "title": "Life Metrics",
+    "settings_tooltip": "Plugin Settings",
+    "close_tooltip": "Close",
+    "tabs": {
+      "stats": "Stats",
+      "year_matrix": "Year Matrix"
+    },
+    "age": {
+      "label": "Age",
+      "born": "Born {date}",
+      "years_decimal": "{years} yrs",
+      "birthday_today": "Happy Birthday Today!",
+      "next_birthday": "Next birthday in {days} days",
+      "turning": "Turning {age}"
+    },
+    "time_lived": {
+      "section": "TIME LIVED",
+      "days": "Days",
+      "total_days": "total days",
+      "weeks": "Weeks",
+      "total_weeks": "total weeks",
+      "months": "Months",
+      "total_months": "total months",
+      "hours": "Hours",
+      "mins_sub": "{mins} mins"
+    },
+    "year": {
+      "section": "{year} PROGRESS",
+      "title": "Year {year}",
+      "passed_of_total": "{passed} / {total} days passed",
+      "days_passed": "{days} days passed",
+      "days_left": "{days} days left"
+    }
+  }
+}
