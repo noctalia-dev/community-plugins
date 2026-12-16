@@ -27,3 +27,5 @@ build/**
 .DS_Store
 Thumbs.db
 dev/
+/.ai/
+/llm.md

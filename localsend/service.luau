@@ -47,7 +47,9 @@ local function spawn()
 end
 
 local function notifyChanges(sessions)
+  local current = {}
   for _, s in ipairs(sessions) do
+    current[s.id] = true
     local prev = seen[s.id]
     if prev ~= s.status then
       seen[s.id] = s.status
@@ -68,6 +70,9 @@ local function notifyChanges(sessions)
           noctalia.tr("notify.failed", { name = s.peer }))
       end
     end
+  end
+  for id in pairs(seen) do
+    if not current[id] then seen[id] = nil end
   end
 end
 
@@ -111,6 +116,9 @@ end
 function onIpc(event, payload)
   if event == "rescan" then
     noctalia.http({ url = ctl("/rescan"), method = "POST", headers = headers(), body = "{}" },
+      function() end)
+  elseif event == "send" and type(payload) == "string" then
+    noctalia.http({ url = ctl("/send"), method = "POST", headers = headers(), body = payload },
       function() end)
   end
 end

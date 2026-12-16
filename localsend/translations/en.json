@@ -10,6 +10,7 @@
   "panel": {
     "accept": "Accept",
     "cancel": "Cancel",
+    "clear_history": "Clear history",
     "clipboard_empty": "The clipboard has no text.",
     "copy": "Copy text",
     "daemon_down": "Daemon not running. Check python3 and openssl are installed.",

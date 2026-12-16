@@ -124,6 +124,7 @@ end
 local function render()
   if not open then return end
   local ls = noctalia.state.get("ls") or { up = false }
+  local sessions = ls.sessions or {}
 
   local children = {
     ui.row({ align = "center", gap = 8 }, {
@@ -147,12 +148,22 @@ local function render()
     end
 
     table.insert(children, ui.separator({ spacing = 4 }))
-    table.insert(children, ui.label({ text = noctalia.tr("panel.transfers"), fontWeight = "bold" }))
-    if #ls.sessions == 0 then
+    local transferHeader = {
+      ui.label({ text = noctalia.tr("panel.transfers"), fontWeight = "bold", flexGrow = 1 }),
+    }
+    for _, s in ipairs(sessions) do
+      if s.status == "done" or s.status == "rejected" or s.status == "failed" or s.status == "cancelled" then
+        table.insert(transferHeader, ui.button({ glyph = "trash", text = noctalia.tr("panel.clear_history"),
+          variant = "ghost", onClick = function() post("/clear-history") end }))
+        break
+      end
+    end
+    table.insert(children, ui.row({ align = "center", gap = 8 }, transferHeader))
+    if #sessions == 0 then
       table.insert(children, ui.label({ text = noctalia.tr("panel.no_transfers"),
         color = "on_surface_variant" }))
     else
-      for _, s in ipairs(ls.sessions) do table.insert(children, sessionRow(s)) end
+      for _, s in ipairs(sessions) do table.insert(children, sessionRow(s)) end
     end
   end
 

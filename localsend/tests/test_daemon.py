@@ -117,6 +117,34 @@ class DaemonTest(unittest.TestCase):
         # DNS-rebinding style request: right token, wrong Host
         self.assertEqual(self.raw_ctl({"X-LocalSend-Token": TOKENS[53341], "Host": "evil.example"}), 403)
 
+    def test_clear_history_keeps_pending_sessions(self):
+        completed = self.send(text="clear history test")
+        body = {"info": {"alias": "test", "fingerprint": "x"}, "files": {"1": {
+            "id": "1", "fileName": "hold.txt", "size": 1, "fileType": "text/plain"}}}
+        import threading
+        result = {}
+        th = threading.Thread(target=lambda: result.update(
+            zip(("status", "body"), https(53340, "POST", "/api/localsend/v2/prepare-upload",
+                                          json.dumps(body)))))
+        th.start()
+        pending = None
+        try:
+            pending = wait_for(lambda: next((s for s in ctl(53341, "GET", "/state")[1]["sessions"]
+                                             if s["status"] == "pending"), None))
+            status, resp = ctl(53341, "POST", "/clear-history", {})
+            self.assertEqual(status, 200, resp)
+            self.assertGreaterEqual(resp["cleared"], 1)
+            sessions = ctl(53341, "GET", "/state")[1]["sessions"]
+            ids = {s["id"] for s in sessions}
+            self.assertNotIn(completed["id"], ids)
+            self.assertIn(pending["id"], ids)
+        finally:
+            if pending is not None:
+                ctl(53341, "POST", "/reject", {"session": pending["id"]})
+            th.join(10)
+        self.assertFalse(th.is_alive())
+        self.assertEqual(result["status"], 403)
+
     def test_failed_start_keeps_live_token(self):
         tok = os.path.join(self.tmp.name, "A", "data", "control.token")
         before = open(tok).read()
