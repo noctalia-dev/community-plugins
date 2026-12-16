@@ -1,0 +1,124 @@
+# SuperBar: one combined bar icon for battery, Wi-Fi, volume, GPU, disk, CPU and
+# memory, with an optional network speed widget and a details panel.
+#
+# Icon reference: https://github.com/KirinAu/LuckyBar (MIT)
+#
+# Entries:
+#   bar.luau       combined bar icon (SVG rendered through ui.image)
+#   netspeed.luau  optional live network speed bar widget
+#   service.luau   background sampler (battery, volume, Wi-Fi, GPU, brightness, ...)
+#   panel.luau     details panel (overview, volume outputs, Wi-Fi networks)
+#   lib/           shared helpers and SVG icon builder
+
+author = "ylxc"
+id = "ylxc/superbar"
+name = "SuperBar"
+description = "One combined bar icon for battery, Wi-Fi, volume, GPU, disk, CPU and memory, with network speed and a details panel."
+license = "MIT"
+version = "1.0.4"
+plugin_api = 43
+icon = "battery-charging"
+dependencies = ["env", "nmcli", "pactl", "powerprofilesctl", "wpctl"]
+tags = ["bar", "panel", "system", "utility"]
+
+[[setting]]
+key = "show_cpu_bars"
+type = "bool"
+default = true
+label_key = "settings.show_cpu_bars.label"
+description_key = "settings.show_cpu_bars.description"
+
+[[setting]]
+key = "show_mem_bars"
+type = "bool"
+default = true
+label_key = "settings.show_mem_bars.label"
+description_key = "settings.show_mem_bars.description"
+
+[[setting]]
+key = "show_gpu_bars"
+type = "bool"
+default = true
+label_key = "settings.show_gpu_bars.label"
+description_key = "settings.show_gpu_bars.description"
+
+[[setting]]
+key = "show_disk_bars"
+type = "bool"
+default = true
+label_key = "settings.show_disk_bars.label"
+description_key = "settings.show_disk_bars.description"
+
+[[setting]]
+key = "show_wifi"
+type = "bool"
+default = true
+label_key = "settings.show_wifi.label"
+description_key = "settings.show_wifi.description"
+
+[[setting]]
+key = "show_volume_dots"
+type = "bool"
+default = true
+label_key = "settings.show_volume_dots.label"
+description_key = "settings.show_volume_dots.description"
+
+[[setting]]
+key = "icon_height"
+type = "int"
+default = 20
+min = 10
+max = 32
+label_key = "settings.icon_height.label"
+description_key = "settings.icon_height.description"
+
+[[setting]]
+key = "show_brightness"
+type = "bool"
+default = true
+label_key = "settings.show_brightness.label"
+description_key = "settings.show_brightness.description"
+
+[[setting]]
+key = "show_speed_rx"
+type = "bool"
+default = true
+label_key = "settings.show_speed_rx.label"
+description_key = "settings.show_speed_rx.description"
+
+[[setting]]
+key = "show_speed_tx"
+type = "bool"
+default = true
+label_key = "settings.show_speed_tx.label"
+description_key = "settings.show_speed_tx.description"
+
+[[widget]]
+id = "icon"
+entry = "bar.luau"
+
+  [widget.actions]
+  left = "panel-toggle ylxc/superbar:panel"
+  middle = "settings-open-widget"
+  right = "none"
+
+[[widget]]
+id = "netspeed"
+entry = "netspeed.luau"
+
+  [widget.actions]
+  left = "panel-toggle ylxc/superbar:panel"
+  middle = "settings-open-widget"
+  right = "none"
+
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 420
+height = 600
+placement = "floating"
+position = "center"
