@@ -5,6 +5,10 @@
 local report = nil
 local polling = false
 local refreshQueued = false
+local panelOpen = false
+local dirty = true
+local lastRenderedAt = 0
+local RENDER_INTERVAL_SECS = 30
 
 local shared = require("./shared.luau")
 local parseIso = shared.parseIso
@@ -239,19 +243,34 @@ local function assessTriage(metric, percent, elapsedPct, windowLabel, item, stag
     local isWeeklyExhausted = (wMetric ~= nil and wPct >= 100)
     local baseId = item and ((item.entry and item.entry.id) or item.providerId)
 
-    -- Reset credit advice: a claim only pays with enough active hours left before the renewal
-    local advice = staggerPlan and staggerPlan.creditAdvice and baseId and staggerPlan.creditAdvice[baseId]
-
     if isWeekly and shared.weeklyResetStatus(metric, item and item.entry) ~= "announced" then
         return { status = "unconfirmed", label = "Check", glyph = "clock",
             color = "on_surface_variant", bg = "on_surface/0.06", border = "outline_variant/0.20",
             summary = shared.weeklyResetTooltip(metric, item and item.entry) }
     end
 
+    if item and item.informational then
+        local total = item.overallWeeklyMetric and tonumber(item.overallWeeklyMetric.percent)
+        local exhausted = percent >= 100 or isWeeklyExhausted or (total ~= nil and total >= 100)
+        return {
+            status = exhausted and "exhausted" or "detail",
+            label = exhausted and "Exhausted" or (not isWeekly and item.sharedSession and "Shared 5h" or "Model limit"),
+            glyph = exhausted and "circle-x" or "info-circle",
+            color = exhausted and "#f87171" or "on_surface_variant",
+            bg = exhausted and "error/0.18" or "on_surface/0.06", border = "outline_variant/0.20",
+            summary = not isWeekly and item.sharedSession
+                and "Same five-hour session as Claude; this is not a separate Fable allowance."
+                or "Fable's reported model limit. Usage also counts against Claude's overall weekly quota.",
+        }
+    end
+
+    -- Reset credit advice: a claim only pays with enough active hours left before the renewal
+    local advice = staggerPlan and staggerPlan.creditAdvice and baseId and staggerPlan.creditAdvice[baseId]
+
     if isWeekly and advice and advice.status == "claim" then
         return {
             status = "claim_reset",
-            label = "Claim Reset",
+            label = advice.scope and advice.scope.model and ("Claim " .. advice.scope.model .. " Reset") or "Claim Reset",
             glyph = "ticket",
             color = "#c084fc",
             bg = "tertiary/0.22",
@@ -283,13 +302,14 @@ local function assessTriage(metric, percent, elapsedPct, windowLabel, item, stag
         local urgency = advice.urgency
         local summary = advice.summary
         if urgency then
-            summary = string.format("Claim before %s · ~%.1fh needed / %.1fh available · up to ~%d%% extra quota%s",
+            summary = string.format("Claim before %s · ~%.1fh needed / %.1fh available · up to ~%.0f%% extra quota%s",
                 os.date("%b %d %H:%M %Z", urgency.deadlineAt), urgency.neededHours, urgency.availableHours,
                 math.floor(advice.cycleGain + 0.5), urgency.feasible and "" or " · 95% may be unreachable in this window")
+            summary = shared.resetCreditScopeSummary(advice, summary)
         end
         return {
             status = "fast_track",
-            label = "Fast-track",
+            label = advice.scope and advice.scope.model and ("Fast-track · " .. advice.scope.model) or "Fast-track",
             glyph = "flame",
             color = "#38bdf8",
             bg = "primary/0.20",
@@ -299,7 +319,7 @@ local function assessTriage(metric, percent, elapsedPct, windowLabel, item, stag
         }
     end
 
-    local gearing = getModelGearing(item and (item.providerId or (item.entry and item.entry.id)), item and item.name) or 10.0
+    local gearing = getModelGearing(item and (item.providerId or (item.entry and item.entry.id)), item and item.name, item) or 10.0
     local oneSessionPct = 100.0 / gearing
     local sessionsNeeded = remainingQuota / oneSessionPct
 
@@ -311,7 +331,7 @@ local function assessTriage(metric, percent, elapsedPct, windowLabel, item, stag
         shouldThrottle = true
     elseif isWeekly and gearing <= 3.5 and percent >= 45 and remainingSecs > 172800 then
         shouldThrottle = true
-        throttleSummary = string.format("Conserve · High weekly impact (~%d sess/wk, 1 session = ~%d%% week)", math.floor(gearing + 0.5), math.floor(oneSessionPct + 0.5))
+        throttleSummary = string.format("Conserve · High weekly impact (~%d sess/wk, 1 session = ~%.0f%% week)", math.floor(gearing + 0.5), math.floor(oneSessionPct + 0.5))
     end
 
     if shouldThrottle then
@@ -323,7 +343,7 @@ local function assessTriage(metric, percent, elapsedPct, windowLabel, item, stag
             bg = "error/0.18",
             border = "error/0.45",
             cardBorder = "error/0.45",
-            summary = throttleSummary or string.format("Heavy use · %d%% free remaining", remainingQuota),
+            summary = throttleSummary or string.format("Heavy use · %.0f%% free remaining", remainingQuota),
         }
     end
 
@@ -333,7 +353,7 @@ local function assessTriage(metric, percent, elapsedPct, windowLabel, item, stag
         local H_s_active = calculateActiveHours(os.time(), os.time() + remainingSecs)
         if (H_s_active <= 1.50 or remainingSecs <= 5400) and remainingQuota >= 25 and remainingSecs > 0 then
             shouldBurn = true
-            burnSummary = string.format("Session expires soon (~%.1fh active) · %d%% free to use", H_s_active, remainingQuota)
+            burnSummary = string.format("Session expires soon (~%.1fh active) · %.0f%% free to use", H_s_active, remainingQuota)
         elseif remainingSecs <= 9000 and remainingQuota >= 45 and remainingSecs > 0 then
             shouldBurn = true
         elseif paceDiff >= 20 and remainingQuota >= 40 and isSessionStarted(metric) then
@@ -346,13 +366,13 @@ local function assessTriage(metric, percent, elapsedPct, windowLabel, item, stag
 
         if (H_w_active <= 3.0 or remainingSecs <= 10800) and remainingQuota > 0 and remainingSecs > 0 then
             shouldBurn = true
-            burnSummary = string.format("Weekly reset in ~%.1fh! Burn remaining %d%% before reset", math.max(0.1, remainingSecs / 3600), remainingQuota)
+            burnSummary = string.format("Weekly reset in ~%.1fh! Burn remaining %.0f%% before reset", math.max(0.1, remainingSecs / 3600), remainingQuota)
         elseif (H_w_active <= 14.0 or remainingSecs <= 86400) and remainingQuota >= 5 and remainingSecs > 0 then
             shouldBurn = true
-            burnSummary = string.format("Weekly reset soon (~%.1fh active left) · %d%% quota will expire", H_w_active, remainingQuota)
+            burnSummary = string.format("Weekly reset soon (~%.1fh active left) · %.0f%% quota will expire", H_w_active, remainingQuota)
         elseif dutyCycle >= 0.85 and remainingQuota >= 20 and remainingSecs > 0 then
             shouldBurn = true
-            burnSummary = string.format("Session bottleneck: need ~%d sessions for %d%% weekly quota (~%ds/w)", math.floor(sessionsNeeded + 0.5), remainingQuota, math.floor(gearing + 0.5))
+            burnSummary = string.format("Session bottleneck: need ~%d sessions for %.0f%% weekly quota (~%ds/w)", math.floor(sessionsNeeded + 0.5), remainingQuota, math.floor(gearing + 0.5))
         elseif remainingSecs <= 172800 and remainingQuota >= 25 and remainingSecs > 0 then
             shouldBurn = true
         elseif remainingSecs <= 259200 and remainingQuota >= 35 and remainingSecs > 0 then
@@ -371,7 +391,7 @@ local function assessTriage(metric, percent, elapsedPct, windowLabel, item, stag
             bg = "primary/0.18",
             border = "primary/0.45",
             cardBorder = "primary/0.45",
-            summary = burnSummary or string.format("%d%% free to use · %dpts under", remainingQuota, paceDiff),
+            summary = burnSummary or string.format("%.0f%% free to use · %.0fpts under", remainingQuota, paceDiff),
         }
     end
 
@@ -397,8 +417,8 @@ local function assessTriage(metric, percent, elapsedPct, windowLabel, item, stag
         bg = "secondary/0.14",
         border = "secondary/0.35",
         cardBorder = nil,
-        summary = string.format("%d%% free · %s", remainingQuota,
-            paceDiff >= 0 and string.format("%dpts under", paceDiff) or string.format("%dpts ahead", -paceDiff)),
+        summary = string.format("%.0f%% free · %s", remainingQuota,
+            paceDiff >= 0 and string.format("%.0fpts under", paceDiff) or string.format("%.0fpts ahead", -paceDiff)),
     }
 end
 
@@ -583,7 +603,7 @@ local function renderMetricCard(item, metric, windowLabel, staggerPlan, typo)
     local tint = severityRole(metric, "on_surface")
     local fill = severityRole(metric, "primary")
     local value = tostring(metric.value or ""):gsub(" of ", " / ")
-    local showValue = value ~= "" and value ~= string.format("%d%%", percent)
+    local showValue = value ~= "" and value ~= string.format("%.0f%%", percent)
 
     local ksTarget = not isWeekly and kickstartTarget(item) or nil
     local ksTs = getKickstartedAt(ksTarget)
@@ -640,7 +660,7 @@ local function renderMetricCard(item, metric, windowLabel, staggerPlan, typo)
         paddingH = 6, paddingV = 2, radius = 5, align = "center", justify = "center",
         fill = tint .. "/0.15",
     }, {
-        ui.label({ text = string.format("%d%%", percent), fontSize = fs(15),
+        ui.label({ text = string.format("%.0f%%", percent), fontSize = fs(15),
                    fontWeight = "bold", color = tint, textAlign = "center" }),
     })
 
@@ -700,9 +720,9 @@ local function renderMetricCard(item, metric, windowLabel, staggerPlan, typo)
         local rightFlex = math.max(1, 100 - effectiveElapsed)
         local paceDiff = effectiveElapsed - percent
         local paceStatus = paceDiff >= 0
-            and string.format("+%d%% quota free", paceDiff)
-            or string.format("%d%% over pace", -paceDiff)
-        markerTip = string.format("Time: %d%% elapsed · Quota: %d%% used (%s)",
+            and string.format("+%.0f%% quota free", paceDiff)
+            or string.format("%.0f%% over pace", -paceDiff)
+        markerTip = string.format("Time: %.0f%% elapsed · Quota: %.0f%% used (%s)",
             effectiveElapsed, percent, paceStatus)
         markerColor = paceDiff >= 0 and "#38bdf8" or "#fb923c"
 
@@ -783,12 +803,27 @@ local function renderMetricCard(item, metric, windowLabel, staggerPlan, typo)
     end
 
     -- Element 2: Complementary status or action element (Always rendered)
-    if isWeekly then
+    if item.informational then
+        bottomRowElements[#bottomRowElements + 1] = ui.row({
+            gap = 4, align = "center", justify = "center", paddingH = 7, paddingV = 2,
+            radius = 5, fill = "on_surface/0.06",
+            tooltip = isWeekly and "Fable usage also counts against Claude's overall weekly quota."
+                or (item.sharedSession and "The session percentage and reset time are shared with Claude."
+                    or "Fable-specific session reported by Claude."),
+        }, {
+            ui.glyph({ name = "info-circle", size = gs(12), color = "on_surface_variant" }),
+            ui.label({ text = isWeekly and "Within Claude quota" or (item.sharedSession and "Shared with Claude" or "Model session"),
+                fontSize = fs(12), color = "on_surface_variant" }),
+        })
+    elseif isWeekly then
         local gearing, isCalibrated = getModelGearing(item and (item.providerId or (item.entry and item.entry.id)), item and item.name, item)
         if gearing then
             local oneSessionPct = math.floor((100.0 / gearing) + 0.5)
-            local tipText = string.format("Gearing: ~%d full 5h sessions per week (1 session burns ~%d%% weekly quota%s)",
-                math.floor(gearing + 0.5), oneSessionPct, isCalibrated and " · calibrated from observed usage" or "")
+            local isStraddling = shared.isSessionStraddlingWeeklyReset(item)
+            local tipText = string.format("Gearing: ~%d full 5h sessions per week (1 session burns ~%.0f%% weekly quota%s%s)",
+                math.floor(gearing + 0.5), oneSessionPct,
+                isCalibrated and " · calibrated from observed usage" or "",
+                isStraddling and " · session spans weekly renewal" or "")
             bottomRowElements[#bottomRowElements + 1] = ui.row({
                 gap = 4, align = "center", justify = "center",
                 paddingH = 7,
@@ -847,13 +882,17 @@ local function renderMetricCard(item, metric, windowLabel, staggerPlan, typo)
                 }),
             })
         elseif isStarted then
+            local isStraddling = shared.isSessionStraddlingWeeklyReset(item)
+            local tip = isStraddling
+                and "5-hour rolling session window currently active · spans across weekly renewal"
+                or "5-hour rolling session window currently active"
             bottomRowElements[#bottomRowElements + 1] = ui.row({
                 gap = 4, align = "center", justify = "center",
                 paddingH = 7,
                 paddingV = 2,
                 radius = 5,
                 fill = "primary/0.10",
-                tooltip = "5-hour rolling session window currently active",
+                tooltip = tip,
             }, {
                 ui.glyph({ name = "bolt", size = gs(12), color = "primary" }),
                 ui.label({
@@ -995,28 +1034,40 @@ local function renderCreditCard(credit, typo)
         creditRow[#creditRow + 1] = openBtn
     end
 
+    local scope = credit.scope or {}
     local body = {
         ui.row({ gap = 6, align = "center", tooltip = credit.fullTitle }, creditRow),
-        ui.row({
-            gap = 5, align = "center",
-            paddingH = 2,
-        }, {
-            ui.glyph({ name = "clock", size = gs(13), color = fgColor }),
-            ui.label({
-                text = credit.expiry,
-                fontSize = fs(13),
-                fontWeight = "medium",
-                color = fgColor,
-                maxLines = 1,
-            }),
-        }),
     }
-    if credit.advice ~= nil then
+    if scope.model ~= nil then
         body[#body + 1] = ui.label({
-            text = credit.advice,
-            fontSize = fs(11),
-            color = credit.role == "claim" and "on_surface" or "on_surface_variant",
-            maxLines = 2,
+            text = scope.label,
+            fontSize = fs(12), fontWeight = "semibold",
+            color = "primary",
+        })
+    end
+    if scope.detail ~= nil then
+        body[#body + 1] = ui.label({
+            text = scope.detail,
+            fontSize = fs(11), color = "on_surface_variant",
+        })
+    end
+    body[#body + 1] = ui.row({
+        gap = 5, align = "center", paddingH = 2,
+    }, {
+        ui.glyph({ name = "clock", size = gs(13), color = fgColor }),
+        ui.label({
+            text = credit.expiry,
+            fontSize = fs(13), fontWeight = "medium", color = fgColor, maxLines = 1,
+        }),
+    })
+    if credit.advice ~= nil then
+        body[#body + 1] = ui.row({ tooltip = credit.adviceTooltip or credit.advice }, {
+            ui.label({
+                text = credit.advice, flexGrow = 1,
+                fontSize = fs(11),
+                color = credit.role == "claim" and "on_surface" or "on_surface_variant",
+                maxLines = 2,
+            }),
         })
     end
     return ui.column(cardStyle(4, nil, nil, 8), body)
@@ -1102,13 +1153,17 @@ local function renderColumns(candidates, typo)
     local resetCredits = collectResetCredits(healthy, staggerPlan)
 
     local scheduleConfig = getScheduleConfig()
+    local scores = {}
+    local scoreTime = os.time()
+    for _, item in ipairs(modelItems) do
+        scores[item] = calculateModelTriageScore(item, staggerPlan, scoreTime, scheduleConfig, true)
+    end
 
     -- Sort models by triage score (considering session & weekly pacing, schedule-aware active hours, and staggering)
     table.sort(modelItems, function(a, b)
         local aFailed, bFailed = unavailable(a.entry), unavailable(b.entry)
         if aFailed ~= bFailed then return not aFailed end
-        local aScore = calculateModelTriageScore(a, staggerPlan, os.time(), scheduleConfig, true)
-        local bScore = calculateModelTriageScore(b, staggerPlan, os.time(), scheduleConfig, true)
+        local aScore, bScore = scores[a], scores[b]
         if math.abs(aScore - bScore) > 0.01 then
             return aScore > bScore
         end
@@ -1130,19 +1185,33 @@ local function renderColumns(candidates, typo)
     local sessionCards = {}
     local weeklyCards = {}
     for _, item in ipairs(modelItems) do
-        local sCard = renderMetricCard(item, item.sessionMetric, "5h", staggerPlan, typo)
-        if sCard ~= nil then
-            sessionCards[#sessionCards + 1] = sCard
-        end
-        local wCard = renderMetricCard(item, item.weeklyMetric, "7d", staggerPlan, typo)
-        if wCard ~= nil then
-            weeklyCards[#weeklyCards + 1] = wCard
+        local rows = { item }
+        local detail = shared.claudeFableDetail(item)
+        if detail then rows[#rows + 1] = detail end
+        for _, row in ipairs(rows) do
+            local sCard = renderMetricCard(row, row.sessionMetric, "5h", staggerPlan, typo)
+            if sCard ~= nil then sessionCards[#sessionCards + 1] = sCard end
+            local wCard = renderMetricCard(row, row.weeklyMetric, "7d", staggerPlan, typo)
+            if wCard ~= nil then weeklyCards[#weeklyCards + 1] = wCard end
         end
     end
 
     local creditCards = {}
     for _, credit in ipairs(resetCredits) do
         creditCards[#creditCards + 1] = renderCreditCard(credit, typo)
+    end
+    for _, entry in ipairs(healthy) do
+        if entry.collector_backend == "shuvquota" then
+            for _, section in ipairs(entry.sections or {}) do
+                if section.label == "Scheduled resets" then
+                    creditCards[#creditCards + 1] = ui.column(cardStyle(4, nil, nil, 8), {
+                        ui.label({ text = tostring(entry.display_name) .. " · Scheduled resets",
+                            fontSize = fs(12), fontWeight = "semibold", color = "on_surface" }),
+                        ui.label({ text = section.value, fontSize = fs(11), color = "on_surface_variant" }),
+                    })
+                end
+            end
+        end
     end
 
     local weeklySchedules = {}
@@ -1183,9 +1252,9 @@ local function renderColumns(candidates, typo)
         if leaderAdvice == nil then
             advanceStep = string.format("1. Advance %s: burn its weekly quota early and claim the reset once it runs out.", advanceName)
         elseif leaderAdvice.status == "claim" then
-            advanceStep = string.format("1. Claim %s's reset now: ~%d%% of a week back.", advanceName, math.floor(leaderAdvice.nowGain + 0.5))
+            advanceStep = string.format("1. Claim %s's reset now: ~%.0f%% of a week back.", advanceName, math.floor(leaderAdvice.nowGain + 0.5))
         elseif leaderAdvice.status == "advance" then
-            advanceStep = string.format("1. Advance %s now: burn the remaining %d%%, then claim · worth ~%d%% of a week.",
+            advanceStep = string.format("1. Advance %s now: burn the remaining %.0f%%, then claim · worth ~%.0f%% of a week.",
                 advanceName, math.floor(100 - leader.weeklyPercent + 0.5), math.floor(leaderAdvice.cycleGain + 0.5))
         elseif not leaderAdvice.lastChance then
             advanceStep = string.format("1. Advance %s after its renewal in %s: burn the new week early, then claim before %s.",
@@ -1344,7 +1413,7 @@ local function renderColumns(candidates, typo)
                     }),
                 }),
                 ui.label({
-                    text = string.format("%s resets in %s (%s) · %d%% unused quota will expire!",
+                    text = string.format("%s resets in %s (%s) · %.0f%% unused quota will expire!",
                         ws.name, timeStr, dateStr, ws.free),
                     fontSize = fs(11), color = "on_surface",
                 }),
@@ -1502,7 +1571,7 @@ local function renderColumns(candidates, typo)
     }, mainChildren))
 end
 
-function render()
+local function renderPanel()
     local typo = getTypography()
     local fs = typo.fontSize
     local gs = typo.glyphSize
@@ -1532,7 +1601,8 @@ function render()
                                fontWeight = "bold", color = "on_surface" }),
                 }),
                 ui.label({
-                    text = noctalia.tr("ui.no_providers") or "No providers configured or reachable.",
+                    text = polling and (noctalia.tr("ui.loading") or "Loading…")
+                        or (noctalia.tr("ui.no_providers") or "No providers configured or reachable."),
                     fontSize = fs(13),
                     color = "on_surface_variant",
                 }),
@@ -1541,50 +1611,72 @@ function render()
     end
 end
 
+function render()
+    dirty = true
+    if not panelOpen then return end
+    shared.beginCalculationFrame()
+    local ok, err = pcall(renderPanel)
+    shared.endCalculationFrame()
+    if not ok then
+        if type(noctalia.log) == "function" then noctalia.log("AI Triage panel render failed: " .. tostring(err)) end
+        return -- keep the previous frame, retry on the next tick
+    end
+    dirty = false
+    lastRenderedAt = os.time()
+    noctalia.state.set("panel_health", { open = true, rendered_at = lastRenderedAt })
+end
+
 -- ── Lifecycle & Event Wiring ──────────────────────────────────────────────────
 
 noctalia.state.watch("report", function(value)
     if type(value) == "table" then
         report = value
         failure = NO_FAILURE
-        render()
+        dirty = true
     end
 end)
 
 noctalia.state.watch("error", function(value)
     failure = asFailure(value)
-    render()
+    dirty = true
 end)
 
 noctalia.state.watch("polling", function(value)
     polling = value == true
-    render()
+    dirty = true
 end)
 
 noctalia.state.watch("refresh_queued", function(value)
     refreshQueued = value == true
-    render()
+    dirty = true
 end)
 
 function onOpen(context)
+    panelOpen = true
     if type(context) == "string" and context ~= "" then
         noctalia.state.set("selected", context)
     end
-    requestRefresh()
     report = noctalia.state.get("report")
     failure = asFailure(noctalia.state.get("error"))
     polling = noctalia.state.get("polling") == true
     refreshQueued = noctalia.state.get("refresh_queued") == true
     panel.setWantsSecondTicks(true)
     render()
+    requestRefresh()
 end
 
 function update()
-    render()
+    if panelOpen and (dirty or os.time() - lastRenderedAt >= RENDER_INTERVAL_SECS) then render() end
 end
 
 function onClose()
+    panelOpen = false
     panel.setWantsSecondTicks(false)
+    noctalia.state.set("panel_health", { open = false, rendered_at = lastRenderedAt })
+end
+
+function onConfigChanged()
+    dirty = true
 end
 
 function onKey(chord, pressed)

@@ -54,8 +54,25 @@ local function matchesAntigravity(entry)
         and (account == "" or entry.id == "antigravity@" .. account)
 end
 
+local function isThirdPartyVendor()
+    return vendor == "claude-oss" or vendor == "claude_oss"
+end
+
 local function isModelVendor()
-    return vendor == "gemini" or vendor == "claude-oss" or vendor == "claude_oss"
+    return vendor == "gemini" or isThirdPartyVendor()
+end
+
+local function shownModels(entry)
+    local models = modelHeadlines(entry)
+    if not isModelVendor() then return models end
+    local filtered = {}
+    for _, model in ipairs(models) do
+        if (vendor == "gemini" and model.model:lower():find("gemini", 1, true))
+            or (isThirdPartyVendor() and shared.isThirdPartyModel(model.model)) then
+            filtered[#filtered + 1] = model
+        end
+    end
+    return filtered
 end
 
 local function rank(entry)
@@ -71,8 +88,8 @@ local function isPinnedHidden()
     if shared.isModelHidden(wanted, wanted) or shared.isModelHidden(base, base) then
         return true
     end
-    if (wanted == "claude-oss" or wanted == "claude_oss" or vendor == "claude-oss" or vendor == "claude_oss")
-        and shared.isModelHidden("antigravity", "Claude & GPT OSS") then
+    if isThirdPartyVendor()
+        and shared.isModelHidden("antigravity", shared.THIRD_PARTY_POOL_LABEL) then
         return true
     end
     if (wanted == "gemini" or vendor == "gemini")
@@ -102,7 +119,7 @@ local function shown()
             for _, entry in ipairs(all) do
                 if matchesAntigravity(entry) then
                     if unavailable(entry) and not shared.readFailure(entry) then return {}, 0 end
-                    return { entry }, 0
+                    if shared.readFailure(entry) or #shownModels(entry) > 0 then return { entry }, 0 end
                 end
             end
         end
@@ -233,7 +250,7 @@ end
 -- them apart. Fixed for that capsule, so it costs no width between reads.
 local function shortName(entry)
     if vendor == "gemini" then return "Gemini" end
-    if vendor == "claude-oss" or vendor == "claude_oss" then return "Claude & GPT OSS" end
+    if isThirdPartyVendor() then return shared.THIRD_PARTY_POOL_LABEL end
     local name = tostring(entry.display_name or entry.name or entry.id or "")
     if vendor ~= "auto" and account ~= "" then return name end
     -- Anywhere else it is the panel's business: under "auto" a name that gains
@@ -337,7 +354,9 @@ local function chip(entry, flagged, isVert, typo)
         end
         return ui.row({ gap = 5, align = "center" }, nodes)
     end
-    local metric = headline(entry)
+    local submodels = shownModels(entry)
+    local firstModel = isModelVendor() and submodels[1]
+    local metric = firstModel and (firstModel.blockingMetric or firstModel.metric) or headline(entry)
     -- Balance-only providers carry no percentage; the capsule shows their
     -- amount where a quota vendor shows its percentage.
     local balance = metric == nil and shared.balanceText(entry) or nil
@@ -350,22 +369,6 @@ local function chip(entry, flagged, isVert, typo)
     -- colours rather than appends: a glyph that exists only while the read fails
     -- would shove the neighbouring widget once per cycle. The tooltip still
     -- spells the failure out.
-    local submodels = modelHeadlines(entry)
-    if vendor == "gemini" then
-        local filtered = {}
-        for _, m in ipairs(submodels) do
-            if m.model:lower():find("gemini") then filtered[#filtered + 1] = m end
-        end
-        submodels = filtered
-    elseif vendor == "claude-oss" or vendor == "claude_oss" then
-        local filtered = {}
-        for _, m in ipairs(submodels) do
-            if m.model:lower():find("claude") or m.model:lower():find("oss") then
-                filtered[#filtered + 1] = m
-            end
-        end
-        submodels = filtered
-    end
     local hasSubmodels = #submodels > 0
 
     local glyph = (showGlyph and not hasSubmodels)
@@ -399,7 +402,7 @@ local function chip(entry, flagged, isVert, typo)
                 end
                 if showValue then
                     rowChildren[#rowChildren + 1] = ui.label({
-                        text = string.format("%d%%", mPct),
+                        text = string.format("%.0f%%", mPct),
                         fontSize = fs(11),
                         fontWeight = "semibold",
                         color = mTint,
@@ -470,7 +473,7 @@ local function chip(entry, flagged, isVert, typo)
     if not glyphAfter then add(glyph) end
     add(name)
     if visualization == "gauge" and not hasSubmodels then
-        local mShort, mWeekly = dualMetrics(entry.metrics)
+        local mShort, mWeekly = dualMetrics(shared.providerMetrics(entry))
         local barNode = bars(mShort, mWeekly, 32, typo)
         if barNode == nil and percent ~= nil then
             barNode = bars({ percent = percent, severity = metric and metric.severity }, nil, 32, typo)
@@ -574,22 +577,7 @@ local function tooltip(picked, hidden)
         if entry.status == "error" then
             appendDiagnostic(rows, entry)
         else
-            local submodels = modelHeadlines(entry)
-            if vendor == "gemini" then
-                local filtered = {}
-                for _, m in ipairs(submodels) do
-                    if m.model:lower():find("gemini") then filtered[#filtered + 1] = m end
-                end
-                submodels = filtered
-            elseif vendor == "claude-oss" or vendor == "claude_oss" then
-                local filtered = {}
-                for _, m in ipairs(submodels) do
-                    if m.model:lower():find("claude") or m.model:lower():find("oss") then
-                        filtered[#filtered + 1] = m
-                    end
-                end
-                submodels = filtered
-            end
+            local submodels = shownModels(entry)
             if #submodels > 0 then
                 for _, item in ipairs(submodels) do
                     local mMetrics = type(item.metrics) == "table" and item.metrics or { item.metric }
@@ -603,13 +591,22 @@ local function tooltip(picked, hidden)
                     end
                 end
             else
-                local metrics = type(entry.metrics) == "table" and entry.metrics or {}
+                local metrics = shared.providerMetrics(entry)
                 local mShort, mWeekly = dualMetrics(metrics)
                 local val, left = formatDualMetric(mShort, mWeekly)
                 if val ~= "" then
                     rows[#rows + 1] = { key = title, value = val }
                     if left ~= "" then
                         rows[#rows + 1] = { key = "Reset", value = left }
+                    end
+                    local detail = shared.claudeFableDetail({ entry = entry, providerId = entry.id,
+                        sessionMetric = mShort, weeklyMetric = mWeekly })
+                    if detail then
+                        local detailValue = formatDualMetric(detail.sessionMetric, detail.weeklyMetric)
+                        if detailValue ~= "" then
+                            rows[#rows + 1] = { key = detail.sharedSession and "Fable (shared 5h / weekly)" or "Fable",
+                                value = detailValue }
+                        end
                     end
                 else
                     -- A balance-only provider carries no metric: the tooltip shows
@@ -634,6 +631,9 @@ local function tooltip(picked, hidden)
     end
     if hidden > 0 then
         rows[#rows + 1] = { key = noctalia.tr("ui.hidden_label"), value = noctalia.tr("ui.hidden_value", { count = hidden }) }
+    end
+    if noctalia.state.get("panel_stalled") == true then
+        rows[#rows + 1] = { key = "Panel", value = "Panel stopped updating. Disable and re-enable AI Triage to reload it." }
     end
     if #rows == 0 then
         rows[#rows + 1] = { key = noctalia.tr("ui.title"), value = noctalia.tr("ui.no_usage") }
@@ -722,7 +722,7 @@ function onClick()
     local targetId = picked[1] ~= nil and picked[1].id or wantedEntryId()
     if vendor == "gemini" then
         targetId = "gemini"
-    elseif vendor == "claude-oss" or vendor == "claude_oss" then
+    elseif isThirdPartyVendor() then
         targetId = "claude-oss"
     end
     noctalia.state.set("selected", targetId)

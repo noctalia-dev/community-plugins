@@ -129,6 +129,23 @@ assert(#separate.events == 0, "models/accounts must not share a renewal baseline
 assert(separate.samples["antigravity@work"]["Gemini/604800"].percent == 60)
 assert(separate.samples["antigravity@home"]["Gemini/604800"].percent == 90)
 
+-- A saved baseline under the old label survives the rename and an older report
+-- arriving later. Only the matching account and window are migrated.
+local legacy = { version = 1, samples = {
+    ["antigravity@work"] = { ["Claude & GPT OSS/604800"] = {
+        at = now, reset_at = oldReset, percent = 50, source = "ai-usagebar",
+    } },
+} }
+local renamed = entry(today, newReset, 0, "antigravity@work", "Third-party models")
+local migrated = track(renamed, legacy)
+local migratedSamples = migrated.samples["antigravity@work"]
+assert(migrated.events[1].change.kind == "early_renewal"
+    and migratedSamples["Claude & GPT OSS/604800"] == nil
+    and migratedSamples["Third-party models/604800"].at == today)
+track(entry(now, oldReset, 50, "antigravity@work", "Claude and GPT models"), migrated, today)
+assert(#migrated.events == 1 and migratedSamples["Third-party models/604800"].at == today,
+    "a replay under a legacy name must not replace the renamed baseline")
+
 -- Corrupt state and partial/non-quota metrics are harmless. History is bounded.
 local partial = { entries = { 42, { id = "openai", metrics = { 42,
     { label = "Context", group = "context", window_secs = 604800, percent = 50 },
