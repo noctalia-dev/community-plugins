@@ -2,7 +2,9 @@
 
 local M = {}
 local PREVIEW_CHARS = 120
+local SEARCH_BYTES = 512
 M.MAX_TEXT_BYTES = 65536
+local field_ranges
 
 local function trim(text) return (text:gsub("^%s+", ""):gsub("%s+$", "")) end
 
@@ -23,9 +25,11 @@ end
 
 function M.preview(text, maxChars)
   if type(text) ~= "string" then return "" end
-  local line = trim((text:gsub("[%z\1-\31\127]+", " "):gsub("%s+", " ")))
   local limit = maxChars or PREVIEW_CHARS
-  return cut(line, limit) .. (#line > limit and "..." or "")
+  local sample = text:sub(1, math.max(limit * 8, 1024))
+  local line = trim((sample:gsub("[%z\1-\31\127]+", " "):gsub("%s+", " ")))
+  local more = #text > #sample or #line > limit
+  return cut(line, limit) .. (more and "..." or "")
 end
 
 function M.parse_list(stdout)
@@ -57,50 +61,68 @@ local function yaml_scalar(value)
   return text
 end
 
-function M.parse_entry(stdout)
-  local text = (type(stdout) == "string" and stdout or ""):gsub("\r\n", "\n")
-  local password, body, plain = "", "", false
-  local start = text:find("^%-%-%-\n") and 5
-  if start then
-    body = text:sub(start)
+function M.split_entry(raw)
+  local text = (type(raw) == "string" and raw or ""):gsub("\r\n", "\n")
+  local split = { raw = text, password = "", body = "", plain = false, marker = "plain", head = text }
+  if text == "" then
+    split.plain = true
+    return split
+  end
+  if text == "---" then
+    split.password, split.marker, split.plain, split.head = "---", "bare", true, "---"
+    return split
+  end
+  if text:match("^%-%-%-\n") then
+    split.body, split.marker, split.head = text:sub(5), "leading", "---\n"
+    return split
+  end
+  local separator = text:find("\n%-%-%-\n", 1, false)
+  if separator then
+    split.password = text:sub(1, separator - 1):gsub("\n+$", "")
+    split.body = text:sub(separator + 5)
+    split.marker, split.head = "separator", text:sub(1, separator + 4)
+    return split
+  end
+  local trailing = text:find("\n%-%-%-$", 1, false)
+  if trailing then
+    split.password = text:sub(1, trailing - 1):gsub("\n+$", "")
+    split.marker, split.head = "trailing", text:sub(1, trailing + 3)
+    return split
+  end
+  split.plain = true
+  local newline = text:find("\n", 1, true)
+  if newline then
+    split.password = text:sub(1, newline - 1)
+    split.body = text:sub(newline + 1)
+    split.head = text:sub(1, newline)
   else
-    start = text:find("\n%-%-%-\n", 1, false)
-    if start then
-      password = text:sub(1, start - 1)
-      body = text:sub(start + 5)
-    else
-      local tail = text:find("\n%-%-%-$", 1, false)
-      if tail then
-        password = text:sub(1, tail - 1)
-      else
-        plain = true
-        password = text:match("^([^\n]*)") or ""
-      end
-    end
+    split.password = text
+    split.head = text
   end
-  password = password:gsub("\n+$", "")
+  return split
+end
 
+function M.parse_entry(stdout)
+  local split = M.split_entry(stdout)
+  local body = split.plain and "" or split.body
   local fields, index = {}, {}
-  for line in body:gmatch("[^\n]+") do
-    line = line:gsub("\r$", "")
-    if line:match("^%s*$") == nil and line:match("^%s*#") == nil then
-      local key, value = line:match("^([^:\n]-):(.*)$")
-      key = key ~= nil and trim(key) or nil
-      if key ~= nil and key ~= "" then
-        value = unquote(value)
-        local lower = key:lower()
-        local position = index[lower]
-        if position ~= nil then
-          fields[position].key = key
-          fields[position].value = value
-        else
-          fields[#fields + 1] = { key = key, value = value }
-          index[lower] = #fields
-        end
+  local _, ranges = field_ranges(body)
+  for _, range in ipairs(ranges) do
+    local key = trim(range.key)
+    if key ~= "" then
+      local value = unquote(range.value)
+      local lower = key:lower()
+      local position = index[lower]
+      if position ~= nil then
+        fields[position].key = key
+        fields[position].value = value
+      else
+        fields[#fields + 1] = { key = key, value = value }
+        index[lower] = #fields
       end
     end
   end
-  return { password = password, fields = fields, plain = plain }
+  return { password = split.password, fields = fields, plain = split.plain }
 end
 
 function M.field_by_key(fields, key)
@@ -128,12 +150,16 @@ function M.build_entry(password, fields)
 end
 
 function M.append_field(raw, key, value)
-  local text = (type(raw) == "string" and raw or ""):gsub("\r\n", "\n")
+  local split = M.split_entry(raw)
   local line = key .. ": " .. yaml_scalar(value)
-  local has_body = text:match("\n%-%-%-\n") ~= nil or text:match("^%-%-%-\n") ~= nil
-  text = text:gsub("\n+$", "")
-  if has_body then return text .. "\n" .. line .. "\n" end
-  return text .. "\n---\n" .. line .. "\n"
+  if split.raw == "" then return "---\n" .. line .. "\n" end
+  if split.marker ~= "plain" then
+    return split.raw .. (split.raw:sub(-1) == "\n" and "" or "\n") .. line .. "\n"
+  end
+  if split.head:sub(-1) ~= "\n" then return split.head .. "\n---\n" .. line .. "\n" end
+  local body = split.body
+  local tail = (body == "" or body:sub(-1) == "\n") and "" or "\n"
+  return split.head .. "---\n" .. body .. tail .. line .. "\n"
 end
 
 local function split_lines(text)
@@ -143,62 +169,121 @@ local function split_lines(text)
   return lines
 end
 
-local function body_of(text)
-  local start
-  if text:match("^%-%-%-\n") then
-    start = 5
-  else
-    local separator = text:find("\n%-%-%-\n", 1, false)
-    if separator then start = separator + 5 end
-  end
-  if start == nil then return nil, nil end
-  return text:sub(1, start - 1), text:sub(start)
-end
-
 local function join_body(lines, body)
   local text = table.concat(lines, "\n")
   if #lines > 0 and body:sub(-1) == "\n" then text = text .. "\n" end
   return text
 end
 
-local function find_last_field(lines, key)
+local function field_line(line)
+  if line:match("^%s*#") then return nil end
+  local indent, raw_key = line:match("^(%s*)([^:%s][^:]*):")
+  if raw_key == nil then return nil end
+  local key = trim(raw_key)
+  if key == "" then return nil end
+  return key, indent
+end
+
+local function leading_space(line)
+  return line:match("^(%s*)") or ""
+end
+
+local function is_block_scalar(value)
+  return value ~= nil and value:match("^%s*[|>][%-+]?%s*$") ~= nil
+end
+
+local function continuation_end(lines, at, indent)
+  local last = at
+  local i = at + 1
+  while i <= #lines do
+    local line = lines[i]
+    if line:match("^%s*$") then
+      last = i
+    elseif #leading_space(line) > #indent then
+      last = i
+    else
+      break
+    end
+    i = i + 1
+  end
+  return last
+end
+
+field_ranges = function(body)
+  local lines = split_lines(body)
+  local ranges = {}
+  local i = 1
+  while i <= #lines do
+    local line = lines[i]
+    local key, indent = field_line(line)
+    if key ~= nil then
+      local value = line:match("^%s*[^:%s][^:]*:(.*)$") or ""
+      local stop = i
+      if is_block_scalar(value) then stop = continuation_end(lines, i, indent) end
+      ranges[#ranges + 1] = { key = key, value = value, indent = indent, first = i, last = stop }
+      i = stop + 1
+    else
+      i = i + 1
+    end
+  end
+  return lines, ranges
+end
+
+function M.field_in_entry(raw, key, ignore)
+  if type(key) ~= "string" then return false end
+  local split = M.split_entry(raw)
   local wanted = key:lower()
-  for i = #lines, 1, -1 do
-    local found = lines[i]:match("^%s*([%w_%.%-]+)%s*:%s*")
-    if found ~= nil and found:lower() == wanted then return i, lines[i]:match("^(%s*)") or "" end
+  local skip = type(ignore) == "string" and ignore:lower() or nil
+  local _, ranges = field_ranges(split.body)
+  for _, range in ipairs(ranges) do
+    local name = range.key:lower()
+    if name == wanted and (skip == nil or name ~= skip) then return true end
+  end
+  return false
+end
+
+local function last_range(ranges, key)
+  local wanted = key:lower()
+  for i = #ranges, 1, -1 do
+    if ranges[i].key:lower() == wanted then return ranges[i] end
   end
 end
 
 function M.set_field(raw, old_key, key, value)
-  local text = (type(raw) == "string" and raw or ""):gsub("\r\n", "\n")
-  local head, body = body_of(text)
-  if head == nil or type(old_key) ~= "string" then return M.append_field(text, key, value) end
-  local lines = split_lines(body)
-  local at, indent = find_last_field(lines, old_key)
-  if at == nil then return M.append_field(text, key, value) end
-  lines[at] = indent .. key .. ": " .. yaml_scalar(value)
-  return head .. join_body(lines, body)
+  local split = M.split_entry(raw)
+  if split.plain or type(old_key) ~= "string" then return nil, "missing" end
+  local lines, ranges = field_ranges(split.body)
+  local range = last_range(ranges, old_key)
+  if range == nil then return nil, "missing" end
+  for i = range.last, range.first + 1, -1 do table.remove(lines, i) end
+  lines[range.first] = range.indent .. key .. ": " .. yaml_scalar(value)
+  return split.head .. join_body(lines, split.body)
 end
 
 function M.delete_field(raw, key)
-  local text = (type(raw) == "string" and raw or ""):gsub("\r\n", "\n")
-  if type(key) ~= "string" then return text end
-  local head, body = body_of(text)
-  if head == nil then return text end
-  local lines = split_lines(body)
-  local at = find_last_field(lines, key)
-  if at == nil then return text end
-  table.remove(lines, at)
-  return head .. join_body(lines, body)
+  local split = M.split_entry(raw)
+  if split.plain or type(key) ~= "string" then return nil, "missing" end
+  local lines, ranges = field_ranges(split.body)
+  local wanted = key:lower()
+  local removed = false
+  for i = #ranges, 1, -1 do
+    local range = ranges[i]
+    if range.key:lower() == wanted then
+      for j = range.last, range.first, -1 do table.remove(lines, j) end
+      removed = true
+    end
+  end
+  if not removed then return nil, "missing" end
+  return split.head .. join_body(lines, split.body)
 end
 
 function M.set_password(raw, password)
-  local text = (type(raw) == "string" and raw or ""):gsub("\r\n", "\n")
+  local split = M.split_entry(raw)
   local value = tostring(password or "")
-  if text:match("^%-%-%-\n") then return value .. "\n" .. text end
-  if text == "---" then return value .. "\n---" end
-  local newline = text:find("\n", 1, true)
-  if newline then return value .. text:sub(newline) end
+  if split.marker == "leading" then return value .. "\n" .. split.raw end
+  if split.marker == "bare" then return value .. "\n---" end
+  local newline = split.raw:find("\n", 1, true)
+  if newline then return value .. split.raw:sub(newline) end
   return value
 end
 
@@ -221,14 +306,16 @@ function M.secret_item(name, fields)
 end
 
 function M.text_item(text, ts)
+  local body = type(text) == "string" and text or ""
+  local sample = body:sub(1, 1024)
   return {
-    id = "clip:" .. tostring(ts) .. ":" .. tostring(M.hash(text)),
+    id = "clip:" .. tostring(ts) .. ":" .. tostring(#body) .. ":" .. tostring(M.hash(sample)),
     source = "clip",
     kind = "text",
-    title = M.preview(text),
+    title = M.preview(body),
     subtitle = "",
     ts = ts,
-    payload = { text = text },
+    payload = { text = body },
   }
 end
 
@@ -270,8 +357,9 @@ end
 
 function M.line_count(text)
   if type(text) ~= "string" or text == "" then return 0 end
+  local sample = text:sub(1, 8192)
   local count = 1
-  for _ in text:gmatch("\n") do count = count + 1 end
+  for _ in sample:gmatch("\n") do count = count + 1 end
   return count
 end
 
@@ -313,7 +401,9 @@ function M.filter(items, query, score, limit)
     consider(item, item.subtitle)
     consider(item, item.search)
     consider(item, item.keywords)
-    if item.payload then consider(item, item.payload.text) end
+    if item.payload and type(item.payload.text) == "string" then
+      consider(item, item.payload.text:sub(1, SEARCH_BYTES))
+    end
   end
 
   local ranked = {}

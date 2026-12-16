@@ -1,8 +1,14 @@
 --!nonstrict
 
 local model = require("./lib/model.luau")
+local gopass = require("./lib/gopass.luau")
+local focus = require("./lib/focus.luau")
+local run = require("./lib/run.luau").run
+local tempfiles = require("./lib/temp.luau")
 
 local MAX_RESULTS = 100
+local RENDER_WINDOW = 20
+local PAGE_SIZE = 5
 local PREVIEW_CHARS = 6000
 local LEFT_WIDTH = 300
 local IMAGE_WIDTH = 560
@@ -17,52 +23,58 @@ local function card_style()
 end
 
 local data_dir = noctalia.pluginDataDir()
-if data_dir then
-  for _, name in ipairs(noctalia.listDir(data_dir) or {}) do
-    if name == "type.txt" or name == "new-secret.txt"
-      or name:match("^new%-secret%-") or name:match("^add%-field%-") or name:match("^password%-") then
-      noctalia.removeFile(data_dir .. "/" .. name)
-    end
-  end
-end
+tempfiles.sweep(data_dir, tempfiles.PANEL_PREFIXES)
 
 local secrets, clips, visible = {}, {}, {}
 local source, query, selected = "clip", "", 1
 local input_key, refresh_token, entry_token = 0, 0, 0
 local generating, gen_token = false, 0
 local open = false
+local open_target = nil
 local loading, load_failed = false, false
 local clicked = nil
 local reveal_name, reveal_value, reveal_token = nil, nil, 0
 local entry_cache = {}
 local pending_select, pending_delete, delete_busy = nil, nil, false
-local create = { open = false, key = 0, path = "", value = "", kind = "password", reveal = false, error = "", focus = "path", busy = false, overwrite = false, fields = {}, field_seq = 0 }
-local field = { open = false, key = 0, mode = "add", target = nil, name = "", value = "", reveal = false, error = "", focus = "name", busy = false }
+local pane = "list"
+local create = { key = 0, path = "", value = "", kind = "password", reveal = false, error = "", focus = "path", busy = false, overwrite = false, fields = {}, field_seq = 0 }
+local field = { key = 0, mode = "add", target = nil, name = "", value = "", reveal = false, error = "", focus = "name", busy = false }
 local field_delete = nil
-local password_edit = { open = false, key = 0, value = "", reveal = false, error = "", busy = false }
+local password_edit = { key = 0, value = "", reveal = false, error = "", busy = false }
 
 local render, refresh, request_delete
 
 local function tr(key, subst) return noctalia.tr(key, subst) end
 local function trim(value) return noctalia.string.trim(value or "") end
+
+local function valid_field_key(key)
+  return key ~= "" and key:sub(1, 1) ~= "#" and key:find(":", 1, true) == nil
+    and key:match("^%-+$") == nil and key:find("%c") == nil
+end
 local function err_text(result)
   if result == nil or type(result.stderr) ~= "string" then return "" end
   return trim(result.stderr):sub(1, 200)
 end
 local function notify_error(title, body) noctalia.notifyError(title, body) end
 
-local function run(argv, done)
-  local function finish(result)
-    if done then done(result, result ~= nil and result.exitCode == 0) end
-  end
-  if not noctalia.runAsync(argv, finish) then finish(nil) end
-end
+local normalize_token = 0
 
-local function normalize_history(value)
+local function normalize_history(value, done)
+  normalize_token = normalize_token + 1
+  local token = normalize_token
+  local raw = {}
+  if type(value) == "table" then
+    for _, entry in ipairs(value) do
+      if type(entry) == "table" and type(entry.ts) == "number" then raw[#raw + 1] = entry end
+    end
+  end
   local list = {}
-  if type(value) ~= "table" then return list end
-  for _, entry in ipairs(value) do
-    if type(entry) == "table" and type(entry.ts) == "number" then
+  local index = 1
+  local function step()
+    if token ~= normalize_token or not open then return end
+    local stop = math.min(index + 19, #raw)
+    for i = index, stop do
+      local entry = raw[i]
       local item
       if type(entry.text) == "string" then
         item = model.text_item(entry.text, entry.ts)
@@ -74,18 +86,41 @@ local function normalize_history(value)
         list[#list + 1] = item
       end
     end
+    index = stop + 1
+    if index <= #raw then
+      run({ "sleep", "0.001" }, function(_, ok)
+        if ok then step() else done(model.sort_pinned(list)) end
+      end)
+    else
+      done(model.sort_pinned(list))
+    end
   end
-  return model.sort_pinned(list)
+  step()
 end
 
-local function age_label(ts)
-  local age = model.age(ts, noctalia.nowMs())
+local function age_label(ts, now)
+  local age = model.age(ts, now or noctalia.nowMs())
   if age == nil then return "" end
   if age.key == "now" then return tr("panel.age.now") end
   return tr("panel.age." .. age.key, { count = tostring(age.count) })
 end
 
 local function selected_item() return visible[selected] end
+
+local function forget_entry(item)
+  if item ~= nil then
+    item.entry = nil
+    item.fields = nil
+    item.entry_error = nil
+    item.loading = nil
+  end
+end
+
+local function forget_entries(keep_id)
+  for _, item in ipairs(secrets) do
+    if item.id ~= keep_id then forget_entry(item) end
+  end
+end
 
 local function rebuild()
   local previous = selected_item()
@@ -98,6 +133,8 @@ local function rebuild()
     end
   end
   selected = math.min(selected, math.max(#visible, 1))
+  entry_cache = {}
+  forget_entries(selected_item() and selected_item().id)
 end
 
 local function write_secret_digest(text)
@@ -106,34 +143,117 @@ local function write_secret_digest(text)
   noctalia.state.set("secret_clear_at", seconds > 0 and (noctalia.nowMs() + seconds * 1000) or 0)
 end
 
-local function paste_after_close(focus)
-  local prefix = ""
-  if type(focus) == "number" then
-    prefix = "niri msg action focus-window --id " .. math.floor(focus) .. " >/dev/null 2>&1; sleep 0.2; "
-  end
-  run({ "sh", "-c", prefix .. "if command -v wtype >/dev/null 2>&1; then wtype -M ctrl -k v -m ctrl; else ydotool key 29:1 47:1 47:0 29:0; fi" })
+local TYPE_CMD = focus.wait_command("2") .. 'rc=4; if command -v wtype >/dev/null 2>&1; then wtype - < "$1"; rc=$?; fi; if [ $rc -ne 0 ] && command -v ydotool >/dev/null 2>&1; then ydotool type -f "$1"; rc=$?; fi; rm -f "$1"; exit $rc'
+local PASTE_CMD = focus.wait_command("1") .. 'rc=4; if command -v wtype >/dev/null 2>&1; then wtype -M ctrl -k v -m ctrl; rc=$?; fi; if [ $rc -ne 0 ] && command -v ydotool >/dev/null 2>&1; then ydotool key 29:1 47:1 47:0 29:0; rc=$?; fi; exit $rc'
+
+local function paste_after_close(target)
+  run({ "sh", "-c", PASTE_CMD, "sh", tostring(target) }, function(result, ok)
+    if ok then return end
+    if result ~= nil and result.exitCode == 3 then
+      noctalia.log("sesame: paste target changed before input")
+      notify_error(tr("notify.paste_failed"), tr("notify.paste_failed_body"))
+    else
+      notify_error(tr("notify.paste_input_failed"), tr("notify.paste_input_failed_body"))
+    end
+  end)
 end
 
-local function close_and_paste(paste, focus)
+local function close_and_paste(paste)
+  if not paste then panel.close() return end
   panel.close()
-  if paste then paste_after_close(focus) end
-end
-
-local function copy(value, mime, sensitive)
-  if not noctalia.copyToClipboard(value, mime) then
-    notify_error(tr("notify.copy_failed"), tr("panel.title"))
-    return false
+  if open_target == nil then
+    noctalia.log("sesame: paste target window was not captured")
+    notify_error(tr("notify.paste_failed"), tr("notify.paste_failed_body"))
+    return
   end
-  if sensitive then write_secret_digest(value) end
-  return true
+  paste_after_close(open_target)
 end
 
-local function copy_text(text, sensitive, paste, focus)
-  if not copy(text, "text/plain", sensitive) then return end
-  close_and_paste(paste, focus)
+local SENSITIVE_COPY = 'wl-copy --sensitive --type "$2" < "$1"; rc=$?; rm -f "$1"; exit $rc'
+local sensitive_supported = nil
+
+local function copy_fallback(value, mime)
+  if noctalia.copyToClipboard(value, mime) then return true end
+  notify_error(tr("notify.copy_failed"), tr("panel.title"))
+  return false
 end
 
-local function copy_image(item, paste, focus)
+local function copy_secret(value, mime, done)
+  local finished = false
+  local function finish(ok)
+    if finished then return ok end
+    finished = true
+    if done then done(ok) end
+    return ok
+  end
+  write_secret_digest(value)
+  local function fail()
+    noctalia.state.set("secret_digest", nil)
+    noctalia.state.set("secret_clear_at", 0)
+    notify_error(tr("notify.sensitive_failed"), tr("notify.sensitive_failed_body"))
+    return finish(false)
+  end
+  if sensitive_supported == false or data_dir == nil then return fail() end
+  local function attempt(retry)
+    local path = tempfiles.write(data_dir, "copy", value)
+    if not path then return fail() end
+    local started = noctalia.runAsync({ "sh", "-c", SENSITIVE_COPY, "sh", path, mime }, function(result)
+      noctalia.removeFile(path)
+      if result ~= nil and result.exitCode == 0 then
+        sensitive_supported = true
+        return finish(true)
+      end
+      if retry and result ~= nil then return attempt(false) end
+      return fail()
+    end)
+    if not started then
+      if finished then return true end
+      noctalia.removeFile(path)
+      if retry then return attempt(false) end
+      return fail()
+    end
+    return true
+  end
+  return attempt(true)
+end
+
+local function copy(value, mime, sensitive, done)
+  if sensitive then return copy_secret(value, mime, done) end
+  local ok = copy_fallback(value, mime)
+  if done then done(ok) end
+  return ok
+end
+
+local function warn_sensitive()
+  if noctalia.state.get("sensitive_warned") then return end
+  noctalia.state.set("sensitive_warned", true)
+  noctalia.notify(tr("panel.title"), tr("notify.sensitive_unavailable"))
+end
+
+local function probe_sensitive()
+  if sensitive_supported ~= nil then return end
+  if not noctalia.commandExists("wl-copy") then
+    sensitive_supported = false
+    warn_sensitive()
+    return
+  end
+  run({ "wl-copy", "--help" }, function(result)
+    if sensitive_supported ~= nil then return end
+    local text = result ~= nil and ((result.stdout or "") .. (result.stderr or "")) or ""
+    sensitive_supported = text:find("--sensitive", 1, true) ~= nil
+    if not sensitive_supported then warn_sensitive() end
+  end)
+end
+
+probe_sensitive()
+
+local function copy_text(text, sensitive, paste)
+  copy(text, "text/plain", sensitive, function(ok)
+    if ok then close_and_paste(paste) end
+  end)
+end
+
+local function copy_image(item, paste)
   local mimes = { png = "image/png", jpg = "image/jpeg", webp = "image/webp" }
   local mime = mimes[item.image.ext] or "image/png"
   run({ "sh", "-c", 'wl-copy --type "$2" < "$1"', "sh", item.image.path, mime }, function(_, ok)
@@ -141,7 +261,7 @@ local function copy_image(item, paste, focus)
       notify_error(tr("notify.image_copy_failed"), tr("panel.image"))
       return
     end
-    close_and_paste(paste, focus)
+    close_and_paste(paste)
   end)
 end
 
@@ -151,16 +271,27 @@ local function type_text(text)
     notify_error(tr("notify.type_failed"), tr("panel.title"))
     return
   end
-  local path = dir .. "/type.txt"
-  if not noctalia.writeFile(path, text) then
+  local path = tempfiles.write(dir, "type", text)
+  if not path then
     notify_error(tr("notify.type_failed"), tr("panel.title"))
     return
   end
+  local target = open_target
   panel.close()
-  run({ "sh", "-c", 'sleep 0.2; if command -v wtype >/dev/null 2>&1; then wtype - < "$1"; else ydotool type -f "$1"; fi; rm -f "$1"', "sh", path }, function(_, ok)
-    if not ok then
-      noctalia.removeFile(path)
-      notify_error(tr("notify.type_failed"), tr("panel.title"))
+  if target == nil then
+    noctalia.log("sesame: type target window was not captured")
+    noctalia.removeFile(path)
+    notify_error(tr("notify.focus_failed"), tr("notify.focus_failed_body"))
+    return
+  end
+  run({ "sh", "-c", TYPE_CMD, "sh", path, tostring(target) }, function(result, ok)
+    if ok then return end
+    noctalia.removeFile(path)
+    if result ~= nil and result.exitCode == 3 then
+      noctalia.log("sesame: type target changed before input")
+      notify_error(tr("notify.focus_failed"), tr("notify.focus_failed_body"))
+    else
+      notify_error(tr("notify.input_failed"), tr("notify.input_failed_body"))
     end
   end)
 end
@@ -183,7 +314,7 @@ end
 local function with_entry(name, callback)
   local cached = entry_cache[name]
   if cached ~= nil then callback(cached) return end
-  run({ "gopass", "show", "-n", name }, function(result, ok)
+  run(gopass.show_entry_argv(name), function(result, ok)
     if not ok then callback(nil, err_text(result)) return end
     local entry = model.parse_entry(result.stdout)
     entry_cache[name] = entry
@@ -197,6 +328,7 @@ local function apply_entry(item, entry)
   item.username = model.field_by_key(entry.fields, "username")
   if item.username ~= nil and item.username ~= "" then item.search = item.title .. " " .. item.username end
   item.entry_error = nil
+  item.loading = nil
 end
 
 local function load_entry(item, force)
@@ -212,16 +344,23 @@ local function load_entry(item, force)
     return
   end
   item.entry_error = nil
+  item.loading = true
   render()
   local started = noctalia.runAsync({ "sleep", "0.15" }, function()
     if token ~= entry_token or not open then return end
     with_entry(name, function(entry, reason)
       if token ~= entry_token or not open then return end
-      if entry ~= nil then apply_entry(item, entry) else item.entry_error = reason ~= "" and reason or tr("notify.read_failed") end
+      item.loading = nil
+      if entry ~= nil then
+        apply_entry(item, entry)
+      else
+        item.entry_error = reason ~= "" and reason or tr("notify.read_failed")
+      end
       render()
     end)
   end)
   if not started then
+    item.loading = nil
     item.entry_error = tr("notify.read_failed")
     render()
   end
@@ -229,15 +368,17 @@ end
 
 local function copy_field(value, sensitive, label)
   if type(value) ~= "string" or value == "" then return end
-  if not copy(value, "text/plain", sensitive) then return end
-  noctalia.notify(tr("panel.title"), tr("panel.field.copy_done", { field = label }))
+  copy(value, "text/plain", sensitive, function(ok)
+    if ok then noctalia.notify(tr("panel.title"), tr("panel.field.copy_done", { field = label })) end
+  end)
 end
 
 local function reset_field()
-  field = { open = false, key = field.key + 1, mode = "add", target = nil, name = "", value = "", reveal = false, error = "", focus = "name", busy = false }
-  password_edit = { open = false, key = password_edit.key + 1, value = "", reveal = false, error = "", busy = false }
+  field = { key = field.key + 1, mode = "add", target = nil, name = "", value = "", reveal = false, error = "", focus = "name", busy = false }
+  password_edit = { key = password_edit.key + 1, value = "", reveal = false, error = "", busy = false }
   field_delete = nil
   generating, gen_token = false, gen_token + 1
+  if pane == "field" or pane == "password" then pane = "list" end
 end
 
 local function hide_reveal(redraw)
@@ -259,7 +400,7 @@ end
 
 local function toggle_reveal(item)
   if item == nil or item.kind ~= "secret" then return end
-  if field.open or password_edit.open then return end
+  if pane ~= "list" then return end
   if reveal_name == item.payload.name then hide_reveal() return end
   local cached = entry_cache[item.payload.name]
   if cached ~= nil and cached.password ~= "" then reveal(item, cached.password) return end
@@ -275,14 +416,13 @@ local function activate(item, action)
   if item == nil then return end
   local chosen = action or noctalia.getConfig("default_action") or "copy"
   local paste = chosen == "paste"
-  local focus = paste and noctalia.state.get("focus_window") or nil
-  if item.kind == "image" then copy_image(item, paste, focus) return end
+  if item.kind == "image" then copy_image(item, paste) return end
   if item.kind == "text" then
-    if chosen == "type" then type_text(item.payload.text) else copy_text(item.payload.text, false, paste, focus) end
+    if chosen == "type" then type_text(item.payload.text) else copy_text(item.payload.text, false, paste) end
     return
   end
   with_secret(item.payload.name, function(value)
-    if chosen == "type" then type_text(value) else copy_text(value, true, paste, focus) end
+    if chosen == "type" then type_text(value) else copy_text(value, true, paste) end
   end)
 end
 
@@ -307,16 +447,16 @@ end
 local function toggle_pin()
   local item = selected_item()
   if item == nil or item.source ~= "clip" then return end
+  local pinned = item.pinned ~= true
   if item.kind == "image" then
-    noctalia.state.set("history_pin", { image_hash = item.image.hash })
+    noctalia.state.set("history_pin", { image_hash = item.image.hash, pinned = pinned })
   else
-    noctalia.state.set("history_pin", { text = item.payload.text })
+    noctalia.state.set("history_pin", { text = item.payload.text, pinned = pinned })
   end
 end
 
 local function reset_create(is_open)
   create = {
-    open = is_open == true,
     key = create.key + 1,
     path = "",
     value = "",
@@ -330,15 +470,20 @@ local function reset_create(is_open)
     fields = { { id = 1, key = "", value = "" } },
   }
   generating, gen_token = false, gen_token + 1
+  if is_open == true then
+    pane = "create"
+  elseif pane == "create" then
+    pane = "list"
+  end
 end
 
 local function write_secret(prefix, name, content, done)
   local dir = noctalia.pluginDataDir()
   if not dir then done(false, "start") return end
-  local temp = dir .. "/" .. prefix .. "-" .. tostring(noctalia.nowMs()) .. ".txt"
-  if not noctalia.writeFile(temp, content) then done(false, "write") return end
-  run({ "sh", "-c", INSERT, "sh", name, temp }, function(result, ok)
-    noctalia.removeFile(temp)
+  local path = tempfiles.write(dir, prefix, content)
+  if not path then done(false, "write") return end
+  run({ "sh", "-c", INSERT, "sh", name, path }, function(result, ok)
+    noctalia.removeFile(path)
     local reason = err_text(result)
     done(ok, ok and "" or (reason ~= "" and reason or "save"))
   end)
@@ -354,9 +499,16 @@ local function save_error(reason, key)
 end
 
 local function write_entry(name, prefix, mutate, done)
-  run({ "gopass", "show", "-n", name }, function(result, ok)
+  run(gopass.show_entry_argv(name), function(result, ok)
     if not ok then done(false, "read") return end
-    write_secret(prefix, name, mutate(result.stdout), done)
+    local raw = result.stdout or ""
+    local content, reason = mutate(raw)
+    if content == nil then done(false, reason or "duplicate") return end
+    run(gopass.show_entry_argv(name), function(check, checked)
+      if not checked then done(false, "read") return end
+      if (check.stdout or "") ~= raw then done(false, "changed") return end
+      write_secret(prefix, name, content, done)
+    end)
   end)
 end
 
@@ -367,20 +519,22 @@ end
 
 local function save_created()
   if create.busy then return end
-  local name = trim(create.path)
-  local bad_name = name == "" or name:sub(1, 1) == "/"
+  local name = trim(create.path):gsub("/+$", "")
+  local bad_name = name == "" or name:sub(1, 1) == "/" or name:sub(1, 1) == "-"
+    or name:find("%c") ~= nil or name:find("//", 1, true) ~= nil or #name > 512
   for segment in name:gmatch("[^/]+") do
-    if segment == ".." then bad_name = true end
+    if segment == ".." or segment == "." then bad_name = true end
   end
   if bad_name then create_error("panel.create_error_path") return end
   if create.value == "" then create_error("panel.create_error_value") return end
   if loading or load_failed then create_error("panel.create_error_loading") return end
   local fields = {}
   local seen = {}
+  if create.kind == "key" then seen["kind"] = true end
   for _, row in ipairs(create.fields) do
     local key = trim(row.key)
     if row.value ~= "" then
-      if key == "" or key:match("^[%w_%.%-]+$") == nil then
+      if not valid_field_key(key) then
         create_error("panel.field.error_key")
         return
       end
@@ -453,22 +607,15 @@ end
 local function save_field(item)
   if field.busy or item == nil or item.kind ~= "secret" then return end
   local key = trim(field.name)
-  if key == "" or key:match("^[%w_%.%-]+$") == nil then field_error("panel.field.error_key") return end
+  if not valid_field_key(key) then field_error("panel.field.error_key") return end
   if field.value == "" then field_error("panel.field.error_value") return end
   local mode, target, value = field.mode, field.target, field.value
-  if mode == "edit" then
-    for _, existing in ipairs(item.entry and item.entry.fields or {}) do
-      if existing.key:lower() == key:lower() and existing.key:lower() ~= (target or ""):lower() then
-        field_error("panel.field.error_duplicate")
-        return
-      end
-    end
-  end
   local name = item.payload.name
   field.busy = true
   field.error = ""
   render()
   write_entry(name, "add-field", function(raw)
+    if model.field_in_entry(raw, key, mode == "edit" and target or nil) then return nil, "duplicate" end
     if mode == "edit" then return model.set_field(raw, target, key, value) end
     return model.append_field(raw, key, value)
   end, function(inserted, reason)
@@ -478,6 +625,18 @@ local function save_field(item)
       reset_field()
       noctalia.notify(tr("panel.title"), tr(mode == "edit" and "panel.field.updated" or "panel.field.added", { key = key }))
       load_entry(item, true)
+      return
+    end
+    if reason == "duplicate" then
+      field_error("panel.field.error_duplicate")
+      return
+    end
+    if reason == "missing" then
+      field_error("panel.field.error_missing")
+      return
+    end
+    if reason == "changed" then
+      field_error("panel.field.error_changed")
       return
     end
     field.error = reason == "read" and tr("panel.field.error_read") or save_error(reason, "panel.field.error_save")
@@ -502,6 +661,10 @@ local function delete_field(item, key)
     end
     if reason == "read" then
       notify_error(tr("panel.field.error_read"), name)
+    elseif reason == "missing" then
+      notify_error(tr("panel.field.error_missing"), name)
+    elseif reason == "changed" then
+      notify_error(tr("panel.field.error_changed"), name)
     else
       notify_error(tr("panel.field.delete_failed"), save_error(reason, "panel.field.error_save"))
     end
@@ -512,8 +675,8 @@ end
 local function open_field(item, entry_field)
   if item == nil or item.kind ~= "secret" then return end
   reset_field()
+  pane = "field"
   field = {
-    open = true,
     key = field.key,
     mode = entry_field ~= nil and "edit" or "add",
     target = entry_field ~= nil and entry_field.key or nil,
@@ -549,15 +712,20 @@ local function save_password(item)
       load_entry(item, true)
       return
     end
-    password_edit.error = reason == "read" and tr("panel.field.error_read") or save_error(reason, "panel.password.error_save")
+    if reason == "changed" then
+      password_edit.error = tr("panel.field.error_changed")
+    else
+      password_edit.error = reason == "read" and tr("panel.field.error_read") or save_error(reason, "panel.password.error_save")
+    end
     render()
   end)
 end
 
 local function open_password_edit(item)
-  if create.open or item == nil or item.kind ~= "secret" then return end
+  if pane ~= "list" or item == nil or item.kind ~= "secret" then return end
   reset_field()
-  password_edit = { open = true, key = password_edit.key, value = "", reveal = false, error = "", busy = false }
+  pane = "password"
+  password_edit = { key = password_edit.key, value = "", reveal = false, error = "", busy = false }
   hide_reveal(false)
   render()
 end
@@ -683,7 +851,7 @@ local function form_pane(title, fields, error, actions, opts)
   return col(children, props)
 end
 
-local function item_meta(item)
+local function item_meta(item, with_lines, now)
   if item.kind == "secret" then
     if item.username ~= nil and item.username ~= "" then
       if item.subtitle ~= "" then return tr("panel.meta.secret_user", { user = item.username, folder = item.subtitle }) end
@@ -692,7 +860,7 @@ local function item_meta(item)
     if item.subtitle ~= "" then return tr("panel.meta.secret", { folder = item.subtitle }) end
     return tr("panel.meta.secret_plain")
   end
-  local age = age_label(item.ts)
+  local age = age_label(item.ts, now)
   local prefix = age ~= "" and (age .. " · ") or ""
   if item.kind == "image" then
     local size = model.size_label(item.image.size)
@@ -702,23 +870,27 @@ local function item_meta(item)
     end
     return prefix .. size .. " · " .. ext
   end
-  return tr("panel.meta.text", { age = prefix, size = model.size_label(#item.payload.text), lines = tostring(model.line_count(item.payload.text)) })
+  local size = model.size_label(#item.payload.text)
+  if with_lines == false then return tr("panel.meta.text_short", { age = prefix, size = size }) end
+  return tr("panel.meta.text", { age = prefix, size = size, lines = tostring(model.line_count(item.payload.text)) })
 end
 
-local function focus_row(item, index, click_id)
+local function focus_row(item, index, click_id, load)
   if selected ~= index then
+    forget_entry(selected_item())
     hide_reveal(false)
     reset_field()
+    entry_cache = {}
   end
   clicked = click_id
   selected = index
   render()
-  load_entry(item)
+  if load ~= false then load_entry(item) end
 end
 
-local function render_row(item, index)
+local function render_row(item, index, now)
   local known = item.kind == "secret" and (item.entry or entry_cache[item.payload.name]) or nil
-  local title = label(item.kind == "image" and tr("panel.image") or item.title, { maxLines = 1, fontWeight = index == selected and "medium" or "regular" })
+  local title = label(item.kind == "image" and tr("panel.image") or item.title, { maxLines = 1, fontWeight = index == selected and "medium" or nil })
   local title_line = entry_kind(known) == "key"
     and row({ title, label(tr("panel.kind.key"), { fontSize = 10, color = "on_surface_variant" }) }, { gap = 6, align = "center" })
     or title
@@ -726,7 +898,7 @@ local function render_row(item, index)
     glyph(item.kind == "image" and "photo" or item.kind == "secret" and "key" or "file-text", 16, item.kind == "secret" and "primary" or "on_surface_variant"),
     col({
       title_line,
-      label(item_meta(item), { fontSize = 11, color = "on_surface_variant", maxLines = 1 }),
+      label(item_meta(item, false, now), { fontSize = 11, color = "on_surface_variant", maxLines = 1 }),
     }, { gap = 1, flexGrow = 1 }),
   }
   if item.pinned == true then children[#children + 1] = glyph("pin-filled", 12, "primary") end
@@ -739,7 +911,7 @@ local function render_row(item, index)
     radius = 8,
     fill = index == selected and "primary/0.18" or nil,
     onClick = function()
-      if create.open then return end
+      if pane == "create" then return end
       if clicked == item.id and selected == index then
         activate(item, "paste")
       else
@@ -747,8 +919,8 @@ local function render_row(item, index)
       end
     end,
     onHover = function(state)
-      if create.open then return end
-      if state == "true" and selected ~= index then focus_row(item, index, nil) end
+      if pane ~= "list" then return end
+      if state == "true" and selected ~= index then focus_row(item, index, nil, false) end
     end,
   }, children)
 end
@@ -762,7 +934,11 @@ local function empty_list()
   elseif query ~= "" then
     title = tr("panel.empty_search")
   elseif source == "clip" then
-    title, hint = tr("panel.empty_clipboard"), tr("panel.empty_hint")
+    if type(noctalia.state.get("history_error")) == "string" then
+      title, hint = tr("panel.history_error"), tr("panel.history_error_hint")
+    else
+      title, hint = tr("panel.empty_clipboard"), tr("panel.empty_hint")
+    end
   else
     title, hint = tr("panel.empty_secrets"), tr("panel.empty_secrets_hint")
   end
@@ -912,8 +1088,8 @@ local function password_edit_pane(item)
 end
 
 local function secret_fields(item)
-  if password_edit.open then return password_edit_pane(item) end
-  if field.open then return field_pane(item) end
+  if pane == "password" then return password_edit_pane(item) end
+  if pane == "field" then return field_pane(item) end
   local fill, colors = card_style()
   local entry = item.entry
   local revealed = reveal_name == item.payload.name and reveal_value ~= nil
@@ -922,7 +1098,7 @@ local function secret_fields(item)
     rows[1] = field_row(tr(entry_kind(entry) == "key" and "panel.kind.key" or "panel.kind.password"), revealed and reveal_value or string.rep("•", 8), true, entry.password, colors, "row-password",
       function() open_password_edit(item) end, nil, { shown = revealed, on_toggle = function() toggle_reveal(item) end })
     for _, entry_field in ipairs(entry.fields) do
-      rows[#rows + 1] = field_row(entry_field.key, entry_field.value, false, entry_field.value, colors, nil,
+      rows[#rows + 1] = field_row(entry_field.key, entry_field.value, true, entry_field.value, colors, nil,
         function() open_field(item, entry_field) end,
         function()
           field_delete = entry_field.key
@@ -938,7 +1114,8 @@ local function secret_fields(item)
   header[#header + 1] = button(tr("panel.field.add"), function() open_field(item) end, { glyph = "plus", variant = "ghost", controlSize = "sm" })
   local children = { row(header, { gap = 8, align = "center" }) }
   if entry == nil and item.entry_error == nil then
-    children[#children + 1] = label(tr("panel.field.loading"), { fontSize = 11, color = colors.muted })
+    local key = item.loading == true and "panel.field.loading" or "panel.field.select_to_load"
+    children[#children + 1] = label(tr(key), { fontSize = 11, color = colors.muted })
   elseif item.entry_error ~= nil then
     children[#children + 1] = label(tr("panel.field.error", { error = item.entry_error }), { fontSize = 11, color = "error", maxLines = 2 })
   end
@@ -981,7 +1158,7 @@ local function secret_actions(item)
   return col(children, { key = "secret-actions", flexGrow = 0, fill = fill, border = "outline_variant/0.25", borderWidth = 1, radius = 12, padding = 16, gap = 10, align = "stretch" })
 end
 
-local function preview_pane(item)
+local function preview_pane(item, now)
   if item == nil then
     local fill, colors = card_style()
     return col({
@@ -994,7 +1171,7 @@ local function preview_pane(item)
     row({
       col({
         label(item.kind == "image" and tr("panel.image_item") or item.kind == "secret" and item.title or tr("panel.text_item"), { fontSize = 14, fontWeight = "bold", maxLines = 1 }),
-        label(item_meta(item), { fontSize = 11, color = "on_surface_variant", maxLines = 1 }),
+        label(item_meta(item, nil, now), { fontSize = 11, color = "on_surface_variant", maxLines = 1 }),
       }, { gap = 2, flexGrow = 1 }),
       icon("close", tr("panel.close"), function() panel.close() end),
     }, { align = "center", gap = 8 }),
@@ -1170,38 +1347,48 @@ local function show_source(next)
 end
 
 render = function()
+  local now = noctalia.nowMs()
   local rows = {}
-  for index, item in ipairs(visible) do rows[#rows + 1] = render_row(item, index) end
+  if #visible > 0 then
+    local first = math.max(1, math.min(selected - math.floor(RENDER_WINDOW / 2), #visible - RENDER_WINDOW + 1))
+    local last = math.min(#visible, first + RENDER_WINDOW - 1)
+    for index = first, last do rows[#rows + 1] = render_row(visible[index], index, now) end
+  end
   local current = selected_item()
   local list = #rows == 0 and empty_list() or scroll(rows, { flexGrow = 1, gap = 2, revealKey = current and ("row-" .. current.id) or "" })
+  local history_error = noctalia.state.get("history_error")
+  local list_block = list
+  if type(history_error) == "string" and #rows > 0 then
+    list_block = col({ label(tr("panel.history_error"), { fontSize = 12, color = "error" }), list }, { flexGrow = 1, gap = 4 })
+  end
   local tabs = row({
     button(tr("panel.tab.clipboard") .. "  " .. tostring(#clips), function() show_source("clip") end, { variant = source == "clip" and "primary" or "ghost", controlSize = "sm" }),
     button(tr("panel.tab.secrets") .. "  " .. tostring(#secrets), function() show_source("secret") end, { variant = source == "secret" and "primary" or "ghost", controlSize = "sm" }),
   }, { gap = 6, align = "center" })
   local left = {
     tabs,
-    input("query_" .. tostring(input_key), query, source == "clip" and tr("panel.placeholder_clip") or tr("panel.placeholder_secret"), not create.open, set_query, function() activate_current(nil) end),
-    list,
+    input("query_" .. tostring(input_key), query, source == "clip" and tr("panel.placeholder_clip") or tr("panel.placeholder_secret"), pane ~= "create", set_query, function() activate_current(nil) end),
+    list_block,
   }
   if source == "secret" then
     left[#left + 1] = row({
-      button(tr("panel.new_secret"), open_create, { glyph = "plus", flexGrow = 1, enabled = not create.open, controlSize = "sm" }),
+      button(tr("panel.new_secret"), open_create, { glyph = "plus", flexGrow = 1, enabled = pane ~= "create", controlSize = "sm" }),
       icon("refresh", tr("panel.refresh"), refresh),
     }, { gap = 6, align = "center" })
   end
   panel.render(row({
     col(left, { width = LEFT_WIDTH, gap = 10, align = "stretch" }),
     ui.separator({ orientation = "vertical" }),
-    col({ create.open and source == "secret" and create_pane() or preview_pane(current) }, { flexGrow = 1, gap = 10, align = "stretch" }),
+    col({ pane == "create" and source == "secret" and create_pane() or preview_pane(current, now) }, { flexGrow = 1, gap = 10, align = "stretch" }),
   }, { flexGrow = 1, gap = 14, align = "stretch" }))
 end
 
-refresh = function()
+local function refresh_list()
   if not open then return end
-  hide_reveal(false)
+  local previous = selected_item()
+  local previous_id = previous and previous.id
   entry_cache = {}
   entry_token = entry_token + 1
-  reset_field()
   loading, load_failed = true, false
   refresh_token = refresh_token + 1
   local token = refresh_token
@@ -1232,9 +1419,22 @@ refresh = function()
       end
       pending_select = nil
     end
-    render()
-    if source == "secret" then load_entry(selected_item()) end
+    if (pane == "field" or pane == "password") and previous_id ~= nil
+      and (selected_item() == nil or selected_item().id ~= previous_id) then
+      reset_field()
+    end
+    if source == "secret" then
+      render()
+      load_entry(selected_item())
+    end
   end)
+end
+
+refresh = function()
+  if not open then return end
+  hide_reveal(false)
+  reset_field()
+  refresh_list()
 end
 
 request_delete = function(name)
@@ -1258,8 +1458,34 @@ request_delete = function(name)
   end)
 end
 
+local function capture_target()
+  open_target = nil
+  run({ "niri", "msg", "--json", "windows" }, function(result, ok)
+    local windows = nil
+    if ok and result ~= nil and type(result.stdout) == "string" then
+      windows = noctalia.json.decode(result.stdout)
+    end
+    open_target = ok and focus.pick_target(windows) or nil
+    if open_target == nil then
+      noctalia.log("sesame: could not capture the window behind the panel")
+    end
+  end)
+end
+
+local function load_open_state()
+  if not open then return end
+  normalize_history(noctalia.state.get("history"), function(list)
+    if not open then return end
+    clips = list
+    rebuild()
+    render()
+  end)
+end
+
 function onOpen(context)
   open = true
+  pane = "list"
+  tempfiles.sweep(noctalia.pluginDataDir(), tempfiles.PANEL_PREFIXES)
   input_key = input_key + 1
   source = "clip"
   query = type(context) == "string" and context or ""
@@ -1267,22 +1493,31 @@ function onOpen(context)
   delete_busy = false
   reset_selection()
   reset_create()
-  clips = normalize_history(noctalia.state.get("history"))
-  refresh()
+  refresh_list()
+  run({ "sleep", "0.01" }, function(_, ok)
+    if ok then load_open_state() end
+  end)
+  capture_target()
 end
 
 function onClose()
   open = false
   reset_field()
   reset_create()
+  pane = "list"
   hide_reveal()
+  entry_cache = {}
+  clips, secrets, visible = {}, {}, {}
+  selected, clicked, pending_delete, pending_select = 1, nil, nil, nil
 end
 
 local function move(delta)
   if #visible == 0 then return end
   clicked = nil
+  forget_entry(selected_item())
   hide_reveal(false)
   reset_field()
+  entry_cache = {}
   selected = math.min(math.max(selected + delta, 1), #visible)
   render()
   load_entry(selected_item())
@@ -1290,17 +1525,19 @@ end
 
 function onKey(chord, pressed)
   if pressed == false or pressed == "false" then return end
-  if create.open then
+  if pane == "create" then
     if chord == "Ctrl+n" then cancel_create() end
     return
   end
-  if field.open and (chord == "Up" or chord == "Down") then
-    return
-  end
+  if pane == "field" or pane == "password" then return end
   if chord == "Up" then
     move(-1)
   elseif chord == "Down" then
     move(1)
+  elseif chord == "PageUp" or chord == "Page_Up" then
+    move(-PAGE_SIZE)
+  elseif chord == "PageDown" or chord == "Page_Down" then
+    move(PAGE_SIZE)
   elseif chord == "Ctrl+Return" then
     activate_current("type")
   elseif chord == "Ctrl+d" then
@@ -1322,9 +1559,15 @@ function onIpc(event, _payload)
 end
 
 noctalia.state.watch("history", function(value)
-  clips = normalize_history(value)
-  if open then
+  if not open then return end
+  normalize_history(value, function(list)
+    if not open then return end
+    clips = list
     rebuild()
     render()
-  end
+  end)
+end)
+
+noctalia.state.watch("history_error", function(_)
+  if open then refresh_list() end
 end)
