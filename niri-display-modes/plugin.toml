@@ -1,0 +1,27 @@
+id = "jerichosiahaya/niri-display-modes"
+name = "Display Modes"
+version = "0.1.0"
+plugin_api = 43
+author = "jerichosiahaya"
+license = "MIT"
+dependencies = ["niri", "python3", "wl-mirror", "notify-send"]
+tags = ["niri", "system", "panel", "shortcut"]
+icon = "device-desktop"
+description = "Switch between laptop, duplicate, extend and external display modes."
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 420
+height = 430
+placement = "attached"
+position = "auto"
+open_near_click = true
+
+[[service]]
+id = "status"
+entry = "service.luau"
+
+[[shortcut]]
+id = "displays"
+entry = "shortcut.luau"
