@@ -1,0 +1,120 @@
+{
+  "bar": {
+    "empty": "—",
+    "title": "Antigravity",
+    "tooltip_text": "Antigravity — {text}"
+  },
+  "colors": {
+    "error": "Error (red)",
+    "neutral": "Neutral (on surface)",
+    "primary": "Primary",
+    "secondary": "Secondary",
+    "tertiary": "Tertiary"
+  },
+  "countdown": {
+    "days_hours": "in {days}d {hours}h",
+    "hours_mins": "in {hours}h {mins}m",
+    "less_than_min": "in < 1m",
+    "mins": "in {mins}m",
+    "now": "now"
+  },
+  "field": {
+    "resets": "Resets"
+  },
+  "panel": {
+    "refresh": "Refresh",
+    "title": "Antigravity quota"
+  },
+  "settings": {
+    "agy_path": {
+      "description": "Optional path or command name for the Antigravity CLI. Leave empty to use agy on PATH or ~/.local/bin/agy.",
+      "label": "agy binary"
+    },
+    "bar_mode": {
+      "description": "Which quota windows the bar widget shows.",
+      "label": "Windows shown",
+      "option": {
+        "both": "Five-hour and weekly",
+        "five_hour": "Five-hour",
+        "none": "Icon only",
+        "tightest": "Tightest window",
+        "weekly": "Weekly"
+      }
+    },
+    "bar_width": {
+      "description": "Width in pixels of each inline progress bar in horizontal bars.",
+      "label": "Progress bar width (px)"
+    },
+    "critical_percent": {
+      "description": "Used share at or above which the indicator turns red.",
+      "label": "Critical at (% used)"
+    },
+    "display_mode": {
+      "description": "Whether bars, tooltips, and the panel show remaining or used quota.",
+      "label": "Quota reading",
+      "option": {
+        "remaining": "Remaining",
+        "used": "Used"
+      }
+    },
+    "group": {
+      "description": "Part of the model group name to show on the bar, such as Gemini or Claude.",
+      "label": "Model group"
+    },
+    "ok_color": {
+      "description": "Theme colour role while quota usage stays below the warning threshold.",
+      "label": "Healthy colour"
+    },
+    "refresh_interval_sec": {
+      "description": "How often agy usage --json runs in the background.",
+      "label": "Refresh interval (seconds)"
+    },
+    "show_bar": {
+      "description": "Draw an inline progress bar for each window.",
+      "label": "Show progress bars"
+    },
+    "show_icon": {
+      "description": "Show the Google icon at the start of the widget.",
+      "label": "Show icon"
+    },
+    "show_percent": {
+      "description": "Show the percentage value next to each bar.",
+      "label": "Show percentage"
+    },
+    "show_reset": {
+      "description": "Print the time until reset next to each consumed window in horizontal bars.",
+      "label": "Show reset countdown"
+    },
+    "show_window_labels": {
+      "description": "Show the 5h and wk labels in front of each window.",
+      "label": "Show window labels"
+    },
+    "warn_color": {
+      "description": "Theme colour role once quota usage reaches the warning threshold.",
+      "label": "Warning colour"
+    },
+    "warn_percent": {
+      "description": "Used share at or above which the indicator switches to the warning colour.",
+      "label": "Warn at (% used)"
+    }
+  },
+  "status": {
+    "bad_response": "unexpected output from agy usage",
+    "empty": "No quota groups reported.",
+    "failed": "agy usage failed; sign in by running agy",
+    "loading": "Loading...",
+    "missing": "agy not found on PATH or ~/.local/bin/agy; set agy_path in plugin settings",
+    "missing_custom": "agy not found at {path}",
+    "timeout": "agy usage timed out"
+  },
+  "tooltip": {
+    "left": "{percent} left",
+    "used": "{percent} used"
+  },
+  "window": {
+    "five_hour": "5 hours",
+    "five_hour_short": "5h",
+    "weekly": "Weekly",
+    "weekly_short": "wk"
+  }
+}
