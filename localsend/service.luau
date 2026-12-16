@@ -71,18 +71,30 @@ local function notifyChanges(sessions)
   end
 end
 
-local function poll()
-  noctalia.http({ url = ctl("/state"), method = "GET", headers = headers() }, function(res)
-    if not res.ok or res.status ~= 200 then
-      forgetToken() -- a restarted daemon has a new token
-      noctalia.state.set("ls", { up = false })
-      return
-    end
-    local data = noctalia.json.decode(res.body)
-    if data == nil then return end
+-- The daemon pushes its state over one long-lived /events stream: a JSON line at connect and
+-- after every change (transfer progress at most twice a second), blank keep-alive lines when
+-- idle. Nothing is polled; the tick only (re)connects the stream.
+local TICK_CONNECTING_MS = 1000
+local TICK_STREAMING_MS = 5000
+local stream = nil -- httpStream handle while connected or connecting
+
+local function setTick(ms) noctalia.setUpdateInterval(ms) end
+
+local function startStream()
+  stream = noctalia.httpStream({ url = ctl("/events"), headers = headers() }, function(line)
+    if line == "" then return end -- keep-alive
+    local data = noctalia.json.decode(line)
+    if type(data) ~= "table" or data.self == nil then return end -- e.g. a 403 error body
     data.up = true
     noctalia.state.set("ls", data)
     notifyChanges(data.sessions)
+    setTick(TICK_STREAMING_MS)
+  end, function()
+    -- Daemon gone, restarted (new token) or refused us: reconnect on the next tick.
+    stream = nil
+    forgetToken()
+    noctalia.state.set("ls", { up = false })
+    setTick(TICK_CONNECTING_MS)
   end)
 end
 
@@ -101,7 +113,7 @@ function update()
       ticks = 0
     end
   else
-    poll()
+    if stream == nil then startStream() end
     if ticks == 10 and not (noctalia.state.get("ls") or {}).up then
       noctalia.notifyError(noctalia.tr("notify.incoming_title"), noctalia.tr("notify.daemon_failed"))
     end
@@ -120,5 +132,5 @@ function onExit(signal, reason)
     function() end)
 end
 
-noctalia.setUpdateInterval(1000)
+setTick(TICK_CONNECTING_MS)
 noctalia.state.set("ls", { up = false })

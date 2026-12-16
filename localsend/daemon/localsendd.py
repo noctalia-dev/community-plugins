@@ -5,6 +5,8 @@ Speaks the LocalSend protocol (https://github.com/localsend/protocol) on the LAN
 and exposes a small loopback-only HTTP API that the Noctalia plugin drives:
 
   GET  /state                      peers, sessions, own identity
+  GET  /events                     the same state as one JSON line now and after every change
+                                   (progress at most every EVENT_MIN_GAP s), blank keep-alive lines
   POST /send    {fingerprint, paths[]?, text?}   (paths may include folders)
   POST /accept  {session}
   POST /reject  {session}
@@ -45,8 +47,14 @@ STALL_TIMEOUT = 120
 CHUNK = 256 * 1024
 MAX_TEXT = 1024 * 1024
 MAX_FILES = 5000
+EVENT_MIN_GAP = 0.5     # transfer progress reaches /events at most twice a second
+EVENT_KEEPALIVE = 25    # an idle /events stream sends a blank line this often
 
 lock = threading.RLock()
+# /events subscribers sleep on state_cv until bump() reports a visible state change.
+# bump() may run while `lock` is held; never take `lock` while holding state_cv.
+state_cv = threading.Condition()
+state_ver = 0
 cfg = None
 me = {}
 peers = {}      # fingerprint -> peer dict
@@ -57,6 +65,14 @@ ctl_token = ""   # secret for the control API, see main()
 
 def log(*a):
     print(*a, file=sys.stderr, flush=True)
+
+
+def bump():
+    """Wake /events streams: something in the public state may have changed."""
+    global state_ver
+    with state_cv:
+        state_ver += 1
+        state_cv.notify_all()
 
 
 # ---------------------------------------------------------------- identity
@@ -107,17 +123,22 @@ def add_peer(info, ip):
     fp = info.get("fingerprint")
     if not fp or fp == me["fingerprint"]:
         return None
+    peer = {
+        "fingerprint": fp,
+        "alias": str(info.get("alias") or "Unknown")[:64],
+        "deviceType": info.get("deviceType") or "desktop",
+        "deviceModel": info.get("deviceModel"),
+        "ip": ip,
+        "port": int(info.get("port") or 53317),
+        "protocol": info.get("protocol") or "https",
+    }
     with lock:
-        peers[fp] = {
-            "fingerprint": fp,
-            "alias": str(info.get("alias") or "Unknown")[:64],
-            "deviceType": info.get("deviceType") or "desktop",
-            "deviceModel": info.get("deviceModel"),
-            "ip": ip,
-            "port": int(info.get("port") or 53317),
-            "protocol": info.get("protocol") or "https",
-            "lastSeen": time.time(),
-        }
+        old = peers.get(fp)
+        # Re-announcements only refresh lastSeen, which is not public: no event for those.
+        changed = old is None or any(old.get(k) != v for k, v in peer.items())
+        peers[fp] = peer | {"lastSeen": time.time()}
+        if changed:
+            bump()
     return fp
 
 
@@ -188,12 +209,13 @@ def udp_listener():
                          struct.pack("4s4s", socket.inet_aton(MCAST_ADDR), socket.inet_aton(ip)))
         except OSError:
             pass
-    s.settimeout(1)
+    # Blocks without a timeout: the thread is a daemon thread and ends with the process,
+    # so it does not need to wake up every second just to look at stop_event.
     while not stop_event.is_set():
         try:
             data, (ip, _) = s.recvfrom(65535)
             info = json.loads(data)
-        except (socket.timeout, ValueError):
+        except ValueError:
             continue
         except OSError:
             break
@@ -206,21 +228,28 @@ def udp_listener():
 
 def maintenance():
     last = 0
-    while not stop_event.wait(2):
+    # 5 s granularity is plenty for a 20 s announce, 75 s peer TTL and 120 s stall timeout.
+    while not stop_event.wait(5):
         now = time.time()
         if now - last >= ANNOUNCE_EVERY:
             announce()
             last = now
         with lock:
+            changed = False
             for s in sessions.values():  # a sender that went quiet must not block the receiver forever
                 if s["direction"] == "in" and s["status"] == "receiving" and now - s["updated"] > STALL_TIMEOUT:
                     s.update(status="failed", error="timed out", updated=now)
+                    changed = True
             for fp in [f for f, p in peers.items() if now - p["lastSeen"] > PEER_TTL]:
                 del peers[fp]
+                changed = True
             for sid in [s for s, v in sessions.items()
                         if v["status"] in ("done", "rejected", "failed", "cancelled")
                         and now - v["updated"] > 300]:
                 del sessions[sid]
+                changed = True
+            if changed:
+                bump()
 
 
 # ---------------------------------------------------------------- sessions
@@ -235,6 +264,7 @@ def new_session(direction, alias, files):
     }
     with lock:
         sessions[sid] = s
+    bump()
     return s
 
 
@@ -242,12 +272,33 @@ def touch(s, **kw):
     with lock:
         s.update(kw)
         s["updated"] = time.time()
+    bump()
+
+
+def add_progress(s, n):
+    with lock:
+        s["done"] += n
+        s["updated"] = time.time()
+    bump()
 
 
 def public_session(s):
     return {k: s[k] for k in ("id", "direction", "peer", "status", "total", "done", "error")} | {
         "text": s.get("text"),
         "files": [{"name": f["name"], "size": f["size"]} for f in s["files"]]}
+
+
+def public_state():
+    with lock:
+        return {
+            "self": {"alias": me["alias"], "fingerprint": me["fingerprint"],
+                     "port": cfg.port, "saveDir": cfg.save_dir,
+                     "autoAccept": cfg.auto_accept, "pin": bool(cfg.pin)},
+            "peers": sorted(({k: p[k] for k in ("fingerprint", "alias", "deviceType", "ip")}
+                             for p in peers.values()), key=lambda p: p["alias"].lower()),
+            "sessions": sorted((public_session(s) for s in sessions.values()),
+                               key=lambda s: sessions[s["id"]]["updated"], reverse=True),
+        }
 
 
 def busy_incoming():
@@ -440,9 +491,7 @@ class Handler(BaseHTTPRequestHandler):
                         raise RuntimeError("cancelled")
                     out.write(chunk)
                     h.update(chunk)
-                    with lock:
-                        s["done"] += len(chunk)
-                        s["updated"] = time.time()
+                    add_progress(s, len(chunk))
         except Exception as e:
             try:
                 os.remove(tmp)
@@ -466,6 +515,7 @@ class Handler(BaseHTTPRequestHandler):
             if all(x.get("saved") for x in s["files"]):
                 s["status"] = "done"
             s["updated"] = time.time()
+        bump()
         self.reply(200)
 
 
@@ -545,9 +595,7 @@ def do_send(peer, items, s):
                     if not chunk:
                         break
                     c.send(chunk)
-                    with lock:
-                        s["done"] += len(chunk)
-                        s["updated"] = time.time()
+                    add_progress(s, len(chunk))
             r = c.getresponse()
             r.read()
             c.close()
@@ -586,18 +634,39 @@ class Control(BaseHTTPRequestHandler):
     def do_GET(self):
         if not self.guard():
             return
+        if self.path == "/events":
+            return self.stream_events()
         if self.path != "/state":
             return self.reply(404)
-        with lock:
-            self.reply(200, {
-                "self": {"alias": me["alias"], "fingerprint": me["fingerprint"],
-                         "port": cfg.port, "saveDir": cfg.save_dir,
-                         "autoAccept": cfg.auto_accept, "pin": bool(cfg.pin)},
-                "peers": sorted(({k: p[k] for k in ("fingerprint", "alias", "deviceType", "ip")}
-                                 for p in peers.values()), key=lambda p: p["alias"].lower()),
-                "sessions": sorted((public_session(s) for s in sessions.values()),
-                                   key=lambda s: sessions[s["id"]]["updated"], reverse=True),
-            })
+        self.reply(200, public_state())
+
+    def stream_events(self):
+        """Push the state as a JSON line now and after each change; no polling needed."""
+        self.send_response(200)
+        self.send_header("Content-Type", "application/x-ndjson")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Connection", "close")  # no length: the body ends when the stream does
+        self.end_headers()
+        self.close_connection = True
+        seen, last = -1, None
+        try:
+            while not stop_event.is_set():
+                with state_cv:
+                    if state_ver == seen:
+                        state_cv.wait(EVENT_KEEPALIVE)
+                    ver = state_ver
+                if ver == seen:
+                    self.wfile.write(b"\n")  # keep-alive; raises once the plugin is gone
+                    continue
+                seen = ver
+                line = json.dumps(public_state())
+                if line != last:
+                    last = line
+                    self.wfile.write(line.encode() + b"\n")
+                    # Coalesce bursts (every 256 KiB chunk of a transfer bumps the version).
+                    stop_event.wait(EVENT_MIN_GAP)
+        except OSError:  # client disconnected
+            pass
 
     def do_POST(self):
         if not self.guard():
@@ -635,6 +704,7 @@ class Control(BaseHTTPRequestHandler):
             if self.path == "/quit":
                 self.reply(200)
                 stop_event.set()
+                bump()  # let /events streams see stop_event and end now
                 return
         except KeyError:
             return self.reply(404, {"error": "not found"})
@@ -693,13 +763,17 @@ def main():
         f.write(ctl_token)
     os.umask(old_umask)
 
-    for fn in (server.serve_forever, control.serve_forever, udp_listener, maintenance):
+    # serve_forever() wakes every poll_interval (default 0.5 s) only so that shutdown() can stop
+    # it; the daemon never calls shutdown() and simply exits, so let both servers sleep.
+    idle_serve = [lambda srv=srv: srv.serve_forever(poll_interval=3600) for srv in (server, control)]
+    for fn in (*idle_serve, udp_listener, maintenance):
         threading.Thread(target=fn, daemon=True).start()
     log(f"localsendd: {me['alias']} fp={fp[:12]} https:{cfg.port} control:{cfg.control_port}")
     announce()
     stop_event.wait()
-    server.shutdown()
-    control.shutdown()
+    # Returning ends the process: the daemon threads die with it and the kernel frees both ports.
+    server.server_close()
+    control.server_close()
 
 
 if __name__ == "__main__":

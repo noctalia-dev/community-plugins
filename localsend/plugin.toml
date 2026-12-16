@@ -1,6 +1,6 @@
 id          = "mera/localsend"
 name        = "LocalSend"
-version     = "0.2.2"
+version     = "0.2.3"
 plugin_api  = 43
 author      = "mera"
 license     = "MIT"
