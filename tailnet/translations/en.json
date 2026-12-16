@@ -7,7 +7,9 @@
     "this-host": "this host"
   },
   "panel": {
+    "add-favorite": "Add to favorites",
     "admin": "Open the admin console",
+    "back": "Back",
     "connect": "Connect (tailscale up)",
     "copy-ip": "Copy IP",
     "copy-ip-value": "Copy IP {value}",
@@ -16,17 +18,29 @@
     "disconnect": "Disconnect (tailscale down)",
     "exit-node-active": "Exit node: {name}",
     "exit-node-clear": "Disable",
+    "exit-node-unavailable": "Unavailable",
     "exit-node-use": "Use as exit node",
+    "exit-nodes": "Exit nodes",
+    "favorites": "Favorites",
     "filter": "Filter {online}/{total} hosts…",
+    "filter-mullvad": "Filter by country, city, server or IP…",
     "last-check-info": "Last check: {value}",
     "login": "Log in",
+    "mullvad": "Mullvad",
+    "mullvad-needs-jq": "Install jq to browse Mullvad exit nodes.",
     "needs-login": "Tailscale needs authentication. Open the login page in the browser.",
+    "no-custom-exit-nodes": "No custom exit nodes available.",
+    "no-favorite-matches": "No favorites match.",
+    "no-favorites": "No favorites yet.",
+    "no-mullvad-matches": "No Mullvad exit nodes match.",
     "no-peers": "No peers to show.",
     "ping": "Ping",
     "refresh": "Refresh",
+    "remove-favorite": "Remove from favorites",
     "ssh": "Open SSH in terminal",
     "taildrop": "Receive Taildrop files",
-    "title": "Tailnet"
+    "title": "Tailnet",
+    "unknown-location": "Unknown location"
   },
   "peer": {
     "last-seen": "seen {value}"
@@ -49,8 +63,8 @@
       "label": "Admin console URL"
     },
     "hide_mullvad": {
-      "description": "Hide Mullvad VPN exit nodes from the peer list.",
-      "label": "Hide Mullvad exit nodes"
+      "description": "Hide Mullvad VPN exit nodes from the panel and launcher peer lists. Find them under Exit nodes.",
+      "label": "Hide Mullvad from peer lists"
     },
     "hide_not_installed": {
       "description": "Hide the widget when Tailscale is not installed.",
@@ -108,6 +122,7 @@
     "exit-node-disabled": "Exit node disabled.",
     "exit-node-enabled": "Exit node enabled.",
     "failed": "Command failed.",
+    "favorites-failed": "Couldn't save Mullvad favorites.",
     "invalid-username": "Invalid SSH username: use letters, digits, dots, dashes or underscores.",
     "pref-off": "{name}: disabled.",
     "pref-on": "{name}: enabled.",

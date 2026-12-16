@@ -7,11 +7,11 @@
 
 id = "rylos/tailnet"
 name = "Tailnet"
-version = "2.2.1"
+version = "2.3.0"
 plugin_api = 43
 author = "Marco Ziliani"
 license = "MIT"
-dependencies = ["tailscale", "ssh", "xdg-user-dir", "gio", "xdg-open"]
+dependencies = ["tailscale", "jq", "ssh", "xdg-user-dir", "gio", "xdg-open"]
 tags = ["bar", "panel", "launcher", "service", "network", "privacy", "utility"]
 icon = "topology-star-3"
 description = "Tailscale status and control: online/offline peers, quick IP/name copy, launcher search, exit nodes, Taildrop."
