@@ -1,0 +1,85 @@
+# Look Up - the macOS Look Up popover for Linux: dictionary, thesaurus, and Wikipedia for
+# the word you selected.
+#
+# The `lookup` IPC event on the service reads the primary selection (falling back to the
+# clipboard) and opens the panel on that word. The panel runs look_up.py, which reads the
+# local WordNet and fetches Wiktionary and Wikipedia, and renders what comes back. The
+# launcher provider (/define) and the bar widget open the same panel.
+
+id           = "voltcrash/look-up"
+name         = "Look Up"
+version      = "0.1.0"
+plugin_api   = 43
+author       = "voltcrash"
+license      = "MIT"
+icon         = "book"
+description  = "Select a word anywhere and see its definition, synonyms, and Wikipedia summary in one popover, like macOS Look Up."
+tags         = ["panel", "launcher", "bar", "service", "language", "productivity"]
+dependencies = ["python3", "wl-paste", "xdg-open", "noctalia", "wn", "espeak-ng"]
+
+[[setting]]
+key             = "dictionaries"
+type            = "select"
+label_key       = "settings.dictionaries.label"
+description_key = "settings.dictionaries.description"
+default         = "both"
+options         = [
+  { value = "both", label_key = "settings.dictionaries.both" },
+  { value = "wordnet", label_key = "settings.dictionaries.wordnet" },
+  { value = "wiktionary", label_key = "settings.dictionaries.wiktionary" },
+]
+
+[[setting]]
+key             = "show_thesaurus"
+type            = "bool"
+label_key       = "settings.show_thesaurus.label"
+default         = true
+
+[[setting]]
+key             = "show_wikipedia"
+type            = "bool"
+label_key       = "settings.show_wikipedia.label"
+default         = true
+
+[[setting]]
+key             = "wikipedia_language"
+type            = "string"
+label_key       = "settings.wikipedia_language.label"
+description_key = "settings.wikipedia_language.description"
+default         = "en"
+
+[[setting]]
+key             = "clipboard_fallback"
+type            = "bool"
+label_key       = "settings.clipboard_fallback.label"
+description_key = "settings.clipboard_fallback.description"
+default         = true
+
+# noctalia msg plugin voltcrash/look-up:service all lookup [word]
+[[service]]
+id    = "service"
+entry = "service.luau"
+
+# Open with: noctalia msg panel-toggle voltcrash/look-up:panel
+[[panel]]
+id         = "panel"
+entry      = "panel.luau"
+width      = 440
+height     = "content"
+max_height = 620
+placement  = "floating"
+position   = "center"
+open_near_click = false
+keyboard_focus = "exclusive"
+capture_keys = ["alt+Left"]
+
+[[launcher_provider]]
+id          = "define"
+entry       = "launcher.luau"
+prefix      = "define"
+glyph       = "book"
+debounce_ms = 350
+
+[[widget]]
+id    = "button"
+entry = "widget.luau"

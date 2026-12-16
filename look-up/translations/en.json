@@ -1,0 +1,74 @@
+{
+  "errors": {
+    "failed": "{source} failed: {detail}",
+    "network": "Couldn't reach {source}. Check your connection.",
+    "offline": "Offline mode is on, so {source} wasn't checked.",
+    "partial": "Couldn't load the pronunciation and word origin from {source}.",
+    "spawn": "Couldn't start the lookup helper. Is python3 installed?",
+    "timeout": "{source} took too long to answer.",
+    "wordnet_missing": "WordNet isn't installed. Install the wordnet package for an offline dictionary."
+  },
+  "launcher": {
+    "hint_subtitle": "Type a word to see its definition",
+    "hint_title": "Look Up",
+    "looking_up": "Looking up…",
+    "no_results": "No dictionary entry for “{term}”",
+    "open": "Open in Look Up",
+    "unavailable": "Unavailable: {sources}"
+  },
+  "panel": {
+    "back": "Back to “{word}”",
+    "disambiguation": "Several Wikipedia articles match this term. Open Wikipedia to choose one.",
+    "empty": "Select a word in any app and press your Look Up shortcut, or type a word above.",
+    "listen_failed": "Couldn't play the pronunciation",
+    "listen_recording": "Listen (Wiktionary recording)",
+    "listen_voice": "Listen (espeak-ng voice)",
+    "looking_up": "Looking up…",
+    "no_results": "No entries found for “{term}”.",
+    "nothing_selected": "Nothing is selected. Select a word in any app first, or type one above.",
+    "open_wikipedia": "Open in Wikipedia",
+    "open_wiktionary": "Open in Wiktionary",
+    "opposites": "Opposites",
+    "origin": "Origin",
+    "retry": "Try Again",
+    "search_placeholder": "Look up a word",
+    "show_all_groups": "Show all {count}",
+    "show_all_senses": "Show all {count} senses"
+  },
+  "sections": {
+    "dictionary": "Dictionary",
+    "thesaurus": "Thesaurus",
+    "wikipedia": "Wikipedia"
+  },
+  "settings": {
+    "clipboard_fallback": {
+      "description": "When nothing is selected, look up the clipboard instead.",
+      "label": "Use the clipboard when nothing is selected"
+    },
+    "dictionaries": {
+      "both": "WordNet and Wiktionary",
+      "description": "WordNet works offline when the wordnet package is installed; Wiktionary adds pronunciation, examples, and word origins.",
+      "label": "Dictionaries",
+      "wiktionary": "Wiktionary only",
+      "wordnet": "WordNet only (offline)"
+    },
+    "show_thesaurus": {
+      "label": "Show the thesaurus"
+    },
+    "show_wikipedia": {
+      "label": "Show Wikipedia"
+    },
+    "wikipedia_language": {
+      "description": "Language code of the Wikipedia to search, such as en, de, or fr.",
+      "label": "Wikipedia language"
+    }
+  },
+  "sources": {
+    "wikipedia": "Wikipedia",
+    "wiktionary": "Wiktionary",
+    "wordnet": "WordNet"
+  },
+  "widget": {
+    "tooltip": "Look Up"
+  }
+}
