@@ -97,7 +97,10 @@ flake (`homeConfigurations.<name>`) is compared too when you set
 `home_configuration`.
 
 Packages and Flatpaks come first, the inputs after.
-The compact panel shows at most eight rows in all; where it cuts the list, one
+The compact panel has one section open at a time, by default the first with
+updates; a click on a section header opens it. The open section lists at most
+seven packages, or five Flatpak or input rows, fewer while errors are shown, so
+the facts and buttons below stay visible. Where it cuts the list, one
 button says how many updates are hidden and opens the details window
 ("9 more · show all 17 updates", the same count as above). When everything
 fits, the same button sits under the list ("Show all 8 updates in the

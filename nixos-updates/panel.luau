@@ -2,17 +2,24 @@
 -- Panel: pending updates like `apt list --upgradable` - changed flake inputs
 -- with their revisions, the package versions that change with them, and
 -- Flatpak updates - plus buttons to check again and to run the update command.
--- All sections together show at most PREVIEW rows; one button opens the
--- details window with everything, whenever an update is pending.
+-- One section is open at a time and shows at most its number of ROWS; one
+-- button opens the details window with everything, whenever an update is
+-- pending. The panel does not scroll: ROWS keeps the worst case (errors,
+-- restart, estimate, all Nix facts) below max_height.
 
 local diff = require("./lib/diff.luau")
 local view = require("./lib/view.luau")
 
-local PREVIEW = 8
+-- Flatpak and input rows have two lines, so fewer of them fit. An error takes
+-- the room of ERROR_ROWS rows.
+local ROWS = { packages = 7, flatpak = 5, inputs = 5 }
+local ERROR_ROWS = 2
+local MIN_ROWS = 2
 
 local result = noctalia.state.get(view.RESULT_KEY) or {}
 local system = noctalia.state.get(view.SYSTEM_KEY) or {}
-local expanded = { inputs = true, packages = true, flatpak = true }
+-- The open section: nil for the first one with rows, false for none.
+local openSection = nil
 
 local function openDetails()
 	panel.close()
@@ -86,27 +93,22 @@ local function moreButton(text)
 	})
 end
 
--- Collapsible section; nil when the check did not cover it. Shows at most
--- `budget` rows; `more(hidden)` gives the button that replaces the rest, or
--- nil to leave it out. Returns the node and the number of rows shown.
-local function section(id, glyph, labelKey, rows, makeRow, budget, more)
-	if type(rows) ~= "table" then
-		return nil, 0
-	end
-	local shown = expanded[id] and math.min(#rows, budget) or 0
+-- Collapsible section; nil when the check did not cover it. `shown` is the
+-- number of rows it lists, 0 while closed; `footer` follows the rows.
+local function section(id, glyph, labelKey, rows, makeRow, isOpen, shown, footer)
 	local children = {
 		ui.row({ align = "center", gap = 6 }, {
 			ui.glyph({ name = glyph, size = 16, color = "primary" }),
 			ui.button({
 				text = noctalia.tr(labelKey, { count = #rows }),
-				glyph = #rows == 0 and "check" or (shown > 0 and "chevron-up" or "chevron-down"),
+				glyph = #rows == 0 and "check" or (isOpen and "chevron-up" or "chevron-down"),
 				fontSize = 12,
 				glyphSize = 12,
 				variant = "ghost",
 				controlSize = "sm",
 				contentAlign = "start",
 				onClick = function()
-					expanded[id] = not expanded[id]
+					openSection = if isOpen then false else id
 					render()
 				end,
 			}),
@@ -116,16 +118,13 @@ local function section(id, glyph, labelKey, rows, makeRow, budget, more)
 	for i = 1, shown do
 		table.insert(list, makeRow(rows[i]))
 	end
-	if expanded[id] and shown < #rows then
-		local button = more(#rows - shown)
-		if button ~= nil then
-			table.insert(list, button)
-		end
+	if footer ~= nil then
+		table.insert(list, footer)
 	end
 	if #list > 0 then
 		table.insert(children, ui.column({ gap = 2 }, list))
 	end
-	return ui.column({ gap = 4 }, children), shown
+	return ui.column({ gap = 4 }, children)
 end
 
 function render()
@@ -160,29 +159,37 @@ function render()
 			{ "inputs", "snowflake", "panel.inputs", result.inputs, inputRow },
 		}
 		local count = tonumber(result.count) or 0
-		local budget = PREVIEW
-		local shownTotal = 0
-		local buttonPlaced = false
-		for _, k in ipairs(kinds) do
-			-- One button where the list is cut first; every row counts, so the
-			-- numbers add up to the count above.
-			local function more(_hidden)
-				if buttonPlaced then
-					return nil
+		local openId = openSection
+		if openId == nil then
+			for _, k in ipairs(kinds) do
+				if type(k[4]) == "table" and #k[4] > 0 then
+					openId = k[1]
+					break
 				end
-				buttonPlaced = true
-				local hidden = count - shownTotal - math.min(#k[4], budget)
-				return moreButton(noctalia.tr("panel.more_updates", { hidden = hidden, count = count }))
-			end
-			local node, shown = section(k[1], k[2], k[3], k[4], k[5], budget, more)
-			if node ~= nil then
-				table.insert(body, node)
-				budget -= shown
-				shownTotal += shown
 			end
 		end
-		-- Nothing cut (or the cut sections are collapsed): the details window
-		-- stays one click away, not only behind the maximize button.
+		local buttonPlaced = false
+		for _, k in ipairs(kinds) do
+			local id, rows = k[1], k[4]
+			if type(rows) == "table" then
+				local isOpen = id == openId and #rows > 0
+				local shown = 0
+				local footer = nil
+				if isOpen then
+					local budget = math.max(ROWS[id] - ERROR_ROWS * #(result.errors or {}), MIN_ROWS)
+					shown = math.min(#rows, budget)
+					-- Every row not listed counts, so the numbers add up to the
+					-- count above.
+					if shown < #rows then
+						buttonPlaced = true
+						footer = moreButton(noctalia.tr("panel.more_updates", { hidden = count - shown, count = count }))
+					end
+				end
+				table.insert(body, section(id, k[2], k[3], rows, k[5], isOpen, shown, footer))
+			end
+		end
+		-- Nothing cut in the open section: the details window stays one click
+		-- away, not only behind the maximize button.
 		if not buttonPlaced and count > 0 then
 			table.insert(body, moreButton(noctalia.trp("panel.show_all", count)))
 		end
@@ -191,7 +198,7 @@ function render()
 		end
 	end
 
-	-- No scroll area and no flexGrow: at most PREVIEW rows fit anyway, and the
+	-- No scroll area and no flexGrow: at most ROWS rows fit anyway, and the
 	-- panel (height = "content") then takes only the height it needs.
 	panel.render(ui.column({ gap = 12 }, {
 		ui.row({ align = "center", justify = "space_between", gap = 8 }, {
