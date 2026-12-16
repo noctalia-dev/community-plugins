@@ -1,0 +1,126 @@
+id = "demencia89/rivalcfg"
+name = "Rival Mouse"
+version = "1.7.0"
+plugin_api = 42
+author = "demencia89"
+license = "MIT"
+icon = "mouse"
+description = "SteelSeries mouse battery, lighting, DPI presets, and polling rate."
+tags = ["bar", "panel", "service", "hardware", "gaming"]
+dependencies = ["python3", "rivalcfg"]
+
+[[service]]
+id = "mouse"
+entry = "service.luau"
+
+[[widget]]
+id = "battery"
+entry = "bar.luau"
+
+  [widget.actions]
+  left = "panel-toggle demencia89/rivalcfg:panel"
+  right = "settings-open-plugin demencia89/rivalcfg"
+
+  [[widget.setting]]
+  key = "show_percentage"
+  type = "bool"
+  label_key = "settings.show_percentage"
+  default = true
+
+  [[widget.setting]]
+  key = "show_charging"
+  type = "bool"
+  label_key = "settings.show_charging"
+  default = true
+
+  [[widget.setting]]
+  key = "hide_disconnected"
+  type = "bool"
+  label_key = "settings.hide_disconnected"
+  default = false
+
+  [[widget.setting]]
+  key = "icon_color"
+  type = "color"
+  label_key = "settings.icon_color"
+  default = "primary"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 428
+height = "content"
+max_height = 760
+placement = "attached"
+position = "auto"
+open_near_click = true
+
+[[setting]]
+key = "follow_wallpaper"
+type = "bool"
+label_key = "settings.follow_wallpaper"
+description_key = "settings.follow_wallpaper_description"
+default = false
+advanced = true
+
+[[setting]]
+key = "click_lighting"
+type = "select"
+label_key = "settings.click_lighting"
+description_key = "settings.click_lighting_description"
+default = "device"
+advanced = true
+options = [
+  { value = "device", label_key = "settings.click_device" },
+  { value = "off", label_key = "settings.click_off" },
+  { value = "match", label_key = "settings.click_match" },
+  { value = "custom", label_key = "settings.click_custom" },
+]
+
+[[setting]]
+key = "click_color"
+type = "color"
+label_key = "settings.click_color"
+description_key = "settings.click_color_description"
+default = "primary"
+visible_when = { key = "click_lighting", values = ["custom"] }
+advanced = true
+
+[[setting]]
+key = "poll_interval"
+type = "int"
+label_key = "settings.poll_interval"
+description_key = "settings.poll_interval_description"
+default = 30
+min = 10
+max = 300
+
+[[setting]]
+key = "notify_low_battery"
+type = "bool"
+label_key = "settings.notify_low_battery"
+default = true
+
+[[setting]]
+key = "low_battery_threshold"
+type = "int"
+label_key = "settings.low_battery_threshold"
+default = 20
+min = 5
+max = 50
+visible_when = { key = "notify_low_battery", values = ["true"] }
+
+[[setting]]
+key = "save_to_device"
+type = "bool"
+label_key = "settings.save_to_device"
+description_key = "settings.save_to_device_description"
+default = false
+
+[[setting]]
+key = "rivalcfg_path"
+type = "string"
+label_key = "settings.rivalcfg_path"
+description_key = "settings.rivalcfg_path_description"
+default = "rivalcfg"
+advanced = true
