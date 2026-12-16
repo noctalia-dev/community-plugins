@@ -20,6 +20,13 @@ local function isLeapYear(y)
     return (y % 4 == 0 and y % 100 ~= 0) or (y % 400 == 0)
 end
 
+local function observedBirthday(bm, bd, targetYear)
+    if bm == 2 and bd == 29 and not isLeapYear(targetYear) then
+        return 3, 1
+    end
+    return bm, bd
+end
+
 local function formatNumber(n)
     local s = tostring(math.floor(n))
     local pos = string.len(s) % 3
@@ -36,30 +43,35 @@ local function computeMetrics()
     local t = os.date("*t", now)
 
     local by, bm, bd = parseBirthDate(noctalia.getConfig("birthDate"))
-    local birthTime = os.time({ year = by, month = bm, day = bd, hour = 0, min = 0, sec = 0 })
+    local birthDate = os.time({ year = by, month = bm, day = bd, hour = 0, min = 0, sec = 0 })
+    local todayStart = os.time({ year = t.year, month = t.month, day = t.day, hour = 0, min = 0, sec = 0 })
 
-    local secondsLived = math.max(0, now - birthTime)
-    local daysLived = math.floor(secondsLived / 86400)
+    -- Use local calendar dates for day counts; elapsed hours/minutes count from local midnight on birthDate.
+    local daysLived = math.max(0, math.floor((todayStart - birthDate) / 86400))
+    local secondsToday = t.hour * 3600 + t.min * 60 + t.sec
+    local secondsLived = daysLived * 86400 + secondsToday
     local weeksLived = math.floor(daysLived / 7)
     local hoursLived = math.floor(secondsLived / 3600)
     local minutesLived = math.floor(secondsLived / 60)
 
-    local monthsLived = (t.year - by) * 12 + (t.month - bm)
-    if t.day < bd then
+    local obsM, obsD = observedBirthday(bm, bd, t.year)
+
+    local monthsLived = (t.year - by) * 12 + (t.month - obsM)
+    if t.day < obsD then
         monthsLived = monthsLived - 1
     end
     monthsLived = math.max(0, monthsLived)
 
     local ageYears = t.year - by
     local lastBdayYear = t.year
-    if t.month < bm or (t.month == bm and t.day < bd) then
+    if t.month < obsM or (t.month == obsM and t.day < obsD) then
         ageYears = ageYears - 1
         lastBdayYear = t.year - 1
     end
     ageYears = math.max(0, ageYears)
 
-    local todayStart = os.time({ year = t.year, month = t.month, day = t.day, hour = 0, min = 0, sec = 0 })
-    local lastBdayTime = os.time({ year = lastBdayYear, month = bm, day = bd, hour = 0, min = 0, sec = 0 })
+    local lastObsM, lastObsD = observedBirthday(bm, bd, lastBdayYear)
+    local lastBdayTime = os.time({ year = lastBdayYear, month = lastObsM, day = lastObsD, hour = 0, min = 0, sec = 0 })
     local daysSinceBday = math.max(0, math.floor((todayStart - lastBdayTime) / 86400))
     local yearsDecimal = daysLived / 365.2425
 
@@ -69,10 +81,11 @@ local function computeMetrics()
     local daysLeftInYear = math.max(0, totalYearDays - yearDay)
 
     local nextBdayYear = t.year
-    if t.month > bm or (t.month == bm and t.day > bd) then
+    if t.month > obsM or (t.month == obsM and t.day > obsD) then
         nextBdayYear = t.year + 1
     end
-    local nextBdayTime = os.time({ year = nextBdayYear, month = bm, day = bd, hour = 0, min = 0, sec = 0 })
+    local nextObsM, nextObsD = observedBirthday(bm, bd, nextBdayYear)
+    local nextBdayTime = os.time({ year = nextBdayYear, month = nextObsM, day = nextObsD, hour = 0, min = 0, sec = 0 })
     local daysToBirthday = math.max(0, math.floor((nextBdayTime - todayStart) / 86400))
 
     return {
@@ -335,7 +348,7 @@ end
 
 function onSettings()
     panel.close()
-    noctalia.runAsync("noctalia msg settings-open-plugin zexorion/life-metrics")
+    noctalia.openSettings()
 end
 
 function onTab_stats()

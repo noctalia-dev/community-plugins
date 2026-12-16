@@ -17,6 +17,13 @@ local function isLeapYear(y)
     return (y % 4 == 0 and y % 100 ~= 0) or (y % 400 == 0)
 end
 
+local function observedBirthday(bm, bd, targetYear)
+    if bm == 2 and bd == 29 and not isLeapYear(targetYear) then
+        return 3, 1
+    end
+    return bm, bd
+end
+
 local function formatNumber(n)
     local s = tostring(math.floor(n))
     local pos = string.len(s) % 3
@@ -51,18 +58,20 @@ local function computeBarText()
     local t = os.date("*t", now)
 
     local by, bm, bd = parseBirthDate(noctalia.getConfig("birthDate"))
-    local birthTime = os.time({ year = by, month = bm, day = bd, hour = 0, min = 0, sec = 0 })
-    local daysLived = math.max(0, math.floor((now - birthTime) / 86400))
+    local birthDate = os.time({ year = by, month = bm, day = bd, hour = 0, min = 0, sec = 0 })
+    local todayStart = os.time({ year = t.year, month = t.month, day = t.day, hour = 0, min = 0, sec = 0 })
+    local daysLived = math.max(0, math.floor((todayStart - birthDate) / 86400))
 
+    local obsM, obsD = observedBirthday(bm, bd, t.year)
     local ageYears = t.year - by
     local lastBdayYear = t.year
-    if t.month < bm or (t.month == bm and t.day < bd) then
+    if t.month < obsM or (t.month == obsM and t.day < obsD) then
         ageYears = ageYears - 1
         lastBdayYear = t.year - 1
     end
     ageYears = math.max(0, ageYears)
-    local lastBdayTime = os.time({ year = lastBdayYear, month = bm, day = bd, hour = 0, min = 0, sec = 0 })
-    local todayStart = os.time({ year = t.year, month = t.month, day = t.day, hour = 0, min = 0, sec = 0 })
+    local lastObsM, lastObsD = observedBirthday(bm, bd, lastBdayYear)
+    local lastBdayTime = os.time({ year = lastBdayYear, month = lastObsM, day = lastObsD, hour = 0, min = 0, sec = 0 })
     local daysSinceBday = math.max(0, math.floor((todayStart - lastBdayTime) / 86400))
 
     local totalYearDays = isLeapYear(t.year) and 366 or 365
