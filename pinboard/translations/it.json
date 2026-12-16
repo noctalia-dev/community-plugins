@@ -1,0 +1,123 @@
+{
+  "notify": {
+    "title": "Pinboard",
+    "pinned": "Appunti fissati",
+    "empty": "Gli appunti sono vuoti",
+    "nothing_pinnable": "Negli appunti non c'è nulla che si possa fissare",
+    "too_large": "L'immagine è di {size} MB, oltre il limite di {limit} MB",
+    "text_too_large": "Il testo è troppo grande per essere fissato",
+    "text_not_utf8": "Il testo non è in formato UTF-8 valido",
+    "no_wl_clipboard": "Manca wl-clipboard: si può fissare solo testo",
+    "capture_failed": "Impossibile leggere gli appunti",
+    "history_unavailable": "La cronologia appunti non è disponibile",
+    "history_read_failed": "Impossibile leggere la voce della cronologia appunti",
+    "history_copy_failed": "Impossibile copiare la voce della cronologia",
+    "pins_limit": "Limite di {limit} Fissati raggiunto: eliminane uno per aggiungerne un altro",
+    "texts_missing": "Alcuni Fissati avevano perso il file del testo e sono stati rimossi",
+    "operation_failed": "Pinboard non è riuscito a completare l'ultima operazione: controlla l'elenco",
+    "save_failed": "Impossibile salvare i dati di Pinboard",
+    "delete_failed": "Impossibile eliminare il Fissato",
+    "store_corrupt": "I dati di Pinboard erano danneggiati; è stata conservata una copia dell'originale",
+    "store_corrupt_recovered": "I dati di Pinboard erano danneggiati; è stata conservata una copia dell'originale e i file rimasti fuori dall'elenco sono in {dir}",
+    "files_recovered": "Pinboard ha trovato file rimasti fuori dall'elenco e li ha conservati in {dir}",
+    "store_unreadable": "Impossibile leggere i dati di Pinboard; il salvataggio è disattivato finché non risolvi il problema e riavvii Noctalia",
+    "deleted": "Fissato eliminato",
+    "undo": "Annulla",
+    "restore_failed": "Impossibile ripristinare il Fissato",
+    "copy_failed": "Impossibile copiare il Fissato",
+    "note_deleted": "NoteCard eliminata",
+    "note_delete_failed": "Impossibile eliminare la NoteCard",
+    "note_restore_failed": "Impossibile ripristinare la NoteCard",
+    "note_corrupt": "Il file di una NoteCard era danneggiato ed è stato messo da parte",
+    "notes_unreadable": "Impossibile leggere le NoteCard; il salvataggio è disattivato finché non risolvi il problema e riavvii Noctalia",
+    "notes_limit": "Limite di {limit} NoteCard raggiunto: eliminane una per aggiungerne un'altra",
+    "note_too_large": "La NoteCard è troppo grande: l'ultima modifica non è stata salvata",
+    "note_from_selection": "NoteCard creata dalla selezione",
+    "selection_empty": "Nessun testo selezionato",
+    "selection_no_wl_paste": "Manca wl-paste: installa wl-clipboard per usare la selezione",
+    "selection_too_large": "La selezione supera il limite di {limit} KiB di una NoteCard: non è stato creato nulla",
+    "selection_not_text": "La selezione non è un testo valido: non è stato creato nulla",
+    "selection_failed": "Impossibile leggere la selezione",
+    "notes_exported": {
+      "one": "{count} NoteCard esportata in {dir}",
+      "other": "{count} NoteCard esportate in {dir}"
+    },
+    "notes_export_failed": "Impossibile esportare in {dir}"
+  },
+  "panel": {
+    "tab_pins": "Fissati",
+    "tab_notes": "Note",
+    "pin_current": "Fissa gli appunti attuali",
+    "search_placeholder": "Cerca nei Fissati",
+    "loading": "Caricamento dei Fissati…",
+    "empty_title": "Ancora nessun Fissato",
+    "empty_hint": "Copia qualcosa, poi premi \"Fissa gli appunti attuali\", fai clic destro sul widget della barra o invia l'evento IPC `pin`.",
+    "pins_blocked_title": "Impossibile leggere i Fissati",
+    "no_match": "Nessun Fissato corrisponde a \"{query}\"",
+    "query_too_long": "Il testo da cercare è troppo lungo",
+    "search_incomplete": "Non è stato possibile cercare in alcuni Fissati",
+    "no_match_hint": "Durante la ricerca le immagini fissate sono nascoste.",
+    "no_wl_clipboard": "wl-clipboard non è installato: si può fissare solo testo e le immagini fissate non si possono ricopiare. Installa wl-clipboard per abilitare le immagini.",
+    "history_title": "Cronologia appunti",
+    "history_pin": "Aggiungi ai Fissati",
+    "history_locked": "Bloccata nel pannello appunti di Noctalia",
+    "history_image": "Immagine · {size}",
+    "history_image_hint": "Per fissarla, copia di nuovo l'immagine e usa \"Fissa gli appunti attuali\"",
+    "history_empty_title": "La cronologia appunti è vuota",
+    "history_empty_hint": "Qui compaiono i testi e le immagini che copi.",
+    "history_more": {
+      "one": "{count} altra voce nel pannello appunti di Noctalia",
+      "other": "Altre {count} voci nel pannello appunti di Noctalia"
+    },
+    "history_locked_full": "Le copie recenti non sono mostrate: le voci bloccate riempiono l'elenco. Vedi il pannello appunti di Noctalia.",
+    "copy": "Copia",
+    "delete": "Elimina",
+    "open": "Apri",
+    "export_txt": "Esporta .txt",
+    "export_all": "Esporta tutto",
+    "new_note": "Nuova",
+    "back": "Indietro",
+    "saved": "Salvata",
+    "untitled": "Senza titolo",
+    "note_title": "Titolo",
+    "note_body": "Scrivi qui",
+    "note_count": {
+      "one": "{count} NoteCard",
+      "other": "{count} NoteCard"
+    },
+    "note_count_limited": "{count} NoteCard. Limite di {limit} raggiunto",
+    "notes_limit": "Limite di {limit} NoteCard raggiunto",
+    "notes_read_only": "Sola lettura: impossibile leggere le NoteCard",
+    "note_new_failed": "Impossibile creare la NoteCard",
+    "note_too_long": "Troppo lungo: l'ultima modifica non è stata aggiunta",
+    "notes_loading": "Caricamento delle NoteCard…",
+    "note_loading": "Caricamento della NoteCard…",
+    "notes_empty_title": "Ancora nessuna NoteCard",
+    "notes_empty_hint": "Premi Nuova per scriverne una. Le NoteCard si salvano mentre scrivi.",
+    "notes_blocked_title": "Impossibile leggere le NoteCard",
+    "notes_blocked_hint": "Il salvataggio è disattivato finché non risolvi il problema e riavvii Noctalia."
+  },
+  "widget": {
+    "tooltip_click": "Clic",
+    "tooltip_click_action": "Apri Pinboard",
+    "tooltip_right_click": "Clic destro",
+    "tooltip_right_click_action": "Fissa gli appunti"
+  },
+  "shortcut": {
+    "label": "Pinboard"
+  },
+  "settings": {
+    "show_count": {
+      "label": "Mostra il numero di Fissati",
+      "description": "Mostra accanto all'icona quanti Fissati ci sono. Se non ce ne sono, non mostra nulla"
+    },
+    "max_image_mb": {
+      "label": "Dimensione massima delle immagini",
+      "description": "Immagine più grande che si può fissare (MiB)"
+    },
+    "export_dir": {
+      "label": "Cartella di esportazione",
+      "description": "Dove vengono esportate le NoteCard come file .txt"
+    }
+  }
+}

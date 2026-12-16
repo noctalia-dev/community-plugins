@@ -1,0 +1,70 @@
+# Pinboard for Noctalia v5: a headless service owns the store of pinned
+# clipboard items and publishes one state snapshot; the UI entries are thin
+# clients of it.
+#
+# The panel is one wide surface (760x520): an optional history column on the
+# left and the tabs on the right. Without the column the tabs take the whole
+# content width.
+
+id = "torvaldz/pinboard"
+name = "Pinboard"
+version = "1.0.0"
+plugin_api = 56
+author = "ToRvaLDz"
+license = "MIT"
+icon = "pin"
+description = "Pin clipboard text and images to a persistent board."
+tags = ["panel", "service", "bar", "shortcut", "productivity", "utility"]
+dependencies = ["wl-paste", "wl-copy", "sha256sum"]
+
+# Plugin-level: read by the service at every image capture
+[[setting]]
+key = "max_image_mb"
+type = "int"
+label_key = "settings.max_image_mb.label"
+description_key = "settings.max_image_mb.description"
+default = 10
+min = 1
+max = 100
+step = 1
+
+# Plugin-level: the folder NoteCards are exported to as .txt files. A leading ~
+# is expanded by the service; the folder is created on the first export.
+[[setting]]
+key = "export_dir"
+type = "folder"
+label_key = "settings.export_dir.label"
+description_key = "settings.export_dir.description"
+default = "~/Documents/Pinboard"
+
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 760
+height = 520
+placement = "attached"
+position = "auto"
+open_near_click = true
+
+# The bar widget: left click toggles the panel, right click pins the clipboard
+[[widget]]
+id = "widget"
+entry = "widget.luau"
+
+  # Per widget instance: the number of pinned items next to the icon
+  [[widget.setting]]
+  key = "show_count"
+  type = "bool"
+  label_key = "settings.show_count.label"
+  description_key = "settings.show_count.description"
+  default = false
+
+# The control-center tile: opens the panel on the Pinned tab. It has no on/off
+# state, so it stays inactive. Shortcuts take no entry-level settings.
+[[shortcut]]
+id = "tile"
+entry = "tile.luau"
