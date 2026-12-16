@@ -1,0 +1,181 @@
+{
+  "version": 1,
+  "width": 420,
+  "padding": 16,
+  "gap": 10,
+  "radius": 18,
+  "fill": "surface_container/0.55",
+  "border": "outline_variant/0.2",
+  "borderWidth": 1,
+  "colors": {
+    "text": "on_surface",
+    "muted": "on_surface_variant",
+    "accent": "primary",
+    "event": "primary",
+    "border": "outline_variant/0.25",
+    "card": "surface_container/0.55"
+  },
+  "items": [
+    {
+      "type": "row",
+      "gap": 10,
+      "align": "center",
+      "items": [
+        {
+          "type": "glyph",
+          "name": "brand-google",
+          "size": 20,
+          "color": "$accent"
+        },
+        {
+          "type": "column",
+          "flexGrow": 1,
+          "gap": 1,
+          "items": [
+            {
+              "type": "label",
+              "text": "{{view.title}}",
+              "fontSize": 16,
+              "fontWeight": "bold",
+              "maxLines": 1
+            },
+            {
+              "type": "label",
+              "text": "{{tr.event_count}}",
+              "fontSize": 10,
+              "color": "$muted",
+              "maxLines": 1
+            }
+          ]
+        },
+        {
+          "type": "button",
+          "text": "Hoje",
+          "variant": "outline",
+          "controlSize": "sm",
+          "action": "today"
+        }
+      ]
+    },
+    {
+      "type": "monthGrid",
+      "showWeekNumbers": true,
+      "showEventDots": true,
+      "maxDots": 3,
+      "cellHeight": 38,
+      "cellHeightFixed": true
+    },
+    {
+      "type": "separator",
+      "spacing": 4
+    },
+    {
+      "type": "row",
+      "align": "center",
+      "gap": 6,
+      "items": [
+        {
+          "type": "label",
+          "text": "{{selected.weekday}}",
+          "fontSize": 12,
+          "fontWeight": "bold"
+        },
+        {
+          "type": "label",
+          "text": "{{selected.date}}",
+          "fontSize": 10,
+          "color": "$muted",
+          "flexGrow": 1
+        }
+      ]
+    },
+    {
+      "type": "agenda",
+      "scope": "selected",
+      "limit": 5,
+      "groupByDay": false,
+      "showLocation": false,
+      "height": 180,
+      "emptyText": "Nenhum evento neste dia",
+      "item": [
+        {
+          "type": "row",
+          "gap": 8,
+          "align": "center",
+          "items": [
+            {
+              "type": "box",
+              "width": 4,
+              "height": 32,
+              "radius": 2,
+              "fill": "{{event.color}}"
+            },
+            {
+              "type": "column",
+              "flexGrow": 1,
+              "gap": 1,
+              "items": [
+                {
+                  "type": "label",
+                  "text": "{{event.title}}",
+                  "fontSize": 13,
+                  "fontWeight": "medium",
+                  "maxLines": 1
+                },
+                {
+                  "type": "label",
+                  "text": "{{event.timeRange}} · {{event.calendar}}",
+                  "fontSize": 10,
+                  "color": "$muted",
+                  "maxLines": 1
+                },
+                {
+                  "type": "label",
+                  "text": "{{event.location}}",
+                  "fontSize": 10,
+                  "color": "$muted",
+                  "maxLines": 1,
+                  "visible": "{{event.location}}"
+                }
+              ]
+            },
+            {
+              "type": "glyph",
+              "name": "external-link",
+              "size": 12,
+              "color": "$muted",
+              "visible": "{{event.url}}"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "type": "separator",
+      "spacing": 2
+    },
+    {
+      "type": "row",
+      "align": "center",
+      "justify": "space_between",
+      "gap": 8,
+      "items": [
+        {
+          "type": "label",
+          "text": "Next: {{next.title}}",
+          "fontSize": 10,
+          "color": "$muted",
+          "maxLines": 1,
+          "flexGrow": 1
+        },
+        {
+          "type": "label",
+          "text": "{{next.in}}",
+          "fontSize": 10,
+          "color": "$accent",
+          "maxLines": 1
+        }
+      ]
+    }
+  ]
+}

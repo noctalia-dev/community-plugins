@@ -1,0 +1,8 @@
+# Runtime, editor and build noise
+*.log
+*.tmp
+*.swp
+.DS_Store
+.idea/
+.vscode/
+tests/.luacheckcache
