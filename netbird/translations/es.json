@@ -1,0 +1,237 @@
+{
+  "title": "NetBird",
+  "status": {
+    "connected": "Conectado",
+    "connecting": "Conectando…",
+    "disconnected": "Desconectado",
+    "login": "Inicio de sesión necesario",
+    "error": "No disponible",
+    "no_daemon": "El demonio de NetBird no está en ejecución",
+    "bad_output": "Salida inesperada de netbird"
+  },
+  "tooltip": {
+    "ip": "IP",
+    "name": "Nombre",
+    "peers": "Pares",
+    "exit": "Nodo de salida",
+    "hint_panel": "Clic: abrir panel · Clic derecho: conectar / desconectar",
+    "hint_toggle": "Clic: conectar / desconectar · Clic derecho: abrir panel"
+  },
+  "notify": {
+    "connected": "Conectado a la red NetBird",
+    "disconnected": "Desconectado de la red NetBird",
+    "login": "Inicio de sesión necesario: abre el panel de NetBird para entrar"
+  },
+  "health": {
+    "management": "Servidor de gestión inaccesible {error}",
+    "signal": "Servidor de señalización inaccesible {error}",
+    "relays": "No hay ningún servidor relay disponible"
+  },
+  "tabs": {
+    "status": "Estado",
+    "peers": "Pares",
+    "networks": "Redes",
+    "settings": "Ajustes"
+  },
+  "filter": {
+    "placeholder": "Filtrar…  p. ej. p2p  o  !idle"
+  },
+  "panel": {
+    "not_installed": "netbird no está instalado o no está en el PATH.",
+    "login_needed": "Este equipo tiene que volver a iniciar sesión.",
+    "loading": "Consultando NetBird…",
+    "busy": "Trabajando…",
+    "no_match": "Nada coincide con el filtro.",
+    "updated": "Actualizado {time}"
+  },
+  "actions": {
+    "login": "Iniciar sesión",
+    "extend_session": "Ampliar sesión",
+    "open_admin": "Panel web",
+    "refresh": "Actualizar",
+    "close": "Cerrar",
+    "copy": "Copiar",
+    "copy_ip": "Copiar IP",
+    "copy_ipv6": "Copiar IPv6",
+    "copy_name": "Copiar nombre",
+    "ping": "Ping",
+    "ssh": "SSH",
+    "clear_exit": "Quitar nodo de salida",
+    "select_all": "Seleccionar todas",
+    "use_exit": "Usar",
+    "exit_in_use": "En uso",
+    "switch_profile": "Cambiar"
+  },
+  "status_tab": {
+    "device": "Este equipo",
+    "connection": "Conexión",
+    "client": "Cliente",
+    "problems": "Problemas",
+    "name": "Nombre",
+    "ipv4": "IPv4",
+    "ipv6": "IPv6",
+    "profile": "Perfil",
+    "peers": "Pares",
+    "peers_value": "{online} de {total} conectados",
+    "exit": "Nodo de salida",
+    "none": "ninguno",
+    "management": "Gestión",
+    "signal": "Señalización",
+    "relays": "Relays",
+    "ok": "conectado",
+    "down": "inaccesible",
+    "interface": "Interfaz",
+    "interface_value": "{name} ({kind}) · UDP {port}",
+    "ssh": "Servidor SSH",
+    "ssh_value": "{state} · {sessions} sesión(es)",
+    "on": "activado",
+    "off": "desactivado",
+    "version": "Versión",
+    "update": "Actualización"
+  },
+  "peers": {
+    "hint": "Clic en un par para ver detalles · clic derecho para acciones",
+    "empty": "No hay pares en esta red."
+  },
+  "peer": {
+    "ip": "IP",
+    "name": "Nombre",
+    "traffic": "Tráfico",
+    "traffic_value": "↓ {rx}  ↑ {tx}",
+    "relay": "Relay",
+    "routes": "Rutas"
+  },
+  "networks": {
+    "exit_nodes": "Nodos de salida",
+    "routes": "Redes",
+    "selected": "seleccionada",
+    "unselected": "no seleccionada",
+    "empty": "No hay redes compartidas con este equipo."
+  },
+  "settings_tab": {
+    "hint": "Cambiar un ajuste reconecta la VPN durante unos segundos.",
+    "needs_connection": "Conéctate para cambiar estos ajustes: se aplican reconectando.",
+    "config_unavailable": "No se pudo leer la configuración del cliente (netbird debug config).",
+    "profiles": "Perfiles",
+    "active": "activo",
+    "block_inbound": "Bloquear conexiones entrantes",
+    "block_inbound_desc": "Rechaza toda conexión iniciada por otros pares.",
+    "dns": "DNS de NetBird",
+    "dns_desc": "Deja que NetBird configure el DNS (nombres de la red y sus servidores).",
+    "client_routes": "Aceptar rutas",
+    "client_routes_desc": "Usa las rutas y nodos de salida que publican otros pares.",
+    "server_routes": "Actuar como router",
+    "server_routes_desc": "Sirve rutas y tráfico de salida a otros pares cuando el panel web lo indique.",
+    "block_lan": "Bloquear acceso a la LAN",
+    "block_lan_desc": "Corta el acceso a la red local mientras actúas como router o nodo de salida.",
+    "ssh_server": "Servidor SSH",
+    "ssh_server_desc": "Acepta conexiones SSH de otros pares a través de NetBird.",
+    "ipv6": "IPv6 en la red",
+    "ipv6_desc": "Pide y usa una dirección IPv6 dentro de la red NetBird.",
+    "rosenpass": "Post-cuántico (Rosenpass)",
+    "rosenpass_desc": "Experimental. Los demás pares también deben soportarlo.",
+    "auto_connect": "Conectar automáticamente",
+    "auto_connect_desc": "Se reconecta solo cuando arranca el servicio de NetBird."
+  },
+  "result": {
+    "missing": "No se encuentra el comando netbird.",
+    "busy": "Hay otra operación en curso.",
+    "connecting": "Conectando… (completa el inicio de sesión en el navegador si se abre)",
+    "down": "NetBird desconectado",
+    "command_failed": "El comando netbird ha fallado",
+    "failed": "Error: {error}",
+    "needs_connection": "Conéctate primero: los ajustes se aplican reconectando.",
+    "setting_on": "{name} activado",
+    "setting_off": "{name} desactivado",
+    "exit_set": "Nodo de salida: {name}",
+    "exit_cleared": "Nodo de salida quitado",
+    "network_selected": "Red {name} seleccionada",
+    "network_deselected": "Red {name} deseleccionada",
+    "networks_all": "Todas las redes seleccionadas",
+    "profile_selected": "Perfil {name} seleccionado",
+    "session_extended": "Sesión ampliada",
+    "ping_started": "Haciendo ping a {name}…",
+    "ssh_started": "Abriendo SSH a {name}…",
+    "reserved_all": "Una red llamada 'all' no se puede cambiar de forma segura: el CLI de netbird lee un 'all' solo como todas las redes.",
+    "lost": "El comando terminó sin informar del resultado; se ha actualizado el estado.",
+    "bad_argument": "Rechazado «{value}»: un valor que empieza por «-» se leería como una opción.",
+    "profile_active": "El perfil {name} ya está activo",
+    "copied": "Copiado {name}",
+    "admin_opened": "Abriendo el panel web…",
+    "no_admin_url": "URL del panel desconocida: indícala en los ajustes del plugin.",
+    "peer_offline": "{name} se ha desconectado",
+    "peer_online": "{name} está conectado"
+  },
+  "launcher": {
+    "cat": {
+      "peers": "Pares",
+      "peers-sub": "Explorar las máquinas de la red",
+      "exit": "Nodos de salida y redes",
+      "exit-sub": "Elegir o quitar un nodo de salida, activar rutas",
+      "profiles": "Perfiles",
+      "profiles-sub": "Cambiar de cuenta de NetBird",
+      "status": "Estado",
+      "status-sub": "Resumen de la conexión",
+      "up": "Conectar",
+      "up-sub": "netbird up",
+      "down": "Desconectar",
+      "down-sub": "netbird down",
+      "panel": "Abrir panel",
+      "panel-sub": "Gestor completo de NetBird",
+      "admin": "Panel web",
+      "admin-sub": "Abrir el panel web de NetBird en el navegador",
+      "refresh": "Actualizar",
+      "refresh-sub": "Volver a consultar el cliente"
+    },
+    "loading": "Cargando NetBird…",
+    "missing": "netbird no encontrado"
+  },
+  "settings": {
+    "refresh_interval": {
+      "label": "Intervalo de actualización (segundos)",
+      "description": "Cada cuánto se lee el estado del cliente NetBird."
+    },
+    "notify_on_change": {
+      "label": "Notificar cambios",
+      "description": "Muestra una notificación cuando la VPN se conecta, se desconecta o pide iniciar sesión."
+    },
+    "notify_on_peer_change": {
+      "label": "Notificar conexión/desconexión de pares",
+      "description": "Muestra una notificación cuando un par pasa de conectado a no conectado, o al revés."
+    },
+    "left_click": {
+      "label": "Clic izquierdo",
+      "description": "Lo que hace el widget de la barra con el clic izquierdo; el derecho hace la otra acción.",
+      "panel": "Abrir el panel",
+      "toggle": "Conectar / desconectar"
+    },
+    "netbird_bin": {
+      "label": "Comando de NetBird",
+      "description": "Ruta o nombre del ejecutable netbird."
+    },
+    "admin_url": {
+      "label": "URL del panel web",
+      "description": "Sustituye el panel web que se abre desde el plugin (vacío: se deduce del servidor de gestión)."
+    },
+    "ssh_user": {
+      "label": "Usuario SSH por defecto",
+      "description": "Usuario para netbird ssh (vacío: el del cliente)."
+    },
+    "terminal": {
+      "label": "Comando del terminal",
+      "description": "Terminal usado para ping y SSH, lanzado como <terminal> -e (vacío: el lanzador de terminal de Noctalia)."
+    },
+    "show_peers": {
+      "label": "Mostrar número de pares",
+      "description": "Muestra pares conectados/totales junto al logo mientras hay conexión."
+    },
+    "hide_when_healthy": {
+      "label": "Ocultar al estar conectado",
+      "description": "Oculta el widget mientras la VPN está conectada; reaparece si se cae o necesita atención."
+    },
+    "flag_problem": {
+      "label": "Marcar problemas en rojo",
+      "description": "Muestra un punto rojo mientras la VPN no está conectada ni conectando."
+    }
+  }
+}

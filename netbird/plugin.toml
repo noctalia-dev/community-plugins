@@ -1,0 +1,147 @@
+# NetBird: VPN status in the bar, a manager panel (peers, exit nodes, settings, profiles) and a /nb launcher.
+#
+# Entries: bar widget `status`, panel `manager`, service `service` (polls the client and runs every action),
+# Control Center shortcut `toggle`, launcher provider `nb`. The other entries talk to the service through shared state.
+
+id           = "tensae8/netbird"
+name         = "NetBird"
+version      = "1.0.3"
+plugin_api   = 43
+author       = "tensae8"
+license      = "MIT"
+icon         = "shield-lock"
+description  = "NetBird VPN: status in the bar, peers, exit nodes and networks, client settings, profiles and a launcher."
+tags         = ["network", "privacy", "bar", "panel", "service", "shortcut", "launcher"]
+dependencies = ["netbird", "xdg-open", "ping"]
+
+# ── Shared settings (Settings → Plugins → gear icon) ─────────
+
+[[setting]]
+key             = "refresh_interval"
+type            = "int"
+label_key       = "settings.refresh_interval.label"
+description_key = "settings.refresh_interval.description"
+default         = 5
+min             = 2
+max             = 120
+
+[[setting]]
+key             = "notify_on_change"
+type            = "bool"
+label_key       = "settings.notify_on_change.label"
+description_key = "settings.notify_on_change.description"
+default         = true
+
+[[setting]]
+key             = "notify_on_peer_change"
+type            = "bool"
+label_key       = "settings.notify_on_peer_change.label"
+description_key = "settings.notify_on_peer_change.description"
+default         = true
+
+[[setting]]
+key             = "left_click"
+type            = "select"
+label_key       = "settings.left_click.label"
+description_key = "settings.left_click.description"
+default         = "panel"
+options         = [
+  { value = "panel", label_key = "settings.left_click.panel" },
+  { value = "toggle", label_key = "settings.left_click.toggle" },
+]
+
+[[setting]]
+key             = "netbird_bin"
+type            = "string"
+label_key       = "settings.netbird_bin.label"
+description_key = "settings.netbird_bin.description"
+default         = "netbird"
+advanced        = true
+
+[[setting]]
+key             = "admin_url"
+type            = "string"
+label_key       = "settings.admin_url.label"
+description_key = "settings.admin_url.description"
+default         = ""
+advanced        = true
+
+[[setting]]
+key             = "ssh_user"
+type            = "string"
+label_key       = "settings.ssh_user.label"
+description_key = "settings.ssh_user.description"
+default         = ""
+advanced        = true
+
+[[setting]]
+key             = "terminal"
+type            = "string"
+label_key       = "settings.terminal.label"
+description_key = "settings.terminal.description"
+default         = ""
+advanced        = true
+
+# ── Bar widget ───────────────────────────────────────────
+
+[[widget]]
+id    = "status"
+entry = "widget.luau"
+
+  [[widget.setting]]
+  key             = "show_peers"
+  type            = "bool"
+  label_key       = "settings.show_peers.label"
+  description_key = "settings.show_peers.description"
+  default         = true
+
+  [[widget.setting]]
+  key             = "hide_when_healthy"
+  type            = "bool"
+  label_key       = "settings.hide_when_healthy.label"
+  description_key = "settings.hide_when_healthy.description"
+  default         = false
+
+  [[widget.setting]]
+  key             = "flag_problem"
+  type            = "bool"
+  label_key       = "settings.flag_problem.label"
+  description_key = "settings.flag_problem.description"
+  default         = false
+
+# ── Manager panel ────────────────────────────────────────
+
+[[panel]]
+id                       = "manager"
+entry                    = "panel.luau"
+width                    = 600
+height                   = 640
+# attached: the panel drops down from the bar next to the widget (a saved choice in Settings → Plugins wins)
+placement                = "attached"
+position                 = "auto"
+open_near_click          = true
+keyboard_focus           = "exclusive"
+dismiss_on_outside_click = true
+
+# ── Background service ───────────────────────────────────
+
+[[service]]
+id    = "service"
+entry = "service.luau"
+
+# ── Control Center tile ──────────────────────────────────
+# Added by the user from Settings → Control Center shortcuts.
+
+[[shortcut]]
+id    = "toggle"
+entry = "shortcut.luau"
+
+# ── Launcher: /nb ────────────────────────────────────────
+
+[[launcher_provider]]
+id                       = "nb"
+entry                    = "launcher.luau"
+prefix                   = "nb"
+glyph                    = "shield-lock"
+include_in_global_search = false
+debounce_ms              = 80
