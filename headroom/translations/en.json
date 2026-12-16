@@ -183,6 +183,8 @@
       "option": {
         "full": "Ring and percentage",
         "ring": "Ring only",
+        "track": "Track only",
+        "track_value": "Track and percentage",
         "value": "Percentage only"
       }
     },
@@ -240,7 +242,8 @@
       "label": "Ring style",
       "option": {
         "filled": "Modern (filled circle)",
-        "hollow": "Classic (hollow ring)"
+        "hollow": "Classic (hollow ring)",
+        "reset_bar": "Ring with reset bar"
       }
     },
     "warn_percent": {
@@ -251,6 +254,7 @@
       "description": "Which usage window the bar shows for each provider.",
       "label": "Bar · Window",
       "option": {
+        "both": "Both (session and weekly)",
         "session": "Session (5-hour)",
         "tightest": "Closest to limit",
         "weekly": "Weekly"
