@@ -1,0 +1,39 @@
+id = "tintedmage/tinted-sense"
+name = "Tinted-Sense"
+version = "0.1.0"
+description = "Control Acer Predator/Nitro thermal profiles, fans, GPU status, and 4-zone RGB via Linuwu-Sense."
+author = "tintedmage"
+license = "MIT"
+icon = "bolt"
+plugin_api = 43
+tags = ["panel", "service", "shortcut", "hardware", "system"]
+dependencies = ["sh", "udevadm", "prime-run"]
+
+[[shortcut]]
+id = "shortcut"
+entry = "shortcut.luau"
+
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 1000
+height = 500
+dismiss_on_outside_click = true
+
+[[setting]]
+key = "gpu_pci_address"
+type = "string"
+label_key = "settings.gpu_pci_address.label"
+description_key = "settings.gpu_pci_address.description"
+default = "0000:01:00.0"
+
+[[setting]]
+key = "debug_logging"
+type = "bool"
+label_key = "settings.debug_logging.label"
+description_key = "settings.debug_logging.description"
+default = false

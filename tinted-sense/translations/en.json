@@ -1,0 +1,12 @@
+{
+  "settings": {
+    "gpu_pci_address": {
+      "label": "GPU PCI Address",
+      "description": "PCI bus address of the discrete GPU (e.g. 0000:01:00.0)."
+    },
+    "debug_logging": {
+      "label": "Enable Debug Logging",
+      "description": "Log events to the shell on demand."
+    }
+  }
+}
