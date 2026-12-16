@@ -1,0 +1,123 @@
+{
+  "notify": {
+    "title": "Pinboard",
+    "pinned": "Clipboard pinned",
+    "empty": "The clipboard is empty",
+    "nothing_pinnable": "Nothing pinnable in the clipboard",
+    "too_large": "Image is {size} MB, over the {limit} MB limit",
+    "text_too_large": "Text is too large to pin",
+    "text_not_utf8": "Text is not valid UTF-8",
+    "no_wl_clipboard": "wl-clipboard is missing: only text can be pinned",
+    "capture_failed": "Could not read the clipboard",
+    "history_unavailable": "The clipboard history is not available",
+    "history_read_failed": "Could not read the clipboard history entry",
+    "history_copy_failed": "Could not copy the history entry",
+    "pins_limit": "Limit of {limit} pinned items reached: delete one to add another",
+    "texts_missing": "Some pinned items had lost their text file and were removed",
+    "operation_failed": "Pinboard could not finish the last operation: check the list",
+    "save_failed": "Could not save the pinboard",
+    "delete_failed": "Could not delete the pinned item",
+    "store_corrupt": "The pinboard store was damaged; a copy of the original was kept",
+    "store_corrupt_recovered": "The pinboard store was damaged; a copy of the original was kept, and the files without a record are in {dir}",
+    "files_recovered": "Pinboard found files without a record and kept them in {dir}",
+    "store_unreadable": "The pinboard could not be read; saving is disabled until it is fixed and Noctalia is restarted",
+    "deleted": "Pinned item deleted",
+    "undo": "Undo",
+    "restore_failed": "Could not restore the pinned item",
+    "copy_failed": "Could not copy the pinned item",
+    "note_deleted": "NoteCard deleted",
+    "note_delete_failed": "Could not delete the NoteCard",
+    "note_restore_failed": "Could not restore the NoteCard",
+    "note_corrupt": "A NoteCard file was damaged and was set aside",
+    "notes_unreadable": "The NoteCards could not be read; saving is disabled until it is fixed and Noctalia is restarted",
+    "notes_limit": "Limit of {limit} NoteCards reached: delete one to add another",
+    "note_too_large": "The NoteCard is too large: the last change was not saved",
+    "note_from_selection": "NoteCard created from the selection",
+    "selection_empty": "No text is selected",
+    "selection_no_wl_paste": "wl-paste is missing: install wl-clipboard to use the selection",
+    "selection_too_large": "The selection is over the {limit} KiB limit of a NoteCard: nothing was created",
+    "selection_not_text": "The selection is not valid text: nothing was created",
+    "selection_failed": "Could not read the selection",
+    "notes_exported": {
+      "one": "Exported {count} NoteCard to {dir}",
+      "other": "Exported {count} NoteCards to {dir}"
+    },
+    "notes_export_failed": "Could not export to {dir}"
+  },
+  "panel": {
+    "tab_pins": "Pinned",
+    "tab_notes": "Notes",
+    "pin_current": "Pin current clipboard",
+    "search_placeholder": "Search pinned items",
+    "loading": "Loading pinned items…",
+    "empty_title": "Nothing pinned yet",
+    "empty_hint": "Copy something, then press \"Pin current clipboard\", right-click the bar widget or send the IPC `pin` event.",
+    "pins_blocked_title": "The pinned items could not be read",
+    "no_match": "No pinned items match \"{query}\"",
+    "query_too_long": "The search text is too long",
+    "search_incomplete": "Some pinned items could not be searched",
+    "no_match_hint": "Pinned images are hidden while searching.",
+    "no_wl_clipboard": "wl-clipboard is not installed: only text can be pinned and pinned images can't be copied back. Install wl-clipboard to enable images.",
+    "history_title": "Clipboard history",
+    "history_pin": "Pin this entry",
+    "history_locked": "Locked in Noctalia's clipboard panel",
+    "history_image": "Image · {size}",
+    "history_image_hint": "To pin it, copy the image again and use \"Pin current clipboard\"",
+    "history_empty_title": "The clipboard history is empty",
+    "history_empty_hint": "Text and images you copy appear here.",
+    "history_more": {
+      "one": "{count} more entry in Noctalia's clipboard panel",
+      "other": "{count} more entries in Noctalia's clipboard panel"
+    },
+    "history_locked_full": "Recent copies are not shown: locked entries fill the list. See Noctalia's clipboard panel.",
+    "copy": "Copy",
+    "delete": "Delete",
+    "open": "Open",
+    "export_txt": "Export .txt",
+    "export_all": "Export all",
+    "new_note": "New",
+    "back": "Back",
+    "saved": "Saved",
+    "untitled": "Untitled",
+    "note_title": "Title",
+    "note_body": "Write here",
+    "note_count": {
+      "one": "{count} NoteCard",
+      "other": "{count} NoteCards"
+    },
+    "note_count_limited": "{count} NoteCards. Limit of {limit} reached",
+    "notes_limit": "Limit of {limit} NoteCards reached",
+    "notes_read_only": "Read-only: the NoteCards could not be read",
+    "note_new_failed": "Could not create the NoteCard",
+    "note_too_long": "Too long: the last change was not added",
+    "notes_loading": "Loading NoteCards…",
+    "note_loading": "Loading the NoteCard…",
+    "notes_empty_title": "No NoteCards yet",
+    "notes_empty_hint": "Use New to write one. NoteCards save as you type.",
+    "notes_blocked_title": "The NoteCards could not be read",
+    "notes_blocked_hint": "Saving is disabled until it is fixed and Noctalia is restarted."
+  },
+  "widget": {
+    "tooltip_click": "Click",
+    "tooltip_click_action": "Open Pinboard",
+    "tooltip_right_click": "Right click",
+    "tooltip_right_click_action": "Pin the clipboard"
+  },
+  "shortcut": {
+    "label": "Pinboard"
+  },
+  "settings": {
+    "show_count": {
+      "label": "Show the number of pinned items",
+      "description": "Shows the number of pinned items next to the icon. Nothing is shown when there are none"
+    },
+    "max_image_mb": {
+      "label": "Maximum image size",
+      "description": "Largest image that can be pinned (MiB)"
+    },
+    "export_dir": {
+      "label": "Export folder",
+      "description": "Where NoteCards are exported as .txt files"
+    }
+  }
+}
