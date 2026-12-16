@@ -34,7 +34,7 @@ if str(_SCRIPTS_DIR) not in sys.path:
 from lyrics_overlay_cfg import display_track_id, restore_word_spacing  # noqa: E402
 
 log = logging.getLogger("cider-bridge")
-# Cider can stop answering for seconds while alive; only a longer silence clears.
+# Cider can stall for seconds while alive: a timeout clears only after this much silence.
 _STALL_GRACE_SEC = 15.0
 
 TrackCallback = Callable[["TrackEvent"], None]
@@ -1648,6 +1648,8 @@ class CiderBridge:
         self._account_storefront_id = ""
         self._last: dict[str, Any] = {}
         self._api_fail_streak = 0
+        # Last time Cider answered over HTTP or the socket.
+        self._heard_at = time.monotonic()
         self._provider_clock_active = False
         self._provider_clock_sample: tuple[int, str] | None = None
         self._provider_clock_generation = 0
@@ -1656,6 +1658,7 @@ class CiderBridge:
     def _register(self) -> None:
         @self._sio.on("API:Playback")
         def on_playback(message: dict[str, Any]) -> None:
+            self._heard_at = time.monotonic()
             try:
                 self._handle_event(message.get("type", ""), message.get("data", {}))
             except Exception as exc:
@@ -1671,14 +1674,8 @@ class CiderBridge:
             with _EMIT_LOCK:
                 # A socket outage must not erase a healthy native snapshot.
                 if not getattr(self, "_provider_clock_active", False):
-                    if self._last:
-                        log.warning("cider socket disconnected, clearing now-playing")
-                    self._track_key = ""
-                    self._lyrics_key = ""
-                    self._last = {}
-                    self._provider_clock_sample = None
                     _clear_loft()
-                    emit(TrackEvent(type="clear"))
+                    self._clear_now_playing("socket disconnected")
                 emit(TrackEvent(type="status", message="disconnected"))
 
     def start(self) -> None:
@@ -1773,13 +1770,7 @@ class CiderBridge:
                 # "playing" track from state.json and fires ghost notifications.
                 with _EMIT_LOCK:
                     if not getattr(self, "_provider_clock_active", False):
-                        if self._last:
-                            log.warning("cider socket connect failed (%s), clearing now-playing", exc)
-                        self._track_key = ""
-                        self._lyrics_key = ""
-                        self._last = {}
-                        self._provider_clock_sample = None
-                        emit(TrackEvent(type="clear"))
+                        self._clear_now_playing(f"socket connect failed: {exc}")
                     emit(TrackEvent(type="status", message=f"connect_failed:{exc}"))
                 self._stop.wait(5)
 
@@ -1799,6 +1790,7 @@ class CiderBridge:
                 f"{self.base_url}/api/v2/playback",
                 timeout=1,
             )
+            self._heard_at = time.monotonic()
             legacy = resp.status_code in {403, 404}
             if legacy:
                 with _EMIT_LOCK:
@@ -1857,16 +1849,11 @@ class CiderBridge:
                     self._provider_clock_generation = getattr(self, "_provider_clock_generation", 0) + 1
                 self._provider_clock_active = active
                 self._api_fail_streak = 0
-                self._stall_since = None
                 if not info:
                     self._provider_clock_sample = None
                     # Empty payload with a live API usually means nothing loaded.
                     if self._last:
-                        log.warning("cider reports nothing loaded, clearing now-playing")
-                        self._track_key = ""
-                        self._lyrics_key = ""
-                        self._last = {}
-                        emit(TrackEvent(type="clear"))
+                        self._clear_now_playing("nothing loaded")
                     return
                 if not legacy:
                     self._emit_from_attrs(info, reason=reason)
@@ -1886,27 +1873,29 @@ class CiderBridge:
         finally:
             self._snapshot_lock.release()
 
-    def _note_api_dead(self, reason: str, *, stalled: bool = False) -> None:
-        self._api_fail_streak = getattr(self, "_api_fail_streak", 0) + 1
-        now = time.monotonic()
-        since = getattr(self, "_stall_since", None) if stalled else None
-        self._stall_since = (since or now) if stalled else None
-        if stalled:
-            if now - self._stall_since < _STALL_GRACE_SEC:
-                return
-        # A few blips are fine; sustained failure means Cider is gone.
-        elif self._api_fail_streak < 3:
-            return
-        if not self._last and not self._track_key:
-            return
-        log.warning("cider api dead (%s) — clearing now-playing", reason)
+    def _clear_now_playing(self, why: str) -> None:
+        """Forget the loaded track and tell the service. Caller holds _EMIT_LOCK."""
+        if self._last:
+            log.warning("clearing now-playing: %s", why)
         self._track_key = ""
         self._lyrics_key = ""
         self._last = {}
-        self._api_fail_streak = 0
-        # A socket event can reload a track mid-stall; it gets a full grace too.
-        self._stall_since = None
+        self._provider_clock_sample = None
         emit(TrackEvent(type="clear"))
+
+    def _note_api_dead(self, reason: str, *, stalled: bool = False) -> None:
+        if stalled:
+            if time.monotonic() - self._heard_at < _STALL_GRACE_SEC:
+                return
+        else:
+            self._api_fail_streak = getattr(self, "_api_fail_streak", 0) + 1
+            # A few blips are fine; sustained failure means Cider is gone.
+            if self._api_fail_streak < 3:
+                return
+        if not self._last and not self._track_key:
+            return
+        self._api_fail_streak = 0
+        self._clear_now_playing(f"api dead: {reason}")
         emit(TrackEvent(type="status", message=f"api_dead:{reason}"))
 
     def _handle_event(self, event_type: str, data: Any) -> None:

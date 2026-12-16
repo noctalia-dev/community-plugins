@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
 import sys
 import tempfile
@@ -614,29 +615,41 @@ class WritePositionTests(unittest.TestCase):
                     })
                     self.assertFalse((cider_bridge._STATE_DIR / "position.json").exists())
 
-    def test_stalled_api_keeps_now_playing_until_the_grace_ends(self) -> None:
+    def test_api_failures_clear_by_silence_or_by_three_strikes(self) -> None:
         import requests
 
+        slow = {"side_effect": requests.ReadTimeout("slow")}
+        refused = {"side_effect": requests.ConnectionError("refused")}
+        error = {"return_value": mock.Mock(status_code=500)}
+        unavailable = {"return_value": mock.Mock(status_code=503)}
+        cases = {
+            "short stall": ([(102, slow), (114, slow)], True),
+            "long stall": ([(102, slow), (116, slow)], False),
+            "any reply restarts the grace": ([(102, slow), (119, error), (120, slow)], True),
+            "stalls are not strikes": ([(101, slow), (102, slow), (103, slow), (104, unavailable)], True),
+            "refused three times": ([(101, refused), (102, refused), (103, refused)], False),
+        }
+        for name, (polls, kept) in cases.items():
+            with self.subTest(name), mock.patch.object(cider_bridge.time, "monotonic") as clock:
+                bridge, _attrs = self._snapshot_bridge()
+                bridge._heard_at = 100
+                for now, reply in polls:
+                    clock.return_value = now
+                    with mock.patch.object(bridge._session, "get", **reply):
+                        bridge.refresh_snapshot()
+                self.assertEqual((cider_bridge._STATE_DIR / "state.json").exists(), kept)
+
+    def test_socket_event_counts_as_hearing_cider(self) -> None:
         bridge, _attrs = self._snapshot_bridge()
-        state = cider_bridge._STATE_DIR / "state.json"
-        with mock.patch.object(bridge._session, "get", side_effect=requests.ReadTimeout("slow")), \
-                mock.patch.object(cider_bridge.time, "monotonic") as clock:
-            for now in (100.0, 102.0, 104.0, 114.0):
-                clock.return_value = now
-                bridge.refresh_snapshot()
-                self.assertTrue(state.exists())
-            clock.return_value = 116.0
-            bridge.refresh_snapshot()
-            self.assertFalse(state.exists())
-            bridge._last = {"title": "Reloaded"}
-            state.write_text("{}", encoding="utf-8")
-            clock.return_value = 117.0
-            bridge.refresh_snapshot()
-        self.assertTrue(state.exists())
+        bridge._heard_at = 100
+        with mock.patch.object(cider_bridge.time, "monotonic", return_value=200):
+            bridge._sio.handlers["/"]["API:Playback"]({"type": "unknown"})
+        self.assertEqual(bridge._heard_at, 200)
 
     def test_service_reopens_on_a_lyrics_event_after_a_clear(self) -> None:
         text = (Path(__file__).resolve().parent.parent / "service.luau").read_text(encoding="utf-8")
-        self.assertRegex(text, r"else\n\s+-- Lyrics only follow[^\n]*\n\s+ciderOnline = true")
+        code = re.sub(r"--[^\n]*", "", text)
+        self.assertRegex(code, r'if decoded\.type == "lyrics" then\s+ciderOnline = true')
 
     def test_trusted_time_event_accepts_seek_backward(self) -> None:
         cider_bridge._write_position(40_000, True, 180_000)
@@ -2645,7 +2658,7 @@ class DualTokenHeaderTests(unittest.TestCase):
         failed = text.find('message=f"connect_failed:{exc}"')
         self.assertGreater(failed, 0)
         window = text[max(0, failed - 400) : failed]
-        self.assertIn('TrackEvent(type="clear")', window)
+        self.assertIn("self._clear_now_playing(", window)
         self.assertIn("_wipe_playback_sidecars()", text)
         self.assertIn("_wipe_playback_sidecars()", text[text.find("def start(self)") :][:500])
 
