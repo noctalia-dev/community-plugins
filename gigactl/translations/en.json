@@ -1,0 +1,55 @@
+{
+  "settings": {
+    "widget": {
+      "show_profile_glyph": {
+        "label": "Show cooling profile glyph",
+        "description": "Use a glyph that reflects the active cooling profile instead of the default gauge."
+      }
+    },
+    "interval": {
+      "label": "Update interval",
+      "description": "How often the service checks gigactl, in ms."
+    },
+    "saturation_multiplier": {
+      "label": "System color saturation",
+      "description": "Saturation multiplier applied to synchronized system colors."
+    }
+  },
+  "panel": {
+    "dependencies": {
+      "missing": "Required dependencies are missing!\nInstall gigactl and make sure busctl is available."
+    },
+    "cooling": {
+      "title": "Cooling profile",
+      "quiet": "Quiet",
+      "balanced": "Balanced",
+      "performance": "Performance",
+      "max": "MAX",
+      "manual": "Manual",
+      "fan_speed": "Fan speed"
+    },
+    "keyboard": {
+      "title": "Keyboard backlight",
+      "brightness": "Brightness",
+      "color": "Color",
+      "as_in_system": "Set color as in system",
+      "primary": "Primary",
+      "secondary": "Secondary",
+      "tertiary": "Tertiary",
+      "error": "Error"
+    }
+  },
+  "messages": {
+    "invalid_speed": "Invalid fan speed.",
+    "low_fan_speed": "Fan speeds below 30% are blocked to help prevent overheating.",
+    "fan_error": "Failed to set fan speed.",
+    "unknown_profile": "Unknown cooling profile: ",
+    "profile_error": "Failed to set cooling profile: ",
+    "read_profile_error": "Failed to read the active cooling profile.",
+    "read_keyboard_state_error": "Failed to read keyboard state.",
+    "invalid_brightness": "Invalid keyboard brightness.",
+    "brightness_error": "Failed to set keyboard brightness: ",
+    "invalid_color": "Invalid keyboard color.",
+    "color_error": "Failed to set keyboard color: "
+  }
+}
