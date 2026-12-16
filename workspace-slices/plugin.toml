@@ -1,0 +1,222 @@
+id = "msereda07/workspace-slices"
+name = "Workspace Slices"
+version = "1.2.0"
+plugin_api = 54
+author = "msereda07"
+license = "MIT"
+dependencies = []
+tags = ["bar", "service", "indicator", "umbriel", "niri"]
+icon = "layout-rows"
+description = "Viewport-aligned scrolling workspace minimap with app icons inside tiles or beside slices for Umbriel and niri."
+
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[widget]]
+id = "bar"
+entry = "widget.luau"
+
+  [[widget.setting]]
+  key = "app_icons"
+  type = "select"
+  label_key = "settings.app_icons.label"
+  description_key = "settings.app_icons.description"
+  default = "active"
+  options = [
+    { value = "active", label_key = "settings.app_icons.options.active" },
+    { value = "all", label_key = "settings.app_icons.options.all" },
+    { value = "none", label_key = "settings.app_icons.options.none" },
+  ]
+
+  [[widget.setting]]
+  key = "icon_placement"
+  type = "select"
+  label_key = "settings.icon_placement.label"
+  description_key = "settings.icon_placement.description"
+  default = "beside"
+  visible_when = { key = "app_icons", values = ["active", "all"] }
+  options = [
+    { value = "inside", label_key = "settings.icon_placement.options.inside" },
+    { value = "beside", label_key = "settings.icon_placement.options.beside" },
+  ]
+
+  [[widget.setting]]
+  key = "icon_size"
+  type = "int"
+  label_key = "settings.icon_size.label"
+  description_key = "settings.icon_size.description"
+  default = 14
+  min = 8
+  max = 24
+  step = 1
+  visible_when = { key = "app_icons", values = ["active", "all"] }
+
+  [[widget.setting]]
+  key = "max_icons"
+  type = "int"
+  label_key = "settings.max_icons.label"
+  description_key = "settings.max_icons.description"
+  default = 6
+  min = 1
+  max = 12
+  step = 1
+  visible_when = { key = "app_icons", values = ["active", "all"] }
+
+  [[widget.setting]]
+  key = "group_icons"
+  type = "bool"
+  label_key = "settings.group_icons.label"
+  description_key = "settings.group_icons.description"
+  default = false
+  visible_when = { key = "app_icons", values = ["active", "all"] }
+
+  [[widget.setting]]
+  key = "dim_unfocused_icons"
+  type = "bool"
+  label_key = "settings.dim_unfocused_icons.label"
+  description_key = "settings.dim_unfocused_icons.description"
+  default = true
+  visible_when = { key = "app_icons", values = ["active", "all"] }
+
+  [[widget.setting]]
+  key = "use_theme_colors"
+  type = "bool"
+  label_key = "settings.use_theme_colors.label"
+  description_key = "settings.use_theme_colors.description"
+  default = true
+
+  [[widget.setting]]
+  key = "highlight_focused_column"
+  type = "bool"
+  label_key = "settings.highlight_focused_column.label"
+  description_key = "settings.highlight_focused_column.description"
+  default = true
+
+  [[widget.setting]]
+  key = "active_color"
+  type = "color"
+  label_key = "settings.active_color.label"
+  description_key = "settings.active_color.description"
+  default = "#86d6bf"
+  visible_when = { key = "use_theme_colors", values = ["false"] }
+
+  [[widget.setting]]
+  key = "focused_color"
+  type = "color"
+  label_key = "settings.focused_color.label"
+  description_key = "settings.focused_color.description"
+  default = "#a9cbe3"
+  visible_when = { key = "use_theme_colors", values = ["false"] }
+
+  [[widget.setting]]
+  key = "offscreen_color"
+  type = "color"
+  label_key = "settings.offscreen_color.label"
+  description_key = "settings.offscreen_color.description"
+  default = "#86d6bf"
+  visible_when = { key = "use_theme_colors", values = ["false"] }
+
+  [[widget.setting]]
+  key = "inactive_color"
+  type = "color"
+  label_key = "settings.inactive_color.label"
+  description_key = "settings.inactive_color.description"
+  default = "#dee4e0"
+  visible_when = { key = "use_theme_colors", values = ["false"] }
+
+  [[widget.setting]]
+  key = "urgent_color"
+  type = "color"
+  label_key = "settings.urgent_color.label"
+  description_key = "settings.urgent_color.description"
+  default = "#ffb4ab"
+  visible_when = { key = "use_theme_colors", values = ["false"] }
+
+  [[widget.setting]]
+  key = "offscreen_opacity"
+  type = "int"
+  label_key = "settings.offscreen_opacity.label"
+  description_key = "settings.offscreen_opacity.description"
+  default = 28
+  min = 5
+  max = 100
+  step = 1
+
+  [[widget.setting]]
+  key = "inactive_opacity"
+  type = "int"
+  label_key = "settings.inactive_opacity.label"
+  description_key = "settings.inactive_opacity.description"
+  default = 65
+  min = 10
+  max = 100
+  step = 1
+
+  [[widget.setting]]
+  key = "strip_width"
+  type = "int"
+  label_key = "settings.strip_width.label"
+  description_key = "settings.strip_width.description"
+  default = 64
+  min = 36
+  max = 240
+  step = 2
+
+  [[widget.setting]]
+  key = "slice_thickness"
+  type = "int"
+  label_key = "settings.slice_thickness.label"
+  description_key = "settings.slice_thickness.description"
+  default = 3
+  min = 2
+  max = 8
+  step = 1
+
+  [[widget.setting]]
+  key = "row_gap"
+  type = "int"
+  label_key = "settings.row_gap.label"
+  description_key = "settings.row_gap.description"
+  default = 2
+  min = 1
+  max = 6
+  step = 1
+
+  [[widget.setting]]
+  key = "column_gap"
+  type = "int"
+  label_key = "settings.column_gap.label"
+  description_key = "settings.column_gap.description"
+  default = 1
+  min = 0
+  max = 4
+  step = 1
+
+  [[widget.setting]]
+  key = "corner_radius"
+  type = "int"
+  label_key = "settings.corner_radius.label"
+  description_key = "settings.corner_radius.description"
+  default = 4
+  min = 0
+  max = 20
+  step = 1
+
+  [[widget.setting]]
+  key = "show_empty_workspaces"
+  type = "bool"
+  label_key = "settings.show_empty_workspaces.label"
+  description_key = "settings.show_empty_workspaces.description"
+  default = false
+
+  [[widget.setting]]
+  key = "window_gap"
+  type = "int"
+  label_key = "settings.window_gap.label"
+  description_key = "settings.window_gap.description"
+  default = 10
+  min = 0
+  max = 32
+  step = 1
+  advanced = true
