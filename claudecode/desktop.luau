@@ -13,7 +13,7 @@
 
 local shared = require("./shared.luau")
 local formatTokens, formatCost, shortModelName = shared.formatTokens, shared.formatCost, shared.shortModelName
-local formatCountdown, pace, paceLabel, paceColor = shared.formatCountdown, shared.pace, shared.paceLabel, shared.paceColor
+local formatCountdown, paceColor = shared.formatCountdown, shared.paceColor
 local round = shared.round
 
 local accent = noctalia.getConfig("accent")
@@ -79,7 +79,7 @@ end
 
 local function profileSelector()
   local order = shared.profileOrder(usage)
-  if #order <= 2 then return nil end -- "all" + a single profile: nothing to choose
+  if #order <= 2 and selected == "all" and not shared.configuredDir(order[2]) then return nil end
 
   local function label(name)
     return (name == "all") and noctalia.tr("all") or name
@@ -145,7 +145,7 @@ local function rateCard(w)
 
   -- "9% under pace · Resets in 3h 59m (19:30)". The clock time saves the reader
   -- doing the arithmetic when the window lands hours or days out.
-  local caption = paceLabel(p)
+  local caption = shared.windowPaceCaption(w)
   local cd = formatCountdown(w.resetIso)
   if cd then
     local clock = shared.formatResetClock(w.resetIso, true)
@@ -261,15 +261,16 @@ end
 -- ── render ──────────────────────────────────────────────────────────────────
 
 local function notice(glyph, text)
-  desktopWidget.render(ui.column({ width = PANEL_W, gap = 10 }, {
-    header(nil),
-    card({
-      ui.row({ width = CONTENT_W, gap = 8, align = "center" }, {
-        ui.glyph({ name = glyph, size = 20, color = "on_surface_variant" }),
-        ui.label({ text = text, color = "on_surface_variant", flexGrow = 1, maxLines = 3 }),
-      }),
+  local sections = { header(nil) }
+  local selector = profileSelector()
+  if selector then table.insert(sections, selector) end
+  table.insert(sections, card({
+    ui.row({ width = CONTENT_W, gap = 8, align = "center" }, {
+      ui.glyph({ name = glyph, size = 20, color = "on_surface_variant" }),
+      ui.label({ text = text, color = "on_surface_variant", flexGrow = 1, maxLines = 3 }),
     }),
   }))
+  desktopWidget.render(ui.column({ width = PANEL_W, gap = 10 }, sections))
 end
 
 function render()
@@ -280,15 +281,12 @@ function render()
 
   local pd = shared.projection(usage, selected)
   if not pd then
-    -- Unknown profile (renamed / removed): fall back to the aggregate.
-    if type(usage) == "table" and selected ~= "all" then
-      selected = "all"
-      pd = shared.projection(usage, selected)
-    end
-    if not pd then
+    if type(usage) ~= "table" then
       notice("robot", noctalia.tr("loading"))
-      return
+    else
+      notice("robot-off", shared.profileUnavailable(selected))
     end
+    return
   end
 
   local rate = usage.usd_eur_rate

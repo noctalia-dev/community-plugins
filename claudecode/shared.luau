@@ -224,6 +224,27 @@ function M.paceColor(status, calm)
   return calm
 end
 
+function M.showsQuotaRemaining(style)
+  return style == "quota_track" or style == "remaining_ring"
+end
+
+function M.remaining(used)
+  return math.clamp(1 - used / 100, 0, 1)
+end
+
+function M.resetMarker(resetIso, pace)
+  if M.resetEpoch(resetIso) then return 1 - pace.timeFrac end
+  return nil
+end
+
+function M.quotaColor(status, calm)
+  if status == "over_quota" then return "error" end
+  -- The tertiary palette role can be any hue. Use amber to make an
+  -- ahead-of-pace warning recognizable in light and dark themes.
+  if status == "over" then return noctalia.isDarkMode() and "#E8B64B" or "#8A5E00" end
+  return calm
+end
+
 -- ── rate windows ───────────────────────────────────────────────────────────
 -- The API reports every window it enforces in `limits`: the 5-hour session, the
 -- plan-wide week, and — on plans that scope one — a week for a single model
@@ -231,11 +252,8 @@ end
 -- seven_day_*, so those are synthesized when `limits` is absent and the two
 -- shapes reach a renderer identically.
 
-M.SEVERITY_RANK = { normal = 0, high = 1, critical = 2 }
-
 -- The vendor's own severity, mapped onto the pace vocabulary so one comparison
--- covers both. Anthropic calling a window "high" outranks our own arithmetic
--- saying it is merely over pace, and we never read calmer than the vendor does.
+-- covers both. A reported warning can raise the color without changing the quota.
 local function severityStatus(severity)
   if severity == "critical" then return "over_quota" end
   if severity == "high" then return "over" end
@@ -260,6 +278,38 @@ function M.hasFiveHourWindow(proj)
   return type(proj) ~= "table" or proj.five_hour_window ~= false
 end
 
+local function describeWindow(row)
+  row.label = windowLabel(row)
+  row.pace = M.pace(row.percent, row.resetIso, row.durationSecs)
+  row.exhausted = row.percent >= 100
+  local vendor = severityStatus(row.severity)
+  row.status = row.pace.status
+  if vendor and M.SEVERITY[vendor] > M.SEVERITY[row.status] then
+    row.status = vendor
+  end
+  return row
+end
+
+local function legacyWindow(proj, session)
+  local period = session and "five_hour" or "seven_day"
+  return describeWindow({
+    kind = session and "session" or "weekly_all",
+    group = session and "session" or "weekly",
+    model = "",
+    percent = tonumber(proj[period .. "_util"]) or 0,
+    resetIso = proj[period .. "_reset"],
+    durationSecs = session and M.FIVE_HOUR_SECS or M.SEVEN_DAY_SECS,
+    isActive = false,
+  })
+end
+
+function M.windowPaceCaption(window)
+  if window.pace.status == "over_quota" then return M.paceLabel(window.pace) end
+  if window.severity == "high" then return noctalia.tr("pace.claude_high") end
+  if window.severity == "critical" then return noctalia.tr("pace.claude_critical") end
+  return M.paceLabel(window.pace)
+end
+
 -- → { { id, label, percent, resetIso, durationSecs, isActive, pace, status }, … }
 -- `status` is the worse of the pace reading and the vendor's severity, so it
 -- feeds M.paceColor and M.SEVERITY exactly like a plain pace status does.
@@ -271,36 +321,53 @@ function M.windows(proj)
     for _, row in proj.limits do
       if type(row) == "table" then
         local secs = (row.kind == "session") and M.FIVE_HOUR_SECS or M.SEVEN_DAY_SECS
-        table.insert(rows, {
-          kind = row.kind, model = row.model, group = row.group,
+        table.insert(rows, describeWindow({
+          kind = row.kind, model = type(row.model) == "string" and row.model or "", group = row.group,
           percent = tonumber(row.percent) or 0,
           resetIso = row.resets_at, durationSecs = secs,
           severity = row.severity, isActive = row.is_active == true,
-        })
+        }))
       end
     end
   else
     -- Legacy shape: the same two windows, without severity or an active flag.
-    rows = {
-      { kind = "session", group = "session", percent = tonumber(proj.five_hour_util) or 0,
-        resetIso = proj.five_hour_reset, durationSecs = M.FIVE_HOUR_SECS, isActive = false },
-      { kind = "weekly_all", group = "weekly", percent = tonumber(proj.seven_day_util) or 0,
-        resetIso = proj.seven_day_reset, durationSecs = M.SEVEN_DAY_SECS, isActive = false },
-    }
+    if M.hasFiveHourWindow(proj) then table.insert(rows, legacyWindow(proj, true)) end
+    table.insert(rows, legacyWindow(proj, false))
   end
 
   for i, row in rows do
     row.id = `{row.kind or "window"}:{row.model or ""}:{i}`
-    row.label = windowLabel(row)
-    row.pace = M.pace(row.percent, row.resetIso, row.durationSecs)
-    local vendor = severityStatus(row.severity)
-    if vendor and (M.SEVERITY[vendor] or 0) > (M.SEVERITY[row.pace.status] or 0) then
-      row.status = vendor
-    else
-      row.status = row.pace.status
-    end
   end
   return rows
+end
+
+-- Pick at most one session and one weekly window for the pill. A named weekly
+-- window is a pin, so a missing model must never show the plan-wide quota.
+function M.barWindows(proj, windows, metric, model)
+  local session, weekly
+  model = model:lower()
+  local scoped = metric ~= "five_hour" and model ~= ""
+  for _, window in windows do
+    if window.kind == "session" then
+      session = session or window
+    elseif window.group == "weekly" or window.kind == "weekly_all" or window.kind == "weekly_scoped" then
+      local name = (window.model or ""):lower()
+      local matches = scoped and name == model
+      local planWide = not scoped and name == "" and window.kind ~= "weekly_scoped"
+      if matches or planWide then
+        weekly = weekly or window
+      end
+    end
+  end
+  if scoped and not weekly then return nil end
+  if metric ~= "seven_day" and not session and M.hasFiveHourWindow(proj) then
+    session = legacyWindow(proj, true)
+  end
+  if metric == "five_hour" and session then return { session } end
+
+  weekly = weekly or legacyWindow(proj, false)
+  if metric == "seven_day" or not session then return { weekly } end
+  return { session, weekly }
 end
 
 -- The wall-clock time a window resets at, in the shell's own time format.
@@ -333,6 +400,45 @@ function M.findProfile(usage, name)
   return nil
 end
 
+function M.configuredDir(name)
+  local dirs = noctalia.getConfig("profile_dirs")
+  if name ~= "default" and type(dirs) == "table" then return dirs[name] end
+  return nil
+end
+
+-- Check the path as well as the name: a settings change can arrive while the
+-- shared service is still running a fetch for the previous directory.
+function M.pinnedProfile(usage, name)
+  local expected = M.configuredDir(name)
+  -- Pins refer to the explicit map. Removing a mapping must not turn a pin
+  -- into an automatically discovered CCS entry with the same name.
+  if name ~= "default" and (expected == nil or expected == "") then return nil end
+  local p = M.findProfile(usage, name)
+  if p and p.available == true and p.config_dir == expected then
+    return p
+  end
+  return nil
+end
+
+function M.profileUnavailable(name)
+  local dirs = noctalia.getConfig("profile_dirs")
+  if name ~= "default" and type(dirs) == "table" and dirs[name] == nil then
+    for savedName in dirs do
+      if savedName:match("^%s*(.-)%s*$") == name then
+        return noctalia.tr("profile_name_whitespace", { profile = name })
+      end
+    end
+  end
+  return noctalia.tr("profile_unavailable", { profile = name })
+end
+
+function M.serviceFailure(status)
+  if type(status) ~= "table" or (status.available ~= false and status.state ~= "error") then
+    return nil
+  end
+  return status.message ~= "" and status.message or noctalia.tr("unavailable")
+end
+
 -- Unify the "all" aggregate (top-level fields) and a single profile object into
 -- one shape a renderer can read. nil when usage is missing or the profile is gone.
 function M.projection(usage, selected)
@@ -351,18 +457,10 @@ function M.projection(usage, selected)
     }
   end
   local p = M.findProfile(usage, selected)
-  if not p then return nil end
-  return {
-    subscription = p.subscription, tier = p.tier,
-    five_hour_util = p.five_hour_util, seven_day_util = p.seven_day_util,
-    five_hour_reset = p.five_hour_reset, seven_day_reset = p.seven_day_reset,
-    limits = p.limits, five_hour_window = p.five_hour_window,
-    week_tokens = p.week_tokens, month_tokens = p.month_tokens,
-    week_messages = p.week_messages, week_sessions = p.week_sessions,
-    today_cost = p.today_cost, week_cost = p.week_cost, month_cost = p.month_cost,
-    daily = p.daily, daily_costs = p.daily_costs, week_models = p.week_models,
-    is_all = false,
-  }
+  if p and (p.config_dir ~= nil or M.configuredDir(selected) ~= nil) then
+    return M.pinnedProfile(usage, selected)
+  end
+  return p
 end
 
 -- ["all", <profiles…>] — the cycle / tab order shared by panel and desktop widget.

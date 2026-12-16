@@ -4,16 +4,15 @@
 # get-claude-usage (a Bash script run with --json); a headless [[service]] runs it on
 # an interval and publishes the parsed result to the plugin's shared state. The bar
 # [[widget]], the click [[panel]] and the [[desktop_widget]] are thin presentation
-# clients that watch that state — usage is fetched once and mirrored everywhere.
+# clients that watch that state. One service fetches usage for all profiles.
 # Formatting / pacing helpers shared by the clients live in shared.luau (require);
-# ring.luau generates the bar pill's circular progress SVG (Noctalia's ui.* has no
-# arc primitive, but its image loader rasterizes SVG).
+# ring.luau generates the bar pill's circular progress SVG with a reset marker.
 #
-# Requires: jq, curl, and an authenticated Claude Code install (~/.claude/.credentials.json).
+# Requires: jq, curl, and a Claude Code subscription sign-in.
 
 id = "jrohland/claudecode"
 name = "Claude Code Usage"
-version = "1.1.3"
+version = "1.3.0"
 # Oldest API level this plugin actually needs. The gate is the surface_container and
 # outline_variant role names (API 43) that ring.luau resolves through noctalia.getColor (31).
 # The rest of the surface sits lower: runAsync, require of a relative module (22),
@@ -42,6 +41,10 @@ dependencies = [
   "head",
   "find",
   "basename",
+  "dirname",
+  "realpath",
+  "sha256sum",
+  "chmod",
   "mktemp",
   "mkdir",
   "mv",
@@ -61,6 +64,13 @@ description_key = "settings.refresh_interval.description"
 default = 2
 min = 2
 max = 15
+
+[[setting]]
+key = "profile_dirs"
+type = "string_map"
+label_key = "settings.profile_dirs.label"
+description_key = "settings.profile_dirs.description"
+default = {}
 
 [[setting]]
 key = "currency"
@@ -85,11 +95,16 @@ entry = "service.luau"
 id = "pill"
 entry = "widget.luau"
 
-  # Gesture defaults (user-editable in the bar's gesture settings). The script's
-  # onClick / onRightClick callbacks do the same thing when a binding is removed.
+  # Left click is handled by the script so it can pass this instance's profile.
   [widget.actions]
-  left = "panel-toggle jrohland/claudecode:popout"
   right = "plugin jrohland/claudecode:service all refresh"
+
+  [[widget.setting]]
+  key = "profile"
+  type = "string"
+  label_key = "settings.profile.label"
+  description_key = "settings.profile.description"
+  default = ""
 
   [[widget.setting]]
   key = "pill_metric"
@@ -104,6 +119,14 @@ entry = "widget.luau"
   ]
 
   [[widget.setting]]
+  key = "pill_weekly_model"
+  type = "string"
+  label_key = "settings.pill_weekly_model.label"
+  description_key = "settings.pill_weekly_model.description"
+  default = ""
+  visible_when = { key = "pill_metric", values = ["seven_day", "both"] }
+
+  [[widget.setting]]
   key = "pill_style"
   type = "select"
   label_key = "settings.pill_style.label"
@@ -111,31 +134,42 @@ entry = "widget.luau"
   default = "glyph_text"
   options = [
     { value = "glyph_text", label_key = "settings.pill_style.options.glyph_text" },
-    { value = "ring", label_key = "settings.pill_style.options.ring" },
     { value = "ring_text", label_key = "settings.pill_style.options.ring_text" },
-  ]
-
-  # What rides beside the percentage. Describes the window the ring tracks (the
-  # 5-hour one when the metric is "both"), so the two never disagree.
-  [[widget.setting]]
-  key = "pill_extras"
-  type = "select"
-  label_key = "settings.pill_extras.label"
-  description_key = "settings.pill_extras.description"
-  default = "none"
-  options = [
-    { value = "none", label_key = "settings.pill_extras.options.none" },
-    { value = "countdown", label_key = "settings.pill_extras.options.countdown" },
-    { value = "pace", label_key = "settings.pill_extras.options.pace" },
-    { value = "both", label_key = "settings.pill_extras.options.both" },
+    { value = "quota_track", label_key = "settings.pill_style.options.quota_track" },
+    { value = "remaining_ring", label_key = "settings.pill_style.options.remaining_ring" },
   ]
 
   [[widget.setting]]
-  key = "show_glyph"
+  key = "show_percentage"
   type = "bool"
-  label_key = "settings.show_glyph.label"
-  description_key = "settings.show_glyph.description"
+  label_key = "settings.show_percentage.label"
+  description_key = "settings.show_percentage.description"
   default = true
+  # A saved Ring only style keeps its original display until a style is selected.
+  visible_when = { key = "pill_style", values = ["glyph_text", "ring_text", "quota_track", "remaining_ring"] }
+
+  [[widget.setting]]
+  key = "show_profile_name"
+  type = "bool"
+  label_key = "settings.show_profile_name.label"
+  description_key = "settings.show_profile_name.description"
+  default = false
+
+  [[widget.setting]]
+  key = "show_time_left"
+  type = "bool"
+  label_key = "settings.show_time_left.label"
+  description_key = "settings.show_time_left.description"
+  default = false
+  visible_when = { key = "pill_style", values = ["glyph_text", "ring_text", "quota_track", "remaining_ring"] }
+
+  [[widget.setting]]
+  key = "show_pace"
+  type = "bool"
+  label_key = "settings.show_pace.label"
+  description_key = "settings.show_pace.description"
+  default = false
+  visible_when = { key = "pill_style", values = ["glyph_text", "ring_text", "quota_track", "remaining_ring"] }
 
   # Ring geometry. Keep the diameter under the bar height or it gets clipped.
   [[widget.setting]]
@@ -146,6 +180,7 @@ entry = "widget.luau"
   default = 16
   min = 10
   max = 28
+  visible_when = { key = "pill_style", values = ["ring", "ring_text", "remaining_ring"] }
 
   [[widget.setting]]
   key = "ring_thickness"
@@ -154,6 +189,7 @@ entry = "widget.luau"
   default = 3
   min = 1
   max = 6
+  visible_when = { key = "pill_style", values = ["ring", "ring_text", "remaining_ring"] }
 
   # Ring colors follow the active palette through noctalia.getColor; these two only
   # apply when a role does not resolve.
@@ -163,12 +199,14 @@ entry = "widget.luau"
   label_key = "settings.ring_color.label"
   description_key = "settings.ring_color.description"
   default = "#89B4FA"
+  visible_when = { key = "pill_style", values = ["ring", "ring_text"] }
 
   [[widget.setting]]
   key = "ring_track_color"
   type = "color"
   label_key = "settings.ring_track_color.label"
   default = "#585B70"
+  visible_when = { key = "pill_style", values = ["ring", "ring_text"] }
 
 # Click panel: the DMS popout — rate windows, token columns, daily activity with
 # hover detail, per-model breakdown, all-time stats, profile selector. Attached to
