@@ -34,7 +34,7 @@ if str(_SCRIPTS_DIR) not in sys.path:
 from lyrics_overlay_cfg import display_track_id, restore_word_spacing  # noqa: E402
 
 log = logging.getLogger("cider-bridge")
-# Cider can stall for seconds while alive: a timeout clears only after this much silence.
+# Cider can stall for seconds while alive: timeouts are not failures until this much silence.
 _STALL_GRACE_SEC = 15.0
 
 TrackCallback = Callable[["TrackEvent"], None]
@@ -1675,8 +1675,10 @@ class CiderBridge:
                 # A socket outage must not erase a healthy native snapshot.
                 if not getattr(self, "_provider_clock_active", False):
                     _clear_loft()
+                # While polling runs, only the poll loop decides Cider is gone.
+                if self.poll_interval_sec <= 0:
                     self._clear_now_playing("socket disconnected")
-                emit(TrackEvent(type="status", message="disconnected"))
+                    emit(TrackEvent(type="status", message="disconnected"))
 
     def start(self) -> None:
         # Drop leftovers from a previous session until a live snapshot arrives.
@@ -1766,12 +1768,12 @@ class CiderBridge:
                     wait_timeout=10,
                 )
             except Exception as exc:
-                # Wipe durable snapshots — otherwise Luau rehydrates a stale
-                # "playing" track from state.json and fires ghost notifications.
-                with _EMIT_LOCK:
-                    if not getattr(self, "_provider_clock_active", False):
+                # Without polling, wipe the durable snapshots here — otherwise Luau
+                # rehydrates a stale "playing" track and fires ghost notifications.
+                if self.poll_interval_sec <= 0:
+                    with _EMIT_LOCK:
                         self._clear_now_playing(f"socket connect failed: {exc}")
-                    emit(TrackEvent(type="status", message=f"connect_failed:{exc}"))
+                        emit(TrackEvent(type="status", message=f"connect_failed:{exc}"))
                 self._stop.wait(5)
 
     def _poll_loop(self) -> None:
@@ -1868,7 +1870,10 @@ class CiderBridge:
 
             with _EMIT_LOCK:
                 self._provider_clock_active = False
-                self._note_api_dead(str(exc), stalled=isinstance(exc, requests.Timeout))
+                busy = (isinstance(exc, requests.Timeout)
+                        and time.monotonic() - self._heard_at < _STALL_GRACE_SEC)
+                if not busy:
+                    self._note_api_dead(str(exc))
             log.debug("snapshot failed: %s", exc)
         finally:
             self._snapshot_lock.release()
@@ -1883,15 +1888,11 @@ class CiderBridge:
         self._provider_clock_sample = None
         emit(TrackEvent(type="clear"))
 
-    def _note_api_dead(self, reason: str, *, stalled: bool = False) -> None:
-        if stalled:
-            if time.monotonic() - self._heard_at < _STALL_GRACE_SEC:
-                return
-        else:
-            self._api_fail_streak = getattr(self, "_api_fail_streak", 0) + 1
-            # A few blips are fine; sustained failure means Cider is gone.
-            if self._api_fail_streak < 3:
-                return
+    def _note_api_dead(self, reason: str) -> None:
+        self._api_fail_streak = getattr(self, "_api_fail_streak", 0) + 1
+        # A few blips are fine; sustained failure means Cider is gone.
+        if self._api_fail_streak < 3:
+            return
         if not self._last and not self._track_key:
             return
         self._api_fail_streak = 0
@@ -1996,9 +1997,7 @@ class CiderBridge:
             ):
                 return
             if not title and not artist:
-                emit(TrackEvent(type="clear"))
-                self._track_key = ""
-                self._provider_clock_sample = None
+                self._clear_now_playing("track without title or artist")
                 return
             catalog_changed = bool(catalog_id) and catalog_id != self._last.get("catalog_id")
             is_new_track = key != self._track_key or (catalog_changed and bool(self._last.get("catalog_id")))
