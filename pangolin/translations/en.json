@@ -1,0 +1,213 @@
+{
+  "actions": {
+    "copy_host": "Copy hostname",
+    "copy_ip": "Copy tunnel IP",
+    "dashboard": "Dashboard",
+    "exit_node": "Exit Node",
+    "login": "Log In",
+    "open_client": "Open Client",
+    "open_https": "Open HTTPS",
+    "refresh": "Refresh",
+    "reset_dns": "Reset DNS",
+    "reset_org_config": "Reset org overrides to global",
+    "save": "Save",
+    "settings": "Settings",
+    "ssh": "SSH",
+    "switch_org": "Switch Org"
+  },
+  "launcher": {
+    "actions": {
+      "connect": "Connect tunnel",
+      "connect_sub": "Start Pangolin client tunnel",
+      "dashboard": "Open dashboard",
+      "desktop_client": "Open Pangolin Desktop Client",
+      "desktop_client_sub": "Launch pangolin-client UI for desktop-managed tunnel",
+      "disconnect": "Disconnect tunnel",
+      "disconnect_sub": "Stop Pangolin client tunnel",
+      "login": "Log in to Pangolin",
+      "login_sub": "Run pangolin login in a terminal",
+      "open_mode": "Open resource in browser",
+      "open_mode_sub": "Type /pg open <query> to launch HTTPS",
+      "panel": "Open Pangolin panel",
+      "panel_sub": "Show tunnel status, sites, and resources",
+      "refresh": "Refresh status",
+      "refresh_sub": "Poll tunnel, session, and resource aliases",
+      "reset_dns": "Reset DNS",
+      "reset_dns_sub": "Clear stale Pangolin DNS overrides",
+      "select_exit": "Select exit node",
+      "select_exit_sub": "Run pangolin select exit-node in a terminal",
+      "select_org": "Switch organization",
+      "select_org_sub": "Run pangolin select org in a terminal",
+      "ssh_mode": "SSH into resource",
+      "ssh_mode_sub": "Type /pg ssh <query> to open terminal SSH"
+    },
+    "alias_copy": "Copy hostname",
+    "alias_open": "Open https://{host}",
+    "alias_ssh": "SSH via Pangolin",
+    "loading": "Loading Pangolin status...",
+    "missing": "pangolin CLI not found on PATH",
+    "no_matches": "No matching Pangolin resources",
+    "no_matches_sub": "Try another search term or refresh",
+    "status_connected": "Pangolin · Connected",
+    "status_disconnected": "Pangolin · Disconnected"
+  },
+  "notify": {
+    "connected": "Tunnel connected ({org})",
+    "connected_generic": "Tunnel connected",
+    "disconnected": "Tunnel disconnected"
+  },
+  "panel": {
+    "agent_cli": "CLI",
+    "agent_desktop": "Desktop Client",
+    "busy": "Working...",
+    "clear_filter": "Clear filter",
+    "config": {
+      "desktop_note": "CLI tunnel settings apply when connecting via standalone pangolin CLI.",
+      "exit_active": "Exit #{id}",
+      "exit_precedence": "Exit node precedence",
+      "exit_precedence_desc": "Send all traffic through exit node instead of per-resource routes",
+      "match_domains": "Match domains",
+      "match_domains_placeholder": "e.g. *.internal.example",
+      "mtu": "Tunnel MTU (576-9000)",
+      "network_heading": "Network Overrides",
+      "override_dns": "DNS aliases override",
+      "override_dns_desc": "Use Pangolin DNS to resolve private resource aliases",
+      "prefer_local": "Prefer local routes",
+      "prefer_local_desc": "Use higher metric so overlapping local LAN routes win",
+      "reconnect_note": "Tunnel config changes take effect the next time you connect.",
+      "scope_global": "Global",
+      "scope_label": "Write scope",
+      "scope_org": "This org",
+      "scope_reselect": "Organization changed. Select a write scope before saving.",
+      "source_global": "Global",
+      "source_org": "Org",
+      "source_server": "Server",
+      "tunnel_dns": "Tunnel DNS queries",
+      "tunnel_dns_desc": "Route DNS lookups through the tunnel to upstream servers",
+      "tunnel_heading": "Tunnel Options",
+      "upstream_dns": "Upstream DNS servers",
+      "upstream_dns_placeholder": "e.g. 1.1.1.1, 9.9.9.9"
+    },
+    "companion_logged_out_body": "Authentication is managed by Pangolin Linux companion mode. Open Pangolin Linux to sign in, or run 'pangolin companion disable' for standalone CLI auth.",
+    "connected": "Connected",
+    "desktop_hint": "Managed by Pangolin Linux desktop client.",
+    "disconnected": "Disconnected",
+    "dns_label": "DNS",
+    "empty_aliases": "No private resource aliases found in this organization.",
+    "empty_filter": "No resources match the current filter.",
+    "empty_sites": "No site peers reported.",
+    "filter_placeholder": "Filter aliases... (use !term to exclude)",
+    "loading": "Querying Pangolin...",
+    "logged_out_body": "Sign in with the Pangolin CLI to browse private resource aliases and manage tunnels.",
+    "logged_out_title": "Not signed in",
+    "missing_body": "Install the pangolin CLI on PATH or configure its binary path in Settings.",
+    "missing_title": "Pangolin CLI not found",
+    "mtu_label": "MTU",
+    "network_heading": "Tunnel Network",
+    "peer_direct": "Direct",
+    "peer_local": "Local",
+    "peer_offline": "Offline",
+    "peer_relay": "Relay",
+    "routes_label": "Routes",
+    "tab_config": "Config",
+    "tab_resources": "Resources ({count})",
+    "tab_sites": "Sites ({online}/{total})",
+    "version_label": "Client"
+  },
+  "result": {
+    "busy": "Another Pangolin operation is already running.",
+    "companion_auth_managed": "Managed by Pangolin Linux companion mode. Open Pangolin Linux or run 'pangolin companion disable'.",
+    "config_reset": "Reset organization overrides for {org}",
+    "config_saved": "Saved {key}",
+    "config_saved_reconnect": "Saved {key} (applies on next connect)",
+    "copied": "Copied {value}",
+    "dashboard_opened": "Opened Pangolin dashboard",
+    "desktop_managed": "Tunnel is already connected via the Pangolin Linux desktop client.",
+    "desktop_managed_down": "Tunnel is owned by Pangolin Linux desktop client; use Open Client to disconnect it.",
+    "desktop_missing": "pangolin-client was not found on PATH.",
+    "desktop_opened": "Opening Pangolin Desktop Client...",
+    "down": "Tunnel disconnected",
+    "elevation_missing": "Elevation helper '{helper}' was not found on PATH.",
+    "failed": "Action failed: {error}",
+    "https_opened": "Opening https://{host}",
+    "invalid_config_key": "Unsupported Pangolin config key.",
+    "invalid_config_org": "No valid organization ID was provided for this organization-scoped change.",
+    "invalid_config_scope": "Invalid configuration write scope.",
+    "invalid_config_value": "Invalid value for {key}.",
+    "invalid_host": "Invalid hostname.",
+    "invalid_url": "Invalid dashboard URL (must start with http:// or https://).",
+    "invalid_user": "Invalid SSH username.",
+    "login_started": "Opening pangolin login in terminal...",
+    "missing": "pangolin CLI was not found on PATH.",
+    "no_dashboard_url": "No dashboard URL available. Log in or set Dashboard URL in Settings.",
+    "privileged_bin_missing": "Privileged tunnel actions require a system-installed pangolin binary (for example /usr/bin/pangolin or /run/current-system/sw/bin/pangolin).",
+    "privileged_bin_untrusted": "Refused to elevate {path}: privileged actions require a root-owned, non-writable executable.",
+    "reset_dns": "DNS overrides cleared",
+    "select_exit_started": "Opening exit node selector in terminal...",
+    "select_org_started": "Opening organization selector in terminal...",
+    "ssh_started": "Opening SSH to {target}...",
+    "stale_config_org": "Organization '{org}' is no longer active; refresh and retry.",
+    "up": "Tunnel connected",
+    "xdg_open_missing": "xdg-open was not found on PATH."
+  },
+  "settings": {
+    "dashboard_url": {
+      "description": "Override the Pangolin web console URL opened from the panel and launcher.",
+      "label": "Dashboard URL"
+    },
+    "elevation": {
+      "description": "How privileged tunnel actions (connect, disconnect, reset DNS) acquire permission.",
+      "label": "Privilege elevation",
+      "options": {
+        "none": "None (direct execution)",
+        "pkexec": "Polkit (pkexec)",
+        "sudo": "sudo (-n, non-interactive)"
+      }
+    },
+    "flag_problem": {
+      "description": "Tint the status dot with the error role whenever Pangolin is disconnected or unavailable.",
+      "label": "Flag disconnected state"
+    },
+    "hide_when_healthy": {
+      "description": "Hide the bar widget while the Pangolin tunnel is connected and healthy.",
+      "label": "Hide when healthy"
+    },
+    "notify_on_state_change": {
+      "description": "Send a desktop notification when the Pangolin tunnel connects or disconnects.",
+      "label": "Notify on state change"
+    },
+    "pangolin_bin": {
+      "description": "Command name or absolute path to the pangolin CLI for unprivileged actions (or elevation = none). Elevated pkexec/sudo actions always use a root-owned system binary.",
+      "label": "Pangolin binary"
+    },
+    "refresh_interval": {
+      "description": "How often the background service polls Pangolin status and aliases (in seconds).",
+      "label": "Refresh interval (seconds)"
+    },
+    "show_counts": {
+      "description": "Show online and total peer counts beside the Pangolin icon in the bar.",
+      "label": "Show peer counts"
+    },
+    "ssh_user": {
+      "description": "Optional default username prepended to pangolin ssh targets.",
+      "label": "Default SSH user"
+    }
+  },
+  "title": "Pangolin",
+  "tooltip": {
+    "agent_desktop": "Desktop Client",
+    "connected": "Connected",
+    "disconnected": "Disconnected",
+    "loading": "Loading...",
+    "logged_out": "Not signed in",
+    "missing": "CLI not found",
+    "organization": "Organization",
+    "peers": "Peers",
+    "resources": "Resources",
+    "status": "Status",
+    "tunnel_ip": "Tunnel IP"
+  },
+  "widget": {
+    "refresh_requested": "Refreshing Pangolin status..."
+  }
+}

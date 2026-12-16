@@ -1,0 +1,118 @@
+# Pangolin tunnel status, site peers, and private resource aliases.
+
+id = "bovf/pangolin"
+name = "Pangolin"
+version = "1.0.0"
+plugin_api = 43
+author = "bovf"
+license = "MIT"
+dependencies = ["pangolin", "xdg-open"]
+tags = ["network", "utility", "bar", "panel", "service", "launcher"]
+icon = "shield"
+description = "Monitor and control Pangolin tunnels, peers, and private resource aliases."
+
+[[setting]]
+key = "refresh_interval"
+type = "int"
+label_key = "settings.refresh_interval.label"
+description_key = "settings.refresh_interval.description"
+default = 10
+min = 3
+max = 120
+
+[[setting]]
+key = "elevation"
+type = "select"
+label_key = "settings.elevation.label"
+description_key = "settings.elevation.description"
+default = "pkexec"
+
+  [[setting.options]]
+  value = "pkexec"
+  label_key = "settings.elevation.options.pkexec"
+
+  [[setting.options]]
+  value = "none"
+  label_key = "settings.elevation.options.none"
+
+  [[setting.options]]
+  value = "sudo"
+  label_key = "settings.elevation.options.sudo"
+
+[[setting]]
+key = "notify_on_state_change"
+type = "bool"
+label_key = "settings.notify_on_state_change.label"
+description_key = "settings.notify_on_state_change.description"
+default = true
+
+[[setting]]
+key = "pangolin_bin"
+type = "string"
+label_key = "settings.pangolin_bin.label"
+description_key = "settings.pangolin_bin.description"
+default = "pangolin"
+advanced = true
+
+[[setting]]
+key = "dashboard_url"
+type = "string"
+label_key = "settings.dashboard_url.label"
+description_key = "settings.dashboard_url.description"
+default = ""
+advanced = true
+
+[[setting]]
+key = "ssh_user"
+type = "string"
+label_key = "settings.ssh_user.label"
+description_key = "settings.ssh_user.description"
+default = ""
+advanced = true
+
+[[widget]]
+id = "bar"
+entry = "widget.luau"
+
+  [[widget.setting]]
+  key = "show_counts"
+  type = "bool"
+  label_key = "settings.show_counts.label"
+  description_key = "settings.show_counts.description"
+  default = true
+
+  [[widget.setting]]
+  key = "hide_when_healthy"
+  type = "bool"
+  label_key = "settings.hide_when_healthy.label"
+  description_key = "settings.hide_when_healthy.description"
+  default = false
+
+  [[widget.setting]]
+  key = "flag_problem"
+  type = "bool"
+  label_key = "settings.flag_problem.label"
+  description_key = "settings.flag_problem.description"
+  default = false
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 400
+height = 540
+placement = "attached"
+position = "auto"
+open_near_click = true
+dismiss_on_outside_click = true
+
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[launcher_provider]]
+id = "resources"
+entry = "launcher.luau"
+prefix = "pg"
+glyph = "network"
+include_in_global_search = false
+debounce_ms = 80
