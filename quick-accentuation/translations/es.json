@@ -1,0 +1,39 @@
+{
+  "settings": {
+    "hold_ms": {
+      "label": "Duración de la pulsación (ms)",
+      "description": "Cuánto tiempo mantener pulsada una tecla disparadora antes de que se abra la ventana de activación."
+    },
+    "activation_window_ms": {
+      "label": "Ventana de activación (ms)",
+      "description": "Tiempo disponible, tras detectar la pulsación, para presionar la tecla activadora antes de cancelar el gesto."
+    },
+    "activator_key": {
+      "label": "Tecla activadora",
+      "description": "Tecla que se pulsa mientras mantienes una tecla disparadora para abrir el selector. Predeterminada: space. El selector nunca toma el foco del teclado, por lo que cada pulsación llega a la aplicación enfocada y se reemplaza por el acento elegido."
+    },
+    "backspace_before_inject": {
+      "label": "Borrar antes de insertar",
+      "description": "El disparador y las pulsaciones del activador se eliminan y el acento se escribe en una sola llamada a wtype, sin reintentos."
+    }
+  },
+  "panel": {
+    "title": "Acento rápido",
+    "no_trigger": "Sin disparador activo",
+    "selected": "Seleccionado",
+    "hint_next": "Siguiente",
+    "hint_insert": "Insertar",
+    "hint_config": "Disparadores",
+    "hint_cancel": "Cancelar"
+  },
+  "config": {
+    "title": "Acento rápido — Disparadores",
+    "description": "Añade un carácter disparador y sus opciones de acento (separadas por comas). La primera opción queda seleccionada por defecto. Ejemplo: l → !,+,|",
+    "empty": "No hay disparadores. Pulsa '+ Añadir disparador' para crear uno.",
+    "add": "+ Añadir disparador",
+    "reset": "Restablecer valores",
+    "saved": "Guardado",
+    "error_no_data_dir": "Error: sin directorio de datos",
+    "save_error": "Error al guardar: "
+  }
+}

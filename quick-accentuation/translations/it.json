@@ -1,0 +1,39 @@
+{
+  "settings": {
+    "hold_ms": {
+      "label": "Durata della pressione (ms)",
+      "description": "Per quanto tempo tenere premuto un tasto trigger prima che si apra la finestra di attivazione."
+    },
+    "activation_window_ms": {
+      "label": "Finestra di attivazione (ms)",
+      "description": "Tempo disponibile, dopo il rilevamento della pressione, per premere il tasto attivatore prima che il gesto venga annullato."
+    },
+    "activator_key": {
+      "label": "Tasto attivatore",
+      "description": "Tasto da premere mentre tieni premuto un tasto trigger per aprire il selettore. Predefinito: space. Il selettore non prende mai il focus della tastiera, quindi ogni pressione arriva all'app in primo piano e viene sostituita dall'accento scelto."
+    },
+    "backspace_before_inject": {
+      "label": "Cancella prima di inserire",
+      "description": "Il trigger e le pressioni dell'attivatore vengono rimossi e l'accento viene digitato in una sola chiamata wtype, senza riprovare."
+    }
+  },
+  "panel": {
+    "title": "Accento rapido",
+    "no_trigger": "Nessun trigger attivo",
+    "selected": "Selezionato",
+    "hint_next": "Successivo",
+    "hint_insert": "Inserisci",
+    "hint_config": "Trigger",
+    "hint_cancel": "Annulla"
+  },
+  "config": {
+    "title": "Accento rapido — Trigger",
+    "description": "Aggiungi un carattere trigger e le sue opzioni di accento (separate da virgole). La prima opzione è selezionata per impostazione predefinita. Esempio: l → !,+,|",
+    "empty": "Nessun trigger. Fai clic su '+ Aggiungi trigger' per crearne uno.",
+    "add": "+ Aggiungi trigger",
+    "reset": "Ripristina predefiniti",
+    "saved": "Salvato",
+    "error_no_data_dir": "Errore: nessuna directory dati",
+    "save_error": "Errore di salvataggio: "
+  }
+}

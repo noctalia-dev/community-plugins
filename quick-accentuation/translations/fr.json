@@ -1,0 +1,39 @@
+{
+  "settings": {
+    "hold_ms": {
+      "label": "Durée du maintien (ms)",
+      "description": "Durée pendant laquelle maintenir une touche déclencheur avant l'ouverture de la fenêtre d'activation."
+    },
+    "activation_window_ms": {
+      "label": "Fenêtre d'activation (ms)",
+      "description": "Temps disponible, après la détection du maintien, pour appuyer sur la touche d'activation avant l'annulation du geste."
+    },
+    "activator_key": {
+      "label": "Touche d'activation",
+      "description": "Touche à appuyer tout en maintenant une touche déclencheur pour ouvrir le sélecteur. Par défaut : space. Le sélecteur ne prend jamais le focus clavier, donc chaque appui atteint l'application active et est remplacé par l'accent choisi."
+    },
+    "backspace_before_inject": {
+      "label": "Effacer avant d'insérer",
+      "description": "Le déclencheur et les pressions de l'activateur sont supprimés et l'accent est saisi en un seul appel à wtype, sans nouvel essai."
+    }
+  },
+  "panel": {
+    "title": "Accent rapide",
+    "no_trigger": "Aucun déclencheur actif",
+    "selected": "Sélectionné",
+    "hint_next": "Suivant",
+    "hint_insert": "Insérer",
+    "hint_config": "Déclencheurs",
+    "hint_cancel": "Annuler"
+  },
+  "config": {
+    "title": "Accent rapide — Déclencheurs",
+    "description": "Ajoutez un caractère déclencheur et ses options d'accent (séparées par des virgules). La première option est sélectionnée par défaut. Exemple : l → !,+,|",
+    "empty": "Aucun déclencheur. Cliquez sur « + Ajouter un déclencheur » pour en créer un.",
+    "add": "+ Ajouter un déclencheur",
+    "reset": "Réinitialiser",
+    "saved": "Enregistré",
+    "error_no_data_dir": "Erreur : aucun dossier de données",
+    "save_error": "Erreur d'enregistrement : "
+  }
+}
