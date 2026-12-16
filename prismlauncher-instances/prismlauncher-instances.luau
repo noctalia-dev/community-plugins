@@ -10,19 +10,63 @@ local function getLauncherCommand()
     return noctalia.expandPath(launcherCommand)
 end
 
+local CFG_CACHE_SECONDS = 3
+local instanceDirCache = nil
+local instanceDirCacheAt = 0
+
+local launcherCfgNames = {
+    { "prism", "prismlauncher.cfg" },
+    { "polymc", "polymc.cfg" },
+    { "multimc", "multimc.cfg" },
+}
+
+local function getLauncherCfgName()
+    local command = string.lower(tostring(noctalia.getConfig("launcher_exec_command") or ""))
+    for token in command:gmatch("%S+") do
+        local exe = token:match("([^/]+)$") or token
+        for _, launcher in ipairs(launcherCfgNames) do
+            if exe:find(launcher[1], 1, true) then return launcher[2] end
+        end
+    end
+    local exe = command:match("^%s*(%S+)") or ""
+    exe = exe:match("([^/]+)$") or exe
+    if exe ~= "" then return exe .. ".cfg" end
+    return "prismlauncher.cfg"
+end
+
+local function readConfiguredInstanceDir(prismPath)
+    local cfgPath = prismPath .. "/" .. getLauncherCfgName()
+    if not noctalia.fileExists(cfgPath) then return nil end
+    local value = getCfgValue(cfgPath, "InstanceDir")
+    if value == nil then return nil end
+    value = value:gsub("^%s+", ""):gsub("%s+$", "")
+    value = value:gsub('^"(.*)"$', "%1"):gsub("^'(.*)'$", "%1")
+    if value == "" then return nil end
+    return value
+end
+
 local function getInstancesDir()
     local prismPath = getPrismPath()
 
-    local configuredInstanceDir = getCfgValue(prismPath .. "/*.cfg", "InstanceDir")
+    local now = os.time()
+    if instanceDirCache ~= nil and now - instanceDirCacheAt < CFG_CACHE_SECONDS then
+        return instanceDirCache
+    end
+
+    local configuredInstanceDir = readConfiguredInstanceDir(prismPath)
 
     local instances
     if configuredInstanceDir == nil then -- default path
         instances = prismPath .. "/instances"
     elseif configuredInstanceDir:sub(1, 1) == "/" then -- absolute path
         instances = configuredInstanceDir
-    else -- relative path
+    elseif configuredInstanceDir == "~" or configuredInstanceDir:sub(1, 2) == "~/" then
+        instances = noctalia.expandPath(configuredInstanceDir)
+    else -- relative to the launcher data dir
         instances = prismPath .. "/" .. configuredInstanceDir
     end
+    instances = instances:gsub("/+$", "")
+    instanceDirCache, instanceDirCacheAt = instances, now
     return instances
 end
 
