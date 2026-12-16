@@ -1,0 +1,76 @@
+id = "janhaverkamp/display-scale"
+name = "Display Scale"
+version = "1.0.0"
+plugin_api = 54
+author = "janhaverkamp"
+license = "MIT"
+icon = "device-desktop"
+description = "Adjust verified Hyprland display scaling from a dedicated Noctalia bar widget and panel."
+dependencies = ["hyprctl", "sleep"]
+tags = ["bar", "panel", "service", "hyprland", "utility"]
+
+[[setting]]
+key = "min_scale"
+type = "double"
+label_key = "settings.min_scale"
+default = 1.0
+min = 0.5
+max = 4.0
+
+[[setting]]
+key = "max_scale"
+type = "double"
+label_key = "settings.max_scale"
+default = 2.5
+min = 0.5
+max = 4.0
+
+[[setting]]
+key = "default_scale"
+type = "double"
+label_key = "settings.default_scale"
+default = 1.0
+min = 0.5
+max = 4.0
+
+[[setting]]
+key = "persistent"
+type = "bool"
+label_key = "settings.persistent"
+default = false
+
+[[setting]]
+key = "cursor_mode"
+type = "select"
+label_key = "settings.cursor_mode"
+default = "keep_widget"
+options = [
+  { value = "keep_widget", label_key = "settings.cursor_mode_keep_widget" },
+  { value = "relative", label_key = "settings.cursor_mode_relative" },
+  { value = "disabled", label_key = "settings.cursor_mode_disabled" },
+]
+
+[[setting]]
+key = "invert_scroll"
+type = "bool"
+label_key = "settings.invert_scroll"
+default = false
+
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[widget]]
+id = "widget"
+entry = "widget.luau"
+
+  [widget.actions]
+  middle = "none"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 360
+height = 360
+placement = "attached"
+open_near_click = true
