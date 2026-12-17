@@ -1,0 +1,49 @@
+id          = "mikahatdichlieb/lamzu"
+name        = "LAMZU Mouse"
+version     = "1.0.0"
+plugin_api  = 43
+author      = "mikahatdichlieb"
+license     = "MIT"
+icon        = "mouse"
+description = "Battery, profile switching and settings for LAMZU Atlantis mice, via the lamzu CLI."
+tags        = ["bar", "panel", "service", "hardware"]
+dependencies = ["lamzu-cfg"]
+
+[[setting]]
+key             = "binary"
+type            = "string"
+label_key       = "settings.binary.label"
+description_key = "settings.binary.description"
+default         = "~/.cargo/bin/lamzu"
+
+[[setting]]
+key       = "refresh_interval"
+type      = "int"
+label_key = "settings.refresh_interval.label"
+default   = 60
+min       = 15
+max       = 600
+
+[[setting]]
+key       = "low_threshold"
+type      = "int"
+label_key = "settings.low_threshold.label"
+default   = 20
+min       = 5
+max       = 50
+
+[[service]]
+id    = "service"
+entry = "service.luau"
+
+[[widget]]
+id    = "bar"
+entry = "bar.luau"
+
+[[panel]]
+id              = "panel"
+entry           = "panel.luau"
+width           = 380
+height          = 600
+placement       = "attached"
+open_near_click = true
