@@ -8,7 +8,7 @@ Bar widget, pop-up panel and background service that track and apply system upda
 | Field | Value |
 | --- | --- |
 | ID | `hjtan9809/zypper-updater` |
-| Version | 1.3.0 (`plugin_api = 43`) |
+| Version | 1.3.1 (`plugin_api = 43`) |
 | Entries | Bar widget `widget`, panel `panel`, headless service `service` (no launcher entry) |
 
 
@@ -48,7 +48,7 @@ noctalia msg panel-toggle hjtan9809/zypper-updater:panel
 | --- | --- |
 | Everything selected | `zypper --non-interactive dup --auto-agree-with-licenses` |
 | Some packages skipped | `zypper --non-interactive update --auto-agree-with-licenses -- <selected...>` |
-| Flatpak, system installation | `sudo flatpak update -y --system <refs...>` (helper when installed) |
+| Flatpak, system installation | `sudo flatpak update -y --system <refs...>` (helper/polkit as fallback) |
 | Flatpak, per-user installation | `flatpak update -y --user <refs...>`, never elevated |
 
 Package names always come after `--`: shell quoting keeps an argument in one piece, it does
@@ -118,9 +118,17 @@ Flatpak steps, so one failing does not cancel the other.
   for a moment after `pkcon` exits; the list that follows would then fail with *PackageKit is
   blocking zypper*, reporting a failure for a refresh that succeeded. The check waits up to
   20 seconds for the lock to clear, then lists anyway and shows the usual lock hint.
+- **A stopped `pkcon` is not a failed refresh.** The host stops waiting for a child process
+  at a ceiling of its own - 60 seconds here, however large a timeout is passed - but killing
+  `pkcon` does not stop the transaction inside `packagekitd`: it keeps the zypp lock and
+  keeps writing the cache. A killed `pkcon` is therefore treated as *still running*: the
+  check waits for the lock to clear (up to 7 minutes), then judges the round by the cache
+  timestamps and by `pkcon get-time refresh`, and only counts it as failed when neither
+  moved. Before this, a kill was reported as a cut-short round, so a refresh that needed
+  longer than a minute looked like it took three rounds and three clicks to work.
 - **A slow first refresh is given time.** One refresh round has a wall-clock budget instead
   of a short per-command timeout: 20 minutes for the first round of a service session (cold
-  cache, every repo from scratch) and 10 minutes afterwards, and that budget also shortens
+  cache, every repo from scratch) and 10 minutes afterwards, and that budget also caps
   `pkcon`'s own 30-minute allowance. Never leave the timeout out: with no timeout argument
   the host applies 5 seconds, which ends the refresh four seconds in - the journal then says
   `pkcon timed out` and every round looks cut short.
@@ -178,19 +186,23 @@ Flatpak steps, so one failing does not cancel the other.
 - **zypper and Flatpak are independent steps.** They are chained with `;`, not `&&`, so a failing
   `zypper dup` no longer silently keeps `flatpak update` from running.
 - **The terminal window stays open after a command.** The emulator closes when its command
-  exits, which for a failure means the error flashes past. Update commands (and the
-  PackageKit stop command) end with `read -r _`, so the window shows
+  exits, which for a failure means the error flashes past. Update commands end with
+  `read -r _`, so the window shows
   `[zypper-updater] exit code N` and waits for Enter. The setting *Keep Terminal Open*
   turns that off.
 - **A Flatpak row updates in the installation it came from.** Rows are keyed
   `system:<ref>` / `user:<ref>`; a system row is deployed by root with `--system`, a user row
   by your own account with `--user`. An installation that lists nothing is not touched.
-- **A packagekitd lock is reported, not fought.** Reading `/var/cache/zypp` works while the
-  lock is held, so "everything is up to date" and "zypper is blocked" can be true at the same
-  time. The footer names the holder and offers *Stop PackageKit*, which runs
-  `sudo systemctl stop packagekit` and re-checks ten seconds later. `packagekitd` is D-Bus
-  activated, so a client that wants it starts it again - the plugin reports the lock instead
-  of assuming it owns the machine.
+- **Flatpak and zypper ask for root the same way.** In a terminal both system commands run
+  through `sudo`, so the password is typed once, in the window that shows the update, instead
+  of a polkit dialog appearing over a terminal that is also running `sudo zypper dup`. The
+  helper is the fallback when there is no `sudo`; a user installation needs neither.
+- **A packagekitd lock is reported, never fought.** Reading `/var/cache/zypp` works while the
+  lock is held, so "everything is up to date" and `sudo zypper dup` refusing to start can be
+  true at the same time; the footer names the holder and says the list will follow. It does
+  not offer to stop `packagekitd`: PackageKit is the plugin's own refresh route, and killing
+  it would interrupt the very refresh being waited for. The lock is D-Bus owned and clears on
+  its own - the panel keeps polling, so the line disappears by itself.
 
 ## Translations
 

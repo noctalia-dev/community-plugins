@@ -16,9 +16,7 @@
     "update_flatpak": "更新 Flatpak",
     "update_selected": "更新所选（{count} 个）",
     "update_selected_size": "更新所选（{count} 个 · {size}）",
-    "update_zypper": "更新系统",
-    "stop_packagekit": "停止 PackageKit",
-    "stop_packagekit_tooltip": "在终端执行 `sudo systemctl stop packagekit`，随后重新检查"
+    "update_zypper": "更新系统"
   },
   "ago": {
     "days": "{n} 天前",
@@ -86,7 +84,7 @@
     },
     "refresh_before_check": {
       "label": "检查前刷新仓库元数据",
-      "description": "zypper 元数据只有 root 能写，普通权限只能读到上次特权操作的内容。开启后，检查前用 `pkcon refresh` 增量刷新。未安装 PackageKit 时无法刷新。"
+      "description": "zypper 元数据只有 root 能写，普通权限只能读到上次特权操作的内容。开启后，检查前用 `pkcon refresh` 增量刷新,无 PackageKit 时只读缓存，不刷新。"
     },
     "show_widget_when_clean": {
       "description": "没有待更新项时也显示顶部栏组件。",
@@ -125,7 +123,7 @@
     "refreshing_metadata": "正在刷新仓库元数据（首次可能较慢）…",
     "service_unresponsive": "后台服务没有在运行，检查与更新按钮不会生效。请在插件设置里禁用再启用本插件，仍无效就运行 journalctl --user -b | grep zypper-updater 看日志。",
     "updating_stale_hint": "更新状态已保持较长时间。如果终端里的更新已经结束，点右上角的刷新按钮重新检查。",
-    "packagekit_lock": "PackageKit 正持有 zypper 锁：在它停止之前，`sudo zypper dup` 会被拒绝执行。"
+    "packagekit_lock": "PackageKit 正在执行事务并持有 zypper 锁，锁释放后会自动刷新列表。"
   },
   "summary": {
     "disk_size": "磁盘占用",

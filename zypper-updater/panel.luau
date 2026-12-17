@@ -1125,16 +1125,6 @@ render = function()
         flexGrow = 1,
         maxLines = 3,
       }),
-      ui.button({
-        key = "btn-stop-packagekit",
-        text = tr("actions.stop_packagekit"),
-        glyph = "close",
-        variant = "ghost",
-        controlSize = "sm",
-        enabled = not isBusy,
-        tooltip = tr("actions.stop_packagekit_tooltip"),
-        onClick = "onStopPackageKit",
-      }),
     }))
   end
 
@@ -1284,20 +1274,6 @@ local function armClose()
     return
   end
   pendingClose = true
-end
-
--- Releases the zypp lock packagekitd keeps after its own transaction, then re-checks so
--- the panel reflects the state that has just become reachable.
-function onStopPackageKit()
-  -- One command only: the panel writes a single state key, so a second write in the same
-  -- callback would replace this one before the service saw it. The service schedules the
-  -- re-check by itself once the terminal has had time to stop the daemon.
-  noctalia.state.set("service_command", {
-    action = "stop_packagekit",
-    ts = os.time(),
-  })
-  -- No panel.close(): the user stays here to watch the list refresh.
-  acknowledgeClick()
 end
 
 function onUpdateAll()

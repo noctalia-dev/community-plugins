@@ -22,7 +22,7 @@ local allowVendorChange = noctalia.getConfig("allow_vendor_change") ~= false
 -- failed one: the error flashes past. Keep the window open unless the user opts out.
 local keepTerminalOpen = noctalia.getConfig("keep_terminal_open") ~= false
 
-local SERVICE_VERSION = "1.3.0"
+local SERVICE_VERSION = "1.3.1"
 local PLUGIN_ID = "hjtan9809/zypper-updater"
 local HELPER_BIN = "/usr/local/bin/zypper-updater-helper"
 
@@ -263,8 +263,6 @@ local refreshRoundsUsed = 0
 local pendingRefreshRetry = false
 local firstRefreshDone = false
 local refreshDeadline = 0
--- Set when the user asked for `systemctl stop packagekit`; the tick re-checks afterwards.
-local packagekitStoppedAt = 0
 -- Two clicks in a row must not download the metadata twice, but anything above a few
 -- seconds is a real "ask the repos now" request and has to be honoured.
 local MANUAL_REFRESH_MIN_GAP = 15
@@ -406,7 +404,7 @@ end
 -- PackageKit's own lock, which is a different situation from "an update of ours is
 -- running": packagekitd is a daemon that keeps the zypp lock after its transaction and
 -- makes every later zypper call fail until it is stopped or times out.
-local PK_LOCK_HINT = "PackageKit (packagekitd) holds the zypper lock - run `sudo systemctl stop packagekit`"
+local PK_LOCK_HINT = "PackageKit (packagekitd) is holding the zypper lock; it clears on its own"
 
 local function isPackageKitText(message)
   if type(message) ~= "string" then
@@ -891,16 +889,82 @@ local function waitForLockRelease(maxSeconds, onDone)
   tick()
 end
 
+-- The host stops waiting for a spawned process at its own ceiling (60 s here), no matter how
+-- large a timeout is requested. Killing `pkcon` does not stop the transaction inside
+-- packagekitd: it keeps the zypp lock and keeps writing the cache. So a timed-out `pkcon` is
+-- "still running", not "failed" - wait for the lock to go, then judge by what landed.
+local PKCON_BACKGROUND_WAIT_SECONDS = 420
+
+local function pkconBinary()
+  if noctalia.commandExists("pkcon") then
+    return "pkcon"
+  end
+  if noctalia.fileExists("/usr/bin/pkcon") then
+    return "/usr/bin/pkcon"
+  end
+  return nil
+end
+
+-- `pkcon get-time refresh` needs no authorization and reports how long ago the last refresh
+-- transaction finished, which is the only way to see a refresh that wrote nothing because
+-- every repository was already current.
+local function pkconLastRefreshAge(cb)
+  local bin = pkconBinary()
+  if not bin then
+    cb(nil)
+    return
+  end
+  noctalia.runAsync({ bin, "get-time", "refresh" }, function(result)
+    local code = tonumber(result and result.exitCode)
+    local text = code == 0 and result.stdout or nil
+    local digits = text and text:match("(%d+)")
+    local seconds = digits and tonumber(digits)
+    cb(seconds)
+  end, 20000)
+end
+
+local function waitForBackgroundRefresh(sigBefore, onDone)
+  local started = os.time()
+  local function decide()
+    cacheWriteTime(function(ts)
+      if ts and sigBefore and ts > sigBefore then
+        print("[zypper-updater] the background refresh wrote the cache; treating it as done")
+        onDone(true)
+        return
+      end
+      pkconLastRefreshAge(function(seconds)
+        if seconds and seconds <= REFRESH_FRESH_WINDOW then
+          print("[zypper-updater] PackageKit reports a refresh " .. tostring(seconds)
+            .. "s ago; treating it as done")
+          onDone(true)
+        else
+          onDone(false)
+        end
+      end)
+    end)
+  end
+  local function tick()
+    local pid = zypperLockPid()
+    if not pid then
+      decide()
+      return
+    end
+    if os.time() - started >= PKCON_BACKGROUND_WAIT_SECONDS then
+      print("[zypper-updater] packagekitd still holds the lock " .. tostring(PKCON_BACKGROUND_WAIT_SECONDS)
+        .. "s after the refresh began; leaving the rest to the next round")
+      onDone(false)
+      return
+    end
+    noctalia.runAsync({ "sleep", "2" }, tick, 15000)
+  end
+  tick()
+end
+
 local function refreshAttempts()
   local attempts = {}
   -- Look for pkcon both the normal way and where distributions put it: this route must not
   -- silently disappear because a lookup returned false.
-  local pkcon
-  if noctalia.commandExists("pkcon") then
-    pkcon = "pkcon"
-  elseif noctalia.fileExists("/usr/bin/pkcon") then
-    pkcon = "/usr/bin/pkcon"
-  end
+  local pkcon = pkconBinary()
   if not pkcon then
     return attempts
   end
@@ -986,6 +1050,8 @@ local function runAttempt(attempts, index, reasons, onDone, sigBefore, flags)
     timeout = remaining * 1000
   end
 
+  local startedAt = os.time()
+
   local function handleResult(result)
     local code = tonumber(result and result.exitCode)
     -- zypper's own exit codes, per class. Only the clean/informational ones count as a
@@ -1028,7 +1094,7 @@ local function runAttempt(attempts, index, reasons, onDone, sigBefore, flags)
         print("[zypper-updater] refresh was incomplete; scheduling a round to finish it")
       end
       print("[zypper-updater] metadata was written, but the refresh of "
-        .. attempt.name .. " did not finish (exit " .. tostring(code) .. ")")
+        .. attempt.name .. " did not finish (exit " .. tostring(code or "stopped") .. ")")
       onDone(true)
     end
 
@@ -1040,9 +1106,26 @@ local function runAttempt(attempts, index, reasons, onDone, sigBefore, flags)
       accept()
       return
     end
+    if result and result.timedOut and attempt.waitsForLock then
+      -- Stopped by the host's own ceiling, not by us: the transaction in packagekitd is
+      -- still going. Wait for it instead of burning another round to find out.
+      print("[zypper-updater] " .. attempt.name .. " was stopped after "
+        .. tostring(os.time() - startedAt) .. "s (allowance " .. tostring(timeout)
+        .. "ms); the refresh continues inside packagekitd")
+      waitForBackgroundRefresh(sigBefore, function(done)
+        if done then
+          accept()
+          return
+        end
+        table.insert(reasons, attempt.name .. " was stopped after "
+          .. tostring(os.time() - startedAt) .. "s and its background job wrote nothing")
+        acceptIncomplete()
+      end)
+      return
+    end
     local why
     if result and result.timedOut then
-      why = attempt.name .. " timed out"
+      why = attempt.name .. " timed out after " .. tostring(os.time() - startedAt) .. "s"
     elseif interrupted then
       why = attempt.name .. " was interrupted (exit 105)"
     elseif incomplete then
@@ -1112,23 +1195,6 @@ local function terminalCommand(cmd)
     -- `read` returns at once when stdin is not a tty; the sleep keeps the window alive
     -- long enough to read the message even then.
     .. ' ; read -r _ || sleep 15'
-end
-
--- packagekitd is D-Bus activated, so stopping it releases the zypp lock without touching
--- anything else; it comes back the next time a client (GNOME Software, Discover) asks for
--- it, which is why this is offered next to the hint instead of being done automatically.
-local function stopPackageKit()
-  local cmd = "sudo systemctl stop packagekit"
-  local launched = noctalia.runInTerminal(terminalCommand(cmd))
-  if launched == false then
-    state.zypper.refresh_error = "Could not open a terminal for `" .. cmd .. "`"
-    publishState()
-    return
-  end
-  print("[zypper-updater] running `" .. cmd .. "` in the terminal")
-  -- Nothing reports when the terminal command finishes, so ask again shortly: a stale
-  -- "packagekit holds the lock" line is worse than one extra check.
-  packagekitStoppedAt = os.time()
 end
 
 local function refreshMetadata(onDone)
@@ -1375,14 +1441,17 @@ end
 local function flatpakCommandFor(refs, scope)
   local cmd
   if scope == "system" then
-    if noctalia.fileExists(HELPER_BIN) and noctalia.commandExists("pkexec") then
+    -- Same elevation as the zypper command that runs next to it in the same terminal: the
+    -- password is typed where the update is, instead of a polkit dialog appearing over it.
+    -- The helper is the fallback, so a machine without sudo still works.
+    if noctalia.commandExists("sudo") then
+      cmd = "sudo flatpak update -y --noninteractive --system"
+    elseif noctalia.fileExists(HELPER_BIN) and noctalia.commandExists("pkexec") then
       cmd = "pkexec " .. HELPER_BIN .. " flatpak"
-    elseif noctalia.commandExists("pkexec") then
-      cmd = "pkexec flatpak update -y --noninteractive --system"
     else
       -- Without --system the elevated account's *own* installation is meant, which on a
       -- normal install does not exist: the update would be a silent no-op.
-      cmd = (noctalia.commandExists("sudo") and "sudo " or "") .. "flatpak update -y --noninteractive --system"
+      cmd = "pkexec flatpak update -y --noninteractive --system"
     end
   else
     cmd = "flatpak update -y --noninteractive --user"
@@ -2483,8 +2552,6 @@ noctalia.state.watch("service_command", function(cmd)
     pendingRefreshRetry = false
     forceRefreshNext = true
     checkAll(true)
-  elseif cmd.action == "stop_packagekit" then
-    stopPackageKit()
   elseif cmd.action == "update_all" then
     updateAll(cmd.excluded_zypper, cmd.selected_flatpak)
   elseif cmd.action == "update_zypper" then
@@ -2537,8 +2604,6 @@ function onIpc(event, payload)
     pendingRefreshRetry = false
     forceRefreshNext = true
     checkAll(true)
-  elseif event == "stop_packagekit" then
-    stopPackageKit()
   elseif event == "update" or event == "update_all" then
     updateAll(p.excluded_zypper, p.selected_flatpak)
   elseif event == "update_zypper" then
@@ -2603,16 +2668,6 @@ function update()
     state.last_check_timestamp = os.time()
     publishState()
     saveState()
-  end
-
-  -- `sudo systemctl stop packagekit` was started in a terminal: give it a few seconds, then
-  -- look again, which is also what clears the lock hint in the panel.
-  if packagekitStoppedAt > 0 and not isChecking and not isUpdating then
-    if os.time() - packagekitStoppedAt >= 10 then
-      packagekitStoppedAt = 0
-      checkAll(true)
-      return
-    end
   end
 
   -- A refresh round that failed or was cut short gets up to two more tries, one per tick.

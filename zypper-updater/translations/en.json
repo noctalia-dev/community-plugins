@@ -16,9 +16,7 @@
     "update_flatpak": "Update Flatpak",
     "update_selected": "Update Selected ({count})",
     "update_selected_size": "Update Selected ({count} · {size})",
-    "update_zypper": "Update System",
-    "stop_packagekit": "Stop PackageKit",
-    "stop_packagekit_tooltip": "Run `sudo systemctl stop packagekit` in a terminal and check again"
+    "update_zypper": "Update System"
   },
   "ago": {
     "days": "{n} d ago",
@@ -86,7 +84,7 @@
     },
     "refresh_before_check": {
       "label": "Refresh Repo Metadata Before Checking",
-      "description": "Repository metadata is root-only, so an unprivileged check only sees what the last privileged run wrote. With this on, a check runs `pkcon refresh`. Without PackageKit nothing is refreshed and the check reads the cache as it is."
+      "description": "Repository metadata is root-only, so an unprivileged check only sees what the last privileged run wrote. With this on, a check runs `pkcon refresh` first - incremental, Without PackageKit nothing is refreshed and the check reads the cache as it is."
     },
     "show_widget_when_clean": {
       "description": "Show the bar widget even when there are no pending updates.",
@@ -125,7 +123,7 @@
     "refreshing_metadata": "Refreshing repository metadata (can be slow)…",
     "service_unresponsive": "The background service is not running, so the check and update buttons do nothing. Disable and re-enable the plugin; if it persists, run journalctl --user -b | grep zypper-updater.",
     "updating_stale_hint": "The update has been marked as running for a while. If the terminal has finished, press refresh above to check again.",
-    "packagekit_lock": "PackageKit holds the zypper lock: `sudo zypper dup` will be refused until it is stopped."
+    "packagekit_lock": "PackageKit is finishing a transaction and holds the zypper lock; the list follows once it is released."
   },
   "summary": {
     "disk_size": "Disk Size",
