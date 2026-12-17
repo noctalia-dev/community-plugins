@@ -42,10 +42,8 @@ if [ "$AUTO_YES" = "1" ]; then
     FLAT_FLAGS+=(-y)
 fi
 
-LOG="$HOME/.cache/noctalia/updates-last.log"
-mkdir -p "$(dirname "$LOG")"
-exec > >(tee "$LOG") 2>&1
-
+# Keep stdout/stderr attached to the terminal: redirecting them through a pipe
+# can break interactive prompts under sudo's use_pty.
 echo "=== Updates $(date '+%F %T') ==="
 echo "Target: $TARGET"
 
@@ -53,12 +51,12 @@ RC=0
 
 run_apt_system() {
     echo "--- APT system ---"
-    sudo apt update && sudo apt upgrade "${APT_FLAGS[@]}" || RC=1
+    sudo apt-get update && sudo apt-get -o Dpkg::Use-Pty=0 upgrade "${APT_FLAGS[@]}" || RC=1
 }
 
 run_apt_backports() {
     echo "--- APT backports ($SUITE) ---"
-    sudo apt -t "$SUITE" upgrade "${APT_FLAGS[@]}" || RC=1
+    sudo apt-get -o Dpkg::Use-Pty=0 -t "$SUITE" upgrade "${APT_FLAGS[@]}" || RC=1
 }
 
 run_flatpak() {
