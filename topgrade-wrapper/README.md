@@ -140,7 +140,7 @@ While the run is in flight the panel says so, and the plugin watches for the
 | `exclude_mode` | `select` | `config` | Where skipped steps come from: `topgrade configuration` (its own `disable` list) or `Override with the list below`. |
 | `exclude_steps` | `string_list` | *(empty)* | topgrade step ids to skip, passed as `--disable <id>` (e.g. `flatpak`, `cargo`, `containers`). Shown and applied only in override mode. Run `topgrade --help` for the full list. |
 | `auto_check_hours` | `int` | `0` | Check automatically every N hours. `0` never checks on its own. |
-| `notify_on_updates` | `bool` | `true` | Send a desktop notification when a check finds packages to upgrade. The toast has **Update all** and, when other managers are waiting, **System only** buttons. |
+| `notify_on_updates` | `bool` | `true` | Send a desktop notification when a check finds packages to upgrade. The toast has **Update all** and, when other steps would run besides the system one, **System only** buttons. |
 | `sound_on_updates` | `bool` | `false` | Play a short sound when a check finds packages to upgrade. |
 | `show_versions` | `bool` | `true` | Show `installed → available` beside each package. Off lists names only; hovering still shows the full pair either way. |
 | `terminal` | `string` | *(empty)* | Terminal command for the update run, e.g. `kitty`. Empty uses Noctalia's detection. |
