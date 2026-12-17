@@ -74,6 +74,8 @@ entry = "service.lua"
 [[panel]]
 id = "panel"
 entry = "panel.lua"
+width = 420
+height = 400
 
 [[widget]]
 id = "updates"

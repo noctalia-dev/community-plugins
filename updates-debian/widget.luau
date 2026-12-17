@@ -101,8 +101,8 @@ function update()
 end
 
 function onClick()
-	-- Open the updates panel of this plugin via noctalia CLI
-	noctalia.runAsync("noctalia msg panel-toggle joseloflores/updates-debian:panel")
+	-- Open the updates panel of this plugin
+	noctalia.togglePanel("joseloflores/updates-debian:panel")
 end
 
 function onRightClick()

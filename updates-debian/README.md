@@ -20,23 +20,47 @@ Debian system, backports, and Flatpak update monitor for **Noctalia Shell** — 
 - Configurable check interval, auto-confirm (`-y`), terminal, and per-source toggles
 - Works on **Debian 13 (trixie)**; update the backports suite name for **Debian 14 (forky)**
 
-## Plugin
+## Installation
 
-Manifest id: `joseloflores/updates-debian`
+### From the community-plugins repository
 
-### Entries
+Add the community source in **Settings → Plugins → Add source** (or it is already added by default):
 
-**Widget: `updates`**
-- Entry: `joseloflores/updates-debian:updates`
-- Shows the pending update count on the bar. Click opens the panel; right-click forces a manual re-check.
+```toml
+[[plugins.source]]
+name = "community"
+kind = "git"
+location = "https://github.com/noctalia-dev/community-plugins"
+enabled = true
+```
 
-**Panel: `panel`**
-- Entry: `joseloflores/updates-debian:panel`
-- Open with: `noctalia msg panel-toggle joseloflores/updates-debian:panel`
+Then enable `JoseloFlores/updates-debian` and add the widget `JoseloFlores/updates-debian:updates` to your bar.
 
-**Service: `service`**
-- Entry: `joseloflores/updates-debian:service`
-- Singleton that checks and applies updates. Receives commands from the panel.
+### Local development / manual install
+
+Clone this repo (or copy the `JoseloFlores/updates-debian/` folder) into:
+
+```
+~/.local/share/noctalia/plugins/updates-debian/
+```
+
+Then:
+
+```bash
+noctalia msg plugins update
+noctalia msg plugins enable JoseloFlores/updates-debian
+noctalia msg config-reload
+```
+
+Add the widget to your bar via **Settings → Bar → Bar Widgets**, or manually in your bar TOML:
+
+```toml
+[bar.default]
+end = ["...", "updates"]
+
+[widget.updates]
+type = "JoseloFlores/updates-debian:updates"
+```
 
 ## Requirements
 
@@ -47,9 +71,7 @@ Manifest id: `joseloflores/updates-debian`
 
 ## Configuration
 
-Open **Settings → Plugins → joseloflores/updates-debian** to change these:
-
-## Settings
+Open **Settings → Plugins → JoseloFlores/updates-debian** to change these:
 
 | Setting | Type | Default | Description |
 |---------|------|---------|-------------|
@@ -72,52 +94,10 @@ Open **Settings → Plugins → joseloflores/updates-debian** to change these:
 
 If you only want the counter without the panel, disable `enable_flatpak` / `enable_backports` and ignore the panel entry. The widget still shows the total count and notifications.
 
-## Installation
-
-### From the community-plugins repository
-
-Add the community source in **Settings → Plugins → Add source** (or it is already added by default):
-
-```toml
-[[plugins.source]]
-name = "community"
-kind = "git"
-location = "https://github.com/noctalia-dev/community-plugins"
-enabled = true
-```
-
-Then enable `joseloflores/updates-debian` and add the widget `joseloflores/updates-debian:updates` to your bar.
-
-### Local development / manual install
-
-Clone this repo (or copy the `updates-debian/` folder) into:
-
-```
-~/.local/share/noctalia/plugins/updates-debian/
-```
-
-Then:
-
-```bash
-noctalia msg plugins update
-noctalia msg plugins enable joseloflores/updates-debian
-noctalia msg config-reload
-```
-
-Add the widget to your bar via **Settings → Bar → Bar Widgets**, or manually in your bar TOML:
-
-```toml
-[bar.default]
-end = ["...", "updates"]
-
-[widget.updates]
-type = "joseloflores/updates-debian:updates"
-```
-
 ## Project structure
 
 ```
-updates-debian/
+JoseloFlores/updates-debian/
 ├── plugin.toml       # Manifest (id, settings, service, panel, widget)
 ├── service.lua       # Update-check and apply logic (singleton)
 ├── panel.lua         # Updates panel UI
@@ -141,4 +121,4 @@ Issues and pull requests are welcome. Please keep `plugin_api` aligned with the 
 
 ---
 
-Made for [Noctalia Shell](https://noctalia.dev/) by [joseloflores](https://github.com/JoseloFlores).
+Made for [Noctalia Shell](https://noctalia.dev/) by [JoseloFlores](https://github.com/JoseloFlores).
