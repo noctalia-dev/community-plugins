@@ -1,7 +1,7 @@
 id          = "mikahatdichlieb/lamzu"
 name        = "LAMZU Mouse"
 version     = "1.0.0"
-plugin_api  = 24
+plugin_api  = 43
 author      = "mikahatdichlieb"
 license     = "MIT"
 icon        = "mouse"
