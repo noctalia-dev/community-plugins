@@ -1,39 +1,69 @@
 {
-  "settings.show_count.label": "Mostrar conteo",
-  "settings.show_count.description": "Muestra el numero de actualizaciones pendientes junto al icono.",
-  "settings.enable_system.label": "Actualizaciones del sistema (apt)",
-  "settings.enable_system.description": "Buscar actualizaciones de paquetes .deb del repositorio principal.",
-  "settings.enable_backports.label": "Backports",
-  "settings.enable_backports.description": "Buscar actualizaciones en el repositorio de backports.",
-  "settings.backports_suite.label": "Suite de backports",
-  "settings.backports_suite.description": "Nombre de la suite de backports (trixie-backports en Debian 13, forky-backports en Debian 14).",
-  "settings.enable_flatpak.label": "Flatpak",
-  "settings.enable_flatpak.description": "Contar y gestionar actualizaciones de Flatpak.",
-  "settings.interval_minutes.label": "Intervalo de chequeo (minutos)",
-  "settings.interval_minutes.description": "Cada cuanto buscar actualizaciones disponibles.",
-  "settings.notify_on_updates.label": "Notificar actualizaciones",
-  "settings.notify_on_updates.description": "Muestra una notificacion cuando aparecen actualizaciones nuevas.",
-  "settings.terminal.label": "Terminal",
-  "settings.terminal.description": "Terminal usada para instalar (debe soportar -e).",
-  "settings.auto_yes.label": "Instalar sin preguntar",
-  "settings.auto_yes.description": "Pasa -y a apt/flatpak para no pedir confirmacion.",
-  "notification.updates_available": "Actualizaciones disponibles",
-  "panel.title": "Actualizaciones de Debian",
-  "panel.subtitle": "{total} actualizacion(es) pendiente(s)",
-  "panel.updates_available": "Actualizaciones disponibles",
-  "panel.system": "Sistema (apt)",
-  "panel.backports": "Backports",
-  "panel.flatpak": "Flatpak",
-  "panel.actions": "Acciones",
-  "panel.btn_system": "Actualizar sistema",
-  "panel.btn_backports": "Actualizar backports",
-  "panel.btn_flatpak": "Actualizar Flatpak",
-  "panel.btn_all": "Actualizar todo",
-  "panel.no_updates": "El sistema esta al dia.",
-  "panel.btn_check": "Revisar ahora",
-  "panel.checking": "Buscando actualizaciones...",
-  "panel.upgrading_system": "Actualizando sistema (apt)...",
-  "panel.upgrading_backports": "Actualizando backports...",
-  "panel.upgrading_flatpak": "Actualizando Flatpak...",
-  "panel.upgrading_all": "Actualizando todo..."
+  "settings": {
+    "show_count": {
+      "label": "Mostrar conteo",
+      "description": "Muestra el numero de actualizaciones pendientes junto al icono."
+    },
+    "enable_system": {
+      "label": "Actualizaciones del sistema (apt)",
+      "description": "Buscar actualizaciones de paquetes .deb del repositorio principal."
+    },
+    "enable_backports": {
+      "label": "Backports",
+      "description": "Buscar actualizaciones en el repositorio de backports."
+    },
+    "backports_suite": {
+      "label": "Suite de backports",
+      "description": "Nombre de la suite de backports (trixie-backports en Debian 13, forky-backports en Debian 14)."
+    },
+    "enable_flatpak": {
+      "label": "Flatpak",
+      "description": "Contar y gestionar actualizaciones de Flatpak."
+    },
+    "interval_minutes": {
+      "label": "Intervalo de chequeo (minutos)",
+      "description": "Cada cuanto buscar actualizaciones disponibles."
+    },
+    "notify_on_updates": {
+      "label": "Notificar actualizaciones",
+      "description": "Muestra una notificacion cuando aparecen actualizaciones nuevas."
+    },
+    "terminal": {
+      "label": "Terminal",
+      "description": "Terminal usada para aplicar actualizaciones. Vacio para detectar la terminal predeterminada automaticamente."
+    },
+    "auto_yes": {
+      "label": "Instalar sin preguntar",
+      "description": "Pasa -y a apt/flatpak para no pedir confirmacion."
+    }
+  },
+  "notification": {
+    "updates_available": "Actualizaciones disponibles",
+    "updates_body": "{deb} sistema, {backports} backports, {flatpak} Flatpak"
+  },
+  "tooltip": {
+    "system": "Sistema",
+    "backports": "Backports",
+    "flatpak": "Flatpak"
+  },
+  "panel": {
+    "title": "Actualizaciones de Debian",
+    "subtitle": "{total} actualizacion(es) pendiente(s)",
+    "close": "Cerrar",
+    "updates_available": "Actualizaciones disponibles",
+    "system": "Sistema (apt)",
+    "backports": "Backports",
+    "flatpak": "Flatpak",
+    "actions": "Acciones",
+    "btn_system": "Actualizar sistema",
+    "btn_backports": "Actualizar backports",
+    "btn_flatpak": "Actualizar Flatpak",
+    "btn_all": "Actualizar todo",
+    "no_updates": "El sistema esta al dia.",
+    "btn_check": "Revisar ahora",
+    "checking": "Buscando actualizaciones...",
+    "upgrade_started": "Actualizacion lanzada en la terminal",
+    "error_check": "Error al buscar actualizaciones",
+    "error_terminal": "No se pudo abrir una terminal"
+  }
 }

@@ -1,130 +1,226 @@
 --!nonstrict
 -- joseloflores/updates-debian:service
--- Logic to apply Debian .deb (system + backports) and Flatpak updates.
--- Singleton: survives widget/panel rebuilds.
+-- Owns update checks, notifications and launching the upgrade in a terminal.
 
-local checking = false
+local STATUS_KEY = "status"
+local COMMAND_KEY = "command"
+local PLUGIN_ID = "joseloflores/updates-debian"
+local TICK_MS = 1000
+
 local lastResult = {
-    ok = false,
-    message = "ready",
-    deb = 0,
-    backports = 0,
-    flat = 0,
-    total = 0,
+	ok = true,
+	message = "",
+	deb = 0,
+	backports = 0,
+	flat = 0,
+	total = 0,
 }
 
-local function cfg(key) return noctalia.getConfig(key) end
-local function log(msg) noctalia.log(`updates-debian: {msg}`) end
+local checking = false
+local lastCommandNonce = 0
+local sinceCheck = 0
+local lastNotifiedTotal = -1
+
+local function cfg(key)
+	return noctalia.getConfig(key)
+end
+
+local function tr(key, args)
+	return noctalia.tr(key, args)
+end
+
+-- POSIX single-quote escaping.
+local function shq(s)
+	return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
+end
+
+local function pluginFile(rel)
+	return (noctalia.pluginDir() or "") .. rel
+end
 
 local function publish()
-	noctalia.state.set("status", lastResult)
+	noctalia.state.set(STATUS_KEY, lastResult)
 end
 
--- Detects the user's default terminal automatically.
--- Priority:
---   1. TERMINAL environment variable
---   2. Noctalia plugin setting 'terminal'
---   3. Common terminals in PATH (foot, alacritty, kitty, etc.)
---   4. Fallback 'alacritty'
-local function detect_terminal()
-	-- 1. Environment variable TERMINAL
-	local env_term = os.getenv("TERMINAL")
-	if env_term and env_term ~= "" and noctalia.commandExists(env_term) then
-		return env_term
-	end
-
-	-- 2. Noctalia plugin setting
-	local cfg_term = cfg("terminal")
-	if cfg_term and cfg_term ~= "" and noctalia.commandExists(cfg_term) then
-		return cfg_term
-	end
-
-	-- 3. Common terminal emulators
-	local common = {"foot", "alacritty", "kitty", "gnome-terminal", "konsole", "terminator", "tilix", "xterm", "st", "rxvt-unicode", "wezterm"}
-	for _, t in ipairs(common) do
-		if noctalia.commandExists(t) then
-			return t
-		end
-	end
-
-	-- 4. Fallback
-	return "alacritty"
+local function withMessage(ok, message)
+	lastResult = {
+		ok = ok,
+		message = message or "",
+		deb = lastResult.deb or 0,
+		backports = lastResult.backports or 0,
+		flat = lastResult.flat or 0,
+		total = lastResult.total or 0,
+	}
+	publish()
 end
 
--- Receives commands from the panel via noctalia.state.set("command", ...)
-function onCommand(cmd)
-	if cmd.action == "check" then
-		doCheck()
-	elseif cmd.action == "upgrade_system" then
-		doUpgrade("system")
-	elseif cmd.action == "upgrade_backports" then
-		doUpgrade("backports")
-	elseif cmd.action == "upgrade_flatpak" then
-		doUpgrade("flatpak")
-	elseif cmd.action == "upgrade_all" then
-		doUpgrade("all")
+local function sourceFlags()
+	local parts = {}
+	if cfg("enable_system") == false then
+		table.insert(parts, "--no-system")
 	end
+	if cfg("enable_backports") == false then
+		table.insert(parts, "--no-backports")
+	end
+	if cfg("enable_flatpak") == false then
+		table.insert(parts, "--no-flatpak")
+	end
+	local suite = cfg("backports_suite")
+	if type(suite) == "string" and suite ~= "" then
+		table.insert(parts, "--suite")
+		table.insert(parts, shq(suite))
+	end
+	return table.concat(parts, " ")
 end
 
-function doCheck()
-	if checking then return end
+local function doCheck()
+	if checking then
+		return
+	end
 	checking = true
-	local script = (noctalia.pluginDir() or "") .. "/scripts/check-updates.sh"
-	local noFlat = cfg("enable_flatpak") == false and " --no-flatpak" or ""
-	local noBp = cfg("enable_backports") == false and " --no-backports" or ""
-	noctalia.runAsync("bash '" .. script .. "'" .. noFlat .. noBp, function(res)
+	local cmd = "bash " .. shq(pluginFile("/scripts/check-updates.sh")) .. " " .. sourceFlags()
+	noctalia.runAsync(cmd, function(res)
 		checking = false
 		if res.exitCode == 0 then
 			local d, b, f, t = string.match(res.stdout or "", "(%d+)%s+(%d+)%s+(%d+)%s+(%d+)")
+			if d == nil then
+				withMessage(false, tr("panel.error_check"))
+				return
+			end
 			lastResult = {
 				ok = true,
-				message = "Updates checked",
+				message = "",
 				deb = tonumber(d) or 0,
 				backports = tonumber(b) or 0,
 				flat = tonumber(f) or 0,
 				total = tonumber(t) or 0,
 			}
+			local total = lastResult.total
+			if total > 0 and cfg("notify_on_updates") ~= false and total ~= lastNotifiedTotal then
+				lastNotifiedTotal = total
+				noctalia.notify(
+					tr("notification.updates_available"),
+					tr("notification.updates_body", {
+						deb = tostring(lastResult.deb),
+						backports = tostring(lastResult.backports),
+						flatpak = tostring(lastResult.flat),
+					})
+				)
+			elseif total == 0 then
+				lastNotifiedTotal = 0
+			end
+			publish()
 		else
 			lastResult = {
 				ok = false,
-				message = "Error checking updates: rc=" .. tostring(res.exitCode),
-				deb = 0, backports = 0, flat = 0, total = 0,
+				message = tr("panel.error_check") .. " (" .. tostring(res.exitCode) .. ")",
+				deb = 0,
+				backports = 0,
+				flat = 0,
+				total = 0,
 			}
+			publish()
 		end
-		publish()
 	end)
 end
 
-function doUpgrade(target)
-	-- Auto-detect terminal; user does not need to configure anything.
-	local term = detect_terminal()
-	if not noctalia.commandExists(term) then
-		lastResult = {
-			ok = false,
-			message = "Terminal not found: " .. tostring(term),
-			deb = 0, backports = 0, flat = 0, total = 0,
-		}
-		publish()
+-- Optional manual terminal override. Empty setting => use Noctalia's own
+-- terminal discovery via noctalia.runInTerminal.
+local function launchInConfiguredTerminal(term, cmd)
+	local bin = term:match("([^/]+)$") or term
+	local args
+	if bin == "kitty" or bin == "foot" then
+		args = { term, "sh", "-lc", cmd }
+	elseif bin == "gnome-terminal" or bin == "kgx" or bin == "ptyxis" then
+		args = { term, "--", "sh", "-lc", cmd }
+	elseif bin == "wezterm" then
+		args = { term, "start", "--", "sh", "-lc", cmd }
+	else
+		args = { term, "-e", "sh", "-lc", cmd }
+	end
+	return noctalia.runAsync(args)
+end
+
+local function doUpgrade(target)
+	local flags = sourceFlags()
+	local autoYes = cfg("auto_yes")
+	if autoYes == false then
+		flags = flags .. " --no-yes"
+	end
+	local cmd = "bash " .. shq(pluginFile("/scripts/upgrade.sh")) .. " " .. tostring(target) .. " " .. flags
+	-- The terminal is fire-and-forget: ping the service back when it finishes
+	-- so the widget refreshes its count.
+	local full = cmd .. "; noctalia msg plugin " .. PLUGIN_ID .. ":service all check >/dev/null 2>&1 || true"
+
+	local term = cfg("terminal")
+	local launched = false
+	if type(term) == "string" and term ~= "" and noctalia.commandExists(term) then
+		launched = launchInConfiguredTerminal(term, full) and true or false
+	else
+		launched = noctalia.runInTerminal(full)
+	end
+
+	if launched then
+		withMessage(true, tr("panel.upgrade_started"))
+	else
+		withMessage(false, tr("panel.error_terminal"))
+	end
+end
+
+local function handleCommand(cmd)
+	if type(cmd) ~= "table" or type(cmd.action) ~= "string" then
 		return
 	end
-	local autoYes = cfg("auto_yes")
-	local yesFlag = autoYes == false and " --no-yes" or ""
-	local noBp = cfg("enable_backports") == false and " --no-backports" or ""
-	local noFlat = cfg("enable_flatpak") == false and " --no-flatpak" or ""
-	local script = (noctalia.pluginDir() or "") .. "/scripts/upgrade.sh"
-	local cmd = term .. " -e bash '" .. script .. "'" .. yesFlag .. noBp .. noFlat .. " " .. tostring(target) .. " --term " .. term
-	noctalia.runAsync(cmd, function(res)
-		lastResult = {
-			ok = res.exitCode == 0,
-			message = res.exitCode == 0 and "Updates applied" or "Error applying updates (rc=" .. tostring(res.exitCode) .. ")",
-			deb = 0, backports = 0, flat = 0, total = 0,
-		}
-		publish()
-		-- Silent re-check to hide widget if nothing pending
+	local nonce = tonumber(cmd.nonce) or 0
+	if nonce <= lastCommandNonce then
+		return
+	end
+	lastCommandNonce = nonce
+
+	local a = cmd.action
+	if a == "check" then
 		doCheck()
-	end)
+	elseif a == "upgrade_system" then
+		doUpgrade("system")
+	elseif a == "upgrade_backports" then
+		doUpgrade("backports")
+	elseif a == "upgrade_flatpak" then
+		doUpgrade("flatpak")
+	elseif a == "upgrade_all" then
+		doUpgrade("all")
+	end
 end
 
-function update()
-	doCheck()
+noctalia.state.watch(COMMAND_KEY, handleCommand)
+
+-- IPC: noctalia msg plugin joseloflores/updates-debian:service all check
+function onIpc(event, _payload)
+	local ev = tostring(event or "")
+	if ev == "check" or ev == "check_now" then
+		doCheck()
+	elseif ev == "upgrade_system" then
+		doUpgrade("system")
+	elseif ev == "upgrade_backports" then
+		doUpgrade("backports")
+	elseif ev == "upgrade_flatpak" then
+		doUpgrade("flatpak")
+	elseif ev == "upgrade_all" then
+		doUpgrade("all")
+	end
 end
+
+noctalia.setUpdateInterval(TICK_MS)
+
+function update()
+	sinceCheck = sinceCheck + 1
+	local minutes = tonumber(cfg("interval_minutes")) or 30
+	if minutes < 1 then
+		minutes = 1
+	end
+	if sinceCheck >= minutes * 60 then
+		sinceCheck = 0
+		doCheck()
+	end
+end
+
+doCheck()

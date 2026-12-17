@@ -1,19 +1,32 @@
 #!/bin/bash
-# check-updates.sh — cuenta actualizaciones .deb (sistema + backports) y flatpak,
-# sin sudo interactivo.
-# Uso: check-updates.sh [--no-flatpak] [--no-backports] [interval_minutes]
-# Imprime una sola linea: "DEB BACKPORTS FLAT TOTAL"
+# check-updates.sh — count pending .deb (system + backports) and Flatpak updates
+# without interactive sudo.
+# Usage: check-updates.sh [--no-system] [--no-backports] [--no-flatpak] [--suite <suite>]
+# Prints a single line: "DEB BACKPORTS FLAT TOTAL"
 set -uo pipefail
 
-NO_FLATPAK=0
+NO_SYSTEM=0
 NO_BACKPORTS=0
-for arg in "$@"; do
-    [ "$arg" = "--no-flatpak" ] && NO_FLATPAK=1
-    [ "$arg" = "--no-backports" ] && NO_BACKPORTS=1
+NO_FLATPAK=0
+SUITE="trixie-backports"
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        --no-system) NO_SYSTEM=1 ;;
+        --no-backports) NO_BACKPORTS=1 ;;
+        --no-flatpak) NO_FLATPAK=1 ;;
+        --suite)
+            if [ "$#" -ge 2 ]; then
+                SUITE="$2"
+                shift
+            fi
+            ;;
+    esac
+    shift
 done
 
-# Gancho de prueba: si existe ~/.cache/noctalia/updates-debug con "DEB BP FLAT",
-# se usa tal cual (para verificar el widget sin instalar nada).
+# Debug hook: if ~/.cache/noctalia/updates-debug exists with "DEB BP FLAT",
+# use those values as-is to test the widget without installing anything.
 DBG_FILE="$HOME/.cache/noctalia/updates-debug"
 if [ -f "$DBG_FILE" ]; then
     read -r D B F _ < "$DBG_FILE" || true
@@ -24,10 +37,10 @@ if [ -f "$DBG_FILE" ]; then
     exit 0
 fi
 
-# apt list --upgradable no necesita root y funciona sin sudo.
-# Salida ejemplo:
-#   Listing... 
-#   fonts-noctalia-tabler/trixie 5.8.0-2+deb13u1 amd64 [upgradable from: 5.7.0-1+deb13u1]
+# apt list --upgradable needs no root and works without sudo.
+# Output example (English and Spanish locales):
+#   pkg/trixie 1.2 amd64 [upgradable from: 1.1]
+#   pkg/trixie 1.2 amd64 [actualizable desde: 1.1]
 count_deb() {
     apt list --upgradable 2>/dev/null | grep -cE 'upgradable|actualizable' || true
 }
@@ -37,18 +50,23 @@ count_backports() {
     apt list --upgradable -t "$suite" 2>/dev/null | grep -cE 'upgradable|actualizable' || true
 }
 
-DEB=$(count_deb)
+DEB=0
 BACKPORTS=0
+if [ "$NO_SYSTEM" = "0" ]; then
+    DEB=$(count_deb)
+fi
 if [ "$NO_BACKPORTS" = "0" ]; then
-    BACKPORTS=$(count_backports "trixie-backports")
+    BACKPORTS=$(count_backports "$SUITE")
 fi
 
-# Best-effort: refrescar listas solo si hay sudo sin contraseña (nunca pide clave).
+# Best-effort: refresh package lists only if sudo works without a password.
 if sudo -n true 2>/dev/null; then
     if sudo -n apt-get update -qq 2>/dev/null; then
-        DEB=$(count_deb)
+        if [ "$NO_SYSTEM" = "0" ]; then
+            DEB=$(count_deb)
+        fi
         if [ "$NO_BACKPORTS" = "0" ]; then
-            BACKPORTS=$(count_backports "trixie-backports")
+            BACKPORTS=$(count_backports "$SUITE")
         fi
     fi
 fi

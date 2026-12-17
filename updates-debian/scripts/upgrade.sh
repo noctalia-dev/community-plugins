@@ -1,27 +1,38 @@
 #!/bin/bash
-# upgrade.sh — corre DENTRO de una terminal (TERMINAL -e bash upgrade.sh).
-# Pide la contraseña con sudo, instala .deb (sistema + backports) + flatpak y sale.
-# La terminal se detecta automaticamente desde service.lua (variable TERMINAL,
-# xdg-mime, gsettings, o lista de terminales comunes).
-# Uso: upgrade.sh [--no-yes] [--no-backports] [--no-flatpak] [system|backports|flatpak|all] [--term <terminal>]
+# upgrade.sh — runs inside a terminal. Asks for the sudo password and installs
+# .deb (system + backports) and Flatpak updates.
+# Usage: upgrade.sh [system|backports|flatpak|all] [--no-yes] [--no-system]
+#                   [--no-backports] [--no-flatpak] [--suite <suite>]
 set -u
 
 AUTO_YES=1
+NO_SYSTEM=0
 NO_BACKPORTS=0
 NO_FLATPAK=0
+SUITE="trixie-backports"
 TARGET="all"
-TERMINAL_CMD=""
-for arg in "$@"; do
-    [ "$arg" = "--no-yes" ] && AUTO_YES=0
-    [ "$arg" = "--no-backports" ] && NO_BACKPORTS=1
-    [ "$arg" = "--no-flatpak" ] && NO_FLATPAK=1
-    case "$arg" in
-        system|backports|flatpak|all) TARGET="$arg" ;;
+
+while [ "$#" -gt 0 ]; do
+    case "$1" in
+        system|backports|flatpak|all) TARGET="$1" ;;
+        --no-yes) AUTO_YES=0 ;;
+        --no-system) NO_SYSTEM=1 ;;
+        --no-backports) NO_BACKPORTS=1 ;;
+        --no-flatpak) NO_FLATPAK=1 ;;
+        --suite)
+            if [ "$#" -ge 2 ]; then
+                SUITE="$2"
+                shift
+            fi
+            ;;
+        --term)
+            # Legacy flag from older plugin versions; terminal is handled by Noctalia.
+            if [ "$#" -ge 2 ]; then
+                shift
+            fi
+            ;;
     esac
-    if [ "$prev_arg" = "--term" ]; then
-        TERMINAL_CMD="$arg"
-    fi
-    prev_arg="$arg"
+    shift
 done
 
 APT_FLAGS=()
@@ -33,7 +44,7 @@ fi
 
 LOG="$HOME/.cache/noctalia/updates-last.log"
 mkdir -p "$(dirname "$LOG")"
-exec > >(tee -a "$LOG") 2>&1
+exec > >(tee "$LOG") 2>&1
 
 echo "=== Actualizaciones $(date '+%F %T') ==="
 echo "Target: $TARGET"
@@ -46,8 +57,8 @@ run_apt_system() {
 }
 
 run_apt_backports() {
-    echo "--- APT backports ---"
-    sudo apt -t trixie-backports upgrade "${APT_FLAGS[@]}" || RC=1
+    echo "--- APT backports ($SUITE) ---"
+    sudo apt -t "$SUITE" upgrade "${APT_FLAGS[@]}" || RC=1
 }
 
 run_flatpak() {
@@ -57,16 +68,30 @@ run_flatpak() {
 
 case "$TARGET" in
     system)
-        run_apt_system
+        if [ "$NO_SYSTEM" = "0" ]; then
+            run_apt_system
+        else
+            echo "Sistema deshabilitado en la configuracion."
+        fi
         ;;
     backports)
-        run_apt_backports
+        if [ "$NO_BACKPORTS" = "0" ]; then
+            run_apt_backports
+        else
+            echo "Backports deshabilitados en la configuracion."
+        fi
         ;;
     flatpak)
-        run_flatpak
+        if [ "$NO_FLATPAK" = "0" ]; then
+            run_flatpak
+        else
+            echo "Flatpak deshabilitado en la configuracion."
+        fi
         ;;
     all)
-        run_apt_system
+        if [ "$NO_SYSTEM" = "0" ]; then
+            run_apt_system
+        fi
         if [ "$NO_BACKPORTS" = "0" ]; then
             run_apt_backports
         fi

@@ -1,9 +1,9 @@
-# JoseloFlores/updates-debian
+# joseloflores/updates-debian
 
 Debian system, backports, and Flatpak update monitor for **Noctalia Shell** — bar widget with counter and a panel to apply updates.
 
 [![Noctalia Plugin](https://img.shields.io/badge/Noctalia-Plugin-blue?logo=wayland)](https://noctalia.dev/plugins/community/updates-debian)
-[![Plugin API](https://img.shields.io/badge/API-14-green)](https://docs.noctalia.dev/noctalia/plugins/)
+[![Plugin API](https://img.shields.io/badge/API-43-green)](https://docs.noctalia.dev/noctalia/plugins/)
 [![Debian 13](https://img.shields.io/badge/Debian-13%20(trixie)-red?logo=debian)](https://www.debian.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
@@ -17,7 +17,8 @@ Debian system, backports, and Flatpak update monitor for **Noctalia Shell** — 
   - Update backports
   - Update Flatpak
   - Update everything at once
-- Configurable check interval, auto-confirm (`-y`), terminal, and per-source toggles
+- Configurable check interval, auto-confirm (`-y`), optional terminal override, and per-source toggles
+- Auto-detects the default terminal via Noctalia (`noctalia.runInTerminal`)
 - Works on **Debian 13 (trixie)**; update the backports suite name for **Debian 14 (forky)**
 
 ## Installation
@@ -34,11 +35,11 @@ location = "https://github.com/noctalia-dev/community-plugins"
 enabled = true
 ```
 
-Then enable `JoseloFlores/updates-debian` and add the widget `JoseloFlores/updates-debian:updates` to your bar.
+Then enable `joseloflores/updates-debian` and add the widget `joseloflores/updates-debian:updates` to your bar.
 
 ### Local development / manual install
 
-Clone this repo (or copy the `JoseloFlores/updates-debian/` folder) into:
+Clone this repo (or copy the `joseloflores/updates-debian/` folder) into:
 
 ```
 ~/.local/share/noctalia/plugins/updates-debian/
@@ -48,7 +49,7 @@ Then:
 
 ```bash
 noctalia msg plugins update
-noctalia msg plugins enable JoseloFlores/updates-debian
+noctalia msg plugins enable joseloflores/updates-debian
 noctalia msg config-reload
 ```
 
@@ -59,7 +60,7 @@ Add the widget to your bar via **Settings → Bar → Bar Widgets**, or manually
 end = ["...", "updates"]
 
 [widget.updates]
-type = "JoseloFlores/updates-debian:updates"
+type = "joseloflores/updates-debian:updates"
 ```
 
 ## Requirements
@@ -71,7 +72,7 @@ type = "JoseloFlores/updates-debian:updates"
 
 ## Configuration
 
-Open **Settings → Plugins → JoseloFlores/updates-debian** to change these:
+Open **Settings → Plugins → joseloflores/updates-debian** to change these:
 
 | Setting | Type | Default | Description |
 |---------|------|---------|-------------|
@@ -81,7 +82,7 @@ Open **Settings → Plugins → JoseloFlores/updates-debian** to change these:
 | `enable_flatpak` | bool | `true` | Check and manage Flatpak updates |
 | `interval_minutes` | int | `30` | Automatic check interval (5–720 minutes) |
 | `notify_on_updates` | bool | `true` | Show a notification when updates appear |
-| `terminal` | string | `alacritty` | Terminal used to apply updates (must support `-e`) |
+| `terminal` | string | `""` (auto-detect) | Terminal used to apply updates; empty uses Noctalia terminal discovery |
 | `auto_yes` | bool | `true` | Pass `-y` to apt/flatpak (no confirmation prompts) |
 
 ## Usage
@@ -97,10 +98,10 @@ If you only want the counter without the panel, disable `enable_flatpak` / `enab
 ## Project structure
 
 ```
-JoseloFlores/updates-debian/
+joseloflores/updates-debian/
 ├── plugin.toml       # Manifest (id, settings, service, panel, widget)
 ├── service.lua       # Update-check and apply logic (singleton)
-├── panel.lua         # Updates panel UI
+├── panel.lua         # Updates panel UI (declarative)
 ├── widget.luau       # Bar widget (counter + tooltip)
 ├── scripts/
 │   ├── check-updates.sh   # Counts apt + backports + flatpak updates
@@ -113,7 +114,7 @@ JoseloFlores/updates-debian/
 
 ## Contributing
 
-Issues and pull requests are welcome. Please keep `plugin_api` aligned with the Noctalia release you target (API 14 = Noctalia v5.x).
+Issues and pull requests are welcome. Please keep `plugin_api` aligned with the Noctalia release you target (API 43 = Noctalia v5.x).
 
 ## License
 
