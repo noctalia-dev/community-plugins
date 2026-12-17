@@ -5,12 +5,45 @@
 local Store = require("./lib/store.luau")
 
 local PANEL_ID = "lehkost16/hyprlaunch:manager"
-local cachedConfig = Store.loadConfig()
+local cachedConfig, configError = Store.loadConfig()
 local lastStatus: any = noctalia.state.get("run_status")
 
 local function render()
   local isVertical = barWidget.isVertical()
   local showLabel = noctalia.getConfig("show_label") ~= false
+  if configError ~= nil or not cachedConfig then
+    local children = {
+      ui.glyph({
+        name = "alert-triangle",
+        size = 15,
+        color = "error",
+      }),
+    }
+    if not isVertical and showLabel then
+      table.insert(
+        children,
+        ui.label({
+          text = noctalia.tr("bar.config_error"),
+          fontSize = 12,
+          fontWeight = "medium",
+          color = "error",
+          maxWidth = 140,
+        })
+      )
+    end
+    local container = isVertical and ui.column or ui.row
+    barWidget.render(container({
+      gap = 6,
+      align = "center",
+      paddingH = isVertical and 0 or 4,
+    }, children))
+    barWidget.setTooltip({
+      { key = noctalia.tr("bar.tooltip_status"), value = configError or noctalia.tr("bar.config_error") },
+      { key = "", value = noctalia.tr("bar.tooltip_hint") },
+    })
+    return
+  end
+
   local activeName = cachedConfig.active_workflow or "default"
   local activeWf = cachedConfig.workflows and cachedConfig.workflows[activeName]
   local stepCount = activeWf and activeWf.steps and #activeWf.steps or 0
@@ -80,6 +113,8 @@ end
 function onRightClick()
   if lastStatus and lastStatus.run_state == "running" then
     noctalia.state.set("run_request", { action = "cancel", ts = noctalia.nowMs() })
+  elseif configError ~= nil or not cachedConfig then
+    noctalia.notifyError("Hyprlaunch", configError or "Failed to load Hyprlaunch config")
   else
     noctalia.state.set("run_request", { action = "run", workflow = cachedConfig.active_workflow, ts = noctalia.nowMs() })
   end
@@ -91,7 +126,7 @@ noctalia.state.watch("run_status", function(status)
 end)
 
 noctalia.state.watch("config_rev", function(_)
-  cachedConfig = Store.loadConfig()
+  cachedConfig, configError = Store.loadConfig()
   render()
 end)
 

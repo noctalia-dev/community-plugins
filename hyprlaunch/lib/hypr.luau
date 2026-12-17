@@ -6,13 +6,16 @@ local Store = require("./store.luau")
 local Hypr = {}
 
 local COMMON_TERMINALS = {
+  "x-terminal-emulator",
+  "ghostty",
   "kitty",
   "alacritty",
   "wezterm",
   "foot",
-  "ghostty",
-  "gnome-terminal",
   "konsole",
+  "gnome-terminal",
+  "kgx",
+  "ptyxis",
   "xfce4-terminal",
   "xterm",
 }
@@ -131,36 +134,144 @@ function Hypr.resolveWorkspace(workspace: string?, monitorCond: string?, activeM
   return nil
 end
 
-function Hypr.getTerminalEmulator(): string?
+local function isExecutableAvailable(bin: string): (boolean, string)
+  if bin == "" then
+    return false, bin
+  end
+  if bin:find("/", 1, true) then
+    local expanded = noctalia.expandPath(bin)
+    local info = noctalia.fileInfo(expanded)
+    return info ~= nil and not info.isDir, expanded
+  end
+  return noctalia.commandExists(bin) == true, bin
+end
+
+function Hypr.terminalSeparator(termBin: string): string
+  local base = (termBin:match("([^/]+)$") or termBin):lower()
+  if base == "gnome-terminal" or base == "kgx" or base == "ptyxis" then
+    return "--"
+  elseif base == "xfce4-terminal" then
+    return "-x"
+  end
+  return "-e"
+end
+
+function Hypr.resolveTerminalArgv(): ({ string }?, string?)
   local configured = Store.trim(noctalia.getConfig("terminal_command"))
   if configured ~= "" then
-    return configured
+    local words = Store.parseExecLine(configured)
+    if not words or #words == 0 then
+      return nil, "Invalid terminal_command setting"
+    end
+    local ok, resolved = isExecutableAvailable(words[1])
+    if not ok then
+      return nil, "Configured terminal emulator not found: " .. words[1]
+    end
+    words[1] = resolved
+    return words, nil
   end
+
   local envTerm = Store.trim(noctalia.getenv("TERMINAL"))
   if envTerm ~= "" then
-    return envTerm
-  end
-  for _, term in ipairs(COMMON_TERMINALS) do
-    if noctalia.commandExists(term) then
-      return term
+    local words = Store.parseExecLine(envTerm)
+    if words and #words > 0 then
+      local ok, resolved = isExecutableAvailable(words[1])
+      if ok then
+        words[1] = resolved
+        return words, nil
+      end
     end
   end
-  return nil
+
+  for _, term in ipairs(COMMON_TERMINALS) do
+    if noctalia.commandExists(term) then
+      return { term }, nil
+    end
+  end
+  return nil, "No available terminal emulator found (set terminal_command or $TERMINAL)"
 end
 
 function Hypr.shellQuoteArg(arg: string): string
-  if arg:find("[ \"']") then
-    return "'" .. arg:gsub("'", "'\\''") .. "'"
+  if arg == "" then
+    return "''"
   end
-  return arg
+  if arg:match("^[A-Za-z0-9_./:@,+%-]+$") then
+    return arg
+  end
+  return "'" .. arg:gsub("'", "'\\''") .. "'"
 end
 
-function Hypr.wrapInTerminal(cmd: string): string
-  local term = Hypr.getTerminalEmulator()
-  if term then
-    return term .. ' -e sh -c "' .. cmd:gsub('"', '\\"') .. '"'
+function Hypr.quoteArgv(argv: { string }): string
+  local quoted = {}
+  for _, arg in ipairs(argv) do
+    table.insert(quoted, Hypr.shellQuoteArg(arg))
   end
-  return cmd
+  return table.concat(quoted, " ")
+end
+
+-- Build a single-shell command string for Hyprland exec_cmd without reinterpreting args or workDir.
+function Hypr.buildExecShellCommand(execArgv: { string }, workDir: string?): string
+  local execPart = "exec -- " .. Hypr.quoteArgv(execArgv)
+  if type(workDir) == "string" and workDir ~= "" then
+    return "cd -- " .. Hypr.shellQuoteArg(workDir) .. " && " .. execPart
+  end
+  return execPart
+end
+
+-- Build a direct argv for noctalia.runAsync, passing workDir and execArgv as data.
+function Hypr.buildDirectArgv(execArgv: { string }, workDir: string?): { string }
+  local argv = {}
+  if type(workDir) == "string" and workDir ~= "" then
+    table.insert(argv, "sh")
+    table.insert(argv, "-c")
+    table.insert(argv, 'cd -- "$1" && shift && exec -- "$@"')
+    table.insert(argv, "_")
+    table.insert(argv, workDir)
+  end
+  for _, arg in ipairs(execArgv) do
+    table.insert(argv, arg)
+  end
+  return argv
+end
+
+function Hypr.wrapArgvInTerminal(execArgv: { string }, workDir: string?): ({ string }?, string?)
+  local termArgv, err = Hypr.resolveTerminalArgv()
+  if not termArgv then
+    return nil, err
+  end
+  local argv = {}
+  for _, arg in ipairs(termArgv) do
+    table.insert(argv, arg)
+  end
+  table.insert(argv, Hypr.terminalSeparator(termArgv[1]))
+  local inner = Hypr.buildDirectArgv(execArgv, workDir)
+  for _, arg in ipairs(inner) do
+    table.insert(argv, arg)
+  end
+  return argv, nil
+end
+
+function Hypr.wrapShellInTerminal(shellCmd: string, workDir: string?): ({ string }?, string?)
+  local termArgv, err = Hypr.resolveTerminalArgv()
+  if not termArgv then
+    return nil, err
+  end
+  local argv = {}
+  for _, arg in ipairs(termArgv) do
+    table.insert(argv, arg)
+  end
+  table.insert(argv, Hypr.terminalSeparator(termArgv[1]))
+  table.insert(argv, "sh")
+  table.insert(argv, "-lc")
+  if type(workDir) == "string" and workDir ~= "" then
+    table.insert(argv, 'cd -- "$1" && shift && exec sh -c "$1"')
+    table.insert(argv, "_")
+    table.insert(argv, workDir)
+    table.insert(argv, shellCmd)
+  else
+    table.insert(argv, shellCmd)
+  end
+  return argv, nil
 end
 
 function Hypr.getBinName(execArgs: { string }): string?
@@ -227,7 +338,7 @@ function Hypr.entryHasOpenWindow(entry: any, clients: { any }): boolean
 end
 
 function Hypr.queryClientsAsync(callback: (clients: { any }) -> ())
-  noctalia.runAsync({ "hyprctl", "clients", "-j" }, function(res)
+  local started = noctalia.runAsync({ "hyprctl", "clients", "-j" }, function(res)
     if res.exitCode == 0 and res.stdout ~= "" then
       local decoded = noctalia.json.decode(res.stdout)
       if type(decoded) == "table" then
@@ -237,9 +348,12 @@ function Hypr.queryClientsAsync(callback: (clients: { any }) -> ())
     end
     callback({})
   end, 4000)
+  if not started then
+    callback({})
+  end
 end
 
-function Hypr.matchClientToDesktop(className: string, initialClass: string, apps: { any }): string
+function Hypr.matchClientToDesktop(className: string, initialClass: string, apps: { any }): string?
   local function matchesAny(candidate: string?): boolean
     if type(candidate) ~= "string" or candidate == "" then
       return false
@@ -254,10 +368,7 @@ function Hypr.matchClientToDesktop(className: string, initialClass: string, apps
       return app.filename
     end
   end
-  if className ~= "" then
-    return className
-  end
-  return initialClass
+  return nil
 end
 
 function Hypr.isOnBattery(): boolean

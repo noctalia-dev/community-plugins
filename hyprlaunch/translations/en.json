@@ -31,7 +31,8 @@
     "running": "Running",
     "done": "Completed",
     "errors": "Finished with errors",
-    "cancelled": "Cancelled"
+    "cancelled": "Cancelled",
+    "config_error": "Config error"
   },
   "panel": {
     "title": "Hyprlaunch",
@@ -59,6 +60,7 @@
     "active_badge": "Default",
     "steps_suffix": "steps",
     "empty_title": "No workflows found",
-    "empty_subtitle": "Open the Hyprlaunch manager panel to create your first workflow."
+    "empty_subtitle": "Open the Hyprlaunch manager panel to create your first workflow.",
+    "config_error_title": "Configuration error"
   }
 }

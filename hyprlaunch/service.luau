@@ -8,6 +8,11 @@ local Hypr = require("./lib/hypr.luau")
 
 local activeRun: any = nil
 local startupTriggered = false
+local nextRunId = 0
+
+local function isRunActive(runId: number): boolean
+  return activeRun ~= nil and activeRun.id == runId and activeRun.runState == "running"
+end
 
 local function showOsd(icon: string, text: string, opts: any?)
   if noctalia.getConfig("show_osd") ~= false then
@@ -101,7 +106,7 @@ local function dispatchLaunchCommand(
   onDone: (ok: boolean, err: string?) -> ()
 )
   local lua = Hypr.buildExecLua(finalCmd, workspace, silent)
-  noctalia.runAsync({ "hyprctl", "dispatch", lua }, function(res)
+  local started = noctalia.runAsync({ "hyprctl", "dispatch", lua }, function(res)
     if ipcOk(res) then
       onDone(true, nil)
     else
@@ -109,13 +114,17 @@ local function dispatchLaunchCommand(
       onDone(false, out ~= "" and out or "Hyprland exec failed")
     end
   end, 4000)
+  if not started then
+    onDone(false, "Failed to start hyprctl")
+  end
 end
 
 local function executeLaunchStep(
   step: any,
   monitors: { string },
   cachedClients: { any }?,
-  onDone: (ok: boolean, err: string?) -> ()
+  onDone: (ok: boolean, err: string?) -> (),
+  isActive: (() -> boolean)?
 )
   local desktop = Store.trim(step.desktop)
   if desktop == "" then
@@ -125,6 +134,7 @@ local function executeLaunchStep(
 
   local resolvedWs = Hypr.resolveWorkspace(step.workspace, step.monitor_cond, monitors)
   local entry = nil
+  local isDesktop = false
   local foundPath = Store.findDesktopFile(desktop)
   if foundPath then
     entry = Store.parseDesktopFile(foundPath)
@@ -132,6 +142,10 @@ local function executeLaunchStep(
       onDone(false, "Failed to parse desktop file: " .. foundPath)
       return
     end
+    isDesktop = true
+  elseif desktop:sub(-8) == ".desktop" then
+    onDone(false, "Desktop file not found: " .. desktop)
+    return
   else
     local args = Store.parseExecLine(desktop) or { desktop }
     entry = {
@@ -145,20 +159,57 @@ local function executeLaunchStep(
   end
 
   local function proceed()
-    local quoted = {}
-    for _, arg in ipairs(entry.exec) do
-      table.insert(quoted, Hypr.shellQuoteArg(arg))
+    if isActive and not isActive() then
+      return
     end
-    local joined = table.concat(quoted, " ")
-    local fullCmd = joined
-    if type(entry.path) == "string" and entry.path ~= "" then
-      local dirQuoted = entry.path:gsub("'", "'\\''")
-      fullCmd = string.format('sh -c "cd \'%s\' && exec %s"', dirQuoted, joined)
+    local runTerm = (step.terminal ~= nil) and (step.terminal == true) or (entry.terminal == true)
+    local needsPlacement = (resolvedWs ~= nil) or (step.silent == true)
+    local hasCustomTerminal = Store.trim(noctalia.getConfig("terminal_command")) ~= ""
+
+    if isDesktop then
+      if runTerm then
+        local termArgv, err = Hypr.wrapArgvInTerminal(entry.exec, entry.path)
+        if not termArgv then
+          onDone(false, err or "No available terminal emulator found")
+          return
+        end
+        if needsPlacement then
+          dispatchLaunchCommand(Hypr.buildExecShellCommand(termArgv, nil), resolvedWs, step.silent == true, onDone)
+        else
+          local started = noctalia.runAsync(termArgv)
+          onDone(started == true, started and nil or "Failed to launch terminal")
+        end
+      elseif needsPlacement then
+        dispatchLaunchCommand(Hypr.buildExecShellCommand(entry.exec, entry.path), resolvedWs, step.silent == true, onDone)
+      else
+        local argv = Hypr.buildDirectArgv(entry.exec, entry.path)
+        local started = noctalia.runAsync(argv)
+        onDone(started == true, started and nil or ("Failed to launch " .. entry.name))
+      end
+      return
     end
 
-    local runTerm = (step.terminal ~= nil) and (step.terminal == true) or (entry.terminal == true)
-    local finalCmd = runTerm and Hypr.wrapInTerminal(fullCmd) or fullCmd
-    dispatchLaunchCommand(finalCmd, resolvedWs, step.silent == true, onDone)
+    -- Explicit custom command step: shell evaluation is intentional here.
+    if runTerm then
+      if not needsPlacement and not hasCustomTerminal then
+        local started = noctalia.runInTerminal(desktop)
+        onDone(started == true, started and nil or "No available terminal emulator found")
+        return
+      end
+      local termArgv, err = Hypr.wrapShellInTerminal(desktop, nil)
+      if not termArgv then
+        onDone(false, err or "No available terminal emulator found")
+        return
+      end
+      if needsPlacement then
+        dispatchLaunchCommand(Hypr.buildExecShellCommand(termArgv, nil), resolvedWs, step.silent == true, onDone)
+      else
+        local started = noctalia.runAsync(termArgv)
+        onDone(started == true, started and nil or "Failed to launch terminal")
+      end
+    else
+      dispatchLaunchCommand(desktop, resolvedWs, step.silent == true, onDone)
+    end
   end
 
   if Hypr.isTerminalApp(entry) then
@@ -174,6 +225,9 @@ local function executeLaunchStep(
     end
   else
     Hypr.queryClientsAsync(function(clients)
+      if isActive and not isActive() then
+        return
+      end
       if Hypr.entryHasOpenWindow(entry, clients) then
         onDone(true, nil)
       else
@@ -190,13 +244,50 @@ local function executeSimpleStep(step: any, onDone: (ok: boolean, err: string?) 
       onDone(false, "Empty script command")
       return
     end
-    local finalCmd = (step.terminal == true) and Hypr.wrapInTerminal(command) or command
-    if type(step.dir) == "string" and Store.trim(step.dir) ~= "" then
-      local dirPath = noctalia.expandPath(Store.trim(step.dir)):gsub("'", "'\\''")
-      finalCmd = string.format("cd '%s' && %s", dirPath, finalCmd)
+    local rawDir = Store.trim(step.dir)
+    local dirPath = rawDir ~= "" and noctalia.expandPath(rawDir) or nil
+
+    if step.terminal == true then
+      local hasCustomTerminal = Store.trim(noctalia.getConfig("terminal_command")) ~= ""
+      if not hasCustomTerminal then
+        local termCmd = dirPath and ("cd -- " .. Hypr.shellQuoteArg(dirPath) .. " && " .. command) or command
+        local started = noctalia.runInTerminal(termCmd)
+        onDone(started == true, started and nil or "No available terminal emulator found")
+        return
+      end
+      local termArgv, err = Hypr.wrapShellInTerminal(command, dirPath)
+      if not termArgv then
+        onDone(false, err or "No available terminal emulator found")
+        return
+      end
+      local started = noctalia.runAsync(termArgv)
+      onDone(started == true, started and nil or "Failed to launch terminal")
+      return
     end
-    noctalia.runAsync({ "sh", "-c", finalCmd })
-    onDone(true, nil)
+
+    local argv
+    if dirPath then
+      argv = { "sh", "-c", 'cd -- "$1" && shift && exec sh -c "$1"', "_", dirPath, command }
+    else
+      argv = { "sh", "-c", command }
+    end
+    local started = noctalia.runAsync(argv, function(res)
+      if res.timedOut then
+        onDone(false, "Script timed out")
+      elseif res.exitCode == 0 then
+        onDone(true, nil)
+      else
+        local errOut = Store.trim((res.stderr and res.stderr ~= "") and res.stderr or (res.stdout or ""))
+        if errOut ~= "" then
+          onDone(false, string.format("Script exited with code %d: %s", res.exitCode or -1, errOut))
+        else
+          onDone(false, string.format("Script exited with code %d", res.exitCode or -1))
+        end
+      end
+    end, 60000)
+    if not started then
+      onDone(false, "Failed to start script process")
+    end
   elseif step.type == "notify" then
     noctalia.notify(step.title or "Hyprlaunch", step.body or "")
     onDone(true, nil)
@@ -210,7 +301,7 @@ local function executeSimpleStep(step: any, onDone: (ok: boolean, err: string?) 
     local argv = (lua:sub(1, 12) == "hl.dispatch(")
       and { "hyprctl", "eval", lua }
       or { "hyprctl", "dispatch", lua }
-    noctalia.runAsync(argv, function(res)
+    local started = noctalia.runAsync(argv, function(res)
       if ipcOk(res) then
         onDone(true, nil)
       else
@@ -218,6 +309,9 @@ local function executeSimpleStep(step: any, onDone: (ok: boolean, err: string?) 
         onDone(false, err ~= "" and err or "Dispatch failed")
       end
     end, 4000)
+    if not started then
+      onDone(false, "Failed to start hyprctl")
+    end
   else
     onDone(false, "Unknown step type: " .. tostring(step.type))
   end
@@ -286,7 +380,7 @@ local function startWaitWindow(runId: number, stepIdx: number, step: any, nextIn
     -- Subscribe to native Hyprland socket2 events via Noctalia compositor API.
     if noctalia.compositor.name() == "hyprland" then
       activeRun.windowSubId = noctalia.compositor.subscribe(nil, function(event, data)
-        if not activeRun or activeRun.id ~= runId or not activeRun.windowWait then
+        if not isRunActive(runId) or not activeRun.windowWait then
           return
         end
         if event == "openwindow" and type(data) == "string" then
@@ -344,15 +438,19 @@ runNextGroup = function(runId: number)
       return
     end
 
+    local function activeCheck(): boolean
+      return isRunActive(runId)
+    end
+
     if isParallelGroup then
       Hypr.queryClientsAsync(function(clients)
-        if not activeRun or activeRun.id ~= runId or activeRun.runState ~= "running" then
+        if not isRunActive(runId) then
           return
         end
         local remaining = #runnable
         for _, item in ipairs(runnable) do
           executeLaunchStep(item.step, activeRun.monitors, clients, function(ok, err)
-            if not activeRun or activeRun.id ~= runId then
+            if not isRunActive(runId) then
               return
             end
             if ok then
@@ -366,7 +464,7 @@ runNextGroup = function(runId: number)
             if remaining == 0 then
               completeGroup(runId, endIdx + 1)
             end
-          end)
+          end, activeCheck)
         end
       end)
       return
@@ -376,7 +474,7 @@ runNextGroup = function(runId: number)
     local step = item.step
     if step.type == "launch" then
       executeLaunchStep(step, activeRun.monitors, nil, function(ok, err)
-        if not activeRun or activeRun.id ~= runId then
+        if not isRunActive(runId) then
           return
         end
         if ok then
@@ -387,7 +485,7 @@ runNextGroup = function(runId: number)
         end
         publishStatus()
         completeGroup(runId, endIdx + 1)
-      end)
+      end, activeCheck)
     elseif step.type == "wait" then
       local ms = tonumber(step.ms) or 0
       activeRun.waitUntilMs = noctalia.nowMs() + ms
@@ -397,7 +495,7 @@ runNextGroup = function(runId: number)
       startWaitWindow(runId, item.idx, step, endIdx + 1)
     else
       executeSimpleStep(step, function(ok, err)
-        if not activeRun or activeRun.id ~= runId then
+        if not isRunActive(runId) then
           return
         end
         if ok then
@@ -444,7 +542,11 @@ local function startWorkflow(workflowName: string?)
     return
   end
 
-  local cfg = Store.loadConfig()
+  local cfg, cfgErr = Store.loadConfig()
+  if not cfg then
+    noctalia.notifyError("Hyprlaunch", cfgErr or "Failed to load Hyprlaunch config")
+    return
+  end
   local targetName = (type(workflowName) == "string" and Store.trim(workflowName) ~= "")
     and Store.trim(workflowName)
     or cfg.active_workflow
@@ -460,7 +562,8 @@ local function startWorkflow(workflowName: string?)
     states[i] = { state = "pending" }
   end
 
-  local runId = noctalia.nowMs()
+  nextRunId = nextRunId + 1
+  local runId = nextRunId
   activeRun = {
     id = runId,
     workflowName = targetName,

@@ -5,8 +5,8 @@ local Store = require("./lib/store.luau")
 local Hypr = require("./lib/hypr.luau")
 
 local panelOpen = false
-local config = Store.loadConfig()
-local selectedWorkflow = config.active_workflow
+local config, configError = Store.loadConfig()
+local selectedWorkflow = (config and config.active_workflow) or ""
 local runStatus: any = noctalia.state.get("run_status")
 
 -- Active panel view: "main" | "new_workflow" | "prompt" | "add_step" | "pick_app" | "edit_step" | "health"
@@ -24,6 +24,7 @@ local appSearchQuery = ""
 -- Prompt state for rename / clone / snapshot / new blank workflow.
 local promptKind = "" -- "new" | "rename" | "clone" | "snapshot"
 local promptValue = ""
+local promptError: string? = nil
 
 -- Step editor draft state.
 local editStepIndex: number? = nil
@@ -81,6 +82,10 @@ local function cachedAppIconPath(key: string, size: number): string?
 end
 
 local function ensureSelectedWorkflow()
+  if not config or type(config.workflows) ~= "table" then
+    selectedWorkflow = ""
+    return
+  end
   if type(selectedWorkflow) == "string" and config.workflows[selectedWorkflow] then
     return
   end
@@ -93,6 +98,10 @@ local function ensureSelectedWorkflow()
 end
 
 local function persistConfig()
+  if not config or configError ~= nil then
+    noctalia.notifyError("Hyprlaunch", configError or "Cannot save config while load error is active")
+    return
+  end
   local ok, err = Store.saveConfig(config)
   if not ok then
     noctalia.notifyError("Hyprlaunch", err or "Failed to save config")
@@ -103,6 +112,7 @@ local function switchView(view: string)
   currentView = view
   viewNonce = viewNonce + 1
   confirmDeleteWf = false
+  promptError = nil
   render()
 end
 
@@ -334,24 +344,44 @@ local function saveStepEditor()
 end
 
 local function submitPrompt()
+  if not config or type(config.workflows) ~= "table" then
+    return
+  end
   local name = Store.trim(promptValue)
   if name == "" then
     return
   end
 
+  local function rejectDuplicate(dupName: string)
+    local msg = string.format("A workflow named '%s' already exists.", dupName)
+    promptError = msg
+    noctalia.notifyError("Hyprlaunch", msg)
+    render()
+  end
+
   if promptKind == "new" then
-    if not config.workflows[name] then
-      config.workflows[name] = {
-        name = name,
-        on_error = "continue",
-        steps = {},
-      }
-      persistConfig()
+    if config.workflows[name] ~= nil then
+      rejectDuplicate(name)
+      return
     end
+    config.workflows[name] = {
+      name = name,
+      on_error = "continue",
+      steps = {},
+    }
+    persistConfig()
     selectedWorkflow = name
     switchView("main")
   elseif promptKind == "rename" then
-    if name ~= selectedWorkflow and config.workflows[selectedWorkflow] then
+    if name == selectedWorkflow then
+      switchView("main")
+      return
+    end
+    if config.workflows[name] ~= nil then
+      rejectDuplicate(name)
+      return
+    end
+    if config.workflows[selectedWorkflow] then
       local wf = config.workflows[selectedWorkflow]
       config.workflows[selectedWorkflow] = nil
       wf.name = name
@@ -364,7 +394,11 @@ local function submitPrompt()
     end
     switchView("main")
   elseif promptKind == "clone" then
-    if name ~= selectedWorkflow and config.workflows[selectedWorkflow] then
+    if config.workflows[name] ~= nil then
+      rejectDuplicate(name)
+      return
+    end
+    if config.workflows[selectedWorkflow] then
       local cloned = Store.deepCopy(config.workflows[selectedWorkflow])
       cloned.name = name
       config.workflows[name] = cloned
@@ -373,8 +407,19 @@ local function submitPrompt()
     end
     switchView("main")
   elseif promptKind == "snapshot" then
+    if config.workflows[name] ~= nil then
+      rejectDuplicate(name)
+      return
+    end
     ensureAppsLoadedAsync(function(apps)
       Hypr.queryClientsAsync(function(clients)
+        if not config or type(config.workflows) ~= "table" then
+          return
+        end
+        if config.workflows[name] ~= nil then
+          rejectDuplicate(name)
+          return
+        end
         table.sort(clients, function(a, b)
           local wa = (a.workspace and a.workspace.id) or 0
           local wb = (b.workspace and b.workspace.id) or 0
@@ -382,26 +427,36 @@ local function submitPrompt()
         end)
         local steps = {}
         local seen = {}
+        local unmatched = {}
+        local seenUnmatched = {}
         for _, c in ipairs(clients) do
           if c.mapped ~= false then
             local cls = Store.trim(c.class)
             local initCls = Store.trim(c.initialClass)
             if cls ~= "" or initCls ~= "" then
               local desktop = Hypr.matchClientToDesktop(cls, initCls, apps)
-              local ws = c.workspace and c.workspace.name or nil
-              if ws == "" then
-                ws = nil
-              end
-              local dedupKey = desktop .. "::" .. tostring(ws or "")
-              if not seen[dedupKey] then
-                seen[dedupKey] = true
-                table.insert(steps, {
-                  type = "launch",
-                  desktop = desktop,
-                  workspace = ws,
-                  silent = false,
-                  parallel = true,
-                })
+              if desktop then
+                local ws = c.workspace and c.workspace.name or nil
+                if ws == "" then
+                  ws = nil
+                end
+                local dedupKey = desktop .. "::" .. tostring(ws or "")
+                if not seen[dedupKey] then
+                  seen[dedupKey] = true
+                  table.insert(steps, {
+                    type = "launch",
+                    desktop = desktop,
+                    workspace = ws,
+                    silent = false,
+                    parallel = true,
+                  })
+                end
+              else
+                local label = cls ~= "" and cls or initCls
+                if not seenUnmatched[label] then
+                  seenUnmatched[label] = true
+                  table.insert(unmatched, label)
+                end
               end
             end
           end
@@ -415,7 +470,11 @@ local function submitPrompt()
         }
         selectedWorkflow = name
         persistConfig()
-        noctalia.notify("Hyprlaunch", string.format("Captured %d windows into '%s'.", #steps, name))
+        local msg = string.format("Captured %d desktop apps into '%s'.", #steps, name)
+        if #unmatched > 0 then
+          msg = msg .. string.format(" Skipped %d unmatched windows: %s.", #unmatched, table.concat(unmatched, ", "))
+        end
+        noctalia.notify("Hyprlaunch", msg)
         switchView("main")
       end)
     end)
@@ -1067,7 +1126,9 @@ local function renderNewWorkflowView()
         borderWidth = 1,
         onClick = function()
           if preset then
-            if not config.workflows[preset.name] then
+            if config.workflows[preset.name] ~= nil then
+              noctalia.notify("Hyprlaunch", string.format("Workflow '%s' already exists.", preset.name))
+            else
               config.workflows[preset.name] = preset
               persistConfig()
             end
@@ -1090,13 +1151,7 @@ local function renderNewWorkflowView()
     )
   end
 
-  panel.render(ui.column({
-    key = "view:new_workflow:" .. tostring(viewNonce),
-    padding = 14,
-    gap = 12,
-    flexGrow = 1,
-    align = "stretch",
-  }, {
+  local newWfChildren = {
     buildHeader("Create a blank workflow or start from a template", true),
     ui.separator({}),
     ui.row({ height = 38, gap = 8, align = "center" }, {
@@ -1109,6 +1164,7 @@ local function renderNewWorkflowView()
         controlSize = "md",
         onChange = function(v)
           promptValue = v
+          promptError = nil
         end,
         onSubmit = function(v)
           promptValue = v
@@ -1127,14 +1183,35 @@ local function renderNewWorkflowView()
         end,
       }),
     }),
+  }
+  if promptError then
+    table.insert(
+      newWfChildren,
+      ui.label({
+        text = promptError,
+        fontSize = 11,
+        color = "error",
+      })
+    )
+  end
+  table.insert(
+    newWfChildren,
     ui.label({
       text = "Or pick a starter preset",
       fontSize = 11,
       fontWeight = "bold",
       color = "on_surface_variant",
-    }),
-    ui.scroll({ flexGrow = 1, gap = 8, align = "stretch" }, presetCards),
-  }))
+    })
+  )
+  table.insert(newWfChildren, ui.scroll({ flexGrow = 1, gap = 8, align = "stretch" }, presetCards))
+
+  panel.render(ui.column({
+    key = "view:new_workflow:" .. tostring(viewNonce),
+    padding = 14,
+    gap = 12,
+    flexGrow = 1,
+    align = "stretch",
+  }, newWfChildren))
 end
 
 -- ── Single-Field Prompt View (Rename / Clone / Snapshot) ─────────────────────
@@ -1152,6 +1229,57 @@ local function renderPromptView()
     actionText = "Capture"
   end
 
+  local formChildren = {
+    ui.input({
+      key = "prompt_input:" .. tostring(viewNonce),
+      value = promptValue,
+      placeholder = "Workflow name",
+      focus = true,
+      controlSize = "md",
+      onChange = function(v)
+        promptValue = v
+        promptError = nil
+      end,
+      onSubmit = function(v)
+        promptValue = v
+        submitPrompt()
+      end,
+    }),
+  }
+  if promptError then
+    table.insert(
+      formChildren,
+      ui.label({
+        text = promptError,
+        fontSize = 11,
+        color = "error",
+      })
+    )
+  end
+  table.insert(
+    formChildren,
+    ui.row({ height = 36, gap = 8, align = "center", justify = "end" }, {
+      ui.button({
+        text = noctalia.tr("panel.cancel"),
+        variant = "outline",
+        controlSize = "sm",
+        height = 32,
+        onClick = function()
+          switchView("main")
+        end,
+      }),
+      ui.button({
+        text = actionText,
+        variant = "primary",
+        controlSize = "sm",
+        height = 32,
+        onClick = function()
+          submitPrompt()
+        end,
+      }),
+    })
+  )
+
   panel.render(ui.column({
     key = "view:prompt:" .. tostring(viewNonce),
     padding = 14,
@@ -1161,42 +1289,7 @@ local function renderPromptView()
   }, {
     buildHeader(subtitle, true),
     ui.separator({}),
-    ui.column({ gap = 12, paddingV = 8, align = "stretch" }, {
-      ui.input({
-        key = "prompt_input:" .. tostring(viewNonce),
-        value = promptValue,
-        placeholder = "Workflow name",
-        focus = true,
-        controlSize = "md",
-        onChange = function(v)
-          promptValue = v
-        end,
-        onSubmit = function(v)
-          promptValue = v
-          submitPrompt()
-        end,
-      }),
-      ui.row({ height = 36, gap = 8, align = "center", justify = "end" }, {
-        ui.button({
-          text = noctalia.tr("panel.cancel"),
-          variant = "outline",
-          controlSize = "sm",
-          height = 32,
-          onClick = function()
-            switchView("main")
-          end,
-        }),
-        ui.button({
-          text = actionText,
-          variant = "primary",
-          controlSize = "sm",
-          height = 32,
-          onClick = function()
-            submitPrompt()
-          end,
-        }),
-      }),
-    }),
+    ui.column({ gap = 12, paddingV = 8, align = "stretch" }, formChildren),
   }))
 end
 
@@ -2045,10 +2138,106 @@ local function renderHealthView()
   }))
 end
 
+-- ── Config Error View ────────────────────────────────────────────────────────
+
+local function renderConfigErrorView()
+  panel.render(ui.column({
+    key = "view:config_error:" .. tostring(viewNonce),
+    padding = 14,
+    gap = 12,
+    flexGrow = 1,
+    align = "stretch",
+  }, {
+    ui.row({ gap = 8, align = "center" }, {
+      ui.row({
+        padding = 6,
+        radius = 8,
+        fill = "error_container",
+        align = "center",
+        justify = "center",
+      }, {
+        ui.glyph({ name = "alert-triangle", size = 18, color = "on_error_container" }),
+      }),
+      ui.column({ flexGrow = 1, gap = 1 }, {
+        ui.label({
+          text = noctalia.tr("panel.title"),
+          fontSize = 15,
+          fontWeight = "bold",
+          color = "on_surface",
+        }),
+        ui.label({
+          text = "Configuration could not be loaded",
+          fontSize = 11,
+          color = "error",
+        }),
+      }),
+      ui.button({
+        glyph = "x",
+        variant = "ghost",
+        controlSize = "sm",
+        tooltip = "Close",
+        onClick = function()
+          panel.close()
+        end,
+      }),
+    }),
+    ui.separator({}),
+    ui.column({
+      padding = 14,
+      radius = 8,
+      gap = 8,
+      fill = "error_container/0.35",
+      align = "stretch",
+    }, {
+      ui.label({
+        text = configError or "Failed to load Hyprlaunch config.",
+        fontSize = 12,
+        fontWeight = "semibold",
+        color = "on_surface",
+      }),
+      ui.label({
+        text = "Hyprlaunch left the file untouched so your data is not overwritten. Fix or remove the file, or update config_path in Settings, then click Reload.",
+        fontSize = 11,
+        color = "on_surface_variant",
+      }),
+    }),
+    ui.row({ height = 36, gap = 8, align = "center", justify = "end" }, {
+      ui.button({
+        text = "Settings",
+        glyph = "settings",
+        variant = "outline",
+        controlSize = "sm",
+        height = 32,
+        onClick = function()
+          noctalia.openSettings()
+        end,
+      }),
+      ui.button({
+        text = "Reload",
+        glyph = "refresh",
+        variant = "primary",
+        controlSize = "sm",
+        height = 32,
+        onClick = function()
+          config, configError = Store.loadConfig()
+          ensureSelectedWorkflow()
+          currentView = "main"
+          viewNonce = viewNonce + 1
+          render()
+        end,
+      }),
+    }),
+  }))
+end
+
 -- ── Root Render Dispatcher & Lifecycle ───────────────────────────────────────
 
 render = function()
   if not panelOpen then
+    return
+  end
+  if configError ~= nil or not config then
+    renderConfigErrorView()
     return
   end
   if currentView == "new_workflow" then
@@ -2076,20 +2265,21 @@ noctalia.state.watch("run_status", function(status)
 end)
 
 noctalia.state.watch("config_rev", function(_)
-  config = Store.loadConfig()
+  config, configError = Store.loadConfig()
   ensureSelectedWorkflow()
-  if panelOpen and currentView == "main" then
+  if panelOpen and (currentView == "main" or configError ~= nil) then
     render()
   end
 end)
 
 function onOpen()
   panelOpen = true
-  config = Store.loadConfig()
+  config, configError = Store.loadConfig()
   ensureSelectedWorkflow()
   runStatus = noctalia.state.get("run_status")
   currentView = "main"
   confirmDeleteWf = false
+  promptError = nil
   ensureAppsLoadedAsync(nil)
   render()
 end

@@ -86,7 +86,6 @@ function Store.presetNames(): { string }
     "Deep Coding",
     "Gaming Mode",
     "Content Creation",
-    "System Maintenance",
   }
 end
 
@@ -127,31 +126,17 @@ function Store.presetWorkflow(name: string): any
         { type = "launch", desktop = "obs.desktop", workspace = "3", silent = true, parallel = true },
       },
     }
-  elseif name == "System Maintenance" then
-    return {
-      name = "System Maintenance",
-      description = "Run system updates and clean thumbnail cache",
-      on_error = "continue",
-      steps = {
-        { type = "notify", title = "Maintenance", body = "Running system updates..." },
-        { type = "launch", desktop = "kitty -e yay -Syu", silent = false, parallel = false },
-        { type = "script", command = "rm -rf ~/.cache/thumbnails/*" },
-      },
-    }
   end
   return nil
 end
 
 local function normalizeConfig(cfg: any): any
-  if type(cfg) ~= "table" or type(cfg.workflows) ~= "table" then
-    return Store.defaultConfig()
-  end
   local firstKey = nil
   for name, wf in pairs(cfg.workflows) do
-    if firstKey == nil or name < firstKey then
-      firstKey = name
-    end
     if type(wf) == "table" then
+      if firstKey == nil or name < firstKey then
+        firstKey = name
+      end
       wf.name = wf.name or name
       if wf.on_error ~= "stop" then
         wf.on_error = "continue"
@@ -166,27 +151,38 @@ local function normalizeConfig(cfg: any): any
       end
     end
   end
-  if not firstKey then
-    return Store.defaultConfig()
-  end
   if type(cfg.active_workflow) ~= "string" or not cfg.workflows[cfg.active_workflow] then
-    cfg.active_workflow = firstKey
+    cfg.active_workflow = firstKey or ""
   end
   return cfg
 end
 
-function Store.loadConfig(): any
+function Store.loadConfig(): (any, string?)
   local path = Store.getConfigPath()
-  local raw = noctalia.readFile(path)
-  if type(raw) == "string" and raw ~= "" then
-    local decoded = noctalia.json.decode(raw)
-    if type(decoded) == "table" then
-      return normalizeConfig(decoded)
+  if not noctalia.fileExists(path) and not noctalia.fileInfo(path) then
+    local cfg = Store.defaultConfig()
+    local ok, saveErr = Store.saveConfig(cfg)
+    if not ok then
+      return nil, saveErr or ("Failed to initialize config file: " .. path)
     end
+    return cfg, nil
   end
-  local cfg = Store.defaultConfig()
-  Store.saveConfig(cfg)
-  return cfg
+
+  local raw, readErr = noctalia.readFile(path)
+  if type(raw) ~= "string" then
+    return nil, string.format("Failed to read config '%s': %s", path, tostring(readErr or "unknown error"))
+  end
+  if Store.trim(raw) == "" then
+    return nil, string.format("Config file '%s' is empty.", path)
+  end
+
+  local decoded, decodeErr = noctalia.json.decode(raw)
+  if type(decoded) ~= "table" or type(decoded.workflows) ~= "table" then
+    local detail = decodeErr and (": " .. tostring(decodeErr)) or ": missing 'workflows' object"
+    return nil, string.format("Malformed config '%s'%s", path, detail)
+  end
+
+  return normalizeConfig(decoded), nil
 end
 
 function Store.saveConfig(cfg: any): (boolean, string?)
@@ -395,8 +391,17 @@ function Store.parseDesktopFile(filePath: string): any
 end
 
 function Store.findDesktopFile(name: string): string?
-  if name:sub(1, 1) == "/" and noctalia.fileExists(name) then
-    return name
+  if type(name) ~= "string" or name == "" or name:find("%s") then
+    return nil
+  end
+  if name:sub(1, 1) == "/" then
+    if name:sub(-8) == ".desktop" and noctalia.fileExists(name) then
+      return name
+    end
+    return nil
+  end
+  if name:find("/", 1, true) then
+    return nil
   end
   local target = name:sub(-8) == ".desktop" and name or (name .. ".desktop")
   for _, dir in ipairs(Store.getDesktopSearchPaths()) do

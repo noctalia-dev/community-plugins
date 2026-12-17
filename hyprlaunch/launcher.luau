@@ -4,7 +4,18 @@
 local Store = require("./lib/store.luau")
 
 function onQuery(query: string)
-  local cfg = Store.loadConfig()
+  local cfg, cfgErr = Store.loadConfig()
+  if not cfg then
+    launcher.setResults(query, {
+      {
+        id = "__open_manager__",
+        title = noctalia.tr("launcher.config_error_title"),
+        subtitle = cfgErr or "Failed to load Hyprlaunch config",
+        glyph = "alert-triangle",
+      },
+    })
+    return
+  end
   local names = Store.sortedWorkflowNames(cfg)
   local q = Store.trim(query)
   local results = {}

@@ -13,7 +13,7 @@ Hyprlaunch is a Hyprland startup workflow orchestrator for Noctalia. It lets you
 ## Requirements
 
 - Hyprland 0.56+ (Lua IPC) with `hyprctl` available on `PATH`.
-- Optional: a terminal emulator (`kitty`, `alacritty`, `wezterm`, `foot`, `ghostty`, or configured via `terminal_command` / `$TERMINAL`) when running steps with the Terminal option enabled.
+- Optional: a terminal emulator (`ghostty`, `kitty`, `alacritty`, `wezterm`, `foot`, `konsole`, `gnome-terminal`, `kgx`, `ptyxis`, `xfce4-terminal`, `xterm`, or configured via `terminal_command` / `$TERMINAL`) when running steps with the Terminal option enabled. Steps without workspace placement use `noctalia.runInTerminal` by default; if no terminal emulator is available, the step reports an error instead of running headlessly.
 
 ## Usage
 
@@ -64,7 +64,7 @@ noctalia msg plugin lehkost16/hyprlaunch:runner all cancel
 
 ## Notes
 
-- **Processes spawned:** Runs `hyprctl clients -j` to detect running windows and capture session snapshots, `hyprctl dispatch` / `hyprctl eval` with Hyprland 0.56+ Lua (`hl.dsp.*`) to launch apps and dispatch actions, and `sh -c` for user-configured script steps.
+- **Processes spawned:** Runs `hyprctl clients -j` to detect running windows and capture session snapshots; launches `.desktop` entries directly via `noctalia.runAsync` argument arrays or `hyprctl dispatch` with Hyprland 0.56+ Lua (`hl.dsp.*`) when workspace/silent placement is configured; uses `noctalia.runInTerminal` (or the configured terminal emulator with terminal-specific argument separators) for terminal steps; and runs `sh -c` for user-configured script steps and explicit custom commands.
 - **Compositor events:** `wait_window` steps subscribe to Hyprland's native `openwindow` event stream through `noctalia.compositor.subscribe` for low-latency window detection.
 - **Filesystem access:** Reads `.desktop` files from standard XDG application directories, reads `/sys/class/power_supply/BAT*/status` for battery guard checks, and reads/writes `config.json` inside Noctalia's per-plugin data directory (or the user-configured `config_path`) via atomic temp-file replacement.
 - **Network access:** None. All operations are strictly local.
