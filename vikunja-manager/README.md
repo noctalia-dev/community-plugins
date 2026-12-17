@@ -123,9 +123,25 @@ Launcher:
 noctalia msg panel-toggle ahutch000/vikunja-manager:manager
 ```
 
+### Today
+
 ![Today tab](screenshots/today.png)
 
+### Upcoming
+
+![Upcoming tasks](screenshots/upcoming.png)
+
+### Projects
+
 ![Projects with open counts](screenshots/projects.png)
+
+### Task editing
+
+![Task editing](screenshots/todayTaskEdit.png)
+
+### Multi-selection
+
+![Selected tasks and bulk actions](screenshots/todayTaskSelected.png)
 
 
 
