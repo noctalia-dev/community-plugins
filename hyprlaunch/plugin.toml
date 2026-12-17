@@ -1,0 +1,70 @@
+id = "lehkost16/hyprlaunch"
+name = "Hyprlaunch"
+version = "1.0.0"
+plugin_api = 54
+author = "lehkost16"
+license = "MIT"
+description = "Hyprland startup workflow orchestrator with bar status, launcher search, and visual pipeline editor."
+tags = ["bar", "panel", "launcher", "service", "productivity", "hyprland"]
+icon = "rocket"
+dependencies = ["hyprctl"]
+
+[[setting]]
+key = "config_path"
+type = "string"
+label_key = "settings.config_path.label"
+description_key = "settings.config_path.description"
+default = ""
+
+[[setting]]
+key = "auto_run_on_startup"
+type = "bool"
+label_key = "settings.auto_run_on_startup.label"
+description_key = "settings.auto_run_on_startup.description"
+default = false
+
+[[setting]]
+key = "show_osd"
+type = "bool"
+label_key = "settings.show_osd.label"
+description_key = "settings.show_osd.description"
+default = true
+
+[[setting]]
+key = "terminal_command"
+type = "string"
+label_key = "settings.terminal_command.label"
+description_key = "settings.terminal_command.description"
+default = ""
+
+[[widget]]
+id = "status"
+entry = "bar.luau"
+
+  [[widget.setting]]
+  key = "show_label"
+  type = "bool"
+  label_key = "settings.show_label.label"
+  description_key = "settings.show_label.description"
+  default = true
+
+[[panel]]
+id = "manager"
+entry = "panel.luau"
+width = 680
+height = 540
+placement = "attached"
+position = "auto"
+open_near_click = true
+dismiss_on_outside_click = true
+
+[[launcher_provider]]
+id = "workflows"
+entry = "launcher.luau"
+prefix = "wf"
+glyph = "rocket"
+include_in_global_search = false
+
+[[service]]
+id = "runner"
+entry = "service.luau"
