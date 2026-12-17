@@ -14,9 +14,9 @@ a terminal window.
 
 ## Requirements
 
-Noctalia v5.0.0-beta.9 or newer (`plugin_api = 24`, for direct argv process
-execution — the dry-run check execs `topgrade` itself, so no shell parses the
-**Topgrade config** path).
+Noctalia v5.8.0 or newer (`plugin_api = 63`: toast buttons, `ui.segmented` and
+glyph objects in buttons). The dry-run check execs `topgrade` itself, so no shell
+parses the **Topgrade config** path.
 
 Also `topgrade` (v18.0.0+) on `PATH`, and `env` (coreutils) — the check runs under
 `LC_ALL=C`, the only way to fix the locale with no shell involved, matching
@@ -69,13 +69,14 @@ noctalia msg panel-toggle nightwatch75/topgrade-wrapper:panel
 | **Check Updates** (panel) | Count what topgrade would upgrade |
 | Click a manager row (panel) | Expand or collapse its packages |
 | Switch on a row (panel) | Leave that manager or step out of this update, or put it back |
-| **Only system** / **Include all** (panel) | Leave out everything except the `system` step, or put everything back |
+| **All** / **System only** (panel) | Segmented switch: leave out everything except the `system` step, or put everything back |
 | Hover a package (panel) | Show its full `installed → available` versions below the list |
 | **Update** (panel) | Run topgrade in a terminal window |
 | **Dismiss** (panel) | Keep the numbers, return the glyph to its resting colour |
 | ↻ refresh (panel header) | Same as **Check Updates** |
 | ▶ run now (panel header) | Same as **Update** — run topgrade straight away, skipping the check |
 | ⧉ copy (panel header) | Copy the exact topgrade command **Update** would run, with the current toggles and settings, to paste in a terminal |
+| ✎ edit config (panel header) | Open the topgrade config in force with your default app (disabled when topgrade runs on its defaults) |
 | ⚙ settings (panel header) | Open this plugin's page in *Settings → Plugins* |
 
 Left and right click are declared as separate, remappable actions, so you can
@@ -139,7 +140,7 @@ While the run is in flight the panel says so, and the plugin watches for the
 | `exclude_mode` | `select` | `config` | Where skipped steps come from: `topgrade configuration` (its own `disable` list) or `Override with the list below`. |
 | `exclude_steps` | `string_list` | *(empty)* | topgrade step ids to skip, passed as `--disable <id>` (e.g. `flatpak`, `cargo`, `containers`). Shown and applied only in override mode. Run `topgrade --help` for the full list. |
 | `auto_check_hours` | `int` | `0` | Check automatically every N hours. `0` never checks on its own. |
-| `notify_on_updates` | `bool` | `true` | Send a desktop notification when a check finds packages to upgrade. |
+| `notify_on_updates` | `bool` | `true` | Send a desktop notification when a check finds packages to upgrade. The toast has **Update all** and, when other managers are waiting, **System only** buttons. |
 | `sound_on_updates` | `bool` | `false` | Play a short sound when a check finds packages to upgrade. |
 | `show_versions` | `bool` | `true` | Show `installed → available` beside each package. Off lists names only; hovering still shows the full pair either way. |
 | `terminal` | `string` | *(empty)* | Terminal command for the update run, e.g. `kitty`. Empty uses Noctalia's detection. |
@@ -164,7 +165,7 @@ others stay named under *Not counted* and always run.
 - **Managers that share a step switch together.** pacman, the AUR helpers,
   APT, DNF and Zypper all live in topgrade's `system` step, which topgrade
   cannot split.
-- **Only system** runs `topgrade --only system` in one click, on any
+- **System only** runs `topgrade --only system` in one click, on any
   distribution; the button then becomes **Include all**.
 - The switches add to the settings below, they never replace them.
 

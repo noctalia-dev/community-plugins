@@ -1,8 +1,6 @@
 {
   "action_check": "Check Updates",
   "action_dismiss": "Dismiss",
-  "action_include_all": "Include all",
-  "action_only_system": "Only system",
   "action_update": "Update",
   "caption_checked": "checked {time}",
   "caption_config": "config {path}",
@@ -37,10 +35,14 @@
   "left_out": "Left out of this update: {steps}",
   "more_packages": "+{count} more",
   "not_counted": "not counted",
+  "notify_action_update": "Update all",
+  "notify_action_update_system": "System only",
   "notify_updates": {
     "one": "1 package to upgrade",
     "other": "{count} packages to upgrade"
   },
+  "segment_all": "All",
+  "segment_system": "System only",
   "settings": {
     "assume_yes": {
       "description": "Pass --yes so package managers do not ask for confirmation. Off means you confirm each one in the terminal window.",
@@ -115,6 +117,8 @@
   "tip_check": "Check for updates now",
   "tip_close": "Close",
   "tip_copy_command": "Copy the update command with the current options",
+  "tip_edit_config": "Edit the topgrade config in your default editor",
+  "tip_include_all": "Include every manager again",
   "tip_only_system": "Leave out everything except the system step (pacman, apt, dnf...)",
   "tip_run_now": "Run topgrade now, skipping the check",
   "tip_settings": "Plugin settings",
