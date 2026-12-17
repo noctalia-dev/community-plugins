@@ -27,10 +27,12 @@ Add the **status** bar widget (`omertahaoztop/vikunja:status`). It counts the ta
 the ones already **overdue**, turns red while anything is overdue, and lists the next tasks in its
 tooltip. Click opens the manager panel, right-click refreshes.
 
+Tabs sit in the panel header next to the title.
+
 Panel tabs:
 
 - **Today** — overdue first, then what is due today. Pick a row for **Complete**, **+1 day**,
-  **+3 days**, **Open in Vikunja** and **Copy title**.
+  **+3 days**, **Open in Vikunja**, **Copy title**, and **Edit**.
 - **Upcoming** — everything inside the **Upcoming window** (`soon_days`).
 - **Projects** — every project with its open-task count (counted on demand, one sweep of the open
   tasks). Pick a project (or **Show tasks**) to browse **that project's** open tasks: kanban
@@ -38,16 +40,69 @@ Panel tabs:
   **No bucket**, and tasks without a due date are included — so a “Plans” or “Book list” project is
   just as browsable as the due-date driven views. **Open in Vikunja**, **← Projects** and every row
   action work there too; a task's own **Project tasks** button jumps straight to its project.
-  Rows can be **dragged onto another bucket** to move the task, and the toolbar offers the same move
-  as buttons (**Move to** …) for keyboard or precise use. A board hides finished tasks by default;
-  **Show done** in the project header adds them (they keep their bucket and get a check mark), and
-  the toolbar button then reads **Reopen** instead of **Complete** — that is the way back from a task
-  completed from the panel.
+  Rows can be **dragged onto another bucket** to move the task. In the board view the selected task's
+  toolbar replaces **Postpone** with a button for each bucket the task is not already in, which also
+  reaches buckets below the fold — dragging only works between buckets that are currently visible,
+  because Noctalia does not scroll the list while a drag is in progress. A board always shows every task state —
+  finished tasks stay in their bucket with a check mark — so the different states a task can be in
+  remain visible. The toolbar button reads **Reopen** for a completed task instead of **Complete**.
+  The **Compact** toggle (header icon) removes the vertical gaps between tasks in every view.
 
-The add row at the top creates a task in the selected project (the **Default project** when none is
-selected) due today at the due hour; Enter and the **Add** button do the same. When that project has
-a kanban view, a second dropdown appears next to it, so the new task can be filed straight into the
-bucket you want (default: no bucket).
+**Task editing** (Today, Upcoming, and project board view):
+
+- **Edit** button on each task opens a detail view where you can modify:
+  - Task title
+  - Description
+  - Due date (set specific date in YYYY-MM-DD format, or clear)
+  - Priority (None, Low, Medium, High, Urgent, DO NOW)
+- Updated HH:MM:SS timestamp appears in the header next to the server host and the today/overdue counts (under the title/tabs); the "Tasks due today and overdue" subtitle text is gone.
+- All changes are saved together in a single request, with immediate feedback.
+
+**Filtering & sorting** (Today and Upcoming tabs):
+
+- **Filter input** — type to filter tasks by title, project, or due date text.
+- **Show completed** toggle — fetch and include completed tasks in the list.
+- **Sort by** — Due date, Priority, or Title.
+- Completed tasks show a tick in the Today tab when "Show completed" is on. Overdue tasks
+  show a red circle instead of the normal green one.
+- **Sort order** — Ascending or Descending.
+
+Task rows show a coloured priority badge before the title when a task has one — green for Low,
+amber for Medium, orange for High, red for Urgent and DO NOW. Action feedback
+(e.g. “Completed …”) hides itself after three seconds.
+
+**Multi-selection & bulk actions** (all tabs and project board view):
+
+- **Left-click** a task — selects only that task (existing behaviour).
+- **Right-click** a task — toggles it in/out of the multi-selection.
+- **Ctrl+A** — select all visible tasks; press it again to deselect them all.
+- **Escape** — clear the selection.
+- Selection is cleared when you close the panel, switch tabs, or when the selected tasks disappear.
+- Clicking empty space (not a button) clears the selection.
+
+> The Noctalia panel API does not report mouse modifier keys (`UiClickHandler` takes no
+> arguments and there is no modifier-state query), so Ctrl+click and Shift+click cannot be
+> detected. Right-click is the reliable toggle gesture; there is no mouse range-select.
+- When more than one task is selected, a **bulk-action toolbar** appears with:
+  - **Complete selected** — completes all incomplete tasks in the selection.
+  - **Reopen selected** — reopens all completed tasks in the selection.
+  - **Postpone selected +1 day / +3 days** — postpones tasks that have a due date.
+  - **Move selected to …** — moves selected tasks to another bucket (project board view only).
+  - **Open in Vikunja** — opens the first selected task.
+  - **Copy titles** — copies all selected task titles to the clipboard.
+- Mixed selections (completed + incomplete, with/without due dates) are handled sensibly:
+  actions only apply to tasks where they are valid.
+- Selection is cleared when changing tabs, projects, or when the visible task list changes.
+
+The add controls are grouped in a box at the top of the panel. The top row holds the settings
+selectors — priority (None / Low / Medium / High / Urgent / DO NOW), project, due-offset menu
+(Today / Tomorrow / +3 days / +7 days / Custom — Custom turns the box into a typeable days field
+with a small arrow back to the menu), and the bucket selector when the project has a kanban view — followed
+by the **Add** button. The task title input sits on its own full-width row below them. Enter and the
+**Add** button do the same. New tasks are created with the chosen priority and due today at the due
+hour in the selected project (the **Default project** when none is selected). When the project has a
+kanban view, the bucket selector lets the new task be filed straight into a bucket (default: no
+bucket). The old 'added to {project}, due today' hint is no longer shown.
 
 Launcher:
 
@@ -77,6 +132,12 @@ noctalia msg panel-toggle omertahaoztop/vikunja:manager
 | `timezone` | `string` | `Europe/Istanbul` | Time zone used for “today”, day boundaries and the due dates sent to Vikunja. |
 | `refresh_interval` | `int` | `60` | Poll interval in seconds (15–3600). |
 | `notify_on_due` | `bool` | `true` | Notify once when a task becomes overdue. |
+| `default_sort` | `select` | `due` | Initial sort field in the panel (due date, priority, or title); the panel's Sort by control overrides it for the session. |
+| `default_sort_order` | `select` | `asc` | Initial sort order (ascending/descending). |
+| `compact_default` | `bool` | `false` | Start the panel in compact (gapless) task list mode. |
+| `show_completed_default` | `bool` | `false` | Start the panel with completed tasks shown (Today/Upcoming). |
+| `add_priority_default` | `int` | `0` | Default priority preselected for new tasks (0=None … 5=DO NOW). |
+| `add_due_default` | `select` | `0` | Default due offset preselected for new tasks (today, tomorrow, +3 or +7 days). |
 | `show_label` | `bool` (widget) | `true` | Show the count next to the glyph. |
 | `ok_color` | `select` (widget) | `tertiary` | Bar colour while nothing is due. |
 | `warn_color` | `select` (widget) | `error` | Bar colour while something is overdue. |
@@ -95,6 +156,13 @@ noctalia msg plugin omertahaoztop/vikunja:service all close_project
 `add <title>` captures a task (due today, default project), `complete <id>` ticks one off and
 `postpone <id> <days>` pushes a due date back and `move <id> <bucket>` files a task into a kanban
 bucket of the open project — handy from a keybinding or a script.
+- Moving a task to the bucket it is already in is a silent no-op (no notification, no request).
+
+New IPC commands:
+- `update_title <id> <title>` — update task title
+- `update_description <id> <description>` — update task description
+- `update_due_date <id> <YYYY-MM-DD>` — set task due date (empty to clear)
+- `update_priority <id> <0-5>` — set task priority (0=None, 1=Low, 2=Medium, 3=High, 4=Urgent, 5=DO NOW)
 
 ## Notes
 

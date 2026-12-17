@@ -10,7 +10,16 @@
     "postpone_3": "+3 days",
     "refresh": "Refresh",
     "reopen": "Reopen",
-    "show_done": "Show done"
+    "show_done": "Show done",
+    "bulk_complete": "Complete selected",
+    "bulk_reopen": "Reopen selected",
+    "bulk_postpone_1": "Postpone selected +1 day",
+    "bulk_postpone_3": "Postpone selected +3 days",
+    "bulk_move": "Move selected to",
+    "edit": "Edit",
+    "clear": "Clear",
+    "cancel": "Cancel",
+    "save": "Save"
   },
   "colors": {
     "error": "Error",
@@ -29,11 +38,16 @@
   },
   "panel": {
     "add_button": "Add",
-    "add_hint": "added to {project}, due today",
+    "due_today": "Today",
+    "due_tomorrow": "Tomorrow",
+    "due_offset_3_days": "+3 days",
+    "due_offset_7_days": "+7 days",
+    "due_custom": "Custom",
     "add_placeholder": "New task title…",
     "bucket_any": "No bucket",
     "bucket_other": "No bucket",
     "busy": "Working…",
+    "compact": "Compact",
     "empty": "Nothing due in this view.",
     "loading": "Loading tasks…",
     "not_configured": "Set the Vikunja URL and API token under Settings → Plugins → Vikunja.",
@@ -42,13 +56,29 @@
     "projects_hint": "Pick a project to see its tasks.",
     "projects_loading": "Counting open tasks…",
     "select_hint": "Pick a task for actions.",
-    "subtitle": "Tasks due today and overdue",
+    "multi_select_hint": "{n} tasks selected. Right-click to toggle, Ctrl+A for all, Esc to clear.",
+    "same_priority_warning": "All priorities are the same - sorting by title instead",
     "summary": "{today} today · {overdue} overdue · {soon} upcoming",
-    "updated": "Updated {time}"
+    "updated": "Updated {time}",
+    "edit_task": "Edit Task",
+    "edit_title_placeholder": "Task title",
+    "edit_description": "Description",
+    "edit_description_placeholder": "Task description (optional)",
+    "edit_due_date": "Due Date",
+    "edit_priority": "Priority",
+    "filter_placeholder": "Filter tasks…",
+    "filter_done": "Show completed",
+    "sort_by": "Sort by",
+    "sort_due": "Due date",
+    "sort_priority": "Priority",
+    "sort_title": "Title",
+    "sort_completed": "Completed",
+    "sort_asc": "Ascending",
+    "sort_desc": "Descending"
   },
   "result": {
     "added": "Added “{title}”",
-    "bucket_gone": "That bucket no longer exists — board reloaded, try again",
+    "bucket_gone": "That bucket no longer exists - board reloaded, try again",
     "busy": "Another operation is running.",
     "completed": "Completed “{title}”",
     "copied": "Copied “{text}”",
@@ -63,7 +93,17 @@
     "postponed": "Postponed “{title}” to {date}",
     "project_closed": "Back to projects",
     "project_opened": "Opened “{project}”",
-    "reopened": "Reopened “{title}”"
+    "reopened": "Reopened “{title}”",
+    "bulk_completed": "Completed {n} task(s)",
+    "bulk_reopened": "Reopened {n} task(s)",
+    "bulk_postponed": "Postponed {n} task(s)",
+    "bulk_moved": "Moved {n} task(s) to {bucket}",
+    "bulk_partial": "{ok} succeeded, {fail} failed",
+    "updated": "Updated “{title}”",
+    "description_updated": "Description updated",
+    "due_updated": "Due date set to {date}",
+    "due_cleared": "Due date cleared",
+    "priority_updated": "Priority set to {priority}"
   },
   "settings": {
     "api_token": {
@@ -81,6 +121,35 @@
     "notify_on_due": {
       "description": "Desktop notification when a task becomes overdue.",
       "label": "Notify when tasks become overdue"
+    },
+    "default_sort": {
+      "label": "Default sort",
+      "due": "Due date",
+      "priority": "Priority",
+      "title": "Title",
+      "completed": "Completed"
+    },
+    "default_sort_order": {
+      "label": "Default sort order",
+      "asc": "Ascending",
+      "desc": "Descending"
+    },
+    "compact_default": {
+      "label": "Compact task list by default"
+    },
+    "show_completed_default": {
+      "label": "Show completed by default"
+    },
+    "add_priority_default": {
+      "label": "Default new-task priority",
+      "description": "0=None, 1=Low, 2=Medium, 3=High, 4=Urgent, 5=DO NOW"
+    },
+    "add_due_default": {
+      "label": "Default due offset for new tasks",
+      "today": "Today",
+      "tomorrow": "Tomorrow",
+      "in3": "+3 days",
+      "in7": "+7 days"
     },
     "ok_color": {
       "label": "Healthy color"
@@ -115,6 +184,14 @@
     "due_tomorrow": "tomorrow",
     "no_due": "no due date",
     "overdue": "{n} day(s) overdue"
+  },
+  "priority": {
+    "none": "None",
+    "low": "Low",
+    "medium": "Medium",
+    "high": "High",
+    "urgent": "Urgent",
+    "do_now": "DO NOW"
   },
   "title": "Vikunja",
   "widget": {

@@ -31,6 +31,7 @@ local snapshot = {
   counts = { overdue = 0, today = 0, soon = 0 },
   today = {},
   upcoming = {},
+  doneTasks = {},
   projects = {},
   defaultProject = nil,
   -- Browsing one project: every open task, grouped by kanban bucket when the
@@ -411,6 +412,7 @@ local function parseTask(raw, titles, projectId)
   return {
     id = id,
     title = asString(raw.title),
+    description = asString(raw.description),
     projectId = projectId,
     project = titles[projectId] or ("#" .. tostring(projectId)),
     priority = tonumber(raw.priority) or 0,
@@ -434,7 +436,7 @@ local function sortTasks(list)
     if a.priority ~= b.priority then
       return a.priority > b.priority
     end
-    return a.title < b.title
+    return lower(a.title) < lower(b.title)
   end)
 end
 
@@ -523,13 +525,13 @@ local function applySnapshot(tasks, projects, errors)
   snapshot.counts = counts
   -- The API returns id/title only; open counts live in their own field and this
   -- assignment must not wipe them.
-  local counts = snapshot.openCounts or {}
+  local openCounts = snapshot.openCounts or {}
   local merged = {}
   for _, project in ipairs(projects) do
     table.insert(merged, {
       id = project.id,
       title = project.title,
-      open = counts[project.id],
+      open = openCounts[project.id],
     })
   end
   snapshot.projects = merged
@@ -770,6 +772,43 @@ local function loadProjectCounts(command)
   end)
 end
 
+-- Load done tasks bounded to the lookahead window.
+local function loadDoneTasks(command)
+  if not isConfigured() then
+    actionResult(command, false, noctalia.tr("result.not_configured"));
+    return
+  end
+  -- Build titles from snapshot.projects (id->title).
+  local titles = {}
+  for _, project in ipairs(snapshot.projects or {}) do
+    titles[project.id] = project.title
+  end
+  -- Fetch done tasks bounded to the lookahead window.
+  -- Logical OR is NOT supported; use only && (AND).
+  local window = soonDays()
+  local filter = `done = true && due_date >= now/d-{window + 1}d && due_date < now/d+{window + 1}d`
+  local acc = {}
+  fetchTasksPage(filter, 1, acc, function(rawTasks, err)
+    local okParse, parseErr = pcall(function()
+      local parsed = {}
+      for _, raw in ipairs(rawTasks) do
+        local task = parseTask(raw, titles)
+        if task ~= nil then
+          table.insert(parsed, task)
+        end
+      end
+      snapshot.doneTasks = parsed
+      snapshot.updatedAt = nowSec()
+      publishSnapshot()
+      actionResult(command, true, "")
+    end)
+    if not okParse then
+      noctalia.log(`vikunja: done tasks parse error: {tostring(parseErr)}`)
+      actionResult(command, false, noctalia.tr("result.failed", { error = tostring(parseErr) }))
+    end
+  end)
+end
+
 -- Tasks the plugin knows about: today, upcoming, the open project.
 local function findTask(id)
   local wanted = tonumber(id)
@@ -789,6 +828,27 @@ local function findTask(id)
   for _, task in ipairs(snapshot.projectTasks or {}) do
     if task.id == wanted then
       return task
+    end
+  end
+  for _, task in ipairs(snapshot.doneTasks or {}) do
+    if task.id == wanted then
+      return task
+    end
+  end
+  return nil
+end
+
+-- Bucket id of a task in the open project's board, or nil when it is not in any bucket.
+local function bucketOfTask(taskId)
+  local wanted = tonumber(taskId)
+  if wanted == nil then
+    return nil
+  end
+  for _, bucket in ipairs(snapshot.projectBuckets or {}) do
+    for _, task in ipairs(bucket.tasks or {}) do
+      if task.id == wanted then
+        return bucket.id
+      end
     end
   end
   return nil
@@ -993,7 +1053,7 @@ local function publishProject(projectId, project, view, bucketItems, bucketError
     kind = view.kind,
   }
   local cache = snapshot.viewCache or {}
-  cache[projectId] = { id = view.id, title = view.title, kind = view.kind, buckets = buckets or {} }
+  cache[projectId] = { id = view.id, title = view.title, kind = view.kind, buckets = bucketItems or {} }
   snapshot.viewCache = cache
   snapshot.projectLoading = false
   projectStartedAt = 0
@@ -1046,7 +1106,7 @@ openProject = function(command)
   local cached = (snapshot.viewCache or {})[projectId]
   if cached ~= nil then
     if cached.kind == "kanban" and cached.id ~= 0 then
-      fetchBucketTasks(projectId, cached.id, snapshot.showDone, function(items, err)
+      fetchBucketTasks(projectId, cached.id, true, function(items, err)
         if generation ~= projectGeneration then
           return
         end
@@ -1079,7 +1139,7 @@ openProject = function(command)
       return
     end
     -- Kanban: v2 returns the buckets together with their tasks in one request.
-    fetchBucketTasks(projectId, view.id, snapshot.showDone, function(items, err)
+    fetchBucketTasks(projectId, view.id, true, function(items, err)
       if generation ~= projectGeneration then
         return
       end
@@ -1153,6 +1213,13 @@ local function moveTask(command)
     return
   end
   local task = findTask(taskId)
+  -- Dropping a task on the bucket it already sits in is a no-op: no request,
+  -- no notification.
+  local currentBucket = bucketOfTask(taskId)
+  if currentBucket ~= nil and currentBucket == bucketId then
+    actionResult(command, true, "")
+    return
+  end
   setBusy(true)
   publishSnapshot()
   apiRequestV2("PUT", `projects/{open.id}/views/{open.viewId}/buckets/{bucketId}/tasks`, {
@@ -1266,6 +1333,430 @@ local function updateTask(taskId, makeChanges, callback)
   end)
 end
 
+-- Bulk complete/reopen: process a taskIds array serially (one request at a time).
+local function bulkCompleteTasks(command)
+  local taskIds = command.taskIds
+  if type(taskIds) ~= "table" or #taskIds == 0 then
+    actionResult(command, false, noctalia.tr("result.failed", { error = "no tasks" }))
+    return
+  end
+  if actionBusy then
+    actionResult(command, false, noctalia.tr("result.busy"))
+    return
+  end
+  local target = command.target == true
+  setBusy(true)
+  publishSnapshot()
+  local successCount = 0
+  local failCount = 0
+  local processNext
+  processNext = function(index)
+    if index > #taskIds then
+      setBusy(false)
+      local message
+      if failCount == 0 then
+        message = noctalia.tr(target and "result.bulk_completed" or "result.bulk_reopened", { n = successCount })
+        actionResult(command, true, message)
+        notifyOk(message)
+      else
+        message = noctalia.tr("result.bulk_partial", { ok = successCount, fail = failCount })
+        actionResult(command, false, message)
+        notifyErr(message)
+      end
+      publishSnapshot()
+      refreshAll()
+      local open = snapshot.projectOpen
+      if open ~= nil then
+        openProject({ action = "open_project", projectId = open.id, requestId = command.requestId })
+      end
+      return
+    end
+    local taskId = taskIds[index]
+    updateTask(taskId, function()
+      return { done = target }
+    end, function(res, readErr)
+      if readErr ~= nil then
+        failCount = failCount + 1
+      else
+        local data, err = decodeBody(res)
+        local ok = data ~= nil and (res.status == nil or res.status < 400)
+        if ok then
+          successCount = successCount + 1
+        else
+          failCount = failCount + 1
+        end
+      end
+      processNext(index + 1)
+    end)
+  end
+  processNext(1)
+end
+
+-- Bulk postpone: process a taskIds array serially.
+local function bulkPostponeTasks(command)
+  local taskIds = command.taskIds
+  if type(taskIds) ~= "table" or #taskIds == 0 then
+    actionResult(command, false, noctalia.tr("result.failed", { error = "no tasks" }))
+    return
+  end
+  if actionBusy then
+    actionResult(command, false, noctalia.tr("result.busy"))
+    return
+  end
+  local days = math.max(1, math.min(365, math.floor(tonumber(command.days) or 1)))
+  setBusy(true)
+  publishSnapshot()
+  local successCount = 0
+  local failCount = 0
+  local processNext
+  processNext = function(index)
+    if index > #taskIds then
+      setBusy(false)
+      local message
+      if failCount == 0 then
+        message = noctalia.tr("result.bulk_postponed", { n = successCount })
+        actionResult(command, true, message)
+        notifyOk(message)
+      else
+        message = noctalia.tr("result.bulk_partial", { ok = successCount, fail = failCount })
+        actionResult(command, false, message)
+        notifyErr(message)
+      end
+      publishSnapshot()
+      refreshAll()
+      local open = snapshot.projectOpen
+      if open ~= nil then
+        openProject({ action = "open_project", projectId = open.id, requestId = command.requestId })
+      end
+      return
+    end
+    local taskId = taskIds[index]
+    updateTask(taskId, function(raw)
+      local due = parseDue(raw.due_date)
+      local base = due and startOfLocalDay(due) or startOfLocalDay()
+      local target = dayShift(base, days)
+      return { due_date = dueStringFor(target) }
+    end, function(res, readErr)
+      if readErr ~= nil then
+        failCount = failCount + 1
+      else
+        local data, err = decodeBody(res)
+        local ok = data ~= nil and (res.status == nil or res.status < 400)
+        if ok then
+          successCount = successCount + 1
+          apiRequest("PUT", `tasks/{taskId}/comments`, { comment = `+{days}d (Noctalia)` }, function() end)
+        else
+          failCount = failCount + 1
+        end
+      end
+      processNext(index + 1)
+    end)
+  end
+  processNext(1)
+end
+
+-- Bulk move: process a taskIds array serially into one bucket.
+local function bulkMoveTasks(command)
+  local bucketId = tonumber(command.bucketId)
+  local open = snapshot.projectOpen
+  if bucketId == nil or open == nil then
+    actionResult(command, false, noctalia.tr("result.failed", { error = "unknown bucket or project" }))
+    return
+  end
+  if actionBusy then
+    actionResult(command, false, noctalia.tr("result.busy"))
+    return
+  end
+  local taskIds = command.taskIds
+  if type(taskIds) ~= "table" or #taskIds == 0 then
+    actionResult(command, false, noctalia.tr("result.failed", { error = "no tasks to move" }))
+    return
+  end
+  -- Tasks already in the target bucket are not moved and not counted.
+  local pendingIds = {}
+  for _, id in ipairs(taskIds) do
+    local currentBucket = bucketOfTask(id)
+    if currentBucket == nil or currentBucket ~= bucketId then
+      table.insert(pendingIds, id)
+    end
+  end
+  if #pendingIds == 0 then
+    actionResult(command, true, "")
+    return
+  end
+  taskIds = pendingIds
+  setBusy(true)
+  publishSnapshot()
+  local successCount = 0
+  local failCount = 0
+  local processNext
+  processNext = function(index)
+    if index > #taskIds then
+      setBusy(false)
+      local message
+      if failCount == 0 then
+        message = noctalia.tr("result.bulk_moved", { n = successCount, bucket = tostring(bucketId) })
+        actionResult(command, true, message)
+        notifyOk(message)
+      else
+        message = noctalia.tr("result.bulk_partial", { ok = successCount, fail = failCount })
+        actionResult(command, false, message)
+        notifyErr(message)
+      end
+      publishSnapshot()
+      openProject({ action = "open_project", projectId = open.id, requestId = command.requestId })
+      return
+    end
+    local taskId = taskIds[index]
+    local path = "projects/" .. open.id .. "/views/" .. open.viewId .. "/buckets/" .. bucketId .. "/tasks"
+    apiRequestV2("PUT", path, { task_id = taskId }, function(res)
+      local data, err = decodeBody(res)
+      local ok = data ~= nil and (res.status == nil or res.status < 400)
+      if ok then
+        successCount = successCount + 1
+      elseif staleBucketError(tostring(err) .. " " .. tostring(res and res.body)) then
+        local message = noctalia.tr("result.bucket_gone")
+        dropBucketCache(open.id)
+        actionResult(command, false, message)
+        notifyErr(message)
+        openProject({ action = "open_project", projectId = open.id, requestId = command.requestId })
+        return
+      else
+        failCount = failCount + 1
+      end
+      processNext(index + 1)
+    end)
+  end
+  processNext(1)
+end
+
+-- Task field updates
+local function updateTaskTitle(command)
+  if actionBusy then
+    actionResult(command, false, noctalia.tr("result.busy"))
+    return
+  end
+  local task = findTask(command.taskId or command.id)
+  if task == nil then
+    actionResult(command, false, noctalia.tr("result.failed", { error = "unknown task" }))
+    return
+  end
+  local title = trim(command.title or "")
+  if title == "" then
+    actionResult(command, false, noctalia.tr("result.failed", { error = "missing title" }))
+    return
+  end
+  setBusy(true)
+  publishSnapshot()
+  updateTask(task.id, function()
+    return { title = title }
+  end, function(res, readErr)
+    if readErr ~= nil then
+      finishAction(command, false, noctalia.tr("result.failed", { error = readErr }))
+      return
+    end
+    local data, err = decodeBody(res)
+    local ok = data ~= nil and (res.status == nil or res.status < 400)
+    if ok then
+      finishAction(command, true, noctalia.tr("result.updated", { title = title }))
+    else
+      finishAction(command, false, noctalia.tr("result.failed", { error = err or "update failed" }))
+    end
+  end)
+end
+
+local function updateTaskDescription(command)
+  if actionBusy then
+    actionResult(command, false, noctalia.tr("result.busy"))
+    return
+  end
+  local task = findTask(command.taskId or command.id)
+  if task == nil then
+    actionResult(command, false, noctalia.tr("result.failed", { error = "unknown task" }))
+    return
+  end
+  local description = command.description or ""
+  setBusy(true)
+  publishSnapshot()
+  updateTask(task.id, function()
+    return { description = description }
+  end, function(res, readErr)
+    if readErr ~= nil then
+      finishAction(command, false, noctalia.tr("result.failed", { error = readErr }))
+      return
+    end
+    local data, err = decodeBody(res)
+    local ok = data ~= nil and (res.status == nil or res.status < 400)
+    if ok then
+      finishAction(command, true, noctalia.tr("result.description_updated"))
+    else
+      finishAction(command, false, noctalia.tr("result.failed", { error = err or "update failed" }))
+    end
+  end)
+end
+
+local function updateTaskDueDate(command)
+  if actionBusy then
+    actionResult(command, false, noctalia.tr("result.busy"))
+    return
+  end
+  local task = findTask(command.taskId or command.id)
+  if task == nil then
+    actionResult(command, false, noctalia.tr("result.failed", { error = "unknown task" }))
+    return
+  end
+  local dueDate = command.due_date
+  if dueDate == nil or dueDate == "" then
+    setBusy(true)
+    publishSnapshot()
+    updateTask(task.id, function()
+      -- Vikunja's zero date clears the due date.
+      return { due_date = "0001-01-01T00:00:00Z" }
+    end, function(res, readErr)
+      if readErr ~= nil then
+        finishAction(command, false, noctalia.tr("result.failed", { error = readErr }))
+        return
+      end
+      local data, err = decodeBody(res)
+      local ok = data ~= nil and (res.status == nil or res.status < 400)
+      if ok then
+        finishAction(command, true, noctalia.tr("result.due_cleared"))
+      else
+        finishAction(command, false, noctalia.tr("result.failed", { error = err or "update failed" }))
+      end
+    end)
+    return
+  end
+  local year, month, day = tostring(dueDate):match("^(%d%d%d%d)-(%d%d)-(%d%d)$")
+  if year == nil then
+    actionResult(command, false, noctalia.tr("result.failed", { error = "invalid date format" }))
+    return
+  end
+  local epoch = epochFromLocalFields({
+    year = tonumber(year), month = tonumber(month), day = tonumber(day),
+    hour = DUE_HOUR, min = 0, sec = 0,
+  })
+  local dueString = dueStringFor(epoch)
+  setBusy(true)
+  publishSnapshot()
+  updateTask(task.id, function()
+    return { due_date = dueString }
+  end, function(res, readErr)
+    if readErr ~= nil then
+      finishAction(command, false, noctalia.tr("result.failed", { error = readErr }))
+      return
+    end
+    local data, err = decodeBody(res)
+    local ok = data ~= nil and (res.status == nil or res.status < 400)
+    if ok then
+      finishAction(command, true, noctalia.tr("result.due_updated", { date = dateLabel(epoch) }))
+    else
+      finishAction(command, false, noctalia.tr("result.failed", { error = err or "update failed" }))
+    end
+  end)
+end
+
+local function updateTaskPriority(command)
+  if actionBusy then
+    actionResult(command, false, noctalia.tr("result.busy"))
+    return
+  end
+  local task = findTask(command.taskId or command.id)
+  if task == nil then
+    actionResult(command, false, noctalia.tr("result.failed", { error = "unknown task" }))
+    return
+  end
+  local priority = tonumber(command.priority)
+  if priority == nil or priority < 0 or priority > 5 then
+    actionResult(command, false, noctalia.tr("result.failed", { error = "invalid priority" }))
+    return
+  end
+  setBusy(true)
+  publishSnapshot()
+  updateTask(task.id, function()
+    return { priority = priority }
+  end, function(res, readErr)
+    if readErr ~= nil then
+      finishAction(command, false, noctalia.tr("result.failed", { error = readErr }))
+      return
+    end
+    local data, err = decodeBody(res)
+    local ok = data ~= nil and (res.status == nil or res.status < 400)
+    if ok then
+      finishAction(command, true, noctalia.tr("result.priority_updated", { priority = priority }))
+    else
+      finishAction(command, false, noctalia.tr("result.failed", { error = err or "update failed" }))
+    end
+  end)
+end
+
+-- Apply several field changes in one request (the edit view sends this once).
+local function updateTaskFields(command)
+  if actionBusy then
+    actionResult(command, false, noctalia.tr("result.busy"))
+    return
+  end
+  local task = findTask(command.taskId or command.id)
+  if task == nil then
+    actionResult(command, false, noctalia.tr("result.failed", { error = "unknown task" }))
+    return
+  end
+  local changes = {}
+  if command.title ~= nil then
+    local title = trim(command.title)
+    if title == "" then
+      actionResult(command, false, noctalia.tr("result.failed", { error = "missing title" }))
+      return
+    end
+    changes.title = title
+  end
+  if command.description ~= nil then
+    changes.description = command.description
+  end
+  if command.priority ~= nil then
+    local priority = tonumber(command.priority)
+    if priority == nil or priority < 0 or priority > 5 then
+      actionResult(command, false, noctalia.tr("result.failed", { error = "invalid priority" }))
+      return
+    end
+    changes.priority = priority
+  end
+  if command.due_date ~= nil then
+    if command.due_date == "" then
+      -- Vikunja's zero date clears the due date.
+      changes.due_date = "0001-01-01T00:00:00Z"
+    else
+      local year, month, day = tostring(command.due_date):match("^(%d%d%d%d)-(%d%d)-(%d%d)$")
+      if year == nil then
+        actionResult(command, false, noctalia.tr("result.failed", { error = "invalid date format" }))
+        return
+      end
+      local epoch = epochFromLocalFields({
+        year = tonumber(year), month = tonumber(month), day = tonumber(day),
+        hour = DUE_HOUR, min = 0, sec = 0,
+      })
+      changes.due_date = dueStringFor(epoch)
+    end
+  end
+  setBusy(true)
+  publishSnapshot()
+  updateTask(task.id, function()
+    return changes
+  end, function(res, readErr)
+    if readErr ~= nil then
+      finishAction(command, false, noctalia.tr("result.failed", { error = readErr }))
+      return
+    end
+    local data, err = decodeBody(res)
+    local ok = data ~= nil and (res.status == nil or res.status < 400)
+    if ok then
+      finishAction(command, true, noctalia.tr("result.updated", { title = changes.title or task.title }))
+    else
+      finishAction(command, false, noctalia.tr("result.failed", { error = err or "update failed" }))
+    end
+  end)
+end
+
 local function completeTask(command)
   if actionBusy then
     actionResult(command, false, noctalia.tr("result.busy"))
@@ -1375,6 +1866,10 @@ local function addTask(command)
   if bucketId ~= nil and bucketId > 0 then
     body.bucket_id = bucketId
   end
+  local priority = tonumber(command.priority)
+  if priority ~= nil and priority > 0 and priority <= 5 then
+    body.priority = math.floor(priority)
+  end
   setBusy(true)
   publishSnapshot()
   body.due_date = dueStringFor(target)
@@ -1428,12 +1923,18 @@ local function executeAction(command)
   end
   if command.action == "toggle_done" then
     toggleDone(command)
-  elseif command.action == "load_buckets" then
+    return
+  end
+  if command.action == "load_buckets" then
     loadBuckets(command)
     return
   end
   if command.action == "move_task" then
     moveTask(command)
+    return
+  end
+  if command.action == "bulk_move" then
+    bulkMoveTasks(command)
     return
   end
   if command.action == "complete" then
@@ -1442,6 +1943,26 @@ local function executeAction(command)
   end
   if command.action == "postpone" then
     postponeTask(command)
+    return
+  end
+  if command.action == "update_title" then
+    updateTaskTitle(command)
+    return
+  end
+  if command.action == "update_description" then
+    updateTaskDescription(command)
+    return
+  end
+  if command.action == "update_due_date" then
+    updateTaskDueDate(command)
+    return
+  end
+  if command.action == "update_priority" then
+    updateTaskPriority(command)
+    return
+  end
+  if command.action == "update_task" then
+    updateTaskFields(command)
     return
   end
   if command.action == "add" then
@@ -1459,6 +1980,18 @@ local function executeAction(command)
       actionResult(command, true, noctalia.tr("result.copied", { text = text }))
       notifyOk(noctalia.tr("result.copied", { text = text }))
     end
+    return
+  end
+  if command.action == "load_done" then
+    loadDoneTasks(command)
+    return
+  end
+  if command.action == "bulk_complete" then
+    bulkCompleteTasks(command)
+    return
+  end
+  if command.action == "bulk_postpone" then
+    bulkPostponeTasks(command)
     return
   end
   actionResult(command, false, "Unknown action: " .. command.action)
@@ -1511,5 +2044,29 @@ function onIpc(event, _payload)
     openProject({ action = "open_project", projectId = _payload })
   elseif event == "close_project" then
     closeProject({ action = "close_project" })
+  elseif event == "update_title" then
+    -- `update_title <taskId> <title>`
+    local id, title = tostring(_payload or ""):match("^(%d+)%s+(.+)$")
+    if id ~= nil then
+      updateTaskTitle({ action = "update_title", taskId = tonumber(id), title = title, requestId = "ipc-update-title" })
+    end
+  elseif event == "update_description" then
+    -- `update_description <taskId> <description>`
+    local id, description = tostring(_payload or ""):match("^(%d+)%s+(.*)$")
+    if id ~= nil then
+      updateTaskDescription({ action = "update_description", taskId = tonumber(id), description = description or "", requestId = "ipc-update-description" })
+    end
+  elseif event == "update_due_date" then
+    -- `update_due_date <taskId> <YYYY-MM-DD>` (empty clears)
+    local id, dueDate = tostring(_payload or ""):match("^(%d+)%s*(.*)$")
+    if id ~= nil then
+      updateTaskDueDate({ action = "update_due_date", taskId = tonumber(id), due_date = dueDate, requestId = "ipc-update-due-date" })
+    end
+  elseif event == "update_priority" then
+    -- `update_priority <taskId> <0-4>`
+    local id, priority = tostring(_payload or ""):match("^(%d+)%s+(%d+)$")
+    if id ~= nil then
+      updateTaskPriority({ action = "update_priority", taskId = tonumber(id), priority = tonumber(priority), requestId = "ipc-update-priority" })
+    end
   end
 end

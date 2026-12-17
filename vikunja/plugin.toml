@@ -68,6 +68,61 @@ label_key = "settings.notify_on_due.label"
 description_key = "settings.notify_on_due.description"
 default = true
 
+[[setting]]
+key = "default_sort"
+type = "select"
+label_key = "settings.default_sort.label"
+default = "due"
+options = [
+  { value = "due", label_key = "settings.default_sort.due" },
+  { value = "priority", label_key = "settings.default_sort.priority" },
+  { value = "title", label_key = "settings.default_sort.title" },
+  { value = "completed", label_key = "settings.default_sort.completed" }
+]
+
+[[setting]]
+key = "default_sort_order"
+type = "select"
+label_key = "settings.default_sort_order.label"
+default = "asc"
+options = [
+  { value = "asc", label_key = "settings.default_sort_order.asc" },
+  { value = "desc", label_key = "settings.default_sort_order.desc" }
+]
+
+[[setting]]
+key = "compact_default"
+type = "bool"
+label_key = "settings.compact_default.label"
+default = false
+
+[[setting]]
+key = "show_completed_default"
+type = "bool"
+label_key = "settings.show_completed_default.label"
+default = false
+
+[[setting]]
+key = "add_priority_default"
+type = "int"
+label_key = "settings.add_priority_default.label"
+description_key = "settings.add_priority_default.description"
+default = 0
+min = 0
+max = 5
+
+[[setting]]
+key = "add_due_default"
+type = "select"
+label_key = "settings.add_due_default.label"
+default = "0"
+options = [
+  { value = "0", label_key = "settings.add_due_default.today" },
+  { value = "1", label_key = "settings.add_due_default.tomorrow" },
+  { value = "3", label_key = "settings.add_due_default.in3" },
+  { value = "7", label_key = "settings.add_due_default.in7" }
+]
+
 [[widget]]
 id = "status"
 entry = "widget.luau"
@@ -111,6 +166,14 @@ position = "center"
 open_near_click = true
 keyboard_focus = "exclusive"
 dismiss_on_outside_click = true
+capture_keys = [
+  "Ctrl+a",
+  "Escape",
+  "Up",
+  "Down",
+  "Tab",
+  "Shift+Tab",
+]
 
 [[service]]
 id = "service"
