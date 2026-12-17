@@ -1,13 +1,16 @@
 #!/bin/bash
-# upgrade.sh — corre DENTRO de una terminal (alacritty -e bash upgrade.sh).
+# upgrade.sh — corre DENTRO de una terminal (TERMINAL -e bash upgrade.sh).
 # Pide la contraseña con sudo, instala .deb (sistema + backports) + flatpak y sale.
-# Uso: upgrade.sh [--no-yes] [--no-backports] [--no-flatpak] [system|backports|flatpak|all]
+# La terminal se detecta automaticamente desde service.lua (variable TERMINAL,
+# xdg-mime, gsettings, o lista de terminales comunes).
+# Uso: upgrade.sh [--no-yes] [--no-backports] [--no-flatpak] [system|backports|flatpak|all] [--term <terminal>]
 set -u
 
 AUTO_YES=1
 NO_BACKPORTS=0
 NO_FLATPAK=0
 TARGET="all"
+TERMINAL_CMD=""
 for arg in "$@"; do
     [ "$arg" = "--no-yes" ] && AUTO_YES=0
     [ "$arg" = "--no-backports" ] && NO_BACKPORTS=1
@@ -15,6 +18,10 @@ for arg in "$@"; do
     case "$arg" in
         system|backports|flatpak|all) TARGET="$arg" ;;
     esac
+    if [ "$prev_arg" = "--term" ]; then
+        TERMINAL_CMD="$arg"
+    fi
+    prev_arg="$arg"
 done
 
 APT_FLAGS=()

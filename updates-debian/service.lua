@@ -20,6 +20,51 @@ local function publish()
 	noctalia.state.set("status", lastResult)
 end
 
+-- Detecta la terminal predeterminada del usuario de forma automatica.
+-- Prioridad:
+--   1. Variable de entorno TERMINAL
+--   2. Setting de Noctala 'terminal'
+--   3. xdg-mime (application/x-terminal-emulator)
+--   4. gsettings (GNOME default terminal)
+--   5. Lista de terminales comunes en PATH (foot, alacritty, kitty, etc.)
+--   6. Fallback 'alacritty'
+local function detect_terminal()
+	-- 1. Variable de entorno TERMINAL
+	local env_term = os.getenv("TERMINAL")
+	if env_term and env_term ~= "" and noctalia.commandExists(env_term) then
+		return env_term
+	end
+
+	-- 2. Setting de Noctalia
+	local cfg_term = cfg("terminal")
+	if cfg_term and cfg_term ~= "" and noctalia.commandExists(cfg_term) then
+		return cfg_term
+	end
+
+	-- 3. xdg-mime (estándar freedesktop)
+	local xdg_term = os.capture("xdg-mime query default application/x-terminal-emulator 2>/dev/null | sed 's/.desktop//'")
+	if xdg_term and xdg_term ~= "" and noctalia.commandExists(xdg_term) then
+		return xdg_term
+	end
+
+	-- 4. gsettings (GNOME)
+	local gsettings_term = os.capture("gsettings get org.gnome.desktop.default-applications.terminal executable 2>/dev/null | tr -d \"'\"")
+	if gsettings_term and gsettings_term ~= "" and noctalia.commandExists(gsettings_term) then
+		return gsettings_term
+	end
+
+	-- 5. Lista de terminales comunes
+	local common = {"foot", "alacritty", "kitty", "gnome-terminal", "konsole", "terminator", "tilix", "xterm", "st", "rxvt-unicode", "wezterm"}
+	for _, t in ipairs(common) do
+		if noctalia.commandExists(t) then
+			return t
+		end
+	end
+
+	-- 6. Fallback
+	return "alacritty"
+end
+
 -- Recibe comandos del panel via noctalia.state.set("command", ...)
 function onCommand(cmd)
 	if cmd.action == "check" then
@@ -65,9 +110,8 @@ function doCheck()
 end
 
 function doUpgrade(target)
-	-- Variable de entorno TERMINAL tiene prioridad sobre el setting de Noctalia,
-	-- así usas tu emulador preferido para escribir la contraseña de sudo.
-	local term = os.getenv("TERMINAL") or cfg("terminal") or "alacritty"
+	-- Detecta la terminal automaticamente; el usuario no necesita configurar nada.
+	local term = detect_terminal()
 	if not noctalia.commandExists(term) then
 		lastResult = {
 			ok = false,
@@ -82,7 +126,8 @@ function doUpgrade(target)
 	local noBp = cfg("enable_backports") == false and " --no-backports" or ""
 	local noFlat = cfg("enable_flatpak") == false and " --no-flatpak" or ""
 	local script = (noctalia.pluginDir() or "") .. "/scripts/upgrade.sh"
-	local cmd = term .. " -e bash '" .. script .. "'" .. yesFlag .. noBp .. noFlat .. " " .. tostring(target)
+	-- Pasa la terminal detectada para que upgrade.sh pueda usarla si necesita relanzarse.
+	local cmd = term .. " -e bash '" .. script .. "'" .. yesFlag .. noBp .. noFlat .. " " .. tostring(target) .. " --term " .. term
 	noctalia.runAsync(cmd, function(res)
 		lastResult = {
 			ok = res.exitCode == 0,
