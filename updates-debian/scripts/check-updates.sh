@@ -29,12 +29,12 @@ fi
 #   Listing... 
 #   fonts-noctalia-tabler/trixie 5.8.0-2+deb13u1 amd64 [upgradable from: 5.7.0-1+deb13u1]
 count_deb() {
-    apt list --upgradable 2>/dev/null | grep -c 'upgradable' || true
+    apt list --upgradable 2>/dev/null | grep -cE 'upgradable|actualizable' || true
 }
 
 count_backports() {
     local suite="${1:-trixie-backports}"
-    apt list --upgradable -t "$suite" 2>/dev/null | grep -c 'upgradable' || true
+    apt list --upgradable -t "$suite" 2>/dev/null | grep -cE 'upgradable|actualizable' || true
 }
 
 DEB=$(count_deb)
