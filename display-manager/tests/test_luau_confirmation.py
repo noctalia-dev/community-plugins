@@ -18,6 +18,37 @@ class LuauConfirmationTest(unittest.TestCase):
             run = subprocess.run([LUAU, str(harness)], capture_output=True, text=True, timeout=5)
             self.assertEqual(run.returncode, 0, run.stderr)
 
+    def test_panel_normalizes_only_successful_drops(self):
+        self.run_script("ui/panel.luau", """
+noctalia = {state = {watch = function() end}}
+""", """
+render = function() end
+view = {topologyToken = "layout", detected = {A = {}, B = {}, C = {}}}
+local function drop(dx, dy)
+  local items = {
+    {name = "A", x = 0, y = 0, width = 1920, height = 1080},
+    {name = "B", x = 1920, y = 0, width = 1920, height = 1080},
+  }
+  canvasMap = mapLayout(items)
+  local x, y = canvasMap.x + 10, canvasMap.y + 10
+  pointerDown(x / width, y / height)
+  pointerUp((x + dx * canvasMap.scale) / width, (y + dy * canvasMap.scale) / height)
+end
+drop(3840, 0)
+assert(draft.A.x == 1920 and draft.B.x == 0 and draft.B.y == nil)
+assert(draft.C == nil and draftTopologyToken == "layout")
+clearDraft()
+drop(0, -1080)
+assert(draft.A == nil and draft.B.y == 1080 and draft.B.x == nil)
+clearDraft()
+drop(1920, 0)
+assert(localError == "overlap" and next(draft) == nil)
+drop(0, 0)
+assert(next(draft) == nil)
+edit("A", "x", "-300")
+assert(draft.A.x == "-300" and draft.B == nil)
+""")
+
     def test_layer_distinguishes_mismatches_before_keep(self):
         self.run_script("ui/confirm.luau", """
 local updateView, displayed, command

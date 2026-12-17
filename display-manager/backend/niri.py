@@ -6,7 +6,7 @@ import socket
 import subprocess
 import time
 
-from .config_editor import Config, root_config
+from .config_editor import Config, named, root_config
 from .mirror import WindowMirrorBackend
 from .niri_mirror import NiriMirror
 from .niri_config_evidence import can_verify, config_events, confirm_reload, journal_path, reload_current
@@ -81,26 +81,31 @@ def mirror_command(*args):
     return command(*args)
 
 
-def apply_states(wanted, current, touched, *, best_effort=False, record_step=None, read_outputs=None):
+def apply_states(wanted, current, touched, *, best_effort=False, record_step=None, read_outputs=None,
+                 on_enabled=None):
     read_outputs = read_outputs or outputs
     failures = []
     owned_enabled = {}
 
-    def record_power_on(name, original):
+    def record_power_on(name, original, prior):
         # Niri acknowledges the output action before the idle callback applies it.
         # Briefly wait for readback instead of assuming that On chose our final mode.
         def probe():
-            output = read_outputs().get(name)
+            inventory = read_outputs()
+            output = inventory.get(name)
             if output is None or identity(output) != original:
                 raise ValueError(f"Niri output changed while enabling {name}")
             active = snapshot({name: output})[name]
-            return active if active["enabled"] and "transform" in active else None
+            return (active, inventory) if active["enabled"] and "transform" in active else None
 
-        active = wait_for(probe, attempts=5, interval=.05)
-        if not active:
+        result = wait_for(probe, attempts=5, interval=.05)
+        if not result:
             raise ValueError(f"Could not verify the enabled layout of {name}")
+        active, inventory = result
         owned_enabled[name] = active
         record_step(name, active)
+        if on_enabled:
+            on_enabled(name, prior, inventory, apply)
 
     def apply(name, *args):
         try:
@@ -126,11 +131,12 @@ def apply_states(wanted, current, touched, *, best_effort=False, record_step=Non
                     if output is None or snapshot({name: output})[name]["enabled"]:
                         raise ValueError(f"Niri output changed before enabling {name}")
                     original = identity(output)
+                    prior = {key: (identity(detected[key]), state) for key, state in snapshot(detected).items()}
                     record_step(name, {"enabled": True})
             output_command(name, *args)
             if record_step:
                 if args[0] == "on":
-                    record_power_on(name, original)
+                    record_power_on(name, original, prior)
                 elif candidate is not None:
                     owned_enabled[name] = candidate
         except SessionReplaced:
@@ -206,6 +212,50 @@ def persistent_edits(states, before):
     return result
 
 
+def preview_edits(pending):
+    edits = persistent_edits(pending["persisted"], pending["before"])
+    for name, position in pending.get("anchors", {}).items():
+        edits.setdefault(name, {}).update(position)
+    return edits
+
+
+def dual_layout(pending):
+    """A manual geometry change with the same two active heads on both sides."""
+    before, desired = pending["before"], pending["desired"]
+    active = [name for name, state in before.items() if state["enabled"]]
+    if (pending.get("profile") or len(active) != 2
+            or any(state["enabled"] != desired[name]["enabled"] for name, state in before.items())):
+        return []
+    if not any(before[name][key] != desired[name][key]
+               for name in active for key in ("x", "y", "width", "height")):
+        return []
+    return active
+
+
+def checkpoint_reload_reflow(pending, live):
+    """Recognize the same right-edge auto-placement seen on power-on.
+
+    Limit ownership to the formerly automatic neighbour of a shrinking
+    display. Its displaced position would block restoring the original size.
+    """
+    pair = dual_layout(pending)
+    if not pair or len(pending["changed"]) != 1:
+        return False
+    resized, = pending["changed"]
+    peer = next(name for name in pair if name != resized)
+    if peer not in pending.get("anchors", {}):
+        return False
+    original, target = pending["before"][resized], pending["desired"][resized]
+    old = pending["before"][peer]
+    edge = target["x"] + target["width"]
+    if (original["x"] != target["x"] or original["width"] <= target["width"]
+            or old["x"] + old["width"] > target["x"]
+            or live != {**pending["desired"], peer: {**old, "x": edge, "y": 0}}):
+        return False
+    pending.setdefault("steps", {}).setdefault(peer, []).append({"x": edge, "y": 0})
+    return True
+
+
 class NiriBackend(WindowMirrorBackend):
     id = "niri"
     can_edit = True
@@ -257,8 +307,60 @@ class NiriBackend(WindowMirrorBackend):
     def apply(self, wanted, current, touched, *, best_effort=False):
         return apply_states(wanted, current, touched, best_effort=best_effort)
 
-    def apply_preview(self, wanted, current, touched, record_step):
-        return apply_states(wanted, current, touched, record_step=record_step, read_outputs=self.outputs)
+    def apply_preview(self, pending, record_step):
+        before, wanted = pending["before"], pending["desired"]
+
+        pair = dual_layout(pending)
+        if pair:
+            # Parking a single head causes Niri to pack an unpositioned peer
+            # after it. Fix the peer in place before the first temporary move.
+            inventory = self.outputs()
+            if ({key: identity(out) for key, out in inventory.items()} != pending["identities"]
+                    or not matches(before, snapshot(inventory))):
+                raise ValueError("Niri layout changed before applying the preview")
+            for name in pair:
+                if name not in pending["changed"]:
+                    x, y = before[name]["x"], before[name]["y"]
+                    record_step(name, {"x": x, "y": y})
+                    output_command(name, "position", "set", "--", x, y)
+
+        def anchor_displaced(name, prior, inventory, apply):
+            # On can move an auto-positioned neighbour to the new right edge.
+            # Correct only that immediate transition, never arbitrary drift at verification.
+            if {key: identity(out) for key, out in inventory.items()} != pending["identities"]:
+                raise ValueError("Niri displays changed while enabling an output")
+            live = snapshot(inventory)
+            panel = live[name]
+            edge = panel["x"] + panel["width"]
+            for other, old in before.items():
+                if (not old["enabled"] or other in pending["changed"]
+                        or prior.get(other) != (pending["identities"][other], old)
+                        or old["x"] + old["width"] > panel["x"]
+                        or live[other] != {**old, "x": edge, "y": 0}):
+                    continue
+                # Only the position is needed on reload. Include any new binding
+                # in the confirmation before Keep can write it.
+                pending.setdefault("anchors", {})[other] = {"x": old["x"], "y": old["y"]}
+                apply(other, "position", "set", "--", old["x"], old["y"])
+
+        apply_states(wanted, before, pending["changed"], record_step=record_step,
+                     read_outputs=self.outputs, on_enabled=anchor_displaced)
+        if (pair or pending.get("anchors")) and pending["files"]:
+            config = Config(root_config())
+            if fingerprints(config) != pending["files"]:
+                raise ValueError("Configuration changed during preview")
+            inventory = self.outputs()
+            if {key: identity(out) for key, out in inventory.items()} != pending["identities"]:
+                raise ValueError("Niri displays changed during preview")
+            # Preserve explicit KDL rules. Add only missing positions, never
+            # an unchanged mode, scale or power preference on the neighbour.
+            for name in pair:
+                blocks, _ = config.binding(name, inventory)
+                if blocks and any(named(child, "position") for child in blocks[0][2].children):
+                    continue
+                pending.setdefault("anchors", {})[name] = {key: wanted[name][key] for key in ("x", "y")}
+            updates, pending["approvals"] = config.plan(preview_edits(pending), inventory)
+            config.validate(updates)
 
     def apply_recovery(self, wanted, current, touched, record_step):
         return apply_states(wanted, current, touched, best_effort=True, record_step=record_step, read_outputs=self.outputs)
@@ -293,7 +395,7 @@ class NiriBackend(WindowMirrorBackend):
                 raise ValueError("Niri displays changed during save")
             return detected
 
-        updates, approvals = config.plan(persistent_edits(pending["persisted"], pending["before"]), verified_outputs())
+        updates, approvals = config.plan(preview_edits(pending), verified_outputs())
         if approvals != pending["approvals"]:
             raise ValueError("Configuration destination changed")
 
@@ -320,7 +422,20 @@ class NiriBackend(WindowMirrorBackend):
             confirm_reload(stream, pid, root, after)
             expected = {str(path): hashlib.sha256(updates.get(path, original).encode()).hexdigest()
                         for path, original in config.sources.items()}
-            if fingerprints(Config(root)) != expected or not matches(pending["desired"], snapshot(verified_outputs())):
+            # ConfigLoaded can precede the output changes. Retry reads only.
+            samples = []
+
+            def converged():
+                samples.append(snapshot(verified_outputs()))
+                return matches(pending["desired"], samples[-1])
+
+            applied = wait_for(converged, attempts=5, interval=.05)
+            if fingerprints(Config(root)) != expected:
+                raise ValueError("The reloaded configuration differs from the preview")
+            if not applied:
+                if (pending.get("writes") and all(sample == samples[0] for sample in samples)
+                        and checkpoint_reload_reflow(pending, samples[0])):
+                    record(pending["writes"])
                 raise ValueError("The reloaded configuration differs from the preview")
         return changed
 
