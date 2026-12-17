@@ -25,7 +25,7 @@ end
 local function row(label, controls)
   return ui.row({ gap = 8, align = "center" }, {
     ui.label({ text = label, fontSize = 12, color = "on_surface_variant", width = 70 }),
-    ui.row({ gap = 4, flexGrow = 1 }, controls),
+    ui.row({ gap = 4, flexGrow = 1, align = "center" }, controls),
   })
 end
 
@@ -83,7 +83,9 @@ function render()
       table.insert(rates, choice(tostring(r), p.poll_rate == r, function() setField("poll_rate", r) end))
     end
     for i, res in ipairs(p.resolutions or {}) do
-      table.insert(stages, choice(tostring(res.x), p.current_resolution_index == i - 1,
+      -- "1.6k" fits the button; "1600" is truncated to "16..."
+      local dpi = res.x >= 1000 and string.format("%gk", res.x / 1000) or tostring(res.x)
+      table.insert(stages, choice(dpi, p.current_resolution_index == i - 1,
         function() setField("current_resolution_index", i - 1) end))
     end
     for _, d in ipairs({ 1, 2 }) do
