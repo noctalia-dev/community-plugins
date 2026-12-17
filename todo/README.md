@@ -140,6 +140,7 @@ automatically.
 | To Do folder        | Where `todo.json` is stored (default `~/Documents/Todo`).   |
 | Sound on complete    | Play a short sound when a task is marked done (on by default). |
 | Sound on overdue     | Play a short sound when a task becomes overdue (on by default; with several bars only one chimes). |
+| Show upcoming events | List the next three calendar events (next 24 hours, from the shell's Calendar settings) above the tasks, with a button to open a meeting link (off by default). |
 | Bar glyph           | The glyph shown for the widget on the bar.                   |
 | Show label          | Show or hide all bar text beside the glyph (on by default). |
 | Label               | Text shown beside the glyph when Show label is on (`To Do` by default). |
@@ -165,9 +166,9 @@ noctalia msg plugins enable nightwatch75/todo
 
 ## Requirements
 
-- noctalia v5.4.0 or newer (`plugin_api = 42`: the panel height follows its
+- noctalia v5.4.0 or newer (`plugin_api = 43`: the panel height follows its
   content, and the row's right-click menu needs 28)
-- No external dependencies
+- `xdg-open` (`xdg-utils`), only to open a meeting link from the upcoming events list
 
 ## License
 
