@@ -245,7 +245,7 @@ end
 
 local function dueBucket(dueEpoch)
   local todayStart = startOfLocalDay()
-  if dueEpoch < todayStart then
+  if dueEpoch < os.time() then
     return "overdue"
   end
   if dueEpoch < dayShift(todayStart, 1) then
@@ -256,8 +256,18 @@ end
 
 local function dueText(dueEpoch)
   local todayStart = startOfLocalDay()
-  if dueEpoch < todayStart then
-    return noctalia.tr("task.overdue", { n = math.floor((todayStart - dueEpoch) / 86400) + 1 })
+  local now = os.time()
+  if dueEpoch < now then
+    if dueEpoch >= todayStart then
+      -- Due earlier today: count hours (or minutes), not days.
+      local diff = now - dueEpoch
+      if diff >= 3600 then
+        return noctalia.tr("task.overdue_hours", { n = math.floor(diff / 3600) })
+      end
+      return noctalia.tr("task.overdue_minutes", { n = math.max(1, math.floor(diff / 60)) })
+    end
+    local days = math.max(1, math.floor((todayStart - dueEpoch) / 86400) + 1)
+    return noctalia.tr("task.overdue", { n = days })
   end
   if dueEpoch < dayShift(todayStart, 1) then
     return `{noctalia.tr("task.due_today")} {timeLabel(dueEpoch)}`

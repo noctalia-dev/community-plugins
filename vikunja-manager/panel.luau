@@ -406,14 +406,10 @@ local function taskRow(task)
   local statusGlyph
   if task.done == true then
     statusGlyph = "check"
-  elseif overdue then
-    statusGlyph = "circle"
-  elseif selected then
-    statusGlyph = "checkbox"
   else
     statusGlyph = "circle"
   end
-  local statusColor = task.done == true and "primary" or (overdue and "error" or "tertiary")
+  local statusColor = (task.done == true or selected) and "primary" or (overdue and "error" or "tertiary")
   local rowChildren = {
     statusGlyphNode(task, statusGlyph, statusColor, false),
   }
@@ -522,14 +518,10 @@ local function projectTaskList()
         local statusGlyph
         if task.done == true then
           statusGlyph = "check"
-        elseif overdue then
-          statusGlyph = "circle"
-        elseif selected then
-          statusGlyph = "checkbox"
         else
           statusGlyph = "circle"
         end
-        local statusColor = task.done == true and "primary" or (overdue and "error" or "tertiary")
+        local statusColor = (task.done == true or selected) and "primary" or (overdue and "error" or "tertiary")
         local rowChildren = {
           ui.dragSource({
             dragType = "vk-task",
@@ -654,8 +646,8 @@ local function taskToolbar(busy)
     return ui.spacer({ flexGrow = 0, height = 0 })
   end
   local overdue = task.bucket == "overdue"
-  local statusGlyph = task.done == true and "check" or (overdue and "circle" or "checkbox")
-  local statusColor = task.done == true and "primary" or (overdue and "error" or "tertiary")
+  local statusGlyph = task.done == true and "check" or "circle"
+  local statusColor = "primary"
   local headerChildren = {
     ui.glyph({ name = statusGlyph, size = 18, color = statusColor }),
   }
@@ -663,8 +655,7 @@ local function taskToolbar(busy)
   if badge ~= nil then
     table.insert(headerChildren, badge)
   end
-  table.insert(headerChildren, ui.label({ text = task.title, fontWeight = "bold", maxLines = 1 }))
-  table.insert(headerChildren, ui.label({ text = dueLabel(task), color = "on_surface_variant", fontSize = 12 }))
+  table.insert(headerChildren, ui.label({ text = task.title .. "  ·  " .. dueLabel(task), fontWeight = "bold", maxLines = 1, textAlign = "start" }))
   local actions = {
     ui.button({
       text = task.done == true and tr("actions.reopen") or tr("actions.complete"),
@@ -781,12 +772,12 @@ local function bulkToolbar(busy)
     end
     table.insert(buttons, ui.row({ gap = 6, align = "center" }, moveButtons))
   end
-  table.insert(buttons, ui.button({ text = tr("actions.open"), glyph = "external-link", variant = "outline", onClick = "onBulkOpen" }))
-  table.insert(buttons, ui.button({ text = tr("actions.copy"), glyph = "copy", variant = "outline", onClick = "onBulkCopy" }))
+  table.insert(buttons, ui.button({ glyph = "external-link", tooltip = tr("actions.open"), variant = "outline", controlSize = "sm", onClick = "onBulkOpen" }))
+  table.insert(buttons, ui.button({ glyph = "copy", tooltip = tr("actions.copy"), variant = "outline", controlSize = "sm", onClick = "onBulkCopy" }))
   return ui.column({ gap = 4, padding = 10, fill = "surface_container/0.45", radius = 10, align = "stretch" }, {
     ui.row({ gap = 8, align = "center" }, {
       ui.glyph({ name = "checkbox", size = 18, color = "primary" }),
-      ui.label({ text = tr("panel.multi_select_hint", { n = count }), fontWeight = "bold", flexGrow = 1, maxLines = 1 }),
+      ui.label({ text = tr("panel.multi_select_hint", { n = count }), fontWeight = "bold", maxLines = 1, textAlign = "start" }),
     }),
     ui.row({ gap = 6, align = "center" }, buttons),
   })
