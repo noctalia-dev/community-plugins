@@ -123,11 +123,11 @@ Launcher:
 noctalia msg panel-toggle ahutch000/vikunja-manager:manager
 ```
 
-![Today tab](screenshots/panel-today.webp)
+![Today tab](screenshots/today.png)
 
-![Projects with open counts](screenshots/panel-projects.webp)
+![Projects with open counts](screenshots/projects.png)
 
-![One project's tasks, grouped by its kanban buckets](screenshots/panel-project-buckets.webp)
+
 
 ## Settings
 
@@ -176,12 +176,11 @@ New IPC commands:
 
 - **Network calls.** Each poll is one filtered `GET /api/v1/tasks` (lookahead window, 50 per page,
   paginated) plus one `GET /api/v1/projects`. Counting per project adds one paginated sweep over the
-  open tasks (`done = false`, cached for five minutes and re-run only when you refresh by hand);
-  opening a project adds `GET /projects/{id}/views` and, for a kanban view,
-  `GET /api/v2/projects/{id}/views/{view}/buckets/tasks`, which returns every bucket with the tasks in
-  it — the same call Vikunja's own board makes, and the only one that carries bucket assignments.
-  A list/table/gantt project uses the flat task list instead. Nothing else is fetched, and browsing a
-  project never changes it.
+  open tasks (`done = false`, cached for five minutes and re-run only when you refresh by hand).
+  Opening a project adds `GET /api/v1/projects/{id}/views` to retrieve its views. The plugin then
+  retrieves buckets with `GET /api/v1/projects/{id}/views/{view}/buckets` and tasks separately
+  with `GET /api/v1/projects/{id}/views/{view}/tasks`. A list/table/gantt project uses the
+  task list without kanban bucket grouping. Browsing a project never changes it.
 - **Mutations.** Only what you ask for: `PUT /projects/{id}/tasks` (add, with `bucket_id` when a
   bucket is chosen), `POST /tasks/{id}` (complete, postpone), `PUT /tasks/{id}/comments` (a
   `+Nd (Noctalia)` note when postponing) and
