@@ -1,0 +1,34 @@
+id = "derhier/idle-power-saver"
+name = "Idle Power Saver"
+version = "1.0.0"
+plugin_api = 35
+author = "derhier"
+license = "MIT"
+icon = "leaf"
+description = "Switches to the power-saver profile while you are idle and restores your previous profile on the next input."
+dependencies = ["powerprofilesctl"]
+tags = ["service", "shortcut", "system", "utility"]
+
+[[setting]]
+key = "timeout_minutes"
+type = "int"
+label_key = "settings.timeout_minutes.label"
+description_key = "settings.timeout_minutes.description"
+default = 10
+min = 1
+max = 240
+
+[[setting]]
+key = "ignore_inhibitors"
+type = "bool"
+label_key = "settings.ignore_inhibitors.label"
+description_key = "settings.ignore_inhibitors.description"
+default = false
+
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[shortcut]]
+id = "toggle"
+entry = "shortcut.luau"

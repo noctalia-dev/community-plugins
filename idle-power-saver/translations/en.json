@@ -1,0 +1,16 @@
+{
+  "title": "Idle Power Saver",
+  "shortcut": {
+    "label": "Idle Saver"
+  },
+  "settings": {
+    "timeout_minutes": {
+      "label": "Idle timeout (minutes)",
+      "description": "Minutes without input before switching to the power-saver profile."
+    },
+    "ignore_inhibitors": {
+      "label": "Ignore idle inhibitors",
+      "description": "Also switch while an app blocks idle, such as music playback. Controller-only games may then drop to power-saver."
+    }
+  }
+}
