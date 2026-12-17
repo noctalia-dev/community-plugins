@@ -1,6 +1,14 @@
 {
-  "settings.binary.label": "lamzu binary",
-  "settings.binary.description": "Path to the lamzu CLI (cargo install --git https://github.com/leadsun/lamzu-cfg).",
-  "settings.refresh_interval.label": "Battery refresh (seconds)",
-  "settings.low_threshold.label": "Low battery threshold (%)"
+  "settings": {
+    "binary": {
+      "label": "lamzu binary",
+      "description": "Path to the lamzu CLI (cargo install --git https://github.com/leadsun/lamzu-cfg)."
+    },
+    "refresh_interval": {
+      "label": "Battery refresh (seconds)"
+    },
+    "low_threshold": {
+      "label": "Low battery threshold (%)"
+    }
+  }
 }

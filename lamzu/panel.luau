@@ -30,7 +30,7 @@ local function row(label, controls)
 end
 
 local function card(children)
-  return ui.column({ gap = 8, padding = 12, radius = 12, fill = "surface_variant/0.45" }, children)
+  return ui.column({ gap = 8, padding = 12, radius = 12, fill = "surface_container" }, children)
 end
 
 -- Toggle chip: filled + check when on.
