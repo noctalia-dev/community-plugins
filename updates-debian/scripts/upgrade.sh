@@ -26,7 +26,7 @@ while [ "$#" -gt 0 ]; do
             fi
             ;;
         --term)
-            # Legacy flag from older plugin versions; terminal is handled by Noctalia.
+            # Legacy flag from older plugin versions; terminal handling is done by Noctalia.
             if [ "$#" -ge 2 ]; then
                 shift
             fi
@@ -46,13 +46,13 @@ LOG="$HOME/.cache/noctalia/updates-last.log"
 mkdir -p "$(dirname "$LOG")"
 exec > >(tee "$LOG") 2>&1
 
-echo "=== Actualizaciones $(date '+%F %T') ==="
+echo "=== Updates $(date '+%F %T') ==="
 echo "Target: $TARGET"
 
 RC=0
 
 run_apt_system() {
-    echo "--- APT sistema ---"
+    echo "--- APT system ---"
     sudo apt update && sudo apt upgrade "${APT_FLAGS[@]}" || RC=1
 }
 
@@ -71,21 +71,21 @@ case "$TARGET" in
         if [ "$NO_SYSTEM" = "0" ]; then
             run_apt_system
         else
-            echo "Sistema deshabilitado en la configuracion."
+            echo "System updates are disabled in settings."
         fi
         ;;
     backports)
         if [ "$NO_BACKPORTS" = "0" ]; then
             run_apt_backports
         else
-            echo "Backports deshabilitados en la configuracion."
+            echo "Backports are disabled in settings."
         fi
         ;;
     flatpak)
         if [ "$NO_FLATPAK" = "0" ]; then
             run_flatpak
         else
-            echo "Flatpak deshabilitado en la configuracion."
+            echo "Flatpak is disabled in settings."
         fi
         ;;
     all)
@@ -103,11 +103,11 @@ esac
 
 echo
 if [ "$RC" = "0" ]; then
-    echo "Sistema al dia."
-    notify-send "Actualizaciones" "Sistema al dia." 2>/dev/null || true
+    echo "System is up to date."
+    notify-send "Updates" "System is up to date." 2>/dev/null || true
 else
-    echo "Termino con errores (codigo $RC). Revisa arriba."
-    notify-send "Actualizaciones" "Termino con errores, revisa la terminal." 2>/dev/null || true
+    echo "Finished with errors (code $RC). Check the output above."
+    notify-send "Updates" "Finished with errors, check the terminal." 2>/dev/null || true
     sleep 8
 fi
 

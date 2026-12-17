@@ -25,18 +25,6 @@ while [ "$#" -gt 0 ]; do
     shift
 done
 
-# Debug hook: if ~/.cache/noctalia/updates-debug exists with "DEB BP FLAT",
-# use those values as-is to test the widget without installing anything.
-DBG_FILE="$HOME/.cache/noctalia/updates-debug"
-if [ -f "$DBG_FILE" ]; then
-    read -r D B F _ < "$DBG_FILE" || true
-    [[ "$D" =~ ^[0-9]+$ ]] || D=0
-    [[ "$B" =~ ^[0-9]+$ ]] || B=0
-    [[ "$F" =~ ^[0-9]+$ ]] || F=0
-    echo "$D $B $F $((D + B + F))"
-    exit 0
-fi
-
 # apt list --upgradable needs no root and works without sudo.
 # Output example (English and Spanish locales):
 #   pkg/trixie 1.2 amd64 [upgradable from: 1.1]
