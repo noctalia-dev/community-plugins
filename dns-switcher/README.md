@@ -84,10 +84,10 @@ re-check; `cycle next`/`cycle prev` step to the neighbouring provider (what scro
 
 ## Requirements
 
-- noctalia v5.0.0-beta.9 or newer — the first release that accepts `plugin_api = 28`, needed for
-  the provider row menu (`panel.openContextMenu`) and for argv process execution: every command
-  the plugin runs is an argument vector, so no shell parses a DNS address, a hostname, or the
-  privilege command. On beta.8 the plugin store keeps serving 0.1.2.
+- noctalia v5.6.0 or newer — the first release that accepts `plugin_api = 56`, needed for the
+  notification button after a wake from suspend. Every command the plugin runs is an argument
+  vector, so no shell parses a DNS address, a hostname, or the privilege command. On older
+  releases the plugin store keeps serving 0.5.1.
 - NetworkManager (`networkmanager`, provides `nmcli`) with an active connection
 - `env` (coreutils) — runs `nmcli` under `LC_ALL=C`
 - Permission to modify system connections — see *Privileges* below
@@ -131,6 +131,8 @@ shared machines.
 
 ## Notes
 
+- The service re-detects the DNS state right after the machine wakes from suspend (plugin API 48).
+- If the DNS is different after a wake from suspend, a notification names the old and new provider and has a **Restore** button that applies the old one again (plugin API 56).
 - The switch confirmation is an OSD (plugin API 39) instead of a notification; older hosts get the notification.
 - IPv4 DNS only, like the v4 plugin.
 - Targets the first active wifi/ethernet connection, falling back to the first active
