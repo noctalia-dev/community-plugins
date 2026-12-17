@@ -1,0 +1,47 @@
+#!/usr/bin/python3
+"""OpenSSH askpass bridge. Only the prompt metadata goes into the runtime directory."""
+import json
+import os
+from pathlib import Path
+import secrets
+import select
+import sys
+
+
+def main():
+    cancelled = Path(os.environ['TUNNEL_CANCEL'])
+    if cancelled.exists():
+        return 1
+    message = sys.argv[1]
+    if os.getenv('SSH_ASKPASS_PROMPT') == 'none':
+        return 0
+    confirm = 'yes/no' in message or os.getenv('SSH_ASKPASS_PROMPT') == 'confirm'
+    prompt = cancelled.with_name('prompt.json')
+    read_fd, write_fd = os.pipe()
+    ticket = secrets.token_hex(16)
+    # The panel opens /proc/<pid>/fd/<write_fd>. Keeping the original writer
+    # open avoids EOF until the panel submits one short, atomic packet.
+    try:
+        tmp = prompt.with_suffix('.tmp')
+        tmp.write_text(json.dumps(dict(id=ticket, pid=os.getpid(), fd=write_fd,
+                                       kind='confirm' if confirm else 'secret', text=message[:2048])))
+        tmp.replace(prompt)
+        if select.select([read_fd], [], [], 90)[0]:
+            packet = os.read(read_fd, 4096)
+            # A bare ticket cancels; a colon followed by just LF submits an empty reply.
+            head, separator, answer = packet.partition(b':')
+            if (head == ticket.encode() and separator and answer.endswith(b'\n')
+                    and not any(c in answer[:-1] for c in (b'\n', b'\r', b'\0'))
+                    and (not confirm or answer == b'yes\n')):
+                sys.stdout.buffer.write(answer)
+                return 0
+        cancelled.touch()
+        return 1
+    finally:
+        prompt.unlink(missing_ok=True)
+        os.close(write_fd)
+        os.close(read_fd)
+
+
+if __name__ == '__main__':
+    sys.exit(main())
