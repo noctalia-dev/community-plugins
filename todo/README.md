@@ -166,7 +166,7 @@ noctalia msg plugins enable nightwatch75/todo
 
 ## Requirements
 
-- noctalia v5.4.0 or newer (`plugin_api = 43`: the panel height follows its
+- noctalia v5.4.1 or newer (`plugin_api = 43`: the panel height follows its
   content, and the row's right-click menu needs 28)
 - `xdg-open` (`xdg-utils`), only to open a meeting link from the upcoming events list
 
