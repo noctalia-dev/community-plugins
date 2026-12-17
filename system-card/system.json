@@ -1,0 +1,1 @@
+{"modules":["os","kernel","uptime","cpu","physicalmemory","memory",{"type":"gpu","driverSpecific":true}]}

@@ -1,0 +1,21 @@
+{
+  "title": "System Card",
+  "settings": {
+    "codex": "Show Codex allowance",
+    "usage": "Allow Hermes Agent to request usage metadata from OpenAI when this panel opens.",
+    "background": "Background color",
+    "photo": "Local background image",
+    "strength": "Image strength (%)",
+    "opacity": "Background opacity (%)"
+  },
+  "uptime": "Up {time}",
+  "storage": "Free on /",
+  "home": "Home free",
+  "loading": "Loading…",
+  "unavailable": "No reading",
+  "system_error": "Hardware unavailable. Check python3 and fastfetch.",
+  "remaining": "Remaining",
+  "session": "Session",
+  "weekly": "Weekly",
+  "reset": "Resets {time}"
+}
