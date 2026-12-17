@@ -1,0 +1,59 @@
+id = "rez1ce/system-card"
+name = "System Card"
+version = "1.0.0"
+plugin_api = 52
+author = "Rez1ce"
+license = "MIT"
+icon = "cpu"
+description = "See hardware, memory, storage and optional Codex allowances in one customizable Control Center panel."
+tags = ["panel", "shortcut", "hardware", "system", "ai"]
+dependencies = ["python3", "fastfetch", "hermes"]
+
+[[shortcut]]
+id = "open"
+entry = "shortcut.luau"
+
+[[panel]]
+id = "card"
+entry = "panel.luau"
+width = 560
+height = "content"
+max_height = 425
+placement = "floating"
+position = "center"
+
+[[setting]]
+key = "codex"
+type = "bool"
+default = false
+label_key = "settings.codex"
+description_key = "settings.usage"
+
+[[setting]]
+key = "background"
+type = "color"
+default = "#000000"
+label_key = "settings.background"
+
+[[setting]]
+key = "photo"
+type = "file"
+extensions = [".png", ".jpg", ".jpeg", ".webp"]
+default = ""
+label_key = "settings.photo"
+
+[[setting]]
+key = "strength"
+type = "int"
+min = 0
+max = 100
+default = 30
+label_key = "settings.strength"
+
+[[setting]]
+key = "opacity"
+type = "int"
+min = 0
+max = 100
+default = 100
+label_key = "settings.opacity"
