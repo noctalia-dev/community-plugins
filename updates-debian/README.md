@@ -7,6 +7,21 @@ Debian system, backports, and Flatpak update monitor for **Noctalia Shell** — 
 [![Debian 13](https://img.shields.io/badge/Debian-13%20(trixie)-red?logo=debian)](https://www.debian.org/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
+## Plugin
+
+| Field | Value |
+| --- | --- |
+| ID | `joseloflores/updates-debian` |
+| Bar widget | `updates` (type `joseloflores/updates-debian:updates`) |
+| Panel | `panel` |
+| Service | `service` |
+
+Open the panel directly or bind it in your compositor:
+
+```sh
+noctalia msg panel-toggle joseloflores/updates-debian:panel
+```
+
 ## Features
 
 - **Bar widget** showing the total number of pending updates (`.deb` system + `.deb` backports + Flatpak)
@@ -70,7 +85,7 @@ type = "joseloflores/updates-debian:updates"
 - `sudo` (for `apt update` refresh and applying updates)
 - Noctalia Shell v5 (plugin API 14+)
 
-## Configuration
+## Settings
 
 Open **Settings → Plugins → joseloflores/updates-debian** to change these:
 
