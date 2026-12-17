@@ -1,0 +1,69 @@
+{
+  "settings": {
+    "show_count": {
+      "label": "Mostrar conteo",
+      "description": "Muestra el numero de actualizaciones pendientes junto al icono."
+    },
+    "enable_system": {
+      "label": "Actualizaciones del sistema (apt)",
+      "description": "Buscar actualizaciones de paquetes .deb del repositorio principal."
+    },
+    "enable_backports": {
+      "label": "Backports",
+      "description": "Buscar actualizaciones en el repositorio de backports."
+    },
+    "backports_suite": {
+      "label": "Suite de backports",
+      "description": "Nombre de la suite de backports (trixie-backports en Debian 13, forky-backports en Debian 14)."
+    },
+    "enable_flatpak": {
+      "label": "Flatpak",
+      "description": "Contar y gestionar actualizaciones de Flatpak."
+    },
+    "interval_minutes": {
+      "label": "Intervalo de chequeo (minutos)",
+      "description": "Cada cuanto buscar actualizaciones disponibles."
+    },
+    "notify_on_updates": {
+      "label": "Notificar actualizaciones",
+      "description": "Muestra una notificacion cuando aparecen actualizaciones nuevas."
+    },
+    "terminal": {
+      "label": "Terminal",
+      "description": "Terminal usada para aplicar actualizaciones. Vacio para detectar la terminal predeterminada automaticamente."
+    },
+    "auto_yes": {
+      "label": "Instalar sin preguntar",
+      "description": "Pasa -y a apt/flatpak para no pedir confirmacion."
+    }
+  },
+  "notification": {
+    "updates_available": "Actualizaciones disponibles",
+    "updates_body": "{deb} sistema, {backports} backports, {flatpak} Flatpak"
+  },
+  "tooltip": {
+    "system": "Sistema",
+    "backports": "Backports",
+    "flatpak": "Flatpak"
+  },
+  "panel": {
+    "title": "Actualizaciones de Debian",
+    "subtitle": "{total} actualizacion(es) pendiente(s)",
+    "close": "Cerrar",
+    "updates_available": "Actualizaciones disponibles",
+    "system": "Sistema (apt)",
+    "backports": "Backports",
+    "flatpak": "Flatpak",
+    "actions": "Acciones",
+    "btn_system": "Actualizar sistema",
+    "btn_backports": "Actualizar backports",
+    "btn_flatpak": "Actualizar Flatpak",
+    "btn_all": "Actualizar todo",
+    "no_updates": "El sistema esta al dia.",
+    "btn_check": "Revisar ahora",
+    "checking": "Buscando actualizaciones...",
+    "upgrade_started": "Actualizacion lanzada en la terminal",
+    "error_check": "Error al buscar actualizaciones",
+    "error_terminal": "No se pudo abrir una terminal"
+  }
+}

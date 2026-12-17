@@ -1,0 +1,69 @@
+{
+  "settings": {
+    "show_count": {
+      "label": "Show count",
+      "description": "Show the number of pending updates next to the icon."
+    },
+    "enable_system": {
+      "label": "System updates (apt)",
+      "description": "Check for .deb package updates from the main repository."
+    },
+    "enable_backports": {
+      "label": "Backports",
+      "description": "Check for updates in the backports repository."
+    },
+    "backports_suite": {
+      "label": "Backports suite",
+      "description": "Name of the backports suite (trixie-backports on Debian 13, forky-backports on Debian 14)."
+    },
+    "enable_flatpak": {
+      "label": "Flatpak",
+      "description": "Count and manage Flatpak updates."
+    },
+    "interval_minutes": {
+      "label": "Check interval (minutes)",
+      "description": "How often to scan for available updates."
+    },
+    "notify_on_updates": {
+      "label": "Notify on updates",
+      "description": "Show a notification when new updates appear."
+    },
+    "terminal": {
+      "label": "Terminal",
+      "description": "Terminal used to apply updates. Leave empty to auto-detect your default terminal."
+    },
+    "auto_yes": {
+      "label": "Install without asking",
+      "description": "Pass -y to apt/flatpak so the upgrade does not ask for confirmation."
+    }
+  },
+  "notification": {
+    "updates_available": "Updates available",
+    "updates_body": "{deb} system, {backports} backports, {flatpak} Flatpak"
+  },
+  "tooltip": {
+    "system": "System",
+    "backports": "Backports",
+    "flatpak": "Flatpak"
+  },
+  "panel": {
+    "title": "Debian Updates",
+    "subtitle": "{total} pending update(s)",
+    "close": "Close",
+    "updates_available": "Updates available",
+    "system": "System (apt)",
+    "backports": "Backports",
+    "flatpak": "Flatpak",
+    "actions": "Actions",
+    "btn_system": "Update system",
+    "btn_backports": "Update backports",
+    "btn_flatpak": "Update Flatpak",
+    "btn_all": "Update all",
+    "no_updates": "System is up to date.",
+    "btn_check": "Check now",
+    "checking": "Checking for updates...",
+    "upgrade_started": "Update launched in terminal",
+    "error_check": "Error checking updates",
+    "error_terminal": "Could not open a terminal"
+  }
+}
