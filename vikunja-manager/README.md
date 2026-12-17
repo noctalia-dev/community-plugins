@@ -3,11 +3,19 @@
 Today's and overdue Vikunja tasks on the bar, a panel to add, complete and postpone them, and a
 `/vk` launcher provider for quick capture.
 
+## Attribution
+
+This is an independently maintained enhanced version of the original
+[Vikunja Noctalia plugin](https://github.com/noctalia-dev/community-plugins/tree/main/vikunja),
+originally created by **omertahaoztop**. The original plugin's MIT licence is
+declared in its manifest. This version retains that attribution and builds
+upon the original implementation with additional task-management features.
+
 ## Plugin
 
 | Field | Value |
 | --- | --- |
-| ID | `omertahaoztop/vikunja` |
+| ID | `ahutch000/vikunja-manager` |
 | Entries | Bar widget: `status`; panel: `manager`; service: `service`; launcher: `vk` |
 | Launcher Prefix | `/vk` |
 
@@ -23,7 +31,7 @@ Today's and overdue Vikunja tasks on the bar, a panel to add, complete and postp
 
 Configure **Base URL** (origin only, no `/api`) and **API token** under plugin settings.
 
-Add the **status** bar widget (`omertahaoztop/vikunja:status`). It counts the tasks due **today** plus
+Add the **status** bar widget (`ahutch000/vikunja-manager:status`). It counts the tasks due **today** plus
 the ones already **overdue**, turns red while anything is overdue, and lists the next tasks in its
 tooltip. Click opens the manager panel, right-click refreshes.
 
@@ -112,7 +120,7 @@ Launcher:
 - `/vk projects` — projects with their open counts.
 
 ```sh
-noctalia msg panel-toggle omertahaoztop/vikunja:manager
+noctalia msg panel-toggle ahutch000/vikunja-manager:manager
 ```
 
 ![Today tab](screenshots/panel-today.webp)
@@ -145,11 +153,11 @@ noctalia msg panel-toggle omertahaoztop/vikunja:manager
 ## IPC
 
 ```sh
-noctalia msg panel-toggle omertahaoztop/vikunja:manager
-noctalia msg plugin omertahaoztop/vikunja:service all refresh
-noctalia msg plugin omertahaoztop/vikunja:service all projects
-noctalia msg plugin omertahaoztop/vikunja:service all open_project 1
-noctalia msg plugin omertahaoztop/vikunja:service all close_project
+noctalia msg panel-toggle ahutch000/vikunja-manager:manager
+noctalia msg plugin ahutch000/vikunja-manager:service all refresh
+noctalia msg plugin ahutch000/vikunja-manager:service all projects
+noctalia msg plugin ahutch000/vikunja-manager:service all open_project 1
+noctalia msg plugin ahutch000/vikunja-manager:service all close_project
 ```
 
 `open_project <id>` loads a project (`projects` first, to have the list), `close_project` returns to it.

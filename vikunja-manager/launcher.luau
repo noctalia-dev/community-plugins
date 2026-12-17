@@ -4,7 +4,7 @@
 local STATE_KEY = "vk_snapshot"
 local REV_KEY = "vk_rev"
 local COMMAND_KEY = "vk_command"
-local PANEL_ID = "omertahaoztop/vikunja:manager"
+local PANEL_ID = "ahutch000/vikunja-manager:manager"
 local MAX_ROWS = 12
 
 local snapshot = noctalia.state.get(STATE_KEY) or {

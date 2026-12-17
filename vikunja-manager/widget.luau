@@ -1,7 +1,7 @@
 --!nonstrict
 -- Bar widget: how many tasks are due today or overdue.
 
-local PANEL_ID = "omertahaoztop/vikunja:manager"
+local PANEL_ID = "ahutch000/vikunja-manager:manager"
 local STATE_KEY = "vk_snapshot"
 local REV_KEY = "vk_rev"
 local COMMAND_KEY = "vk_command"
