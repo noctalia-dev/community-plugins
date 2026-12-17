@@ -878,6 +878,63 @@ local function pickerView(item)
     return ui.column({ flexGrow = 1, gap = 12, align = "stretch" }, parts)
 end
 
+-- Next 24 hours of the shell's calendar events (opt-in: show_events). A nil
+-- from the host means "not synced yet", so nothing is drawn.
+local EVENT_ROWS = 3
+local DAY_MS = 24 * 3600 * 1000
+
+local function eventsStrip()
+    if noctalia.getConfig("show_events") ~= true then
+        return nil
+    end
+    local events = noctalia.calendarEvents()
+    if events == nil then
+        return nil
+    end
+    local now = noctalia.nowMs()
+    local soon = {}
+    for _, event in ipairs(events) do
+        if event.endMs > now and event.startMs < now + DAY_MS then
+            table.insert(soon, event)
+        end
+    end
+    if #soon == 0 then
+        return nil
+    end
+    table.sort(soon, function(a, b)
+        return a.startMs < b.startMs
+    end)
+    local rows = {
+        ui.label({ key = "events-title", text = tr("events_title"), fontSize = 11, color = "on_surface_variant" }),
+    }
+    for index = 1, math.min(#soon, EVENT_ROWS) do
+        local event = soon[index]
+        local when = event.allDay and tr("events_all_day")
+            or noctalia.formatTime(noctalia.timeFormat(), event.startMs // 1000)
+        local color = event.colorHex ~= "" and event.colorHex or "primary"
+        local hasUrl = event.url ~= ""
+        table.insert(rows, ui.row({ key = "event-" .. index, gap = 8, align = "center" }, {
+            ui.box({ width = 8, height = 8, radius = 4, fill = color }),
+            ui.label({ text = when, fontSize = 12, color = "on_surface_variant" }),
+            ui.label({ text = event.title, flexGrow = 1, maxLines = 1 }),
+            hasUrl and ui.button({
+                key = "event-join-" .. index,
+                glyph = "video",
+                variant = "ghost",
+                controlSize = "sm",
+                tooltip = tr("events_join"),
+                onClick = function()
+                    noctalia.runAsync({ "xdg-open", event.url })
+                end,
+            }) or ui.spacer({ width = 1 }),
+        }))
+    end
+    if #soon > EVENT_ROWS then
+        table.insert(rows, ui.label({ key = "events-more", text = tr("events_more", { count = #soon - EVENT_ROWS }), fontSize = 11, color = "on_surface_variant" }))
+    end
+    return ui.column({ key = "events", gap = 4, padding = 8, radius = 8, fill = "surface_container" }, rows)
+end
+
 render = function()
     shownOverdue = overdueCount()
     -- The picker replaces the list; it closes when its task is gone.
@@ -1036,6 +1093,10 @@ render = function()
     local parts = { header }
     if confirmStrip ~= nil then
         table.insert(parts, confirmStrip)
+    end
+    local strip = eventsStrip()
+    if strip ~= nil then
+        table.insert(parts, strip)
     end
     table.insert(parts, body)
     table.insert(parts, legend)
