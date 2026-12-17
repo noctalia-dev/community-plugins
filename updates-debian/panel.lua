@@ -1,5 +1,5 @@
 --!nonstrict
--- JoseloFlores/updates-debian:panel
+-- joseloflores/updates-debian:panel
 -- Panel to view and apply Debian updates (system + backports + Flatpak).
 
 local function cfg(key) return noctalia.getConfig(key) end
@@ -68,7 +68,7 @@ local function render()
 	})
 end
 
--- Watch status changes from the service (singleton)
+-- Listen to status changes from the service (singleton)
 noctalia.state.watch("status", applyStatus)
 
 -- Panel commands (buttons)

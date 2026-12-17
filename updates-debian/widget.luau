@@ -1,6 +1,6 @@
 --!nonstrict
 -- JoseloFlores/updates-debian:widget
--- Shows the number of pending updates (.deb system + backports + Flatpak).
+-- Shows the number of pending Debian .deb updates (system + backports + Flatpak).
 -- Visible only when there are updates. Click opens the panel.
 -- Right-click forces a manual re-check.
 
@@ -101,8 +101,8 @@ function update()
 end
 
 function onClick()
-	-- Open the updates panel of this plugin
-	noctalia.msg("panel-toggle", "joseloflores/updates-debian:panel")
+	-- Open the updates panel of this plugin via noctalia CLI
+	noctalia.runAsync("noctalia msg panel-toggle joseloflores/updates-debian:panel")
 end
 
 function onRightClick()

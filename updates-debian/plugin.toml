@@ -1,6 +1,6 @@
 id = "joseloflores/updates-debian"
 name = "Updates Debian"
-version = "1.1.0"
+version = "1.2.0"
 plugin_api = 14
 author = "joseloflores"
 license = "MIT"
@@ -79,6 +79,12 @@ entry = "panel.lua"
 id = "updates"
 entry = "widget.luau"
 
-  # Releases the middle button so it reaches onClick (opens the panel).
+  [[widget.setting]]
+  key = "show_count"
+  type = "bool"
+  label_key = "settings.show_count.label"
+  description_key = "settings.show_count.description"
+  default = true
+
   [widget.actions]
   middle = "none"
