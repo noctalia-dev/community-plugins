@@ -6,7 +6,9 @@
 -- <item>/project.json) one linux-wallpaperengine per output; Noctalia's own wallpaper surface
 -- is disabled on that output while it plays. These assignments are persisted here and
 -- restored on start.
--- The service also runs the timed wallpaper rotation.
+-- The service also runs the timed wallpaper rotation, the video optimization jobs (walls.py
+-- optimize, one at a time) and the game mode: while a game runs, or free video memory is low, the
+-- players are stopped (Noctalia shows the video's still frame) and started again afterwards.
 --
 -- Talks to the panel through noctalia.state ("command" in, "current" out) and to the CLI
 -- through onIpc (see README).
@@ -43,8 +45,52 @@ local KILL_SCRIPT = 'if [ -f "$1" ]; then p=$(cat "$1"); '
   .. 'case "$(cat "/proc/$p/comm" 2>/dev/null)" in mpvpaper|linux-wallpaper) kill "$p" 2>/dev/null;; esac; '
   .. 'rm -f "$1"; fi'
 
+-- walls.py optimize writes its progress here; the panel reads it while a job runs.
+local OPT_PROGRESS_FILE = CACHE_DIR .. "/optimize.json"
+local OPT_PID_FILE = RUN_DIR .. "/optimize.pid"
+local OPT_TIMEOUT_MS = 4 * 3600 * 1000
+-- Kill the optimize helper in pid file $1 if it still is python (it stops its ffmpeg and removes the
+-- half-written file on SIGTERM).
+local KILL_OPT_SCRIPT = 'if [ -f "$1" ]; then p=$(cat "$1"); '
+  .. 'case "$(cat "/proc/$p/comm" 2>/dev/null)" in python*) kill "$p" 2>/dev/null;; esac; fi'
+-- Game mode probe. $1 = 1: look for Steam game scopes (steam-launch-wrapper puts every game,
+-- Proton included, in app-steam-app<id>-<pid>.scope); $2 = 1: report free video memory (MiB,
+-- NVIDIA through nvidia-smi, AMD through sysfs); then process names to look for (pgrep -x).
+local GAME_PROBE_SCRIPT = [[
+steam=$1; vram=$2; shift 2
+if [ "$steam" = 1 ]; then
+  u=$(systemctl --user list-units --type=scope --state=running --plain --no-legend 'app-steam-app*' 2>/dev/null | awk 'NR==1{print $1}')
+  [ -n "$u" ] && echo "game steam:$(echo "$u" | sed -E 's/^app-steam-app([0-9]+).*/\1/')"
+fi
+for p in "$@"; do pgrep -x -- "$p" >/dev/null 2>&1 && { echo "game $p"; break; }; done
+if [ "$vram" = 1 ]; then
+  if command -v nvidia-smi >/dev/null 2>&1; then
+    f=$(nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits 2>/dev/null | sort -n | head -1)
+    [ -n "$f" ] && echo "free $f"
+  else
+    for d in /sys/class/drm/card*/device; do
+      [ -r "$d/mem_info_vram_total" ] || continue
+      echo "free $(( ($(cat "$d/mem_info_vram_total") - $(cat "$d/mem_info_vram_used")) / 1048576 ))"
+      break
+    done
+  fi
+fi
+exit 0
+]]
+local GAME_CHECK_MS = 5000
+local GAME_MIN_PAUSE_MS = 20000 -- no restart sooner than this after a stop (no flapping)
+local GAME_VRAM_MARGIN_MB = 512
+
 local videos = {}      -- output -> video path (persisted)
 local running = {}     -- output -> true while our mpvpaper runs there
+-- Game mode: nil while players may run, else { reason, sinceMs, freeAtStop, freed, okChecks }
+local suspended = nil
+local gameCheckBusy = false
+local lastGameCheckMs = 0
+-- Optimization jobs: { path, params, outputs? } waiting; optJob = the running one
+local optQueue = {}
+local optJob = nil
+local gameCheck -- defined with the game mode below, called from update()
 local lastRotationMs = 0
 local available = noctalia.commandExists("mpvpaper")
 local lwpeAvailable = noctalia.commandExists("linux-wallpaperengine")
@@ -108,6 +154,7 @@ local function publish()
     end
   end
   noctalia.state.set("current", current)
+  noctalia.state.set("suspended", if suspended then { reason = suspended.reason } else false)
   noctalia.state.set("mpvpaperAvailable", available)
   noctalia.state.set("lwpeAvailable", lwpeAvailable)
 end
@@ -257,6 +304,17 @@ end
 -- For a live wallpaper it is only a stand-in until the player's own full-size frame is captured.
 local function startVideo(name, path, still)
   local live = isLive(path)
+  if suspended then
+    -- game mode: no player now (startAllVideos runs it once the game is gone); show its frame if known
+    local cached = if live then nil else videoStillPath(name, path)
+    if cached and noctalia.fileExists(cached) then
+      noctalia.setWallpaper(name, cached)
+    elseif type(still) == "string" and still ~= "" and noctalia.fileExists(still) then
+      noctalia.setWallpaper(name, still)
+    end
+    noctalia.setWallpaperEnabled(name, true)
+    return
+  end
   if live and not lwpeAvailable then
     noctalia.notifyError("WallEverything", noctalia.tr("errors.no_lwpe"))
     return
@@ -439,6 +497,11 @@ local function rotate()
 end
 
 function update()
+  local now = noctalia.nowMs()
+  if not gameCheckBusy and now - lastGameCheckMs >= GAME_CHECK_MS then
+    lastGameCheckMs = now
+    gameCheck()
+  end
   if cfg("rotation_enabled") ~= true then
     return
   end
@@ -446,6 +509,266 @@ function update()
   if noctalia.nowMs() - lastRotationMs >= minutes * 60000 then
     rotate()
   end
+end
+
+-- ---------------------------------------------------------------- optimization
+
+local function publishOptimize()
+  local queued = {}
+  for _, j in ipairs(optQueue) do
+    table.insert(queued, j.path)
+  end
+  noctalia.state.set("optimize", if optJob
+    then { path = optJob.path, progressFile = OPT_PROGRESS_FILE, queued = queued }
+    else { queued = queued })
+end
+
+-- A video file changed under the players (optimized or restored, maybe renamed .webm -> .mp4):
+-- point the outputs playing it at the new path and restart them on the new file.
+local function videoReplaced(oldPath, newPath)
+  local changed = false
+  for name, path in pairs(videos) do
+    if path == oldPath then
+      videos[name] = newPath
+      changed = true
+      if isPresent(name) and noctalia.fileExists(newPath) then
+        startVideo(name, newPath)
+      end
+    end
+  end
+  if changed then
+    persist()
+    publish()
+  end
+end
+
+local runNextOptimize
+
+local function optimizeDone(job, res)
+  optJob = nil
+  if job.interrupted then -- stopped by game mode, back at the head of the queue
+    runNextOptimize()
+    return
+  end
+  local data = res and res.exitCode == 0 and noctalia.json.decode(res.stdout or "") or nil
+  if type(data) ~= "table" then
+    data = { ok = false, error = if res and res.timedOut then "timeout" else (noctalia.string.trim(res and res.stderr or "") or "?") }
+  end
+  local title = job.path:match("([^/]+)$") or job.path
+  if data.ok and not data.skipped then
+    videoReplaced(job.path, data.path)
+    local before, after = tonumber(data.before) or 0, tonumber(data.after) or 0
+    noctalia.notify("WallEverything", `{noctalia.tr("optimize.done")}: {title} ({math.floor(before / 1048576 + 0.5)} → {math.floor(after / 1048576 + 0.5)} MB)`)
+  elseif data.ok then
+    if not job.quiet then
+      noctalia.notify("WallEverything", `{noctalia.tr("optimize.skipped")}: {title}`)
+    end
+  elseif data.error ~= "cancelled" and not job.cancelled then
+    noctalia.notifyError("WallEverything", `{noctalia.tr("optimize.failed")}: {title}: {tostring(data.error)}`)
+  end
+  noctalia.state.set("optimizeResult", { path = job.path, newPath = data.path, ok = data.ok == true,
+    skipped = data.skipped == true, error = data.error, nonce = noctalia.nowMs() })
+  runNextOptimize()
+end
+
+runNextOptimize = function()
+  -- game mode: NVENC and the decoder need video memory too; jobs wait until the game is gone
+  if optJob ~= nil or #optQueue == 0 or suspended ~= nil then
+    publishOptimize()
+    return
+  end
+  local job = table.remove(optQueue, 1)
+  if not noctalia.fileExists(job.path) then
+    return runNextOptimize()
+  end
+  optJob = job
+  local p = job.params or {}
+  local argv = { "sh", "-c", 'pid="$1"; shift; echo $$ > "$pid"; exec "$@"', "walleverything", OPT_PID_FILE }
+  for _, a in ipairs(helperArgs("optimize")) do
+    table.insert(argv, a)
+  end
+  local function add(...)
+    for _, a in ipairs({ ... }) do
+      table.insert(argv, tostring(a))
+    end
+  end
+  add("--path", job.path, "--progress", OPT_PROGRESS_FILE)
+  add("--width", math.max(0, math.floor(tonumber(p.width) or 0)), "--height", math.max(0, math.floor(tonumber(p.height) or 0)))
+  add("--fps", math.max(0, math.floor(tonumber(p.fps) or 0)))
+  add("--crf", math.clamp(math.floor(tonumber(p.crf) or 20), 10, 40))
+  add("--codec", if p.codec == "hevc" then "hevc" else "h264")
+  add("--encoder", if p.encoder == "gpu" or p.encoder == "cpu" then p.encoder else "auto")
+  if p.keepRes == true or (tonumber(p.width) or 0) <= 0 then
+    add("--keep-res")
+  end
+  if p.force == true then
+    add("--force")
+  end
+  noctalia.removeFile(OPT_PROGRESS_FILE)
+  publishOptimize()
+  noctalia.runAsync({ "mkdir", "-p", RUN_DIR, CACHE_DIR }, function()
+    noctalia.runAsync(argv, function(res)
+      optimizeDone(job, res)
+    end, OPT_TIMEOUT_MS)
+  end)
+end
+
+local function queueOptimize(path, params, quiet)
+  if type(path) ~= "string" or path == "" then
+    return
+  end
+  if optJob and optJob.path == path then
+    return
+  end
+  for _, j in ipairs(optQueue) do
+    if j.path == path then
+      j.params = params -- newer settings win
+      publishOptimize()
+      return
+    end
+  end
+  table.insert(optQueue, { path = path, params = if type(params) == "table" then params else {}, quiet = quiet == true })
+  runNextOptimize()
+end
+
+local function cancelOptimize(path)
+  for i = #optQueue, 1, -1 do
+    if path == nil or optQueue[i].path == path then
+      table.remove(optQueue, i)
+    end
+  end
+  if optJob and (path == nil or optJob.path == path) then
+    optJob.cancelled = true
+    noctalia.runAsync({ "sh", "-c", KILL_OPT_SCRIPT, "walleverything", OPT_PID_FILE })
+  end
+  publishOptimize()
+end
+
+local function restoreOriginal(path)
+  local argv = helperArgs("restore")
+  table.insert(argv, "--path")
+  table.insert(argv, path)
+  noctalia.runAsync(argv, function(res)
+    local data = res and res.exitCode == 0 and noctalia.json.decode(res.stdout or "") or nil
+    if type(data) == "table" and data.ok then
+      videoReplaced(path, data.path)
+      noctalia.notify("WallEverything", noctalia.tr("optimize.restored"))
+    else
+      noctalia.notifyError("WallEverything", `{noctalia.tr("optimize.failed")}: {tostring(type(data) == "table" and data.error or "?")}`)
+    end
+    noctalia.state.set("optimizeResult", { path = path, newPath = type(data) == "table" and data.path or nil,
+      ok = type(data) == "table" and data.ok == true, restored = true, nonce = noctalia.nowMs() })
+  end, HELPER_TIMEOUT_MS)
+end
+
+-- ---------------------------------------------------------------- game mode
+
+local function gameProcesses()
+  local list = {}
+  for name in string.gmatch(cfgString("game_processes"), "[^,%s]+") do
+    table.insert(list, name)
+  end
+  return list
+end
+
+local function suspendPlayers(reason)
+  suspended = { reason = reason, sinceMs = noctalia.nowMs(), freeAtStop = nil, freed = nil, okChecks = 0 }
+  noctalia.log("walleverything: game mode: stopping video wallpapers (" .. reason .. ")")
+  for name in pairs(running) do
+    stopVideo(name, function()
+      noctalia.setWallpaperEnabled(name, true) -- shows the video's still frame
+    end)
+  end
+  if optJob then -- starts over once the game is gone
+    optJob.interrupted = true
+    table.insert(optQueue, 1, { path = optJob.path, params = optJob.params, quiet = optJob.quiet })
+    noctalia.runAsync({ "sh", "-c", KILL_OPT_SCRIPT, "walleverything", OPT_PID_FILE })
+  end
+  publish()
+  publishOptimize()
+end
+
+local function resumePlayers()
+  noctalia.log("walleverything: game mode: starting video wallpapers again")
+  suspended = nil
+  startAllVideos()
+  publish()
+  runNextOptimize()
+end
+
+gameCheck = function()
+  local enabled = cfg("game_mode") ~= false
+  if not enabled then
+    if suspended then
+      resumePlayers()
+    end
+    return
+  end
+  if next(videos) == nil and optJob == nil and #optQueue == 0 then
+    if suspended then -- nothing left to stop or hold back
+      resumePlayers()
+    end
+    return
+  end
+  local minFree = math.max(0, tonumber(cfg("game_vram_min_free")) or 0)
+  -- free memory is also read while stopped by a game: what the players gave back is measured then
+  local argv = { "sh", "-c", GAME_PROBE_SCRIPT, "walleverything",
+    if cfg("game_steam") ~= false then "1" else "0", if minFree > 0 or suspended then "1" else "0" }
+  for _, p in ipairs(gameProcesses()) do
+    table.insert(argv, p)
+  end
+  gameCheckBusy = true
+  noctalia.runAsync(argv, function(res)
+    gameCheckBusy = false
+    local game, free = nil, nil
+    for line in string.gmatch((res and res.stdout) or "", "[^\n]+") do
+      local g = line:match("^game (.+)$")
+      if g then
+        game = g
+      end
+      local f = tonumber(line:match("^free (%d+)$") or "")
+      if f then
+        free = f
+      end
+    end
+    local lowVram = minFree > 0 and free ~= nil and free < minFree
+    if suspended == nil then
+      if game then
+        suspendPlayers(game)
+      elseif lowVram then
+        suspendPlayers("vram")
+        suspended.freeAtStop = free
+      end
+      return
+    end
+    local s = suspended
+    if game then
+      s.okChecks = 0
+      if s.reason ~= game then
+        s.reason = game
+        publish()
+      end
+      return
+    end
+    -- The players' own memory: what the stop gave back, measured on the first check after it.
+    -- They get it again on restart, so free memory must cover the threshold plus that (no flapping).
+    if free ~= nil and s.freed == nil then
+      s.freed = if s.freeAtStop then math.max(0, free - s.freeAtStop) else 0
+    end
+    local vramOk = minFree <= 0 or free == nil or free >= minFree + (s.freed or 0) + GAME_VRAM_MARGIN_MB
+    if vramOk and noctalia.nowMs() - s.sinceMs >= GAME_MIN_PAUSE_MS then
+      s.okChecks += 1
+      if s.okChecks >= 2 then
+        resumePlayers()
+      end
+    else
+      s.okChecks = 0
+      if not vramOk and s.reason ~= "vram" then
+        s.reason = "vram"
+        publish()
+      end
+    end
+  end, 15000)
 end
 
 -- ---------------------------------------------------------------- events
@@ -459,6 +782,9 @@ noctalia.state.watch("command", function(cmd)
       weAssets = cmd.weAssets
     end
     apply(cmd.path, cmd.kind, cmd.outputs, cmd.still)
+    if type(cmd.optimize) == "table" then -- auto-optimization of a just-downloaded video
+      queueOptimize(cmd.path, cmd.optimize, true)
+    end
   elseif cmd.action == "stop-video" then
     stopVideos(cmd.outputs)
   elseif cmd.action == "we-restart" then
@@ -470,6 +796,12 @@ noctalia.state.watch("command", function(cmd)
     end
   elseif cmd.action == "rotate" then
     rotate()
+  elseif cmd.action == "optimize" then
+    queueOptimize(cmd.path, cmd.params, cmd.quiet)
+  elseif cmd.action == "optimize-cancel" then
+    cancelOptimize(cmd.path)
+  elseif cmd.action == "restore-original" and type(cmd.path) == "string" then
+    restoreOriginal(cmd.path)
   end
 end)
 
@@ -484,6 +816,18 @@ function onIpc(event, payload)
     stopVideos(if type(payload) == "string" and payload ~= "" then { payload } else nil)
   elseif event == "reapply" then
     startAllVideos()
+  elseif event == "optimize" and type(payload) == "string" and payload ~= "" then
+    -- the auto settings: the largest monitor, the frame rate from the settings
+    local w, h = 0, 0
+    for _, o in ipairs(noctalia.outputs() or {}) do
+      local sc = tonumber(o.scale) or 1
+      w = math.max(w, math.floor((tonumber(o.width) or 0) * sc + 0.5))
+      h = math.max(h, math.floor((tonumber(o.height) or 0) * sc + 0.5))
+    end
+    local fps = tonumber(cfgString("video_optimize_fps")) or 0
+    queueOptimize(noctalia.expandPath(noctalia.string.trim(payload)), { width = w, height = h, fps = fps })
+  elseif event == "optimize-cancel" then
+    cancelOptimize(nil)
   end
 end
 
@@ -508,6 +852,9 @@ function onConfigChanged()
 end
 
 function onExit()
+  if optJob then
+    noctalia.runAsync({ "sh", "-c", KILL_OPT_SCRIPT, "walleverything", OPT_PID_FILE })
+  end
   -- Detached kills (no callback) so they finish after this VM is gone; give the
   -- outputs their Noctalia wallpaper back in case only the plugin is being disabled.
   for name in pairs(running) do
@@ -521,4 +868,5 @@ end
 load()
 startAllVideos()
 publish()
-noctalia.setUpdateInterval(60000)
+publishOptimize()
+noctalia.setUpdateInterval(GAME_CHECK_MS)

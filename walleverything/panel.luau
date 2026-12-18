@@ -80,8 +80,13 @@ local targetIndex = 0     -- 0 = all outputs
 local download = nil      -- { item, done, total, applyAfter = true | "crop" }
 local crop = nil          -- { item, w, h, aspect, outW, zoom, px, py, busy } while cropping
 local weCfg = nil         -- Wallpaper Engine settings view: { item, wid, props, values, defaults, engine, loading, error }
+local optCfg = nil        -- video optimize view: { item, mode, info, source, hasOriginal, fpsIndex, resIndex, crf, ... }
+local optState = nil      -- the service's optimization jobs: { path?, progressFile?, queued = { path } }
+local optProgress = nil   -- 0..1 of the running job, read from its progress file
+local suspendedState = nil -- game mode from the service: { reason } while video wallpapers are stopped
 local savedCrops = nil    -- item id -> { zoom, px, py }, loaded on first use
 local pollMs = 0
+local optPollMs = 0
 
 local anim = nil          -- { id, dir, count, fps, index, accMs }
 local animLoading = false
@@ -89,6 +94,7 @@ local animSeq = 0
 
 local render
 local enterCrop
+local autoParams
 
 -- ---------------------------------------------------------------- small helpers
 
@@ -151,6 +157,9 @@ local function itemMeta(item)
   local size = formatSize(item.size)
   if size ~= "" then
     table.insert(parts, size)
+  end
+  if item.optimized then
+    table.insert(parts, "⚡")
   end
   return table.concat(parts, " · ")
 end
@@ -511,6 +520,7 @@ end
 local function closeDetail()
   crop = nil
   weCfg = nil
+  optCfg = nil
   if preview ~= nil then
     preview = nil
     detailImage = nil
@@ -529,9 +539,11 @@ local function outputTargets()
   return if o then { o.name } else nil
 end
 
-local function applyItem(item)
+-- optimize: auto-optimization params for a just-downloaded video, sent in the same command (two commands
+-- in one frame could reach the service as only the last state value)
+local function applyItem(item, optimize)
   sendCommand({ action = "apply", path = item.path, kind = item.kind, outputs = outputTargets(), still = item.still,
-    weAssets = if weStatus and type(weStatus.assets) == "string" then weStatus.assets else nil })
+    weAssets = if weStatus and type(weStatus.assets) == "string" then weStatus.assets else nil, optimize = optimize })
   noctalia.notify("WallEverything", tr("applied") .. ": " .. item.title)
 end
 
@@ -564,6 +576,10 @@ local function finishDownload(state)
   if state.state == "done" and type(state.path) == "string" then
     d.item.path = state.path
     d.item.downloaded = true
+    -- Played as downloaded right away; the service swaps in the optimized file when it is ready.
+    -- A file that already fits is skipped without a notification.
+    local optimize = if noctalia.getConfig("video_auto_optimize") == true and (state.kind or d.item.kind) == "video"
+      then autoParams() else nil
     if favorites[d.item.id] then
       favorites[d.item.id].path = state.path
     end
@@ -572,8 +588,11 @@ local function finishDownload(state)
         enterCrop(d.item)
       end
     elseif d.applyAfter then
-      applyItem(d.item)
+      applyItem(d.item, optimize)
     else
+      if optimize then
+        sendCommand({ action = "optimize", path = state.path, params = optimize, quiet = true })
+      end
       noctalia.notify("WallEverything", tr("downloaded") .. ": " .. d.item.title)
     end
   else
@@ -904,6 +923,13 @@ local function currentSummary()
       table.insert(parts, `{o.name}: {if playing then "▶ " else ""}{name}`)
       anyVideo = anyVideo or playing
     end
+  end
+  if type(suspendedState) == "table" then
+    local reason = tostring(suspendedState.reason or "")
+    local why = if reason == "vram" then tr("game.vram")
+      elseif reason:sub(1, 6) == "steam:" then `Steam {reason:sub(7)}`
+      else reason
+    table.insert(parts, 1, `⏸ {tr("game.paused")}: {why}`)
   end
   return table.concat(parts, "   "), anyVideo
 end
@@ -1485,12 +1511,265 @@ local function weSettingsView()
   })
 end
 
+-- ---------------------------------------------------------------- video optimization
+
+-- Re-encoding runs in the service (walls.py optimize, one job at a time, keeps going when the panel
+-- closes); this view picks the settings, shows the progress and offers the original back.
+
+local OPT_FPS = { "keep", "60", "30", "24" }
+local OPT_RES = { "screen", "3840x2160", "2560x1440", "1920x1080", "keep" }
+local OPT_CODECS = { "h264", "hevc" }
+local OPT_ENCODERS = { "auto", "gpu", "cpu" }
+local OPT_DEFAULT_CRF = 20
+
+-- The biggest monitor in pixels: what "auto" scales a video down to (the player fills the screen).
+local function screenSize()
+  local w, h = 0, 0
+  for _, o in ipairs(noctalia.outputs() or {}) do
+    local sc = tonumber(o.scale) or 1
+    w = math.max(w, math.floor((tonumber(o.width) or 0) * sc + 0.5))
+    h = math.max(h, math.floor((tonumber(o.height) or 0) * sc + 0.5))
+  end
+  if w <= 0 or h <= 0 then
+    return 1920, 1080
+  end
+  return w, h
+end
+
+local function defaultFpsIndex()
+  return (table.find(OPT_FPS, cfgString("video_optimize_fps")) or 1) - 1
+end
+
+-- The auto settings: the biggest monitor, the frame rate from the plugin settings (or the one picked).
+autoParams = function(fpsIndex)
+  local w, h = screenSize()
+  return { width = w, height = h, fps = tonumber(OPT_FPS[(fpsIndex or defaultFpsIndex()) + 1]) or 0 }
+end
+
+local function optParams(o)
+  if o.mode == "auto" then
+    local p = autoParams(o.fpsIndex)
+    p.force = true -- asked for by hand: re-encode even a file that already fits
+    return p
+  end
+  local res = OPT_RES[o.resIndex + 1]
+  local w, h = 0, 0
+  if res == "screen" then
+    w, h = screenSize()
+  elseif res ~= "keep" then
+    w, h = string.match(res, "^(%d+)x(%d+)$")
+  end
+  return { width = tonumber(w) or 0, height = tonumber(h) or 0, keepRes = res == "keep",
+    fps = tonumber(OPT_FPS[o.fpsIndex + 1]) or 0, crf = o.crf, codec = OPT_CODECS[o.codecIndex + 1],
+    encoder = OPT_ENCODERS[o.encoderIndex + 1], force = true }
+end
+
+local function fmtFps(v)
+  local n = tonumber(v) or 0
+  if math.abs(n - math.floor(n + 0.5)) < 0.05 then
+    return tostring(math.floor(n + 0.5))
+  end
+  return string.format("%.2f", n)
+end
+
+local function videoSummary(info)
+  if type(info) ~= "table" then
+    return ""
+  end
+  local parts = { `{info.w}×{info.h}`, `{fmtFps(info.fps)} fps`, string.upper(tostring(info.codec or "?")) }
+  if info.bit10 then
+    table.insert(parts, "10 bit")
+  end
+  table.insert(parts, formatSize(info.size))
+  return table.concat(parts, " · ")
+end
+
+-- What the file becomes with these settings, the way walls.py computes it (cover the box, never upscale).
+local function optOutcome(o)
+  local src = o.source
+  if type(src) ~= "table" or (tonumber(src.w) or 0) <= 0 then
+    return ""
+  end
+  local p = optParams(o)
+  local w, h = src.w, src.h
+  if not p.keepRes and p.width > 0 and p.height > 0 then
+    local s = math.max(p.width / src.w, p.height / src.h)
+    if s < 1 then
+      w = math.ceil(src.w * s / 2) * 2
+      h = math.ceil(src.h * s / 2) * 2
+    end
+  end
+  local fps = if p.fps > 0 and p.fps < (tonumber(src.fps) or 0) - 0.5 then p.fps else src.fps
+  return `{w}×{h} · {fmtFps(fps)} fps · {string.upper(p.codec or "h264")}`
+end
+
+local function loadOptInfo(o)
+  o.loading = true
+  local argv = helperArgs("vinfo")
+  table.insert(argv, "--path")
+  table.insert(argv, o.item.path)
+  noctalia.runAsync(argv, function(res)
+    if optCfg ~= o then
+      return
+    end
+    local data = decodeResult(res)
+    o.loading = false
+    if data.ok then
+      o.info, o.hasOriginal, o.encoders = data.info, data.has_original == true, data.encoders or {}
+      -- settings act on the original when there is one: show that as the source
+      o.source = if data.has_original and type(data.original) == "table" then data.original else data.info
+      o.error = nil
+    else
+      o.error = tostring(data.error or tr("errors.helper"))
+    end
+    render()
+  end, HELPER_TIMEOUT_MS)
+end
+
+local function openOptimize(item)
+  optCfg = { item = item, mode = "auto", fpsIndex = defaultFpsIndex(), resIndex = 0, crf = OPT_DEFAULT_CRF,
+    codecIndex = 0, encoderIndex = 0, loading = true }
+  stopAnim()
+  loadOptInfo(optCfg)
+  render()
+end
+
+local function optRunning(path)
+  return type(optState) == "table" and optState.path == path
+end
+
+local function optQueued(path)
+  for _, p in ipairs(type(optState) == "table" and optState.queued or {}) do
+    if p == path then
+      return true
+    end
+  end
+  return false
+end
+
+local function readOptProgress()
+  if not (type(optState) == "table" and optState.path and optState.progressFile) then
+    optProgress = nil
+    return
+  end
+  local text = noctalia.fileExists(optState.progressFile) and noctalia.readFile(optState.progressFile) or nil
+  local p = text and noctalia.json.decode(text) or nil
+  if type(p) == "table" and p.state == "encoding" and (tonumber(p.total) or 0) > 0 then
+    optProgress = math.clamp((tonumber(p.done) or 0) / p.total, 0, 1)
+  end
+end
+
+local function optSelect(key, label, options, index, onPick, hint)
+  return weRow("opt_" .. key, label, ui.select({ key = "opt_sel_" .. key, options = options, selectedIndex = index,
+    width = 240, controlSize = "sm", onChange = function(i)
+      onPick(tonumber(i) or 0)
+      render()
+    end }), hint)
+end
+
+local function optimizeView()
+  local o = optCfg
+  local path = o.item.path
+  local busy = optRunning(path)
+  local queued = optQueued(path)
+  local sw, sh = screenSize()
+  local fpsLabels = labels("optimize.fps_opts.", OPT_FPS)
+  local body = {}
+  if o.loading then
+    table.insert(body, ui.label({ text = tr("loading"), color = "on_surface_variant", fontSize = 12 }))
+  elseif o.error then
+    table.insert(body, ui.label({ text = o.error, color = "error", fontSize = 12, maxLines = 3 }))
+  else
+    table.insert(body, weRow("opt_now", tr("optimize.now"), ui.label({ text = videoSummary(o.info), fontSize = 13,
+      color = "on_surface" })))
+    if o.hasOriginal then
+      table.insert(body, weRow("opt_orig", tr("optimize.original"), ui.label({ text = videoSummary(o.source),
+        fontSize = 13, color = "on_surface_variant" }), tr("optimize.original_hint")))
+    end
+    table.insert(body, ui.row({ key = "opt_modes", gap = 6, align = "center" }, {
+      ui.button({ key = "opt_auto", text = tr("optimize.auto"), glyph = "wand",
+        variant = if o.mode == "auto" then "primary" else "ghost", onClick = function() o.mode = "auto"; render() end }),
+      ui.button({ key = "opt_fine", text = tr("optimize.fine"), glyph = "adjustments",
+        variant = if o.mode == "fine" then "primary" else "ghost", onClick = function() o.mode = "fine"; render() end }),
+    }))
+    if o.mode == "auto" then
+      table.insert(body, ui.label({ text = string.gsub(tr("optimize.auto_hint"), "{screen}", `{sw}×{sh}`),
+        fontSize = 12, color = "on_surface_variant", maxLines = 3 }))
+      table.insert(body, optSelect("fps", tr("optimize.fps"), fpsLabels, o.fpsIndex, function(i) o.fpsIndex = i end,
+        tr("optimize.fps_hint")))
+    else
+      local resLabels = labels("optimize.res_opts.", OPT_RES)
+      resLabels[1] = `{resLabels[1]} ({sw}×{sh})`
+      table.insert(body, optSelect("res", tr("optimize.resolution"), resLabels, o.resIndex, function(i) o.resIndex = i end,
+        tr("optimize.resolution_hint")))
+      table.insert(body, optSelect("fps", tr("optimize.fps"), fpsLabels, o.fpsIndex, function(i) o.fpsIndex = i end,
+        tr("optimize.fps_hint")))
+      table.insert(body, weRow("opt_crf", `{tr("optimize.quality")}: {o.crf}`, ui.slider({ key = "opt_crf_slider",
+        min = 14, max = 30, step = 1, value = o.crf, width = 240, onChange = function(v)
+          o.crf = math.floor(tonumber(v) or OPT_DEFAULT_CRF)
+          render()
+        end }), tr("optimize.quality_hint")))
+      table.insert(body, optSelect("codec", tr("optimize.codec"), labels("optimize.codec_opts.", OPT_CODECS), o.codecIndex,
+        function(i) o.codecIndex = i end, tr("optimize.codec_hint")))
+      table.insert(body, optSelect("encoder", tr("optimize.encoder"), labels("optimize.encoder_opts.", OPT_ENCODERS),
+        o.encoderIndex, function(i) o.encoderIndex = i end, tr("optimize.encoder_hint")))
+    end
+    table.insert(body, weRow("opt_result", tr("optimize.result"), ui.label({ text = optOutcome(o), fontSize = 13,
+      fontWeight = "bold", color = "primary" })))
+  end
+
+  local status = {}
+  if busy then
+    table.insert(status, ui.label({ text = `{tr("optimize.encoding")} {math.floor((optProgress or 0) * 100)}%`,
+      fontSize = 12, color = "on_surface_variant" }))
+    table.insert(status, ui.progress({ progress = optProgress or 0, width = 160, height = 4 }))
+  elseif queued then
+    table.insert(status, ui.label({ text = tr("optimize.queued"), fontSize = 12, color = "on_surface_variant" }))
+  end
+
+  local buttons = {
+    ui.button({ key = "optback", text = tr("back"), glyph = "chevron-left", variant = "ghost",
+      onClick = function() optCfg = nil; render() end }),
+  }
+  for _, w in ipairs(status) do
+    table.insert(buttons, w)
+  end
+  table.insert(buttons, ui.box({ flexGrow = 1 }))
+  if o.hasOriginal and not busy and not queued then
+    table.insert(buttons, ui.button({ key = "optrestore", text = tr("optimize.restore"), glyph = "arrow-back-up",
+      variant = "ghost", onClick = function()
+        sendCommand({ action = "restore-original", path = path })
+      end }))
+  end
+  if busy or queued then
+    table.insert(buttons, ui.button({ key = "optcancel", text = tr("optimize.cancel"), glyph = "x", variant = "outline",
+      onClick = function() sendCommand({ action = "optimize-cancel", path = path }) end }))
+  else
+    table.insert(buttons, ui.button({ key = "optgo", text = tr("optimize.start"), glyph = "bolt", variant = "primary",
+      enabled = not o.loading and o.error == nil, onClick = function()
+        sendCommand({ action = "optimize", path = path, params = optParams(o) })
+      end }))
+  end
+
+  return ui.column({ key = "optimize", flexGrow = 1, gap = 12, align = "stretch" }, {
+    ui.row({ gap = 8, align = "center" }, {
+      ui.label({ text = o.item.title, fontSize = 15, fontWeight = "bold", color = "on_surface", maxLines = 1, flexGrow = 1 }),
+      ui.label({ text = tr("optimize.title"), color = "on_surface_variant", fontSize = 12, maxLines = 1 }),
+    }),
+    ui.scroll({ key = "optscroll", flexGrow = 1 }, { ui.column({ gap = 10, align = "stretch" }, body) }),
+    ui.row({ align = "center", gap = 8 }, buttons),
+  })
+end
+
 local function detailView()
   if crop ~= nil and preview and crop.item.id == preview.id then
     return cropView()
   end
   if weCfg ~= nil and preview and weCfg.item.id == preview.id then
     return weSettingsView()
+  end
+  if optCfg ~= nil and preview and optCfg.item.id == preview.id then
+    return optimizeView()
   end
   local item = preview
   local busyHere = download ~= nil and download.item.id == item.id
@@ -1510,6 +1789,12 @@ local function detailView()
   else
     table.insert(actions, ui.button({ key = "download", glyph = "download", variant = "outline", text = tr("download"),
       enabled = download == nil, onClick = function() startDownload(item, false) end }))
+  end
+  if item.kind == "video" and local_ then
+    local working = optRunning(item.path) or optQueued(item.path)
+    table.insert(actions, ui.button({ key = "optimize", glyph = "bolt", variant = "outline",
+      text = if working then tr("optimize.working") else tr("optimize.button"), tooltip = tr("optimize.tooltip"),
+      onClick = function() openOptimize(item) end }))
   end
   if item.kind == "live" then
     table.insert(actions, ui.button({ key = "wesettings", glyph = "adjustments", variant = "outline", text = tr("we.settings"),
@@ -1601,6 +1886,45 @@ noctalia.state.watch("current", function(value)
   end
 end)
 
+noctalia.state.watch("suspended", function(value)
+  suspendedState = if type(value) == "table" then value else nil
+  render()
+end)
+
+noctalia.state.watch("optimize", function(value)
+  optState = if type(value) == "table" then value else nil
+  readOptProgress()
+  if optState and optState.path then
+    panel.setNeedsFrameTick(true)
+  end
+  render()
+end)
+
+noctalia.state.watch("optimizeResult", function(value)
+  if type(value) ~= "table" then
+    return
+  end
+  -- the file changed: sizes in the grid, and the open optimize view shows the new facts
+  if preview and preview.path == value.path and type(value.newPath) == "string" then
+    preview.path = value.newPath
+    if value.restored then
+      preview.optimized = false
+    elseif value.ok and not value.skipped then
+      preview.optimized = true
+    end
+  end
+  if optCfg and (optCfg.item.path == value.path or optCfg.item.path == value.newPath) then
+    if type(value.newPath) == "string" then
+      optCfg.item.path = value.newPath
+    end
+    loadOptInfo(optCfg)
+  end
+  if sourceGroup() == "library" or sourceGroup() == "favorites" then
+    fetchItems()
+  end
+  render()
+end)
+
 function onOpen(_context)
   closeButton = noctalia.getSetting("shell.show_close_buttons") ~= false
   loadFavorites()
@@ -1610,6 +1934,10 @@ function onOpen(_context)
     categories = {}
   end
   current = noctalia.state.get("current") or current
+  local sus = noctalia.state.get("suspended")
+  suspendedState = if type(sus) == "table" then sus else nil
+  local opt = noctalia.state.get("optimize")
+  optState = if type(opt) == "table" then opt else nil
   -- Leftover preview frames; thumbnails are pruned by walls.py (prune_thumbs).
   noctalia.runAsync({ "rm", "-rf", FRAMES_DIR })
   if #items == 0 and not loading then
@@ -1634,9 +1962,21 @@ function onFrameTick(deltaMs)
     fetchCategories()
     fetchItems()
   end
-  if download == nil and anim == nil then
+  local optBusy = type(optState) == "table" and optState.path ~= nil
+  if download == nil and anim == nil and not optBusy then
     panel.setNeedsFrameTick(false)
     return
+  end
+  if optBusy then
+    optPollMs += deltaMs
+    if optPollMs >= 500 then
+      optPollMs = 0
+      local before = optProgress
+      readOptProgress()
+      if optProgress ~= before then
+        render()
+      end
+    end
   end
   if download ~= nil then
     pollMs += deltaMs
