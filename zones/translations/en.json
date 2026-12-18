@@ -1,0 +1,99 @@
+{
+	"settings": {
+		"osd_on_layout_change": {
+			"label": "OSD on layout change",
+			"description": "Show an on-screen display when the active layout changes."
+		}
+	},
+	"editor": {
+		"title": "Zone Editor",
+		"unit_pct": "%",
+		"unit_px": "px",
+		"width_placeholder": "Width",
+		"height_placeholder": "Height",
+		"apply": "Apply",
+		"apply_tooltip": "Apply the typed dimensions to the focused zone",
+		"unit_tooltip": "Unit for the focused zone dimensions: % or px",
+		"focus_prefix": "Focus: ",
+		"px_suffix": " px",
+		"invalid_dim": "Invalid dimension value",
+		"invalid_dim_width": "Invalid dimension value (width: {value})",
+		"invalid_dim_height": "Invalid dimension value (height: {value})",
+		"no_usable_area": "Usable area not available from the daemon: px conversion is estimated.",
+		"split_h": "Split H (s)",
+		"split_v": "Split V (S)",
+		"divider_left_tooltip": "Move divider further left/up",
+		"divider_right_tooltip": "Move divider further right/down",
+		"merge": "Merge (m)",
+		"delete": "Delete (d)",
+		"save": "Save",
+		"cancel": "Cancel",
+		"no_split_pair": "No split pair to merge (perform a split first).",
+		"cannot_delete_last_zone": "Cannot delete the only remaining zone.",
+		"zone_too_small": "Zone too small to split: each half must be at least {min} px (FancyZones minimum).",
+		"save_rejected": "Save rejected: {error}",
+		"mailbox_write_failed": "Could not write the request to the daemon mailbox.",
+		"layout_custom": "Custom layout",
+		"layout_custom_of": "Custom of {id}",
+		"zone_name": "Zone {index}",
+		"split_h_tooltip": "Split the focused zone into left/right halves (s)",
+		"split_v_tooltip": "Split the focused zone into top/bottom halves (S)",
+		"merge_tooltip": "Merge the focused zone with its split sibling (m)",
+		"delete_tooltip": "Delete the focused zone (d); remaining zones reflow to fill the space",
+		"save_tooltip": "Save the layout and apply it to the focused window",
+		"cancel_tooltip": "Close the editor without saving",
+		"layout_name_placeholder": "Layout name",
+		"layout_name_tooltip": "Name of the layout to save",
+		"zone_delete_tooltip": "Delete this zone (remaining zones reflow to fill the space)"
+	},
+	"panel": {
+		"close_tooltip": "Close",
+		"error_prefix": "Error: ",
+		"loading_layouts": "Loading layouts from the daemon…",
+		"no_focused_window": "No focused window",
+		"active_layout_prefix": "Active layout: ",
+		"workspace_prefix": "Workspace: ",
+		"workspace_layouts_title": "Current workspace layout",
+		"no_layouts": "No layouts available (layout.list is empty).",
+		"layout_tooltip": "id: {id} · {zones} zones · {source}",
+		"layout_rightclick_hint": "right-click: edit/delete",
+		"menu_edit": "Edit",
+		"menu_delete": "Delete",
+		"delete_error": "layout.delete: {error}",
+		"new_layout": "New layout",
+		"new_layout_tooltip": "Create a new personal layout with the visual editor",
+		"default_preset_title": "Default preset",
+		"default_preset_note": "The daemon does not expose a command to set defaultLayoutId: “Apply as default” creates a global binding (output/workspace = null), which acts as the default for all workspaces.",
+		"global_binding_tooltip": "Global binding: applies to all workspaces",
+		"workspace_mode_title": "Workspace mode",
+		"visual_editor": "Visual editor",
+		"visual_editor_tooltip": "Open the visual zone editor",
+		"refresh": "Refresh",
+		"refresh_tooltip": "Re-reads layouts and status from the daemon",
+		"settings": "Settings",
+		"settings_tooltip": "Opens the plugin settings page",
+		"apply_error": "layout.apply: {error}",
+		"mode_error": "workspace-set-layout: {error}",
+		"unknown_error": "unknown error",
+		"editor_open_error": "editor.open: {error}"
+	},
+	"widget": {
+		"tooltip": "Umbriel FancyZones — click: layout, workspace mode, editor"
+	},
+	"bridge": {
+		"unknown_error": "unknown error"
+	},
+	"eula": {
+		"title": "Umbriel FancyZones — PEFL v1.0 License",
+		"body": "This license (Personal and Educational Free License) must be explicitly approved. Free personal/educational use; corporate/business use is prohibited without written authorization and fee (contact: rubens@rainelli.it). Approval is valid for 7 days. Full text: LICENSE file.",
+		"accept": "I accept",
+		"decline": "I decline",
+		"error_state_path": "Could not save EULA approval: state path not resolvable.",
+		"error_write_failed": "Could not save EULA approval: writing the state file failed.",
+		"declined": "PEFL license not approved: software use is not allowed without explicit approval (Clause 3)."
+	},
+	"transport": {
+		"invalid_response": "invalid response",
+		"timeout": "daemon timeout"
+	}
+}

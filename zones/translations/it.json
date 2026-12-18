@@ -1,0 +1,99 @@
+{
+	"settings": {
+		"osd_on_layout_change": {
+			"label": "OSD al cambio layout",
+			"description": "Mostra un OSD a schermo quando il layout attivo cambia."
+		}
+	},
+	"editor": {
+		"title": "Editor zone",
+		"unit_pct": "%",
+		"unit_px": "px",
+		"width_placeholder": "Larghezza",
+		"height_placeholder": "Altezza",
+		"apply": "Applica",
+		"apply_tooltip": "Applica le dimensioni digitate alla zona focus",
+		"unit_tooltip": "Unità per le dimensioni della zona focus: % o px",
+		"focus_prefix": "Focus: ",
+		"px_suffix": " px",
+		"invalid_dim": "Valore dimensione non valido",
+		"invalid_dim_width": "Valore dimensione non valido (larghezza: {value})",
+		"invalid_dim_height": "Valore dimensione non valido (altezza: {value})",
+		"no_usable_area": "Usable area non disponibile dal daemon: conversione px stimata.",
+		"split_h": "Split H (s)",
+		"split_v": "Split V (S)",
+		"divider_left_tooltip": "Divisore più a sinistra/alto",
+		"divider_right_tooltip": "Divisore più a destra/basso",
+		"merge": "Merge (m)",
+		"delete": "Delete (d)",
+		"save": "Salva",
+		"cancel": "Annulla",
+		"no_split_pair": "Nessuna coppia di split da unire (esegui prima uno split).",
+		"cannot_delete_last_zone": "Impossibile eliminare l'unica zona restante.",
+		"zone_too_small": "Zona troppo piccola per lo split: ogni metà deve misurare almeno {min} px (minimo FancyZones).",
+		"save_rejected": "Salvataggio rifiutato: {error}",
+		"mailbox_write_failed": "Impossibile scrivere la richiesta nella mailbox del daemon.",
+		"layout_custom": "Layout custom",
+		"layout_custom_of": "Custom di {id}",
+		"zone_name": "Zona {index}",
+		"split_h_tooltip": "Divide la zona focus in due metà sinistra/destra (s)",
+		"split_v_tooltip": "Dividi la zona focus in due metà alta/bassa (S)",
+		"merge_tooltip": "Unisci la zona focus col suo sibling di split (m)",
+		"delete_tooltip": "Elimina la zona focus (d); le zone rimanenti si ricompongono riempiendo lo spazio",
+		"save_tooltip": "Salva il layout e lo applica alla finestra focus",
+		"cancel_tooltip": "Chiude l'editor senza salvare",
+		"layout_name_placeholder": "Nome layout",
+		"layout_name_tooltip": "Nome del layout da salvare",
+		"zone_delete_tooltip": "Elimina questa zona (le zone rimanenti si ricompongono riempiendo lo spazio)"
+	},
+	"panel": {
+		"close_tooltip": "Chiudi",
+		"error_prefix": "Errore: ",
+		"loading_layouts": "Caricamento layout dal daemon…",
+		"no_focused_window": "Nessuna finestra focus",
+		"active_layout_prefix": "Layout attivo: ",
+		"workspace_prefix": "Workspace: ",
+		"workspace_layouts_title": "Layout del workspace attuale",
+		"no_layouts": "Nessun layout disponibile (layout.list vuoto).",
+		"layout_tooltip": "id: {id} · {zones} zone · {source}",
+		"layout_rightclick_hint": "tasto destro: modifica/elimina",
+		"menu_edit": "Modifica",
+		"menu_delete": "Elimina",
+		"delete_error": "layout.delete: {error}",
+		"new_layout": "Nuovo layout",
+		"new_layout_tooltip": "Crea un nuovo layout personale con l'editor visuale",
+		"default_preset_title": "Preset di default",
+		"default_preset_note": "Il daemon non espone un comando per impostare defaultLayoutId: «Applica come default» crea un binding globale (output/workspace = null), che funge da default per tutti i workspace.",
+		"global_binding_tooltip": "Binding globale: vale per tutti i workspace",
+		"workspace_mode_title": "Modalità workspace",
+		"visual_editor": "Editor visuale",
+		"visual_editor_tooltip": "Apri l'editor visuale delle zone",
+		"refresh": "Aggiorna",
+		"refresh_tooltip": "Rilegge layout e stato dal daemon",
+		"settings": "Impostazioni",
+		"settings_tooltip": "Apre la pagina impostazioni del plugin",
+		"apply_error": "layout.apply: {error}",
+		"mode_error": "workspace-set-layout: {error}",
+		"unknown_error": "errore sconosciuto",
+		"editor_open_error": "editor.open: {error}"
+	},
+	"widget": {
+		"tooltip": "Umbriel FancyZones — click: layout, modalità workspace, editor"
+	},
+	"bridge": {
+		"unknown_error": "errore sconosciuto"
+	},
+	"eula": {
+		"title": "Umbriel FancyZones — Licenza PEFL v1.0",
+		"body": "Questa licenza d'uso (Personal and Educational Free License) deve essere approvata esplicitamente. Uso personale/educativo gratuito; uso corporate/aziendale vietato senza autorizzazione scritta e corrispettivo (contatto: rubens@rainelli.it). L'approvazione è valida 7 giorni. Testo completo: file LICENSE.",
+		"accept": "Accetto",
+		"decline": "Rifiuto",
+		"error_state_path": "Impossibile salvare l'approvazione EULA: percorso di stato non risolvibile.",
+		"error_write_failed": "Impossibile salvare l'approvazione EULA: scrittura del file di stato fallita.",
+		"declined": "Licenza PEFL non approvata: l'uso del software non è consentito senza approvazione esplicita (Clausola 3)."
+	},
+	"transport": {
+		"invalid_response": "risposta non valida",
+		"timeout": "timeout del daemon"
+	}
+}
