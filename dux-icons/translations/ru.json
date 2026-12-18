@@ -1,0 +1,227 @@
+{
+  "title": "Dux Icons",
+  "subtitle": "Настройка и перегенерация динамических Material-иконок",
+  "settings": {
+    "poll_interval_ms": {
+      "label": "Интервал проверки палитры (мс)",
+      "description": "Как часто фоновый сервис проверяет смену активной палитры Noctalia при включенной автосинхронизации."
+    },
+    "notify_on_rebuild": {
+      "label": "Показывать уведомления о сборке",
+      "description": "Отправлять уведомление после завершения перегенерации Dux Icons или при ошибке."
+    }
+  },
+  "auto_sync": {
+    "short": "Авто"
+  },
+  "tab": {
+    "style": "Стиль",
+    "colors": "Цвета",
+    "advanced": "Продвинутые"
+  },
+  "preview": {
+    "heading": "Превью текущей темы",
+    "tile_tooltip": "Цвет плитки: {hex}",
+    "glyph_tooltip": "Цвет глифа: {hex}",
+    "empty": "В целевой папке пока нет собранной темы. Нажми «Перегенерировать».",
+    "no_icons": "Файл index.theme найден, но векторные иконки для превью отсутствуют."
+  },
+  "theme": {
+    "none": "не задана",
+    "inactive_title": "Системная тема сейчас: «{current}» (ожидается «{target}»)",
+    "activate_note": "Активация обновит gsettings org.gnome.desktop.interface icon-theme, gtk-3.0/settings.ini и gtk-4.0/settings.ini."
+  },
+  "action": {
+    "activate_theme": "Активировать тему",
+    "plugin_settings": "Настройки плагина",
+    "pick_color": "Выбрать",
+    "show_command": "Команда",
+    "hide_command": "Скрыть CLI",
+    "copy": "Копировать",
+    "reset": "Сбросить",
+    "confirm_reset": "Подтвердить сброс",
+    "regenerate": "Перегенерировать",
+    "apply_regenerate": "Сохранить и перегенерировать",
+    "regenerating": "Сборка..."
+  },
+  "command": {
+    "heading": "Точная команда dux-icons"
+  },
+  "status": {
+    "building": "Перегенерация темы Dux Icons...",
+    "rebuilt": "Тема перегенерирована за {ms} мс.",
+    "build_failed": "Ошибка сборки Dux Icons.",
+    "save_failed": "Не удалось сохранить конфигурацию плагина.",
+    "activating": "Установка «{theme}» как системной темы иконок...",
+    "activated": "Тема «{theme}» активирована в {targets}.",
+    "command_copied": "Точная команда dux-icons скопирована в буфер обмена.",
+    "pending_changes": "Настройки сохранены. Нажми «Сохранить и перегенерировать» для сборки.",
+    "confirm_reset": "Нажми «Подтвердить сброс» еще раз, чтобы вернуть настройки по умолчанию.",
+    "reset_done": "Сброшено к значениям по умолчанию. Нажми «Перегенерировать»."
+  },
+  "notify": {
+    "rebuilt": "Тема иконок перегенерирована за {ms} мс.",
+    "theme_activated": "Системная тема иконок изменена на {theme}."
+  },
+  "style": {
+    "shape_label": "Форма плитки (--shape)",
+    "shape_desc": "Геометрическая маска плиток для иконок приложений, папок и стандартных файлов.",
+    "app_style_label": "Стиль иконок приложений (--app-style)",
+    "files_style_label": "Стиль папок и файлов (--files-style)",
+    "finishes_label": "Эффекты поверхности",
+    "finishes_desc": "Настройка градиента, блика по краю, 3D-тени и общей интенсивности эффектов."
+  },
+  "shape": {
+    "squircle": "Сквиркл",
+    "circle": "Круг",
+    "rounded": "Скругленный",
+    "square": "Квадрат",
+    "hexagon": "Шестиугольник",
+    "cookie": "Печенье",
+    "clover": "Клевер"
+  },
+  "app_style": {
+    "color": "Цветные",
+    "tinted": "Тонированные",
+    "themed": "В цвет темы",
+    "monochrome": "Монохром",
+    "glass": "Стекло"
+  },
+  "app_style_desc": {
+    "color": "Сохраняет оригинальные цветные логотипы приложений поверх плитки.",
+    "tinted": "Перекрашивает логотипы в оттенки между цветом плитки и цветом глифа.",
+    "themed": "Рисует все приложения одноцветным глифом на плитке в цвете темы.",
+    "monochrome": "Рисует приложения одноцветным глифом с нейтральным монохромным контрастом.",
+    "glass": "Рисует глифы на полупрозрачной матовой стеклянной плитке с бликом."
+  },
+  "files_style": {
+    "standard": "Стандартный",
+    "color": "Цветной"
+  },
+  "files_style_desc": {
+    "standard": "Рисует папки, разделы и типы файлов на общей плитке темы.",
+    "color": "Рисует папки без плитки и цветные типы файлов по категориям, подстроенные под оттенок темы."
+  },
+  "colors": {
+    "tile_mode_label": "Раскраска плиток приложений",
+    "tile_mode_inactive_note": "Индивидуальные плитки работают только в режимах «Цветные» и «Тонированные» (сейчас: {style}).",
+    "logo_source_label": "Выбор цвета логотипа",
+    "tile_style_label": "Насыщенность плиток",
+    "tile_tone_label": "Своя светлота плиток",
+    "tile_tone_desc": "Задает фиксированный тон плиток (0-100) вместо автоматического для темной/светлой темы.",
+    "source_label": "Источник цветов",
+    "source_desc": "Брать живую палитру из Noctalia или задать свои hex-цвета вручную.",
+    "tile_role_label": "Роль цвета плитки",
+    "tile_role_desc": "Токен палитры Noctalia для флага --tile.",
+    "glyph_role_label": "Роль цвета глифа",
+    "glyph_role_desc": "Токен палитры Noctalia для флага --glyph.",
+    "custom_tile_label": "Цвет плитки (--tile)",
+    "custom_tile_desc": "Базовый цвет заливки плиток и фонов темы.",
+    "custom_glyph_label": "Цвет глифа (--glyph)",
+    "custom_glyph_desc": "Цвет символов и монохромных значков.",
+    "back_label": "Свой цвет подложки (--back)",
+    "back_desc": "По умолчанию dux-icons делает подложку на 12 тонов темнее цвета плитки.",
+    "back_color_label": "Hex-цвет подложки",
+    "tiles_file_label": "Свой JSON плиток (--tiles)",
+    "tiles_file_desc": "Необязательный путь к ручному JSON; если задан, переопределяет встроенный Edge Match / App Tonal / Ring.",
+    "tiles_file_placeholder": "~/.config/dux-icons/tiles.json (необязательно)"
+  },
+  "tile_color": {
+    "theme": "Тема",
+    "edge": "Edge Match",
+    "app": "Под логотип",
+    "ring": "Кольцо"
+  },
+  "tile_color_desc": {
+    "theme": "Все приложения используют единый цвет плитки от темы.",
+    "edge": "Подбирает фон плитки точно под подложку каждого приложения без двойной рамки (или цвет логотипа, если подложки нет).",
+    "app": "Красит плитку каждого приложения в оттенок его логотипа, гармонизированный с темой.",
+    "ring": "Нейтральная плитка с цветным кольцом в фирменном оттенке приложения."
+  },
+  "logo_source": {
+    "score": "Яркий",
+    "common": "Частый"
+  },
+  "logo_source_desc": {
+    "score": "Выбирает наиболее выразительный фирменный оттенок логотипа.",
+    "common": "Берет цвет, занимающий наибольшую площадь иконки."
+  },
+  "tile_style": {
+    "tonal": "Тональный",
+    "content": "Насыщенный",
+    "neutral": "Нейтральный"
+  },
+  "tile_style_desc": {
+    "tonal": "Мягко ограничивает насыщенность, чтобы иконки в доке выглядели цельно.",
+    "content": "Сохраняет полную естественную насыщенность цвета логотипа.",
+    "neutral": "Оставляет плитки почти нейтральными с легким оттенком бренда."
+  },
+  "color_source": {
+    "noctalia": "Палитра Noctalia",
+    "custom": "Свои hex-цвета"
+  },
+  "role": {
+    "primary": "primary",
+    "secondary": "secondary",
+    "tertiary": "tertiary",
+    "primary_container": "primary_container",
+    "secondary_container": "secondary_container",
+    "surface_container": "surface_container",
+    "on_primary": "on_primary",
+    "on_secondary": "on_secondary",
+    "on_tertiary": "on_tertiary",
+    "on_primary_container": "on_primary_container",
+    "on_secondary_container": "on_secondary_container",
+    "on_surface": "on_surface"
+  },
+  "adv": {
+    "rendering_label": "Флаги обработки иконок",
+    "rendering_desc": "Точные переключатели, передаваемые напрямую в CLI dux-icons при сборке.",
+    "dux_apps_label": "Иконки приложений Dux Labs",
+    "dux_apps_desc": "Управляет перекраской иконок dev.duxlabs.* в цветном режиме.",
+    "fallback_label": "Запасные темы и порог растра",
+    "fallback_desc": "Замена мелких растровых иконок на векторные и список тем для наследования.",
+    "output_label": "Имя темы и выходная папка",
+    "output_desc": "Оставь пустым для путей по умолчанию ($XDG_DATA_HOME/icons/dux-icons)."
+  },
+  "own_tile": {
+    "theme": "Тема",
+    "deep": "Глубокий",
+    "auto": "Авто"
+  },
+  "opt": {
+    "off": "Выкл",
+    "gradient_label": "Градиент плитки (--gradient)",
+    "gradient_desc": "Плавный переход плитки от более светлого верха к темному низу.",
+    "highlight_label": "Блик по краю (--highlight)",
+    "highlight_desc": "Тонкая внутренняя обводка со светлым верхом и мягкой тенью снизу.",
+    "shadow_label": "3D-тень (--shadow)",
+    "shadow_desc": "Слегка уменьшает плитку и добавляет мягкую тень снизу.",
+    "finish_strength_label": "Сила эффектов (--finish-strength)",
+    "finish_strength_desc": "0 выключает градиент/блик/тень, 50 по умолчанию, 100 удваивает эффект (также задает матовость стекла).",
+    "auto_cutout_label": "Автовырез глифа (--auto-cutout)",
+    "auto_cutout_desc": "Извлекает читаемый силуэт из растровых логотипов, если нет готового выреза.",
+    "initials_label": "Инициалы вместо пустых (--initials)",
+    "initials_desc": "Рисует первую букву или цифру названия на плитке, если иконка не найдена.",
+    "optical_size_label": "Оптический размер (--optical-size)",
+    "optical_size_desc": "Масштабирует и центрирует логотипы по визуальному весу, а не по рамке.",
+    "plate_bleed_label": "Заполнение подложкой (--plate-bleed)",
+    "plate_bleed_desc": "Растягивает логотипы со своей подложкой до краев плитки вместо двойной рамки.",
+    "small_sizes_label": "Мелкие размеры для панелей (--small-sizes)",
+    "small_sizes_desc": "Генерирует плоские иконки 16, 22 и 24 px для компактных панелей.",
+    "symbolic_label": "Символьные иконки (--symbolic)",
+    "symbolic_desc": "Создает <app>-symbolic иконки, которые панели могут перекрашивать динамически.",
+    "folder_colors_label": "Цветные папки (--folder-colors)",
+    "folder_colors_desc": "Генерирует folder-red, folder-blue и другие варианты цветов папок для файловых менеджеров.",
+    "own_tile_label": "Плитка Dux (--own-tile)",
+    "own_tone_label": "Своя светлота Dux (--own-tone)",
+    "own_tone_desc": "Целевая светлота CIELAB (0-100) для перекрашенных иконок dev.duxlabs.*.",
+    "min_raster_label": "Мин. размер растра (--min-raster)",
+    "min_raster_desc": "Заменяет растровые иконки меньше указанного размера векторными из установленных тем.",
+    "inherits_label": "Наследуемые темы (--inherits)",
+    "inherits_desc": "Список тем через запятую для иконок, которых нет в Dux Icons (hicolor всегда последний).",
+    "inherits_placeholder": "Papirus-Dark,Adwaita",
+    "theme_name_label": "Отображаемое имя (--name)",
+    "out_dir_label": "Папка вывода (--out)"
+  }
+}
