@@ -1,6 +1,8 @@
 * OS-Finder
 A little icon on your bar based on your operating system
 
+[[file:./thumbnail.webp]]
+
 ** Plugin
 
 | Field   | Value                 |
@@ -22,3 +24,6 @@ This plugin exposes no actions
 
 ** Notes
 A cute little icon on your bar
+
+** Screenshot
+[[file:screenshot.png]]
