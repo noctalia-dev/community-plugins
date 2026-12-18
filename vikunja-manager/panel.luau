@@ -36,10 +36,16 @@ local projectIndex = 0
 local bucketIndex = 0
 local addText = ""
 local addKey = 0
-local addDueDays = tonumber(noctalia.getConfig("add_due_default")) or 0
-local addDueText = tostring(addDueDays)
+local addDueDefault = tonumber(noctalia.getConfig("add_due_default")) or 0
+local addDueDays = addDueDefault
+local addDueText = ""
 local addDueKey = 0
 local addDueCustom = false
+-- A non-preset default (only reachable by hand-editing the setting) starts
+-- in Custom mode so the select and the days field agree.
+if addDueDays ~= 0 and addDueDays ~= 1 and addDueDays ~= 3 and addDueDays ~= 7 then
+  addDueCustom = true
+end
 local focusedField = "title"
 local focusRev = 0
 local addPriority = math.max(0, math.min(5, math.floor(tonumber(noctalia.getConfig("add_priority_default")) or 0)))
@@ -62,8 +68,10 @@ local sortBy = "due"       -- due, priority, title
 local sortOrder = "asc"    -- asc, desc
 do
   local configuredSort = noctalia.getConfig("default_sort")
-  if configuredSort == "priority" or configuredSort == "title" or configuredSort == "completed" then
+  if configuredSort == "priority" or configuredSort == "title" then
     sortBy = configuredSort
+  elseif configuredSort == "completed" and filterDone then
+    sortBy = "completed"
   end
   local configuredOrder = noctalia.getConfig("default_sort_order")
   if configuredOrder == "desc" then
@@ -332,13 +340,28 @@ local function dueOffsetIndex()
   if addDueDays == 1 then return 1 end
   if addDueDays == 3 then return 2 end
   if addDueDays == 7 then return 3 end
-  return 0
+  if addDueDays == 0 then return 0 end
+  return 4
 end
 
 local function dueOffsetDays(index)
   local values = { 0, 1, 3, 7 }
   local position = (tonumber(index) or 0) + 1
   return values[position] or 0
+end
+
+-- The custom days field is a digits-only input between static "+" and
+-- "days" labels, so the caret lands between them and neither can be deleted.
+local function dueDigits(text)
+  return (tostring(text or ""):gsub("[^%d]", ""))
+end
+
+local function clampedDueDays(text)
+  local digits = dueDigits(text)
+  if digits == "" then
+    return nil
+  end
+  return math.max(0, math.min(365, math.floor(tonumber(digits) or 0)))
 end
 
 local function addPriorityOptions()
@@ -784,14 +807,17 @@ local function bulkToolbar(busy)
 end
 
 local function filterSortToolbar()
-  local sortByOptions = { tr("panel.sort_due"), tr("panel.sort_priority"), tr("panel.sort_title"), tr("panel.sort_completed") }
+  local sortByOptions = { tr("panel.sort_due"), tr("panel.sort_priority"), tr("panel.sort_title") }
+  if filterDone then
+    table.insert(sortByOptions, tr("panel.sort_completed"))
+  end
   local sortOrderOptions = { tr("panel.sort_asc"), tr("panel.sort_desc") }
   local sortIndex = 0
   if sortBy == "priority" then
     sortIndex = 1
   elseif sortBy == "title" then
     sortIndex = 2
-  elseif sortBy == "completed" then
+  elseif sortBy == "completed" and filterDone then
     sortIndex = 3
   end
   return ui.row({ gap = 8, align = "center", padding = 6, fill = "surface_container/0.3", radius = 8 }, {
@@ -991,6 +1017,104 @@ render = function()
     soon = tonumber(stats.soon) or 0,
   }))
 
+  -- The due box is always 130 wide (enough for "Tomorrow" uncropped) and
+  -- always contains the preset select. In Custom mode the days input is
+  -- translated over the select's text, leaving its arrow exposed: the
+  -- arrow still opens the identical native preset dropdown (no layout
+  -- shift), and nothing to the right (bucket select, Add button) ever
+  -- moves or resizes when toggling Custom.
+  -- Suffix for the custom days field. The host caches translations at
+  -- plugin load, so a newly added key resolves to its raw name until
+  -- the plugin is reloaded; fall back to deriving it from the existing
+  -- "+3 days" label in that case.
+  local dueDaysSuffix = tr("panel.due_days_suffix")
+  if dueDaysSuffix == "panel.due_days_suffix" then
+    dueDaysSuffix = tr("panel.due_offset_3_days"):gsub("^%+?3%s+", "")
+  end
+
+
+  local addColumnChildren = {
+    ui.row({ gap = 8, align = "center" }, {
+      ui.select({
+        options = addPriorityOptions(),
+        selectedIndex = addPriority,
+        width = 110,
+        controlSize = "sm",
+        onChange = "onAddPriorityChange",
+      }),
+      ui.select({
+        options = projectOptions(),
+        selectedIndex = projectIndex,
+        placeholder = "—",
+        width = 160,
+        controlSize = "sm",
+        onChange = "onProjectChange",
+      }),
+      ui.row({ gap = 0, width = 130, clip = true, align = "center" }, {
+        ui.select({
+          options = dueOffsetLabels(),
+          selectedIndex = dueOffsetIndex(),
+          width = 130,
+          controlSize = "sm",
+          onChange = "onAddDueChange",
+        }),
+        addDueCustom and ui.column({ gap = 0, width = 85, align = "start", translateX = -130 }, {
+          ui.row({ gap = 1, width = 85, align = "center", fill = "surface_container", radius = 6 }, {
+            ui.spacer({ width = 2, flexGrow = 0 }),
+            ui.label({ text = "+", fontSize = 16, color = "on_surface_variant", width = 12, maxLines = 1, textAlign = "end" }),
+            ui.input({
+              key = `add-due-{addDueKey}`,
+              value = addDueText,
+              placeholder = tostring(addDueDefault),
+              width = 70,
+              controlSize = "sm",
+              frameVisible = false,
+              translateX = -12,
+              focus = true,
+              onChange = "onAddDueTextChange",
+              onSubmit = "onAddSubmit",
+            }),
+            ui.label({ text = dueDaysSuffix, fontSize = 11, color = "on_surface_variant", width = 20, maxLines = 1, textAlign = "end", translateX = -40 }),
+          }),
+          ui.box({ height = 1, width = 27, fill = "outline_variant", translateY = -7, translateX = 14 }),
+        }) or ui.spacer({ width = 0, flexGrow = 0 }),
+      }),
+      -- minWidth floor: the bucket box must never shrink when the due box
+      -- changes mode (its select is 150 wide in both modes).
+      ui.row({ width = 150, minWidth = 150, flexGrow = 0, visible = #(snapshot.addBuckets or {}) > 0 }, {
+        ui.select({
+          options = bucketOptions(),
+          selectedIndex = bucketIndex,
+          placeholder = tr("panel.bucket_any"),
+          width = 150,
+          flexGrow = 0,
+          controlSize = "sm",
+          onChange = "onBucketChange",
+        }),
+      }),
+      ui.row({ flexGrow = 0, minWidth = 60 }, {
+        ui.button({
+          text = tr("panel.add_button"),
+          glyph = "plus",
+          variant = "primary",
+          controlSize = "sm",
+          enabled = #(snapshot.projects or {}) > 0,
+          onClick = "onAddSubmit",
+        }),
+      }),
+    }),
+  }
+  table.insert(addColumnChildren, ui.input({
+    key = `add-{addKey}-{focusRev}`,
+    value = addText,
+    placeholder = tr("panel.add_placeholder"),
+    flexGrow = 1,
+    controlSize = "sm",
+    focus = focusedField == "title",
+    onChange = "onAddChange",
+    onSubmit = "onAddSubmit",
+  }))
+
   local children = {
     ui.row({ align = "center", gap = 10 }, {
       ui.image({
@@ -1031,73 +1155,7 @@ render = function()
       padding = 10,
       gap = 8,
       align = "stretch",
-    }, {
-      ui.row({ gap = 8, align = "center" }, {
-        ui.select({
-          options = addPriorityOptions(),
-          selectedIndex = addPriority,
-          width = 110,
-          controlSize = "sm",
-          onChange = "onAddPriorityChange",
-        }),
-        ui.select({
-          options = projectOptions(),
-          selectedIndex = projectIndex,
-          placeholder = "—",
-          width = 170,
-          controlSize = "sm",
-          onChange = "onProjectChange",
-        }),
-        addDueCustom and ui.input({
-          key = `add-due-{addDueKey}`,
-          value = addDueText,
-          placeholder = "0",
-          width = 92,
-          controlSize = "sm",
-          onChange = "onAddDueTextChange",
-        }) or ui.select({
-          options = dueOffsetLabels(),
-          selectedIndex = dueOffsetIndex(),
-          width = 120,
-          controlSize = "sm",
-          onChange = "onAddDueChange",
-        }),
-        addDueCustom and ui.button({
-          glyph = "chevron-down",
-          variant = "ghost",
-          controlSize = "sm",
-          width = 28,
-          onClick = "onAddDueBack",
-        }) or ui.spacer({ flexGrow = 0, width = 0 }),
-        ui.select({
-          options = bucketOptions(),
-          selectedIndex = bucketIndex,
-          placeholder = tr("panel.bucket_any"),
-          width = 150,
-          controlSize = "sm",
-          visible = #(snapshot.addBuckets or {}) > 0,
-          onChange = "onBucketChange",
-        }),
-        ui.button({
-          text = tr("panel.add_button"),
-          glyph = "plus",
-          variant = "primary",
-          controlSize = "sm",
-          enabled = #(snapshot.projects or {}) > 0,
-          onClick = "onAddSubmit",
-        }),
-      }),
-      ui.input({
-        key = `add-{addKey}-{focusRev}`,
-        value = addText,
-        placeholder = tr("panel.add_placeholder"),
-        flexGrow = 1,
-        controlSize = "sm",
-        focus = focusedField == "title",
-        onChange = "onAddChange",
-        onSubmit = "onAddSubmit",
-      }),
-    }),
+    }, addColumnChildren),
   }
   if not editingTaskId then
     table.insert(children, 2, filterSortToolbar())
@@ -1284,6 +1342,7 @@ end)
 function onOpen(_context)
   opened = true
   kanbanCompact = noctalia.getConfig("compact_default") == true
+  addDueDefault = tonumber(noctalia.getConfig("add_due_default")) or 0
   filterDone = noctalia.getConfig("show_completed_default") == true
   focusedField = "title"
   focusRev += 1
@@ -1370,9 +1429,13 @@ function onAddDueChange(index)
     return
   end
   if value >= 4 then
-    addDueCustom = true
-    addDueText = tostring(addDueDays)
-    addDueKey += 1
+    -- Only seed the days field when entering Custom from a preset;
+    -- re-picking Custom while already custom must keep the typed days.
+    if not addDueCustom then
+      addDueCustom = true
+      addDueText = ""
+      addDueKey += 1
+    end
   else
     addDueCustom = false
     addDueDays = dueOffsetDays(value)
@@ -1381,11 +1444,23 @@ function onAddDueChange(index)
 end
 
 function onAddDueTextChange(value)
-  addDueText = type(value) == "string" and value or ""
-end
-
-function onAddDueBack()
-  addDueCustom = false
+  local raw = type(value) == "string" and value or ""
+  -- Cap at 3 digits (max 365) so the typed numbers can never reach the
+  -- "days" label painted over the right side of the field.
+  local sanitized = dueDigits(raw):sub(1, 3)
+  addDueText = sanitized
+  local days = clampedDueDays(sanitized)
+  if days ~= nil then
+    addDueDays = days
+  end
+  if sanitized ~= raw then
+    -- Letters, pasted punctuation, etc.: recreate the field seeded
+    -- with the sanitized digits. Valid digit keystrokes keep the same
+    -- key (host text/cursor survive) but still re-render so the
+    -- underline tracks the digit count. (The "+"/"days" labels are
+    -- separate nodes, so they can never be deleted.)
+    addDueKey += 1
+  end
   render()
 end
 
@@ -1407,7 +1482,9 @@ function onAddSubmit()
   local bucket = selectedBucket()
   local dueDays = addDueDays
   if addDueCustom then
-    dueDays = math.max(0, math.min(365, math.floor(tonumber(addDueText) or 0)))
+    -- Empty field defaults to the configured default offset (the faint
+    -- placeholder number), matching what the placeholder shows.
+    dueDays = clampedDueDays(addDueText) or addDueDefault
   end
   send("add", {
     title = title,
@@ -1429,7 +1506,8 @@ function onProjectChange(index)
   projectIndex = math.max(0, math.floor(value))
   bucketIndex = 0
   addDueCustom = false
-  addDueText = "0"
+  addDueDays = 0
+  addDueText = ""
   addDueKey += 1
   addPriority = 0
   requestBuckets()
@@ -1695,6 +1773,9 @@ end
 
 function onFilterDoneChange(value)
   filterDone = value == "true"
+  if not filterDone and sortBy == "completed" then
+    sortBy = "due"
+  end
   if filterDone then
     send("load_done")
   end

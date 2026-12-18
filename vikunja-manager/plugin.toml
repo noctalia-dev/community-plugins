@@ -2,11 +2,12 @@
 # complete and postpone them, and a /vk launcher provider for quick capture.
 id = "ahutch000/vikunja-manager"
 name = "Vikunja"
-version = "1.0.9"
+version = "1.0.10"
 # 24 for the argument-array form of noctalia.runAsync (opening a task/project);
 # everything else is older: settings, state, noctalia.http, panel decl. UI with
 # closures (9), bar widget trees and the launcher provider.
-plugin_api = 43
+# 52 for translateX/clip (overlaying the custom due-days input on its select).
+plugin_api = 52
 author = "ahutch000"
 license = "MIT"
 dependencies = ["xdg-open"]

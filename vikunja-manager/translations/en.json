@@ -43,6 +43,8 @@
     "due_offset_3_days": "+3 days",
     "due_offset_7_days": "+7 days",
     "due_custom": "Custom",
+    "due_days_suffix": "days",
+
     "add_placeholder": "New task title…",
     "bucket_any": "No bucket",
     "bucket_other": "No bucket",

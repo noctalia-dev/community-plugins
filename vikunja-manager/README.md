@@ -104,8 +104,8 @@ amber for Medium, orange for High, red for Urgent and DO NOW. Action feedback
 
 The add controls are grouped in a box at the top of the panel. The top row holds the settings
 selectors — priority (None / Low / Medium / High / Urgent / DO NOW), project, due-offset menu
-(Today / Tomorrow / +3 days / +7 days / Custom — Custom turns the box into a typeable days field
-with a small arrow back to the menu), and the bucket selector when the project has a kanban view — followed
+(Today / Tomorrow / +3 days / +7 days / Custom — Custom covers the menu's text with a typeable
+days field while keeping its arrow, so the arrow still opens the preset menu), and the bucket selector when the project has a kanban view — followed
 by the **Add** button. The task title input sits on its own full-width row below them. Enter and the
 **Add** button do the same. New tasks are created with the chosen priority and due today at the due
 hour in the selected project (the **Default project** when none is selected). When the project has a
