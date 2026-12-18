@@ -1,8 +1,6 @@
 * OS-Finder
 A little icon on your bar based on your operating system
 
-[[file:./thumbnail.png]]
-
 ** Plugin
 
 | Field   | Value                 |
