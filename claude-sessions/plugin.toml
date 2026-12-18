@@ -1,7 +1,7 @@
 id = "lfdominguez/claude-sessions"
 name = "Claude Sessions"
-version = "1.7.4"
-plugin_api = 43
+version = "1.8.0"
+plugin_api = 56
 author = "lfdominguez"
 icon = "brain"
 license = "MIT"
