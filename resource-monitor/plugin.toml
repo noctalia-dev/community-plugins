@@ -1,7 +1,7 @@
 id = "ei-man/resource-monitor"
 name = "Resource Monitor"
 description = "Track live resource usage and inspect up to 24 hours of history to see which apps were busy during a spike."
-version = "0.12.0"
+version = "0.14.0"
 author = "ei-man"
 license = "MIT"
 plugin_api = 52
@@ -44,6 +44,13 @@ key = "docker"
 type = "bool"
 label_key = "settings.docker"
 description_key = "settings.containers"
+default = false
+
+[[setting]]
+key = "pss"
+type = "bool"
+label_key = "settings.pss"
+description_key = "settings.pss-info"
 default = false
 
 [[service]]

@@ -268,4 +268,4 @@ func summarize(rows window, q query) (report, error) {
 
 const reportUnits = "CPU, GPU, video and pressure in %. Pressure measures time with at least one stalled task. Latency in ms per completed read or write, averaged per sampling interval. Memory in bytes, transfers in bytes/s. Drive readBytes and written count bytes since boot or attachment."
 
-const reportScope = "Process I/O covers all drives. Device-specific read and write rankings estimate cgroup v2 activity, with no PID split. Coverage can be partial. Caching, permissions and child I/O affect attribution. Use device counters for totals."
+const reportScope = "Period totals are estimated bytes over observed intervals. Process memory uses RSS unless preferPSS is set, in which case readable PSS replaces RSS. Network app rankings cover all interfaces. Process I/O covers all drives. Device-specific read and write rankings estimate cgroup v2 activity, with no PID split. Coverage can be partial. Caching, permissions and child I/O affect attribution. Use device counters for totals."

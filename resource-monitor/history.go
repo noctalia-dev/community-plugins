@@ -55,6 +55,8 @@ type appTotal struct {
 // Blocks are immutable after publication. Only snapshots at distinct peaks and
 // the interval end survive compaction. App sums include every observation.
 type block struct {
+	seconds    float64
+	volumes    []volume
 	start, end float64
 	count      int
 	stats      map[string]statistic
@@ -112,6 +114,10 @@ func (b *block) size() int {
 	n := int(unsafe.Sizeof(*b)) + 16 + cap(b.frames) + cap(b.stamps)*8
 	n += cap(b.cores)*int(unsafe.Sizeof(statistic{})) + statsSize(b.stats) + indexSize(b.apps)
 	n += cap(b.groups) * int(unsafe.Sizeof(groupRate{}))
+	n += cap(b.volumes) * int(unsafe.Sizeof(volume{}))
+	for _, item := range b.volumes {
+		n += len(item.Metric) + len(item.App)
+	}
 	for _, g := range b.groups {
 		n += len(g.Name) + len(g.Drive)
 	}
@@ -169,6 +175,10 @@ func (apps applications) sums() map[string]values {
 
 func single(s sample, c *compressor) *block {
 	b := &block{start: s.Time, end: s.Time, count: 1, stats: map[string]statistic{}, stamps: []float64{s.Time}}
+	b.seconds = s.Seconds
+	if b.seconds <= 0 {
+		b.seconds = float64(s.Interval)
+	}
 	for key, v := range s.readings() {
 		b.stats[key] = statistic{v, 1, peak{v, s.Time}}
 	}
@@ -214,6 +224,7 @@ func combine(rows window, c *compressor) *block {
 		}
 	}
 	b.apps = sortedTotals(rows.appSums(nil))
+	b.volumes = rows.volumes()
 	for _, g := range rows.groupSums() {
 		b.groups = append(b.groups, g)
 	}

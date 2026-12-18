@@ -22,7 +22,7 @@ if noctalia.isDarkMode() then
     card[4] = accents[i]
   end
 end
-local function tile(view, card)
+local function tile(view, card, expandable, compact)
   local main, title, icon, color, alt = table.unpack(card)
   local active = table.find(alt, view.metric) ~= nil
   local key = active and (view.metric == "up" or view.metric == "read") and view.metric or main
@@ -63,23 +63,31 @@ local function tile(view, card)
     justify = missing and "start" or "space_between",
     radius = 13,
     paddingH = 13,
-    paddingV = 12,
+    paddingV = compact and 7 or 12,
     gap = missing and 9 or 6,
     fill = active and "primary/0.17" or "on_surface/0.045",
     tooltip = status.note(view, key),
     onClick = function()
-      nav.sidebar(main)
+      nav.sidebar(main, expandable)
     end,
   }, {
-    missing and heading or widgets.between(heading, text(info, 11, dim)),
+    widgets.between(heading, expandable and ui.row({ align = "center", gap = 3 }, {
+      text(info, 10, dim, "normal", 64),
+      ui.glyph({
+        name = nav.collapsed and "chevron-right" or "chevron-down",
+        size = 15,
+        color = dim,
+      }),
+    }) or text(info, 11, dim)),
     missing and text(tr("status." .. caption), 15, dim, "bold")
       or text(prefix .. number(key, v), 18, warn(load, "on_surface"), "bold"),
     not missing and widgets.tiny(
       view.mini[key],
       158,
-      26,
+      compact and 18 or 26,
       warn(load, color),
-      (key == "cpu" or key == "gpu") and 100 or u[key .. "Total"]
+      (key == "cpu" or key == "gpu") and 100 or u[key .. "Total"],
+      view.breaks
     ) or nil,
   })
 end
@@ -110,7 +118,7 @@ local function coreRows(view, color)
       local lines = {
         ui.row({ justify = "space_between", align = "center" }, {
           text(tr("core", { id = tostring(b.i - 1) }), 12, dim, "bold"),
-          widgets.tiny(view.coreSeries[b.i] or { 0 }, 46, 17, tint, 100),
+          widgets.tiny(view.coreSeries[b.i] or { 0 }, 46, 17, tint, 100, view.breaks),
           text(string.format("%.0f%%", b.avg), 12, tint, "bold"),
         }),
       }
@@ -168,7 +176,10 @@ local function tiles(view, card, colors, device)
     local video = key == "video" or key == "encode" or key == "decode"
     if (not video or view.mini[key] or key == view.metric) and (not system or view.app == "") then
       local scoped = key == "read" or key == "write" or key == "latency"
-      local id = widgets.id(key, scoped and device or "")
+      local id = widgets.id(
+        key,
+        scoped and device or (key == "up" or key == "down") and view.interface or ""
+      )
       table.insert(items, { key = key, id = id })
     end
   end
@@ -180,7 +191,6 @@ local function tiles(view, card, colors, device)
     local source = view.app ~= "" and ("app:" .. id) or id
     local series = view.mini[source]
     local value = view.readings[source]
-    local peak = series and math.max(table.unpack(series)) or nil
     local ink = active and colors[key] or dim
     local title = status.label("tab", key)
     local tip = status.note(view, key)
@@ -194,31 +204,13 @@ local function tiles(view, card, colors, device)
       tip = tr("metric-tip", { metric = title }) .. "\n" .. tip
     end
     local small = width < 170
-    local spark = widgets.tiny(series, math.min(94, math.floor(width * 0.31)), 17, ink)
-    local avg = number(key, view.means[source])
-    local maximum = number(key, peak)
-    local size = small and 10 or 11
-    local stats = widgets.between(
-      text(tr("avg") .. " " .. avg, size, dim),
-      text(tr("peak") .. " " .. maximum, size, dim)
-    )
-    if view.averagesOnly then
-      stats = text(tr("avg") .. " " .. avg, size, dim)
-    elseif small and (key == "read" or key == "write" or key == "vram") then
-      local function short(label)
-        return label:gsub("^(%d%d%d)%.%d", "%1"):gsub(" ", "")
-      end
-      stats = ui.row({ gap = 4, align = "center", justify = "space_between" }, {
-        text(tr("avg") .. " " .. short(avg), 10, dim),
-        widgets.box(1, 10, "on_surface/0.24"),
-        text(tr("peak") .. " " .. short(maximum), 10, dim),
-      })
-    end
+    local spark =
+      widgets.tiny(series, math.min(94, math.floor(width * 0.31)), 17, ink, nil, view.breaks)
     table.insert(
       nodes,
       ui.column({
         width = width,
-        height = 68,
+        height = 54,
         gap = 2,
         paddingV = 5,
         paddingH = small and 7 or 10,
@@ -234,8 +226,7 @@ local function tiles(view, card, colors, device)
           text(title, 12, active and "on_surface" or dim, "bold", width * 0.61),
           spark
         ),
-        text(number(key, value), small and 14 or 16, active and ink or "on_surface", "bold"),
-        stats,
+        text(number(key, value), small and 16 or 17, active and ink or "on_surface", "bold"),
       })
     )
   end
@@ -296,12 +287,12 @@ local function detail(view, card)
     extra = graphics.details(view)
   elseif card[1] == "down" then
     extra = widgets.between(
-      text(tr("net-tip"), 12, dim),
+      text(tr(view.interface ~= "" and "net-global-tip" or "net-tip"), 12, dim, "normal", 412),
       text(
         "≈  ↓ "
-          .. number("ram", view.traffic[1])
+          .. widgets.bytes(view.traffic[1])
           .. "     ↑ "
-          .. number("ram", view.traffic[2]),
+          .. widgets.bytes(view.traffic[2]),
         12,
         dim
       )
@@ -313,16 +304,12 @@ local function detail(view, card)
   end
   local showApps = card[1] ~= "gpu"
     or (not view.gpuPaused and not status.missingGraphics(view, key))
-  local multi = card[1] == "gpu" and view.gpus and #view.gpus > 1
   local nodes = {
     tiles(view, card, colors, device),
     history(view, key, colors[key]),
     extra,
     showApps and applications.rankings(view, rank, colors[rank]) or nil,
   }
-  if multi then
-    table.insert(nodes, 1, graphics.picker(view))
-  end
   return ui.column({ width = 640, align = "stretch", gap = 10, flexGrow = 1 }, nodes)
 end
 return { cards = cards, tile = tile, detail = detail, driveControls = disks.controls }

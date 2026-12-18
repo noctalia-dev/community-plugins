@@ -34,6 +34,9 @@ function status.networkMessage()
   return tr(status.hasTCP and "status.no-tcp" or "status.needs-tcp")
 end
 function status.note(view, key)
+  if key == "ram" and view.preferPSS then
+    return tr("pss-tip")
+  end
   if key == "cpu" then
     return tr(
       "note.cpu",

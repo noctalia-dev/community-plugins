@@ -28,17 +28,20 @@ func (v *view) series(groups []window, key string, q request) map[string]statist
 		}
 	} else {
 		add(key, metricColor(v.Metric, q.Dark))
-		if !q.SoloNetwork && (key == "up" || key == "down") {
+		if !q.SoloNetwork && (v.Metric == "up" || v.Metric == "down") {
 			other := "down"
-			if key == "down" {
+			if v.Metric == "down" {
 				other = "up"
 			}
-			add(other, metricColor(other, q.Dark))
+			add(v.networkKey(other), metricColor(other, q.Dark))
 		}
 	}
 	v.Mini = map[string][]float64{}
 	v.CoreSeries = make([][]float64, len(v.Cores))
 	keys := metrics
+	if v.Interface != "" {
+		keys = append(slices.Clone(metrics), v.networkKey("up"), v.networkKey("down"))
+	}
 	if len(v.Lines) > 0 {
 		keys = slices.Clone(metrics)
 		for _, line := range v.Lines {
@@ -58,10 +61,13 @@ func (v *view) series(groups []window, key string, q request) map[string]statist
 				totals[metric] = totals[metric].plus(p)
 				if v.Mini[metric] == nil {
 					v.Mini[metric] = make([]float64, i, len(groups))
+					for j := 0; j < i; j++ {
+						v.Mini[metric][j] = -1
+					}
 				}
 				v.Mini[metric] = append(v.Mini[metric], p.peak.value)
 			} else if v.Mini[metric] != nil {
-				v.Mini[metric] = append(v.Mini[metric], 0)
+				v.Mini[metric] = append(v.Mini[metric], -1)
 			}
 		}
 		for j := range v.CoreSeries {
@@ -71,7 +77,11 @@ func (v *view) series(groups []window, key string, q request) map[string]statist
 					stat = stat.plus(b.cores[j])
 				}
 			}
-			v.CoreSeries[j] = append(v.CoreSeries[j], round(stat.sum/float64(max(1, stat.count)), 10))
+			value := -1.0
+			if stat.count > 0 {
+				value = round(stat.sum/float64(stat.count), 10)
+			}
+			v.CoreSeries[j] = append(v.CoreSeries[j], value)
 		}
 		v.Ranges = append(v.Ranges, [2]float64{g[0].start, g.last()})
 		v.Grouped = v.Grouped || g.count() > 1

@@ -1,5 +1,6 @@
 --!nonstrict
 local widgets = require("./panel/widgets.luau")
+local devices = require("./panel/devices.luau")
 local nav = require("./panel/navigation.luau")
 local status = require("./panel/status.luau")
 local resources = require("./panel/resources.luau")
@@ -111,12 +112,18 @@ render = function()
   )
   table.insert(controls, button("", false, panel.close, tr("close"), "x"))
   local side = { sidebarHeader() }
+  local choices = devices.list(view)
+  local expanded = choices and not nav.collapsed
   local active = cards[1]
   for _, card in ipairs(cards) do
     if table.find(card[5], view.metric) then
       active = card
     end
-    table.insert(side, resources.tile(view, card))
+    local owns = choices and table.find(card[5], view.metric) ~= nil
+    table.insert(side, resources.tile(view, card, owns, expanded))
+    if owns and expanded then
+      table.insert(side, choices)
+    end
   end
   if range.mode == "zoom" then
     table.insert(side, button(tr("reset"), false, nav.goLive))
@@ -127,10 +134,11 @@ render = function()
     widgets.dim
   )
   if active[1] ~= "cpu" then
-    context = text(active[2], 15, "on_surface", "bold")
+    context =
+      text(view.interface ~= "" and view.interface or active[2], 15, "on_surface", "bold", 195)
   end
   if view.app ~= "" then
-    context = ui.row({ gap = 5, align = "center" }, {
+    context = ui.row({ key = "app-context", gap = 5, align = "center" }, {
       button("", false, function()
         nav.change(view.focus or view.metric)
       end, tr("all"), "arrow-left"),
@@ -143,7 +151,7 @@ render = function()
     ui.row({ onHover = "outsidePlot", padding = 14, gap = 22, align = "stretch", flexGrow = 1 }, {
       ui.column({ width = 184, gap = 10, align = "stretch" }, side),
       ui.column({ width = 640, gap = 10, align = "stretch" }, {
-        widgets.between(context, ui.row({ gap = 3, align = "center" }, controls)),
+        widgets.between(context, ui.row({ key = "ranges", gap = 3, align = "center" }, controls)),
         resources.detail(view, active),
       }),
     })

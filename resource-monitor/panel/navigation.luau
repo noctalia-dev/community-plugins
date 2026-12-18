@@ -7,6 +7,12 @@ local nav = {
   axes = {},
   displays = {},
   soloNetwork = false,
+  compare = false,
+  period = "",
+  interface = "",
+  search = "",
+  showVirtual = false,
+  collapsed = false,
 }
 local selection = { mode = "live" }
 local scope, render
@@ -17,13 +23,25 @@ local token = 0
 
 local function resetLists()
   nav.expanded, nav.limit, nav.page = "", 24, 1
+  nav.search, nav.searchOpen, nav.resume = "", false, 0
 end
 
-function nav.expand(name)
-  nav.expanded = nav.expanded == name and "" or name
+function nav.filter(s)
+  nav.search, nav.limit = s, 24
   render()
 end
-
+function nav.toggleSearch()
+  nav.searchOpen = not nav.searchOpen
+  nav.filter("")
+end
+function nav.toggleCompare()
+  nav.compare = not nav.compare
+  render()
+end
+function nav.toggleVirtual()
+  nav.showVirtual = not nav.showVirtual
+  render()
+end
 function nav.more()
   nav.limit += 24
   render()
@@ -62,6 +80,9 @@ local function request()
     fixedMax = axis.limit,
     display = nav.displays[chartKey()] or "both",
     soloNetwork = nav.soloNetwork,
+    period = nav.period,
+    expanded = nav.expanded,
+    interface = nav.interface,
     background = noctalia.getColor("surface_container"),
     foreground = noctalia.getColor("on_surface"),
     metric = scope.metric,
@@ -77,6 +98,17 @@ local function request()
   }
   data.series, data.focus, data.rank = nav.series, scope.focus, direction
   noctalia.writeFile(nav.root .. "/request", noctalia.json.encode(data))
+end
+function nav.expand(name)
+  nav.expanded = nav.expanded == name and "" or name
+  nav.resume = nav.expanded == "" and 1 or 0
+  request()
+  render()
+end
+function nav.setPeriod(period)
+  nav.period = period
+  resetLists()
+  request()
 end
 function nav.option(kind, value)
   local key = chartKey()
@@ -126,6 +158,24 @@ function nav.change(metric, name)
   end
   local key = metric:match("^([^:]+)")
   local app = name or ""
+  if key == "up" or key == "down" then
+    nav.interface = metric:match(":(.+)$") or nav.interface
+  end
+  if app ~= "" then
+    nav.period = ""
+  end
+  if
+    nav.period == "total"
+    and key ~= "read"
+    and key ~= "write"
+    and key ~= "up"
+    and key ~= "down"
+    and key ~= "latency"
+    and key ~= "ioPressure"
+  then
+    nav.period = "average"
+  end
+  nav.collapsed = false
   if (key == "up" or key == "down") and not (scope.metric == "up" or scope.metric == "down") then
     nav.soloNetwork = false
   end
@@ -143,6 +193,10 @@ function nav.change(metric, name)
   resetLists()
   request()
 end
+function nav.selectNetwork(name)
+  nav.interface = name
+  nav.change(nav.view.metric)
+end
 function nav.selectGPU(index)
   gpu = index
   nav.change(nav.view.metric, nav.view.app)
@@ -151,7 +205,12 @@ function nav.rank(metric)
   direction = metric
   nav.change(nav.view.focus)
 end
-function nav.sidebar(key)
+function nav.sidebar(key, toggle)
+  if toggle then
+    nav.collapsed = not nav.collapsed
+    render()
+    return
+  end
   local app = nav.view.app
   if nav.view.rank:find(":") then
     app = ""
@@ -234,6 +293,31 @@ function nav.outsidePlot(inside)
   end
 end
 -- A reply can arrive after a new request or while the user is dragging.
+-- Keep the order while inspecting a group. Use fresh readings, discard
+-- departed rows and append newcomers in the order supplied by the sampler.
+local function hold(previous, fresh, field, expanded)
+  local byID, ordered = {}, {}
+  for _, row in ipairs(fresh) do
+    byID[row[field]] = row
+  end
+  for _, row in ipairs(previous) do
+    local current = byID[row[field]]
+    if current then
+      if expanded and row.name == expanded and current.members and row.members then
+        current.members = hold(row.members, current.members, "pid")
+      end
+      table.insert(ordered, current)
+      byID[row[field]] = nil
+    end
+  end
+  for _, row in ipairs(fresh) do
+    if byID[row[field]] then
+      table.insert(ordered, row)
+    end
+  end
+  return ordered
+end
+
 -- Only accept frames that still match the active selection.
 function nav.refresh()
   if not nav.root then
@@ -252,7 +336,34 @@ function nav.refresh()
     nav.goLive()
     return
   end
+  local old = nav.view
+  if
+    old
+    and old.rank == data.rank
+    and old.app == data.app
+    and old.period == data.period
+    and data.mode == "live"
+    and (nav.expanded ~= "" or nav.resume > 0 or data.app ~= "")
+  then
+    data.rows = hold(old.rows, data.rows, "name", nav.expanded ~= "" and nav.expanded or data.app)
+    if nav.expanded ~= "" then
+      local present = false
+      for _, row in ipairs(data.rows) do
+        if row.name == nav.expanded then
+          present = true
+          break
+        end
+      end
+      if not present then
+        nav.expanded = ""
+      end
+    end
+    nav.resume = 0
+  end
   nav.view = data
+  if data.links then
+    nav.interface = data.interface
+  end
   pointer.refresh(nav.root, data)
   gpu = data.selectedGPU
   selection = {
@@ -260,7 +371,7 @@ function nav.refresh()
     stamp = data.pinned and data.time or nil,
     stop = data.pinned and data["end"] or nil,
   }
-  if data.lines or (data.focus and data.focus:find(":")) then
+  if data.lines or data.rank:find(":") then
     data.devices = {}
     for _, drive in ipairs(data.drives) do
       if drive.label then
@@ -297,6 +408,8 @@ function nav.open(metric, redraw)
   render = redraw
   nav.detach()
   nav.soloNetwork = false
+  nav.period, nav.interface, nav.collapsed, nav.compare, nav.showVirtual =
+    "", "", false, false, false
   scope = { metric = metric, app = "" }
   nav.noticeUntil = 0
   resetLists()

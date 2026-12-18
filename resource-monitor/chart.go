@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 )
 
 const plotWidth, plotHeight = 520, 154
@@ -117,7 +118,31 @@ func abs(n int) int {
 	return n
 }
 
+// Keep the dash phase continuous across samples, including steep segments.
+func (c canvas) path(dashed bool) func(int, int, int, int, rgb, float64) {
+	if !dashed {
+		return c.line
+	}
+	phase := 0.0
+	return func(x, y, u, v int, ink rgb, r float64) {
+		dx, dy := float64(u-x), float64(v-y)
+		length := math.Hypot(dx, dy)
+		const period = 23
+		point := func(start int, delta, d float64) int { return start + int(math.Round(delta*d/length)) }
+		for a := -phase; a < length; a += period {
+			l, h := max(0, a), min(length, a+15)
+			if h > l {
+				c.line(point(x, dx, l), point(y, dy, l), point(x, dx, h), point(y, dy, h), ink, r)
+			}
+		}
+		phase = math.Mod(phase+length, period)
+	}
+}
+
 func (p *chart) draw(t plotSeries, primary bool) {
+	metric, _, _ := strings.Cut(t.ID, ":")
+	dashed := metric == "up" || metric == "write"
+	mainLine, peakLine := p.base.path(dashed), p.base.path(dashed)
 	ink := parseColor(t.Color, p.foreground)
 	weight := 1.6
 	if primary {
@@ -153,10 +178,10 @@ func (p *chart) draw(t plotSeries, primary bool) {
 			}
 		}
 		if p.v.Display == "both" {
-			p.base.line(lastX, lastY, x, y, mix(p.background, ink, .68), 1.1)
-			p.base.line(lastX, lastAvg, x, avg, ink, weight)
+			peakLine(lastX, lastY, x, y, mix(p.background, ink, .68), 1.1)
+			mainLine(lastX, lastAvg, x, avg, ink, weight)
 		} else {
-			p.base.line(lastX, lastY, x, y, ink, weight)
+			mainLine(lastX, lastY, x, y, ink, weight)
 		}
 		lastX, lastY, lastAvg = x, y, avg
 	}

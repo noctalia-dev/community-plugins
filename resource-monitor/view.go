@@ -15,24 +15,28 @@ const (
 )
 
 type request struct {
-	Display, Axis          string
-	Background, Foreground string
-	SoloNetwork            bool
-	FixedMax               float64
-	GPU                    *int
-	Metric, App, Rank      string
-	Mode                   mode
-	Window                 float64
-	Start, End, Stamp      *float64
-	Focus                  string
-	Series                 []string
-	Dark                   bool
-	Token                  int
-	Closed                 bool
+	Period, Interface, Expanded string
+	Display, Axis               string
+	Background, Foreground      string
+	SoloNetwork                 bool
+	FixedMax                    float64
+	GPU                         *int
+	Metric, App, Rank           string
+	Mode                        mode
+	Window                      float64
+	Start, End, Stamp           *float64
+	Focus                       string
+	Series                      []string
+	Dark                        bool
+	Token                       int
+	Closed                      bool
 }
 
 type view struct {
-	PlotSize [2]int `json:"plotSize"`
+	Period    string   `json:"period"`
+	Interface string   `json:"interface"`
+	Links     []string `json:"links,omitempty"`
+	PlotSize  [2]int   `json:"plotSize"`
 	gpuSelection
 	Traffic  []float64          `json:"traffic,omitempty"`
 	Rank     string             `json:"rank"`
@@ -127,7 +131,7 @@ func inspect(all window, q request, pin *sample) (view, *sample) {
 		return view{Empty: true, Token: q.Token}, nil
 	}
 	v := view{PlotSize: [2]int{plotWidth, plotHeight}, gpuSelection: all.selectGPU(q.GPU), Start: rows[0].start, End: rows.last(), Latest: all.last(), Token: q.Token}
-	key := v.resolve(rows, q)
+	key := v.resolve(rows, all, q)
 	v.Coarse = rows.count() > len(rows)
 	v.AveragesOnly = v.App != "" && v.Coarse
 	selected := v.measure(rows, key, v.App)
@@ -145,19 +149,11 @@ func inspect(all window, q request, pin *sample) (view, *sample) {
 	}
 	mode, raw := q.selectSample(rows, selected, pin)
 	chosen := v.project(raw)
-	v.setSnapshot(mode, chosen)
+	v.setSnapshot(mode, chosen, q.Expanded)
 	groups := rows.buckets(v.Start, v.End)
 	totals := v.series(groups, key, q)
 	v.appCards(rows, groups, chosen)
-	if v.Metric == "down" || v.Metric == "up" {
-		for _, metric := range []string{"down", "up"} {
-			stat := totals[metric]
-			if v.App != "" {
-				stat = v.measure(rows, metric, v.App)
-			}
-			v.Traffic = append(v.Traffic, stat.sum*float64(v.Interval))
-		}
-	}
+	v.periodRows(rows, q.Period)
 	v.setScale(q)
 	v.diskReadings()
 	v.Partial = q.Start == nil && v.End-all[0].start+float64(v.Interval) < q.Window
@@ -168,7 +164,14 @@ func inspect(all window, q request, pin *sample) (view, *sample) {
 	return v, nil
 }
 
-func (v *view) resolve(rows window, q request) string {
+func (v view) networkKey(metric string) string {
+	if v.Interface != "" {
+		return metric + ":" + v.Interface
+	}
+	return metric
+}
+
+func (v *view) resolve(rows, all window, q request) string {
 	if !slices.Contains(metrics[:], q.Metric) {
 		q.Metric = "cpu"
 	}
@@ -184,6 +187,27 @@ func (v *view) resolve(rows window, q request) string {
 			v.Focus = key
 		}
 	}
+	if (key == "up" || key == "down") && q.App == "" {
+		// Include adapters which have since disappeared but are still retained in history.
+		links := map[string]bool{}
+		for _, b := range all {
+			for k := range b.stats {
+				if name, ok := strings.CutPrefix(k, "down:"); ok {
+					links[name] = true
+				}
+			}
+		}
+		for name := range links {
+			v.Links = append(v.Links, name)
+		}
+		slices.Sort(v.Links)
+		if links[q.Interface] {
+			v.Interface = q.Interface
+			v.Focus = v.networkKey(key)
+		}
+		v.Rank = key // ss cannot attribute TCP traffic to an interface.
+		return v.networkKey(key)
+	}
 	v.Rank = rankingKey(key, q.Rank)
 	if q.App != "" && key != v.Rank {
 		v.App = ""
@@ -191,7 +215,7 @@ func (v *view) resolve(rows window, q request) string {
 	return key
 }
 
-func (v *view) setSnapshot(selected mode, chosen sample) {
+func (v *view) setSnapshot(selected mode, chosen sample, expanded string) {
 	v.Mode, v.Pinned = selected, selected != live
 	v.hardware, v.Time = chosen.hardware, chosen.Time
 	v.Readings = chosen.readings()
@@ -201,6 +225,12 @@ func (v *view) setSnapshot(selected mode, chosen sample) {
 		}
 	}
 	v.Rows = chosen.rankings(v.Rank, v.App)
+	// An expanded app stays open while idle. Never keep exited processes.
+	if expanded != "" && v.App == "" && selected == live {
+		if idle := chosen.rankings(v.Rank, expanded); len(idle) > 0 && idle[0].Value == 0 {
+			v.Rows = append(v.Rows, idle[0])
+		}
+	}
 	if len(v.Rows) > 0 {
 		v.AppValue = v.Rows[0].Value
 	}
@@ -229,6 +259,9 @@ func (v *view) appCards(rows window, groups []window, chosen sample) {
 		for _, group := range groups {
 			stat := v.measure(group, id, v.App)
 			value := stat.peak.value
+			if stat.count == 0 {
+				value = -1
+			}
 			if v.AveragesOnly && stat.count > 0 {
 				value = *stat.mean()
 			}
@@ -277,11 +310,7 @@ type diskLine struct {
 
 func diskLines(rows window, q request) ([]diskLine, string) {
 	palette := []rgb{
-		{128, 186, 255}, {255, 180, 92},
-		{92, 222, 203}, {255, 126, 147},
-		{183, 160, 255}, {255, 223, 114},
-		{161, 214, 107}, {238, 149, 233},
-		{100, 216, 250}, {255, 146, 96},
+		{128, 186, 255}, {92, 222, 203}, {183, 160, 255}, {255, 146, 153}, {222, 209, 111}, {126, 216, 255}, {235, 158, 231},
 	}
 	names := []string{""}
 	for _, b := range rows {
@@ -297,13 +326,20 @@ func diskLines(rows window, q request) ([]diskLine, string) {
 	if q.Focus == "" {
 		q.Focus = q.Metric
 	}
-	for _, name := range names {
+	for index, name := range names {
 		for _, metric := range []string{"read", "write"} {
 			key := metric
 			if name != "" {
 				key += ":" + name
 			}
-			ink := palette[len(lines)%len(palette)]
+			ink := palette[index%len(palette)]
+			if metric == "write" {
+				if index == 0 {
+					ink = rgb{255, 180, 92}
+				} else {
+					ink = mix(ink, rgb{255, 255, 255}, .35)
+				}
+			}
 			if !q.Dark {
 				ink = mix(rgb{}, ink, 0.55)
 			}

@@ -8,6 +8,7 @@ import (
 )
 
 type procStat struct {
+	pss                   bool
 	name, unit, role      string
 	start, cpu, ram, swap uint64
 	io                    *counters
@@ -89,7 +90,7 @@ func field(data, key string) (uint64, bool) {
 	return v, err == nil
 }
 
-func (fs linux) processes(previous processes) processes {
+func (fs linux) processes(previous processes, proportional bool) processes {
 	entries, _ := os.ReadDir(fs.proc)
 	out := make(processes, len(previous))
 	for _, entry := range entries {
@@ -122,6 +123,13 @@ func (fs linux) processes(previous processes) processes {
 		const kernelThread = 0x00200000
 		if number(f[6])&kernelThread == 0 {
 			p.ram = number(f[21]) * uint64(os.Getpagesize())
+			if proportional && p.ram > 0 {
+				// Use the rollup only when permitted. RSS is still available for
+				// protected processes or kernels without smaps_rollup.
+				if kb, ok := field(text(path+"/smaps_rollup"), "\nPss:"); ok {
+					p.ram, p.pss = kb*1024, true
+				}
+			}
 			kb, _ := field(text(path+"/status"), "VmSwap:")
 			p.swap = kb * 1024
 			data := text(path + "/io")
@@ -179,7 +187,7 @@ func (a activity) group(procs processes, names map[string]string) applications {
 		for i, n := range v {
 			v[i] = round(n, 1000)
 		}
-		out[name] = append(out[name], process{PID: id.pid, Values: v, Role: p.role})
+		out[name] = append(out[name], process{PID: id.pid, Values: v, Role: p.role, PSS: p.pss})
 	}
 	return out
 }

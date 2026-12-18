@@ -51,6 +51,9 @@ exec "$bin" sample --interval ]]
   if not noctalia.getConfig("tcp") then
     cmd ..= " --no-tcp"
   end
+  if noctalia.getConfig("pss") then
+    cmd ..= " --pss"
+  end
   if noctalia.getConfig("docker") then
     cmd ..= " --docker"
   end

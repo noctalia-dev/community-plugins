@@ -8,6 +8,8 @@ import (
 // Freeze the report alongside the rendered view. Copying is then a local
 // clipboard action, even if a pinned frame has since aged out of history.
 type panelReport struct {
+	Period     string    `json:"rankingPeriod,omitempty"`
+	PeriodApps []ranking `json:"periodApps,omitempty"`
 	gpuSelection
 	From            string              `json:"from"`
 	To              string              `json:"to"`
@@ -35,6 +37,10 @@ func (v view) reportJSON(rows window, chosen sample, selected statistic, totals 
 		Selection: summaryPeriod(rows.last(), selected),
 		Sample:    reportSample{chosen.hardware, local(chosen.Time)},
 		Apps:      map[string][]appRow{}, System: map[string]period{},
+	}
+	if v.Period != "" {
+		r.Period = v.Period
+		r.PeriodApps = v.Rows[:min(5, len(v.Rows))]
 	}
 	if v.AveragesOnly {
 		r.Selection.Peak, r.Selection.PeakTime = nil, nil

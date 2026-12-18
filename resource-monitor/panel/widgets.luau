@@ -84,6 +84,7 @@ end
 function widgets.button(title, active, callback, tip, glyph)
   return ui.button({
     text = title,
+    key = glyph and "icon-" .. glyph or nil,
     glyph = glyph,
     controlSize = "sm",
     variant = active and "primary" or "ghost",
@@ -116,11 +117,74 @@ function widgets.pct(view, key, v)
   local total = view.usage[key .. "Total"]
   return total and total > 0 and 100 * v / total or 0
 end
-function widgets.tiny(values, width, height, color, maximum)
+function widgets.swatch(id, ink)
+  local key = widgets.parts(id)
+  if key == "up" or key == "write" then
+    return ui.row({ gap = 3 }, { widgets.box(5, 3, ink), widgets.box(5, 3, ink) })
+  end
+  return widgets.box(13, 3, ink)
+end
+
+function widgets.bytes(value)
+  if not value or value < 0 then
+    return "—"
+  end
+  for _, unit in ipairs({ "B", "KiB", "MiB", "GiB", "TiB" }) do
+    if value < 1024 or unit == "TiB" then
+      return string.format((value >= 100 or unit == "B") and "%.0f %s" or "%.1f %s", value, unit)
+    end
+    value /= 1024
+  end
+end
+
+function widgets.tiny(values, width, height, color, maximum, breaks)
   if not values or #values == 0 then
     return widgets.box(width, height, "on_surface/0")
   end
+  if breaks and table.find(breaks, true) then
+    local points = {}
+    for i, v in ipairs(values) do
+      if breaks[i] then
+        table.insert(points, -1)
+      end
+      table.insert(points, v)
+    end
+    values = points
+  end
   local scale = maximum or math.max(1, table.unpack(values))
+  -- ui.graph joins every pair of values. Split sparse series into
+  -- contiguous runs so an absent reading never becomes an idle sample.
+  if table.find(values, -1) then
+    local nodes = {}
+    local i = 1
+    while i <= #values do
+      local start = i
+      local missing = values[i] < 0
+      while i <= #values and (values[i] < 0) == missing do
+        i += 1
+      end
+      local w = math.floor(width * (i - 1) / #values) - math.floor(width * (start - 1) / #values)
+      if w > 0 then
+        local node
+        if missing then
+          node = widgets.box(w, height, "on_surface/0")
+        elseif w < 4 or i - start == 1 then
+          node = ui.box({
+            width = w,
+            height = 2,
+            fill = color,
+            translateY = math.floor(
+              (height - 2) * (1 - math.min(1, values[start] / math.max(1, scale)))
+            ),
+          })
+        else
+          node = widgets.tiny({ table.unpack(values, start, i - 1) }, w, height, color, scale)
+        end
+        table.insert(nodes, node)
+      end
+    end
+    return ui.row({ width = width, height = height, gap = 0, align = "start", clip = true }, nodes)
+  end
   local pts = {}
   for i = 0, 100 do
     local left = math.max(1, math.floor(i * #values / 101) + 1)

@@ -7,7 +7,7 @@ local text, dim = widgets.text, widgets.dim
 local function name(view, id)
   local key, drive = widgets.parts(id)
   local label = status.label("tab", key)
-  if drive ~= "" then
+  if drive ~= "" and key ~= "down" and key ~= "up" then
     label ..= " · " .. widgets.driveName(view, drive)
   end
   return label
@@ -16,7 +16,7 @@ end
 local function legend(view)
   local parts = {}
   local network = view.metric == "up" or view.metric == "down"
-  local function item(id, color, shown, toggle)
+  local function item(id, color, shown, toggle, compact)
     local label = name(view, id)
     if
       (id == "read" or id == "write")
@@ -25,7 +25,7 @@ local function legend(view)
       label = tr("total") .. " " .. label
     end
     local ink = shown and color or dim
-    local active = id == (view.focus or view.metric)
+    local active = id == (network and view.metric or view.focus or view.metric)
     table.insert(
       parts,
       ui.row({
@@ -38,9 +38,9 @@ local function legend(view)
           or status.note(view, view.metric) .. "\n" .. tr("inspect"),
         onClick = toggle,
       }, {
-        shown and widgets.box(11, 3, ink) or ui.glyph({ name = "square", size = 11, color = ink }),
+        shown and widgets.swatch(id, ink) or ui.glyph({ name = "square", size = 11, color = ink }),
         text(
-          label,
+          compact and status.label("tab", widgets.parts(id)) or label,
           12,
           ink,
           active and "bold" or "normal",
@@ -53,7 +53,7 @@ local function legend(view)
     for _, id in ipairs({ "down", "up" }) do
       local found = nil
       for _, t in ipairs(view.traces) do
-        if t.id == id then
+        if widgets.parts(t.id) == id then
           found = t
         end
       end
@@ -89,7 +89,7 @@ local function legend(view)
       local l = lines[i]
       item(l.id, l.color, l.enabled, function()
         nav.toggleLine(l.id)
-      end)
+      end, #lines == 2 and lines[1].name == lines[2].name)
     end
     if #lines > 2 then
       table.insert(parts, text("+" .. (#lines - 2), 11, dim))

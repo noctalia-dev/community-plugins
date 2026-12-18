@@ -9,8 +9,8 @@ import (
 )
 
 type options struct {
-	interval                           int
-	noGPU, gpuOnBattery, noTCP, docker bool
+	interval                                int
+	noGPU, gpuOnBattery, noTCP, docker, pss bool
 }
 
 type observation struct {
@@ -19,14 +19,15 @@ type observation struct {
 	cpus           cpuTimes
 	procs          processes
 	disks, network devices
+	physical       map[string]bool
 	traffic        traffic
 	pressure       stalls
 	timing         map[string]diskTime
 	groups         groupCounters
 }
 
-func (fs linux) observe(prev processes) observation {
-	procs := fs.processes(prev)
+func (fs linux) observe(prev processes, pss bool) observation {
+	procs := fs.processes(prev, pss)
 	cpus := fs.cpus()
 	var ids []int
 	for id := range cpus {
@@ -36,7 +37,8 @@ func (fs linux) observe(prev processes) observation {
 	// Uptime includes time spent suspended, unlike Go's monotonic clock.
 	uptime, _, _ := strings.Cut(text(fs.proc+"/uptime"), " ")
 	boot, _ := strconv.ParseFloat(uptime, 64)
-	o := observation{boot: boot, ids: ids, cpus: cpus, procs: procs, network: fs.network(), pressure: fs.pressure()}
+	o := observation{boot: boot, ids: ids, cpus: cpus, procs: procs, pressure: fs.pressure()}
+	o.network, o.physical = fs.network()
 	o.disks = fs.disks(&o)
 	return o
 }
@@ -89,7 +91,7 @@ func monitor(ctx context.Context, fs linux, opt options, emit func(sample) error
 			groups = docker.containers(ctx)
 			refresh = time.Now().Add(time.Minute)
 		}
-		now := fs.observe(old.procs)
+		now := fs.observe(old.procs, opt.pss)
 		now.traffic = parseTCP(tcp.output(ctx, "-tinpHeO"))
 		fs.addContainers(now.traffic, groups.groups)
 		if !slices.Equal(now.ids, old.ids) {
@@ -97,7 +99,7 @@ func monitor(ctx context.Context, fs linux, opt options, emit func(sample) error
 		}
 		seconds := now.elapsed(old, opt.interval)
 		if mem, err := fs.memory(); err == nil && seconds > 0 {
-			h := hardware{GPUPaused: paused, Interval: opt.interval, Usage: mem, Cores: cores, TCP: tcp.available(), Docker: docker.available()}
+			h := hardware{PreferPSS: opt.pss, Seconds: round(seconds, 1000), GPUPaused: paused, Interval: opt.interval, Usage: mem, Cores: cores, TCP: tcp.available(), Docker: docker.available()}
 			h.cpuUsage(now, old)
 			h.Usage.CPUTemp = fs.temperature()
 			h.transfers(now, old, seconds)

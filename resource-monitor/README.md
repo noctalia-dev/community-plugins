@@ -2,13 +2,13 @@
 
 Resource Monitor shows **live CPU, memory, GPU, network and disk activity** with **up to 24 hours of history**. Select a spike to see which apps, processes and CPU threads were busiest at that moment.
 
-- **CPU** · Inspect individual threads and process roles such as Firefox’s media decoder.
+- **Apps** · Search by name, PID or process role. Rank apps at a point in time or by their average over the selected range.
 - **GPUs** · Track each GPU’s load, VRAM usage and video encoder and decoder activity.
-- **Drives** · Compare read and write speeds and latency across drives.
-- **Pressure** · See when tasks waited for CPU, memory or I/O.
+- **Disk and network** · Compare drives, inspect individual network interfaces and rank apps by bytes transferred.
+- **Bottlenecks** · Inspect CPU threads, drive latency and time spent waiting for CPU, memory or I/O.
 - **Reports** · Copy a JSON summary or export the full history for analysis by an AI agent.
 
-![Resource Monitor open from the Noctalia bar, showing a CPU spike and the busiest apps with simulated readings](resource-monitor-264ec982.png)
+![Resource Monitor open from the Noctalia bar, showing a CPU spike and the busiest apps with simulated readings](resource-monitor-360fb834.png)
 
 ## Requirements
 
@@ -38,18 +38,22 @@ The sampler starts automatically. Either entry opens the same panel.
 
 System graphs always retain peaks. If the selected range includes summarized readings, app graphs show averages without peaks.
 
-Per-drive app activity uses Linux cgroup v2 estimates. A group can include several apps. Process totals cover all drives.
+Transfer totals estimate bytes over recorded intervals and exclude gaps.
+
+- **Disk** · Process totals cover all drives. Per-drive activity uses Linux cgroup v2 estimates. A group can include several apps.
+- **Network** · Total traffic combines physical interfaces, or all non-loopback interfaces when none are physical. Per-app TCP estimates always cover all interfaces.
 
 ## Overhead
 
-Measured with v0.11.0 at 2-second intervals on a Ryzen 7 5700X3D with about 680 processes.
+Measured with v0.14.0 at 2-second intervals on a Ryzen 7 5700X3D with about 690 processes.
 
 | Configuration | Average CPU | Average RAM |
 | --- | ---: | ---: |
-| Sampler alone | 0.11% | 18.5 MiB |
-| With GPU and per-app TCP monitoring | 0.35% | 50.4 MiB |
+| Sampler alone | 0.11% | 21.1 MiB |
+| With GPU and per-app TCP monitoring | 0.37% | 53.9 MiB |
+| Sampler with proportional memory only | 0.82% | 19.5 MiB |
 
-Both tests ran for one minute in the background and one minute streaming a graph. CPU covers all 16 threads. Measurements include `nvtop` when enabled and exclude compilation and Noctalia rendering.
+Each test ran for one minute in the background and one minute streaming a graph. CPU covers all 16 threads. Measurements include `nvtop` when enabled and exclude compilation and Noctalia rendering.
 
 - **Memory** · The sampler budgets **128 MiB** of RAM for history. Total memory use can be higher. Older readings may expire early.
 - **History** · The sampler groups readings by minute after one hour and by five-minute interval after six hours. Restarting it clears history.
@@ -62,6 +66,7 @@ Resource Monitor sends no telemetry.
 | Setting | Default | What it controls |
 | --- | --- | --- |
 | `interval` | 2 seconds | Sample every 1–10 seconds. Longer intervals reduce CPU use but can miss spikes. |
+| `pss` | Off | Divide shared memory among processes when permitted. Fall back to resident memory (RSS) for other processes. |
 | `gpu` | On | Monitor all GPUs. Polling can keep a discrete GPU awake. |
 | `gpu_on_battery` | Off | Continue GPU polling on battery. |
 | `tcp` | On | Estimate per-app network traffic. |

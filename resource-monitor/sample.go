@@ -30,6 +30,7 @@ var metrics = append(appMetrics[:], "cpuPressure", "memoryPressure", "ioPressure
 
 type values [len(appMetrics)]float64
 type process struct {
+	PSS    bool   `json:"pss,omitempty"`
 	PID    int    `json:"pid"`
 	Values values `json:"values"`
 	Role   string `json:"role,omitempty"`
@@ -104,17 +105,27 @@ type drive struct {
 	*driveInfo
 }
 
+type linkRate struct {
+	Name    string  `json:"name"`
+	Down    float64 `json:"down"`
+	Up      float64 `json:"up"`
+	Virtual bool    `json:"virtual,omitempty"`
+}
+
 type hardware struct {
-	GPUPaused bool      `json:"gpuPaused,omitempty"`
-	GroupIO   bool      `json:"groupIO,omitempty"`
-	Interval  int       `json:"interval"`
-	Usage     usage     `json:"usage"`
-	IDs       []int     `json:"ids"`
-	Cores     [][]int   `json:"cores"`
-	Threads   []float64 `json:"threads"`
-	Drives    []drive   `json:"drives"`
-	TCP       bool      `json:"tcp"`
-	Docker    bool      `json:"docker"`
+	PreferPSS  bool       `json:"preferPSS,omitempty"`
+	Seconds    float64    `json:"seconds,omitempty"`
+	Interfaces []linkRate `json:"interfaces,omitempty"`
+	GPUPaused  bool       `json:"gpuPaused,omitempty"`
+	GroupIO    bool       `json:"groupIO,omitempty"`
+	Interval   int        `json:"interval"`
+	Usage      usage      `json:"usage"`
+	IDs        []int      `json:"ids"`
+	Cores      [][]int    `json:"cores"`
+	Threads    []float64  `json:"threads"`
+	Drives     []drive    `json:"drives"`
+	TCP        bool       `json:"tcp"`
+	Docker     bool       `json:"docker"`
 }
 
 type sample struct {
@@ -135,6 +146,10 @@ func (s sample) readings() map[string]float64 {
 		if val != nil {
 			m[key] = *val
 		}
+	}
+	for _, link := range s.Interfaces {
+		m["down:"+link.Name] = link.Down
+		m["up:"+link.Name] = link.Up
 	}
 	for _, d := range s.Drives {
 		m["read:"+d.Name] = d.Read

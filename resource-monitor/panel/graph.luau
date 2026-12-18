@@ -58,7 +58,16 @@ local function header(view)
       })
     )
   end
-  return widgets.between(legend.build(view), ui.row({ gap = 7, align = "center" }, controls))
+  local key = view.focus or view.metric
+  local id = view.app ~= "" and ("app:" .. key) or key
+  local stats = tr("avg") .. " " .. number(view.metric, view.means[id])
+  if view.peak then
+    stats ..= "    " .. tr("peak") .. " " .. number(view.metric, view.peak)
+  end
+  return widgets.between(
+    ui.column({ gap = 1 }, { legend.build(view), text(stats, 11, dim, "medium", 260) }),
+    ui.row({ gap = 7, align = "center" }, controls)
+  )
 end
 
 local function axisLabels(view, key)

@@ -35,6 +35,7 @@ func run(ctx context.Context, args []string) error {
 		var opt options
 		flags := flag.NewFlagSet("sample", flag.ContinueOnError)
 		flags.IntVar(&opt.interval, "interval", 2, "seconds between samples (1 to 10)")
+		flags.BoolVar(&opt.pss, "pss", false, "prefer proportional process memory when readable")
 		flags.BoolVar(&opt.noTCP, "no-tcp", false, "disable TCP attribution")
 		flags.BoolVar(&opt.noGPU, "no-gpu", false, "disable GPU monitoring")
 		flags.BoolVar(&opt.gpuOnBattery, "gpu-on-battery", false, "keep monitoring GPUs on battery power")

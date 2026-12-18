@@ -35,11 +35,20 @@ local function rankings(view, key, color)
   local app = view.app
   local _, drive = widgets.parts(view.rank)
   local grouped = drive ~= ""
-  local scale = math.max(0.001, view.rows[1] and view.rows[1].value or 0)
+  local period = view.period ~= ""
+  local total = view.period == "total"
+  local scale = 0.001
+  for _, row in ipairs(view.rows) do
+    scale = math.max(scale, row.value)
+  end
+  local query = nav.search:lower()
+  local function matches(s)
+    return s:lower():find(query, 1, true) ~= nil
+  end
   local rows = {}
   local function tail(value)
     local tint = widgets.warn(widgets.pct(view, key, value), color)
-    local label = widgets.number(key, value, true)
+    local label = total and widgets.bytes(value) or widgets.number(key, value, true)
     return ui.row({ gap = 16, align = "center" }, {
       widgets.meter(value / scale, 146, tint),
       cell(102, text(label, 12, tint, "bold"), "end"),
@@ -48,14 +57,33 @@ local function rankings(view, key, color)
   local function more()
     table.insert(rows, widgets.button(tr("more"), false, nav.more))
   end
-  for index, entry in ipairs(view.rows) do
-    if index > nav.limit then
+  local shown = 0
+  for _, entry in ipairs(view.rows) do
+    local name = entry.name
+    local members = entry.members or {}
+    local match = matches(name) or matches(title(name))
+    if not match then
+      local results = {}
+      for _, m in ipairs(members) do
+        if
+          matches("PID " .. m.pid)
+          or (m.role and (matches(m.role) or matches(tr("process." .. m.role))))
+        then
+          table.insert(results, m)
+        end
+      end
+      if #results == 0 then
+        continue
+      end
+      members = results
+    end
+    shown += 1
+    if shown > nav.limit then
       more()
       break
     end
-    local name = entry.name
-    local count = grouped and 0 or #entry.members
-    local show = nav.expanded == name or app ~= ""
+    local count = entry.members and #entry.members or 0
+    local show = not match or nav.expanded == name or app ~= ""
     local arrow = ui.row({
       width = 22,
       height = 26,
@@ -82,9 +110,9 @@ local function rankings(view, key, color)
       cell(
         76,
         text(
-          grouped and ""
+          (grouped or period) and ""
             or count > 1 and "×" .. count
-            or entry.members[1].pid > 0 and "PID " .. tostring(entry.members[1].pid)
+            or members[1].pid > 0 and "PID " .. tostring(members[1].pid)
             or "Docker",
           11,
           dim
@@ -102,12 +130,12 @@ local function rankings(view, key, color)
         fill = show and "primary/0.10" or "on_surface/0",
         radius = 7,
       }, {
-        count > 1 and app == "" and arrow or widgets.box(22, 1, "on_surface/0"),
+        count > 1 and match and app == "" and arrow or widgets.box(22, 1, "on_surface/0"),
         openApp,
       })
     )
     if show and not grouped then
-      for j, member in ipairs(entry.members) do
+      for j, member in ipairs(members) do
         if j > nav.limit then
           more()
           break
@@ -126,7 +154,7 @@ local function rankings(view, key, color)
       end
     end
   end
-  if key == "down" or key == "up" then
+  if not period and (key == "down" or key == "up") then
     if not view.tcp then
       table.insert(rows, 1, text(status.networkMessage(), 12, dim))
       if view.docker then
@@ -148,11 +176,20 @@ local function rankings(view, key, color)
     elseif (key == "write" or key == "read") and #view.drives == 0 then
       message = tr("no-drives")
     end
+    if query ~= "" then
+      message = tr("search-empty")
+    elseif period then
+      message = tr("period-empty")
+    end
     table.insert(rows, text(message, 13, dim))
   end
   local scope = grouped and widgets.driveName(view, drive) or tr("all-drives")
   local label = tr("tab." .. key) .. "  ·  " .. tr(app == "" and "apps" or "processes")
-  if grouped then
+  if key == "ram" and view.preferPSS then
+    label ..= " · PSS / RSS"
+  elseif view.interface ~= "" then
+    label = tr("tab." .. key) .. " · " .. tr("net-global")
+  elseif grouped then
     label = tr("tab." .. key) .. "  ·  " .. scope .. "  ·  " .. tr("groups")
   elseif key == "read" or key == "write" then
     label = tr("tab." .. key)
@@ -162,8 +199,8 @@ local function rankings(view, key, color)
       .. tr(app == "" and "apps" or "processes")
   end
   local heading = ui.row(
-    { tooltip = grouped and tr("groups-tip") or status.note(view, key), width = 438, clip = true },
-    { text(label, 14, "on_surface", "bold", 436) }
+    { tooltip = grouped and tr("groups-tip") or status.note(view, key), width = 228, clip = true },
+    { text(label, 13, "on_surface", "bold", 225) }
   )
   if view.metric == "latency" or view.metric == "ioPressure" then
     local tabs = {}
@@ -177,25 +214,60 @@ local function rankings(view, key, color)
     end
     table.insert(
       tabs,
-      text(scope .. "  ·  " .. tr(grouped and "groups" or "apps"), 12, dim, "bold", 244)
+      text(scope .. "  ·  " .. tr(grouped and "groups" or "apps"), 11, dim, "bold", 93)
     )
     heading = ui.row({ gap = 4, align = "center", tooltip = tr("related") }, tabs)
   end
-  return ui.column({ gap = 6, align = "stretch", flexGrow = 1 }, {
+  local controls = {}
+  if app == "" then
+    local function choice(id, caption, tip)
+      table.insert(
+        controls,
+        widgets.button(caption, view.period == id, function()
+          nav.setPeriod(id)
+        end, tip)
+      )
+    end
+    local span = widgets.duration(view["end"] - view.start)
+    choice("", view.pinned and tr("pin") or tr("now"), widgets.timeLabel(view, view.time))
+    choice("average", tr("avg") .. " · " .. span, tr("average-tip"))
+    if key == "read" or key == "write" or key == "down" or key == "up" then
+      choice("total", tr("total") .. " · " .. span, tr("period-tip"))
+    end
+  end
+  table.insert(
+    controls,
+    widgets.button(
+      "",
+      nav.searchOpen,
+      nav.toggleSearch,
+      tr("search"),
+      nav.searchOpen and "x" or "search"
+    )
+  )
+  if nav.searchOpen then
+    heading = ui.input({
+      key = "search-" .. view.rank,
+      width = 234,
+      controlSize = "sm",
+      value = nav.search,
+      focus = true,
+      placeholder = tr((period or grouped) and "search-app" or "search"),
+      onChange = nav.filter,
+    })
+  end
+  return ui.column({ gap = 4, align = "stretch", flexGrow = 1 }, {
     widgets.between(
       heading,
-      text(
-        view.pinned and (tr("pin") .. "  " .. widgets.timeLabel(view, view.time))
-          or tr("refresh", { interval = tostring(view.interval) }),
-        12,
-        view.pinned and widgets.pinColor or dim
-      )
+      ui.row({ key = "rank-" .. view.rank .. app, gap = 3, align = "center" }, controls)
     ),
     ui.column({ flexGrow = 1, clip = true, align = "stretch" }, {
-      ui.scroll(
-        { key = "rows-" .. view.rank .. app, flexGrow = 1, gap = 2, align = "stretch" },
-        rows
-      ),
+      ui.scroll({
+        key = "rows-" .. view.rank .. app .. view.period .. nav.search,
+        flexGrow = 1,
+        gap = 2,
+        align = "stretch",
+      }, rows),
     }),
   })
 end

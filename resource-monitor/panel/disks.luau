@@ -1,6 +1,5 @@
 --!nonstrict
 local widgets = require("./widgets.luau")
-local pointer = require("./pointer.luau")
 local nav = require("./navigation.luau")
 local status = require("./status.luau")
 local tr = noctalia.tr
@@ -15,14 +14,20 @@ function disks.controls(view)
   local direction, name = widgets.parts(view.rank)
   local id = widgets.id(direction, name)
   local rates = view.metric == "read" or view.metric == "write"
-  local total = #nav.series == 2
-    and table.find(nav.series, "read")
-    and table.find(nav.series, "write") ~= nil
+  local compare = widgets.button(tr("compare"), nav.compare, nav.toggleCompare, tr("compare-tip"))
+  if not nav.compare then
+    local nameText = name == "" and tr("all-drives") or widgets.driveName(view, name)
+    if rates and #nav.series > 2 then
+      nameText = tr("line-count", { count = tostring(#nav.series) })
+    end
+    return ui.row(
+      { gap = 5, align = "center" },
+      { text(nameText, 13, "on_surface", "bold", 100), compare }
+    )
+  end
   return ui.row({ gap = 2, align = "center" }, {
-    widgets.button(tr("totals"), rates and total, function()
-      nav.setLines({ "read", "write" }, direction)
-    end, tr("totals-tip")),
-    widgets.button(tr("show-all"), rates and #nav.series == #all and not total, function()
+    compare,
+    widgets.button(tr("show-all"), rates and #nav.series == #all, function()
       nav.setLines(all, id)
     end, tr("show-all-tip")),
     widgets.button(tr("solo"), rates and #nav.series == 1, function()
@@ -36,13 +41,6 @@ local function rate(view, line)
   local shown = line.enabled and (view.metric == "read" or view.metric == "write")
   local ink = shown and line.color or dim
   local v = line.value
-  if pointer.cursor.hit and shown and not view.pinned then
-    for _, trace in ipairs(view.traces) do
-      if trace.id == line.id then
-        v = trace.points[pointer.cursor.hit.index][view.display == "avg" and 3 or 2]
-      end
-    end
-  end
   -- The checkbox controls visibility. The number picks the series used by
   -- the peak button and rankings. These actions must never cancel each other.
   return ui.row({
@@ -91,6 +89,20 @@ local function cumulative(value)
 end
 
 function disks.rows(view)
+  if not nav.compare then
+    local _, device = widgets.parts(view.rank)
+    for i = 1, #view.lines, 2 do
+      local read, write = view.lines[i], view.lines[i + 1]
+      if read.name == device then
+        local name = device == "" and tr("all-drives") or widgets.driveName(view, device)
+        return ui.row({ height = 29, gap = 12, align = "center", tooltip = tr("disk-tip") }, {
+          cell(203, text(name .. "  ·  " .. tr("since-boot"), 12, dim, "medium", 203)),
+          cell(193, text(tr("read-boot") .. "  " .. cumulative(read.bytes), 12, dim), "end"),
+          cell(205, text(tr("written") .. "  " .. cumulative(write.bytes), 12, dim), "end"),
+        })
+      end
+    end
+  end
   local lat = widgets.color("latency")
   local head = ui.row({
     gap = 4,
@@ -162,7 +174,7 @@ function disks.rows(view)
             nav.change(id)
           end,
         }, {
-          widgets.tiny(series, 38, 16, tone, scale),
+          widgets.tiny(series, 38, 16, tone, scale, view.breaks),
           text(
             widgets.number("latency", view.readings[id]),
             11,

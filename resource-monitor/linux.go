@@ -182,18 +182,15 @@ func interfaces(path string) devices {
 	return out
 }
 
-func (fs linux) network() devices {
+func (fs linux) network() (devices, map[string]bool) {
 	all := interfaces(fs.proc + "/net/dev")
-	physical := devices{}
-	for name, c := range all {
+	physical := map[string]bool{}
+	for name := range all {
 		if exists(fs.sys + "/class/net/" + name + "/device") {
-			physical[name] = c
+			physical[name] = true
 		}
 	}
-	if len(physical) > 0 {
-		return physical
-	}
-	return all
+	return all, physical
 }
 
 func (fs linux) disks(o *observation) devices {
@@ -214,12 +211,20 @@ func (fs linux) disks(o *observation) devices {
 
 func (h *hardware) transfers(now, old observation, seconds float64) {
 	for name, c := range now.network {
-		if prev, ok := old.network[name]; ok {
-			rx, tx := c.rates(prev, seconds)
-			h.Usage.Down += round(rx, 1)
-			h.Usage.Up += round(tx, 1)
+		prev, ok := old.network[name]
+		if !ok {
+			continue
+		}
+		rx, tx := c.rates(prev, seconds)
+		link := linkRate{name, round(rx, 1), round(tx, 1), !now.physical[name]}
+		h.Interfaces = append(h.Interfaces, link)
+		// Do not count forwarded traffic a second time on bridges, VPNs and veth pairs.
+		if !link.Virtual || len(now.physical) == 0 {
+			h.Usage.Down += link.Down
+			h.Usage.Up += link.Up
 		}
 	}
+	slices.SortFunc(h.Interfaces, func(a, b linkRate) int { return strings.Compare(a.Name, b.Name) })
 	var total diskTime
 	h.Drives = make([]drive, 0, len(now.disks))
 	for name, c := range now.disks {

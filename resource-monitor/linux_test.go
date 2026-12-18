@@ -74,7 +74,7 @@ func TestFullySwappedProcess(t *testing.T) {
 	fs := linux{proc: t.TempDir()}
 	fixture(t, fs.proc+"/55/stat", "55 (editor) S "+strings.Repeat("0 ", 22))
 	fixture(t, fs.proc+"/55/status", "VmSwap:\t8192 kB\n")
-	p := fs.processes(nil)[55]
+	p := fs.processes(nil, false)[55]
 	if p.swap != 8<<20 || p.ram != 0 || p.io != nil {
 		t.Fatal(p)
 	}
@@ -241,14 +241,14 @@ func TestFirefoxRolesAtSample(t *testing.T) {
 		}
 	}
 	stat("8", "firefox")
-	first := fs.processes(nil)
+	first := fs.processes(nil, false)
 	if first[7].role != "media-decoder" || first[8].role != "browser" || first[9].role != "" {
 		t.Fatal(first)
 	}
 	// A worker can take on a new role under the same PID and executable.
 	stat("7", "Isolated Web Co")
 	stat("8", "unknown title")
-	second := fs.processes(first)
+	second := fs.processes(first, false)
 	if second[7].role != "isolated-web" || second[8].role != "" {
 		t.Fatal(second)
 	}
@@ -272,5 +272,37 @@ func TestFirefoxRolesAtSample(t *testing.T) {
 	top := (*report.Metrics["cpu"].AppsAtPeak)[0]
 	if top.PIDs[0] != 7 || top.Roles[7] != "media-decoder" || top.Roles[8] != "browser" {
 		t.Fatal(top)
+	}
+}
+
+func TestProportionalMemoryFallback(t *testing.T) {
+	fs := linux{proc: t.TempDir()}
+	fixture(t, fs.proc+"/55/stat", "55 (editor) S "+strings.Repeat("0 ", 20)+"22")
+	rss := uint64(22 * os.Getpagesize())
+	if p := fs.processes(nil, true)[55]; p.ram != rss || p.pss {
+		t.Fatal("missing rollup should fall back to RSS", p)
+	}
+	fixture(t, fs.proc+"/55/smaps_rollup", "0000-ffff [rollup]\nRss: 88 kB\nPss: 21 kB\nSwapPss: 9 kB\n")
+	if p := fs.processes(nil, false)[55]; p.ram != rss || p.pss {
+		t.Fatal("PSS should be opt-in", p)
+	}
+	if p := fs.processes(nil, true)[55]; p.ram != 21*1024 || !p.pss {
+		t.Fatal("wrong proportional size", p)
+	}
+}
+
+func TestPhysicalTotalsAndVirtualAdapters(t *testing.T) {
+	now := observation{network: devices{"eth0": {500, 100}, "vpn": {200, 80}}, physical: map[string]bool{"eth0": true}}
+	old := observation{network: devices{"eth0": {}, "vpn": {}}}
+	var h hardware
+	h.transfers(now, old, 2)
+	if h.Usage.Down != 250 || h.Usage.Up != 50 || len(h.Interfaces) != 2 || !h.Interfaces[1].Virtual || h.Interfaces[1].Down != 100 {
+		t.Fatal(h.Usage, h.Interfaces)
+	}
+	now.physical = nil
+	h = hardware{}
+	h.transfers(now, old, 2)
+	if h.Usage.Down != 350 || h.Usage.Up != 90 {
+		t.Fatal("virtual-only host missing traffic")
 	}
 }

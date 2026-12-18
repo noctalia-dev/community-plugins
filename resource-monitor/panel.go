@@ -147,7 +147,7 @@ func runPanel(ctx context.Context, fs linux, root string, h *history, d *display
 			active.axis.update(&v, time.Now())
 		}
 		active.request.Mode = v.Mode
-		if len(v.Lines) > 0 || strings.Contains(v.Focus, ":") {
+		if len(v.Lines) > 0 || strings.Contains(v.Rank, ":") {
 			ids := make([]string, len(v.Drives))
 			for i, drive := range v.Drives {
 				ids[i] = drive.Name
