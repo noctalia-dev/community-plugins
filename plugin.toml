@@ -1,5 +1,5 @@
-id          = "NeroNozaki/os-finder"
-name        = "OS-Finder"
+id          = "NeroNozaki/os-icon"
+name        = "OS-Icon"
 version     = "1.0.0"
 plugin_api  = 3
 author      = "NeroNozaki"
@@ -8,5 +8,5 @@ deprecated  = false
 description = "a widget to display an icon based on your operating system"
 
 [[widget]]
-id    = "os-finder"
-entry = "os-finder.luau"
+id    = "os-icon"
+entry = "os-icon.luau"

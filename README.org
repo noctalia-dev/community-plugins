@@ -1,0 +1,24 @@
+* OS-Finder
+A little icon on your bar based on your operating system
+
+** Plugin
+
+| Field   | Value                 |
+|---------+-----------------------|
+| ID      | ~NeroNozaki/os-icon~ |
+| Entries | Bar widget: ~os-icon~ |
+
+** Requirements
+Any nerd font
+
+** Usage
+Simply add the ~os-icon~ widget to your bar
+
+** Settings
+This plugin does not contain any settings
+
+** IPC
+This plugin exposes no actions
+
+** Notes
+A cute little icon on your bar
