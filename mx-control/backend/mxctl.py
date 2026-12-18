@@ -1967,6 +1967,32 @@ def refresh_batteries_sysfs(payload: dict | None) -> tuple[bool, set[str]]:
     return changed, covered
 
 
+def check_battery_index(dev) -> None:
+    """Solaar caches each feature's index. A lookup made while the device was
+    waking up can cache a wrong one: an MX Mechanical had UNIFIED BATTERY at
+    the DEVICE FW VERSION index, so the firmware type byte (1) read as 1%.
+    Ask the device for the battery feature's index again (one ROOT request)
+    and drop the cached table if it differs."""
+    features = getattr(dev, "features", None)
+    if features is None or features.__class__.__name__ != "FeaturesArray":
+        return
+    feature = (getattr(dev, "persister", None) or {}).get("_battery")
+    if not feature:
+        return
+    cached = dict.get(features, feature)  # cache only, no device lookup
+    if cached is None:
+        return
+    try:
+        reply = dev.request(0x0000, int(feature).to_bytes(2, "big"))
+    except Exception:
+        return
+    if reply and reply[0] and reply[0] != cached:
+        try:
+            dev.features = features.__class__(dev)
+        except Exception:
+            pass
+
+
 def refresh_batteries(
     opened, payload: dict | None, skip: set[str] | None = None, only: set[str] | None = None
 ) -> bool:
@@ -1994,6 +2020,7 @@ def refresh_batteries(
                     continue
             except Exception:
                 continue
+        check_battery_index(dev)
         battery = battery_payload(dev)
         if battery is None and item.get("battery") is None and getattr(dev, "online", None):
             # Solaar caches the feature table from the first probe. If the device

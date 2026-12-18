@@ -16,7 +16,7 @@ SHA-256 of the copied files. `mxctl.py` differs from upstream by the local chang
 the other two are byte-identical:
 
 ```
-6249be81c0938db2f53426ff0966a619b0ee222d68f796a2a6afd6e8d3856593  backend/mxctl.py
+52184ac55b54c4be9e3070b393dc3498f1bc23afacb4329a7a1db4e6a6d6b8f3  backend/mxctl.py
 6f14325f8710bb185adf19712d0acfb7dc2440ea58bbe8c793fcbdd02467a767  backend/mxactions.py
 f22cb52bb21e399e40f13fd00f38f661252dd9759013d82b89e03277bfaa3157  backend/mxpointer.py
 ```
@@ -47,6 +47,11 @@ A device that answers pings but whose battery is still unknown is retried every
 cached feature table stays empty and `battery()` keeps returning `None` although the
 device is awake; `refresh_batteries()` then rebuilds that table once and reads again.
 Re-apply this change too.
+
+The cached table can also hold a wrong index: an MX Mechanical had UNIFIED BATTERY cached
+at the DEVICE FW VERSION index, so the firmware type byte read as 1%. Before each battery
+read, `check_battery_index()` asks the device for the battery feature's index (one ROOT
+request) and rebuilds the table if it differs. Re-apply this change too.
 
 ## Kept on purpose
 
