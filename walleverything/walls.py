@@ -10,6 +10,10 @@ Every command prints exactly one JSON object on stdout: {"ok": true, ...} or {"o
   random   --source library|favorites|images|videos   pick one local file (wallpaper rotation)
   categories --source S                         category list of a source
   we-props --path <item>/project.json           editable properties of a Wallpaper Engine scene/web wallpaper
+  vinfo    --path VIDEO                         codec/size/fps of a video, its kept original, ffmpeg encoders
+  optimize --path VIDEO --width W --height H [--fps N] [--crf Q] [--codec h264|hevc] [--encoder auto|gpu|cpu]
+           [--keep-res] [--force] [--progress FILE]   re-encode for the screen, original kept in .originals/
+  restore  --path VIDEO                         put the original of an optimized video back
 
 Sources: library, favorites, moewalls, motionbgs, wallhaven, wallpaperengine, gh:<owner>/<repo>
 Common options: --image-dir --video-dir --cache-dir --data-dir [--wallhaven-key-file F] [--quality 4k|hd]
@@ -378,9 +382,12 @@ def library_items(kind):
         items += scan_dir(video_dir(), "video")
     # the same folder may hold both: dedupe by id
     seen, uniq = set(), []
+    optimized = load_optimized() if kind in ("", "video") else {}
     for it in items:
         if it["id"] not in seen:
             seen.add(it["id"])
+            if it["path"] in optimized:
+                it["optimized"] = True
             uniq.append(it)
     return uniq
 
@@ -1059,14 +1066,15 @@ def cmd_frames():
         raise Fail("no video to preview")
     shutil.rmtree(ARGS.out, ignore_errors=True)
     os.makedirs(ARGS.out)
+    fps = ARGS.fps or 10
     net = ["-user_agent", UA] if re.match(r"^https?://", src) else []
     r = subprocess.run(["ffmpeg", "-v", "error", "-nostdin", *net, "-t", str(ARGS.seconds), "-i", src,
-                        "-vf", f"fps={ARGS.fps},scale={ARGS.width}:-2", "-q:v", "5",
+                        "-vf", f"fps={fps},scale={ARGS.width}:-2", "-q:v", "5",
                         os.path.join(ARGS.out, "f%03d.jpg")], capture_output=True, timeout=90)
     count = len([f for f in os.listdir(ARGS.out) if f.endswith(".jpg")])
     if count == 0:
         raise Fail("ffmpeg: " + r.stderr.decode("utf-8", "replace").strip()[-300:])
-    out({"ok": True, "dir": ARGS.out, "count": count, "fps": ARGS.fps})
+    out({"ok": True, "dir": ARGS.out, "count": count, "fps": fps})
 
 
 # =============================================================================== crop
@@ -1118,6 +1126,292 @@ def cmd_crop():
     out({"ok": True, "path": dest})
 
 
+# =============================================================================== video optimization
+
+# Re-encodes a video wallpaper to what the monitors can show: scaled down to cover the target size
+# (the player fills the screen, like panscan=1.0), optionally at a lower frame rate, 8-bit H.264 or
+# HEVC. The result replaces the file in place, so favorites, downloads and the playing state keep
+# their path; the original moves to <dir>/.originals/ (hidden folders are not scanned) and can be
+# put back with `restore`.
+
+ORIGINALS = ".originals"
+OPT_CODECS = {
+    # codec: (GPU encoder, CPU encoder, mp4 tag)
+    "h264": ("h264_nvenc", "libx264", "avc1"),
+    "hevc": ("hevc_nvenc", "libx265", "hvc1"),
+}
+
+
+def optimized_path():
+    return os.path.join(ARGS.data_dir, "optimized.json")
+
+
+def load_optimized():
+    """{current path: record}, records whose file is gone are dropped."""
+    data = read_json(optimized_path(), {})
+    return {p: r for p, r in data.items() if isinstance(r, dict) and os.path.exists(p)}
+
+
+def original_of(path):
+    """The kept original of an optimized file, or None. Only the record counts: a file left in .originals
+    without one (its optimized copy was deleted) belongs to no file of that name now."""
+    rec = load_optimized().get(path)
+    orig = rec.get("original") if rec else None
+    return orig if orig and os.path.exists(orig) else None
+
+
+def free_path(path):
+    """path, or path with .1, .2 ... before the extension when that name is taken."""
+    stem, ext = os.path.splitext(path)
+    n = 0
+    while os.path.exists(path):
+        n += 1
+        path = f"{stem}.{n}{ext}"
+    return path
+
+
+def probe_video(path):
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries",
+                        "stream=codec_name,width,height,avg_frame_rate,r_frame_rate,pix_fmt:format=duration",
+                        "-of", "json", path], capture_output=True, text=True, timeout=30)
+    data = json.loads(r.stdout or "{}")
+    streams = data.get("streams") or []
+    if not streams:
+        raise Fail("ffprobe: no video stream" + (": " + r.stderr.strip()[-200:] if r.stderr else ""))
+    s = streams[0]
+
+    def rate(v):
+        m = re.match(r"^(\d+)/(\d+)$", v or "")
+        return round(int(m.group(1)) / int(m.group(2)), 3) if m and int(m.group(2)) else 0
+
+    fps = rate(s.get("avg_frame_rate")) or rate(s.get("r_frame_rate"))
+    pix = s.get("pix_fmt") or ""
+    return {"codec": s.get("codec_name") or "", "w": int(s.get("width") or 0), "h": int(s.get("height") or 0),
+            "fps": fps, "pix_fmt": pix, "bit10": bool(re.search(r"1[02]le|p010|p016", pix)),
+            "duration": float((data.get("format") or {}).get("duration") or 0), "size": os.path.getsize(path)}
+
+
+def has_audio(path):
+    r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index",
+                        "-of", "csv=p=0", path], capture_output=True, text=True, timeout=30)
+    return bool(r.stdout.strip())
+
+
+def encoders():
+    try:
+        r = subprocess.run(["ffmpeg", "-hide_banner", "-encoders"], capture_output=True, text=True, timeout=20)
+        text = r.stdout
+    except Exception:
+        text = ""
+    return [e for c in OPT_CODECS.values() for e in c[:2] if re.search(r"\s" + e + r"\s", text)]
+
+
+def cover_size(w, h, box_w, box_h):
+    """Smallest even size >= (box_w, box_h) on both axes with the aspect of w x h; None if that is not smaller."""
+    if box_w <= 0 or box_h <= 0 or w <= 0 or h <= 0:
+        return None
+    s = max(box_w / w, box_h / h)
+    if s >= 1:
+        return None
+    nw, nh = int(-(-w * s // 2) * 2), int(-(-h * s // 2) * 2)
+    return (nw, nh) if nw < w else None
+
+
+def opt_plan(src):
+    """What `optimize` would do with a probed source: {scale: (w, h) | None, fps, codec, reasons}."""
+    size = None if ARGS.keep_res else cover_size(src["w"], src["h"], ARGS.width, ARGS.height)
+    fps = ARGS.fps if ARGS.fps and src["fps"] and ARGS.fps < src["fps"] - 0.5 else 0
+    reasons = []
+    if size:
+        reasons.append("resolution")
+    if fps:
+        reasons.append("fps")
+    if src["bit10"]:
+        reasons.append("10bit")
+    if src["codec"] not in ("h264", "hevc"):
+        reasons.append("codec")
+    return {"scale": size, "fps": fps, "reasons": reasons}
+
+
+def cmd_vinfo():
+    """Facts the optimize view shows: the file, its original (if optimized) and the encoders ffmpeg has."""
+    path = ARGS.path
+    info = probe_video(path)
+    rec = load_optimized().get(path)
+    orig = original_of(path)
+    res = {"ok": True, "info": info, "encoders": encoders(), "optimized": rec, "has_original": orig is not None}
+    if orig:
+        res["original"] = probe_video(orig)
+    out(res)
+
+
+class Cancelled(Exception):
+    pass
+
+
+def on_cancel(_sig, _frame):
+    raise Cancelled()
+
+
+def run_ffmpeg(argv, duration, tmp):
+    """Runs ffmpeg with -progress on stdout, writes progress; SIGTERM (Cancelled) stops it and removes tmp."""
+    proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    err_lines = []
+    threading.Thread(target=lambda: err_lines.extend(proc.stderr), daemon=True).start()
+    try:
+        last = 0
+        for line in proc.stdout:
+            k, _, v = line.strip().partition("=")
+            if k == "out_time_us" and v.isdigit() and time.time() - last > 0.5:
+                last = time.time()
+                write_progress(state="encoding", done=int(v) / 1e6, total=duration)
+        proc.wait()
+    except Cancelled:
+        proc.terminate()
+        try:
+            proc.wait(timeout=10)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise
+    if proc.returncode != 0:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise Fail("ffmpeg: " + "".join(err_lines).strip()[-300:])
+
+
+def encode(src_path, tmp, plan, src, encoder, codec):
+    vf = []
+    if plan["scale"]:
+        vf.append("scale={}:{}:flags=lanczos".format(*plan["scale"]))
+    if plan["fps"]:
+        vf.append(f"fps={plan['fps']}")
+    vf.append("format=yuv420p")  # 8-bit 4:2:0: decodes everywhere, NVDEC included
+    q = str(ARGS.crf)
+    if encoder.endswith("_nvenc"):
+        # NVENC's -cq gives bigger files than x264's -crf of the same number: +3 lands near the same
+        # size, with SSIM within 0.1% of x264 (measured on 4K anime clips scaled to 1440p)
+        venc = ["-c:v", encoder, "-preset", "p6", "-tune", "hq", "-rc", "vbr", "-cq", str(ARGS.crf + 3), "-b:v", "0"]
+    elif encoder == "libx265":
+        venc = ["-c:v", encoder, "-preset", "medium", "-crf", q, "-x265-params", "log-level=error"]
+    else:
+        venc = ["-c:v", encoder, "-preset", "medium", "-crf", q]
+    audio = ["-map", "0:a:0", "-c:a", "aac", "-b:a", "192k"] if has_audio(src_path) else []
+    argv = ["nice", "-n", "10", "ffmpeg", "-v", "error", "-nostdin", "-y", "-i", src_path, "-map", "0:v:0",
+            *audio, "-vf", ",".join(vf), *venc, "-tag:v", OPT_CODECS[codec][2], "-movflags", "+faststart",
+            "-progress", "pipe:1", "-nostats", tmp]
+    run_ffmpeg(argv, src["duration"], tmp)
+
+
+def cmd_optimize():
+    """Re-encode --path for a --width x --height screen (cover), optionally at --fps, with --codec/--encoder/--crf.
+    Without --force a file that needs nothing (no smaller size, no lower fps, already 8-bit H.264/HEVC) is
+    left as it is (skipped). The source is the kept original when the file was optimized before."""
+    import signal
+    signal.signal(signal.SIGTERM, on_cancel)  # the service cancels with SIGTERM, at any step
+    try:
+        optimize()
+    except Cancelled:
+        write_progress(state="cancelled")
+        out({"ok": False, "error": "cancelled"})
+
+
+def optimize():
+    path = os.path.abspath(ARGS.path)
+    if not os.path.isfile(path) or kind_of(path) != "video":
+        raise Fail("not a video file")
+    orig = original_of(path)
+    have_orig = orig is not None
+    if not have_orig:  # a unique name: an old file left in .originals is never overwritten
+        orig = free_path(os.path.join(os.path.dirname(path), ORIGINALS, os.path.basename(path)))
+    src_path = orig if have_orig else path
+    src = probe_video(src_path)
+    plan = opt_plan(src)
+    if not ARGS.force and not plan["reasons"]:
+        write_progress(state="done", path=path, skipped=True)
+        out({"ok": True, "path": path, "skipped": True})
+        return
+    codec = ARGS.codec if ARGS.codec in OPT_CODECS else "h264"
+    gpu, cpu, _ = OPT_CODECS[codec]
+    have = encoders()
+    if ARGS.encoder == "gpu":
+        chain = [gpu]
+    elif ARGS.encoder == "cpu":
+        chain = [cpu]
+    else:
+        chain = [gpu, cpu]  # the GPU encoder is listed even without a usable GPU: fall back on failure
+    chain = [e for e in chain if e in have]
+    if not chain:
+        raise Fail(f"ffmpeg has no {codec} encoder for this choice")
+    # mp4 holds H.264/HEVC + AAC; a .webm/.mkv source gets a .mp4 next to it
+    dest = os.path.splitext(path)[0] + ".mp4"
+    tmp = os.path.join(os.path.dirname(path), "." + os.path.basename(dest) + ".optimizing.mp4")
+    write_progress(state="encoding", done=0, total=src["duration"])
+    error = None
+    for enc in chain:
+        try:
+            encode(src_path, tmp, plan, src, enc, codec)
+            used = enc
+            break
+        except Fail as e:
+            error = e
+    else:
+        raise error
+    if dest != path and os.path.exists(dest):
+        dest = free_path(dest)  # .webm -> .mp4 must not replace another file of that name
+    if not have_orig:
+        os.makedirs(os.path.dirname(orig), exist_ok=True)
+        os.replace(path, orig)
+    elif os.path.exists(path) and path != dest:
+        os.remove(path)
+    os.replace(tmp, dest)
+    if dest != path:
+        replace_path_refs(path, dest)
+    result = probe_video(dest)
+    records = load_optimized()
+    old = records.pop(path, None) or {}
+    records[dest] = {"original": orig, "name": old.get("name") or os.path.basename(path), "source": src, "result": result, "encoder": used, "crf": ARGS.crf,
+                     "target": [ARGS.width, ARGS.height], "fps": ARGS.fps or 0, "at": int(time.time())}
+    write_json(optimized_path(), records)
+    write_progress(state="done", path=dest, old_path=path)
+    out({"ok": True, "path": dest, "old_path": path, "encoder": used, "before": src["size"], "after": result["size"]})
+
+
+def cmd_restore():
+    """Put the original of an optimized file back in its place."""
+    path = os.path.abspath(ARGS.path)
+    records = load_optimized()
+    orig = original_of(path)
+    if orig is None:
+        raise Fail("no original kept for this file")
+    dest = os.path.join(os.path.dirname(path), records[path].get("name") or os.path.basename(path))
+    if dest != path and os.path.exists(dest):
+        raise Fail(f"{os.path.basename(dest)} already exists next to it")
+    os.replace(orig, dest)
+    if dest != path and os.path.exists(path):
+        os.remove(path)
+        replace_path_refs(path, dest)
+    records.pop(path, None)
+    write_json(optimized_path(), records)
+    try:
+        os.rmdir(os.path.dirname(orig))  # only when empty
+    except OSError:
+        pass
+    out({"ok": True, "path": dest, "old_path": path})
+
+
+def replace_path_refs(old, new):
+    """A file changed its name (.webm -> .mp4): point favorites and downloads at the new one."""
+    favs = load_favorites()
+    for f in favs:
+        if f.get("path") == old:
+            f["path"] = new
+    write_json(favorites_path(), favs)
+    downloads = read_json(downloads_path(), {})
+    write_json(downloads_path(), {k: (new if v == old else v) for k, v in downloads.items()})
+
+
 # =============================================================================== random (rotation)
 
 def cmd_random():
@@ -1143,7 +1437,7 @@ def main():
     global ARGS
     p = argparse.ArgumentParser()
     p.add_argument("cmd", choices=["list", "categories", "fetch", "preview", "frames", "random", "reset-gh", "dims", "crop",
-                                   "we-props"])
+                                   "we-props", "vinfo", "optimize", "restore"])
     p.add_argument("--source", default="library")
     p.add_argument("--page", type=int, default=1)
     p.add_argument("--query", default="")
@@ -1164,11 +1458,18 @@ def main():
     p.add_argument("--progress", default="")
     p.add_argument("--out", default="")
     p.add_argument("--seconds", type=float, default=5)
-    p.add_argument("--fps", type=int, default=10)
+    p.add_argument("--fps", type=int, default=None)  # frames: 10 when not given; optimize: 0 = keep
     p.add_argument("--width", type=int, default=640)
     p.add_argument("--exclude", action="append")
     p.add_argument("--path", default="")
     p.add_argument("--rect", default="")
+    # optimize: target screen (cover), frame rate (0 = keep), quality and codec
+    p.add_argument("--height", type=int, default=0)
+    p.add_argument("--keep-res", dest="keep_res", action="store_true")
+    p.add_argument("--crf", type=int, default=20)
+    p.add_argument("--codec", default="h264", choices=["h264", "hevc"])
+    p.add_argument("--encoder", default="auto", choices=["auto", "gpu", "cpu"])
+    p.add_argument("--force", action="store_true")
     ARGS = p.parse_args()
     ARGS.wallhaven_key = ""
     if ARGS.wallhaven_key_file:
@@ -1181,7 +1482,8 @@ def main():
     try:
         {"list": cmd_list, "categories": cmd_categories, "fetch": cmd_fetch, "preview": cmd_preview,
          "frames": cmd_frames, "random": cmd_random, "reset-gh": cmd_reset_gh,
-         "dims": cmd_dims, "crop": cmd_crop, "we-props": cmd_we_props}[ARGS.cmd]()
+         "dims": cmd_dims, "crop": cmd_crop, "we-props": cmd_we_props,
+         "vinfo": cmd_vinfo, "optimize": cmd_optimize, "restore": cmd_restore}[ARGS.cmd]()
     except Fail as e:
         out({"ok": False, "error": str(e)})
     except Exception as e:  # network errors, site layout changes

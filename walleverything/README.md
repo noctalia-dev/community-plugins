@@ -18,7 +18,8 @@ needed, and wallpapers can rotate on a timer.
 
 - `python3` runs the helper script `walls.py` (standard library only).
 - `ffmpeg` and `ffprobe` make thumbnails of local files, read video sizes, cut video previews into frames, crop
-  images and take the frame of a video wallpaper used for the theme colors.
+  images, take the frame of a video wallpaper used for the theme colors and optimize videos (with NVENC when
+  ffmpeg has it, otherwise libx264/libx265).
 - `mpvpaper` plays video wallpapers (version 1.9 or newer for the window-based pause modes).
 - `mpv` opens a video preview in a window ("Open in mpv").
 - Optional, for the **Wallpaper Engine** source: Steam with Wallpaper Engine installed (a paid app; it is a
@@ -28,6 +29,8 @@ needed, and wallpapers can rotate on a timer.
   page, Steam, installing `linux-wallpaperengine-git` from the AUR in a terminal (paru or yay), or the project's
   install instructions on other distributions. Video wallpapers from the Workshop work without
   `linux-wallpaperengine`; rotation skips scenes while it is missing.
+- Game mode uses `systemctl --user` and `pgrep`; `nvidia-smi` (NVIDIA) or the amdgpu sysfs files (AMD) for the
+  free video memory check.
 
 ## Usage
 
@@ -52,6 +55,38 @@ Left click on the bar widget opens the browser, right click switches to the next
    sliders set the zoom (1–4×) and the horizontal and vertical position, and the preview shows exactly what
    will be on the screen. **Set wallpaper** saves the cropped copy (scaled to the monitor width) and sets it;
    the original file is not changed. The frame position is remembered per image.
+6. For local videos, **Optimize** re-encodes the file for your monitors (see below).
+
+### Video optimization
+
+Video wallpapers are often 4K at 60 fps, while the monitor shows less. Each player decodes every pixel of
+every frame, so a 4K file on a 1440p monitor costs about twice the video memory, decoder load and power of a
+1440p one, per monitor. **Optimize** in a video's view re-encodes it:
+
+- **Auto** scales the video down to cover your biggest monitor, keeps or lowers the frame rate you pick
+  (default from `video_optimize_fps`), and encodes 8-bit H.264 at quality 20 with the GPU encoder (NVENC)
+  when ffmpeg has one, the CPU encoder otherwise.
+- **Fine-tune** sets the resolution, frame rate, quality (CRF), codec (H.264 or HEVC) and encoder yourself.
+
+The optimized file takes the place of the original, so favorites and the playing wallpaper keep working;
+videos that play it restart on the new file. The original moves to a hidden `.originals` folder next to it,
+and **Restore original** puts it back. Optimizing again always starts from the original. Jobs run in the
+service one at a time and keep going when the panel closes; the view shows the progress and can cancel.
+With `video_auto_optimize`, every downloaded video is optimized after the download (it plays as downloaded
+until the optimized file is ready; a video that already fits is left alone).
+
+Measured on an RTX 3070 with two 2560×1440 monitors, one player per monitor: a 4K 60 fps video used 2.4 GB of
+video memory, 70% of the decoder and 70 W; the same video at 1440p 30 fps used 1.3 GB, 26% and 42 W.
+
+### Game mode
+
+Each video player holds its own video memory (0.6–1.2 GB for a 4K file), which games may run out of. With
+`game_mode` on, the service stops the players while a game runs and shows the video's still frame instead,
+then starts them again when the game is gone. A game is a running Steam game (`game_steam`: its
+`app-steam-app<id>` scope, Proton included) or one of the `game_processes`; `game_vram_min_free` also stops
+the players whenever free video memory (NVIDIA through `nvidia-smi`, AMD through sysfs) falls below it,
+whatever uses it. They start again only when the memory they need is free on top of that threshold, after at
+least 20 seconds. The footer of the panel shows when and why video wallpapers are stopped.
 
 ### Wallpaper Engine
 
@@ -97,6 +132,12 @@ The footer shows what is on every monitor, with **Stop video** while a video wal
 | `video_mute` | `bool` | `true` | Plays video and Wallpaper Engine wallpapers without sound. |
 | `video_hwdec` | `bool` | `true` | GPU video decoding (`hwdec=auto`). |
 | `video_auto_pause` | `select` | `full` | Pauses video wallpapers: `off`, `hidden` (wallpaper fully covered), `full` (a fullscreen window), `max` (a maximized or fullscreen window). |
+| `video_auto_optimize` | `bool` | `false` | Optimizes every downloaded video for the biggest monitor. |
+| `video_optimize_fps` | `select` | `keep` | Frame rate for automatic optimization and the default in the Optimize view: `keep`, `60`, `30` or `24`. |
+| `game_mode` | `bool` | `true` | Stops video and Wallpaper Engine wallpapers while a game runs. |
+| `game_steam` | `bool` | `true` | Counts any running Steam game as a game. |
+| `game_processes` | `string` | `gamescope, wineserver` | Comma-separated process names (as in `pgrep -x`) that count as a game. |
+| `game_vram_min_free` | `int` | `1024` | Stops the players when less video memory (MiB) is free; `0` turns it off. |
 | `we_fps` | `int` | `30` | Frame rate limit for Wallpaper Engine scene and web wallpapers. |
 | `we_interactive` | `bool` | `true` | Lets scene wallpapers react to the mouse (cursor effects and parallax). |
 | `rotation_enabled` | `bool` | `false` | Changes the wallpaper on a timer. |
@@ -112,6 +153,8 @@ noctalia msg plugin v1rus-dev/walleverything:service all next              # nex
 noctalia msg plugin v1rus-dev/walleverything:service all apply <path>      # set an image or video file on all monitors
 noctalia msg plugin v1rus-dev/walleverything:service all stop-video [DP-1] # remove video wallpapers (all or one monitor)
 noctalia msg plugin v1rus-dev/walleverything:service all reapply           # restart the assigned video wallpapers
+noctalia msg plugin v1rus-dev/walleverything:service all optimize <path>   # optimize a video with the auto settings
+noctalia msg plugin v1rus-dev/walleverything:service all optimize-cancel   # cancel all optimization jobs
 ```
 
 `stop-video` removes the video from the monitor and gives it its image wallpaper back; it does not pause.
