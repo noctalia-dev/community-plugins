@@ -2,13 +2,16 @@
 local enabled = true
 local ready = false
 local busy = false
-local configuredTimeout = nil
+local configuredTimeout = noctalia.getConfig("idle_timeout")
+local savedTimeout = nil
 
 local function paint()
   barWidget.setGlyph(ready and enabled and "device-desktop-filled" or "device-desktop")
   barWidget.setText("")
   barWidget.setGlyphColor(ready and enabled and "primary" or "on_surface")
-  barWidget.setTooltip(not ready and "Update CachySaver to v0.12.7 or newer and run its Noctalia setup" or (enabled and "CachySaver on · click to turn off automatic animations" or "CachySaver off · click to turn on automatic animations"))
+  local tooltip = not ready and "Update CachySaver to v0.12.7 or newer and run its Noctalia setup" or (enabled and "CachySaver on · click to turn off automatic animations" or "CachySaver off · click to turn on automatic animations")
+  if ready and savedTimeout then tooltip = tooltip .. " · " .. savedTimeout .. " s idle delay" end
+  barWidget.setTooltip(tooltip)
 end
 
 local function refresh()
@@ -21,7 +24,10 @@ local function refresh()
     end
     noctalia.runAsync({ "cachysaver", "--enabled" }, function(result)
       enabled = result.exitCode == 0 and (result.stdout or ""):match("^enabled%s*$") ~= nil
-      paint()
+      noctalia.runAsync({ "cachysaver", "--timeout" }, function(timeout)
+        savedTimeout = timeout.exitCode == 0 and (timeout.stdout or ""):match("^(%d+)%s*$") or nil
+        paint()
+      end)
     end)
   end)
 end
@@ -65,6 +71,7 @@ end
 
 function onConfigChanged()
   local seconds = noctalia.getConfig("idle_timeout")
+  if seconds == configuredTimeout then return end
   if type(seconds) ~= "number" or seconds < 1 or seconds > 86400 or seconds % 1 ~= 0 then return end
   configuredTimeout = seconds
   noctalia.runAsync({ "cachysaver", "--widget-capability" }, function(check)
