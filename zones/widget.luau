@@ -12,32 +12,32 @@
 -- Corporate, business or enterprise use prohibited without written authorization and fee.
 -- The full license can be found in the LICENSE file.
 --
--- widget.luau — bar widget del plugin umbriel-fz/zones
+-- widget.luau — bar widget of the umbriel-fz/zones plugin
 --
--- Il widget NON possiede stato: è una glyph statica che apre il pannello di
--- controllo al click. Tutte le operazioni con stato passano dal daemon
--- (mailbox, transport.luau) dal lato del pannello; la modalità workspace usa
--- noctalia.umbriel.action (vedi panel.luau).
+-- The widget holds NO state: it is a static glyph that opens the control
+-- panel on click. All stateful operations go through the daemon
+-- (mailbox, transport.luau) on the panel side; workspace mode uses
+-- noctalia.umbriel.action (see panel.luau).
 --
--- API Noctalia usate (verificate sulla doc ufficiale v5.8.0,
+-- Noctalia APIs used (verified against the official v5.8.0 docs,
 -- https://docs.noctalia.dev/noctalia/v5.8.0/plugins/development/):
---   * barWidget.setGlyph(name)       — entries doc, sezione "barWidget.*"
---                                      (API base, presente in plugin_api 3+).
---   * barWidget.setTooltip(content)  — entries doc, sezione "Tooltips"
---                                      (API base).
---   * onClick()                      — entries doc, tabella lifecycle widget
---                                      (API base).
---   * noctalia.togglePanel(id)       — runtime-api doc, sezione "Outputs,
---                                      wallpaper, and panels" (API base).
--- Glyph "layout": nome Tabler valido, verificato in
--- /usr/share/noctalia/assets/fonts/tabler.json (5958 nomi).
+--   * barWidget.setGlyph(name)       — entries doc, section "barWidget.*"
+--                                      (base API, present since plugin_api 3).
+--   * barWidget.setTooltip(content)  — entries doc, section "Tooltips"
+--                                      (base API).
+--   * onClick()                      — entries doc, widget lifecycle table
+--                                      (base API).
+--   * noctalia.togglePanel(id)       — runtime-api doc, section "Outputs,
+--                                      wallpaper, and panels" (base API).
+-- Glyph "layout": valid Tabler name, verified in
+-- /usr/share/noctalia/assets/fonts/tabler.json (5958 names).
 --
--- plugin_api richiesto: 61 (invariato: il widget usa solo API base).
+-- Required plugin_api: 61 (unchanged: the widget uses only base APIs).
 
 local PANEL_ID = "umbriel-fz/zones:zones-panel"
 
--- Il top-level dello script gira una sola volta al caricamento: impostiamo
--- glyph e tooltip qui (nessuno stato da aggiornare in update()).
+-- The script's top level runs once at load time: set glyph and tooltip
+-- here (no state to update in update()).
 barWidget.setGlyph("layout")
 barWidget.setTooltip(noctalia.tr("widget.tooltip"))
 

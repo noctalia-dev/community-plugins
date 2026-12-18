@@ -12,56 +12,56 @@
 -- Corporate, business or enterprise use prohibited without written authorization and fee.
 -- The full license can be found in the LICENSE file.
 --
--- panel.luau — pannello di controllo del plugin umbriel-fz/zones
+-- panel.luau — control panel of the umbriel-fz/zones plugin
 --
--- Aperto dal bar widget (noctalia.togglePanel) oppure da
+-- Opened from the bar widget (noctalia.togglePanel) or from
 -- `noctalia msg panel-toggle umbriel-fz/zones:zones-panel`.
 --
--- Azioni del pannello:
---   a. Layout del workspace attuale  → daemon `layout.apply` con
---      output/workspace della finestra focus (binding per-workspace).
---   b. Preset di default             → daemon `layout.apply` SENZA
---      output/workspace: binding globale (null, null) che vale per tutti i
---      workspace. GAP: il daemon non espone un comando per impostare
---      `defaultLayoutId` (persistito solo in applied-layouts.json); il
---      binding globale è l'equivalente funzionale più vicino.
---   c. Modalità workspace            → noctalia.umbriel.action
+-- Panel actions:
+--   a. Layout of the current workspace  → daemon `layout.apply` with
+--      output/workspace of the focused window (per-workspace binding).
+--   b. Default preset                → daemon `layout.apply` WITHOUT
+--      output/workspace: global binding (null, null) that applies to all
+--      workspaces. GAP: the daemon does not expose a command to set
+--      `defaultLayoutId` (persisted only in applied-layouts.json); the
+--      global binding is the closest functional equivalent.
+--   c. Workspace mode               → noctalia.umbriel.action
 --      {action="workspace-set-layout", layout=<mode>} (stacking/scrolling/
 --      dwindle/master).
---   d. Editor visuale                → daemon `editor.open`.
---   e. Nuovo layout                  → bottone nel footer, SEMPRE visibile;
---      apre `editor.open` senza layoutId (modalità creazione).
---   f. Right-click su layout personale → `panel.openContextMenu` nativo
---      (Modifica; Elimina → daemon `layout.delete`, che rimuove il layout
---      da custom-layouts.json e dal registry, poi ricarica la lista).
+--   d. Visual editor                → daemon `editor.open`.
+--   e. New layout                   → button in the footer, ALWAYS visible;
+--      opens `editor.open` without layoutId (creation mode).
+--   f. Right-click on a personal layout → native `panel.openContextMenu`
+--      (Edit; Delete → daemon `layout.delete`, which removes the layout
+--      from custom-layouts.json and the registry, then reloads the list).
 --
--- Il pannello NON possiede stato: layout e stato attivo vengono riletti dal
--- daemon a ogni apertura (mailbox, transport.luau); le uniche variabili
--- locali sono cache effimere della risposta, mai la fonte di verità.
+-- The panel holds NO state: layout and active state are re-read from the
+-- daemon on every open (mailbox, transport.luau); the only local
+-- variables are ephemeral response caches, never the source of truth.
 --
--- API Noctalia usate (verificate sulla doc ufficiale v5.8.0,
+-- Noctalia APIs used (verified against the official v5.8.0 docs,
 -- https://docs.noctalia.dev/noctalia/v5.8.0/plugins/development/):
 --   * panel.render(tree) / panel.close()  — declarative-ui doc (API base).
 --   * ui.column/row/label/button/separator/glyph/segmented — declarative-ui
---     doc. ui.segmented richiede plugin_api = 60 (il manifest dichiara 61).
---   * onChange di ui.segmented: riceve (indice, valore) — verificato in
---     noctalia.d.luau del repo ufficiale ("receives the selected index and
+--     doc. ui.segmented requires plugin_api = 60 (the manifest declares 61).
+--   * onChange of ui.segmented: receives (index, value) — verified in
+--     noctalia.d.luau of the official repo ("receives the selected index and
 --     the option's value ... onChange reports value, not label").
 --   * noctalia.umbriel.action(request, cb) — runtime-api doc, richiede
 --     plugin_api = 45.
 --   * noctalia.openSettings() — runtime-api doc, richiede plugin_api = 15.
 --   * noctalia.notifyError(title, body) — API base.
---   * onOpen(context) — entries doc, lifecycle dei panel.
---   * ui.scroll — declarative-ui doc: contenitore scrollabile verticale;
---     necessario perché con 11 layout il contenuto (~750 px) supera
---     max_height = 680 del pannello e il footer (bottone editor) veniva
---     ritagliato fuori dallo schermo.
--- Glyph usate (Tabler, verificate in /usr/share/noctalia/assets/fonts/
+--   * onOpen(context) — entries doc, panel lifecycle.
+--   * ui.scroll — declarative-ui doc: vertical scrollable container;
+--     needed because with 11 layouts the content (~750 px) exceeds
+--     the panel's max_height = 680 and the footer (editor button) was
+--     clipped off screen.
+-- Glyphs used (Tabler, verified in /usr/share/noctalia/assets/fonts/
 -- tabler.json): layout, x, layout-grid, refresh, settings.
 
 local Transport = require("./transport.luau")
 
--- Modalità layout di Umbriel accettate da workspace-set-layout
+-- Umbriel layout modes accepted by workspace-set-layout
 -- (docs/ipc-capabilities.md: scrolling|dwindle|master|stacking|toggle).
 local MODES = { "stacking", "scrolling", "dwindle", "master" }
 local MODE_SET = {}
@@ -70,21 +70,21 @@ for _, m in ipairs(MODES) do
 end
 
 -- ---------------------------------------------------------------------------
--- Cache effimera (riempiuta dalle risposte del daemon a ogni apertura)
+-- Ephemeral cache (filled from daemon responses on every open)
 -- ---------------------------------------------------------------------------
 
-local layouts = nil -- array di { id, name, source, type, zones }
-local status = nil -- payload di `status` del daemon
+local layouts = nil -- array of { id, name, source, type, zones }
+local status = nil -- daemon `status` payload
 local lastError = nil
 
 -- ---------------------------------------------------------------------------
--- Helper: render (dichiarata prima degli usi nei callback)
+-- Helper: render (declared before its uses in callbacks)
 -- ---------------------------------------------------------------------------
 
 local render
 
 -- ---------------------------------------------------------------------------
--- Richieste al daemon (mailbox)
+-- Requests to the daemon (mailbox)
 -- ---------------------------------------------------------------------------
 
 local function requestLayouts()
@@ -105,7 +105,7 @@ end
 local function requestStatus()
 	Transport.request("status", { json = true }, function(resp)
 		if type(resp) == "table" and resp.err then
-			-- Lo stato non è bloccante: non sovrascrivere un errore più grave.
+			-- Status is not blocking: do not override a more severe error.
 			if lastError == nil then
 				lastError = "status: " .. tostring(resp.err)
 			end
@@ -119,8 +119,8 @@ local function requestStatus()
 	end)
 end
 
---- Applica un layout. perWorkspace=true → binding per (output, workspace)
---- della finestra focus; perWorkspace=false → binding globale (default).
+--- Applies a layout. perWorkspace=true → binding per (output, workspace)
+--- of the focused window; perWorkspace=false → global binding (default).
 local function applyLayout(layoutId, perWorkspace)
 	local payload = { layoutId = layoutId }
 	if perWorkspace then
@@ -134,14 +134,14 @@ local function applyLayout(layoutId, perWorkspace)
 		if type(resp) == "table" and resp.err then
 			noctalia.notifyError("Umbriel FancyZones", noctalia.tr("panel.apply_error", { error = tostring(resp.err) }))
 		else
-			requestStatus() -- aggiorna la card "layout attivo"
+			requestStatus() -- refreshes the "active layout" card
 		end
 	end)
 end
 
---- Elimina un layout personalizzato (daemon `layout.delete`): il layout
---- sparisce da custom-layouts.json e dal registry; lista e card "layout
---- attivo" vengono ricaricate subito dopo.
+--- Deletes a custom layout (daemon `layout.delete`): the layout
+--- disappears from custom-layouts.json and the registry; the list and the
+--- "active layout" card are reloaded right after.
 local function deleteLayout(layoutId)
 	if type(layoutId) ~= "string" or layoutId == "" then
 		return
@@ -156,7 +156,7 @@ local function deleteLayout(layoutId)
 	end)
 end
 
---- Modalità workspace via IPC diretto di Umbriel (nessuno stato nel plugin).
+--- Workspace mode via Umbriel direct IPC (no state in the plugin).
 local function setWorkspaceMode(value)
 	if type(value) ~= "string" or not MODE_SET[value] then
 		noctalia.log("panel: modalità non valida ignorata: " .. tostring(value))
@@ -169,9 +169,9 @@ local function setWorkspaceMode(value)
 	end)
 end
 
---- Apre l'editor zone (layer interattiva gestita dal bridge).
---- layoutId=nil → modalità "nuovo layout" (il daemon, editor.rs, senza
---- layoutId crea una bozza vuota); layoutId=<id> → modifica di quel layout.
+--- Opens the zone editor (interactive layer managed by the bridge).
+--- layoutId=nil → "new layout" mode (the daemon, editor.rs, without
+--- layoutId creates an empty draft); layoutId=<id> → edit that layout.
 local function openEditor(layoutId)
 	local payload = {}
 	if layoutId then
@@ -186,9 +186,9 @@ local function openEditor(layoutId)
 	end)
 end
 
---- Callback globale del menu contestuale (onRightClick) dei layout
---- personalizzati: panel.openContextMenu richiede il NOME di una funzione
---- globale (doc ufficiale v5.8.0, sezione "Context menus").
+--- Global callback of the context menu (onRightClick) for custom
+--- layouts: panel.openContextMenu requires the NAME of a global
+--- function (official v5.8.0 docs, section "Context menus").
 function onLayoutMenuAction(actionId, layoutId)
 	if actionId == "edit" then
 		openEditor(layoutId)
@@ -201,7 +201,7 @@ end
 -- Render
 -- ---------------------------------------------------------------------------
 
---- Costruisce righe da 3 pulsanti a partire dalla lista layout.
+--- Builds rows of 3 buttons from the layout list.
 local function layoutButtonRows(makeButton)
 	local list = layouts or {}
 	local rows = {}
@@ -219,7 +219,7 @@ end
 render = function()
 	local children = {}
 
-	-- Header: titolo + pulsante chiudi.
+	-- Header: title + close button.
 	table.insert(children, ui.row({ align = "center", justify = "space_between" }, {
 		ui.label({ text = "Umbriel FancyZones", fontSize = 16, fontWeight = "bold", color = "primary", flexGrow = 1 }),
 		ui.button({ glyph = "x", variant = "ghost", tooltip = noctalia.tr("panel.close_tooltip"), onClick = function() panel.close() end }),
@@ -235,7 +235,7 @@ render = function()
 		return
 	end
 
-	-- Card: layout attivo + workspace di destinazione.
+	-- Card: active layout + target workspace.
 	local focused = type(status) == "table" and status.focused or nil
 	local activeName = "—"
 	if type(status) == "table" then
@@ -253,7 +253,7 @@ render = function()
 		}),
 	}))
 
-	-- (a) Layout del workspace attuale.
+	-- (a) Layout of the current workspace.
 	table.insert(children, ui.label({ text = noctalia.tr("panel.workspace_layouts_title"), fontWeight = "bold", fontSize = 13 }))
 	if #layouts == 0 then
 		table.insert(children, ui.label({ text = noctalia.tr("panel.no_layouts"), color = "on_surface_variant", fontSize = 12 }))
@@ -268,8 +268,8 @@ render = function()
 				onClick = function() applyLayout(tostring(l.id), true) end,
 			}
 			if isCustom then
-				-- Issue 2: right-click su layout personale → menu nativo
-				-- (panel.openContextMenu, doc v5.8.0) con Modifica/Elimina.
+				-- Issue 2: right-click on a personal layout → native menu
+				-- (panel.openContextMenu, v5.8.0 docs) with Edit/Delete.
 				props.tooltip = props.tooltip .. " · " .. noctalia.tr("panel.layout_rightclick_hint")
 				props.onRightClick = function()
 					panel.openContextMenu({
@@ -288,7 +288,7 @@ render = function()
 		end))
 	end
 
-	-- (b) Preset di default (binding globale).
+	-- (b) Default preset (global binding).
 	table.insert(children, ui.separator({}))
 	table.insert(children, ui.label({ text = noctalia.tr("panel.default_preset_title"), fontWeight = "bold", fontSize = 13 }))
 	table.insert(children, ui.label({
@@ -308,14 +308,14 @@ render = function()
 		end))
 	end
 
-	-- (c) Modalità workspace (IPC diretto Umbriel).
+	-- (c) Workspace mode (Umbriel direct IPC).
 	table.insert(children, ui.separator({}))
 	table.insert(children, ui.label({ text = noctalia.tr("panel.workspace_mode_title"), fontWeight = "bold", fontSize = 13 }))
 	table.insert(children, ui.segmented({
 		options = MODES,
 		onChange = function(index, value)
-			-- Firma verificata: (indice, valore). Difensivo: accetta anche
-			-- (valore) da sole, nel caso la firma cambi in futuro.
+			-- Verified signature: (index, value). Defensive: also accepts
+			-- (value) alone, in case the signature changes in the future.
 			local v = value
 			if type(v) ~= "string" and type(index) == "string" then
 				v = index
@@ -324,22 +324,22 @@ render = function()
 		end,
 	}))
 
-	-- (d) Footer: nuovo layout, editor visuale, aggiornamento, impostazioni.
-	-- Tutti i bottoni del footer sono SEMPRE visibili (nessuna condizione):
-	-- l'utente deve poter aprire l'editor zone in qualsiasi momento, anche
-	-- quando il layout attivo è personale (source == "custom").
-	-- Il footer è UN NODO FRATELLO dello scroll (non un figlio suo): così
-	-- resta SEMPRE visibile in fondo al pannello. Prima era dentro lo
-	-- scroll: con 10 layout il contenuto (~750 px) superava max_height
-	-- (680 px) e il footer finiva sotto il fold, invisibile se lo scroll
-	-- non veniva usato (issue utente: "i nuovi pulsanti non si vedono").
+	-- (d) Footer: new layout, visual editor, refresh, settings.
+	-- All footer buttons are ALWAYS visible (no condition):
+	-- the user must be able to open the zone editor at any time, even
+	-- when the active layout is personal (source == "custom").
+	-- The footer is a SIBLING NODE of the scroll (not its child): so it
+	-- stays ALWAYS visible at the bottom of the panel. It used to be inside the
+	-- scroll: with 10 layouts the content (~750 px) exceeded max_height
+	-- (680 px) and the footer ended up below the fold, invisible if the scroll
+	-- was not used (user issue: "the new buttons are not visible").
 	local footerButtons = {}
-	-- Issue 1: "nuovo layout" → editor.open SENZA layoutId = modalità
-	-- creazione (daemon editor.rs: layoutId assente → bozza vuota).
-	-- Sempre visibile: la condizione `not activeIsCustom()` è stata rimossa
-	-- perché rendeva il bottone invisibile quando l'utente era su un layout
-	-- personale (issue utente: "il widget non ha un tasto per aprire
-	-- l'editor zone").
+	-- Issue 1: "new layout" → editor.open WITHOUT layoutId = creation
+	-- mode (daemon editor.rs: layoutId absent → empty draft).
+	-- Always visible: the condition `not activeIsCustom()` was removed
+	-- because it made the button invisible when the user was on a personal
+	-- layout (user issue: "the widget has no button to open the
+	-- zone editor").
 	table.insert(footerButtons, ui.button({
 		text = noctalia.tr("panel.new_layout"),
 		glyph = "plus",
@@ -348,8 +348,8 @@ render = function()
 		onClick = function() openEditor(nil) end,
 	}))
 	table.insert(footerButtons, ui.button({ text = noctalia.tr("panel.visual_editor"), glyph = "layout-grid", tooltip = noctalia.tr("panel.visual_editor_tooltip"), onClick = function() openEditor() end }))
-	-- Aggiorna/Impostazioni: solo glyph per stare in 420 px di larghezza
-	-- (con il testo il footer sforava e i pulsanti a destra venivano clippati).
+	-- Refresh/Settings: glyph only to fit in 420 px of width
+	-- (with text the footer overflowed and the right buttons were clipped).
 	table.insert(footerButtons, ui.button({ glyph = "refresh", variant = "ghost", tooltip = noctalia.tr("panel.refresh_tooltip"), onClick = function() requestLayouts(); requestStatus() end }))
 	table.insert(footerButtons, ui.button({ glyph = "settings", variant = "ghost", tooltip = noctalia.tr("panel.settings_tooltip"), onClick = function() noctalia.openSettings() end }))
 	local footer = ui.row({ gap = 6, padding = 12 }, footerButtons)
@@ -359,8 +359,8 @@ render = function()
 		return
 	end
 
-	-- Root = colonna: [scroll (flexGrow=1), footer fisso]. Il footer non
-	-- scrolla con il contenuto: è sempre raggiungibile.
+	-- Root = column: [scroll (flexGrow=1), fixed footer]. The footer does not
+	-- scroll with the content: it is always reachable.
 	panel.render(ui.column({ gap = 0 }, {
 		ui.scroll({ gap = 10, padding = 12, flexGrow = 1 }, children),
 		footer,
@@ -372,23 +372,23 @@ end
 -- ---------------------------------------------------------------------------
 
 function onOpen(_context)
-	-- Cache effimera azzerata: si rilegge tutto dal daemon.
+	-- Ephemeral cache reset: everything is re-read from the daemon.
 	layouts = nil
 	status = nil
 	lastError = nil
-	render() -- stato di caricamento
+	render() -- loading state
 	requestLayouts()
 	requestStatus()
-	-- Poll immediato: se una risposta è già nella mailbox (es. riapertura
-	-- rapida del pannello) viene consumata subito, senza attendere il tick.
+	-- Immediate poll: if a response is already in the mailbox (e.g. rapid
+	-- panel reopen) it is consumed immediately, without waiting for the tick.
 	Transport.onUpdate()
 end
 
--- Il tick dei panel è fissato dall'host a 1000 ms e parte SOLO se lo script
--- lo richiede: panel.setWantsSecondTicks(true) (verificato nel sorgente
--- Noctalia: PluginPanel::startTickTimer, kTickIntervalMs = 1000; senza questa
--- chiamata update() non viene mai richiamato). noctalia.setUpdateInterval()
--- invece non ha effetto sui panel (il suo patch non è letto da PluginPanel).
+-- The panel tick is fixed by the host at 1000 ms and starts ONLY if the script
+-- requests it: panel.setWantsSecondTicks(true) (verified in the Noctalia
+-- source: PluginPanel::startTickTimer, kTickIntervalMs = 1000; without this
+-- call update() is never invoked). noctalia.setUpdateInterval()
+-- instead has no effect on panels (its patch is not read by PluginPanel).
 panel.setWantsSecondTicks(true)
 
 function update()

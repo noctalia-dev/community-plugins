@@ -12,49 +12,49 @@
 -- Corporate, business or enterprise use prohibited without written authorization and fee.
 -- The full license can be found in the LICENSE file.
 --
--- transport.luau — trasporto plugin → daemon per umbriel-fz/zones
+-- transport.luau — plugin → daemon transport for umbriel-fz/zones
 --
--- STRATEGIA IMPLEMENTATA: mailbox su file (Fallback B di docs/ipc-protocol.md §7).
+-- IMPLEMENTED STRATEGY: file-based mailbox (Fallback B of docs/ipc-protocol.md §7).
 --
--- PERCHÉ: il runtime Luau di Noctalia 5.8.0 NON espone alcuna API di rete/socket.
--- Verificato il 2026-12-17 sulla documentazione ufficiale
+-- WHY: Noctalia 5.8.0's Luau runtime exposes NO network/socket APIs.
+-- Verified on 2026-12-17 against the official documentation
 -- (https://docs.noctalia.dev/noctalia/v5.8.0/plugins/development/runtime-api/):
--- le uniche capacità di I/O sono filesystem (readFile/writeFile/listDir/...),
+-- the only I/O capabilities are filesystem (readFile/writeFile/listDir/...),
 -- subprocess (runAsync/runStream), HTTP (http/download) e noctalia.umbriel.action().
--- Non esistono funzioni per socket UNIX né per socket TCP: sia il transport
--- primario (UNIX socket) sia il Fallback A (TCP 127.0.0.1) sono quindi
--- impossibili dal lato plugin. Resta solo la mailbox su file.
+-- There are no UNIX socket nor TCP socket functions: both the primary
+-- transport (UNIX socket) and Fallback A (TCP 127.0.0.1) are therefore
+-- impossible from the plugin side. Only the file mailbox remains.
 --
--- PROTOCOLLO MAILBOX (richiede il supporto del daemon, lato Rust):
+-- MAILBOX PROTOCOL (requires daemon support, Rust side):
 --   Directory: $XDG_RUNTIME_DIR/umbriel-fz/mailbox/
---   (override: env UMBRIEL_FZ_MAILBOX; se XDG_RUNTIME_DIR manca, /tmp/umbriel-fz/mailbox)
+--   (override: env UMBRIEL_FZ_MAILBOX; if XDG_RUNTIME_DIR is missing, /tmp/umbriel-fz/mailbox)
 --
---   Plugin → daemon (richiesta):
---     il plugin scrive  mailbox/req-<id>.json  con  {"id":<id>,"cmd":...,...}
---     (scrittura atomica: req-<id>.json.tmp + renameFile).
---   Daemon → plugin (risposta):
---     il daemon scrive    mailbox/resp-<id>.json  con  {"id":<id>,"ok":{...}}
---     oppure              {"id":<id>,"err":"...","code":"..."}
---     Il plugin fa polling della directory (listDir) nel proprio update()
---     (intervallo ~100 ms) e smista le risposte alle callback pending.
---   Daemon → plugin (eventi push):
---     canale PRIMARIO: `noctalia msg plugin umbriel-fz/zones:bridge all <event> <payload>`
---     gestito dall'entry service "bridge" (onIpc). La mailbox NON è usata per gli
---     eventi; il bridge può comunque pollare mailbox/evt-*.json come fallback
---     (vedi bridge.luau).
+--   Plugin → daemon (request):
+--     the plugin writes  mailbox/req-<id>.json  with  {"id":<id>,"cmd":...,...}
+--     (atomic write: req-<id>.json.tmp + renameFile).
+--   Daemon → plugin (response):
+--     the daemon writes    mailbox/resp-<id>.json  with  {"id":<id>,"ok":{...}}
+--     or                   {"id":<id>,"err":"...","code":"..."}
+--     The plugin polls the directory (listDir) in its own update()
+--     (~100 ms interval) and dispatches responses to pending callbacks.
+--   Daemon → plugin (push events):
+--     PRIMARY channel: `noctalia msg plugin umbriel-fz/zones:bridge all <event> <payload>`
+--     handled by the "bridge" service entry (onIpc). The mailbox is NOT used for
+--     events; the bridge can still poll mailbox/evt-*.json as a fallback
+--     (see bridge.luau).
 --
--- LIMITI NOTI (documentati anche in README.md):
---   * Latenza: polling ~100 ms (accettabile per azioni utente, non per animazioni).
---   * Una layer nascosta non ha runtime: non può pollare. L'overlay in modalità
---     interattiva scrive la richiesta snap e si nasconde subito (fire-and-forget):
---     la risposta non è necessaria perché il daemon esegue lo snap comunque.
---   * Nessun exactly-once: se il plugin muore tra write e rename, la richiesta
---     non arriva (il daemon non la vede). Rinunciato in favore della semplicità.
+-- KNOWN LIMITS (also documented in README.md):
+--   * Latency: ~100 ms polling (acceptable for user actions, not for animations).
+--   * A hidden layer has no runtime: it cannot poll. The overlay in interactive
+--     mode writes the snap request and hides immediately (fire-and-forget):
+--     the response is not needed because the daemon performs the snap anyway.
+--   * No exactly-once: if the plugin dies between write and rename, the request
+--     never arrives (the daemon does not see it). Accepted in favor of simplicity.
 
 local M = {}
 
 -- ---------------------------------------------------------------------------
--- Percorso mailbox
+-- Mailbox path
 -- ---------------------------------------------------------------------------
 
 function M.mailboxDir()
@@ -74,24 +74,24 @@ local function mailboxDir()
 end
 
 -- ---------------------------------------------------------------------------
--- Stato interno (per-VM: ogni entry ha la propria cache di moduli)
+-- Internal state (per-VM: each entry has its own module cache)
 -- ---------------------------------------------------------------------------
 
 local nextId = 0
 local pending = {} -- id -> { cb = fn, sentMs = number }
 local started = false
 
-local TIMEOUT_MS = 2000 -- allineato al timeout di noctalia.umbriel.action()
+local TIMEOUT_MS = 2000 -- aligned with noctalia.umbriel.action() timeout
 
 -- ---------------------------------------------------------------------------
 -- API
 -- ---------------------------------------------------------------------------
 
---- Invia una richiesta al daemon.
---- @param cmd string es. "snap", "editor.save", "overlay.hide"
---- @param payload table|nil campi aggiuntivi fusi nel messaggio JSON
---- @param cb function|nil fn(resp) dove resp = { ok = table } oppure { err = string, code = string }
---- @return boolean true se la richiesta è stata accodata e scritta
+--- Sends a request to the daemon.
+--- @param cmd string e.g. "snap", "editor.save", "overlay.hide"
+--- @param payload table|nil extra fields merged into the JSON message
+--- @param cb function|nil fn(resp) where resp = { ok = table } or { err = string, code = string }
+--- @return boolean true if the request was queued and written
 function M.request(cmd, payload, cb)
 	nextId = nextId + 1
 	local id = nextId
@@ -116,7 +116,7 @@ function M.request(cmd, payload, cb)
 		return false
 	end
 
-	-- Scrittura atomica: tmp + rename (mai overwrite in-place).
+	-- Atomic write: tmp + rename (never overwrite in-place).
 	local tmpPath = dir .. "/req-" .. id .. ".json.tmp"
 	local finalPath = dir .. "/req-" .. id .. ".json"
 	local wrote = noctalia.writeFile(tmpPath, encoded)
@@ -139,8 +139,8 @@ function M.request(cmd, payload, cb)
 	return true
 end
 
---- Da chiamare nel proprio update(): smista le risposte arrivate e fa
---- scadere le richieste pending oltre il timeout.
+--- To be called in your own update(): dispatches arrived responses and
+--- expires pending requests past the timeout.
 function M.poll()
 	local dir = mailboxDir()
 	local entries = noctalia.listDir(dir)
@@ -151,7 +151,7 @@ function M.poll()
 				local id = tonumber(zid)
 				local path = dir .. "/" .. name
 				local content = noctalia.readFile(path)
-				-- Rimuovi sempre il file, anche se illeggibile/corrotto.
+				-- Always remove the file, even if unreadable/corrupt.
 				noctalia.removeFile(path)
 				local entry = pending[id]
 				if content then
@@ -164,14 +164,14 @@ function M.poll()
 							entry.cb({ err = noctalia.tr("transport.invalid_response"), code = "internal" })
 						end
 					end
-					-- Se non c'è callback pending (es. layer già distrutta),
-					-- la risposta è scartata: il daemon ha comunque eseguito l'azione.
+					-- If there is no pending callback (e.g. layer already destroyed),
+					-- the response is discarded: the daemon performed the action anyway.
 				end
 			end
 		end
 	end
 
-	-- Timeout delle richieste senza risposta.
+	-- Timeout for requests without a response.
 	local now = noctalia.nowMs()
 	for id, entry in pairs(pending) do
 		if now - entry.sentMs > TIMEOUT_MS then
@@ -181,8 +181,8 @@ function M.poll()
 	end
 end
 
---- Attiva il polling: imposta l'intervallo di update() della entry chiamante.
---- Da chiamare una sola volta al top-level di ogni entry che usa il transport.
+--- Enables polling: sets the update() interval of the calling entry.
+--- To be called once at the top level of every entry using the transport.
 function M.start(intervalMs)
 	if started then
 		return
@@ -191,7 +191,7 @@ function M.start(intervalMs)
 	noctalia.setUpdateInterval(intervalMs or 100)
 end
 
---- Hook da chiamare dentro update() della entry.
+--- Hook to be called inside the entry's update().
 function M.onUpdate()
 	M.poll()
 end

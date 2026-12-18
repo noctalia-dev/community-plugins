@@ -12,35 +12,35 @@
 -- Corporate, business or enterprise use prohibited without written authorization and fee.
 -- The full license can be found in the LICENSE file.
 --
--- bridge.luau — service persistente del plugin umbriel-fz/zones
+-- bridge.luau — persistent service of the umbriel-fz/zones plugin
 --
--- PERCHÉ ESISTE (workaround, vedi README.md):
--- una [[layer]] con visible=false non ha runtime finché non è mostrata, quindi
--- NON può ricevere eventi IPC (`noctalia msg plugin` raggiunge solo le istanze
--- vive) né pollare la mailbox. Il daemon non ha modo di chiamare
--- `noctalia.layer.show()` dall'esterno. Un [[service]] è invece sempre vivo:
--- riceve gli eventi, mostra/nasconde le layer e inoltra i payload alle layer
--- tramite il canale di stato del plugin (noctalia.state).
+-- WHY IT EXISTS (workaround, see README.md):
+-- a [[layer]] with visible=false has no runtime until shown, so it
+-- CANNOT receive IPC events (`noctalia msg plugin` only reaches live
+-- instances) nor poll the mailbox. The daemon has no way to call
+-- `noctalia.layer.show()` from the outside. A [[service]] is instead always alive:
+-- it receives events, shows/hides layers and forwards payloads to layers
+-- through the plugin state channel (noctalia.state).
 --
--- Canale eventi atteso (lato daemon):
+-- Expected event channel (daemon side):
 --   noctalia msg plugin umbriel-fz/zones:bridge all <event> <payload-json>
--- con event ∈ {overlay.show, overlay.hide, layout.changed, editor.open,
+-- with event ∈ {overlay.show, overlay.hide, layout.changed, editor.open,
 -- editor.closed, cycle.state, error}.
--- Fallback: il service polla anche mailbox/evt-*.json (stesso formato
--- {"event":..., "payload":...}) nel caso il daemon non possa invocare CLI.
+-- Fallback: the service also polls mailbox/evt-*.json (same format
+-- {"event":..., "payload":...}) in case the daemon cannot invoke the CLI.
 
 local Transport = require("./transport.luau")
 
 -- ---------------------------------------------------------------------------
--- Stato del service
+-- Service state
 -- ---------------------------------------------------------------------------
 
-local pendingLayout = nil -- { layoutName = string } in attesa del debounce
+local pendingLayout = nil -- { layoutName = string } waiting for the debounce
 local lastLayoutEventMs = 0
 local LAYOUT_DEBOUNCE_MS = 300
 
 -- ---------------------------------------------------------------------------
--- Dispatch eventi
+-- Event dispatch
 -- ---------------------------------------------------------------------------
 
 local function decodePayload(payload)
@@ -62,8 +62,8 @@ end
 local function handleEvent(event, payload)
 	if event == "overlay.show" then
 		-- payload: {output, layoutId, layoutName, mode, zones, spacing}
-		-- Modalità interattiva (mode == "editor") → click_through=false;
-		-- display → click_through=true (le finestre sotto restano usabili).
+		-- Interactive mode (mode == "editor") → click_through=false;
+		-- display → click_through=true (windows underneath stay usable).
 		local interactive = (payload.mode == "editor")
 		noctalia.layer.configure("overlay", { clickThrough = interactive })
 		noctalia.state.set("overlay.show", payload)
@@ -72,7 +72,7 @@ local function handleEvent(event, payload)
 		noctalia.state.set("overlay.hide", payload or {})
 		noctalia.layer.hide("overlay")
 	elseif event == "layout.changed" then
-		-- Debounce 300 ms: cambi rapidi → mostra solo l'ultimo (update() sotto).
+		-- 300 ms debounce: rapid changes → show only the last one (update() below).
 		pendingLayout = payload
 		lastLayoutEventMs = noctalia.nowMs()
 	elseif event == "editor.open" then
@@ -82,7 +82,7 @@ local function handleEvent(event, payload)
 		noctalia.state.set("editor.closed", payload or {})
 		noctalia.layer.hide("editor")
 	elseif event == "cycle.state" then
-		-- OSD opzionale con la zona corrente.
+		-- Optional OSD with the current zone.
 		local zoneId = tostring(payload.zoneId or payload.zoneIndex or "?")
 		local count = payload.zoneCount
 		local text = zoneId
@@ -103,8 +103,8 @@ function onIpc(event, payload)
 	handleEvent(event, decodePayload(payload))
 end
 
--- Fallback mailbox: il daemon può scrivere evt-<n>.json invece di invocare
--- `noctalia msg plugin`. Pollato nello stesso update() del debounce.
+-- Mailbox fallback: the daemon can write evt-<n>.json instead of invoking
+-- `noctalia msg plugin`. Polled in the same update() as the debounce.
 local function pollEventFiles()
 	local dir = Transport.mailboxDir and Transport.mailboxDir() or nil
 	if not dir then
@@ -131,20 +131,20 @@ local function pollEventFiles()
 end
 
 -- ---------------------------------------------------------------------------
--- update(): debounce OSD cambio layout + polling eventi fallback
+-- update(): layout-change OSD debounce + fallback event polling
 -- ---------------------------------------------------------------------------
 
 function update()
-	-- Debounce: mostra l'OSD solo quando sono passati >= 300 ms dall'ultimo
-	-- evento layout.changed (cambi rapidi → solo l'ultimo nome).
+	-- Debounce: show the OSD only when >= 300 ms have passed since the last
+	-- layout.changed event (rapid changes → only the last name).
 	if pendingLayout then
 		local now = noctalia.nowMs()
 		if now - lastLayoutEventMs >= LAYOUT_DEBOUNCE_MS then
 			local p = pendingLayout
 			pendingLayout = nil
 			local name = tostring(p.layoutName or p.layoutId or "?")
-			-- Setting a livello plugin "osd_on_layout_change" (default true):
-			-- se false, non mostrare l'OSD al cambio layout.
+			-- Plugin-level setting "osd_on_layout_change" (default true):
+			-- if false, do not show the OSD on layout change.
 			local osdEnabled = noctalia.getConfig("osd_on_layout_change")
 			if osdEnabled ~= false then
 				noctalia.osd.show("layout-cards", name)
@@ -158,34 +158,34 @@ end
 noctalia.setUpdateInterval(100)
 
 -- ---------------------------------------------------------------------------
--- Clausola 3 PEFL: approvazione EULA all'avvio (persistenza 7 giorni)
+-- PEFL Clause 3: EULA approval at startup (7-day persistence)
 -- ---------------------------------------------------------------------------
 --
--- La Clausola 3 PEFL richiede che la licenza sia visibile e approvata
--- esplicitamente dall'utente a ogni avvio, oppure al massimo ogni 7 giorni se
--- esiste persistenza locale della data di approvazione.
+-- PEFL Clause 3 requires the license to be visible and explicitly approved
+-- by the user at every startup, or at most every 7 days if the approval date
+-- is persisted locally.
 --
--- Meccanismo (documentato: https://docs.noctalia.dev/noctalia/v5.8.0/plugins/
--- development/runtime-api/ §"Notification buttons", richiede plugin_api 56,
--- coperto dal 61 dichiarato in plugin.toml):
---   - all'avvio del service (top-level, eseguito una sola volta per runtime)
---     si legge il file di approvazione;
---   - se assente/scaduto (> 7 giorni) si mostra una notifica Noctalia con i
---     pulsanti "Accetto" / "Rifiuto" (onAction = "onEulaAction");
---   - "Accetto" scrive il file di approvazione in modo atomico (tmp + rename);
---   - "Rifiuto" non persiste nulla e segnala che l'uso non è consentito.
+-- Mechanism (documented: https://docs.noctalia.dev/noctalia/v5.8.0/plugins/
+-- development/runtime-api/ §"Notification buttons", requires plugin_api 56,
+-- covered by the 61 declared in plugin.toml):
+--   - at service startup (top-level, executed once per runtime)
+--     the approval file is read;
+--   - if missing/expired (> 7 days) a Noctalia notification is shown with the
+--     "Accetto" / "Rifiuto" buttons (onAction = "onEulaAction");
+--   - "Accetto" writes the approval file atomically (tmp + rename);
+--   - "Rifiuto" persists nothing and reports that use is not allowed.
 --
--- Persistenza: $XDG_STATE_HOME/umbriel-fancy-zones/eula-approval.json
+-- Persistence: $XDG_STATE_HOME/umbriel-fancy-zones/eula-approval.json
 -- (fallback $HOME/.local/state/umbriel-fancy-zones/eula-approval.json),
--- formato {"accepted_at": <unix-secs>, "version": "PEFL-1.0"} — stesso file
--- usato da scripts/accept-eula.sh e dalla logica Rust daemon/src/eula.rs.
+-- format {"accepted_at": <unix-secs>, "version": "PEFL-1.0"} — same file
+-- used by scripts/accept-eula.sh and the Rust daemon logic in daemon/src/eula.rs.
 --
--- NOTA: il prompt compare solo al PROSSIMO avvio naturale del plugin
--- (login/riavvio Noctalia): la copia installata in
--- ~/.local/share/noctalia/plugins/ è separata da questa repo, quindi le
--- modifiche qui non toccano la sessione in esecuzione.
+-- NOTE: the prompt appears only at the NEXT natural plugin startup
+-- (login/Noctalia restart): the copy installed in
+-- ~/.local/share/noctalia/plugins/ is separate from this repo, so changes
+-- here do not touch the running session.
 
-local EULA_TTL_SECS = 7 * 24 * 60 * 60 -- 7 giorni (Clausola 3 PEFL)
+local EULA_TTL_SECS = 7 * 24 * 60 * 60 -- 7 days (PEFL Clause 3)
 
 local function eulaApprovalPath()
 	local base = noctalia.getenv("XDG_STATE_HOME")
@@ -199,7 +199,7 @@ local function eulaApprovalPath()
 	return base .. "/umbriel-fancy-zones/eula-approval.json"
 end
 
---- Un'approvazione è valida se accettata al massimo 7 giorni fa.
+--- An approval is valid if accepted at most 7 days ago.
 local function eulaApproved(path)
 	local content = noctalia.readFile(path)
 	if not content then
@@ -217,8 +217,8 @@ local function eulaApproved(path)
 	return age >= 0 and age < EULA_TTL_SECS
 end
 
---- Handler dei pulsanti della notifica EULA (global: richiesto dalle
---- notification button di Noctalia, risolto per nome al click).
+--- Handler for the EULA notification buttons (global: required by Noctalia's
+--- notification buttons, resolved by name at click time).
 function onEulaAction(id, _context)
 	local path = eulaApprovalPath()
 	if not path then
@@ -230,7 +230,7 @@ function onEulaAction(id, _context)
 		if dir then
 			noctalia.mkdirAll(dir)
 		end
-		-- Scrittura atomica: tmp + rename (mai overwrite in-place).
+		-- Atomic write: tmp + rename (never overwrite in-place).
 		local tmpPath = path .. ".tmp"
 		local body = noctalia.json.encode({ accepted_at = os.time(), version = "PEFL-1.0" })
 		local wrote = body and noctalia.writeFile(tmpPath, body)
@@ -258,9 +258,9 @@ local function checkEulaApproval()
 		noctalia.log("bridge: EULA PEFL già approvata entro 7 giorni, nessun prompt")
 		return
 	end
-	-- Clausola 3: la licenza deve essere visibile in primo piano e approvata
-	-- esplicitamente. La notifica Noctalia con azioni è il meccanismo nativo
-	-- disponibile per un prompt all'avvio di un plugin (vedi nota in testa).
+	-- Clause 3: the license must be visible in the foreground and explicitly
+	-- approved. The Noctalia notification with actions is the native mechanism
+	-- available for a prompt at plugin startup (see note in the header).
 	noctalia.notify(
 		"Umbriel FancyZones — Licenza PEFL v1.0",
 		"Questa licenza d'uso (Personal and Educational Free License) deve essere approvata esplicitamente. "
@@ -280,7 +280,7 @@ end
 checkEulaApproval()
 
 -- ---------------------------------------------------------------------------
--- Avvio: segnala al log che il bridge è vivo (utile per il debug end-to-end)
+-- Startup: log that the bridge is alive (useful for end-to-end debugging)
 -- ---------------------------------------------------------------------------
 
 noctalia.log("bridge: service attivo, in attesa di eventi dal daemon")
