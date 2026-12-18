@@ -239,6 +239,30 @@ a video plays).
 
 Developed and tested on Umbriel; reports from other compositors are welcome.
 
+### Limits
+
+Noctalia limits how many processes a plugin entry can wait on at once: eight
+`runAsync` calls with a callback in flight per entry (32 across all plugins),
+and four `runStream` streams per entry. A call over a limit is refused and
+never reports back. The plugin is built around these limits:
+
+- **Displays.** Video players run detached and don't count toward either
+  limit, so any number of displays can play. Each intro uses one short timer
+  per display, and each switch uses one per player it retires, so the
+  eight-timer limit is reached with about six displays switching mid-intro.
+  Past that, hand-overs get less smooth but never break: a refused timer
+  retires its old player at once instead of letting the new one cover it
+  first (a brief blink), and the intro's still is placed when the intro starts
+  instead of after the fallback delay. Tested on up to four displays.
+- **Other plugins.** The 32-call limit is shared by every plugin. If other
+  plugins keep many processes in flight, theme switches can be refused; the
+  plugin then reports "Noctalia is busy; try again in a moment" instead of
+  hanging.
+- **Downloads and previews.** `git` and the link sweep run one at a time.
+  The Community tab reads at most two video frames with `ffmpeg` at a time,
+  leaving stream slots for downloads. A refused download reports an error
+  rather than stalling.
+
 ### Credits
 
 Themes, backgrounds, intros and loops are Omarchy's and their authors'
