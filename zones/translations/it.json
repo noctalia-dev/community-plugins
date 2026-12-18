@@ -83,6 +83,15 @@
 	"bridge": {
 		"unknown_error": "errore sconosciuto"
 	},
+	"eula": {
+		"title": "Umbriel FancyZones — Licenza PEFL v1.0",
+		"body": "Questa licenza d'uso (Personal and Educational Free License) deve essere approvata esplicitamente. Uso personale/educativo gratuito; uso corporate/aziendale vietato senza autorizzazione scritta e corrispettivo (contatto: rubens@rainelli.it). L'approvazione è valida 7 giorni. Testo completo: file LICENSE.",
+		"accept": "Accetto",
+		"decline": "Rifiuto",
+		"error_state_path": "Impossibile salvare l'approvazione EULA: percorso di stato non risolvibile.",
+		"error_write_failed": "Impossibile salvare l'approvazione EULA: scrittura del file di stato fallita.",
+		"declined": "Licenza PEFL non approvata: l'uso del software non è consentito senza approvazione esplicita (Clausola 3)."
+	},
 	"transport": {
 		"invalid_response": "risposta non valida",
 		"timeout": "timeout del daemon"

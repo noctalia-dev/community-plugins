@@ -222,7 +222,7 @@ end
 function onEulaAction(id, _context)
 	local path = eulaApprovalPath()
 	if not path then
-		noctalia.notifyError("Umbriel FancyZones", "Impossibile salvare l'approvazione EULA: percorso di stato non risolvibile.")
+		noctalia.notifyError("Umbriel FancyZones", noctalia.tr("eula.error_state_path"))
 		return
 	end
 	if id == "accept" then
@@ -239,12 +239,12 @@ function onEulaAction(id, _context)
 			if wrote then
 				noctalia.removeFile(tmpPath)
 			end
-			noctalia.notifyError("Umbriel FancyZones", "Impossibile salvare l'approvazione EULA: scrittura del file di stato fallita.")
+			noctalia.notifyError("Umbriel FancyZones", noctalia.tr("eula.error_write_failed"))
 			return
 		end
 		noctalia.log("bridge: EULA PEFL accettata (valida 7 giorni)")
 	elseif id == "decline" then
-		noctalia.notifyError("Umbriel FancyZones", "Licenza PEFL non approvata: l'uso del software non è consentito senza approvazione esplicita (Clausola 3).")
+		noctalia.notifyError("Umbriel FancyZones", noctalia.tr("eula.declined"))
 	end
 end
 
@@ -262,14 +262,12 @@ local function checkEulaApproval()
 	-- approved. The Noctalia notification with actions is the native mechanism
 	-- available for a prompt at plugin startup (see note in the header).
 	noctalia.notify(
-		"Umbriel FancyZones — Licenza PEFL v1.0",
-		"Questa licenza d'uso (Personal and Educational Free License) deve essere approvata esplicitamente. "
-			.. "Uso personale/educativo gratuito; uso corporate/aziendale vietato senza autorizzazione scritta e corrispettivo "
-			.. "(contatto: rubens@rainelli.it). L'approvazione è valida 7 giorni. Testo completo: file LICENSE.",
+		noctalia.tr("eula.title"),
+		noctalia.tr("eula.body"),
 		{
 			actions = {
-				{ id = "accept", label = "Accetto" },
-				{ id = "decline", label = "Rifiuto" },
+				{ id = "accept", label = noctalia.tr("eula.accept") },
+				{ id = "decline", label = noctalia.tr("eula.decline") },
 			},
 			onAction = "onEulaAction",
 		}
