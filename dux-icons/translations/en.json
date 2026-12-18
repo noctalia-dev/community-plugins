@@ -1,0 +1,227 @@
+{
+  "title": "Dux Icons",
+  "subtitle": "Configure and regenerate dynamic Material icon themes",
+  "settings": {
+    "poll_interval_ms": {
+      "label": "Palette check interval (ms)",
+      "description": "How often the background service checks whether Noctalia's active palette changed when auto-sync is enabled."
+    },
+    "notify_on_rebuild": {
+      "label": "Show build notifications",
+      "description": "Display a desktop notification after Dux Icons finishes rebuilding or encounters an error."
+    }
+  },
+  "auto_sync": {
+    "short": "Auto-sync"
+  },
+  "tab": {
+    "style": "Style",
+    "colors": "Colors",
+    "advanced": "Advanced"
+  },
+  "preview": {
+    "heading": "Current theme preview",
+    "tile_tooltip": "Tile color: {hex}",
+    "glyph_tooltip": "Glyph color: {hex}",
+    "empty": "No generated theme found in the target folder yet. Click Regenerate to build it.",
+    "no_icons": "Theme index exists, but no scalable preview icons were found."
+  },
+  "theme": {
+    "none": "not set",
+    "inactive_title": "System icon theme is \"{current}\" (expected \"{target}\")",
+    "activate_note": "Activation updates gsettings org.gnome.desktop.interface icon-theme, gtk-3.0/settings.ini and gtk-4.0/settings.ini."
+  },
+  "action": {
+    "activate_theme": "Activate theme",
+    "plugin_settings": "Plugin settings",
+    "pick_color": "Pick",
+    "show_command": "Command",
+    "hide_command": "Hide CLI",
+    "copy": "Copy",
+    "reset": "Reset defaults",
+    "confirm_reset": "Confirm reset",
+    "regenerate": "Regenerate",
+    "apply_regenerate": "Save & Regenerate",
+    "regenerating": "Building..."
+  },
+  "command": {
+    "heading": "Exact dux-icons command"
+  },
+  "status": {
+    "building": "Regenerating Dux Icons theme...",
+    "rebuilt": "Theme regenerated in {ms} ms.",
+    "build_failed": "Dux Icons build failed.",
+    "save_failed": "Could not save plugin configuration.",
+    "activating": "Setting \"{theme}\" as system icon theme...",
+    "activated": "Activated \"{theme}\" in {targets}.",
+    "command_copied": "Exact dux-icons command copied to clipboard.",
+    "pending_changes": "Settings saved. Click Save & Regenerate to rebuild icons.",
+    "confirm_reset": "Click Confirm reset again to restore default options.",
+    "reset_done": "Defaults restored. Click Regenerate to rebuild with defaults."
+  },
+  "notify": {
+    "rebuilt": "Icon theme regenerated in {ms} ms.",
+    "theme_activated": "System icon theme set to {theme}."
+  },
+  "style": {
+    "shape_label": "Tile shape (--shape)",
+    "shape_desc": "Geometric mask used to frame tiles across app icons, folders and standard files.",
+    "app_style_label": "App icon style (--app-style)",
+    "files_style_label": "Files and folders style (--files-style)",
+    "finishes_label": "Surface finishes",
+    "finishes_desc": "Control tile shading, rim lighting, 3D elevation and overall effect intensity."
+  },
+  "shape": {
+    "squircle": "Squircle",
+    "circle": "Circle",
+    "rounded": "Rounded",
+    "square": "Square",
+    "hexagon": "Hexagon",
+    "cookie": "Cookie",
+    "clover": "Clover"
+  },
+  "app_style": {
+    "color": "Color",
+    "tinted": "Tinted",
+    "themed": "Themed",
+    "monochrome": "Monochrome",
+    "glass": "Glass"
+  },
+  "app_style_desc": {
+    "color": "Keeps each app's original colorful logo centered on the tile.",
+    "tinted": "Repaints each app's logo in tones between the tile and glyph colors.",
+    "themed": "Draws every app as a single-color glyph on a theme-colored tile.",
+    "monochrome": "Draws every app as a single-color glyph in neutral monochrome contrast.",
+    "glass": "Draws app glyphs on a translucent frosted glass tile with specular rim."
+  },
+  "files_style": {
+    "standard": "Standard",
+    "color": "Color"
+  },
+  "files_style_desc": {
+    "standard": "Draws folders, places and file types on the shared theme tile.",
+    "color": "Draws tile-free folders and category-colored file types harmonized to your theme hue."
+  },
+  "colors": {
+    "tile_mode_label": "App tile coloring",
+    "tile_mode_inactive_note": "Per-app tile coloring only applies to Color and Tinted app styles (currently {style}).",
+    "logo_source_label": "Logo color sampling",
+    "tile_style_label": "Tile saturation",
+    "tile_tone_label": "Override tile lightness",
+    "tile_tone_desc": "Fixes generated per-app tile tone (0-100) instead of using dark/light defaults.",
+    "source_label": "Color source",
+    "source_desc": "Pull live Material colors from Noctalia or specify fixed hex overrides.",
+    "tile_role_label": "Tile palette role",
+    "tile_role_desc": "Noctalia color role mapped to --tile.",
+    "glyph_role_label": "Glyph palette role",
+    "glyph_role_desc": "Noctalia color role mapped to --glyph.",
+    "custom_tile_label": "Tile color (--tile)",
+    "custom_tile_desc": "Base fill color for tiles and themed backgrounds.",
+    "custom_glyph_label": "Glyph color (--glyph)",
+    "custom_glyph_desc": "Foreground color for symbols and monochrome/themed marks.",
+    "back_label": "Override back plate color (--back)",
+    "back_desc": "By default dux-icons derives the back plate 12 tones darker than the tile color.",
+    "back_color_label": "Back plate hex",
+    "tiles_file_label": "Custom per-app tiles JSON (--tiles)",
+    "tiles_file_desc": "Optional manual JSON path; overrides the built-in Edge Match / App Tonal / Ring generator when set.",
+    "tiles_file_placeholder": "~/.config/dux-icons/tiles.json (optional)"
+  },
+  "tile_color": {
+    "theme": "Theme",
+    "edge": "Edge Match",
+    "app": "App Tonal",
+    "ring": "Ring"
+  },
+  "tile_color_desc": {
+    "theme": "Every app icon uses the shared theme tile color.",
+    "edge": "Matches each app's own backing plate seamlessly edge-to-edge (with plate bleed), or uses the logo's color when it has no plate.",
+    "app": "Gives each app a harmonized tile derived from its own logo color.",
+    "ring": "Places every app on a near-neutral tile framed by a colored ring in the app's brand hue."
+  },
+  "logo_source": {
+    "score": "Vibrant",
+    "common": "Common"
+  },
+  "logo_source_desc": {
+    "score": "Prefers the most colorful prominent brand hue in the icon.",
+    "common": "Uses the color covering the largest area of the icon."
+  },
+  "tile_style": {
+    "tonal": "Tonal",
+    "content": "Content",
+    "neutral": "Neutral"
+  },
+  "tile_style_desc": {
+    "tonal": "Softly caps saturation so app tiles stay cohesive on the dock.",
+    "content": "Preserves each logo's full natural saturation on its tile.",
+    "neutral": "Keeps app tiles near-neutral with only a subtle brand tint."
+  },
+  "color_source": {
+    "noctalia": "Noctalia palette",
+    "custom": "Custom hex"
+  },
+  "role": {
+    "primary": "primary",
+    "secondary": "secondary",
+    "tertiary": "tertiary",
+    "primary_container": "primary_container",
+    "secondary_container": "secondary_container",
+    "surface_container": "surface_container",
+    "on_primary": "on_primary",
+    "on_secondary": "on_secondary",
+    "on_tertiary": "on_tertiary",
+    "on_primary_container": "on_primary_container",
+    "on_secondary_container": "on_secondary_container",
+    "on_surface": "on_surface"
+  },
+  "adv": {
+    "rendering_label": "Icon processing flags",
+    "rendering_desc": "Fine-grained switches passed directly to dux-icons during generation.",
+    "dux_apps_label": "Dux Labs app icons",
+    "dux_apps_desc": "Controls how dev.duxlabs.* application icons are retoned in color mode.",
+    "fallback_label": "Fallback and raster thresholds",
+    "fallback_desc": "Controls replacement of low-resolution rasters and inherited fallback themes.",
+    "output_label": "Output identity and path",
+    "output_desc": "Leave blank to use Dux Icons defaults ($XDG_DATA_HOME/icons/dux-icons)."
+  },
+  "own_tile": {
+    "theme": "Theme",
+    "deep": "Deep",
+    "auto": "Auto"
+  },
+  "opt": {
+    "off": "Off",
+    "gradient_label": "Tile gradient (--gradient)",
+    "gradient_desc": "Shades each tile from lighter at the top to darker at the bottom.",
+    "highlight_label": "Lit rim highlight (--highlight)",
+    "highlight_desc": "Draws a thin inner rim lit white at the top and softly shaded at the bottom.",
+    "shadow_label": "3D soft shadow (--shadow)",
+    "shadow_desc": "Scales tiles slightly smaller over a soft drop shadow.",
+    "finish_strength_label": "Finish strength (--finish-strength)",
+    "finish_strength_desc": "0 disables gradient/highlight/shadow, 50 is default, 100 doubles intensity (also controls glass frost).",
+    "auto_cutout_label": "Auto cutout (--auto-cutout)",
+    "auto_cutout_desc": "Extracts a readable monochrome glyph from raster app logos when no cutout is provided.",
+    "initials_label": "Initials fallback (--initials)",
+    "initials_desc": "Draws the first letter or digit of an app name on a tile when no icon exists.",
+    "optical_size_label": "Optical sizing (--optical-size)",
+    "optical_size_desc": "Sizes and centers logos by visual weight rather than raw bounding box.",
+    "plate_bleed_label": "Plate bleed (--plate-bleed)",
+    "plate_bleed_desc": "Expands logos that already have their own plate to fill the tile instead of nesting a tile in a tile.",
+    "small_sizes_label": "Small panel sizes (--small-sizes)",
+    "small_sizes_desc": "Generates flat, badge-free 16, 22 and 24 px icons optimized for compact panels.",
+    "symbolic_label": "Symbolic app icons (--symbolic)",
+    "symbolic_desc": "Writes <app>-symbolic icons that panels and bars can dynamically recolor.",
+    "folder_colors_label": "Colored folder variants (--folder-colors)",
+    "folder_colors_desc": "Generates folder-red, folder-blue and special folder color variants for file managers.",
+    "own_tile_label": "Dux tile mode (--own-tile)",
+    "own_tone_label": "Override Dux lightness (--own-tone)",
+    "own_tone_desc": "Sets target CIELAB lightness (0-100) for recolored dev.duxlabs.* icons.",
+    "min_raster_label": "Minimum raster size (--min-raster)",
+    "min_raster_desc": "Replaces raster app icons smaller than this pixel size with a scalable icon from installed themes.",
+    "inherits_label": "Fallback themes (--inherits)",
+    "inherits_desc": "Comma-separated icon themes searched for icons not generated by Dux Icons (hicolor is always last).",
+    "inherits_placeholder": "Papirus-Dark,Adwaita",
+    "theme_name_label": "Theme display name (--name)",
+    "out_dir_label": "Output directory (--out)"
+  }
+}
