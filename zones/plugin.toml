@@ -37,6 +37,7 @@ license               = "LicenseRef-PEFL-1.0"
 icon                  = "layout"
 description           = "FancyZones-style window snapping for the Umbriel compositor: grid zones, visual editor, bar widget, hotkeys."
 tags                  = ["umbriel", "desktop", "bar", "panel", "service", "productivity"]
+dependencies          = []
 
 # Plugin-level setting: makes the plugin's "settings" entry exist in
 # Settings -> Plugins (gear icon on the plugin row) and is read by the bridge
