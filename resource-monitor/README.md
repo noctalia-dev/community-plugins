@@ -4,7 +4,7 @@ Resource Monitor shows **live CPU, memory, GPU, network and disk activity** with
 
 - **Apps** · Search by name, PID or process role. Rank apps at a point in time or by their average over the selected range.
 - **GPUs** · Track each GPU’s load, VRAM usage and video encoder and decoder activity.
-- **Disk and network** · Compare drives, inspect individual network interfaces and rank apps by bytes transferred.
+- **Disk and network** · Compare drive totals for the selected range and since boot, inspect individual interfaces and rank apps by bytes transferred.
 - **Bottlenecks** · Inspect CPU threads, drive latency and time spent waiting for CPU, memory or I/O.
 - **Reports** · Copy a JSON summary or export the full history for analysis by an AI agent.
 
@@ -36,12 +36,12 @@ The sampler starts automatically. Either entry opens the same panel.
 
 ### Reading the graphs
 
-System graphs always retain peaks. If the selected range includes summarized readings, app graphs show averages without peaks.
+The panel shows how much history is available when it covers less than the selected range. Zooming into older data expands the selection to whole summaries. System graphs retain peaks. App graphs show averages where individual peaks are unavailable.
 
 Transfer totals estimate bytes over recorded intervals and exclude gaps.
 
 - **Disk** · Process totals cover all drives. Per-drive activity uses Linux cgroup v2 estimates. A group can include several apps.
-- **Network** · Total traffic combines physical interfaces, or all non-loopback interfaces when none are physical. Per-app TCP estimates always cover all interfaces.
+- **Network** · Total traffic combines physical interfaces, or all non-loopback interfaces when none are physical. Per-app TCP estimates cover all interfaces. Averages exclude intervals when monitoring was unavailable.
 
 ## Overhead
 
@@ -70,7 +70,7 @@ Resource Monitor sends no telemetry.
 | `gpu` | On | Monitor all GPUs. Polling can keep a discrete GPU awake. |
 | `gpu_on_battery` | Off | Continue GPU polling on battery. |
 | `tcp` | On | Estimate per-app network traffic. |
-| `docker` | Off | Group containers sharing a network namespace. Requires access to `/var/run/docker.sock`. |
+| `docker` | Off | Group containers sharing a network namespace and label Docker links when the bridge identifies them. Requires access to `/var/run/docker.sock`. |
 
 ## Commands
 

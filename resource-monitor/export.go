@@ -38,14 +38,16 @@ type deviceRollup struct {
 	Apps    appSums              `json:"appSums"`
 }
 type rollup struct {
-	Volumes      []volume             `json:"transfers,omitempty"`
-	Metrics      map[string]aggregate `json:"metrics"`
-	CoreSums     []float64            `json:"coreSums"`
-	CoreCounts   []int                `json:"coreCounts"`
-	Apps         appSums              `json:"appSums"`
-	GPUs         map[int]deviceRollup `json:"gpus,omitempty"`
-	GroupSums    []groupRate          `json:"groupSums,omitempty"`
-	GroupSamples int                  `json:"groupSamples"`
+	NetworkSamples networkCounts        `json:"networkSamples,omitempty"`
+	Seconds        float64              `json:"seconds"`
+	Volumes        []volume             `json:"transfers,omitempty"`
+	Metrics        map[string]aggregate `json:"metrics"`
+	CoreSums       []float64            `json:"coreSums"`
+	CoreCounts     []int                `json:"coreCounts"`
+	Apps           appSums              `json:"appSums"`
+	GPUs           map[int]deviceRollup `json:"gpus,omitempty"`
+	GroupSums      []groupRate          `json:"groupSums,omitempty"`
+	GroupSamples   int                  `json:"groupSamples"`
 }
 
 func aggregates(stats map[string]statistic) map[string]aggregate {
@@ -70,7 +72,7 @@ func (b *block) archive() archiveBlock {
 		return out
 	}
 	r := &rollup{
-		Volumes: b.volumes, Metrics: aggregates(b.stats), Apps: appIndex(b.apps),
+		NetworkSamples: b.network, Seconds: b.seconds, Volumes: b.volumes, Metrics: aggregates(b.stats), Apps: appIndex(b.apps),
 		GroupSums: b.groups, GroupSamples: b.coverage,
 		GPUs: make(map[int]deviceRollup, len(b.gpus)),
 	}
@@ -100,7 +102,7 @@ func writeArchive(dst io.Writer, rows window) error {
 		"from": local(rows[0].start), "to": local(rows.last()), "sampleCount": rows.count(),
 		"timeUnit": "Unix seconds", "units": reportUnits, "scope": reportScope,
 		"valueColumns": appMetrics,
-		"layout":       "Process values and appSums use valueColumns. Threads follow ids. Snapshot seconds is the elapsed sampling time. Rollup transfers give observed bytes per metric and app, or device totals without app. Each rollup summarizes all count readings, including retained snapshots. Do not count those snapshots twice. Averages use sum / count. GPU sums use the reported count for each metric.",
+		"layout":       "Process values and appSums use valueColumns. Threads follow ids. Seconds covers measured intervals. For app network averages use networkSamples by container group, or the empty key for TCP. Rollup transfers give observed bytes per metric and app, or device totals without app. Each rollup summarizes all count readings, including retained snapshots. Do not count those snapshots twice. Averages use sum / count. GPU sums use the reported count for each metric.",
 	}
 	enc := json.NewEncoder(z)
 	if _, err = io.WriteString(z, `{"metadata":`); err != nil {

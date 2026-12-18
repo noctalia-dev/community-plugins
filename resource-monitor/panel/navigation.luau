@@ -55,7 +55,7 @@ function nav.detach()
   if nav.root then
     noctalia.writeFile(nav.root .. "/request", '{"closed":true}')
   end
-  nav.root, nav.view = nil, nil
+  nav.root, nav.view, nav.parentList = nil, nil, nil
   pointer.clear()
 end
 -- Changing the active line in a comparison keeps the graph's scale and display.
@@ -158,6 +158,9 @@ function nav.change(metric, name)
   end
   local key = metric:match("^([^:]+)")
   local app = name or ""
+  if app == "" then
+    nav.parentList = nil
+  end
   if key == "up" or key == "down" then
     nav.interface = metric:match(":(.+)$") or nav.interface
   end
@@ -187,10 +190,49 @@ function nav.change(metric, name)
       end
     end
     focus = metric
-    persist()
+    if app == "" then
+      persist()
+    end
   end
   scope = { metric = key, app = app, focus = metric }
   resetLists()
+  request()
+end
+-- Keep the parent list mounted while inspecting an app. Its native
+-- scroll position survives a round trip, even with expanded processes.
+function nav.inspectApp(name, rows, key)
+  nav.parentList = {
+    scope = scope,
+    rows = rows,
+    key = key,
+    period = nav.period,
+    search = nav.search,
+    searchOpen = nav.searchOpen,
+    limit = nav.limit,
+    page = nav.page,
+    expanded = nav.expanded,
+    interface = nav.interface,
+    collapsed = nav.collapsed,
+    gpu = gpu,
+    focus = focus,
+    direction = direction,
+    series = table.clone(nav.series),
+    soloNetwork = nav.soloNetwork,
+  }
+  nav.change(nav.view.rank, name)
+end
+function nav.back()
+  local parent = nav.parentList
+  if not parent then
+    nav.change(nav.view.focus or nav.view.metric)
+    return
+  end
+  scope, gpu, focus, direction = parent.scope, parent.gpu, parent.focus, parent.direction
+  nav.series, nav.soloNetwork, nav.interface, nav.collapsed =
+    parent.series, parent.soloNetwork, parent.interface, parent.collapsed
+  nav.period, nav.search, nav.searchOpen = parent.period, parent.search, parent.searchOpen
+  nav.limit, nav.page, nav.expanded = parent.limit, parent.page, parent.expanded
+  nav.parentList = nil
   request()
 end
 function nav.selectNetwork(name)

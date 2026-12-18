@@ -41,6 +41,7 @@ local function rankings(view, key, color)
   for _, row in ipairs(view.rows) do
     scale = math.max(scale, row.value)
   end
+  local listKey = "rows-" .. view.rank .. app .. view.period .. nav.search
   local query = nav.search:lower()
   local function matches(s)
     return s:lower():find(query, 1, true) ~= nil
@@ -102,7 +103,11 @@ local function rankings(view, key, color)
       align = "center",
       tooltip = name .. " · " .. tr("app-tip"),
       onClick = function()
-        nav.change(view.rank, app == "" and name or "")
+        if app == "" then
+          nav.inspectApp(name, rows, listKey)
+        else
+          nav.back()
+        end
       end,
     }, {
       icon(name),
@@ -256,19 +261,26 @@ local function rankings(view, key, color)
       onChange = nav.filter,
     })
   end
+  local lists = {}
+  if nav.parentList and app ~= "" then
+    table.insert(
+      lists,
+      ui.scroll(
+        { key = nav.parentList.key, visible = false, flexGrow = 1, gap = 2, align = "stretch" },
+        nav.parentList.rows
+      )
+    )
+  end
+  table.insert(
+    lists,
+    ui.scroll({ key = listKey, visible = true, flexGrow = 1, gap = 2, align = "stretch" }, rows)
+  )
   return ui.column({ gap = 4, align = "stretch", flexGrow = 1 }, {
     widgets.between(
       heading,
       ui.row({ key = "rank-" .. view.rank .. app, gap = 3, align = "center" }, controls)
     ),
-    ui.column({ flexGrow = 1, clip = true, align = "stretch" }, {
-      ui.scroll({
-        key = "rows-" .. view.rank .. app .. view.period .. nav.search,
-        flexGrow = 1,
-        gap = 2,
-        align = "stretch",
-      }, rows),
-    }),
+    ui.column({ flexGrow = 1, clip = true, align = "stretch" }, lists),
   })
 end
 

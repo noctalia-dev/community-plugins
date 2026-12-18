@@ -38,11 +38,13 @@ type view struct {
 	Links     []string `json:"links,omitempty"`
 	PlotSize  [2]int   `json:"plotSize"`
 	gpuSelection
-	Traffic  []float64          `json:"traffic,omitempty"`
-	Rank     string             `json:"rank"`
-	Readings map[string]float64 `json:"readings"`
-	Report   string             `json:"report,omitempty"`
-	Partial  bool               `json:"-"`
+	Traffic   []float64          `json:"traffic,omitempty"`
+	Rank      string             `json:"rank"`
+	Readings  map[string]float64 `json:"readings"`
+	Report    string             `json:"report,omitempty"`
+	Partial   bool               `json:"partial,omitempty"`
+	Snapped   bool               `json:"snapped,omitempty"`
+	DiskBytes map[string]float64 `json:"diskBytes,omitempty"`
 	hardware
 	Time                   float64              `json:"time"`
 	Start                  float64              `json:"start"`
@@ -78,10 +80,7 @@ type view struct {
 	Focus                  string               `json:"focus,omitempty"`
 }
 
-func (q request) visible(all window) window {
-	if len(all) == 0 {
-		return nil
-	}
+func (q request) bounds(all window) (float64, float64) {
 	end := all.last()
 	if q.End != nil {
 		end = min(end, *q.End)
@@ -94,7 +93,7 @@ func (q request) visible(all window) window {
 	if q.Start != nil {
 		start = *q.Start
 	}
-	return all.between(max(start, end-day), end)
+	return max(start, end-day), end
 }
 
 func (q request) selectSample(rows window, stat statistic, pin *sample) (mode, sample) {
@@ -123,10 +122,40 @@ func (q request) selectSample(rows window, stat statistic, pin *sample) (mode, s
 	return manual, rows.nearest(stamp)
 }
 
+// An old interval only retains its summary and peak frames. Widen
+// a zoom to whole summaries instead of treating peaks as raw samples.
+func (all window) summaryBounds(from, to float64) (float64, float64) {
+	for _, b := range all {
+		if b.count == 1 || b.end < from || b.start > to {
+			continue
+		}
+		if slices.ContainsFunc(b.gaps, func(gap [2]float64) bool { return from > gap[0] && to < gap[1] }) {
+			continue
+		}
+		if from > b.start {
+			from = b.start
+		}
+		if to < b.end {
+			to = b.end
+		}
+	}
+	return from, to
+}
+
 // The same window, selected frame and effective series feed every card,
 // graph and process row. Only a manual pin may reuse a previous snapshot.
 func inspect(all window, q request, pin *sample) (view, *sample) {
-	rows := q.visible(all)
+	if len(all) == 0 {
+		return view{Empty: true, Token: q.Token}, nil
+	}
+	from, to := q.bounds(all)
+	snapped := false
+	if q.Start != nil {
+		start, end := all.summaryBounds(from, to)
+		snapped = start != from || end != to
+		from, to = start, end
+	}
+	rows := all.between(from, to)
 	if len(rows) == 0 {
 		return view{Empty: true, Token: q.Token}, nil
 	}
@@ -153,7 +182,8 @@ func inspect(all window, q request, pin *sample) (view, *sample) {
 	groups := rows.buckets(v.Start, v.End)
 	totals := v.series(groups, key, q)
 	v.appCards(rows, groups, chosen)
-	v.periodRows(rows, q.Period)
+	v.Snapped = snapped
+	v.periodRows(rows, all, q.Period, from, to)
 	v.setScale(q)
 	v.diskReadings()
 	v.Partial = q.Start == nil && v.End-all[0].start+float64(v.Interval) < q.Window

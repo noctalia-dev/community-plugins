@@ -38,12 +38,23 @@ local function headerIcon(glyph, hint, action, color)
     ui.glyph({ name = glyph, size = 17, color = color or widgets.dim }),
   })
 end
-local function sidebarHeader()
+local function sidebarHeader(view)
   local busy = noctalia.state.get("exporting")
   local icon = feedback == "copied" and "check" or feedback == "copy-error" and "x" or "copy"
   local hint = tr(feedback or "copy-report") .. "\n" .. tr("copy-hint")
+  local title = text(tr("heading"), 18, "on_surface", "bold")
+  if view.partial or view.snapped then
+    local caption = tr(
+      view.snapped and "range-snapped" or "range-available",
+      { span = widgets.duration(view["end"] - view.start) }
+    )
+    title = ui.column(
+      { gap = 0, tooltip = caption },
+      { title, text(caption, 10, widgets.dim, "normal", 100) }
+    )
+  end
   return widgets.between(
-    text(tr("heading"), 18, "on_surface", "bold"),
+    title,
     ui.row({ gap = 2, align = "center" }, {
       headerIcon(icon, hint, copyReport, feedback == "copy-error" and "error" or nil),
       headerIcon(
@@ -111,7 +122,7 @@ render = function()
     )
   )
   table.insert(controls, button("", false, panel.close, tr("close"), "x"))
-  local side = { sidebarHeader() }
+  local side = { sidebarHeader(view) }
   local choices = devices.list(view)
   local expanded = choices and not nav.collapsed
   local active = cards[1]
@@ -134,14 +145,17 @@ render = function()
     widgets.dim
   )
   if active[1] ~= "cpu" then
-    context =
-      text(view.interface ~= "" and view.interface or active[2], 15, "on_surface", "bold", 195)
+    context = text(
+      view.interface ~= "" and devices.label(view, view.interface) or active[2],
+      15,
+      "on_surface",
+      "bold",
+      195
+    )
   end
   if view.app ~= "" then
     context = ui.row({ key = "app-context", gap = 5, align = "center" }, {
-      button("", false, function()
-        nav.change(view.focus or view.metric)
-      end, tr("all"), "arrow-left"),
+      button("", false, nav.back, tr("all"), "arrow-left"),
       text(applications.title(view.app), 14, "primary", "bold", 162),
     })
   elseif view.lines then

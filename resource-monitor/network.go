@@ -95,8 +95,9 @@ func (a activity) addNetwork(now, old traffic, procs processes, seconds float64)
 }
 
 type containers struct {
-	names  map[string]string
-	groups map[string][]owner
+	names   map[string]string
+	groups  map[string][]owner
+	bridges map[string]*dockerBridge
 }
 
 func (h *helper) containers(ctx context.Context) containers {
@@ -105,7 +106,7 @@ func (h *helper) containers(ctx context.Context) containers {
 	if len(ids) == 0 {
 		return containers{}
 	}
-	args := []string{"--host", host, "inspect", "--format", "{{.Id}} {{.Name}} {{.State.Pid}} {{.HostConfig.NetworkMode}}"}
+	args := []string{"--host", host, "inspect", "--format", "{{.Id}} {{.Name}} {{.State.Pid}} {{.HostConfig.NetworkMode}}{{range $name,$net := .NetworkSettings.Networks}} {{$name}}={{$net.NetworkID}}={{$net.MacAddress}}{{end}}"}
 	return parseContainers(h.output(ctx, append(args, ids...)...))
 }
 
@@ -115,15 +116,33 @@ func parseContainers(data string) containers {
 		mode string
 	}
 	all := map[string]container{}
+	bridges := map[string]*dockerBridge{}
 	names := map[string]string{}
 	byName := map[string]string{}
 	for _, line := range strings.Split(data, "\n") {
 		f := strings.Fields(line)
-		if len(f) != 4 {
+		if len(f) < 4 {
 			continue
 		}
 		id, name := f[0], strings.TrimPrefix(f[1], "/")
 		names[id], byName[name] = name, id
+		for _, endpoint := range f[4:] {
+			network, idMAC, ok := strings.Cut(endpoint, "=")
+			id, mac, _ := strings.Cut(idMAC, "=")
+			if !ok || len(id) < 12 {
+				continue
+			}
+			bridge := "br-" + id[:12]
+			if network == "bridge" {
+				bridge = "docker0"
+			}
+			if bridges[bridge] == nil {
+				bridges[bridge] = &dockerBridge{clean(network), map[string]string{}}
+			}
+			if mac != "" {
+				bridges[bridge].members[mac] = clean(name)
+			}
+		}
 		if pid, err := strconv.Atoi(f[2]); err == nil && pid > 0 {
 			all[id] = container{pid, f[3]}
 		}
@@ -163,7 +182,7 @@ func parseContainers(data string) containers {
 			key = resolve(strings.TrimPrefix(ref, "/"))
 		}
 	}
-	return containers{names, groups}
+	return containers{names, groups, bridges}
 }
 
 func (fs linux) addContainers(t traffic, groups map[string][]owner) {
@@ -191,4 +210,49 @@ func (fs linux) addContainers(t traffic, groups map[string][]owner) {
 			}
 		}
 	}
+}
+
+// Empty key counts usable TCP intervals. A Docker namespace has its own
+// counters and can still be measured while ss is unavailable.
+type networkCounts map[string]int
+
+func (s sample) networkCounts() networkCounts {
+	n := networkCounts{}
+	if s.TCP {
+		n[""] = 1
+	}
+	for _, name := range s.NetworkGroups {
+		n[name] = 1
+	}
+	if !s.TCP {
+		for name, procs := range s.Apps {
+			for _, p := range procs {
+				if p.Values[up] > 0 || p.Values[down] > 0 {
+					if p.PID == 0 {
+						n[name] = 1
+					} else {
+						n[""] = 1
+					}
+				}
+			}
+		}
+	}
+	return n
+}
+
+func (w window) networkCounts() networkCounts {
+	out := networkCounts{}
+	for _, b := range w {
+		for name, n := range b.network {
+			out[name] += n
+		}
+	}
+	return out
+}
+
+func (n networkCounts) samples(name string) int {
+	if count, ok := n[name]; ok {
+		return count
+	}
+	return n[""]
 }

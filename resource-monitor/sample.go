@@ -113,24 +113,26 @@ type linkRate struct {
 }
 
 type hardware struct {
-	PreferPSS  bool       `json:"preferPSS,omitempty"`
-	Seconds    float64    `json:"seconds,omitempty"`
-	Interfaces []linkRate `json:"interfaces,omitempty"`
-	GPUPaused  bool       `json:"gpuPaused,omitempty"`
-	GroupIO    bool       `json:"groupIO,omitempty"`
-	Interval   int        `json:"interval"`
-	Usage      usage      `json:"usage"`
-	IDs        []int      `json:"ids"`
-	Cores      [][]int    `json:"cores"`
-	Threads    []float64  `json:"threads"`
-	Drives     []drive    `json:"drives"`
-	TCP        bool       `json:"tcp"`
-	Docker     bool       `json:"docker"`
+	LinkNames  map[string]linkLabel `json:"linkNames,omitempty"`
+	PreferPSS  bool                 `json:"preferPSS,omitempty"`
+	Seconds    float64              `json:"seconds,omitempty"`
+	Interfaces []linkRate           `json:"interfaces,omitempty"`
+	GPUPaused  bool                 `json:"gpuPaused,omitempty"`
+	GroupIO    bool                 `json:"groupIO,omitempty"`
+	Interval   int                  `json:"interval"`
+	Usage      usage                `json:"usage"`
+	IDs        []int                `json:"ids"`
+	Cores      [][]int              `json:"cores"`
+	Threads    []float64            `json:"threads"`
+	Drives     []drive              `json:"drives"`
+	TCP        bool                 `json:"tcp"`
+	Docker     bool                 `json:"docker"`
 }
 
 type sample struct {
-	GPUs    []gpuFrame   `json:"gpus,omitempty"`
-	gpuApps applications // selected only when presenting a retained frame
+	NetworkGroups []string     `json:"networkGroups,omitempty"`
+	GPUs          []gpuFrame   `json:"gpus,omitempty"`
+	gpuApps       applications // selected only when presenting a retained frame
 	hardware
 	Time   float64      `json:"time"`
 	Apps   applications `json:"apps"`

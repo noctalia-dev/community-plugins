@@ -56,6 +56,9 @@ type appTotal struct {
 // the interval end survive compaction. App sums include every observation.
 type block struct {
 	seconds    float64
+	interval   int
+	gaps       [][2]float64
+	network    networkCounts
 	volumes    []volume
 	start, end float64
 	count      int
@@ -114,6 +117,10 @@ func (b *block) size() int {
 	n := int(unsafe.Sizeof(*b)) + 16 + cap(b.frames) + cap(b.stamps)*8
 	n += cap(b.cores)*int(unsafe.Sizeof(statistic{})) + statsSize(b.stats) + indexSize(b.apps)
 	n += cap(b.groups) * int(unsafe.Sizeof(groupRate{}))
+	for name := range b.network {
+		n += 64 + len(name)
+	}
+	n += cap(b.gaps) * 16
 	n += cap(b.volumes) * int(unsafe.Sizeof(volume{}))
 	for _, item := range b.volumes {
 		n += len(item.Metric) + len(item.App)
@@ -175,6 +182,8 @@ func (apps applications) sums() map[string]values {
 
 func single(s sample, c *compressor) *block {
 	b := &block{start: s.Time, end: s.Time, count: 1, stats: map[string]statistic{}, stamps: []float64{s.Time}}
+	b.network = s.networkCounts()
+	b.interval = s.Interval
 	b.seconds = s.Seconds
 	if b.seconds <= 0 {
 		b.seconds = float64(s.Interval)
@@ -209,8 +218,13 @@ func combine(rows window, c *compressor) *block {
 	if len(rows) == 1 {
 		return rows[0]
 	}
-	b := &block{start: rows[0].start, end: rows.last(), stats: map[string]statistic{}}
-	for _, r := range rows {
+	b := &block{start: rows[0].start, end: rows.last(), interval: rows[0].interval, stats: map[string]statistic{}, network: rows.networkCounts()}
+	for i, r := range rows {
+		if i > 0 && r.start-rows[i-1].end > float64(3*r.interval) {
+			b.gaps = append(b.gaps, [2]float64{rows[i-1].end, r.start})
+		}
+		b.gaps = append(b.gaps, r.gaps...)
+		b.seconds += r.seconds
 		b.count += r.count
 		b.coverage += r.coverage
 		for key, stat := range r.stats {
@@ -502,6 +516,12 @@ func (c gpuSelection) measure(w window, key, app string) statistic {
 			continue
 		}
 		var sum float64
+		if metric == "down" || metric == "up" {
+			count = b.network.samples(app)
+			if count == 0 {
+				continue
+			}
+		}
 		if scoped {
 			count = min(b.coverage, stats[key].count)
 			if count == 0 {

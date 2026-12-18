@@ -21,6 +21,7 @@ type observation struct {
 	disks, network devices
 	physical       map[string]bool
 	traffic        traffic
+	tcpReady       bool
 	pressure       stalls
 	timing         map[string]diskTime
 	groups         groupCounters
@@ -82,24 +83,29 @@ func monitor(ctx context.Context, fs linux, opt options, emit func(sample) error
 	defer ticker.Stop()
 	var old observation
 	var groups containers
+	var labels map[string]linkLabel
 	var refresh time.Time
 	var cores [][]int
 	for ctx.Err() == nil {
 		paused := !opt.noGPU && !opt.gpuOnBattery && fs.onBattery()
 		graphics.enable(ctx, opt.interval, !opt.noGPU && !paused)
-		if docker.command != "" && time.Now().After(refresh) {
-			groups = docker.containers(ctx)
+		if time.Now().After(refresh) {
+			if docker.command != "" {
+				groups = docker.containers(ctx)
+			}
+			labels = fs.linkNames(groups.bridges)
 			refresh = time.Now().Add(time.Minute)
 		}
 		now := fs.observe(old.procs, opt.pss)
 		now.traffic = parseTCP(tcp.output(ctx, "-tinpHeO"))
+		now.tcpReady = tcp.available()
 		fs.addContainers(now.traffic, groups.groups)
 		if !slices.Equal(now.ids, old.ids) {
 			cores = fs.topology(now.ids)
 		}
 		seconds := now.elapsed(old, opt.interval)
 		if mem, err := fs.memory(); err == nil && seconds > 0 {
-			h := hardware{PreferPSS: opt.pss, Seconds: round(seconds, 1000), GPUPaused: paused, Interval: opt.interval, Usage: mem, Cores: cores, TCP: tcp.available(), Docker: docker.available()}
+			h := hardware{LinkNames: labels, PreferPSS: opt.pss, Seconds: round(seconds, 1000), GPUPaused: paused, Interval: opt.interval, Usage: mem, Cores: cores, TCP: now.tcpReady && old.tcpReady, Docker: docker.available()}
 			h.cpuUsage(now, old)
 			h.Usage.CPUTemp = fs.temperature()
 			h.transfers(now, old, seconds)
@@ -111,6 +117,12 @@ func monitor(ctx context.Context, fs linux, opt options, emit func(sample) error
 			h.Usage.IOPressure = now.pressure.rate("io", old.pressure, seconds)
 			h.GroupIO = now.groups != nil && old.groups != nil
 			s := sample{hardware: h, Time: float64(time.Now().UnixMilli()) / 1000, Apps: a.group(now.procs, groups.names), Groups: now.groups.rates(old.groups, groups.names, seconds)}
+			for id, conn := range now.traffic {
+				if _, ok := old.traffic[id]; ok && strings.HasPrefix(id, "docker:") {
+					s.NetworkGroups = append(s.NetworkGroups, clean(conn.owner.name))
+				}
+			}
+			slices.Sort(s.NetworkGroups)
 			s.GPUs = devices.collect(graphics.latest.Load(), opt.interval, now.procs, groups.names)
 			if err := emit(s); err != nil {
 				return err

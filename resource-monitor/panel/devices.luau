@@ -4,6 +4,11 @@ local widgets = require("./widgets.luau")
 local text, dim, tr = widgets.text, widgets.dim, noctalia.tr
 local devices = {}
 
+function devices.label(view, name)
+  local info = view.linkNames and view.linkNames[name]
+  return info and info.name or name
+end
+
 -- Device lists expand only in the active category. Keep the rest of the
 -- sidebar at fixed positions while the inner list scrolls.
 function devices.list(view)
@@ -60,28 +65,62 @@ function devices.list(view)
       )
     end
   elseif view.links and (#view.links > 1 or view.interface ~= "") then
-    local hidden = 0
     item("all", tr("net-total"), nil, view.interface == "", function()
       nav.selectNetwork("")
     end, tr("net-scope"))
+    local function link(name)
+      local label = devices.label(view, name)
+      item(
+        "net-" .. name,
+        label,
+        widgets.number(view.metric, view.readings[view.metric .. ":" .. name]),
+        view.interface == name,
+        function()
+          nav.selectNetwork(name)
+        end,
+        label == name and name or label .. " · " .. name
+      )
+    end
+    local hidden, groups, order = 0, {}, {}
     for _, name in ipairs(view.links) do
-      local internal = name:match("^veth") or name:match("^br%-") or name:match("^docker%d")
-      if internal then
+      local info = view.linkNames and view.linkNames[name]
+      local network = info and info.network
+      if network or name:match("^veth") or name:match("^br%-") or name:match("^docker%d") then
         hidden += 1
-        if nav.showVirtual and (hidden == 1 or view.interface == name) then
+        if nav.showVirtual then
+          local group = network or ""
+          if not groups[group] then
+            groups[group] = {}
+            table.insert(order, group)
+          end
+          table.insert(groups[group], name)
+        elseif view.interface == name then
+          link(name)
+        end
+      else
+        link(name)
+      end
+    end
+    table.sort(order, function(a, b)
+      if a == "" or b == "" then
+        return a ~= ""
+      end
+      return a < b
+    end)
+    for _, group in ipairs(order) do
+      local title = group == "" and tr("virtual-links") or tr("docker-links", { network = group })
+      table.insert(
+        rows,
+        ui.row(
+          { height = 20, align = "center", paddingH = 6, tooltip = title },
+          { text(title, 11, dim, "bold", 153) }
+        )
+      )
+      for _, name in ipairs(groups[group]) do
+        if not virtualTarget or view.interface == name then
           virtualTarget = "device-net-" .. name
         end
-      end
-      if not internal or nav.showVirtual or view.interface == name then
-        item(
-          "net-" .. name,
-          name,
-          widgets.number(view.metric, view.readings[view.metric .. ":" .. name]),
-          view.interface == name,
-          function()
-            nav.selectNetwork(name)
-          end
-        )
+        link(name)
       end
     end
     if hidden > 0 then

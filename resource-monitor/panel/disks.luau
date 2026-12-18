@@ -89,16 +89,33 @@ local function cumulative(value)
 end
 
 function disks.rows(view)
+  local range = tr("transfer-range", { span = widgets.duration(view["end"] - view.start) })
+  local function totals(line, width, caption)
+    local prefix = caption and caption .. "  " or ""
+    local bytes = view.diskBytes and view.diskBytes[line.id]
+    local value = bytes or view.mini[line.id] and 0
+    return ui.column({ width = width, align = "end", gap = 1, tooltip = tr("disk-tip") }, {
+      text(prefix .. widgets.bytes(value), caption and 12 or 11, "on_surface", "medium"),
+      text(cumulative(line.bytes), 10, dim),
+    })
+  end
+  local function periods(width)
+    return ui.column(
+      { width = width, gap = 1, tooltip = tr("disk-tip") },
+      { text(range, 11, "on_surface", "medium"), text(tr("since-boot"), 10, dim) }
+    )
+  end
   if not nav.compare then
     local _, device = widgets.parts(view.rank)
     for i = 1, #view.lines, 2 do
       local read, write = view.lines[i], view.lines[i + 1]
       if read.name == device then
         local name = device == "" and tr("all-drives") or widgets.driveName(view, device)
-        return ui.row({ height = 29, gap = 12, align = "center", tooltip = tr("disk-tip") }, {
-          cell(203, text(name .. "  ·  " .. tr("since-boot"), 12, dim, "medium", 203)),
-          cell(193, text(tr("read-boot") .. "  " .. cumulative(read.bytes), 12, dim), "end"),
-          cell(205, text(tr("written") .. "  " .. cumulative(write.bytes), 12, dim), "end"),
+        return ui.row({ height = 34, gap = 10, align = "center" }, {
+          cell(128, text(name, 12, dim, "medium", 128)),
+          periods(100),
+          totals(read, 184, tr("tab.read")),
+          totals(write, 184, tr("tab.write")),
         })
       end
     end
@@ -110,12 +127,13 @@ function disks.rows(view)
     align = "center",
     tooltip = status.hasUdev and tr("disk-tip") or tr("status.needs-udev"),
   }, {
-    cell(121, text(tr("drive"), 12, dim)),
+    cell(98, text(tr("drive"), 12, dim)),
     cell(98, text(tr("tab.read"), 12, dim), "center"),
     cell(98, text(tr("tab.write"), 12, dim), "center"),
     cell(114, text(tr("tab.latency"), 12, view.metric == "latency" and lat or dim), "center"),
-    cell(79, text(tr("read-boot"), 11, dim), "end"),
-    cell(86, text(tr("written"), 11, dim), "end"),
+    cell(74, text(tr("totals-heading"), 11, dim)),
+    cell(53, text(tr("tab.read"), 11, dim), "end"),
+    cell(57, text(tr("tab.write"), 11, dim), "end"),
   })
   local rows = {}
   local scale = 1
@@ -149,15 +167,15 @@ function disks.rows(view)
       rows,
       ui.row({ gap = 4, height = 35, align = "center" }, {
         ui.column({
-          width = 121,
+          width = 98,
           clip = true,
           tooltip = title .. "\n" .. tr("pair"),
           onClick = function()
             nav.isolate(read.id, write.id)
           end,
         }, {
-          text(name, #name > 18 and 11 or 12, tint, "bold", 121),
-          detail ~= "" and text(detail, 10, dim, "normal", 121) or nil,
+          text(name, #name > 18 and 11 or 12, tint, "bold", 98),
+          detail ~= "" and text(detail, 10, dim, "normal", 98) or nil,
         }),
         rate(view, read),
         rate(view, write),
@@ -182,8 +200,9 @@ function disks.rows(view)
             active and "bold" or "normal"
           ),
         }),
-        cell(79, text(cumulative(read.bytes), 11, dim), "end"),
-        cell(86, text(cumulative(write.bytes), 11, dim), "end"),
+        periods(74),
+        totals(read, 53),
+        totals(write, 57),
       })
     )
   end

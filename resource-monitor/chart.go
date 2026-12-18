@@ -155,6 +155,16 @@ func (p *chart) draw(t plotSeries, primary bool) {
 			continue
 		}
 		x, y, avg := p.v.column(pt[0]), p.v.y(p.v.plotted(pt)), p.v.y(pt[2])
+		if len(t.Points) == 1 && p.v.Grouped {
+			// A single summary has an interval mean and a timestamped peak.
+			if p.v.Display != "peak" {
+				mainLine(0, avg, width-1, avg, ink, weight)
+			}
+			if p.v.Display != "avg" {
+				p.base.dot(x, y, 5, ink)
+			}
+			return
+		}
 		if lastX < 0 || p.v.Breaks[i] {
 			lastX, lastY, lastAvg = x, y, avg
 			p.base.dot(x, y, 2, ink)

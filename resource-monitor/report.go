@@ -124,11 +124,17 @@ func topApps(s sample, key string, n int) []appRow {
 	return result
 }
 
-func averages(totals map[string]values, index, n, top int) []averageRow {
+func averages(totals map[string]values, index, n, top int, network networkCounts) []averageRow {
 	out := []averageRow{}
 	for name, v := range totals {
 		if v[index] > 0 {
-			out = append(out, averageRow{name, round(v[index]/float64(n), 1000)})
+			count := n
+			if index == down || index == up {
+				count = network.samples(name)
+			}
+			if count > 0 {
+				out = append(out, averageRow{name, round(v[index]/float64(count), 1000)})
+			}
 		}
 	}
 	slices.SortFunc(out, func(a, b averageRow) int {
@@ -177,6 +183,7 @@ func summarize(rows window, q query) (report, error) {
 	start := max(first, end-seconds)
 	var chosen sample
 	var totals, gpuTotals map[string]values
+	var network networkCounts
 	if q.At != "" {
 		when, err := time.Parse(time.RFC3339Nano, q.At)
 		if err != nil || when.Before(timestamp(first)) || when.After(timestamp(end)) {
@@ -200,6 +207,9 @@ func summarize(rows window, q query) (report, error) {
 			}
 		} else if q.Top > 0 {
 			totals = rows.appSums(nil)
+			if q.Metric == "" || q.Metric == "down" || q.Metric == "up" {
+				network = rows.networkCounts()
+			}
 			if r.SelectedGPU != nil && (q.Metric == "" || gpuMetric(q.Metric)) {
 				gpuTotals = rows.appSums(r.SelectedGPU)
 			}
@@ -254,7 +264,7 @@ func summarize(rows window, q query) (report, error) {
 			if gpuMetric(metric) {
 				sums, count = gpuTotals, stat.count
 			}
-			avg := averages(sums, i, max(1, count), q.Top)
+			avg := averages(sums, i, max(1, count), q.Top, network)
 			entry.AppsByAverage = &avg
 		}
 		entry.AppsAtPeak = &apps
