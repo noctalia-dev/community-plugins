@@ -151,7 +151,7 @@ function C.sorted(items, key)
 end
 
 local function yield(fn)
-  noctalia.runAsync({ "true" }, fn)
+  themes.defer(fn)
 end
 
 -- cb(items or nil, err). The catalog is about 800 KB of compact JSON;
@@ -297,6 +297,11 @@ function C.previewPath(item, file)
   return C.previewDir(item) .. "/" .. safe(file) .. ".png"
 end
 
+-- The downloaded still itself, kept when no thumbnail tool is installed.
+local function originalPath(item, file)
+  return C.previewDir(item) .. "/" .. safe(file)
+end
+
 local function urlEncode(s)
   return (s:gsub("[^%w%-_%.~]", function(c) return string.format("%%%02X", c:byte()) end))
 end
@@ -319,8 +324,13 @@ function C.fetchPreview(item, file, cb)
     return
   end
   local dst = C.previewPath(item, file)
+  local orig = originalPath(item, file)
   if noctalia.fileExists(dst) then
     cb(dst)
+    return
+  end
+  if noctalia.fileExists(orig) then
+    cb(orig)
     return
   end
   noctalia.mkdirAll(C.previewDir(item))
@@ -334,8 +344,19 @@ function C.fetchPreview(item, file, cb)
       return
     end
     themes.thumbnail(tmp, dst, function(made)
-      noctalia.removeFile(tmp)
-      cb(if made then dst else nil)
+      if made then
+        noctalia.removeFile(tmp)
+        cb(dst)
+        return
+      end
+      -- No thumbnail tool (or it failed): show the still itself, as the
+      -- installed wallpaper picker does.
+      if noctalia.renameFile(tmp, orig) then
+        cb(orig)
+      else
+        noctalia.removeFile(tmp)
+        cb(nil)
+      end
     end)
   end)
   if not accepted then cb(nil) end
@@ -345,9 +366,33 @@ local function shq(v) return "'" .. tostring(v):gsub("'", "'\\''") .. "'" end
 
 function C.canPreviewVideo() return noctalia.commandExists("ffmpeg") end
 
+-- At most two ffmpeg streams at once, leaving the panel's other streams
+-- (git, the catalog timeout) room under Noctalia's four-stream cap.
+local FRAME_JOBS = 2
+local framesRunning = 0
+local frameQueue = {}
+
+local fetchVideoFrameNow
+
 -- A video wallpaper's first frame, read straight from the repo: ffmpeg
 -- only fetches the start of the file it needs. cb(path or nil)
 function C.fetchVideoFrame(item, file, cb)
+  local function pump()
+    while framesRunning < FRAME_JOBS and #frameQueue > 0 do
+      local job = table.remove(frameQueue, 1)
+      framesRunning += 1
+      fetchVideoFrameNow(job.item, job.file, function(path)
+        framesRunning -= 1
+        job.cb(path)
+        pump()
+      end)
+    end
+  end
+  table.insert(frameQueue, { item = item, file = file, cb = cb })
+  pump()
+end
+
+fetchVideoFrameNow = function(item, file, cb)
   if not C.canPreview(item) or not C.canPreviewVideo() then
     cb(nil)
     return
@@ -364,10 +409,14 @@ function C.fetchVideoFrame(item, file, cb)
   local cmd = "timeout 30 ffmpeg -nostdin -loglevel error -y -protocol_whitelist https,tls,tcp,crypto -i " .. shq(url)
     .. " -vf scale=640:360:force_original_aspect_ratio=increase,crop=640:360 -frames:v 1 " .. shq(dst)
     .. " </dev/null >/dev/null 2>&1; echo \"__FF__ $?\""
-  noctalia.runStream(cmd, function(line)
+  -- Noctalia runs at most four streams per entry and refuses the rest;
+  -- a refused frame shows as not loaded instead of stalling the queue.
+  if not noctalia.runStream(cmd, function(line)
     local code = line:match("^__FF__ (%d+)")
     if code then cb(if code == "0" and noctalia.fileExists(dst) then dst else nil) end
-  end)
+  end) then
+    cb(nil)
+  end
 end
 
 -- Deletes the previews of every theme but `keep` (nil for all).

@@ -38,7 +38,7 @@ function onActivate(id)
   local t = themes.find(getList(), id)
   if not t then return end
   -- In a fresh callback: converting the palette is costly.
-  noctalia.runAsync({ "true" }, function()
+  themes.defer(function()
     themes.apply(t, function(ok, msg)
       if ok then
         noctalia.osd.show("palette", msg)

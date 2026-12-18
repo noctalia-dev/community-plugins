@@ -215,7 +215,9 @@ least 3:1).
 - **No links in downloads.** `git` checks symlinks out as plain text files
   (`core.symlinks=false`), and every download is swept for anything that isn't
   a regular file or folder before it is used, so a theme can't point the
-  plugin at files outside its own folder.
+  plugin at files outside its own folder. Downloads made by versions before
+  0.2.1 are checked once on start, and until that check has passed, the
+  plugin lists, shows and plays nothing from them.
 - **Uninstalling** the plugin deletes its data folder and the palettes it
   wrote, and switches Noctalia back to its default scheme if an Omarchy palette
   was active. Pick another wallpaper afterwards if yours was a theme background.

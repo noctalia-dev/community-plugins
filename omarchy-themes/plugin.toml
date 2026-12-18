@@ -6,8 +6,8 @@
 
 id = "iwasironman/omarchy-themes"
 name = "Omarchy Themes"
-version = "0.2.1"
-plugin_api = 44
+version = "0.2.3"
+plugin_api = 48
 author = "iwasironman"
 license = "MIT"
 dependencies = ["git", "mpvpaper"]

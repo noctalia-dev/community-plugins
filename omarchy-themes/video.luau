@@ -28,6 +28,19 @@
 local themes = require("./lib/themes.luau")
 
 local HANDOFF = (noctalia.pluginDir() or ".") .. "/mpv/handoff.lua"
+
+-- Player events go through one file, not one stream per player. Noctalia
+-- runs at most four runStream processes per entry and refuses the rest, so a
+-- stream per player meant four outputs filled the cap with their loops and
+-- every later intro, loop and still was silently dropped. Players now run
+-- detached; a shell wrapper and mpv/handoff.lua append "<id> <event>" lines
+-- here, and a single tail stream routes them back. The ids carry this
+-- runtime's start time, so lines from a previous runtime's players never
+-- match.
+local EVENTS = (noctalia.pluginDataDir() or "/tmp") .. "/players.events"
+local RUN = tostring(noctalia.nowMs())
+local nextId = 0
+local listeners = {} -- id -> function(event)
 local INTRO_TIMEOUT = 30 -- seconds, in case a player never reports EOF
 
 local entries = {} -- running players: { output, kind, layer, gen, pid, dead }
@@ -86,11 +99,9 @@ local function stop(e, delay)
   if e.dead then return end
   e.dead = true
   remove(e)
-  if delay then
-    noctalia.runAsync({ "sleep", tostring(delay) }, function() kill(e.pid) end)
-  else
-    kill(e.pid)
-  end
+  -- A refused timer would leave the player running untracked: kill now.
+  if delay and noctalia.runAsync({ "sleep", tostring(delay) }, function() kill(e.pid) end) then return end
+  kill(e.pid)
 end
 
 local function on(output, kind)
@@ -109,6 +120,8 @@ end
 
 local function spawn(output, kind, file, layer, handlers)
   local e = { output = output, kind = kind, layer = layer, gen = generation }
+  nextId += 1
+  local id = RUN .. "." .. nextId
   local opts = table.concat({
     -- load-scripts=no: skip scripts mpv would auto-load (mpv-mpris would
     -- list the wallpaper as a media player and let media keys pause it);
@@ -117,27 +130,41 @@ local function spawn(output, kind, file, layer, handlers)
     if kind == "loop" then "loop-file=inf" else "loop-file=no",
     "script=" .. HANDOFF,
   }, " ")
-  local cmd = "mpvpaper -l " .. layer .. " -o " .. shq(opts) .. " " .. shq(output) .. " " .. shq(file)
-    .. " </dev/null 2>/dev/null & echo PID $!; wait $!; echo END"
+  -- The wrapper reports the player's PID and its exit; handoff.lua reports
+  -- STARTED and EOF, reading the id and the file from the environment.
+  local ev = shq(EVENTS)
+  local player = "OMARCHY_THEMES_ID=" .. id .. " OMARCHY_THEMES_EVENTS=" .. ev
+    .. " mpvpaper -l " .. layer .. " -o " .. shq(opts) .. " " .. shq(output) .. " " .. shq(file)
+    .. " </dev/null >/dev/null 2>&1 & p=$!; echo \"" .. id .. " PID $p\" >>" .. ev
+    .. "; wait $p; echo \"" .. id .. " END\" >>" .. ev
   local function live()
     return not e.dead and e.gen == generation
   end
-  noctalia.runStream(cmd, function(line)
-    local pid = line:match("^PID (%d+)")
+  listeners[id] = function(event)
+    local pid = event:match("^PID (%d+)")
     if pid then
       e.pid = tonumber(pid)
       if e.dead then kill(e.pid) end
-    elseif line == "STARTED" then
+    elseif event == "STARTED" then
       if live() and handlers.started then handlers.started(e) end
-    elseif line == "EOF" then
+    elseif event == "EOF" then
       if live() and handlers.eof then handlers.eof(e) end
-    elseif line == "END" then
+    elseif event == "END" then
+      listeners[id] = nil
       local wasLive = live()
       e.dead = true
       remove(e)
       if wasLive and handlers.ended then handlers.ended(e) end
     end
-  end)
+  end
+  -- setsid -f returns at once, so runAsync's time limit never applies, and
+  -- the player holds no stream slot however long it plays.
+  if not noctalia.runAsync("setsid -f sh -c " .. shq(player) .. " </dev/null >/dev/null 2>&1") then
+    noctalia.log("omarchy-themes: could not start mpvpaper on " .. output)
+    listeners[id] = nil
+    e.dead = true
+    return e
+  end
   table.insert(entries, e)
   return e
 end
@@ -216,9 +243,11 @@ local function playIntro(output)
   })
   e.deadline = os.time() + INTRO_TIMEOUT
   -- If the player is slow to show a frame, don't hold the wallpaper back.
-  noctalia.runStream("sleep 3; echo late", function(line)
-    if line == "late" then placeStill() end
-  end)
+  -- runAsync, not runStream: a stream per output here also counted against
+  -- the four-stream cap. If runAsync's time limit ever cuts the sleep short,
+  -- the callback still fires, just sooner.
+  -- If the timer is refused, STARTED (or the intro deadline) still places it.
+  noctalia.runAsync({ "sleep", "3" }, function() placeStill() end)
 end
 
 local function play(video)
@@ -288,7 +317,7 @@ function update()
   end
 end
 
-function onOutputsChanged()
+local function outputsChanged()
   local present = {}
   for _, name in ipairs(outputs()) do present[name] = true end
   for _, e in ipairs(table.clone(entries)) do
@@ -297,6 +326,24 @@ function onOutputsChanged()
   -- Restart loops so each player matches its output's new geometry.
   for _, name in ipairs(outputs()) do
     if #on(name, "loop") > 0 then startLoop(name) end
+  end
+end
+
+-- Output changes arrive in bursts: a theme change can make the compositor
+-- reload and report every output at once, four calls on a four-output setup.
+-- Restarting the loops on each call started overlapping generations of
+-- players on every output, and some escaped retirement and kept playing
+-- with nothing tracking them. Handle a burst once, after it settles.
+local outputsPending = false
+function onOutputsChanged()
+  if outputsPending then return end
+  outputsPending = true
+  if not noctalia.runAsync({ "sleep", "0.5" }, function()
+    outputsPending = false
+    outputsChanged()
+  end) then
+    outputsPending = false
+    outputsChanged()
   end
 end
 
@@ -548,7 +595,8 @@ end
 
 ---------------------------------------------------------------------------
 
--- Until the start-up sweep below has run, hold any request to play.
+-- Until the start-up sweep below has run (stale players stopped, and older
+-- downloads checked for links), hold any request to play.
 local sweeping = true
 local heldVideo = nil
 
@@ -600,10 +648,6 @@ function onExit(_signal, reason)
   if reason == "uninstall" then uninstallCleanup() end
 end
 
--- Checkouts made by plugin versions before 0.2.1 may hold symlinks: turn
--- links off in them and sweep them, once (see lib/themes.luau).
-noctalia.runAsync({ "true" }, function() themes.hardenCheckouts() end)
-
 -- Timers count from the last rotation; start them now if there is none.
 do
   local now = os.time()
@@ -615,8 +659,20 @@ do
   saveRotation()
   if newSession and noctalia.getConfig("rotate_on_login") == true then
     -- In its own callback: scanning and applying here could exceed the budget.
-    noctalia.runAsync({ "true" }, function() rotate(nil) end)
+    themes.defer(function() rotate(nil) end)
   end
+end
+
+-- The one stream: route every player event to its listener. Truncated first,
+-- and read from the top (-n +1) so nothing written before tail opens the file
+-- is missed.
+noctalia.writeFile(EVENTS, "")
+if not noctalia.runStream("exec tail -n +1 -F " .. shq(EVENTS) .. " 2>/dev/null", function(line)
+  local id, event = line:match("^(%S+) (.+)$")
+  local listener = id and listeners[id]
+  if listener then listener(event) end
+end) then
+  noctalia.log("omarchy-themes: could not watch " .. EVENTS .. "; players will not hand over")
 end
 
 -- On start this runtime owns no players, so any mpvpaper still running our
@@ -624,14 +680,23 @@ end
 -- mid-intro): stop those first, then bring the last loop back (no intro).
 onBattery = readBattery()
 noctalia.runAsync({ "pkill", "-f", "--", "script=" .. HANDOFF }, function()
-  sweeping = false
-  if heldVideo then
-    play(heldVideo.video)
-    return
-  end
-  local saved = themes.loadState().video
-  if available() and saved and saved.loop and noctalia.fileExists(saved.loop) and themes.animations() == "all" then
-    current = { loop = saved.loop }
-    refreshLoops()
-  end
+  -- Nothing is played from a download until it has been checked for links
+  -- (lib/themes.luau). If that fails, play nothing now; it is retried on
+  -- the next scan.
+  themes.hardenCheckouts(function(safe)
+    sweeping = false
+    if not safe then
+      heldVideo = nil
+      return
+    end
+    if heldVideo then
+      play(heldVideo.video)
+      return
+    end
+    local saved = themes.loadState().video
+    if available() and saved and saved.loop and noctalia.fileExists(saved.loop) and themes.animations() == "all" then
+      current = { loop = saved.loop }
+      refreshLoops()
+    end
+  end)
 end)

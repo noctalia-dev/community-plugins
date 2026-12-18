@@ -235,12 +235,17 @@ function T.scanAll(maxParse)
   loadIndex()
   local list, seen = {}, {}
   local budget = { left = maxParse or 4, incomplete = false }
-  scanInto(list, T.repoDir("themes") .. "/themes", "omarchy", budget, seen)
-  scanInto(list, T.communityDir(), "community", budget, seen)
+  local safe = T.hardened()
+  if safe then
+    scanInto(list, T.repoDir("themes") .. "/themes", "omarchy", budget, seen)
+    scanInto(list, T.communityDir(), "community", budget, seen)
+  else
+    T.hardenCheckouts() -- the next scan will see them
+  end
   for _, extra in ipairs(noctalia.getConfig("extra_theme_dirs") or {}) do
     if extra ~= "" then scanInto(list, noctalia.expandPath(extra), "local", budget, seen) end
   end
-  if not budget.incomplete then saveIndex(seen) elseif indexDirty then
+  if not budget.incomplete and safe then saveIndex(seen) elseif indexDirty then
     noctalia.writeFile(indexPath(), noctalia.json.encode(index))
     indexDirty = false
   end
@@ -254,9 +259,13 @@ end
 -- Scans in steps until every theme is parsed. Each step, and the final
 -- callback, runs in a callback of its own (after a no-op process), so no
 -- single callback carries the scan plus the caller's own work.
+-- Runs fn in a callback of its own (after a no-op process). Noctalia allows
+-- eight such callbacks in flight per entry and refuses the rest; then fn
+-- runs now rather than never.
 local function yield(fn)
-  noctalia.runAsync({ "true" }, fn)
+  if not noctalia.runAsync({ "true" }, fn) then fn() end
 end
+T.defer = yield
 
 function T.scanAllAsync(cb)
   local function step()
@@ -267,7 +276,8 @@ function T.scanAllAsync(cb)
       yield(step)
     end
   end
-  yield(step)
+  -- Wait for older checkouts to be fixed; if that fails, scan without them.
+  T.hardenCheckouts(function() yield(step) end)
 end
 
 function T.find(list, key)
@@ -325,6 +335,8 @@ local OFFLINE_MSG = "Noctalia is in offline mode"
 -- fetches the files it adds).
 local NETWORK = { clone = true, fetch = true, ["sparse-checkout"] = true, pull = true }
 
+local BUSY_MSG = "Too many downloads at once; try again in a moment"
+
 local function git(args, cb)
   local sub = args[1]
   if sub == "-C" then sub = args[3] end
@@ -340,7 +352,7 @@ local function git(args, cb)
   local cmd = table.concat(parts, " ") .. " </dev/null 2>&1; echo \"__GIT_EXIT__ $?\""
   local out = {}
   local done = false
-  noctalia.runStream(cmd, function(line)
+  local started = noctalia.runStream(cmd, function(line)
     if done then return end
     local code = line:match("^__GIT_EXIT__ (%d+)$")
     if code then
@@ -351,6 +363,11 @@ local function git(args, cb)
     table.insert(out, line)
     if #out > 8 then table.remove(out, 1) end
   end)
+  -- Noctalia runs at most four streams per entry and refuses the rest.
+  if not started then
+    cb(false, BUSY_MSG)
+    return false
+  end
   return true
 end
 
@@ -358,9 +375,14 @@ local function removeTree(path, cb)
   -- Only ever called on paths built under this plugin's data directory.
   -- runStream, not runAsync: a big theme can take longer to delete than
   -- runAsync allows before it kills the command.
-  noctalia.runStream("rm -rf -- " .. shq(path) .. " </dev/null >/dev/null 2>&1; echo done", function(line)
+  local started = noctalia.runStream("rm -rf -- " .. shq(path) .. " </dev/null >/dev/null 2>&1; echo done", function(line)
     if line == "done" and cb then cb() end
   end)
+  if not started then
+    -- Over the stream cap: detach it instead (no completion, no time limit).
+    noctalia.runAsync("setsid -f rm -rf -- " .. shq(path) .. " </dev/null >/dev/null 2>&1")
+    if cb then cb() end
+  end
 end
 
 T.removeTree = removeTree
@@ -371,10 +393,12 @@ T.removeTree = removeTree
 -- Only ever called on paths built under this plugin's data directory.
 local function sweepLinks(dir, cb)
   local cmd = "find " .. shq(dir) .. " -name .git -prune -o ! -type f ! -type d -exec rm -f -- {} + </dev/null >/dev/null 2>&1; echo \"__SWEEP__ $?\""
-  noctalia.runStream(cmd, function(line)
+  if not noctalia.runStream(cmd, function(line)
     local code = line:match("^__SWEEP__ (%d+)$")
     if code then cb(code == "0") end
-  end)
+  end) then
+    cb(false)
+  end
 end
 
 -- Every checkout the plugin has made.
@@ -390,27 +414,66 @@ local function checkouts()
   return dirs
 end
 
--- Once per version of this check: sets core.symlinks=false in, and sweeps,
--- checkouts made by older versions of the plugin. cb() when done.
-local HARDEN_VERSION = "1"
+-- Checkouts made by plugin versions before 0.2.1 may hold symlinks. Until
+-- they have been fixed (core.symlinks=false set and swept), nothing is read
+-- from any checkout: scans list only local theme folders, backgrounds come
+-- back empty, and the video service plays nothing from them. The marker is
+-- written only when every checkout was fixed, so a failure is retried by the
+-- next scan. New checkouts are swept before they are moved into place, so a
+-- data folder with no checkouts yet is safe from the start.
+local HARDEN_VERSION = "2" -- 2: 0.2.1 wrote "1" even when a sweep failed
+local hardenedKnown = false
+local function markerPath() return dataDir() .. "/hardened" end
+
+function T.hardened()
+  if hardenedKnown then return true end
+  if noctalia.readFile(markerPath()) == HARDEN_VERSION or #checkouts() == 0 then
+    noctalia.writeFile(markerPath(), HARDEN_VERSION)
+    hardenedKnown = true
+  end
+  return hardenedKnown
+end
+
+local hardenWaiters = nil
+-- cb(ok) once every checkout is safe to read.
 function T.hardenCheckouts(cb)
-  local marker = dataDir() .. "/hardened"
-  if noctalia.readFile(marker) == HARDEN_VERSION then
-    if cb then cb() end
+  cb = cb or function() end
+  if T.hardened() then
+    cb(true)
     return
   end
+  if hardenWaiters then
+    table.insert(hardenWaiters, cb)
+    return
+  end
+  hardenWaiters = { cb }
   local dirs = checkouts()
+  local allOk = true
   local i = 0
+  local function finish()
+    if allOk then
+      noctalia.writeFile(markerPath(), HARDEN_VERSION)
+      hardenedKnown = true
+    else
+      noctalia.log("omarchy-themes: couldn't check every download for links; will retry")
+    end
+    local waiters = hardenWaiters
+    hardenWaiters = nil
+    for _, w in ipairs(waiters) do w(allOk) end
+  end
   local function step()
     i += 1
     local dir = dirs[i]
     if not dir then
-      noctalia.writeFile(marker, HARDEN_VERSION)
-      if cb then cb() end
+      finish()
       return
     end
-    git({ "-C", dir, "config", "core.symlinks", "false" }, function()
-      sweepLinks(dir, function() step() end)
+    git({ "-C", dir, "config", "core.symlinks", "false" }, function(ok)
+      if not ok then allOk = false end
+      sweepLinks(dir, function(swept)
+        if not swept then allOk = false end
+        step()
+      end)
     end)
   end
   step()
@@ -697,6 +760,7 @@ end
 -- ships a video as a background, a video.
 function T.backgrounds(theme)
   local out, seen = {}, {}
+  if theme.source ~= "local" and not T.hardened() then return out end
   local function add(dir, introDir, loopDir)
     for _, file in ipairs(sortedList(dir)) do
       local e = ext(file)
@@ -1130,7 +1194,7 @@ function T.apply(theme, cb, bgName)
   applying = true
   local keepWallpaper = noctalia.getConfig("wallpaper_mode") == "keep"
   T.ensureMedia(theme, not keepWallpaper and T.animations() ~= "off", function()
-    noctalia.runAsync({ "noctalia", "msg", "color-scheme-set", "custom", paletteName }, function(r)
+    local accepted = noctalia.runAsync({ "noctalia", "msg", "color-scheme-set", "custom", paletteName }, function(r)
       if r.exitCode ~= 0 then
         applying = false
         cb(false, noctalia.string.trim(r.stderr or "color-scheme-set failed"))
@@ -1153,6 +1217,10 @@ function T.apply(theme, cb, bgName)
         showBackground(theme, (chooseBackground(theme, state, nil, bgName)), true, state, done)
       end
     end)
+    if not accepted then
+      applying = false
+      cb(false, "Noctalia is busy; try again in a moment")
+    end
   end)
 end
 

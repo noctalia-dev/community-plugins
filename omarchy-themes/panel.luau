@@ -73,7 +73,7 @@ local function rescan()
     if openWallsAfterScan then
       openWallsAfterScan = false
       -- In its own callback: the scan above already used much of this one.
-      noctalia.runAsync({ "true" }, function()
+      themes.defer(function()
         local t = findById(activeId or "")
         if t then openWallpapers(t) end
       end)
@@ -142,7 +142,7 @@ local function applyTheme(theme)
   -- Convert and apply in a callback of its own: on a cold start, the click
   -- handler's render plus the palette conversion can exceed the CPU budget.
   -- If it fails anyway, don't stay busy (that would ignore every later click).
-  noctalia.runAsync({ "true" }, function()
+  themes.defer(function()
     local ok, err = pcall(themes.apply, theme, finish)
     if not ok then finish(false, "Couldn't apply " .. theme.title .. ": " .. tostring(err)) end
   end)
@@ -287,7 +287,7 @@ local function pickWallpaper(theme, entry)
     render()
   end
   -- In its own callback, and never left busy (see applyTheme).
-  noctalia.runAsync({ "true" }, function()
+  themes.defer(function()
     local ok, err = pcall(function()
       if theme.id == activeId then
         themes.setBackground(theme, entry.name, done)
@@ -364,7 +364,7 @@ local function queueMarketThumbs(items)
   end
   if added then
     -- Defer, so a thumbnail that finishes at once doesn't re-render inside this render.
-    noctalia.runAsync({ "true" }, function() pumpThumbs() end)
+    themes.defer(function() pumpThumbs() end)
   end
 end
 
@@ -613,7 +613,7 @@ local function openPreview(item)
     end
   end
   render()
-  noctalia.runAsync({ "true" }, function() pumpThumbs() end)
+  themes.defer(function() pumpThumbs() end)
 end
 
 local function closePreview()
