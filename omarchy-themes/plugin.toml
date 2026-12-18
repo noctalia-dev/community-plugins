@@ -1,0 +1,163 @@
+# Omarchy Themes: browse and apply Omarchy themes (built-in and community)
+# in Noctalia. A theme's colors.toml becomes a Noctalia palette, so the
+# shell and every enabled template (terminals, GTK, Qt, btop, compositor
+# borders, …) follow it. Backgrounds, intros and loops play as Omarchy plays
+# them, the videos through mpvpaper.
+
+id = "iwasironman/omarchy-themes"
+name = "Omarchy Themes"
+version = "0.2.3"
+plugin_api = 48
+author = "iwasironman"
+license = "MIT"
+dependencies = ["git", "mpvpaper"]
+tags = ["bar", "panel", "launcher", "service", "shortcut", "theming", "wallpaper", "video"]
+icon = "palette"
+description = "Omarchy's built-in and 400+ community themes in Noctalia: palettes, wallpapers, intros and live loops."
+
+[[setting]]
+key = "wallpaper_mode"
+type = "select"
+label_key = "settings.wallpaper_mode.label"
+description_key = "settings.wallpaper_mode.description"
+default = "remember"
+options = [
+  { value = "remember", label_key = "settings.wallpaper_mode.remember" },
+  { value = "first", label_key = "settings.wallpaper_mode.first" },
+  { value = "random", label_key = "settings.wallpaper_mode.random" },
+  { value = "keep", label_key = "settings.wallpaper_mode.keep" },
+]
+
+[[setting]]
+key = "animations"
+type = "select"
+label_key = "settings.animations.label"
+description_key = "settings.animations.description"
+default = "all"
+options = [
+  { value = "all", label_key = "settings.animations.all" },
+  { value = "intros", label_key = "settings.animations.intros" },
+  { value = "off", label_key = "settings.animations.off" },
+]
+
+[[setting]]
+key = "loops_on_battery"
+type = "bool"
+label_key = "settings.loops_on_battery.label"
+description_key = "settings.loops_on_battery.description"
+default = false
+
+[[setting]]
+key = "follow_mode"
+type = "bool"
+label_key = "settings.follow_mode.label"
+description_key = "settings.follow_mode.description"
+default = true
+
+[[setting]]
+key = "auto_download"
+type = "bool"
+label_key = "settings.auto_download.label"
+description_key = "settings.auto_download.description"
+default = true
+
+[[setting]]
+key = "theme_rotation"
+type = "select"
+label_key = "settings.theme_rotation.label"
+description_key = "settings.theme_rotation.description"
+default = "off"
+options = [
+  { value = "off", label_key = "settings.theme_rotation.off" },
+  { value = "starred", label_key = "settings.theme_rotation.starred" },
+  { value = "all", label_key = "settings.theme_rotation.all" },
+]
+
+[[setting]]
+key = "theme_interval"
+type = "int"
+label_key = "settings.theme_interval.label"
+description_key = "settings.theme_interval.description"
+default = 120
+min = 0
+max = 1440
+step = 5
+visible_when = { key = "theme_rotation", values = ["starred", "all"] }
+
+[[setting]]
+key = "wallpaper_rotation"
+type = "bool"
+label_key = "settings.wallpaper_rotation.label"
+description_key = "settings.wallpaper_rotation.description"
+default = false
+
+[[setting]]
+key = "wallpaper_interval"
+type = "int"
+label_key = "settings.wallpaper_interval.label"
+description_key = "settings.wallpaper_interval.description"
+default = 30
+min = 0
+max = 1440
+step = 5
+visible_when = { key = "wallpaper_rotation", values = ["true"] }
+
+[[setting]]
+key = "rotation_order"
+type = "select"
+label_key = "settings.rotation_order.label"
+description_key = "settings.rotation_order.description"
+default = "random"
+options = [
+  { value = "random", label_key = "settings.rotation_order.random" },
+  { value = "in_order", label_key = "settings.rotation_order.in_order" },
+]
+
+[[setting]]
+key = "rotate_on_login"
+type = "bool"
+label_key = "settings.rotate_on_login.label"
+description_key = "settings.rotate_on_login.description"
+default = false
+
+[[setting]]
+key = "rotate_on_wake"
+type = "bool"
+label_key = "settings.rotate_on_wake.label"
+description_key = "settings.rotate_on_wake.description"
+default = false
+
+[[setting]]
+key = "extra_theme_dirs"
+type = "string_list"
+label_key = "settings.extra_theme_dirs.label"
+description_key = "settings.extra_theme_dirs.description"
+default = ["~/.config/omarchy/themes"]
+advanced = true
+
+[[panel]]
+id = "browser"
+entry = "panel.luau"
+width = 960
+height = 760
+placement = "floating"
+position = "center"
+keyboard_focus = "exclusive"
+
+[[widget]]
+id = "button"
+entry = "widget.luau"
+
+[[shortcut]]
+id = "toggle"
+entry = "shortcut.luau"
+
+[[launcher_provider]]
+id = "themes"
+entry = "launcher.luau"
+prefix = "omarchy"
+glyph = "palette"
+
+[[service]]
+id = "video"
+entry = "video.luau"
