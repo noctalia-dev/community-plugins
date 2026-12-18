@@ -52,8 +52,13 @@ TOPOLOGY_FALLBACK_SEC = 2.0
 # While idle, re-read battery and stamp a fresh ts so the UI can tell a live
 # snapshot from a stale cache. Settings are not re-read on this heartbeat.
 HEARTBEAT_SEC = 60.0
+# HID++ battery read for devices no kernel power_supply node covers: when the
+# reset check finds a device came back online, otherwise this often.
+BATTERY_POLL_SEC = 600.0
 # How often to look for devices that reset and lost their saved settings.
 RESET_CHECK_SEC = 10.0
+# Retry interval for an online device whose battery is still unknown.
+MISSING_BATTERY_RETRY_SEC = 30.0
 # Written to HID++ ConfigChange after applying; a device reset clears it.
 RESET_COOKIE = b"MX"
 EXIT_PEER_SERVING = 3
@@ -1962,9 +1967,37 @@ def refresh_batteries_sysfs(payload: dict | None) -> tuple[bool, set[str]]:
     return changed, covered
 
 
-def refresh_batteries(opened, payload: dict | None, skip: set[str] | None = None) -> bool:
-    """HID++ heartbeat fallback: one battery read per live device the kernel
-    power_supply nodes did not cover. No setting reads."""
+def check_battery_index(dev) -> None:
+    """Solaar caches each feature's index. A lookup made while the device was
+    waking up can cache a wrong one: an MX Mechanical had UNIFIED BATTERY at
+    the DEVICE FW VERSION index, so the firmware type byte (1) read as 1%.
+    Ask the device for the battery feature's index again (one ROOT request)
+    and drop the cached table if it differs."""
+    features = getattr(dev, "features", None)
+    if features is None or features.__class__.__name__ != "FeaturesArray":
+        return
+    feature = (getattr(dev, "persister", None) or {}).get("_battery")
+    if not feature:
+        return
+    cached = dict.get(features, feature)  # cache only, no device lookup
+    if cached is None:
+        return
+    try:
+        reply = dev.request(0x0000, int(feature).to_bytes(2, "big"))
+    except Exception:
+        return
+    if reply and reply[0] and reply[0] != cached:
+        try:
+            dev.features = features.__class__(dev)
+        except Exception:
+            pass
+
+
+def refresh_batteries(
+    opened, payload: dict | None, skip: set[str] | None = None, only: set[str] | None = None
+) -> bool:
+    """HID++ fallback: one battery read per live device the kernel
+    power_supply nodes did not cover (`only` limits it to those ids)."""
     devices = (payload or {}).get("devices") or []
     if not devices:
         return False
@@ -1974,10 +2007,34 @@ def refresh_batteries(opened, payload: dict | None, skip: set[str] | None = None
     for item in devices:
         if item.get("readonly") or str(item.get("id") or "") in skip:
             continue
-        dev = by_id.get(str(item.get("id") or ""))
-        if dev is None or getattr(dev, "online", None) is False:
+        if only is not None and str(item.get("id") or "") not in only:
             continue
+        dev = by_id.get(str(item.get("id") or ""))
+        if dev is None:
+            continue
+        # A device that slept during an earlier read (MX keyboards do) keeps
+        # online=False / battery=None until pinged again; retry it here.
+        if getattr(dev, "online", None) is False or item.get("battery") is None:
+            try:
+                if not dev.ping():
+                    continue
+            except Exception:
+                continue
+        check_battery_index(dev)
         battery = battery_payload(dev)
+        if battery is None and item.get("battery") is None and getattr(dev, "online", None):
+            # Solaar caches the feature table from the first probe. If the device
+            # was asleep then (MX Mechanical on Bolt at boot), that table stays
+            # empty and every later battery() returns None although the device
+            # answers pings. Rebuild it once per retry and read again.
+            features = getattr(dev, "features", None)
+            if features is not None and features.__class__.__name__ == "FeaturesArray":
+                try:
+                    dev.features = features.__class__(dev)
+                except Exception:
+                    pass
+                else:
+                    battery = battery_payload(dev)
         if battery is not None and battery_differs(item.get("battery"), battery):
             item["battery"] = battery
             changed = True
@@ -2079,6 +2136,9 @@ def serve_command() -> int:
         payload["lastError"] = last_error
         publish(payload)
         last_heartbeat = time.monotonic()
+        last_battery_poll = time.monotonic()
+        last_missing_battery_retry = 0.0
+        was_online = {device_id(d) for d in iter_devices(opened) if getattr(d, "online", None)}
         while True:
             cmds = _read_cmds(paths)
             if not cmds:
@@ -2094,11 +2154,27 @@ def serve_command() -> int:
             next_topology = hidraw_topology()
             topology_changed = next_topology != topology
             if not cmds and not topology_changed:
+                woke: set[str] = set()
                 if time.monotonic() - last_reset_check >= RESET_CHECK_SEC:
                     last_reset_check = time.monotonic()
                     if reapply_saved(list(iter_devices(opened)), configured):
                         # A reset also drops the diversions button actions use.
                         actions.check(list(iter_devices(opened)))
+                    # reapply_saved just pinged every device: read the battery
+                    # of one that woke up without another radio round trip.
+                    online = {device_id(d) for d in iter_devices(opened) if getattr(d, "online", None)}
+                    woke, was_online = online - was_online, online
+                    # A device that was online but whose first battery read
+                    # failed (MX Mechanical right after boot) would otherwise
+                    # wait for the slow poll: retry it every MISSING_BATTERY_RETRY_SEC.
+                    missing = {
+                        str(item.get("id") or "")
+                        for item in (payload or {}).get("devices") or []
+                        if item.get("battery") is None and not item.get("readonly")
+                    } & online
+                    if missing and time.monotonic() - last_missing_battery_retry >= MISSING_BATTERY_RETRY_SEC:
+                        last_missing_battery_retry = time.monotonic()
+                        woke |= missing
                 # Worker failures restore input on the command-handle owner
                 # immediately; only failed sessions retry, with backoff.
                 actions.sync(list(iter_devices(opened)), actions.bindings)
@@ -2108,13 +2184,17 @@ def serve_command() -> int:
                 pointer_changed = sync_pointer(payload, force=reloaded)
                 # Battery must stay accurate while the snapshot sits idle.
                 # The kernel power_supply nodes are free to read, so check
-                # them on every wake (<=30s latency); the HID++ radio read
-                # runs on the slow heartbeat, and only for devices the
-                # kernel does not cover.
+                # them on every wake (<=10s latency); the HID++ radio read
+                # runs when a device wakes up or on the slow battery poll,
+                # and only for devices the kernel does not cover.
                 sysfs_changed, covered = refresh_batteries_sysfs(payload)
+                if time.monotonic() - last_battery_poll >= BATTERY_POLL_SEC:
+                    last_battery_poll = time.monotonic()
+                    woke = None  # read every uncovered device
+                if woke is None or woke:
+                    sysfs_changed = refresh_batteries(opened, payload, skip=covered, only=woke) or sysfs_changed
                 if time.monotonic() - last_heartbeat >= HEARTBEAT_SEC:
                     last_heartbeat = time.monotonic()
-                    refresh_batteries(opened, payload, skip=covered)
                     actions.check(list(iter_devices(opened)))
                     payload["lastError"] = last_error
                     publish(payload)

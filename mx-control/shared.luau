@@ -100,19 +100,64 @@ end
 -- The online device with the lowest known battery level, so the bar capsule
 -- shows whichever device needs attention first. Falls back to the first online
 -- device, then the first device, when no online device reports a level.
-function M.lowestDevice(status)
+-- Whether a device matches a widget's "device" setting. "mouse" covers every
+-- kind but keyboard, as the glyph does; "lowest" or nil matches any device.
+function M.isKind(device, kind)
+    if kind == nil or kind == "" or kind == "lowest" then
+        return true
+    end
+    local isKeyboard = tostring(device.kind or ""):lower() == "keyboard"
+    if kind == "keyboard" then
+        return isKeyboard
+    end
+    return not isKeyboard
+end
+
+-- Device id for a panel open context: "mouse" / "keyboard" pick the first device
+-- of that kind (an online one first), any other text is taken as a device id.
+-- nil when nothing matches, so the panel keeps its current selection.
+function M.deviceIdForContext(status, context)
+    context = tostring(context or ""):match("^%s*(.-)%s*$")
+    if context == "" or type(status) ~= "table" or type(status.devices) ~= "table" then
+        return nil
+    end
+    local kind = context:lower()
+    if kind == "mouse" or kind == "keyboard" then
+        local first
+        for _, device in ipairs(status.devices) do
+            if M.isKind(device, kind) then
+                if device.online then
+                    return device.id
+                end
+                first = first or device.id
+            end
+        end
+        return first
+    end
+    for _, device in ipairs(status.devices) do
+        if device.id == context then
+            return device.id
+        end
+    end
+    return nil
+end
+
+-- kind ("mouse" / "keyboard", nil = any) limits the choice to that device type.
+function M.lowestDevice(status, kind)
     if type(status) ~= "table" or type(status.devices) ~= "table" then
         return nil
     end
     local lowest, level
     local first, online
     for _, device in ipairs(status.devices) do
-        first = first or device
-        if device.online then
-            online = online or device
-            local current = M.batteryLevel(device)
-            if current ~= nil and (level == nil or current < level) then
-                lowest, level = device, current
+        if M.isKind(device, kind) then
+            first = first or device
+            if device.online then
+                online = online or device
+                local current = M.batteryLevel(device)
+                if current ~= nil and (level == nil or current < level) then
+                    lowest, level = device, current
+                end
             end
         end
     end

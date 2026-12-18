@@ -88,6 +88,13 @@
     "thumb": "Thumb wheel"
   },
   "settings": {
+    "device": {
+      "description": "Which device this bar widget shows.",
+      "keyboard": "Keyboard",
+      "label": "Device",
+      "lowest": "Lowest battery",
+      "mouse": "Mouse"
+    },
     "show_value": {
       "description": "Show the battery percentage next to the mouse icon.",
       "label": "Show battery level"
