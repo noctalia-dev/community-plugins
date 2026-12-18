@@ -8,25 +8,29 @@ local devices = {}
 -- sidebar at fixed positions while the inner list scrolls.
 function devices.list(view)
   local rows = {}
-  local function item(id, name, value, active, selectDevice, tip)
+  local toggle, selected, virtualTarget
+  local function deviceRow(id, name, value, active, selectDevice, tip)
+    if active then
+      selected = "device-" .. id
+    end
     local ink = active and "primary" or dim
-    table.insert(
-      rows,
-      ui.row({
-        key = "device-" .. id,
-        height = 28,
-        paddingH = 7,
-        align = "center",
-        justify = "space_between",
-        fill = active and "primary/0.14" or "on_surface/0.03",
-        radius = 7,
-        onClick = selectDevice,
-        tooltip = tip or name,
-      }, {
-        text(name, 11, ink, active and "bold" or "medium", value and 86 or 154),
-        value and text(value, 10, ink, "normal", 70) or nil,
-      })
-    )
+    return ui.row({
+      key = "device-" .. id,
+      height = 28,
+      paddingH = 7,
+      align = "center",
+      justify = "space_between",
+      fill = active and "primary/0.14" or "on_surface/0.03",
+      radius = 7,
+      onClick = selectDevice,
+      tooltip = tip or name,
+    }, {
+      text(name, 11, ink, active and "bold" or "medium", value and 86 or 154),
+      value and text(value, 10, ink, "normal", 70) or nil,
+    })
+  end
+  local function item(...)
+    table.insert(rows, deviceRow(...))
   end
   if view.lines and #view.lines > 2 then
     local rank, device = widgets.parts(view.rank)
@@ -64,6 +68,9 @@ function devices.list(view)
       local internal = name:match("^veth") or name:match("^br%-") or name:match("^docker%d")
       if internal then
         hidden += 1
+        if nav.showVirtual and (hidden == 1 or view.interface == name) then
+          virtualTarget = "device-net-" .. name
+        end
       end
       if not internal or nav.showVirtual or view.interface == name then
         item(
@@ -78,7 +85,7 @@ function devices.list(view)
       end
     end
     if hidden > 0 then
-      item(
+      toggle = deviceRow(
         "virtual",
         tr(nav.showVirtual and "hide-internal" or "show-internal", { count = tostring(hidden) }),
         nil,
@@ -108,12 +115,20 @@ function devices.list(view)
   if #rows == 0 then
     return nil
   end
-  return ui.scroll({
-    key = "devices-" .. (view.lines and "disks" or view.links and "net" or "gpu"),
-    height = math.min(4, #rows) * 31,
-    gap = 3,
-    align = "stretch",
-  }, rows)
+  -- Constrain the scroll viewport in a parent. A standalone scroll in
+  -- the flex sidebar measures its full contents and squeezes the tiles.
+  -- Reserve four row slots at most, including the fixed toggle and scroll insets.
+  local height = math.min(4, #rows + (toggle and 1 or 0)) * 31 + 16
+  return ui.column({ height = height, clip = true, gap = 3, align = "stretch" }, {
+    ui.scroll({
+      key = "devices-" .. (view.lines and "disks" or view.links and "net" or "gpu"),
+      revealKey = virtualTarget or selected,
+      flexGrow = 1,
+      gap = 3,
+      align = "stretch",
+    }, rows),
+    toggle,
+  })
 end
 
 return devices
