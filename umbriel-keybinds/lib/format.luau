@@ -838,7 +838,9 @@ function M.icon(row, resolver, pluginGlyph)
   if starts(actionName, "window-toggle-maximize") then return "window-maximize" end
   if starts(actionName, "window-toggle-pinned") then return "pinned" end
   if starts(actionName, "window-toggle-scratchpad") then return "stack" end
-  if starts(actionName, "window-toggle-fullscreen") or starts(actionName, "window-fullscreen")
+  if starts(actionName, "window-toggle-fullscreen")
+    or starts(actionName, "window-toggle-windowed-fullscreen")
+    or starts(actionName, "window-fullscreen")
     or starts(actionName, "fullscreen") then
     return "maximize"
   end
@@ -856,14 +858,10 @@ function M.icon(row, resolver, pluginGlyph)
   if starts(actionName, "window-clear-region") then return "marquee-off" end
   if starts(actionName, "window-set-region") then return "marquee" end
   if starts(actionName, "window-move-by") then return "arrows-move" end
-  if starts(actionName, "window-move-or-output-up") then return "device-desktop-up" end
-  if starts(actionName, "window-move-or-output-down") then return "device-desktop-down" end
   if starts(actionName, "window-move-or-output-") then return "device-desktop" end
   if starts(actionName, "window-move-or-workspace-") then return "layout-grid" end
   if starts(actionName, "window-move-to-output-next") then return "arrows-exchange" end
   if starts(actionName, "window-move-to-output-previous") then return "arrows-exchange-2" end
-  if starts(actionName, "window-move-to-output-up") then return "device-desktop-up" end
-  if starts(actionName, "window-move-to-output-down") then return "device-desktop-down" end
   if starts(actionName, "window-move-to-output") then return "device-desktop" end
   if starts(actionName, "window-move-to-workspace") then return "layout-grid-add" end
   if starts(actionName, "window-move-to") then return "target-arrow" end
@@ -895,8 +893,6 @@ function M.icon(row, resolver, pluginGlyph)
     return "resize"
   end
 
-  if starts(actionName, "window-focus-or-output-up") then return "device-desktop-up" end
-  if starts(actionName, "window-focus-or-output-down") then return "device-desktop-down" end
   if starts(actionName, "window-focus-or-output-") then return "device-desktop" end
   if starts(actionName, "window-focus-or-workspace-") then return "layout-grid" end
   if starts(actionName, "window-focus-switch-floating") then return "app-window" end
@@ -930,8 +926,6 @@ function M.icon(row, resolver, pluginGlyph)
   if starts(actionName, "column-toggle-tab-bar") then return "layout-navbar" end
   if starts(actionName, "column-toggle-tabbed") then return "browser" end
   if starts(actionName, "column-set-display") then return "device-desktop" end
-  if starts(actionName, "column-move-to-output-up") then return "device-desktop-up" end
-  if starts(actionName, "column-move-to-output-down") then return "device-desktop-down" end
   if starts(actionName, "column-move-to-output") then return "device-desktop" end
   if starts(actionName, "column-move-to-workspace-next") then return "chevron-right" end
   if starts(actionName, "column-move-to-workspace-previous") then return "chevron-left" end
@@ -951,13 +945,9 @@ function M.icon(row, resolver, pluginGlyph)
   if starts(actionName, "workspace-toggle-show-desktop") then return "eye-off" end
   if starts(actionName, "workspace-move-to-output-next") then return "arrows-exchange" end
   if starts(actionName, "workspace-move-to-output-previous") then return "arrows-exchange-2" end
-  if starts(actionName, "workspace-move-to-output-up") then return "device-desktop-up" end
-  if starts(actionName, "workspace-move-to-output-down") then return "device-desktop-down" end
   if starts(actionName, "workspace-move-to-output") then return "device-desktop" end
   if starts(actionName, "workspace-swap-active-output-next") then return "arrows-exchange" end
   if starts(actionName, "workspace-swap-active-output-previous") then return "arrows-exchange-2" end
-  if starts(actionName, "workspace-swap-active-output-up") then return "device-desktop-up" end
-  if starts(actionName, "workspace-swap-active-output-down") then return "device-desktop-down" end
   if starts(actionName, "workspace-swap-active-output") then return "device-desktop" end
   if starts(actionName, "workspace-") then return "layout-grid" end
 
@@ -968,6 +958,8 @@ function M.icon(row, resolver, pluginGlyph)
   if starts(actionName, "scratchpad-focus-previous") then return "stack-back" end
   if starts(actionName, "scratchpad-window-show-next") then return "stack-push" end
   if starts(actionName, "scratchpad-window-show-previous") then return "stack-pop" end
+  if starts(actionName, "scratchpad-window-cycle-previous") then return "stack-back" end
+  if starts(actionName, "scratchpad-window-cycle") then return "stack-forward" end
   if starts(actionName, "scratchpad-") then return "layout-board" end
 
   -- Overview, layout and outputs.
@@ -985,12 +977,22 @@ function M.icon(row, resolver, pluginGlyph)
   if starts(actionName, "output-destroy") then return "device-desktop-x" end
   if starts(actionName, "output-enable") then return "device-desktop-check" end
   if starts(actionName, "output-disable") then return "device-desktop-off" end
-  if starts(actionName, "output-focus-up") then return "device-desktop-up" end
-  if starts(actionName, "output-focus-down") then return "device-desktop-down" end
   if starts(actionName, "output-focus-next") then return "device-desktop-share" end
   if starts(actionName, "output-focus-previous") then return "arrows-exchange-2" end
   if starts(actionName, "output-sdr-white") then return "contrast" end
   if starts(actionName, "output-") then return "device-desktop" end
+
+  -- Screencasts and effects.
+  if starts(actionName, "screencast-clear") then return "cast-off" end
+  if starts(actionName, "screencast-stop") then return "player-stop" end
+  if starts(actionName, "screencast-follow") then return "focus-2" end
+  if starts(actionName, "screencast-set") then return "screen-share" end
+  if starts(actionName, "screencast") then return "cast" end
+  if starts(actionName, "effect-border-") then return "border-style" end
+  if starts(actionName, "effect-cursor-") then return "mouse" end
+  if starts(actionName, "effect-screen-") then return "device-desktop" end
+  if starts(actionName, "effect-window-") then return "app-window" end
+  if starts(actionName, "effect-") then return "adjustments" end
 
   -- Mouse bindings and standalone actions.
   if starts(actionName, "mouseback") or starts(actionName, "mouseforward")
@@ -1000,7 +1002,13 @@ function M.icon(row, resolver, pluginGlyph)
   end
   if actionName == "focused-window" then return "app-window" end
   if actionName == "closedir" then return "folder-x" end
-  if actionName == "spawn" then return "apps" end
+  if actionName == "spawn" or actionName == "spawn-floating" then return "apps" end
+  if actionName == "zoom-in" then return "zoom-in" end
+  if actionName == "zoom-out" then return "zoom-out" end
+  if actionName == "zoom-reset" then return "zoom-reset" end
+  if actionName == "cursor-hide" then return "eye-off" end
+  if actionName == "cursor-show" then return "eye" end
+  if actionName == "config-reload" then return "refresh" end
 
   if starts(actionName, "shortcuts-inhibit-") then return "shield-lock" end
   if starts(actionName, "cheatsheet-") or actionName == "shortcuts" then
