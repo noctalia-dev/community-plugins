@@ -7,7 +7,7 @@ local M = {}
 local WATCHDOG_MS = 30000
 
 function M.new(sender, onReply)
-	local self = { sender = sender, lastId = 0, pending = nil }
+	local self = { sender = sender, lastId = 0, pending = {} }
 
 	local function nextId()
 		local id = math.floor(noctalia.nowMs())
@@ -21,40 +21,56 @@ function M.new(sender, onReply)
 	-- Returns false only when the shell refused the state write.
 	function self.send(op, args)
 		local id = nextId()
-		self.pending = { id = id, op = op, since = noctalia.nowMs() }
-		noctalia.state.set("nb.cmd", { sender = sender, id = id, op = op, args = args })
+		self.pending[id] = { id = id, op = op, since = noctalia.nowMs() }
+		local ok = noctalia.state.set("nb.cmd", { sender = sender, id = id, op = op, args = args })
+		if ok == false then
+			self.pending[id] = nil
+			return false
+		end
 		return true
 	end
 
 	function self.busy()
-		return self.pending ~= nil
+		return next(self.pending) ~= nil
 	end
 
 	function self.abandon()
-		self.pending = nil
+		self.pending = {}
 	end
 
-	-- Clears a command whose reply never arrived (service restart). Returns true
+	-- Clears commands whose reply never arrived (service restart). Returns true
 	-- when something was abandoned.
 	function self.tick()
-		if self.pending ~= nil and (noctalia.nowMs() - (self.pending.since or 0)) > WATCHDOG_MS then
-			self.pending = nil
-			return true
+		local now = noctalia.nowMs()
+		local expired = {}
+		for id, entry in pairs(self.pending) do
+			if (now - (entry.since or 0)) > WATCHDOG_MS then
+				expired[#expired + 1] = entry
+				self.pending[id] = nil
+			end
 		end
-		return false
+		if #expired == 0 then
+			return false
+		end
+		if onReply ~= nil then
+			for _, entry in ipairs(expired) do
+				onReply({ sender = sender, id = entry.id, ok = false, error = "timeout" }, entry.op)
+			end
+		end
+		return true
 	end
 
 	noctalia.state.watch("nb.evt", function(msg)
-		if type(msg) ~= "table" or self.pending == nil then
+		if type(msg) ~= "table" or msg.sender ~= sender then
 			return
 		end
-		if msg.sender ~= sender or msg.id ~= self.pending.id then
+		local entry = self.pending[msg.id]
+		if entry == nil then
 			return
 		end
-		local op = self.pending.op
-		self.pending = nil
+		self.pending[msg.id] = nil
 		if onReply ~= nil then
-			onReply(msg, op)
+			onReply(msg, entry.op)
 		end
 	end)
 
