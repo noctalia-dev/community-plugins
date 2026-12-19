@@ -3,7 +3,6 @@ local SCRIPT = noctalia.pluginDir() .. "/mediactl.py"
 
 local players = {}
 local selectedId = nil
-local lastStatus = ""
 
 local function tr(key)
   local v = noctalia.tr(key)
@@ -68,13 +67,6 @@ local function doAction(action)
       render()
     end)
   end)
-end
-
-local function statusLabel(p)
-  if p == nil then return tr("no_player") end
-  local st = p.status or "Stopped"
-  if st == "Playing" then return tr("pause") .. " / Playing" end
-  return "Paused/Stopped"
 end
 
 local function loopLabel(p)

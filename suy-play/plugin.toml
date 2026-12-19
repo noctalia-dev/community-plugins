@@ -1,9 +1,9 @@
 author = "killerwink"
 id = "killerwink/suy-play"
 name = "Suy Play"
-description = "Controle de mídia MPRIS (play/pause, próximo, anterior, repetir) para players do sistema, navegador e KDE Connect."
+description = "MPRIS media controls (play/pause, next, previous, repeat) for system players, browser media tabs, and KDE Connect."
 license = "MIT"
-version = "0.1.1"
+version = "0.1.2"
 plugin_api = 59
 icon = "player-play"
 tags = ["media", "bar", "panel"]
