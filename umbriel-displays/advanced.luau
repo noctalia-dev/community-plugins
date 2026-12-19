@@ -55,11 +55,13 @@ end
 
 -- Rotation changes the logical box, so adjacent displays must be repositioned.
 local function commit(output, changes)
+  local repack = displays.packed(outputs)
   local previousTransform = output.transform
   if changes.transform ~= nil then
     output.transform = displays.text(changes.transform)
   end
-  local sections = displays.apply(outputs, displays.rows(outputs))
+  local places = repack and displays.positions(displays.rows(outputs)) or displays.livePositions(outputs)
+  local sections = displays.apply(outputs, places)
   local section = displays.sectionFor(sections, output)
   for key, raw in pairs(changes) do
     section[key] = raw ~= false and raw or nil
