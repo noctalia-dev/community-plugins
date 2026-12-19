@@ -688,6 +688,19 @@ local function pendingReadHashes()
 	return pending
 end
 
+local NOTIFY_BATCH_MAX = 20
+
+local function rememberNotifyBatch(key, batch)
+	if notificationState.batches[key] == nil then
+		notificationState.batchOrder[#notificationState.batchOrder + 1] = key
+	end
+	notificationState.batches[key] = batch
+	while #notificationState.batchOrder > NOTIFY_BATCH_MAX do
+		local oldest = table.remove(notificationState.batchOrder, 1)
+		notificationState.batches[oldest] = nil
+	end
+end
+
 local function notifyFocusStories(candidates)
 	if #candidates == 0 then
 		return 0
@@ -695,17 +708,16 @@ local function notifyFocusStories(candidates)
 	local title = noctalia.tr("notify.focus_title", { count = #candidates })
 	local feedTitles = uniqueFeedTitles(candidates)
 	local body = #feedTitles > 0 and noctalia.tr("notify.focus_body", { feeds = table.concat(feedTitles, ", ") }) or nil
-	local context = {}
-	for index, story in ipairs(candidates) do
-		context["hash" .. tostring(index)] = story.hash
-		context["feedId" .. tostring(index)] = story.feedId
-		context["score" .. tostring(index)] = story.score
-	end
-	notificationState.lastNotifiedHashes = {}
-	notificationState.lastNotifiedContext = context
+	local batchKey = candidates[1].hash
+	local batch = {}
 	for _, story in ipairs(candidates) do
-		notificationState.lastNotifiedHashes[#notificationState.lastNotifiedHashes + 1] = story.hash
+		batch[#batch + 1] = {
+			hash = story.hash,
+			feedId = story.feedId,
+			score = tonumber(story.score) or 0,
+		}
 	end
+	rememberNotifyBatch(batchKey, batch)
 
 	local options = {
 		actions = {
@@ -713,7 +725,7 @@ local function notifyFocusStories(candidates)
 			{ id = "mark_read", label = noctalia.tr("notify.mark_read") },
 		},
 		onAction = "onNotifyAction",
-		context = candidates[1].hash,
+		context = batchKey,
 	}
 
 	local ok = pcall(function()
@@ -734,21 +746,19 @@ function onNotifyAction(actionId, context)
 	if type(firstHash) ~= "string" or firstHash == "" then
 		return
 	end
+	if session == nil or meta.auth ~= "signed_in" then
+		return
+	end
 	if actionId == "mark_read" then
-		for _, hash in ipairs(notificationState.lastNotifiedHashes or {}) do
-			local ctx = notificationState.lastNotifiedContext or {}
-			local feedId = nil
-			local score = 0
-			for i = 1, #notificationState.lastNotifiedHashes do
-				if ctx["hash" .. tostring(i)] == hash then
-					feedId = ctx["feedId" .. tostring(i)]
-					score = tonumber(ctx["score" .. tostring(i)]) or 0
-				end
-			end
-			setRead(hash, true, score, feedId)
+		local batch = notificationState.batches[firstHash]
+		if type(batch) ~= "table" then
+			return
+		end
+		notificationState.batches[firstHash] = nil
+		for _, item in ipairs(batch) do
+			setRead(item.hash, true, item.score, item.feedId)
 		end
 	elseif actionId == "default" or actionId == "open" then
-		notificationState.pendingOpenHash = firstHash
 		noctalia.state.set("nb.nav", {
 			target = "quick",
 			kind = "focus",
@@ -1592,8 +1602,18 @@ handlers["page.load"] = function(args, sender, id)
 	if kind ~= "unread" and kind ~= "focus" and kind ~= "saved" and kind ~= "feed" then
 		kind = "unread"
 	end
+	local feedId = nil
+	if kind == "feed" then
+		feedId = tonumber(args.feedId)
+		if feedId == nil then
+			reply(sender, id, false, "bad_args")
+			return
+		end
+	elseif args.feedId ~= nil then
+		feedId = tonumber(args.feedId)
+	end
 	local pageNo = math.max(1, math.min(PAGE_MAX, tonumber(args.page) or 1))
-	startPage(viewOf(sender), kind, args.feedId, args.folderId, pageNo, false)
+	startPage(viewOf(sender), kind, feedId, args.folderId, pageNo, false)
 	reply(sender, id, true)
 end
 
@@ -1738,16 +1758,41 @@ handlers["feed.markOlder"] = function(args, sender, id)
 		if not ok then
 			-- noteResult already published an honest status; nothing to roll back
 			-- because the feed counts were not touched yet.
-			reply(sender, id, false, result.kind)
+			reply(sender, id, false, result.canceled == true and "canceled" or result.kind)
 			return
 		end
 		feed.ps = 0
 		feed.nt = 0
 		feed.unread = 0
 		refreshUnreadTotal()
+		local function markPageStoriesOlderRead(page)
+			if type(page) ~= "table" then
+				return
+			end
+			for _, story in ipairs(page.stories or {}) do
+				if story.feedId == feedId and (tonumber(story.timestamp) or 0) <= cutoff then
+					story.read = true
+				end
+			end
+		end
+		for _, view in ipairs(VIEWS) do
+			markPageStoriesOlderRead(pages[view])
+			local art = articles[view]
+			if art ~= nil and art.hash ~= nil then
+				local st = findStory(art.hash, view)
+				if st ~= nil and st.feedId == feedId and (tonumber(st.timestamp) or 0) <= cutoff then
+					art.read = true
+					publishArticle(view)
+				end
+			end
+		end
+		for _, cachedPage in pairs(pageCache) do
+			markPageStoriesOlderRead(cachedPage)
+		end
 		meta.status = "idle"
 		meta.message = nil
 		saveFeeds()
+		savePages()
 		saveMeta()
 		publishMeta()
 		publishFeeds()
@@ -1756,7 +1801,12 @@ handlers["feed.markOlder"] = function(args, sender, id)
 		end
 		reply(sender, id, true)
 		jobRefresh()
-	end)
+	end, {
+		key = "mark_feed_read:" .. tostring(feedId) .. ":" .. tostring(cutoff),
+		onCancel = function()
+			reply(sender, id, false, "canceled")
+		end,
+	})
 end
 
 handlers["diag.ping"] = function(args, sender, id)
