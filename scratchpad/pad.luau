@@ -280,10 +280,13 @@ local function loadNotes()
     ok, decoded = pcall(function() return noctalia.json.decode(raw) end)
   end
   if ok and type(decoded) == "table" and #decoded > 0 then
-    -- Keep only usable entries so a half-corrupt file cannot crash the pad.
+    -- Keep only usable entries with a unique string id, so a half-corrupt or
+    -- hand-edited file cannot crash the pad or make duplicate rows unaddressable.
     local usable = {}
+    local seenIds = {}
     for _, n in ipairs(decoded) do
-      if type(n) == "table" and type(n.id) == "string" then
+      if type(n) == "table" and type(n.id) == "string" and not seenIds[n.id] then
+        seenIds[n.id] = true
         usable[#usable + 1] = n
       end
     end
