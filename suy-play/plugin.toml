@@ -1,3 +1,4 @@
+dependencies = ["python3", "playerctl"]
 author = "killerwink"
 id = "killerwink/suy-play"
 name = "Suy Play"
@@ -7,8 +8,6 @@ version = "0.1.2"
 plugin_api = 59
 icon = "player-play"
 tags = ["media", "bar", "panel"]
-dependencies = ["python3", "playerctl"]
-
 
 [[widget]]
 id = "suy-play"
