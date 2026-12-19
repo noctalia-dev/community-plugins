@@ -1,12 +1,12 @@
 id           = "mhdomer/kumacat"
 name         = "KumaCat"
-version      = "2.1.0"
+version      = "2.2.0"
 plugin_api   = 43
 author       = "Mhdomer"
 license      = "MIT AND Apache-2.0"
 dependencies = []
 icon         = "paw"
-description  = "Minimal animated 43-runner bar widget and telemetry HUD whose pace tracks system load with zero-FPS idle sleep."
+description  = "Minimal animated 53-runner bar widget and telemetry HUD whose pace tracks system load with idle sleep."
 tags         = ["bar", "animation", "system", "hardware", "fun"]
 
 [[setting]]
@@ -16,17 +16,21 @@ label_key        = "settings.runner_style.label"
 description_key  = "settings.runner_style.description"
 default          = "classic-cat"
 options          = [
+  { value = "alien-wave", label_key = "settings.runner_style.option_alien_wave" },
   { value = "beagle", label_key = "settings.runner_style.option_beagle" },
   { value = "bird", label_key = "settings.runner_style.option_bird" },
+  { value = "blinky-eyes", label_key = "settings.runner_style.option_blinky_eyes" },
   { value = "border-collie", label_key = "settings.runner_style.option_border_collie" },
   { value = "cat-tail", label_key = "settings.runner_style.option_cat_tail" },
   { value = "chicken", label_key = "settings.runner_style.option_chicken" },
   { value = "chihuahua", label_key = "settings.runner_style.option_chihuahua" },
   { value = "classic-cat", label_key = "settings.runner_style.option_classic_cat" },
   { value = "cow-abduction", label_key = "settings.runner_style.option_cow_abduction" },
+  { value = "cutting-chai", label_key = "settings.runner_style.option_cutting_chai" },
   { value = "dachshund", label_key = "settings.runner_style.option_dachshund" },
   { value = "deer", label_key = "settings.runner_style.option_deer" },
   { value = "dinosaur", label_key = "settings.runner_style.option_dinosaur" },
+  { value = "dogeza", label_key = "settings.runner_style.option_dogeza" },
   { value = "dojo-panda", label_key = "settings.runner_style.option_dojo_panda" },
   { value = "dolphin", label_key = "settings.runner_style.option_dolphin" },
   { value = "dots", label_key = "settings.runner_style.option_dots" },
@@ -34,6 +38,7 @@ options          = [
   { value = "escapement", label_key = "settings.runner_style.option_escapement" },
   { value = "fishman", label_key = "settings.runner_style.option_fishman" },
   { value = "flash-cat", label_key = "settings.runner_style.option_flash_cat" },
+  { value = "formula-car", label_key = "settings.runner_style.option_formula_car" },
   { value = "fox", label_key = "settings.runner_style.option_fox" },
   { value = "frog", label_key = "settings.runner_style.option_frog" },
   { value = "golden-retriever", label_key = "settings.runner_style.option_golden_retriever" },
@@ -45,12 +50,17 @@ options          = [
   { value = "lift-bro", label_key = "settings.runner_style.option_lift_bro" },
   { value = "light-stick-dance", label_key = "settings.runner_style.option_light_stick_dance" },
   { value = "otter", label_key = "settings.runner_style.option_otter" },
+  { value = "penguin", label_key = "settings.runner_style.option_penguin" },
   { value = "rabbit", label_key = "settings.runner_style.option_rabbit" },
   { value = "record-player", label_key = "settings.runner_style.option_record_player" },
+  { value = "reindeer-sleigh", label_key = "settings.runner_style.option_reindeer_sleigh" },
   { value = "rubber-duck", label_key = "settings.runner_style.option_rubber_duck" },
   { value = "shiba-inu", label_key = "settings.runner_style.option_shiba_inu" },
+  { value = "sisyphus", label_key = "settings.runner_style.option_sisyphus" },
   { value = "spinning-bonfire", label_key = "settings.runner_style.option_spinning_bonfire" },
   { value = "squirrel", label_key = "settings.runner_style.option_squirrel" },
+  { value = "stick-figure", label_key = "settings.runner_style.option_stick_figure" },
+  { value = "sushi", label_key = "settings.runner_style.option_sushi" },
   { value = "swift-bird", label_key = "settings.runner_style.option_swift_bird" },
   { value = "toy-poodle", label_key = "settings.runner_style.option_toy_poodle" },
   { value = "turtle", label_key = "settings.runner_style.option_turtle" },
@@ -106,6 +116,17 @@ type             = "bool"
 label_key        = "settings.sleep_enabled.label"
 description_key  = "settings.sleep_enabled.description"
 default          = true
+
+[[setting]]
+key              = "sleep_indicator"
+type             = "select"
+label_key        = "settings.sleep_indicator.label"
+description_key  = "settings.sleep_indicator.description"
+default          = "zzz"
+options          = [
+  { value = "zzz", label_key = "settings.sleep_indicator.option_zzz" },
+  { value = "none", label_key = "settings.sleep_indicator.option_none" },
+]
 
 [[setting]]
 key              = "sleep_threshold"

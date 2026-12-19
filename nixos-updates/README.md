@@ -32,6 +32,9 @@ the panel's **Update** button.
 - `systemctl`, `journalctl` and `nix-collect-garbage` for the **Clean up** button (systemd and Nix).
 - `df` for the free space of the Nix store (coreutils), only where Noctalia's
   system monitor is not running; otherwise the plugin reads it from there.
+- `du` and `nice` (coreutils) for the size of the whole store, unless
+  `store_size` is off. Optional: `ionice` (util-linux) to run it at idle I/O
+  priority; without it `du` runs with `nice` only.
 - Optional: `xdg-open` to open changelogs and commit comparisons from the panels.
 
 ## Usage
@@ -81,8 +84,12 @@ Above the lists, when they apply:
   The unpacked size is used on top of the current system until old generations
   are cleaned up.
 
-Below the lists: free space of the file system holding `/nix/store` and the
-number of system generations.
+Below the lists a block with Nix facts: the current generation of the system
+and of Home Manager (where it has a profile) and how many older ones there are,
+how much space the whole store takes, the closure size of the running system
+(everything it needs in the store) and the free space of the file system
+holding `/nix/store`. The store size needs `du` over every store path, see the
+setting `store_size`.
 
 Home Manager: as a NixOS module, the `home.packages` of all its users are part
 of the package list without any setting. A standalone configuration in the same
@@ -92,8 +99,10 @@ flake (`homeConfigurations.<name>`) is compared too when you set
 Packages and Flatpaks come first, the inputs after.
 The compact panel shows at most eight rows in all; where it cuts the list, one
 button says how many updates are hidden and opens the details window
-("9 more · show all 17 updates", the same count as above). The maximize
-button in the header opens it as well: one table with name, installed and new
+("9 more · show all 17 updates", the same count as above). When everything
+fits, the same button sits under the list ("Show all 8 updates in the
+details") as long as an update is pending. The maximize button in the header
+opens it as well: one table with name, installed and new
 version and where to read the changes, plus a search field and a filter by
 kind.
 
@@ -173,6 +182,7 @@ Plugin settings:
 | `check_interval_hours` | `int` | `6` | Hours between two checks (1-168). After a failed check at most 15 minutes. |
 | `update_command` | `string` | `""` | Shell command for the **Update** button, run in a terminal when you press it, never on its own. With [tack pins](#tack-pins) it runs in `flake_dir`. Empty: the button opens the settings instead. |
 | `cleanup_button` | `bool` | `true` | Show the **Clean up** button, see [Cleaning up](#cleaning-up). |
+| `store_size` | `bool` | `true` | Show how much space the whole Nix store takes. `du` reads every store path for it, from a few seconds to minutes on a large store, at low priority (`nice`, `ionice`); it runs again only after the store changed, at most once an hour, right away when a cleanup freed space. The last result is kept across restarts. Off: `du` never runs. |
 | `terminal` | `string` | `""` | Terminal command the **Update** and **Clean up** buttons start their command with, e.g. `kitty --class nixos-updates -e`. Include the option your terminal needs to run a command. Give it its own window class or app id, then match that in a compositor window rule to float it without affecting other terminals. Empty: Noctalia's default terminal. |
 | `github_token_file` | `file` | `""` | Optional. Path to a file with a GitHub token, see [GitHub rate limit](#github-rate-limit). The token itself never goes into the settings. |
 | `notify` | `bool` | `true` | Notify when a check finds updates that were not pending before. |
@@ -392,7 +402,12 @@ noctalia msg plugin dmopp/nixos-updates:service all cleanup  # run the cleanup i
   freed) and `flatpak uninstall --unused`. Once a minute `df` on `/nix/store` and
   `readlink -f` on the kernel, initrd and kernel-modules links of
   `/run/booted-system` and `/run/current-system`; `/nix/var/nix/profiles` is
-  listed to count system generations.
+  listed to count system generations, the same for Home Manager in
+  `~/.local/state/nix/profiles` or `/nix/var/nix/profiles/per-user/<user>`.
+  Only after a change: `readlink` on the system and Home Manager profile
+  (current generation, when its directory changed) and
+  `nix path-info --closure-size /run/current-system` (when `/run` changed). Unless
+  `store_size` is off: `nice -n 19 ionice -c 3 du -s -B1 /nix/store`, see the setting.
 - Only packages listed in `environment.systemPackages`, the kernel and Home
   Manager's `home.packages` are compared, not their dependencies or services;
   the download estimate covers those. A package built from an input can get new commits without a new

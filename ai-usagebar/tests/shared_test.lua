@@ -1,6 +1,4 @@
--- Regression tests for shared date parsing. Run with a timezone that observes DST:
---
---   TZ=America/New_York lua tests/shared_test.lua
+-- Run with an explicit TZ, including America/New_York, to cover DST boundaries.
 
 assert(os.getenv("TZ") ~= nil, "run with an explicit TZ, including America/New_York")
 
@@ -16,8 +14,9 @@ local noctalia = {
         trim = function(value) return tostring(value):match("^%s*(.-)%s*$") end,
     },
 }
+local dateConversions = 0
 local clock = setmetatable({ time = function(date)
-    if date ~= nil then return os.time(date) end
+    if date ~= nil then dateConversions = dateConversions + 1; return os.time(date) end
     return 1792166400
 end }, { __index = os })
 local env = setmetatable({ noctalia = noctalia, os = clock }, { __index = _G })
@@ -259,8 +258,6 @@ assert(shared.balanceText({ id = "deepseek", metrics = {}, sections = {
     { type = "text", label = "Balance", value = "credentials error: no API key" },
 } }) == nil, "an error line is not a balance")
 
-io.write("ok: shared timestamps, availability, and provider order\n")
-
 assert(type(shared.metricWindow) == "function", "quota window classifier must exist")
 assert(shared.metricWindow({ window_secs = 2592000, label = "Weekly" }) == "monthly", "duration must distinguish month from week")
 assert(shared.metricWindow({ label = "Codex weekly" }) == "weekly", "label-only weekly quota")
@@ -411,6 +408,53 @@ assert(shared.providerGlyph("mistral") ~= "brain", "Mistral needs a provider gly
 assert(shared.providerDashboard("mistral@work") == "https://console.mistral.ai/",
     "Mistral accounts open the fixed provider dashboard")
 
+-- Repeated dates avoid conversions; eviction never changes the UTC result.
+do
+    local stamp = "2031-01-01T00:00:00Z"
+    local first = shared.parseIso(stamp)
+    local before = dateConversions
+    assert(shared.parseIso(stamp) == first and dateConversions == before,
+        "a repeated timestamp must reuse its parsed result")
+    for index = 1, 140 do
+        local expected = 1988150400 + index * 60
+        local value = os.date("!%Y-%m-%dT%H:%M:%SZ", expected)
+        assert(shared.parseIso(value) == expected, "cache eviction must preserve UTC dates")
+    end
+    before = dateConversions
+    assert(shared.parseIso(stamp) == first and dateConversions > before,
+        "the bounded timestamp cache must evict old entries without changing their value")
+    assert(shared.parseIso("not a timestamp") == nil, "cache use must preserve input validation")
+end
+
+-- Sorting evaluates each account's headline once and keeps stable ties.
+do
+    local original = shared.headline
+    local calls = 0
+    shared.headline = function(entry)
+        calls = calls + 1
+        return original(entry)
+    end
+    local entries = {}
+    for index = 1, 12 do
+        entries[index] = {id="openai@" .. index,status="ready",metrics={{percent=50}}}
+    end
+    local sorted = shared.entries({entries=entries})
+    assert(calls == #entries, "sorting must not recompute headlines inside comparisons")
+    for index, entry in ipairs(sorted) do assert(entry == entries[index], "equal quotas must keep CLI order") end
+    shared.headline = original
+end
+do
+    assert(shared.cornerRadius(10) == 10, "hosts without a settings getter retain the base radius")
+    for _, case in ipairs({{0,0},{0.2,2},{1,10},{1.5,15},{-1,0},{"invalid",10},{math.huge,10}}) do
+        noctalia.getSetting = function(key)
+            assert(key == "shell.corner_radius_scale")
+            return case[1]
+        end
+        assert(shared.cornerRadius(10) == case[2], "corner radius must safely follow shell scale")
+    end
+    noctalia.getSetting = nil
+end
+
 -- parseIso runs for every reset_at and fetched_at on every bar tick, so results
 -- are memoized. A cached answer must match a fresh parse and skip os.time.
 do
@@ -449,3 +493,5 @@ do
 
     clock.time = realTime
 end
+
+io.write("ok: shared timestamps, availability, and provider order\n")

@@ -52,16 +52,24 @@ end
 -- off, so the warning is only given when its journal shows none for this
 -- drive since it was last seen mounted (`since`, os.time()). Without the
 -- journal (not readable, no systemd) it warns as before.
+--
+-- The journal is read a few seconds later, not at once: the drive can drop
+-- out of the scan while udisks2 is still powering it off (its udev entry is
+-- rewritten when the disk stops), and udisks2 logs the power off only once
+-- it is done. If the drive is back by then, it was never unplugged.
+local UNSAFE_CHECK_DELAY = 3 -- seconds
+
 local function warnUnsafe(name, title, since)
-  local launched = noctalia.runAsync(
-    { "journalctl", "-u", "udisks2", "--since", `@{since - 1}`, "-o", "cat", "--no-pager", "-q" },
-    function(result)
-      local log = result.exitCode == 0 and not result.timedOut and result.stdout or ""
-      if not log:find(`Powered off /dev/{name} `, 1, true) then
-        notifyError(tr("notify.unsafe", { name = title }))
-      end
+  local query = `sleep {UNSAFE_CHECK_DELAY}; exec journalctl -u udisks2 --since "$1" -o cat --no-pager -q`
+  local launched = noctalia.runAsync({ "sh", "-c", query, "sh", `@{since - 1}` }, function(result)
+    if known[name] ~= nil then
+      return
     end
-  )
+    local log = result.exitCode == 0 and not result.timedOut and result.stdout or ""
+    if not log:find(`Powered off /dev/{name} `, 1, true) then
+      notifyError(tr("notify.unsafe", { name = title }))
+    end
+  end, (UNSAFE_CHECK_DELAY + 10) * 1000)
   if not launched then
     notifyError(tr("notify.unsafe", { name = title }))
   end

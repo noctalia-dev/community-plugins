@@ -8,6 +8,7 @@ local function read(path)
 end
 
 local values, watchers = {}, {}
+local reportReads = 0
 local commands, callbacks, timeouts = {}, {}, {}
 local notifications = {}
 local decodedReport = { entries = {} }
@@ -15,7 +16,10 @@ local now = 5000
 local intervals = {}
 
 local state = {
-    get = function(key) return values[key] end,
+    get = function(key)
+        if key == "report" then reportReads = reportReads + 1 end
+        return values[key]
+    end,
     set = function(key, value)
         values[key] = value
         if watchers[key] then watchers[key](value) end
@@ -160,11 +164,7 @@ local shared = assert(load(read("shared.luau"), "shared", "t", sharedEnv))()
 local incompleteFailure = shared.asFailure({})
 assert(incompleteFailure.code == "" and incompleteFailure.detail == "",
     "an incomplete failure table should behave as no failure")
--- Read the offered providers out of the manifest rather than listing them again
--- here: a copy of the dropdown is a third place to keep the same set current, and
--- the one that silently stops matching. What is worth asserting is the relation
--- between the two -- every provider the settings editor offers has a glyph of its
--- own -- and that only holds if the list comes from the manifest itself.
+-- Read provider IDs from the manifest to detect missing glyphs and dashboard links.
 local manifest = read("plugin.toml")
 local vendorSetting = manifest:match('key = "vendor".-\n%s*\n') or manifest:match('key = "vendor".*')
 local offered = {}
@@ -183,8 +183,7 @@ assert(shared.providerGlyph("anthropic@gmail") == shared.providerGlyph("anthropi
     "an account should inherit the provider's glyph")
 assert(shared.providerGlyph("unknown") == "brain", "an unknown provider falls back")
 
-
-local intervalBody = assert(read("service.luau"):match("local function intervalMs%(%)\n(.-)\nend"))
+local intervalBody = assert(read("service.luau"):match("local function refreshIntervalMs%(%)\n(.-)\nend"))
 for _, case in ipairs({
     { 0, 60000 }, { 121, 7200000 }, { 1.5, 90000 },
     { 0/0, 300000 }, { math.huge, 300000 }, { -math.huge, 300000 },
@@ -261,6 +260,34 @@ do
         assert(values.report == decodedReport and values.error.code == "",
             "a small legacy report must recover after rejection")
     end
+end
+
+-- Only Antigravity local-server failures need to copy the previous report.
+do
+    reportReads = 0
+    decodedReport = {entries={{id="openai",status="ready",metrics={}}}}
+    now = now + 3000
+    env.onIpc("refresh")
+    callbacks[#callbacks]({exitCode=0,stdout="{}"})
+    assert(reportReads == 0, "ordinary refreshes must not read the previous report")
+    decodedReport = {entries={
+        {id="antigravity",status="error",error="no local server found",metrics={}},
+        {id="antigravity@work",status="error",error="no local server found",metrics={}},
+    }}
+    now = now + 3000
+    env.onIpc("refresh")
+    callbacks[#callbacks]({exitCode=0,stdout="{}"})
+    assert(reportReads == 1, "multiple Antigravity failures must share one previous-report read")
+end
+
+do
+    local count = 0
+    for _ in manifest:gmatch("%[%[widget%.setting%]%]") do count = count + 1 end
+    assert(count == 7, "widget customization must stay within seven focused controls")
+    for _, key in ipairs({"vendor", "account", "auto_providers", "quota_window", "provider_limit", "panel_view", "visualization"}) do
+        assert(manifest:find('key = "' .. key .. '"', 1, true), "existing account and layout keys must remain compatible: " .. key)
+    end
+    assert(manifest:find('value = "named"',1,true), "the layout selector must include names without a separate toggle")
 end
 
 io.write("ok: refresh queue coalesced, timeouts rejected, provider visuals complete\n")

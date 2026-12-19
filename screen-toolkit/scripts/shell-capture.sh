@@ -122,9 +122,14 @@ newest_since() {
 }
 
 # Poll for the capture the shell is still flushing. Prints the file path.
+# Budget (~50 s): the region overlay stays open while the user aims, and the
+# IPC acknowledges launch without reporting selection or cancel, so the wait
+# must cover a slow selection. It still has to fit inside core's 60 s
+# runAsync clamp (luau_host kMaxCommandTimeout) together with the settle
+# sleep and the flush handshake below.
 pickup() {
     local i f
-    for i in $(seq 1 50); do
+    for i in $(seq 1 500); do
         f=$(newest_since "$1" "$2")
         if [ -n "$f" ]; then
             printf '%s\n' "$f"
@@ -154,9 +159,13 @@ wait_ready() {
 # Wait for $1 to appear at all and then be fully flushed — same stability
 # handshake as wait_ready, for captures whose path is known up front (the
 # per-call --directory/--filename-pattern flags make it deterministic).
+# Budget (~54 s): covers a slow region selection; with the settle sleep the
+# whole script still finishes inside core's 60 s runAsync clamp. Cancelling
+# after this window exits 11 while the overlay is still open — the IPC gives
+# no completion or cancel signal, so a later pick has nowhere to land.
 await_file() {
     local prev="" cur="" i
-    for i in $(seq 1 100); do
+    for i in $(seq 1 540); do
         cur=$(stat -c %s "$1" 2>/dev/null) || cur=""
         if [ -n "$cur" ] && [ "$cur" != "0" ] && [ "$cur" = "$prev" ]; then
             magick identify -format '%w %h\n' "$1" >/dev/null 2>&1 && return 0

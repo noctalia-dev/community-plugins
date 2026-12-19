@@ -29,7 +29,7 @@
     "lock_rate_limit": "GitHub's API rate limit is reached, so updates could not be checked. The list shows the last known state. It resets within an hour; a token (see the settings) raises the limit.",
     "lock_stale": "Could not ask every flake input for its latest revision (no network?). The list shows the last known state.",
     "no_flake": "No flake.nix in {dir}",
-    "no_lock": "No flake.lock in {dir}",
+    "no_lock": "No flake.lock or .tack/pins.lock.json in {dir}",
     "no_nix": "nix is not on PATH",
     "not_started": "Could not start the update check",
     "open_failed": "Could not open the link",
@@ -78,6 +78,17 @@
     "more_updates": "{hidden} more · show all {count} updates",
     "never_checked": "Not checked yet",
     "new_commit": "new build",
+    "nix_closure": "Closure",
+    "nix_disk": "Disk",
+    "nix_free": "{free} free",
+    "nix_generation": "Generation {current}",
+    "nix_generations": "{count} generations",
+    "nix_home": "Home Manager",
+    "nix_measuring": "measuring…",
+    "nix_of": "of {size}",
+    "nix_older": "{count} older",
+    "nix_store": "Store",
+    "nix_system": "System",
     "no_package_list": "Package versions are not compared (turned off in the settings or the evaluation failed).",
     "open_compare": "Open the commits between both revisions",
     "open_details": "Open the full list",
@@ -91,7 +102,10 @@
     "reboot_kernel": "Restart needed: kernel {installed} is installed, {running} is running",
     "removed": "removed: {version}",
     "set_update_command": "Set update command",
-    "storage": "Nix store: {free} free of {size} · {generations} system generations",
+    "show_all": {
+      "one": "Show the update in the details",
+      "other": "Show all {count} updates in the details"
+    },
     "title": "NixOS Updates",
     "up_to_date": "Everything is up to date · checked {time}",
     "update": "Update"
@@ -137,7 +151,7 @@
       "label": "Hide when up to date"
     },
     "highlight_color": {
-      "label": "Badge color with updates"
+      "label": "Highlight color with updates"
     },
     "home_configuration": {
       "description": "Name under homeConfigurations in the same flake, for example alice. Its home.packages are compared too. Home Manager as a NixOS module needs nothing here: its users' packages are included anyway. Empty: none.",
@@ -161,12 +175,16 @@
     "show_zero": {
       "label": "Show 0 when up to date"
     },
+    "store_size": {
+      "description": "Shows how much space the whole Nix store takes. du reads every store path for it, which can take a minute or more on a large store; it runs at low priority, again only after the store changed and at most once an hour, right away after a cleanup. Turn it off to never run du.",
+      "label": "Store size"
+    },
     "terminal": {
       "description": "Terminal command the Update button starts the update command with, for example: kitty --class nixos-updates -e. Include the option your terminal needs to run a command. Give it its own window class or app id, then match that in a compositor window rule to float it without affecting other terminals. Empty: Noctalia's default terminal.",
       "label": "Terminal command"
     },
     "update_command": {
-      "description": "Runs in a terminal from the panel's Update button, for example: nix flake update --flake /etc/nixos && sudo nixos-rebuild switch --flake /etc/nixos && flatpak update -y. Empty: no Update button.",
+      "description": "Runs in a terminal from the panel's Update button, for example: nix flake update --flake /etc/nixos && sudo nixos-rebuild switch --flake /etc/nixos && flatpak update -y. With tack pins (.tack in the flake directory) it runs in the flake directory, so a plain tack update finds them. Empty: no Update button.",
       "label": "Update command"
     }
   },

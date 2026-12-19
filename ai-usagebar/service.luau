@@ -1,67 +1,49 @@
 --!nonstrict
--- Headless poller: the single owner of `ai-usagebar usage --json`. One call
--- returns every configured vendor, so the capsules and the panel are subscribers
--- of noctalia.state and never spawn a process of their own.
 
--- `ai-usagebar` is a declared dependency, so it is expected on PATH.
-local COMMAND = "ai-usagebar usage --json"
+local USAGE_COMMAND = "ai-usagebar usage --json"
 local shared = require("./shared.luau")
 local prioritiesUnsupported = false
 
-local function intervalMs()
+local function refreshIntervalMs()
     local minutes = tonumber(noctalia.getConfig("refresh_minutes")) or 5
     if minutes ~= minutes or minutes == math.huge or minutes == -math.huge then minutes = 5 end
     minutes = math.max(1, math.min(120, minutes))
     return math.floor(minutes * 60 * 1000)
 end
 
--- Everything the CLI prints reaches the screen, and an error can quote a request
--- that carried a key. A value runs to the whitespace, quote or brace closing it,
--- so a JSON field loses its value and keeps its punctuation.
 local SECRET_VALUE = "[^%s\"',}]+"
--- Built once: safeText runs on ~165 strings per two-vendor read, and rebuilding
--- these cost more than matching them.
 local SECRET_PATTERNS = {}
-local function anyCase(word)
+local function caseInsensitivePattern(word)
     return (word:gsub("%a", function(c) return "[" .. c:upper() .. c .. "]" end))
 end
 for _, word in ipairs({ "key", "token", "secret", "password" }) do
-    local name = "[%w_%-]*" .. anyCase(word) .. "[%w_%-]*"
+    local name = "[%w_%-]*" .. caseInsensitivePattern(word) .. "[%w_%-]*"
     SECRET_PATTERNS[#SECRET_PATTERNS + 1] = {
         word = word,
-        -- Only the keyword that collides with a metric label keeps its numbers.
-        -- Each keyword redacts on a pass of its own, so `api_key_tokens` has this
-        -- exemption taken back by the `key` pass.
+        -- Only token counters may retain numeric values; other credential words override this exemption.
         keepsReadings = word == "token",
         quoted = "(" .. name .. "[\"']?%s*[:=]%s*)[\"'].*",
-        -- name=value: query string, shell assignment, or the CLI's own TOML.
         assign = "(" .. name .. "%s*=%s*[\"']?)" .. SECRET_VALUE,
-        -- name: value: an HTTP header or a JSON field. Captured rather than
-        -- swallowed: it is also how the CLI labels a reading.
         colon = "(" .. name .. "[\"']?%s*:%s*[\"']?)(" .. SECRET_VALUE .. ")",
     }
 end
 local HEADER_PATTERNS = {}
 for _, word in ipairs({ "authorization", "cookie" }) do
-    HEADER_PATTERNS[word] = "(" .. anyCase(word) .. "[\"']?%s*[:=]%s*).*"
+    HEADER_PATTERNS[word] = "(" .. caseInsensitivePattern(word) .. "[\"']?%s*[:=]%s*).*"
 end
 
--- A quota is not a credential, but the exemption stays narrow: short, digits
--- only, and offered to labels that count tokens. The plural separates the two --
--- `input_tokens` counts, `access_token` authenticates -- and a long run of digits
--- is a credential whatever labels it.
-local function isReading(prefix, value)
+-- Allow short numeric token counts, but redact access_token and other credentials.
+local function isTokenCounter(prefix, value)
     local label = prefix:lower():match("([%w_%-]+)[\"']?%s*:%s*[\"']?$")
     local metric = label ~= nil and (label == "token" or label:find("tokens", 1, true) ~= nil)
     return metric and #value <= 9 and value:match("^%d[%d%.,]*%%?$") ~= nil
 end
 
-local function redactColon(prefix, value)
-    if isReading(prefix, value) then return prefix .. value end
+local function redactColonCredential(prefix, value)
+    if isTokenCounter(prefix, value) then return prefix .. value end
     return prefix .. "<redacted>"
 end
--- Nine characters before the rest of a provider key, so a bare "sk-" in prose
--- is not mistaken for one.
+-- Require a token-length suffix so a bare "sk-" in prose stays readable.
 local KEY_TAIL = string.rep("[%w_%-]", 9)
 
 local function safeText(value)
@@ -70,8 +52,7 @@ local function safeText(value)
         text = text:gsub("%s+", " ")
     end
 
-    -- Capped before the redaction: the patterns are the expensive part, and a
-    -- callback that overruns its CPU budget loses the whole report.
+    -- Cap text before expensive patterns, keeping the UTF-8 boundary intact.
     if #text > 200 then
         local boundary = 200
         while boundary > 0 and text:byte(boundary + 1) >= 128 and text:byte(boundary + 1) < 192 do
@@ -80,9 +61,6 @@ local function safeText(value)
         text = string.sub(text, 1, boundary) .. "..."
     end
 
-    -- Most fields in a report (labels, percentages, timestamps, plan names) have
-    -- no key/value separator and no token prefix. Skip lowercasing and pattern
-    -- scans when nothing can match.
     local hasColon = text:find(":", 1, true) ~= nil
     local hasEquals = text:find("=", 1, true) ~= nil
     local hasSep = hasColon or hasEquals
@@ -90,16 +68,14 @@ local function safeText(value)
     local hasBearer = text:find("[Bb][Ee][Aa][Rr][Ee][Rr]") ~= nil
     if not hasSep and not hasSk and not hasBearer then return text end
 
-    -- A literal search gates each keyword's patterns. Gating on the separator
-    -- alone does not work: `=` and `:` turn up in ratios, clock times and URLs.
+    -- Separators also occur in URLs and times; check each credential keyword.
     local lower = text:lower()
 
     if hasSep then
         local hasQuote = text:find('"', 1, true) ~= nil or text:find("'", 1, true) ~= nil
         for _, secret in ipairs(SECRET_PATTERNS) do
             if lower:find(secret.word, 1, true) then
-                -- Fail closed on quoted diagnostics, including escaped quotes and
-                -- values cut by the length cap: omit the remainder of the line.
+                -- Discard the rest of a quoted diagnostic, including truncated or escaped values.
                 if hasQuote then
                     text = text:gsub(secret.quoted, "%1<redacted>")
                 end
@@ -107,7 +83,7 @@ local function safeText(value)
                     text = text:gsub(secret.assign, "%1<redacted>")
                 end
                 if hasColon then
-                    text = text:gsub(secret.colon, secret.keepsReadings and redactColon or "%1<redacted>")
+                    text = text:gsub(secret.colon, secret.keepsReadings and redactColonCredential or "%1<redacted>")
                 end
             end
         end
@@ -116,17 +92,16 @@ local function safeText(value)
             if lower:find(word, 1, true) then text = text:gsub(pattern, "%1<redacted>") end
         end
 
-        -- Credentials in the userinfo half of a URL the CLI echoed back.
         if hasColon and lower:find("://", 1, true) then
             text = text:gsub("(://)[^%s/@]+:[^%s/@]+(@)", "%1<redacted>%2")
         end
     end
 
-    if lower:find("bearer", 1, true) then
+    if hasBearer then
         text = text:gsub("([Bb][Ee][Aa][Rr][Ee][Rr]%s+)" .. SECRET_VALUE, "%1<redacted>")
     end
 
-    -- Anchored at a word start, so "desk-top" is not a key.
+    -- A word boundary prevents matching "sk-" inside ordinary words.
     if hasSk then
         text = text:gsub("%f[%w](sk%-)" .. KEY_TAIL .. "[%w_%-]*", "%1<redacted>")
     end
@@ -134,10 +109,6 @@ local function safeText(value)
     return text
 end
 
--- Classify table keys once and reuse across the report and future polls.
--- Schema keys (`id`, `label`, `percent`, `detail`, ...) repeat hundreds of times
--- per report, so avoiding repeated `lower()` + `find()` loops saves most of the
--- poller callback's CPU budget.
 local KEY_CLASS_LIMIT = 256
 local keyClassCache = {}
 local keyClassCount = 0
@@ -170,7 +141,7 @@ local function classifyKey(key)
     return kind
 end
 
--- Every string, not just the error: a plan name is CLI text too.
+-- Labels and plan names can contain credentials too.
 local function scrub(value, cache)
     cache = cache or {}
     if type(value) == "string" then
@@ -185,7 +156,7 @@ local function scrub(value, cache)
             if kind == "redact" then
                 sensitive = true
             elseif kind == "token" then
-                sensitive = not isReading(key .. ":", tostring(inner))
+                sensitive = not isTokenCounter(key .. ":", tostring(inner))
             end
         end
         if sensitive then value[key] = "<redacted>" else value[key] = scrub(inner, cache) end
@@ -193,15 +164,11 @@ local function scrub(value, cache)
     return value
 end
 
--- The one place a failure is named. Subscribers translate the code; the CLI's
--- own words travel with it as `detail`.
 local function failure(code, detail)
     return { code = code, detail = safeText(detail) }
 end
 
--- The run's outcome as one code. A missing binary gets its own, because the
--- panel offers an install link for it. 127 is the shell's "command not found".
-local function classify(result)
+local function processFailure(result)
     if result == nil then return failure("spawn_failed") end
     if result.timedOut then return failure("timed_out") end
 
@@ -210,26 +177,24 @@ local function classify(result)
         return failure("not_installed", stderr)
     end
     if result.exitCode ~= 0 then
-        -- Whitespace-only stderr scrubs to nothing; the exit code answers for it.
         return failure("failed", stderr:find("%S") and stderr
             or ("ai-usagebar exited with code " .. tostring(result.exitCode)))
     end
     return failure("no_data", stderr)
 end
 
--- Bound decoder input and the work done by scrubbing/publication, including
--- optional fields unknown to this plugin. Root counts as depth 1 and one node.
+-- The root counts as one node and depth 1; byte limits apply before decoding.
 local MAX_JSON_BYTES = 1024 * 1024
 local MAX_DOCUMENT_DEPTH = 32
 local MAX_DOCUMENT_NODES = 20000
 local MAX_REPORT_ACCOUNTS = 128
 
-local function documentBudget(value, depth, remaining)
+local function remainingDocumentBudget(value, depth, remaining)
     if depth > MAX_DOCUMENT_DEPTH or remaining < 1 then return nil end
     remaining = remaining - 1
     if type(value) == "table" then
         for _, inner in pairs(value) do
-            remaining = documentBudget(inner, depth + 1, remaining)
+            remaining = remainingDocumentBudget(inner, depth + 1, remaining)
             if remaining == nil then return nil end
         end
     end
@@ -240,15 +205,14 @@ local function decodeDocument(stdout)
     if #stdout > MAX_JSON_BYTES then return nil, true end
     local ok, decoded = pcall(noctalia.json.decode, stdout)
     if not ok or decoded == nil then return nil, false end
-    if documentBudget(decoded, 1, MAX_DOCUMENT_NODES) == nil then return nil, true end
+    if remainingDocumentBudget(decoded, 1, MAX_DOCUMENT_NODES) == nil then return nil, true end
     return decoded, false
 end
 
--- The setup view asks for this local catalog; quota ticks never collect it.
 local catalogInFlight = false
-local lastCatalogStart = nil
+local lastCatalogStartMs = nil
 
-local function publicCatalog(document)
+local function catalogPublicFields(document)
     if type(document) ~= "table" or type(document.vendors) ~= "table" then return nil end
     local vendors, count = {}, 0
     for key, vendor in pairs(document.vendors) do
@@ -277,16 +241,16 @@ end
 
 local function loadCatalog()
     local now = noctalia.nowMs()
-    if catalogInFlight or (lastCatalogStart ~= nil and now - lastCatalogStart < 2000) then return end
+    if catalogInFlight or (lastCatalogStartMs ~= nil and now - lastCatalogStartMs < 2000) then return end
     catalogInFlight = true
-    lastCatalogStart = now
+    lastCatalogStartMs = now
     noctalia.state.set("catalog_loading", true)
     local started = noctalia.runAsync("ai-usagebar vendors --json", function(result)
         local decoded
         if result ~= nil and not result.timedOut and result.exitCode == 0 then
             decoded = decodeDocument(result.stdout or "")
         end
-        local catalog = publicCatalog(decoded)
+        local catalog = catalogPublicFields(decoded)
         if catalog ~= nil then noctalia.state.set("catalog", catalog) end
         noctalia.state.set("catalog_error", catalog == nil)
         catalogInFlight = false
@@ -299,30 +263,24 @@ local function loadCatalog()
     end
 end
 
-local inFlight = false
-local pendingRefresh = false
+local usageInFlight = false
+local refreshPending = false
 
--- A floor between spawns. Opening the panel asks for a read, and a panel opens as
--- fast as a pointer can click.
 local MIN_GAP_MS = 2000
-local lastStart = 0
+local lastUsageStartMs = 0
 
 local function queueRefresh()
-    pendingRefresh = true
+    refreshPending = true
     noctalia.state.set("refresh_queued", true)
     noctalia.setUpdateInterval(250)
 end
 
-local function keepAntigravityReading(report)
+local function retainAntigravityReading(report)
     local previous = nil
-    local loaded = false
     for index, entry in ipairs(report.entries) do
         if type(entry) == "table" and shared.baseProvider(entry.id) == "antigravity"
             and shared.warning(entry):lower():find("no local server found", 1, true) then
-            if not loaded then
-                loaded = true
-                previous = noctalia.state.get("report")
-            end
+            if previous == nil then previous = noctalia.state.get("report") end
             if type(previous) ~= "table" or type(previous.entries) ~= "table" then return end
             for _, old in ipairs(previous.entries) do
                 if type(old) == "table" and old.id == entry.id
@@ -340,29 +298,29 @@ local function keepAntigravityReading(report)
 end
 
 local function refresh()
-    if inFlight then
+    if usageInFlight then
         queueRefresh()
         return
     end
     local now = noctalia.nowMs()
-    if MIN_GAP_MS - (now - lastStart) > 0 then
+    if MIN_GAP_MS - (now - lastUsageStartMs) > 0 then
         queueRefresh()
         return
     end
-    lastStart = now
-    pendingRefresh = false
-    noctalia.setUpdateInterval(intervalMs())
-    inFlight = true
+    lastUsageStartMs = now
+    refreshPending = false
+    noctalia.setUpdateInterval(refreshIntervalMs())
+    usageInFlight = true
     noctalia.state.set("refresh_queued", false)
     noctalia.state.set("polling", true)
 
     local priorities = noctalia.getConfig("show_priorities") == true and not prioritiesUnsupported
-    local command = priorities and (COMMAND .. " --priorities") or COMMAND
+    local command = priorities and (USAGE_COMMAND .. " --priorities") or USAGE_COMMAND
     local started = noctalia.runAsync(command, function(result)
-        inFlight = false
+        usageInFlight = false
         noctalia.state.set("polling", false)
 
-        local stderr = tostring(result and result.stderr or ""):lower()
+        local stderr = priorities and tostring(result and result.stderr or ""):lower() or ""
         if priorities and result ~= nil and not result.timedOut and result.exitCode ~= 0
             and stderr:find("--priorities", 1, true)
             and (stderr:find("unexpected argument", 1, true)
@@ -380,24 +338,22 @@ local function refresh()
         if type(decoded) == "table" and type(decoded.entries) == "table"
             and #decoded.entries > MAX_REPORT_ACCOUNTS then decoded, tooLarge = nil, true end
         if type(decoded) == "table" and type(decoded.entries) == "table" then
-            -- A failed vendor still comes back as an entry with `status = "error"`,
-            -- so a non-zero exit is no reason to drop the report.
+            -- Nonzero exit codes can still carry valid per-provider failures.
             local safeReport = scrub(decoded)
-            keepAntigravityReading(safeReport)
+            retainAntigravityReading(safeReport)
             noctalia.state.set("report", safeReport)
             noctalia.state.set("error", failure(""))
         else
-            noctalia.state.set("error", tooLarge and failure("too_large") or classify(result))
+            noctalia.state.set("error", tooLarge and failure("too_large") or processFailure(result))
         end
 
-        if pendingRefresh then refresh() end
+        if refreshPending then refresh() end
     end, 60000)
 
-    -- A refusal to spawn never calls back, and the poller would sit in flight
-    -- forever.
+    -- A refused spawn never invokes its callback; release the in-flight state here.
     if not started then
-        inFlight = false
-        pendingRefresh = false
+        usageInFlight = false
+        refreshPending = false
         noctalia.state.set("refresh_queued", false)
         noctalia.state.set("polling", false)
         noctalia.state.set("error", failure("spawn_failed"))
@@ -405,32 +361,31 @@ local function refresh()
 end
 
 noctalia.state.watch("command", function(value)
-    if type(value) == "table" and value.action == "refresh" then refresh() end
-    if type(value) == "table" and value.action == "catalog" then loadCatalog() end
-    if type(value) == "table" and value.action == "diagnostics" then loadCatalog(); refresh() end
+    if type(value) ~= "table" then return end
+    if value.action == "refresh" then refresh()
+    elseif value.action == "catalog" then loadCatalog()
+    elseif value.action == "diagnostics" then loadCatalog(); refresh() end
 end)
 
 function update()
-    -- A read in flight answers on its own callback; the tick only starts them.
-    if inFlight then return end
+    if usageInFlight then return end
     refresh()
 end
 
 function onConfigChanged()
     prioritiesUnsupported = false
     noctalia.state.set("priorities_supported", nil)
-    noctalia.setUpdateInterval(intervalMs())
+    noctalia.setUpdateInterval(refreshIntervalMs())
     refresh()
 end
 
 function onIpc(event, payload)
     if event == "refresh" then refresh() end
     if event == "catalog" then loadCatalog() end
-    -- `select <provider-id>` points the panel at one provider from a script.
     if event == "select" and type(payload) == "string" and payload ~= "" then
         noctalia.state.set("selected", payload)
     end
 end
 
-noctalia.setUpdateInterval(intervalMs())
+noctalia.setUpdateInterval(refreshIntervalMs())
 refresh()
