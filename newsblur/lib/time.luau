@@ -4,13 +4,6 @@
 -- localized human text, so they are never parsed.
 local M = {}
 
-local function plural(n, unit)
-	if n == 1 then
-		return tostring(n) .. unit
-	end
-	return tostring(n) .. unit
-end
-
 -- Seconds ago -> "20m", "1h", "3d", "now". Compact by design: the row has one
 -- line for feed and time.
 function M.relative(secondsAgo)
@@ -23,25 +16,25 @@ function M.relative(secondsAgo)
 	end
 	local minutes = math.floor(n / 60)
 	if minutes < 60 then
-		return plural(minutes, "m")
+		return tostring(minutes) .. "m"
 	end
 	local hours = math.floor(minutes / 60)
 	if hours < 24 then
-		return plural(hours, "h")
+		return tostring(hours) .. "h"
 	end
 	local days = math.floor(hours / 24)
 	if days < 7 then
-		return plural(days, "d")
+		return tostring(days) .. "d"
 	end
 	local weeks = math.floor(days / 7)
 	if weeks < 5 then
-		return plural(weeks, "w")
+		return tostring(weeks) .. "w"
 	end
 	local months = math.floor(days / 30)
 	if months < 12 then
-		return plural(months, "mo")
+		return tostring(months) .. "mo"
 	end
-	return plural(math.floor(days / 365), "y")
+	return tostring(math.floor(days / 365)) .. "y"
 end
 
 function M.relativeFor(timestamp, now)
