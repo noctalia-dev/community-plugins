@@ -1,0 +1,20 @@
+{
+  "settings": {
+    "server": {
+      "label": "Server URL",
+      "description": "Base URL of the Navidrome instance, without /rest."
+    },
+    "user": {
+      "label": "User",
+      "description": "Navidrome user name."
+    },
+    "password_file": {
+      "label": "Password file",
+      "description": "File holding the password, for example a sops-nix secret. Read directly, without spawning anything."
+    },
+    "password_command": {
+      "label": "Password command",
+      "description": "Shell command whose stdout is the password (one trailing newline is stripped)."
+    }
+  }
+}
