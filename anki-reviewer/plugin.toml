@@ -6,6 +6,7 @@ author = "SoundOfTheSky"
 license = "MIT"
 icon = "cards"
 description = "Review Anki cards from the bar. Builds its own queue from the decks you choose; Anki's reviewer never needs to be open."
+dependencies = []
 tags = ["bar", "panel", "service", "language", "productivity"]
 
 # Shared settings, edited under Settings -> Plugins -> Anki Reviewer.
