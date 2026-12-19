@@ -43,14 +43,14 @@ local function decodeEntities(text)
 	end
 	text = text:gsub("&#[xX](%x+);", function(hex)
 		local code = tonumber(hex, 16)
-		if code == nil or code < 9 or code > 0x10FFFF then
+		if code == nil or code < 9 or code > 0x10FFFF or (code >= 0xD800 and code <= 0xDFFF) then
 			return ""
 		end
 		return utf8.char(code)
 	end)
 	text = text:gsub("&#(%d+);", function(dec)
 		local code = tonumber(dec)
-		if code == nil or code < 9 or code > 0x10FFFF then
+		if code == nil or code < 9 or code > 0x10FFFF or (code >= 0xD800 and code <= 0xDFFF) then
 			return ""
 		end
 		return utf8.char(code)
@@ -103,7 +103,13 @@ local function resolveUrl(raw, base)
 end
 
 local function escapeLinkText(text)
-	return (text:gsub("%]", "\\]"))
+	return (text:gsub("%[", "\\["):gsub("%]", "\\]"))
+end
+
+local function escapeMarkdownBracketsOutsideTags(html)
+	return (html:gsub("([^<>]+)", function(text)
+		return (text:gsub("%[", "\\["):gsub("%]", "\\]"))
+	end))
 end
 
 local function inline(html, base)
@@ -132,7 +138,7 @@ local function inline(html, base)
 			or attrs:match("[Aa][Ll][Tt]%s*=%s*'([^']*)'")
 			or attrs:match("[Aa][Ll][Tt]%s*=%s*([^%s>]+)")
 		if alt ~= nil and alt ~= "" then
-			return "[" .. decodeEntities(alt) .. "]"
+			return "[" .. escapeLinkText(decodeEntities(alt)) .. "]"
 		end
 		return ""
 	end)
@@ -165,8 +171,6 @@ function M.toMarkdown(html, base)
 	if #html > MAX_INPUT then
 		html = html:sub(1, MAX_INPUT)
 	end
-	local plainFallback = collapse(decodeEntities(stripTags(html)))
-
 	-- A single input is guaranteed lowercase tag names, so the patterns below
 	-- stay readable. Attribute values are untouched.
 	html = html:gsub("<(%/?)([%a][%w:-]*)([^>]*)>", function(close, name, attrs)
@@ -184,6 +188,8 @@ function M.toMarkdown(html, base)
 	html = html:gsub("<svg[^>]*>.-</svg>", "")
 	html = html:gsub("<form[^>]*>.-</form>", "")
 	html = html:gsub("<head[^>]*>.-</head>", "")
+
+	local plainFallback = escapeLinkText(collapse(decodeEntities(stripTags(html))))
 
 	local preBlocks = {}
 	html = html:gsub("<pre[^>]*>(.-)</pre>", function(inner)
@@ -227,6 +233,7 @@ function M.toMarkdown(html, base)
 	html = html:gsub("<table[^>]*>", "\n\n")
 	html = html:gsub("</table>", "\n\n")
 
+	html = escapeMarkdownBracketsOutsideTags(html)
 	html = inline(html, base)
 	html = collapse(html)
 
