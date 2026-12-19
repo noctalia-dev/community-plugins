@@ -263,50 +263,105 @@ local function spawnCommand(action)
   return nil, false
 end
 
+-- Local tokenizer for workspace-switch names: unlike shell.tokenize it keeps
+-- whether a token started quoted, so quoted flag-like names survive while
+-- unquoted unknown flags stay suppressed.
+local function tokenizeWorkspace(text)
+  local tokens = {}
+  local current = nil
+  local quotedStart = false
+  local quote = nil
+  local index = 1
+  text = text or ""
+  while index <= #text do
+    local char = text:sub(index, index)
+    if quote then
+      if char == quote then
+        quote = nil
+      elseif current then
+        current = current .. char
+      else
+        current = ""
+      end
+    elseif char == '"' or char == "'" then
+      quote = char
+      if not current then
+        quotedStart = true
+        current = ""
+      end
+    elseif char == " " or char == "\t" or char == "\n" or char == "\r" then
+      if current then
+        tokens[#tokens + 1] = { text = current, quoted = quotedStart }
+        current = nil
+        quotedStart = false
+      end
+    elseif current then
+      current = current .. char
+    else
+      current = char
+    end
+    index = index + 1
+  end
+  if current then
+    tokens[#tokens + 1] = { text = current, quoted = quotedStart }
+  end
+  return tokens
+end
+
 local function workspaceSwitchLabel(args)
-  local tokens = shell.tokenize(args or "")
+  local tokens = tokenizeWorkspace(args)
   local name = {}
   local index
   local annotations = {}
+  local optionsEnded = false
   local function addAnnotation(text)
     if text ~= "" then annotations[#annotations + 1] = text end
   end
   local position = 1
   while tokens[position] do
-    local token = tokens[position]
+    local entry = tokens[position]
+    local token = entry.text
     local lower = token:lower()
-    if lower == "--index" then
-      local value = tokens[position + 1]
+    if optionsEnded then
+      name[#name + 1] = token
+      position = position + 1
+    elseif not entry.quoted and token == "--" then
+      optionsEnded = true
+      position = position + 1
+    elseif not entry.quoted and lower == "--index" then
+      local valueEntry = tokens[position + 1]
+      local value = valueEntry and valueEntry.text
       if value and value:match("^%d+$") then
         index = value
         position = position + 2
-      elseif value and value:sub(1, 1) ~= "-" then
+      elseif valueEntry and (valueEntry.quoted or value:sub(1, 1) ~= "-") then
         position = position + 2
       else
         position = position + 1
       end
-    elseif lower:sub(1, #"--index=") == "--index=" then
+    elseif not entry.quoted and lower:sub(1, #"--index=") == "--index=" then
       local value = token:sub(#"--index=" + 1)
       if value:match("^%d+$") then index = value end
       position = position + 1
-    elseif lower == "--output" then
-      local value = tokens[position + 1]
-      if value and value:sub(1, 1) ~= "-" then
+    elseif not entry.quoted and lower == "--output" then
+      local valueEntry = tokens[position + 1]
+      local value = valueEntry and valueEntry.text
+      if valueEntry and (valueEntry.quoted or value:sub(1, 1) ~= "-") then
         addAnnotation(value)
         position = position + 2
       else
         position = position + 1
       end
-    elseif lower:sub(1, #"--output=") == "--output=" then
+    elseif not entry.quoted and lower:sub(1, #"--output=") == "--output=" then
       addAnnotation(token:sub(#"--output=" + 1))
       position = position + 1
-    elseif lower == "--create" then
+    elseif not entry.quoted and lower == "--create" then
       addAnnotation("create")
       position = position + 1
-    elseif lower == "--pull" then
+    elseif not entry.quoted and lower == "--pull" then
       addAnnotation("pull")
       position = position + 1
-    elseif token:sub(1, 1) == "-" then
+    elseif not entry.quoted and token:sub(1, 1) == "-" then
       position = position + 1
     else
       name[#name + 1] = token

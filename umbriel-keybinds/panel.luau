@@ -168,6 +168,7 @@ local function rowText(row)
     view.detail = detail
     view.search = table.concat({
       row.chord or "", label or "", detail or "", row.submap or "",
+      row.submap_transition or "",
     }, "\0"):lower()
   end
   return view
