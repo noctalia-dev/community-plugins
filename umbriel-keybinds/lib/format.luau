@@ -683,6 +683,7 @@ local function sameShape(a, b)
   if (a.row.action ~= nil) ~= (b.row.action ~= nil) then return false end
   if (a.row.release ~= nil) ~= (b.row.release ~= nil) then return false end
   if a.row.submap ~= b.row.submap then return false end
+  if a.row.submap_transition ~= b.row.submap_transition then return false end
   if a.row.source ~= b.row.source then return false end
   if a.row["repeat"] ~= b.row["repeat"] then return false end
   if a.row.allow_when_locked ~= b.row.allow_when_locked then return false end

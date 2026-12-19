@@ -115,6 +115,9 @@ local function parseBind(chord, raw, source)
     if type(raw.release) == "string" then
       row.release = raw.release
     end
+    if type(raw.submap) == "string" then
+      row.submap_transition = raw.submap
+    end
     row["repeat"] = raw["repeat"]
     row.allow_when_locked = raw.allow_when_locked == true
     row.allow_when_inhibited = raw.allow_when_inhibited == true

@@ -39,7 +39,8 @@
   "flags": {
     "locked": "allowed when locked",
     "inhibited": "allowed when inhibited",
-    "release": "on release"
+    "release": "on release",
+    "submap": "submap {name}"
   },
   "settings": {
     "config_path": {

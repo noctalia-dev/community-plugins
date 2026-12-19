@@ -232,6 +232,14 @@ local function flags(row)
       })
     end
   end
+  if type(row.submap_transition) == "string" and row.submap_transition ~= "" then
+    out[#out + 1] = ui.row({
+      tooltip = noctalia.tr("flags.submap", { name = row.submap_transition }),
+      align = "center",
+    }, {
+      ui.glyph({ name = "arrow-badge-right", size = 12, color = "on_surface_variant" }),
+    })
+  end
   return out
 end
 
