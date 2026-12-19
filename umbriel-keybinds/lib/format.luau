@@ -189,17 +189,65 @@ local function noctaliaLabel(command)
   return NOCTALIA_LABELS[command] or title(command)
 end
 
+local function unquoteToken(text)
+  if #text >= 2 then
+    local first, last = text:sub(1, 1), text:sub(-1)
+    if (first == '"' and last == '"') or (first == "'" and last == "'") then
+      return text:sub(2, -2)
+    end
+  end
+  return text
+end
+
+local function explicitPath(path)
+  if path == "" or path:find("://", 1, true) then return false end
+  if path:sub(1, 1) == "/" then return true end
+  if path:sub(1, 2) == "~/" or path:sub(1, 2) == "./" or path:sub(1, 3) == "../" then
+    return true
+  end
+  return false
+end
+
+local function pathLike(token)
+  local path = unquoteToken(token)
+  if explicitPath(path) then return true end
+  if path:find("://", 1, true) or path == "~" then return false end
+  if path:sub(1, 1) == "-" then return false end
+  return path:find("[/\\]", 1) ~= nil
+end
+
+local function shortenPath(path)
+  path = unquoteToken(path)
+  if path == "" or path:find("://", 1, true) then return path end
+  local trimmed = path:gsub("[/\\]+$", "")
+  if trimmed == "" or trimmed == "." or trimmed == ".." or trimmed == "~" then
+    return path
+  end
+  return trimmed:match("([^/\\]+)$") or path
+end
+
 local function shortPath(token)
-  local prefix, path = token:match("^([^=]+=)(.+)$")
-  if not path then prefix, path = "", token end
-  path = path:gsub('^"', ""):gsub('"$', ""):gsub("^'", ""):gsub("'$", "")
-  path = path:gsub("[/\\]+$", "")
-  return (prefix or "") .. (path:match("([^/\\]+)$") or path)
+  if token == "" then return token end
+  local prefix, raw = token:match("^([^=]+=)(.+)$")
+  if prefix then
+    local value = unquoteToken(raw)
+    if explicitPath(value) then
+      return prefix .. shortenPath(value)
+    end
+    return token
+  end
+  if pathLike(token) then
+    return shortenPath(token)
+  end
+  return token
 end
 
 local function trimPaths(text)
   local words = {}
-  for word in text:gmatch("%S+") do words[#words + 1] = shortPath(word) end
+  for _, word in ipairs(shell.tokenize(text or "")) do
+    local shortened = shortPath(word)
+    if shortened ~= "" then words[#words + 1] = shortened end
+  end
   return table.concat(words, " ")
 end
 
