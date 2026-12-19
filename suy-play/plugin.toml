@@ -1,0 +1,29 @@
+dependencies = ["python3", "playerctl"]
+author = "killerwink"
+id = "killerwink/suy-play"
+name = "Suy Play"
+description = "MPRIS media controls (play/pause, next, previous, repeat) for system players, browser media tabs, and KDE Connect."
+license = "MIT"
+version = "0.1.2"
+plugin_api = 59
+icon = "player-play"
+tags = ["media", "bar", "panel"]
+
+[[widget]]
+id = "suy-play"
+entry = "widget.luau"
+
+  [[widget.setting]]
+  key = "glyph"
+  type = "glyph"
+  label_key = "settings.glyph.label"
+  default = "player-play"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 360
+height = "content"
+max_height = 520
+placement = "attached"
+position = "auto"
