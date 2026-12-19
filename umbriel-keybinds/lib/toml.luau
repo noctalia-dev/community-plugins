@@ -16,23 +16,27 @@ local ESCAPES = {
   ["\\"] = "\\",
 }
 
--- Parser positions are offsets into the whole document. Report the column
--- relative to the start of the offending line, as the error UI expects.
-local function columnAt(text, pos)
+-- Parser positions are offsets into the whole document. Error paths resolve
+-- the line and column from the actual offending offset; successful parses
+-- never pay for this scan.
+local function positionAt(text, pos)
+  local line = 1
   local lineStart = 1
   local search = 1
   while true do
     local newline = string.find(text, "\n", search, true)
     if newline == nil or newline >= pos then
-      return pos - lineStart + 1
+      return { line = line, col = pos - lineStart + 1 }
     end
+    line = line + 1
     lineStart = newline + 1
     search = newline + 1
   end
 end
 
-local function fail(text, line, pos, message)
-  error({ line = line, col = columnAt(text, pos), message = message }, 0)
+local function fail(text, pos, message)
+  local at = positionAt(text, pos)
+  error({ line = at.line, col = at.col, message = message }, 0)
 end
 
 local function trim(text)
@@ -54,7 +58,7 @@ local function countLines(text, fromPos, toPos)
   return count
 end
 
-local function parseBasicEscape(text, pos, line, out)
+local function parseBasicEscape(text, pos, out)
   local escape = string.sub(text, pos, pos)
   if ESCAPES[escape] then
     out[#out + 1] = ESCAPES[escape]
@@ -64,15 +68,15 @@ local function parseBasicEscape(text, pos, line, out)
     local hex = string.sub(text, pos + 1, pos + digits)
     local codepoint = #hex == digits and not string.find(hex, "%X") and tonumber(hex, 16)
     if codepoint == nil or codepoint > 0x10FFFF then
-      fail(text, line, pos, "invalid unicode escape")
+      fail(text, pos, "invalid unicode escape")
     end
     out[#out + 1] = utf8.char(codepoint)
     return pos + digits + 1
   end
-  return fail(text, line, pos, "invalid escape sequence")
+  return fail(text, pos, "invalid escape sequence")
 end
 
-local function parseString(text, pos, line)
+local function parseString(text, pos)
   local quote = string.sub(text, pos, pos)
   local basic = quote == '"'
   local triple = string.sub(text, pos, pos + 2) == string.rep(quote, 3)
@@ -116,10 +120,10 @@ local function parseString(text, pos, line)
               pos = look
               while pos <= #text and string.sub(text, pos, pos):match("[ \t\r\n]") do pos = pos + 1 end
             else
-              fail(text, line, pos, "invalid escape sequence")
+              fail(text, pos, "invalid escape sequence")
             end
           else
-            pos = parseBasicEscape(text, pos + 1, line, out)
+            pos = parseBasicEscape(text, pos + 1, out)
           end
         end
       else
@@ -127,7 +131,7 @@ local function parseString(text, pos, line)
         pos = pos + 1
       end
     end
-    fail(text, line, pos, "unterminated string")
+    fail(text, pos, "unterminated string")
   end
 
   pos = pos + 1
@@ -136,21 +140,21 @@ local function parseString(text, pos, line)
     if char == quote then
       return table.concat(out), pos + 1
     elseif char == "\n" or char == "\r" then
-      fail(text, line, pos, "unterminated string")
+      fail(text, pos, "unterminated string")
     elseif basic and char == "\\" then
-      pos = parseBasicEscape(text, pos + 1, line, out)
+      pos = parseBasicEscape(text, pos + 1, out)
     else
       out[#out + 1] = char
       pos = pos + 1
     end
   end
-  return fail(text, line, pos, "unterminated string")
+  return fail(text, pos, "unterminated string")
 end
 
-local function parseKey(text, pos, line)
+local function parseKey(text, pos)
   local quote = string.sub(text, pos, pos)
   if quote == '"' or quote == "'" then
-    return parseString(text, pos, line)
+    return parseString(text, pos)
   end
 
   local stop = string.find(text, "[^%w_%-]", pos)
@@ -158,14 +162,14 @@ local function parseKey(text, pos, line)
     stop = #text + 1
   end
   if stop == pos then
-    fail(text, line, pos, "expected a key")
+    fail(text, pos, "expected a key")
   end
   return string.sub(text, pos, stop - 1), stop
 end
 
 local parseValue
 
-local function parseInline(text, pos, line)
+local function parseInline(text, pos)
   pos = pos + 1
   local out = {}
   while true do
@@ -175,15 +179,15 @@ local function parseInline(text, pos, line)
     end
 
     local key
-    key, pos = parseKey(text, pos, line)
+    key, pos = parseKey(text, pos)
     pos = skipAllSpace(text, pos)
     if string.sub(text, pos, pos) ~= "=" then
-      fail(text, line, pos, "expected '=' in an inline table")
+      fail(text, pos, "expected '=' in an inline table")
     end
     pos = skipAllSpace(text, pos + 1)
 
     local value
-    value, pos = parseValue(text, pos, line)
+    value, pos = parseValue(text, pos)
     out[key] = value
 
     pos = skipAllSpace(text, pos)
@@ -193,18 +197,18 @@ local function parseInline(text, pos, line)
     elseif char == "}" then
       return out, pos + 1
     else
-      fail(text, line, pos, "expected ',' or '}' in an inline table")
+      fail(text, pos, "expected ',' or '}' in an inline table")
     end
   end
 end
 
-parseValue = function(text, pos, line)
+parseValue = function(text, pos)
   pos = skipAllSpace(text, pos)
   local char = string.sub(text, pos, pos)
   if char == '"' or char == "'" then
-    return parseString(text, pos, line)
+    return parseString(text, pos)
   elseif char == "{" then
-    return parseInline(text, pos, line)
+    return parseInline(text, pos)
   end
 
   local stop = string.find(text, "[ \t\r\n,}%]#]", pos)
@@ -221,7 +225,7 @@ parseValue = function(text, pos, line)
   if number ~= nil then
     return number, stop
   end
-  return fail(text, line, pos, "invalid keybind value")
+  return fail(text, pos, "invalid keybind value")
 end
 
 -- Reads an array of strings. `text` may span several lines and hold comments.
@@ -235,7 +239,7 @@ local function skipArraySpace(text, pos)
   end
 end
 
-local function parseStringArray(text, pos, line)
+local function parseStringArray(text, pos)
   pos = pos + 1
   local out = {}
   while true do
@@ -244,13 +248,13 @@ local function parseStringArray(text, pos, line)
     if char == "]" then
       return out, pos + 1
     elseif char == "" then
-      fail(text, line, pos, "unterminated array")
+      fail(text, pos, "unterminated array")
     elseif char ~= '"' and char ~= "'" then
-      fail(text, line, pos, "expected a string in files")
+      fail(text, pos, "expected a string in files")
     end
 
     local value
-    value, pos = parseString(text, pos, line)
+    value, pos = parseString(text, pos)
     out[#out + 1] = value
 
     pos = skipArraySpace(text, pos)
@@ -260,7 +264,7 @@ local function parseStringArray(text, pos, line)
     elseif char == "]" then
       return out, pos + 1
     else
-      fail(text, line, pos, "expected ',' or ']' in files")
+      fail(text, pos, "expected ',' or ']' in files")
     end
   end
 end
@@ -296,18 +300,18 @@ function M.read(text, scanIncludes)
         local ok, key, value, stop = pcall(function()
           local cursor = skipSpace(text, lineStart)
           local chord
-          chord, cursor = parseKey(text, cursor, line)
+          chord, cursor = parseKey(text, cursor)
           cursor = skipSpace(text, cursor)
           if string.sub(text, cursor, cursor) ~= "=" then
-            fail(text, line, cursor, "expected '=' after a key")
+            fail(text, cursor, "expected '=' after a key")
           end
           cursor = skipSpace(text, cursor + 1)
           local bind
-          bind, cursor = parseValue(text, cursor, line)
+          bind, cursor = parseValue(text, cursor)
           cursor = skipSpace(text, cursor)
           local extra = string.sub(text, cursor, cursor)
           if extra ~= "" and extra ~= "#" and extra ~= "\r" and extra ~= "\n" then
-            fail(text, line, cursor, "unexpected text after the value")
+            fail(text, cursor, "unexpected text after the value")
           end
           local endOfLine = string.find(text, "\n", cursor, true)
           return chord, bind, endOfLine and (endOfLine + 1) or (#text + 1)
@@ -335,13 +339,13 @@ function M.read(text, scanIncludes)
               cursor = skipAllSpace(text, commentEnd and (commentEnd + 1) or (#text + 1))
             end
             if string.sub(text, cursor, cursor) ~= "[" then
-              fail(text, line, cursor, "expected an array for files")
+              fail(text, cursor, "expected an array for files")
             end
-            local items, after = parseStringArray(text, cursor, line)
+            local items, after = parseStringArray(text, cursor)
             cursor = skipSpace(text, after)
             local extra = string.sub(text, cursor, cursor)
             if extra ~= "" and extra ~= "#" and extra ~= "\r" and extra ~= "\n" then
-              fail(text, line, cursor, "unexpected text after the files array")
+              fail(text, cursor, "unexpected text after the files array")
             end
             local endOfLine = string.find(text, "\n", cursor, true)
             return items, endOfLine and (endOfLine + 1) or (#text + 1)
