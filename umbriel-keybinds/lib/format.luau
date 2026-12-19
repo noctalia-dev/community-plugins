@@ -262,6 +262,66 @@ local function spawnCommand(action)
   return nil, false
 end
 
+local function workspaceSwitchLabel(args)
+  local tokens = shell.tokenize(args or "")
+  local name = {}
+  local index
+  local annotations = {}
+  local function addAnnotation(text)
+    if text ~= "" then annotations[#annotations + 1] = text end
+  end
+  local position = 1
+  while tokens[position] do
+    local token = tokens[position]
+    local lower = token:lower()
+    if lower == "--index" then
+      local value = tokens[position + 1]
+      if value and value:match("^%d+$") then
+        index = value
+        position = position + 2
+      elseif value and value:sub(1, 1) ~= "-" then
+        position = position + 2
+      else
+        position = position + 1
+      end
+    elseif lower:sub(1, #"--index=") == "--index=" then
+      local value = token:sub(#"--index=" + 1)
+      if value:match("^%d+$") then index = value end
+      position = position + 1
+    elseif lower == "--output" then
+      local value = tokens[position + 1]
+      if value and value:sub(1, 1) ~= "-" then
+        addAnnotation(value)
+        position = position + 2
+      else
+        position = position + 1
+      end
+    elseif lower:sub(1, #"--output=") == "--output=" then
+      addAnnotation(token:sub(#"--output=" + 1))
+      position = position + 1
+    elseif lower == "--create" then
+      addAnnotation("create")
+      position = position + 1
+    elseif lower == "--pull" then
+      addAnnotation("pull")
+      position = position + 1
+    elseif token:sub(1, 1) == "-" then
+      position = position + 1
+    else
+      name[#name + 1] = token
+      position = position + 1
+    end
+  end
+  local target = index
+  if not target and #name > 0 then target = table.concat(name, " ") end
+  local label = "Switch to workspace"
+  if target and target ~= "" then label = label .. " " .. target end
+  for _, annotation in ipairs(annotations) do
+    label = label .. " · " .. annotation
+  end
+  return label
+end
+
 local function actionParts(action)
   local command, floating = spawnCommand(action)
   if command then
@@ -287,8 +347,7 @@ local function actionParts(action)
   end
 
   if head == "workspace-switch" then
-    if args == "" then return "Switch to workspace", nil end
-    return "Switch to workspace " .. args, nil
+    return workspaceSwitchLabel(args), nil
   end
 
   local words = {}
