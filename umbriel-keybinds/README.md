@@ -67,8 +67,10 @@ If `config_path` is empty, the plugin uses the first config it finds:
   never spawns them or launches their desktop entries.
 - Includes are applied in Umbriel's order — required includes, then optional
   includes — and the including file is applied last, so later values win.
-- Missing includes, parse errors, and include cycles appear as warnings in the
-  panel.
+- Missing includes, parse errors, include cycles, file limits, and the total size
+  budget appear as warnings in the panel. Include scanning stops after 64
+  attempted paths, 50 accepted files, or 4 MiB total (including the main config);
+  extra entries are skipped with one warning.
 - The shortcut list scrolls inside the panel, so large configs stay usable.
 - The plugin does not poll in the background. It checks for changes when the
   panel opens and re-reads the whole config if anything it depends on changed;

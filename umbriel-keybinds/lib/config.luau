@@ -9,6 +9,7 @@ local M = {}
 local MAX_FILES = 50
 local MAX_ATTEMPTS = 64
 local MAX_BYTES = 1024 * 1024
+local MAX_TOTAL_BYTES = 4 * 1024 * 1024
 local GROUP_MARKER = "# Umbriel Config GUI keybind groups: "
 
 local function trim(value)
@@ -70,7 +71,7 @@ end
 -- Noctalia's reader reads to EOF, so check metadata before opening the file.
 -- A directory or an oversized regular file is rejected without being read; the
 -- post-read cap still catches a file that grows between the check and the read.
-local function read(path)
+local function read(path, remaining)
   local info, infoError = noctalia.fileInfo(path)
   if type(info) ~= "table" then
     return nil, infoError or "unreadable"
@@ -85,6 +86,9 @@ local function read(path)
   if size > MAX_BYTES then
     return nil, "file is larger than 1 MiB"
   end
+  if remaining ~= nil and size > remaining then
+    return nil, "total include size budget reached", "budget"
+  end
 
   local text, err = noctalia.readFile(path)
   if not text then
@@ -92,6 +96,9 @@ local function read(path)
   end
   if #text > MAX_BYTES then
     return nil, "file is larger than 1 MiB"
+  end
+  if remaining ~= nil and #text > remaining then
+    return nil, "total include size budget reached", "budget"
   end
   return text
 end
@@ -256,6 +263,7 @@ function M.load(options)
   local fromSystem
   local mainText
   local attempts = 0
+  local acceptedBytes = 0
   local scanStopped = false
 
   local function warn(kind, data)
@@ -299,8 +307,13 @@ function M.load(options)
     used[path] = true
     checked[#checked + 1] = path
 
-    local text, readError = read(path)
+    local text, readError, budgetHit = read(path, MAX_TOTAL_BYTES - acceptedBytes)
     if not text then
+      if budgetHit == "budget" then
+        warn("budget", { path = path, from = from })
+        scanStopped = true
+        return false
+      end
       warn(optional and "missing_optional" or "missing_required", {
         path = path,
         from = from,
@@ -309,6 +322,7 @@ function M.load(options)
       return false
     end
     files[#files + 1] = path
+    acceptedBytes = acceptedBytes + #text
     if path == mainPath then mainText = text end
 
     local doc, parseError = toml.read(text, options.scanIncludes == true)

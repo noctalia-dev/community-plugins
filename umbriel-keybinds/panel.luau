@@ -459,6 +459,10 @@ local function warningLines()
         add(noctalia.tr("notice.cycle", { path = warning.path or "" }), false)
       elseif warning.kind == "limit" then
         add(noctalia.tr("notice.limit", { path = warning.path or "" }), true)
+      elseif warning.kind == "budget" then
+        add(noctalia.tr("notice.budget", {
+          path = warning.path or "", from = warning.from or "",
+        }), true)
       elseif warning.kind == "marker" then
         add(noctalia.tr("notice.marker", { message = warning.message or "" }), false)
       elseif warning.kind == "used_fallback" then
