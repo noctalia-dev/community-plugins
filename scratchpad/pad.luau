@@ -284,7 +284,10 @@ local function loadNotes()
     -- hand-edited file cannot crash the pad or make duplicate rows unaddressable.
     local usable = {}
     local seenIds = {}
-    for _, n in ipairs(decoded) do
+    -- Walk numeric slots rather than ipairs so a null hole in the JSON array
+    -- does not hide valid entries after it.
+    for i = 1, #decoded do
+      local n = decoded[i]
       if type(n) == "table" and type(n.id) == "string" and not seenIds[n.id] then
         seenIds[n.id] = true
         usable[#usable + 1] = n
