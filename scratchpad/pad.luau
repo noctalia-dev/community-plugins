@@ -237,6 +237,10 @@ local function saveNotes()
   -- destroy the only good copy. On failure `dirty` stays true for a later retry.
   local tmpFile = notesFile .. ".tmp"
   local encoded = noctalia.json.encode(notes)
+  if type(encoded) ~= "string" then
+    saveError = true   -- nothing to write; stays dirty for a later retry
+    return
+  end
   if noctalia.writeFile(tmpFile, encoded) == false then
     saveError = true
     return
@@ -249,6 +253,17 @@ local function saveNotes()
   dirty = false
   saveError = false
   savedAt = nowMs()
+end
+
+-- A note whose text is not a string (hand-edited, or written by another tool)
+-- keeps its value as text instead of losing it: a table becomes its JSON
+-- source, anything else its tostring form (a missing text becomes empty).
+local function coerceText(value)
+  if type(value) == "table" then
+    local encoded = noctalia.json.encode(value)
+    if type(encoded) == "string" then return encoded end
+  end
+  return tostring(value or "")
 end
 
 local function loadNotes()
@@ -272,18 +287,21 @@ local function loadNotes()
     end
     if #usable > 0 then
       notes = usable
-      -- Dropping malformed entries is a rewrite too: keep the original raw
-      -- file as notes.json.bak before any later save replaces it.
-      if #usable < #decoded then pendingBackup = { raw = raw } end
       -- Type-harden what a corrupt or hand-edited file may bend: a non-string
-      -- text would crash every :match call further on.
+      -- text would crash every :match call further on. The note is kept, not
+      -- dropped: its value becomes text (see coerceText).
       local normalized = false
       for _, n in ipairs(notes) do
         if type(n.text) ~= "string" then
-          n.text = tostring(n.text or "")
+          n.text = coerceText(n.text)
           normalized = true
         end
       end
+      -- Dropping an entry or rewriting one is a change the user never made, so
+      -- the original raw file is kept as notes.json.bak before any save can
+      -- replace it: saveNotes retries that backup and stays blocked until it
+      -- has succeeded.
+      if #usable < #decoded or normalized then pendingBackup = { raw = raw } end
       -- Reopen on the note that was edited last (falls back to the first one).
       currentId = nil
       local rawState = noctalia.readFile(stateFile)

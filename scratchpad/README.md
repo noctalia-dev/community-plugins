@@ -82,8 +82,8 @@ while the UI button and `confirm-delete` use the two-step confirmation.
   - `notes.json` — all notes: `[{ id, text, time, mtime }, …]`
   - `state.json` — `{ lastId }`; the pad reopens on the note edited last
   - `notes.json.bak` — written before a corrupt, unreadable, or partly invalid
-    `notes.json` is rebuilt (an unreadable original is moved aside intact
-    first)
+    `notes.json` is rebuilt or repaired (an unreadable original is moved aside
+    intact first)
 - Privacy: fully offline. No network calls, no model, and the only spawned
   process is `xdg-open` on the data-folder button. Notes never leave the
   machine.
