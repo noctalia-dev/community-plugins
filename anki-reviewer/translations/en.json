@@ -1,0 +1,50 @@
+{
+  "settings": {
+    "ankiconnect_key": {
+      "description": "Only needed if you set apiKey in AnkiConnect's add-on config.",
+      "label": "AnkiConnect API key"
+    },
+    "ankiconnect_url": {
+      "description": "Base URL of the AnkiConnect HTTP API inside Anki.",
+      "label": "AnkiConnect URL"
+    },
+    "answer_format": {
+      "description": "Template for the card back, shown in the panel after you press Show answer, same syntax as the front. Example: <DeckName>: <Meaning>",
+      "label": "Back format (panel, after Show answer)"
+    },
+    "custom_query": {
+      "description": "An Anki search query that replaces the deck list entirely, e.g. deck:Kanji tag:leech is:due. Daily limits are not applied to a custom query.",
+      "label": "Custom queue query (advanced)"
+    },
+    "decks": {
+      "description": "Exact deck names, one per entry, in priority order. Subdecks are included. Example: your kanji deck first, then your words deck. Leave empty only if you use a custom query instead.",
+      "label": "Decks to review"
+    },
+    "format": {
+      "description": "Template for the card front, shown in the bar and first in the panel. <FieldName> inserts a note field, <DeckName> the deck. A field the note type does not have renders as nothing, so <Kanji><Expression> shows whichever exists. HTML/markdown in fields is stripped to plain text.",
+      "label": "Front format (bar + panel)"
+    },
+    "idle_text": {
+      "description": "Shown in the bar when nothing is due in the configured decks.",
+      "label": "Idle text"
+    },
+    "include_new": {
+      "description": "Serve new cards after due learning and review cards. Turn off to only clear reviews.",
+      "label": "Include new cards"
+    },
+    "poll_interval": {
+      "description": "How often the queue is re-checked against Anki. The card on screen never changes mid-thought; only the remaining count and next cards update.",
+      "label": "Refresh interval (seconds)"
+    },
+    "queue_order": {
+      "deck_priority": "Deck priority (first deck first)",
+      "description": "Deck priority finishes the first deck before starting the next. Mixed round-robins between decks.",
+      "label": "Queue order",
+      "mixed": "Mixed (round-robin)"
+    },
+    "respect_limits": {
+      "description": "Cap new and review cards per deck at what Anki reports remaining for today, so the bar cannot outrun your deck options.",
+      "label": "Respect daily limits"
+    }
+  }
+}
