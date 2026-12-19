@@ -7,7 +7,7 @@
 
 local M = {}
 
-local FORMAT = 1
+local FORMAT = 2
 local MAX_BYTES = 4 * 1024 * 1024
 local FILE_NAME = "keybinds-cache.json"
 
@@ -52,6 +52,16 @@ function M.capture(result, settings)
     end
   end
 
+  -- `checked` is already represented by the canonical stat records in `deps`;
+  -- keep the cached payload projected without mutating the live result.
+  local stored = {
+    path = result.path,
+    groups = result.groups,
+    rows = result.rows,
+    files = result.files,
+    warnings = result.warnings,
+  }
+
   return {
     format = FORMAT,
     settings = {
@@ -60,7 +70,7 @@ function M.capture(result, settings)
     },
     mainPath = result.path,
     deps = deps,
-    result = result,
+    result = stored,
   }
 end
 
@@ -122,7 +132,8 @@ end
 
 function M.write(record)
   local path = M.path()
-  if not path or type(record) ~= "table" then return false end
+  if not path then return false, "cache directory unavailable" end
+  if type(record) ~= "table" then return false, "invalid cache record" end
 
   local text, encodeError = noctalia.json.encode(record)
   if type(text) ~= "string" then return false, encodeError end

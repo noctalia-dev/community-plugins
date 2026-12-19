@@ -77,4 +77,6 @@ If `config_path` is empty, the plugin uses the first config it finds:
   refresh bypasses the cache and forces a full read.
 - The only persistent file written is `keybinds-cache.json` in the plugin's own
   data directory; a temporary file is renamed into place when it is updated. The
-  cache never touches your config, included files, or desktop entries.
+  cache is best-effort: it stores a projected copy of the result, write failures
+  are logged and ignored, and the cache never touches your config, included
+  files, or desktop entries.

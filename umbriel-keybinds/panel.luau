@@ -832,7 +832,12 @@ function onFrameTick(_delta)
   -- Persisting is deferred so encode + write never share a frame with the read.
   if cacheSavePending then
     cacheSavePending = false
-    if memoryCache then cache.write(memoryCache) end
+    if memoryCache then
+      local ok, writeError = cache.write(memoryCache)
+      if not ok and noctalia.log then
+        noctalia.log("umbriel-keybinds: cache write failed: " .. tostring(writeError))
+      end
+    end
     panel.setNeedsFrameTick(true)
     return
   end
