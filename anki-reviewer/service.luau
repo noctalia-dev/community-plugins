@@ -24,7 +24,8 @@ local refreshing = false
 local lastCommandSeq = 0
 local lastMessage = nil
 local deckWarning = nil
-local pendingRetry = nil -- { cardId, ease } after a "not at top of queue" error
+local pendingRetry = nil
+local answeredRecently = nil -- { cardId, at }: deprioritized after grading -- { cardId, ease } after a "not at top of queue" error
 local maybeRetry -- forward declaration, defined below
 local answerCard -- forward declaration, defined below
 
@@ -268,6 +269,19 @@ local function buildQueue(decks, statsByDeck, customQuery)
 			end
 		end
 
+		-- A just-graded card (e.g. Wrong -> learning step) can still match
+		-- is:due via learn-ahead. Anki requeues it behind other cards, so
+		-- move it to the back instead of showing it again immediately.
+		if answeredRecently and os.time() - answeredRecently.at < 600 and #merged > 1 then
+			for i, id in ipairs(merged) do
+				if id == answeredRecently.cardId then
+					table.remove(merged, i)
+					table.insert(merged, id)
+					break
+				end
+			end
+		end
+
 		-- Keep the card on screen pinned to the front while it is still in
 		-- the queue, so a periodic refresh never swaps it mid-thought.
 		local pinned = currentInfo and currentInfo.cardId or nil
@@ -362,7 +376,7 @@ local function refresh()
 	end)
 end
 
-local function finishAction(err, note)
+local function finishAction(err, note, actedCardId)
 	busy = false
 	if err then
 		lastMessage = err
@@ -373,6 +387,9 @@ local function finishAction(err, note)
 		return
 	end
 	lastMessage = note
+	if actedCardId then
+		answeredRecently = { cardId = actedCardId, at = os.time() }
+	end
 	-- The acted-on card leaves the front; refresh pulls the next one and
 	-- re-checks limits/counts after the change.
 	if #queue > 0 then
@@ -402,7 +419,7 @@ answerCard = function(cardId, ease, isRetry)
 			refresh()
 			return
 		end
-		finishAction(err, nil)
+		finishAction(err, nil, cardId)
 	end)
 end
 
