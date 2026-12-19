@@ -1,6 +1,6 @@
 id = "prponkshe/umbriel-displays"
 name = "Umbriel Displays"
-version = "1.0.7"
+version = "1.0.8"
 plugin_api = 48
 author = "prponkshe"
 license = "MIT"
@@ -44,7 +44,7 @@ capture_keys = ["escape"]
 id = "arrange"
 entry = "arrange.luau"
 width = 900
-height = 620
+height = 820
 placement = "floating"
 position = "center"
 keyboard_focus = "exclusive"
