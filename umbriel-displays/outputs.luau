@@ -108,6 +108,137 @@ function M.logicalSize(output)
   return w, h
 end
 
+-- ── Geometry ───────────────────────────────────────────────────────────────
+
+local function round(value)
+  return math.floor(value + 0.5)
+end
+
+-- The logical rectangle of `output`, optionally at a candidate position.
+function M.rect(output, x, y)
+  local w, h = M.logicalSize(output)
+  return { x = x or output.x, y = y or output.y, w = w, h = h }
+end
+
+-- First enabled output whose rectangle a candidate placement of `moved` at
+-- (x, y) overlaps. Touching edges are allowed; `places` optionally overrides
+-- the other outputs' live positions by name.
+function M.collision(outputs, moved, x, y, places)
+  local r = M.rect(moved, x, y)
+  for _, other in ipairs(outputs) do
+    if other.name ~= moved.name and other.enabled and other.currentMode ~= nil then
+      local left, top = other.x, other.y
+      local place = places ~= nil and places[other.name] or nil
+      if place ~= nil then
+        left, top = place.x, place.y
+      end
+      local o = M.rect(other, left, top)
+      if r.x < o.x + o.w and o.x < r.x + r.w
+        and r.y < o.y + o.h and o.y < r.y + r.h then
+        return other
+      end
+    end
+  end
+  return nil
+end
+
+local function alignOffset(start, extent, size, align)
+  if align == "start" then
+    return start
+  elseif align == "end" then
+    return start + extent - size
+  else
+    return start + (extent - size) / 2
+  end
+end
+
+-- Top-left position for `moving` flush against `target` on `side`, centered
+-- on it or aligned to the target's start/end edge.
+function M.snap(target, moving, side, align)
+  if side == "left" then
+    return {
+      x = round(target.x - moving.w),
+      y = round(alignOffset(target.y, target.h, moving.h, align)),
+    }
+  elseif side == "right" then
+    return {
+      x = round(target.x + target.w),
+      y = round(alignOffset(target.y, target.h, moving.h, align)),
+    }
+  elseif side == "above" then
+    return {
+      x = round(alignOffset(target.x, target.w, moving.w, align)),
+      y = round(target.y - moving.h),
+    }
+  else
+    return {
+      x = round(alignOffset(target.x, target.w, moving.w, align)),
+      y = round(target.y + target.h),
+    }
+  end
+end
+
+-- Shift every placement so the minimum x and y are 0.
+function M.normalize(places)
+  local minX, minY = math.huge, math.huge
+  for _, place in pairs(places) do
+    minX = math.min(minX, place.x)
+    minY = math.min(minY, place.y)
+  end
+  if minX == math.huge then
+    return {}
+  end
+  local shifted = {}
+  for name, place in pairs(places) do
+    shifted[name] = { x = place.x - minX, y = place.y - minY }
+  end
+  return shifted
+end
+
+-- Nested row/column cuts of non-overlapping `rects`: { rect = r } for one
+-- display or { dir, x, y, w, h, parts } where parts follow each other along
+-- dir. nil when no straight cut separates them (a pinwheel).
+function M.bands(rects)
+  if #rects == 0 then
+    return nil
+  end
+  local minX, minY, maxX, maxY = math.huge, math.huge, -math.huge, -math.huge
+  for _, r in ipairs(rects) do
+    minX, minY = math.min(minX, r.x), math.min(minY, r.y)
+    maxX, maxY = math.max(maxX, r.x + r.w), math.max(maxY, r.y + r.h)
+  end
+  if #rects == 1 then
+    return { rect = rects[1], x = minX, y = minY, w = maxX - minX, h = maxY - minY }
+  end
+  for _, dir in ipairs({ "row", "column" }) do
+    local start, size = dir == "row" and "x" or "y", dir == "row" and "w" or "h"
+    local sorted = { table.unpack(rects) }
+    table.sort(sorted, function(a, b) return a[start] < b[start] end)
+    local groups, current, reach = {}, {}, -math.huge
+    for _, r in ipairs(sorted) do
+      if #current > 0 and r[start] >= reach then
+        table.insert(groups, current)
+        current = {}
+      end
+      table.insert(current, r)
+      reach = math.max(reach, r[start] + r[size])
+    end
+    table.insert(groups, current)
+    if #groups > 1 then
+      local parts = {}
+      for _, group in ipairs(groups) do
+        local band = M.bands(group)
+        if not band then
+          return nil
+        end
+        table.insert(parts, band)
+      end
+      return { dir = dir, x = minX, y = minY, w = maxX - minX, h = maxY - minY, parts = parts }
+    end
+  end
+  return nil
+end
+
 -- ── Reading ────────────────────────────────────────────────────────────────
 
 local function parseOutputs(raw)
@@ -294,9 +425,8 @@ function M.write(sections, onDone, canCommit)
   end
 end
 
-function M.apply(outputs, rows)
+function M.apply(outputs, places)
   local sections = M.read()
-  local places = M.positions(rows)
   local changed = false
 
   local function set(section, field, value)
@@ -315,6 +445,9 @@ function M.apply(outputs, rows)
     else
       set(section, "position", string.format("[%d, %d]", place.x, place.y))
       set(section, "enabled", nil)
+      -- Keep the in-memory model in step with what was written, so later
+      -- edits build on the layout they just applied.
+      output.x, output.y = place.x, place.y
     end
   end
   return sections, changed
@@ -376,6 +509,31 @@ function M.rows(outputs)
     table.insert(current, output)
   end
   return rows
+end
+
+-- Live placements of every enabled output.
+function M.livePositions(outputs)
+  local places = {}
+  for _, output in ipairs(outputs) do
+    if output.enabled and output.currentMode ~= nil then
+      places[output.name] = { x = output.x, y = output.y }
+    end
+  end
+  return places
+end
+
+-- True when enabled outputs already sit where row packing would put them.
+function M.packed(outputs)
+  local places = M.positions(M.rows(outputs))
+  for _, output in ipairs(outputs) do
+    if output.enabled and output.currentMode ~= nil then
+      local place = places[output.name]
+      if place == nil or place.x ~= output.x or place.y ~= output.y then
+        return false
+      end
+    end
+  end
+  return true
 end
 
 -- Displays stay edge to edge within each row. Shorter rows are centred under

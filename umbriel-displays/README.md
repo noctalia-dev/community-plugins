@@ -92,11 +92,12 @@ written and applied immediately.
 adaptive sync, HDR and its SDR reference white, tearing, direct scanout, the
 workspace inventory and axis, and the initial scrolling column width. The
 header back button or Escape returns to the main panel, as it does from the
-arrangement. Changing rotation repacks adjacent displays using their new
-logical width and height, so they remain edge to edge.
+arrangement. Changing rotation repacks a row-packed layout using the new
+logical width and height, so adjacent displays remain edge to edge; a custom
+free arrangement keeps its positions.
 
 **`arrange`** draws each enabled display to scale and in its current orientation
-(e.g., a display rotated 90° appears portrait). Drag one onto:
+(e.g., a display rotated 90° appears portrait). By default, drag one onto:
 
 - **another display** to trade their places;
 - a **slot between or beside** displays to insert it there;
@@ -106,6 +107,25 @@ logical width and height, so they remain edge to edge.
 Displays always land edge to edge within a row, and shorter rows are centered
 under the widest row. The canvas is a fixed frame: displays shrink to fit
 however many there are, rather than the window growing.
+
+Turn on **Fine-tune placement** to place displays at arbitrary logical
+coordinates instead. The canvas then draws the real rectangles of the live
+layout, with each display's gaps preserved. Dragging one onto another:
+
+- **center** swaps their top-left positions;
+- an **edge** places it flush on that side, centered on the target;
+- a **corner** places it flush on the adjacent side, aligned to the target's
+  matching edge;
+- dropping a tray chip on a tile places it flush to the tile's right (or on the
+  edge or corner zone it was dropped on).
+
+Click a tile to select it; the X and Y fields below the canvas apply on Enter
+or **Apply**, and the arrow buttons move it by the chosen step (1, 10 or 100
+px, default 10). Overlapping positions are rejected with the colliding
+display's name, and accepted placements are normalized so the arrangement's
+top-left sits at `0, 0`. If the layout cannot be cut into rows and columns (a
+pinwheel), the tiles are shown side by side with a note instead. The toggle is
+off by default on each plugin load and is not a persistent setting.
 
 ## Settings
 
@@ -150,10 +170,12 @@ however many there are, rather than the window growing.
 - **Overlap recovery.** When enabled displays overlap, the watchdog writes packed
   positions to `outputs_path`, preserving row and left-to-right order without
   changing enabled flags. Non-overlapping layouts are left alone.
-- **Limitations.** No mirroring: Umbriel cannot clone an output. Displays are
-  edge to edge within each row, and rows are centered, so a deliberate custom
-  pixel offset has to be written by hand. Positions are normalised so the
-  top-left of the arrangement sits at `0, 0`; Umbriel accepts negative
-  coordinates, but the origin carries no meaning, so a hand-written negative
-  layout is rewritten to the equivalent one on a panel edit. Hotplug overlap
-  repairs and enablement changes are persistent.
+- **Limitations.** No mirroring: Umbriel cannot clone an output. In the
+  default arrange mode displays are edge to edge within each row and rows are
+  centered; use **Fine-tune placement** for custom pixel offsets. Positions
+  are normalised so the top-left of the arrangement sits at `0, 0`; Umbriel
+  accepts negative coordinates, but the origin carries no meaning, so a
+  hand-written negative layout is rewritten to the equivalent one on a panel
+  edit. Panel and advanced edits repack a row-packed layout but leave a custom
+  free arrangement's positions alone. Hotplug overlap repairs and enablement
+  changes are persistent.
