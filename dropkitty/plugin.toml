@@ -4,7 +4,7 @@
 
 id = "lowcache/dropkitty"
 name = "dropkitty"
-version = "0.2.1"
+version = "0.2.2"
 # 26: noctalia.getSetting (bar reserves). Also uses runAsync argv (24) and openSettings (15).
 plugin_api = 26
 author = "lowcache"

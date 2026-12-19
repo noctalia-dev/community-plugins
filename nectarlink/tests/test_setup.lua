@@ -74,7 +74,7 @@ end
 assert(used <= card.props.height, "setup content exceeds fixed panel height")
 assert(tree.props.width == 1072 and tree.props.height == 528)
 for _, action in ipairs({
-  { "Linux packages", "open_fork" },
+  { "Linux packages", "open_releases" },
   { "Open application", "open" },
   { "Check connection", "refresh" },
 }) do

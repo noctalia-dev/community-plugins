@@ -11,6 +11,7 @@
     "forbidden": "Todoist refused this request.",
     "network": "Could not reach Todoist.",
     "not_found": "Not found.",
+    "outbox_full": "Too many changes are waiting to sync. Reconnect before adding more.",
     "rate_limit": "Too many requests. Try again shortly.",
     "server": "Todoist returned an error.",
     "timeout": "The request timed out.",
@@ -24,8 +25,16 @@
     "open_manager": "Open Todoist panel"
   },
   "notify": {
+    "complete": "Complete",
     "created": "Task added",
     "failed": "Could not add the task",
+    "missed": "{count} more reminders were missed",
+    "open": "Open panel",
+    "overdue_body": "{titles}",
+    "overdue_title": "{count} overdue",
+    "snooze": "Snooze 10 min",
+    "tomorrow_body": "{count} tasks due tomorrow",
+    "tomorrow_title": "Due tomorrow",
     "unknown": "Task outcome unknown"
   },
   "priority": {
@@ -36,6 +45,10 @@
     "p4": "Priority 4"
   },
   "settings": {
+    "apply_defaults": {
+      "description": "Pre-select the default project, labels and priority in the panel's task composer. Quick Add in the launcher is unchanged.",
+      "label": "Apply defaults in the composer"
+    },
     "cache_tasks": {
       "description": "Stores the last loaded tasks in plain text on this computer so the panel can paint before the first request.",
       "label": "Keep tasks locally"
@@ -43,6 +56,10 @@
     "confirm_delete": {
       "description": "Ask for confirmation in the panel before a task is deleted.",
       "label": "Confirm before deleting"
+    },
+    "daily_digest": {
+      "description": "Send one notification a day listing the number of overdue tasks.",
+      "label": "Daily overdue digest"
     },
     "default_labels": {
       "description": "Shown as a capture hint. Todoist parses projects and labels from the task text.",
@@ -56,13 +73,32 @@
       "description": "Shown as a capture hint. Todoist parses #project from the task text.",
       "label": "Default project"
     },
+    "digest_time": {
+      "description": "Local time for the daily overdue digest, as HH:MM.",
+      "label": "Digest time"
+    },
     "max_retries": {
       "description": "How many times a failed read is retried. Creating a task is never retried.",
       "label": "Automatic retries"
     },
+    "offline_mode": {
+      "description": "What the panel does when Todoist cannot be reached. Queue creates tasks and completes locally and sends them when the connection returns; Read only shows the last loaded data.",
+      "label": "When offline",
+      "off": "Ignore",
+      "queue": "Read and queue changes",
+      "read": "Read cached data"
+    },
     "quick_add_description": {
       "description": "Show a description input field when creating tasks in the panel.",
       "label": "Description in Quick Add"
+    },
+    "reminder_lead_minutes": {
+      "description": "How many minutes before a timed due date to notify. 0 means at the due time.",
+      "label": "Remind me before"
+    },
+    "reminders_enabled": {
+      "description": "Notify before timed due dates and remind you about overdue tasks. Notifications are toasts and are not kept in a history.",
+      "label": "Reminders"
     },
     "token": {
       "description": "Stored as plain text in Noctalia's settings. Prefer a token file or the TODOIST_API_TOKEN environment variable.",
@@ -71,6 +107,10 @@
     "token_file": {
       "description": "Path to a file holding your Todoist API token. Either the bare token or a line like TODOIST_API_TOKEN = xxx works.",
       "label": "Token file"
+    },
+    "tomorrow_preview": {
+      "description": "Send one notification a day with the number of tasks due tomorrow.",
+      "label": "Tomorrow preview"
     }
   },
   "ui": {
@@ -80,6 +120,24 @@
       },
       "close": "Close",
       "complete": "Complete",
+      "complete_subtasks": "Complete (+{count})",
+      "composer": {
+        "close": "Close picker",
+        "create": "Create \"{name}\"",
+        "due": "Due",
+        "due_ph": "e.g. tomorrow 9am",
+        "filter_ph": "Filter...",
+        "labels": "Labels",
+        "no_labels": "No labels",
+        "no_project": "Any project",
+        "no_section": "No section",
+        "none": "None",
+        "priority": "Priority",
+        "project": "Project",
+        "section": "Section",
+        "section_needs_project": "Pick a project first",
+        "token_cleared": "Added from text."
+      },
       "copy_link": "Copy link",
       "delete": {
         "confirm": "Delete \"{content}\"?",
@@ -144,6 +202,13 @@
         "today": "Today"
       },
       "not_configured": "Add a Todoist API token in Settings.",
+      "offline": {
+        "banner": "Offline - showing data from {time}",
+        "banner_nodata": "Offline - no data loaded yet",
+        "queued": "Saved offline. It will be sent when the connection returns.",
+        "retry": "Retry",
+        "sync_failed": "A saved task could not be sent: {kind}"
+      },
       "onboarding": {
         "step1_btn": "Get API Token",
         "step1_desc": "Log into Todoist and copy your personal API token from Developer settings.",
@@ -155,6 +220,7 @@
         "welcome_title": "Welcome to Todoist Manager"
       },
       "open_in_todoist": "Open in Todoist",
+      "pending": "Pending sync",
       "ping": "Check connection",
       "projects": {
         "empty": "No projects found.",
@@ -172,6 +238,23 @@
       },
       "refresh": "Refresh",
       "reopen": "Reopen",
+      "search": {
+        "clear": "Close search",
+        "empty": "No matching tasks.",
+        "hint": "Results come from the tasks already loaded; a remote search runs after a short pause.",
+        "local": "loaded tasks",
+        "placeholder": "Search tasks...",
+        "results": "{count} results · {source}",
+        "server": "all tasks",
+        "tooltip": "Search tasks"
+      },
+      "select": {
+        "clear": "Clear",
+        "count": "{count} selected",
+        "exit": "Done",
+        "partial": "{done} completed, {failed} failed",
+        "tooltip": "Select tasks"
+      },
       "settings": "Settings",
       "status": {
         "fail": "Last check failed: {kind}",
@@ -179,6 +262,8 @@
         "unknown": "Not checked yet."
       },
       "subtask": "Sub-task",
+      "subtask_add": "Add sub-task",
+      "subtask_placeholder": "Sub-task title...",
       "tasks": {
         "completed_empty": "No completed tasks in the last 7 days.",
         "empty": "Nothing here."
@@ -186,7 +271,8 @@
       "title": "Todoist",
       "undo": {
         "action": "Undo",
-        "completed": "Completed: {content}"
+        "completed": "Completed: {content}",
+        "completed_many": "Completed {count} tasks"
       },
       "updated": "Updated {time}"
     }

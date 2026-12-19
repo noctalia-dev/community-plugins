@@ -4,14 +4,16 @@
 -- the native Noctalia wallpaper API. Also captures each source's caption and
 -- publishes it as "today" state for widget.luau/panel.luau/desktop_widget.luau.
 
-local CHECK_INTERVAL_MS = 10 * 60 * 1000
+local CHECK_INTERVAL_MS = 60 * 60 * 1000
 local RETENTION_SECONDS = 5 * 24 * 60 * 60
 local PLUGIN_CACHE_DIR = "daily-wallpaper"
 
 local checking = false
-local lastAppliedPath = ""
+local refreshPending = false
 local lastCheckedKey = ""
 local lastErrorNotificationDate = ""
+
+local fetchAndApply
 
 noctalia.setUpdateInterval(CHECK_INTERVAL_MS)
 
@@ -43,8 +45,23 @@ local function downloadDir()
   return noctalia.expandPath(`{noctalia.wallpaperDirectory()}/{PLUGIN_CACHE_DIR}`)
 end
 
-local function cachePath(prefix, date)
-  return `{downloadDir()}/{prefix}-{date}.jpg`
+local function findCachedWallpaper(dir, stem)
+  local legacyName = stem .. ".jpg"
+  local revisionPrefix = stem .. "-r"
+  local cachedName
+  local latestRevision = 0
+  for _, name in ipairs(noctalia.listDir(dir) or {}) do
+    if name == legacyName and cachedName == nil then
+      cachedName = name
+    elseif name:sub(1, #revisionPrefix) == revisionPrefix then
+      local revision = tonumber(name:sub(#revisionPrefix + 1):match("^(%d+)%.jpg$"))
+      if revision and revision > latestRevision then
+        cachedName = name
+        latestRevision = revision
+      end
+    end
+  end
+  return cachedName and `{dir}/{cachedName}`, latestRevision
 end
 
 local function decodeHtml(value)
@@ -101,10 +118,9 @@ local function absoluteNasaUrl(url)
   return `https://www.nasa.gov/{url}`
 end
 
-local function applyWallpaper(path, downloaded)
+local function applyWallpaper(path, key, downloaded)
   noctalia.setWallpaper(path)
-  lastAppliedPath = path
-  lastCheckedKey = `{source()}:{todayString()}`
+  lastCheckedKey = key
   noctalia.state.set("status", {
     state = "applied",
     path = path,
@@ -113,7 +129,7 @@ local function applyWallpaper(path, downloaded)
   noctalia.log(`Daily Wallpaper applied: {path}`)
 end
 
-local function cleanupOldWallpapers(dir)
+local function cleanupOldWallpapers(dir, keepPath)
   local entries = noctalia.listDir(dir)
   if type(entries) ~= "table" then
     return
@@ -121,8 +137,10 @@ local function cleanupOldWallpapers(dir)
 
   local cutoff = os.time() - RETENTION_SECONDS
   for _, name in ipairs(entries) do
-    if name:match("^bing%-.+%-%d%d%d%d%-%d%d%-%d%d%.jpg$") or name:match("^nasa%-%d%d%d%d%-%d%d%-%d%d%.jpg$") then
-      local path = `{dir}/{name}`
+    local baseName = name:gsub("%-r%d+%.jpg$", ".jpg")
+    local path = `{dir}/{name}`
+    if path ~= keepPath and (baseName:match("^bing%-.+%-%d%d%d%d%-%d%d%-%d%d%.jpg$")
+        or baseName:match("^nasa%-%d%d%d%d%-%d%d%-%d%d%.jpg$")) then
       local info = noctalia.fileInfo(path)
       if type(info) == "table" and type(info.mtime) == "number" and info.mtime < cutoff then
         noctalia.removeFile(path)
@@ -131,8 +149,15 @@ local function cleanupOldWallpapers(dir)
   end
 end
 
-local function fail(message)
+local function finishCheck()
   checking = false
+  if refreshPending then
+    refreshPending = false
+    fetchAndApply(true)
+  end
+end
+
+local function fail(message)
   noctalia.state.set("status", {
     state = "error",
     message = message,
@@ -143,9 +168,10 @@ local function fail(message)
     noctalia.notifyError(noctalia.tr("notify.failed"), message)
   end
   noctalia.log(`Daily Wallpaper failed: {message}`)
+  finishCheck()
 end
 
-local function downloadAndApply(primaryUrl, fallbackUrl, dest)
+local function downloadAndApply(primaryUrl, fallbackUrl, dir, dest, key)
   local function tryDownload(url, fallback)
     if type(url) ~= "string" or url == "" then
       if fallback ~= "" then
@@ -158,10 +184,10 @@ local function downloadAndApply(primaryUrl, fallbackUrl, dest)
 
     local started = noctalia.download(url, dest, function(ok)
       if ok then
-        checking = false
-        cleanupOldWallpapers(downloadDir())
-        applyWallpaper(dest, true)
+        cleanupOldWallpapers(dir, dest)
+        applyWallpaper(dest, key, true)
         noctalia.notify(noctalia.tr("notify.applied"), dest)
+        finishCheck()
         return
       end
 
@@ -205,7 +231,7 @@ local function resolveBing(locale, done)
     local link = (type(first.copyrightlink) == "string" and first.copyrightlink ~= "")
         and first.copyrightlink or ""
 
-    done(`bing-{locale}`, `https://www.bing.com{urlBase}_UHD.jpg`, `https://www.bing.com{urlBase}_1920x1080.jpg`,
+    done(`https://www.bing.com{urlBase}_UHD.jpg`, `https://www.bing.com{urlBase}_1920x1080.jpg`,
       { title = title, credit = credit, link = link })
   end)
 
@@ -254,7 +280,7 @@ local function resolveNasa(done)
       return
     end
 
-    done("nasa", primary, fallback,
+    done(primary, fallback,
       { title = decodeHtml(caption or ""), credit = "", link = link or "" })
   end)
 
@@ -263,27 +289,23 @@ local function resolveNasa(done)
   end
 end
 
-local function fetchAndApply(force)
+fetchAndApply = function(force)
   if checking then
+    refreshPending = refreshPending or force
     return
   end
 
   local selectedSource = source()
   local date = todayString()
   local locale = normalizeLocale(noctalia.getConfig("locale"))
-  local key = `{selectedSource}:{date}`
+  local cachePrefix = selectedSource == "bing" and `bing-{locale}` or selectedSource
+  local stem = `{cachePrefix}-{date}`
+  local dir = downloadDir()
+  local key = `{dir}/{stem}`
   if not force and key == lastCheckedKey then
     return
   end
-
-  local cachePrefix = selectedSource == "bing" and `bing-{locale}` or selectedSource
-  local dest = cachePath(cachePrefix, date)
-  if not force and dest == lastAppliedPath then
-    lastCheckedKey = key
-    return
-  end
-
-  local dir = downloadDir()
+  lastCheckedKey = ""
   local ok, err = noctalia.mkdirAll(dir)
   if not ok then
     fail(`Could not create download directory: {err or dir}`)
@@ -296,26 +318,25 @@ local function fetchAndApply(force)
     source = selectedSource,
   })
 
-  if not force and noctalia.fileExists(dest) then
-    checking = false
-    cleanupOldWallpapers(dir)
-    applyWallpaper(dest, false)
-    -- Cached image, but this process may not have its caption yet.
-    local function onInfoOnly(_prefix, _primaryUrl, _fallbackUrl, info)
-      publishToday(selectedSource, date, info)
-    end
-    if selectedSource == "nasa" then
-      resolveNasa(onInfoOnly)
-    else
-      resolveBing(locale, onInfoOnly)
-    end
-    return
+  local cachedPath, latestRevision = findCachedWallpaper(dir, stem)
+  local useCache = cachedPath ~= nil and not force
+  if useCache then
+    cleanupOldWallpapers(dir, cachedPath)
+    applyWallpaper(cachedPath, key, false)
   end
 
-  local function onResolved(prefix, primaryUrl, fallbackUrl, info)
+  local function onResolved(primaryUrl, fallbackUrl, info)
     publishToday(selectedSource, date, info)
-    local resolvedDest = cachePath(prefix, date)
-    downloadAndApply(primaryUrl, fallbackUrl, resolvedDest)
+    if useCache then
+      finishCheck()
+      return
+    end
+
+    -- GLUE: Noctalia skips reloading the active wallpaper path. Keep downloaded
+    -- images at distinct paths until the host can reload an overwritten file.
+    local revision = math.max(os.time(), latestRevision + 1)
+    local dest = `{dir}/{stem}-r{revision}.jpg`
+    downloadAndApply(primaryUrl, fallbackUrl, dir, dest, key)
   end
 
   if selectedSource == "nasa" then
@@ -330,13 +351,11 @@ function update()
 end
 
 function onConfigChanged()
-  lastCheckedKey = ""
   fetchAndApply(true)
 end
 
 function onIpc(event, _payload)
   if event == "refresh" then
-    lastCheckedKey = ""
     fetchAndApply(true)
   end
 end

@@ -40,7 +40,7 @@ noctalia = {
     assert(req.method == "GET", "warmup must never dispatch actions")
     reads[path] = (reads[path] or 0) + 1
     local data = path == "/v1/devices" and {
-      devices = devices, pageCacheV2 = v2, privateMessages = true, localMessageThreads = true,
+      api = 2, devices = devices, pageCacheV2 = v2, privateMessages = true, localMessageThreads = true,
     }
       or (
         path == "/v1/sessions" and { devices = {} }

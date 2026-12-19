@@ -25,13 +25,22 @@ local usage = require("./usage.luau")
 -- The Space tab's body.
 local space = require("./space.luau")
 space.onSearchHere = function(path) onSearchHere(path) end
+space.onSearchContent = function(path) onSearchContent(path) end
 
--- Which tab is showing: "search" | "space". Reset to search on every open.
+-- The Content tab's body (text search inside files).
+local content = require("./content.luau")
+
+-- Which tab is showing: "search" | "space" | "content".
 local activeTab = "search"
 
 -- The Space tab can be turned off in the settings (nil = on).
 local function spaceOn()
     return noctalia.getConfig("space_enabled") ~= false
+end
+
+-- The Content tab can be turned off in the settings (nil = on).
+local function contentOn()
+    return noctalia.getConfig("content_enabled") ~= false
 end
 
 -- Plugin version read from plugin.toml; empty when unreadable.
@@ -91,7 +100,7 @@ local spinnerTicking = false
 -- The frame tick has three users: the spinner, a held arrow key and the
 -- Space tab's scan engine (space.step).
 local function syncFrameTick()
-    panel.setNeedsFrameTick(spinnerTicking or heldStep ~= 0 or (spaceOn() and space.needsTick()))
+    panel.setNeedsFrameTick(spinnerTicking or heldStep ~= 0 or (spaceOn() and space.needsTick()) or (contentOn() and content.needsTick()))
 end
 
 local function setSpinnerTicking(on)
@@ -1019,35 +1028,63 @@ local function stopKeyRepeat()
     syncFrameTick()
 end
 
--- Tab bar under the header: Search and Space. The ids double as node keys.
-local TABS = { "search", "space" }
-local TAB_GLYPH = { search = "search", space = "chart-pie" }
+-- Tab bar under the header: Search, Space and Content. The ids double as node keys.
+local TABS = { "search", "content", "space" }
+local TAB_GLYPH = { search = "search", space = "chart-pie", content = "file-search" }
 
-local function setActiveTab(id)
-    if id == activeTab or (id == "space" and not spaceOn()) then
+local function tabEnabled(id)
+    return id == "search" or (id == "space" and spaceOn()) or (id == "content" and contentOn())
+end
+
+-- One state file: the tab and the Content tab's query, folder and options.
+local lastStateText = ""
+local function saveState()
+    local dir = shared.dataDir()
+    if dir == nil then
         return
     end
+    local text = noctalia.json.encode({ tab = activeTab, content = content.snapshot() })
+    if text ~= nil and text ~= lastStateText then
+        lastStateText = text
+        noctalia.writeFile(dir .. "/last-state.json", text)
+    end
+end
+
+local function setActiveTab(id)
+    if id == activeTab or not tabEnabled(id) then
+        return
+    end
+    local leaving = activeTab
     activeTab = id
     stopKeyRepeat()
+    if leaving == "content" then
+        content.onClose() -- a running search is stopped
+    end
     if id == "space" then
         space.onOpen(render)
     elseif spaceOn() then
         space.onClose() -- its scan events stop re-rendering this tab
     end
+    if id == "content" then
+        content.onOpen(render, saveState)
+    end
+    saveState()
     render()
 end
 
 local function tabSelector()
     local buttons = {}
     for _, id in ipairs(TABS) do
-        table.insert(buttons, ui.button({
-            key = "tab-" .. id,
-            glyph = TAB_GLYPH[id],
-            text = shared.tr("tab_" .. id),
-            variant = "ghost", controlSize = "sm", flexGrow = 1,
-            selected = (activeTab == id),
-            onClick = function() setActiveTab(id) end,
-        }))
+        if tabEnabled(id) then
+            table.insert(buttons, ui.button({
+                key = "tab-" .. id,
+                glyph = TAB_GLYPH[id],
+                text = shared.tr("tab_" .. id),
+                variant = "ghost", controlSize = "sm", flexGrow = 1,
+                selected = (activeTab == id),
+                onClick = function() setActiveTab(id) end,
+            }))
+        end
     end
     return ui.row({ key = "tabs", gap = 4, align = "center" }, buttons)
 end
@@ -1080,6 +1117,12 @@ render = function()
         }))
         return
     end
+    if activeTab == "content" and contentOn() then
+        panel.render(ui.column({ flexGrow = 1, gap = 12, align = "stretch" }, {
+            header, tabSelector(), content.render(),
+        }))
+        return
+    end
 
     local children = {
         header,
@@ -1094,7 +1137,7 @@ render = function()
     if extras ~= nil then
         table.insert(children, 4, extras) -- under the syntax line (children: header, input, syntax, modes)
     end
-    if spaceOn() then
+    if spaceOn() or contentOn() then
         table.insert(children, 2, tabSelector())
     end
 
@@ -1237,6 +1280,16 @@ function onOpen(_context)
         shared.ranking = shared.readRanking(dir)
         showUsage = readShowUsage(dir)
         loadHistory()
+        -- The tab of the last run comes back. Space is not restored: it starts a scan.
+        local saved = noctalia.json.decode(noctalia.readFile(dir .. "/last-state.json") or "")
+        if type(saved) == "table" then
+            lastStateText = noctalia.readFile(dir .. "/last-state.json")
+            content.restore(saved.content)
+            if saved.tab == "content" and contentOn() then
+                activeTab = "content"
+                content.onOpen(render, saveState)
+            end
+        end
         -- Load the last usage measurement.
         if usage.load(dir) then
             usage.writeSvg(
@@ -1263,6 +1316,7 @@ function onClose()
     if spaceOn() then
         space.onClose()
     end
+    content.onClose() -- stops a running search
     panel.setNeedsFrameTick(false)
 end
 
@@ -1270,6 +1324,10 @@ end
 function onFrameTick(deltaMs)
     if spaceOn() and space.needsTick() then
         space.step()
+        syncFrameTick()
+    end
+    if contentOn() and content.needsTick() then
+        content.step()
         syncFrameTick()
     end
     if heldStep ~= 0 then
@@ -1307,6 +1365,14 @@ function onConfigChanged()
     else
         space.onDisabled() -- a scan left running by a closed panel
     end
+    if not contentOn() then
+        content.onDisabled()
+        if activeTab == "content" then
+            activeTab = "search"
+            stopKeyRepeat()
+            render()
+        end
+    end
     if fzfMissing or indexing then
         return
     end
@@ -1340,7 +1406,7 @@ end
 -- while the query input has focus; typing still goes to the input.
 function onKey(chord, pressed)
     local step = KEY_STEPS[chord]
-    if step == nil or (activeTab == "space" and spaceOn()) then
+    if step == nil or (activeTab == "space" and spaceOn()) or (activeTab == "content" and contentOn()) then
         return
     end
     if not pressed then
@@ -1392,6 +1458,15 @@ function onSearchHere(path)
     setActiveTab("search")
     render()
     runSearch()
+end
+
+-- The Space tab's "search the contents here": the Content tab starts in that folder.
+function onSearchContent(path)
+    if not contentOn() or not content.setFolder(path) then
+        return
+    end
+    setActiveTab("content")
+    render()
 end
 
 -- The strip's ✕: lifts the folder restriction.
@@ -1471,6 +1546,14 @@ function onResultMenu(action, context)
     elseif action == "copy_name" then
         copyName(context)
     end
+end
+
+-- Same for the Content tab's matches; the logic lives in content.luau.
+function onContentMenu(action, context)
+    if not contentOn() then
+        return
+    end
+    content.menuAction(action, context)
 end
 
 -- Global because openContextMenu names its handler; the logic lives in space.luau.

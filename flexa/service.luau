@@ -46,6 +46,7 @@ local function writeStartupConfig(cfg)
 	end
 end
 
+local backendStarted = false
 local backendReady = false
 local cmdTarget = dataDir
 local pendingScan = false
@@ -83,6 +84,9 @@ local function triggerScan()
 end
 
 local function startBackend()
+	if backendStarted then
+		return
+	end
 	if not noctalia.commandExists("python3") then
 		noctalia.notifyError(noctalia.tr("title"), "python3 is required for Flexa.")
 		noctalia.state.set("backendError", "missing_python3")
@@ -96,7 +100,7 @@ local function startBackend()
 
 	writeStartupConfig(readSettings())
 	noctalia.state.set("backendError", nil)
-	local cmd = "python3 " .. shq(backendPath) .. " serve " .. shq(dataDir)
+	local cmd = "exec python3 -B " .. shq(backendPath) .. " serve " .. shq(dataDir)
 	local ok = noctalia.runStream(cmd, function(line: string)
 		local msg, err = noctalia.json.decode(line)
 		if type(msg) ~= "table" then
@@ -141,7 +145,9 @@ local function startBackend()
 		end
 	end)
 
-	if not ok then
+	if ok then
+		backendStarted = true
+	else
 		noctalia.notifyError(noctalia.tr("title"), "Failed to start Flexa audio backend.")
 		noctalia.state.set("backendError", "spawn_failed")
 	end
@@ -190,7 +196,11 @@ function onIpc(event: string, payload: string?)
 end
 
 function onExit(_signal: number, _reason: string)
+	if backendReady then
+		sendBackend({ action = "shutdown" })
+	end
 	backendReady = false
+	backendStarted = false
 end
 
 startBackend()

@@ -135,6 +135,15 @@
       "description": "The glyph shown for the Claude Cockpit widget on the bar.",
       "label": "Bar glyph"
     },
+    "orientation": {
+      "description": "Vertical stacks the widget for a left or right bar. Auto detects it; pick a value if the layout is wrong.",
+      "label": "Bar orientation",
+      "options": {
+        "auto": "Auto",
+        "horizontal": "Horizontal",
+        "vertical": "Vertical"
+      }
+    },
     "terminal": {
       "description": "Command to open a terminal for resuming a session. Empty uses the system's own terminal discovery.",
       "label": "Terminal command"

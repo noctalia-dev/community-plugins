@@ -1,6 +1,10 @@
 --!nonstrict
 local M = {}
 
+function M.privatePage(page)
+  return page == "messages" or page == "calls" or page == "photos"
+end
+
 function M.chatThread(thread)
   return type(thread) == "string" and thread:sub(1, 5) == "chat:"
 end

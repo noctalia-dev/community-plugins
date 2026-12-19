@@ -17,7 +17,7 @@ local M = {}
 
 local pageText = { "notice", "appScope" }
 local pageFlags = {
-  "more", "reply", "dial", "control", "smsIncomplete", "localChatsIncomplete", "photoDetailsIncomplete",
+  "more", "reply", "dial", "control", "log", "smsIncomplete", "localChatsIncomplete", "photoDetailsIncomplete",
 }
 local itemText = { "title", "subtitle", "kind", "number", "thumbnailPath", "iconPath", "appScope" }
 local itemNumbers = { "date", "size", "duration" }

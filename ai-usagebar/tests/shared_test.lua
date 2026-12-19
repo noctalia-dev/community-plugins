@@ -1,6 +1,4 @@
--- Regression tests for shared date parsing. Run with a timezone that observes DST:
---
---   TZ=America/New_York lua tests/shared_test.lua
+-- Run with an explicit TZ, including America/New_York, to cover DST boundaries.
 
 assert(os.getenv("TZ") ~= nil, "run with an explicit TZ, including America/New_York")
 
@@ -16,8 +14,9 @@ local noctalia = {
         trim = function(value) return tostring(value):match("^%s*(.-)%s*$") end,
     },
 }
+local dateConversions = 0
 local clock = setmetatable({ time = function(date)
-    if date ~= nil then return os.time(date) end
+    if date ~= nil then dateConversions = dateConversions + 1; return os.time(date) end
     return 1792166400
 end }, { __index = os })
 local env = setmetatable({ noctalia = noctalia, os = clock }, { __index = _G })
@@ -259,8 +258,6 @@ assert(shared.balanceText({ id = "deepseek", metrics = {}, sections = {
     { type = "text", label = "Balance", value = "credentials error: no API key" },
 } }) == nil, "an error line is not a balance")
 
-io.write("ok: shared timestamps, availability, and provider order\n")
-
 assert(type(shared.metricWindow) == "function", "quota window classifier must exist")
 assert(shared.metricWindow({ window_secs = 2592000, label = "Weekly" }) == "monthly", "duration must distinguish month from week")
 assert(shared.metricWindow({ label = "Codex weekly" }) == "weekly", "label-only weekly quota")
@@ -410,3 +407,91 @@ assert(shared.unavailable(cachedMistral), "an undated rejected reading must rema
 assert(shared.providerGlyph("mistral") ~= "brain", "Mistral needs a provider glyph")
 assert(shared.providerDashboard("mistral@work") == "https://console.mistral.ai/",
     "Mistral accounts open the fixed provider dashboard")
+
+-- Repeated dates avoid conversions; eviction never changes the UTC result.
+do
+    local stamp = "2031-01-01T00:00:00Z"
+    local first = shared.parseIso(stamp)
+    local before = dateConversions
+    assert(shared.parseIso(stamp) == first and dateConversions == before,
+        "a repeated timestamp must reuse its parsed result")
+    for index = 1, 140 do
+        local expected = 1988150400 + index * 60
+        local value = os.date("!%Y-%m-%dT%H:%M:%SZ", expected)
+        assert(shared.parseIso(value) == expected, "cache eviction must preserve UTC dates")
+    end
+    before = dateConversions
+    assert(shared.parseIso(stamp) == first and dateConversions > before,
+        "the bounded timestamp cache must evict old entries without changing their value")
+    assert(shared.parseIso("not a timestamp") == nil, "cache use must preserve input validation")
+end
+
+-- Sorting evaluates each account's headline once and keeps stable ties.
+do
+    local original = shared.headline
+    local calls = 0
+    shared.headline = function(entry)
+        calls = calls + 1
+        return original(entry)
+    end
+    local entries = {}
+    for index = 1, 12 do
+        entries[index] = {id="openai@" .. index,status="ready",metrics={{percent=50}}}
+    end
+    local sorted = shared.entries({entries=entries})
+    assert(calls == #entries, "sorting must not recompute headlines inside comparisons")
+    for index, entry in ipairs(sorted) do assert(entry == entries[index], "equal quotas must keep CLI order") end
+    shared.headline = original
+end
+do
+    assert(shared.cornerRadius(10) == 10, "hosts without a settings getter retain the base radius")
+    for _, case in ipairs({{0,0},{0.2,2},{1,10},{1.5,15},{-1,0},{"invalid",10},{math.huge,10}}) do
+        noctalia.getSetting = function(key)
+            assert(key == "shell.corner_radius_scale")
+            return case[1]
+        end
+        assert(shared.cornerRadius(10) == case[2], "corner radius must safely follow shell scale")
+    end
+    noctalia.getSetting = nil
+end
+
+-- parseIso runs for every reset_at and fetched_at on every bar tick, so results
+-- are memoized. A cached answer must match a fresh parse and skip os.time.
+do
+    local realTime = clock.time
+    local timeCalls = 0
+    clock.time = function(...)
+        timeCalls = timeCalls + 1
+        return realTime(...)
+    end
+
+    local stamp = "2024-07-10T12:00:00Z"
+    local first = shared.parseIso(stamp)
+    timeCalls = 0
+    local second = shared.parseIso(stamp)
+    assert(second == first and second == 1720612800, "a cached timestamp must parse to the same instant")
+    assert(timeCalls == 0, "a cached timestamp must not reach os.time again, got " .. timeCalls .. " calls")
+
+    -- Malformed stamps are not cached as a value: they stay missing data.
+    assert(shared.parseIso("2026-02-30T00:00:00Z") == nil, "malformed stamps stay nil")
+    assert(shared.parseIso("2026-02-30T00:00:00Z") == nil, "malformed stamps stay nil when repeated")
+
+    -- Fill past the 128-entry bound: the cache resets instead of growing, and
+    -- every answer after the reset is still a correct parse.
+    local base = 1767225600 -- 2026-01-01T00:00:00Z
+    for minute = 0, 299 do
+        local value = string.format("2026-01-01T%02d:%02d:00Z", math.floor(minute / 60), minute % 60)
+        assert(shared.parseIso(value) == base + minute * 60, "wrong instant while filling the cache: " .. value)
+    end
+    timeCalls = 0
+    assert(shared.parseIso(stamp) == 1720612800, "an evicted timestamp must parse again correctly")
+    assert(timeCalls > 0, "the cache must have been bounded and evicted the oldest batch")
+    for minute = 0, 299 do
+        local value = string.format("2026-01-01T%02d:%02d:00Z", math.floor(minute / 60), minute % 60)
+        assert(shared.parseIso(value) == base + minute * 60, "wrong instant on a second pass: " .. value)
+    end
+
+    clock.time = realTime
+end
+
+io.write("ok: shared timestamps, availability, and provider order\n")

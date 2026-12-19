@@ -4,6 +4,7 @@
 -- sends the raw text to Todoist. Never touches the network on a keystroke -
 -- search runs over the snapshot the service already published.
 local dates = require("./lib/dates.luau")
+local snapshotLib = require("./lib/snapshot.luau")
 
 local MAX_MATCHES = 6
 
@@ -29,37 +30,16 @@ local function sendCmd(op, args)
 end
 
 local function errText(err)
-	local kind = (type(err) == "table" and err.kind) or "server"
-	local key = "err." .. tostring(kind)
-	local s = noctalia.tr(key)
-	if s == key then
-		return noctalia.tr("err.server")
-	end
-	return s
+	return snapshotLib.errText(err)
 end
 
 local function projectName(id)
-	for _, p in ipairs(snap.projects or {}) do
-		if p.id == id then
-			return p.name
-		end
-	end
-	return nil
+	return snapshotLib.projectName(snap, id)
 end
 
 -- Every task the service has cached, de-duplicated across views.
 local function candidates()
-	local seen = {}
-	local out = {}
-	for _, v in pairs(snap.views or {}) do
-		for _, t in ipairs(v.tasks or {}) do
-			if not seen[t.id] then
-				seen[t.id] = true
-				out[#out + 1] = t
-			end
-		end
-	end
-	return out
+	return snapshotLib.candidates(snap)
 end
 
 local function subtitleFor(t)

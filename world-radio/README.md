@@ -19,7 +19,7 @@ mpv-mpris.
   time the panel opens. Below them, genre and decade chips, then a searchable
   list of every country sorted by station count with each country's flag.
 - **Tappable stat cards** - tap **Total stations** to open every station in
-  the directory ordered by votes (`Load more` fetches the next 100), or tap
+  the directory ordered by votes (40 per page), or tap
   **Total countries** to open the full country list (paginated 50 at a time).
 - **Paged country list** - the dashboard's "All countries" drawer and the
   **All countries** view render 50 countries at a time with a `Load more`
@@ -27,7 +27,7 @@ mpv-mpris.
 - **Per-country stations** - tap a country to list its stations ordered by
   votes. A search box above the list filters them by name, and rows show the
   station's favicon (downloaded on demand), codec, bitrate and vote count,
-  with a `Load more` button for the next page (100 stations per page).
+  with arrows to move between pages of 40 stations.
 - **Favorites** - star any station to save it; all favorites live in one
   place and are persisted to disk.
 - **Local radios** - add your own stations by URL (name is optional and
@@ -82,6 +82,8 @@ automatically falls back to `ffplay` (provided by `ffmpeg`), also expected on
   media panel keeps saying nothing is playing.
 - `glib2` - provides `gdbus` (declared dependency). The background service uses
   it to call MPRIS Next/Previous on mpv.
+- `perl` - only used by the optional Discord Rich Presence (declared
+  dependency). The bundled `discord-ipc.pl` needs core modules only.
 - **Network** - reaching `radio-browser.info` is required for the country
   list, the stats cards, all station lists and searches. No API key or
   account is needed; the service is a public, free API.
@@ -103,12 +105,12 @@ floating window centered on the screen by default.
    total of stations and countries with a count-up animation on open. Tap a
    country to open it.
 2. **All stations** - tap the **Total stations** card to browse the whole
-   directory ordered by votes (100 per page). Tap **Total countries** to open
-   the full country list (50 per page). Use `Load more` to fetch the next
-   page.
+   directory ordered by votes (40 per page). Tap **Total countries** to open
+   the full country list (50 per page, `Load more` for the next ones). Use the
+   arrows to move between station pages.
 3. **Country view** - type in the search box to filter stations by name, tap
    the play button on a station to start it (it becomes a stop button while
-   playing), the star to favorite it, or `Load more` for the next page.
+   playing), the star to favorite it, or the arrows to change page.
 4. **Favorites** - the star button in the header lists every station you
    starred.
 5. **Local radios** - the broadcast button in the header opens your saved
@@ -134,6 +136,22 @@ floating window centered on the screen by default.
 | ------------------ | ------- | -------- | ------------------------------------------------------- |
 | `glyph`            | `glyph` | `radio`  | Icon shown in the bar for the widget.                   |
 | `show_now_playing` | `bool`  | `false`  | Show the currently playing station name next to the icon (the tooltip always keeps it). |
+
+### Plugin
+
+| Setting             | Type     | Default | Description |
+| ------------------- | -------- | ------- | ----------- |
+| `discord_rpc`       | `bool`   | `false` | Show the station and current song as a "Listening to ..." Discord Rich Presence. |
+| `discord_client_id` | `string` | `""`    | Application ID from <https://discord.com/developers/applications>. Its name is shown in the activity header. |
+
+Discord Rich Presence is opt-in. When enabled, the `sync` service builds the
+activity: the current song (from the stream metadata) or the station name, the
+country flag, an album cover looked up on the iTunes Search API with a Deezer
+fallback, the station logo (checked first, since many radio-browser logos are
+dead links) and an "Open station" button. Luau has no socket API, so the bundled
+`discord-ipc.pl` (core Perl modules only) just holds the connection to the
+local Discord client. It runs only while something is playing, and exits when
+the option is turned off, playback stops, or Noctalia quits.
 
 ## IPC
 
@@ -200,6 +218,28 @@ turns each new id into an MPRIS Next (`dir = 1`) or Previous (`dir = -1`).
   so it stays readable even for streams that would otherwise report a generic
   `stream` title. The mini player reads the current song from the stream's own
   ICY metadata instead, so it does not depend on MPRIS titles.
+- **Discord Rich Presence** (only when `discord_rpc` is on; nothing below
+  happens otherwise):
+  - *Network* - for each new song, `https://itunes.apple.com/search` and, if
+    that misses, `https://api.deezer.com/search` are queried with the artist
+    and title to find an album cover. A cover is only used when both the
+    artist and the title match. The station logo URL is fetched once to check
+    that it is a real image, and when it is missing or dead,
+    `https://www.google.com/s2/favicons` is asked for the station site's
+    favicon. Results are cached in memory. Only image URLs are sent to
+    Discord, which loads them itself.
+  - *Process* - `perl discord-ipc.pl` is started while a station is playing
+    and holds the connection to Discord's local IPC socket
+    (`$XDG_RUNTIME_DIR/discord-ipc-*`, including the Flatpak/Snap/Vesktop
+    locations). It exits when the option is turned off, ~30 s after playback
+    stops, or when Noctalia exits. Process checks use `processMatches`, so no
+    extra commands are spawned.
+  - *Files* - the service writes the activity to
+    `$XDG_RUNTIME_DIR/noctalia-world-radio-discord.txt` (tmpfs) only when it
+    changes, and removes it when the option is turned off. Helper errors go to
+    `$XDG_RUNTIME_DIR/noctalia-world-radio-discord.log`.
+  - Pausing through MPRIS clears the presence (uses `noctalia.mediaPlayer()`,
+    plugin API 51; on older shells the presence just stays until Stop).
 
 ## License
 

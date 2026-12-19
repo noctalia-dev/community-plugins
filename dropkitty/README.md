@@ -128,7 +128,7 @@ To control the terminal itself, call the helper (see Usage).
 - The service, widget and launcher provider run only the bundled helper (`bin/dropkitty`), with the arguments shown in Usage plus `_settings key=value…` when settings or bar reserves change.
 - The helper starts kitty with `kitten quick-access-terminal --instance-group dropkitty`, a group separate from your other kitty windows and any other quick-access terminal. It controls that kitty through a remote-control socket limited to it (`allow_remote_control=socket-only`). kitty loads the bundled watcher (`bin/dropkitty-watcher.py`), which calls the helper on focus changes, finished commands (exit code, run time and command line) and the last window closing. `run` opens a tab with `kitten @ launch` and types the command with `kitten @ send-text`.
 - The helper sends its state changes as the IPC messages above, through `timeout 1 noctalia msg …` in the background. Failures are ignored, so the helper works without Noctalia.
-- Files: `$XDG_RUNTIME_DIR/dropkitty/`, holding settings, state, a lock and kitty's socket. Nothing else is written, and there are no network calls.
+- Files: `$XDG_RUNTIME_DIR/dropkitty/` for the live geometry, lock and kitty's socket, and `$XDG_STATE_HOME/dropkitty/settings` (default `~/.local/state`) for the settings copy, so the configured geometry survives a reboot. Nothing else is written, and there are no network calls.
 
 ### Known limits
 

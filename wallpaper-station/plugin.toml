@@ -1,0 +1,634 @@
+id = "ashmitw/wallpaper-station"
+name = "Wallpaper Station"
+version = "0.26.2"
+plugin_api = 56
+author = "ashmitw"
+license = "MIT"
+icon = "photo"
+description = "Wallpaper manager: local library, Wallhaven, weighted rotation, animated GIFs via awww, video to GIF."
+tags = ["wallpaper", "panel", "service", "bar", "shortcut", "animation", "theming", "hyprland", "fedora"]
+dependencies = ["awww", "ffmpeg", "ffprobe", "python3", "find", "coreutils", "hyprctl", "xdg-open", "gio"]
+
+# Settings, most important first. Every setting is also in the panel's Settings screen,
+# grouped in tabs (lib/ui/settings_view.luau).
+
+[[setting]]
+key = "rotation_enabled"
+type = "bool"
+label_key = "settings.rotation_enabled.label"
+description_key = "settings.rotation_enabled.description"
+default = false
+
+[[setting]]
+key = "interval_minutes"
+type = "int"
+label_key = "settings.interval_minutes.label"
+description_key = "settings.interval_minutes.description"
+default = 10
+visible_when = { key = "rotation_enabled", values = [true] }
+min = 1
+max = 1440
+
+[[setting]]
+key = "scope"
+type = "select"
+label_key = "settings.scope.label"
+description_key = "settings.scope.description"
+default = "all"
+visible_when = { key = "rotation_enabled", values = [true] }
+options = [
+  { value = "all", label_key = "settings.scope.options.all" },
+  { value = "per-monitor", label_key = "settings.scope.options.per-monitor" },
+]
+
+[[setting]]
+key = "library_folders"
+type = "string_list"
+label_key = "settings.library_folders.label"
+description_key = "settings.library_folders.description"
+default = ["~/Pictures/Wallpapers"]
+
+[[setting]]
+key = "api_key"
+type = "string"
+secret = true
+label_key = "settings.api_key.label"
+description_key = "settings.api_key.description"
+default = ""
+
+[[setting]]
+key = "renderer"
+type = "select"
+label_key = "settings.renderer.label"
+description_key = "settings.renderer.description"
+default = "hybrid"
+options = [
+  { value = "hybrid", label_key = "settings.renderer.options.hybrid" },
+  { value = "awww", label_key = "settings.renderer.options.awww" },
+  { value = "noctalia", label_key = "settings.renderer.options.noctalia" },
+]
+
+[[setting]]
+key = "default_layout"
+type = "select"
+label_key = "settings.default_layout.label"
+description_key = "settings.default_layout.description"
+default = "grid"
+options = [
+  { value = "grid", label_key = "settings.default_layout.options.grid" },
+  { value = "deck", label_key = "settings.default_layout.options.deck" },
+  { value = "strip", label_key = "settings.default_layout.options.strip" },
+  { value = "gallery", label_key = "settings.default_layout.options.gallery" },
+]
+
+[[setting]]
+key = "change_on_login"
+type = "bool"
+label_key = "settings.change_on_login.label"
+description_key = "settings.change_on_login.description"
+default = false
+visible_when = { key = "rotation_enabled", values = [true] }
+
+[[setting]]
+key = "pause_fullscreen"
+type = "bool"
+label_key = "settings.pause_fullscreen.label"
+description_key = "settings.pause_fullscreen.description"
+default = true
+visible_when = { key = "rotation_enabled", values = [true] }
+
+[[setting]]
+key = "include_gifs"
+type = "bool"
+label_key = "settings.include_gifs.label"
+description_key = "settings.include_gifs.description"
+default = true
+
+[[setting]]
+key = "recursive"
+type = "bool"
+label_key = "settings.recursive.label"
+description_key = "settings.recursive.description"
+default = true
+
+[[setting]]
+key = "save_folder"
+type = "folder"
+label_key = "settings.save_folder.label"
+description_key = "settings.save_folder.description"
+default = "~/Pictures/Wallpapers/Wallhaven"
+
+[[setting]]
+key = "auto_save"
+type = "select"
+label_key = "settings.auto_save.label"
+description_key = "settings.auto_save.description"
+default = "off"
+options = [
+  { value = "off", label_key = "settings.auto_save.options.off" },
+  { value = "wallhaven", label_key = "settings.auto_save.options.wallhaven" },
+  { value = "all", label_key = "settings.auto_save.options.all" },
+]
+
+[[setting]]
+key = "notify_on_change"
+type = "bool"
+label_key = "settings.notify_on_change.label"
+description_key = "settings.notify_on_change.description"
+default = false
+
+[[setting]]
+key = "color_source_output"
+type = "string"
+label_key = "settings.color_source_output.label"
+description_key = "settings.color_source_output.description"
+default = ""
+
+[[setting]]
+key = "monitor_names"
+type = "string_list"
+label_key = "settings.monitor_names.label"
+description_key = "settings.monitor_names.description"
+default = []
+
+[[setting]]
+key = "wallhaven_username"
+type = "string"
+label_key = "settings.wallhaven_username.label"
+description_key = "settings.wallhaven_username.description"
+default = ""
+
+[[setting]]
+key = "rotation_purity"
+type = "select"
+label_key = "settings.rotation_purity.label"
+description_key = "settings.rotation_purity.description"
+default = "sfw"
+options = [
+  { value = "sfw", label_key = "settings.rotation_purity.options.sfw" },
+  { value = "sfw_sketchy", label_key = "settings.rotation_purity.options.sfw_sketchy" },
+  { value = "all", label_key = "settings.rotation_purity.options.all" },
+]
+
+[[setting]]
+key = "browse_purity_default"
+type = "select"
+label_key = "settings.browse_purity_default.label"
+description_key = "settings.browse_purity_default.description"
+default = "sfw"
+options = [
+  { value = "sfw", label_key = "settings.browse_purity_default.options.sfw" },
+  { value = "sfw_sketchy", label_key = "settings.browse_purity_default.options.sfw_sketchy" },
+  { value = "all", label_key = "settings.browse_purity_default.options.all" },
+]
+
+[[setting]]
+key = "categories_default"
+type = "string"
+label_key = "settings.categories_default.label"
+description_key = "settings.categories_default.description"
+default = "111"
+
+[[setting]]
+key = "sorting_default"
+type = "select"
+label_key = "settings.sorting_default.label"
+description_key = "settings.sorting_default.description"
+default = "toplist"
+options = [
+  { value = "date_added", label_key = "settings.sorting_default.options.date_added" },
+  { value = "relevance", label_key = "settings.sorting_default.options.relevance" },
+  { value = "random", label_key = "settings.sorting_default.options.random" },
+  { value = "views", label_key = "settings.sorting_default.options.views" },
+  { value = "favorites", label_key = "settings.sorting_default.options.favorites" },
+  { value = "toplist", label_key = "settings.sorting_default.options.toplist" },
+]
+
+[[setting]]
+key = "toplist_range_default"
+type = "select"
+label_key = "settings.toplist_range_default.label"
+description_key = "settings.toplist_range_default.description"
+default = "1M"
+options = [
+  { value = "1d", label_key = "settings.toplist_range_default.options.1d" },
+  { value = "3d", label_key = "settings.toplist_range_default.options.3d" },
+  { value = "1w", label_key = "settings.toplist_range_default.options.1w" },
+  { value = "1M", label_key = "settings.toplist_range_default.options.1mo" },
+  { value = "3M", label_key = "settings.toplist_range_default.options.3mo" },
+  { value = "6M", label_key = "settings.toplist_range_default.options.6mo" },
+  { value = "1y", label_key = "settings.toplist_range_default.options.1y" },
+]
+
+[[setting]]
+key = "card_size"
+type = "int"
+label_key = "settings.card_size.label"
+description_key = "settings.card_size.description"
+default = 200
+min = 120
+max = 400
+step = 10
+
+[[setting]]
+key = "show_gif_badges"
+type = "bool"
+label_key = "settings.show_gif_badges.label"
+description_key = "settings.show_gif_badges.description"
+default = true
+
+[[setting]]
+key = "color_ribbon"
+type = "bool"
+label_key = "settings.color_ribbon.label"
+description_key = "settings.color_ribbon.description"
+default = true
+
+[[setting]]
+key = "awww_transition"
+type = "select"
+label_key = "settings.awww_transition.label"
+description_key = "settings.awww_transition.description"
+default = "fade"
+visible_when = { key = "renderer", values = ["hybrid", "awww"] }
+options = [
+  { value = "none", label_key = "settings.awww_transition.options.none" },
+  { value = "simple", label_key = "settings.awww_transition.options.simple" },
+  { value = "fade", label_key = "settings.awww_transition.options.fade" },
+  { value = "left", label_key = "settings.awww_transition.options.left" },
+  { value = "right", label_key = "settings.awww_transition.options.right" },
+  { value = "top", label_key = "settings.awww_transition.options.top" },
+  { value = "bottom", label_key = "settings.awww_transition.options.bottom" },
+  { value = "wipe", label_key = "settings.awww_transition.options.wipe" },
+  { value = "wave", label_key = "settings.awww_transition.options.wave" },
+  { value = "grow", label_key = "settings.awww_transition.options.grow" },
+  { value = "center", label_key = "settings.awww_transition.options.center" },
+  { value = "any", label_key = "settings.awww_transition.options.any" },
+  { value = "outer", label_key = "settings.awww_transition.options.outer" },
+  { value = "random", label_key = "settings.awww_transition.options.random" },
+]
+
+[[setting]]
+key = "awww_transition_duration"
+type = "double"
+label_key = "settings.awww_transition_duration.label"
+description_key = "settings.awww_transition_duration.description"
+default = 1.0
+visible_when = { key = "renderer", values = ["hybrid", "awww"] }
+min = 0.0
+max = 10.0
+step = 0.1
+
+[[setting]]
+key = "optimize_gifs"
+type = "bool"
+label_key = "settings.optimize_gifs.label"
+description_key = "settings.optimize_gifs.description"
+default = true
+visible_when = { key = "renderer", values = ["hybrid", "awww"] }
+
+[[setting]]
+key = "pause_gifs_fullscreen"
+type = "bool"
+label_key = "settings.pause_gifs_fullscreen.label"
+description_key = "settings.pause_gifs_fullscreen.description"
+default = false
+visible_when = { key = "renderer", values = ["hybrid", "awww"] }
+
+[[setting]]
+key = "convert_output_folder"
+type = "folder"
+label_key = "settings.convert_output_folder.label"
+description_key = "settings.convert_output_folder.description"
+default = "~/Pictures/Wallpapers/GIFs"
+
+[[setting]]
+key = "convert_default_seconds"
+type = "double"
+label_key = "settings.convert_default_seconds.label"
+description_key = "settings.convert_default_seconds.description"
+default = 6.0
+min = 1.0
+max = 30.0
+step = 0.5
+
+[[setting]]
+key = "convert_default_fps"
+type = "int"
+label_key = "settings.convert_default_fps.label"
+description_key = "settings.convert_default_fps.description"
+default = 15
+min = 5
+max = 30
+
+[[setting]]
+key = "convert_default_size"
+type = "select"
+label_key = "settings.convert_default_size.label"
+description_key = "settings.convert_default_size.description"
+default = "largest"
+options = [
+  { value = "per_monitor", label_key = "settings.convert_default_size.options.per_monitor" },
+  { value = "largest", label_key = "settings.convert_default_size.options.largest" },
+  { value = "custom", label_key = "settings.convert_default_size.options.custom" },
+]
+
+[[setting]]
+key = "convert_custom_width"
+type = "int"
+label_key = "settings.convert_custom_width.label"
+description_key = "settings.convert_custom_width.description"
+default = 1920
+min = 320
+max = 7680
+step = 16
+visible_when = { key = "convert_default_size", values = ["custom"] }
+
+[[setting]]
+key = "grid_columns"
+type = "int"
+label_key = "settings.grid_columns.label"
+description_key = "settings.grid_columns.description"
+default = 0
+advanced = true
+min = 0
+max = 10
+
+[[setting]]
+key = "card_rounding"
+type = "int"
+label_key = "settings.card_rounding.label"
+description_key = "settings.card_rounding.description"
+default = -1
+advanced = true
+min = -1
+max = 40
+
+[[setting]]
+key = "accent_role"
+type = "select"
+label_key = "settings.accent_role.label"
+description_key = "settings.accent_role.description"
+default = "primary"
+advanced = true
+options = [
+  { value = "primary", label_key = "settings.accent_role.options.primary" },
+  { value = "secondary", label_key = "settings.accent_role.options.secondary" },
+  { value = "tertiary", label_key = "settings.accent_role.options.tertiary" },
+]
+
+[[setting]]
+key = "animation_speed"
+type = "double"
+label_key = "settings.animation_speed.label"
+description_key = "settings.animation_speed.description"
+default = 1.0
+advanced = true
+min = 0.0
+max = 3.0
+step = 0.25
+
+[[setting]]
+key = "strip_position"
+type = "select"
+label_key = "settings.strip_position.label"
+description_key = "settings.strip_position.description"
+default = "bottom"
+advanced = true
+options = [
+  { value = "bottom", label_key = "settings.strip_position.options.bottom" },
+  { value = "top", label_key = "settings.strip_position.options.top" },
+]
+
+[[setting]]
+key = "rescan_hours"
+type = "int"
+label_key = "settings.rescan_hours.label"
+description_key = "settings.rescan_hours.description"
+default = 6
+advanced = true
+min = 0
+max = 168
+
+[[setting]]
+key = "formats"
+type = "string_list"
+label_key = "settings.formats.label"
+description_key = "settings.formats.description"
+default = ["jpg", "jpeg", "png", "webp", "gif", "bmp", "jxl", "avif"]
+advanced = true
+
+[[setting]]
+key = "history_size"
+type = "int"
+label_key = "settings.history_size.label"
+description_key = "settings.history_size.description"
+default = 30
+advanced = true
+min = 5
+max = 200
+
+[[setting]]
+key = "prefetch_count"
+type = "int"
+label_key = "settings.prefetch_count.label"
+description_key = "settings.prefetch_count.description"
+default = 2
+advanced = true
+min = 1
+max = 10
+
+[[setting]]
+key = "cache_max_mb"
+type = "int"
+label_key = "settings.cache_max_mb.label"
+description_key = "settings.cache_max_mb.description"
+default = 2048
+advanced = true
+min = 128
+max = 65536
+step = 128
+
+[[setting]]
+key = "no_repeat_size"
+type = "int"
+label_key = "settings.no_repeat_size.label"
+description_key = "settings.no_repeat_size.description"
+default = 500
+advanced = true
+min = 0
+max = 5000
+step = 50
+
+[[setting]]
+key = "min_resolution"
+type = "string"
+label_key = "settings.min_resolution.label"
+description_key = "settings.min_resolution.description"
+default = "auto"
+advanced = true
+
+[[setting]]
+key = "ratios"
+type = "string"
+label_key = "settings.ratios.label"
+description_key = "settings.ratios.description"
+default = "auto"
+advanced = true
+
+[[setting]]
+key = "awww_transition_fps"
+type = "int"
+label_key = "settings.awww_transition_fps.label"
+description_key = "settings.awww_transition_fps.description"
+default = 60
+advanced = true
+visible_when = { key = "renderer", values = ["hybrid", "awww"] }
+min = 1
+max = 255
+
+[[setting]]
+key = "awww_filter"
+type = "select"
+label_key = "settings.awww_filter.label"
+description_key = "settings.awww_filter.description"
+default = "Lanczos3"
+advanced = true
+visible_when = { key = "renderer", values = ["hybrid", "awww"] }
+options = [
+  { value = "Nearest", label_key = "settings.awww_filter.options.nearest" },
+  { value = "Bilinear", label_key = "settings.awww_filter.options.bilinear" },
+  { value = "CatmullRom", label_key = "settings.awww_filter.options.catmullrom" },
+  { value = "Mitchell", label_key = "settings.awww_filter.options.mitchell" },
+  { value = "Lanczos3", label_key = "settings.awww_filter.options.lanczos3" },
+]
+
+[[setting]]
+key = "gif_ram_warning_mb"
+type = "int"
+label_key = "settings.gif_ram_warning_mb.label"
+description_key = "settings.gif_ram_warning_mb.description"
+default = 1500
+advanced = true
+visible_when = { key = "renderer", values = ["hybrid", "awww"] }
+min = 100
+max = 16000
+step = 100
+
+[[setting]]
+key = "convert_watch_folder"
+type = "folder"
+label_key = "settings.convert_watch_folder.label"
+description_key = "settings.convert_watch_folder.description"
+default = ""
+advanced = true
+
+[[setting]]
+key = "convert_warn_ram_mb"
+type = "int"
+label_key = "settings.convert_warn_ram_mb.label"
+description_key = "settings.convert_warn_ram_mb.description"
+default = 1500
+advanced = true
+min = 100
+max = 16000
+step = 100
+
+[[setting]]
+key = "convert_warn_size_mb"
+type = "int"
+label_key = "settings.convert_warn_size_mb.label"
+description_key = "settings.convert_warn_size_mb.description"
+default = 250
+advanced = true
+min = 1
+max = 1000
+
+[[setting]]
+key = "debug_logging"
+type = "bool"
+label_key = "settings.debug_logging.label"
+description_key = "settings.debug_logging.description"
+default = false
+advanced = true
+
+[[setting]]
+key = "dry_run"
+type = "bool"
+label_key = "settings.dry_run.label"
+description_key = "settings.dry_run.description"
+default = false
+advanced = true
+
+# Entries
+
+[[service]]
+id = "core"
+entry = "core.luau"
+
+[[panel]]
+id = "grid"
+entry = "grid.luau"
+width = 1000
+height = 680
+# Attached slides down from the bar like Noctalia's own panels; Floating stays available
+# in the panel's host settings.
+placement = "attached"
+position = "auto"
+keyboard_focus = "exclusive"
+capture_keys = [
+  "Left", "Right", "Up", "Down", "h", "j", "k", "l",
+  "Prior", "Next", "Home", "End",
+  "Return", "shift+Return", "space",
+  "f", "p", "ctrl+k", "x", "c",
+  "slash", "period", "Tab", "shift+ISO_Left_Tab",
+  "a", "s", "Insert",
+  "shift+Left", "shift+Right", "shift+Up", "shift+Down",
+  "shift+Prior", "shift+Next", "shift+Home", "shift+End",
+]
+
+[[layer]]
+id = "deck"
+entry = "deck.luau"
+layer = "overlay"
+anchors = ["top", "bottom", "left", "right"]
+exclusive_zone = -1
+keyboard = "exclusive"
+output = "focused"
+
+[[layer]]
+id = "gallery"
+entry = "gallery.luau"
+layer = "overlay"
+anchors = ["top", "bottom", "left", "right"]
+exclusive_zone = -1
+keyboard = "exclusive"
+output = "focused"
+
+[[layer]]
+id = "strip"
+entry = "strip.luau"
+layer = "top"
+anchors = ["bottom", "left", "right"]
+height = 220
+keyboard = "on_demand"
+output = "focused"
+
+# Identify monitors: one instance per monitor shows its name for two seconds.
+[[layer]]
+id = "identify"
+entry = "identify.luau"
+layer = "overlay"
+anchors = ["top", "bottom", "left", "right"]
+exclusive_zone = -1
+keyboard = "none"
+click_through = true
+output = "all"
+
+[[widget]]
+id = "widget"
+entry = "widget.luau"
+
+[[shortcut]]
+id = "tile"
+entry = "tile.luau"

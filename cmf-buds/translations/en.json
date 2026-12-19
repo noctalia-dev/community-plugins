@@ -32,10 +32,10 @@
     "apply": "Apply",
     "close": "Close",
     "connect": "Connect",
+    "disconnect": "Disconnect",
     "reconnect": "Reconnect",
     "refresh": "Refresh",
-    "settings": "Plugin settings",
-    "disconnect": "Disconnect"
+    "settings": "Plugin settings"
   },
   "controls": {
     "case": "Case dial",
@@ -101,17 +101,17 @@
     "error": "No data",
     "good": "Good seal",
     "hint": "Place both earbuds in and press Start. It takes a few seconds.",
+    "intro_anc": "Optimized noise cancellation",
+    "intro_anc_desc": "A good seal improves noise cancellation effectiveness.",
+    "intro_audio": "Improve audio quality",
+    "intro_audio_desc": "Tunes the earbud seal for more faithful playback.",
     "left": "Left",
+    "not_worn": "Could not measure. Put the earbuds on and try again.",
     "right": "Right",
     "running": "Measuring the seal…",
     "start": "Start test",
     "stop": "Stop test",
-    "title": "Ear tip fit test",
-    "intro_audio": "Improve audio quality",
-    "intro_audio_desc": "Tunes the earbud seal for more faithful playback.",
-    "intro_anc": "Optimized noise cancellation",
-    "intro_anc_desc": "A good seal improves noise cancellation effectiveness.",
-    "not_worn": "Could not measure. Put the earbuds on and try again."
+    "title": "Ear tip fit test"
   },
   "gesture": {
     "double": "Double press",
@@ -192,8 +192,8 @@
     "mods_held": "Held: {mods}",
     "mods_label": "Modifiers",
     "mods_unavailable": "No access to /dev/input",
-    "none": "—",
     "no_command": "This rule has no command yet: the gesture is detected but nothing runs. Type a command above.",
+    "none": "—",
     "note": "For the signal to reach the PC, the gesture must be mapped to a volume action (e.g. triple press of the case button → Volume up). Note: if a gesture has a rule with a number of presses (2, 3...), the 'Any' rule for that same gesture waits for the window to end and then runs, so a single press still works.",
     "notify": "Notify",
     "presses": {
@@ -218,20 +218,20 @@
   },
   "subtitle": "RFCOMM CONTROL · NOTHING X FOR LINUX",
   "system": {
+    "devices_none": "No Nothing/CMF devices paired on this PC.",
+    "devices_note": "Dual connection: up to 2 devices at once. The second slot is managed by the phone.",
     "dual": "Dual connection",
     "dual_desc": "Keeps two devices connected at once.",
+    "dual_note": "The PC keeps the connection when you control from here. The phone can reconnect and take audio away.",
+    "dual_restart": "Restart the earbuds (put them in the case and take them out) to apply the change.",
+    "dual_restart_ack": "I restarted them",
     "in_ear": "In-ear detection",
     "in_ear_desc": "Pauses playback when you remove an earbud.",
     "low_latency": "Low latency",
     "low_latency_desc": "Game mode; reduces Bluetooth delay.",
     "spatial": "Spatial audio",
     "spatial_desc": "Immersive sound for music and video.",
-    "title": "Device settings",
-    "dual_note": "The PC keeps the connection when you control from here. The phone can reconnect and take audio away.",
-    "dual_restart": "Restart the earbuds (put them in the case and take them out) to apply the change.",
-    "dual_restart_ack": "I restarted them",
-    "devices_none": "No Nothing/CMF devices paired on this PC.",
-    "devices_note": "Dual connection: up to 2 devices at once. The second slot is managed by the phone."
+    "title": "Device settings"
   },
   "tab": {
     "actions": "Shortcuts",
@@ -243,21 +243,21 @@
   "tooltip": {
     "anc": "ANC",
     "battery": "Battery",
+    "case": "Case",
     "connected": "Connected",
     "connection": "Connection",
     "disconnected": "Disconnected",
     "eq": "Equalizer",
     "error": "Error",
-    "volume": "Volume",
     "left": "Left",
     "right": "Right",
-    "case": "Case"
+    "volume": "Volume"
   },
   "volume": {
     "mute": "Mute",
+    "other_sink": "Audio is going to {sink}. The dial shortcuts only work while the earbuds are the audio output.",
     "system": "System volume · {sink}",
     "title": "Volume",
-    "unmute": "Unmute",
-    "other_sink": "Audio is going to {sink}. The dial shortcuts only work while the earbuds are the audio output."
+    "unmute": "Unmute"
   }
 }

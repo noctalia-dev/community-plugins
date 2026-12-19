@@ -1,20 +1,20 @@
 {
   "panel": {
-    "title": "Cursor Effects",
-    "theme": "Theme",
-    "effect": "Cursor effect",
-    "off": "Off",
     "applied": "Applied",
-    "applying": "Applying…",
-    "size": "Size",
-    "radius": "Effect radius",
-    "reset_size": "Reset to default size",
-    "reset_radius": "Reset to default radius",
     "apply_radius": "Apply radius",
-    "invalid_radius": "Enter a number between 32 and 4096",
     "apply_size": "Apply size",
+    "applying": "Applying…",
+    "effect": "Cursor effect",
+    "helper_failed": "Helper failed",
+    "invalid_radius": "Enter a number between 32 and 4096",
     "invalid_size": "Enter a number between 16 and 72",
     "no_themes": "No Xcursor themes found",
-    "helper_failed": "Helper failed"
+    "off": "Off",
+    "radius": "Effect radius",
+    "reset_radius": "Reset to default radius",
+    "reset_size": "Reset to default size",
+    "size": "Size",
+    "theme": "Theme",
+    "title": "Cursor Effects"
   }
 }

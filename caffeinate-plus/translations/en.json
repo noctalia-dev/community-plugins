@@ -1,56 +1,56 @@
 {
-  "title": "Caffeine",
-  "state": {
-    "on": "On",
-    "off": "Off"
-  },
-  "tooltip": {
-    "remaining": "Remaining",
-    "external": "On (turned on elsewhere)",
-    "lid": "Lid close won't suspend",
-    "dimmed": "Lid closed, display off",
-    "hint": "Click: toggle · Right click: presets · Scroll: ± time"
-  },
-  "panel": {
-    "remaining": "{time} remaining",
-    "until_off": "On until you turn it off",
-    "off": "Off: idle screen-off, lock and suspend apply",
-    "enable_for": "Enable for",
-    "cancel_timer": "Cancel timer (stay on)",
-    "lid": "Ignore lid close",
-    "lid_hint": "Also stop lid close from suspending"
-  },
   "notify": {
     "lid_failed": "Couldn't start the lid inhibitor; see `systemctl --user status caffeinate-plus-lid`."
   },
+  "panel": {
+    "cancel_timer": "Cancel timer (stay on)",
+    "enable_for": "Enable for",
+    "lid": "Ignore lid close",
+    "lid_hint": "Also stop lid close from suspending",
+    "off": "Off: idle screen-off, lock and suspend apply",
+    "remaining": "{time} remaining",
+    "until_off": "On until you turn it off"
+  },
   "settings": {
-    "presets_minutes": {
-      "label": "Presets (minutes)",
-      "description": "Durations offered in the panel, in minutes"
-    },
-    "scroll_step_minutes": {
-      "label": "Scroll step (minutes)",
-      "description": "Time added or removed per scroll step over the bar widget"
-    },
     "cancel_on_lock": {
-      "label": "Turn off when the screen locks",
-      "description": "Locking ends the session. Caffeine turns off if a timer was running or this plugin turned it on"
-    },
-    "lid_inhibit": {
-      "label": "Ignore lid close by default",
-      "description": "While caffeine is on, also stop lid close from suspending"
+      "description": "Locking ends the session. Caffeine turns off if a timer was running or this plugin turned it on",
+      "label": "Turn off when the screen locks"
     },
     "dim_on_lid_close": {
-      "label": "Turn display off on lid close",
-      "description": "Requires Ignore lid close. While a session runs, set the internal display brightness to 0 when the lid closes and restore it when it opens"
+      "description": "Requires Ignore lid close. While a session runs, set the internal display brightness to 0 when the lid closes and restore it when it opens",
+      "label": "Turn display off on lid close"
+    },
+    "lid_inhibit": {
+      "description": "While caffeine is on, also stop lid close from suspending",
+      "label": "Ignore lid close by default"
     },
     "lid_poll_seconds": {
-      "label": "Lid poll interval (seconds)",
-      "description": "How often the lid unit and lid state are checked while a session runs, 1 to 30 seconds"
+      "description": "How often the lid unit and lid state are checked while a session runs, 1 to 30 seconds",
+      "label": "Lid poll interval (seconds)"
+    },
+    "presets_minutes": {
+      "description": "Durations offered in the panel, in minutes",
+      "label": "Presets (minutes)"
+    },
+    "scroll_step_minutes": {
+      "description": "Time added or removed per scroll step over the bar widget",
+      "label": "Scroll step (minutes)"
     },
     "show_remaining": {
-      "label": "Show remaining time",
-      "description": "Show the countdown next to the icon while a timer runs"
+      "description": "Show the countdown next to the icon while a timer runs",
+      "label": "Show remaining time"
     }
+  },
+  "state": {
+    "off": "Off",
+    "on": "On"
+  },
+  "title": "Caffeine",
+  "tooltip": {
+    "dimmed": "Lid closed, display off",
+    "external": "On (turned on elsewhere)",
+    "hint": "Click: toggle · Right click: presets · Scroll: ± time",
+    "lid": "Lid close won't suspend",
+    "remaining": "Remaining"
   }
 }

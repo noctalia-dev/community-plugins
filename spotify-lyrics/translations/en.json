@@ -1,14 +1,14 @@
 {
   "description": "Time-synced lyrics panel linked to the media widget.",
   "name": "Spotify Lyrics",
-  "no_music": "No music playing",
-  "previous_track": "Previous track",
   "next_track": "Next track",
-  "play": "Play",
+  "no_music": "No music playing",
   "pause": "Pause",
   "paused": "Paused",
-  "waiting_for_lyrics": "Waiting for lyrics…",
+  "play": "Play",
+  "previous_track": "Previous track",
+  "update_daemon": "Update and restart the lyrics daemon to enable playback controls.",
   "volume_down": "Lower system volume",
   "volume_up": "Raise system volume",
-  "update_daemon": "Update and restart the lyrics daemon to enable playback controls."
+  "waiting_for_lyrics": "Waiting for lyrics…"
 }

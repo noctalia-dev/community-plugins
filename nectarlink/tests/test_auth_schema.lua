@@ -147,7 +147,7 @@ end
 local function reply(job, data)
   job.cb({ ok = true, status = 200, body = data })
 end
-local devices = { devices = { { id = "one", online = true, name = "Phone" } } }
+local devices = { api = 2, privateMessages = true, devices = { { id = "one", online = true, name = "Phone" } } }
 local sessions =
   { devices = { { id = "one", keyboard = "enabled", allowed = { keyboard = true } } } }
 update()
@@ -171,6 +171,8 @@ assert(publishes == published and latest.typeSent == nil)
 cmd("visible", { open = true, page = "home" })
 cmd("refresh") -- Must start a new devices request immediately, not after a 30s timeout.
 reply(take("/v1/devices"), devices)
+update() -- Sessions are polled once level 2 is confirmed for the new credentials.
+reply(take("/v1/devices"), devices)
 reply(take("/v1/sessions"), sessions)
 cmd("type_text", "new explicit text")
 local newType = take("/v1/type")
@@ -180,7 +182,7 @@ assert(latest.typeBusy and latest.typeSent == nil)
 reply(newType, { acknowledged = true })
 assert(not latest.typeBusy and latest.typeSent == 1 and notices == 1)
 assert(
-  #jobs == 1 and jobs[1].req.url:find("/v1/page", 1, true),
+  #jobs == 0,
   "no action may be retried on auth change"
 )
 print(
@@ -188,7 +190,7 @@ print(
 )
 
 -- Invalid fields must fail BEFORE caching and preserve the last valid result.
-local snapshot = {}
+local snapshot = { extendedApi = true }
 local command = { device = "one", value = { page = "calls", key = "calls" } }
 local pending
 local pages = require("./service/pages.luau").new(

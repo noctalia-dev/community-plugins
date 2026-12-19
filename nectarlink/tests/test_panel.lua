@@ -2,6 +2,8 @@
 dofile("tests/test_runtime.lua")
 local watchers, tree, commands, config = {}, nil, {}, {}
 local closeRequests = 0
+local one, two = string.rep("y", 52), string.rep("b", 51) .. "o"
+local intent, now = "", 1000
 config.panel_controls = false
 ui = setmetatable({}, {
   __index = function(_, kind)
@@ -17,10 +19,11 @@ panel = {
   end,
 }
 local fixture = {
+  extendedApi = true,
   state = "ready",
   devices = {
     {
-      id = "one",
+      id = one,
       name = "Phone",
       online = true,
       ringing = false,
@@ -32,11 +35,12 @@ local fixture = {
   },
   timelineState = "ready",
   timeline = {
-    { id = "a", deviceId = "one", title = "An event", direction = "incoming" },
-    { id = "b", deviceId = "two", title = "Other device event" },
+    { id = "a", deviceId = one, title = "An event", direction = "incoming" },
+    { id = "b", deviceId = two, title = "Other device event" },
   },
 }
 noctalia = {
+  nowMs = function() return now end,
   getConfig = function(key)
     return config[key]
   end,
@@ -56,10 +60,12 @@ noctalia = {
     watch = function(key, cb)
       watchers[key] = cb
     end,
-    get = function()
+    get = function(key)
+      if key == "nl.transferIntent" then return intent end
       return fixture
     end,
-    set = function(_, cmd)
+    set = function(key, cmd)
+      if key == "nl.transferIntent" then intent = cmd return end
       table.insert(commands, cmd)
     end,
   },
@@ -137,7 +143,7 @@ for _, child in ipairs(ring.children) do
 end
 assert(not keyed("screen").props.onClick)
 ring.props.onClick()
-assert(commands[#commands].device == "one" and commands[#commands].value == true)
+assert(commands[#commands].device == one and commands[#commands].value == true)
 fixture.devices[1].ringing = true
 update(fixture)
 assert(keyed("ring").props.fill == "primary/0.16")
@@ -160,7 +166,7 @@ do
   end
   fixture.timeline[1].timestamp = 1795541400
   fixture.notificationsState = "ready"
-  fixture.notifications = { { deviceId = "one", key = "clock", timestamp = 1795541401000 } }
+  fixture.notifications = { { deviceId = one, key = "clock", timestamp = 1795541401000 } }
   update(fixture)
   assert(times[1] == 1795541401 and times[2] == 1795541400)
   fixture.timeline[1].timestamp, fixture.notifications, fixture.notificationsState = nil, nil, nil
@@ -173,7 +179,9 @@ files()
 assert(closeRequests == 1 and #commands == beforeFiles)
 onClose()
 assert(#commands == beforeFiles + 1 and commands[#commands].action == "files_after_close")
-assert(commands[#commands].device == "one" and commands[#commands].value == false)
+assert(commands[#commands].device == one and commands[#commands].value.action == "files")
+assert(commands[#commands].value.addressed and commands[#commands].value.request_id == intent)
+fixture.transferRequestId = intent
 files()
 assert(closeRequests == 1)
 onOpen()
@@ -182,14 +190,45 @@ update(fixture)
 assert(not keyed("files").props.onClick and not keyed("clipboard").props.onClick)
 assert(not keyed("camera").props.onClick)
 fixture.devices[1].online = true
-table.insert(fixture.devices, { id = "two", name = "Other", online = true, ringing = false })
+table.insert(fixture.devices, { id = two, name = "Phone", online = false, ringing = false })
 update(fixture)
-assert(not keyed("files").props.onClick)
+assert(keyed("files").props.onClick and keyed("clipboard").props.onClick)
+local options = keyed("device-picker").props.options
+assert(options[1] ~= options[2] and keyed("clipboard").props.tooltip:find(options[1], 1, true))
+local staleFiles = keyed("files").props.onClick
+local clip = keyed("clipboard").props.onClick
+local beforeClip = #commands
+clip()
+clip()
+assert(#commands == beforeClip + 1 and commands[#commands].action == "clipboard" and commands[#commands].device == one)
+fixture.transferRequestId = intent
+update(fixture)
+now = now + 150
+keyed("clipboard").props.onClick()
+assert(#commands == beforeClip + 1, "fast HTTP completion must not turn a double click into two sends")
+fixture.devices[2].online = true
+update(fixture)
 nodes("select")[1].props.onChange("1")
+assert(intent == "", "changing devices invalidates the outstanding recipient before service callbacks")
+staleFiles()
+assert(closeRequests == 1 and keyed("files").props.tooltip:find(options[2], 1, true))
+fixture.filePickerUnavailable = true
+update(fixture)
+assert(keyed("files").children[2].props.text == "Open NectarLink")
+keyed("files").props.onClick()
+onClose()
+assert(commands[#commands].value.action == "open" and commands[#commands].device == two)
+fixture.transferRequestId, fixture.filePickerUnavailable = intent, nil
+onOpen()
+fixture.extendedApi = false
+update(fixture)
+assert(not keyed("files").props.onClick and not keyed("clipboard").props.onClick)
+fixture.extendedApi = true
+update(fixture)
 keyed("ring").props.onClick()
-assert(commands[#commands].device == "two")
+assert(commands[#commands].device == two)
 keyed("camera").props.onClick()
-assert(commands[#commands].action == "camera" and commands[#commands].device == "two")
+assert(commands[#commands].action == "camera" and commands[#commands].device == two)
 assert(keyed("event-b") and not keyed("event-a"))
 update({ state = "offline", devices = {} })
 assert(not keyed("ring").props.onClick)
@@ -212,7 +251,7 @@ fixture.devices[1].online = true
 config.panel_actions = true
 fixture.notificationsState = "ready"
 fixture.notifications = {
-  { key = "one", deviceId = "one", title = "Notice", text = "Example" },
+  { key = "one", deviceId = one, title = "Notice", text = "Example" },
   { key = "two", deviceId = "other" },
 }
 update(fixture)
@@ -223,7 +262,7 @@ assert(keyed("content").props.width == keyed("ring").props.width * 4 + 24)
 fixture.notifications = {}
 update(fixture)
 assert(keyed("notifications") and not keyed("notice-one"))
-fixture.notifications = { { key = "one", deviceId = "one" } }
+fixture.notifications = { { key = "one", deviceId = one } }
 config.panel_notifications = false
 update(fixture)
 assert(not keyed("notifications"))
@@ -248,7 +287,7 @@ local wifiOff = keyed("control-wifi").props.onClick
 wifiOff()
 local wifiCommand = commands[#commands]
 assert(
-  #commands == before + 1 and wifiCommand.device == "one" and wifiCommand.value.id == "wifi"
+  #commands == before + 1 and wifiCommand.device == one and wifiCommand.value.id == "wifi"
     and wifiCommand.value.confirm_disconnect == true and wifiCommand.value.on == false
 )
 assert(keyed("session-strip") and not keyed("control-prompt") and not keyed("control-wifi").props.onClick)
@@ -312,7 +351,7 @@ for _, n in ipairs(rc.children) do
 end
 assert(used == rc.props.width)
 fixture.sessions = {
-  one = {
+  [one] = {
     pc_audio = "off",
     watch = "off",
     phone_audio = "asking",
@@ -333,7 +372,7 @@ update(fixture)
 assert(keyed("screen").props.onClick and keyed("webcam").props.onClick)
 keyed("screen").props.onClick()
 assert(commands[#commands].action == "session" and commands[#commands].value.on == true)
-fixture.sessions.one.screen = "asking"
+fixture.sessions[one].screen = "asking"
 update(fixture)
 keyed("screen").props.onClick()
 assert(commands[#commands].value.on == false)
@@ -348,7 +387,11 @@ assert(not toggle("session-watch").enabled)
 assert(toggle("session-phone_audio").checked)
 toggle("session-phone_audio").onChange("false")
 assert(commands[#commands].value.kind == "phone_audio" and commands[#commands].value.on == false)
-fixture.sessions.one.keyboard = "enabled"
+fixture.sessions[one].allowed.keyboard = false
+update(fixture)
+assert(not keyed("typing").props.onClick and keyed("typing").props.tooltip:find("Control from your PC", 1, true))
+fixture.sessions[one].allowed.keyboard = true
+fixture.sessions[one].keyboard = "enabled"
 update(fixture)
 assert(keyed("typing-form") and not keyed("typing"))
 assert(keyed("phone-controls"))
@@ -365,11 +408,11 @@ assert(heightUsed(keyed("phone-controls")) <= keyed("phone-controls").props.heig
 nodes("input")[1].props.onChange("example")
 nodes("input")[1].props.onSubmit()
 assert(commands[#commands].action == "type_text" and commands[#commands].value == "example")
-fixture.typeDeliveryDevice = "one"
+fixture.typeDeliveryDevice = one
 update(fixture)
 assert(nodes("input")[1].props.value == "example") -- Transport completion is not application acknowledgement.
 fixture.typeSent = 1
-fixture.typeSentDevice = "one"
+fixture.typeSentDevice = one
 update(fixture)
 assert(nodes("input")[1].props.value == "")
 nodes("input")[1].props.onChange("before")
@@ -383,19 +426,26 @@ assert(nodes("input")[1].props.value == "new unsent text") -- Late ack must not 
 config.panel_timeline = true
 config.panel_notifications = true
 config.panel_battery = true
-fixture.sessions.one.keyboard = "off"
-local huge = string.rep(
+fixture.sessions[one].keyboard = "off"
+-- The leading space places the preview byte limit inside a UTF-8 character.
+local huge = " " .. string.rep(
   "Команда 🦀\r\n\tследующая строка\226\128\168ещё строка ",
   300
 )
 fixture.timeline = {
-  { id = "long-a", deviceId = "one", title = huge, direction = "incoming" },
-  { id = "long-b", deviceId = "one", title = huge, direction = "outgoing" },
+  { id = "long-a", deviceId = one, title = huge, direction = "incoming" },
+  { id = "long-b", deviceId = one, title = huge, direction = "outgoing" },
 }
 fixture.notifications =
-  { { key = "long", deviceId = "one", appName = "App\nname", title = huge, text = huge } }
+  { { key = "long", deviceId = one, appName = "App\nname", title = huge, text = huge } }
 fixture.notificationsState = "ready"
+local gsub = string.gsub
+string.gsub = function(text, ...)
+  assert(#text <= 1024, "preview must clip long text before normalization")
+  return gsub(text, ...)
+end
 update(fixture)
+string.gsub = gsub
 assert(tree.props.clip == nil and tree.props.height == 528 and tree.props.padding == 4)
 assert(keyed("dashboard").props.clip == nil and keyed("dashboard").props.height == 520)
 assert(keyed("content").props.clip == nil and keyed("sidebar").props.clip == nil)
@@ -421,14 +471,15 @@ local function noticePreview()
   return keyed("notice-long").children[3].children[3].props.text
 end
 assert(utf8.len(noticePreview()) <= 97)
+assert(noticePreview():find("Команда 🦀", 1, true) == 1)
 assert(fixture.notifications[1].text == huge and fixture.timeline[1].title == huge)
 assert(heightUsed(keyed("content")) == keyed("content").props.height)
 fixture.notifications[1].text = "invalid \255\254 bytes"
 update(fixture)
 assert(utf8.len(noticePreview()))
 for i = 2, 4 do
-  fixture.notifications[i] = { key = tostring(i), deviceId = "one", title = "Alert " .. i }
-  fixture.timeline[i] = { id = tostring(i), deviceId = "one", title = "Event " .. i }
+  fixture.notifications[i] = { key = tostring(i), deviceId = one, title = "Alert " .. i }
+  fixture.timeline[i] = { id = tostring(i), deviceId = one, title = "Event " .. i }
 end
 update(fixture)
 assert(keyed("notice-3") and not keyed("notice-4"))

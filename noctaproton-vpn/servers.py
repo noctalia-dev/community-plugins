@@ -23,6 +23,12 @@ import json
 import os
 import sys
 
+try:
+    from proton.vpn.session.servers.country_codes import get_country_name_by_code
+except ImportError:
+    def get_country_name_by_code(code):
+        return code
+
 # Proton's feature bitmask, from proton.vpn.session.servers.enums.
 SECURE_CORE = 1
 TOR = 2
@@ -83,8 +89,8 @@ def all_cities(data):
     for s in data.get("LogicalServers") or []:
         if not usable(s, check_status):
             continue
-        loc = s.get("Location") or {}
-        lat, lon = loc.get("Lat"), loc.get("Long")
+        loc = s.get("ExitLocation") or {}
+        lat, lon = loc.get("Latitude"), loc.get("Longitude")
         if lat is None or lon is None:
             continue
         code = (s.get("ExitCountry") or "").upper()
@@ -98,6 +104,7 @@ def all_cities(data):
         if entry is None or score < entry["score"]:
             out[key] = {
                 "code": code,
+                "country": get_country_name_by_code(code),
                 "city": city,
                 "lat": round(float(lat), 3),
                 "lon": round(float(lon), 3),
@@ -123,14 +130,14 @@ def country_place(data, code):
             continue
         if (s.get("Features") or 0) & SECURE_CORE:
             continue
-        loc = s.get("Location") or {}
-        if loc.get("Lat") is None or loc.get("Long") is None:
+        loc = s.get("ExitLocation") or {}
+        if loc.get("Latitude") is None or loc.get("Longitude") is None:
             continue
         return {
             "code": code,
             "city": (s.get("City") or "").strip(),
-            "lat": loc.get("Lat"),
-            "lon": loc.get("Long"),
+            "lat": loc.get("Latitude"),
+            "lon": loc.get("Longitude"),
         }
     return None
 
@@ -143,14 +150,14 @@ def locate(data, name):
     for s in data.get("LogicalServers") or []:
         if (s.get("Name") or "").upper() != want:
             continue
-        loc = s.get("Location") or {}
+        loc = s.get("ExitLocation") or {}
         features = s.get("Features") or 0
         place = {
             "name": s.get("Name") or "",
             "code": (s.get("ExitCountry") or "").upper(),
             "city": (s.get("City") or "").strip(),
-            "lat": loc.get("Lat"),
-            "lon": loc.get("Long"),
+            "lat": loc.get("Latitude"),
+            "lon": loc.get("Longitude"),
             # Feature bit 4 is P2P. Most servers permit it, so the panel only
             # makes a point of it when that's what you asked for.
             "p2p": bool(features & P2P),

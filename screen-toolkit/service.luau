@@ -81,7 +81,6 @@ end
 -- shell's own [shell.screenshot] cursor policy; this flag only reaches the
 -- external recorder backends (see their cursor flags in buildRecorderArgv).
 local cursorHidden = true
-local CAPTURE_DELAY = 0.15
 
 local function publish(key, value)
   noctalia.state.set(key, value)
@@ -162,9 +161,13 @@ end
 
 -- ── Native shell capture ───────────────────────────────────────────────────
 
-local SHELL_TIMEOUT_INTERACTIVE = 600000
-local SHELL_TIMEOUT_QUICK = 120000
+local SHELL_TIMEOUT_INTERACTIVE = 59000
+local SHELL_TIMEOUT_QUICK = 59000
 local SHELL_TIMEOUT_EDIT = 30000
+-- runAsync clamps timeoutMs to [50, 60000] (kMaxCommandTimeout in core's
+-- luau_host), so these are set just under the 60 s kill. The region scripts
+-- above wait up to ~55 s for a slow selection; anything larger would be
+-- killed mid-poll and report a capture failure instead of a clean no-file.
 
 -- Runs a shell-capture.sh action and maps its exit codes:
 --   10 cancelled → silent; 11 nothing saved → no_file hint;
@@ -335,12 +338,21 @@ end
 -- ── Tools: color picker ────────────────────────────────────────────────────
 
 local function runColorPicker()
-  -- hyprpicker waits for an interactive pointer selection. Keep it on the
-  -- long-lived stream API; captured runAsync callbacks can time out while the
-  -- user is still choosing a color.
+  -- Native shell loupe first (color-pick IPC + clipboard readback in
+  -- color-picker.sh), hyprpicker fallback. Stays on the long-lived stream
+  -- API: picking is interactive, and a runAsync callback would time out
+  -- while the user is still choosing.
+  -- The settle lets the just-closed panel finish its close animation before
+  -- the shell freezes the screens; too short a delay captures the panel
+  -- mid-close behind the picker (visible as clipping on slower compositors).
   -- runStream only accepts a shell string on the host, so this one keeps the
   -- shell form. COLOR_PNG is a constant without spaces, needing no quoting.
-  noctalia.runStream(`sleep {CAPTURE_DELAY}; {SCRIPT_PICKER} {COLOR_PNG}`, function(line)
+  -- The backend comes from the color-picker-backend setting (auto = native
+  -- shell loupe when available, else hyprpicker); validated against the
+  -- fixed option set before interpolating.
+  local backend = cfg("color-picker-backend")
+  if backend ~= "native" and backend ~= "hyprpicker" then backend = "auto" end
+  noctalia.runStream(`sleep 0.4; {SCRIPT_PICKER} {COLOR_PNG} {backend}`, function(line)
     local r, g, b = tostring(line):match("^(%d+)%s+(%d+)%s+(%d+)$")
     if not r then return end
     r, g, b = clamp(tonumber(r)), clamp(tonumber(g)), clamp(tonumber(b))
@@ -558,7 +570,8 @@ end
 
 local function runLens()
   shellCapture({ SCRIPT_SHELL, "region-tmp" }, SHELL_TIMEOUT_INTERACTIVE, function(path)
-    noctalia.runAsync({ SCRIPT_LENS, path }, function(res)
+    local provider = cfg("upload-provider") or "auto"
+    noctalia.runAsync({ SCRIPT_LENS, path, provider }, function(res)
       if res.exitCode == 1 then
         noctalia.notifyError(noctalia.tr("messages.missing_dep", { dep = trim(res.stdout or "") }))
       elseif res.exitCode ~= 0 then
@@ -1089,13 +1102,19 @@ local SHARE_EXIT_KEYS = {
 
 -- ── Sharing ────────────────────────────────────────────────────────────────
 
-local function expirySecs(expiry, hasKey)
-  if not hasKey then return 3 * 3600 end
-  if expiry == "1h" then return 3600 end
-  if expiry == "1d" then return 86400 end
-  if expiry == "7d" then return 7 * 86400 end
-  if expiry == "30d" then return 30 * 86400 end
-  return nil
+local function expirySecs(expiry, hasKey, host)
+  if hasKey then
+    if expiry == "1h" then return 3600 end
+    if expiry == "1d" then return 86400 end
+    if expiry == "7d" then return 7 * 86400 end
+    if expiry == "30d" then return 30 * 86400 end
+    return nil
+  end
+  -- Anonymous fallback chain (see share-upload.sh): catbox and pomf links
+  -- are long-lived, tmpfiles.org keeps files ~1h, uguu.se 3h.
+  if host == "catbox" or host == "pomf" then return nil end
+  if host == "tmpfiles" then return 3600 end
+  return 3 * 3600
 end
 
 local function pushShareHistory(entry)
@@ -1121,16 +1140,26 @@ local function shareFile(file)
   end
   local apiKey = cfg("x02-api-key") or ""
   local expiry = cfg("x02-expiry") or "7d"
+  local provider = cfg("upload-provider") or "auto"
   noctalia.runAsync(
-    { SCRIPT_SHARE, file, apiKey, expiry },
+    { SCRIPT_SHARE, file, apiKey, expiry, provider },
     function(res)
       if res.exitCode ~= 0 then
         local msg = SHARE_EXIT_KEYS[res.exitCode]
         noctalia.notifyError(if msg then noctalia.tr(msg) else noctalia.tr("messages.share_unknown_error"))
         return
       end
-      local url = trim(res.stdout or "")
-      if url == "" then
+      local url = nil
+      local host = nil
+      for line in tostring(res.stdout or ""):gmatch("[^\r\n]+") do
+        local h = line:match("^host=(%S+)%s*$")
+        if h then
+          host = trim(h)
+        elseif not url then
+          url = trim(line)
+        end
+      end
+      if url == nil or url == "" then
         noctalia.notifyError(noctalia.tr("messages.share_invalid_response"))
         return
       end
@@ -1140,7 +1169,8 @@ local function shareFile(file)
         file = file,
         time = os.time(),
         expiry = expiry,
-        expirySecs = expirySecs(expiry, apiKey ~= ""),
+        expirySecs = expirySecs(expiry, apiKey ~= "", host),
+        host = host,
       }
       pushShareHistory(entry)
       publish("shareResult", entry)

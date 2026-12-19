@@ -35,9 +35,13 @@ local weekStart = WEEK_STARTS[config("week_start", "monday")] or 1
 -- Fully transparent, for props that must be present in every render but should
 -- draw nothing (the host keeps a dropped prop's previous value).
 local NONE = "#00000000"
-local TILE_FILL = "surface/0.88"
 local CELL_MIN_W = 52
 local CELL_MIN_H = 32
+-- The tile's own width. The host sizes a desktop widget to its content unless the
+-- user set a box size, so a constant width keeps that size stable across renders.
+local COMPACT_W = 300
+local GRID_W = 406
+local WIDE_W = 632
 -- Width of the right-hand column in the wide layout, enough for the widest
 -- detail row ("中秋 9月25日 · 9天后") without wrapping.
 local DETAIL_W = 208
@@ -148,34 +152,46 @@ local function today_rows(t, with_status)
         })
     end
 
-    -- Today's term is always present (as "none"), festivals only when there are
-    -- any: a term is shown every other week, a festival is an event.
+    -- Every row below is always rendered, with a placeholder when there is
+    -- nothing to show: the holiday service flips between "loading", "offline" and
+    -- "ok" on a flaky network, and a row appearing or disappearing changes the
+    -- content height, which resizes a desktop widget that the host sizes to its
+    -- content.
+    local festival_names = {}
+    for _, festival in ipairs(festivals) do
+        festival_names[#festival_names + 1] = festival.name
+    end
+    local has_festivals = #festival_names > 0
+
     rows[#rows + 1] = field(
         noctalia.tr("widget.term"),
         term or none,
         term and "primary" or "on_surface_variant"
     )
-    if #festivals > 0 then
-        local names = {}
-        for _, festival in ipairs(festivals) do
-            names[#names + 1] = festival.name
-        end
-        rows[#rows + 1] = field(
-            noctalia.tr("widget.festival"),
-            table.concat(names, " · "),
-            "tertiary"
-        )
-    end
+    rows[#rows + 1] = field(
+        noctalia.tr("widget.festival"),
+        has_festivals and table.concat(festival_names, " · ") or none,
+        has_festivals and "tertiary" or "on_surface_variant"
+    )
     if entry then
         rows[#rows + 1] = field(
-            entry.off and noctalia.tr("panel.off") or noctalia.tr("panel.work"),
-            entry.name,
+            noctalia.tr("widget.holiday"),
+            entry.name .. " · " .. (entry.off and noctalia.tr("panel.off") or noctalia.tr("panel.work")),
             entry.off and "error" or "on_surface_variant"
+        )
+    else
+        rows[#rows + 1] = field(
+            noctalia.tr("widget.holiday"),
+            none,
+            "on_surface_variant"
         )
     end
 
     rows[#rows + 1] = ui.separator({ spacing = 2 })
 
+    -- "none" when the data is loaded and there is nothing, "unknown" when the
+    -- holiday data has not arrived yet - either way the row is present.
+    local has_holiday_data = next(holidayDays) ~= nil
     local upcoming = lunar.next_solar_term(t.y, t.m, t.d)
     if upcoming then
         rows[#rows + 1] = field(
@@ -189,10 +205,18 @@ local function today_rows(t, with_status)
             ),
             "on_surface"
         )
+    else
+        rows[#rows + 1] = field(noctalia.tr("widget.next_term"), noctalia.tr("panel.unknown"), "on_surface_variant")
     end
     local nextOff = holiday.next_off(holidayDays, t.number)
     if nextOff then
         rows[#rows + 1] = field(noctalia.tr("widget.next_holiday"), holiday_text(nextOff), "primary")
+    else
+        rows[#rows + 1] = field(
+            noctalia.tr("widget.next_holiday"),
+            has_holiday_data and none or noctalia.tr("panel.unknown"),
+            "on_surface_variant"
+        )
     end
 
     return rows
@@ -225,7 +249,7 @@ local function compact()
     for _, row in ipairs(today_rows(t, true)) do
         rows[#rows + 1] = row
     end
-    return ui.column({ gap = 4, padding = 14, radius = 14, fill = TILE_FILL, align = "stretch" }, rows)
+    return ui.column({ gap = 4, padding = 14, width = COMPACT_W }, rows)
 end
 
 -- ---------------------------------------------------------------------------
@@ -378,7 +402,7 @@ local function grid()
     end
     rows[#rows + 1] = ui.label({ text = table.concat(parts, "  ·  "), fontSize = 11, maxLines = 1 })
 
-    return ui.column({ gap = 4, padding = 12, radius = 14, fill = TILE_FILL, align = "stretch" }, rows)
+    return ui.column({ gap = 4, padding = 12, width = GRID_W }, rows)
 end
 
 -- ---------------------------------------------------------------------------
@@ -387,9 +411,9 @@ end
 
 local function wide()
     local t = today
-    return ui.column({ gap = 8, padding = 14, radius = 14, fill = TILE_FILL, align = "stretch" }, {
+    return ui.column({ gap = 8, padding = 14, width = WIDE_W }, {
         ui.row({ align = "start", gap = 14 }, {
-            ui.column({ gap = 4, flexGrow = 1, align = "stretch" }, month_block(t, true)),
+            ui.column({ gap = 4, flexGrow = 1 }, month_block(t, true)),
             ui.column({ gap = 4, width = DETAIL_W }, today_rows(t, false)),
         }),
     })

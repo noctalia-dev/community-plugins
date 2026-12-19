@@ -149,6 +149,9 @@
     }
   },
   "tooltip": {
-    "this_pc": "This PC"
+    "download": "Download",
+    "interface": "Interface",
+    "this_pc": "This PC",
+    "upload": "Upload"
   }
 }

@@ -1,28 +1,28 @@
 {
   "settings": {
-    "poll_seconds": {
-      "label": "Poll Interval",
-      "description": "Seconds between battery queries"
-    },
-    "low_threshold": {
-      "label": "Low Battery Threshold",
-      "description": "Percentage at or below which the low battery color is used"
-    },
-    "show_percent": {
-      "label": "Show Percentage"
+    "charging_color": {
+      "label": "Charging Color"
     },
     "hide_when_missing": {
-      "label": "Hide When No Mouse",
-      "description": "Hide the widget when no LAMZU-protocol device is plugged in"
+      "description": "Hide the widget when no LAMZU-protocol device is plugged in",
+      "label": "Hide When No Mouse"
+    },
+    "low_color": {
+      "label": "Low Battery Color"
+    },
+    "low_threshold": {
+      "description": "Percentage at or below which the low battery color is used",
+      "label": "Low Battery Threshold"
     },
     "normal_color": {
       "label": "Normal Color"
     },
-    "charging_color": {
-      "label": "Charging Color"
+    "poll_seconds": {
+      "description": "Seconds between battery queries",
+      "label": "Poll Interval"
     },
-    "low_color": {
-      "label": "Low Battery Color"
+    "show_percent": {
+      "label": "Show Percentage"
     }
   },
   "ui": {

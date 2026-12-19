@@ -8,11 +8,11 @@
 
 id = "samxu29/ccf-deadlines"
 name = "CCF Deadlines"
-version = "0.4.6"
+version = "0.5.0"
 plugin_api = 43
 author = "samxu29"
 license = "MIT"
-dependencies = ["bash", "curl", "grep", "jq", "mv", "rm", "touch", "xdg-open"]
+dependencies = ["bash", "curl", "grep", "jq", "mv", "rm", "stat", "touch", "xdg-open"]
 icon = "calendar-due"
 description = "Countdowns to upcoming CS conference deadlines from ccfddl (CCF / CORE / THCPL ranks), with starring and reminders."
 tags = ["bar", "panel", "launcher", "service", "countdown", "productivity"]
@@ -106,7 +106,7 @@ entry = "service.luau"
 [[panel]]
 id = "panel"
 entry = "panel.luau"
-width = 460
+width = 600
 height = 600
 placement = "attached"
 position = "auto"

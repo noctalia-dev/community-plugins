@@ -366,7 +366,7 @@ function M.load(options)
   tested = options.tested or {}
   fromSystem = options.fromSystem == true
   if mainPath == nil then
-    if not resolvedByCaller then
+  if not resolvedByCaller then
       mainPath, tested, fromSystem = M.resolve(options)
     end
   else

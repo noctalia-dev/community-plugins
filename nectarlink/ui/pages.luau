@@ -104,8 +104,8 @@ function M.new(model, components, actions, items)
       }), 118)
     end
     if page ~= "guide" and (model.snapshot.error or (view and view.error)) then
-      append(headingButton("help-fork", "book", "common.fork_help", function()
-        actions.send("open_fork")
+      append(headingButton("help-releases", "book", "common.releases_help", function()
+        actions.send("open_releases")
       end))
     end
     if page ~= "guide" then

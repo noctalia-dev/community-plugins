@@ -313,7 +313,7 @@ function onOpen()
                 onClick = openSettings,
             }),
         }),
-        ui.spacer({ height = 6 }),
+        ui.spacer({ height = 6, flexGrow = 0 }),
         ui.scroll({ flexGrow = 1, gap = 2, align = "stretch" }, {
             ui.row({ gap = 8, align = "start" }, {
                 ui.column({ flexGrow = 1, gap = 2 }, leftItems),

@@ -73,7 +73,7 @@
       "label": "Hidden WireGuard connections"
     },
     "notify": {
-      "description": "Notify on connect and when Proton or a WireGuard tunnel goes down.",
+      "description": "Notify on connect and when Proton drops.",
       "label": "Notifications"
     },
     "quick_connect": {

@@ -54,6 +54,15 @@
       "description": "Thickness of the controller outline and touchpad/button edges (0.5–8).",
       "label": "Controller outline thickness"
     },
+    "display_mode": {
+      "description": "Battery only: header and artwork. Compact: lit buttons on the artwork. Full: complete input display.",
+      "label": "Display mode",
+      "option": {
+        "battery": "Battery only",
+        "compact": "Compact",
+        "full": "Full"
+      }
+    },
     "illustration_color": {
       "description": "Line-art colour for the DualSense controller drawing.",
       "label": "Controller line colour"
@@ -103,17 +112,8 @@
       "label": "Text colour"
     },
     "vertical_layout": {
-      "label": "Vertical layout",
-      "description": "Stack the triggers above L1/R1 and the sticks below the face buttons instead of the wide side-by-side layout."
-    },
-    "display_mode": {
-      "label": "Display mode",
-      "description": "Battery only: header and artwork. Compact: lit buttons on the artwork. Full: complete input display.",
-      "option": {
-        "battery": "Battery only",
-        "compact": "Compact",
-        "full": "Full"
-      }
+      "description": "Stack the triggers above L1/R1 and the sticks below the face buttons instead of the wide side-by-side layout.",
+      "label": "Vertical layout"
     }
   },
   "status": {

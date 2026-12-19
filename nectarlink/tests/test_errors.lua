@@ -181,7 +181,7 @@ noctalia.runAsync = function(...)
   local argv = ...
   assert(
     argv[1] == "xdg-open"
-      and argv[2] == "https://github.com/vladikchi/nectarlink-noctalia/releases/tag/v0.1.6-nightly.12%2Bnoctalia"
+      and argv[2] == "https://github.com/thtbee/nectarlink/releases/tag/v0.1.7-nightly.2"
       and #argv == 2
   )
   launches = launches + 1
@@ -218,21 +218,22 @@ refresh()
 respondDevices({ devices = { { id = "one", online = true, name = "Phone" } } })
 assert(reads > before and latest.state == "ready" and latest.error == nil)
 assert(notices == 0 and launches == 0)
-watchers["nl.command"]({ action = "open_fork", value = "https://example.invalid" })
+watchers["nl.command"]({ action = "open_releases", value = "https://example.invalid" })
 assert(launches == 1 and notices == 0)
 launchSucceeds = false
-watchers["nl.command"]({ action = "open_fork" })
+watchers["nl.command"]({ action = "open_releases" })
 assert(launches == 2 and notices == 1)
 print(
   "PASS: service reason propagation, re-read auth, recovery, no read-error spam; versioned release page on explicit click only"
 )
 
 -- Actual page cache: errors remain scoped to a page and never poison valid data.
-local snapshot = { state = "ready" }
+local snapshot = { state = "ready", extendedApi = true }
 local visibility = { open = true }
 local clock = { ticks = 0 }
 local pending, pageRequests = nil, 0
-local pages = require("./service/pages.luau").new(visibility, clock, snapshot, {
+local pages
+pages = require("./service/pages.luau").new(visibility, clock, snapshot, {
   credentials = function()
     return {}
   end,
@@ -242,7 +243,9 @@ local pages = require("./service/pages.luau").new(visibility, clock, snapshot, {
   end,
 }, function() end, function()
   return true
-end, { pageCacheLimit = 24, pageRetryTicks = 15, updateIntervalMs = 2000, timeoutTicks = 15 })
+end, { pageCacheLimit = 24, pageRetryTicks = 15, updateIntervalMs = 2000, timeoutTicks = 15 }, function()
+  pages.revokePrivate(true)
+end)
 local command = { device = "one", value = { key = "apps", page = "apps" } }
 visibility.activePage = command
 pages.read(command)
@@ -312,6 +315,23 @@ assert(pageRequests == beforePolicy and snapshot.page.error == "private_api_disa
 pages.allowPrivate()
 pages.read(private)
 assert(pageRequests == beforePolicy + 1, "only restoring private access releases its cooldown")
+
+local function calls(device, before)
+  return { device = device, value = { page = "calls", before = before, key = device .. tostring(before) } }
+end
+local older, otherPhone = calls("one", 100), calls("two", 100)
+for _, callPage in ipairs({ older, otherPhone }) do
+  visibility.activePage = callPage
+  pages.read(callPage)
+  pending(true, 200, { log = true, items = { { id = "saved-call" } } })
+end
+local first = calls("one")
+visibility.activePage = first
+pages.read(first)
+pending(true, 200, { log = false, dial = true, control = true, active = { id = "live", state = "ringing" }, items = {} })
+assert(not pages.hasCachedPage(older) and pages.hasCachedPage(otherPhone))
+assert(snapshot.pageRevocations["calls:one"] == 1 and snapshot.pageRevocations["calls:two"] == nil)
+assert(snapshot.page.data.dial and snapshot.page.data.control and snapshot.page.data.active.id == "live")
 print(
   "PASS: scoped 403/404, cache retention, invalid replies and isolated cooldown recovery"
 )
@@ -379,8 +399,8 @@ local function key(k)
 end
 onOpen()
 assert(key("connection-error").props.text:find("API file unavailable", 1, true))
-key("help-fork").props.onClick()
-assert(commands[#commands].action == "open_fork")
+key("help-releases").props.onClick()
+assert(commands[#commands].action == "open_releases")
 fixture =
   { state = "ready", devices = { { id = "one", online = true, name = "Phone" } }, cacheEpoch = 0 }
 uiWatcher(fixture)
@@ -391,9 +411,9 @@ uiWatcher(fixture)
 assert(find(function(n)
   return n.kind == "label" and n.props.text == "API feature unavailable"
 end))
-assert(key("help-fork"))
-key("help-fork").props.onClick()
-assert(commands[#commands].action == "open_fork")
+assert(key("help-releases"))
+key("help-releases").props.onClick()
+assert(commands[#commands].action == "open_releases")
 fixture.page =
   { key = pageKey, status = "ready", data = { items = { { id = "good", title = "Saved" } } } }
 uiWatcher(fixture)
@@ -404,7 +424,7 @@ assert(key("page-cache"))
 assert(find(function(n)
   return (n.props.tooltip or ""):find("Unexpected API response", 1, true)
 end))
-assert(key("help-fork"))
+assert(key("help-releases"))
 print(
   "PASS: visible setup help, page error instructions, retained UI rows with reason tooltip, fixed bounds and help dispatch"
 )

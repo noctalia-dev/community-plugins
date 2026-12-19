@@ -8,7 +8,7 @@
 
 id = "alexander/screen-toolkit"
 name = "Screen Toolkit"
-version = "2.1.1"
+version = "2.2.0"
 plugin_api = 43
 author = "alexander"
 license = "MIT"
@@ -18,6 +18,7 @@ tags = ["recording", "utility", "bar", "panel", "shortcut", "service", "hyprland
 dependencies = [
   # Pixel pipelines over shell captures, plus the window-picker click waiter.
   "slurp",
+  # hyprpicker only backs the color picker on shells without color-pick.
   "hyprpicker",
   "tesseract",
   "imagemagick",
@@ -129,6 +130,20 @@ options = [
 ]
 
 [[setting]]
+key = "upload-provider"
+type = "select"
+label_key = "settings.upload_provider.label"
+description_key = "settings.upload_provider.description"
+default = "auto"
+options = [
+  { value = "auto", label_key = "settings.upload_provider.options.auto" },
+  { value = "uguu", label_key = "settings.upload_provider.options.uguu" },
+  { value = "tmpfiles", label_key = "settings.upload_provider.options.tmpfiles" },
+  { value = "pomf", label_key = "settings.upload_provider.options.pomf" },
+  { value = "catbox", label_key = "settings.upload_provider.options.catbox" },
+]
+
+[[setting]]
 key = "share-skip-popover"
 type = "bool"
 label_key = "settings.share_skip_popover.label"
@@ -213,6 +228,18 @@ description_key = "settings.gif_max_seconds.description"
 default = 30
 min = 1
 max = 600
+
+[[setting]]
+key = "color-picker-backend"
+type = "select"
+label_key = "settings.color_picker_backend.label"
+description_key = "settings.color_picker_backend.description"
+default = "auto"
+options = [
+  { value = "auto", label_key = "settings.color_picker_backend.options.auto" },
+  { value = "native", label_key = "settings.color_picker_backend.options.native" },
+  { value = "hyprpicker", label_key = "settings.color_picker_backend.options.hyprpicker" },
+]
 
 [[setting]]
 key = "panel-mode"

@@ -1,7 +1,11 @@
 {
   "market": {
+    "high24h": "24h High: %s",
     "last_updated": "Updated: %s",
-    "search_placeholder": "Filter coin symbol or name..."
+    "low24h": "24h Low: %s",
+    "search_placeholder": "Filter coin symbol or name...",
+    "trend": "Trend",
+    "vol24h": "24h Vol: %s"
   },
   "notify": {
     "balance_decrease": "Sent -%s %s on %s",
@@ -47,6 +51,8 @@
   "tagline": "Crypto Market & Blockchain Watcher",
   "title": "BitDjinn",
   "ui": {
+    "close": "Close",
+    "error_network": "Network error, retrying...",
     "loading": "Fetching latest data...",
     "refresh": "Refresh",
     "settings": "Plugin Settings"

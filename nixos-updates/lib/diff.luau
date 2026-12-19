@@ -437,4 +437,20 @@ function M.reboot(paths)
 	return { running = kernel(paths[1]), installed = kernel(paths[2]) }
 end
 
+-- Closure size from `nix path-info --closure-size`: the path, then the bytes.
+function M.closureSize(text)
+	return tonumber(tostring(text or ""):match("%s(%d+)%s*$"))
+end
+
+-- Generation number from a profile's link target: "system-212-link",
+-- "home-manager-267-link".
+function M.generation(text)
+	return tonumber(tostring(text or ""):match("%-(%d+)%-link%s*$"))
+end
+
+-- Bytes from du's total line for the store, "118681122946\t/nix/store".
+function M.duSize(line)
+	return tonumber(tostring(line or ""):match("^(%d+)%s+/nix/store/?$"))
+end
+
 return M

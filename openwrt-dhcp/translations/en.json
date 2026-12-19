@@ -1,0 +1,104 @@
+{
+  "error": {
+    "exit-code": "SSH exited with code {code}.",
+    "invalid-target": "The router host or SSH user contains unsupported characters.",
+    "launch-failed": "Could not start the SSH command.",
+    "lease-file-missing": "Neither /tmp/dhcp.leases nor /var/dhcp.leases is readable on the router.",
+    "ssh-missing": "ssh was not found. Install OpenSSH.",
+    "timeout": "The SSH connection timed out."
+  },
+  "notify": {
+    "more": "+{count} more",
+    "new-device": {
+      "body": "{name} ({ip}, {mac}) connected to {host}."
+    },
+    "new-devices": {
+      "title": {
+        "one": "New device on the network",
+        "other": "{count} new devices on the network"
+      }
+    },
+    "unknown-device": "Unknown device"
+  },
+  "panel": {
+    "checked": "Last checked {time}",
+    "close": "Close",
+    "configure": {
+      "body": "Enter the router's hostname or IP address, choose the SSH user and key, then open the settings and save. The first successful poll records the current devices without notifying you.",
+      "title": "Connect your router"
+    },
+    "confirm_forget": "Click again to forget {count} known devices",
+    "copy_failed": "Could not copy the IP address.",
+    "copy_hint": "Click a device to copy its IP address.",
+    "copy_tooltip": "Click to copy {ip}",
+    "forget": "Forget Known Devices",
+    "forget_hint": "Forgetting the history keeps current devices known; only devices that join later trigger a notification.",
+    "forget_tooltip": "Clear the known-device history",
+    "new": "NEW",
+    "no_clients": "No active DHCP leases right now.",
+    "no_matches": "No devices match \"{query}\".",
+    "open_settings": "Open Settings",
+    "refresh": "Refresh",
+    "refresh_tooltip": "Refresh now",
+    "search_placeholder": "Search by name, IP, or MAC…",
+    "settings": "Settings",
+    "settings_tooltip": "Plugin settings",
+    "stale": "Showing the last successful poll.",
+    "status": {
+      "connected": {
+        "one": "Connected to {host} · {count} active client",
+        "other": "Connected to {host} · {count} active clients"
+      },
+      "error": "Last poll failed: {error}",
+      "unconfigured": "No router configured.",
+      "waiting": "Waiting for the first poll…"
+    },
+    "title": "OpenWrt DHCP",
+    "unknown_device": "Unknown device"
+  },
+  "settings": {
+    "glyph": {
+      "description": "Tabler glyph shown in the bar.",
+      "label": "Bar Glyph"
+    },
+    "host": {
+      "description": "Hostname or IP address of the OpenWrt router. Leave empty to disable monitoring.",
+      "label": "Router Host"
+    },
+    "identity_file": {
+      "description": "Optional SSH private key for the router. Leave empty to use your SSH agent or ~/.ssh/config.",
+      "label": "Private Key"
+    },
+    "interval": {
+      "description": "How often the router's DHCP lease file is read. Minimum 10 seconds.",
+      "label": "Poll Interval (seconds)"
+    },
+    "notify_new": {
+      "description": "Show a desktop notification the first time the monitor sees a device.",
+      "label": "Notify on New Devices"
+    },
+    "port": {
+      "label": "SSH Port"
+    },
+    "user": {
+      "description": "User used for the SSH connection. It must be able to read the DHCP lease file.",
+      "label": "SSH User"
+    }
+  },
+  "widget": {
+    "tooltip": {
+      "checking": "OpenWrt DHCP: checking the router…",
+      "clients": {
+        "one": "{count} active DHCP client · checked {time}",
+        "other": "{count} active DHCP clients · checked {time}"
+      },
+      "error": "OpenWrt DHCP: {error}",
+      "new": {
+        "one": "{count} new device waiting to be reviewed",
+        "other": "{count} new devices waiting to be reviewed"
+      },
+      "unconfigured": "OpenWrt DHCP: set the router host in the plugin settings.",
+      "waiting": "OpenWrt DHCP: waiting for the first poll."
+    }
+  }
+}

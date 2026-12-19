@@ -53,8 +53,8 @@
       "label": "Follow-up questions"
     },
     "latex": {
-      "label": "Render math",
-      "description": "Rewrite LaTeX math in answers as Unicode characters. Delimiters $...$, $$...$$, \\(...\\) and \\[...\\] are recognised; code blocks are left untouched. Disable to show the raw LaTeX."
+      "description": "Rewrite LaTeX math in answers as Unicode characters. Delimiters $...$, $$...$$, \\(...\\) and \\[...\\] are recognised; code blocks are left untouched. Disable to show the raw LaTeX.",
+      "label": "Render math"
     },
     "model": {
       "description": "Exact text model ID supported by your endpoint. It must accept system/user messages and streaming Chat Completions. No model is selected automatically.",

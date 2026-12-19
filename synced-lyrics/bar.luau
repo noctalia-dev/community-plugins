@@ -5,6 +5,10 @@
 -- binimum/amlyrics, BetterLyrics, LRCLIB), auto-hide when media stops, and interactive popup panel.
 -- Uses Noctalia's built-in MPRIS D-Bus service (dev.noctalia.Mpris) via busctl
 
+-- Color for words that have already been sung. nil = same as the highlight (active) color.
+-- Set to a palette role (e.g. "on_surface") or a hex value (e.g. "#aaaaaa") to override.
+local passedWordColor = nil
+
 local dataDir = noctalia.pluginDataDir()
 local pluginDir = noctalia.pluginDir()
 local fetcherScript = pluginDir .. "/scripts/fetcher.py"
@@ -35,11 +39,21 @@ local currentIsrc = ""
 local currentDurationSec = 0
 local playbackStatus = "Stopped"
 local playerAvailable = false
+local consecutiveQueryFailures = 0
+local emptyTitleStreak = 0
+local queryCounter = 0
+local pendingClockCorrectionSec = 0.0
 
 -- High-precision monotonic playback clock (eliminates DBus jitter & rubber-banding)
 local playbackClockSec = 0.0
 local lastClockTickMs = 0
 local hasPlaybackClock = false
+
+-- Graceful playback-stopping state. The clock only advances while the player is
+-- confirmed alive, playing, and actually making progress (not buffering).
+local lastReportedPosSec = -1.0
+local stalledPolls = 0
+local playbackHalted = false
 
 local lyricsPayload = nil
 local lyricsData = nil
@@ -116,8 +130,12 @@ local function updatePlaybackClock(): number
     dt = 0.5
   end
 
-  if playbackStatus == "Playing" then
-    playbackClockSec = playbackClockSec + dt
+  if playbackStatus == "Playing" and not playbackHalted then
+    -- Spread the pending correction over frames instead of applying it in one jump per poll.
+    -- Each frame's correction is capped at +/-50% of dt, so the clock always advances.
+    local step = clamp(pendingClockCorrectionSec, -dt * 0.5, dt * 0.5)
+    pendingClockCorrectionSec = pendingClockCorrectionSec - step
+    playbackClockSec = playbackClockSec + dt + step
   end
 
   return playbackClockSec
@@ -125,8 +143,9 @@ end
 
 -- Reconciles reported player position without ever causing backward jumps
 local function syncPlaybackClock(reportedPosSec: number, isDirectSeek: boolean)
-  if not hasPlaybackClock or isDirectSeek then
+  if not hasPlaybackClock or isDirectSeek or playbackStatus ~= "Playing" or playbackHalted then
     playbackClockSec = reportedPosSec
+    pendingClockCorrectionSec = 0.0
     hasPlaybackClock = true
     return
   end
@@ -136,20 +155,12 @@ local function syncPlaybackClock(reportedPosSec: number, isDirectSeek: boolean)
   -- Large discrepancy (> 1.2s) means a real user seek occurred: snap immediately
   if math.abs(diff) > 1.2 then
     playbackClockSec = reportedPosSec
+    pendingClockCorrectionSec = 0.0
     return
   end
 
-  -- Small discrepancy is DBus / process latency: smoothly nudge forward, NEVER backward
-  if playbackStatus == "Playing" then
-    local adjustment = diff * 0.10
-    local candidate = playbackClockSec + adjustment
-    -- Guaranteed monotonic progress: time never rewinds during active playback
-    if candidate >= playbackClockSec then
-      playbackClockSec = candidate
-    end
-  else
-    playbackClockSec = reportedPosSec
-  end
+  -- Small discrepancy is DBus / process latency: queue it, updatePlaybackClock applies it smoothly
+  pendingClockCorrectionSec = diff
 end
 
 local function getCurrentPlaybackTime(): number
@@ -175,6 +186,115 @@ end
 
 -- ── Lyrics Fetching ──────────────────────────────────────────────────────
 
+-- Source choice happens here, not in the fetcher. The fetcher streams every provider result
+-- to partial.json as it arrives and caches the full set once all providers have returned.
+-- This widget ranks what it has and switches to a better source as soon as one shows up.
+local QUALITY_RANK = { syllable = 3, word = 2, line = 1 }
+-- Tie-break within a quality tier. Earlier = preferred.
+local PROVIDER_PRIORITY = {
+  "amll_ttml", "kugou_krc", "parsenix", "spicylyrics", "binimum",
+  "lyricsplus", "betterlyrics", "unison", "lrclib", "local_cache",
+}
+
+local PARTIAL_POLL_MS = 500
+local partialPath = (dataDir or "/tmp") .. "/partial.json"
+local fetchInFlight = false
+local fetchTrackKey = ""
+local fetchNonce = ""
+local fetchPreferredSource = "auto"
+local lastPartialRevision = 0
+local lastPartialPollMs = 0
+local knownSources = {}
+
+local function pickSource(sources)
+  local chosen = noctalia.state.get("user_selected_source")
+  if chosen and sources[chosen] then
+    return chosen
+  end
+  if fetchPreferredSource ~= "auto" and sources[fetchPreferredSource] then
+    return fetchPreferredSource
+  end
+
+  local best, bestScore = nil, -1
+  for idx, key in ipairs(PROVIDER_PRIORITY) do
+    local src = sources[key]
+    if src then
+      local score = (QUALITY_RANK[src.type] or 0) * 100 + (#PROVIDER_PRIORITY - idx)
+      if score > bestScore then
+        best, bestScore = key, score
+      end
+    end
+  end
+  if best then
+    return best
+  end
+  for key in pairs(sources) do
+    return key
+  end
+  return nil
+end
+
+-- Make the best available source the one on screen. Playback time lives in the clock, so
+-- switching sources never moves the position; only the lyric text changes.
+local function applySources(sources)
+  knownSources = sources
+  local key = pickSource(sources)
+  if not key then
+    return
+  end
+
+  if key ~= activeSourceKey then
+    debugLog("active source -> " .. key)
+  end
+  activeSourceKey = key
+  lyricsData = sources[key]
+  lyricsPayload = { status = "ok", sources = sources, active_source = key, source = key }
+  lyricsState = "ready"
+
+  noctalia.state.set("lyrics_payload", lyricsPayload)
+  noctalia.state.set("active_source_key", key)
+  noctalia.state.set("current_track", {
+    title = currentTitle,
+    artist = currentArtist,
+    album = currentAlbum,
+    trackId = currentTrackId,
+    isrc = currentIsrc,
+    duration = currentDurationSec,
+  })
+  safeRender()
+end
+
+-- Read partial.json and apply it if it belongs to this request and is newer than what we have.
+local function pollPartial()
+  lastPartialPollMs = nowMs()
+  local raw = noctalia.readFile(partialPath)
+  if type(raw) ~= "string" or raw == "" then
+    return
+  end
+
+  local ok, data = pcall(function()
+    return noctalia.json.decode(raw)
+  end)
+  if not ok or type(data) ~= "table" then
+    return
+  end
+
+  -- Ignore files from other fetches (an older process may still be writing)
+  if data.nonce ~= fetchNonce or data.track ~= fetchTrackKey then
+    return
+  end
+
+  local revision = tonumber(data.revision) or 0
+  if revision <= lastPartialRevision then
+    return
+  end
+  lastPartialRevision = revision
+
+  if type(data.sources) == "table" and next(data.sources) ~= nil then
+    applySources(data.sources)
+  end
+end
+
 local function fetchLyrics(title: string, artist: string, album: string, trackId: string, forceRefresh: boolean?, durationSec: number?, isrc: string?)
   debugLog("fetchLyrics called: title=" .. tostring(title) .. ", artist=" .. tostring(artist) .. ", forceRefresh=" .. tostring(forceRefresh) .. ", lyricsState=" .. lyricsState .. ", lastTrackKey=" .. lastTrackKey)
 
@@ -182,6 +302,7 @@ local function fetchLyrics(title: string, artist: string, album: string, trackId
     lyricsPayload = nil
     lyricsData = nil
     lyricsState = "idle"
+    fetchInFlight = false
     noctalia.state.set("lyrics_payload", nil)
     safeRender()
     return
@@ -203,12 +324,6 @@ local function fetchLyrics(title: string, artist: string, album: string, trackId
   activeFetchId = activeFetchId + 1
   local reqId = activeFetchId
 
-  lyricsPayload = nil
-  lyricsData = nil
-  lyricsState = "fetching"
-  safeRender()
-  debugLog("fetchLyrics: starting fetch for trackKey=" .. trackKey .. ", reqId=" .. reqId)
-
   local preferredSource = noctalia.getConfig("preferred_source") or "auto"
   local blApiKey = noctalia.getConfig("betterlyrics_api_key") or ""
   local spicyApiKey = noctalia.getConfig("spicy_lyrics_api_key") or ""
@@ -218,6 +333,20 @@ local function fetchLyrics(title: string, artist: string, album: string, trackId
   if parsenixBaseUrl == "" then
     parsenixBaseUrl = "https://noctalialyrics.vercel.app"
   end
+
+  lyricsPayload = nil
+  lyricsData = nil
+  activeSourceKey = ""
+  knownSources = {}
+  lyricsState = "fetching"
+  fetchInFlight = true
+  fetchTrackKey = trackKey
+  fetchNonce = tostring(nowMs()) .. "-" .. tostring(reqId)
+  fetchPreferredSource = preferredSource
+  lastPartialRevision = 0
+  lastPartialPollMs = 0
+  safeRender()
+  debugLog("fetchLyrics: starting fetch for trackKey=" .. trackKey .. ", reqId=" .. reqId)
 
   noctalia.runAsync({
     "python3",
@@ -236,72 +365,52 @@ local function fetchLyrics(title: string, artist: string, album: string, trackId
     forceRefresh and "1" or "0",
     isrc or "",
     tostring(durationSec or 0),
+    partialPath,
+    fetchNonce,
   }, function(res)
     -- Discard stale responses if user switched tracks while fetch was running
     if reqId ~= activeFetchId then
       debugLog("fetchLyrics callback: stale response discarded (reqId=" .. reqId .. " != activeFetchId=" .. activeFetchId .. ")")
       return
     end
-
+    fetchInFlight = false
     debugLog("fetchLyrics callback: exitCode=" .. tostring(res.exitCode) .. ", stdout_len=" .. tostring(res.stdout and #res.stdout or 0) .. ", stderr=" .. tostring(res.stderr or ""))
 
     -- Accept output even if process was terminated (exitCode 143 = SIGTERM) but produced valid stdout
     local processSucceeded = res.exitCode == 0 or (res.exitCode == 143 and res.stdout and res.stdout ~= "")
+    local decoded = nil
     if processSucceeded and res.stdout and res.stdout ~= "" then
-      local ok, decoded = pcall(function()
+      local ok, value = pcall(function()
         return noctalia.json.decode(res.stdout)
       end)
-      if ok and type(decoded) == "table" then
-        debugLog("fetchLyrics callback: decoded status=" .. tostring(decoded.status) .. ", has_lines=" .. tostring(decoded.lines and #decoded.lines > 0) .. ", lines_count=" .. tostring(decoded.lines and #decoded.lines or 0) .. ", has_sources=" .. tostring(decoded.sources and true or false))
-        if decoded.status == "ok" and decoded.lines and #decoded.lines > 0 then
-          lyricsPayload = decoded
-          noctalia.state.set("lyrics_payload", decoded)
-          noctalia.state.set("current_track", {
-            title = currentTitle,
-            artist = currentArtist,
-            album = currentAlbum,
-            trackId = currentTrackId,
-            isrc = currentIsrc,
-            duration = currentDurationSec,
-          })
-
-          -- Determine which source to display
-          local chosen = noctalia.state.get("user_selected_source")
-          if chosen and decoded.sources and decoded.sources[chosen] then
-            activeSourceKey = chosen
-            lyricsData = decoded.sources[chosen]
-          else
-            activeSourceKey = decoded.active_source or ""
-            if decoded.sources and decoded.sources[activeSourceKey] then
-              lyricsData = decoded.sources[activeSourceKey]
-            else
-              lyricsData = decoded
-            end
-          end
-
-          noctalia.state.set("active_source_key", activeSourceKey)
-          lyricsState = "ready"
-          debugLog("fetchLyrics callback: SUCCESS, activeSourceKey=" .. activeSourceKey .. ", lyricsState=ready")
-        else
-          lyricsPayload = nil
-          lyricsData = nil
-          lyricsState = "not_found"
-          noctalia.state.set("lyrics_payload", nil)
-          debugLog("fetchLyrics callback: FAILED - status not ok or no lines, status=" .. tostring(decoded.status))
-        end
-      else
-        lyricsPayload = nil
-        lyricsData = nil
-        lyricsState = "not_found"
-        noctalia.state.set("lyrics_payload", nil)
-        debugLog("fetchLyrics callback: FAILED - JSON decode failed or not a table, ok=" .. tostring(ok))
+      if ok and type(value) == "table" then
+        decoded = value
       end
-    else
+    end
+
+    if decoded and decoded.status == "ok" then
+      local sources = decoded.sources
+      if type(sources) ~= "table" or next(sources) == nil then
+        -- Legacy output with a single payload instead of per-source entries
+        if decoded.lines and #decoded.lines > 0 then
+          sources = { [decoded.active_source or "single"] = decoded }
+        else
+          sources = {}
+        end
+      end
+      if next(sources) ~= nil then
+        applySources(sources)
+        debugLog("fetchLyrics callback: final, active=" .. tostring(activeSourceKey))
+      end
+    end
+
+    -- Keep whatever streamed in earlier; only report not-found if nothing arrived at all
+    if lyricsState ~= "ready" then
       lyricsPayload = nil
       lyricsData = nil
       lyricsState = "not_found"
       noctalia.state.set("lyrics_payload", nil)
-      debugLog("fetchLyrics callback: FAILED - exitCode=" .. tostring(res.exitCode) .. " or no stdout")
+      debugLog("fetchLyrics callback: no lyrics found")
     end
     safeRender()
   end, 60000)
@@ -355,7 +464,15 @@ local function handleNoctaliaResult(res)
   debugLog("handleNoctaliaResult: exitCode=" .. tostring(res.exitCode) .. ", stdout_len=" .. tostring(res.stdout and #res.stdout or 0))
 
   if res.exitCode ~= 0 or not res.stdout or res.stdout == "" then
-    if playerAvailable then
+    consecutiveQueryFailures = consecutiveQueryFailures + 1
+    -- A single busctl hiccup must not wipe the current track. Only a sustained failure clears state.
+    -- Crucially, lastTrackKey is no longer reset here, so recovery never triggers a re-fetch.
+    -- Two failures in a row already mean the player is probably gone: halt the lyrics
+    -- clock so they stop sweeping while the full clear still waits for the third.
+    if playerAvailable and consecutiveQueryFailures >= 2 then
+      playbackHalted = true
+    end
+    if playerAvailable and consecutiveQueryFailures >= 3 then
       debugLog("handleNoctaliaResult: player became unavailable, clearing state")
       playerAvailable = false
       playbackStatus = "Stopped"
@@ -378,6 +495,8 @@ local function handleNoctaliaResult(res)
     return
   end
 
+  consecutiveQueryFailures = 0
+
   local ok, decoded = pcall(function()
     return noctalia.json.decode(res.stdout)
   end)
@@ -388,18 +507,28 @@ local function handleNoctaliaResult(res)
   end
 
   local data = decoded.data
-  if type(data) ~= "table" or #data < 2 or data[1] ~= true then
-    debugLog("handleNoctaliaResult: unexpected response structure")
-    return
-  end
-
-  local props = data[2]
+  local props = (type(data) == "table" and data[1] == true) and data[2] or nil
   if type(props) ~= "table" then
-    debugLog("handleNoctaliaResult: properties not a table")
+    -- The service answered but reports no active player (player closed, or a
+    -- malformed payload). Stop lyric playback immediately; the widget hides via
+    -- auto-hide, and metadata/lyrics are kept so a quick player restart resumes
+    -- without a refetch.
+    consecutiveQueryFailures = 0
+    if playbackStatus ~= "Stopped" then
+      debugLog("handleNoctaliaResult: no active player, stopping playback")
+      playbackStatus = "Stopped"
+      playbackHalted = true
+      stalledPolls = 0
+      pendingClockCorrectionSec = 0.0
+      safeRender()
+    end
     return
   end
 
-  local newStatus = extractString(props.playback_status) or "Stopped"
+  local newStatus = extractString(props.playback_status)
+  if newStatus == "" then
+    newStatus = "Stopped"
+  end
   local posUs = extractInteger(props.position_us)
   local lengthUs = extractInteger(props.length_us)
   local title = extractString(props.title)
@@ -411,6 +540,17 @@ local function handleNoctaliaResult(res)
   local album = extractString(props.album)
   local trackId = extractString(props.track_id)
   local durationSec = math.max(0, lengthUs / 1000000)
+
+  -- MPRIS sometimes reports empty metadata briefly during transitions or when the active
+  -- player flips. Treat a short run of that as transient and keep the current track.
+  if title == "" and currentTitle ~= "" and newStatus ~= "Stopped" then
+    emptyTitleStreak = emptyTitleStreak + 1
+    if emptyTitleStreak < 3 then
+      return
+    end
+  else
+    emptyTitleStreak = 0
+  end
 
   local statusChanged = (newStatus ~= playbackStatus)
   playerAvailable = true
@@ -433,6 +573,18 @@ local function handleNoctaliaResult(res)
 
   local trackChanged = (title ~= currentTitle or artist ~= currentArtist)
   debugLog("handleNoctaliaResult: title=" .. title .. ", artist=" .. artist .. ", status=" .. newStatus .. ", trackChanged=" .. tostring(trackChanged) .. ", statusChanged=" .. tostring(statusChanged) .. ", position=" .. tostring(reportedPosSec))
+
+  -- Buffering detection: status says Playing but the reported position has not
+  -- advanced across consecutive polls. After three stalled polls (~3s), halt the
+  -- clock so lyrics freeze in place until the stream makes progress again.
+  if newStatus == "Playing" and not trackChanged
+      and math.abs(reportedPosSec - lastReportedPosSec) < 0.05 then
+    stalledPolls = stalledPolls + 1
+  else
+    stalledPolls = 0
+  end
+  lastReportedPosSec = reportedPosSec
+  playbackHalted = stalledPolls >= 3
 
   -- Sync monotonic clock with reported position
   syncPlaybackClock(reportedPosSec, trackChanged or statusChanged)
@@ -459,6 +611,8 @@ local function queryNoctaliaPlayer()
   end
   isQueryInFlight = true
   lastQueryNoctaliaMs = now
+  queryCounter = queryCounter + 1
+  local myId = queryCounter
 
   noctalia.runAsync({
     "busctl",
@@ -469,7 +623,13 @@ local function queryNoctaliaPlayer()
     "/dev/noctalia/Mpris",
     "dev.noctalia.Mpris",
     "GetActivePlayer",
-  }, handleNoctaliaResult)
+  }, function(res)
+    -- Ignore replies from a query the watchdog has already superseded
+    if myId ~= queryCounter then
+      return
+    end
+    handleNoctaliaResult(res)
+  end)
 end
 
 -- ── Syllable Windowing & Word Chunking ───────────────────────────────────
@@ -638,6 +798,7 @@ local function render()
 
   local activeColor = noctalia.getConfig("active_color") or "primary"
   local sungColor = noctalia.getConfig("sung_color") or "on_surface"
+  local passedColor = passedWordColor or activeColor
   local upcomingColor = noctalia.getConfig("upcoming_color") or "on_surface_variant"
   local maxChars = tonumber(noctalia.getConfig("max_chars")) or 34
   local maxWords = tonumber(noctalia.getConfig("max_words")) or 6
@@ -847,7 +1008,7 @@ local function render()
               -- Fully sung
               table.insert(lyricsRowItems, ui.label({
                 text = fullSyl,
-                color = sungColor,
+                color = passedColor,
                 fontWeight = "bold",
                 fontSize = fontSize,
               }))
@@ -856,7 +1017,7 @@ local function render()
               table.insert(lyricsRowItems, ui.label({
                 text = fullSyl,
                 color = upcomingColor,
-                fontWeight = "normal",
+                fontWeight = "bold",
                 fontSize = fontSize,
               }))
             else
@@ -869,45 +1030,19 @@ local function render()
                   fontSize = fontSize,
                 }))
               else
-                -- Letter-by-letter progressive sweep
-                local rawDuration = sEnd - sBegin
-                local sylDuration = math.max(0.05, rawDuration)  -- Min 50ms to avoid distortion
-                local sylElapsed = curTime - sBegin
-                local progress = clamp(sylElapsed / sylDuration, 0.0, 1.0)
-
-                local chars = utf8Chars(sylText)
-                local totalChars = #chars
-
-                if totalChars <= 1 or progress <= 0.0 then
-                  table.insert(lyricsRowItems, ui.label({
-                    text = fullSyl,
-                    color = (progress > 0.0) and activeColor or upcomingColor,
-                    fontWeight = "bold",
-                    fontSize = fontSize,
-                  }))
-                else
-                  local sungCharCount = math.floor(progress * totalChars)
-                  local sungPart = table.concat(chars, "", 1, sungCharCount)
-                  local upcomingPart = table.concat(chars, "", sungCharCount + 1, totalChars) .. spaceStr
-
-                  if sungPart ~= "" then
-                    table.insert(lyricsRowItems, ui.label({
-                      text = sungPart,
-                      color = activeColor,
-                      fontWeight = "bold",
-                      fontSize = fontSize,
-                    }))
-                  end
-
-                  if upcomingPart ~= "" then
-                    table.insert(lyricsRowItems, ui.label({
-                      text = upcomingPart,
-                      color = upcomingColor,
-                      fontWeight = "normal",
-                      fontSize = fontSize,
-                    }))
-                  end
-                end
+                -- Sub-character sweep: one fillLabel per syllable, fillProgress is a fraction
+                -- of the syllable's own text, so the color edge moves smoothly within a glyph
+                local sylDuration = math.max(0.05, sEnd - sBegin)
+                local progress = clamp((curTime - sBegin) / sylDuration, 0.0, 1.0)
+                table.insert(lyricsRowItems, ui.fillLabel({
+                  text = fullSyl,
+                  color = upcomingColor,
+                  fillColor = activeColor,
+                  fontWeight = "bold",
+                  fontSize = fontSize,
+                  fillRanges = { 1, #sylText },
+                  fillProgress = progress,
+                }))
               end
             end
           end
@@ -986,7 +1121,7 @@ local function render()
           local syllables = activeLine.syllables or {}
 
           if isKaraoke and #syllables > 0 then
-            -- Syllable/word karaoke: render all syllables as fully sung (bold, sungColor)
+            -- Syllable/word karaoke: render all syllables as fully sung (bold, passedColor)
             local lyricsRowItems = {}
 
             local startIdx, endIdx, hasLeft, hasRight
@@ -1015,7 +1150,7 @@ local function render()
               -- All syllables rendered as fully sung (frozen state)
               table.insert(lyricsRowItems, ui.label({
                 text = fullSyl,
-                color = sungColor,
+                color = passedColor,
                 fontWeight = "bold",
                 fontSize = fontSize,
               }))
@@ -1142,9 +1277,10 @@ end
 -- ── Main Tick Loop ───────────────────────────────────────────────────────
 
 function update()
-  local isPlaying = (playbackStatus == "Playing")
+  local isPlaying = (playbackStatus == "Playing") and not playbackHalted
   local smoothSweep = noctalia.getConfig("smooth_sweep") ~= false
-  local isSyllable = lyricsData and lyricsData.type == "syllable"
+  -- Word-synced lyrics also change the active word faster than a 250ms tick, so they need the fast cadence too
+  local isSyllable = lyricsData and (lyricsData.type == "syllable" or lyricsData.type == "word")
 
   -- Only syllable sweeps need a high refresh rate; static and line-synced states
   -- can update more slowly to reduce UI work and wakeups.
@@ -1162,6 +1298,10 @@ function update()
   local pollIntervalMs = isPlaying and 1000 or (playerAvailable and 1000 or 2000)
   if now - lastQueryNoctaliaMs >= pollIntervalMs then
     queryNoctaliaPlayer()
+  end
+
+  if fetchInFlight and nowMs() - lastPartialPollMs >= PARTIAL_POLL_MS then
+    pollPartial()
   end
 
   safeRender()

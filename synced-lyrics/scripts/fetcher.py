@@ -23,20 +23,28 @@ import hashlib
 import base64
 import difflib
 import time
-import threading
 import unicodedata
 import xml.etree.ElementTree as ET
-from concurrent.futures import ThreadPoolExecutor, wait, as_completed, FIRST_COMPLETED
+from concurrent.futures import ThreadPoolExecutor, wait, FIRST_COMPLETED
 
 # Global socket timeout - 3.0 seconds to handle cold starts
 socket.setdefaulttimeout(3.0)
 
 USER_AGENT = "NoctaliaLyrics/1.0 (https://noctalia.dev; contact@noctalia.dev)"
 
+_OFFSET_TIME_RE = re.compile(r'^([0-9]*\.?[0-9]+)(ms|h|m|s)$')
+_OFFSET_UNITS = {"ms": 0.001, "s": 1.0, "m": 60.0, "h": 3600.0}
+
+
 def parse_time(t_str):
+    """Parse LRC/TTML timestamps: "mm:ss.xx", "hh:mm:ss.xxx", plain seconds, and TTML
+    offset-time such as "12.345s", "250ms", "1.5m", "1h". Anything else returns 0.0."""
     if not t_str:
         return 0.0
-    t_str = str(t_str).strip()
+    t_str = str(t_str).strip().replace(",", ".")
+    offset = _OFFSET_TIME_RE.match(t_str)
+    if offset:
+        return float(offset.group(1)) * _OFFSET_UNITS[offset.group(2)]
     parts = t_str.split(":")
     try:
         if len(parts) == 3:
@@ -119,6 +127,11 @@ def parse_ttml(ttml_xml, source_name="ttml"):
             "begin": p_begin, "end": p_end, "end_": p_end, "endTime": p_end,
             "text": full_text, "syllables": syllables,
         })
+
+    # Untimed TTML (lrc.red sends lrc:timing="None" with plain <p> lines) would otherwise come out
+    # as every line at 0s, which the widget shows as dots. Treat it as no usable result.
+    if len(lines) > 1 and all(line["begin"] <= 0.0 for line in lines):
+        return None
 
     lines.sort(key=lambda line: line["begin"])
     segment_count = sum(len(line["syllables"]) for line in lines)
@@ -1369,7 +1382,7 @@ def fetch_local_cache(title, artist, cache_dir=None):
             try:
                 with open(json_file, "r", encoding="utf-8") as f:
                     data = json.load(f)
-                    if data.get("sources"):
+                    if data.get("sources") or data.get("negative"):
                         return data
                     if data.get("lines"):
                         return {
@@ -1384,6 +1397,13 @@ def fetch_local_cache(title, artist, cache_dir=None):
                 pass
     return None
 
+def _write_json_atomic(path, obj):
+    tmp_file = f"{path}.{os.getpid()}.tmp"
+    with open(tmp_file, "w", encoding="utf-8") as f:
+        json.dump(obj, f, ensure_ascii=False)
+    os.replace(tmp_file, path)
+
+
 def save_payload_to_cache(payload, title, artist, cache_dir):
     if not cache_dir or not payload:
         return
@@ -1392,261 +1412,169 @@ def save_payload_to_cache(payload, title, artist, cache_dir):
         hash_key = hashlib.md5(f"{artist}::{title}".lower().encode()).hexdigest()
         json_file = os.path.join(cache_dir, f"{hash_key}.json")
         payload["cached_at"] = time.time()
-        with open(json_file, "w", encoding="utf-8") as f:
-            json.dump(payload, f, ensure_ascii=False)
+        _write_json_atomic(json_file, payload)
     except Exception as e:
         sys.stderr.write(f"cache save notice: {e}\n")
 
 # ── Main Multi-Source Fetcher ────────────────────────────────────────────────
 
+# ── Orchestration ────────────────────────────────────────────────────────────
+
+# Total budget for a cold fetch. Every provider runs in parallel under this deadline.
+FETCH_BUDGET_SEC = 8.0
+CACHE_TTL_QUALITY_SEC = 3 * 24 * 60 * 60
+CACHE_TTL_LINE_SEC = 24 * 60 * 60
+CACHE_TTL_NEGATIVE_SEC = 60 * 60
+
+
+def _not_found_payload():
+    return {
+        "status": "not_found", "type": "none", "source": "none", "active_source": "",
+        "preview": [], "sources": {}, "lines": [],
+    }
+
+
+def _partial_payload(sources, checked, done):
+    return {
+        "status": "ok" if sources else "pending",
+        "done": done,
+        "sources": dict(sources),
+        "checked_sources": sorted(checked),
+    }
+
+
 def get_lyrics(title, artist, album="", preferred_source="auto",
                betterlyrics_key="", spicy_lyrics_key="", spotify_track_id="",
                spotify_client_id="", spotify_client_secret="", cache_dir=None,
-               parsenix_base_url="https://noctalialyrics.vercel.app/", force_refresh=False, isrc="", duration_seconds=0):
+               parsenix_base_url="https://noctalialyrics.vercel.app/", force_refresh=False, isrc="", duration_seconds=0,
+               on_update=None):
+    """Gather lyrics from every provider.
 
-    # A recent payload records which providers were checked. Reuse it until explicit
-    # refresh or expiry, avoiding repeated network fan-out for the same recording.
-    cached_payload = fetch_local_cache(title, artist, cache_dir)
-    sources = dict(cached_payload.get("sources", {})) if isinstance(cached_payload, dict) else {}
-    checked_sources = set(cached_payload.get("checked_sources", [])) if isinstance(cached_payload, dict) else set()
-    cache_time = cached_payload.get("cached_at", 0) if isinstance(cached_payload, dict) else 0
+    on_update(payload, done) is called each time a provider adds a result, so the caller can
+    stream partial results. The fetcher does not pick a winner for display: `sources` holds
+    everything found and the caller decides what to show. Results are cached once the fan-out
+    has finished (every provider returned, or the budget ran out).
+    """
+    def notify(payload, done):
+        if on_update is not None:
+            on_update(payload, done)
 
-    # Check if cache has any high-quality sources (syllable/word) - that's what matters for freshness
-    has_quality_source = any(
-        src.get("type") in ("syllable", "word") for src in sources.values()
-    )
+    cached = fetch_local_cache(title, artist, cache_dir)
+    if not isinstance(cached, dict):
+        cached = {}
+    cache_time = cached.get("cached_at", 0)
+    if not isinstance(cache_time, (int, float)):
+        cache_time = 0
+    age = time.time() - cache_time
+    sources = dict(cached.get("sources", {}))
 
-    cache_is_fresh = (
-        not force_refresh
-        and sources
-        and has_quality_source
-        and isinstance(cache_time, (int, float))
-        and time.time() - cache_time < 3 * 24 * 60 * 60
-    )
-    if cache_is_fresh:
-        active = preferred_source if preferred_source in sources else ""
-        if not active:
-            for granularity in ("syllable", "word"):
-                for candidate in ("amll_ttml", "kugou_krc", "parsenix", "spicylyrics", "binimum", "lyricsplus", "betterlyrics", "unison"):
-                    if candidate in sources and sources[candidate].get("type") == granularity:
-                        active = candidate
-                        break
-                if active:
-                    break
-        if not active:
-            active = next(
-                (key for key, value in sources.items() if value.get("type") in ("syllable", "word")),
-                cached_payload.get("active_source", ""),
-            )
-        if active not in sources:
-            active = next(iter(sources))
-        selected = sources[active]
-        cached_payload.update({
-            "active_source": active, "source": active,
-            "type": selected.get("type", "line"),
-            "name": selected.get("name", active),
-            "badge": selected.get("badge", ""),
-            "preview": selected.get("preview", []),
-            "lines": selected.get("lines", []),
-        })
-        return cached_payload
+    # Recently confirmed "no lyrics" - skip the whole fan-out for this recording.
+    if not force_refresh and cached.get("negative") and age < CACHE_TTL_NEGATIVE_SEC:
+        return _not_found_payload()
 
-    # Resolve once and share the Spotify ID between Spotify-backed providers.
-    # Metadata-only providers also run for local files and non-Spotify players.
-    with ThreadPoolExecutor(max_workers=12) as executor:
-        # Submit all futures upfront - no sequential waiting
-        track_id_future = executor.submit(
+    has_quality = any(src.get("type") in ("syllable", "word") for src in sources.values())
+    ttl = CACHE_TTL_QUALITY_SEC if has_quality else CACHE_TTL_LINE_SEC
+    if not force_refresh and sources and age < ttl:
+        active = _select_best_source(sources, preferred_source)
+        return _build_full_payload(sources, active, cached.get("checked_sources", []))
+
+    # Legacy cache files that hold a single payload instead of per-source entries.
+    if cached.get("lines") and not sources:
+        sources["local_cache"] = cached
+
+    # Show whatever is already cached while the providers run.
+    if sources:
+        notify(_partial_payload(sources, set(), False), False)
+
+    executor = ThreadPoolExecutor(max_workers=16)
+    try:
+        isrc_future = None if isrc else executor.submit(fetch_musicbrainz_isrc, title, artist, album, duration_seconds)
+        track_future = executor.submit(
             resolve_spotify_track_id, title, artist, spotify_track_id,
             spotify_client_id, spotify_client_secret,
         )
 
-        # Helper to run a phase and collect ALL results before applying selection policy
-        def run_phase_collect(phase_futures, phase_timeout, phase_name, phase_checked_sources, phase_check_list):
-            """Run a phase of providers, collect ALL results, then apply selection policy.
-            Returns (selected_source, all_phase_sources) or (None, {}) if timeout/no results.
-            """
-            nonlocal track_id_resolved, spicy_submitted, parsenix_submitted
-            pending = set(phase_futures.keys())
-            start_time = time.monotonic()
-            phase_sources = {}
+        def isrc_value():
+            if isrc or isrc_future is None:
+                return isrc
+            try:
+                return isrc_future.result(timeout=4.0) or ""
+            except Exception:
+                return ""
 
-            # Wait for all futures to complete or timeout
-            while pending:
-                remaining = phase_timeout - (time.monotonic() - start_time)
-                if remaining <= 0:
-                    break
+        def track_value():
+            try:
+                return track_future.result(timeout=5.0) or None
+            except Exception:
+                return None
 
-                done, pending = wait(pending, timeout=remaining, return_when=FIRST_COMPLETED)
-                for future in done:
-                    src_key = phase_futures[future]
-                    try:
-                        res = future.result()
-                        if res and res.get("lines"):
-                            phase_sources[src_key] = res
-                            sources[src_key] = res
-                    except Exception as e:
-                        sys.stderr.write(f"{src_key} worker notice: {e}\n")
+        def spotify_job(fetch):
+            track_id = track_value()
+            return fetch(track_id) if track_id else None
 
-                    # Check if we can now submit Spotify-dependent providers
-                    if not spicy_submitted and spicy_lyrics_key:
-                        try:
-                            resolved_spotify_track_id = track_id_future.result(timeout=0)
-                            track_id_resolved = resolved_spotify_track_id
-                            if track_id_resolved:
-                                new_future = executor.submit(fetch_spicylyrics,
-                                    title, artist, track_id_resolved, spicy_lyrics_key,
-                                    spotify_client_id, spotify_client_secret,
-                                )
-                                phase_futures[new_future] = "spicylyrics"
-                                pending.add(new_future)
-                        except Exception:
-                            pass
-                        spicy_submitted = True
+        jobs = {}
 
-                    if not parsenix_submitted and parsenix_base_url:
-                        try:
-                            if track_id_resolved is None:
-                                resolved_spotify_track_id = track_id_future.result(timeout=0)
-                                track_id_resolved = resolved_spotify_track_id
-                            if track_id_resolved:
-                                new_future = executor.submit(fetch_parsenix,
-                                    title, artist, track_id_resolved, parsenix_base_url
-                                )
-                                phase_futures[new_future] = "parsenix"
-                                pending.add(new_future)
-                        except Exception:
-                            pass
-                        parsenix_submitted = True
+        def submit(name, job):
+            jobs[executor.submit(job)] = name
 
-            # Phase timed out - cancel remaining
-            for f in pending:
-                f.cancel()
-
-            if not phase_sources:
-                return None, {}
-
-            # Apply selection policy AFTER collecting all results from this phase
-            selected = _select_best_source(phase_sources, preferred_source)
-            checked_sources_list = list(phase_checked_sources)
-            return selected, phase_sources
-
-        # Track Spotify-dependent providers
-        spicy_submitted = False
-        parsenix_submitted = False
-
-        track_id_resolved = None
-
-        # Fetch ISRC from MusicBrainz if not provided
-        if not isrc:
-            mb_isrc = fetch_musicbrainz_isrc(title, artist, album, duration_seconds)
-            if mb_isrc:
-                isrc = mb_isrc
-
-        # Phase 1: Metadata-based providers (lrclib, binimum) - 8.0s total timeout
-        # binimum needs ~4-5s for its multi-request search; lrclib ~1-2s
-        phase1_futures = {}
-        phase1_futures[executor.submit(fetch_lrclib, title, artist, album)] = "lrclib"
-        phase1_futures[executor.submit(fetch_binimum, title, artist, album, duration_seconds, isrc)] = "binimum"
-
-        selected_source, phase1_sources = run_phase_collect(
-            phase1_futures, 8.0, "Phase 1", {"lrclib", "binimum"}, ["lrclib", "binimum"]
-        )
-
-        # Phase 2: Medium providers (unison, betterlyrics, spicylyrics, parsenix) - 1.0s total timeout
-        phase2_futures = {}
-        phase2_futures[executor.submit(fetch_unison, title, artist, album, duration_seconds)] = "unison"
+        submit("lrclib", lambda: fetch_lrclib(title, artist, album))
+        submit("binimum", lambda: fetch_binimum(title, artist, album, duration_seconds, isrc_value()))
+        submit("unison", lambda: fetch_unison(title, artist, album, duration_seconds))
         if betterlyrics_key:
-            phase2_futures[executor.submit(fetch_betterlyrics, title, artist, album, betterlyrics_key)] = "betterlyrics"
-        # Also submit track_id-dependent providers if resolved
-        if not spicy_submitted and spicy_lyrics_key:
-            try:
-                resolved_spotify_track_id = track_id_future.result(timeout=0)
-                track_id_resolved = resolved_spotify_track_id
-                if track_id_resolved:
-                    phase2_futures[executor.submit(fetch_spicylyrics,
-                        title, artist, track_id_resolved, spicy_lyrics_key,
-                        spotify_client_id, spotify_client_secret,
-                    )] = "spicylyrics"
-            except Exception:
-                pass
-            spicy_submitted = True
-        if not parsenix_submitted and parsenix_base_url:
-            try:
-                if track_id_resolved is None:
-                    resolved_spotify_track_id = track_id_future.result(timeout=0)
-                    track_id_resolved = resolved_spotify_track_id
-                if track_id_resolved:
-                    phase2_futures[executor.submit(fetch_parsenix,
-                        title, artist, track_id_resolved, parsenix_base_url
-                    )] = "parsenix"
-            except Exception:
-                pass
-            parsenix_submitted = True
+            submit("betterlyrics", lambda: fetch_betterlyrics(title, artist, album, betterlyrics_key))
+        if spicy_lyrics_key:
+            submit("spicylyrics", lambda: spotify_job(lambda tid: fetch_spicylyrics(
+                title, artist, tid, spicy_lyrics_key, spotify_client_id, spotify_client_secret)))
+        if parsenix_base_url:
+            submit("parsenix", lambda: spotify_job(lambda tid: fetch_parsenix(
+                title, artist, tid, parsenix_base_url)))
+        submit("amll_ttml", lambda: fetch_amll_ttml(title, artist, album, duration_seconds, isrc_value()))
+        submit("kugou_krc", lambda: fetch_kugou_krc(title, artist, album, duration_seconds))
+        submit("lyricsplus", lambda: fetch_lyricsplus(title, artist, album, duration_seconds, isrc_value()))
 
-        selected_source, phase2_sources = run_phase_collect(
-            phase2_futures, 1.0, "Phase 2", {"unison", "betterlyrics", "spicylyrics", "parsenix"},
-            ["lrclib", "binimum", "unison", "betterlyrics", "spicylyrics", "parsenix"]
-        )
+        checked = set()
+        pending = set(jobs)
+        deadline = time.monotonic() + FETCH_BUDGET_SEC
 
-        # Phase 3: Slow/unreliable providers as last resort (amll_ttml, kugou_krc, lyricsplus) - 1.0s total timeout
-        phase3_futures = {}
-        phase3_futures[executor.submit(fetch_amll_ttml, title, artist, album, duration_seconds, isrc)] = "amll_ttml"
-        phase3_futures[executor.submit(fetch_kugou_krc, title, artist, album, duration_seconds)] = "kugou_krc"
-        phase3_futures[executor.submit(fetch_lyricsplus, title, artist, album, duration_seconds, isrc)] = "lyricsplus"
+        while pending:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            done_futures, pending = wait(pending, timeout=remaining, return_when=FIRST_COMPLETED)
+            arrived = False
+            for future in done_futures:
+                name = jobs[future]
+                checked.add(name)
+                try:
+                    res = future.result()
+                except Exception as e:
+                    sys.stderr.write(f"{name} worker notice: {e}\n")
+                    continue
+                if res and res.get("lines"):
+                    sources[name] = res
+                    arrived = True
+            if arrived:
+                notify(_partial_payload(sources, checked, False), False)
 
-        selected_source, phase3_sources = run_phase_collect(
-            phase3_futures, 1.0, "Phase 3", {"amll_ttml", "kugou_krc", "lyricsplus"},
-            [
-                "lrclib", "binimum", "unison", "betterlyrics", "spicylyrics", "parsenix",
-                "amll_ttml", "kugou_krc", "lyricsplus",
-            ]
-        )
-
-        # Determine the final active source from all collected sources
-        if not sources:
-            # No sources found from any phase
-            pass
-        else:
-            active_source = _select_best_source(sources, preferred_source)
-            checked_sources_list = []
-            if phase1_sources:
-                checked_sources_list.extend(["lrclib", "binimum"])
-            if phase2_sources:
-                checked_sources_list.extend(["unison", "betterlyrics", "spicylyrics", "parsenix"])
-            if phase3_sources:
-                checked_sources_list.extend(["amll_ttml", "kugou_krc", "lyricsplus"])
-
-            full_payload = _build_full_payload(sources, active_source, checked_sources_list)
-            save_payload_to_cache(full_payload, title, artist, cache_dir)
-            return full_payload
-
-    if cached_payload and "lines" in cached_payload and not sources:
-        sources["local_cache"] = cached_payload
+        for future in pending:
+            future.cancel()
+    finally:
+        # Stragglers past the budget are abandoned; they cannot change the result any more.
+        executor.shutdown(wait=False, cancel_futures=True)
 
     if not sources:
-        return {
-            "status": "not_found",
-            "type": "none",
-            "source": "none",
-            "active_source": "",
-            "preview": [],
-            "sources": {},
-            "lines": []
-        }
+        payload = _not_found_payload()
+        payload["checked_sources"] = sorted(checked)
+        save_payload_to_cache({**payload, "negative": True}, title, artist, cache_dir)
+        notify(payload, True)
+        return payload
 
-    # Fallback: use selection policy on whatever sources we have
-    active_source = _select_best_source(sources, preferred_source)
-    checked_sources_list = []
-    if phase1_sources:
-        checked_sources_list.extend(["lrclib", "binimum"])
-    if phase2_sources:
-        checked_sources_list.extend(["unison", "betterlyrics", "spicylyrics", "parsenix"])
-    if phase3_sources:
-        checked_sources_list.extend(["amll_ttml", "kugou_krc", "lyricsplus"])
+    active = _select_best_source(sources, preferred_source)
+    payload = _build_full_payload(sources, active, sorted(checked))
+    save_payload_to_cache(payload, title, artist, cache_dir)
+    notify(payload, True)
+    return payload
 
-    full_payload = _build_full_payload(sources, active_source, checked_sources_list)
-    save_payload_to_cache(full_payload, title, artist, cache_dir)
-    return full_payload
 
 if __name__ == "__main__":
     title = sys.argv[1] if len(sys.argv) > 1 else ""
@@ -1666,10 +1594,24 @@ if __name__ == "__main__":
         duration_seconds = float(sys.argv[14]) if len(sys.argv) > 14 and sys.argv[14] else 0
     except ValueError:
         duration_seconds = 0
+    partial_path = sys.argv[15] if len(sys.argv) > 15 else ""
+    nonce = sys.argv[16] if len(sys.argv) > 16 else ""
 
     if not title:
         print(json.dumps({"status": "error", "message": "Missing title"}))
         sys.exit(1)
+
+    revision = [0]
+
+    def on_update(payload, done):
+        if not partial_path:
+            return
+        revision[0] += 1
+        out = dict(payload, track=f"{artist}::{title}", nonce=nonce, revision=revision[0], done=done)
+        try:
+            _write_json_atomic(partial_path, out)
+        except Exception as e:
+            sys.stderr.write(f"partial write notice: {e}\n")
 
     lyrics = get_lyrics(
         title=title,
@@ -1686,5 +1628,10 @@ if __name__ == "__main__":
         force_refresh=force_refresh,
         isrc=isrc,
         duration_seconds=duration_seconds,
+        on_update=on_update,
     )
     print(json.dumps(lyrics, ensure_ascii=False))
+    sys.stdout.flush()
+    sys.stderr.flush()
+    # Skip interpreter shutdown: it would otherwise join any provider threads still in flight.
+    os._exit(0)

@@ -1,6 +1,7 @@
 --!nonstrict
 -- Warm only the first screen of a few read-only sections for the selected phone.
 local M = {}
+local access = require("../message_access.luau")
 local kinds = { "messages", "photos", "apps" }
 
 function M.new(pages, snapshot, visibility, online, geometry)
@@ -39,7 +40,7 @@ function M.new(pages, snapshot, visibility, online, geometry)
     for _, kind in ipairs(kinds) do
       local denied = snapshot.deniedPages and snapshot.deniedPages[kind .. ":" .. device]
       if not state[kind] and not denied and (kind ~= "apps" or appWindowsAllowed ~= false)
-        and (kind ~= "messages" or (snapshot.privateMessages and not snapshot.messagesDenied)) then
+        and (not access.privatePage(kind) or snapshot.privateMessages == true) then
         local limit = kind == "apps" and geometry.appsLayout().limit
           or (kind == "messages" and geometry.page.limits.messages or nil)
         local cmd = { device = device, value = { page = kind, limit = limit, key = "warm:" .. kind } }

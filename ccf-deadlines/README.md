@@ -14,15 +14,16 @@ conference has a detail view with its full timeline, venue and recent acceptance
 
 ## Requirements
 
-- `curl`, `jq` and `bash` to download and trim the deadline data, with `grep`, `mv`, `rm` and `touch` used by the
-  same download script.
+- `curl`, `jq` and `bash` to download and trim the deadline data, with `grep`, `mv`, `rm`, `stat` and `touch` used
+  by the same download script.
 - `xdg-open` to open conference websites in your browser.
 - Network access to `ccfddl.com`.
 
 ## Usage
 
 Add the **CCF Deadlines** widget to a bar from Settings → Bar. It shows the next deadline and a live countdown,
-preferring starred conferences. The icon turns tertiary within two weeks of the deadline and error within the urgent
+preferring starred conferences; a starred conference keeps showing after its submission closes, counting down to its
+rebuttal, notification and opening. The icon turns tertiary within two weeks of the deadline and error within the urgent
 threshold. Hover for the next six deadlines, click to open the panel, right click to download fresh data.
 
 Toggle the panel from a keybind or a terminal:
@@ -31,10 +32,17 @@ Toggle the panel from a keybind or a terminal:
 noctalia msg panel-toggle samxu29/ccf-deadlines:panel
 ```
 
-- The **panel** lists one row per submission round, starred conferences first, then by deadline. A round counts down
+- The **panel** lists one row per submission round, starred conferences first, then by date. A round counts down
   to its abstract registration while that is ahead (marked `abs`, with the paper date beside it), then to the paper
-  deadline. Badges show the CCF rank, the CORE rank and the research area; hover a badge for what it means. Filter by
-  name, area or place, or switch to **Starred**. Click ☆ to follow a conference.
+  deadline. Once submission closes it stays listed until the conference opens, counting down to its next rebuttal,
+  notification, and then the opening. Badges show the CCF rank, the CORE rank and the research area; hover a badge
+  for what it means. Filter by name, area or place, or switch to **Starred**. Click ☆ to follow a conference.
+- **Stage chips** below the tabs filter rounds by their next step: **Abstract**, **Paper**, **Rebuttal**,
+  **Notification** and **Opening**, each with its count in brackets. Abstract and Paper are on by default, so the
+  list starts as upcoming deadlines; turn on the others to browse rounds whose submission has closed. Starred
+  conferences are always listed whatever their stage, and typing in the filter searches every stage. Conferences with
+  several rounds (round 1 / round 2, an ARR submission and its commitment, a journal and a conference track) have a
+  row per round, labelled with the round's name, each in its own stage.
 - **Click a row** for its detail view: description, recent acceptance rates, CCF / CORE / THCPL ranks, dates and
   venue, a live countdown, and a timeline of the abstract, paper, rebuttal, notification and conference opening in
   your local time. ↗ opens the conference website, ← goes back.
@@ -54,7 +62,7 @@ local time.
 | `categories` | `string_list` | `[]` | ccfddl area codes to include: `AI`, `CG`, `CT`, `DB`, `DS`, `HI`, `MX`, `NW`, `SC`, `SE`. Empty lists every area. |
 | `always_show` | `string_list` | `[]` | Conference names (for example `NeurIPS`) listed regardless of rank and area filters. |
 | `include_abstract` | `bool` | `true` | Count down to a round's abstract deadline while it is ahead. When off, rows always count down to the paper deadline. |
-| `horizon_days` | `int` | `180` | Only list rounds whose next deadline is within this many days (7 to 730). |
+| `horizon_days` | `int` | `180` | Only list rounds whose next submission deadline is within this many days (7 to 730). Rounds whose submission has closed stay listed until their conference opens. |
 | `notify_days` | `int` | `7` | Days before a starred deadline to send a reminder; a second one follows in the last 24 hours. `0` turns reminders off. |
 | `notify_all` | `bool` | `false` | Send reminders for every listed round, not only starred conferences. At most five go out at once; the rest follow on later checks, about ten minutes apart. |
 | `refresh_days` | `int` | `7` | Days between data checks (1 to 30). |
@@ -67,7 +75,7 @@ Bar widget settings:
 | `glyph` | `glyph` | `calendar-due` | Icon shown in the bar. |
 | `show_text` | `bool` | `true` | Show the conference name and countdown next to the icon. Off gives an icon-only widget. |
 | `display` | `select` | `name_countdown` | With `show_text` on: `name_countdown`, `countdown` only, or `icon` only. |
-| `prefer_starred` | `bool` | `true` | Show the next starred deadline, falling back to the next deadline overall. |
+| `prefer_starred` | `bool` | `true` | Show the next starred event: a deadline, or once a starred round's submission has closed, its rebuttal, notification or opening (shown as e.g. `MobiSys Rebuttal 67d`, and listed in the tooltip). Falls back to the next deadline overall. |
 | `urgent_days` | `int` | `3` | Days left at which the icon turns to the error color. |
 
 ## IPC
@@ -93,7 +101,8 @@ noctalia msg panel-open samxu29/ccf-deadlines:panel mobisys
   data is requested in one compression format, the best your curl supports (zstd, else brotli, else gzip): about
   114 KB and 49 KB. Only `https` is allowed and each download is capped at 20 MB. A failed download is retried after 15 minutes, then 30, 60 and so on, up to the refresh interval.
   The plugin makes no other network requests.
-- **Processing:** `jq` trims the deadline file to editions with a deadline from two days ago onward (about 50 KB) and
+- **Processing:** `jq` trims the deadline file to rounds with a deadline, rebuttal, notification or conference opening
+  from two days ago onward (about 130 KB) and
   the acceptance rates to the two most recent years (about 15 KB). Decoding the full files would go over Noctalia's
   per-callback CPU budget.
 - **Files:** the trimmed data, its timestamps (`*.stamp`), `meta.json`, your stars (`favorites.json`) and the

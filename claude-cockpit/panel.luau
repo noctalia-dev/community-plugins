@@ -681,7 +681,7 @@ local function resumeSession(session)
     if session.empty then
         return -- `claude --resume` finds nothing and the terminal closes at once
     end
-    local cmd = "cd " .. shared.shellQuote(session.runCwd) .. " && exec claude --resume " .. shared.shellQuote(session.id)
+    local cmd = "cd " .. shared.shellQuote(session.runCwd) .. " && exec " .. shared.shellQuote(shared.CLAUDE) .. " --resume " .. shared.shellQuote(session.id)
     if not shared.launchTerminal(cmd) then
         noctalia.notifyError(tr("title"), tr("err_no_terminal"))
     end

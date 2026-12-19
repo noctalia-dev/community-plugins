@@ -215,15 +215,25 @@ local function dispatch(item)
     end
 
     -- The plugin API has no timer, so the delay is a sleep process.
-    local delay = tonumber(noctalia.getConfig("capture_delay_ms")) or 80
-    if delay > 0 then
-        local ok = noctalia.runAsync({ "sleep", string.format("%.3f", delay / 1000) }, function()
-            runCapture(argv, item)
-        end)
-        if not ok then
-            runCapture(argv, item)
-        end
-    else
+    local margin = tonumber(noctalia.getConfig("capture_delay_ms")) or 80
+    local extra = tonumber(noctalia.getConfig("delay_s")) or 0
+    local delay = margin + extra * 1000
+    if delay <= 0 then
+        runCapture(argv, item)
+        return
+    end
+
+    -- Long delays are for setting up a scene, so say that one is coming.
+    if delay >= 1000 then
+        noctalia.notify(tr("delay.title"), tr("delay.body", {
+            seconds = string.format("%g", delay / 1000),
+        }))
+    end
+
+    local ok = noctalia.runAsync({ "sleep", string.format("%.3f", delay / 1000) }, function()
+        runCapture(argv, item)
+    end)
+    if not ok then
         runCapture(argv, item)
     end
 end

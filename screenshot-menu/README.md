@@ -10,7 +10,7 @@ and Noctalia's own screenshot backend takes over.
 | Field | Value |
 | --- | --- |
 | ID | `crian/screenshot-menu` |
-| Entries | Panel: `panel` |
+| Entries | Bar widget: `button`; panel: `panel` |
 
 ## Requirements
 
@@ -30,7 +30,11 @@ No extra tools needed. The plugin only runs `noctalia msg screenshot-*`, so
 saving, clipboard, annotation and freeze behaviour come from your
 `[shell.screenshot]` settings.
 
-Open it with
+The easiest way in is the bar widget: add it under Settings → Bar. Left click
+opens the panel, right click opens the widget actions menu where you can rebind
+it. In the config it is the entry `crian/screenshot-menu:button`.
+
+You can also open the panel directly:
 
 ```sh
 noctalia msg panel-toggle crian/screenshot-menu:panel
@@ -65,7 +69,8 @@ Two more exist but are off by default: `monitor-pick`
 | --- | --- | --- |
 | `actions` | the five tiles above | Tile ids to show, in order: `region`, `region-annotate`, `monitor`, `window`, `freeze-annotate`, `monitor-pick`, `region-freeze` |
 | `extra_flags` | empty | Appended to every screenshot command, e.g. `--freeze-screen` or `--directory "~/My Pictures"`. Quote values with spaces. `~` is expanded at the start of a value and after `=` |
-| `capture_delay_ms` | `80` | Extra wait in ms after the menu has closed, before the capture starts |
+| `capture_delay_ms` | `80` | Safety margin in ms after the menu has closed, before the capture starts |
+| `delay_s` | `0` | Extra delay in seconds on top of the margin, up to 60. Use it to prepare a scene; from 1 s on, a notification announces the capture |
 
 Changing the tiles from the command line:
 
@@ -82,8 +87,8 @@ manifest changes need `config-reload`.
 ## Notes
 
 - The menu is closed before the capture starts (`onClose`), so it never shows
-  up in the screenshot. There's no timer in the plugin API, so the extra delay
-  is a short `sleep`.
+  up in the screenshot. There's no timer in the plugin API, so both delays add
+  up to one `sleep` process.
 - If a screenshot command fails or can't be started, you get a notification
   and a line in `noctalia.log`.
 - Escape is handled by the shell, which is why it's not in `capture_keys`.

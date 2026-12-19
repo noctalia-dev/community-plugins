@@ -235,7 +235,7 @@ function render()
 			ui.row({ gap = 4 }, filters),
 		}),
 		ui.scroll({ flexGrow = 1, gap = 8 }, body),
-		view.storage(system) ~= nil and ui.label({ text = view.storage(system), fontSize = 11, color = "on_surface_variant", maxLines = 1 }) or nil,
+		view.storage(system),
 		ui.row({ align = "center", gap = 8 }, view.actions(result, function()
 			panel.close()
 		end)),

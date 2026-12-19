@@ -18,7 +18,7 @@
 
 id = "nightwatch75/claude-cockpit"
 name = "Claude Cockpit"
-version = "1.4.0"
+version = "1.4.1"
 # 33 for `revealKey` on ui.scroll: the Sessions tab follows the keyboard
 # selection. 31 for noctalia.getColor: the bar widget's activity-mode rings
 # are SVGs that need the theme's real hex colors.
@@ -155,6 +155,18 @@ entry = "claude-cockpit.luau"
   options = [
     { value = "classic", label_key = "settings.display_mode.options.classic" },
     { value = "activity", label_key = "settings.display_mode.options.activity" },
+  ]
+
+  [[widget.setting]]
+  key = "orientation"
+  type = "select"
+  label_key = "settings.orientation.label"
+  description_key = "settings.orientation.description"
+  default = "auto"
+  options = [
+    { value = "auto", label_key = "settings.orientation.options.auto" },
+    { value = "horizontal", label_key = "settings.orientation.options.horizontal" },
+    { value = "vertical", label_key = "settings.orientation.options.vertical" },
   ]
 
   [[widget.setting]]

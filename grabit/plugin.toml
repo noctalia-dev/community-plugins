@@ -6,7 +6,7 @@ plugin_api = 47
 
 id = "snowballons/grabit"
 name = "Grabit Launcher"
-version = "2.0.0"
+version = "2.0.1"
 author = "snowballons"
 license = "MIT"
 dependencies = ["grabit", "sleep", "xdg-open"]

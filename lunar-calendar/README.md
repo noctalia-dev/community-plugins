@@ -90,6 +90,13 @@ Cell widths are fixed, so the lunar labels (up to three characters, e.g. `感恩
 are never truncated: `compact` fits in about 300x240, `grid` wants about 430x340
 and `wide` about 660x380.
 
+The tile paints no background of its own: it sits on the shell's desktop-widget
+background, controlled by the per-widget `background`, `background_color` and
+`background_opacity` settings in the editor. Turning `background` off therefore
+gives a fully transparent tile. Its content keeps a constant number of rows and a
+fixed width, so a tile the host sizes to its content does not resize when the
+holiday data moves between loading, offline and synced.
+
 Desktop widgets do not show tooltips and take no clicks, so neither is used here;
 the bar widget and the panel remain the interactive surfaces.
 

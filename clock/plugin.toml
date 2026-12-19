@@ -1,0 +1,315 @@
+id = "faminec/clock"
+name = "Clock"
+version = "1.0.0"
+plugin_api = 43
+author = "faminec"
+license = "MIT"
+# zenity draws the optional file picker for custom alarm sounds; the plugin
+# reports when it is missing and the six built-in sounds keep working.
+dependencies = ["zenity"]
+tags = ["clock", "time", "countdown", "utility"]
+icon = "alarm"
+description = "Alarms, world clock, stopwatch and timer in one panel and bar widget."
+
+[[setting]]
+key = "default_snooze"
+type = "int"
+label_key = "settings.default_snooze.label"
+description_key = "settings.default_snooze.description"
+default = 10
+min = 1
+max = 60
+
+[[setting]]
+key = "ring_timeout"
+type = "int"
+label_key = "settings.ring_timeout.label"
+description_key = "settings.ring_timeout.description"
+default = 10
+min = 0
+max = 120
+
+[[setting]]
+key = "default_sound"
+type = "select"
+label_key = "settings.default_sound.label"
+description_key = "settings.default_sound.description"
+default = "chime"
+
+  [[setting.options]]
+  value = "chime"
+  label_key = "settings.default_sound.options.chime"
+
+  [[setting.options]]
+  value = "bells"
+  label_key = "settings.default_sound.options.bells"
+
+  [[setting.options]]
+  value = "beep"
+  label_key = "settings.default_sound.options.beep"
+
+  [[setting.options]]
+  value = "pulse"
+  label_key = "settings.default_sound.options.pulse"
+
+  [[setting.options]]
+  value = "harp"
+  label_key = "settings.default_sound.options.harp"
+
+  [[setting.options]]
+  value = "digital"
+  label_key = "settings.default_sound.options.digital"
+
+[[setting]]
+key = "timer_sound"
+type = "select"
+label_key = "settings.timer_sound.label"
+description_key = "settings.timer_sound.description"
+default = "chime"
+
+  [[setting.options]]
+  value = "chime"
+  label_key = "settings.timer_sound.options.chime"
+
+  [[setting.options]]
+  value = "bells"
+  label_key = "settings.timer_sound.options.bells"
+
+  [[setting.options]]
+  value = "beep"
+  label_key = "settings.timer_sound.options.beep"
+
+  [[setting.options]]
+  value = "pulse"
+  label_key = "settings.timer_sound.options.pulse"
+
+  [[setting.options]]
+  value = "harp"
+  label_key = "settings.timer_sound.options.harp"
+
+  [[setting.options]]
+  value = "digital"
+  label_key = "settings.timer_sound.options.digital"
+
+[[setting]]
+key = "default_theme"
+type = "select"
+label_key = "settings.default_theme.label"
+description_key = "settings.default_theme.description"
+default = "midnight"
+
+  [[setting.options]]
+  value = "midnight"
+  label_key = "theme.midnight"
+
+  [[setting.options]]
+  value = "violet"
+  label_key = "theme.violet"
+
+  [[setting.options]]
+  value = "ocean"
+  label_key = "theme.ocean"
+
+  [[setting.options]]
+  value = "forest"
+  label_key = "theme.forest"
+
+  [[setting.options]]
+  value = "ember"
+  label_key = "theme.ember"
+
+  [[setting.options]]
+  value = "mono"
+  label_key = "theme.mono"
+
+[[setting]]
+key = "default_snooze_repeat"
+type = "select"
+label_key = "settings.default_snooze_repeat.label"
+description_key = "settings.default_snooze_repeat.description"
+default = "3"
+
+  [[setting.options]]
+  value = "3"
+  label_key = "settings.default_snooze_repeat.options.3"
+
+  [[setting.options]]
+  value = "5"
+  label_key = "settings.default_snooze_repeat.options.5"
+
+  [[setting.options]]
+  value = "0"
+  label_key = "settings.default_snooze_repeat.options.0"
+
+[[setting]]
+key = "upcoming_alarm"
+type = "select"
+label_key = "settings.upcoming_alarm.label"
+description_key = "settings.upcoming_alarm.description"
+default = "15"
+
+  [[setting.options]]
+  value = "0"
+  label_key = "settings.upcoming_alarm.options.0"
+
+  [[setting.options]]
+  value = "5"
+  label_key = "settings.upcoming_alarm.options.5"
+
+  [[setting.options]]
+  value = "15"
+  label_key = "settings.upcoming_alarm.options.15"
+
+  [[setting.options]]
+  value = "30"
+  label_key = "settings.upcoming_alarm.options.30"
+
+[[setting]]
+key = "time_format"
+type = "select"
+label_key = "settings.time_format.label"
+description_key = "settings.time_format.description"
+default = "system"
+
+  [[setting.options]]
+  value = "system"
+  label_key = "settings.time_format.options.system"
+
+  [[setting.options]]
+  value = "24h"
+  label_key = "settings.time_format.options.24h"
+
+  [[setting.options]]
+  value = "12h"
+  label_key = "settings.time_format.options.12h"
+
+[[setting]]
+key = "temperature_unit"
+type = "select"
+label_key = "settings.temperature_unit.label"
+description_key = "settings.temperature_unit.description"
+default = "celsius"
+
+  [[setting.options]]
+  value = "celsius"
+  label_key = "settings.temperature_unit.options.celsius"
+
+  [[setting.options]]
+  value = "fahrenheit"
+  label_key = "settings.temperature_unit.options.fahrenheit"
+
+[[setting]]
+key = "header_seconds"
+type = "bool"
+label_key = "settings.header_seconds.label"
+description_key = "settings.header_seconds.description"
+default = false
+
+[[setting]]
+key = "default_tab"
+type = "select"
+label_key = "settings.default_tab.label"
+description_key = "settings.default_tab.description"
+default = "alarm"
+
+  [[setting.options]]
+  value = "alarm"
+  label_key = "settings.default_tab.options.alarm"
+
+  [[setting.options]]
+  value = "world"
+  label_key = "settings.default_tab.options.world"
+
+  [[setting.options]]
+  value = "stopwatch"
+  label_key = "settings.default_tab.options.stopwatch"
+
+  [[setting.options]]
+  value = "timer"
+  label_key = "settings.default_tab.options.timer"
+
+[[setting]]
+key = "default_timer_minutes"
+type = "int"
+label_key = "settings.default_timer_minutes.label"
+description_key = "settings.default_timer_minutes.description"
+default = 5
+min = 1
+max = 1440
+
+[[setting]]
+key = "notify"
+type = "bool"
+label_key = "settings.notify.label"
+description_key = "settings.notify.description"
+default = true
+
+[[widget]]
+id = "bar"
+entry = "widget.luau"
+
+  [[widget.setting]]
+  key = "format"
+  type = "select"
+  label_key = "settings.format.label"
+  description_key = "settings.format.description"
+  default = "system"
+
+    [[widget.setting.options]]
+    value = "system"
+    label_key = "settings.format.options.system"
+
+    [[widget.setting.options]]
+    value = "24h"
+    label_key = "settings.format.options.24h"
+
+    [[widget.setting.options]]
+    value = "12h"
+    label_key = "settings.format.options.12h"
+
+  [[widget.setting]]
+  key = "show_seconds"
+  type = "bool"
+  label_key = "settings.show_seconds.label"
+  description_key = "settings.show_seconds.description"
+  default = false
+
+  [[widget.setting]]
+  key = "show_alarm"
+  type = "bool"
+  label_key = "settings.show_alarm.label"
+  description_key = "settings.show_alarm.description"
+  default = true
+
+  [[widget.setting]]
+  key = "show_timer"
+  type = "bool"
+  label_key = "settings.show_timer.label"
+  description_key = "settings.show_timer.description"
+  default = true
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 460
+height = 700
+placement = "attached"
+position = "auto"
+open_near_click = true
+keyboard_focus = "exclusive"
+capture_keys = ["space", "l", "r"]
+
+[[panel]]
+id = "ringing"
+entry = "ringing.luau"
+width = 400
+height = 380
+placement = "floating"
+position = "top_center"
+dismiss_on_outside_click = false
+persistent = true
+keyboard_focus = "none"
+
+[[service]]
+id = "clock"
+entry = "service.luau"

@@ -15,6 +15,20 @@ function M.header(props)
 			flexGrow = 1,
 		}),
 		ui.button({
+			glyph = "circle-check",
+			variant = props.selectMode and "secondary" or "ghost",
+			controlSize = "sm",
+			tooltip = noctalia.tr("ui.panel.select.tooltip"),
+			onClick = props.onSelect,
+		}),
+		ui.button({
+			glyph = "search",
+			variant = (props.mode == "search") and "secondary" or "ghost",
+			controlSize = "sm",
+			tooltip = noctalia.tr("ui.panel.search.tooltip"),
+			onClick = props.onSearch,
+		}),
+		ui.button({
 			glyph = "refresh",
 			variant = "ghost",
 			controlSize = "sm",

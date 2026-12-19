@@ -5,7 +5,7 @@
       "label": "Country filter"
     },
     "default_volume": {
-      "description": "Volume used on first start, and whenever \"Remember volume\" is off. 0-100.",
+      "description": "Volume for mpv playback, 0-100. Used on play and until the widget, panel or launcher changes it.",
       "label": "Default volume"
     },
     "max_length": {

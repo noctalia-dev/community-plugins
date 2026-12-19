@@ -279,4 +279,29 @@ test("large JSON partitioning yields through the protected decoder and keeps gen
   assert(r.state.connection.stats == "checking" and r.state.connection.status == "checking")
 end)
 
+test("a refresh whose native callback never settles is dropped and retried", function()
+  local r = rig(); r.configure(); r.cache(nil)
+  assert(#r.requests == 2 and not r.engine.refresh())
+  r.clock = 1040
+  assert(not r.engine.refresh() and #r.requests == 2 and #r.diagnostics == 0)
+  r.clock = 1046
+  assert(r.engine.refresh() and #r.requests == 4)
+  assert(#r.diagnostics == 2 and r.diagnostics[1].phase == "refresh" and r.diagnostics[1].category == "stalled")
+  assert(r.diagnostics[2].kind == "history" and r.diagnostics[2].category == "stalled")
+  assert(r.state.status == "loading" and r.state.connection.stats == "checking")
+  -- The abandoned request must not settle the retried ticket when it finally answers.
+  r.requests[1].callback({status = 200, body = "stats", ok = true})
+  assert(#r.state.providers == 0 and r.state.status == "loading")
+  r.reply("stats", 200); r.reply("history", 200)
+  assert(r.state.status == "ready" and #r.state.providers == 1)
+end)
+
+test("a cache read that never settles does not block the next poll", function()
+  local r = rig(); r.configure()
+  assert(#r.reads == 1 and #r.requests == 0)
+  assert(r.engine.refresh() and #r.requests == 2)
+  r.reply("stats", 200); r.reply("history", 200)
+  assert(r.state.status == "ready" and not r.state.cached)
+end)
+
 print(tostring(total) .. " service cases passed")

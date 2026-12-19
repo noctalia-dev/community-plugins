@@ -27,7 +27,10 @@ def on_focus_change(boss: Any, window: Any, data: dict) -> None:
     focused = bool(data.get("focused"))
     if not focused:
         try:
-            settings = os.path.join(os.environ["XDG_RUNTIME_DIR"], "dropkitty", "settings")
+            state_home = os.environ.get("XDG_STATE_HOME") or os.path.join(
+                os.environ["HOME"], ".local", "state"
+            )
+            settings = os.path.join(state_home, "dropkitty", "settings")
             with open(settings) as stream:
                 for line in stream:
                     key, sep, value = line.rstrip("\n").partition("=")

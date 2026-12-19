@@ -21,6 +21,10 @@
     "desktop_show_totals": {
       "label": "Show CPU / RAM / GPU totals"
     },
+    "desktop_show_uptime": {
+      "description": "Show how long the system has been running in the header row (needs a title).",
+      "label": "Show uptime"
+    },
     "desktop_sort": {
       "label": "Sort by"
     },
@@ -117,6 +121,7 @@
     "top_columns": "CPU · RAM · GPU",
     "top_processes": "Top processes",
     "updated": "updated {time}",
+    "uptime": "up {time}",
     "vram_of": "VRAM {used} of {total}",
     "waiting_desktop": "Waiting for data… Is the System Monitor Expanded plugin enabled?",
     "waiting_panel": "Waiting for the first sample… ({status})"

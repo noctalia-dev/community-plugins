@@ -55,7 +55,7 @@ noctalia.fileExists = function()
   return exists
 end
 local visibility = { open = true }
-local snapshot, clock = {}, { ticks = 0 }
+local snapshot, clock = { extendedApi = true }, { ticks = 0 }
 local command = { device = "one", value = { page = "photos", key = "photos", limit = 5 } }
 visibility.activePage = command
 local pages = require("./service/pages.luau").new(visibility, clock, snapshot, {

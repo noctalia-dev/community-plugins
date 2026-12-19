@@ -78,6 +78,17 @@
     "more_updates": "{hidden} more · show all {count} updates",
     "never_checked": "Not checked yet",
     "new_commit": "new build",
+    "nix_closure": "Closure",
+    "nix_disk": "Disk",
+    "nix_free": "{free} free",
+    "nix_generation": "Generation {current}",
+    "nix_generations": "{count} generations",
+    "nix_home": "Home Manager",
+    "nix_measuring": "measuring…",
+    "nix_of": "of {size}",
+    "nix_older": "{count} older",
+    "nix_store": "Store",
+    "nix_system": "System",
     "no_package_list": "Package versions are not compared (turned off in the settings or the evaluation failed).",
     "open_compare": "Open the commits between both revisions",
     "open_details": "Open the full list",
@@ -91,7 +102,10 @@
     "reboot_kernel": "Restart needed: kernel {installed} is installed, {running} is running",
     "removed": "removed: {version}",
     "set_update_command": "Set update command",
-    "storage": "Nix store: {free} free of {size} · {generations} system generations",
+    "show_all": {
+      "one": "Show the update in the details",
+      "other": "Show all {count} updates in the details"
+    },
     "title": "NixOS Updates",
     "up_to_date": "Everything is up to date · checked {time}",
     "update": "Update"
@@ -160,6 +174,10 @@
     },
     "show_zero": {
       "label": "Show 0 when up to date"
+    },
+    "store_size": {
+      "description": "Shows how much space the whole Nix store takes. du reads every store path for it, which can take a minute or more on a large store; it runs at low priority, again only after the store changed and at most once an hour, right away after a cleanup. Turn it off to never run du.",
+      "label": "Store size"
     },
     "terminal": {
       "description": "Terminal command the Update button starts the update command with, for example: kitty --class nixos-updates -e. Include the option your terminal needs to run a command. Give it its own window class or app id, then match that in a compositor window rule to float it without affecting other terminals. Empty: Noctalia's default terminal.",

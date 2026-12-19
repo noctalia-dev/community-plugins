@@ -33,7 +33,7 @@
     "command_failed": "HerdR command failed.",
     "command_timed_out": "HerdR command timed out.",
     "default_delete": "The default session cannot be deleted.",
-    "herdr_missing": "Neither HerdR (herdr) nor the Herdr app (hc) is available on PATH.",
+    "herdr_missing": "HerdR is not installed or is not available on PATH.",
     "invalid_session": "Invalid HerdR session name.",
     "invalid_target": "Invalid HerdR pane target.",
     "machine_failed": "This machine could not be reached.",
@@ -43,8 +43,8 @@
     "niri_picker_failed": "Could not complete Niri window selection. Retry; details were written to the Noctalia log.",
     "no_terminal": "No terminal is available to open HerdR.",
     "session_disappeared": "That HerdR session no longer exists.",
-    "setsid_missing": "setsid (util-linux) is not available on PATH, so the Herdr app cannot be opened.",
     "session_list_too_large": "The HerdR session list is too large to read safely.",
+    "setsid_missing": "setsid (util-linux) is not available on PATH, so the Herdr app cannot be opened.",
     "snapshot_too_large": "This HerdR session snapshot is too large to read safely.",
     "terminal_list_too_large": "The Herdr app terminal list is too large to read safely."
   },

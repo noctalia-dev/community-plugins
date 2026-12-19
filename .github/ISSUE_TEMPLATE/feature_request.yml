@@ -32,6 +32,7 @@ body:
         - agent-glow
         - agentik
         - agy
+        - ai-hub
         - ai-triage
         - ai-usagebar
         - airpods
@@ -83,6 +84,7 @@ body:
         - claude-sessions
         - claudecode
         - clearclock
+        - clock
         - cmd-runner
         - cmf-buds
         - codexbar-meter
@@ -91,6 +93,7 @@ body:
         - config-swap
         - contact-sounds
         - containers
+        - cookie-clock
         - crashes
         - currency-exchange
         - cursor
@@ -98,12 +101,16 @@ body:
         - custom-shortcut
         - cutemonitor-ups
         - daily-wallpaper
+        - day-progress
         - deepseek-peak
         - deepseek_usage
         - default-apps
         - desktop-launcher
         - desktop-lyrics
         - discord-voice
+        - discord-voice-controls
+        - display-manager
+        - display-profiles
         - dnf-updater
         - dns-switcher
         - drive-health
@@ -134,11 +141,13 @@ body:
         - grabit
         - gslapper
         - habitica
+        - habits
         - handy
         - hassio
         - headroom
         - headsetcontrol
         - herdr
+        - home-drawer
         - honor-earbuds
         - hotspot
         - hover-widgets
@@ -175,10 +184,12 @@ body:
         - lamzu-mouse-battery
         - launcher-pass
         - layout-fix
+        - layout-workspaces
         - librelinkup
         - lid-guard
         - link-ip-monitor
         - llamanager
+        - llkanban
         - localcheck
         - localsend
         - localsend-plus
@@ -189,6 +200,7 @@ body:
         - lyrics
         - lyrics-carousel
         - maildir
+        - manga
         - mango-displays
         - mango_layouts
         - mangowm-keymode
@@ -215,6 +227,7 @@ body:
         - nan-usage
         - ncs-visualizer
         - nectarlink
+        - net-indicator
         - network-control
         - network-monitor
         - network-toolkit
@@ -248,11 +261,13 @@ body:
         - ocr
         - omniroute-quota
         - omp-launcher
+        - onedesk
         - opencode-companion
         - opencode-go-usage
         - opencode-monitor
         - opencodex-bar
         - openvpn3
+        - openwrt-dhcp
         - opnsense
         - opnsense-traffic
         - oppo-pods
@@ -283,6 +298,7 @@ body:
         - processes
         - procmon
         - profile-switcher
+        - prompt-library
         - proton-pass
         - proton-wireguard
         - pulsar-mouse
@@ -315,6 +331,7 @@ body:
         - screen-toolkit
         - screenshot-menu
         - scroll-indicator
+        - service-toggles
         - settings-to-nix
         - share-wifi
         - sharednd
@@ -376,14 +393,17 @@ body:
         - um5606_fan_state
         - umami
         - umbriel-displays
+        - umbriel-keybinds
         - umbriel-monitor-control
         - umbriel-scratchpad
         - umbriel-settings
         - umbriel-submap
         - undershell
+        - unified-taskbar
         - upbeat
         - usb-manager
         - usbeehive
+        - vanish-cam
         - vial_keymap
         - vidi
         - vietnamese-lunar-calendar
@@ -395,8 +415,10 @@ body:
         - vrchat-status
         - vscode
         - w-engine
+        - walleverything
         - wallpaper-brightness
         - wallpaper-deck
+        - wallpaper-station
         - wallpaper-switcher
         - wallpaper-widget
         - warp

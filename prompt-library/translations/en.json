@@ -1,0 +1,135 @@
+{
+  "actions": {
+    "add": "Add prompt",
+    "clear_search": "Clear search",
+    "collapse_all": "Collapse all",
+    "copy": "Copy",
+    "edit": "Edit",
+    "expand_all": "Expand all",
+    "insert": "Paste into the previous window",
+    "list_view": "List view",
+    "more": "More actions",
+    "settings": "Settings",
+    "tree_view": "Tree view"
+  },
+  "cancel": "Cancel",
+  "close": "Close",
+  "delete": "Delete",
+  "editor": {
+    "category": "Category",
+    "delete_confirm": "Delete this prompt?",
+    "edit": "Edit prompt",
+    "new": "New prompt",
+    "new_category": "New category name",
+    "new_option": "New…",
+    "new_subcategory": "New subcategory name",
+    "none": "None",
+    "save": "Save",
+    "subcategory": "Subcategory",
+    "text": "Prompt",
+    "text_hint": "The text to copy or paste",
+    "title": "Title",
+    "title_hint": "e.g. Write unit tests",
+    "use_existing": "Choose an existing one"
+  },
+  "empty": {
+    "body": "Add a prompt, then copy or paste it from here.",
+    "no_matches": "No prompts match your search.",
+    "title": "No prompts yet"
+  },
+  "errors": {
+    "copy_failed": "Could not copy the prompt.",
+    "insert_failed": "Could not paste the prompt. It is still on the clipboard.",
+    "invalid_json": "The library file is not valid JSON: {error}",
+    "missing_prompts": "The library file has no \"prompts\" list.",
+    "no_data_dir": "The library location is unavailable.",
+    "read_only": "the file contains null values or empty lists, which the plugin cannot save without changing them. Remove them to edit prompts here.",
+    "save_failed": "Could not save the library: {error}"
+  },
+  "menu": {
+    "delete": "Delete…",
+    "delete_confirm": "Delete “{title}”?",
+    "pin": "Pin",
+    "unpin": "Unpin"
+  },
+  "search": "Search prompts…",
+  "sections": {
+    "all": "All prompts",
+    "pinned": "Pinned",
+    "recent": "Recent"
+  },
+  "settings": {
+    "icon": {
+      "ai": "AI",
+      "bookmarks": "Bookmarks",
+      "books": "Books",
+      "clipboard_text": "Clipboard",
+      "description": "Icon for the bar widget and the panel header.",
+      "label": "Icon",
+      "library": "Stacked pages",
+      "message_chatbot": "Chatbot",
+      "message_circle_bolt": "Message with bolt",
+      "notes": "Notes",
+      "prompt": "Terminal prompt",
+      "quote": "Quote",
+      "script": "Script",
+      "sparkles": "Sparkles"
+    },
+    "insert_press_enter": {
+      "description": "With paste turned on, send Enter right after the paste shortcut, for example to submit the prompt in a chat box. Enter also goes to whichever window has focus.",
+      "label": "Press Enter after pasting"
+    },
+    "library_file": {
+      "description": "JSON file that stores your prompts. Leave empty to use the plugin's data folder.",
+      "label": "Library file"
+    },
+    "open_in_list_view": {
+      "description": "Start with every prompt in one scrollable list instead of categories.",
+      "label": "Open in list view"
+    },
+    "paste_delay_ms": {
+      "description": "Wait after closing the panel before pasting, so the previous window has focus again.",
+      "label": "Paste delay (ms)"
+    },
+    "paste_shortcut": {
+      "ctrl_shift_v": "Ctrl+Shift+V",
+      "ctrl_v": "Ctrl+V",
+      "description": "Off hides paste. Any other choice pastes into whichever window has focus after the panel closes. Follow Noctalia uses the clipboard auto-paste setting.",
+      "follow": "Follow Noctalia",
+      "label": "Paste shortcut",
+      "off": "Off",
+      "shift_insert": "Shift+Insert"
+    },
+    "recent_skip_pinned": {
+      "description": "Pinned prompts already appear at the top, so Recent lists only unpinned ones.",
+      "label": "Leave pinned prompts out of Recent"
+    },
+    "row_action": {
+      "copy": "Copy to the clipboard",
+      "description": "What happens when you click a prompt or press Enter. Paste falls back to copy when it is unavailable.",
+      "insert": "Paste into the previous window",
+      "label": "Clicking a prompt"
+    },
+    "show_recent": {
+      "description": "List the last three prompts you used at the top.",
+      "label": "Show recent prompts"
+    },
+    "show_view_switch": {
+      "description": "Show the Tree and List buttons in the panel header.",
+      "label": "Show view switch"
+    },
+    "tree_open_state": {
+      "collapsed": "Collapsed",
+      "description": "Whether categories start collapsed, expanded or as you left them.",
+      "expanded": "Expanded",
+      "label": "Categories on open",
+      "remember": "As last left"
+    }
+  },
+  "title": "Prompt Library",
+  "validation": {
+    "subcategory": "Enter a category for this subcategory.",
+    "text": "Enter the prompt text.",
+    "title": "Enter a title."
+  }
+}

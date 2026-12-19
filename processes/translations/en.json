@@ -61,6 +61,86 @@
   },
   "search_placeholder": "type to search",
   "settings": {
+    "color_dark_cpu_fill": {
+      "description": "Select the fill color for the CPU gauge in dark mode",
+      "label": "CPU fill color (dark)"
+    },
+    "color_dark_cpu_label": {
+      "description": "Select the label color for the CPU gauge in dark mode",
+      "label": "CPU label color (dark)"
+    },
+    "color_dark_cpu_subtext": {
+      "description": "Select the subtext color for the CPU gauge in dark mode",
+      "label": "CPU subtext color (dark)"
+    },
+    "color_dark_cpu_track": {
+      "description": "Select the track color for the CPU gauge in dark mode",
+      "label": "CPU track color (dark)"
+    },
+    "color_dark_cpu_value": {
+      "description": "Select the value color for the CPU gauge in dark mode",
+      "label": "CPU value color (dark)"
+    },
+    "color_dark_mem_fill": {
+      "description": "Select the fill color for the Memory gauge in dark mode",
+      "label": "Memory fill color (dark)"
+    },
+    "color_dark_mem_label": {
+      "description": "Select the label color for the Memory gauge in dark mode",
+      "label": "Memory label color (dark)"
+    },
+    "color_dark_mem_subtext": {
+      "description": "Select the subtext color for the Memory gauge in dark mode",
+      "label": "Memory subtext color (dark)"
+    },
+    "color_dark_mem_track": {
+      "description": "Select the track color for the Memory gauge in dark mode",
+      "label": "Memory track color (dark)"
+    },
+    "color_dark_mem_value": {
+      "description": "Select the value color for the Memory gauge in dark mode",
+      "label": "Memory value color (dark)"
+    },
+    "color_light_cpu_fill": {
+      "description": "Select the fill color for the CPU gauge in light mode",
+      "label": "CPU fill color (light)"
+    },
+    "color_light_cpu_label": {
+      "description": "Select the label color for the CPU gauge in light mode",
+      "label": "CPU label color (light)"
+    },
+    "color_light_cpu_subtext": {
+      "description": "Select the subtext color for the CPU gauge in light mode",
+      "label": "CPU subtext color (light)"
+    },
+    "color_light_cpu_track": {
+      "description": "Select the track color for the CPU gauge in light mode",
+      "label": "CPU track color (light)"
+    },
+    "color_light_cpu_value": {
+      "description": "Select the value color for the CPU gauge in light mode",
+      "label": "CPU value color (light)"
+    },
+    "color_light_mem_fill": {
+      "description": "Select the fill color for the Memory gauge in light mode",
+      "label": "Memory fill color (light)"
+    },
+    "color_light_mem_label": {
+      "description": "Select the label color for the Memory gauge in light mode",
+      "label": "Memory label color (light)"
+    },
+    "color_light_mem_subtext": {
+      "description": "Select the subtext color for the Memory gauge in light mode",
+      "label": "Memory subtext color (light)"
+    },
+    "color_light_mem_track": {
+      "description": "Select the track color for the Memory gauge in light mode",
+      "label": "Memory track color (light)"
+    },
+    "color_light_mem_value": {
+      "description": "Select the value color for the Memory gauge in light mode",
+      "label": "Memory value color (light)"
+    },
     "delay": {
       "description": "Select the refresh rate (seconds)",
       "label": "Refresh rate"

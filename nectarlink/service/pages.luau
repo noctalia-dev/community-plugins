@@ -49,18 +49,20 @@ end
 ---@field reason string
 
 --- Own the response cache, its in-flight jobs, and the UI projections.
-function M.new(visibility, clock, snapshot, api, publish, onlineDevice, limits)
+function M.new(visibility, clock, snapshot, api, publish, onlineDevice, limits, privateDenied)
   local credentials = api.credentials
   local request = api.request
   local maxBytes = limits.pageCacheBytes or 4 * 1024 * 1024
   local cache = { entries = {}, jobs = {}, failures = {}, epoch = 0, used = 0 }
   local lastPhoto = {}
+  local callLogDenied = {}
 
   local function resetPages()
     cache.entries = {}
     cache.jobs = {}
     cache.failures = {}
     lastPhoto = {}
+    callLogDenied = {}
     cache.epoch = cache.epoch + 1
     snapshot.page = nil
     snapshot.threads = nil
@@ -211,7 +213,10 @@ function M.new(visibility, clock, snapshot, api, publish, onlineDevice, limits)
       end
     end
     clearFailures(matches)
-    if device and (not kind or kind == "photos") then lastPhoto[device] = nil end
+    if not kind or kind == "photos" then
+      if device then lastPhoto[device] = nil else lastPhoto = {} end
+    end
+    if device and not kind then callLogDenied[device] = nil end
     for _, surface in ipairs(SURFACES) do
       local shown = snapshot[surface]
       if shown and matches(shown) then snapshot[surface] = nil end
@@ -223,9 +228,9 @@ function M.new(visibility, clock, snapshot, api, publish, onlineDevice, limits)
     local scope = device and (kind .. ":" .. device) or kind
     snapshot.pageRevocations = snapshot.pageRevocations or {}
     snapshot.pageRevocations[scope] = (snapshot.pageRevocations[scope] or 0) + 1
-    if not device then
+    if not device and kind == "messages" then
       snapshot.messagesDenied = true
-    else
+    elseif device then
       snapshot.deniedPages = snapshot.deniedPages or {}
       snapshot.deniedPages[scope] = true
     end
@@ -243,11 +248,16 @@ function M.new(visibility, clock, snapshot, api, publish, onlineDevice, limits)
     end
   end
 
-  local function revokePrivate()
-    invalidateKind(nil, "messages")
-    snapshot.pageRevocations = snapshot.pageRevocations or {}
-    snapshot.pageRevocations.messages = (snapshot.pageRevocations.messages or 0) + 1
-    snapshot.messagesDenied = nil
+  local function revokePrivate(denied)
+    for _, kind in ipairs({ "messages", "calls", "photos" }) do
+      if denied then
+        deny(nil, kind, "private_api_disabled")
+      else
+        invalidateKind(nil, kind)
+        snapshot.pageRevocations = snapshot.pageRevocations or {}
+        snapshot.pageRevocations[kind] = (snapshot.pageRevocations[kind] or 0) + 1
+      end
+    end
   end
 
   local function allowPrivate()
@@ -395,9 +405,8 @@ function M.new(visibility, clock, snapshot, api, publish, onlineDevice, limits)
       elseif status == 403 and section == "messages" and code == "sms_denied" then
         setSmsAccess(device, false)
         if cache.jobs[key] == job then cache.jobs[key] = nil end
-      elseif status == 403 and code == "not_allowed" and section == "messages" then
-        deny(nil, section, "private_api_disabled")
-        deferRead(key, job, "private_api_disabled")
+      elseif status == 403 and code == "not_allowed" and access.privatePage(section) then
+        privateDenied()
       elseif status == 403 and code == "feature_denied" then
         local reason = featureReason(data, section)
         deny(device, section, reason)
@@ -452,6 +461,19 @@ function M.new(visibility, clock, snapshot, api, publish, onlineDevice, limits)
       return
     end
     local query, device = command.value, command.device
+    local reason
+    if not snapshot.extendedApi then
+      reason = "unsupported"
+    elseif snapshot.privateMessages == false and access.privatePage(query.page) then
+      reason = "private_api_disabled"
+    end
+    if reason then
+      if not quiet then
+        showPage(command, nil, false, false, "failed", nil, reason, surface)
+        publish()
+      end
+      return
+    end
     local thread = query.thread or ""
     if query.page == "messages" and smsDenied(device) and access.smsThread(thread) then
       if not quiet then
@@ -637,6 +659,15 @@ function M.new(visibility, clock, snapshot, api, publish, onlineDevice, limits)
         return
       end
       if query.page == "messages" then snapshot.messagesDenied = nil end
+      if query.page == "calls" and data.log ~= nil then
+        if data.log == false and not callLogDenied[device] then
+          invalidateKind(device, "calls")
+          snapshot.pageRevocations = snapshot.pageRevocations or {}
+          local scope = "calls:" .. device
+          snapshot.pageRevocations[scope] = (snapshot.pageRevocations[scope] or 0) + 1
+        end
+        callLogDenied[device] = data.log == false or nil
+      end
       if snapshot.deniedPages then snapshot.deniedPages[query.page .. ":" .. device] = nil end
       local ids
       if progressivePhoto then
