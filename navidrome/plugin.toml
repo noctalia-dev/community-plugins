@@ -1,0 +1,79 @@
+id = "xsteadfastx/navidrome"
+name = "Navidrome"
+version = "0.1.0"
+# 51 is noctalia.mediaPlayer() (v5.5.0), the newest API this plugin touches. A
+# higher level would drop it from every shell below it and gain nothing.
+plugin_api = 51
+author = "xsteadfastx"
+license = "MIT"
+icon = "disc"
+description = "Browse newest and recently played albums from a Navidrome server, search albums and artists, play them with mpv."
+tags = ["bar", "panel", "launcher", "service", "music", "media"]
+dependencies = ["mpv", "mpv-mpris", "playerctl"]
+
+[[setting]]
+key = "server"
+type = "string"
+label_key = "settings.server.label"
+description_key = "settings.server.description"
+# Empty on purpose: an install should ask for a server, not browse a stranger's.
+# The public demo (https://demo.navidrome.org, demo/demo) is good for a first look.
+default = ""
+
+[[setting]]
+key = "user"
+type = "string"
+label_key = "settings.user.label"
+description_key = "settings.user.description"
+default = ""
+
+# A file holding the password (sops-nix, systemd-creds). Read inline, so nothing
+# is spawned and no secret-manager prompt can steal focus.
+[[setting]]
+key = "password_file"
+type = "file"
+label_key = "settings.password_file.label"
+description_key = "settings.password_file.description"
+default = ""
+
+# Fallback: this command's stdout is the password, resolved once per entry runtime.
+[[setting]]
+key = "password_command"
+type = "string"
+label_key = "settings.password_command.label"
+description_key = "settings.password_command.description"
+default = ""
+
+# Bar entry: just the mark; the click is declared here, not in the script, so a
+# user rebinding it in the bar settings still works.
+[[widget]]
+id = "bar"
+entry = "widget.luau"
+
+[widget.actions]
+left = "panel-toggle xsteadfastx/navidrome:albums"
+
+# Playback reporting. The server never learns what was played otherwise: reading
+# /rest/stream does not move an album's played date, only a scrobble does.
+[[service]]
+id = "scrobble"
+entry = "service.luau"
+
+[[panel]]
+id = "albums"
+entry = "panel.luau"
+width = 560
+height = 640
+placement = "floating"
+position = "center"
+# Typing in the search field is the first thing anyone does here. on_demand only
+# takes focus on a click, and niri does not route typing to the panel.
+keyboard_focus = "exclusive"
+
+[[launcher_provider]]
+id = "music"
+entry = "launcher.luau"
+prefix = "music"
+glyph = "disc"
+# Network-backed: wait for the typing to settle before hitting the server.
+debounce_ms = 250
