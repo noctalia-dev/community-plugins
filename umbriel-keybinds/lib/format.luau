@@ -170,10 +170,11 @@ local function noctaliaLabel(command)
     return "Toggle Bar"
   end
 
-  local pluginId, tail = command:match("^plugin%s+(%S+)%s+(.*)$")
+  local pluginId, tail = command:match("^plugin%s+(%S+)%s*(.*)$")
   if pluginId then
     local name = pluginId:match("([^/:]+):") or pluginId:match("([^/:]+)$") or pluginId
-    tail = tail:gsub("^all%s+", "")
+    tail = (tail or ""):gsub("^%s+", ""):gsub("^all%s+", "")
+    if tail == "" then return title(name) end
     return title(name) .. " · " .. title(tail)
   end
 
