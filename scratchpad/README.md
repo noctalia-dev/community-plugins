@@ -38,8 +38,8 @@ noctalia msg panel-toggle xinghui/scratchpad:pad
   Invisible leftovers from web copies (zero-width spaces, BOM, soft hyphens,
   CRLF endings) are stripped silently on every edit; composed emoji are safe.
   Emoji and other Unicode work normally.
-- **List rows** — one-line: the note title (first line). Hovering reveals a
-  squared-off delete button.
+- **List rows** — one-line: the note title (first non-blank line). Hovering
+  reveals a squared-off delete button.
 - **Delete** — hover a row, click the delete button (it turns solid red), then
   click it again to confirm. A click within 400 ms of arming counts as a
   double-click and is ignored, so two fast clicks never delete in one motion.
@@ -84,6 +84,16 @@ while the UI button and `confirm-delete` use the two-step confirmation.
   - `notes.json.bak` — written before a corrupt, unreadable, or partly invalid
     `notes.json` is rebuilt or repaired (an unreadable original is moved aside
     intact first)
+  - `notes.json.tmp` — short-lived write buffer, renamed over `notes.json` only
+    after a complete write succeeds
+- Recovery and repairs are backup-gated: invalid entries, duplicate ids, null
+  array slots, and non-string `text` fields are handled without losing the
+  original file. The raw `notes.json` is copied to `notes.json.bak` before any
+  repair is saved; if that backup fails, every overwrite stays blocked and is
+  retried on the panel tick. A non-string `text` is kept as text (objects and
+  arrays as their JSON source) instead of being discarded.
+- Writes are atomic (`notes.json.tmp` → rename); a failed write keeps edits
+  dirty across close/reopen and retries with a ~3 s back-off.
 - Privacy: fully offline. No network calls, no model, and the only spawned
   process is `xdg-open` on the data-folder button. Notes never leave the
   machine.

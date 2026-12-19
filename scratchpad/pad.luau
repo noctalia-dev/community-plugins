@@ -52,7 +52,7 @@ local saveError     = false   -- last writeFile failed; surfaced in the footer
 local pendingBackup = nil     -- notes.json content waiting to be preserved as .bak
 local savedAt       = 0
 local lastEditAt    = 0       -- last keystroke (idle-debounce anchor)
-local lastAttempt   = 0       -- last save attempt, successful or not (back-off)
+local lastAttempt   = 0       -- last save attempt (back-off only after a failure)
 local uiDirty       = false   -- deferred repaint (typing / status / save result)
 local anim          = nil     -- { kind, elapsed, duration }, advanced by onFrameTick
 local editorGen     = 0       -- bump ONLY when switching notes, so typing never rebuilds the input
@@ -365,16 +365,24 @@ local function loadNotes()
 end
 
 -- A sticky note has no title field: its name is the first non-blank line.
+-- Only a short prefix is sliced for the title, so a very long line never
+-- copies or pattern-trims the whole note just to render a 12-char label.
+local function isAsciiSpace(b)
+  return b == 32 or (b >= 9 and b <= 13)
+end
+
 local function computeTitle(text)
-  local first = ""
-  for line in text:gmatch("[^\n]+") do
-    local trimmed = line:gsub("^%s+", ""):gsub("%s+$", "")
-    if trimmed ~= "" then
-      first = trimmed
-      break
-    end
+  local start = text:find("%S")   -- first non-whitespace byte, skipping blank lines
+  if not start then return tr("empty_note") end
+  local lineEnd = text:find("\n", start, true)
+  if lineEnd then lineEnd = lineEnd - 1 else lineEnd = #text end
+  while lineEnd > start and isAsciiSpace(text:byte(lineEnd)) do
+    lineEnd = lineEnd - 1
   end
-  local t = truncate(first, 12)
+  -- 64 bytes hold at least 16 complete UTF-8 code points, so the prefix is
+  -- enough to trigger truncate's ellipsis and never cuts the 12-char title.
+  local stop = math.min(lineEnd, start + 63)
+  local t = truncate(text:sub(start, stop), 12)
   if t == "" then t = tr("empty_note") end
   return t
 end
@@ -704,8 +712,9 @@ function update()
     uiDirty = true
   end
   -- Idle debounce (900 ms after the last keystroke) with a 5 s checkpoint
-  -- while typing non-stop; the attempt gate backs off to 3 s on failures.
-  if dirty and t - lastAttempt >= SAVE_RETRY_MS
+  -- while typing non-stop. Only a failed save applies the retry back-off:
+  -- a successful save must not delay the next edit's auto-save.
+  if dirty and (not saveError or t - lastAttempt >= SAVE_RETRY_MS)
      and (t - lastEditAt >= SAVE_QUIET_MS or t - savedAt >= SAVE_MAX_MS) then
     saveNotes()
     uiDirty = true
@@ -770,7 +779,7 @@ end
 function onIpc(event, payload)
   if event == "add" or event == "append" then
     local n = currentNote()
-    if n.text ~= "" and not n.text:match("\n$") then n.text = n.text .. "\n" end
+    if n.text ~= "" and n.text:sub(-1) ~= "\n" then n.text = n.text .. "\n" end
     n.text = n.text .. sanitizeText(payload or "")
     noteChanged()
     saveNotes(); editorGen += 1; render()
