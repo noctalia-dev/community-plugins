@@ -263,7 +263,7 @@ local function spawnCommand(action)
   return nil, false
 end
 
--- Local tokenizer for workspace-switch names: unlike shell.tokenize it keeps
+-- Local tokenizer for workspace-target names: unlike shell.tokenize it keeps
 -- whether a token started quoted, so quoted flag-like names survive while
 -- unquoted unknown flags stay suppressed.
 local function tokenizeWorkspace(text)
@@ -308,7 +308,7 @@ local function tokenizeWorkspace(text)
   return tokens
 end
 
-local function workspaceSwitchLabel(args)
+local function parseWorkspaceSelector(args)
   local tokens = tokenizeWorkspace(args)
   local name = {}
   local index
@@ -370,9 +370,27 @@ local function workspaceSwitchLabel(args)
   end
   local target = index
   if not target and #name > 0 then target = table.concat(name, " ") end
+  return { target = target, annotations = annotations }
+end
+
+local function workspaceSwitchLabel(args)
+  local parsed = parseWorkspaceSelector(args)
   local label = "Switch to workspace"
-  if target and target ~= "" then label = label .. " " .. target end
-  for _, annotation in ipairs(annotations) do
+  if parsed.target and parsed.target ~= "" then
+    label = label .. " " .. parsed.target
+  end
+  for _, annotation in ipairs(parsed.annotations) do
+    label = label .. " · " .. annotation
+  end
+  return label
+end
+
+local function appendWorkspaceTargets(label, args)
+  local parsed = parseWorkspaceSelector(args)
+  if parsed.target and parsed.target ~= "" then
+    label = label .. " · " .. parsed.target
+  end
+  for _, annotation in ipairs(parsed.annotations) do
     label = label .. " · " .. annotation
   end
   return label
@@ -405,6 +423,10 @@ local function actionParts(action)
   if head == "workspace-switch" then
     return workspaceSwitchLabel(args), nil
   end
+  local moveToWorkspace = head == "column-move-to-workspace"
+    or head:sub(1, #"column-move-to-workspace-") == "column-move-to-workspace-"
+    or head == "window-move-to-workspace"
+    or head:sub(1, #"window-move-to-workspace-") == "window-move-to-workspace-"
 
   local words = {}
   for word in head:gmatch("[^-]+") do
@@ -422,6 +444,9 @@ local function actionParts(action)
     if index < #words then
       label = label .. " "
     end
+  end
+  if moveToWorkspace then
+    return appendWorkspaceTargets(label, args), nil
   end
   return label, args ~= "" and args or nil
 end
