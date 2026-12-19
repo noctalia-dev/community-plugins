@@ -64,7 +64,11 @@ conversions skip a file whose target name already exists.
 
 ## PDF
 
-- **Merge** joins two or more PDFs into `merged.pdf` beside the first one.
+- **Merge** joins two or more PDFs into `merged.pdf` beside the first one in the
+  chosen order, adding a numbered suffix if that name is taken. It asks for
+  **File list order**, **Reverse**, **Choose in a grid**, or **Choose one by
+  one**. The grid shows each PDF's first page; clicking thumbnails picks the
+  order, a second click removes and renumbers, and **Cancel** or Escape aborts.
 - **Compress** runs Ghostscript at the level you pick:
   - `screen` (smallest), `ebook` (balanced), `printer` (high quality), or
     `prepress` (highest quality).
@@ -148,7 +152,8 @@ failing silently.
 | --- | --- |
 | Notifications, Cancel, and Trash actions | `busctl`, `dbus-monitor` |
 | Images | `img2pdf`, `convert` (ImageMagick 6), `magick` (ImageMagick 7) |
-| Crop images or choose merge order in a grid | ImageMagick and `python3` with PyGObject and GTK 3 |
+| Crop images or choose image merge order in a grid | ImageMagick and `python3` with PyGObject and GTK 3 |
+| Choose PDF merge order in a grid | `pdftoppm` and `python3` with PyGObject and GTK 3 |
 | Video and audio | `ffmpeg`, `ffprobe` |
 | PDF | `qpdf`, `pdfinfo`, `gs`, `ocrmypdf`, `pdftoppm`, `pdftotext`, `pdfimages` |
 | Trash | `gio` |

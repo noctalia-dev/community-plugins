@@ -137,10 +137,8 @@ need_imagemagick() {
   fi
 }
 
-# Cropping uses a small GTK 3 dialog driven by PyGObject, because the shell
-# cannot draw a selection rectangle itself. ImageMagick still performs the crop.
-need_gui_crop() {
-  need_imagemagick
+# Embedded GTK 3 dialogs are shared by cropping and both merge-order pickers.
+need_gui_dialog() {
   command -v python3 >/dev/null 2>&1 \
     || { notify "$tool_title" "python3 not found"; exit 1; }
   if ! python3 - >/dev/null 2>&1 <<'PY'
@@ -154,21 +152,24 @@ PY
   fi
 }
 
-# The merge-order picker uses the same GTK stack as cropping and additionally
-# needs ImageMagick to build its thumbnails.
+# Cropping uses a small GTK 3 dialog driven by PyGObject, because the shell
+# cannot draw a selection rectangle itself. ImageMagick still performs the crop.
+need_gui_crop() {
+  need_imagemagick
+  need_gui_dialog
+}
+
+# The image merge-order picker uses the same GTK stack and needs ImageMagick to
+# build its thumbnails.
 need_gui_merge_order() {
   need_imagemagick
-  command -v python3 >/dev/null 2>&1 \
-    || { notify "$tool_title" "python3 not found"; exit 1; }
-  if ! python3 - >/dev/null 2>&1 <<'PY'
-import gi
-gi.require_version('Gtk', '3.0')
-from gi.repository import Gtk, Gdk, GdkPixbuf
-PY
-  then
-    notify "$tool_title" "Python GTK 3 bindings not found"
-    exit 1
-  fi
+  need_gui_dialog
+}
+
+# PDF thumbnails come from pdftoppm, so this picker does not need ImageMagick.
+need_gui_pdf_merge_order() {
+  need pdftoppm
+  need_gui_dialog
 }
 
 # ==============================================================================
@@ -921,6 +922,15 @@ imagemagick_thumbnail() {
   fi
 }
 
+# pdf_thumbnail <source> <output.png>: render the first PDF page at up to 180px
+# on its longest edge. The dialog scales it into the 180x140 tile.
+pdf_thumbnail() {
+  _pt_prefix=${2%.png}
+  pdftoppm -f 1 -l 1 -singlefile -scale-to 180 -png -- "$1" "$_pt_prefix" \
+    >/dev/null 2>&1 || { rm -f "$2"; return 1; }
+  [ -s "$2" ] || { rm -f "$2"; return 1; }
+}
+
 # merge_order_gui <thumb-dir> <count> <names-file>: show the thumbnails in a
 # grid. Clicking toggles an image into the order and labels it 1, 2, 3, ... in
 # the top-left. Prints the selected 1-based indices in order; exits 3 on cancel.
@@ -933,7 +943,7 @@ import sys
 try:
     import gi
     gi.require_version('Gtk', '3.0')
-    from gi.repository import Gtk, Gdk, GLib, Pango
+    from gi.repository import Gtk, Gdk, GdkPixbuf, GLib, Pango
 except Exception as exc:
     print(exc, file=sys.stderr)
     sys.exit(2)
@@ -1018,9 +1028,22 @@ def on_badge_draw(widget, cr, index):
 
 def make_tile(index, name):
     thumb = os.path.join(thumb_dir, 'thumb-%d.png' % (index + 1))
+    image = None
     if os.path.exists(thumb):
-        image = Gtk.Image.new_from_file(thumb)
-    else:
+        try:
+            pixbuf = GdkPixbuf.Pixbuf.new_from_file(thumb)
+            width, height = pixbuf.get_width(), pixbuf.get_height()
+            if width > 0 and height > 0:
+                scale = min(THUMB_W / width, THUMB_H / height)
+                if scale < 1:
+                    width = max(1, int(round(width * scale)))
+                    height = max(1, int(round(height * scale)))
+                    pixbuf = pixbuf.scale_simple(
+                        width, height, GdkPixbuf.InterpType.BILINEAR)
+                image = Gtk.Image.new_from_pixbuf(pixbuf)
+        except Exception:
+            image = None
+    if image is None:
         image = Gtk.Image.new_from_icon_name('image-missing', Gtk.IconSize.DIALOG)
     image.set_size_request(THUMB_W, THUMB_H)
     image.set_halign(Gtk.Align.CENTER)
@@ -1178,10 +1201,16 @@ print(' '.join(str(i + 1) for i in result[0]))
 PY
 }
 
-# choose_merge_order <image>...: store the images in mo_1..mo_N and set
-# mo_order to a permutation of 1..N. Luciole passes the selection in file-list
-# order, not the order the items were clicked, so merging asks explicitly.
+# choose_merge_order <kind> <file>...: store the files in mo_1..mo_N and set
+# mo_order to a permutation of 1..N. The kind is image or pdf and selects the
+# thumbnail renderer and dialog wording. Luciole passes the selection in
+# file-list order, not the order the items were clicked, so merging asks
+# explicitly.
 choose_merge_order() {
+  mo_kind=${1:-image}
+  [ $# -gt 0 ] && shift
+  mo_label="image"
+  [ "$mo_kind" = pdf ] && mo_label="PDF"
   mo_count=0
   for mo_f in "$@"; do
     mo_count=$((mo_count + 1))
@@ -1213,18 +1242,27 @@ choose_merge_order() {
       done
       ;;
     "Choose in a grid")
-      need_gui_merge_order || return 1
+      if [ "$mo_kind" = pdf ]; then
+        need_gui_pdf_merge_order || return 1
+      else
+        need_gui_merge_order || return 1
+      fi
       mo_tmp=$(mktemp -d) || return 1
       : > "$mo_tmp/names" || { rm -rf -- "$mo_tmp"; return 1; }
       mo_i=1
       while [ "$mo_i" -le "$mo_count" ]; do
         eval "mo_f=\$mo_$mo_i"
         mo_name=${mo_f##*/}
-        [ -n "$mo_name" ] || mo_name="image $mo_i"
+        [ -n "$mo_name" ] || mo_name="$mo_label $mo_i"
         printf '%s\0' "$mo_name" >> "$mo_tmp/names" \
           || { rm -rf -- "$mo_tmp"; return 1; }
-        imagemagick_thumbnail "$mo_f" "$mo_tmp/thumb-$mo_i.png" \
-          >/dev/null 2>&1 || rm -f "$mo_tmp/thumb-$mo_i.png"
+        if [ "$mo_kind" = pdf ]; then
+          pdf_thumbnail "$mo_f" "$mo_tmp/thumb-$mo_i.png" \
+            >/dev/null 2>&1 || rm -f "$mo_tmp/thumb-$mo_i.png"
+        else
+          imagemagick_thumbnail "$mo_f" "$mo_tmp/thumb-$mo_i.png" \
+            >/dev/null 2>&1 || rm -f "$mo_tmp/thumb-$mo_i.png"
+        fi
         mo_i=$((mo_i + 1))
       done
       mo_pick=$(merge_order_gui "$mo_tmp" "$mo_count" "$mo_tmp/names")
@@ -1232,7 +1270,7 @@ choose_merge_order() {
       rm -rf -- "$mo_tmp"
       [ "$mo_rc" -eq 3 ] && return 1
       if [ "$mo_rc" -ne 0 ] || [ -z "$mo_pick" ]; then
-        notify "$tool_title" "Image order selection failed"
+        notify "$tool_title" "$mo_label order selection failed"
         return 1
       fi
       mo_order=""
@@ -1255,7 +1293,7 @@ choose_merge_order() {
         mo_total=$((mo_total + 1))
       done
       if [ "$mo_bad" -eq 1 ] || [ "$mo_total" -ne "$mo_count" ]; then
-        notify "$tool_title" "Invalid image order"
+        notify "$tool_title" "Invalid $mo_label order"
         return 1
       fi
       ;;
@@ -1272,7 +1310,7 @@ choose_merge_order() {
             *)
               eval "mo_f=\$mo_$mo_i"
               mo_disp=$(printf '%s' "${mo_f##*/}" | tr '\n\r\t' '   ')
-              [ -n "$mo_disp" ] || mo_disp="image $mo_i"
+              [ -n "$mo_disp" ] || mo_disp="$mo_label $mo_i"
               if [ -z "$mo_choices" ]; then
                 mo_choices="$mo_i: $mo_disp"
               else
@@ -1700,7 +1738,7 @@ Custom angle") || exit 0
   ok=0; skip=0; fail=0; tot_in=0; tot_out=0
   if [ "$action" = "Merge images into PDF" ]; then
     [ $# -ge 2 ] || { notify "$tool_title" "Select at least 2 images to merge"; exit 1; }
-    choose_merge_order "$@" || exit 0
+    choose_merge_order image "$@" || exit 0
     set --
     for mo_k in $mo_order; do
       eval "mo_f=\$mo_$mo_k"
@@ -1956,6 +1994,12 @@ tiff") || exit 0; dpi=$(pick pdf-dpi-usage "Resolution (DPI)" "150
 
   ok=0; skip=0; fail=0; tot_in=0; tot_out=0
   if [ "$action" = Merge ]; then
+    choose_merge_order pdf "$@" || exit 0
+    set --
+    for mo_k in $mo_order; do
+      eval "mo_f=\$mo_$mo_k"
+      set -- "$@" "$mo_f"
+    done
     progress 0 "Merge" "$# files"
     pages=0
     for g in "$@"; do c=$(page_count "$g"); pages=$((pages + ${c:-0})); done
