@@ -337,7 +337,14 @@ function M.read(text, scanIncludes)
             if string.sub(text, cursor, cursor) ~= "[" then
               fail(text, line, cursor, "expected an array for files")
             end
-            return parseStringArray(text, cursor, line)
+            local items, after = parseStringArray(text, cursor, line)
+            cursor = skipSpace(text, after)
+            local extra = string.sub(text, cursor, cursor)
+            if extra ~= "" and extra ~= "#" and extra ~= "\r" and extra ~= "\n" then
+              fail(text, line, cursor, "unexpected text after the files array")
+            end
+            local endOfLine = string.find(text, "\n", cursor, true)
+            return items, endOfLine and (endOfLine + 1) or (#text + 1)
           end)
           if not ok then
             local err = list
