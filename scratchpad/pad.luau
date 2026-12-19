@@ -8,8 +8,9 @@
 --           the character count whispered in the corner.
 -- Data:  pluginDataDir()/notes.json — array of { id, text, time, mtime }
 --        pluginDataDir()/state.json — { lastId } so reopening shows the note
---        edited last; an unusable (corrupt, unreadable, or partly invalid)
---        notes.json is preserved as notes.json.bak before it is replaced.
+--        edited last; an unusable or repaired (corrupt, unreadable, partly
+--        invalid, or normalized) notes.json is preserved as notes.json.bak
+--        before it is replaced.
 -- Fully local: no network, no model. The only spawned process is `xdg-open`
 -- (data-folder button), declared in plugin.toml dependencies.
 -- All user-visible text goes through tr() (translations/en.json).
@@ -48,7 +49,7 @@ local loaded        = false   -- notes have been read from disk at least once
 local currentId     = nil
 local dirty         = false
 local saveError     = false   -- last writeFile failed; surfaced in the footer
-local pendingBackup = nil     -- unusable notes.json still waiting to be preserved
+local pendingBackup = nil     -- notes.json content waiting to be preserved as .bak
 local savedAt       = 0
 local lastEditAt    = 0       -- last keystroke (idle-debounce anchor)
 local lastAttempt   = 0       -- last save attempt, successful or not (back-off)
@@ -263,7 +264,8 @@ local function coerceText(value)
     local encoded = noctalia.json.encode(value)
     if type(encoded) == "string" then return encoded end
   end
-  return tostring(value or "")
+  if value == nil then return "" end
+  return tostring(value)
 end
 
 local function loadNotes()
