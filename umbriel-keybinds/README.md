@@ -80,3 +80,6 @@ If `config_path` is empty, the plugin uses the first config it finds:
   cache is best-effort: it stores a projected copy of the result, write failures
   are logged and ignored, and the cache never touches your config, included
   files, or desktop entries.
+- The `.desktop` icon index is built once per plugin runtime. New, removed, or
+  edited desktop entries appear after a plugin reload; panel refresh and config
+  reload do not rescan desktop directories.
