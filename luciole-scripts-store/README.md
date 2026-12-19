@@ -56,11 +56,28 @@ that is linked here.
 
 - **Browse KDE Connect Device** browses the files on a paired KDE Connect
   device without leaving Luciole.
+  Dependencies: `sh`, `kdeconnect-cli`, the KDE Connect daemon, and `busctl`;
+  `noctalia` when multiple devices need a picker; `wtype` and niri, Hyprland, or
+  Umbriel IPC to reuse the current window; `luciole` for the new-window
+  fallback; `sshfs` (with the phone's Filesystem plugin enabled) for mounting.
   [Read the guide](readme/Browse%20KDE%20Connect%20Device.md).
 - **File Options** converts, compresses, rotates, crops, merges, and organizes
-  selected files and folders. [Read the guide](readme/File%20Options.md).
+  selected files and folders.
+  Dependencies: `sh`, core file utilities (`find`, `file`, `stat`, `mktemp`,
+  `setsid`), `noctalia`, and `busctl`. Actions additionally use ImageMagick
+  (`magick`/`convert`), `img2pdf`, `ffmpeg`/`ffprobe`, `qpdf`, `pdfinfo`, `gs`,
+  `ocrmypdf`, `pdftoppm`, `pdftotext`, and `pdfimages` as needed.
+  `python3` with PyGObject and GTK 3 is required for cropping and the
+  image/PDF merge-order grid; `pdftoppm` builds PDF thumbnails there. `gio` and
+  `dbus-monitor` enable the opt-in **Move originals to Trash** notification
+  action, and `flock` is optional for concurrent usage counts.
+  [Read the guide](readme/File%20Options.md).
 - **Send via KDE Connect** shares selected files to a paired KDE Connect
-  device. [Read the guide](readme/Send%20via%20KDE%20Connect.md).
+  device.
+  Dependencies: `sh`, `kdeconnect-cli`, the KDE Connect daemon, and `busctl`;
+  `noctalia` when multiple devices need a picker. The phone must be paired and
+  reachable with the Share plugin available.
+  [Read the guide](readme/Send%20via%20KDE%20Connect.md).
 
 ## Settings
 

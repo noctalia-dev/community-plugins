@@ -43,6 +43,7 @@ session variables, with a fallback probe of the compositor CLI.
 | Task | Commands |
 | --- | --- |
 | Notifications | `busctl` |
+| Multiple devices | `noctalia` (`dmenu`) |
 | Device list and mounting | `kdeconnect-cli`, the KDE Connect daemon |
 | Same-window typing | `wtype` |
 | Focus verification (optional) | The running compositor's IPC: niri, Hyprland, or Umbriel (`niri`, `hyprctl`, `umbriel`) |
