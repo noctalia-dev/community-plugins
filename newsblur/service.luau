@@ -74,9 +74,8 @@ local notificationState = {
 	seenHashSet = {},
 	lastNotifyAt = 0,
 	primed = false,
-	pendingOpenHash = nil,
-	lastNotifiedHashes = {},
-	lastNotifiedContext = {},
+	batches = {},
+	batchOrder = {},
 }
 -- Each panel keeps its own page and article view so opening the reader never
 -- clobbers the quick panel's list (and vice versa).
@@ -103,11 +102,13 @@ local function viewOf(sender)
 	return sender == "reader" and "reader" or "quick"
 end
 local pageCache = {}
+local pageOrder = {}
 local articleCache = {}
 -- Story HTML stays in the service VM: published summaries are small, and the
 -- article is built on demand.
 local contentCache = {}
 local contentOrder = {}
+local contentBytes = 0
 
 local q = queueLib.load()
 
@@ -119,7 +120,11 @@ local rateFails = 0
 local offlineFails = 0
 local nextRefreshAt = 0
 local pageGen = { quick = 0, reader = 0 }
+local articleGen = { quick = 0, reader = 0 }
 local lastCmd = {}
+-- Bumped whenever the account identity changes (sign-out, server switch, new
+-- sign-in). Async callbacks compare it before they touch state or disk.
+local accountEpoch = 0
 
 local BUCKET_MS = {
 	feeds = 2500,
@@ -167,14 +172,21 @@ end
 -- One reset for every reason an account stops being usable: sign-out, a
 -- changed server, or a restored session that belongs to another server.
 local function resetAccount()
+	accountEpoch = accountEpoch + 1
+	-- Keep intent ids rising across the reset: an in-flight response for the
+	-- old account must not match a new account's intent by reusing an id.
+	local previousNextId = tonumber(q and q.nextId) or 0
 	session = nil
 	sessionLib.remove()
 	cache.clearAll()
 	q = queueLib.empty()
+	q.nextId = previousNextId
 	pageCache = {}
+	pageOrder = {}
 	articleCache = {}
 	contentCache = {}
 	contentOrder = {}
+	contentBytes = 0
 	feedModel = feedsLib.empty()
 	-- Backoff and scheduling belong to the old account too: a rate-limit pause
 	-- on one server must not delay the next sign-in.
@@ -183,16 +195,21 @@ local function resetAccount()
 	offlineFails = 0
 	bucketReady = {}
 	jobs = {}
+	if inflight ~= nil then
+		inflight.abandoned = true
+		inflight = nil
+	end
 	nextRefreshAt = 0
 	notificationState.focusPs = nil
 	notificationState.primed = false
 	notificationState.lastNotifyAt = 0
-	notificationState.pendingOpenHash = nil
-	notificationState.lastNotifiedHashes = {}
-	notificationState.lastNotifiedContext = {}
+	notificationState.batches = {}
+	notificationState.batchOrder = {}
 	notificationState.seenHashOrder = {}
 	notificationState.seenHashSet = {}
 	for _, view in ipairs(VIEWS) do
+		pageGen[view] = pageGen[view] + 1
+		articleGen[view] = articleGen[view] + 1
 		pages[view] = storiesLib.emptyPage("unread", noctalia.tr("tabs.unread"))
 		articles[view] = emptyArticle()
 	end
@@ -371,12 +388,15 @@ end
 -- ── scheduler ───────────────────────────────────────────────────
 local function enqueue(job)
 	if job.name ~= nil then
-		if inflight ~= nil and inflight.job.name == job.name then
+		if job.skipIfInflight == true and inflight ~= nil and inflight.job.name == job.name then
 			return
 		end
 		for i, queued in ipairs(jobs) do
 			if queued.name == job.name then
 				jobs[i] = job
+				if queued.onCancel ~= nil then
+					queued.onCancel()
+				end
 				return
 			end
 		end
@@ -402,20 +422,26 @@ local function pump()
 	if bestIndex == nil then
 		return
 	end
-	local job = table.remove(jobs, bestIndex)
-	bucketReady[job.bucket] = now + (BUCKET_MS[job.bucket] or 1000)
-	inflight = { job = job, started = now }
-	job.run(function()
-		if inflight ~= nil and inflight.job == job then
-			inflight = nil
-		end
-		pump()
-	end)
+			local job = table.remove(jobs, bestIndex)
+		bucketReady[job.bucket] = now + (BUCKET_MS[job.bucket] or 1000)
+		local current = { job = job, started = now, abandoned = false }
+		inflight = current
+		job.run(function()
+			if inflight ~= nil and inflight.job == job then
+				inflight = nil
+			end
+			pump()
+		end)
 end
 
-local function request(spec, priority, bucket, handler)
+local function request(spec, priority, bucket, handler, opts)
+	local jobKey = (opts and opts.key) or spec.path
+	local onCancel = opts and opts.onCancel or nil
+	local skipIfInflight = opts and opts.skipIfInflight == true or false
 	enqueue({
-		name = spec.path,
+		name = jobKey,
+		skipIfInflight = skipIfInflight,
+		onCancel = onCancel,
 		priority = priority,
 		bucket = bucket,
 		run = function(done)
@@ -439,24 +465,38 @@ local function request(spec, priority, bucket, handler)
 				handler({ kind = http.KIND.server, status = 0, config = serverErr == "bad_server" }, false, finish)
 				return
 			end
-			local cookie = sessionLib.cookieHeader(session)
-			if cookie == nil then
-				expireSession()
-				handler({ kind = http.KIND.auth, status = 0 }, false, finish)
-				return
-			end
-			http.send({
-				server = server,
-				path = spec.path,
-				method = spec.method,
-				query = spec.query,
-				form = spec.form,
-				cookie = cookie,
-				protected = true,
-			}, function(result)
-				local ok = noteResult(result)
-				handler(result, ok, finish)
-			end)
+							local cookie = sessionLib.cookieHeader(session)
+				if cookie == nil then
+					expireSession()
+					handler({ kind = http.KIND.auth, status = 0 }, false, finish)
+					return
+				end
+				local guard = inflight
+				local epoch = accountEpoch
+				local owner = session
+				http.send({
+					server = server,
+					path = spec.path,
+					method = spec.method,
+					query = spec.query,
+					form = spec.form,
+					cookie = cookie,
+					protected = true,
+				}, function(result)
+					-- Drop a response whose account, session, server, or job no
+					-- longer owns the state it wants to update.
+					if (guard ~= nil and guard.abandoned)
+						or epoch ~= accountEpoch
+						or meta.auth == "signing_in"
+						or owner == nil
+						or session ~= owner
+						or session.server ~= server then
+						handler({ kind = http.KIND.server, status = 0, canceled = true }, false, finish)
+						return
+					end
+					local ok = noteResult(result)
+					handler(result, ok, finish)
+				end)
 		end,
 	})
 	pump()
@@ -722,13 +762,17 @@ local function maybeNotifyFromRefresh(result)
 				notifyFocusStories(candidates)
 				saveMeta()
 			end
-		end)
-	end)
+		end, { key = "notify:focus_stories" })
+	end, { key = "notify:focus_hashes", skipIfInflight = true })
 end
 
 local function queueFlush()
+	if session == nil or meta.auth == "expired" or meta.auth == "signed_out" or meta.auth == "signing_in" then
+		return
+	end
 	enqueue({
 		name = "queue.flush",
+		skipIfInflight = true,
 		priority = 10,
 		bucket = "writes",
 		run = function(done)
@@ -777,18 +821,32 @@ local function queueFlush()
 				spec = starIntent.op == "star" and api.star(starIntent.hash) or api.unstar(starIntent.hash)
 			end
 
-			http.send({
-				server = server,
-				path = spec.path,
-				method = spec.method,
-				query = spec.query,
-				form = spec.form,
-				cookie = sessionLib.cookieHeader(session),
-				protected = true,
-			}, function(result)
-				done()
-				local ok = noteResult(result)
-				if ok then
+							local guard = inflight
+				local epoch = accountEpoch
+				local owner = session
+				local requestQueue = q
+				http.send({
+					server = server,
+					path = spec.path,
+					method = spec.method,
+					query = spec.query,
+					form = spec.form,
+					cookie = sessionLib.cookieHeader(session),
+					protected = true,
+				}, function(result)
+					done()
+					-- A response from another account, server, queue, or an abandoned
+					-- job must not settle or rewrite the current account's state.
+					if (guard ~= nil and guard.abandoned)
+						or epoch ~= accountEpoch
+						or q ~= requestQueue
+						or owner == nil
+						or session ~= owner
+						or session.server ~= server then
+						return
+					end
+					local ok = noteResult(result)
+					if ok then
 					for _, intent in ipairs(intents) do
 						-- Settle only the exact request that was sent. If the user
 						-- replaced it while it was in flight, the newer intent stays.
@@ -1234,12 +1292,17 @@ handlers["auth.password"] = function(args, sender, id)
 		reply(sender, id, false, "bad_server")
 		return
 	end
+	local epoch = accountEpoch
 	local previous = session
 	meta.auth = "signing_in"
 	meta.status = "syncing"
 	publishMeta()
 
 	authLib.loginPassword(server, args.username, args.password, function(ok, result)
+		if epoch ~= accountEpoch then
+			reply(sender, id, false, "canceled")
+			return
+		end
 		if not ok then
 			meta.auth = previous ~= nil and "signed_in" or "signed_out"
 			meta.status = "idle"
@@ -1259,12 +1322,26 @@ handlers["auth.password"] = function(args, sender, id)
 		end
 
 		authLib.validateCookie(server, result.cookie, function(valid, validation)
+			if epoch ~= accountEpoch then
+				reply(sender, id, false, "canceled")
+				return
+			end
 			if not valid then
+				local kind = validation and validation.kind
+				local code = "credentials"
+				local message = noctalia.tr("error.unauthorized")
+				if kind == http.KIND.network then
+					code = "network"
+					message = noctalia.tr("error.network")
+				elseif kind == http.KIND.rate_limit then
+					code = "rate_limit"
+					message = noctalia.tr("error.rate_limit")
+				end
 				meta.auth = previous ~= nil and "signed_in" or "signed_out"
 				meta.status = "idle"
-				meta.message = noctalia.tr("error.unauthorized")
+				meta.message = message
 				publishMeta()
-				reply(sender, id, false, "credentials")
+				reply(sender, id, false, code)
 				return
 			end
 			if configuredServer() ~= server then
@@ -1275,8 +1352,9 @@ handlers["auth.password"] = function(args, sender, id)
 				reply(sender, id, false, "server_changed")
 				return
 			end
-			notificationState.primed = false
-			notificationState.focusPs = nil
+			-- A sign-in replaces the account: drop the old account's data and
+			-- invalidate callbacks that still belong to it.
+			resetAccount()
 			session = result
 			sessionLib.save(session)
 			meta.auth = "signed_in"
@@ -1305,20 +1383,38 @@ handlers["auth.cookie"] = function(args, sender, id)
 		reply(sender, id, false, "bad_server")
 		return
 	end
+	local epoch = accountEpoch
+	local previous = session
+	local prevAuth = meta.auth
+	meta.auth = "signing_in"
+	meta.status = "syncing"
+	publishMeta()
 
 	authLib.validateCookie(server, value, function(valid, validation)
+		if epoch ~= accountEpoch then
+			reply(sender, id, false, "canceled")
+			return
+		end
 		if not valid then
-			meta.auth = "signed_out"
+			local kind = validation and validation.kind
+			local code = "credentials"
+			local message = noctalia.tr("error.unauthorized")
+			if kind == http.KIND.network then
+				code = "network"
+				message = noctalia.tr("error.network")
+			elseif kind == http.KIND.rate_limit then
+				code = "rate_limit"
+				message = noctalia.tr("error.rate_limit")
+			end
+			meta.auth = previous ~= nil and prevAuth or "signed_out"
 			meta.status = "error"
-			meta.message = validation and validation.kind == http.KIND.rate_limit
-				and noctalia.tr("error.rate_limit")
-				or noctalia.tr("error.unauthorized")
+			meta.message = message
 			publishMeta()
-			reply(sender, id, false, "credentials")
+			reply(sender, id, false, code)
 			return
 		end
 		if configuredServer() ~= server then
-			meta.auth = "signed_out"
+			meta.auth = previous ~= nil and prevAuth or "signed_out"
 			meta.status = "error"
 			meta.message = noctalia.tr("auth.server_changed")
 			publishMeta()
@@ -1326,9 +1422,7 @@ handlers["auth.cookie"] = function(args, sender, id)
 			return
 		end
 		local data = validation.data or {}
-		notificationState.primed = false
-		notificationState.focusPs = nil
-		session = {
+		local newSession = {
 			schema = sessionLib.SCHEMA,
 			server = server,
 			username = data.user_profile and data.user_profile.username or data.username,
@@ -1336,8 +1430,11 @@ handlers["auth.cookie"] = function(args, sender, id)
 			userId = data.user_id,
 			savedAt = os.time(),
 		}
+		-- A sign-in replaces the account: drop the old account's data and
+		-- invalidate callbacks that still belong to it.
+		resetAccount()
+		session = newSession
 		sessionLib.save(session)
-		meta = emptyMeta()
 		meta.auth = "signed_in"
 		meta.username = session.username
 		meta.server = server
@@ -1375,18 +1472,8 @@ handlers["page.load"] = function(args, sender, id)
 	if kind ~= "unread" and kind ~= "focus" and kind ~= "saved" and kind ~= "feed" then
 		kind = "unread"
 	end
-	local feedId = nil
-	if kind == "feed" then
-		feedId = tonumber(args.feedId)
-		if feedId == nil then
-			reply(sender, id, false, "bad_args")
-			return
-		end
-	elseif args.feedId ~= nil then
-		feedId = tonumber(args.feedId)
-	end
 	local pageNo = math.max(1, math.min(PAGE_MAX, tonumber(args.page) or 1))
-	startPage(viewOf(sender), kind, feedId, args.folderId, pageNo, false)
+	startPage(viewOf(sender), kind, args.feedId, args.folderId, pageNo, false)
 	reply(sender, id, true)
 end
 
@@ -1433,19 +1520,29 @@ handlers["story.original"] = function(args, sender, id)
 		return
 	end
 
+	local gen = articleGen[view]
 	request(api.originalText(args.hash), 50, "text", function(result, ok, done)
 		done()
+		local stillCurrent = gen == articleGen[view] and articles[view] ~= nil and articles[view].hash == args.hash
 		if not ok then
+			if result.canceled == true then
+				reply(sender, id, false, "canceled")
+				return
+			end
 			-- Keep the feed content; the badge is enough to explain the miss.
-			articles[view].message = noctalia.tr("error.full_text")
-			publishArticle(view)
+			if stillCurrent then
+				articles[view].message = noctalia.tr("error.full_text")
+				publishArticle(view)
+			end
 			reply(sender, id, false, result.kind)
 			return
 		end
 		local data = result.data or {}
 		if data.failed == true or type(data.original_text) ~= "string" or #data.original_text < 100 then
-			articles[view].message = noctalia.tr("error.full_text")
-			publishArticle(view)
+			if stillCurrent then
+				articles[view].message = noctalia.tr("error.full_text")
+				publishArticle(view)
+			end
 			reply(sender, id, false, "failed")
 			return
 		end
@@ -1469,19 +1566,28 @@ handlers["story.original"] = function(args, sender, id)
 		}
 		articleCache[args.hash] = article
 		saveArticles()
-		articles[view] = article
-		publishArticle(view)
-		reply(sender, id, true)
-	end)
+		if stillCurrent then
+			articles[view] = article
+			publishArticle(view)
+			reply(sender, id, true)
+		else
+			reply(sender, id, false, "canceled")
+		end
+	end, {
+		key = "original:" .. view .. ":" .. tostring(args.hash),
+		onCancel = function()
+			reply(sender, id, false, "canceled")
+		end,
+	})
 end
 
 handlers["story.save"] = function(args, sender, id)
-	setStar(args.hash, true)
+	setStar(args.hash, true, viewOf(sender))
 	reply(sender, id, true)
 end
 
 handlers["story.unsave"] = function(args, sender, id)
-	setStar(args.hash, false)
+	setStar(args.hash, false, viewOf(sender))
 	reply(sender, id, true)
 end
 
@@ -1642,6 +1748,9 @@ function update()
 	local now = noctalia.nowMs()
 
 	if inflight ~= nil and (now - inflight.started) > REQUEST_TIMEOUT_MS then
+		-- Mark the running job so a late response is dropped, then release
+		-- the slot so the next request can start.
+		inflight.abandoned = true
 		inflight = nil
 		offlineFails = math.min(offlineFails + 1, 4)
 		meta.offline = true
@@ -1650,7 +1759,7 @@ function update()
 		publishMeta()
 	end
 
-	if session == nil then
+	if session == nil or meta.auth == "expired" or meta.auth == "signed_out" or meta.auth == "signing_in" then
 		return
 	end
 	if now < pausedUntil then

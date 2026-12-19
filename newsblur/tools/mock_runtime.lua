@@ -808,18 +808,17 @@ expect(metaState().auth == "expired", "authenticated:false treated as expired")
 
 print("quick panel: render and keys")
 resetFixtures()
-fixtures.feeds = { authenticated = true, feeds = {}, folders = {} }
-watchers = {}
-stateStore["nb.cmd"] = nil
-loadEntry("service.luau")
-activeUpdate = update
-command("auth", "auth.cookie", { cookie = "newsblur_sessionid=good2" })
 fixtures.feeds = {
 	authenticated = true,
 	starred_count = 0,
 	feeds = { ["12"] = { id = 12, feed_title = "Phoronix", ps = 1, nt = 0, ng = 0, active = true } },
 	folders = {},
 }
+watchers = {}
+stateStore["nb.cmd"] = nil
+loadEntry("service.luau")
+activeUpdate = update
+command("auth", "auth.cookie", { cookie = "newsblur_sessionid=good2" })
 command("quick", "sync.refresh", {})
 command("quick", "page.load", { kind = "unread" })
 
