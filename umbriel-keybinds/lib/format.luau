@@ -1012,7 +1012,7 @@ function M.icon(row, resolver, pluginGlyph)
   if starts(actionName, "column-move-to-workspace-next") then return "chevron-right" end
   if starts(actionName, "column-move-to-workspace-previous") then return "chevron-left" end
   if starts(actionName, "column-move-to-workspace") then return "layout-grid-add" end
-  if starts(actionName, "column-center") then return "focus-centered" end
+  if starts(actionName, "column-center") then return "layout-distribute-vertical-filled" end
   if starts(actionName, "column-move-left") then return "arrow-left" end
   if starts(actionName, "column-move-right") then return "arrow-right" end
   if starts(actionName, "column-") then return "layout-columns" end
