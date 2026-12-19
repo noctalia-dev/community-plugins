@@ -1,93 +1,34 @@
+# OS-Icon
 
-# Table of Contents
-
-1.  [OS-Finder](#orgb06d3e7)
-    1.  [Plugin](#orged87856)
-    2.  [Requirements](#org115f526)
-    3.  [Usage](#org62d47a1)
-    4.  [Settings](#orge5e1342)
-    5.  [IPC](#orge5f7bc8)
-    6.  [Notes](#org898d515)
-    7.  [Screenshot](#org48ae310)
-
-
-<a id="orgb06d3e7"></a>
-
-# OS-Finder
-
-A little icon on your bar based on your operating system
-
-
-<a id="orged87856"></a>
+A little icon on your bar based on your operating system.
 
 ## Plugin
 
-<table border="2" cellspacing="0" cellpadding="6" rules="groups" frame="hsides">
-
-
-<colgroup>
-<col  class="org-left" />
-
-<col  class="org-left" />
-</colgroup>
-<thead>
-<tr>
-<th scope="col" class="org-left">Field</th>
-<th scope="col" class="org-left">Value</th>
-</tr>
-</thead>
-<tbody>
-<tr>
-<td class="org-left">ID</td>
-<td class="org-left"><code>NeroNozaki/os-icon</code></td>
-</tr>
-
-<tr>
-<td class="org-left">Entries</td>
-<td class="org-left">Bar widget: <code>os-icon</code></td>
-</tr>
-</tbody>
-</table>
-
-
-<a id="org115f526"></a>
+| Field | Value |
+|---|---|
+| ID | `neronozaki/os-icon` |
+| Entries | Bar widget: `os-icon` |
 
 ## Requirements
 
-Any nerd font
-
-
-<a id="org62d47a1"></a>
+Any Nerd Font.
 
 ## Usage
 
-Simply add the `os-icon` widget to your bar
-
-
-<a id="orge5e1342"></a>
+Simply add the `os-icon` widget to your bar.
 
 ## Settings
 
-This plugin does not contain any settings
-
-
-<a id="orge5f7bc8"></a>
+This plugin does not contain any settings.
 
 ## IPC
 
-This plugin exposes no actions
-
-
-<a id="org898d515"></a>
+This plugin exposes no actions.
 
 ## Notes
 
-A cute little icon on your bar
-
-
-<a id="org48ae310"></a>
+A cute little icon on your bar.
 
 ## Screenshot
 
-![img](screenshot.png)
-
+![OS-Icon running on Hyprland](./screenshot.png)
