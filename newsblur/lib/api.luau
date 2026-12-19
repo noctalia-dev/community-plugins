@@ -4,18 +4,6 @@
 -- the service names a call once and the panel never learns a URL.
 local M = {}
 
-local function pairsOf(values)
-	local list = {}
-	for _, pair in ipairs(values or {}) do
-		list[#list + 1] = { pair[1], pair[2] }
-	end
-	return list
-end
-
-function M.logout()
-	return { method = "POST", path = "/api/logout", form = {} }
-end
-
 function M.isPremium()
 	return { method = "GET", path = "/profile/is_premium" }
 end
@@ -26,10 +14,6 @@ end
 
 function M.refreshFeeds()
 	return { method = "GET", path = "/reader/refresh_feeds" }
-end
-
-function M.starredCounts()
-	return { method = "GET", path = "/reader/starred_counts" }
 end
 
 -- kind: "unread" | "focus" | "saved" | "feed"
@@ -51,11 +35,12 @@ function M.page(kind, opts)
 		}
 	end
 
-	if kind == "feed" and opts and opts.feedId ~= nil then
+	if kind == "feed" and opts and tonumber(opts.feedId) ~= nil then
 		local filter = opts.filter or "unread"
+		local feedIdStr = noctalia.string.urlEncode(tostring(tonumber(opts.feedId)))
 		return {
 			method = "GET",
-			path = "/reader/feed/" .. tostring(opts.feedId),
+			path = "/reader/feed/" .. feedIdStr,
 			query = {
 				{ "page", tostring(page) },
 				{ "limit", tostring(limit) },
@@ -156,7 +141,5 @@ function M.originalText(hash)
 		query = { { "story_hash", hash } },
 	}
 end
-
-M.pairsOf = pairsOf
 
 return M

@@ -1375,8 +1375,18 @@ handlers["page.load"] = function(args, sender, id)
 	if kind ~= "unread" and kind ~= "focus" and kind ~= "saved" and kind ~= "feed" then
 		kind = "unread"
 	end
+	local feedId = nil
+	if kind == "feed" then
+		feedId = tonumber(args.feedId)
+		if feedId == nil then
+			reply(sender, id, false, "bad_args")
+			return
+		end
+	elseif args.feedId ~= nil then
+		feedId = tonumber(args.feedId)
+	end
 	local pageNo = math.max(1, math.min(PAGE_MAX, tonumber(args.page) or 1))
-	startPage(viewOf(sender), kind, args.feedId, args.folderId, pageNo, false)
+	startPage(viewOf(sender), kind, feedId, args.folderId, pageNo, false)
 	reply(sender, id, true)
 end
 
