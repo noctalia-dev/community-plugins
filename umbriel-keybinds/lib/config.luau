@@ -361,11 +361,14 @@ function M.load(options)
     return true
   end
 
+  local resolvedByCaller = options.tested ~= nil
   mainPath = options.mainPath
   tested = options.tested or {}
   fromSystem = options.fromSystem == true
   if mainPath == nil then
-    mainPath, tested, fromSystem = M.resolve(options)
+    if not resolvedByCaller then
+      mainPath, tested, fromSystem = M.resolve(options)
+    end
   else
     mainPath = normalize(mainPath)
   end
