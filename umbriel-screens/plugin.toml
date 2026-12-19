@@ -1,0 +1,29 @@
+id = "wiizzl/umbriel-screens"
+name = "Umbriel Screens"
+version = "1.0.0"
+plugin_api = 43
+author = "wiizzl"
+license = "MIT"
+dependencies = ["umbriel", "wl-mirror", "pkill"]
+tags = ["bar", "panel", "service", "hardware", "utility", "umbriel"]
+icon = "device-desktop"
+description = "Extend, duplicate or turn off screens, drag to arrange, set resolution, refresh rate and scale."
+
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[widget]]
+id = "bar"
+entry = "widget.luau"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 900
+height = 560
+placement = "floating"
+position = "center"
+keyboard_focus = "exclusive"
+dismiss_on_outside_click = true
+capture_keys = ["escape"]

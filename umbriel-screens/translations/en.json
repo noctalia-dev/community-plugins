@@ -1,0 +1,18 @@
+{
+  "mode": {
+    "extend": "Extend",
+    "mirror": "Duplicate {name}",
+    "source": "Copy the selected screen onto the others"
+  },
+  "notify": {
+    "rejected": "Umbriel rejected the change"
+  },
+  "panel": {
+    "open_file": "Open outputs.toml",
+    "apply": "Apply",
+    "reset": "Reset",
+    "overlap": "Screens overlap: move one before applying.",
+    "select_hint": "Click a screen to set its exact position."
+  },
+  "title": "Screens"
+}
