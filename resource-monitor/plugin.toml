@@ -1,0 +1,75 @@
+id = "ei-man/resource-monitor"
+name = "Resource Monitor"
+description = "Track live resource usage and inspect up to 24 hours of history to see which apps were busy during a spike."
+version = "0.15.0"
+author = "ei-man"
+license = "MIT"
+plugin_api = 52
+icon = "activity"
+tags = ["bar", "panel", "shortcut", "service", "system", "hardware"]
+dependencies = ["go"]
+
+[[setting]]
+key = "interval"
+type = "int"
+label_key = "settings.interval"
+description_key = "settings.frequency"
+default = 2
+min = 1
+max = 10
+
+[[setting]]
+key = "gpu"
+type = "bool"
+label_key = "settings.gpu"
+description_key = "settings.graphics"
+default = true
+
+[[setting]]
+key = "gpu_on_battery"
+type = "bool"
+label_key = "settings.gpu-battery"
+description_key = "settings.battery"
+default = false
+
+[[setting]]
+key = "tcp"
+type = "bool"
+label_key = "settings.tcp"
+description_key = "settings.network"
+default = true
+
+[[setting]]
+key = "docker"
+type = "bool"
+label_key = "settings.docker"
+description_key = "settings.containers"
+default = false
+
+[[setting]]
+key = "pss"
+type = "bool"
+label_key = "settings.pss"
+description_key = "settings.pss-info"
+default = false
+
+[[service]]
+id = "sampler"
+entry = "service.luau"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 914
+height = 738
+placement = "attached"
+position = "auto"
+keyboard_focus = "on_demand"
+
+[[widget]]
+id = "bar"
+entry = "widget.luau"
+
+[[shortcut]]
+id = "resources"
+entry = "shortcut.luau"
