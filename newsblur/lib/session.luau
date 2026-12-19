@@ -54,11 +54,13 @@ function M.load()
 	if cookie == nil then
 		return nil
 	end
-		-- A credential is only meaningful for the origin that issued it. Refuse a
-	-- session with no usable server instead of guessing one later, and store
-	-- the value in the one shape the request layer accepts.
-	local server = http.normalizeServer(data.server)
+				-- A credential is only meaningful for the origin that issued it. Refuse a
+		-- session with no usable server instead of guessing one later, and store
+		-- the value in the one shape the request layer accepts. A blank server is
+		-- refused here; only user settings may fall back to the hosted default.
+	local server = http.normalizeStoredServer(data.server)
 	if server == nil then
+		noctalia.log("newsblur: session has no usable server, discarded")
 		return nil
 	end
 	return {
@@ -76,7 +78,7 @@ function M.save(session)
 	if cookie == nil then
 		return false
 	end
-	local server = http.normalizeServer(type(session) == "table" and session.server or nil)
+	local server = http.normalizeStoredServer(type(session) == "table" and session.server or nil)
 	if server == nil then
 		return false
 	end

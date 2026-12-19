@@ -9,16 +9,7 @@ M.UA = "noctalia-newsblur/0.2.0 (+https://github.com/snowballons/newsblur)"
 
 M.DEFAULT_SERVER = "https://www.newsblur.com"
 
--- The one definition of a usable server. Returns (server, nil) for a valid
--- value, (DEFAULT_SERVER, nil) when the setting is blank, and
--- (nil, "invalid_server") for anything else. Callers must not replace the nil
--- case with the default: that would send a self-hosted user's credential to
--- the hosted service.
-function M.normalizeServer(value)
-	local raw = noctalia.string.trim(type(value) == "string" and value or "")
-	if raw == "" then
-		return M.DEFAULT_SERVER, nil
-	end
+local function validateServer(raw)
 	raw = raw:gsub("/+$", "")
 	local scheme, rest = raw:match("^(%a[%w+.-]*)://(.+)$")
 	if scheme == nil or scheme:lower() ~= "https" then
@@ -37,6 +28,32 @@ function M.normalizeServer(value)
 		end
 	end
 	return "https://" .. rest, nil
+end
+
+-- The one definition of a usable server for a user setting. Returns
+-- (server, nil) for a valid value, (DEFAULT_SERVER, nil) when the setting is
+-- blank, and (nil, "invalid_server") for anything else. Callers must not
+-- replace the nil case with the default: that would send a self-hosted user's
+-- credential to the hosted service.
+function M.normalizeServer(value)
+	local raw = noctalia.string.trim(type(value) == "string" and value or "")
+	if raw == "" then
+		return M.DEFAULT_SERVER, nil
+	end
+	return validateServer(raw)
+end
+
+-- A stored credential must name the origin that issued it. Unlike a user
+-- setting, a missing or blank value is refused, never mapped to the default.
+function M.normalizeStoredServer(value)
+	if type(value) ~= "string" then
+		return nil, "missing_server"
+	end
+	local raw = noctalia.string.trim(value)
+	if raw == "" then
+		return nil, "missing_server"
+	end
+	return validateServer(raw)
 end
 
 -- True only for a value already in the shape M.normalizeServer returns.

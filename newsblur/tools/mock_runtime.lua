@@ -1455,6 +1455,16 @@ expect(#requests == beforeRefusal, "a refused request never reaches the network"
 local sessionMod = __load(".", "./lib/session.luau")
 files["/data/session.json"] = json.encode({ schema = 1, cookie = "abc", server = "http://self.example" })
 expect(sessionMod.load() == nil, "a saved session with an unusable server is refused")
+for _, blankServer in ipairs({ "", "   " }) do
+	files["/data/session.json"] = json.encode({ schema = 1, cookie = "abc", server = blankServer })
+	expect(sessionMod.load() == nil, "a saved session with a blank server is refused " .. string.format("%q", blankServer))
+end
+files["/data/session.json"] = json.encode({ schema = 1, cookie = "abc" })
+expect(sessionMod.load() == nil, "a saved session with no server is refused")
+files["/data/session.json"] = json.encode({ schema = 1, cookie = "abc", server = 123 })
+expect(sessionMod.load() == nil, "a saved session with a non-string server is refused")
+expect(sessionMod.save({ cookie = "abc" }) == false, "saving a session with no server is refused")
+expect(sessionMod.save({ cookie = "abc", server = "  " }) == false, "saving a session with a blank server is refused")
 files["/data/session.json"] = json.encode({ schema = 1, cookie = "abc", server = "https://self.example/" })
 local normalizedSession = sessionMod.load()
 expect(normalizedSession ~= nil and normalizedSession.server == "https://self.example", "a saved server is normalized on load")
