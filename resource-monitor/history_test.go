@@ -183,29 +183,6 @@ func TestMissingSensorsAndDisconnectedDrives(t *testing.T) {
 	}
 }
 
-func TestGapsPinsAndHover(t *testing.T) {
-	var h history
-	for _, i := range []float64{0, 2, 4, 50, 52, 54} {
-		h.add(reading(i, 10))
-	}
-	v, _ := inspect(h.rows(), request{Metric: "down", Stamp: ptr(50)}, nil)
-	if !v.Breaks[3] || v.Traces[1].Points[3][2] != 4 || v.column(50) < width*9/10 {
-		t.Fatal("graph no longer follows elapsed time")
-	}
-	for _, dark := range []bool{false, true} {
-		p := newChart(v, dark)
-		buf := make(canvas, len(p.base))
-		p.render(buf, &cursor{0.1, 0.5, 0})
-		pixel := func(x, y int) rgb { off := (width*y + x) * 4; return rgb(buf[off : off+3]) }
-		if pixel(v.column(50), 11) != p.pin || pixel(width/2, 11) == pixel(width/2, 8) {
-			t.Fatal("pin or dashed hover missing")
-		}
-		if pixel(width/3, 10) == p.background {
-			t.Fatal("no drag feedback")
-		}
-	}
-}
-
 func TestInvalidReports(t *testing.T) {
 	for _, q := range []query{{Since: "25h"}, {Since: "0s"}, {Since: "1m", Top: 31}, {Since: "1m", Drive: "sda"}, {Since: "1s", Timeline: true}, {Since: "1m", Metric: "bad"}, {Since: "1h", At: "no-offset"}} {
 		var h history

@@ -1,6 +1,7 @@
 --!nonstrict
 -- One navigation model per panel entry. Only sampler replies replace the displayed frame.
-local pointer = require("./pointer.luau")
+local series = require("./series.luau")
+local stream = require("./plot/stream.luau")
 local nav = {
   range = { mode = "preset", seconds = 300 },
   series = { "read", "write" },
@@ -14,6 +15,10 @@ local nav = {
   showVirtual = false,
   collapsed = false,
 }
+local pointer = require("./plot/pointer.luau").new(function(cursor)
+  stream.publish(nav.root, cursor)
+end)
+nav.pointer = pointer
 local selection = { mode = "live" }
 local scope, render
 local gpu, gpuRoot
@@ -55,7 +60,7 @@ function nav.detach()
   if nav.root then
     noctalia.writeFile(nav.root .. "/request", '{"closed":true}')
   end
-  nav.root, nav.view, nav.parentList = nil, nil, nil
+  nav.root, nav.view, nav.parentList, nav.plot = nil, nil, nil, nil
   pointer.clear()
 end
 -- Changing the active line in a comparison keeps the graph's scale and display.
@@ -72,7 +77,7 @@ local function request()
   if not nav.root then
     return
   end
-  pointer.clear(nav.root)
+  pointer.clear()
   token += 1
   local axis = nav.axes[chartKey()] or {}
   local data = {
@@ -291,13 +296,13 @@ function nav.toggleLine(id)
 end
 
 function nav.plotMove(x, y)
-  if nav.view and pointer.move(nav.root, nav.view, tonumber(x), tonumber(y)) then
+  if nav.view and pointer.move(nav.plot, tonumber(x), tonumber(y)) then
     render()
   end
 end
 function nav.plotDown(x, y)
   if nav.view then
-    pointer.down(nav.root, nav.view, tonumber(x), tonumber(y))
+    pointer.down(nav.plot, tonumber(x), tonumber(y))
     render()
   end
 end
@@ -305,7 +310,7 @@ function nav.plotUp(x, y)
   if pointer.cursor.mode ~= "drag" or not nav.view then
     return
   end
-  local hit = pointer.release(nav.view, tonumber(x), tonumber(y))
+  local hit = pointer.release(nav.plot, tonumber(x), tonumber(y))
   if not hit then
     nav.noticeUntil = noctalia.nowMs() + 2500
     nav.plotCancel()
@@ -324,7 +329,7 @@ function nav.plotUp(x, y)
   request()
 end
 function nav.plotCancel()
-  pointer.clear(nav.root)
+  pointer.clear()
   if nav.view then
     render()
   end
@@ -406,7 +411,6 @@ function nav.refresh()
   if data.links then
     nav.interface = data.interface
   end
-  pointer.refresh(nav.root, data)
   gpu = data.selectedGPU
   selection = {
     mode = data.mode,
@@ -434,6 +438,8 @@ function nav.refresh()
       end
     end
   end
+  nav.plot = series.model(data)
+  pointer.refresh(nav.plot)
   render()
 end
 function nav.tick(now)

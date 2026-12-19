@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+
+	"resource-monitor/internal/plot"
 )
 
 type mode string
@@ -339,7 +341,7 @@ type diskLine struct {
 }
 
 func diskLines(rows window, q request) ([]diskLine, string) {
-	palette := []rgb{
+	palette := []plot.Color{
 		{128, 186, 255}, {92, 222, 203}, {183, 160, 255}, {255, 146, 153}, {222, 209, 111}, {126, 216, 255}, {235, 158, 231},
 	}
 	names := []string{""}
@@ -365,15 +367,15 @@ func diskLines(rows window, q request) ([]diskLine, string) {
 			ink := palette[index%len(palette)]
 			if metric == "write" {
 				if index == 0 {
-					ink = rgb{255, 180, 92}
+					ink = plot.Color{255, 180, 92}
 				} else {
-					ink = mix(ink, rgb{255, 255, 255}, .35)
+					ink = plot.Mix(ink, plot.Color{255, 255, 255}, .35)
 				}
 			}
 			if !q.Dark {
-				ink = mix(rgb{}, ink, 0.55)
+				ink = plot.Mix(plot.Color{}, ink, 0.55)
 			}
-			line := diskLine{ID: key, Metric: metric, Name: name, Color: fmt.Sprintf("#%02x%02x%02x", ink[0], ink[1], ink[2])}
+			line := diskLine{ID: key, Metric: metric, Name: name, Color: ink.Hex()}
 			if slices.Contains(q.Series, key) {
 				line.Enabled = true
 				if q.Metric == "latency" || q.Metric == "ioPressure" {

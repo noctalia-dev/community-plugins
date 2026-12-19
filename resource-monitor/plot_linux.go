@@ -10,6 +10,8 @@ import (
 	"sync"
 	"syscall"
 	"unsafe"
+
+	"resource-monitor/internal/plot"
 )
 
 // Noctalia pixel stream v1 requires a shrink-sealed memfd. Go's frozen
@@ -48,8 +50,8 @@ func plotBuffer(size int64) (*os.File, error) {
 }
 
 type picture struct {
-	chart   *chart
-	pointer *cursor
+	chart   *plot.Chart
+	pointer *plot.Cursor
 }
 
 // Each client pulls at its own pace. Intermediate pointer updates can be
@@ -154,7 +156,7 @@ func (s pixelStream) stream(ctx context.Context, c *net.UnixConn) {
 		if !ok {
 			return
 		}
-		p.chart.render(buf, p.pointer)
+		p.chart.Render(buf, p.pointer)
 		if _, err := c.Write(packet(2, 0)); err != nil {
 			return
 		}

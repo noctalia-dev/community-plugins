@@ -4,6 +4,8 @@ import (
 	"math"
 	"testing"
 	"time"
+
+	"resource-monitor/internal/plot"
 )
 
 func TestPlotIntervals(t *testing.T) {
@@ -79,19 +81,19 @@ func TestScaleModes(t *testing.T) {
 		want float64
 	}{{"auto", 30}, {"fixed", 100}, {"log", 30}} {
 		v, _ := inspect(h.rows(), request{Axis: tc.axis, Background: "#304152"}, nil)
-		if v.Scale != tc.want || v.fraction(0) != 0 || v.fraction(v.Scale) != 1 {
+		c := newChart(v, true)
+		if v.Scale != tc.want || c.Fraction(0) != 0 || c.Fraction(v.Scale) != 1 {
 			t.Fatalf("bad %s axis", tc.axis)
 		}
-		if tc.axis == "log" && v.fraction(0.3) < .3 {
+		if tc.axis == "log" && c.Fraction(0.3) < .3 {
 			t.Fatal("log scale lost small changes")
 		}
 		for i, tick := range v.Ticks {
-			if math.Abs(v.fraction(tick)-float64(i)/float64(len(v.Ticks)-1)) > 1e-6 {
+			if math.Abs(c.Fraction(tick)-float64(i)/float64(len(v.Ticks)-1)) > 1e-6 {
 				t.Fatal("bad axis tick", tick)
 			}
 		}
-		c := newChart(v, true)
-		if c.background.hex() != "#304152" {
+		if c.Background.Hex() != "#304152" {
 			t.Fatal("palette not used")
 		}
 	}
@@ -111,6 +113,32 @@ func TestScaleModes(t *testing.T) {
 		hold.update(&v, now.Add(time.Duration(i)*4*time.Second))
 		if v.Scale != want {
 			t.Fatal("scale changed at the wrong time", i, v.Scale)
+		}
+	}
+}
+
+func TestGapsPinsAndHover(t *testing.T) {
+	var h history
+	for _, i := range []float64{0, 2, 4, 50, 52, 54} {
+		h.add(reading(i, 10))
+	}
+	v, _ := inspect(h.rows(), request{Metric: "down", Stamp: ptr(50)}, nil)
+	if !v.Breaks[3] || v.Traces[1].Points[3][2] != 4 {
+		t.Fatal("graph no longer follows elapsed time")
+	}
+	for _, dark := range []bool{false, true} {
+		p := newChart(v, dark)
+		if p.Column(50) < width*9/10 {
+			t.Fatal("incorrect pin time")
+		}
+		buf := make([]byte, width*height*4)
+		p.Render(buf, &plot.Cursor{Anchor: 0.1, X: 0.5})
+		pixel := func(x, y int) plot.Color { off := (width*y + x) * 4; return plot.Color(buf[off : off+3]) }
+		if pixel(p.Column(50), 11) != p.Pin || pixel(width/2, 11) == pixel(width/2, 8) {
+			t.Fatal("pin or dashed hover missing")
+		}
+		if pixel(width/3, 10) == p.Background {
+			t.Fatal("no drag feedback")
 		}
 	}
 }

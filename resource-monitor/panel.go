@@ -15,6 +15,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"resource-monitor/internal/plot"
 )
 
 // Noctalia writes the controls in a private tmpfs directory. Listen for
@@ -63,7 +65,7 @@ func controls(ctx context.Context, root string) (<-chan string, error) {
 	return events, nil
 }
 
-func readCursor(path string) *cursor {
+func readCursor(path string) *plot.Cursor {
 	f := strings.Fields(text(path))
 	if len(f) != 2 && len(f) != 3 {
 		return nil
@@ -77,7 +79,7 @@ func readCursor(path string) *cursor {
 	if len(f) == 3 {
 		index, _ = strconv.Atoi(f[2])
 	}
-	return &cursor{max(0, min(1, a)), max(0, min(1, x)), index}
+	return &plot.Cursor{Anchor: max(0, min(1, a)), X: max(0, min(1, x)), Index: index}
 }
 
 func writeView(root string, v view) error {

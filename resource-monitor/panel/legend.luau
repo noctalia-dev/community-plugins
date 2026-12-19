@@ -3,51 +3,32 @@ local widgets = require("./widgets.luau")
 local nav = require("./navigation.luau")
 local status = require("./status.luau")
 local tr = noctalia.tr
-local text, dim = widgets.text, widgets.dim
-local function name(view, id)
-  local key, drive = widgets.parts(id)
-  local label = status.label("tab", key)
-  if drive ~= "" and key ~= "down" and key ~= "up" then
-    label ..= " · " .. widgets.driveName(view, drive)
-  end
-  return label
-end
-
+local series = require("./series.luau")
+local draw = require("./plot/legend.luau")
 local function legend(view)
-  local parts = {}
+  local parts, extra = {}, nil
   local network = view.metric == "up" or view.metric == "down"
   local function item(id, color, shown, toggle, compact)
-    local label = name(view, id)
+    local label = series.name(view, id)
     if
       (id == "read" or id == "write")
       and (#view.traces > 2 or view.traces[2] and view.traces[2].id:find(":"))
     then
       label = tr("total") .. " " .. label
     end
-    local ink = shown and color or dim
-    local active = id == (network and view.metric or view.focus or view.metric)
-    table.insert(
-      parts,
-      ui.row({
-        gap = 5,
-        align = "center",
-        height = 26,
-        paddingH = 3,
-        radius = 5,
-        tooltip = toggle and label .. "\n" .. tr("toggle-line")
-          or status.note(view, view.metric) .. "\n" .. tr("inspect"),
-        onClick = toggle,
-      }, {
-        shown and widgets.swatch(id, ink) or ui.glyph({ name = "square", size = 11, color = ink }),
-        text(
-          compact and status.label("tab", widgets.parts(id)) or label,
-          12,
-          ink,
-          active and "bold" or "normal",
-          toggle and (#view.traces > 2 and 78 or 84) or 184
-        ),
-      })
-    )
+
+    local key = widgets.parts(id)
+    table.insert(parts, {
+      label = compact and status.label("tab", key) or label,
+      color = color,
+      shown = shown,
+      active = id == (network and view.metric or view.focus or view.metric),
+      dashed = key == "up" or key == "write",
+      onClick = toggle,
+      width = toggle and (#view.traces > 2 and 78 or 84) or 184,
+      tooltip = toggle and label .. "\n" .. tr("toggle-line")
+        or status.note(view, view.metric) .. "\n" .. tr("inspect"),
+    })
   end
   if network then
     for _, id in ipairs({ "down", "up" }) do
@@ -92,12 +73,12 @@ local function legend(view)
       end, #lines == 2 and lines[1].name == lines[2].name)
     end
     if #lines > 2 then
-      table.insert(parts, text("+" .. (#lines - 2), 11, dim))
+      extra = "+" .. (#lines - 2)
     end
   else
     item(view.traces[1].id, view.traces[1].color, true)
   end
-  return ui.row({ gap = 5, align = "center", clip = true, width = 229 }, parts)
-end
 
-return { build = legend, name = name }
+  return draw(parts, 229, extra)
+end
+return legend

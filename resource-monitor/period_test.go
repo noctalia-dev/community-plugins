@@ -87,14 +87,3 @@ func TestSelectedGPUPeriodAndIdleExpansion(t *testing.T) {
 		t.Fatal(v.Rows)
 	}
 }
-
-func TestDashPhaseAcrossShortSegments(t *testing.T) {
-	c := make(canvas, width*height*4)
-	draw := c.path(true)
-	for i := 0; i < 32; i++ {
-		draw(i, 10, i+1, 10, rgb{255, 255, 255}, 1)
-	}
-	if c[(10*width+10)*4] == 0 || c[(10*width+19)*4] != 0 || c[(10*width+27)*4] == 0 {
-		t.Fatal("dash phase reset at a sample boundary")
-	}
-}
