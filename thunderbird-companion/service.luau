@@ -97,16 +97,22 @@ end
 
 local function thunderbird_command()
   local value = trim(noctalia.getConfig("thunderbird_command"))
-  return value ~= "" and value or "thunderbird"
+  if value ~= "" and value ~= "auto" then
+    return value
+  end
+  if noctalia.commandExists("thunderbird") then
+    return "thunderbird"
+  end
+  return "betterbird"
 end
 
 local function command_available()
   local command = thunderbird_command()
-  if command == "thunderbird" then
-    return noctalia.commandExists("thunderbird")
+  -- commandExists only looks up a single program on PATH. Preserve custom
+  -- shell commands, including quoted paths and wrappers with arguments.
+  if string.match(command, "^[%w_.+-]+$") then
+    return noctalia.commandExists(command)
   end
-  -- Custom values may include wrappers and arguments, which commandExists
-  -- intentionally does not parse. Treat an explicit override as available.
   return true
 end
 
@@ -428,7 +434,7 @@ local function open_addons_manager()
     noctalia.notifyError(noctalia.tr("notify.launch_failed"))
     return false
   end
-  return noctalia.runAsync(thunderbird_command() .. " " .. shell_quote("about:addons"))
+  return noctalia.runAsync(thunderbird_command() .. " -chrome about:addons")
 end
 
 local function open_xpi_directory()
