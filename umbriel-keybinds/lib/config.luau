@@ -7,6 +7,7 @@ local toml = require("./toml.luau")
 local M = {}
 
 local MAX_FILES = 50
+local MAX_ATTEMPTS = 64
 local MAX_BYTES = 1024 * 1024
 local GROUP_MARKER = "# Umbriel Config GUI keybind groups: "
 
@@ -15,6 +16,32 @@ local function trim(value)
   text = text:gsub("^%s+", "")
   text = text:gsub("%s+$", "")
   return text
+end
+
+-- Lexical POSIX normalization only: no symlink or realpath resolution.
+local function normalize(path)
+  if type(path) ~= "string" or path == "" then return path end
+  local absolute = path:sub(1, 1) == "/"
+  local parts = {}
+  for part in path:gmatch("[^/]+") do
+    if part == "." then
+      -- skip
+    elseif part == ".." then
+      if #parts > 0 and parts[#parts] ~= ".." then
+        parts[#parts] = nil
+      elseif not absolute then
+        parts[#parts + 1] = ".."
+      end
+    else
+      parts[#parts + 1] = part
+    end
+  end
+  local joined = table.concat(parts, "/")
+  if absolute then
+    return "/" .. joined
+  end
+  if joined == "" then return "." end
+  return joined
 end
 
 local function dirname(path)
@@ -37,7 +64,7 @@ local function expand(path, base)
   elseif path:sub(1, 1) ~= "/" then
     path = (base or "") .. "/" .. path
   end
-  return path
+  return normalize(path)
 end
 
 -- Noctalia's reader reads to EOF, so check metadata before opening the file.
@@ -143,7 +170,7 @@ local function candidatePaths()
   local seen = {}
 
   local function add(path, fromSystem)
-    path = trim(path)
+    path = normalize(trim(path))
     if path == "" or seen[path] then
       return
     end
@@ -157,10 +184,10 @@ local function candidatePaths()
 
   local savedFiles = {}
   if dataHome and dataHome ~= "" then
-    savedFiles[#savedFiles + 1] = dataHome .. "/umbriel-settings/gui-config-path"
+    savedFiles[#savedFiles + 1] = normalize(dataHome .. "/umbriel-settings/gui-config-path")
   end
   if home ~= "" then
-    savedFiles[#savedFiles + 1] = home .. "/.local/share/umbriel-settings/gui-config-path"
+    savedFiles[#savedFiles + 1] = normalize(home .. "/.local/share/umbriel-settings/gui-config-path")
   end
   for _, file in ipairs(savedFiles) do
     local saved = read(file)
@@ -199,7 +226,7 @@ function M.resolve(options)
   local mainPath
 
   if requested ~= "" then
-    mainPath = noctalia.expandPath(requested)
+    mainPath = normalize(noctalia.expandPath(requested))
     tested[1] = mainPath
   else
     for _, candidate in ipairs(candidatePaths()) do
@@ -228,6 +255,8 @@ function M.load(options)
   local tested
   local fromSystem
   local mainText
+  local attempts = 0
+  local scanStopped = false
 
   local function warn(kind, data)
     data.kind = kind
@@ -250,14 +279,23 @@ function M.load(options)
   end
 
   local function scan(path, optional, from)
+    path = normalize(path)
+    if scanStopped then return false end
     if used[path] then
       warn("cycle", { path = path, from = from })
       return false
     end
-    if #files >= MAX_FILES then
+    if attempts >= MAX_ATTEMPTS then
       warn("limit", { path = path, from = from })
+      scanStopped = true
       return false
     end
+    if #files >= MAX_FILES then
+      warn("limit", { path = path, from = from })
+      scanStopped = true
+      return false
+    end
+    attempts = attempts + 1
     used[path] = true
     checked[#checked + 1] = path
 
@@ -290,6 +328,7 @@ function M.load(options)
 
       local function scanList(entries, isOptional)
         for _, entry in ipairs(entries or {}) do
+          if scanStopped then break end
           if type(entry) == "string" and trim(entry) ~= "" then
             scan(expand(entry, base), isOptional, path)
           end
@@ -310,6 +349,8 @@ function M.load(options)
   fromSystem = options.fromSystem == true
   if mainPath == nil then
     mainPath, tested, fromSystem = M.resolve(options)
+  else
+    mainPath = normalize(mainPath)
   end
 
   if mainPath == nil then
