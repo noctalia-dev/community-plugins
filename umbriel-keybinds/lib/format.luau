@@ -483,9 +483,12 @@ local function iconForNoctalia(command, pluginGlyph)
   -- Plugin panels use `panel-toggle <author>/<plugin>:<panel>`; a slash means
   -- this is not one of Noctalia's built-in panels.
   local panelId = command:match("^panel%-[%w%-]+%s+(%S+)")
-  if panelId and panelId:find("/", 1, true) then
-    local glyph = pluginGlyph and pluginGlyph(panelId)
-    if glyph then return glyph end
+  if panelId then
+    panelId = stripQuotes(panelId)
+    if panelId:find("/", 1, true) then
+      local glyph = pluginGlyph and pluginGlyph(panelId)
+      if glyph then return glyph end
+    end
   end
   local panelCommand, panelArgs = command:match("^(panel%-[%w%-]+)%s+(.+)$")
   if panelCommand then
