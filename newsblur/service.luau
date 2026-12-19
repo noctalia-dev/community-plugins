@@ -55,7 +55,6 @@ local function emptyMeta()
 		message = nil,
 		retryAt = 0,
 		syncedAt = 0,
-		lastAttemptAt = 0,
 		offline = false,
 		queue = { reads = 0, stars = 0 },
 	}
@@ -344,7 +343,6 @@ local function noteResult(result)
 		offlineFails = 0
 		meta.offline = false
 		meta.retryAt = 0
-		meta.lastAttemptAt = noctalia.nowMs()
 		return true
 	end
 	if result.kind == http.KIND.auth then
@@ -868,11 +866,23 @@ local function queueFlush()
 								if story ~= nil then
 									story.read = true
 								end
+								for _, view in ipairs(VIEWS) do
+									storiesLib.applyRead(pages[view], intent.hash, true)
+								end
+								for _, cachedPage in pairs(pageCache) do
+									storiesLib.applyRead(cachedPage, intent.hash, true)
+								end
 							elseif intent.op == "read" then
 								-- The read mark was refused; put the row and the count back.
 								adjustUnread({ feedId = intent.feedId, score = intent.score }, 1)
 								if story ~= nil then
 									story.read = false
+								end
+								for _, view in ipairs(VIEWS) do
+									storiesLib.applyRead(pages[view], intent.hash, false)
+								end
+								for _, cachedPage in pairs(pageCache) do
+									storiesLib.applyRead(cachedPage, intent.hash, false)
 								end
 							end
 							queueLib.ack(q, intent)
@@ -899,6 +909,35 @@ local function queueFlush()
 	pump()
 end
 
+local function applyPendingIntentCounts()
+	local savedDelta = 0
+	for _, intent in ipairs(q.intents or {}) do
+		if intent.op == "read" or intent.op == "unread" then
+			local feed = feedsLib.get(feedModel, intent.feedId)
+			if feed ~= nil then
+				local delta = intent.op == "read" and -1 or 1
+				local score = tonumber(intent.score) or 0
+				local bucket = "nt"
+				if score > 0 then
+					bucket = "ps"
+				elseif score < 0 then
+					bucket = "ng"
+				end
+				feed[bucket] = math.max(0, (feed[bucket] or 0) + delta)
+				feed.unread = (feed.ps or 0) + (feed.nt or 0)
+			end
+		elseif intent.op == "star" then
+			savedDelta = savedDelta + 1
+		elseif intent.op == "unstar" then
+			savedDelta = savedDelta - 1
+		end
+	end
+	if savedDelta ~= 0 then
+		feedModel.starredCount = math.max(0, (feedModel.starredCount or 0) + savedDelta)
+	end
+	refreshUnreadTotal()
+end
+
 local function jobRefresh()
 	request(api.refreshFeeds(), 40, "refresh", function(result, ok, done)
 		done()
@@ -906,7 +945,7 @@ local function jobRefresh()
 			return
 		end
 		feedsLib.applyRefresh(feedModel, result.data)
-		refreshUnreadTotal()
+		applyPendingIntentCounts()
 		meta.status = "idle"
 		meta.message = nil
 		meta.syncedAt = noctalia.nowMs()
@@ -917,7 +956,7 @@ local function jobRefresh()
 		publishFeeds()
 		maybeNotifyFromRefresh(result)
 		queueFlush()
-	end)
+	end, { key = "sync.refresh", skipIfInflight = true })
 end
 
 local function jobFeeds()
@@ -945,24 +984,22 @@ local function jobFeeds()
 		meta.message = nil
 		meta.offline = false
 		meta.syncedAt = noctalia.nowMs()
-		meta.lastAttemptAt = meta.syncedAt
+		applyPendingIntentCounts()
 		meta.counts.saved = feedModel.starredCount or 0
-		refreshUnreadTotal()
 		saveFeeds()
 		saveMeta()
 		publishAll()
 		queueFlush()
 
-		if meta.premium == nil then
-			request(api.isPremium(), 55, "feeds", function(premiumResult, premiumOk, premiumDone)
-				premiumDone()
-				if premiumOk and premiumResult.data ~= nil then
-					meta.premium = premiumResult.data.is_premium == true
-					publishMeta()
-				end
-			end)
-		end
-	end)
+		request(api.isPremium(), 55, "feeds", function(premiumResult, premiumOk, premiumDone)
+			premiumDone()
+			if premiumOk and premiumResult.data ~= nil then
+				meta.premium = premiumResult.data.is_premium == true
+				saveMeta()
+				publishMeta()
+			end
+		end, { key = "sync.premium", skipIfInflight = true })
+	end, { key = "sync.feeds", skipIfInflight = true })
 end
 
 local function startPage(view, kind, feedId, folderId, pageNo, append)
@@ -1106,10 +1143,10 @@ local function startPage(view, kind, feedId, folderId, pageNo, append)
 							gathered[#gathered + 1] = story
 						end
 						fetchBatch(offset + 100)
-					end)
+					end, { key = "focus_fallback:" .. view .. ":batch:" .. tostring(offset) })
 				end
 				fetchBatch(1)
-			end)
+			end, { key = "focus_fallback:" .. view .. ":hashes" })
 			publishPage(view)
 			publishMeta()
 			return
@@ -1808,14 +1845,19 @@ end
 function onResume()
 	notificationState.primed = false
 	meta.offline = false
-	meta.retryAt = 0
-	pausedUntil = 0
 	offlineFails = 0
+	if noctalia.nowMs() >= pausedUntil then
+		pausedUntil = 0
+		meta.retryAt = 0
+	end
 	nextRefreshAt = noctalia.nowMs() + 2000
 	publishMeta()
 end
 
 function onSuspend()
+	if session == nil then
+		return
+	end
 	queueLib.save(q)
 	saveFeeds()
 	savePages()
@@ -1823,6 +1865,9 @@ function onSuspend()
 end
 
 function onExit()
+	if session == nil then
+		return
+	end
 	queueLib.save(q)
 	saveFeeds()
 	savePages()
@@ -1830,7 +1875,7 @@ function onExit()
 end
 
 function onEnable()
-	if session ~= nil then
+	if session ~= nil and meta.auth ~= "expired" and meta.auth ~= "signed_out" then
 		jobFeeds()
 	end
 end
