@@ -1,0 +1,26 @@
+{
+  "settings": {
+    "target": {
+      "label": "Shortcut",
+      "description": "File or folder name in your Desktop directory (Fortnite.desktop, Concat), its visible name (ATK HUB, Rocket League) or a full path. Leave it empty and the block lists what is available."
+    },
+    "icon_size": {
+      "label": "Icon size",
+      "description": "Icon side in logical pixels."
+    },
+    "show_name": {
+      "label": "Show name",
+      "description": "Draw the name under the icon."
+    }
+  },
+  "ui": {
+    "choose": "Pick a shortcut in the widget settings (Shortcut field). Meanwhile, click any entry to launch it:",
+    "empty": "The Desktop folder is empty",
+    "missing": "Desktop folder not found",
+    "not_found": "Nothing in your Desktop folder is called {target}",
+    "ambiguous": "Several Desktop entries match {target}: type the file name",
+    "error": {
+      "title": "Could not launch"
+    }
+  }
+}
