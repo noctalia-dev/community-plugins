@@ -228,6 +228,8 @@ end
 
 local function shortPath(token)
   if token == "" then return token end
+  local plain = unquoteToken(token)
+  if plain:find("://", 1, true) then return plain end
   local prefix, raw = token:match("^([^=]+=)(.+)$")
   if prefix then
     local value = unquoteToken(raw)

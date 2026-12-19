@@ -84,7 +84,7 @@ local TRANSPARENT_WRAPPERS = {
     ["-S"] = true, ["--split-string"] = true,
   }, assignments = true, split = true },
   ["systemd-run"] = { args = {
-    ["--unit"] = true, ["-p"] = true, ["--property"] = true,
+    ["--unit"] = true, ["-u"] = true, ["-p"] = true, ["--property"] = true,
     ["--description"] = true, ["--slice"] = true,
     ["--working-directory"] = true, ["--uid"] = true, ["--gid"] = true,
     ["--setenv"] = true, ["-E"] = true, ["--nice"] = true,
@@ -125,6 +125,14 @@ local function expandedTokens(value, rest)
   return out
 end
 
+-- Re-enter env option/assignment handling on a split-string expansion instead
+-- of classifying the first expanded token directly as the program.
+local function envSplitTokens(value, rest)
+  local out = { "env" }
+  for _, token in ipairs(expandedTokens(value, rest)) do out[#out + 1] = token end
+  return out
+end
+
 local function unwrapTransparent(tokens, def)
   local index = 2
   while tokens[index] do
@@ -147,7 +155,7 @@ local function unwrapTransparent(tokens, def)
             value = raw:sub(3)
           end
           if value then
-            return expandedTokens(value, tail(tokens, index + 2))
+            return envSplitTokens(value, tail(tokens, index + 2))
           end
         end
         index = index + 2
@@ -163,7 +171,7 @@ local function unwrapTransparent(tokens, def)
             value = raw:sub(3)
           end
           if value then
-            return expandedTokens(value, tail(tokens, index + 1))
+            return envSplitTokens(value, tail(tokens, index + 1))
           end
         end
         index = index + 1
