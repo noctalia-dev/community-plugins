@@ -1,5 +1,4 @@
 --!nonstrict
--- Panel listing the saved output presets, with a save-current-layout row.
 
 local displays = require("./outputs.luau")
 local presets = require("./presets_store.luau")
@@ -11,7 +10,7 @@ local listError = nil
 local active = nil
 local pendingName = ""
 local overwriteName = nil
-local busy = nil -- preset currently being validated and applied
+local busy = nil
 local inputRev = 0
 
 local render, reload, resetInput, doSave, requestSave, apply

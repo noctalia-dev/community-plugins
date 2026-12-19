@@ -1,5 +1,4 @@
 --!nonstrict
--- Shared helpers for reading the saved Umbriel output preset files.
 
 local displays = require("./outputs.luau")
 
@@ -60,8 +59,6 @@ function M.read(name)
   return noctalia.readFile(M.presetPath(name))
 end
 
--- Name of the saved preset whose contents match the live outputs file, or nil
--- when the live layout is custom or modified.
 function M.active()
   local path = displays.path()
   if path == nil then
@@ -82,8 +79,6 @@ function M.active()
   return nil
 end
 
--- Whether `name` is usable as a preset file name: no path separators, no
--- leading dot, no control characters.
 function M.validName(name)
   if name == "" or name == "." or name == ".." then
     return false
