@@ -9,6 +9,9 @@ local function countText(meta)
 	if meta.auth == "expired" then
 		return "!"
 	end
+	if meta.auth == "signed_out" then
+		return ""
+	end
 	if noctalia.getConfig("show_badge") == false then
 		return ""
 	end

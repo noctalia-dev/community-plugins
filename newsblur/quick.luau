@@ -352,7 +352,8 @@ local function openReader()
 end
 
 local function openNewsBlur()
-	noctalia.runAsync({ "xdg-open", "https://www.newsblur.com" })
+	local target = type(meta.server) == "string" and meta.server:match("^https://") and meta.server or "https://www.newsblur.com"
+	noctalia.runAsync({ "xdg-open", target })
 end
 
 local function chooseFeed(feed)

@@ -85,6 +85,11 @@ end
 
 function onQuery(text)
 	local query = text or ""
+	local meta = noctalia.state.get("nb.meta")
+	if type(meta) ~= "table" or (meta.auth ~= "signed_in" and meta.auth ~= "expired") then
+		launcher.setResults(query, {})
+		return
+	end
 	local feedModel = model()
 	local tabCounts = counts()
 	local rows = {}

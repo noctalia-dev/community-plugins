@@ -416,6 +416,11 @@ local function showPicker()
 	requestRender()
 end
 
+local function openNewsBlur()
+	local target = type(meta.server) == "string" and meta.server:match("^https://") and meta.server or "https://www.newsblur.com"
+	noctalia.runAsync({ "xdg-open", target })
+end
+
 local function closePicker()
 	mode = "read"
 	pickerQuery = ""
@@ -428,7 +433,7 @@ local function header()
 	local unread = tonumber(counts.unread) or 0
 	return ui.row({ gap = 6, align = "center" }, {
 		ui.label({
-			text = noctalia.tr("panel.quick.title"),
+			text = noctalia.tr("panel.reader.title"),
 			fontSize = theme.panelTitleSize,
 			fontWeight = "bold",
 			maxLines = 1,
@@ -447,6 +452,14 @@ local function header()
 			tooltip = noctalia.tr("empty.sync"),
 			enabled = signedIn(),
 			onClick = syncNow,
+		}),
+		ui.button({
+			glyph = "rss",
+			variant = "ghost",
+			controlSize = "sm",
+			tooltip = noctalia.tr("picker.title"),
+			enabled = signedIn(),
+			onClick = showPicker,
 		}),
 		ui.button({
 			glyph = "external-link",
@@ -477,9 +490,32 @@ local function listBody()
 			loadPage(page.kind or "unread", page.feedId)
 		end)
 	end
+	if meta.auth == "signed_in" and feedsLib.count(feedModel) == 0 then
+		return states.noFeeds(openNewsBlur)
+	end
+	if page.paywall == true and storiesCount() == 0 then
+		return states.paywall(showPicker)
+	end
 	if storiesCount() == 0 then
 		local message = page.kind == "saved" and noctalia.tr("empty.no_saved") or noctalia.tr("empty.caught_up")
 		return states.empty(message, syncNow)
+	end
+	local children = {}
+	if page.paywall == true then
+		children[#children + 1] = ui.row({ gap = 8, align = "center", padding = 8, fill = "surface_container_high", radius = theme.rowRadius }, {
+			ui.label({
+				text = noctalia.tr("paywall.title"),
+				fontSize = theme.metaSize,
+				flexGrow = 1,
+				maxLines = 2,
+			}),
+			ui.button({
+				text = noctalia.tr("paywall.choose_feed"),
+				variant = "ghost",
+				controlSize = "sm",
+				onClick = showPicker,
+			}),
+		})
 	end
 	local storyRows = {}
 	for index, story in ipairs(page.stories) do
@@ -491,11 +527,12 @@ local function listBody()
 			requestRender()
 		end)
 	end
-	return ui.scroll({
+	children[#children + 1] = ui.scroll({
 		flexGrow = 1,
 		gap = 2,
 		revealKey = storiesCount() > 0 and ("story:" .. tostring(page.stories[selected].hash)) or nil,
 	}, storyRows)
+	return ui.column({ gap = 6, flexGrow = 1 }, children)
 end
 
 local function articleBody()

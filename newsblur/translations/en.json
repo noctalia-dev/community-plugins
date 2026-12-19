@@ -29,6 +29,9 @@
       "title": "NewsBlur",
       "unread": "{count} unread"
     },
+    "reader": {
+      "title": "NewsBlur Reader"
+    },
     "auth": {
       "title": "Sign in to NewsBlur"
     }
