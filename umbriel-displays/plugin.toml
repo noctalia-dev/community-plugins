@@ -1,6 +1,6 @@
 id = "prponkshe/umbriel-displays"
 name = "Umbriel Displays"
-version = "1.0.7"
+version = "1.0.8"
 plugin_api = 48
 author = "prponkshe"
 license = "MIT"
@@ -15,6 +15,13 @@ type = "string"
 label_key = "settings.outputs_path.label"
 description_key = "settings.outputs_path.description"
 default = "~/.config/umbriel/outputs.toml"
+
+[[setting]]
+key = "presets_dir"
+type = "folder"
+label_key = "settings.presets_dir.label"
+description_key = "settings.presets_dir.description"
+default = "~/.config/umbriel/outputs-presets"
 
 # keyboard_focus is what makes Escape reach the panel; without it the only way
 # out is a click elsewhere.
@@ -45,6 +52,17 @@ id = "arrange"
 entry = "arrange.luau"
 width = 900
 height = 620
+placement = "floating"
+position = "center"
+keyboard_focus = "exclusive"
+dismiss_on_outside_click = true
+capture_keys = ["escape"]
+
+[[panel]]
+id = "presets"
+entry = "presets.luau"
+width = 600
+height = 680
 placement = "floating"
 position = "center"
 keyboard_focus = "exclusive"

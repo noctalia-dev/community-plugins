@@ -248,9 +248,12 @@ render = function()
 
   panel.render(ui.column({ flexGrow = 1, gap = 12, align = "stretch" }, {
     controls.header(tr("title"), headerButtons()),
-    controls.hero(tr("action.arrange"), "layout-grid", "onArrange"),
+    controls.actions({
+      { text = tr("action.arrange"), glyph = "layout-grid", handler = "onArrange" },
+      { text = tr("action.advanced"), glyph = "settings", handler = "onAdvanced" },
+      { text = tr("action.presets"), glyph = "bookmarks", handler = "onPresets" },
+    }),
     ui.scroll({ flexGrow = 1, gap = 10 }, body),
-    controls.hero(tr("action.advanced"), "settings", "onAdvanced"),
   }))
 end
 
@@ -284,6 +287,10 @@ end
 
 function onArrange()
   noctalia.togglePanel("prponkshe/umbriel-displays:arrange")
+end
+
+function onPresets()
+  noctalia.togglePanel("prponkshe/umbriel-displays:presets")
 end
 
 local function enabledCount()

@@ -3,6 +3,7 @@
     "advanced": "Advanced settings",
     "arrange": "Arrange displays",
     "back": "Back to displays",
+    "presets": "Presets",
     "refresh": "Re-read displays"
   },
   "advanced": {
@@ -33,6 +34,29 @@
     "workspaces_count": "Workspace count",
     "workspaces_mode": "Workspace inventory"
   },
+  "presets": {
+    "active_tooltip": "Active preset",
+    "cancel": "Cancel",
+    "empty": "No presets in {dir}",
+    "invalid_name": "Preset name must not be empty, start with a dot, or contain slashes.",
+    "invalid_preset": "\"{name}\" is not a valid Umbriel config: {detail}",
+    "list_failed": "Cannot list {dir}: {err}",
+    "loaded": "Loaded preset \"{name}\"",
+    "no_data_dir": "Plugin data directory unavailable: {err}",
+    "outputs_failed": "Cannot read the current outputs file: {err}",
+    "overwrite": "Overwrite \"{name}\"?",
+    "overwrite_action": "Overwrite",
+    "read_failed": "Cannot read preset \"{name}\": {err}",
+    "reload_failed": "Layout written, but Umbriel did not reload: {detail}",
+    "save": "Save",
+    "save_failed": "Could not write the file: {err}",
+    "save_label": "Save current layout as",
+    "save_placeholder": "preset name",
+    "saved_ok": "Saved current layout as \"{name}\"",
+    "title": "Displays presets",
+    "unknown_error": "unknown error",
+    "validate_failed": "Could not run umbriel config validate"
+  },
   "rescue": {
     "blind": "No display was reported. Every output was re-enabled.",
     "body": "{name} was re-enabled: it is the only display left.",
@@ -45,6 +69,10 @@
     "outputs_path": {
       "description": "The file this plugin writes [output.*] sections into. It must be listed in the Umbriel config's [include] files.",
       "label": "Include file"
+    },
+    "presets_dir": {
+      "description": "Folder holding one <name>.toml per saved display preset.",
+      "label": "Presets directory"
     }
   },
   "status": {
