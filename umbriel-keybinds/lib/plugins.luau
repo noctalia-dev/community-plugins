@@ -52,7 +52,10 @@ local function readManifest(path)
       break
     end
   end
-  return manifest.id and manifest.icon and manifest or nil
+  if type(manifest.id) == "string" and type(manifest.icon) == "string" and manifest.icon ~= "" then
+    return manifest
+  end
+  return nil
 end
 
 -- The current plugin lives either in a path source (`.../<plugin>`) or in a
@@ -97,7 +100,9 @@ end
 local function iconFrom(root, key, name)
   if not root then return nil end
   local manifest = readManifest(root .. "/" .. name .. "/plugin.toml")
-  if manifest and manifest.id == key then return manifest.icon end
+  if manifest and manifest.id == key and type(manifest.icon) == "string" and manifest.icon ~= "" then
+    return manifest.icon
+  end
   return nil
 end
 
