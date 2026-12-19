@@ -20,9 +20,8 @@ local refreshBeforeCheck = noctalia.getConfig("refresh_before_check") ~= false
 local allowVendorChange = noctalia.getConfig("allow_vendor_change") ~= false
 -- A terminal that closes on the last command is fine for a clean run and useless for a
 -- failed one: the error flashes past. Keep the window open unless the user opts out.
-local keepTerminalOpen = noctalia.getConfig("keep_terminal_open") ~= false
 
-local SERVICE_VERSION = "1.3.1"
+local SERVICE_VERSION = "1.3.2"
 local PLUGIN_ID = "hjtan9809/zypper-updater"
 local HELPER_BIN = "/usr/local/bin/zypper-updater-helper"
 
@@ -218,6 +217,11 @@ local terminalZypperBusy = false
 local recheckStartedAt = 0
 local RECHECK_WINDOW_SECONDS = 5400
 local recheckConsumed = 0
+-- A terminal update that has been launched and not yet reported back: { at, kinds }.
+-- `kinds` is the set of sections the terminal was told to touch.
+local pendingTerminalRun = nil
+-- Assigned further down; declared here so launching a terminal can start polling at once.
+local followTerminalRun = nil
 local runningKernel = nil
 -- A check spans several async hops; if any of them never calls back (spawn failure,
 -- killed process, a wrapper that swallows the result) finalize() would never run and
@@ -252,6 +256,10 @@ local MAX_REFRESH_ROUNDS = 3
 -- Set by user-initiated checks (panel button, launcher, `noctalia msg ... check`): those must
 -- see the real remote state, so the age test is skipped for them.
 local forceRefreshNext = false
+-- Set when a finished update must refresh the repositories right away, even if the last
+-- successful round was seconds ago: the list the user is looking at has just been made
+-- obsolete by the update itself.
+local refreshNowRequested = false
 -- Bookkeeping for the refresh itself:
 --  * refreshOkLast  nil = not tried in this session, true = cache current, false = failed.
 --    A failed round must not be hidden behind the minimum gap, otherwise the next button
@@ -1182,19 +1190,64 @@ local function runAttempt(attempts, index, reasons, onDone, sigBefore, flags)
   noctalia.runAsync(attempt.args, handleResult, timeout)
 end
 
--- The host closes the emulator when the command exits. For an update that is exactly wrong:
--- a failing zypper prints a few lines and the window is gone before they can be read. Hold
--- the window until Enter is pressed.
-local function terminalCommand(cmd)
-  if not keepTerminalOpen then
-    return cmd
+-- A terminal is fire-and-forget: it cannot call back into the service, and holding the
+-- window open only made the user click it away without telling the plugin anything. The
+-- terminal therefore records each step's exit code in a file next to the log, and the tick
+-- picks it up - that is what lets the panel report the result itself.
+local RUN_RESULT_PATH = (function()
+  local dir = noctalia.pluginDataDir()
+  if not dir then
+    return nil
   end
-  return cmd
-    .. ' ; zypper_updater_rc=$? ; printf "\\n[zypper-updater] exit code %s'
-    .. ' - press Enter to close\\n" "$zypper_updater_rc"'
-    -- `read` returns at once when stdin is not a tty; the sleep keeps the window alive
-    -- long enough to read the message even then.
-    .. ' ; read -r _ || sleep 15'
+  return dir .. "/last-run"
+end)()
+
+local function clearRunResult()
+  if RUN_RESULT_PATH then
+    pcall(noctalia.writeFile, RUN_RESULT_PATH, "")
+  end
+end
+
+-- `steps` is a list of { kind = "zypper"|"flatpak", cmd = "..." }. Each step appends its
+-- own exit code, so a failing zypper cannot be hidden by a successful Flatpak behind it.
+local function terminalScript(steps)
+  local parts = {}
+  for _, step in ipairs(steps) do
+    local cmd = step.cmd
+    if RUN_RESULT_PATH then
+      cmd = cmd .. ' ; printf "%s %s\\n" ' .. shellQuote(step.kind)
+        .. ' "$?" >> ' .. shellQuote(RUN_RESULT_PATH)
+    end
+    table.insert(parts, cmd)
+  end
+  return table.concat(parts, " ; ")
+end
+
+-- { zypper = 0, flatpak = 1 } or nil while the terminal is still running.
+local function readRunResult()
+  if not RUN_RESULT_PATH then
+    return nil
+  end
+  local text = noctalia.readFile(RUN_RESULT_PATH)
+  if type(text) ~= "string" or text == "" then
+    return nil
+  end
+  local worst = {}
+  local seen = false
+  for kind, code in text:gmatch("([%a]+) (%d+)") do
+    seen = true
+    local n = tonumber(code)
+    if n then
+      local prev = worst[kind]
+      if prev == nil or (prev == 0 and n ~= 0) then
+        worst[kind] = n
+      end
+    end
+  end
+  if not seen then
+    return nil
+  end
+  return worst
 end
 
 local function refreshMetadata(onDone)
@@ -1277,6 +1330,8 @@ local function checkZypper(onFinished, isRetry)
 
   local forced = forceRefreshNext
   forceRefreshNext = false
+  local refreshNow = refreshNowRequested
+  refreshNowRequested = false
 
   if not refreshBeforeCheck then
     runList()
@@ -1376,7 +1431,7 @@ local function checkZypper(onFinished, isRetry)
       -- silently skipped, which looked exactly like "the plugin cannot see any updates" -
       -- no refresh, no error, the same stale list. Only back-to-back presses within
       -- seconds are collapsed now, and only when the previous round really succeeded.
-      if refreshOkLast == true and not state.zypper.metadata_partial
+      if not refreshNow and refreshOkLast == true and not state.zypper.metadata_partial
         and age and age < MANUAL_REFRESH_MIN_GAP then
         print("[zypper-updater] last refresh finished " .. tostring(age)
           .. "s ago; not repeating it for this click")
@@ -2022,12 +2077,16 @@ local function checkAll(force)
 end
 
 -- runInTerminal is fire-and-forget: nothing comes back to us when the terminal process
--- exits, so the result is picked up by the post-update re-check on the timer tick.
+-- exits, which is why each step writes its exit code to `last-run` (see terminalScript).
 -- It does return whether a terminal could be started at all, and that answer matters:
 -- without it a host without a terminal leaves the panel saying "updating" forever while
 -- nothing runs. Returns true when the command was handed to a terminal.
-local function runInTerminalThenRecheck(cmd, zypperBusy, flatpakBusy)
-  local launched = noctalia.runInTerminal(terminalCommand(cmd))
+local function runInTerminalThenRecheck(steps, zypperBusy, flatpakBusy)
+  if type(steps) ~= "table" or #steps == 0 then
+    return false
+  end
+  clearRunResult()
+  local launched = noctalia.runInTerminal("sh -c " .. shellQuote(terminalScript(steps)))
   if launched == false then
     -- Keep the sections exactly as they are: the packages are still pending, and the
     -- selection the user made is still valid.
@@ -2076,8 +2135,15 @@ local function runInTerminalThenRecheck(cmd, zypperBusy, flatpakBusy)
   terminalZypperBusy = zypperBusy == true
   recheckStartedAt = os.time()
   recheckConsumed = 0
+  -- The exit-code file is the primary path; the re-check loop above stays as the fallback
+  -- for a terminal that never got as far as writing it (killed window, no `sh`).
+  pendingTerminalRun = { at = os.time() }
   publishState()
   saveState()
+  -- Start looking for the exit code immediately instead of on the next 60 s tick.
+  if followTerminalRun then
+    followTerminalRun()
+  end
   return true
 end
 
@@ -2193,7 +2259,7 @@ local function updateZypper(excludedList, onFinished)
         cmd = cmd .. " " .. shellQuote(name)
       end
     end
-    local launched = runInTerminalThenRecheck(cmd, true, false)
+    local launched = runInTerminalThenRecheck({ { kind = "zypper", cmd = cmd } }, true, false)
     if onFinished then
       onFinished(launched)
     end
@@ -2311,19 +2377,19 @@ local function updateFlatpak(selectedList, onFinished)
   local plan = flatpakPlan(validSelected)
 
   if updateInTerminal then
-    local cmds = {}
+    local steps = {}
     for _, step in ipairs(plan) do
-      table.insert(cmds, flatpakCommandFor(step.refs, step.scope))
+      table.insert(steps, { kind = "flatpak", cmd = flatpakCommandFor(step.refs, step.scope) })
     end
-    if #cmds == 0 then
+    if #steps == 0 then
       if onFinished then
         onFinished(true)
       end
       return
     end
-    -- `;`: one installation failing must not stop the other, and the recheck after the
-    -- terminal closes is what decides whether it worked.
-    local launched = runInTerminalThenRecheck(table.concat(cmds, "; "), false, true)
+    -- `;`: one installation failing must not stop the other; each step records its own
+    -- exit code, so the panel reports which half failed.
+    local launched = runInTerminalThenRecheck(steps, false, true)
     if onFinished then
       onFinished(launched)
     end
@@ -2420,7 +2486,7 @@ local function updateAll(excludedZypper, selectedFlatpaks)
   end
 
   if updateInTerminal then
-    local cmds = {}
+    local steps = {}
 
     if zypperNeedsUpdate then
       local sudoCmd = noctalia.commandExists("sudo") and "sudo" or "pkexec"
@@ -2440,23 +2506,21 @@ local function updateAll(excludedZypper, selectedFlatpaks)
           zypperCmd = zypperCmd .. " " .. shellQuote(name)
         end
       end
-      table.insert(cmds, zypperCmd)
+      table.insert(steps, { kind = "zypper", cmd = zypperCmd })
     end
 
     if flatpakNeedsUpdate then
       for _, step in ipairs(flatpakPlan(validSelected)) do
-        table.insert(cmds, flatpakCommandFor(step.refs, step.scope))
+        table.insert(steps, { kind = "flatpak", cmd = flatpakCommandFor(step.refs, step.scope) })
       end
     end
 
-    if #cmds > 0 then
-      -- `;` not `&&`: a failing zypper must not stop the Flatpak half from running.
-      local fullCmd = table.concat(cmds, "; ")
+    if #steps > 0 then
       -- runInTerminalThenRecheck already marks the touched sections "updating" and
       -- clears their stale lists; do not paint "done"/"SUCCESS" over an update the
       -- terminal has not finished yet. When no terminal could be started it leaves the
       -- lists alone and reports the failure itself.
-      runInTerminalThenRecheck(fullCmd, zypperNeedsUpdate, flatpakNeedsUpdate)
+      runInTerminalThenRecheck(steps, zypperNeedsUpdate, flatpakNeedsUpdate)
     end
 
     isUpdating = false
@@ -2591,7 +2655,6 @@ function onConfigChanged()
   updateInTerminal = noctalia.getConfig("update_in_terminal") ~= false
   refreshBeforeCheck = noctalia.getConfig("refresh_before_check") ~= false
   allowVendorChange = noctalia.getConfig("allow_vendor_change") ~= false
-  keepTerminalOpen = noctalia.getConfig("keep_terminal_open") ~= false
   if checkDue() then
     checkAll(true)
   end
@@ -2630,6 +2693,120 @@ function onIpc(event, payload)
         end
       end)
     end
+  end
+end
+
+-- What a terminal step's exit code means, in the words the panel will show.
+local function describeRunFailure(kind, code)
+  if kind == "zypper" then
+    if code == 104 then
+      return "zypper could not find all the requested packages; nothing was updated (exit 104)"
+    elseif code == 105 then
+      return "zypper was interrupted; the update is incomplete (exit 105)"
+    elseif code == 106 or code == 107 then
+      return "zypper skipped or failed some repositories (exit " .. tostring(code) .. ")"
+    end
+    return "zypper update failed (exit " .. tostring(code) .. ")"
+  end
+  if code == 130 then
+    return "flatpak was interrupted (exit 130)"
+  end
+  return "flatpak update failed (exit " .. tostring(code) .. ")"
+end
+
+-- The terminal has told us how it went. This is the whole point of recording the exit
+-- codes: until now the plugin could only guess from "is the lock gone and is the list
+-- clean", which cannot tell a failed dup from an update that simply had nothing to do.
+local function handleTerminalResult(codes)
+  terminalUpdatePending = false
+  terminalZypperBusy = false
+  retryingCheck = false
+  recheckRetries = 0
+  recheckConsumed = 0
+
+  local failures = {}
+  for kind, code in pairs(codes) do
+    if not OK_EXIT[code] then
+      table.insert(failures, describeRunFailure(kind, code))
+    end
+  end
+  if #failures > 0 then
+    table.sort(failures)
+    local msg = table.concat(failures, " | ")
+    print("[zypper-updater] " .. msg)
+    state.status = "ERROR"
+    state.error_message = msg
+    state.updating_since = nil
+    for kind, code in pairs(codes) do
+      if not OK_EXIT[code] then
+        if kind == "zypper" then
+          state.zypper.status = "error"
+          state.zypper.error = msg
+        elseif kind == "flatpak" then
+          state.flatpak.status = "error"
+          state.flatpak.error = msg
+        else
+          -- A step we do not recognise: still report it rather than swallow it.
+          state.status = "ERROR"
+          state.error_message = msg
+        end
+      end
+    end
+    publishState()
+    saveState()
+    noctalia.notifyError(
+      noctalia.tr("notifications.update_failed_title"),
+      noctalia.tr("notifications.update_failed_body")
+    )
+    return
+  end
+
+  -- Every step exited cleanly: the lists on screen describe the system *before* the
+  -- update, so ask again. With `Refresh Before Check` on, that check refreshes the
+  -- repositories as well (forced past the manual-click gap, which exists for repeated
+  -- clicks and not for "an update has just changed the system underneath us").
+  print("[zypper-updater] terminal update finished cleanly; checking again")
+  state.error_message = nil
+  state.updating_since = nil
+  if codes.zypper then
+    state.zypper.error = nil
+  end
+  if codes.flatpak then
+    state.flatpak.error = nil
+  end
+  state.status = "CHECKING"
+  refreshRoundsUsed = 0
+  pendingRefreshRetry = false
+  forceRefreshNext = true
+  refreshNowRequested = refreshBeforeCheck == true
+  publishState()
+  checkAll(true)
+end
+
+-- Polled by the tick and by the short follow-up loop below; whichever gets there first
+-- consumes the result.
+local function pollTerminalRun()
+  if not pendingTerminalRun or isChecking or isUpdating then
+    return
+  end
+  local codes = readRunResult()
+  if not codes then
+    return
+  end
+  pendingTerminalRun = nil
+  clearRunResult()
+  handleTerminalResult(codes)
+end
+
+-- A 60 s tick would make the panel sit on "Updating…" for up to a minute after the
+-- terminal has already closed. While a run is pending, look every 5 s instead.
+followTerminalRun = function()
+  if not pendingTerminalRun then
+    return
+  end
+  pollTerminalRun()
+  if pendingTerminalRun then
+    noctalia.runAsync({ "sleep", "5" }, followTerminalRun, 15000)
   end
 end
 
@@ -2688,6 +2865,17 @@ function update()
   -- does it. Each attempt is cheap and a locked zypper just means "still running", so
   -- keep asking until the lock disappears - bounded by wall clock, not by the number of
   -- minutes an update happened to need.
+  pollTerminalRun()
+  -- Nothing wrote an exit code and no zypper process is running either: the window was
+  -- probably closed before `sh -c` got anywhere. Hand the situation back to the re-check
+  -- loop instead of leaving "Updating…" on screen.
+  if pendingTerminalRun and os.time() - pendingTerminalRun.at > 120 and not zypperLockPid() then
+    print("[zypper-updater] no exit code from the terminal and no transaction running; "
+      .. "falling back to re-checks")
+    pendingTerminalRun = nil
+    clearRunResult()
+  end
+
   if terminalUpdatePending and not isChecking and not isUpdating then
     if recheckRetries <= 0 or os.time() - recheckStartedAt > RECHECK_WINDOW_SECONDS then
       -- Ninety minutes of a held lock is not a slow update any more; say that the result
@@ -2727,6 +2915,9 @@ end
 print("[zypper-updater] service starting (v" .. SERVICE_VERSION .. ", id " .. PLUGIN_ID .. ")"
   .. (LOG_PATH and (", log " .. LOG_PATH) or ""))
 local restored = loadState()
+-- An exit code left over from a terminal this session never launched describes nothing
+-- here; the re-check loop below is what restores the truth after a restart.
+clearRunResult()
 publishState()
 ensureSystemInfo()
 -- A restored "updating" state means the shell went away while an update was running, so

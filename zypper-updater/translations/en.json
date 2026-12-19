@@ -70,10 +70,6 @@
       "description": "Include Flatpak runtime and extension updates alongside applications.",
       "label": "Include Flatpak Runtimes"
     },
-    "keep_terminal_open": {
-      "label": "Keep Terminal Open",
-      "description": "After an update, leave the terminal window open with the exit code until Enter is pressed, so failures stay readable."
-    },
     "include_vendor_changes": {
       "description": "Also list packages that are only installable by switching them to another repository (zypper list-updates --all).",
       "label": "Include Vendor-Change Candidates"
@@ -84,7 +80,7 @@
     },
     "refresh_before_check": {
       "label": "Refresh Repo Metadata Before Checking",
-      "description": "Repository metadata is root-only, so an unprivileged check only sees what the last privileged run wrote. With this on, a check runs `pkcon refresh` first - incremental, Without PackageKit nothing is refreshed and the check reads the cache as it is."
+      "description": "Repository metadata is root-only, so an unprivileged check only sees what the last privileged run wrote. With this on, a check runs `pkcon refresh` first - incremental. Without PackageKit nothing is refreshed and the check reads the cache as it is."
     },
     "show_widget_when_clean": {
       "description": "Show the bar widget even when there are no pending updates.",

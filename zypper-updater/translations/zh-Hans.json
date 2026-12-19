@@ -70,10 +70,6 @@
       "description": "在应用之外，同时包含 Flatpak 运行时与扩展的更新。",
       "label": "包含 Flatpak 运行时"
     },
-    "keep_terminal_open": {
-      "label": "更新后保留终端窗口",
-      "description": "更新结束后保留终端窗口并显示退出码，按回车才关闭，便于查看报错。"
-    },
     "include_vendor_changes": {
       "description": "同时列出“只能换源安装”的包（zypper list-updates --all）。",
       "label": "包含换源候选包"
@@ -84,7 +80,7 @@
     },
     "refresh_before_check": {
       "label": "检查前刷新仓库元数据",
-      "description": "zypper 元数据只有 root 能写，普通权限只能读到上次特权操作的内容。开启后，检查前用 `pkcon refresh` 增量刷新,无 PackageKit 时只读缓存，不刷新。"
+      "description": "zypper 元数据只有 root 能写，普通权限只能读到上次特权操作的内容。开启后，检查前用 `pkcon refresh` 增量刷新，无 PackageKit 时只读缓存，不刷新。"
     },
     "show_widget_when_clean": {
       "description": "没有待更新项时也显示顶部栏组件。",

@@ -8,7 +8,7 @@ Bar widget, pop-up panel and background service that track and apply system upda
 | Field | Value |
 | --- | --- |
 | ID | `hjtan9809/zypper-updater` |
-| Version | 1.3.1 (`plugin_api = 43`) |
+| Version | 1.3.2 (`plugin_api = 43`) |
 | Entries | Bar widget `widget`, panel `panel`, headless service `service` (no launcher entry) |
 
 
@@ -89,7 +89,6 @@ Flatpak steps, so one failing does not cancel the other.
 | `Show Widget When Clean` | `bool` | `true` | Show the bar widget even when there are no pending updates. |
 | `Notify On New Updates` | `bool` | `true` | Send a desktop notification when new pending updates are found. |
 | `Run Updates In Terminal` | `bool` | `true` | Launch update commands inside a terminal emulator instead of running in background with polkit. |
-| `Keep Terminal Open` | `bool` | `true` | After a command in the terminal, hold the window with its exit code until Enter is pressed. |
 | `Include Vendor-Change Candidates` | `bool` | `false` | Also list packages that are only updatable by switching repository (`list-updates --all`). |
 | `Refresh Repo Metadata Before Checking` | `bool` | `true` | Run `pkcon refresh` (incremental, never `force`) before a check, so the list is not read from a stale root-owned cache. |
 | `Allow Vendor Change` | `bool` | `false` | Pass --allow-vendor-change so packages may switch repository (needed for Packman, NVIDIA and other third-party repos on Tumbleweed). |
@@ -185,11 +184,15 @@ Flatpak steps, so one failing does not cancel the other.
   shows an error, instead of claiming an update is running.
 - **zypper and Flatpak are independent steps.** They are chained with `;`, not `&&`, so a failing
   `zypper dup` no longer silently keeps `flatpak update` from running.
-- **The terminal window stays open after a command.** The emulator closes when its command
-  exits, which for a failure means the error flashes past. Update commands end with
-  `read -r _`, so the window shows
-  `[zypper-updater] exit code N` and waits for Enter. The setting *Keep Terminal Open*
-  turns that off.
+- **The terminal reports its exit code, and the panel shows the result.** Holding the
+  window open only made the user dismiss it without telling the plugin anything. Every step
+  now appends `"<kind> <exit code>"` to `last-run` in the plugin data directory as it
+  finishes; the service reads that file (every 5 s while an update is pending, and on the
+  60 s tick), then closes the terminal as usual. A non-zero code puts the step's failure in
+  the panel - `zypper update failed (exit 104)` with the code's meaning - and a clean run
+  re-checks immediately, refreshing the repositories as well when
+  *Refresh Before Check* is on. A terminal that is closed before writing anything falls
+  back to the lock-driven re-check after two minutes.
 - **A Flatpak row updates in the installation it came from.** Rows are keyed
   `system:<ref>` / `user:<ref>`; a system row is deployed by root with `--system`, a user row
   by your own account with `--user`. An installation that lists nothing is not touched.
@@ -229,3 +232,181 @@ scripts/install.sh                  installs helper + polkit rule
 scripts/diagnose.sh                 reproduces the refresh route for troubleshooting
 polkit/50-zypper-updater.rules      passwordless policy for wheel/sudo
 ```
+
+## Changes in 1.3.2
+
+- **The terminal's result is reported by the panel, not by a window waiting for Enter.**
+  Each update step appends its exit code to `last-run` in the plugin data directory; the
+  service polls it (5 s while an update is pending) and the walk-away step is gone.
+  - A non-zero exit shows up as an error card: the failing step, its code, and what that
+    code means (104 = not all packages found, 105 = interrupted, 107 = repositories
+    skipped). Previously a failed `zypper dup` was indistinguishable from "an update that
+    had nothing to do": the lock disappeared and the list came back clean.
+  - A clean run re-checks at once, and with *Refresh Before Check* on it also refreshes
+    the repositories - forced past the 15-second click gap, which exists for repeated
+    clicks and not for "an update has just changed the system".
+  - If the terminal is closed before writing anything, and no zypper transaction is
+    running two minutes later, the old lock-driven re-check takes over.
+- **The *Keep Terminal Open* setting is gone** from the manifest, both locales and the
+  terminal command itself.
+
+## Changes in 1.3.1
+
+- **A `pkcon` the host stopped is treated as still running.** The host kills a child process
+  at a 60-second ceiling whatever timeout is passed, but `packagekitd` keeps its transaction
+  alive and keeps writing the cache. The check now waits for the lock to clear (up to seven
+  minutes), then judges by the cache timestamps and `pkcon get-time refresh`, so a refresh
+  that needed more than a minute no longer looks like it took three rounds to work. The
+  journal prints how long the client was allowed and how long it actually lived.
+- **No more *Stop PackageKit* button.** The lock hint stays - it explains why
+  `sudo zypper dup` refuses to start while the list looks current - but the button and the
+  `stop_packagekit` command are gone. With `pkcon` as the only refresh route, stopping
+  `packagekitd` would interrupt the refresh the plugin just asked for.
+- **Flatpak system updates use `sudo`, like zypper.** One password prompt, in the terminal
+  that shows the update; the helper (polkit) is only the fallback when `sudo` is missing.
+- **Shorter plugin description**, with the API level no longer repeated in it.
+
+## Changes in 1.3.0
+
+- **The refresh is judged by zypper's exit code.** The cache-timestamp second-guess is gone:
+  an incremental refresh of an unchanged repo set writes nothing by design, and the old check
+  turned exactly that case into "reported success but wrote nothing".
+- **A successful refresh is remembered.** `state.zypper.last_refresh_ok` feeds the metadata
+  age, so the panel no longer claims the metadata is old seconds after refreshing it, and
+  the interval check does not refresh again within the freshness window. A manual click
+  still asks the repositories every time.
+- **Refresh goes through `pkcon refresh`, without `force`.** PackageKit's daemon writes
+  zypper's root-owned cache without a password prompt and honours its own cache age, so a
+  check on an unchanged repo set costs seconds. `force` is never passed. There is no
+  *Use PackageKit as a Fallback* switch any more: it is the route.
+- **Refresh-on-update removed.** *Refresh Metadata On Update* and the helper's `--refresh`
+  flag are gone: `zypper dup`/`zypper update` refresh what they need by themselves, and a
+  forced refresh before every update only added minutes.
+
+## Changes in 1.2.9
+
+- **Root-refresh leftovers removed.** The *Refresh as root* button, its `refresh_root`
+  command, the terminal `sudo zypper refresh` flow and the `sudo -n` routes are gone.
+- README no longer has a troubleshooting section; the behaviour notes carry what is needed
+  to understand the plugin.
+
+## Changes in 1.2.8
+
+- **The panel now says who holds the zypper lock.** A check can read the cache perfectly
+  while `sudo zypper dup` is refused with *PackageKit is blocking zypper*; that state is now
+  reported next to the list, with a button that runs `sudo systemctl stop packagekit` in a
+  terminal and re-checks by itself afterwards.
+
+## Changes in 1.2.7
+
+- **PackageKit is no longer called.** `pkcon refresh force` leaves `packagekitd` running with
+  the zypp lock, after which every zypper call fails with *PackageKit is blocking zypper*.
+  The refresh goes through the helper only.
+- **A packagekitd lock is reported, not hidden.** The lock holder is read from
+  `/proc/<pid>/comm`; when it is PackageKit the panel and the journal say
+  `sudo systemctl stop packagekit` instead of treating it as "another update is running" and
+  listing a stale cache. A `list-updates` that fails with the same message gets the same
+  advice.
+
+- **Flatpak: every installation is addressed explicitly.** A check that lists nothing in an
+  installation no longer marks it as pending, a selection covering every visible row is
+  passed on as refs instead of turning into "update everything", and every system path
+  passes `--system` (the helper included) so an elevated run cannot land in root's own
+  user installation.
+- **Refresh exit codes are judged separately.** `zypper refresh` returning 105 (interrupted),
+  106 (repositories skipped), 104 or 107 no longer counts as a finished refresh: the partial
+  flag stays set and another round is scheduled, so an incomplete cache is not presented as
+  current.
+- **The panel closes only after the launch is confirmed.** A refused terminal launch leaves
+  the panel open with the reason, and an error card now sits above the pending list instead
+  of replacing it.
+- **The heartbeat is published during checks**, so a slow refresh no longer trips the
+  "background service is not running" hint.
+- Settings text (both locales) and `diagnose.sh` were corrected; the diagnostic no longer
+  prints the session bus address and asks you to redact the output before sharing it.
+
+## Changes in 1.2.5
+
+- **The terminal no longer closes on failure.** Update commands (and the root refresh) end
+  with `; rc=$?; printf ...; read -r _`, so the window shows `[zypper-updater] exit code N`
+  and waits for Enter. A terminal that closed right after the password prompt is what this
+  fixes: the command had already failed and took its output with it.
+- **A refresh round can no longer steal the lock from a terminal update.** While a terminal
+  update is pending (30 minutes, or while `/run/zypp.pid` is held) checks only re-read the
+  cache instead of refreshing - which is what produced `System management is locked` right
+  after authentication.
+- New setting *Keep Terminal Open* (default on) to restore the old behaviour; removed
+  again in 1.3.2, which reads the exit code from a file instead.
+
+## Changes in 1.2.4
+
+- **Another zypper-updater copy is called out.** State carries the id of the plugin that
+  wrote it; when it is not `hjtan9809/zypper-updater` the panel says which one it is. This is
+  what a leftover `strob3/zypper-updater` (the Fedora original) or a second install looks
+  like, and it makes "Check" appear to do nothing.
+- `scripts/diagnose.sh` lists every installed copy and every `[plugin_settings."*zypper-updater*"]`
+  block, and warns when there is more than one.
+
+## Changes in 1.2.3
+
+- **The panel reports the metadata state itself**: the footer shows how old the repository
+  metadata is (and offers *Refresh as root*) once it is more than 15 minutes old, so "no
+  updates" can be told apart from "old data" without reading the journal.
+- **Service and plugin version are compared**: the panel warns when the running service is a
+  different version than the installed manifest, which is what two side-by-side copies look
+  like.
+- The service publishes its version and the current metadata age in the shared state.
+
+## Changes in 1.2.2
+
+- **A click always asks the repos.** The 120 s / 900 s debounce on manual checks is gone
+  (only presses within 15 seconds of a *successful* refresh are collapsed). Previously a
+  press shortly after an earlier round did nothing at all - no refresh, no error, the same
+  stale list, which is indistinguishable from "no updates".
+- **Every decision is logged**: interval skips, click collapses, the package count zypper
+  returned, and each refresh route's outcome. Silence in the journal is no longer a
+  possible answer.
+- Exhausted refresh rounds no longer swallow a manual click; it starts a new budget.
+
+## Changes in 1.2.1
+
+- **Refresh results are verified, not taken on trust.** Cache freshness now looks at the
+  newest file under `/var/cache/zypp` instead of the `raw` directory's own mtime, which a
+  refresh inside `raw/<alias>/` never updates. An attempt that reports success without
+  moving that timestamp (another cache directory, for instance) is logged and the next route
+  is tried.
+- **`sudo -n zypper refresh` is a route of its own** when the helper is not installed, so a
+  machine with passwordless sudo is no longer dependent on PackageKit alone.
+- **Refresh as root**, a button in the stale-metadata hint: runs `sudo zypper refresh` in a
+  terminal and re-reads the cache until it shows up, without running the routes that already
+  failed.
+- The failure text in the footer now says what to do instead of only what went wrong.
+
+## Changes in 1.2.0
+
+- Flatpak is checked and updated per installation: system rows are deployed by root (helper
+  or `sudo`), per-user rows with `flatpak update --user` and no elevation. Previously the
+  mere presence of `/var/lib/flatpak` sent everything through `sudo`, so a user-installed
+  app could be listed but never updated.
+- zypper exit 105 (interrupted by `SIGINT`/`SIGTERM`) and 104 (requested package not found)
+  are failures now; 105 used to end in an "Update Complete" notification.
+- Package names are validated where they are parsed *and* where they are handed to the
+  privileged side, and they are separated from options with `--`, in both the direct and the
+  helper path.
+- A terminal that cannot be started no longer leaves the panel in "updating": the lists and
+  the selection are kept and the error is shown.
+- A failed update keeps its error message instead of being re-checked away in the same tick.
+
+## Changes in 1.1.0
+
+- First refresh of a session gets a 20-minute budget (10 minutes for later rounds) instead
+  of a 2-minute per-command timeout, so a cold cache on a slow mirror can actually finish.
+- A failed or timed-out refresh is retried automatically, twice, one round per timer tick.
+- Refresh attempts are skipped while zypper holds its lock, and a partially written cache is
+  marked `metadata_partial` instead of being trusted blindly.
+- A manual check no longer skips the refresh when the previous round failed - that was why a
+  second button press kept reporting the same empty list.
+- The post-update re-check is bounded by wall clock (90 minutes) and no longer burns its
+  budget while the update is still running; a clean check clears the busy state.
+- The refresh button stays clickable while an update lingers, and a 15-minute stale
+  "updating" state is called out in the footer.
