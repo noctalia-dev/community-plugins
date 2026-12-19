@@ -279,14 +279,19 @@ local function loadNotes()
   if raw and raw ~= "" then
     ok, decoded = pcall(function() return noctalia.json.decode(raw) end)
   end
-  if ok and type(decoded) == "table" and #decoded > 0 then
+  if ok and type(decoded) == "table" and next(decoded) ~= nil then
     -- Keep only usable entries with a unique string id, so a half-corrupt or
     -- hand-edited file cannot crash the pad or make duplicate rows unaddressable.
+    -- Walk sorted numeric keys instead of # / ipairs: JSON null holes make the
+    -- decoded table sparse, where # is unreliable and ipairs stops at the hole.
+    local indices = {}
+    for k in pairs(decoded) do
+      if type(k) == "number" and k >= 1 and k % 1 == 0 then indices[#indices + 1] = k end
+    end
+    table.sort(indices)
     local usable = {}
     local seenIds = {}
-    -- Walk numeric slots rather than ipairs so a null hole in the JSON array
-    -- does not hide valid entries after it.
-    for i = 1, #decoded do
+    for _, i in ipairs(indices) do
       local n = decoded[i]
       if type(n) == "table" and type(n.id) == "string" and not seenIds[n.id] then
         seenIds[n.id] = true
@@ -305,11 +310,12 @@ local function loadNotes()
           normalized = true
         end
       end
-      -- Dropping an entry or rewriting one is a change the user never made, so
-      -- the original raw file is kept as notes.json.bak before any save can
-      -- replace it: saveNotes retries that backup and stays blocked until it
-      -- has succeeded.
-      if #usable < #decoded or normalized then pendingBackup = { raw = raw } end
+      -- Dropping an entry, skipping a null hole, or rewriting one is a change
+      -- the user never made, so the original raw file is kept as notes.json.bak
+      -- before any save can replace it: saveNotes retries that backup and
+      -- stays blocked until it has succeeded.
+      local sparse = indices[#indices] > #indices
+      if sparse or #usable < #indices or normalized then pendingBackup = { raw = raw } end
       -- Reopen on the note that was edited last (falls back to the first one).
       currentId = nil
       local rawState = noctalia.readFile(stateFile)
