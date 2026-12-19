@@ -78,35 +78,70 @@ local PANEL_GLYPHS = {
   theme = "palette",
 }
 
--- Panel commands can target a sub-panel (`control-center notifications`) or
--- pass an argument that leads somewhere specific (`launcher "/tr "`). Keep
--- that tail so the label is as specific as the icon resolver. A built-in
--- surface speaks for itself, so drop the container name: "Toggle Notifications"
--- rather than "Toggle Control Center · Notifications".
-local function panelLabel(target)
+-- One parser for panel targets keeps the label and glyph in agreement.
+-- A built-in surface speaks for itself: a single known sub-panel drops the
+-- container ("control-center notifications" -> "Toggle Notifications"), while
+-- `home` keeps the container name and unknown sub-targets keep the full tail.
+-- Plugin targets keep "Base · Tail" and their original spelling for lookup.
+local function parsePanelTarget(target, pluginGlyph)
+  local out = {
+    kind = "unknown",
+    pluginId = nil,
+    surface = nil,
+    tail = "",
+    glyph = "app-window",
+    label = "",
+  }
   local tokens = shell.tokenize(target)
-  local first = tokens[1] or target
+  local first = shell.stripQuotes(tokens[1] or "")
+  if first == "" then return out end
+
   local name = first:match("([^/:]+):[^:]+$") or first:match("([^/]+)$") or first
   local args = {}
   for index = 2, #tokens do
     local token = shell.stripQuotes(tokens[index] or "")
     if token ~= "" then args[#args + 1] = token end
   end
-  if #args == 0 then
-    return title(name)
+  local tail = table.concat(args, " ")
+  local key = #args == 1 and args[1]:lower() or nil
+  local base = name:lower()
+  out.tail = tail
+
+  if first:find("/", 1, true) then
+    out.kind = "plugin"
+    out.pluginId = first
+    out.surface = name
+    local glyph = pluginGlyph and pluginGlyph(first)
+    out.glyph = glyph or "app-window"
+  elseif PANEL_GLYPHS[base] then
+    out.kind = "builtin"
+    if key and key ~= "home" and PANEL_GLYPHS[key] then
+      out.surface = key
+      out.glyph = PANEL_GLYPHS[key]
+    else
+      out.surface = base
+      out.glyph = PANEL_GLYPHS[base]
+    end
+  else
+    out.kind = "unknown"
+    out.surface = base
+    out.glyph = "app-window"
   end
 
-  local base = name:lower()
-  local key = #args == 1 and args[1]:lower() or nil
-  if key and PANEL_GLYPHS[base] then
-    if key == "home" then
-      return title(name)
-    end
-    if PANEL_GLYPHS[key] then
-      return title(key)
-    end
+  if #args == 0 then
+    out.label = title(name)
+  elseif out.kind == "builtin" and key == "home" then
+    out.label = title(name)
+  elseif out.kind == "builtin" and key and PANEL_GLYPHS[key] then
+    out.label = title(key)
+  else
+    out.label = title(name) .. " · " .. title(tail)
   end
-  return title(name) .. " · " .. title(table.concat(args, " "))
+  return out
+end
+
+local function panelLabel(target)
+  return parsePanelTarget(target).label
 end
 
 local NOCTALIA_LABELS = {
@@ -455,24 +490,18 @@ local function iconForCli(program, command)
   return nil
 end
 
-local function iconForNoctalia(command, pluginGlyph)
-  command = command:lower()
+local function iconForNoctalia(rawCommand, pluginGlyph)
+  local command = rawCommand:lower()
 
-  local pluginId = command:match("^plugin%s+(%S+)")
-  if pluginId then
-    local glyph = pluginGlyph and pluginGlyph(pluginId)
+  local pluginPrefix = command:match("^plugin%s+")
+  if pluginPrefix then
+    local pluginId = rawCommand:sub(#pluginPrefix + 1):match("^(%S+)")
+    local glyph = pluginId and pluginGlyph and pluginGlyph(pluginId)
     return glyph or "app-window"
   end
 
-  if starts(command, "panel-toggle launcher") or starts(command, "panel-open launcher")
-    or starts(command, "panel-toggle apps") then
-    return "apps"
-  end
-  if starts(command, "panel-toggle settings") or starts(command, "settings-toggle") then
-    return "settings"
-  end
-  if starts(command, "panel-toggle session") or starts(command, "session-toggle")
-    or starts(command, "session-quit") or starts(command, "session quit") then
+  if starts(command, "settings-toggle") then return "settings" end
+  if starts(command, "session-toggle") or starts(command, "session-quit") or starts(command, "session quit") then
     return "power"
   end
   if starts(command, "session lock") or starts(command, "session-lock") or starts(command, "lock") then
@@ -480,28 +509,14 @@ local function iconForNoctalia(command, pluginGlyph)
   end
   if starts(command, "session logout") or starts(command, "session-logout") then return "logout" end
   if starts(command, "bar-toggle") then return "layout-sidebar" end
-  -- Plugin panels use `panel-toggle <author>/<plugin>:<panel>`; a slash means
-  -- this is not one of Noctalia's built-in panels.
-  local panelId = command:match("^panel%-[%w%-]+%s+(%S+)")
-  if panelId then
-    panelId = stripQuotes(panelId)
-    if panelId:find("/", 1, true) then
-      local glyph = pluginGlyph and pluginGlyph(panelId)
-      if glyph then return glyph end
+
+  if starts(command, "panel-") then
+    local prefix = command:match("^panel%-[%w%-]+%s+")
+    if prefix then
+      return parsePanelTarget(rawCommand:sub(#prefix + 1), pluginGlyph).glyph
     end
+    return "app-window"
   end
-  local panelCommand, panelArgs = command:match("^(panel%-[%w%-]+)%s+(.+)$")
-  if panelCommand then
-    local first, second = panelArgs:match("^(%S+)%s*(%S*)")
-    local glyph
-    if first == "control-center" and second ~= "" and second ~= "home" then
-      glyph = PANEL_GLYPHS[second] or PANEL_GLYPHS[first]
-    else
-      glyph = PANEL_GLYPHS[first]
-    end
-    if glyph then return glyph end
-  end
-  if starts(command, "panel-") then return "app-window" end
 
   if starts(command, "wifi-disable") then return "wifi-off" end
   if starts(command, "wifi-") then return "wifi" end
@@ -718,15 +733,18 @@ end
 -- freedesktop Categories lookup); `pluginGlyph` maps a plugin id to the icon
 -- from that plugin's own manifest. Returning nil falls back safely.
 function M.icon(row, resolver, pluginGlyph)
-  local actionName = trim(actionText(row)):lower()
+  local raw = trim(actionText(row))
+  local actionName = raw:lower()
   if actionName == "" then return "keyboard" end
 
   local command = spawnCommand(actionName)
+  local rawCommand = spawnCommand(raw)
   local target = command or actionName
+  local rawTarget = rawCommand or command or raw
   if starts(target, "noctalia msg ") then
-    return iconForNoctalia(target:sub(14), pluginGlyph)
+    return iconForNoctalia(rawTarget:sub(14), pluginGlyph)
   elseif starts(target, "noctalia ") then
-    return iconForNoctalia(target:sub(10), pluginGlyph)
+    return iconForNoctalia(rawTarget:sub(10), pluginGlyph)
   end
 
   if command then
