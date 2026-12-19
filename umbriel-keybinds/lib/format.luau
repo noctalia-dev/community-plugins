@@ -270,6 +270,7 @@ local trim = shell.trim
 local stripQuotes = shell.stripQuotes
 local baseName = shell.baseName
 local tokenize = shell.tokenize
+local unwrap = shell.unwrap
 
 local function joinRest(tokens, first)
   local out = {}
@@ -331,72 +332,30 @@ local function resolveProgram(command, depth)
   local tokens = tokenize(command)
   if #tokens == 0 then return "", nil end
 
-  local first = baseName(tokens[1]):lower()
+  local unwrapped = unwrap(tokens)
+  if unwrapped.kind == "empty" then return "", nil end
+  tokens = unwrapped.tokens
+  local first = baseName(tokens[1] or ""):lower()
+  if first == "" then return "", nil end
 
-  -- shell -c '...'
-  if (first == "sh" or first == "bash" or first == "zsh" or first == "fish" or first == "ksh")
-    and (tokens[2] or ""):lower() == "-c" and tokens[3] then
-    return resolveProgram(tokens[3], depth + 1)
-  end
-
-  -- env [-i] [-u X] VAR=... app ...
-  if first == "env" then
-    local index = 2
-    while tokens[index] and (tokens[index]:sub(1, 1) == "-" or tokens[index]:match("^[%w_]+=")) do
-      index = index + 1
+  if unwrapped.kind == "shell" then
+    -- shell -c '...'
+    if (tokens[2] or ""):lower() == "-c" and tokens[3] then
+      return resolveProgram(tokens[3], depth + 1)
     end
-    return resolveProgram(joinRest(tokens, index), depth + 1)
+    return first, nil
   end
 
-  -- transparent single-token wrappers
-  if first == "nohup" or first == "setsid" or first == "exec" or first == "command"
-    or first == "nice" or first == "stdbuf" or first == "chrt" or first == "ionice" then
-    local index = 2
-    while tokens[index] and tokens[index]:sub(1, 1) == "-" do index = index + 1 end
-    if first == "nice" and tokens[index] and tokens[index]:match("^[+-]?%d+$") then index = index + 1 end
-    return resolveProgram(joinRest(tokens, index), depth + 1)
+  if unwrapped.kind == "app" then
+    local target = stripQuotes(tokens[1] or "")
+    if target == "" then return "", nil end
+    return baseName(target):lower(), nil
   end
 
-  -- uwsm app -- app
-  if first == "uwsm" then
-    for index = 2, #tokens do
-      if tokens[index] == "--" then return resolveProgram(joinRest(tokens, index + 1), depth + 1) end
-    end
-    local index = 2
-    if tokens[index] == "app" or tokens[index] == "run" then index = index + 1 end
-    return resolveProgram(joinRest(tokens, index), depth + 1)
-  end
-
-  -- systemd-run [opts] [--] app
-  if first == "systemd-run" then
-    for index = 2, #tokens do
-      if tokens[index] == "--" then return resolveProgram(joinRest(tokens, index + 1), depth + 1) end
-    end
-    local target = firstPositional(tokens, 2)
-    return target ~= "" and (baseName(target):lower()) or first, nil
-  end
-
-  -- Flatpak apps: flatpak run [opts] app.id ...
-  if first == "flatpak" then
-    local index = 2
-    while tokens[index] and tokens[index]:lower() ~= "run" do index = index + 1 end
-    local appId = firstPositional(tokens, index + 1)
-    return appId ~= "" and appId:lower() or first, nil
-  end
-
-  -- Snap apps: snap run app
-  if first == "snap" and (tokens[2] or ""):lower() == "run" and tokens[3] then
-    return baseName(tokens[3]):lower(), nil
-  end
-
-  -- gtk-launch foo.desktop
-  if first == "gtk-launch" and tokens[2] then
-    return baseName(tokens[2]):lower():gsub("%.desktop$", ""), nil
-  end
-
-  -- gio launch /path/foo.desktop
-  if first == "gio" and (tokens[2] or "") == "launch" and tokens[3] then
-    return baseName(tokens[3]):lower():gsub("%.desktop$", ""), nil
+  if unwrapped.kind == "desktop" then
+    local target = stripQuotes(tokens[1] or "")
+    if target == "" then return "", nil end
+    return baseName(target):lower():gsub("%.desktop$", ""), nil
   end
 
   -- terminal emulator; prefer the app it runs over the terminal itself
@@ -748,11 +707,12 @@ function M.icon(row, resolver, pluginGlyph)
   end
 
   if command then
-    local program, terminal = resolveProgram(command)
+    local spawnText = rawCommand or command
+    local program, terminal = resolveProgram(spawnText)
     local glyph = APP_GLYPHS[program]
     if glyph then return glyph end
 
-    local cli = iconForCli(program, command)
+    local cli = iconForCli(program, spawnText)
     if cli then return cli end
 
     if resolver then

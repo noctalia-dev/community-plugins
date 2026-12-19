@@ -29,32 +29,20 @@ local function isEnv(name)
 end
 
 local function firstExecutableToken(exec)
-  local tokens = tokenize(exec)
+  local result = shell.unwrap(tokenize(exec))
+  if result.kind == "empty" or result.kind == "shell" then return "" end
+
+  local remaining = result.tokens
+  if result.kind == "app" or result.kind == "desktop" then
+    return remaining[1] and stripQuotes(remaining[1]) or ""
+  end
+
   local index = 1
-  while tokens[index] do
-    local token = stripQuotes(tokens[index])
-    local name = lower(baseName(token))
-    if name == "env" then
+  while remaining[index] do
+    local token = stripQuotes(remaining[index])
+    if token == "--" then
       index = index + 1
-      while tokens[index] and (tokens[index]:sub(1, 1) == "-"
-        or tokens[index]:match("^[%w_]+=")) do
-        index = index + 1
-      end
-    elseif token == "--" then
-      index = index + 1
-      return tokens[index] and stripQuotes(tokens[index]) or ""
-    elseif name == "flatpak" or name == "snap" then
-      while tokens[index] do
-        if lower(stripQuotes(tokens[index])) == "run" then
-          index = index + 1
-          while tokens[index] and tokens[index]:sub(1, 1) == "-" do index = index + 1 end
-          return tokens[index] and stripQuotes(tokens[index]) or ""
-        end
-        index = index + 1
-      end
-      return ""
-    elseif name == "sh" or name == "bash" or name == "zsh" or name == "fish" then
-      return ""
+      return remaining[index] and stripQuotes(remaining[index]) or ""
     elseif token:sub(1, 1) == "-" or token:match("^[%w_]+=") then
       index = index + 1
     else
