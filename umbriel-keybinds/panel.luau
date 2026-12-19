@@ -41,6 +41,8 @@ local buildJob        -- in-progress incremental render, or nil
 local renderPending = false
 local reloadPending = false
 local desktopPending = false
+local panelOpen = false
+local generation = 0
 
 -- The last successful read, reused while its files are unchanged. The disk
 -- copy in pluginDataDir covers plugin reloads and shell restarts.
@@ -765,6 +767,8 @@ local function finishBuild(job)
 end
 
 function onOpen(_context)
+  panelOpen = true
+  generation = generation + 1
   query = ""
   searchRev = searchRev + 1
   forceReload = false
@@ -845,12 +849,16 @@ function onFrameTick(_delta)
   if desktopPending then
     if not desktop.ready() then
       -- Never block the first render on the .desktop index; rows fall back to
-      -- their normal glyphs until the scan finishes, then redraw once.
-      desktop.ensureAsync(function()
+      -- their normal glyphs until the scan finishes, then redraw once. Each
+      -- callback is bound to the open generation so stale completions are ignored.
+      local callbackGeneration = generation
+      local queued = desktop.ensureAsync(function()
+        if not panelOpen or callbackGeneration ~= generation then return end
         desktopPending = false
         clearRowCache()
         scheduleRender()
       end)
+      if not queued then desktopPending = false end
     else
       desktopPending = false
     end
@@ -893,6 +901,8 @@ function onConfigChanged()
 end
 
 function onClose()
+  panelOpen = false
+  generation = generation + 1
   buildJob = nil
   renderPending = false
   reloadPending = false

@@ -11,7 +11,7 @@ local ready = false
 local byProgram = {}
 local scanning = false
 local asyncPending = 0
-local asyncOnDone = nil
+local waiters = {}
 
 -- ---------- small helpers ----------
 local trim = shell.trim
@@ -308,27 +308,40 @@ end
 -- finishes instead of submitting the whole directory and losing rejections.
 local MAX_IN_FLIGHT = 4
 
+local function invokeCallback(callback)
+  if type(callback) == "function" then pcall(callback) end
+end
+
+local function drainWaiters()
+  local pending = waiters
+  waiters = {}
+  for _, callback in ipairs(pending) do invokeCallback(callback) end
+end
+
 function M.ensureAsync(onDone)
   if ready then
-    if onDone then onDone() end
+    invokeCallback(onDone)
     return true
   end
-  if scanning then return false end
+  if scanning then
+    if onDone then waiters[#waiters + 1] = onDone end
+    return true
+  end
 
   scanning = true
   byProgram = {}
-  asyncOnDone = onDone
+  waiters = {}
+  if onDone then waiters[#waiters + 1] = onDone end
 
   local paths = desktopPaths()
   asyncPending = #paths
 
   local function finish()
+    if ready then return end
     ready = true
     scanning = false
     asyncPending = 0
-    local callback = asyncOnDone
-    asyncOnDone = nil
-    if callback then callback() end
+    drainWaiters()
   end
 
   if asyncPending == 0 then
@@ -337,12 +350,9 @@ function M.ensureAsync(onDone)
   end
 
   if not (noctalia and noctalia.readFileAsync) then
-    scanning = false
-    asyncPending = 0
-    asyncOnDone = nil
-    local done = M.ensure()
-    if done and onDone then onDone() end
-    return done
+    for _, path in ipairs(paths) do indexPath(path) end
+    finish()
+    return true
   end
 
   local nextIndex = 1
