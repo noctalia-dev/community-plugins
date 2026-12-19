@@ -248,10 +248,12 @@ render = function()
 
   panel.render(ui.column({ flexGrow = 1, gap = 12, align = "stretch" }, {
     controls.header(tr("title"), headerButtons()),
-    controls.hero(tr("action.arrange"), "layout-grid", "onArrange"),
+    controls.actions({
+      { text = tr("action.arrange"), glyph = "layout-grid", handler = "onArrange" },
+      { text = tr("action.advanced"), glyph = "settings", handler = "onAdvanced" },
+      { text = tr("action.presets"), glyph = "bookmarks", handler = "onPresets" },
+    }),
     ui.scroll({ flexGrow = 1, gap = 10 }, body),
-    controls.hero(tr("action.advanced"), "settings", "onAdvanced"),
-    controls.hero(tr("action.presets"), "bookmarks", "onPresets"),
   }))
 end
 
