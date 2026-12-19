@@ -95,9 +95,14 @@ end
 -- ── Writing ────────────────────────────────────────────────────────────────
 
 -- A mode or scale change resizes the display, which moves everything to the
--- right of it, so the arrangement is laid out again around the new geometry.
-local function commit(output, mutate)
-  local sections = displays.apply(outputs, displays.rows(outputs))
+-- right of it, so a packed arrangement is laid out again around the new
+-- geometry; a hand-arranged layout keeps every display where it is.
+local function commit(output, mutate, repack)
+  if repack == nil then
+    repack = displays.packed(outputs)
+  end
+  local places = repack and displays.positions(displays.rows(outputs)) or displays.livePositions(outputs)
+  local sections = displays.apply(outputs, places)
   if mutate ~= nil then
     mutate(displays.sectionFor(sections, output))
   end
@@ -309,15 +314,17 @@ function onEnabledChange(value)
     render()
     return
   end
+  local repack = displays.packed(outputs)
   output.enabled = on
-  commit(output)
+  commit(output, nil, repack)
 end
 
 local function applyMode(output, mode)
+  local repack = displays.packed(outputs)
   output.currentMode = mode
   commit(output, function(section)
     section.mode = string.format("%q", displays.modeString(mode))
-  end)
+  end, repack)
 end
 
 applyRefresh = function(hz)
@@ -337,10 +344,11 @@ applyScale = function(label)
   if output == nil or scale == nil then
     return
   end
+  local repack = displays.packed(outputs)
   output.scale = scale
   commit(output, function(section)
     section.scale = string.format("%g", scale)
-  end)
+  end, repack)
 end
 
 applyWorkspaces = function(count)
