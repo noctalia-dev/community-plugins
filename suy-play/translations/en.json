@@ -1,0 +1,19 @@
+{
+  "title": "Suy Play",
+  "no_player": "No active MPRIS player",
+  "unknown_title": "Unknown title",
+  "unknown_artist": "Unknown artist",
+  "play": "Play",
+  "pause": "Pause",
+  "next": "Next",
+  "previous": "Previous",
+  "loop": "Toggle repeat",
+  "loop_none": "Repeat: off",
+  "loop_track": "Repeat: track",
+  "loop_playlist": "Repeat: playlist",
+  "settings": {
+    "glyph": {
+      "label": "Bar icon"
+    }
+  }
+}

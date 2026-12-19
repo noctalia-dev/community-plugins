@@ -1,0 +1,28 @@
+author = "killerwink"
+id = "killerwink/suy-play"
+name = "Suy Play"
+description = "Controle de mídia MPRIS (play/pause, próximo, anterior, repetir) para players do sistema, navegador e KDE Connect."
+license = "MIT"
+version = "0.1.1"
+plugin_api = 59
+icon = "player-play"
+tags = ["media", "bar", "panel"]
+
+[[widget]]
+id = "suy-play"
+entry = "widget.luau"
+
+  [[widget.setting]]
+  key = "glyph"
+  type = "glyph"
+  label_key = "settings.glyph.label"
+  default = "player-play"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 360
+height = "content"
+max_height = 520
+placement = "attached"
+position = "auto"

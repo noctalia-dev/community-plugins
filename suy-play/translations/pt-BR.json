@@ -1,0 +1,19 @@
+{
+  "title": "Suy Play",
+  "no_player": "Nenhum player MPRIS ativo",
+  "unknown_title": "Título desconhecido",
+  "unknown_artist": "Artista desconhecido",
+  "play": "Tocar",
+  "pause": "Pausar",
+  "next": "Próxima",
+  "previous": "Anterior",
+  "loop": "Alternar repetição",
+  "loop_none": "Repetir: desligado",
+  "loop_track": "Repetir: faixa",
+  "loop_playlist": "Repetir: playlist",
+  "settings": {
+    "glyph": {
+      "label": "Ícone na barra"
+    }
+  }
+}
