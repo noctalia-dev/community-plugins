@@ -1,0 +1,48 @@
+# Pinboard — shortcut blocks for Noctalia.
+#
+# One [[desktop_widget]] per shortcut: each instance draws one entry from the
+# user's Desktop folder (honours XDG_DESKTOP_DIR) and launches it on click.
+# Instances are added from the desktop widget editor like any other widget and
+# placed independently. The entry each instance shows is picked with its
+# `target` setting.
+#
+# The plugin only reads the folder: it never creates or modifies files.
+
+id           = "evergaster/pinboard"
+name         = "Pinboard"
+version      = "1.0.2"
+plugin_api   = 51
+author       = "evergaster"
+license      = "MIT"
+icon         = "apps"
+description  = "Pin shortcuts to your desktop: one block per icon from your Desktop folder, launched on click."
+tags         = [ "desktop", "utility" ]
+dependencies = [ "xdg-utils" ]
+
+[[desktop_widget]]
+id    = "icons"
+entry = "icons.luau"
+
+  [[desktop_widget.setting]]
+  key             = "target"
+  type            = "string"
+  label_key       = "settings.target.label"
+  description_key = "settings.target.description"
+  default         = ""
+
+  [[desktop_widget.setting]]
+  key             = "icon_size"
+  type            = "int"
+  label_key       = "settings.icon_size.label"
+  description_key = "settings.icon_size.description"
+  default         = 48
+  min             = 16
+  max             = 256
+  step            = 8
+
+  [[desktop_widget.setting]]
+  key             = "show_name"
+  type            = "bool"
+  label_key       = "settings.show_name.label"
+  description_key = "settings.show_name.description"
+  default         = true
