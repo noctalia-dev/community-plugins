@@ -123,4 +123,11 @@ function M.glyphFor(id)
   return icon
 end
 
+-- Drop per-id glyphs and the materialized source scan so a plugin reload or
+-- panel refresh picks up newly installed or edited plugin manifests.
+function M.clear()
+  cache = {}
+  sources = nil
+end
+
 return M

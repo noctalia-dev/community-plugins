@@ -803,13 +803,14 @@ function onFrameTick(_delta)
     reloadPending = false
     listRev = listRev + 1
     readSettings()
+    plugins.clear()
+    clearRowCache()
 
     local mainPath, tested, fromSystem = config.resolve({ path = configPath })
     local cached = cachedResult(mainPath)
     if cached then
       result, loadError = cached, nil
     else
-      clearRowCache()
       result, loadError = config.load({
         path = configPath,
         scanIncludes = scanIncludes,
