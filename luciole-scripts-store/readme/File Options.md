@@ -27,11 +27,11 @@ conversions skip a file whose target name already exists.
   order), **Reverse**, **Choose in a grid**, or **Choose one by one**. In the
   grid, click the thumbnails in the order they should appear; each click adds
   the next number in the top-left corner, clicking a numbered image removes it
-  and renumbers the rest, and **Merge** is enabled once every image is selected.
-  The grid is resizable: widening shows more thumbnails per row, and narrowing
-  wraps them onto more rows. **Cancel** or Escape aborts. Luciole does not
-  preserve click order, so use one of the choose options for an arbitrary
-  order.
+  and renumbers the rest, and **Merge** is enabled once at least two images are
+  selected. Only the selected images are merged, in that order. The grid is
+  resizable: widening shows more thumbnails per row, and narrowing wraps them
+  onto more rows. **Cancel** or Escape aborts. Luciole does not preserve click
+  order, so use one of the choose options for an arbitrary order.
 - **Convert images to individual PDFs** writes `<name>.pdf` for each image.
 - **Compress images** re-encodes each image at quality 85 with ImageMagick's
   `convert`. A result that is not smaller is deleted and counted as skipped.
@@ -68,7 +68,9 @@ conversions skip a file whose target name already exists.
   chosen order, adding a numbered suffix if that name is taken. It asks for
   **File list order**, **Reverse**, **Choose in a grid**, or **Choose one by
   one**. The grid shows each PDF's first page; clicking thumbnails picks the
-  order, a second click removes and renumbers, and **Cancel** or Escape aborts.
+  order, a second click removes and renumbers, and **Merge** is enabled once at
+  least two PDFs are selected. Only the selected PDFs are merged, in that
+  order. **Cancel** or Escape aborts.
 - **Compress** runs Ghostscript at the level you pick:
   - `screen` (smallest), `ebook` (balanced), `printer` (high quality), or
     `prepress` (highest quality).

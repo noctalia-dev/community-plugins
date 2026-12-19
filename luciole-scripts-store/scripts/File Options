@@ -931,11 +931,12 @@ pdf_thumbnail() {
   [ -s "$2" ] || { rm -f "$2"; return 1; }
 }
 
-# merge_order_gui <thumb-dir> <count> <names-file>: show the thumbnails in a
-# grid. Clicking toggles an image into the order and labels it 1, 2, 3, ... in
-# the top-left. Prints the selected 1-based indices in order; exits 3 on cancel.
+# merge_order_gui <thumb-dir> <count> <names-file> <image|pdf>: show the
+# thumbnails in a grid. Clicking toggles an item into the order and labels it
+# 1, 2, 3, ... in the top-left. Prints the selected 1-based indices in order
+# once at least two items are selected and Merge is pressed; exits 3 on cancel.
 merge_order_gui() {
-  python3 - "$1" "$2" "$3" <<'PY'
+  python3 - "$1" "$2" "$3" "${4:-image}" <<'PY'
 import math
 import os
 import sys
@@ -956,12 +957,16 @@ SPACING = 10
 BORDER = 12
 
 try:
-    thumb_dir, count_s, names_file = sys.argv[1], sys.argv[2], sys.argv[3]
+    thumb_dir, count_s, names_file, kind = (
+        sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4])
     count = int(count_s)
 except Exception:
     sys.exit(2)
 if count < 1:
     sys.exit(2)
+
+item = 'PDF' if kind == 'pdf' else 'image'
+items = 'PDFs' if kind == 'pdf' else 'images'
 
 try:
     with open(names_file, 'rb') as handle:
@@ -969,7 +974,7 @@ try:
 except Exception:
     names = []
 if len(names) < count:
-    names.extend('image %d' % (i + 1) for i in range(len(names), count))
+    names.extend('%s %d' % (item, i + 1) for i in range(len(names), count))
 names = [name.replace('\n', ' ').replace('\r', ' ').replace('\t', ' ')
          for name in names[:count]]
 
@@ -994,15 +999,19 @@ def refresh():
         else:
             badge.hide()
         badge.queue_draw()
-    if len(order) == count:
+    if len(order) == count and len(order) >= 2:
         status.set_text('Order: %s  (press Merge)' %
                         ', '.join(str(i + 1) for i in order))
+    elif len(order) >= 2:
+        status.set_text('Order: %s  (click another or press Merge)' %
+                        ', '.join(str(i + 1) for i in order))
     elif order:
-        status.set_text('Selected %d of %d. Click another image.' %
-                        (len(order), count))
+        status.set_text('Selected 1 of %d. Click at least one more %s.' %
+                        (count, item))
     else:
-        status.set_text('Click images in the order they should appear.')
-    merge_button.set_sensitive(len(order) == count)
+        status.set_text('Click at least 2 %s in the order they should appear.' %
+                        items)
+    merge_button.set_sensitive(len(order) >= 2)
 
 
 def on_badge_draw(widget, cr, index):
@@ -1090,7 +1099,7 @@ def cancel(*_args):
 
 
 def apply(*_args):
-    if len(order) == count:
+    if len(order) >= 2:
         result[0] = list(order)
         window.destroy()
 
@@ -1119,7 +1128,7 @@ def on_key(_widget, event):
     return False
 
 
-window = Gtk.Window(title='Merge image order')
+window = Gtk.Window(title='Merge %s order' % item)
 window.set_resizable(True)
 window.set_position(Gtk.WindowPosition.CENTER)
 window.connect('destroy', lambda *_args: Gtk.main_quit())
@@ -1132,7 +1141,7 @@ window.set_default_size(
     view_h + 150,
 )
 
-header = Gtk.Label(label='Click the images in merge order. Click again to remove one.')
+header = Gtk.Label(label='Click the %s in merge order. Click again to remove one.' % items)
 header.set_xalign(0.0)
 header.set_line_wrap(True)
 
@@ -1160,7 +1169,7 @@ scrolled.set_hexpand(True)
 scrolled.set_size_request(CELL_W, view_h)
 scrolled.add(flow)
 
-status = Gtk.Label(label='Click images in the order they should appear.')
+status = Gtk.Label(label='Click %s in the order they should appear.' % items)
 status.set_xalign(0.0)
 status.set_line_wrap(True)
 
@@ -1202,7 +1211,9 @@ PY
 }
 
 # choose_merge_order <kind> <file>...: store the files in mo_1..mo_N and set
-# mo_order to a permutation of 1..N. The kind is image or pdf and selects the
+# mo_order to a duplicate-free order of at least 2 of them. In file-list,
+# reverse, and one-by-one mode mo_order covers every file; the grid allows
+# merging just the clicked subset. The kind is image or pdf and selects the
 # thumbnail renderer and dialog wording. Luciole passes the selection in
 # file-list order, not the order the items were clicked, so merging asks
 # explicitly.
@@ -1265,7 +1276,7 @@ choose_merge_order() {
         fi
         mo_i=$((mo_i + 1))
       done
-      mo_pick=$(merge_order_gui "$mo_tmp" "$mo_count" "$mo_tmp/names")
+      mo_pick=$(merge_order_gui "$mo_tmp" "$mo_count" "$mo_tmp/names" "$mo_kind")
       mo_rc=$?
       rm -rf -- "$mo_tmp"
       [ "$mo_rc" -eq 3 ] && return 1
@@ -1292,7 +1303,7 @@ choose_merge_order() {
         mo_order="$mo_order $mo_k"
         mo_total=$((mo_total + 1))
       done
-      if [ "$mo_bad" -eq 1 ] || [ "$mo_total" -ne "$mo_count" ]; then
+      if [ "$mo_bad" -eq 1 ] || [ "$mo_total" -lt 2 ]; then
         notify "$tool_title" "Invalid $mo_label order"
         return 1
       fi
