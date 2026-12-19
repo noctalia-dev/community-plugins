@@ -29,7 +29,8 @@ noctalia msg panel-toggle soul/umbriel-keybinds:panel
 The panel caches its last read, so reopening it is instant. On open it checks
 the config, any included files, the config path setting, and whether include
 scanning is enabled; if any of them changed, it re-reads the whole config. Use
-refresh to bypass the cache without closing the panel. Search by key chord,
+refresh to bypass the cache and force a full read without closing the panel;
+refresh also clears cached plugin manifest lookups. Search by key chord,
 action text, program, or group name, and click a group header to collapse it.
 
 ## Settings
@@ -80,6 +81,8 @@ If `config_path` is empty, the plugin uses the first config it finds:
   cache is best-effort: it stores a projected copy of the result, write failures
   are logged and ignored, and the cache never touches your config, included
   files, or desktop entries.
+- Panel open, refresh, and config reload clear cached plugin manifest lookups,
+  so newly installed or edited plugin icons appear without reloading the plugin.
 - The `.desktop` icon index is built once per plugin runtime. New, removed, or
   edited desktop entries appear after a plugin reload; panel refresh and config
   reload do not rescan desktop directories.
