@@ -152,9 +152,15 @@ PY
   fi
 }
 
-# Cropping uses a small GTK 3 dialog driven by PyGObject, because the shell
-# cannot draw a selection rectangle itself. ImageMagick still performs the crop.
+# Cropping and GUI resizing use a small GTK 3 dialog driven by PyGObject,
+# because the shell cannot draw a selection rectangle or controls itself.
+# ImageMagick performs the crop or resize.
 need_gui_crop() {
+  need_imagemagick
+  need_gui_dialog
+}
+
+need_gui_resize() {
   need_imagemagick
   need_gui_dialog
 }
@@ -1267,15 +1273,66 @@ choose_merge_order() {
         [ -n "$mo_name" ] || mo_name="$mo_label $mo_i"
         printf '%s\0' "$mo_name" >> "$mo_tmp/names" \
           || { rm -rf -- "$mo_tmp"; return 1; }
-        if [ "$mo_kind" = pdf ]; then
-          pdf_thumbnail "$mo_f" "$mo_tmp/thumb-$mo_i.png" \
-            >/dev/null 2>&1 || rm -f "$mo_tmp/thumb-$mo_i.png"
-        else
-          imagemagick_thumbnail "$mo_f" "$mo_tmp/thumb-$mo_i.png" \
-            >/dev/null 2>&1 || rm -f "$mo_tmp/thumb-$mo_i.png"
-        fi
         mo_i=$((mo_i + 1))
       done
+      progress 0 "Preparing thumbnails…" "$mo_count $mo_label files"
+      mo_launched=1
+      mo_pending=""
+      mo_p=""
+      mo_stop=0
+      while [ "$mo_launched" -le "$mo_count" ] || [ -n "$mo_pending" ]; do
+        check_state
+        if [ "$cancelled" = 1 ] || [ "$dismissed" = 1 ]; then
+          mo_stop=1
+          break
+        fi
+        mo_active=0
+        for mo_j in $mo_pending; do mo_active=$((mo_active + 1)); done
+        while [ "$mo_launched" -le "$mo_count" ] && [ "$mo_active" -lt 4 ]; do
+          eval "mo_f=\$mo_$mo_launched"
+          (
+            if [ "$mo_kind" = pdf ]; then
+              pdf_thumbnail "$mo_f" "$mo_tmp/thumb-$mo_launched.png" \
+                >/dev/null 2>&1 \
+                || rm -f "$mo_tmp/thumb-$mo_launched.png"
+            else
+              imagemagick_thumbnail "$mo_f" "$mo_tmp/thumb-$mo_launched.png" \
+                >/dev/null 2>&1 \
+                || rm -f "$mo_tmp/thumb-$mo_launched.png"
+            fi
+            : > "$mo_tmp/done-$mo_launched"
+          ) &
+          eval "mo_pid_$mo_launched=\$!"
+          mo_pending="$mo_pending $mo_launched"
+          mo_launched=$((mo_launched + 1))
+          mo_active=$((mo_active + 1))
+        done
+        mo_waiting=""
+        for mo_j in $mo_pending; do
+          if [ -e "$mo_tmp/done-$mo_j" ]; then
+            eval "mo_p=\$mo_pid_$mo_j"
+            wait "$mo_p" 2>/dev/null
+          else
+            mo_waiting="$mo_waiting $mo_j"
+          fi
+        done
+        mo_pending=$mo_waiting
+        [ -n "$mo_pending" ] && sleep 0.05
+      done
+      if [ "$mo_stop" = 1 ]; then
+        for mo_j in $mo_pending; do
+          eval "mo_p=\$mo_pid_$mo_j"
+          kill "$mo_p" 2>/dev/null
+        done
+        for mo_j in $mo_pending; do
+          eval "mo_p=\$mo_pid_$mo_j"
+          wait "$mo_p" 2>/dev/null
+        done
+        rm -rf -- "$mo_tmp"
+        close_progress
+        return 1
+      fi
+      close_progress
       mo_pick=$(merge_order_gui "$mo_tmp" "$mo_count" "$mo_tmp/names" "$mo_kind")
       mo_rc=$?
       rm -rf -- "$mo_tmp"
@@ -1393,11 +1450,13 @@ rotate_image() {
   return 0
 }
 
-# crop_gui <preview.png> <width> <height>: show a GTK 3 window with the preview
-# image, let the user drag a rectangle, and print "x y w h" in original pixel
-# coordinates. Exit 3 when the dialog is cancelled.
+# crop_gui <preview.png> <width> <height> [batch-count]: show a GTK 3 window
+# with the preview image and a mouse-first crop selection. Arrow keys nudge,
+# Shift+arrows resize, handles and aspect presets refine it, and batches offer
+# applying the crop to same-size images. Print "x y w h apply_all" in original
+# pixel coordinates. Exit 3 when the dialog is cancelled.
 crop_gui() {
-  python3 - "$1" "$2" "$3" <<'PY'
+  python3 - "$1" "$2" "$3" "${4:-1}" <<'PY'
 import sys
 try:
     import gi
@@ -1409,6 +1468,7 @@ except Exception as exc:
 
 try:
     preview, orig_w, orig_h = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
+    batch = int(sys.argv[4]) if len(sys.argv) > 4 and sys.argv[4] else 1
 except Exception:
     sys.exit(2)
 
@@ -1426,7 +1486,7 @@ if display is not None:
     if monitor is not None:
         geometry = monitor.get_workarea()
         max_w = max(240, min(max_w, geometry.width - 120))
-        max_h = max(180, min(max_h, geometry.height - 200))
+        max_h = max(180, min(max_h, geometry.height - 320))
 scale = min(1.0, max_w / pw, max_h / ph)
 dw = max(1, int(round(pw * scale)))
 dh = max(1, int(round(ph * scale)))
@@ -1434,8 +1494,11 @@ shown = pixbuf.scale_simple(dw, dh, GdkPixbuf.InterpType.BILINEAR)
 if shown is None:
     sys.exit(2)
 
-state = {'start': None, 'end': None}
-result = [None]
+MIN_SIZE = max(0.25, min(1.0, dw / orig_w, dh / orig_h))
+state = {'start': None, 'end': None, 'mode': None,
+         'origin': (0.0, 0.0), 'drag_rect': None}
+active_ratio = [None]
+result = [None, 0]
 
 
 def clamp(value, low, high):
@@ -1449,9 +1512,14 @@ def selection_box():
     x1, y1 = state['end']
     left, right = sorted((x0, x1))
     top, bottom = sorted((y0, y1))
-    if right - left < 2 or bottom - top < 2:
+    if right - left < 0.25 or bottom - top < 0.25:
         return None
     return left, top, right, bottom
+
+
+def set_selection(rect):
+    state['start'] = (rect[0], rect[1])
+    state['end'] = (rect[2], rect[3])
 
 
 def selection_pixels():
@@ -1466,6 +1534,139 @@ def selection_pixels():
     return x0, y0, x1 - x0, y1 - y0
 
 
+def fit_wh(width, height, ratio):
+    if ratio is None:
+        return width, height
+    if width <= 0 and height <= 0:
+        return width, height
+    if width <= 0:
+        width = height * ratio
+    if height <= 0:
+        height = width / ratio
+    if width / height > ratio:
+        height = width / ratio
+    else:
+        width = height * ratio
+    return width, height
+
+
+def constrain_from_start(start, end, ratio):
+    sx, sy = start
+    ex, ey = end
+    dx, dy = ex - sx, ey - sy
+    if ratio is None:
+        return ex, ey
+    sign_x = 1.0 if dx >= 0 else -1.0
+    sign_y = 1.0 if dy >= 0 else -1.0
+    width, height = abs(dx), abs(dy)
+    if width <= 0 and height <= 0:
+        return start
+    if width <= 0:
+        width = height * ratio
+    elif height <= 0:
+        height = width / ratio
+    else:
+        width, height = fit_wh(width, height, ratio)
+    avail_w = (dw - sx) if sign_x > 0 else sx
+    avail_h = (dh - sy) if sign_y > 0 else sy
+    if width > avail_w:
+        width = avail_w
+        height = width / ratio
+    if height > avail_h:
+        height = avail_h
+        width = height * ratio
+    return sx + sign_x * width, sy + sign_y * height
+
+
+def resize_rect(rect, mode, offset_x, offset_y, ratio):
+    left, top, right, bottom = rect
+    if ratio is None:
+        if 'w' in mode:
+            left = clamp(left + offset_x, 0, right - MIN_SIZE)
+        if 'e' in mode:
+            right = clamp(right + offset_x, left + MIN_SIZE, dw)
+        if 'n' in mode:
+            top = clamp(top + offset_y, 0, bottom - MIN_SIZE)
+        if 's' in mode:
+            bottom = clamp(bottom + offset_y, top + MIN_SIZE, dh)
+        return left, top, right, bottom
+    if mode in ('nw', 'ne', 'sw', 'se'):
+        if mode == 'se':
+            ax, ay, sx, sy = left, top, 1.0, 1.0
+            width = max(MIN_SIZE, right + offset_x - left)
+            height = max(MIN_SIZE, bottom + offset_y - top)
+        elif mode == 'nw':
+            ax, ay, sx, sy = right, bottom, -1.0, -1.0
+            width = max(MIN_SIZE, right - (left + offset_x))
+            height = max(MIN_SIZE, bottom - (top + offset_y))
+        elif mode == 'ne':
+            ax, ay, sx, sy = left, bottom, 1.0, -1.0
+            width = max(MIN_SIZE, right + offset_x - left)
+            height = max(MIN_SIZE, bottom - (top + offset_y))
+        else:
+            ax, ay, sx, sy = right, top, -1.0, 1.0
+            width = max(MIN_SIZE, right - (left + offset_x))
+            height = max(MIN_SIZE, bottom + offset_y - top)
+        width, height = fit_wh(width, height, ratio)
+        avail_w = (dw - ax) if sx > 0 else ax
+        avail_h = (dh - ay) if sy > 0 else ay
+        if width > avail_w:
+            width = avail_w
+            height = width / ratio
+        if height > avail_h:
+            height = avail_h
+            width = height * ratio
+        width = max(MIN_SIZE, width)
+        height = max(MIN_SIZE, height)
+        nx, ny = ax + sx * width, ay + sy * height
+        return min(ax, nx), min(ay, ny), max(ax, nx), max(ay, ny)
+    if mode in ('e', 'w'):
+        if mode == 'e':
+            ax, sx = left, 1.0
+            width = max(MIN_SIZE, right + offset_x - left)
+        else:
+            ax, sx = right, -1.0
+            width = max(MIN_SIZE, right - (left + offset_x))
+        height = width / ratio
+        if height > dh:
+            height = dh
+            width = height * ratio
+        cy = (top + bottom) / 2.0
+        top = clamp(cy - height / 2.0, 0, dh - height)
+        bottom = top + height
+        if sx > 0:
+            left = ax
+            right = left + width
+        else:
+            right = ax
+            left = right - width
+        left = clamp(left, 0, dw - width)
+        right = left + width
+        return left, top, right, bottom
+    if mode == 's':
+        ay, sy = top, 1.0
+        height = max(MIN_SIZE, bottom + offset_y - top)
+    else:
+        ay, sy = bottom, -1.0
+        height = max(MIN_SIZE, bottom - (top + offset_y))
+    width = height * ratio
+    if width > dw:
+        width = dw
+        height = width / ratio
+    cx = (left + right) / 2.0
+    left = clamp(cx - width / 2.0, 0, dw - width)
+    right = left + width
+    if sy > 0:
+        top = ay
+        bottom = top + height
+    else:
+        bottom = ay
+        top = bottom - height
+    top = clamp(top, 0, dh - height)
+    bottom = top + height
+    return left, top, right, bottom
+
+
 def refresh():
     area.queue_draw()
     pixels = selection_pixels()
@@ -1476,28 +1677,146 @@ def refresh():
         size_label.set_text('Selection: %d x %d px' % (pixels[2], pixels[3]))
 
 
+def hit_handle(x, y, rect):
+    left, top, right, bottom = rect
+    cx, cy = (left + right) / 2.0, (top + bottom) / 2.0
+    handles = [
+        ('nw', left, top), ('ne', right, top),
+        ('sw', left, bottom), ('se', right, bottom),
+        ('n', cx, top), ('s', cx, bottom),
+        ('w', left, cy), ('e', right, cy),
+    ]
+    for name, hx, hy in handles:
+        if abs(x - hx) <= 10 and abs(y - hy) <= 10:
+            return name
+    return None
+
+
 def on_drag_begin(_gesture, start_x, start_y):
-    state['start'] = (clamp(start_x, 0, dw), clamp(start_y, 0, dh))
-    state['end'] = state['start']
+    x, y = clamp(start_x, 0, dw), clamp(start_y, 0, dh)
+    rect = selection_box()
+    state['origin'] = (x, y)
+    if rect is not None:
+        handle = hit_handle(x, y, rect)
+        if handle is not None:
+            state['mode'] = handle
+            state['drag_rect'] = rect
+            return
+        if rect[0] <= x <= rect[2] and rect[1] <= y <= rect[3]:
+            state['mode'] = 'move'
+            state['drag_rect'] = rect
+            return
+    state['mode'] = 'new'
+    state['start'] = (x, y)
+    state['end'] = (x, y)
     refresh()
 
 
 def on_drag_update(_gesture, offset_x, offset_y):
-    if state['start'] is None:
+    mode = state['mode']
+    if mode is None:
         return
-    start_x, start_y = state['start']
-    state['end'] = (clamp(start_x + offset_x, 0, dw),
-                    clamp(start_y + offset_y, 0, dh))
+    ox, oy = state['origin']
+    if mode == 'new':
+        raw = (clamp(ox + offset_x, 0, dw), clamp(oy + offset_y, 0, dh))
+        state['end'] = constrain_from_start(state['start'], raw,
+                                            active_ratio[0])
+    elif mode == 'move':
+        left, top, right, bottom = state['drag_rect']
+        dx = clamp(offset_x, -left, dw - right)
+        dy = clamp(offset_y, -top, dh - bottom)
+        set_selection((left + dx, top + dy, right + dx, bottom + dy))
+    else:
+        set_selection(resize_rect(state['drag_rect'], mode, offset_x, offset_y,
+                                  active_ratio[0]))
     refresh()
 
 
-def on_drag_end(_gesture, offset_x, offset_y):
-    if state['start'] is None:
+def on_drag_end(gesture, offset_x, offset_y):
+    on_drag_update(gesture, offset_x, offset_y)
+    state['mode'] = None
+
+
+def nudge(key):
+    rect = selection_box()
+    if rect is None:
         return
-    start_x, start_y = state['start']
-    state['end'] = (clamp(start_x + offset_x, 0, dw),
-                    clamp(start_y + offset_y, 0, dh))
+    left, top, right, bottom = rect
+    width, height = right - left, bottom - top
+    step_x, step_y = dw / orig_w, dh / orig_h
+    dx = -step_x if key == 'Left' else step_x if key == 'Right' else 0
+    dy = -step_y if key == 'Up' else step_y if key == 'Down' else 0
+    left = clamp(left + dx, 0, max(0, dw - width))
+    top = clamp(top + dy, 0, max(0, dh - height))
+    set_selection((left, top, left + width, top + height))
+
+
+def keyboard_resize(key):
+    rect = selection_box()
+    if rect is None:
+        return
+    left, top, right, bottom = rect
+    width, height = right - left, bottom - top
+    step_x, step_y = dw / orig_w, dh / orig_h
+    max_w, max_h = dw - left, dh - top
+    ratio = active_ratio[0]
+    if ratio is None:
+        if key == 'Right':
+            width = min(max_w, width + step_x)
+        elif key == 'Left':
+            width = max(step_x, width - step_x)
+        elif key == 'Down':
+            height = min(max_h, height + step_y)
+        else:
+            height = max(step_y, height - step_y)
+    else:
+        max_rw = min(max_w, max_h * ratio)
+        min_w = max(step_x, step_y * ratio)
+        if key in ('Right', 'Left'):
+            if key == 'Right':
+                width = min(max_rw, width + step_x)
+            else:
+                width = max(min_w, width - step_x)
+            width = clamp(width, min_w, max_rw)
+            height = width / ratio
+        else:
+            max_rh = max_rw / ratio
+            min_h = min_w / ratio
+            if key == 'Down':
+                height = min(max_rh, height + step_y)
+            else:
+                height = max(min_h, height - step_y)
+            height = clamp(height, min_h, max_rh)
+            width = height * ratio
+    set_selection((left, top, left + width, top + height))
+
+
+def enforce_ratio():
+    ratio = active_ratio[0]
+    rect = selection_box()
+    if ratio is None or rect is None:
+        return
+    left, top, right, bottom = rect
+    width, height = max(MIN_SIZE, right - left), max(MIN_SIZE, bottom - top)
+    width, height = fit_wh(width, height, ratio)
+    if width > dw - left:
+        width = dw - left
+        height = width / ratio
+    if height > dh - top:
+        height = dh - top
+        width = height * ratio
+    width = max(MIN_SIZE, width)
+    height = max(MIN_SIZE, height)
+    set_selection((left, top, left + width, top + height))
+
+
+def on_aspect_toggled(button, ratio):
+    if not button.get_active():
+        return
+    active_ratio[0] = ratio
+    enforce_ratio()
     refresh()
+    area.grab_focus()
 
 
 def on_draw(_widget, cr):
@@ -1517,8 +1836,20 @@ def on_draw(_widget, cr):
         cr.set_source_rgb(1, 1, 1)
         cr.set_line_width(1)
         cr.set_dash([4, 3])
-        cr.rectangle(left + 0.5, top + 0.5, right - left - 1, bottom - top - 1)
+        cr.rectangle(left + 0.5, top + 0.5, right - left - 1,
+                     bottom - top - 1)
         cr.stroke()
+        cr.set_dash([])
+        cx, cy = (left + right) / 2.0, (top + bottom) / 2.0
+        for hx, hy in ((left, top), (right, top), (left, bottom),
+                       (right, bottom), (cx, top), (cx, bottom),
+                       (left, cy), (right, cy)):
+            cr.set_source_rgb(0.08, 0.08, 0.10)
+            cr.rectangle(hx - 5, hy - 5, 10, 10)
+            cr.fill()
+            cr.set_source_rgb(1, 1, 1)
+            cr.rectangle(hx - 4, hy - 4, 8, 8)
+            cr.fill()
     return False
 
 
@@ -1530,6 +1861,8 @@ def apply(*_args):
     pixels = selection_pixels()
     if pixels is not None:
         result[0] = pixels
+        result[1] = 1 if (apply_all_check is not None
+                          and apply_all_check.get_active()) else 0
         window.destroy()
 
 
@@ -1540,6 +1873,15 @@ def on_key(_widget, event):
         return True
     if key in ('Return', 'KP_Enter'):
         apply()
+        return True
+    if key in ('Left', 'Right', 'Up', 'Down'):
+        shift = bool(event.state & Gdk.ModifierType.SHIFT_MASK)
+        if selection_box() is not None:
+            if shift:
+                keyboard_resize(key)
+            else:
+                nudge(key)
+            refresh()
         return True
     return False
 
@@ -1552,6 +1894,7 @@ window.connect('destroy', lambda *_args: Gtk.main_quit())
 
 area = Gtk.DrawingArea()
 area.set_size_request(dw, dh)
+area.set_can_focus(True)
 area.set_halign(Gtk.Align.START)
 area.set_valign(Gtk.Align.START)
 area.connect('draw', on_draw)
@@ -1575,6 +1918,34 @@ drag.connect('drag-begin', on_drag_begin)
 drag.connect('drag-update', on_drag_update)
 drag.connect('drag-end', on_drag_end)
 
+aspect_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+aspect_label = Gtk.Label(label='Aspect:')
+aspect_label.set_size_request(60, -1)
+aspect_label.set_xalign(0.0)
+aspect_row.pack_start(aspect_label, False, False, 0)
+aspect_buttons = []
+first_aspect = None
+for label, ratio in (('Free', None), ('1:1', 1.0), ('4:3', 4.0 / 3.0),
+                     ('3:2', 1.5), ('16:9', 16.0 / 9.0)):
+    if first_aspect is None:
+        button = Gtk.RadioButton.new_with_label_from_widget(None, label)
+        first_aspect = button
+    else:
+        button = Gtk.RadioButton.new_with_label_from_widget(first_aspect, label)
+    button.set_size_request(64, 28)
+    button.connect('toggled', on_aspect_toggled, ratio)
+    aspect_buttons.append(button)
+    aspect_row.pack_start(button, False, False, 0)
+
+help_label = Gtk.Label(
+    label='Arrows nudge; Shift+arrows resize. Drag handles to adjust.')
+help_label.set_xalign(0.0)
+
+apply_all_check = None
+if batch > 1:
+    apply_all_check = Gtk.CheckButton(
+        label='Apply this crop to all same-size images')
+
 size_label = Gtk.Label(label='Drag to select the area to keep')
 size_label.set_xalign(0.0)
 cancel_button = Gtk.Button(label='Cancel')
@@ -1590,16 +1961,22 @@ buttons.pack_start(crop_button, False, False, 0)
 
 box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
 box.pack_start(area, False, False, 0)
+box.pack_start(aspect_row, False, False, 0)
+box.pack_start(help_label, False, False, 0)
+if apply_all_check is not None:
+    box.pack_start(apply_all_check, False, False, 0)
 box.pack_start(buttons, False, False, 0)
 window.add(box)
 window.connect('key-press-event', on_key)
 window.show_all()
 window.present()
+area.grab_focus()
 Gtk.main()
 
 if result[0] is None:
     sys.exit(3)
-print('%d %d %d %d' % result[0])
+print('%d %d %d %d %d' % (result[0][0], result[0][1], result[0][2],
+                         result[0][3], result[1]))
 PY
 }
 
@@ -1649,48 +2026,58 @@ crop_output_ext() {
   printf '%s\n' "$_co_ext"
 }
 
-# crop_image <source> <output>: preview the image in a GTK dialog, map the
-# dragged rectangle back to original pixels, and write the crop. Returns 2 when
-# the dialog is cancelled and 1 for any failure; the source is never modified.
+# crop_image <source> <output> [batch-count]: preview the image in a GTK
+# dialog, map the dragged rectangle back to original pixels, and write the
+# crop. Later images with the same dimensions reuse the last geometry when the
+# user chose to apply it to the batch. Returns 2 when the dialog is cancelled
+# and 1 for any failure; the source is never modified.
 crop_image() {
   _ci_src=$1
   _ci_out=$2
-  _ci_tmp=$(mktemp -d) || return 1
-  _ci_preview="$_ci_tmp/preview.png"
+  _ci_total=${3:-1}
   _ci_dims=$(oriented_dims "$_ci_src")
   _ci_ow=""; _ci_oh=""
   IFS=' ' read -r _ci_ow _ci_oh <<EOF
 $_ci_dims
 EOF
-  case $_ci_ow in ''|*[!0-9]*) rm -rf -- "$_ci_tmp"; return 1 ;; esac
-  case $_ci_oh in ''|*[!0-9]*) rm -rf -- "$_ci_tmp"; return 1 ;; esac
+  case $_ci_ow in ''|*[!0-9]*) return 1 ;; esac
+  case $_ci_oh in ''|*[!0-9]*) return 1 ;; esac
   if [ "$_ci_ow" -lt 1 ] || [ "$_ci_oh" -lt 1 ]; then
-    rm -rf -- "$_ci_tmp"
     return 1
   fi
-  if command -v magick >/dev/null 2>&1; then
-    magick "$_ci_src" -auto-orient -delete 1--1 -resize '2200x1500>' \
-      "$_ci_preview" >/dev/null 2>&1 || { rm -rf -- "$_ci_tmp"; return 1; }
+
+  _ci_geom=""
+  if [ -n "$crop_cache_dims" ] && [ "$crop_cache_dims" = "$_ci_ow $_ci_oh" ] \
+    && [ -n "$crop_cache_geom" ]; then
+    _ci_geom=$crop_cache_geom
   else
-    convert "$_ci_src" -auto-orient -delete 1--1 -resize '2200x1500>' \
-      "$_ci_preview" >/dev/null 2>&1 || { rm -rf -- "$_ci_tmp"; return 1; }
+    _ci_tmp=$(mktemp -d) || return 1
+    _ci_preview="$_ci_tmp/preview.png"
+    if command -v magick >/dev/null 2>&1; then
+      magick "$_ci_src" -auto-orient -delete 1--1 -resize '2200x1500>' \
+        "$_ci_preview" >/dev/null 2>&1 || { rm -rf -- "$_ci_tmp"; return 1; }
+    else
+      convert "$_ci_src" -auto-orient -delete 1--1 -resize '2200x1500>' \
+        "$_ci_preview" >/dev/null 2>&1 || { rm -rf -- "$_ci_tmp"; return 1; }
+    fi
+    _ci_geom=$(crop_gui "$_ci_preview" "$_ci_ow" "$_ci_oh" "$_ci_total")
+    _ci_rc=$?
+    rm -rf -- "$_ci_tmp"
+    [ "$_ci_rc" -eq 3 ] && return 2
+    if [ "$_ci_rc" -ne 0 ] || [ -z "$_ci_geom" ]; then
+      return 1
+    fi
   fi
 
-  _ci_geom=$(crop_gui "$_ci_preview" "$_ci_ow" "$_ci_oh")
-  _ci_rc=$?
-  rm -rf -- "$_ci_tmp"
-  [ "$_ci_rc" -eq 3 ] && return 2
-  if [ "$_ci_rc" -ne 0 ] || [ -z "$_ci_geom" ]; then
-    return 1
-  fi
-
-  _ci_x=""; _ci_y=""; _ci_w=""; _ci_h=""
-  IFS=' ' read -r _ci_x _ci_y _ci_w _ci_h <<EOF
+  _ci_x=""; _ci_y=""; _ci_w=""; _ci_h=""; _ci_apply=""
+  IFS=' ' read -r _ci_x _ci_y _ci_w _ci_h _ci_apply <<EOF
 $_ci_geom
 EOF
   for _ci_v in "$_ci_x" "$_ci_y" "$_ci_w" "$_ci_h"; do
     case $_ci_v in ''|*[!0-9]*) return 1 ;; esac
   done
+  _ci_apply=${_ci_apply:-0}
+  case $_ci_apply in 0|1) ;; *) return 1 ;; esac
   if [ "$_ci_w" -lt 1 ] || [ "$_ci_h" -lt 1 ] \
     || [ "$_ci_x" -ge "$_ci_ow" ] || [ "$_ci_y" -ge "$_ci_oh" ] \
     || [ $((_ci_x + _ci_w)) -gt "$_ci_ow" ] \
@@ -1701,7 +2088,331 @@ EOF
   imagemagick_crop "$_ci_src" \
     "${_ci_w}x${_ci_h}+${_ci_x}+${_ci_y}" "$_ci_out" || return 1
   [ -s "$_ci_out" ] || return 1
+  if [ "$_ci_apply" = 1 ] && [ "$_ci_total" -gt 1 ]; then
+    crop_cache_dims="$_ci_ow $_ci_oh"
+    crop_cache_geom="$_ci_x $_ci_y $_ci_w $_ci_h"
+  fi
   return 0
+}
+
+# resize_gui <width> <height>: GTK 3 dialog for percentage presets,
+# max-long-edge presets, or exact dimensions with an aspect-ratio lock. Print
+# the chosen resize rule and exit 3 when cancelled.
+resize_gui() {
+  python3 - "$1" "$2" <<'PY'
+import sys
+try:
+    import gi
+    gi.require_version('Gtk', '3.0')
+    from gi.repository import Gtk, Gdk
+except Exception as exc:
+    print(exc, file=sys.stderr)
+    sys.exit(2)
+
+try:
+    orig_w, orig_h = int(sys.argv[1]), int(sys.argv[2])
+except Exception:
+    sys.exit(2)
+if orig_w < 1 or orig_h < 1:
+    sys.exit(2)
+
+result = [None]
+mode_meta = []
+
+
+def size_for(mode, a, b, no_up):
+    if mode == 'percent':
+        return (max(1, int(orig_w * a / 100.0 + 0.5)),
+                max(1, int(orig_h * a / 100.0 + 0.5)))
+    if mode == 'max':
+        longest = max(orig_w, orig_h)
+        if no_up and longest <= a:
+            return orig_w, orig_h
+        scale = a / float(longest)
+        return (max(1, int(orig_w * scale + 0.5)),
+                max(1, int(orig_h * scale + 0.5)))
+    width, height = a, b
+    if no_up:
+        width = min(width, orig_w)
+        height = min(height, orig_h)
+    return max(1, width), max(1, height)
+
+
+def current_rule():
+    for button, mode, a, b in mode_meta:
+        if button.get_active():
+            no_up = 1 if no_upscale.get_active() else 0
+            if mode == 'exact':
+                width = int(round(width_spin.get_value()))
+                height = int(round(height_spin.get_value()))
+                if width < 1 or height < 1:
+                    return None
+                return mode, width, height, no_up
+            return mode, a, b, no_up
+    return None
+
+
+def update_preview(*_args):
+    rule = current_rule()
+    if rule is None:
+        output_label.set_text('Output: invalid size')
+        resize_button.set_sensitive(False)
+        return
+    mode, a, b, no_up = rule
+    width, height = size_for(mode, a, b, no_up)
+    resize_button.set_sensitive(True)
+    if width == orig_w and height == orig_h:
+        output_label.set_text('Output: %d x %d px (unchanged)' %
+                              (width, height))
+    else:
+        output_label.set_text('Output: %d x %d px' % (width, height))
+
+
+updating = [False]
+
+
+def on_width_changed(spin):
+    if updating[0]:
+        return
+    if lock_check.get_active():
+        updating[0] = True
+        width = max(1, int(round(spin.get_value())))
+        height = max(1, int(round(width * orig_h / float(orig_w))))
+        height_spin.set_value(height)
+        updating[0] = False
+    update_preview()
+
+
+def on_height_changed(spin):
+    if updating[0]:
+        return
+    if lock_check.get_active():
+        updating[0] = True
+        height = max(1, int(round(spin.get_value())))
+        width = max(1, int(round(height * orig_w / float(orig_h))))
+        width_spin.set_value(width)
+        updating[0] = False
+    update_preview()
+
+
+def on_lock_toggled(button):
+    if button.get_active() and not updating[0]:
+        on_width_changed(width_spin)
+    else:
+        update_preview()
+
+
+def add_mode(parent, label, mode, a, b, width=64):
+    global first_mode
+    if first_mode is None:
+        button = Gtk.RadioButton.new_with_label_from_widget(None, label)
+        first_mode = button
+        button.set_active(True)
+    else:
+        button = Gtk.RadioButton.new_with_label_from_widget(first_mode, label)
+    button.set_size_request(width, 28)
+    button.connect('toggled', update_preview)
+    mode_meta.append((button, mode, a, b))
+    parent.pack_start(button, False, False, 0)
+    return button
+
+
+def make_row(title):
+    row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+    label = Gtk.Label(label=title)
+    label.set_size_request(112, -1)
+    label.set_xalign(0.0)
+    row.pack_start(label, False, False, 0)
+    return row
+
+
+def cancel(*_args):
+    window.destroy()
+
+
+def apply(*_args):
+    if result[0] is not None:
+        return
+    width_spin.update()
+    height_spin.update()
+    rule = current_rule()
+    if rule is None:
+        return
+    mode, a, b, no_up = rule
+    if mode == 'exact':
+        result[0] = 'exact %d %d %d' % (a, b, no_up)
+    else:
+        result[0] = '%s %d %d' % (mode, a, no_up)
+    window.destroy()
+
+
+def on_key(_widget, event):
+    key = Gdk.keyval_name(event.keyval) or ''
+    if key == 'Escape':
+        cancel()
+        return True
+    if key in ('Return', 'KP_Enter'):
+        apply()
+        return True
+    return False
+
+
+window = Gtk.Window(title='Resize image')
+window.set_resizable(False)
+window.set_border_width(8)
+window.set_position(Gtk.WindowPosition.CENTER)
+window.connect('destroy', lambda *_args: Gtk.main_quit())
+
+box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+source_label = Gtk.Label(label='Source: %d x %d px' % (orig_w, orig_h))
+source_label.set_xalign(0.0)
+box.pack_start(source_label, False, False, 0)
+
+first_mode = None
+pct_row = make_row('Percentage:')
+add_mode(pct_row, '75%', 'percent', 75, 0)
+add_mode(pct_row, '50%', 'percent', 50, 0)
+add_mode(pct_row, '25%', 'percent', 25, 0)
+box.pack_start(pct_row, False, False, 0)
+
+max_row = make_row('Max long edge:')
+add_mode(max_row, '1920 px', 'max', 1920, 0, 88)
+add_mode(max_row, '1280 px', 'max', 1280, 0, 88)
+add_mode(max_row, '800 px', 'max', 800, 0, 88)
+box.pack_start(max_row, False, False, 0)
+
+exact_row = make_row('Exact size:')
+add_mode(exact_row, 'Exact', 'exact', 0, 0, 68)
+width_spin = Gtk.SpinButton.new_with_range(1, 1000000, 1)
+width_spin.set_numeric(True)
+width_spin.set_value(orig_w)
+width_spin.set_width_chars(6)
+exact_row.pack_start(width_spin, False, False, 0)
+exact_row.pack_start(Gtk.Label(label='x'), False, False, 0)
+height_spin = Gtk.SpinButton.new_with_range(1, 1000000, 1)
+height_spin.set_numeric(True)
+height_spin.set_value(orig_h)
+height_spin.set_width_chars(6)
+exact_row.pack_start(height_spin, False, False, 0)
+exact_row.pack_start(Gtk.Label(label='px'), False, False, 0)
+lock_check = Gtk.CheckButton(label='Lock aspect ratio')
+lock_check.set_active(True)
+exact_row.pack_start(lock_check, False, False, 0)
+box.pack_start(exact_row, False, False, 0)
+
+no_upscale = Gtk.CheckButton(label='Do not upscale')
+no_upscale.set_active(True)
+box.pack_start(no_upscale, False, False, 0)
+
+output_label = Gtk.Label(label='')
+output_label.set_xalign(0.0)
+box.pack_start(output_label, False, False, 0)
+
+cancel_button = Gtk.Button(label='Cancel')
+cancel_button.connect('clicked', cancel)
+resize_button = Gtk.Button(label='Resize')
+resize_button.connect('clicked', apply)
+buttons = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+buttons.set_halign(Gtk.Align.END)
+buttons.pack_start(cancel_button, False, False, 0)
+buttons.pack_start(resize_button, False, False, 0)
+box.pack_start(buttons, False, False, 0)
+
+width_spin.connect('value-changed', on_width_changed)
+height_spin.connect('value-changed', on_height_changed)
+width_spin.connect('activate', apply)
+height_spin.connect('activate', apply)
+lock_check.connect('toggled', on_lock_toggled)
+no_upscale.connect('toggled', update_preview)
+update_preview()
+
+window.add(box)
+window.connect('key-press-event', on_key)
+window.show_all()
+window.present()
+first_mode.grab_focus()
+Gtk.main()
+
+if result[0] is None:
+    sys.exit(3)
+print(result[0])
+PY
+}
+
+# parse_resize_rule <rule>: validate a resize rule from resize_gui and set
+# resize_mode, resize_a, resize_b, resize_noup.
+parse_resize_rule() {
+  resize_mode=""; resize_a=""; resize_b="0"; resize_noup="1"
+  set -- $1
+  resize_mode=${1:-}
+  case $resize_mode in
+    percent|max)
+      [ $# -eq 3 ] || return 1
+      resize_a=$2; resize_noup=$3
+      ;;
+    exact)
+      [ $# -eq 4 ] || return 1
+      resize_a=$2; resize_b=$3; resize_noup=$4
+      ;;
+    *) return 1 ;;
+  esac
+  for _pr_v in "$resize_a" "$resize_b" "$resize_noup"; do
+    case $_pr_v in ''|*[!0-9]*) return 1 ;; esac
+  done
+  case $resize_noup in 0|1) ;; *) return 1 ;; esac
+  case $resize_mode in
+    percent)
+      [ "$resize_a" -ge 1 ] && [ "$resize_a" -le 100 ] || return 1 ;;
+    max)
+      [ "$resize_a" -ge 1 ] || return 1 ;;
+    exact)
+      [ "$resize_a" -ge 1 ] && [ "$resize_b" -ge 1 ] || return 1 ;;
+  esac
+  return 0
+}
+
+# resize_calc <width> <height>: apply the parsed resize rule and set
+# resize_out_w/resize_out_h using half-up integer rounding.
+resize_calc() {
+  _rc_w=$1; _rc_h=$2
+  case $_rc_w in ''|*[!0-9]*) return 1 ;; esac
+  case $_rc_h in ''|*[!0-9]*) return 1 ;; esac
+  [ "$_rc_w" -ge 1 ] && [ "$_rc_h" -ge 1 ] || return 1
+  _rc_out=$(awk -v w="$_rc_w" -v h="$_rc_h" -v mode="$resize_mode" \
+    -v a="$resize_a" -v b="$resize_b" -v noup="$resize_noup" 'BEGIN {
+      if (mode == "percent") {
+        ow = int(w * a / 100 + 0.5); oh = int(h * a / 100 + 0.5)
+      } else if (mode == "max") {
+        longest = (w > h ? w : h)
+        if (noup == 1 && longest <= a) { ow = w; oh = h }
+        else {
+          scale = a / longest
+          ow = int(w * scale + 0.5); oh = int(h * scale + 0.5)
+        }
+      } else {
+        ow = a; oh = b
+        if (noup == 1) { if (ow > w) ow = w; if (oh > h) oh = h }
+      }
+      if (ow < 1) ow = 1
+      if (oh < 1) oh = 1
+      printf "%d %d", ow, oh
+    }') || return 1
+  resize_out_w=""; resize_out_h=""
+  IFS=' ' read -r resize_out_w resize_out_h <<EOF
+$_rc_out
+EOF
+  case $resize_out_w in ''|*[!0-9]*) return 1 ;; esac
+  case $resize_out_h in ''|*[!0-9]*) return 1 ;; esac
+  [ "$resize_out_w" -ge 1 ] && [ "$resize_out_h" -ge 1 ] || return 1
+  return 0
+}
+
+imagemagick_resize() {
+  if command -v magick >/dev/null 2>&1; then
+    magick "$1" -auto-orient -resize "${2}x${3}!" +repage "$4"
+  else
+    convert "$1" -auto-orient -resize "${2}x${3}!" +repage "$4"
+  fi
 }
 
 process_images() {
@@ -1718,6 +2429,7 @@ process_images() {
 Compress images
 Rotate images
 Crop images
+Resize images
 Convert image format"
   [ $# -ge 2 ] && actions="Merge images into PDF
 $actions"
@@ -1739,6 +2451,34 @@ Custom angle") || exit 0
       esac
       ;;
     "Crop images") need_gui_crop ;;
+    "Resize images")
+      need_gui_resize
+      _ri_dims=$(oriented_dims "$1")
+      _ri_w=""; _ri_h=""
+      IFS=' ' read -r _ri_w _ri_h <<EOF
+$_ri_dims
+EOF
+      case $_ri_w in ''|*[!0-9]*) notify "$tool_title" "Resize failed"; return 1 ;; esac
+      case $_ri_h in ''|*[!0-9]*) notify "$tool_title" "Resize failed"; return 1 ;; esac
+      if [ "$_ri_w" -lt 1 ] || [ "$_ri_h" -lt 1 ]; then
+        notify "$tool_title" "Resize failed"
+        return 1
+      fi
+      resize_rule=$(resize_gui "$_ri_w" "$_ri_h")
+      _ri_rc=$?
+      if [ "$_ri_rc" -eq 3 ]; then
+        notify "$tool_title" "Resize cancelled"
+        return 0
+      fi
+      if [ "$_ri_rc" -ne 0 ] || [ -z "$resize_rule" ]; then
+        notify "$tool_title" "Resize failed"
+        return 1
+      fi
+      if ! parse_resize_rule "$resize_rule"; then
+        notify "$tool_title" "Invalid resize settings"
+        return 1
+      fi
+      ;;
     "Convert image format")
       need magick
       img_formats=$(magick -list format | awk '{ for (i = 2; i <= 3; i++) if ($i ~ /^[r-]w[+-]$/) { f = $1; gsub(/\*/, "", f); print tolower(f); next } }' | sort -u)
@@ -1771,6 +2511,7 @@ Custom angle") || exit 0
     fi
   else
     total=$#; idx=0
+    crop_cache_dims=""; crop_cache_geom=""
     for f in "$@"; do
       idx=$((idx + 1))
       check_state; [ "$cancelled" = 1 ] && break
@@ -1811,7 +2552,7 @@ Custom angle") || exit 0
           ext=$(crop_output_ext "$f")
           out=$(unique_file "$dir/$base-cropped${ext:+.$ext}") \
             || { fail=$((fail + 1)); continue; }
-          crop_image "$f" "$out"
+          crop_image "$f" "$out" "$total"
           rc=$?
           if [ "$rc" -eq 0 ]; then
             ok=$((ok + 1))
@@ -1827,6 +2568,36 @@ Custom angle") || exit 0
             notify "$tool_title" "Crop failed: $label"
           fi
           continue
+          ;;
+        "Resize images")
+          ext=$(crop_output_ext "$f")
+          out=$(unique_file "$dir/$base-resized${ext:+.$ext}") \
+            || { fail=$((fail + 1)); continue; }
+          _ri_dims=$(oriented_dims "$f")
+          _ri_w=""; _ri_h=""
+          IFS=' ' read -r _ri_w _ri_h <<EOF
+$_ri_dims
+EOF
+          case $_ri_w in ''|*[!0-9]*)
+            rm -f "$out"; fail=$((fail + 1))
+            notify "$tool_title" "Resize failed: $label"; continue ;;
+          esac
+          case $_ri_h in ''|*[!0-9]*)
+            rm -f "$out"; fail=$((fail + 1))
+            notify "$tool_title" "Resize failed: $label"; continue ;;
+          esac
+          if [ "$_ri_w" -lt 1 ] || [ "$_ri_h" -lt 1 ] \
+            || ! resize_calc "$_ri_w" "$_ri_h"; then
+            rm -f "$out"; fail=$((fail + 1))
+            notify "$tool_title" "Resize failed: $label"; continue
+          fi
+          if [ "$resize_out_w" -eq "$_ri_w" ] \
+            && [ "$resize_out_h" -eq "$_ri_h" ]; then
+            rm -f "$out"
+            skip=$((skip + 1))
+            continue
+          fi
+          imagemagick_resize "$f" "$resize_out_w" "$resize_out_h" "$out"
           ;;
         "Convert image format")
           out=$(unique_file "$dir/$base.$img_fmt") || { fail=$((fail + 1)); continue; }
@@ -1853,11 +2624,14 @@ Custom angle") || exit 0
 }
 
 if [ "$has_img" = 1 ]; then
-  process_images "$@"
+  (
+    process_images "$@"
+  )
 fi
 
 # --- 2. PROCESS VIDEOS & AUDIOS IF PRESENT ---
 if [ "$has_vid" = 1 ] || [ "$has_aud" = 1 ]; then
+  (
   tool_title="Media Conversion"
   need ffmpeg ffprobe
   # Only offer muxers that write one regular file. Multi-file muxers (image2,
@@ -1955,10 +2729,12 @@ Convert file format") || exit 0
   [ "$has_vid" = 1 ] && [ "$video_mode" = "compress" ] && [ "$has_aud" = 0 ] && media_verb="Compressed"
   summary="$media_verb $converted_n, skipped $skip_n, failed $fail_n"
   offer_trash_originals "Media Convert" "$summary" "$list"
+  )
 fi
 
 # --- 3. PROCESS PDFS IF PRESENT ---
 if [ "$has_pdf" = 1 ]; then
+  (
   tool_title="PDF Tools"
   for f in "$@"; do
     shift
@@ -2069,4 +2845,5 @@ tiff") || exit 0; dpi=$(pick pdf-dpi-usage "Resolution (DPI)" "150
       ;;
     *) offer_trash_originals "$tool_title" "$summary" "$list" ;;
   esac
+  )
 fi

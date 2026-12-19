@@ -61,14 +61,14 @@ that is linked here.
   Umbriel IPC to reuse the current window; `luciole` for the new-window
   fallback; `sshfs` (with the phone's Filesystem plugin enabled) for mounting.
   [Read the guide](readme/Browse%20KDE%20Connect%20Device.md).
-- **File Options** converts, compresses, rotates, crops, merges, and organizes
-  selected files and folders.
+- **File Options** converts, compresses, resizes, rotates, crops, merges, and
+  organizes selected files and folders.
   Dependencies: `sh`, core file utilities (`find`, `file`, `stat`, `mktemp`,
   `setsid`), `noctalia`, and `busctl`. Actions additionally use ImageMagick
   (`magick`/`convert`), `img2pdf`, `ffmpeg`/`ffprobe`, `qpdf`, `pdfinfo`, `gs`,
   `ocrmypdf`, `pdftoppm`, `pdftotext`, and `pdfimages` as needed.
-  `python3` with PyGObject and GTK 3 is required for cropping and the
-  image/PDF merge-order grid; `pdftoppm` builds PDF thumbnails there. `gio` and
+  `python3` with PyGObject and GTK 3 is required for cropping, resizing, and
+  the image/PDF merge-order grid; `pdftoppm` builds PDF thumbnails there. `gio` and
   `dbus-monitor` enable the opt-in **Move originals to Trash** notification
   action, and `flock` is optional for concurrent usage counts.
   [Read the guide](readme/File%20Options.md).

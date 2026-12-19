@@ -16,6 +16,8 @@ conversions skip a file whose target name already exists.
   then PDFs. If every selected item is a real folder (symlinks don't count), the
   folder actions are shown instead.
 - Merge actions appear only when at least two matching files are selected.
+- Pressing Escape in an action menu cancels only that file type's menu; later
+  file-type menus still appear for a mixed selection.
 - Tools that can take a while report overall progress in a notification with a
   **Cancel** button. Cancel and the Trash actions described below need
   `dbus-monitor` to receive clicks; without it the notifications still appear.
@@ -30,8 +32,11 @@ conversions skip a file whose target name already exists.
   and renumbers the rest, and **Merge** is enabled once at least two images are
   selected. Only the selected images are merged, in that order. The grid is
   resizable: widening shows more thumbnails per row, and narrowing wraps them
-  onto more rows. **Cancel** or Escape aborts. Luciole does not preserve click
-  order, so use one of the choose options for an arbitrary order.
+  onto more rows. **Cancel** or Escape aborts. While the grid's thumbnails are
+  being prepared, a **Preparing thumbnails…** notification appears and up to
+  four thumbnails are generated in parallel; cancelling the notification stops
+  preparation without merging. Luciole does not preserve click order, so use
+  one of the choose options for an arbitrary order.
 - **Convert images to individual PDFs** writes `<name>.pdf` for each image.
 - **Compress images** re-encodes each image at quality 85 with ImageMagick's
   `convert`. A result that is not smaller is deleted and counted as skipped.
@@ -40,10 +45,20 @@ conversions skip a file whose target name already exists.
   anticlockwise), then replaces each selected image in place. The original is
   kept if rotation fails, the file mode is preserved, and symlinks are skipped.
 - **Crop images** opens a small GTK window with the selected image. Drag the
-  area to keep and press **Crop** (or Enter); Escape cancels. EXIF orientation is
+  area to keep and press **Crop** (or Enter); Escape cancels. Arrow keys nudge
+  the selection by one original pixel, Shift+arrows resize it, and after the
+  first drag its corner and edge handles can be dragged. Aspect-ratio presets
+  are **Free**, **1:1**, **4:3**, **3:2**, and **16:9**. EXIF orientation is
   applied first, so the preview and result appear upright. The result is written
-  as `<name>-cropped.<ext>` and the original is untouched. Each selected image
-  gets its own dialog; cancelling stops the remaining batch.
+  as `<name>-cropped.<ext>` and the original is untouched. For a batch, check
+  **Apply this crop to all same-size images** to reuse the crop for later
+  images with identical oriented dimensions; different sizes still get their
+  own dialog. Cancelling or pressing Escape stops the remaining batch.
+- **Resize images** opens a GTK dialog with percentage presets (**75%**,
+  **50%**, **25%**), maximum long-edge presets (**1920**, **1280**, **800**
+  px), or exact width and height with **Lock aspect ratio**. **Do not upscale**
+  is on by default. The result is written as `<name>-resized.<ext>`, skipping
+  images whose dimensions would be unchanged; originals are untouched.
 - **Convert image format** asks for a format ImageMagick can write, then writes
   `<name>.<format>`.
 
@@ -124,18 +139,18 @@ Selecting only folders opens a smaller menu:
 ## Output names
 
 Results stay next to their source. The common suffixes are `-compressed`,
-`-ocr`, `-extract`, `-rotated`, `-cropped`, `-pages`, `-images`, and `merged`;
-numbered variants such as `merged-2.pdf` are used instead of overwriting.
-**Rotate images** is the exception: it replaces the original path and keeps its
-mode.
+`-ocr`, `-extract`, `-rotated`, `-cropped`, `-resized`, `-pages`, `-images`,
+and `merged`; numbered variants such as `merged-2.pdf` are used instead of
+overwriting. **Rotate images** is the exception: it replaces the original path
+and keeps its mode.
 
 ## Removing originals
 
 After a successful batch that produced new files, the completion notification
 offers **Move originals to Trash** for the source files. This is available for
-image merge, conversion, compression, cropping, and format conversion, media
-conversion, PDF merge/compress/OCR/split/rotate, and folder compression and
-merging. It is not offered for **Rotate images** because that action replaces the
+image merge, conversion, compression, resizing, cropping, and format conversion,
+media conversion, PDF merge/compress/OCR/split/rotate, and folder compression
+and merging. It is not offered for **Rotate images** because that action replaces the
 original in place, nor for PDF extract actions whose output is only a subset of
 the source.
 
@@ -154,7 +169,7 @@ failing silently.
 | --- | --- |
 | Notifications, Cancel, and Trash actions | `busctl`, `dbus-monitor` |
 | Images | `img2pdf`, `convert` (ImageMagick 6), `magick` (ImageMagick 7) |
-| Crop images or choose image merge order in a grid | ImageMagick and `python3` with PyGObject and GTK 3 |
+| Crop or resize images, or choose image merge order in a grid | ImageMagick and `python3` with PyGObject and GTK 3 |
 | Choose PDF merge order in a grid | `pdftoppm` and `python3` with PyGObject and GTK 3 |
 | Video and audio | `ffmpeg`, `ffprobe` |
 | PDF | `qpdf`, `pdfinfo`, `gs`, `ocrmypdf`, `pdftoppm`, `pdftotext`, `pdfimages` |
