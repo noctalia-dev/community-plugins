@@ -1,44 +1,33 @@
 # Suy Play
 
-Media control widget/panel plugin for **Noctalia Shell v5**.
+Provides a bar widget and interactive media control panel for Noctalia Shell to view playback metadata and control MPRIS media players.
 
-## Plugin ID
-`killerwink/suy-play`
+## Plugin
 
-## Features
-- Bar controls: **previous**, **play**, **pause**, **next**
-- Current media thumbnail (artwork) in the bar when available (MPRIS)
-- Panel with player selection, title/artist, artwork thumbnail, and repeat/loop control
-- Controls system **MPRIS** players (music apps, browser tabs with media, etc.)
-- Supports remote player control via **KDE Connect** (`mprisremote`) when available
+| Field | Value |
+| :--- | :--- |
+| ID | `killerwink/suy-play` |
+| Entries | Bar widget: `suy-play`; panel: `panel` |
 
 ## Requirements
-- `python3` (runs `mediactl.py`)
-- `gdbus` (DBus calls to MPRIS / KDE Connect)
-- `busctl` (lists MPRIS/KDE Connect bus names)
-- A running user D-Bus session (standard on desktop sessions)
 
-External script used by the plugin:
-- `mediactl.py` (included in this plugin directory)
+Install `python3` and `playerctl` on `PATH`.
 
-## IPC Commands
-Toggle/open the panel:
+## Usage
+
+Add the `suy-play` widget to your bar configuration, or toggle the media control panel directly via IPC:
+
 ```bash
 noctalia msg panel-toggle killerwink/suy-play:panel
 ```
 
-Plugin management:
-```bash
-noctalia msg plugins enable killerwink/suy-play
-noctalia msg plugins disable killerwink/suy-play
-```
+## Settings
 
-## Usage
-- Click the artwork/music icon in the bar to open/close the panel.
-- Use the bar buttons for previous/play/pause/next.
-- Use the panel to select a player, control playback, and toggle repeat (MPRIS loop).
+| Setting | Type | Default | Description |
+| :--- | :--- | :--- | :--- |
+| *(Check your `plugin.toml` `[settings]` keys and list them here)* | | | |
 
 ## Notes
-- Repeat/loop cycling works for MPRIS players that expose `LoopStatus`.
-- KDE Connect control depends on the remote device MPRIS plugin being active.
-- Some players do not expose artwork URLs; in that case the music icon fallback is shown.
+
+Uses `mediactl.py` to communicate with active MPRIS players.
+
