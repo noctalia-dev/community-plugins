@@ -1,4 +1,4 @@
-id          = "NeroNozaki/os-icon"
+id          = "neronozaki/os-icon"
 name        = "OS-Icon"
 version     = "1.0.0"
 plugin_api  = 3
@@ -6,6 +6,7 @@ author      = "NeroNozaki"
 license     = "MIT"
 deprecated  = false
 description = "a widget to display an icon based on your operating system"
+tags        = ["bar", "fun", "indicator"]
 
 [[widget]]
 id    = "os-icon"
