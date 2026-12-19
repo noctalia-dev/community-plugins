@@ -251,6 +251,7 @@ render = function()
     controls.hero(tr("action.arrange"), "layout-grid", "onArrange"),
     ui.scroll({ flexGrow = 1, gap = 10 }, body),
     controls.hero(tr("action.advanced"), "settings", "onAdvanced"),
+    controls.hero(tr("action.presets"), "bookmarks", "onPresets"),
   }))
 end
 
@@ -284,6 +285,10 @@ end
 
 function onArrange()
   noctalia.togglePanel("prponkshe/umbriel-displays:arrange")
+end
+
+function onPresets()
+  noctalia.togglePanel("prponkshe/umbriel-displays:presets")
 end
 
 local function enabledCount()
