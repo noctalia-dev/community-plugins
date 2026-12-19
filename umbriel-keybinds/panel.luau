@@ -406,7 +406,7 @@ local function cardHeader(entry)
     ui.glyph({ name = hidden and "chevron-right" or "chevron-down", size = 14, color = "on_surface_variant" }),
     ui.box({ width = 3, height = 16, radius = 2, fill = color }),
     ui.label({ text = entry.name, fontSize = 13, fontWeight = "semibold", flexGrow = 1 }),
-    ui.label({ text = tostring(#entry.rows), fontSize = 11, color = "on_surface_variant" }),
+    ui.label({ text = tostring(entry.count or #entry.rows), fontSize = 11, color = "on_surface_variant" }),
   })
 end
 
@@ -682,6 +682,7 @@ local function advanceFilter(job)
         group = current.group,
         name = current.name,
         index = current.index,
+        count = #current.rows,
         rows = format.compact(current.rows),
       }
       job.shown = job.shown + #current.rows
