@@ -29,8 +29,8 @@ noctalia msg panel-toggle soul/umbriel-keybinds:panel
 The panel caches its last read, so reopening it is instant. On open it checks
 the config, any included files, the config path setting, and whether include
 scanning is enabled; if any of them changed, it re-reads the whole config. Use
-refresh to bypass the cache without closing the panel. Search by shortcut,
-action, program, or group name, and click a group header to collapse it.
+refresh to bypass the cache without closing the panel. Search by key chord,
+action text, program, or group name, and click a group header to collapse it.
 
 ## Settings
 
