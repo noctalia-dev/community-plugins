@@ -219,7 +219,10 @@ local function rankings(view, key, color)
     end
     table.insert(
       tabs,
-      text(scope .. "  ·  " .. tr(grouped and "groups" or "apps"), 11, dim, "bold", 93)
+      ui.column({ tooltip = scope }, {
+        text(tr(grouped and "groups" or "apps"), 12, "on_surface", "bold", 110),
+        text(scope, 11, dim, "normal", 110),
+      })
     )
     heading = ui.row({ gap = 4, align = "center", tooltip = tr("related") }, tabs)
   end

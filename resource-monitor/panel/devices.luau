@@ -3,6 +3,7 @@ local nav = require("./navigation.luau")
 local widgets = require("./widgets.luau")
 local text, dim, tr = widgets.text, widgets.dim, noctalia.tr
 local devices = {}
+local rowHeight, gap = 26, 8
 
 function devices.label(view, name)
   local info = view.linkNames and view.linkNames[name]
@@ -21,7 +22,7 @@ function devices.list(view)
     local ink = active and "primary" or dim
     return ui.row({
       key = "device-" .. id,
-      height = 28,
+      height = rowHeight,
       paddingH = 7,
       align = "center",
       justify = "space_between",
@@ -112,7 +113,7 @@ function devices.list(view)
       table.insert(
         rows,
         ui.row(
-          { height = 20, align = "center", paddingH = 6, tooltip = title },
+          { height = rowHeight, align = "center", paddingH = 6, tooltip = title },
           { text(title, 11, dim, "bold", 153) }
         )
       )
@@ -156,14 +157,15 @@ function devices.list(view)
   end
   -- Constrain the scroll viewport in a parent. A standalone scroll in
   -- the flex sidebar measures its full contents and squeezes the tiles.
-  -- Reserve four row slots at most, including the fixed toggle and scroll insets.
-  local height = math.min(4, #rows + (toggle and 1 or 0)) * 31 + 16
-  return ui.column({ height = height, clip = true, gap = 3, align = "stretch" }, {
+  -- Group headers occupy a full row so revealing a link leaves whole rows above it.
+  local slots = math.min(4, #rows + (toggle and 1 or 0))
+  local height = slots * rowHeight + (slots - 1) * gap + 16 -- 8px scroll inset per side
+  return ui.column({ height = height, clip = true, gap = gap, align = "stretch" }, {
     ui.scroll({
       key = "devices-" .. (view.lines and "disks" or view.links and "net" or "gpu"),
       revealKey = virtualTarget or selected,
       flexGrow = 1,
-      gap = 3,
+      gap = gap,
       align = "stretch",
     }, rows),
     toggle,

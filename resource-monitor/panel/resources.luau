@@ -57,10 +57,27 @@ local function tile(view, card, expandable, compact)
     ui.glyph({ name = icon, size = 15, color = color }),
     text(title, 13, active and color or "on_surface", "bold"),
   })
+  -- With a device list open, fit the reading and sparkline on one row.
+  local reading = missing and text(tr("status." .. caption), 15, dim, "bold")
+    or text(prefix .. number(key, v), compact and 15 or 18, warn(load, "on_surface"), "bold")
+  local spark
+  if not missing then
+    spark = widgets.tiny(
+      view.mini[key],
+      compact and 52 or 158,
+      compact and 18 or 26,
+      warn(load, color),
+      (key == "cpu" or key == "gpu") and 100 or u[key .. "Total"],
+      view.breaks
+    )
+    if compact then
+      reading, spark = widgets.between(reading, spark), nil
+    end
+  end
   return ui.column({
     align = "stretch",
     flexGrow = 1,
-    justify = missing and "start" or "space_between",
+    justify = compact and "center" or missing and "start" or "space_between",
     radius = 13,
     paddingH = 13,
     paddingV = compact and 7 or 12,
@@ -79,16 +96,8 @@ local function tile(view, card, expandable, compact)
         color = dim,
       }),
     }) or text(info, 11, dim)),
-    missing and text(tr("status." .. caption), 15, dim, "bold")
-      or text(prefix .. number(key, v), 18, warn(load, "on_surface"), "bold"),
-    not missing and widgets.tiny(
-      view.mini[key],
-      158,
-      compact and 18 or 26,
-      warn(load, color),
-      (key == "cpu" or key == "gpu") and 100 or u[key .. "Total"],
-      view.breaks
-    ) or nil,
+    reading,
+    spark,
   })
 end
 local function coreRows(view, color)
