@@ -301,6 +301,21 @@ local commands = {}
 local toggledPanels = {}
 local logLines = {}
 local updateInterval = nil
+local deferredHttp = nil
+
+local function deliverHttp(request, callback)
+	if netDown then
+		callback({ ok = false, status = 0, body = "" })
+		return
+	end
+	local status, data = responseFor(request.url)
+	if forcedStatus ~= nil then
+		status = forcedStatus
+		data = nil
+	end
+	local body = data ~= nil and json.encode(data) or ""
+	callback({ ok = status >= 200 and status < 300, status = status, body = body })
+end
 
 local function tr(key, subst)
 	local text = key
@@ -338,17 +353,13 @@ noctalia = {
 	end,
 	http = function(request, callback)
 		requests[#requests + 1] = request
-		if netDown then
-			callback({ ok = false, status = 0, body = "" })
+		if deferredHttp ~= nil then
+			deferredHttp[#deferredHttp + 1] = function()
+				deliverHttp(request, callback)
+			end
 			return true
 		end
-		local status, data = responseFor(request.url)
-		if forcedStatus ~= nil then
-			status = forcedStatus
-			data = nil
-		end
-		local body = data ~= nil and json.encode(data) or ""
-		callback({ ok = status >= 200 and status < 300, status = status, body = body })
+		deliverHttp(request, callback)
 		return true
 	end,
 	togglePanel = function(id)
@@ -1508,6 +1519,570 @@ expect(metaState().auth == "expired", "a 401 expires the session")
 onConfigChanged()
 expect(metaState().auth == "expired", "a settings change does not revive an expired session")
 forcedStatus = nil
+
+print("refused dispatch: cookie validation reports an error instead of hanging")
+for path in pairs(files) do
+	files[path] = nil
+end
+resetFixtures()
+cfg.server = "https://www.newsblur.com"
+watchers = {}
+stateStore["nb.cmd"] = nil
+stateStore["nb.evt"] = nil
+local realHttp = noctalia.http
+local refusedCalls = 0
+noctalia.http = function()
+	refusedCalls = refusedCalls + 1
+	return false
+end
+local refusedValidation = nil
+authMod.validateCookie("https://self.example", "abc", function(valid, result)
+	refusedValidation = { valid = valid, result = result }
+end)
+expect(refusedValidation ~= nil and refusedValidation.valid == false, "validateCookie calls back on a refused dispatch")
+expect(refusedValidation ~= nil and refusedValidation.result.kind == httpMod.KIND.network, "the refusal is reported as a network error")
+local logoutDone = 0
+authMod.logout("https://self.example", "abc", function()
+	logoutDone = logoutDone + 1
+end)
+expect(logoutDone == 1, "logout calls back on a refused dispatch")
+loadEntry("service.luau")
+activeUpdate = update
+command("auth", "auth.cookie", { cookie = "newsblur_sessionid=refused" })
+local refusedSignInReply = stateStore["nb.evt"] or {}
+expect(refusedCalls > 0, "the service tried the validation request")
+expect(refusedSignInReply.ok == false and refusedSignInReply.error == "network", "a refused sign-in replies with network instead of waiting")
+expect(metaState().auth == "signed_out", "a refused sign-in stays signed out")
+expect(metaState().message == "error.network", "a refused sign-in publishes the network error")
+noctalia.http = realHttp
+
+print("account change: stale feed responses do not revive an old account")
+for path in pairs(files) do
+	files[path] = nil
+end
+resetFixtures()
+cfg.server = "https://www.newsblur.com"
+watchers = {}
+stateStore["nb.cmd"] = nil
+stateStore["nb.evt"] = nil
+loadEntry("service.luau")
+activeUpdate = update
+command("auth", "auth.cookie", { cookie = "newsblur_sessionid=stale" })
+expect(metaState().auth == "signed_in", "signed in before the stale feed request")
+tick(6)
+local heldFeedResponses = {}
+deferredHttp = heldFeedResponses
+command("quick", "sync.feeds", {})
+expect(#heldFeedResponses == 1, "the feed request is in flight")
+command("auth", "auth.logout", {})
+expect(metaState().auth == "signed_out", "logout runs while the feed request is in flight")
+expect(files["/data/feeds.json"] == nil, "logout clears the feed snapshot")
+deferredHttp = nil
+for _, deliver in ipairs(heldFeedResponses) do
+	deliver()
+end
+expect(metaState().auth == "signed_out", "a stale feed response does not sign the account back in")
+expect(files["/data/feeds.json"] == nil, "a stale feed response does not save feeds")
+expect(files["/data/meta.json"] == nil, "a stale feed response does not save meta")
+expect(metaState().counts.unread == 0, "a stale feed response does not repopulate counts")
+
+print("account change: stale writes cannot settle a new account's intent")
+for path in pairs(files) do
+	files[path] = nil
+end
+resetFixtures()
+watchers = {}
+stateStore["nb.cmd"] = nil
+stateStore["nb.evt"] = nil
+loadEntry("service.luau")
+activeUpdate = update
+command("auth", "auth.cookie", { cookie = "newsblur_sessionid=first" })
+expect(metaState().auth == "signed_in", "the first account signs in")
+local heldFirstResponses = {}
+deferredHttp = heldFirstResponses
+command("quick", "story.read", { hash = "12:abc123", score = 1, feedId = 12 })
+expect(#heldFirstResponses >= 1, "the first account's read write is in flight")
+command("auth", "auth.logout", {})
+deferredHttp = nil
+command("auth", "auth.cookie", { cookie = "newsblur_sessionid=second" })
+expect(metaState().auth == "signed_in", "the second account signs in")
+local heldSecondResponses = {}
+deferredHttp = heldSecondResponses
+command("quick", "story.read", { hash = "12:123", score = 0, feedId = 34 })
+expect(metaState().queue.reads == 1, "the second account queues one read intent")
+for _, deliver in ipairs(heldFirstResponses) do
+	deliver()
+end
+local storedQueue = decodeMap[files["/data/queue.json"]]
+expect(storedQueue ~= nil and #storedQueue.intents == 1, "the new account's intent survives the old write response")
+expect(storedQueue ~= nil and storedQueue.intents[1].id > 1, "the new account's intent got a fresh id after the reset")
+expect(metaState().auth == "signed_in", "the second account stays signed in")
+deferredHttp = nil
+local remainingSecond = heldSecondResponses
+while #remainingSecond > 0 do
+	table.remove(remainingSecond, 1)()
+end
+expect(metaState().queue.reads == 0, "the new account's write flushes once its turn comes")
+
+print("timeout: an abandoned request's late response is ignored")
+for path in pairs(files) do
+	files[path] = nil
+end
+resetFixtures()
+watchers = {}
+stateStore["nb.cmd"] = nil
+stateStore["nb.evt"] = nil
+loadEntry("service.luau")
+activeUpdate = update
+command("auth", "auth.cookie", { cookie = "newsblur_sessionid=timeout" })
+expect(metaState().auth == "signed_in", "signed in before the timed-out request")
+tick(6)
+local heldTimeoutResponses = {}
+deferredHttp = heldTimeoutResponses
+command("quick", "sync.feeds", {})
+expect(#heldTimeoutResponses == 1, "the feed request is in flight")
+files["/data/feeds.json"] = nil
+files["/data/meta.json"] = nil
+tick(42)
+deferredHttp = nil
+for _, deliver in ipairs(heldTimeoutResponses) do
+	deliver()
+end
+expect(files["/data/feeds.json"] == nil, "a late response after timeout does not save feeds")
+expect(files["/data/meta.json"] == nil, "a late response after timeout does not save meta")
+
+print("scheduler: distinct job keys and queued replacement avoid dropped loads")
+for path in pairs(files) do
+	files[path] = nil
+end
+resetFixtures()
+watchers = {}
+stateStore["nb.cmd"] = nil
+stateStore["nb.evt"] = nil
+loadEntry("service.luau")
+activeUpdate = update
+command("auth", "auth.cookie", { cookie = "newsblur_sessionid=sched" })
+tick(6)
+local heldSched = {}
+deferredHttp = heldSched
+command("quick", "page.load", { kind = "unread", page = 1 })
+expect(#heldSched == 1, "first page load is in flight")
+command("quick", "page.load", { kind = "focus", page = 1 })
+deferredHttp = nil
+while #heldSched > 0 do
+	table.remove(heldSched, 1)()
+end
+tick(2)
+local quickPageAfterSwitch = stateStore["nb.page.quick"]
+expect(quickPageAfterSwitch ~= nil and quickPageAfterSwitch.kind == "focus", "switching tab while a page load is in flight still loads the new tab")
+expect(quickPageAfterSwitch ~= nil and quickPageAfterSwitch.loading == false, "the new tab clears loading after its request finishes")
+
+heldSched = {}
+deferredHttp = heldSched
+command("quick", "page.load", { kind = "unread", page = 1 })
+expect(#heldSched == 1, "page load is in flight before story.load")
+command("quick", "story.load", { hash = "12:abc123" })
+deferredHttp = nil
+while #heldSched > 0 do
+	table.remove(heldSched, 1)()
+end
+tick(2)
+local quickArticleAfterOverlap = stateStore["nb.article.quick"]
+expect(quickArticleAfterOverlap ~= nil and quickArticleAfterOverlap.hash == "12:abc123" and quickArticleAfterOverlap.loading == false, "opening a story while a page load is in flight is not dropped")
+
+print("articles: stale story response does not overwrite a newer open story")
+command("quick", "story.load", { hash = "34:def456" })
+watchers = {}
+stateStore["nb.cmd"] = nil
+stateStore["nb.evt"] = nil
+loadEntry("service.luau")
+activeUpdate = update
+tick(6)
+local heldArticle = {}
+deferredHttp = heldArticle
+command("quick", "story.load", { hash = "12:abc123" })
+expect(#heldArticle == 1, "uncached story A fetch is in flight")
+command("quick", "story.load", { hash = "34:def456" })
+expect(stateStore["nb.article.quick"] ~= nil and stateStore["nb.article.quick"].hash == "34:def456", "cached story B is shown immediately")
+deferredHttp = nil
+while #heldArticle > 0 do
+	table.remove(heldArticle, 1)()
+end
+expect(stateStore["nb.article.quick"] ~= nil and stateStore["nb.article.quick"].hash == "34:def456", "stale story A response does not overwrite story B")
+
+print("expired session: scheduler and queue stop retrying after 401")
+for path in pairs(files) do
+	files[path] = nil
+end
+resetFixtures()
+watchers = {}
+stateStore["nb.cmd"] = nil
+stateStore["nb.evt"] = nil
+loadEntry("service.luau")
+activeUpdate = update
+command("auth", "auth.cookie", { cookie = "newsblur_sessionid=expire" })
+tick(6)
+forcedStatus = 401
+command("quick", "story.read", { hash = "12:abc123", score = 1, feedId = 12 })
+expect(metaState().auth == "expired", "401 on queued write expires the session")
+local countAtExpiry = #requests
+forcedStatus = nil
+tick(20)
+tick(360)
+expect(#requests == countAtExpiry, "no refresh or queue retry requests are sent while expired")
+
+print("replies: stale or abandoned commands still reply")
+for path in pairs(files) do
+	files[path] = nil
+end
+resetFixtures()
+watchers = {}
+stateStore["nb.cmd"] = nil
+stateStore["nb.evt"] = nil
+loadEntry("service.luau")
+activeUpdate = update
+command("auth", "auth.cookie", { cookie = "newsblur_sessionid=replies" })
+tick(6)
+command("quick", "page.load", { kind = "unread", page = 1 })
+local heldMarkOlder = {}
+deferredHttp = heldMarkOlder
+command("quick", "feed.markOlder", { feedId = 12, cutoff = 1796867000 })
+expect(#heldMarkOlder == 1, "feed.markOlder is in flight")
+deferredHttp = nil
+command("auth", "auth.logout", {})
+stateStore["nb.evt"] = nil
+for _, deliver in ipairs(heldMarkOlder) do
+	deliver()
+end
+local markOlderReply = stateStore["nb.evt"] or {}
+expect(markOlderReply.ok == false and markOlderReply.error == "canceled", "stale feed.markOlder still sends a canceled reply")
+
+command("auth", "auth.cookie", { cookie = "newsblur_sessionid=replies2" })
+tick(6)
+command("quick", "page.load", { kind = "unread", page = 1 })
+local heldOriginal = {}
+deferredHttp = heldOriginal
+command("quick", "story.original", { hash = "12:abc123" })
+expect(#heldOriginal == 1, "story.original is in flight")
+stateStore["nb.evt"] = nil
+tick(42)
+deferredHttp = nil
+for _, deliver in ipairs(heldOriginal) do
+	deliver()
+end
+local originalReply = stateStore["nb.evt"] or {}
+expect(originalReply.ok == false and originalReply.error == "canceled", "abandoned story.original still sends a canceled reply")
+
+local clientLib = loadModule("lib/client.luau")
+local timedOutReply = nil
+local testClient = clientLib.new("testpanel", function(msg)
+	timedOutReply = msg
+end)
+local savedCmdWatchers = watchers["nb.cmd"]
+watchers["nb.cmd"] = nil
+testClient.send("feed.markOlder", { feedId = 12, cutoff = 1 })
+watchers["nb.cmd"] = savedCmdWatchers
+clock = clock + 31000
+local expired = testClient.tick()
+expect(expired == true and timedOutReply ~= nil and timedOutReply.ok == false and timedOutReply.error == "timeout", "client watchdog invokes onReply with timeout")
+
+print("restore: stale caches are cleared and hidden when no session exists")
+for path in pairs(files) do
+	files[path] = nil
+end
+resetFixtures()
+watchers = {}
+stateStore["nb.cmd"] = nil
+stateStore["nb.evt"] = nil
+loadEntry("service.luau")
+activeUpdate = update
+command("auth", "auth.cookie", { cookie = "newsblur_sessionid=stale_cache_test" })
+tick(6)
+command("quick", "page.load", { kind = "unread", page = 1 })
+expect(files["/data/feeds.json"] ~= nil and files["/data/pages.json"] ~= nil and files["/data/meta.json"] ~= nil, "cache files exist while signed in")
+files["/data/session.json"] = nil
+watchers = {}
+stateStore["nb.cmd"] = nil
+stateStore["nb.evt"] = nil
+loadEntry("service.luau")
+activeUpdate = update
+expect(metaState().auth == "signed_out", "service boots signed out without session.json")
+expect((metaState().counts.unread or 0) == 0, "stale unread count is cleared on signed-out boot")
+expect(#((stateStore["nb.feeds"] or {}).order or {}) == 0, "stale feeds are cleared on signed-out boot")
+expect(#((stateStore["nb.page.quick"] or {}).stories or {}) == 0, "stale pages are cleared on signed-out boot")
+onExit()
+expect(files["/data/feeds.json"] == nil and files["/data/pages.json"] == nil and files["/data/meta.json"] == nil, "onExit does not write cache files while signed out")
+
+print("html: markdown escaping, fallback after strip, and surrogate rejection")
+local htmlLib = loadModule("lib/html.luau")
+expect(htmlLib.toMarkdown("<script>alert(1)</script><style>body{}</style>", "https://example.com") == "", "script-only HTML does not leak via plainFallback")
+expect(htmlLib.toMarkdown("<p>A&#xD800;B&#57343;C</p>", "https://example.com") == "ABC", "UTF-16 surrogate entities are rejected")
+local mdInjected = htmlLib.toMarkdown('<p>[evil](https://evil.test) ![img](https://evil.test/x.png) <a href="https://good.test">ok</a></p>', "https://example.com")
+expect(mdInjected:find("\\[evil\\]", 1, true) ~= nil, "raw markdown link brackets in text are escaped")
+expect(mdInjected:find("!\\[img\\]", 1, true) ~= nil, "raw markdown image brackets in text are escaped")
+expect(mdInjected:find("[ok](https://good.test)", 1, true) ~= nil, "actual anchor tags still render as markdown links")
+
+print("client: tracks multiple concurrent pending commands by id")
+local multiReplies = {}
+local multiClient = clientLib.new("multipanel", function(msg, op)
+	multiReplies[#multiReplies + 1] = { id = msg.id, op = op, ok = msg.ok }
+end)
+local savedCmdWatchers2 = watchers["nb.cmd"]
+local sentIds = {}
+watchers["nb.cmd"] = function(cmd)
+	sentIds[#sentIds + 1] = cmd.id
+end
+multiClient.send("sync.refresh", {})
+multiClient.send("page.load", { kind = "unread" })
+watchers["nb.cmd"] = savedCmdWatchers2
+expect(#sentIds == 2 and multiClient.busy(), "both commands are tracked")
+noctalia.state.set("nb.evt", { sender = "multipanel", id = sentIds[1], ok = true })
+noctalia.state.set("nb.evt", { sender = "multipanel", id = sentIds[2], ok = true })
+expect(#multiReplies == 2 and multiReplies[1].op == "sync.refresh" and multiReplies[2].op == "page.load", "both replies are delivered to onReply")
+expect(not multiClient.busy(), "client is idle after both replies arrive")
+
+print("cache: views do not share mutable page tables and file caps are enforced")
+for path in pairs(files) do
+	files[path] = nil
+end
+resetFixtures()
+watchers = {}
+stateStore["nb.cmd"] = nil
+stateStore["nb.evt"] = nil
+loadEntry("service.luau")
+activeUpdate = update
+command("auth", "auth.cookie", { cookie = "newsblur_sessionid=cacheiso" })
+tick(6)
+command("quick", "page.load", { kind = "unread", page = 1 })
+command("reader", "page.load", { kind = "unread", page = 1 })
+expect(stateStore["nb.page.quick"] ~= stateStore["nb.page.reader"], "quick and reader do not share the same page table")
+local cacheLib = loadModule("lib/cache.luau")
+local realJsonEncode = noctalia.json.encode
+noctalia.json.encode = function(v)
+	return type(v) == "table" and v.big or realJsonEncode(v)
+end
+local huge = string.rep("x", 2 * 1024 * 1024 + 100)
+local savedOverCap = cacheLib.save("pages.json", { big = huge })
+noctalia.json.encode = realJsonEncode
+expect(savedOverCap == false, "cache.save enforces M.CAPS on pages.json")
+
+print("sign-in transition: old-account responses are gated and hung inflight jobs are abandoned")
+for path in pairs(files) do
+	files[path] = nil
+end
+resetFixtures()
+watchers = {}
+stateStore["nb.cmd"] = nil
+stateStore["nb.evt"] = nil
+loadEntry("service.luau")
+activeUpdate = update
+command("auth", "auth.cookie", { cookie = "newsblur_sessionid=first_acc" })
+tick(6)
+local heldOldFeed = {}
+deferredHttp = heldOldFeed
+command("quick", "sync.feeds", {})
+expect(#heldOldFeed == 1, "old account feed request is inflight")
+local heldNewAuth = {}
+deferredHttp = heldNewAuth
+command("auth", "auth.cookie", { cookie = "newsblur_sessionid=second_acc" })
+expect(metaState().auth == "signing_in", "auth.cookie sets signing_in while validating")
+heldOldFeed[1]()
+expect(metaState().auth == "signing_in", "old account feed response cannot overwrite signing_in")
+deferredHttp = nil
+local feedsBeforeNewAuth = #requests
+while #heldNewAuth > 0 do
+	table.remove(heldNewAuth, 1)()
+end
+expect(metaState().auth == "signed_in", "new account finishes sign-in")
+expect(#requests > feedsBeforeNewAuth, "new account jobFeeds runs immediately without waiting for hung old inflight job")
+
+print("notifications: mark_read targets the tapped notification batch, not the newest batch")
+cfg.notifications = true
+noctalia.notifyCalls = {}
+for path in pairs(files) do
+	files[path] = nil
+end
+resetFixtures()
+watchers = {}
+stateStore["nb.cmd"] = nil
+stateStore["nb.evt"] = nil
+loadEntry("service.luau")
+activeUpdate = update
+command("auth", "auth.cookie", { cookie = "newsblur_sessionid=notify_batches" })
+tick(6)
+command("quick", "sync.refresh", {})
+tick(5)
+fixtures.refresh.feeds["12"] = { ps = 3, nt = 3, ng = 4, feed_title = "Phoronix", active = true }
+tick(70)
+command("quick", "sync.refresh", {})
+expect(tickUntil(function()
+	return #noctalia.notifyCalls == 1
+end, 40), "first notification batch arrives")
+local firstBatchCtx = noctalia.notifyCalls[1] and noctalia.notifyCalls[1].options.context
+
+-- Second batch with a different Focus story after cooldown
+fixtures.focusHashes.unread_feed_story_hashes = { ["34"] = { "34:focus2" } }
+fixtures.river.stories = {
+	{
+		story_hash = "34:focus2",
+		story_title = "Second Focus",
+		story_feed_id = 34,
+		story_timestamp = tostring(1796868000),
+		read_status = 0,
+		score = 1,
+		story_permalink = "https://lobste.rs/s/2",
+		story_content = "<p>Second</p>",
+		story_tags = {},
+	},
+}
+fixtures.refresh.feeds["34"] = { ps = 2, nt = 2, ng = 0, feed_title = "Lobsters", active = true }
+clock = clock + 31 * 60 * 1000
+command("quick", "sync.refresh", {})
+expect(tickUntil(function()
+	return #noctalia.notifyCalls == 2
+end, 40), "second notification batch arrives")
+
+local markBatchBaseline = #requests
+onNotifyAction("mark_read", firstBatchCtx)
+tickUntil(function()
+	for i = markBatchBaseline + 1, #requests do
+		if routeOf(requests[i].url) == "/reader/mark_story_hashes_as_read" then
+			return true
+		end
+	end
+	return false
+end, 40)
+local markedBody = ""
+for i = markBatchBaseline + 1, #requests do
+	if routeOf(requests[i].url) == "/reader/mark_story_hashes_as_read" then
+		markedBody = requests[i].body or ""
+	end
+end
+expect(markedBody:find("12%3Aabc123", 1, true) ~= nil and markedBody:find("34%3Afocus2", 1, true) == nil, "mark_read on older notification marks only its own batch")
+
+print("reader & quick: reader paywall/noFeeds/picker and configured server openNewsBlur")
+local function hasNodeMatching(node, pred)
+	if type(node) ~= "table" then
+		return false
+	end
+	if pred(node) then
+		return true
+	end
+	for _, child in ipairs(node.children or {}) do
+		if hasNodeMatching(child, pred) then
+			return true
+		end
+	end
+	return false
+end
+local function findButtonByText(node, text)
+	if type(node) ~= "table" then
+		return nil
+	end
+	if node.type == "button" and node.props and node.props.text == text then
+		return node
+	end
+	for _, child in ipairs(node.children or {}) do
+		local hit = findButtonByText(child, text)
+		if hit ~= nil then
+			return hit
+		end
+	end
+	return nil
+end
+
+loadEntry("reader.luau")
+noctalia.state.set("nb.meta", { auth = "signed_in", server = "https://self.example", counts = { unread = 1 } })
+noctalia.state.set("nb.feeds", { order = { "12" }, feeds = { ["12"] = { id = 12, title = "F" } } })
+noctalia.state.set("nb.page.reader", { kind = "unread", stories = {}, paywall = true, loading = false, fetchedAt = clock })
+onOpen({})
+expect(hasNodeMatching(panelTree, function(n)
+	return n.type == "label" and n.props and n.props.text == "panel.reader.title"
+end), "reader header uses panel.reader.title")
+expect(hasNodeMatching(panelTree, function(n)
+	return n.type == "button" and n.props and n.props.glyph == "rss"
+end), "reader header exposes a feed-picker button")
+expect(findButtonByText(panelTree, "paywall.choose_feed") ~= nil, "reader shows paywall choose_feed card when paywalled with 0 stories")
+noctalia.state.set("nb.feeds", { order = {}, feeds = {} })
+local openNbBtn = findButtonByText(panelTree, "empty.open_newsblur")
+expect(openNbBtn ~= nil, "reader shows noFeeds state when feed count is 0")
+if openNbBtn ~= nil then
+	local beforeOpen = #commands
+	openNbBtn.props.onClick()
+	expect(#commands == beforeOpen + 1 and commands[#commands][2] == "https://self.example", "openNewsBlur uses configured meta.server")
+end
+onClose()
+
+print("page.load: rejects missing or non-numeric feedId for kind='feed'")
+for path in pairs(files) do
+	files[path] = nil
+end
+resetFixtures()
+watchers = {}
+stateStore["nb.cmd"] = nil
+stateStore["nb.evt"] = nil
+loadEntry("service.luau")
+activeUpdate = update
+command("auth", "auth.cookie", { cookie = "newsblur_sessionid=feedid_val" })
+tick(6)
+local reqBeforeBadFeed = #requests
+stateStore["nb.evt"] = nil
+command("quick", "page.load", { kind = "feed", feedId = "12/../admin?x=1" })
+expect((stateStore["nb.evt"] or {}).ok == false and (stateStore["nb.evt"] or {}).error == "bad_args", "malformed feedId is rejected with bad_args")
+stateStore["nb.evt"] = nil
+command("quick", "page.load", { kind = "feed" })
+expect((stateStore["nb.evt"] or {}).ok == false and (stateStore["nb.evt"] or {}).error == "bad_args", "missing feedId for kind='feed' is rejected with bad_args")
+expect(#requests == reqBeforeBadFeed, "rejected page.load makes no HTTP request")
+
+print("counts & flags: markOlder marks open page stories read and refresh preserves pending intent deltas")
+command("quick", "page.load", { kind = "unread", page = 1 })
+command("quick", "feed.markOlder", { feedId = 12, cutoff = 1796867000 })
+local pageAfterOlder = stateStore["nb.page.quick"] or {}
+expect(pageAfterOlder.stories[1].read == true and pageAfterOlder.stories[2].read == false, "feed.markOlder marks stories in that feed <= cutoff as read")
+
+netDown = true
+command("quick", "story.read", { hash = "34:def456", score = 0, feedId = 34 })
+local unreadWithPending = metaState().counts.unread
+netDown = false
+deferredHttp = {}
+local heldRefresh = deferredHttp
+command("quick", "sync.refresh", {})
+deferredHttp = nil
+if #heldRefresh >= 1 then
+	heldRefresh[1]()
+end
+expect(metaState().counts.unread == unreadWithPending, "jobRefresh preserves optimistic count for un-acked pending intents")
+
+print("robustness: onResume preserves rate-limit pause and restore validates cache shapes")
+forcedStatus = 429
+command("quick", "sync.refresh", {})
+forcedStatus = nil
+expect(metaState().status == "rate_limited" and (metaState().retryAt or 0) > clock, "429 sets rate_limited and retryAt")
+onResume()
+local reqBeforeResumeTick = #requests
+tick(5)
+expect(#requests == reqBeforeResumeTick, "onResume does not clear an active rate-limit pause")
+
+-- Corrupt inner cache shapes on restore are discarded safely
+files["/data/pages.json"] = noctalia.json.encode({
+	schema = 1,
+	views = {
+		["unread:all:1:30"] = { stories = "not-a-table" },
+		badkey = "not-a-table",
+	},
+})
+files["/data/meta.json"] = noctalia.json.encode({
+	schema = 1,
+	counts = "corrupt",
+	username = 123,
+})
+watchers = {}
+stateStore["nb.cmd"] = nil
+stateStore["nb.evt"] = nil
+loadEntry("service.luau")
+activeUpdate = update
+expect(type((stateStore["nb.page.quick"] or {}).stories) == "table", "corrupt page cache shape is discarded on restore")
+expect(type(metaState().counts) == "table", "corrupt meta counts shape is discarded on restore")
 
 print("")
 print(string.format("%d checks, %d failed", checks, failures))
