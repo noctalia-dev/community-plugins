@@ -1,0 +1,108 @@
+id = "hjtan9809/zypper-updater"
+name = "Zypper Updater"
+version = "1.3.2"
+plugin_api = 43
+author = "hjtan9809"
+license = "MIT"
+icon = "package"
+description = "Manage zypper (openSUSE Tumbleweed) and Flatpak updates."
+dependencies = ["zypper", "pkcon", "flatpak", "pkexec"]
+# Repository metadata is refreshed with `pkcon refresh` (PackageKit, never `force`): its
+# daemon writes zypper's own root-owned cache without a password prompt, and honours its own
+# cache age, so an unchanged repo set costs seconds. The helper (pkexec) does the updates.
+tags = ["bar", "panel", "service", "system", "opensuse", "utility"]
+
+[[setting]]
+key = "check_interval"
+type = "int"
+label_key = "settings.check_interval.label"
+description_key = "settings.check_interval.description"
+default = 30
+min = 0
+max = 10080
+
+[[setting]]
+key = "enable_zypper"
+type = "bool"
+label_key = "settings.enable_zypper.label"
+description_key = "settings.enable_zypper.description"
+default = true
+
+[[setting]]
+key = "enable_flatpak"
+type = "bool"
+label_key = "settings.enable_flatpak.label"
+description_key = "settings.enable_flatpak.description"
+default = true
+
+[[setting]]
+key = "include_flatpak_runtimes"
+type = "bool"
+label_key = "settings.include_flatpak_runtimes.label"
+description_key = "settings.include_flatpak_runtimes.description"
+default = false
+
+[[setting]]
+key = "show_widget_when_clean"
+type = "bool"
+label_key = "settings.show_widget_when_clean.label"
+description_key = "settings.show_widget_when_clean.description"
+default = true
+
+[[setting]]
+key = "notify_on_updates"
+type = "bool"
+label_key = "settings.notify_on_updates.label"
+description_key = "settings.notify_on_updates.description"
+default = true
+
+[[setting]]
+key = "update_in_terminal"
+type = "bool"
+label_key = "settings.update_in_terminal.label"
+description_key = "settings.update_in_terminal.description"
+default = true
+
+[[setting]]
+key = "include_vendor_changes"
+type = "bool"
+label_key = "settings.include_vendor_changes.label"
+description_key = "settings.include_vendor_changes.description"
+default = false
+
+[[setting]]
+key = "refresh_before_check"
+type = "bool"
+label_key = "settings.refresh_before_check.label"
+description_key = "settings.refresh_before_check.description"
+default = true
+
+[[setting]]
+key = "allow_vendor_change"
+type = "bool"
+label_key = "settings.allow_vendor_change.label"
+description_key = "settings.allow_vendor_change.description"
+default = false
+
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[widget]]
+id = "widget"
+entry = "widget.luau"
+
+  [[widget.setting]]
+  key = "glyph"
+  type = "glyph"
+  label_key = "settings.glyph.label"
+  description_key = "settings.glyph.description"
+  default = "package"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 420
+height = 500
+placement = "attached"
+open_near_click = true
