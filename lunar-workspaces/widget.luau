@@ -1,10 +1,13 @@
+--!nonstrict
 -- Lunar Workspaces bar widget
 -- Renders one pill per workspace (focused/urgent/occupied/empty), reading
 -- state from the background service (service.luau) via noctalia.state.watch().
 
 local STATE_KEY = "lunar_workspaces"
 
-local wsState = noctalia.state.get(STATE_KEY) or {}
+local published = noctalia.state.get(STATE_KEY) -- see service.luau
+-- workspaces shown on this bar
+local wsState = {}
 local renderedVertical = nil
 -- Forward-declared: gif frame extraction finishes asynchronously (outside
 -- any update()/state-change tick), and needs to trigger a render itself to
@@ -205,6 +208,26 @@ local function resolveGifFrame(path, nowMs)
 	return cached.frames[#cached.frames], true
 end
 
+-- On niri each monitor has its own workspace numbers, so use this bar's
+-- monitor. Hyprland ids are global so every bar gets the same list.
+local function selectWorkspaces()
+	if type(published) ~= "table" then
+		wsState = {}
+		return
+	end
+	local outputs = published.outputs
+	local outputName = barWidget.outputName()
+	if type(outputs) == "table" and outputName and type(outputs[outputName]) == "table" then
+		wsState = outputs[outputName]
+	elseif type(published.workspaces) == "table" then
+		wsState = published.workspaces
+	else
+		wsState = {}
+	end
+end
+
+selectWorkspaces()
+
 local function entryFor(idxStr)
 	return wsState[idxStr] or { focused = false, urgent = false, occupied = false }
 end
@@ -301,21 +324,36 @@ local function visibleIndices()
 	return indices
 end
 
--- Switches to the given workspace index on whichever compositor is active.
-local function switchWorkspace(idx)
-	local useHyprland
-	if compositorSetting == "hyprland" then
-		useHyprland = true
-	elseif compositorSetting == "niri" then
-		useHyprland = false
-	else
-		useHyprland = noctalia.commandExists("hyprctl") and noctalia.getenv("HYPRLAND_INSTANCE_SIGNATURE") ~= nil
+-- compositor from the service, or our own guess if it hasn't published yet
+local function activeCompositor()
+	if type(published) == "table" and type(published.compositor) == "string" then
+		return published.compositor
 	end
+	if compositorSetting == "hyprland" or compositorSetting == "niri" then
+		return compositorSetting
+	end
+	return noctalia.compositor.name()
+end
 
-	if useHyprland then
-		noctalia.runAsync("hyprctl dispatch workspace " .. idx)
-	else
-		noctalia.runAsync("niri msg action focus-workspace " .. idx)
+-- Switch to workspace number idxStr.
+local function switchWorkspace(idxStr)
+	if not tostring(idxStr):match("^%d+$") then
+		return
+	end
+	local compositor = activeCompositor()
+	if compositor == "hyprland" then
+		noctalia.runAsync({ "hyprctl", "dispatch", "workspace", idxStr })
+	elseif compositor == "niri" then
+		-- focus-workspace works on the focused monitor, so focus ours first
+		local outputName = barWidget.outputName()
+		local focusWorkspace = { "niri", "msg", "action", "focus-workspace", idxStr }
+		if outputName and outputName ~= noctalia.focusedOutputName() then
+			noctalia.runAsync({ "niri", "msg", "action", "focus-monitor", outputName }, function()
+				noctalia.runAsync(focusWorkspace)
+			end, 3000)
+		else
+			noctalia.runAsync(focusWorkspace)
+		end
 	end
 end
 
@@ -433,11 +471,22 @@ function render(vertical)
 end
 
 noctalia.state.watch(STATE_KEY, function(value)
-	wsState = type(value) == "table" and value or {}
+	published = value
+	selectWorkspaces()
 	render(renderedVertical)
 end)
 
+local selectedOutput = barWidget.outputName()
+
 function update()
+	-- output name can be nil at first
+	local outputName = barWidget.outputName()
+	if outputName ~= selectedOutput then
+		selectedOutput = outputName
+		selectWorkspaces()
+		render(barWidget.isVertical())
+		return
+	end
 	local vertical = barWidget.isVertical()
 	if vertical ~= renderedVertical then
 		render(vertical)
