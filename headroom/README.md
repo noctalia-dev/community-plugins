@@ -24,7 +24,9 @@ Sign in to at least one of these. Headroom picks up each one on its own; there i
   `~/.claude/.credentials.json` (or `$CLAUDE_CONFIG_DIR/.credentials.json`).
 - **Codex**: the [Codex CLI](https://github.com/openai/codex), signed in with ChatGPT (`codex login`). Headroom reads
   `~/.codex/auth.json` (or `$CODEX_HOME/auth.json`). API-key-only setups have no plan limits to show.
-- **Antigravity**: the `agy` CLI or an Antigravity app, signed in with Google. Headroom reads the session Antigravity
+- **Antigravity**: the `agy` CLI or an Antigravity app, signed in with Google. Headroom prefers `agy usage --json`,
+  which can report just a weekly Gemini limit on a free account. It shows only the windows the CLI reports.
+  If the command is missing, fails or supplies no usable windows, Headroom reads the session Antigravity
   keeps in your keyring (through `secret-tool`) or in `~/.gemini/antigravity-cli/antigravity-oauth-token`. Plans
   without Antigravity quota show *No quota on this plan*.
 
@@ -32,12 +34,12 @@ Optional tools, all declared in `dependencies`. Each one only powers the feature
 feature is skipped:
 
 - `xdg-open` opens a provider's usage page from the panel. Without it, those buttons are hidden.
-- `secret-tool` (from libsecret) reads Antigravity's keyring session. Without it, only the token file is read.
+- `secret-tool` (from libsecret) reads Antigravity's keyring session for the fallback. Without it, the fallback uses only the token file.
 - `claude` (Claude Code) renews an expired Claude session and signs in Claude accounts from the panel. Without it,
   the card asks you to sign in again and accounts can't be added.
 - `codex` (the Codex CLI) signs in Codex accounts from the panel. Without it, Codex accounts can't be added.
-- `agy` (the Antigravity CLI) renews an expired Antigravity session, run through `env` to turn off its auto-updater
-  for that run. Without them, the card asks you to sign in again.
+- `agy` (the Antigravity CLI) reports usage and can renew an expired session. Headroom runs it through `env` to
+  turn off its auto-updater for that run.
 - `env` also points `claude` at an added account's folder when renewing that account's session.
 - `rm` deletes the folder of an account you remove.
 
@@ -213,6 +215,8 @@ noctalia msg plugin ayagmar/headroom:poller all refresh
     through a shell, because a terminal runs it; the folder is quoted.
   - `rm -rf -- <folder>`, when you remove an added account. Only folders under `accounts/` in Headroom's data folder
     are ever deleted.
+  - `env AGY_CLI_DISABLE_AUTO_UPDATE=true agy usage --json`, on Antigravity refresh when the CLI is installed.
+    Reads account quotas without a prompt or model call. The fallback below uses the Hub endpoints instead.
   - `secret-tool lookup service gemini username antigravity`, to read Antigravity's session. After a lookup that
     times out, such as a locked keyring waiting for its password, Headroom waits 30 minutes before asking again, and 5
     minutes after one that fails, such as a dismissed unlock prompt, so it can't keep raising prompts.

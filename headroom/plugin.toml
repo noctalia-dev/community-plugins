@@ -12,7 +12,7 @@
 
 id = "ayagmar/headroom"
 name = "Headroom"
-version = "0.3.2"
+version = "0.3.3"
 plugin_api = 43
 author = "ayagmar"
 license = "MIT"
