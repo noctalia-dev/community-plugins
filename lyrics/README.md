@@ -1,4 +1,4 @@
-# Noctalia Lyrics 1.8.0
+# Noctalia Lyrics 1.8.1
 
 Synchronized lyrics for the Noctalia bar: word-level karaoke highlighting, animated line transitions, translations and romanization, multiple lyric sources, and a hover picker for choosing between alternative matches.
 
