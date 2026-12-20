@@ -39,6 +39,10 @@ local function phaseDetails()
     return noctalia.tr("panel.status.error_title"), message, "error", "alert-circle"
   end
 
+  if status.error ~= nil and status.error ~= "" then
+    return noctalia.tr("panel.status.error_title"), status.error, "error", "alert-circle"
+  end
+
   return noctalia.tr("panel.status.inactive_title"), noctalia.tr("panel.status.inactive_message"), "on_surface_variant", "wifi-off"
 end
 
@@ -62,7 +66,7 @@ local function clientRow(client)
     gap = 10,
     paddingH = 14,
     paddingV = 10,
-    fill = "surface_container/0.35",
+    fill = "surface_container",
     radius = 10,
   }, {
     ui.glyph({ name = "device-mobile", size = 18, color = "primary" }),
@@ -116,7 +120,7 @@ render = function()
     ui.row({
       align = "center",
       gap = 10,
-      fill = "surface_container/0.45",
+      fill = "surface_container",
       radius = 10,
       padding = 12,
     }, {
@@ -174,7 +178,7 @@ render = function()
     table.insert(children, ui.scroll({ flexGrow = 1, gap = 8 }, listChildren))
   end
 
-  panel.render(ui.column({ flexGrow = 1, gap = 12 }, children))
+  panel.render(ui.column({ flexGrow = 1, gap = 12, fill = "surface", padding = 14, radius = 12 }, children))
 end
 
 noctalia.state.watch("hotspot_status", function(value)

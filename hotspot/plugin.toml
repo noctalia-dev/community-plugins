@@ -1,6 +1,6 @@
 id = "cleboost/hotspot"
 name = "Wi-Fi Hotspot"
-version = "1.1.2"
+version = "1.2.0"
 plugin_api = 43
 author = "Cleboost"
 license = "MIT"
@@ -45,6 +45,25 @@ type = "bool"
 label_key = "settings.autostart.label"
 description_key = "settings.autostart.description"
 default = true
+
+[[setting]]
+key = "auto_enable_wifi"
+type = "bool"
+label_key = "settings.auto_enable_wifi.label"
+description_key = "settings.auto_enable_wifi.description"
+default = false
+
+[[setting]]
+key = "wifi_on_stop"
+type = "select"
+label_key = "settings.wifi_on_stop.label"
+description_key = "settings.wifi_on_stop.description"
+default = "keep"
+options = [
+  { value = "keep", label_key = "settings.wifi_on_stop.options.keep" },
+  { value = "restore", label_key = "settings.wifi_on_stop.options.restore" },
+  { value = "off", label_key = "settings.wifi_on_stop.options.off" },
+]
 
 [[service]]
 id = "hotspot"
