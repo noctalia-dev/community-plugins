@@ -1,0 +1,26 @@
+id = "plucafs/ntfy"
+name = "ntfy"
+version = "0.1.1"
+plugin_api = 43
+author = "plucafs"
+license = "MIT"
+dependencies = ["curl"]
+tags = ["bar", "network", "panel", "service", "utility"]
+icon = "message-circle"
+description = "Chat with ntfy topics, send messages, and receive desktop notifications."
+
+[[widget]]
+id = "inbox"
+entry = "widget.luau"
+
+[[panel]]
+id = "chat"
+entry = "panel.luau"
+width = 680
+height = 620
+placement = "floating"
+position = "center"
+
+[[service]]
+id = "sync"
+entry = "service.luau"
