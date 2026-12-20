@@ -1,0 +1,42 @@
+# Speed Test — Internet speed test plugin for Noctalia Shell.
+# Dual logarithmic gauges, pulsing tip halo, dot-ring waves,
+# directional particle animations, ping/jitter, and persistent history.
+
+id = "archguima/speedtest"
+name = "Speed Test"
+version = "1.1.1"
+plugin_api = 55
+author = "ArchGuima"
+license = "MIT"
+icon = "gauge"
+description = "Internet speed test with dual logarithmic download/upload gauges, ping, jitter, and persistent history."
+tags = ["network", "utility", "bar", "panel", "shortcut", "service"]
+dependencies = [
+  "python3",
+]
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 376
+height = "content"
+max_height = 560
+placement = "floating"
+position = "center"
+keyboard_focus = "on_demand"
+capture_keys = ["space", "Return"]
+
+[[widget]]
+id = "widget"
+entry = "widget.luau"
+
+  [widget.actions]
+  middle = "none"
+
+[[shortcut]]
+id = "toggle"
+entry = "shortcut.luau"
+
+[[service]]
+id = "service"
+entry = "service.luau"
