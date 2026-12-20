@@ -64,12 +64,15 @@ end
 local function makeRows(instances)
   local rows = {}
   for _, path in instances do
+    local instanceCfg = getInstancesDir() .. "/" .. path .. "/instance.cfg"
+    local lastLaunchTime = getCfgValue(instanceCfg, "lastLaunchTime")
     table.insert(rows, {
       id = path,
       title = instanceName(path),
       subtitle = path,
       icon = getIcon(path),
       glyph = "nut",
+      score = lastLaunchTime,
     })
   end
   return rows
