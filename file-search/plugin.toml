@@ -1,6 +1,6 @@
 # File Search — fuzzy file & folder search from the bar, powered by fzf.
 # The bar glyph toggles a search panel: the search folder is indexed with
-# `find` (honoring the excluded directories), every keystroke is matched
+# `fd` when installed, else `find` (honoring the excluded directories), every keystroke is matched
 # through `fzf --filter`, and picking a result opens it with the system
 # MIME association. Right-click a result for a context menu with
 # open, reveal in the file manager, copy file, copy path and copy name. The panel's disk
@@ -32,11 +32,12 @@ plugin_api = 56
 author = "nightwatch75"
 license = "MIT"
 # The exact commands the plugin spawns (fzf, lsblk, ncdu and jq aside,
-# findutils + coreutils on any Linux desktop). ncdu and jq only
+# findutils + coreutils on any Linux desktop). fd (or fdfind) and sort only
+# build the index when fd is installed; find does it otherwise. ncdu and jq only
 # run for the Space tab; rg, grep, timeout, cut and pkill only for the
 # Content tab. lsblk only runs while the search
 # scope includes the external disks.
-dependencies = ["fzf", "find", "lsblk", "mktemp", "mv", "wc", "head", "rm", "date", "du", "ncdu", "jq", "nice", "rg", "grep", "timeout", "cut", "pkill"]
+dependencies = ["fzf", "fd", "find", "sort", "lsblk", "mktemp", "mv", "wc", "head", "rm", "date", "du", "ncdu", "jq", "nice", "rg", "grep", "timeout", "cut", "pkill"]
 tags = ["bar", "launcher", "panel", "utility", "productivity"]
 icon = "search"
 description = "Search files and folders as you type, fuzzy-matched with fzf; open results with the system MIME association."

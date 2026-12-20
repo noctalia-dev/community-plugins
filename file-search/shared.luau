@@ -786,8 +786,10 @@ function shared.buildCommand(dir, key, absolute)
     local fd = shared.fdBinary()
     if fd then
         -- fd marks directories with a trailing '/' from 8.4 on; older builds fall back to find.
-        walk = "if " .. fd .. " --version 2>/dev/null | awk '{ split($2, v, \".\"); exit !(v[1] > 8 || (v[1] == 8 && v[2] >= 4)) }'; then\n"
-            .. fdWalk(fd, absolute, follow, names, paths) .. "\nelse\n" .. walk .. "\nfi"
+        -- `fd --version` prints "fd 10.5.2"; no output also means find.
+        walk = 'case "$(' .. fd .. ' --version 2>/dev/null)" in\n'
+            .. '"" | *" "[0-7].* | *" 8."[0-3].*)\n' .. walk .. "\n;;\n"
+            .. "*)\n" .. fdWalk(fd, absolute, follow, names, paths) .. "\n;;\nesac"
     end
 
     return shared.cacheSh(dir)
