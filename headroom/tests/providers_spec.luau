@@ -177,6 +177,79 @@ t.group("antigravity", function()
     t.eq(parseErr.code, "parse")
   end)
 
+  t.test("uses only the weekly Gemini quota returned by agy on a free account", function()
+    local host, p, ctx = env.provider("antigravity")
+    host.commands.agy = true
+    host.runHandler = function(argv)
+      t.eq(table.concat(argv, " "), "env AGY_CLI_DISABLE_AUTO_UPDATE=true agy usage --json")
+      return { exitCode = 0, stdout = [=[{
+        "status":"SUCCESS","command":{"name":"usage","data":{"groups":[
+          {"name":"Gemini Models","buckets":[{"id":"gemini-weekly","window":"weekly",
+            "remaining_fraction":0.9792,"reset_time":"2026-12-27T18:31:33Z"}]}
+        ]}}
+      }]=] }
+    end
+    local snapshot, err = env.fetch(p, ctx)
+    t.eq(err, nil)
+    t.eq(#snapshot.windows, 1)
+    local w = snapshot.windows[1]
+    t.eq(w.id, "gemini-weekly")
+    t.eq(w.kind, "weekly")
+    t.eq(w.label, "Gemini · Weekly")
+    t.near(w.usedPercent, 2.08, 0.001)
+    t.eq(w.resetsAt, 1798396293)
+    host.config.antigravity_models = "claude_gpt"
+    local filtered = env.fetch(p, ctx)
+    t.eq(#filtered.windows, 0)
+    t.eq(#host.requests, 0)
+  end)
+
+  t.test("keeps all CLI windows including exhausted buckets and respects model filters", function()
+    local host, p, ctx = env.provider("antigravity")
+    host.commands.agy = true
+    host.runHandler = function()
+      return { exitCode = 0, stdout = [=[{
+        "status":"SUCCESS","command":{"name":"usage","data":{"groups":[
+          {"name":"Gemini Models","buckets":[{"id":"gemini-weekly","window":"weekly","remaining_fraction":1}]},
+          {"name":"Claude & GPT","buckets":[{"id":"3p-5h","window":"5h","remaining_fraction":0}]}
+        ]}}
+      }]=] }
+    end
+    local snapshot = env.fetch(p, ctx)
+    t.eq(#snapshot.windows, 2)
+    host.config.antigravity_models = "claude_gpt"
+    local filtered = env.fetch(p, ctx)
+    t.eq(#filtered.windows, 1)
+    t.eq(filtered.windows[1].kind, "session")
+    t.eq(filtered.windows[1].usedPercent, 100)
+  end)
+
+  t.test("falls back to the Hub when agy usage fails or lacks usable data", function()
+    for _, result in {
+      { timedOut = true },
+      { exitCode = 1, stdout = "" },
+      { exitCode = 0, stdout = "not json" },
+      { exitCode = 0, stdout = '{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[]}}}' },
+    } do
+      local host, p, ctx = env.provider("antigravity")
+      host.commands.agy = true
+      host.runHandler = function()
+        return result
+      end
+      env.write(host, "/home/test/.gemini/antigravity-cli/antigravity-oauth-token", {
+        access_token = "tok",
+        expires_at = host.clock + 3600,
+      })
+      env.serve(host, {
+        ["daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary"] = env.fixture("antigravity_quota.json"),
+        ["cloudcode-pa.googleapis.com/v1internal:loadCodeAssist"] = '{}',
+      })
+      local snapshot, err = env.fetch(p, ctx)
+      t.eq(err, nil)
+      t.ok(ids(snapshot.windows)["gemini-weekly"] ~= nil)
+    end
+  end)
+
   t.test("fetches live quota from daily-cloudcode-pa with a versioned hub User-Agent", function()
     local host, p, ctx = env.provider("antigravity")
     env.write(host, "/home/test/.gemini/antigravity-cli/antigravity-oauth-token", {
