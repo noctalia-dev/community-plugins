@@ -1,0 +1,54 @@
+{
+  "title": "SPEED TEST",
+  "tooltip": {
+    "idle": "Speed test",
+    "running": "Speed test · {speed}",
+    "measuring": "Speed test · Measuring…"
+  },
+  "status": {
+    "idle": "Ready",
+    "connecting": "Finding server…",
+    "ping": "Latency",
+    "download": "Download",
+    "upload": "Upload",
+    "done": "Done",
+    "error": "Failed"
+  },
+  "stat": {
+    "ping": "Ping",
+    "download": "Download",
+    "upload": "Upload",
+    "jitter": "jitter {value} ms"
+  },
+  "action": {
+    "start": "Start",
+    "stop": "Stop",
+    "again": "Again"
+  },
+  "error": {
+    "generic": "Speed test failed",
+    "missing": "Python 3 runtime not found",
+    "timeout": "Speed test timed out"
+  },
+  "footer": {
+    "powered": "Cloudflare Edge"
+  },
+  "history": {
+    "title": "HISTORY",
+    "open": "Measurement history",
+    "back": "Back to speed test",
+    "count": {
+      "one": "1 measurement",
+      "other": "{count} measurements"
+    },
+    "average": "Average",
+    "date": "Date",
+    "empty": "No measurements yet",
+    "clear": "Clear history",
+    "confirm": "Click again to clear"
+  },
+  "shortcut": {
+    "label": "Speed Test",
+    "measuring": "Measuring…"
+  }
+}
