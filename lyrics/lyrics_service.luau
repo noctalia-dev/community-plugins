@@ -70,7 +70,7 @@ local credentialSignature = ""
 local offlineMode = noctalia.getSetting("shell.offline_mode") == true
 local currentTrack = nil
 local currentEmbeddedLyrics = ""
-local currentPlayerInstance = ""
+local playback = {}
 local currentArtUrl = ""
 local currentCoverUrl = ""
 local pendingSourceCoverUrl = ""
@@ -135,9 +135,63 @@ local function persistTrackOffsets()
   if encoded then noctalia.writeFile(offsetPath, encoded) end
 end
 
-local function setCurrentTrackOffset(track)
-  currentLyricsOffsetMs = trackOffsets[trackOffsetKey(track)] or 0
-  noctalia.state.set("lyrics_offset_ms", currentLyricsOffsetMs)
+-- Polls and IPC share the same last-published scalar values.
+local function setPlayback(key, value, force)
+  if not force and playback[key] == value then return end
+  playback[key] = value
+  noctalia.state.set(key, value)
+end
+
+local function publishPosition(rawUs, force)
+  setPlayback("position", rawUs + (lyricsOffsetMs + currentLyricsOffsetMs) * 1000, force)
+end
+
+local function setCurrentOffset(offset)
+  if currentLyricsOffsetMs == offset then return end
+  currentLyricsOffsetMs = offset
+  noctalia.state.set("lyrics_offset_ms", offset)
+end
+
+-- The lookup key omits some metadata (e.g. status, player name and exact duration).
+local function sameMetadata(a, b)
+  if not a then return false end
+  for key, value in pairs(b) do
+    if key ~= "position" and a[key] ~= value then return false end
+  end
+  for key in pairs(a) do
+    if key ~= "position" and b[key] == nil then return false end
+  end
+  return true
+end
+
+local function updatePlayback(track, playing, position)
+  local trackChanged, publishTrack = false, false
+  if track then
+    local tk = trackKey(track)
+    trackChanged = tk ~= lastTrackKey
+    publishTrack = trackChanged or not sameMetadata(currentTrack, track)
+    -- A metadata-only IPC push can omit the raw position. A late media URL
+    -- can change the offset key without changing the lyrics lookup key.
+    position = position or track.position
+    if position == nil and not trackChanged and currentTrack then
+      track.position = currentTrack.position
+    end
+    if trackChanged or not currentTrack or track.mediaUrl ~= currentTrack.mediaUrl then
+      setCurrentOffset(trackOffsets[trackOffsetKey(track)] or 0)
+      position = position or track.position or 0
+    end
+    currentTrack = track
+    lastTrackKey = tk
+  end
+  if position ~= nil then
+    local rawUs = tonumber(position) or 0
+    if currentTrack then currentTrack.position = rawUs end
+    -- Keep correcting the live clock, including the final sample on pause.
+    publishPosition(rawUs, publishTrack or playing == true or playback.playing == true)
+  end
+  if publishTrack then noctalia.state.set("track", track) end
+  if playing ~= nil then setPlayback("playing", playing == true) end
+  return trackChanged
 end
 
 local function saveTrackOffset(tk, offset)
@@ -148,10 +202,8 @@ local function saveTrackOffset(tk, offset)
   if offset == 0 then trackOffsets[key] = nil else trackOffsets[key] = offset end
   persistTrackOffsets()
   if tk == lastTrackKey then
-    currentLyricsOffsetMs = offset
-    noctalia.state.set("lyrics_offset_ms", currentLyricsOffsetMs)
-    noctalia.state.set("position", (tonumber(currentTrack.position) or 0)
-      + (lyricsOffsetMs + currentLyricsOffsetMs) * 1000)
+    setCurrentOffset(offset)
+    publishPosition(tonumber(currentTrack.position) or 0)
   end
   return true
 end
@@ -203,7 +255,7 @@ local function selectPlayer(players)
   for _, player in ipairs(players) do
     if playerAllowed(player) then
       local rank = player.status == "playing" and 2 or (player.status == "paused" and 1 or 0)
-      if rank > bestRank or (rank == bestRank and player.instance == currentPlayerInstance) then
+      if rank > bestRank or (rank == bestRank and player.instance == (playback.player_instance or "")) then
         best = player
         bestRank = rank
       end
@@ -212,34 +264,44 @@ local function selectPlayer(players)
   return best
 end
 
-local function clearPlayerState()
+local function clearTrack()
   fetchGeneration = fetchGeneration + 1
-  coverFetchGeneration = coverFetchGeneration + 1
-  currentPlayerInstance = ""
+  inFlight = nil
   currentTrack = nil
   currentEmbeddedLyrics = ""
+  lastTrackKey = ""
+  setLyricsLoading(false)
+  setCurrentOffset(0)
+  noctalia.state.set("track", nil)
+  noctalia.state.set("lyrics", nil)
+  noctalia.state.set("lyrics_source_used", nil)
+  publishCandidates("")
+end
+
+local function handleEmptyPoll(status)
+  -- Tolerate one missed poll, but missing dependencies are definitive.
+  if not status and emptyPollCount == 0 then
+    emptyPollCount = 1
+    return
+  end
+  setLyricsStatus(status or "idle")
+  if emptyPollCount == 2 then return end
+  emptyPollCount = 2
+  emptyTrackCount = 0
+  clearTrack()
+  coverFetchGeneration = coverFetchGeneration + 1
   currentArtUrl = ""
   currentCoverUrl = ""
   pendingSourceCoverUrl = ""
   mprisCoverFailed = false
-  lastTrackKey = ""
-  inFlight = nil
   retryRemainingMs = 0
   retryFailures = 0
   retryTrackKey = ""
-  emptyPollCount = 0
-  emptyTrackCount = 0
-  setLyricsLoading(false)
-  setLyricsStatus("idle")
-  setCurrentTrackOffset(nil)
   coverInFlight = nil
-  noctalia.state.set("player_instance", nil)
-  noctalia.state.set("player_name", nil)
-  noctalia.state.set("track", nil)
-  noctalia.state.set("lyrics", nil)
-  publishCandidates("")
+  setPlayback("player_instance", nil, true)
+  setPlayback("player_name", nil, true)
   noctalia.state.set("cover", nil)
-  noctalia.state.set("playing", false)
+  setPlayback("playing", false)
 end
 
 local function stableHash(value)
@@ -1144,8 +1206,7 @@ end
 local function poll()
   if pollInFlight or lyricsSource == "external" then return end
   if not noctalia.commandExists("playerctl") or not noctalia.commandExists("timeout") then
-    clearPlayerState()
-    setLyricsStatus("dependency_missing")
+    handleEmptyPoll("dependency_missing")
     return
   end
   pollInFlight = true
@@ -1155,11 +1216,6 @@ local function poll()
   local embeddedFormat = needsEmbeddedLyrics() and "{{xesam:asText}}" or ""
   local cmd = [[timeout 3s playerctl --all-players metadata --format "$(printf '{{playerInstance}}\037{{playerName}}\037{{lc(status)}}\037{{title}}\037{{artist}}\037{{album}}\037{{position}}\037{{mpris:length}}\037{{mpris:artUrl}}\037{{mpris:trackid}}\037{{xesam:url}}\037]]
     .. embeddedFormat .. [[\036')" 2>/dev/null]]
-
-  local function handleEmptyPoll()
-    emptyPollCount = emptyPollCount + 1
-    if emptyPollCount >= 2 then clearPlayerState() end
-  end
 
   local started = noctalia.runAsync(cmd, function(r)
     pollInFlight = false
@@ -1172,8 +1228,6 @@ local function poll()
       handleEmptyPoll()
       return
     end
-    emptyPollCount = 0
-
     local players = {}
     local fieldSeparator = string.char(31)
     local recordSeparator = string.char(30)
@@ -1210,32 +1264,22 @@ local function poll()
       return
     end
 
-    currentPlayerInstance = selected.instance
-    noctalia.state.set("player_instance", selected.instance)
-    noctalia.state.set("player_name", selected.name)
-
+    emptyPollCount = 0
+    setPlayback("player_instance", selected.instance)
+    setPlayback("player_name", selected.name)
+    local playing = selected.status == "playing"
     if selected.title == "" and selected.artist == "" then
+      setPlayback("playing", playing)
+      if emptyTrackCount == 2 then return end
       emptyTrackCount = emptyTrackCount + 1
-      noctalia.state.set("playing", selected.status == "playing")
-      if emptyTrackCount >= 2 then
-        fetchGeneration = fetchGeneration + 1
-        inFlight = nil
-        currentTrack = nil
-        currentEmbeddedLyrics = ""
-        lastTrackKey = ""
-        setLyricsLoading(false)
+      if emptyTrackCount == 2 then
+        clearTrack()
         setLyricsStatus("idle")
-        setCurrentTrackOffset(nil)
-        noctalia.state.set("track", nil)
-        noctalia.state.set("lyrics", nil)
-        noctalia.state.set("lyrics_source_used", nil)
-        publishCandidates("")
       end
       return
     end
     emptyTrackCount = 0
 
-    local playing = selected.status == "playing"
     local t = {
       title = selected.title,
       artist = selected.artist,
@@ -1248,27 +1292,18 @@ local function poll()
       trackId = selected.trackId,
       mediaUrl = selected.mediaUrl,
     }
-    local tk = trackKey(t)
-    currentTrack = t
     currentEmbeddedLyrics = selected.embeddedLyrics
     local previousArtUrl = currentArtUrl
     currentArtUrl = selected.artUrl
 
-    local trackChanged = tk ~= lastTrackKey
+    local trackChanged = updatePlayback(t, playing)
     if trackChanged then
-      lastTrackKey = tk
-      setCurrentTrackOffset(t)
-    end
-    noctalia.state.set("position", t.position + (lyricsOffsetMs + currentLyricsOffsetMs) * 1000)
-
-    if trackChanged then
+      local tk = lastTrackKey
       currentCoverUrl = ""
       pendingSourceCoverUrl = ""
       mprisCoverFailed = false
       coverFetchGeneration = coverFetchGeneration + 1
       coverInFlight = nil
-      noctalia.state.set("track", t)
-      noctalia.state.set("playing", playing)
 
       local cached = cache[tk]
       if cached then
@@ -1291,13 +1326,9 @@ local function poll()
       elseif sourceCoverCache[tk] then
         maybeApplyCover(t, sourceCoverCache[tk])
       end
-    else
-      noctalia.state.set("track", t)
-      noctalia.state.set("playing", playing)
-      if selected.artUrl ~= previousArtUrl and selected.artUrl ~= "" then
-        mprisCoverFailed = false
-        fetchCover(t, selected.artUrl)
-      end
+    elseif selected.artUrl ~= previousArtUrl and selected.artUrl ~= "" then
+      mprisCoverFailed = false
+      fetchCover(t, selected.artUrl)
     end
   end)
   if not started then pollInFlight = false end
@@ -1379,6 +1410,10 @@ function onConfigChanged()
   playerAllowlist = nextAllowlist
   playerBlocklist = nextBlocklist
   if sourceChanged then
+    -- The new source may start paused at the same numeric position.
+    playback.position = nil
+    emptyPollCount = 0
+    emptyTrackCount = 0
     fetchGeneration = fetchGeneration + 1
     inFlight = nil
     cache = {}
@@ -1470,30 +1505,24 @@ end)
 local function applyPushedLyrics(payload)
   local decoded = noctalia.json.decode(payload or "")
   if type(decoded) == "table" then
-    if decoded.track then
-      currentTrack = decoded.track
-      lastTrackKey = trackKey(decoded.track)
-      setCurrentTrackOffset(currentTrack)
-      noctalia.state.set("track", decoded.track)
+    emptyPollCount = 0
+    emptyTrackCount = 0
+    local trackChanged = updatePlayback(decoded.track, decoded.playing, decoded.position)
+    if trackChanged or decoded.lines or decoded.lyrics then
+      local tk = currentTrack and trackKey(currentTrack) or ""
+      candidateCache[tk] = nil
+      selectedCandidateCache[tk] = nil
+      selectedCandidateSourceCache[tk] = nil
+      appliedFormatCache[tk] = nil
+      appliedSyncCache[tk] = nil
+      publishCandidates(tk)
     end
-    local tk = currentTrack and trackKey(currentTrack) or ""
-    candidateCache[tk] = nil
-    selectedCandidateCache[tk] = nil
-    selectedCandidateSourceCache[tk] = nil
-    appliedFormatCache[tk] = nil
-    appliedSyncCache[tk] = nil
-    publishCandidates(tk)
     if decoded.lines then publishLyrics(decoded.lines) end
     if decoded.lyrics then
       local parsed = parseLRC(decoded.lyrics) or parsePlain(decoded.lyrics)
       publishLyrics(parsed)
     end
     setLyricsLoading(false)
-    if decoded.position ~= nil and currentTrack then currentTrack.position = tonumber(decoded.position) or 0 end
-    if decoded.position ~= nil then
-      noctalia.state.set("position", (tonumber(decoded.position) or 0) + (lyricsOffsetMs + currentLyricsOffsetMs) * 1000)
-    end
-    if decoded.playing ~= nil then noctalia.state.set("playing", decoded.playing == true) end
     if type(decoded.cover) == "string" and decoded.cover ~= "" then
       if decoded.cover:sub(1, 1) == "/" or decoded.cover:sub(1, 7) == "file://" then
         currentCoverUrl = decoded.cover
@@ -1508,10 +1537,11 @@ local function applyPushedLyrics(payload)
 end
 
 local function controlPlayer(action, onSuccess)
-  if currentPlayerInstance == "" then return end
-  noctalia.runAsync("playerctl --player " .. shellQuote(currentPlayerInstance) .. " " .. action, function(result)
+  local instance = playback.player_instance
+  if not instance or instance == "" then return end
+  noctalia.runAsync("playerctl --player " .. shellQuote(instance) .. " " .. action, function(result)
     if result.exitCode ~= 0 then return end
-    if onSuccess then onSuccess() end
+    if onSuccess and instance == playback.player_instance then onSuccess() end
     poll()
   end)
 end
@@ -1524,13 +1554,15 @@ function onIpc(event, payload)
   elseif event == "toggle-playback" then
     local wasPlaying = noctalia.state.get("playing") == true
     controlPlayer("play-pause", function()
-      noctalia.state.set("playing", not wasPlaying)
+      setPlayback("playing", not wasPlaying)
     end)
   elseif event == "next" then
     controlPlayer("next")
   elseif event == "previous" then
     controlPlayer("previous")
   elseif event == "push-lrc" then
+    emptyPollCount = 0
+    emptyTrackCount = 0
     local tk = currentTrack and trackKey(currentTrack) or ""
     candidateCache[tk] = nil
     selectedCandidateCache[tk] = nil
