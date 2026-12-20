@@ -1,0 +1,111 @@
+{
+  "plugin": {
+    "name": "ntfy"
+  },
+  "panel": {
+    "title": "ntfy",
+    "no_topics": "No topics yet",
+    "empty_topics": "Add an ntfy topic to start receiving and sending messages.",
+    "no_messages": "No messages yet",
+    "empty_messages": "Messages from this topic will appear here."
+  },
+  "topic": {
+    "option": "{topic} — {host}{unread}",
+    "unread_count": " ({count})",
+    "add_option": "+ Add a topic…",
+    "select_placeholder": "Select a topic"
+  },
+  "auth": {
+    "none": "No authentication",
+    "bearer": "Bearer token",
+    "basic": "Username and password"
+  },
+  "form": {
+    "add_title": "Add a topic",
+    "edit_title": "Edit topic",
+    "server": "Server URL",
+    "topic": "Topic name",
+    "topic_placeholder": "e.g. home_alerts",
+    "authentication": "Authentication",
+    "bearer_token": "Bearer token",
+    "token_placeholder": "Token",
+    "username": "Username",
+    "username_placeholder": "Username",
+    "password": "Password",
+    "password_placeholder": "Password",
+    "http_warning": "This server uses HTTP. Messages and any credentials are not encrypted in transit."
+  },
+  "composer": {
+    "placeholder": "Write a message… (Enter to send)"
+  },
+  "action": {
+    "add_topic": "Add a topic",
+    "cancel": "Cancel",
+    "close": "Close",
+    "confirm_remove": "Confirm remove",
+    "copy": "Copy message",
+    "copied": "Message copied",
+    "download": "Download",
+    "edit": "Edit",
+    "remove_topic": "Remove topic",
+    "remove_message": "Remove from chat",
+    "save_topic": "Save topic",
+    "send": "Send",
+    "send_file": "Send file"
+  },
+  "status": {
+    "waiting": "Waiting for connection",
+    "connecting": "Connecting",
+    "connected": "Connected",
+    "stream_error": "Stream error",
+    "reconnecting": "Disconnected; reconnecting",
+    "auth_error": "Authentication failed (401)",
+    "server_error": "Server error",
+    "start_retry": "Could not start stream; retrying"
+  },
+  "attachment": {
+    "file": "Attachment"
+  },
+  "download": {
+    "title": "ntfy download",
+    "saved": "{filename} saved to {path}"
+  },
+  "file": {
+    "path_placeholder": "File path to send (e.g. ~/Pictures/photo.jpg)",
+    "sending": "Sending file…",
+    "sent": "File sent"
+  },
+  "error": {
+    "invalid_config": "Topic file has an invalid format.",
+    "server_url": "Enter a valid http:// or https:// server URL.",
+    "url_credentials": "Put credentials in the authentication fields, not in the URL.",
+    "topic_name": "Topic names may contain only letters, numbers, underscores, and hyphens (up to 64 characters).",
+    "token": "Enter a valid bearer token, or choose no authentication.",
+    "basic_auth": "Enter both a username and password.",
+    "save_topic": "Could not save topic: {error}",
+    "remove_topic": "Could not remove topic: {error}",
+    "read_topics": "Could not read saved topics: {error}",
+    "no_topic_message": "Choose a topic and enter a message.",
+    "publish_failed": "Could not publish message.",
+    "request_start": "Could not start the publish request.",
+    "file_path": "Choose a topic and enter a file path.",
+    "file_read": "Could not read the file. Check its path and permissions.",
+    "file_directory": "Choose a file, not a folder.",
+    "file_too_large": "Files larger than 15 MB are not supported.",
+    "file_send_failed": "Could not send the file.",
+    "curl_missing": "Install curl to send files.",
+    "upload_config": "Could not create the temporary upload configuration.",
+    "upload_start": "Could not start the file upload.",
+    "upload_timeout": "The file upload timed out.",
+    "download_url": "This attachment has an invalid download URL.",
+    "download_too_large": "Attachments larger than 64 MiB cannot be downloaded.",
+    "download_failed": "Could not download the attachment.",
+    "download_directory": "Could not create the Downloads folder.",
+    "download_write": "Could not save the attachment.",
+    "download_start": "Could not start the download request."
+  },
+  "widget": {
+    "tooltip": "ntfy messages",
+    "unread": "ntfy: {count} unread"
+  }
+}
