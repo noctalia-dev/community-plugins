@@ -8,8 +8,8 @@ local PANEL_PADDING = 16
 local INNER_WIDTH = PANEL_WIDTH - PANEL_PADDING * 2  -- 428
 local CURRENT_WIDTH = INNER_WIDTH - 12               -- 416 (2px bar + 10px gap)
 local LYRICS_GAP = 4
-local LINE_HEIGHT_RATIO = 1.4
-local CHAR_WIDTH_RATIO = 0.60
+local LINE_HEIGHT_RATIO = 1.5
+local CHAR_WIDTH_RATIO = 0.64
 
 local function estimateLines(text, width, fontSize)
   if not text or text == "" then return 0 end
@@ -53,8 +53,8 @@ local function fitLyricsLayout(prevText, currentText, nextText, budgetHeight)
   return {
     curSize = curSize,
     sideSize = sideSize,
-    curMaxLines = capped and 3 or nil,
-    sideMaxLines = capped and 2 or nil,
+    curMaxLines = capped and 2 or nil,
+    sideMaxLines = capped and 1 or nil,
   }
 end
 
@@ -105,8 +105,8 @@ local function render(snapshot)
       current = noctalia.tr(playing and "waiting_for_lyrics" or "paused")
     end
     local nextText = state.next or ""
-    local headerHeight = (state.art_path and state.art_path ~= "") and 62 or 46
-    local lyricsBudget = PANEL_HEIGHT - PANEL_PADDING * 2 - 16 - 38 - headerHeight - 8
+    local headerHeight = (state.art_path and state.art_path ~= "") and 68 or 50
+    local lyricsBudget = PANEL_HEIGHT - PANEL_PADDING * 2 - 16 - 44 - headerHeight - 12
     local fit = fitLyricsLayout(prevText, current, nextText, lyricsBudget)
 
     local lines = {}

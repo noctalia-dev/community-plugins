@@ -1,4 +1,5 @@
 import os
+import re
 import signal
 import time
 import json
@@ -16,6 +17,12 @@ CURRENT_STATE_FILE = CACHE_DIR / "current.json"
 
 ART_CACHE_DIR = CACHE_DIR / "art"
 ART_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+
+# NetEase Cloud Music prepends credit headers (e.g. 作词/作曲/制作人 : ...) at 00:00-00:02.
+CREDIT_LINE_RE = re.compile(
+    r"^(?:作词|作曲|编曲|制作人|制作|监制|策划|统筹|录音|混音|母带|和声|吉他|贝斯|鼓|键盘|弦乐|文案|出品|发行|OP|SP)\s*[:：]"
+)
+MAX_HEADER_LINES_CHECKED = 15
 
 class SpotifyLyricsDaemon:
     def __init__(self):
@@ -92,12 +99,21 @@ class SpotifyLyricsDaemon:
 
     def parse_lrc_text(self, lrc_text):
         parsed = []
+        seen_lyric = False
+        header_checked = 0
         for line in lrc_text.splitlines():
             # Format: [mm:ss.xx] Text
             if line.startswith("[") and "]" in line:
                 parts = line.split("]", 1)
                 time_part = parts[0].replace("[", "").strip()
                 text = parts[1].strip()
+                if not text:
+                    continue
+                if not seen_lyric and header_checked < MAX_HEADER_LINES_CHECKED:
+                    header_checked += 1
+                    if CREDIT_LINE_RE.match(text):
+                        continue
+                seen_lyric = True
                 
                 try:
                     # mm:ss.xx or mm:ss
