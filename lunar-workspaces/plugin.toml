@@ -1,7 +1,7 @@
 id = "yuki/lunar-workspaces"
 name = "Lunar Workspaces"
-version = "1.1.1"
-plugin_api = 43
+version = "1.2.0"
+plugin_api = 54
 author = "yuki"
 license = "MIT"
 icon = "moon"
@@ -9,7 +9,7 @@ description = "change workspace indicator with per-state custom icons, for Hyprl
 
 tags = ["bar", "indicator", "hyprland", "niri"]
 
-dependencies = ["socat", "magick"]
+dependencies = ["magick"]
 
 [[setting]]
 key             = "compositor"

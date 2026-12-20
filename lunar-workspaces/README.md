@@ -31,9 +31,10 @@ Port from [Lunar Workspaces V4](https://github.com/Niko-Cloud/Lunar-Workspace-No
   all occupied plus one upcoming empty slot
 - Per-monitor focus tracking: on a multi-monitor setup, each monitor's own
   active workspace is shown as focused, not just the single globally
-  input-focused one
-- Live updates via compositor IPC (Hyprland socket / Niri event stream),
-  with a periodic resync as a fallback
+  input-focused one. On Niri, each monitor's bar shows that monitor's own
+  workspaces, and clicking one switches on that monitor
+- Live updates through Noctalia's built-in compositor connection, with
+  automatic recovery when the connection drops
 
 ## Usage
 
@@ -49,14 +50,10 @@ the next/previous visible workspace.
 
 ## Requirements
 
-- [Noctalia](https://github.com/noctalia-dev/noctalia) 5.0.0+ with plugin
-  support (`plugin_api` 12+)
-- Hyprland or Niri
-- [`socat`](https://linux.die.net/man/1/socat), optional. Used for instant
-  Hyprland IPC updates; without it the widget still works via periodic
-  polling (60s resync plus event-driven refresh on Niri, which doesn't need
-  socat).
-- ImageMagick (`magick`, or the legacy `convert`/`identify` pair), optional,
+- [Noctalia](https://github.com/noctalia-dev/noctalia) with plugin API 54
+  or newer
+- Hyprland (with `hyprctl`) or Niri (with `niri`)
+- `magick`: ImageMagick (`magick`, or the legacy `convert`/`identify` pair), optional,
   only needed if an icon setting points at a `.gif`. Without it, a gif icon
   still renders, just as a static first frame instead of animating.
 
@@ -81,7 +78,7 @@ or add it to your bar config manually (see Usage above).
 
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
-| Compositor | select | `auto` | `auto`, `hyprland`, or `niri` |
+| Compositor | select | `auto` | `auto` (use the compositor Noctalia detects), `hyprland`, or `niri` |
 | Workspace visibility | select | `all` | `all`, `active_occupied`, or `once` (occupied + one upcoming empty slot) |
 | Workspace count | int (1-20) | `9` | How many workspace slots to check |
 | Animate transitions | bool | `true` | Smoothly ease icon size on focus/state changes instead of snapping instantly |
@@ -92,16 +89,22 @@ or add it to your bar config manually (see Usage above).
 
 ## IPC
 
-- **Compositor:** shells out to `hyprctl -j workspaces/activeworkspace/clients/monitors`
-  on Hyprland, or `niri msg --json workspaces/windows/event-stream` on Niri,
-  to build workspace state. No other IPC surface is used.
+- **Compositor events:** subscribes to the compositor's event stream through
+  Noctalia (`noctalia.compositor.subscribe`). On Niri, workspace and window
+  state is built entirely from those events. On Hyprland, relevant events
+  trigger a `hyprctl -j workspaces`, `hyprctl -j monitors` and
+  `hyprctl -j clients` query, plus a resync every 60 seconds.
+- **Workspace switching:** `hyprctl dispatch workspace <n>` on Hyprland;
+  `niri msg action focus-monitor <output>` (only when another monitor has
+  focus) and `niri msg action focus-workspace <n>` on Niri.
 
 ## Notes
 
-- **Process:** spawns `hyprctl`/`niri msg` on a timer and on compositor
-  events, `socat` for the Hyprland event socket (optional), and
-  `magick`/`convert`/`identify` once per distinct gif icon file (optional,
-  only when a `.gif` is configured).
+- **Process:** spawns `hyprctl` on Hyprland events and every 60 seconds,
+  `hyprctl`/`niri msg` when you click or scroll to switch workspaces, and
+  `magick`/`convert`/`identify` once per distinct gif icon file (only when a
+  `.gif` is configured). Commands other than the gif extraction run without
+  a shell. Nothing is spawned in the background on Niri.
 - **Filesystem:** when an icon is set to a `.gif`, its frames are extracted
   once to `pluginDataDir()/gif-frames/<hash>-<mtime>/` and cached there
   indefinitely (not automatically pruned) so re-extraction isn't needed on
