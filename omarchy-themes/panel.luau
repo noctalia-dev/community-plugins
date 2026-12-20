@@ -49,6 +49,19 @@ local function setStatus(text, isError)
   status = if text then { text = text, error = isError == true } else nil
 end
 
+-- Thumbnails finish in bursts. Render once per burst, in a callback of its
+-- own: a full render per thumbnail can run three callbacks over the CPU
+-- budget in a row, and Noctalia then disables the panel until a reload.
+local renderQueued = false
+local function renderSoon()
+  if renderQueued then return end
+  renderQueued = true
+  themes.defer(function()
+    renderQueued = false
+    render()
+  end)
+end
+
 -- Thumbnail jobs, a few at a time. Each job is function(done).
 local function pumpThumbs()
   while thumbRunning < THUMB_JOBS and #thumbQueue > 0 do
@@ -56,7 +69,7 @@ local function pumpThumbs()
     thumbRunning += 1
     job(function()
       thumbRunning -= 1
-      render()
+      renderSoon()
       pumpThumbs()
     end)
   end
@@ -952,31 +965,6 @@ function render()
     panel.render(ui.column({ gap = 10, flexGrow = 1 }, children))
     return
   end
-  local items = visible()
-  local body
-  if scanning and #list == 0 then
-    body = ui.column({ flexGrow = 1, align = "center", justify = "center" }, {
-      ui.label({ text = "Reading themes…", color = "on_surface_variant" }),
-    })
-  elseif not themes.builtinInstalled() and #list == 0 then
-    body = ui.column({ flexGrow = 1, gap = 12, align = "center", justify = "center" }, {
-      ui.glyph({ name = "palette", size = 48, color = "primary" }),
-      ui.label({ text = "Omarchy's themes aren't downloaded yet.", fontSize = 15 }),
-      ui.label({
-        text = "This fetches the colors and previews of Omarchy's built-in themes from GitHub (about 12 MB). "
-          .. "Wallpapers are fetched when you apply a theme.",
-        color = "on_surface_variant", maxWidth = 520, textAlign = "center",
-      }),
-      ui.button({ text = "Download themes", glyph = "download", variant = "primary", enabled = not busy, onClick = downloadBuiltin }),
-    })
-  elseif #items == 0 then
-    body = ui.column({ flexGrow = 1, align = "center", justify = "center" }, {
-      ui.label({ text = "No themes match.", color = "on_surface_variant" }),
-    })
-  else
-    body = ui.scroll({ flexGrow = 1, gap = 12, revealKey = activeId }, grid(items))
-  end
-
   if tab == "community" then
     local controls, cbody, count = communityView()
     local header = ui.row({ gap = 8, align = "center" }, {
@@ -1014,6 +1002,34 @@ function render()
     table.insert(children, pasteRow)
     panel.render(ui.column({ gap = 10, flexGrow = 1 }, children))
     return
+  end
+
+
+  -- Only the Installed tab needs its grid; building it on the Community tab
+  -- doubled every render there.
+  local items = visible()
+  local body
+  if scanning and #list == 0 then
+    body = ui.column({ flexGrow = 1, align = "center", justify = "center" }, {
+      ui.label({ text = "Reading themes…", color = "on_surface_variant" }),
+    })
+  elseif not themes.builtinInstalled() and #list == 0 then
+    body = ui.column({ flexGrow = 1, gap = 12, align = "center", justify = "center" }, {
+      ui.glyph({ name = "palette", size = 48, color = "primary" }),
+      ui.label({ text = "Omarchy's themes aren't downloaded yet.", fontSize = 15 }),
+      ui.label({
+        text = "This fetches the colors and previews of Omarchy's built-in themes from GitHub (about 12 MB). "
+          .. "Wallpapers are fetched when you apply a theme.",
+        color = "on_surface_variant", maxWidth = 520, textAlign = "center",
+      }),
+      ui.button({ text = "Download themes", glyph = "download", variant = "primary", enabled = not busy, onClick = downloadBuiltin }),
+    })
+  elseif #items == 0 then
+    body = ui.column({ flexGrow = 1, align = "center", justify = "center" }, {
+      ui.label({ text = "No themes match.", color = "on_surface_variant" }),
+    })
+  else
+    body = ui.scroll({ flexGrow = 1, gap = 12, revealKey = activeId }, grid(items))
   end
 
   local header = ui.row({ gap = 8, align = "center" }, {

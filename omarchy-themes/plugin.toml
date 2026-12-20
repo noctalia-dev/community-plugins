@@ -6,7 +6,7 @@
 
 id = "iwasironman/omarchy-themes"
 name = "Omarchy Themes"
-version = "0.2.3"
+version = "0.2.4"
 plugin_api = 48
 author = "iwasironman"
 license = "MIT"
