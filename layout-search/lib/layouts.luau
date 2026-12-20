@@ -1,0 +1,358 @@
+--!strict
+-- Bidirectional keyboard layout translation maps (native <-> US QWERTY).
+-- Supports RU, UK, BE, DE (QWERTZ), FR (AZERTY), EL, HE, AR, Dvorak, and Colemak.
+
+local utf8_lower = require("./utf8_lower.luau")
+
+local M = {}
+
+export type LayoutDef = {
+  id: string,
+  locale: string?,
+  toLat: { [string]: string },
+  toNative: { [string]: string },
+  toLatDigraphs: { { string } }?,
+}
+
+local function buildReverse(map: { [string]: string }, overrides: { [string]: string }?): { [string]: string }
+  local rev: { [string]: string } = {}
+  for k, v in pairs(map) do
+    if #v > 0 and rev[v] == nil then
+      rev[v] = k
+    end
+  end
+  if overrides ~= nil then
+    for k, v in pairs(overrides) do
+      rev[k] = v
+    end
+  end
+  return rev
+end
+
+-- Russian ЙЦУКЕН -> US QWERTY
+local RU_TO_EN: { [string]: string } = {
+  ["й"] = "q", ["ц"] = "w", ["у"] = "e", ["к"] = "r", ["е"] = "t", ["н"] = "y",
+  ["г"] = "u", ["ш"] = "i", ["щ"] = "o", ["з"] = "p", ["х"] = "[", ["ъ"] = "]",
+  ["ф"] = "a", ["ы"] = "s", ["в"] = "d", ["а"] = "f", ["п"] = "g", ["р"] = "h",
+  ["о"] = "j", ["л"] = "k", ["д"] = "l", ["ж"] = ";", ["э"] = "'",
+  ["я"] = "z", ["ч"] = "x", ["с"] = "c", ["м"] = "v", ["и"] = "b", ["т"] = "n",
+  ["ь"] = "m", ["б"] = ",", ["ю"] = ".", ["."] = "/", ["ё"] = "`",
+}
+local EN_TO_RU = buildReverse(RU_TO_EN, {
+  ["/"] = ".", ["`"] = "ё", ["["] = "х", ["]"] = "ъ",
+  [";"] = "ж", ["'"] = "э", [","] = "б", ["."] = "ю",
+})
+
+-- Ukrainian ЙЦУКЕН -> US QWERTY
+local UK_TO_EN: { [string]: string } = {
+  ["й"] = "q", ["ц"] = "w", ["у"] = "e", ["к"] = "r", ["е"] = "t", ["н"] = "y",
+  ["г"] = "u", ["ш"] = "i", ["щ"] = "o", ["з"] = "p", ["х"] = "[", ["ї"] = "]",
+  ["ф"] = "a", ["і"] = "s", ["в"] = "d", ["а"] = "f", ["п"] = "g", ["р"] = "h",
+  ["о"] = "j", ["л"] = "k", ["д"] = "l", ["ж"] = ";", ["є"] = "'",
+  ["я"] = "z", ["ч"] = "x", ["с"] = "c", ["м"] = "v", ["и"] = "b", ["т"] = "n",
+  ["ь"] = "m", ["б"] = ",", ["ю"] = ".", ["."] = "/", ["'"] = "`", ["ґ"] = "\\",
+}
+local EN_TO_UK = buildReverse(UK_TO_EN, {
+  ["/"] = ".", ["`"] = "'", ["["] = "х", ["]"] = "ї",
+  [";"] = "ж", ["'"] = "є", [","] = "б", ["."] = "ю", ["\\"] = "ґ",
+})
+
+-- Belarusian ЙЦУКЕН -> US QWERTY
+local BE_TO_EN: { [string]: string } = {
+  ["й"] = "q", ["ц"] = "w", ["у"] = "e", ["к"] = "r", ["е"] = "t", ["н"] = "y",
+  ["г"] = "u", ["ш"] = "i", ["ў"] = "o", ["з"] = "p", ["х"] = "[", ["'"] = "]",
+  ["ф"] = "a", ["ы"] = "s", ["в"] = "d", ["а"] = "f", ["п"] = "g", ["р"] = "h",
+  ["о"] = "j", ["л"] = "k", ["д"] = "l", ["ж"] = ";", ["э"] = "'",
+  ["я"] = "z", ["ч"] = "x", ["с"] = "c", ["м"] = "v", ["і"] = "b", ["т"] = "n",
+  ["ь"] = "m", ["б"] = ",", ["ю"] = ".", ["."] = "/", ["ё"] = "`",
+}
+local EN_TO_BE = buildReverse(BE_TO_EN, {
+  ["/"] = ".", ["`"] = "ё", ["["] = "х", ["]"] = "'",
+  [";"] = "ж", ["'"] = "э", [","] = "б", ["."] = "ю",
+})
+
+-- German QWERTZ -> US QWERTY
+local DE_TO_EN: { [string]: string } = {
+  ["z"] = "y", ["y"] = "z",
+  ["ü"] = "[", ["ö"] = ";", ["ä"] = "'",
+  ["ß"] = "-", ["-"] = "/",
+}
+local EN_TO_DE = buildReverse(DE_TO_EN, {
+  ["z"] = "y", ["y"] = "z",
+  ["["] = "ü", [";"] = "ö", ["'"] = "ä",
+  ["-"] = "ß", ["/"] = "-",
+})
+
+-- French AZERTY -> US QWERTY
+local FR_TO_EN: { [string]: string } = {
+  ["a"] = "q", ["z"] = "w", ["q"] = "a", ["w"] = "z",
+  ["m"] = ";", [","] = "m", [";"] = ",", [":"] = ".", ["!"] = "/",
+}
+local EN_TO_FR = buildReverse(FR_TO_EN)
+
+-- Greek (standard QWERTY) -> US QWERTY (includes accented vowels; keeps final sigma ς -> w)
+local EL_TO_EN: { [string]: string } = {
+  [";"] = "q", ["ς"] = "w", ["ε"] = "e", ["έ"] = "e", ["ρ"] = "r", ["τ"] = "t",
+  ["υ"] = "y", ["ύ"] = "y", ["ϋ"] = "y", ["ΰ"] = "y", ["θ"] = "u",
+  ["ι"] = "i", ["ί"] = "i", ["ϊ"] = "i", ["ΐ"] = "i", ["ο"] = "o", ["ό"] = "o", ["π"] = "p",
+  ["α"] = "a", ["ά"] = "a", ["σ"] = "s", ["δ"] = "d", ["φ"] = "f", ["γ"] = "g", ["η"] = "h", ["ή"] = "h",
+  ["ξ"] = "j", ["κ"] = "k", ["λ"] = "l",
+  ["ζ"] = "z", ["χ"] = "x", ["ψ"] = "c", ["ω"] = "v", ["ώ"] = "v", ["β"] = "b", ["ν"] = "n", ["μ"] = "m",
+}
+local EN_TO_EL = buildReverse(EL_TO_EN, {
+  ["w"] = "ς", ["e"] = "ε", ["y"] = "υ", ["i"] = "ι", ["o"] = "ο",
+  ["a"] = "α", ["h"] = "η", ["v"] = "ω",
+})
+
+-- Hebrew (SI-1452) -> US QWERTY
+local HE_TO_EN: { [string]: string } = {
+  ["/"] = "q", ["'"] = "w", ["ק"] = "e", ["ר"] = "r", ["א"] = "t", ["ט"] = "y",
+  ["ו"] = "u", ["ן"] = "i", ["ם"] = "o", ["פ"] = "p",
+  ["ש"] = "a", ["ד"] = "s", ["ג"] = "d", ["כ"] = "f", ["ע"] = "g", ["י"] = "h",
+  ["ח"] = "j", ["ל"] = "k", ["ך"] = "l", ["ף"] = ";", [","] = "'",
+  ["ז"] = "z", ["ס"] = "x", ["ב"] = "c", ["ה"] = "v", ["נ"] = "b", ["מ"] = "n",
+  ["צ"] = "m", ["ת"] = ",", ["ץ"] = ".", ["."] = "/",
+}
+local EN_TO_HE = buildReverse(HE_TO_EN, {
+  ["q"] = "/", ["w"] = "'", ["'"] = ",", [","] = "ת", ["."] = "ץ", ["/"] = ".",
+})
+
+-- Arabic (101) -> US QWERTY (note: "لا" ligature on US 'b')
+local AR_TO_EN: { [string]: string } = {
+  ["ض"] = "q", ["ص"] = "w", ["ث"] = "e", ["ق"] = "r", ["ف"] = "t", ["غ"] = "y",
+  ["ع"] = "u", ["ه"] = "i", ["خ"] = "o", ["ح"] = "p", ["ج"] = "[", ["د"] = "]",
+  ["ش"] = "a", ["س"] = "s", ["ي"] = "d", ["ب"] = "f", ["ل"] = "g", ["ا"] = "h",
+  ["ت"] = "j", ["ن"] = "k", ["م"] = "l", ["ك"] = ";", ["ط"] = "'",
+  ["ئ"] = "z", ["ء"] = "x", ["ؤ"] = "c", ["ر"] = "v", ["ى"] = "n", ["ة"] = "m",
+  ["و"] = ",", ["ز"] = ".", ["ظ"] = "/",
+}
+local EN_TO_AR = buildReverse(AR_TO_EN, { ["b"] = "لا" })
+local AR_DIGRAPHS: { { string } } = { { "لا", "b" } }
+
+-- US Dvorak -> US QWERTY
+local DVORAK_TO_EN: { [string]: string } = {
+  ["["] = "-", ["]"] = "=",
+  ["'"] = "q", [","] = "w", ["."] = "e", ["p"] = "r", ["y"] = "t", ["f"] = "y",
+  ["g"] = "u", ["c"] = "i", ["r"] = "o", ["l"] = "p", ["/"] = "[", ["="] = "]",
+  ["o"] = "s", ["e"] = "d", ["u"] = "f", ["i"] = "g", ["d"] = "h", ["h"] = "j",
+  ["t"] = "k", ["n"] = "l", ["s"] = ";", ["-"] = "'",
+  [";"] = "z", ["q"] = "x", ["j"] = "c", ["k"] = "v", ["x"] = "b", ["b"] = "n",
+  ["w"] = ",", ["v"] = ".", ["z"] = "/",
+}
+local EN_TO_DVORAK = buildReverse(DVORAK_TO_EN)
+
+-- Colemak -> US QWERTY
+local COLEMAK_TO_EN: { [string]: string } = {
+  ["f"] = "e", ["p"] = "r", ["g"] = "t", ["j"] = "y", ["l"] = "u", ["u"] = "i",
+  ["y"] = "o", [";"] = "p",
+  ["r"] = "s", ["s"] = "d", ["t"] = "f", ["d"] = "g", ["n"] = "j", ["e"] = "k",
+  ["i"] = "l", ["o"] = ";",
+  ["k"] = "n",
+}
+local EN_TO_COLEMAK = buildReverse(COLEMAK_TO_EN)
+
+M.LAYOUTS = {
+  ru = { id = "ru", locale = "ru", toLat = RU_TO_EN, toNative = EN_TO_RU },
+  uk = { id = "uk", locale = "uk", toLat = UK_TO_EN, toNative = EN_TO_UK },
+  be = { id = "be", locale = "be", toLat = BE_TO_EN, toNative = EN_TO_BE },
+  de = { id = "de", locale = "de", toLat = DE_TO_EN, toNative = EN_TO_DE },
+  fr = { id = "fr", locale = "fr", toLat = FR_TO_EN, toNative = EN_TO_FR },
+  el = { id = "el", locale = "el", toLat = EL_TO_EN, toNative = EN_TO_EL },
+  he = { id = "he", locale = "he", toLat = HE_TO_EN, toNative = EN_TO_HE },
+  ar = { id = "ar", locale = "ar", toLat = AR_TO_EN, toNative = EN_TO_AR, toLatDigraphs = AR_DIGRAPHS },
+  dvorak = { id = "dvorak", locale = nil, toLat = DVORAK_TO_EN, toNative = EN_TO_DVORAK },
+  colemak = { id = "colemak", locale = nil, toLat = COLEMAK_TO_EN, toNative = EN_TO_COLEMAK },
+}
+
+-- Returns (fullLocale, langCode) from LC_ALL / LC_MESSAGES / LANG, e.g. ("ru_RU", "ru").
+function M.detectSystemLocale(): (string, string)
+  local raw = noctalia.getenv("LC_ALL")
+  if raw == nil or raw == "" then
+    raw = noctalia.getenv("LC_MESSAGES")
+  end
+  if raw == nil or raw == "" then
+    raw = noctalia.getenv("LANG")
+  end
+  if raw == nil or raw == "" then
+    return "en", "en"
+  end
+
+  local dot = string.find(raw, ".", 1, true)
+  if dot ~= nil then
+    raw = string.sub(raw, 1, dot - 1)
+  end
+  local at = string.find(raw, "@", 1, true)
+  if at ~= nil then
+    raw = string.sub(raw, 1, at - 1)
+  end
+  raw = string.gsub(raw, "^%s+", "")
+  raw = string.gsub(raw, "%s+$", "")
+
+  if raw == "" or raw == "C" or raw == "POSIX" then
+    return "en", "en"
+  end
+
+  local us = string.find(raw, "_", 1, true)
+  local lang = if us ~= nil then string.lower(string.sub(raw, 1, us - 1)) else string.lower(raw)
+  local full = if us ~= nil then lang .. "_" .. string.upper(string.sub(raw, us + 1)) else lang
+  return full, lang
+end
+
+-- Resolves active layout IDs from primary_layout ("auto", "none", or layout id) + extra_layouts.
+function M.resolveActiveLayouts(primaryLayout: string?, extraLayouts: { string }?): { string }
+  local ids = {}
+  local seen: { [string]: boolean } = {}
+
+  local function add(id: string?)
+    if id == nil or id == "" or id == "none" then
+      return
+    end
+    local lower = string.lower(id)
+    if M.LAYOUTS[lower] ~= nil and not seen[lower] then
+      seen[lower] = true
+      table.insert(ids, lower)
+    end
+  end
+
+  local primary = if primaryLayout ~= nil and primaryLayout ~= "" then string.lower(primaryLayout) else "auto"
+  if primary == "auto" then
+    local _, lang = M.detectSystemLocale()
+    if M.LAYOUTS[lang] ~= nil then
+      add(lang)
+    end
+  elseif primary ~= "none" then
+    add(primary)
+  end
+
+  if type(extraLayouts) == "table" then
+    for _, id in ipairs(extraLayouts) do
+      if type(id) == "string" then
+        add(id)
+      end
+    end
+  end
+
+  return ids
+end
+
+-- Returns true if the detected system locale maps directly to a built-in layout.
+function M.hasLocaleLayout(): boolean
+  local _, lang = M.detectSystemLocale()
+  return M.LAYOUTS[lang] ~= nil
+end
+
+-- Detects likely layout IDs from the script of a lowered query.
+-- Used as a fallback when primary_layout == "auto" and system locale has no layout (e.g. en_US).
+function M.detectLayoutsFromQuery(lowerText: string): { string }
+  local ids = {}
+  if not utf8_lower.hasNonAscii(lowerText) then
+    return ids
+  end
+  if utf8_lower.hasCyrillic(lowerText) then
+    table.insert(ids, "ru")
+    if utf8_lower.hasUkrainianSpecific(lowerText) then
+      table.insert(ids, "uk")
+    end
+    if utf8_lower.hasBelarusianSpecific(lowerText) then
+      table.insert(ids, "be")
+    end
+  end
+  if utf8_lower.hasGreek(lowerText) then
+    table.insert(ids, "el")
+  end
+  if utf8_lower.hasHebrew(lowerText) then
+    table.insert(ids, "he")
+  end
+  if utf8_lower.hasArabic(lowerText) then
+    table.insert(ids, "ar")
+  end
+  return ids
+end
+
+-- Returns ordered deduplicated locale codes used for parsing Name[xx] / GenericName[xx].
+function M.getActiveLocales(activeLayoutIds: { string }): ({ string }, string, string)
+  local sysFull, sysLang = M.detectSystemLocale()
+  local locales = {}
+  local seen: { [string]: boolean } = {}
+
+  local function add(code: string?)
+    if code == nil or code == "" or seen[code] then
+      return
+    end
+    seen[code] = true
+    table.insert(locales, code)
+  end
+
+  add(sysFull)
+  add(sysLang)
+  add("en")
+
+  for _, id in ipairs(activeLayoutIds) do
+    local def = M.LAYOUTS[id]
+    if def ~= nil and def.locale ~= nil then
+      add(def.locale)
+    end
+  end
+
+  return locales, sysFull, sysLang
+end
+
+local function convertWithMap(
+  s: string,
+  map: { [string]: string },
+  digraphs: { { string } }?
+): (string, boolean)
+  local working = s
+  local changed = false
+  if digraphs ~= nil then
+    for _, pair in ipairs(digraphs) do
+      local replaced, count = string.gsub(working, pair[1], pair[2])
+      if count > 0 then
+        working = replaced
+        changed = true
+      end
+    end
+  end
+  local chars = utf8_lower.splitChars(working)
+  for i = 1, #chars do
+    local mapped = map[chars[i]]
+    if mapped ~= nil then
+      chars[i] = mapped
+      changed = true
+    end
+  end
+  if not changed then
+    return s, false
+  end
+  return table.concat(chars), true
+end
+
+-- Returns deduplicated layout-swapped variants excluding lowerText itself.
+function M.swapVariants(lowerText: string, layoutIds: { string }): { string }
+  local out = {}
+  if #layoutIds == 0 then
+    return out
+  end
+  local seen: { [string]: boolean } = { [lowerText] = true }
+
+  for _, id in ipairs(layoutIds) do
+    local layout = M.LAYOUTS[id]
+    if layout ~= nil then
+      local toLat, changedLat = convertWithMap(lowerText, layout.toLat, layout.toLatDigraphs)
+      if changedLat and not seen[toLat] then
+        seen[toLat] = true
+        table.insert(out, toLat)
+      end
+
+      local toNative, changedNative = convertWithMap(lowerText, layout.toNative, nil)
+      if changedNative and not seen[toNative] then
+        seen[toNative] = true
+        table.insert(out, toNative)
+      end
+    end
+  end
+
+  return out
+end
+
+return M

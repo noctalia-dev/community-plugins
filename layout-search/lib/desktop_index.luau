@@ -1,0 +1,823 @@
+--!strict
+-- Asynchronous XDG .desktop indexer with locale- and mtime-validated JSON cache (index_v2.json).
+-- Reads files with concurrency = 2 via noctalia.readFileAsync and uses O(n) byte scanning
+-- without regex-trim to stay comfortably inside Noctalia's 25 ms per-callback CPU budget.
+
+local utf8_lower = require("./utf8_lower.luau")
+local translit = require("./translit.luau")
+
+local M = {}
+
+local CACHE_VERSION = 2
+local CACHE_FILE = "/index_v2.json"
+local BATCH_CONCURRENCY = 2
+local MAX_PHONETIC_WORDS = 5
+local MAX_PHONETIC_WORD_BYTES = 28
+
+export type DesktopEntry = {
+  id: string,
+  path: string,
+  displayName: string,
+  displayGenericName: string,
+  icon: string,
+  exec: string,
+  terminal: boolean,
+  -- Matching fields derived strictly from Name / Name[*] (never Exec/Keywords/id)
+  displayNameLower: string,
+  displayNameFolded: string,
+  displayNameTokens: { string },
+  displayNameFoldedTokens: { string },
+  namesLower: { string },
+  namesFolded: { string },
+  namesTokens: { string },
+  namesFoldedTokens: { string },
+  -- Low-priority GenericName fields
+  genericLower: string,
+  genericFolded: string,
+  genericTokens: { string },
+  -- Phonetic keys for words (length >= 3)
+  phoneticKeys: { string },
+  altPhoneticKeys: { string },
+  -- ASCII-lowercased fields used ONLY for deduplication against Noctalia's AppProvider
+  idLower: string,
+  execLower: string,
+  nativeFields: { string },
+}
+
+local function trim(s: string): string
+  local len = #s
+  if len == 0 then
+    return ""
+  end
+  local i = 1
+  while i <= len do
+    local b = string.byte(s, i)
+    if b == 32 or b == 9 or b == 13 or b == 10 then
+      i += 1
+    else
+      break
+    end
+  end
+  if i > len then
+    return ""
+  end
+  local j = len
+  while j >= i do
+    local b = string.byte(s, j)
+    if b == 32 or b == 9 or b == 13 or b == 10 then
+      j -= 1
+    else
+      break
+    end
+  end
+  if i == 1 and j == len then
+    return s
+  end
+  return string.sub(s, i, j)
+end
+
+local function trimRange(s: string, startIdx: number, endIdx: number): string
+  local i = startIdx
+  while i <= endIdx do
+    local b = string.byte(s, i)
+    if b == 32 or b == 9 or b == 13 or b == 10 then
+      i += 1
+    else
+      break
+    end
+  end
+  if i > endIdx then
+    return ""
+  end
+  local j = endIdx
+  while j >= i do
+    local b = string.byte(s, j)
+    if b == 32 or b == 9 or b == 13 or b == 10 then
+      j -= 1
+    else
+      break
+    end
+  end
+  return string.sub(s, i, j)
+end
+
+local function parseBool(val: string): boolean
+  local l = string.lower(val)
+  return l == "true" or l == "1"
+end
+
+local function splitSemi(val: string): { string }
+  local out = {}
+  if val == "" then
+    return out
+  end
+  local len = #val
+  local pos = 1
+  while pos <= len do
+    local semi = string.find(val, ";", pos, true)
+    local segEnd = if semi ~= nil then semi - 1 else len
+    local t = trimRange(val, pos, segEnd)
+    if t ~= "" then
+      table.insert(out, t)
+    end
+    if semi == nil then
+      break
+    end
+    pos = semi + 1
+  end
+  return out
+end
+
+local function getCurrentDesktops(): { [string]: boolean }
+  local set: { [string]: boolean } = {}
+  local raw = noctalia.getenv("XDG_CURRENT_DESKTOP")
+  if raw == nil or raw == "" then
+    return set
+  end
+  local len = #raw
+  local pos = 1
+  while pos <= len do
+    local colon = string.find(raw, ":", pos, true)
+    local segEnd = if colon ~= nil then colon - 1 else len
+    local name = string.lower(trimRange(raw, pos, segEnd))
+    if name ~= "" then
+      set[name] = true
+    end
+    if colon == nil then
+      break
+    end
+    pos = colon + 1
+  end
+  return set
+end
+
+local function desktopMatchesEnv(onlyShowIn: { string }, notShowIn: { string }, current: { [string]: boolean }): boolean
+  if #onlyShowIn > 0 then
+    local matched = false
+    for _, env in ipairs(onlyShowIn) do
+      if current[string.lower(env)] then
+        matched = true
+        break
+      end
+    end
+    if not matched then
+      return false
+    end
+  end
+  for _, env in ipairs(notShowIn) do
+    if current[string.lower(env)] then
+      return false
+    end
+  end
+  return true
+end
+
+local function stripTrailingSlashes(path: string): string
+  local j = #path
+  while j > 0 and string.byte(path, j) == 47 do -- '/'
+    j -= 1
+  end
+  return if j == #path then path else string.sub(path, 1, j)
+end
+
+local function getApplicationDirs(): { string }
+  local dirs = {}
+  local seen: { [string]: boolean } = {}
+
+  local function addDir(base: string?)
+    if base == nil or base == "" then
+      return
+    end
+    local clean = stripTrailingSlashes(base)
+    local appDir = clean .. "/applications"
+    if not seen[appDir] then
+      seen[appDir] = true
+      table.insert(dirs, appDir)
+    end
+  end
+
+  local dataHome = noctalia.getenv("XDG_DATA_HOME")
+  if dataHome ~= nil and dataHome ~= "" then
+    addDir(dataHome)
+  else
+    addDir(noctalia.expandPath("~/.local/share"))
+  end
+
+  addDir(noctalia.expandPath("~/.local/share/flatpak/exports/share"))
+
+  local dataDirs = noctalia.getenv("XDG_DATA_DIRS")
+  if dataDirs ~= nil and dataDirs ~= "" then
+    local len = #dataDirs
+    local pos = 1
+    while pos <= len do
+      local colon = string.find(dataDirs, ":", pos, true)
+      local segEnd = if colon ~= nil then colon - 1 else len
+      addDir(trimRange(dataDirs, pos, segEnd))
+      if colon == nil then
+        break
+      end
+      pos = colon + 1
+    end
+  end
+
+  addDir("/var/lib/flatpak/exports/share")
+  addDir("/usr/local/share")
+  addDir("/usr/share")
+
+  return dirs
+end
+
+local function computeDirMtimes(dirs: { string }): ({ [string]: number }, { string })
+  local mtimes: { [string]: number } = {}
+  local existingDirs = {}
+  for _, dir in ipairs(dirs) do
+    local info = noctalia.fileInfo(dir)
+    if info ~= nil and info.isDir then
+      mtimes[dir] = info.mtime or 0
+      table.insert(existingDirs, dir)
+    end
+  end
+  return mtimes, existingDirs
+end
+
+local function mtimesMatch(a: { [string]: number }?, b: { [string]: number }): boolean
+  if type(a) ~= "table" then
+    return false
+  end
+  for k, v in pairs(b) do
+    if a[k] ~= v then
+      return false
+    end
+  end
+  for k, _ in pairs(a) do
+    if b[k] == nil then
+      return false
+    end
+  end
+  return true
+end
+
+-- Normalizes a locale tag inside Name[xx] (e.g. "ru_RU@latin" -> "ru_RU", "ru" -> "ru").
+local function normalizeLocaleTag(tag: string): (string, string)
+  local at = string.find(tag, "@", 1, true)
+  local clean = if at ~= nil then string.sub(tag, 1, at - 1) else tag
+  local us = string.find(clean, "_", 1, true)
+  if us ~= nil then
+    local lang = string.lower(string.sub(clean, 1, us - 1))
+    local region = string.upper(string.sub(clean, us + 1))
+    return lang .. "_" .. region, lang
+  end
+  local lang = string.lower(clean)
+  return lang, lang
+end
+
+local function pickLocalizedValue(
+  baseVal: string,
+  map: { [string]: string },
+  sysFull: string,
+  sysLang: string,
+  fallback: string
+): string
+  local v = map[sysFull]
+  if v ~= nil and v ~= "" then
+    return v
+  end
+  v = map[sysLang]
+  if v ~= nil and v ~= "" then
+    return v
+  end
+  if baseVal ~= "" then
+    return baseVal
+  end
+  v = map["en"]
+  if v ~= nil and v ~= "" then
+    return v
+  end
+  return fallback
+end
+
+local function addUnique(list: { string }, seen: { [string]: boolean }, value: string)
+  if value ~= "" and not seen[value] then
+    seen[value] = true
+    table.insert(list, value)
+  end
+end
+
+local function addPhoneticKeys(
+  tokens: { string },
+  out: { string },
+  seen: { [string]: boolean },
+  maxCount: number
+)
+  for _, tok in ipairs(tokens) do
+    if #out >= maxCount then
+      return
+    end
+    if #tok <= MAX_PHONETIC_WORD_BYTES and utf8_lower.len(tok) >= 3 then
+      local key = translit.phoneticKey(tok)
+      if #key >= 3 and not seen[key] then
+        seen[key] = true
+        table.insert(out, key)
+      end
+    end
+  end
+end
+
+local function parseDesktopContent(
+  id: string,
+  path: string,
+  content: string,
+  currentDesktops: { [string]: boolean },
+  activeLocaleSet: { [string]: boolean },
+  sysFull: string,
+  sysLang: string
+): (DesktopEntry?, boolean)
+  local inDesktopEntry = false
+  local entryType = ""
+  local baseName = ""
+  local locNames: { [string]: string } = {}
+  local baseGeneric = ""
+  local locGenerics: { [string]: string } = {}
+  local keywordsRaw = ""
+  local icon = ""
+  local execLine = ""
+  local terminal = false
+  local noDisplay = false
+  local hidden = false
+  local onlyShowInRaw = ""
+  local notShowInRaw = ""
+
+  local len = #content
+  local pos = 1
+  while pos <= len do
+    local nl = string.find(content, "\n", pos, true)
+    local lineEnd = if nl ~= nil then nl - 1 else len
+    if lineEnd >= pos and string.byte(content, lineEnd) == 13 then
+      lineEnd -= 1
+    end
+
+    -- Skip leading spaces/tabs in O(1) without allocating substrings
+    local lineStart = pos
+    while lineStart <= lineEnd do
+      local b = string.byte(content, lineStart)
+      if b == 32 or b == 9 then
+        lineStart += 1
+      else
+        break
+      end
+    end
+
+    if lineStart <= lineEnd then
+      local fb = string.byte(content, lineStart)
+      if fb == 91 then -- '['
+        local section = trimRange(content, lineStart, lineEnd)
+        if section == "[Desktop Entry]" then
+          inDesktopEntry = true
+        elseif inDesktopEntry then
+          break
+        end
+      elseif inDesktopEntry and fb ~= 35 then -- not '#'
+        -- Only inspect keys starting with E, G, H, I, K, N, O, T (fast-skips Comment, MimeType, Categories, X-*, etc.)
+        if fb == 69 or fb == 71 or fb == 72 or fb == 73 or fb == 75 or fb == 78 or fb == 79 or fb == 84 then
+          local eq = string.find(content, "=", lineStart, true)
+          if eq ~= nil and eq <= lineEnd then
+            local key = trimRange(content, lineStart, eq - 1)
+            local klen = #key
+            if fb == 78 then -- 'N'
+              if key == "Name" then
+                baseName = trimRange(content, eq + 1, lineEnd)
+              elseif key == "NoDisplay" then
+                noDisplay = parseBool(trimRange(content, eq + 1, lineEnd))
+              elseif key == "NotShowIn" then
+                notShowInRaw = trimRange(content, eq + 1, lineEnd)
+              elseif klen > 6 and string.sub(key, 1, 5) == "Name[" and string.byte(key, klen) == 93 then
+                local rawTag = string.sub(key, 6, klen - 1)
+                local normTag, langOnly = normalizeLocaleTag(rawTag)
+                if activeLocaleSet[normTag] or activeLocaleSet[langOnly] then
+                  local val = trimRange(content, eq + 1, lineEnd)
+                  if val ~= "" then
+                    locNames[normTag] = val
+                    if normTag ~= langOnly and locNames[langOnly] == nil then
+                      locNames[langOnly] = val
+                    end
+                  end
+                end
+              end
+            elseif fb == 71 then -- 'G'
+              if key == "GenericName" then
+                baseGeneric = trimRange(content, eq + 1, lineEnd)
+              elseif klen > 13 and string.sub(key, 1, 12) == "GenericName[" and string.byte(key, klen) == 93 then
+                local rawTag = string.sub(key, 13, klen - 1)
+                local normTag, langOnly = normalizeLocaleTag(rawTag)
+                if activeLocaleSet[normTag] or activeLocaleSet[langOnly] then
+                  local val = trimRange(content, eq + 1, lineEnd)
+                  if val ~= "" then
+                    locGenerics[normTag] = val
+                    if normTag ~= langOnly and locGenerics[langOnly] == nil then
+                      locGenerics[langOnly] = val
+                    end
+                  end
+                end
+              end
+            elseif fb == 84 then -- 'T'
+              if key == "Type" then
+                entryType = trimRange(content, eq + 1, lineEnd)
+              elseif key == "Terminal" then
+                terminal = parseBool(trimRange(content, eq + 1, lineEnd))
+              end
+            elseif fb == 69 and key == "Exec" then -- 'E'
+              execLine = trimRange(content, eq + 1, lineEnd)
+            elseif fb == 73 and key == "Icon" then -- 'I'
+              icon = trimRange(content, eq + 1, lineEnd)
+            elseif fb == 75 and key == "Keywords" then -- 'K'
+              keywordsRaw = trimRange(content, eq + 1, lineEnd)
+            elseif fb == 72 and key == "Hidden" then -- 'H'
+              hidden = parseBool(trimRange(content, eq + 1, lineEnd))
+            elseif fb == 79 and key == "OnlyShowIn" then -- 'O'
+              onlyShowInRaw = trimRange(content, eq + 1, lineEnd)
+            end
+          end
+        end
+      end
+    end
+
+    if nl == nil then
+      break
+    end
+    pos = nl + 1
+  end
+
+  -- Hidden / NoDisplay entries still claim their XDG stem so user overrides suppress system entries.
+  if hidden or noDisplay then
+    return nil, true
+  end
+  if entryType ~= "Application" or execLine == "" then
+    return nil, true
+  end
+  if baseName == "" and next(locNames) == nil then
+    return nil, true
+  end
+  if not desktopMatchesEnv(splitSemi(onlyShowInRaw), splitSemi(notShowInRaw), currentDesktops) then
+    return nil, true
+  end
+
+  -- Resolve displayName: Name[ll_CC] -> Name[ll] -> Name -> id
+  local displayName = pickLocalizedValue(baseName, locNames, sysFull, sysLang, id)
+  local displayGenericName = pickLocalizedValue(baseGeneric, locGenerics, sysFull, sysLang, "")
+
+  local displayNameLower = utf8_lower.lower(displayName)
+  local displayNameFolded = utf8_lower.foldDiacritics(displayNameLower)
+  local displayNameTokens = utf8_lower.tokenize(displayNameLower)
+  local displayNameFoldedTokens = {}
+  local dispFoldTokSeen: { [string]: boolean } = {}
+  for _, tok in ipairs(displayNameTokens) do
+    addUnique(displayNameFoldedTokens, dispFoldTokSeen, utf8_lower.foldDiacritics(tok))
+  end
+
+  -- Secondary Name / Name[*] values (excluding displayName itself)
+  local namesLower = {}
+  local namesLowerSeen: { [string]: boolean } = { [displayNameLower] = true }
+  local namesFolded = {}
+  local namesFoldedSeen: { [string]: boolean } = { [displayNameFolded] = true }
+  local namesTokens = {}
+  local namesTokSeen: { [string]: boolean } = {}
+  for _, tok in ipairs(displayNameTokens) do
+    namesTokSeen[tok] = true
+  end
+  local namesFoldedTokens = {}
+  local namesFoldTokSeen: { [string]: boolean } = {}
+  for _, tok in ipairs(displayNameFoldedTokens) do
+    namesFoldTokSeen[tok] = true
+  end
+
+  -- Native ASCII-lowercased fields for AppProvider deduplication only
+  local nativeFields = {}
+  local nativeSeen: { [string]: boolean } = {}
+
+  local function registerName(raw: string, includeForMatch: boolean)
+    if raw == "" then
+      return
+    end
+    addUnique(nativeFields, nativeSeen, string.lower(raw))
+    if not includeForMatch then
+      return
+    end
+    local low = utf8_lower.lower(raw)
+    if not namesLowerSeen[low] then
+      namesLowerSeen[low] = true
+      table.insert(namesLower, low)
+      local folded = utf8_lower.foldDiacritics(low)
+      if not namesFoldedSeen[folded] then
+        namesFoldedSeen[folded] = true
+        table.insert(namesFolded, folded)
+      end
+      local toks = utf8_lower.tokenize(low)
+      for _, tok in ipairs(toks) do
+        addUnique(namesTokens, namesTokSeen, tok)
+        addUnique(namesFoldedTokens, namesFoldTokSeen, utf8_lower.foldDiacritics(tok))
+      end
+    end
+  end
+
+  registerName(displayName, false)
+  registerName(baseName, true)
+  for _, val in pairs(locNames) do
+    registerName(val, true)
+  end
+
+  -- GenericName (low-priority match + AppProvider dedup)
+  local genericLower = utf8_lower.lower(displayGenericName)
+  local genericFolded = utf8_lower.foldDiacritics(genericLower)
+  local genericTokens = utf8_lower.tokenize(genericLower)
+  if displayGenericName ~= "" then
+    addUnique(nativeFields, nativeSeen, string.lower(displayGenericName))
+  end
+  if baseGeneric ~= "" then
+    addUnique(nativeFields, nativeSeen, string.lower(baseGeneric))
+  end
+  for _, val in pairs(locGenerics) do
+    addUnique(nativeFields, nativeSeen, string.lower(val))
+  end
+
+  -- Keywords go strictly to nativeFields (AppProvider dedup), NEVER to layout/translit/phonetic
+  for _, kw in ipairs(splitSemi(keywordsRaw)) do
+    addUnique(nativeFields, nativeSeen, string.lower(kw))
+  end
+
+  -- Phonetic keys strictly from displayName words and secondary Name[*] words
+  local phoneticKeys = {}
+  local phoneticSeen: { [string]: boolean } = {}
+  addPhoneticKeys(displayNameTokens, phoneticKeys, phoneticSeen, MAX_PHONETIC_WORDS)
+
+  local altPhoneticKeys = {}
+  local altPhoneticSeen: { [string]: boolean } = {}
+  for k, v in pairs(phoneticSeen) do
+    altPhoneticSeen[k] = v
+  end
+  addPhoneticKeys(namesTokens, altPhoneticKeys, altPhoneticSeen, MAX_PHONETIC_WORDS)
+
+  local entry: DesktopEntry = {
+    id = id,
+    path = path,
+    displayName = displayName,
+    displayGenericName = displayGenericName,
+    icon = icon,
+    exec = execLine,
+    terminal = terminal,
+    displayNameLower = displayNameLower,
+    displayNameFolded = displayNameFolded,
+    displayNameTokens = displayNameTokens,
+    displayNameFoldedTokens = displayNameFoldedTokens,
+    namesLower = namesLower,
+    namesFolded = namesFolded,
+    namesTokens = namesTokens,
+    namesFoldedTokens = namesFoldedTokens,
+    genericLower = genericLower,
+    genericFolded = genericFolded,
+    genericTokens = genericTokens,
+    phoneticKeys = phoneticKeys,
+    altPhoneticKeys = altPhoneticKeys,
+    idLower = string.lower(id),
+    execLower = string.lower(execLine),
+    nativeFields = nativeFields,
+  }
+
+  return entry, true
+end
+
+function M.new(onUpdated: (({ DesktopEntry }) -> ())?)
+  local entries: { DesktopEntry } = {}
+  local scanning = false
+  local pendingRescan = false
+  local pendingRescanOpts: { locales: { string }, sysFull: string, sysLang: string, force: boolean }? = nil
+
+  local pendingPaths: { { id: string, path: string } } = {}
+  local seenIds: { [string]: boolean } = {}
+  local inFlight = 0
+  local nextIndex = 1
+  local buildEntries: { DesktopEntry } = {}
+  local buildMtimes: { [string]: number } = {}
+  local buildLocalesKey = ""
+  local activeLocalesKey = ""
+  local activeLocaleSet: { [string]: boolean } = {}
+  local activeSysFull = "en"
+  local activeSysLang = "en"
+  local currentDesktops: { [string]: boolean } = {}
+
+  local function cachePath(): string?
+    local dataDir = noctalia.pluginDataDir()
+    if dataDir == nil or dataDir == "" then
+      return nil
+    end
+    return dataDir .. CACHE_FILE
+  end
+
+  local function saveCache()
+    local path = cachePath()
+    if path == nil then
+      return
+    end
+    local ok, encoded = pcall(noctalia.json.encode, {
+      version = CACHE_VERSION,
+      locales_key = activeLocalesKey,
+      dir_mtimes = buildMtimes,
+      entries = entries,
+    })
+    if ok and type(encoded) == "string" then
+      noctalia.writeFile(path, encoded)
+    end
+  end
+
+  local function loadCache(): (string?, { [string]: number }?, { DesktopEntry }?)
+    local path = cachePath()
+    if path == nil then
+      return nil, nil, nil
+    end
+    local raw = noctalia.readFile(path)
+    if raw == nil or raw == "" then
+      return nil, nil, nil
+    end
+    local ok, decoded = pcall(noctalia.json.decode, raw)
+    if not ok or type(decoded) ~= "table" then
+      return nil, nil, nil
+    end
+    if decoded.version ~= CACHE_VERSION or type(decoded.entries) ~= "table" then
+      return nil, nil, nil
+    end
+    return decoded.locales_key, decoded.dir_mtimes, decoded.entries
+  end
+
+  local pumpBatch: () -> ()
+  local startScan: ({ string }, string, string, boolean?) -> ()
+
+  local function finishScan()
+    scanning = false
+    entries = buildEntries
+    activeLocalesKey = buildLocalesKey
+    buildEntries = {}
+    pendingPaths = {}
+    seenIds = {}
+    saveCache()
+    if onUpdated ~= nil then
+      onUpdated(entries)
+    end
+    if pendingRescan and pendingRescanOpts ~= nil then
+      local opts = pendingRescanOpts
+      pendingRescan = false
+      pendingRescanOpts = nil
+      startScan(opts.locales, opts.sysFull, opts.sysLang, opts.force)
+    end
+  end
+
+  pumpBatch = function()
+    while inFlight < BATCH_CONCURRENCY and nextIndex <= #pendingPaths do
+      local item = pendingPaths[nextIndex]
+      nextIndex += 1
+
+      if not seenIds[item.id] then
+        inFlight += 1
+        local accepted = noctalia.readFileAsync(item.path, function(content, err)
+          inFlight -= 1
+          if err == nil and type(content) == "string" and not seenIds[item.id] then
+            local entry, claim = parseDesktopContent(
+              item.id,
+              item.path,
+              content,
+              currentDesktops,
+              activeLocaleSet,
+              activeSysFull,
+              activeSysLang
+            )
+            if claim then
+              seenIds[item.id] = true
+            end
+            if entry ~= nil then
+              table.insert(buildEntries, entry)
+            end
+          end
+
+          if nextIndex <= #pendingPaths then
+            pumpBatch()
+          elseif inFlight == 0 then
+            finishScan()
+          end
+        end)
+
+        if not accepted then
+          inFlight -= 1
+          nextIndex -= 1
+          break
+        end
+      end
+    end
+
+    if nextIndex > #pendingPaths and inFlight == 0 and scanning then
+      finishScan()
+    end
+  end
+
+  local function collectDesktopFiles(existingDirs: { string }): { { id: string, path: string } }
+    local found = {}
+    local seenStems: { [string]: boolean } = {}
+    for _, dir in ipairs(existingDirs) do
+      local names = noctalia.listDir(dir)
+      if type(names) == "table" then
+        for _, name in ipairs(names) do
+          if string.sub(name, -8) == ".desktop" then
+            local stem = string.sub(name, 1, -9)
+            if stem ~= "" and not seenStems[stem] then
+              seenStems[stem] = true
+              table.insert(found, { id = stem, path = dir .. "/" .. name })
+            end
+          end
+        end
+      end
+    end
+    return found
+  end
+
+  startScan = function(locales: { string }, sysFull: string, sysLang: string, force: boolean?)
+    local localesKey = table.concat(locales, ",")
+    if scanning then
+      if localesKey ~= buildLocalesKey or force then
+        pendingRescan = true
+        pendingRescanOpts = {
+          locales = locales,
+          sysFull = sysFull,
+          sysLang = sysLang,
+          force = force == true,
+        }
+      end
+      return
+    end
+
+    local allDirs = getApplicationDirs()
+    local liveMtimes, existingDirs = computeDirMtimes(allDirs)
+    local cachedLocalesKey, cachedMtimes, cachedEntries = loadCache()
+
+    if cachedEntries ~= nil and #entries == 0 and cachedLocalesKey == localesKey then
+      entries = cachedEntries
+      activeLocalesKey = cachedLocalesKey or ""
+      if onUpdated ~= nil then
+        onUpdated(entries)
+      end
+    end
+
+    if
+      not force
+      and cachedEntries ~= nil
+      and cachedLocalesKey == localesKey
+      and mtimesMatch(cachedMtimes, liveMtimes)
+    then
+      if #entries == 0 then
+        entries = cachedEntries
+        activeLocalesKey = localesKey
+        if onUpdated ~= nil then
+          onUpdated(entries)
+        end
+      end
+      return
+    end
+
+    -- Keep existing working entries live until the background scan completes
+    scanning = true
+    pendingRescan = false
+    pendingRescanOpts = nil
+    buildLocalesKey = localesKey
+    activeLocaleSet = {}
+    for _, loc in ipairs(locales) do
+      activeLocaleSet[loc] = true
+    end
+    activeSysFull = sysFull
+    activeSysLang = sysLang
+    currentDesktops = getCurrentDesktops()
+    buildMtimes = liveMtimes
+    buildEntries = {}
+    seenIds = {}
+    pendingPaths = collectDesktopFiles(existingDirs)
+    nextIndex = 1
+    inFlight = 0
+
+    if #pendingPaths == 0 then
+      finishScan()
+      return
+    end
+
+    pumpBatch()
+  end
+
+  return {
+    getEntries = function(): { DesktopEntry }
+      return entries
+    end,
+    getLocalesKey = function(): string
+      return activeLocalesKey
+    end,
+    isScanning = function(): boolean
+      return scanning
+    end,
+    startScan = startScan,
+  }
+end
+
+return M

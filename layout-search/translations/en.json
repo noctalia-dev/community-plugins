@@ -1,0 +1,62 @@
+{
+  "settings": {
+    "primary_layout": {
+      "label": "Primary keyboard layout",
+      "description": "Keyboard layout mapped bidirectionally against US QWERTY. Auto uses the system locale and falls back to the query script on English locales.",
+      "options": {
+        "auto": "Auto (locale)",
+        "ru": "Russian (JCUKEN)",
+        "uk": "Ukrainian (JCUKEN)",
+        "be": "Belarusian (JCUKEN)",
+        "de": "German (QWERTZ)",
+        "fr": "French (AZERTY)",
+        "el": "Greek",
+        "he": "Hebrew",
+        "ar": "Arabic",
+        "dvorak": "Dvorak",
+        "colemak": "Colemak",
+        "none": "Disabled"
+      }
+    },
+    "enable_translit": {
+      "label": "Transliteration",
+      "description": "Match Cyrillic (RU/UK/BE) and Greek queries transliterated to/from Latin."
+    },
+    "enable_diacritics": {
+      "label": "Diacritic folding",
+      "description": "Match accented and umlauted letters against plain ASCII equivalents (e.g. uber, cafe)."
+    },
+    "enable_utf8_case": {
+      "label": "UTF-8 case folding",
+      "description": "Match uppercase non-ASCII queries missed by Noctalia's ASCII-only app matcher."
+    },
+    "aliases": {
+      "label": "Custom aliases",
+      "description": "Map short alias keys (e.g. tg, br) to application names or desktop entry IDs."
+    },
+    "show_match_hint": {
+      "label": "Show match hint",
+      "description": "Display the transformed query hint (e.g. ⇄ firefox, ≈ gugl, ★ tg) in the subtitle."
+    },
+    "extra_layouts": {
+      "label": "Extra keyboard layouts",
+      "description": "Additional layout IDs to check alongside the primary layout (e.g. uk, de, fr, el, he, ar, dvorak, colemak)."
+    },
+    "enable_phonetic": {
+      "label": "Phonetic matching",
+      "description": "Match approximate phonetic spellings of application name words (requires length >= 3)."
+    },
+    "min_query_len": {
+      "label": "Minimum query length",
+      "description": "Minimum number of characters before running fallback matching."
+    },
+    "max_results": {
+      "label": "Maximum results",
+      "description": "Maximum number of fallback application results returned to the launcher."
+    },
+    "track_frecency": {
+      "label": "Boost frequently launched apps",
+      "description": "Record local launch counts in usage.json to rank preferred apps slightly higher."
+    }
+  }
+}
