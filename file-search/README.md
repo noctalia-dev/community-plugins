@@ -254,8 +254,8 @@ results whenever the index is out of date.
 
 ## Features
 
-- Live results while you type: the search folder is walked once with `find`
-  into a cache, then every keystroke is fuzzy-matched with `fzf --filter`
+- Live results while you type: the search folder is walked once with `fd`
+  (or `find` when fd is missing) into a cache, then every keystroke is fuzzy-matched with `fzf --filter`
 - Configurable search folder (defaults to `~`), excluded folder names, hidden
   entries on/off, max results, and bar glyph
 - Folder results are marked with a trailing `/` and a folder glyph
@@ -297,7 +297,11 @@ results whenever the index is out of date.
   and direct argv process execution for `du` (24)
 - [`fzf`](https://github.com/junegunn/fzf) — the fuzzy matcher. 0.36 or newer
   for path-aware ranking; older builds work with fzf's default ranking
-- `find` (GNU findutils) — walks the roots into the index
+- [`fd`](https://github.com/sharkdp/fd) 8.4 or newer, optional — walks the
+  roots into the index in parallel, about 10x faster than `find` (`fdfind`
+  on Debian/Ubuntu is picked up too)
+- `find` (GNU findutils) — walks the roots when fd is not installed
+- `sort` (GNU coreutils) — orders fd's output, which arrives in no fixed order
 - `mktemp`, `mv`, `wc`, `head`, `rm`, `date`, `du` — GNU coreutils, standard
   on any Linux desktop. Missing `du`, the usage chart says so; everything
   else still works
@@ -383,7 +387,8 @@ folders are skipped.
   (`lost+found`, `$RECYCLE.BIN`, `System Volume Information`, `.Trash-*`,
   macOS Spotlight/Time Machine/AppleDouble leftovers, and similar), since it
   is never a user file and can otherwise add tens of thousands of records.
-- `find` is bound by metadata latency, so a spinning USB drive with a
+- The walk is bound by metadata latency (fd runs it in parallel, `find` one
+  directory at a time), so a spinning USB drive with a
   million files can run for minutes — hence indexed on command only. A walk
   covering disks gets 30 minutes against 3 for the search folder; the panel
   stays usable throughout.
@@ -391,7 +396,8 @@ folders are skipped.
   into place, so a rebuild never writes through a symlink at the cache path.
 - Names containing a newline are excluded from the index, and every record
   is validated against the roots it claims to come from before being opened.
-- Excluded entries match by folder/file name (`find -name`), not by path;
+- Excluded entries match by folder/file name (`find -name`, or the same glob
+  as an fd `--exclude`), not by path;
   entries containing `/` are skipped and logged. Unreadable subtrees are
   silently skipped.
 

@@ -686,27 +686,45 @@ end
 -- Cache, meta and count files are written via mktemp and renamed into place;
 -- stale temp files older than 90 minutes are removed.
 -- On success it prints "<count> <elapsed_ms>" and writes the same pair to the count file.
-function shared.buildCommand(dir, key, absolute)
-    -- Names containing a newline are pruned first, then volume noise, then user exclusions.
-    local names = { "-name " .. shared.shellQuote("*\n*") }
+-- The fd binary when installed ("fdfind" on Debian/Ubuntu), else nil.
+function shared.fdBinary()
+    if noctalia.commandExists("fd") then
+        return "fd"
+    end
+    if noctalia.commandExists("fdfind") then
+        return "fdfind"
+    end
+    return nil
+end
+
+-- A find -name pattern as an fd --exclude (gitignore) glob: a leading '!' or '#'
+-- and a trailing space are escaped so they stay literal.
+local function fdGlob(pattern)
+    local glob = pattern:gsub("^([!#])", "\\%1"):gsub(" $", "\\ ")
+    return glob
+end
+
+-- A find -iname pattern as a case-insensitive glob: each letter becomes [xX].
+local function fdGlobNoCase(pattern)
+    local glob = fdGlob(pattern):gsub("%a", function(c)
+        return "[" .. c:lower() .. c:upper() .. "]"
+    end)
+    return glob
+end
+
+-- The walk with find: `names` pruned by -name, `paths` by -path.
+local function findWalk(absolute, follow, names, paths)
+    local tests = { "-name " .. shared.shellQuote("*\n*") }
     for _, pattern in ipairs(shared.VOLUME_NOISE) do
-        table.insert(names, "-iname " .. shared.shellQuote(pattern))
+        table.insert(tests, "-iname " .. shared.shellQuote(pattern))
     end
-    for _, name in ipairs(shared.excludeNames()) do
-        table.insert(names, "-name " .. shared.shellQuote(name))
+    for _, name in ipairs(names) do
+        table.insert(tests, "-name " .. shared.shellQuote(name))
     end
-    local follow = shared.followLinks()
-    if follow then
-        table.insert(names, "-name dosdevices")
+    for _, path in ipairs(paths) do
+        table.insert(tests, "-path " .. shared.shellQuote(path))
     end
-    -- A whole-system walk also prunes mount points by full path (glob characters escaped).
-    if shared.whole and shared.roots[1] == "/" then
-        for _, path in ipairs(shared.wholePrunePaths()) do
-            local glob = path:gsub("[%*%?%[%]\\]", "\\%0")
-            table.insert(names, "-path " .. shared.shellQuote(glob))
-        end
-    end
-    local prune = "\\( " .. table.concat(names, " -o ") .. " \\) -prune -o "
+    local prune = "\\( " .. table.concat(tests, " -o ") .. " \\) -prune -o "
     local args = {}
     for _, root in ipairs(shared.roots) do
         table.insert(args, shared.shellQuote(root))
@@ -715,8 +733,62 @@ function shared.buildCommand(dir, key, absolute)
     local printSpec = absolute
         and "-type d -printf '%p/\\n' -o -printf '%p\\n'"
         or "-type d -printf '%P/\\n' -o -printf '%P\\n'"
-    local walk = "find " .. (follow and "-L " or "") .. table.concat(args, " ") .. (follow and " -xdev" or "") .. " -mindepth 1 " .. prune
-        .. printSpec .. ' > "$TMP" 2>/dev/null'
+    return "find " .. (follow and "-L " or "") .. table.concat(args, " ") .. (follow and " -xdev" or "")
+        .. " -mindepth 1 " .. prune .. printSpec .. ' > "$TMP" 2>/dev/null'
+end
+
+-- The same walk with fd: parallel, about 10x faster than find on a warm or cold
+-- cache, and producing the same records (directories end in '/'). fd prints in
+-- no fixed order, so the output is sorted to keep the empty-query list stable.
+local function fdWalk(fd, absolute, follow, names, paths)
+    local args = { fd, "--no-ignore", "--hidden", "--color=never" }
+    if follow then
+        table.insert(args, "--follow --one-file-system")
+    end
+    table.insert(args, "--exclude " .. shared.shellQuote("*\n*"))
+    for _, pattern in ipairs(shared.VOLUME_NOISE) do
+        table.insert(args, "--exclude " .. shared.shellQuote(fdGlobNoCase(pattern)))
+    end
+    for _, name in ipairs(names) do
+        table.insert(args, "--exclude " .. shared.shellQuote(fdGlob(name)))
+    end
+    -- Absolute globs are anchored at "/", the first root of a whole-system walk.
+    for _, path in ipairs(paths) do
+        table.insert(args, "--exclude " .. shared.shellQuote(path))
+    end
+    if absolute then
+        table.insert(args, "-- .")
+        for _, root in ipairs(shared.roots) do
+            table.insert(args, shared.shellQuote(root))
+        end
+    else
+        table.insert(args, "--base-directory " .. shared.shellQuote(shared.roots[1]) .. " --strip-cwd-prefix .")
+    end
+    return table.concat(args, " ") .. ' 2>/dev/null | LC_ALL=C sort > "$TMP"'
+end
+
+function shared.buildCommand(dir, key, absolute)
+    -- User exclusions by name; the walkers add newline names and volume noise.
+    local names = shared.excludeNames()
+    local follow = shared.followLinks()
+    if follow then
+        table.insert(names, "dosdevices")
+    end
+    -- A whole-system walk also prunes mount points by full path (glob characters escaped).
+    local paths = {}
+    if shared.whole and shared.roots[1] == "/" then
+        for _, path in ipairs(shared.wholePrunePaths()) do
+            local glob = path:gsub("[%*%?%[%]\\]", "\\%0")
+            table.insert(paths, glob)
+        end
+    end
+    local walk = findWalk(absolute, follow, names, paths)
+    local fd = shared.fdBinary()
+    if fd then
+        -- fd marks directories with a trailing '/' from 8.4 on; older builds fall back to find.
+        walk = "if " .. fd .. " --version 2>/dev/null | awk '{ split($2, v, \".\"); exit !(v[1] > 8 || (v[1] == 8 && v[2] >= 4)) }'; then\n"
+            .. fdWalk(fd, absolute, follow, names, paths) .. "\nelse\n" .. walk .. "\nfi"
+    end
 
     return shared.cacheSh(dir)
         .. '\nrm -f "$CACHE_DIR/index.list" "$CACHE_DIR/index.meta"\n'
