@@ -5,7 +5,7 @@ plugin_api = 43
 author = "mdj2812"
 license = "MIT"
 icon = "mail"
-description = "Shows Thunderbird unread mail in Noctalia with recent-message actions through a local companion bridge."
+description = "Shows unread mail from Thunderbird or Betterbird in Noctalia with recent-message actions through a local companion bridge."
 tags = ["bar", "panel", "service", "productivity", "utility"]
 dependencies = ["thunderbird or betterbird", "python3", "xdg-open"]
 
