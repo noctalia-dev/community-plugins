@@ -2,6 +2,62 @@
 local statePath = noctalia.expandPath("~/.cache/noctalia/lyrics/current.json")
 local isOpen = false
 
+local PANEL_WIDTH = 460
+local PANEL_HEIGHT = 280
+local PANEL_PADDING = 16
+local INNER_WIDTH = PANEL_WIDTH - PANEL_PADDING * 2  -- 428
+local CURRENT_WIDTH = INNER_WIDTH - 12               -- 416 (2px bar + 10px gap)
+local LYRICS_GAP = 4
+local LINE_HEIGHT_RATIO = 1.4
+local CHAR_WIDTH_RATIO = 0.60
+
+local function estimateLines(text, width, fontSize)
+  if not text or text == "" then return 0 end
+  local charsPerLine = math.max(1, math.floor(width / (fontSize * CHAR_WIDTH_RATIO)))
+  return math.max(1, math.ceil(#text / charsPerLine))
+end
+
+local function measureLyricsHeight(prevText, currentText, nextText, sideSize, curSize)
+  local total = 0
+  local count = 0
+  if prevText ~= "" then
+    total = total + estimateLines(prevText, INNER_WIDTH, sideSize) * math.ceil(sideSize * LINE_HEIGHT_RATIO)
+    count = count + 1
+  end
+  total = total + estimateLines(currentText, CURRENT_WIDTH, curSize) * math.ceil(curSize * LINE_HEIGHT_RATIO)
+  count = count + 1
+  if nextText ~= "" then
+    total = total + estimateLines(nextText, INNER_WIDTH, sideSize) * math.ceil(sideSize * LINE_HEIGHT_RATIO)
+    count = count + 1
+  end
+  return total + math.max(0, count - 1) * LYRICS_GAP
+end
+
+local function fitLyricsLayout(prevText, currentText, nextText, budgetHeight)
+  local curSize = 16
+  local sideSize = 13
+  local total = measureLyricsHeight(prevText, currentText, nextText, sideSize, curSize)
+
+  while total > budgetHeight and (curSize > 11 or sideSize > 10) do
+    if curSize - sideSize >= 2 and curSize > 11 then
+      curSize = curSize - 1
+    elseif sideSize > 10 then
+      sideSize = sideSize - 1
+    else
+      curSize = curSize - 1
+    end
+    total = measureLyricsHeight(prevText, currentText, nextText, sideSize, curSize)
+  end
+
+  local capped = total > budgetHeight
+  return {
+    curSize = curSize,
+    sideSize = sideSize,
+    curMaxLines = capped and 3 or nil,
+    sideMaxLines = capped and 2 or nil,
+  }
+end
+
 local function mediaButton(player, action, glyph, label, primary)
   return ui.button({
     glyph = glyph, tooltip = noctalia.tr(label), variant = primary and "primary" or "ghost",
@@ -43,22 +99,37 @@ local function render(snapshot)
     table.insert(header, ui.column({ gap = 3, flexGrow = 1 }, details))
     table.insert(rows, ui.row({ gap = 14, align = "center" }, header))
 
-    local lines = {}
-    if state.prev and state.prev ~= "" then
-      table.insert(lines, ui.label({ text = state.prev, fontSize = 14, color = "on_surface_variant", maxLines = 1 }))
-    end
+    local prevText = state.prev or ""
     local current = state.current
     if not current or current == "" or current == "..." then
       current = noctalia.tr(playing and "waiting_for_lyrics" or "paused")
     end
+    local nextText = state.next or ""
+    local headerHeight = (state.art_path and state.art_path ~= "") and 62 or 46
+    local lyricsBudget = PANEL_HEIGHT - PANEL_PADDING * 2 - 16 - 38 - headerHeight - 8
+    local fit = fitLyricsLayout(prevText, current, nextText, lyricsBudget)
+
+    local lines = {}
+    if prevText ~= "" then
+      table.insert(lines, ui.label({
+        text = prevText, fontSize = fit.sideSize, color = "on_surface_variant",
+        maxWidth = INNER_WIDTH, maxLines = fit.sideMaxLines,
+      }))
+    end
     table.insert(lines, ui.row({ gap = 10, align = "stretch" }, {
       ui.box({ width = 2, fill = "primary", radius = 1 }),
-      ui.label({ text = current, fontSize = 19, fontWeight = "medium", color = "primary", maxWidth = 378, maxLines = 2 }),
+      ui.label({
+        text = current, fontSize = fit.curSize, fontWeight = "medium", color = "primary",
+        maxWidth = CURRENT_WIDTH, maxLines = fit.curMaxLines,
+      }),
     }))
-    if state.next and state.next ~= "" then
-      table.insert(lines, ui.label({ text = state.next, fontSize = 14, color = "on_surface_variant", maxLines = 1 }))
+    if nextText ~= "" then
+      table.insert(lines, ui.label({
+        text = nextText, fontSize = fit.sideSize, color = "on_surface_variant",
+        maxWidth = INNER_WIDTH, maxLines = fit.sideMaxLines,
+      }))
     end
-    table.insert(rows, ui.column({ gap = 4, flexGrow = 1, align = "stretch", justify = "center" }, lines))
+    table.insert(rows, ui.column({ gap = LYRICS_GAP, flexGrow = 1, align = "stretch", justify = "center" }, lines))
   else
     table.insert(rows, ui.column({ flexGrow = 1, align = "center", justify = "center", gap = 6 }, {
       ui.glyph({ name = "music", size = 28, color = "on_surface_variant" }),
