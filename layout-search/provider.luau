@@ -640,6 +640,10 @@ end
 
 runQuery = function(text: string)
   lastQuery = text
+  local entries = indexer.getEntries()
+  if #entries > 0 then
+    indexer.maybeRefresh(activeLocales, activeSysFull, activeSysLang)
+  end
   local trimmed = trim(text)
   if trimmed == "" then
     launcher.setResults(text, {})
@@ -652,7 +656,6 @@ runQuery = function(text: string)
     return
   end
 
-  local entries = indexer.getEntries()
   if #entries == 0 then
     indexer.startScan(activeLocales, activeSysFull, activeSysLang, false)
     launcher.setResults(text, {})

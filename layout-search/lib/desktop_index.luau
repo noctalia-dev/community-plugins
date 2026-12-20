@@ -13,6 +13,9 @@ local CACHE_FILE = "/index_v2.json"
 local BATCH_CONCURRENCY = 2
 local MAX_PHONETIC_WORDS = 5
 local MAX_PHONETIC_WORD_BYTES = 28
+local MAX_SUBDIR_DEPTH = 3
+local REFRESH_CHECK_INTERVAL = 5
+local REFRESH_TTL_SECONDS = 300
 
 export type DesktopEntry = {
   id: string,
@@ -221,26 +224,74 @@ local function getApplicationDirs(): { string }
   end
 
   addDir("/var/lib/flatpak/exports/share")
+  addDir("/var/lib/snapd/desktop")
+  addDir(noctalia.expandPath("~/.nix-profile/share"))
+  addDir("/run/current-system/sw/share")
   addDir("/usr/local/share")
   addDir("/usr/share")
 
   return dirs
 end
 
-local function computeDirMtimes(dirs: { string }): ({ [string]: number }, { string })
+-- Exact IEEE-754 polynomial hash (mod 2^31-1) over sorted directory entries.
+-- Detects additions, deletions, and renames even when mtime is pinned (e.g. NixOS/Guix).
+local function hashDirNames(names: { string }): string
+  local sorted = table.clone(names)
+  table.sort(sorted)
+  local h = 5381
+  local n = #sorted
+  for i = 1, n do
+    local s = sorted[i]
+    for j = 1, #s do
+      h = (h * 131 + string.byte(s, j)) % 2147483647
+    end
+    h = (h * 131 + 10) % 2147483647
+  end
+  return tostring(n) .. ":" .. tostring(h)
+end
+
+local function computeDirSnapshot(
+  candidateRoots: { string },
+  extraSubdirs: { string }?
+): ({ [string]: number }, { [string]: string }, { string })
   local mtimes: { [string]: number } = {}
-  local existingDirs = {}
-  for _, dir in ipairs(dirs) do
+  local sigs: { [string]: string } = {}
+  local existingRoots = {}
+  local seen: { [string]: boolean } = {}
+
+  local function inspect(dir: string, isRoot: boolean)
+    if seen[dir] then
+      return
+    end
+    seen[dir] = true
     local info = noctalia.fileInfo(dir)
     if info ~= nil and info.isDir then
       mtimes[dir] = info.mtime or 0
-      table.insert(existingDirs, dir)
+      local names = noctalia.listDir(dir)
+      if type(names) == "table" then
+        sigs[dir] = hashDirNames(names)
+      else
+        sigs[dir] = ""
+      end
+      if isRoot then
+        table.insert(existingRoots, dir)
+      end
     end
   end
-  return mtimes, existingDirs
+
+  for _, dir in ipairs(candidateRoots) do
+    inspect(dir, true)
+  end
+  if extraSubdirs ~= nil then
+    for _, dir in ipairs(extraSubdirs) do
+      inspect(dir, false)
+    end
+  end
+
+  return mtimes, sigs, existingRoots
 end
 
-local function mtimesMatch(a: { [string]: number }?, b: { [string]: number }): boolean
+local function mapsEqual<T>(a: { [string]: T }?, b: { [string]: T }): boolean
   if type(a) ~= "table" then
     return false
   end
@@ -597,6 +648,13 @@ function M.new(onUpdated: (({ DesktopEntry }) -> ())?)
   local nextIndex = 1
   local buildEntries: { DesktopEntry } = {}
   local buildMtimes: { [string]: number } = {}
+  local buildSigs: { [string]: string } = {}
+  local buildSubdirs: { string } = {}
+  local lastMtimes: { [string]: number } = {}
+  local lastSigs: { [string]: string } = {}
+  local lastSubdirs: { string } = {}
+  local lastCheckTime = 0
+  local lastScanTime = 0
   local buildLocalesKey = ""
   local activeLocalesKey = ""
   local activeLocaleSet: { [string]: boolean } = {}
@@ -621,6 +679,8 @@ function M.new(onUpdated: (({ DesktopEntry }) -> ())?)
       version = CACHE_VERSION,
       locales_key = activeLocalesKey,
       dir_mtimes = buildMtimes,
+      dir_sigs = buildSigs,
+      subdirs = buildSubdirs,
       entries = entries,
     })
     if ok and type(encoded) == "string" then
@@ -628,23 +688,25 @@ function M.new(onUpdated: (({ DesktopEntry }) -> ())?)
     end
   end
 
-  local function loadCache(): (string?, { [string]: number }?, { DesktopEntry }?)
+  local function loadCache(): (string?, { [string]: number }?, { [string]: string }?, { string }?, { DesktopEntry }?)
     local path = cachePath()
     if path == nil then
-      return nil, nil, nil
+      return nil, nil, nil, nil, nil
     end
     local raw = noctalia.readFile(path)
     if raw == nil or raw == "" then
-      return nil, nil, nil
+      return nil, nil, nil, nil, nil
     end
     local ok, decoded = pcall(noctalia.json.decode, raw)
     if not ok or type(decoded) ~= "table" then
-      return nil, nil, nil
+      return nil, nil, nil, nil, nil
     end
     if decoded.version ~= CACHE_VERSION or type(decoded.entries) ~= "table" then
-      return nil, nil, nil
+      return nil, nil, nil, nil, nil
     end
-    return decoded.locales_key, decoded.dir_mtimes, decoded.entries
+    local subdirs = if type(decoded.subdirs) == "table" then decoded.subdirs else nil
+    local sigs = if type(decoded.dir_sigs) == "table" then decoded.dir_sigs else nil
+    return decoded.locales_key, decoded.dir_mtimes, sigs, subdirs, decoded.entries
   end
 
   local pumpBatch: () -> ()
@@ -654,6 +716,11 @@ function M.new(onUpdated: (({ DesktopEntry }) -> ())?)
     scanning = false
     entries = buildEntries
     activeLocalesKey = buildLocalesKey
+    lastMtimes = buildMtimes
+    lastSigs = buildSigs
+    lastSubdirs = buildSubdirs
+    lastScanTime = os.time()
+    lastCheckTime = lastScanTime
     buildEntries = {}
     pendingPaths = {}
     seenIds = {}
@@ -716,24 +783,55 @@ function M.new(onUpdated: (({ DesktopEntry }) -> ())?)
     end
   end
 
-  local function collectDesktopFiles(existingDirs: { string }): { { id: string, path: string } }
+  local function collectDesktopFiles(
+    existingRoots: { string }
+  ): ({ { id: string, path: string } }, { string }, { [string]: number }, { [string]: string })
     local found = {}
     local seenStems: { [string]: boolean } = {}
-    for _, dir in ipairs(existingDirs) do
+    local discoveredSubdirs: { string } = {}
+    local mtimes: { [string]: number } = {}
+    local sigs: { [string]: string } = {}
+
+    local function walkDir(dir: string, idPrefix: string, depth: number)
+      local info = noctalia.fileInfo(dir)
+      if info == nil or not info.isDir then
+        return
+      end
+      mtimes[dir] = info.mtime or 0
       local names = noctalia.listDir(dir)
-      if type(names) == "table" then
-        for _, name in ipairs(names) do
+      if type(names) ~= "table" then
+        sigs[dir] = ""
+        return
+      end
+      sigs[dir] = hashDirNames(names)
+      for _, name in ipairs(names) do
+        if name ~= "." and name ~= ".." then
+          local fullPath = dir .. "/" .. name
           if string.sub(name, -8) == ".desktop" then
-            local stem = string.sub(name, 1, -9)
-            if stem ~= "" and not seenStems[stem] then
-              seenStems[stem] = true
-              table.insert(found, { id = stem, path = dir .. "/" .. name })
+            local baseStem = string.sub(name, 1, -9)
+            if baseStem ~= "" then
+              local stem = if idPrefix ~= "" then (idPrefix .. "-" .. baseStem) else baseStem
+              if not seenStems[stem] then
+                seenStems[stem] = true
+                table.insert(found, { id = stem, path = fullPath })
+              end
+            end
+          elseif depth < MAX_SUBDIR_DEPTH then
+            local subInfo = noctalia.fileInfo(fullPath)
+            if subInfo ~= nil and subInfo.isDir then
+              table.insert(discoveredSubdirs, fullPath)
+              local nextPrefix = if idPrefix ~= "" then (idPrefix .. "-" .. name) else name
+              walkDir(fullPath, nextPrefix, depth + 1)
             end
           end
         end
       end
     end
-    return found
+
+    for _, dir in ipairs(existingRoots) do
+      walkDir(dir, "", 0)
+    end
+    return found, discoveredSubdirs, mtimes, sigs
   end
 
   startScan = function(locales: { string }, sysFull: string, sysLang: string, force: boolean?)
@@ -751,9 +849,11 @@ function M.new(onUpdated: (({ DesktopEntry }) -> ())?)
       return
     end
 
+    local now = os.time()
     local allDirs = getApplicationDirs()
-    local liveMtimes, existingDirs = computeDirMtimes(allDirs)
-    local cachedLocalesKey, cachedMtimes, cachedEntries = loadCache()
+    local cachedLocalesKey, cachedMtimes, cachedSigs, cachedSubdirs, cachedEntries = loadCache()
+    local checkSubdirs = if #lastSubdirs > 0 then lastSubdirs else cachedSubdirs
+    local liveMtimes, liveSigs, existingRoots = computeDirSnapshot(allDirs, checkSubdirs)
 
     if cachedEntries ~= nil and #entries == 0 and cachedLocalesKey == localesKey then
       entries = cachedEntries
@@ -767,8 +867,14 @@ function M.new(onUpdated: (({ DesktopEntry }) -> ())?)
       not force
       and cachedEntries ~= nil
       and cachedLocalesKey == localesKey
-      and mtimesMatch(cachedMtimes, liveMtimes)
+      and mapsEqual(cachedMtimes, liveMtimes)
+      and mapsEqual(cachedSigs, liveSigs)
     then
+      lastMtimes = liveMtimes
+      lastSigs = liveSigs
+      lastSubdirs = checkSubdirs or {}
+      lastCheckTime = now
+      lastScanTime = now
       if #entries == 0 then
         entries = cachedEntries
         activeLocalesKey = localesKey
@@ -783,6 +889,7 @@ function M.new(onUpdated: (({ DesktopEntry }) -> ())?)
     scanning = true
     pendingRescan = false
     pendingRescanOpts = nil
+    lastCheckTime = now
     buildLocalesKey = localesKey
     activeLocaleSet = {}
     for _, loc in ipairs(locales) do
@@ -791,10 +898,13 @@ function M.new(onUpdated: (({ DesktopEntry }) -> ())?)
     activeSysFull = sysFull
     activeSysLang = sysLang
     currentDesktops = getCurrentDesktops()
-    buildMtimes = liveMtimes
+    local foundPaths, discoveredSubdirs, scanMtimes, scanSigs = collectDesktopFiles(existingRoots)
+    buildSubdirs = discoveredSubdirs
+    buildMtimes = scanMtimes
+    buildSigs = scanSigs
     buildEntries = {}
     seenIds = {}
-    pendingPaths = collectDesktopFiles(existingDirs)
+    pendingPaths = foundPaths
     nextIndex = 1
     inFlight = 0
 
@@ -804,6 +914,31 @@ function M.new(onUpdated: (({ DesktopEntry }) -> ())?)
     end
 
     pumpBatch()
+  end
+
+  local function maybeRefresh(locales: { string }, sysFull: string, sysLang: string): boolean
+    if scanning then
+      return false
+    end
+    local now = os.time()
+    if lastCheckTime > 0 and (now - lastCheckTime) < REFRESH_CHECK_INTERVAL then
+      return false
+    end
+    lastCheckTime = now
+
+    if lastScanTime > 0 and (now - lastScanTime) >= REFRESH_TTL_SECONDS then
+      startScan(locales, sysFull, sysLang, true)
+      return true
+    end
+
+    local allDirs = getApplicationDirs()
+    local liveMtimes, liveSigs = computeDirSnapshot(allDirs, lastSubdirs)
+    if not mapsEqual(lastMtimes, liveMtimes) or not mapsEqual(lastSigs, liveSigs) then
+      startScan(locales, sysFull, sysLang, true)
+      return true
+    end
+
+    return false
   end
 
   return {
@@ -817,6 +952,7 @@ function M.new(onUpdated: (({ DesktopEntry }) -> ())?)
       return scanning
     end,
     startScan = startScan,
+    maybeRefresh = maybeRefresh,
   }
 end
 
