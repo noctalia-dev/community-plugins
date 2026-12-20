@@ -470,7 +470,7 @@ end
 -- service VMs (they share pluginDataDir), where an unseeded math.random isn't.
 local VM_TAG = (tostring({}):match("0x(%x+)") or tostring({}):gsub("%W", ""))
 local unboundedSeq = 0
-local function runUnbounded(argv, cb)
+local function runUnbounded(argv, cb, cancel)
   unboundedSeq = unboundedSeq + 1
   local marker = "__launcher_pass_exit_" .. VM_TAG .. "_" .. tostring(math.floor(noctalia.nowMs()))
       .. "_" .. tostring(unboundedSeq) .. "__"
@@ -479,8 +479,24 @@ local function runUnbounded(argv, cb)
   for i, a in ipairs(argv) do
     parts[i] = shq(a)
   end
-  local cmd = table.concat(parts, " ") .. " </dev/null 2>" .. shq(errFile)
-      .. "; printf '\\n%s %d\\n' " .. shq(marker) .. ' "$?"'
+  local run = table.concat(parts, " ") .. " </dev/null 2>" .. shq(errFile)
+  local cmd
+  if cancel ~= nil and cancel.file ~= nil and cancel.tag ~= nil then
+    local tag = shq(cancel.tag)
+    local term = "for f in $(grep -alF " .. tag
+        .. " /proc/[0-9]*/environ 2>/dev/null); do p=${f#/proc/}; p=${p%/environ}; "
+        .. "kill -TERM \"$p\" 2>/dev/null; done; kill -TERM \"$child\" 2>/dev/null"
+    local kill = "for f in $(grep -alF " .. tag
+        .. " /proc/[0-9]*/environ 2>/dev/null); do p=${f#/proc/}; p=${p%/environ}; "
+        .. "kill -KILL \"$p\" 2>/dev/null; done; kill -KILL \"$child\" 2>/dev/null"
+    cmd = run .. " & child=$!; ( while [ ! -e " .. shq(cancel.file) .. " ]; do sleep 0.1; done; "
+        .. term .. "; sleep 0.2; " .. kill
+        .. " ) >/dev/null 2>&1 & watcher=$!; wait \"$child\"; code=$?; "
+        .. "kill \"$watcher\" 2>/dev/null; wait \"$watcher\" 2>/dev/null; "
+        .. "printf '\\n%s %d\\n' " .. shq(marker) .. ' "$code"'
+  else
+    cmd = run .. "; printf '\\n%s %d\\n' " .. shq(marker) .. ' "$?"'
+  end
 
   local lines, done = {}, false
   local started = noctalia.runStream ~= nil and noctalia.runStream(cmd, function(line)
@@ -1259,7 +1275,19 @@ end
 -- filter), echoed back to setResults / checked against lastQuery exactly like
 -- the browse path. `filter` fuzzy-narrows the rendered rows (see
 -- renderDetailRows).
+local activeDetailFetch = nil
+local detailFetchSeq = 0
+
+local function cancelActiveDetailFetch()
+  local fetch = activeDetailFetch
+  activeDetailFetch = nil
+  if fetch ~= nil then
+    fetch.cancel()
+  end
+end
+
 local function fetchDetail(entryPath, text, filter)
+  cancelActiveDetailFetch()
   lastDetailPath = entryPath      -- disambiguates the next splitDetailQuery
   setCurrentEntry(entryPath)      -- path-less quick-action IPC targets this
 
@@ -1275,12 +1303,26 @@ local function fetchDetail(entryPath, text, filter)
     { id = "decrypting", title = tr("detail.decrypting"), glyph = "refresh" },
   })
 
+  local resolved = false   -- true once the `pass show` callback has fired
+  local panelClosed = false -- true once the panel was actually closed
+  local cancelled = false   -- true once a newer query cancelled this fetch
+  local fetch = nil
+  detailFetchSeq = detailFetchSeq + 1
+  local cancelTag = "launcher-pass-detail-" .. VM_TAG .. "-" .. tostring(detailFetchSeq)
+      .. "-" .. tostring(math.floor(noctalia.nowMs()))
+  local cancelFile = noctalia.pluginDataDir() .. "/" .. cancelTag .. ".cancel"
+  local pinentryData = cancelTag
+  local existingUserData = noctalia.getenv("PINENTRY_USER_DATA")
+  if existingUserData ~= nil and existingUserData ~= "" then
+    pinentryData = existingUserData .. " " .. cancelTag
+  end
+
   -- Populate detailCache / setResults *before* reopening the panel: reopening
   -- re-delivers `text` to onQuery, and that re-entrant fetchDetail must see a
   -- warm cache or it would start a second `pass show` (and a second pinentry
   -- prompt) right on top of this one.
   local function afterShow(result)
-    if lastQuery ~= text then
+    if cancelled or lastQuery ~= text then
       return -- a newer query superseded this one
     end
     if result.exitCode ~= 0 or result.timedOut then
@@ -1304,18 +1346,32 @@ local function fetchDetail(entryPath, text, filter)
     launcher.setResults(text, renderDetailRows(entryPath, data, filter))
   end
 
+  fetch = {
+    text = text,
+    cancel = function()
+      if cancelled then
+        return
+      end
+      cancelled = true
+      noctalia.writeFile(cancelFile, "cancel")
+    end,
+  }
+  activeDetailFetch = fetch
+
   -- Race the decrypt against a short grace period instead of closing the
   -- panel up front: if gpg-agent already has the passphrase cached, `pass
   -- show` returns almost instantly with no pinentry dialog ever appearing,
   -- and closing/reopening the panel for that would be a pointless flicker.
   -- Only if the grace period elapses first do we assume pinentry is up and
   -- belatedly close the panel so it can get focus.
-  local resolved = false   -- true once the `pass show` callback has fired
-  local panelClosed = false -- true once the panel was actually closed
 
   runUnbounded(
-    passArgv({ "pass", "show", entryPath }),
+    passArgv({ "pass", "show", entryPath }, false, { "PINENTRY_USER_DATA=" .. pinentryData }),
     function(result)
+      noctalia.removeFile(cancelFile)
+      if activeDetailFetch == fetch then
+        activeDetailFetch = nil
+      end
       resolved = true
       afterShow(result)
       -- Reopen only on a successful decrypt. On failure (cancelled pinentry,
@@ -1325,15 +1381,16 @@ local function fetchDetail(entryPath, text, filter)
       -- the launcher closed is the graceful exit — the user reopens it to
       -- retry.
       local ok = result.exitCode == 0 and not result.timedOut
-      if panelClosed and ok then
+      if panelClosed and ok and not cancelled and lastQuery == text then
         reopenLauncherPanel(text)
       end
-    end
+    end,
+    { file = cancelFile, tag = cancelTag }
   )
 
   noctalia.runAsync({ "sleep", tostring(pinentryGraceMs() / 1000) }, function()
-    if resolved then
-      return -- `pass show` already finished — no pinentry dialog to focus
+    if resolved or cancelled or lastQuery ~= text then
+      return -- `pass show` finished, or a newer query superseded this view
     end
     panelClosed = true
     closeLauncherPanel(function() end)
@@ -1730,6 +1787,9 @@ end
 -- ── host hooks ────────────────────────────────────────────────────────────
 function onQuery(text)
   lastQuery = text
+  if activeDetailFetch ~= nil and activeDetailFetch.text ~= text then
+    cancelActiveDetailFetch()
+  end
 
   -- "+!<path>" / "+<path>" — the creation menu and its confirm step. Its own
   -- prefix ("+"), never produced by browsing; "+!" is checked before "+" (the

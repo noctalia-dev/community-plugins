@@ -22,7 +22,8 @@ Install `pass`, `find`, and `grep` on `PATH`. `pass` also needs `gpg` and a
 Wayland clipboard helper (`wl-clipboard`) for its `-c` copy mode.
 The standard `sleep`, `head` and `env` (generally shipped by
 `coreutils` package by most linux distributions) are expected to be
-available as well.
+available as well; stale detail decrypts use Linux `/proc` to find and stop
+their pinentry process.
 
 Optional:
 
@@ -253,6 +254,8 @@ GPG pinentry prompt.
   Edit terminal are started through a small `sh -c` wrapper (Noctalia's line
   stream) so they are not subject to Noctalia's 60-second subprocess limit —
   a slow passphrase entry or a long edit is never cut short.
+  When a detail view is superseded, its `pass show`/`gpg`/pinentry process tree
+  is cancelled so old pinentry prompts don't pile up.
 - **Secrets:** decrypted values live only in the plugin's in-memory cache and on
   the system clipboard via `pass` / Noctalia. Neither Noctalia state nor the
   index file holds decrypted content. Navigation state is encoded in the launcher
