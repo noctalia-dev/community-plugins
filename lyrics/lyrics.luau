@@ -1,8 +1,6 @@
 --!nonstrict
 -- Synchronized lyrics bar widget with karaoke highlighting and long-line scrolling.
 
-noctalia.setUpdateInterval(33)
-
 local glyph = noctalia.getConfig("glyph")
 local showGlyph = noctalia.getConfig("show_glyph")
 if showGlyph == nil then showGlyph = false end
@@ -84,7 +82,6 @@ local lyrics = nil
 local cover = nil
 local playing = false
 local showMode = displayMode == "track" and "track" or "auto"
-local rendered = false
 local hovered = false
 local sourceUsed = ""
 local lyricsLoading = false
@@ -92,7 +89,6 @@ local lyricsStatus = nil
 local missingCommand = false
 local dependencyCheckAt = nil
 local function checkCommands(now)
-  if dependencyCheckAt and now - dependencyCheckAt < 3 then return end
   dependencyCheckAt = now
   missingCommand = false
   for _, name in ipairs({ "playerctl", "python3", "cp", "chmod", "timeout" }) do
@@ -106,26 +102,67 @@ local trackOffset = 0
 
 local baselinePosition = 0
 local baselineClock = os.clock()
-local lastClock = 0
+local lastClock = os.clock()
 local displayKey = ""
 local displayedLine = nil
 local outgoingLine = nil
 local transitionElapsed = 0
 local marqueeElapsed = 0
 local lastMarqueeText = ""
-local smoothProgress = 0
+local sortedLyrics = true
 
 local FADE_OUT_MS = 130
-local FADE_IN_MS = 260
 local MARQUEE_HOLD = 1.1
 local BLEND_MS = 350
 -- Hovering the widget with alternate lyric results opens the selector after a
 -- short intent delay, so a pass-over does not pop the panel.
 local SELECTOR_HOVER_DELAY = 0.55
 
-local lyricsCandidates = {}
-local hoverElapsed = 0
+local candidates = nil
+local selectorOpen = false
+local hoverStartedAt = nil
 local selectorOpenRequested = false
+
+-- A state notification can wake a sleeping widget. Batch notifications from the
+-- same MPRIS poll and never restart a running animation timer on every sample.
+local FRAME_MS = 33
+local IDLE_MS = 3000 -- recheck dependencies and cover availability, not the lyric tree
+local intervalMs = nil
+local dirty = true
+local previousVertical = nil
+local coverPath = nil
+local motionClock = 0 -- elapsed playback ms, independent of seeks
+local nextMotion = math.huge
+local previousFill, nextFill = -math.huge, math.huge
+
+local function setInterval(ms)
+  if ms == intervalMs then return end
+  intervalMs = ms
+  noctalia.setUpdateInterval(ms)
+end
+
+local function wake()
+  if intervalMs and intervalMs > FRAME_MS then setInterval(16) end
+end
+
+local function invalidate()
+  dirty = true
+  wake()
+end
+
+local function animateIn(ms)
+  nextMotion = math.min(nextMotion, motionClock + ms)
+end
+
+local function advanceClock(now)
+  if playing then
+    local delta = math.max(0, now - lastClock)
+    motionClock = motionClock + delta * 1000
+    transitionElapsed = transitionElapsed + delta * 1000
+    marqueeElapsed = marqueeElapsed + delta
+  end
+  lastClock = now
+end
 
 local function trackKey(value)
   if type(value) ~= "table" then return "" end
@@ -240,7 +277,11 @@ if animation == "random" then
   currentAnimationPreset = ANIMATION_PRESETS[currentAnimationName] or ANIMATION_PRESETS.karaoke
 end
 
-local function toChars(text)
+-- Only retain a few rows, including the outgoing lyric and its translation.
+local rows = {}
+local rowCount = 0
+local function toChars(text: string)
+  if rows[text] then return rows[text].chars end
   local chars = {}
   local i = 1
   while i <= #text do
@@ -252,6 +293,9 @@ local function toChars(text)
     chars[#chars + 1] = text:sub(i, i + length - 1)
     i = i + length
   end
+  if rowCount >= 16 then rows = {}; rowCount = 0 end
+  rows[text] = { chars = chars, widths = {} }
+  rowCount = rowCount + 1
   return chars
 end
 
@@ -266,16 +310,10 @@ local function charUnits(char)
   return 1
 end
 
-local function textUnits(text)
-  local units = 0
-  for _, char in ipairs(toChars(text or "")) do units = units + charUnits(char) end
-  return units
-end
-
+local timingCache = {}
 -- A line may only drive karaoke highlighting when its word timings are complete
 -- and aligned with the displayed characters. Everything else uses line mode.
-local function lineHasWordTiming(line)
-  if type(line) ~= "table" then return false end
+local function validTiming(line)
   local times = line.chars
   if type(times) ~= "table" or #times < 2 then return false end
   local chars = toChars(line.text or "")
@@ -286,7 +324,13 @@ local function lineHasWordTiming(line)
     if not timestamp or timestamp < 0 or timestamp < previous then return false end
     previous = timestamp
   end
-  return times[#times] > times[1]
+  return previous > tonumber(times[1])
+end
+
+local function lineHasWordTiming(line)
+  if type(line) ~= "table" or not line.chars then return false end
+  if timingCache[line] == nil then timingCache[line] = validTiming(line) end
+  return timingCache[line]
 end
 
 local function getProgressMs()
@@ -298,13 +342,11 @@ local function hasLyrics()
   return lyrics and #lyrics > 0 and track
 end
 
-local function getLineInfo()
+local function getLineInfo(position)
   if not hasLyrics() then return nil end
-
-  local position = getProgressMs()
   local synced = lyrics[1].time >= 0
   if not synced then
-    return { key = "plain", index = 1, line = lyrics[1], progress = 0, synced = false }
+    return { key = "plain", index = 1, line = lyrics[1], synced = false }
   end
 
   local firstTime = lyrics[1].time
@@ -313,7 +355,7 @@ local function getLineInfo()
       key = "intro",
       index = 0,
       line = { text = cueText, cue = true },
-      progress = clamp(position / firstTime, 0, 1),
+      startAt = 0, endAt = firstTime, nextAt = firstTime,
       synced = true,
       position = position,
       cue = true,
@@ -321,10 +363,23 @@ local function getLineInfo()
   end
 
   local index = 1
-  for i = #lyrics, 1, -1 do
-    if lyrics[i].time <= position then
-      index = i
-      break
+  local nextUnsortedTime = nil
+  if sortedLyrics then
+    local low, high = 1, #lyrics
+    while low <= high do
+      local mid = math.floor((low + high) / 2)
+      if lyrics[mid].time <= position then
+        index = mid
+        low = mid + 1
+      else
+        high = mid - 1
+      end
+    end
+  else
+    -- Keep the old last-match semantics for unsorted external LRC data.
+    for i = #lyrics, 1, -1 do
+      if lyrics[i].time <= position then index = i; break end
+      nextUnsortedTime = math.min(nextUnsortedTime or math.huge, lyrics[i].time)
     end
   end
 
@@ -332,7 +387,7 @@ local function getLineInfo()
   local startTime = line.time
   local durationMs = track.duration and track.duration > 0 and track.duration / 1000 or nil
   local nextLine = lyrics[index + 1]
-  local nextTime = nextLine and nextLine.time
+  local nextTime = nextUnsortedTime or (nextLine and nextLine.time)
     or durationMs
     or (startTime + 4000)
   local lineEnd = nextTime
@@ -355,25 +410,25 @@ local function getLineInfo()
   -- Only show an interlude between two real lyric lines. The final lyric stays
   -- visible through the outro instead of turning the whole song ending into dots.
   local interludeStart = math.max(startTime, lineEnd - interludeLeadMs)
-  if showCues and nextLine and nextTime - lineEnd >= interludeMinMs and position >= interludeStart then
+  local hasInterlude = showCues and nextLine and nextTime - lineEnd >= interludeMinMs
+  if hasInterlude and position >= interludeStart then
     return {
       key = "interlude-" .. tostring(index),
       index = index,
       line = { text = cueText, cue = true },
-      progress = clamp((position - interludeStart) / (nextTime - interludeStart), 0, 1),
+      startAt = interludeStart, endAt = nextTime, nextAt = nextTime,
       synced = true,
       position = position,
       cue = true,
     }
   end
 
-  local progress = lineEnd > startTime and clamp((position - startTime) / (lineEnd - startTime), 0, 1) or 1
-
   return {
     key = "line-" .. tostring(index),
     index = index,
     line = line,
-    progress = progress,
+    startAt = startTime, endAt = lineEnd,
+    nextAt = hasInterlude and interludeStart or (nextLine and nextTime),
     synced = true,
     position = position,
   }
@@ -439,10 +494,14 @@ local function charPixelWidth(char, fontSize)
 end
 
 local function textPixelWidth(text, fontSize)
+  local chars = toChars(text or "")
+  local widths = rows[text or ""].widths
+  if widths[fontSize] then return widths[fontSize] end
   local width = 0
-  for _, char in ipairs(toChars(text or "")) do
+  for _, char in ipairs(chars) do
     width = width + charPixelWidth(char, fontSize)
   end
+  widths[fontSize] = width
   return width
 end
 
@@ -454,11 +513,7 @@ local function shouldMarquee(text, fontSize)
   return scrollMode ~= "static" and textPixelWidth(text, fontSize) > marqueeViewportWidth()
 end
 
-local function getMarqueeOffset(chars, fontSize)
-  local totalWidth = 0
-  for _, char in ipairs(chars) do
-    totalWidth = totalWidth + charPixelWidth(char, fontSize)
-  end
+local function getMarqueeOffset(totalWidth, fontSize)
   local maxOffset = math.max(0, totalWidth - marqueeViewportWidth())
   if maxOffset <= 0 then
     return 0
@@ -473,40 +528,50 @@ local function getMarqueeOffset(chars, fontSize)
   local phase = marqueeElapsed % cycle
 
   if phase < MARQUEE_HOLD then
+    animateIn((MARQUEE_HOLD - phase) * 1000)
     return 0
   end
   phase = phase - MARQUEE_HOLD
   if phase < travelTime then
+    animateIn(FRAME_MS)
     return maxOffset * (phase / travelTime)
   end
+  animateIn((travelTime + MARQUEE_HOLD - phase) * 1000)
   return maxOffset
 end
 
-local function karaokeColor(charTime, charProgress, position, useGradient, sungColor, unsungColor)
+-- While building a visible row, remember the range of playback positions
+-- for which its character colors are unchanged. A seek can cross either end.
+local function karaokeColor(charTime, charProgress, opts, sungColor, unsungColor)
   local active = sungColor or activeColor
   local inactive = unsungColor or inactiveColor
   if not playing then return inactive end
-  if charTime and position then
-    if not useGradient then
-      return position >= charTime and active or inactive
-    end
-    if position >= charTime then return active end
-    local distance = charTime - position
-    if distance >= BLEND_MS then return inactive end
-    local alpha = 1 - distance / BLEND_MS
-    if alpha <= 0.5 then return inactive end
-    return active .. "/" .. string.format("%.2f", math.max(0.72, alpha))
+  local blend = BLEND_MS
+  if not charTime then
+    -- Forced karaoke and instrumental cues use evenly spaced local timestamps.
+    local span = opts.endAt - opts.startAt
+    if charProgress == 0 or span <= 0 then return active end
+    charTime = opts.startAt + charProgress * span
+    blend = span * 0.16
   end
-
-  if not useGradient then
-    return smoothProgress >= charProgress and active or inactive
+  local distance = charTime - opts.position
+  if distance <= 0 then
+    previousFill = math.max(previousFill, charTime)
+    return active
   end
-  local distance = charProgress - smoothProgress
-  if distance <= 0 then return active end
-  if distance >= 0.16 then return inactive end
-  local alpha = 1 - distance / 0.16
-  if alpha <= 0.5 then return inactive end
-  return active .. "/" .. string.format("%.2f", math.max(0.72, alpha))
+  if not opts.useGradient or distance >= blend / 2 then
+    nextFill = math.min(nextFill, charTime - (opts.useGradient and blend / 2 or 0))
+    return inactive
+  end
+  -- The first part of the fade has constant opacity. Only the tail animates.
+  previousFill = math.max(previousFill, charTime - blend / 2)
+  if distance > blend * 0.28 then
+    nextFill = math.min(nextFill, charTime - blend * 0.28)
+  else
+    animateIn(FRAME_MS)
+    nextFill = math.min(nextFill, charTime)
+  end
+  return active .. "/" .. string.format("%.2f", math.max(0.72, 1 - distance / blend))
 end
 
 local function labelBaseline()
@@ -553,13 +618,10 @@ local function buildLineRow(line, opts)
   if #chars == 0 then chars = { " " } end
 
   local rowFontSize = resolveFontSize(opts.secondary, opts.fontScale)
-  local fullLineWidth = 0
-  for _, char in ipairs(chars) do
-    fullLineWidth = fullLineWidth + charPixelWidth(char, rowFontSize)
-  end
+  local fullLineWidth = opts.marquee and textPixelWidth(text, rowFontSize) or 0
   local marqueeOffset = 0
   if opts.marquee then
-    marqueeOffset = getMarqueeOffset(chars, rowFontSize)
+    marqueeOffset = getMarqueeOffset(fullLineWidth, rowFontSize)
   end
   local labels = {}
 
@@ -570,7 +632,7 @@ local function buildLineRow(line, opts)
       if perCharFill then
         local progress = #chars > 1 and (sourceIndex - 1) / (#chars - 1) or 0
         color = karaokeColor(
-          times and times[sourceIndex], progress, opts.position, opts.useGradient,
+          wordSync and tonumber(times[sourceIndex]), progress, opts,
           useKaraokeColors and karaokeActiveColor or nil,
           useKaraokeColors and karaokeInactiveColor or nil
         )
@@ -595,6 +657,7 @@ local function buildLineRow(line, opts)
     if opts.typewriter then
       local reveal = clamp((transitionElapsed - FADE_OUT_MS) / 520, 0, 1)
       local threshold = (sourceIndex - 1) / math.max(1, #chars)
+      if reveal < threshold then animateIn(FADE_OUT_MS + 520 * threshold - transitionElapsed) end
       alpha = alpha * (reveal >= threshold and 1 or 0.08)
     end
     if opts.blink and transitionElapsed < FADE_OUT_MS + 540 then
@@ -684,6 +747,7 @@ local function buildLineBlock(line, spec, opts)
       height = spec.primaryH,
       marquee = opts.marquee,
       position = opts.position,
+      startAt = opts.startAt, endAt = opts.endAt,
       useGradient = opts.useGradient,
       solid = opts.solid,
       cascade = opts.cascade,
@@ -726,7 +790,7 @@ local function buildLineBlock(line, spec, opts)
   }, rows)
 end
 
-local function render()
+local function render(info, position, vertical)
   local showingTrack = displayMode == "track" or showMode == "track"
   local showDiagnostic = dependencyWarning() or (track ~= nil and lyricsStatus == "error")
   if not showDiagnostic and (hideWhenPaused and not playing
@@ -736,11 +800,8 @@ local function render()
   end
   barWidget.setVisible(true)
 
-  local vertical = barWidget.isVertical()
   local useGradient = (fillEffect == "karaoke" or fillEffect == "cascade" or fillEffect == "wave") and gradientOn
-  local position = getProgressMs()
   local prefix = {}
-  local coverPath = showCover and cover and cover ~= "" and noctalia.fileExists(cover) and cover or nil
   if coverPath then
     local radius = coverShape == "circle" and coverSize / 2
       or coverShape == "rounded" and math.min(5, coverSize / 2)
@@ -767,12 +828,21 @@ local function render()
       solid = true,
     })
   else
-    local info = getLineInfo()
     if info then
       local transition = animation == "random" and currentAnimationPreset or animationPreset
       local outgoingValid = type(outgoingLine) == "table" and outgoingLine ~= info.line
       local transitionActive = transition ~= nil and transition.kind ~= nil and transition.duration > 0
         and outgoingValid and transitionElapsed < transition.duration
+      if transitionActive then
+        animateIn(FRAME_MS)
+      elseif animation == "wave" or animation == "cascade" then
+        local span = animation == "wave" and 650 or 420
+        if transitionElapsed < FADE_OUT_MS then
+          animateIn(FADE_OUT_MS - transitionElapsed)
+        elseif transitionElapsed < FADE_OUT_MS + span then
+          animateIn(FRAME_MS)
+        end
+      end
       local shownLine = info.line
 
       local secondary = secondaryText(info.line)
@@ -807,8 +877,9 @@ local function render()
           secondaryMarquee = secondary ~= "" and shouldMarquee(secondary, resolveFontSize(true, blockSpec.fontScale))
             and not vertical,
           position = position,
+          startAt = info.startAt, endAt = info.endAt,
           useGradient = karaokeEnabled and useGradient and perChar,
-          solid = not karaokeEnabled or not perChar,
+          solid = not karaokeEnabled or not info.synced or not perChar,
           cue = cueLine,
         }
       end
@@ -868,6 +939,7 @@ local function render()
           secondaryMarquee = secondary ~= "" and shouldMarquee(secondary, resolveFontSize(true, fontScale)) and not vertical,
           marquee = shouldMarquee(info.line.text, resolveFontSize(false, fontScale)),
           position = position,
+          startAt = info.startAt, endAt = info.endAt,
           useGradient = karaokeEnabled and info.synced and useGradient and perCharFill,
           solid = not karaokeEnabled or not info.synced
             or (fillEffect ~= "karaoke" and fillEffect ~= "cascade" and fillEffect ~= "wave")
@@ -942,14 +1014,14 @@ local function render()
   if showDiagnostic then tooltip = tooltip .. "\n" .. getFallbackLabel() end
   if dependencyWarning() then tooltip = tooltip .. "\n" .. noctalia.tr("welcome.click") end
   barWidget.setTooltip(tooltip)
-  rendered = true
 end
 
 local function toggleView()
   if displayMode ~= "toggle" then return end
   showMode = showMode == "auto" and "track" or "auto"
   marqueeElapsed = 0
-  if rendered then render() end
+  lastMarqueeText = ""
+  invalidate()
 end
 
 function onClick()
@@ -962,8 +1034,11 @@ end
 
 function onHover(entered)
   hovered = entered == true
-  if not hovered then
-    hoverElapsed = 0
+  if hovered then
+    hoverStartedAt = os.clock()
+    wake()
+  else
+    hoverStartedAt = nil
     selectorOpenRequested = false
   end
 end
@@ -972,101 +1047,137 @@ function onIpc(event, _payload)
   if event == "toggle-view" and hovered then onClick() end
 end
 
+local function hoverDelay(now)
+  if not selectorEnabled or not hovered or not track or selectorOpen or selectorOpenRequested
+    or lyricsLoading or not candidates or candidates.track_key ~= trackKey(track)
+    or not candidates.candidates or #candidates.candidates <= 1 then
+    hoverStartedAt = nil
+    return math.huge
+  end
+  hoverStartedAt = hoverStartedAt or now
+  local remaining = SELECTOR_HOVER_DELAY - (now - hoverStartedAt)
+  if remaining > 0 then return remaining * 1000 end
+  selectorOpenRequested = true
+  noctalia.state.set("lyrics_selector_origin", "hover")
+  noctalia.togglePanel("h465855hgg/lyrics:selector")
+  return math.huge
+end
+
+local function refreshCover()
+  local path = showCover and cover and cover ~= "" and noctalia.fileExists(cover) and cover or nil
+  if path ~= coverPath then coverPath = path; dirty = true end
+end
+
+-- Noctalia adds a phase of up to half an interval when rearming its timer.
+-- Approach long deadlines early; recheck against the clock without painting.
+local function schedule(delay)
+  if delay == math.huge then
+    setInterval(IDLE_MS)
+  elseif delay <= FRAME_MS then
+    setInterval(math.max(16, math.ceil(delay)))
+  else
+    setInterval(math.min(IDLE_MS, math.max(FRAME_MS, math.floor(delay * 2 / 3))))
+  end
+end
+
 function update()
   local now = os.clock()
-  checkCommands(os.time())
-  local delta = lastClock > 0 and now - lastClock or 0
-  lastClock = now
-
-  track = noctalia.state.get("track")
-  lyrics = noctalia.state.get("lyrics")
-  cover = noctalia.state.get("cover")
-  playing = noctalia.state.get("playing") == true
-  sourceUsed = noctalia.state.get("lyrics_source_used") or ""
-  lyricsLoading = noctalia.state.get("lyrics_loading") == true
-  lyricsStatus = noctalia.state.get("lyrics_status")
-  trackOffset = tonumber(noctalia.state.get("lyrics_offset_ms")) or 0
-
-  local candidateState = noctalia.state.get("lyrics_candidate_state")
-  lyricsCandidates = type(candidateState) == "table" and candidateState.track_key == trackKey(track)
-    and candidateState.candidates or {}
-  local selectorOpen = noctalia.state.get("lyrics_selector_open") == true
-  if selectorEnabled and hovered and track ~= nil and #lyricsCandidates > 1
-    and not selectorOpen and not selectorOpenRequested and not lyricsLoading then
-    hoverElapsed = hoverElapsed + delta
-    if hoverElapsed >= SELECTOR_HOVER_DELAY then
-      hoverElapsed = 0
-      selectorOpenRequested = true
-      noctalia.state.set("lyrics_selector_origin", "hover")
-      noctalia.togglePanel("h465855hgg/lyrics:selector")
-    end
-  else
-    hoverElapsed = 0
+  advanceClock(now)
+  local vertical = barWidget.isVertical()
+  if vertical ~= previousVertical then previousVertical = vertical; dirty = true end
+  if not dependencyCheckAt or now - dependencyCheckAt >= 3 then
+    local wasMissing = missingCommand
+    checkCommands(now)
+    if wasMissing ~= missingCommand then dirty = true end
+    refreshCover()
   end
-
-  local info = getLineInfo()
+  local delay = hoverDelay(now)
+  local position = getProgressMs()
+  local showingTrack = showMode == "track"
+  local info = not showingTrack and not dependencyWarning() and getLineInfo(position) or nil
   local nextKey = info and info.key or "fallback"
   if nextKey ~= displayKey then
     outgoingLine = displayedLine
     displayKey = nextKey
-    transitionElapsed = animation == "none" and FADE_OUT_MS + FADE_IN_MS or 0
-    smoothProgress = info and info.progress or 0
+    transitionElapsed = playing and 0 or math.huge
+    dirty = true
     if animation == "random" then
       currentAnimationName = pickRandomAnimation(currentAnimationName)
       currentAnimationPreset = ANIMATION_PRESETS[currentAnimationName] or ANIMATION_PRESETS.karaoke
     end
-  else
-    local target = info and info.progress or 0
-    smoothProgress = smoothProgress + (target - smoothProgress) * math.min(1, delta * 8)
   end
   displayedLine = info and info.line or nil
 
-  if playing then
-    transitionElapsed = transitionElapsed + delta * 1000
-    local text, secondary, marqueeFontScale
-    if showMode == "track" then
-      text = getTrackLabel()
-      secondary = ""
-      marqueeFontScale = 1
-    else
-      text = info and info.line.text or ""
-      secondary = info and secondaryText(info.line) or ""
-      local showSecondary = info ~= nil and secondaryRowEnabled(secondary)
-        and not info.line.cue and not info.cue
-      marqueeFontScale = compactMetrics(showSecondary, vertical)
-    end
-    local marqueeText = text .. "\u{1}" .. secondary .. "\u{1}" .. tostring(showMode)
+  if dirty or motionClock + 0.01 >= nextMotion or position >= nextFill or position < previousFill then
+    local text = showingTrack and getTrackLabel() or (info and info.line.text or getFallbackLabel())
+    local secondary = info and secondaryText(info.line) or ""
+    local marqueeText = text .. "\u{1}" .. secondary .. "\u{1}" .. showMode
     if marqueeText ~= lastMarqueeText then
       lastMarqueeText = marqueeText
       marqueeElapsed = 0
     end
-    if shouldMarquee(text, resolveFontSize(false, marqueeFontScale))
-      or (secondary ~= "" and shouldMarquee(secondary, resolveFontSize(true, marqueeFontScale))) then
-      marqueeElapsed = marqueeElapsed + delta
-    end
+    nextMotion = math.huge
+    previousFill, nextFill = -math.huge, math.huge
+    render(info, position, vertical)
+    dirty = false
   end
-
-  render()
+  if playing then
+    delay = math.min(delay, nextMotion - motionClock, nextFill - position)
+    if info and info.nextAt then delay = math.min(delay, info.nextAt - position) end
+  end
+  schedule(delay)
 end
 
-noctalia.state.watch("position", function(value)
-  baselinePosition = tonumber(value) or 0
-  baselineClock = os.clock()
-end)
+-- state.get parses JSON on every call. Seed each key once, then consume only
+-- the changed value. A large song and the candidate list never enter the tick.
+local function watch(key, handler)
+  noctalia.state.watch(key, handler)
+  handler(noctalia.state.get(key))
+end
 
-noctalia.state.watch("lyrics", function(value)
+watch("track", function(value)
+  local changed = trackKey(track) ~= trackKey(value)
+    or (track and track.duration) ~= (value and value.duration)
+  track = value
+  if changed then invalidate() end
+end)
+watch("cover", function(value) cover = value; refreshCover(); if dirty then wake() end end)
+watch("lyrics_source_used", function(value) sourceUsed = value or ""; invalidate() end)
+watch("lyrics_loading", function(value) lyricsLoading = value == true; invalidate() end)
+watch("lyrics_status", function(value) lyricsStatus = value; invalidate() end)
+watch("lyrics_offset_ms", function(value) trackOffset = tonumber(value) or 0; invalidate() end)
+watch("lyrics_candidate_state", function(value) candidates = value; if hovered then wake() end end)
+watch("lyrics_selector_open", function(value) selectorOpen = value == true; if hovered then wake() end end)
+watch("lyrics", function(value)
+  if value == nil and lyrics == nil then return end
   lyrics = value
+  timingCache = {}
+  sortedLyrics = true
+  for i = 2, lyrics and #lyrics or 0 do
+    if lyrics[i].time < lyrics[i-1].time then sortedLyrics = false; break end
+  end
   displayKey = ""
   displayedLine = nil
   outgoingLine = nil
-  marqueeElapsed = 0
+  lastMarqueeText = ""
+  invalidate()
 end)
-
-noctalia.state.watch("playing", function(value)
-  -- Preserve the interpolated position when pausing between service polls.
-  if playing and value ~= true then
+watch("position", function(value)
+  local position = tonumber(value) or 0
+  local drift = position / 1000 - getProgressMs()
+  baselinePosition = position
+  baselineClock = os.clock()
+  if (math.abs(drift) >= 16 or (not playing and drift ~= 0)) and hasLyrics() and showMode ~= "track" then wake() end
+end)
+watch("playing", function(value)
+  if playing == (value == true) then return end
+  local now = os.clock()
+  advanceClock(now)
+  if playing then
     baselinePosition = getProgressMs() * 1000
+    transitionElapsed = math.huge -- a pause must not freeze an outgoing line over a seek
   end
   playing = value == true
-  baselineClock = os.clock()
+  baselineClock = now
+  invalidate()
 end)
