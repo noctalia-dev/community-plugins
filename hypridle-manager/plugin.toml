@@ -1,0 +1,23 @@
+id = "miguelfm/hypridle-manager"
+name = "Hypridle Manager"
+version = "1.0.0"
+plugin_api = 60
+author = "miguelfm"
+license = "MIT"
+icon = "moon"
+description = "Set lock, display power, brightness and sleep delays for an independent Hypridle user service."
+tags = ["panel", "shortcut", "hyprland", "system", "utility"]
+dependencies = ["python3", "hypridle", "systemctl", "loginctl", "noctalia", "wlopm", "ddcutil"]
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 560
+height = "content"
+max_height = 740
+placement = "floating"
+position = "center"
+
+[[shortcut]]
+id = "tile"
+entry = "tile.luau"
