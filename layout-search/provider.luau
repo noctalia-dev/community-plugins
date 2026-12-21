@@ -38,7 +38,7 @@ local MIN_FUZZY_DENSITY = 0.45
 -- Soft wall-clock budget guard for very large app lists (300+ entries).
 local hasClock = type(os) == "table" and type(os.clock) == "function"
 local QUERY_BUDGET_SECONDS = 0.014
-local FUZZY_BUDGET_SECONDS = 0.008
+local FUZZY_BUDGET_SECONDS = 0.010
 
 local lastQuery: string? = nil
 local usageMap: { [string]: number } = {}
@@ -50,6 +50,26 @@ type AliasEntry = {
   targetLower: string,
   targetFolded: string,
   keysLower: { string },
+}
+
+type PreparedEntry = {
+  nameBlob: string,
+  foldBlob: string?,
+  genericLower: string,
+  genericFolded: string,
+  hasGenericDiacritic: boolean,
+  genericFoldedTokens: { string }?,
+  phonBlob: string?,
+}
+
+type VariantInfo = {
+  text: string,
+  len: number,
+  byteLen: number,
+  firstChar: string,
+  lastChar: string,
+  hint: string,
+  differsFromRaw: boolean,
 }
 
 local cfg = {
@@ -75,36 +95,63 @@ local activeLocalesKey = ""
 local includeGreekLat = false
 local compiledAliases: { AliasEntry } = {}
 
-local function trim(s: string): string
-  local len = #s
-  if len == 0 then
-    return ""
+local trim = utf8_lower.trim
+local firstUtf8Char = utf8_lower.firstChar
+local lastUtf8Char = utf8_lower.lastChar
+
+local prepared: { PreparedEntry } = {}
+local preparedForEntries: { any }? = nil
+
+local function buildBlob(primary: string?, extra: { string }?): string
+  local hasExtra = type(extra) == "table" and #extra > 0
+  local base = primary or ""
+  if not hasExtra then
+    return "\0" .. base .. "\0"
   end
-  local i = 1
-  while i <= len do
-    local b = string.byte(s, i)
-    if b == 32 or b == 9 or b == 13 or b == 10 then
-      i += 1
-    else
-      break
+  return "\0" .. base .. "\0" .. table.concat(extra :: { string }, "\0") .. "\0"
+end
+
+local function rebuildPrepared(entries: { any })
+  local count = #entries
+  local out = table.create(count)
+  for i = 1, count do
+    local entry = entries[i]
+    local nameBlob = buildBlob(entry.displayNameLower, entry.namesLower)
+    local foldBlobCandidate = buildBlob(entry.displayNameFolded, entry.namesFolded)
+    local foldBlob: string? = if foldBlobCandidate ~= nameBlob then foldBlobCandidate else nil
+
+    local genericLower = entry.genericLower or ""
+    local genericFolded = entry.genericFolded or ""
+    local hasGenericDiacritic = genericFolded ~= genericLower
+    local genericFoldedTokens = if hasGenericDiacritic
+      then utf8_lower.tokenize(genericFolded)
+      else entry.genericTokens
+
+    local pk = entry.phoneticKeys
+    local apk = entry.altPhoneticKeys
+    local hasPk = type(pk) == "table" and #pk > 0
+    local hasApk = type(apk) == "table" and #apk > 0
+    local phonBlob: string? = nil
+    if hasPk and hasApk then
+      phonBlob = "\0" .. table.concat(pk, "\0") .. "\0" .. table.concat(apk, "\0") .. "\0"
+    elseif hasPk then
+      phonBlob = "\0" .. table.concat(pk, "\0") .. "\0"
+    elseif hasApk then
+      phonBlob = "\0" .. table.concat(apk, "\0") .. "\0"
     end
+
+    out[i] = {
+      nameBlob = nameBlob,
+      foldBlob = foldBlob,
+      genericLower = genericLower,
+      genericFolded = genericFolded,
+      hasGenericDiacritic = hasGenericDiacritic,
+      genericFoldedTokens = genericFoldedTokens,
+      phonBlob = phonBlob,
+    }
   end
-  if i > len then
-    return ""
-  end
-  local j = len
-  while j >= i do
-    local b = string.byte(s, j)
-    if b == 32 or b == 9 or b == 13 or b == 10 then
-      j -= 1
-    else
-      break
-    end
-  end
-  if i == 1 and j == len then
-    return s
-  end
-  return string.sub(s, i, j)
+  prepared = out
+  preparedForEntries = entries
 end
 
 local function usagePath(): string?
@@ -318,22 +365,6 @@ local function splitExecWords(cmd: string): { string }
   return args
 end
 
--- Extract the first UTF-8 codepoint (1..4 bytes) for accurate prefiltering.
-local function firstUtf8Char(s: string): string
-  if s == "" then
-    return ""
-  end
-  local b = string.byte(s, 1)
-  if b < 0x80 then
-    return string.sub(s, 1, 1)
-  elseif b < 0xE0 then
-    return string.sub(s, 1, 2)
-  elseif b < 0xF0 then
-    return string.sub(s, 1, 3)
-  end
-  return string.sub(s, 1, 4)
-end
-
 -- Returns true if Noctalia's built-in AppProvider (ASCII lowercase + fzy) already matches.
 local function nativeAppProviderMatches(rawAsciiLower: string, entry): boolean
   local patLen = #rawAsciiLower
@@ -343,8 +374,10 @@ local function nativeAppProviderMatches(rawAsciiLower: string, entry): boolean
   -- Both rawAsciiLower and nativeFields are ASCII-lowercased only (non-ASCII case preserved),
   -- matching AppProvider's byte-level fzy comparison.
   local firstChar = firstUtf8Char(rawAsciiLower)
-  if entry.nativeFields ~= nil then
-    for _, field in ipairs(entry.nativeFields) do
+  local nativeFields = entry.nativeFields
+  if type(nativeFields) == "table" then
+    for i = 1, #nativeFields do
+      local field = nativeFields[i]
       if #field >= patLen and string.find(field, firstChar, 1, true) ~= nil then
         if noctalia.fuzzyScore(rawAsciiLower, field) ~= nil then
           return true
@@ -367,42 +400,32 @@ local function nativeAppProviderMatches(rawAsciiLower: string, entry): boolean
   return false
 end
 
--- Checks if a custom alias matches the query and targets this entry.
+-- Checks if any pre-filtered custom alias targets this entry.
 -- Returns the matched raw alias key or nil.
-local function matchAlias(
-  entry,
-  queryCandidates: { string }
-): string?
-  if #compiledAliases == 0 then
-    return nil
-  end
-  for _, alias in ipairs(compiledAliases) do
-    local keyMatched = false
-    for _, q in ipairs(queryCandidates) do
-      for _, ak in ipairs(alias.keysLower) do
-        if q == ak then
-          keyMatched = true
-          break
-        end
-      end
-      if keyMatched then
-        break
-      end
+local function matchAlias(entry, matchedAliases: { AliasEntry }): string?
+  local dLower = entry.displayNameLower or ""
+  local dFolded = entry.displayNameFolded or ""
+  local idLower = entry.idLower or ""
+  local altNames = entry.namesLower
+  local hasAlt = type(altNames) == "table" and #altNames > 0
+
+  for i = 1, #matchedAliases do
+    local alias = matchedAliases[i]
+    local tgt = alias.targetLower
+    local tgtFold = alias.targetFolded
+    if idLower == tgt then
+      return alias.rawKey
     end
-    if keyMatched then
-      local tgt = alias.targetLower
-      local tgtFold = alias.targetFolded
-      if entry.idLower == tgt then
-        return alias.rawKey
-      end
-      if entry.displayNameLower == tgt or entry.displayNameFolded == tgtFold then
-        return alias.rawKey
-      end
-      if string.sub(entry.displayNameLower, 1, #tgt) == tgt then
-        return alias.rawKey
-      end
-      for _, nm in ipairs(entry.namesLower or {}) do
-        if nm == tgt or string.sub(nm, 1, #tgt) == tgt then
+    if dLower == tgt or dFolded == tgtFold then
+      return alias.rawKey
+    end
+    if string.find(dLower, tgt, 1, true) == 1 then
+      return alias.rawKey
+    end
+    if hasAlt then
+      for j = 1, #altNames do
+        local nm = altNames[j]
+        if nm == tgt or string.find(nm, tgt, 1, true) == 1 then
           return alias.rawKey
         end
       end
@@ -412,64 +435,86 @@ local function matchAlias(
 end
 
 -- Matches pattern strictly against a full name or individual words (never jumping across spaces).
+-- Non-fuzzy fast path only; fuzzy scoring runs in Pass 2 via fuzzyScoreTokens.
 -- Returns (kind: "prefix" | "word_prefix" | "inword" | nil, bonus: number).
 local function matchNameAndTokens(
   pattern: string,
-  patCharLen: number,
+  patByteLen: number,
   fullName: string,
-  tokens: { string },
-  allowFuzzy: boolean?
+  tokens: { string }?
 ): (string?, number)
   if pattern == "" then
     return nil, 0
   end
 
-  local patByteLen = #pattern
-  if fullName ~= "" and string.sub(fullName, 1, patByteLen) == pattern then
-    local exactBonus = if fullName == pattern then 20 else 0
-    return "prefix", BOOST_FULL_PREFIX + exactBonus
+  if fullName ~= "" then
+    local pos = string.find(fullName, pattern, 1, true)
+    if pos == 1 then
+      local exactBonus = if #fullName == patByteLen then 20 else 0
+      return "prefix", BOOST_FULL_PREFIX + exactBonus
+    end
   end
 
-  local useFuzzy = (allowFuzzy ~= false) and patCharLen >= MIN_FUZZY_LEN
-  local firstChar = if useFuzzy then firstUtf8Char(pattern) else ""
+  if type(tokens) ~= "table" or #tokens == 0 then
+    return nil, 0
+  end
+
   local bestKind: string? = nil
   local bestBonus = 0
 
-  for _, tok in ipairs(tokens) do
+  for i = 1, #tokens do
+    local tok = tokens[i]
     local tokByteLen = #tok
     if tokByteLen >= patByteLen then
-      if string.sub(tok, 1, patByteLen) == pattern then
-        local bonus = BOOST_WORD_PREFIX + (if tok == pattern then 15 else 0)
+      local pos = string.find(tok, pattern, 1, true)
+      if pos == 1 then
+        local bonus = BOOST_WORD_PREFIX + (if tokByteLen == patByteLen then 15 else 0)
         if bestKind ~= "word_prefix" or bonus > bestBonus then
           bestKind = "word_prefix"
           bestBonus = bonus
         end
-      elseif bestKind ~= "word_prefix" then
-        if string.find(tok, pattern, 1, true) ~= nil then
-          local density = math.min(patByteLen / math.max(tokByteLen, 1), 1.0)
-          local bonus = math.floor(density * 12)
-          if bestKind ~= "inword" or bonus > bestBonus then
-            bestKind = "inword"
-            bestBonus = bonus
-          end
-        elseif useFuzzy and bestKind == nil and string.find(tok, firstChar, 1, true) ~= nil then
-          local s = noctalia.fuzzyScore(pattern, tok)
-          if s ~= nil and s >= MIN_FUZZY_SCORE then
-            local density = patCharLen / math.max(utf8_lower.len(tok), 1)
-            if density >= MIN_FUZZY_DENSITY or s >= 1.5 then
-              local bonus = math.max(0, math.min(math.floor(s * 2), 10))
-              if bestKind == nil or bonus > bestBonus then
-                bestKind = "inword"
-                bestBonus = bonus
-              end
-            end
-          end
+      elseif pos ~= nil and bestKind ~= "word_prefix" then
+        local density = math.min(patByteLen / math.max(tokByteLen, 1), 1.0)
+        local bonus = math.floor(density * 12)
+        if bestKind ~= "inword" or bonus > bestBonus then
+          bestKind = "inword"
+          bestBonus = bonus
         end
       end
     end
   end
 
   return bestKind, bestBonus
+end
+
+-- Pass 2 fuzzy-only scorer for displayName tokens (altNames and generic never use fuzzy).
+local function fuzzyScoreTokens(
+  pattern: string,
+  patCharLen: number,
+  firstChar: string,
+  tokens: { string }?
+): number?
+  if type(tokens) ~= "table" or #tokens == 0 then
+    return nil
+  end
+  local patByteLen = #pattern
+  local bestBonus: number? = nil
+  for i = 1, #tokens do
+    local tok = tokens[i]
+    if #tok >= patByteLen and string.find(tok, firstChar, 1, true) ~= nil then
+      local s = noctalia.fuzzyScore(pattern, tok)
+      if s ~= nil and s >= MIN_FUZZY_SCORE then
+        local density = patCharLen / math.max(utf8_lower.len(tok), 1)
+        if density >= MIN_FUZZY_DENSITY or s >= 1.5 then
+          local bonus = math.max(0, math.min(math.floor(s * 2), 10))
+          if bestBonus == nil or bonus > bestBonus then
+            bestBonus = bonus
+          end
+        end
+      end
+    end
+  end
+  return bestBonus
 end
 
 local function scoreWithBase(
@@ -491,29 +536,32 @@ end
 
 local function scoreNameFields(
   pattern: string,
-  patCharLen: number,
+  patByteLen: number,
   entry,
   useFolded: boolean,
   prefixBase: number,
-  inwordBase: number,
-  allowFuzzy: boolean?
+  inwordBase: number
 ): number?
   local best: number? = nil
 
   local dName = if useFolded then entry.displayNameFolded else entry.displayNameLower
   local dToks = if useFolded then entry.displayNameFoldedTokens else entry.displayNameTokens
-  local k1, b1 = matchNameAndTokens(pattern, patCharLen, dName or "", dToks or {}, allowFuzzy)
+  local k1, b1 = matchNameAndTokens(pattern, patByteLen, dName or "", dToks)
   local s1 = scoreWithBase(k1, b1, prefixBase, inwordBase, true)
   if s1 ~= nil then
+    -- Early exit: displayName prefix with BOOST_DISPLAY_NAME always beats any secondary altName.
+    if k1 == "prefix" then
+      return s1
+    end
     best = s1
   end
 
   local altNames = if useFolded then entry.namesFolded else entry.namesLower
-  local altToks = if useFolded then entry.namesFoldedTokens else entry.namesTokens
-  if altNames ~= nil then
-    for _, nm in ipairs(altNames) do
-      if string.sub(nm, 1, #pattern) == pattern then
-        local exactBonus = if nm == pattern then 20 else 0
+  if type(altNames) == "table" and #altNames > 0 then
+    for i = 1, #altNames do
+      local nm = altNames[i]
+      if string.find(nm, pattern, 1, true) == 1 then
+        local exactBonus = if #nm == patByteLen then 20 else 0
         local s = prefixBase + BOOST_FULL_PREFIX + exactBonus
         if best == nil or s > best then
           best = s
@@ -522,8 +570,10 @@ local function scoreNameFields(
       end
     end
   end
-  if altToks ~= nil and #altToks > 0 then
-    local k2, b2 = matchNameAndTokens(pattern, patCharLen, "", altToks, false)
+
+  local altToks = if useFolded then entry.namesFoldedTokens else entry.namesTokens
+  if type(altToks) == "table" and #altToks > 0 then
+    local k2, b2 = matchNameAndTokens(pattern, patByteLen, "", altToks)
     local s2 = scoreWithBase(k2, b2, prefixBase, inwordBase, false)
     if s2 ~= nil and (best == nil or s2 > best) then
       best = s2
@@ -535,15 +585,14 @@ end
 
 local function scoreGenericFields(
   pattern: string,
-  patCharLen: number,
-  entry,
-  useFolded: boolean
+  patByteLen: number,
+  genericName: string,
+  genericTokens: { string }?
 ): number?
-  local gName = if useFolded then entry.genericFolded else entry.genericLower
-  if gName == nil or gName == "" then
+  if genericName == "" then
     return nil
   end
-  local kind, bonus = matchNameAndTokens(pattern, patCharLen, gName, entry.genericTokens or {}, false)
+  local kind, bonus = matchNameAndTokens(pattern, patByteLen, genericName, genericTokens)
   if kind == "prefix" then
     return math.min(500, GENERIC_PREFIX_BASE + bonus)
   elseif kind == "word_prefix" then
@@ -554,18 +603,19 @@ local function scoreGenericFields(
   return nil
 end
 
-local function matchPhoneticKeys(queryPhonetic: string, keys: { string }?): (number, boolean)
-  if keys == nil then
+local function matchPhoneticKeys(queryPhonetic: string, qlen: number, keys: { string }?): (number, boolean)
+  if type(keys) ~= "table" or #keys == 0 then
     return 0, false
   end
-  local qlen = #queryPhonetic
   local best = 0
   local matched = false
-  for _, key in ipairs(keys) do
-    if key == queryPhonetic then
-      return 30, true
-    elseif #key > qlen and string.sub(key, 1, qlen) == queryPhonetic then
-      if 10 > best then
+  for i = 1, #keys do
+    local key = keys[i]
+    local klen = #key
+    if klen >= qlen and string.find(key, queryPhonetic, 1, true) == 1 then
+      if klen == qlen then
+        return 30, true
+      elseif 10 > best then
         best = 10
         matched = true
       end
@@ -574,95 +624,10 @@ local function matchPhoneticKeys(queryPhonetic: string, keys: { string }?): (num
   return best, matched
 end
 
-local function matchEntry(
-  entry,
-  rawUtf8Lower: string,
-  rawCharLen: number,
-  rawHasUtf8: boolean,
-  foldedVariants: { { text: string, len: number } },
-  layoutVariants: { { text: string, len: number } },
-  translitVariants: { { text: string, len: number } },
-  queryPhonetic: string,
-  phoneticHintText: string,
-  allowFuzzy: boolean?
-): (number?, string?)
-  local bestScore: number? = nil
-  local bestHint: string? = nil
-
-  local function consider(score: number?, hint: string?)
-    if score ~= nil and (bestScore == nil or score > bestScore) then
-      bestScore = score
-      bestHint = hint
-    end
-  end
-
-  -- 1. UTF-8 lowercase fallback (fixes non-ASCII case missed by AppProvider's ASCII toLower)
-  if cfg.enableUtf8Case and rawHasUtf8 then
-    local s = scoreNameFields(rawUtf8Lower, rawCharLen, entry, false, BASE_UTF8_CASE, BASE_UTF8_CASE - 250, allowFuzzy)
-    if s ~= nil then
-      -- Keep strictly below Noctalia's native AppProvider exact/prefix score (3000)
-      consider(math.min(s, 2995), nil)
-    elseif bestScore == nil then
-      consider(scoreGenericFields(rawUtf8Lower, rawCharLen, entry, false), nil)
-    end
-  end
-
-  -- 2. Keyboard layout swap (bidirectional against US QWERTY)
-  for _, v in ipairs(layoutVariants) do
-    local s = scoreNameFields(v.text, v.len, entry, false, BASE_LAYOUT_PREFIX, BASE_LAYOUT_INWORD, allowFuzzy)
-    if s ~= nil then
-      consider(s, "⇄ " .. v.text)
-    elseif bestScore == nil then
-      consider(scoreGenericFields(v.text, v.len, entry, false), "⇄ " .. v.text)
-    end
-  end
-
-  -- 3. Diacritics folding (e.g. uber -> Über, cafe -> Café, muenchen -> München)
-  if cfg.enableDiacritics then
-    local entryHasDiacritic = (entry.displayNameFolded ~= entry.displayNameLower)
-    for _, fv in ipairs(foldedVariants) do
-      if entryHasDiacritic or fv.text ~= rawUtf8Lower then
-        local s = scoreNameFields(fv.text, fv.len, entry, true, BASE_DIACRITIC_PREFIX, BASE_DIACRITIC_INWORD, allowFuzzy)
-        if s ~= nil then
-          consider(s, "≈ " .. fv.text)
-        elseif bestScore == nil and (entry.genericFolded ~= entry.genericLower or fv.text ~= rawUtf8Lower) then
-          consider(scoreGenericFields(fv.text, fv.len, entry, true), "≈ " .. fv.text)
-        end
-      end
-    end
-  end
-
-  -- 4. Transliteration (Cyrillic RU/UK/BE <-> Latin, Greek <-> Latin)
-  if cfg.enableTranslit then
-    for _, v in ipairs(translitVariants) do
-      local s = scoreNameFields(v.text, v.len, entry, false, BASE_TRANSLIT_PREFIX, BASE_TRANSLIT_INWORD, allowFuzzy)
-      if s ~= nil then
-        consider(s, "≈ " .. v.text)
-      elseif bestScore == nil then
-        consider(scoreGenericFields(v.text, v.len, entry, false), "≈ " .. v.text)
-      end
-    end
-  end
-
-  -- 5. Phonetic word match (strictly requires query len >= 3 and phonetic key len >= 3)
-  if cfg.enableTranslit and cfg.enablePhonetic and rawCharLen >= 3 and #queryPhonetic >= 3 then
-    local pBonus, pMatched = matchPhoneticKeys(queryPhonetic, entry.phoneticKeys)
-    if pMatched then
-      consider(BASE_PHONETIC + pBonus + BOOST_DISPLAY_NAME, "≈ " .. phoneticHintText)
-    else
-      local aBonus, aMatched = matchPhoneticKeys(queryPhonetic, entry.altPhoneticKeys)
-      if aMatched then
-        consider(BASE_PHONETIC + aBonus, "≈ " .. phoneticHintText)
-      end
-    end
-  end
-
-  return bestScore, bestHint
-end
-
 local runQuery: (string) -> ()
 
-local indexer = desktop_index.new(function(_entries)
+local indexer = desktop_index.new(function(entries)
+  rebuildPrepared(entries)
   if lastQuery ~= nil and lastQuery ~= "" then
     runQuery(lastQuery)
     return true
@@ -680,6 +645,18 @@ local function formatSubtitle(hint: string?, genericName: string): string
     return hint
   end
   return genericName
+end
+
+local function makeVariant(text: string, hintPrefix: string, differsFromRaw: boolean): VariantInfo
+  return {
+    text = text,
+    len = utf8_lower.len(text),
+    byteLen = #text,
+    firstChar = firstUtf8Char(text),
+    lastChar = lastUtf8Char(text),
+    hint = if hintPrefix ~= "" then (hintPrefix .. text) else "",
+    differsFromRaw = differsFromRaw,
+  }
 end
 
 runQuery = function(text: string)
@@ -714,17 +691,35 @@ runQuery = function(text: string)
     return
   end
 
+  if preparedForEntries ~= entries then
+    rebuildPrepared(entries)
+  end
+
   local rawAsciiLower = string.lower(trimmed)
   local rawUtf8Lower = utf8_lower.lower(trimmed)
+  local rawByteLen = #rawUtf8Lower
+  local rawFirstChar = firstUtf8Char(rawUtf8Lower)
+  local rawLastChar = lastUtf8Char(rawUtf8Lower)
   local rawHasUtf8 = (rawUtf8Lower ~= rawAsciiLower) or utf8_lower.hasNonAscii(rawUtf8Lower)
+  local checkUtf8Case = cfg.enableUtf8Case and rawHasUtf8
 
-  local foldedVariants = {}
+  local hasFuzzyCandidate = checkUtf8Case and rawCharLen >= MIN_FUZZY_LEN
+
+  local foldedVariants: { VariantInfo } = {}
   if cfg.enableDiacritics then
     local fBase = utf8_lower.foldDiacritics(rawUtf8Lower)
-    table.insert(foldedVariants, { text = fBase, len = utf8_lower.len(fBase) })
+    local fvBase = makeVariant(fBase, "≈ ", fBase ~= rawUtf8Lower)
+    foldedVariants[1] = fvBase
+    if fvBase.len >= MIN_FUZZY_LEN then
+      hasFuzzyCandidate = true
+    end
     local fAlt = utf8_lower.foldDiacriticsAlt(rawUtf8Lower)
     if fAlt ~= nil and fAlt ~= fBase then
-      table.insert(foldedVariants, { text = fAlt, len = utf8_lower.len(fAlt) })
+      local fvAlt = makeVariant(fAlt, "≈ ", fAlt ~= rawUtf8Lower)
+      foldedVariants[2] = fvAlt
+      if fvAlt.len >= MIN_FUZZY_LEN then
+        hasFuzzyCandidate = true
+      end
     end
   end
 
@@ -734,11 +729,13 @@ runQuery = function(text: string)
     if #detected > 0 then
       local merged = {}
       local seenLayout: { [string]: boolean } = {}
-      for _, id in ipairs(activeLayoutIds) do
+      for i = 1, #activeLayoutIds do
+        local id = activeLayoutIds[i]
         seenLayout[id] = true
         table.insert(merged, id)
       end
-      for _, id in ipairs(detected) do
+      for i = 1, #detected do
+        local id = detected[i]
         if not seenLayout[id] then
           seenLayout[id] = true
           table.insert(merged, id)
@@ -749,11 +746,16 @@ runQuery = function(text: string)
   end
 
   local rawLayoutStrings = layouts.swapVariants(rawUtf8Lower, queryLayoutIds)
-  local layoutVariants = {}
+  local layoutVariants: { VariantInfo } = {}
   local skipTranslit: { [string]: boolean } = { [rawUtf8Lower] = true }
-  for _, v in ipairs(rawLayoutStrings) do
-    skipTranslit[v] = true
-    table.insert(layoutVariants, { text = v, len = utf8_lower.len(v) })
+  for i = 1, #rawLayoutStrings do
+    local s = rawLayoutStrings[i]
+    skipTranslit[s] = true
+    local v = makeVariant(s, "⇄ ", true)
+    layoutVariants[i] = v
+    if v.len >= MIN_FUZZY_LEN then
+      hasFuzzyCandidate = true
+    end
   end
 
   local queryIncludeGreek = includeGreekLat
@@ -761,12 +763,16 @@ runQuery = function(text: string)
     queryIncludeGreek = true
   end
 
-  local translitVariants = {}
+  local translitVariants: { VariantInfo } = {}
   local queryTranslitHint = rawUtf8Lower
   if cfg.enableTranslit then
     local rawTranslit = translit.queryVariants(rawUtf8Lower, queryIncludeGreek, skipTranslit)
-    for _, v in ipairs(rawTranslit) do
-      table.insert(translitVariants, { text = v, len = utf8_lower.len(v) })
+    for i = 1, #rawTranslit do
+      local v = makeVariant(rawTranslit[i], "≈ ", true)
+      translitVariants[i] = v
+      if v.len >= MIN_FUZZY_LEN then
+        hasFuzzyCandidate = true
+      end
     end
     local toLat = translit.toLatin(rawUtf8Lower)
     if toLat ~= "" then
@@ -775,66 +781,221 @@ runQuery = function(text: string)
   end
 
   local queryPhonetic = ""
+  local queryPhonLen = 0
+  local queryPhonNeedle = ""
+  local queryPhonHint = ""
   if cfg.enableTranslit and cfg.enablePhonetic and rawCharLen >= 3 then
     queryPhonetic = translit.phoneticKey(rawUtf8Lower)
-  end
-
-  -- Candidates used to match custom alias keys (lower, diacritic-folded, layout-swapped)
-  local aliasQueryCandidates = { rawUtf8Lower }
-  for _, fv in ipairs(foldedVariants) do
-    if fv.text ~= rawUtf8Lower then
-      table.insert(aliasQueryCandidates, fv.text)
+    queryPhonLen = #queryPhonetic
+    if queryPhonLen >= 3 then
+      queryPhonNeedle = "\0" .. queryPhonetic
+      queryPhonHint = "≈ " .. queryTranslitHint
     end
   end
-  for _, v in ipairs(rawLayoutStrings) do
-    table.insert(aliasQueryCandidates, v)
+  local checkPhonetic = queryPhonLen >= 3
+
+  -- Pre-filter custom aliases once before scanning entries.
+  local matchedAliases: { AliasEntry } = {}
+  if #compiledAliases > 0 then
+    local aliasQueryCandidates = { rawUtf8Lower }
+    for i = 1, #foldedVariants do
+      local fv = foldedVariants[i]
+      if fv.differsFromRaw then
+        table.insert(aliasQueryCandidates, fv.text)
+      end
+    end
+    for i = 1, #rawLayoutStrings do
+      table.insert(aliasQueryCandidates, rawLayoutStrings[i])
+    end
+
+    for i = 1, #compiledAliases do
+      local alias = compiledAliases[i]
+      local akList = alias.keysLower
+      local keyMatched = false
+      for j = 1, #aliasQueryCandidates do
+        local q = aliasQueryCandidates[j]
+        for k = 1, #akList do
+          if q == akList[k] then
+            keyMatched = true
+            break
+          end
+        end
+        if keyMatched then
+          break
+        end
+      end
+      if keyMatched then
+        table.insert(matchedAliases, alias)
+      end
+    end
   end
+  local hasMatchedAliases = #matchedAliases > 0
+
+  local numFolded = #foldedVariants
+  local numLayout = #layoutVariants
+  local numTranslit = #translitVariants
+  local checkDiacritics = cfg.enableDiacritics and numFolded > 0
+  local checkTranslit = cfg.enableTranslit and numTranslit > 0
 
   local results = {}
   entryById = {}
+  local matchedIdx: { [number]: boolean } = {}
   local strongHits = 0
-  local fuzzyEnabled = true
+  local entryCount = #entries
 
-  for idx, entry in ipairs(entries) do
-    if hasClock and (idx % 16 == 0) then
-      local elapsed = os.clock() - callbackStart
-      if elapsed > QUERY_BUDGET_SECONDS then
-        break
-      elseif elapsed > FUZZY_BUDGET_SECONDS then
-        fuzzyEnabled = false
-      end
+  -- Pass 1: Fast exact/prefix/inword/phonetic pass with flat C-level blob prefilters.
+  for i = 1, entryCount do
+    if hasClock and (i % 32 == 0) and (os.clock() - callbackStart) > QUERY_BUDGET_SECONDS then
+      break
     end
-    local score: number? = nil
-    local hint: string? = nil
-    local allowFuzzy = fuzzyEnabled and strongHits < cfg.maxResults
+
+    local entry = entries[i]
+    local prep = prepared[i]
+    local bestScore: number? = nil
+    local bestHint: string? = nil
 
     -- 0. Custom aliases always take precedence (even if native AppProvider matches)
-    local aliasKey = matchAlias(entry, aliasQueryCandidates)
-    if aliasKey ~= nil then
-      score = BASE_ALIAS
-      hint = "★ " .. aliasKey
-    else
-      score, hint = matchEntry(
-        entry,
-        rawUtf8Lower,
-        rawCharLen,
-        rawHasUtf8,
-        foldedVariants,
-        layoutVariants,
-        translitVariants,
-        queryPhonetic,
-        queryTranslitHint,
-        allowFuzzy
-      )
-      -- Lazy deduplication: only probe AppProvider when matchEntry actually matched.
-      if score ~= nil and nativeAppProviderMatches(rawAsciiLower, entry) then
-        score = nil
-        hint = nil
+    local isAlias = false
+    if hasMatchedAliases then
+      local aliasKey = matchAlias(entry, matchedAliases)
+      if aliasKey ~= nil then
+        bestScore = BASE_ALIAS
+        bestHint = "★ " .. aliasKey
+        isAlias = true
       end
     end
 
-    if score ~= nil then
-      if score >= BASE_TRANSLIT_PREFIX then
+    if not isAlias then
+      local nameBlob = prep.nameBlob
+      local foldBlob = prep.foldBlob
+      local genericLower = prep.genericLower
+      local genericFolded = prep.genericFolded
+      local hasGenericDiacritic = prep.hasGenericDiacritic
+
+      -- 1. UTF-8 lowercase fallback
+      if checkUtf8Case then
+        if string.find(nameBlob, rawUtf8Lower, 1, true) ~= nil then
+          local s = scoreNameFields(rawUtf8Lower, rawByteLen, entry, false, BASE_UTF8_CASE, BASE_UTF8_CASE - 250)
+          if s ~= nil then
+            -- Keep strictly below Noctalia's native AppProvider exact/prefix score (3000)
+            local capped = math.min(s, 2995)
+            if bestScore == nil or capped > bestScore then
+              bestScore = capped
+              bestHint = nil
+            end
+          end
+        end
+        if bestScore == nil and genericLower ~= "" and string.find(genericLower, rawUtf8Lower, 1, true) ~= nil then
+          local gs = scoreGenericFields(rawUtf8Lower, rawByteLen, genericLower, entry.genericTokens)
+          if gs ~= nil then
+            bestScore = gs
+            bestHint = nil
+          end
+        end
+      end
+
+      -- 2. Keyboard layout swap
+      for j = 1, numLayout do
+        local v = layoutVariants[j]
+        if string.find(nameBlob, v.text, 1, true) ~= nil then
+          local s = scoreNameFields(v.text, v.byteLen, entry, false, BASE_LAYOUT_PREFIX, BASE_LAYOUT_INWORD)
+          if s ~= nil and (bestScore == nil or s > bestScore) then
+            bestScore = s
+            bestHint = v.hint
+          end
+        elseif bestScore == nil and genericLower ~= "" and string.find(genericLower, v.text, 1, true) ~= nil then
+          local gs = scoreGenericFields(v.text, v.byteLen, genericLower, entry.genericTokens)
+          if gs ~= nil then
+            bestScore = gs
+            bestHint = v.hint
+          end
+        end
+      end
+
+      -- 3. Diacritics folding
+      if checkDiacritics then
+        for j = 1, numFolded do
+          local fv = foldedVariants[j]
+          local blob = if fv.differsFromRaw then (foldBlob or nameBlob) else foldBlob
+          if blob ~= nil and string.find(blob, fv.text, 1, true) ~= nil then
+            local s = scoreNameFields(fv.text, fv.byteLen, entry, true, BASE_DIACRITIC_PREFIX, BASE_DIACRITIC_INWORD)
+            if s ~= nil and (bestScore == nil or s > bestScore) then
+              bestScore = s
+              bestHint = fv.hint
+            end
+          elseif
+            bestScore == nil
+            and (hasGenericDiacritic or fv.differsFromRaw)
+            and genericFolded ~= ""
+            and string.find(genericFolded, fv.text, 1, true) ~= nil
+          then
+            local gs = scoreGenericFields(fv.text, fv.byteLen, genericFolded, prep.genericFoldedTokens)
+            if gs ~= nil then
+              bestScore = gs
+              bestHint = fv.hint
+            end
+          end
+        end
+      end
+
+      -- 4. Transliteration
+      if checkTranslit then
+        for j = 1, numTranslit do
+          local v = translitVariants[j]
+          if string.find(nameBlob, v.text, 1, true) ~= nil then
+            local s = scoreNameFields(v.text, v.byteLen, entry, false, BASE_TRANSLIT_PREFIX, BASE_TRANSLIT_INWORD)
+            if s ~= nil and (bestScore == nil or s > bestScore) then
+              bestScore = s
+              bestHint = v.hint
+            end
+          elseif bestScore == nil and genericLower ~= "" and string.find(genericLower, v.text, 1, true) ~= nil then
+            local gs = scoreGenericFields(v.text, v.byteLen, genericLower, entry.genericTokens)
+            if gs ~= nil then
+              bestScore = gs
+              bestHint = v.hint
+            end
+          end
+        end
+      end
+
+      -- 5. Phonetic word match
+      if checkPhonetic then
+        local phonBlob = prep.phonBlob
+        if phonBlob ~= nil and string.find(phonBlob, queryPhonNeedle, 1, true) ~= nil then
+          local pBonus, pMatched = matchPhoneticKeys(queryPhonetic, queryPhonLen, entry.phoneticKeys)
+          if pMatched then
+            local ps = BASE_PHONETIC + pBonus + BOOST_DISPLAY_NAME
+            if bestScore == nil or ps > bestScore then
+              bestScore = ps
+              bestHint = queryPhonHint
+            end
+          else
+            local aBonus, aMatched = matchPhoneticKeys(queryPhonetic, queryPhonLen, entry.altPhoneticKeys)
+            if aMatched then
+              local ps = BASE_PHONETIC + aBonus
+              if bestScore == nil or ps > bestScore then
+                bestScore = ps
+                bestHint = queryPhonHint
+              end
+            end
+          end
+        end
+      end
+
+      if bestScore ~= nil then
+        matchedIdx[i] = true
+        -- Lazy deduplication: only probe AppProvider when Pass 1 actually matched.
+        if nativeAppProviderMatches(rawAsciiLower, entry) then
+          bestScore = nil
+          bestHint = nil
+        end
+      end
+    else
+      matchedIdx[i] = true
+    end
+
+    if bestScore ~= nil then
+      if bestScore >= BASE_TRANSLIT_PREFIX then
         strongHits += 1
       end
       entryById[entry.id] = entry
@@ -843,10 +1004,118 @@ runQuery = function(text: string)
       table.insert(results, {
         id = entry.id,
         title = title,
-        subtitle = formatSubtitle(hint, generic),
+        subtitle = formatSubtitle(bestHint, generic),
         icon = if entry.icon ~= "" then entry.icon else nil,
-        score = score + frecencyBonus(entry.id),
+        score = bestScore + frecencyBonus(entry.id),
       })
+    end
+  end
+
+  -- Pass 2: Fuzzy fallback on displayName tokens only when Pass 1 did not fill strong hits.
+  if
+    hasFuzzyCandidate
+    and strongHits < cfg.maxResults
+    and (not hasClock or (os.clock() - callbackStart) < FUZZY_BUDGET_SECONDS)
+  then
+    for i = 1, entryCount do
+      if not matchedIdx[i] then
+        if hasClock and (i % 16 == 0) and (os.clock() - callbackStart) >= FUZZY_BUDGET_SECONDS then
+          break
+        end
+
+        local entry = entries[i]
+        local dLower = entry.displayNameLower or ""
+        local dFolded = entry.displayNameFolded or dLower
+        local bestScore: number? = nil
+        local bestHint: string? = nil
+
+        -- 1. UTF-8 lowercase fuzzy
+        if checkUtf8Case and rawCharLen >= MIN_FUZZY_LEN and dLower ~= "" then
+          local p1 = string.find(dLower, rawFirstChar, 1, true)
+          if p1 ~= nil and string.find(dLower, rawLastChar, p1 + #rawFirstChar, true) ~= nil then
+            local bonus = fuzzyScoreTokens(rawUtf8Lower, rawCharLen, rawFirstChar, entry.displayNameTokens)
+            if bonus ~= nil then
+              local s = math.min((BASE_UTF8_CASE - 250) + bonus + BOOST_DISPLAY_NAME, 2995)
+              if bestScore == nil or s > bestScore then
+                bestScore = s
+                bestHint = nil
+              end
+            end
+          end
+        end
+
+        -- 2. Layout variants fuzzy
+        for j = 1, numLayout do
+          local v = layoutVariants[j]
+          if v.len >= MIN_FUZZY_LEN and dLower ~= "" then
+            local p1 = string.find(dLower, v.firstChar, 1, true)
+            if p1 ~= nil and string.find(dLower, v.lastChar, p1 + #v.firstChar, true) ~= nil then
+              local bonus = fuzzyScoreTokens(v.text, v.len, v.firstChar, entry.displayNameTokens)
+              if bonus ~= nil then
+                local s = BASE_LAYOUT_INWORD + bonus + BOOST_DISPLAY_NAME
+                if bestScore == nil or s > bestScore then
+                  bestScore = s
+                  bestHint = v.hint
+                end
+              end
+            end
+          end
+        end
+
+        -- 3. Diacritics variants fuzzy
+        if checkDiacritics and dFolded ~= "" then
+          local entryHasDiacritic = dFolded ~= dLower
+          for j = 1, numFolded do
+            local fv = foldedVariants[j]
+            if fv.len >= MIN_FUZZY_LEN and (entryHasDiacritic or fv.differsFromRaw) then
+              local p1 = string.find(dFolded, fv.firstChar, 1, true)
+              if p1 ~= nil and string.find(dFolded, fv.lastChar, p1 + #fv.firstChar, true) ~= nil then
+                local bonus = fuzzyScoreTokens(fv.text, fv.len, fv.firstChar, entry.displayNameFoldedTokens)
+                if bonus ~= nil then
+                  local s = BASE_DIACRITIC_INWORD + bonus + BOOST_DISPLAY_NAME
+                  if bestScore == nil or s > bestScore then
+                    bestScore = s
+                    bestHint = fv.hint
+                  end
+                end
+              end
+            end
+          end
+        end
+
+        -- 4. Transliteration variants fuzzy
+        if checkTranslit and dLower ~= "" then
+          for j = 1, numTranslit do
+            local v = translitVariants[j]
+            if v.len >= MIN_FUZZY_LEN then
+              local p1 = string.find(dLower, v.firstChar, 1, true)
+              if p1 ~= nil and string.find(dLower, v.lastChar, p1 + #v.firstChar, true) ~= nil then
+                local bonus = fuzzyScoreTokens(v.text, v.len, v.firstChar, entry.displayNameTokens)
+                if bonus ~= nil then
+                  local s = BASE_TRANSLIT_INWORD + bonus + BOOST_DISPLAY_NAME
+                  if bestScore == nil or s > bestScore then
+                    bestScore = s
+                    bestHint = v.hint
+                  end
+                end
+              end
+            end
+          end
+        end
+
+        if bestScore ~= nil and not nativeAppProviderMatches(rawAsciiLower, entry) then
+          entryById[entry.id] = entry
+          local title = if entry.displayName ~= nil and entry.displayName ~= "" then entry.displayName else entry.id
+          local generic = entry.displayGenericName or ""
+          table.insert(results, {
+            id = entry.id,
+            title = title,
+            subtitle = formatSubtitle(bestHint, generic),
+            icon = if entry.icon ~= "" then entry.icon else nil,
+            score = bestScore + frecencyBonus(entry.id),
+          })
+        end
+      end
     end
   end
 

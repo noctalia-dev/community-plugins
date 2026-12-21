@@ -26,7 +26,7 @@ local LOWER_MAP: { [string]: string } = {
   ["Ç"] = "ç", ["È"] = "è", ["É"] = "é", ["Ê"] = "ê", ["Ë"] = "ë", ["Ì"] = "ì", ["Í"] = "í",
   ["Î"] = "î", ["Ï"] = "ï", ["Ð"] = "ð", ["Ñ"] = "ñ", ["Ò"] = "ò", ["Ó"] = "ó", ["Ô"] = "ô",
   ["Õ"] = "õ", ["Ö"] = "ö", ["Ø"] = "ø", ["Ù"] = "ù", ["Ú"] = "ú", ["Û"] = "û", ["Ü"] = "ü",
-  ["Ý"] = "ý", ["Þ"] = "þ",
+  ["Ý"] = "ý", ["Þ"] = "þ", ["ẞ"] = "ß",
   -- Latin Extended-A (Ā-Ž)
   ["Ā"] = "ā", ["Ă"] = "ă", ["Ą"] = "ą", ["Ć"] = "ć", ["Ĉ"] = "ĉ", ["Ċ"] = "ċ", ["Č"] = "č",
   ["Ď"] = "ď", ["Đ"] = "đ", ["Ē"] = "ē", ["Ĕ"] = "ĕ", ["Ė"] = "ė", ["Ę"] = "ę", ["Ě"] = "ě",
@@ -70,6 +70,73 @@ local UMLAUT_EXPAND_MAP: { [string]: string } = {
   ["ö"] = "oe",
   ["ü"] = "ue",
 }
+
+-- Trim ASCII whitespace (space, tab, CR, LF) in O(n) byte scan without regex.
+function M.trim(s: string): string
+  local len = #s
+  if len == 0 then
+    return ""
+  end
+  local i = 1
+  while i <= len do
+    local b = string.byte(s, i)
+    if b == 32 or b == 9 or b == 13 or b == 10 then
+      i += 1
+    else
+      break
+    end
+  end
+  if i > len then
+    return ""
+  end
+  local j = len
+  while j >= i do
+    local b = string.byte(s, j)
+    if b == 32 or b == 9 or b == 13 or b == 10 then
+      j -= 1
+    else
+      break
+    end
+  end
+  if i == 1 and j == len then
+    return s
+  end
+  return string.sub(s, i, j)
+end
+
+-- Extract the first UTF-8 codepoint (1..4 bytes).
+function M.firstChar(s: string): string
+  if s == "" then
+    return ""
+  end
+  local b = string.byte(s, 1)
+  if b < 0x80 then
+    return string.sub(s, 1, 1)
+  elseif b < 0xE0 then
+    return string.sub(s, 1, 2)
+  elseif b < 0xF0 then
+    return string.sub(s, 1, 3)
+  end
+  return string.sub(s, 1, 4)
+end
+
+-- Extract the last UTF-8 codepoint by walking back over continuation bytes (0x80..0xBF).
+function M.lastChar(s: string): string
+  local len = #s
+  if len == 0 then
+    return ""
+  end
+  local i = len
+  while i > 1 do
+    local b = string.byte(s, i)
+    if b >= 0x80 and b <= 0xBF then
+      i -= 1
+    else
+      break
+    end
+  end
+  return string.sub(s, i, len)
+end
 
 -- Split a UTF-8 string into individual codepoint byte slices (O(n) byte scan).
 function M.splitChars(s: string): { string }

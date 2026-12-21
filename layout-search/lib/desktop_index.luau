@@ -48,37 +48,7 @@ export type DesktopEntry = {
   nativeFields: { string },
 }
 
-local function trim(s: string): string
-  local len = #s
-  if len == 0 then
-    return ""
-  end
-  local i = 1
-  while i <= len do
-    local b = string.byte(s, i)
-    if b == 32 or b == 9 or b == 13 or b == 10 then
-      i += 1
-    else
-      break
-    end
-  end
-  if i > len then
-    return ""
-  end
-  local j = len
-  while j >= i do
-    local b = string.byte(s, j)
-    if b == 32 or b == 9 or b == 13 or b == 10 then
-      j -= 1
-    else
-      break
-    end
-  end
-  if i == 1 and j == len then
-    return s
-  end
-  return string.sub(s, i, j)
-end
+local trim = utf8_lower.trim
 
 local function trimRange(s: string, startIdx: number, endIdx: number): string
   local i = startIdx
@@ -683,9 +653,9 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
     local ok, encoded = pcall(noctalia.json.encode, {
       version = CACHE_VERSION,
       locales_key = activeLocalesKey,
-      dir_mtimes = buildMtimes,
-      dir_sigs = buildSigs,
-      subdirs = buildSubdirs,
+      dir_mtimes = lastMtimes,
+      dir_sigs = lastSigs,
+      subdirs = lastSubdirs,
       entries = entries,
     })
     if ok and type(encoded) == "string" then

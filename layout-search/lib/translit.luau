@@ -185,9 +185,9 @@ function M.phoneticKey(lowerText: string): string
   -- Collapse common English/Russian phonetic digraphs and consonant equivalences
   s = string.gsub(s, "ph", "f")
   s = string.gsub(s, "ck", "k")
+  s = string.gsub(s, "sch", "s")
   s = string.gsub(s, "ch", "h")
   s = string.gsub(s, "kh", "h")
-  s = string.gsub(s, "sch", "s")
   s = string.gsub(s, "sh", "s")
   s = string.gsub(s, "zh", "z")
   s = string.gsub(s, "th", "t")
