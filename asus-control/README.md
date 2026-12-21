@@ -16,7 +16,7 @@ Performance profiles, AC/battery auto-switching, battery charge limit, keyboard 
 - An ASUS laptop with `asusctl` installed and `asusd.service` running.
 - `busctl` (systemd) on `PATH`.
 - `gdbus` (glib2) on `PATH`.
-- `sh` on `PATH`. The service uses `sh -c` only to run two fixed, hard-coded `busctl` query loops (UPower keyboard backlight and `supergfxd` graphics mode); no user input is interpolated into those shell strings.
+- `sh` on `PATH`. The service uses the shell for fixed `busctl` queries (UPower keyboard backlight and `supergfxd` graphics mode) and `gdbus monitor` commands. No user input is interpolated into those commands.
 - Optional: UPower, for the generic keyboard-backlight fallback (`org.freedesktop.UPower.KbdBacklight`) and the charge-threshold fallback when `asusd` does not expose them.
 - Optional: `supergfxd` if your laptop supports graphics mode switching, or `asus-shutdown.service` on models that use it for that purpose.
 
@@ -57,10 +57,11 @@ noctalia msg plugin reynelfe/asus-control:service all next-aura
 noctalia msg plugin reynelfe/asus-control:service all previous-aura
 noctalia msg plugin reynelfe/asus-control:service all set-charge-limit 80
 noctalia msg plugin reynelfe/asus-control:service all refresh
-noctalia msg panel-toggle reynelfe/asus-control:panel
 ```
 
-`set-charge-limit` takes a percentage payload (for example `80`). `refresh` re-reads all backends (`asusd`, UPower keyboard backlight and charge state, and `supergfxd` when present).
+`set-charge-limit` takes a percentage (for example `80`) and requires `asusd` to expose a numeric charge threshold. If only the UPower charge-threshold fallback is available, use the panel to turn the threshold on or off; the fallback cannot set a percentage.
+
+`next-aura` and `previous-aura` require supported Aura effects. `refresh` re-reads all backends (`asusd`, UPower keyboard backlight and charge state, and `supergfxd` when present).
 
 ## Notes
 
