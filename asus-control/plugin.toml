@@ -1,0 +1,78 @@
+# ASUS Control - performance modes, battery charge limit, keyboard backlight,
+# sensors and optional hardware extras for generic ASUS laptops (Vivobook,
+# Zenbook, ExpertBook, TUF, ProArt, ROG) on top of asusd (asusctl).
+#
+# service  -> talks to asusd, UPower (keyboard backlight & charge-limit fallback)
+#             and supergfxd if running. Event-driven via `gdbus monitor` streams;
+#             no idle hardware polling.
+# bar      -> performance mode icon; click opens panel, scroll flick steps mode.
+# panel    -> full controls with live sysfs sensors only while open.
+# mode     -> Control Center tile: click steps mode, right-click opens panel.
+
+id = "reynelfe/asus-control"
+name = "ASUS Control"
+version = "1.0.1"
+plugin_api = 43
+author = "reynelfe"
+license = "MIT"
+icon = "device-laptop"
+description = "Performance profiles, charge limits, keyboard backlight, and sensors for ASUS laptops."
+tags = ["bar", "panel", "service", "shortcut", "hardware", "system"]
+dependencies = ["asusctl", "busctl", "gdbus", "sh"]
+
+[[setting]]
+key = "show_osd"
+type = "bool"
+label_key = "settings.show_osd.label"
+description_key = "settings.show_osd.description"
+default = true
+
+[[setting]]
+key = "show_power_tuning"
+type = "bool"
+label_key = "settings.show_power_tuning.label"
+description_key = "settings.show_power_tuning.description"
+default = true
+
+[[setting]]
+key = "rgb_keyboard"
+type = "bool"
+label_key = "settings.rgb_keyboard.label"
+description_key = "settings.rgb_keyboard.description"
+default = false
+
+[[widget]]
+id = "bar"
+entry = "bar.luau"
+
+  [[widget.setting]]
+  key = "show_label"
+  type = "bool"
+  label_key = "settings.show_label.label"
+  description_key = "settings.show_label.description"
+  default = false
+
+  [[widget.setting]]
+  key = "scroll_changes_mode"
+  type = "bool"
+  label_key = "settings.scroll_changes_mode.label"
+  description_key = "settings.scroll_changes_mode.description"
+  default = true
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 420
+height = "content"
+max_height = 860
+placement = "attached"
+position = "auto"
+open_near_click = true
+
+[[shortcut]]
+id = "mode"
+entry = "shortcut.luau"
+
+[[service]]
+id = "service"
+entry = "service.luau"

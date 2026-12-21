@@ -1,0 +1,149 @@
+{
+  "action": {
+    "boot_sound": "change boot sound",
+    "charge_limit": "change the charge limit",
+    "full_charge": "start a full charge",
+    "gpu_mode": "change the graphics mode",
+    "keyboard": "change the keyboard lighting",
+    "keyboard_colour": "change the keyboard colour",
+    "overdrive": "change panel overdrive",
+    "power_tuning": "update power profile settings",
+    "profile": "change the performance mode",
+    "slash": "change the Slash lighting"
+  },
+  "aura": {
+    "breathe": "Breathe",
+    "other": "Other",
+    "pulse": "Pulse",
+    "rainbow_cycle": "Rainbow cycle",
+    "rainbow_wave": "Rainbow wave",
+    "static": "Static"
+  },
+  "battery": {
+    "current_limit": "Charge limit",
+    "full_once": "Charge to 100% once",
+    "limit": "Limit charge to {percent}%",
+    "limit_value": "{percent}%",
+    "max_limit": "Full (100%)"
+  },
+  "display": {
+    "boot_sound": "Boot sound (POST)",
+    "overdrive": "Panel overdrive"
+  },
+  "error": {
+    "busy": "Too many commands are running. Try again in a moment.",
+    "hint": "Install asusctl and enable asusd.service.",
+    "no_asusd": "asusd isn't running",
+    "no_platform": "asusd doesn't expose platform controls on this machine",
+    "no_tools": "busctl and gdbus are needed (systemd and glib2)"
+  },
+  "gpu": {
+    "asleep": "{vendor} GPU asleep",
+    "awake": "{vendor} GPU awake",
+    "cancel": "Cancel",
+    "eco": "Eco",
+    "log_out": "Log out",
+    "mode": "Mode",
+    "off": "Discrete GPU off",
+    "other": "Custom",
+    "pending_logout": "Log out to switch to {mode}",
+    "pending_reboot": "Restart to switch to {mode}",
+    "restart": "Restart",
+    "standard": "Standard",
+    "ultimate": "Ultimate"
+  },
+  "keyboard": {
+    "high": "High",
+    "low": "Low",
+    "medium": "Medium",
+    "off": "Off",
+    "on": "On"
+  },
+  "lighting": {
+    "animation": "Animation",
+    "colour": "Colour",
+    "effect": "Effect",
+    "follow_theme": "Match theme colour",
+    "keyboard": "Keyboard",
+    "keyboard_upower": "Keyboard backlight",
+    "slash": "Slash lighting"
+  },
+  "notify": {
+    "failed": "Couldn't {action}"
+  },
+  "panel": {
+    "settings": "Settings"
+  },
+  "performance": {
+    "ac_default": "Plugged in default",
+    "auto_ac": "Auto-switch on AC power",
+    "auto_battery": "Auto-switch on battery",
+    "battery_default": "Battery default",
+    "defaults": "On battery: {battery} · Plugged in: {ac}",
+    "link_epp": "Link CPU EPP to profile"
+  },
+  "plugin": {
+    "name": "ASUS Control"
+  },
+  "power": {
+    "battery": "On battery",
+    "charging": "Charging",
+    "held": "Held at limit",
+    "plugged_in": "Plugged in"
+  },
+  "profile": {
+    "balanced": "Balanced",
+    "custom": "Custom",
+    "performance": "Performance",
+    "silent": "Silent"
+  },
+  "section": {
+    "battery": "Battery",
+    "display": "Display & Firmware",
+    "graphics": "Graphics",
+    "lighting": "Lighting",
+    "performance": "Performance",
+    "sensors": "Sensors"
+  },
+  "sensors": {
+    "cpu": "CPU",
+    "cpu_fan": "CPU fan",
+    "gpu": "GPU",
+    "gpu_fan": "GPU fan",
+    "idle": "Off",
+    "mid_fan": "Mid fan",
+    "rpm": "{rpm} rpm",
+    "ssd": "SSD",
+    "thermal": "System"
+  },
+  "settings": {
+    "rgb_keyboard": {
+      "description": "Enable only if your ASUS laptop has an RGB Aura keyboard. Most Vivobook, Zenbook and single-colour models should leave this off.",
+      "label": "RGB Aura keyboard"
+    },
+    "scroll_changes_mode": {
+      "description": "One scroll flick over the icon steps to the next mode.",
+      "label": "Scroll changes mode"
+    },
+    "show_label": {
+      "description": "Adds the mode name next to the icon on horizontal bars.",
+      "label": "Show mode name"
+    },
+    "show_osd": {
+      "description": "Briefly shows the new performance mode or keyboard lighting state on screen.",
+      "label": "Show changes on screen"
+    },
+    "show_power_tuning": {
+      "description": "Shows AC/battery auto-switch toggles, per-source defaults, and CPU EPP linking in the panel.",
+      "label": "Show power automation"
+    }
+  },
+  "tooltip": {
+    "battery": "Battery",
+    "full": "Charges to 100%",
+    "graphics": "Graphics",
+    "keyboard": "Keyboard",
+    "limit": "Limit {percent}%",
+    "mode": "Mode"
+  }
+}
