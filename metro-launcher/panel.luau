@@ -34,6 +34,9 @@ builtinPlacesCache = nil
 -- Identity header (passwd/hostname/uptime/avatar) is file I/O per render;
 -- cache it per open session (refreshed in onOpen).
 metroUserCache = nil
+-- Single-click tile launch (setting; read fresh each render like
+-- listActionSize). Global for the chunk local limit.
+singleClickLaunch = false
 -- While a native context menu is open, hover tooltips on the button that
 -- opened it would paint over the menu (same pointer position), so the
 -- menu openers suppress them with a re-render first, then restore the
@@ -71,7 +74,6 @@ local repackGridToCols = nil
 local cells = {} -- row-major: index = (r-1)*gridCols + c, value = nil or {kind="app",id,label,size} or {kind="separator",label}
 local selectedCell = 0
 local editingCell = 0
-local openFolderRef = nil
 local expandedFolderRef = nil
 local selectedFolderItem = 0
 local lastClickFolderItem = 0
@@ -81,7 +83,6 @@ local editIconText = ""
 local editArgsText = ""
 local editCmdText = ""
 local editorDraft = { cmdLabel = "", cmdText = "", actionIdx = 0, open = false, panelActionIdx = 0, panelCmdLabel = "", panelCmdText = "" }
-local arrangeMode = false
 local lastClickCell = 0
 local lastClickMs = 0
 
@@ -219,6 +220,45 @@ local function loadHidden()
     if type(id) == "string" and id ~= "" then hiddenApps[id] = true end
   end
   dupeLosersCache = nil
+end
+
+-- Launch-usage counts for search ranking tiebreaks. Counts only ever
+-- break ties inside one lexical tier, never across tiers, and browsing
+-- order is untouched. Persisted in usage.json, written on launch only.
+-- Globals (not locals) to stay under the chunk local limit.
+usageById = {}
+function usagePath()
+  local dir = noctalia.pluginDataDir()
+  if not dir then return nil end
+  return dir .. "/usage.json"
+end
+function saveUsage()
+  local path = usagePath()
+  if not path then return end
+  local ok, encoded = pcall(function() return noctalia.json.encode({ version = 1, usage = usageById }) end)
+  if ok and type(encoded) == "string" then pcall(function() noctalia.writeFile(path, encoded) end) end
+end
+function loadUsage()
+  local path = usagePath()
+  if not path then return end
+  local raw = noctalia.readFile(path)
+  if type(raw) ~= "string" or raw == "" then return end
+  local ok, data = pcall(function() return noctalia.json.decode(raw) end)
+  if not ok or type(data) ~= "table" or type(data.usage) ~= "table" then return end
+  usageById = {}
+  for id, c in pairs(data.usage) do
+    local n = tonumber(c)
+    if type(id) == "string" and id ~= "" and n and n > 0 then usageById[id] = math.floor(n) end
+  end
+end
+function usageCount(id)
+  return tonumber(usageById[tostring(id or "")]) or 0
+end
+function recordUsage(id)
+  local key = tostring(id or "")
+  if key == "" then return end
+  usageById[key] = (tonumber(usageById[key]) or 0) + 1
+  pcall(function() saveUsage() end)
 end
 
 -- User-made groups for the left app list (browsing only; hidden while
@@ -606,7 +646,7 @@ local function normalizeCell(t)
         end
       end
     end
-    return { kind = "folder", label = tostring(t.label or "New folder"), size = tileSizeOf(t.size), items = items }
+    return { kind = "folder", label = tostring(t.label or "New folder"), size = tileSizeOf(t.size), icon = tostring(t.icon or ""), items = items }
   end
   if kind == "action" then
     if not ActionTiles.def(t.action) then return false end
@@ -764,17 +804,6 @@ local function loadGrid()
       end
     end
   end
-  -- migrate pinned setting
-  local okp, pinnedIds = pcall(function() return noctalia.getConfig("pinned") end)
-  if okp and type(pinnedIds) == "table" then
-    local i = 1
-    for _, id in ipairs(pinnedIds) do
-      if type(id) == "string" and id ~= "" and i <= totalCells() then
-        cells[i] = { kind = "app", id = id, label = "", size = "small" }
-        i = i + 1
-      end
-    end
-  end
   pcall(function() saveGrid() end)
   ensureTopSeparator()
 end
@@ -878,19 +907,29 @@ local function loadCache()
   local ok, data = pcall(function() return noctalia.json.decode(raw) end)
   if not ok or type(data) ~= "table" or type(data.apps) ~= "table" then return false end
   apps = data.apps
+  wallCache = {}
+  if type(data.wallpapers) == "table" then
+    for _, w in ipairs(data.wallpapers) do
+      if type(w) == "table" and type(w.path) == "string" and w.path ~= "" then
+        table.insert(wallCache, { path = w.path, name = tostring(w.name or w.path) })
+      end
+      if #wallCache >= 500 then break end
+    end
+  end
   dupeLosersCache = nil
   pendingIndex = tonumber(data.pendingIndex) or 1
   buildPending()
   -- One-time refresh: caches written before Desktop Actions were
-  -- collected carry no actions field on desktop entries. Rescan once
-  -- in the background to fill it in.
+  -- collected carry no actions field on desktop entries, and caches
+  -- written before the wall: scope carry no wallpapers field. Rescan
+  -- once in the background to fill either in.
   local needsActionScan = false
   for _, a in ipairs(apps) do
     if type(a) == "table" and type(a.id) == "string"
       and not string.match(a.id, "^game:") and not string.match(a.id, "^appimage:")
       and a.actions == nil then needsActionScan = true; break end
   end
-  if needsActionScan then startBackgroundScan() end
+  if needsActionScan or data.wallpapers == nil then startBackgroundScan() end
   appsLoaded = true
   seen = {}
   for _, a in ipairs(apps) do
@@ -902,7 +941,7 @@ end
 local function saveCache()
   local path = cachePath()
   if not path then return end
-  local payload = { version = 1, pendingIndex = pendingIndex, pendingTotal = #pending, apps = apps }
+  local payload = { version = 1, pendingIndex = pendingIndex, pendingTotal = #pending, apps = apps, wallpapers = wallCache }
   local ok, encoded = pcall(function() return noctalia.json.encode(payload) end)
   if ok and type(encoded) == "string" then pcall(function() noctalia.writeFile(path, encoded) end) end
 end
@@ -934,7 +973,11 @@ local function startBackgroundScan()
   scanRequested = true
   -- The scan itself (scan_apps.py)
   -- runs outside Luau so it does not count against the script CPU budget.
-  noctalia.runAsync({"python3", dir .. "/scan_apps.py", path}, function(result)
+  -- Pass the one host-configured wallpaper folder so the scanner only
+  -- ever collects from it.
+  local wallDir = ""
+  pcall(function() wallDir = noctalia.wallpaperDirectory() or "" end)
+  noctalia.runAsync({"python3", dir .. "/scan_apps.py", path, wallDir}, function(result)
     scanRequested = false
     if result and result.exitCode == 0 then
       local cached = false
@@ -1254,7 +1297,7 @@ function SearchScope.parse(q)
   elseif p == "fp" then p = "flatpak"
   elseif p == "native" then p = "desktop" end
   if p ~= "game" and p ~= "appimage" and p ~= "flatpak" and p ~= "desktop"
-    and p ~= "group" and p ~= "tile" then
+    and p ~= "group" and p ~= "tile" and p ~= "wall" and p ~= "action" then
     return nil, ""
   end
   return p, trim(rest or "")
@@ -1289,6 +1332,103 @@ function SearchScope.inScope(app, scope, arg, tiled)
   return true
 end
 
+-- Wallpaper scope data: images under the one host-configured wallpaper
+-- folder, collected by scan_apps.py into the cache (loaded in
+-- loadCache). Luau never walks the filesystem here. Glyph-only rows
+-- keep this off the icon budget entirely. Global for the chunk budget.
+wallCache = nil
+function wallpaperEntries()
+  if not wallCache then wallCache = {} end
+  return wallCache
+end
+
+function wallpaperResults(arg, limit)
+  -- Grid of thumbnails: cap hard so a large max_results can't flood the
+  -- panel with image decodes in one render.
+  if limit > 12 then limit = 12 end
+  local entries = wallpaperEntries()
+  local out = {}
+  local function synth(e)
+    return { kind = "wallpaper", id = e.path, path = e.path, name = e.name, generic = "Wallpaper" }
+  end
+  if arg == "" then
+    for i, e in ipairs(entries) do
+      if i > limit then break end
+      table.insert(out, synth(e))
+    end
+    return out
+  end
+  local la = lower(arg)
+  local scored = {}
+  for idx, e in ipairs(entries) do
+    local score = nil
+    if contains(e.name, arg) then
+      score = 60
+    else
+      local okF, fs = pcall(function() return noctalia.fuzzyScore(la, lower(e.name)) end)
+      if okF and tonumber(fs) then score = 10 end
+    end
+    if score then table.insert(scored, { e = e, score = score, idx = idx }) end
+  end
+  table.sort(scored, function(x, y)
+    if x.score ~= y.score then return x.score > y.score end
+    return x.idx < y.idx
+  end)
+  for _, s in ipairs(scored) do
+    if #out >= limit then break end
+    table.insert(out, synth(s.e))
+  end
+  return out
+end
+
+-- Desktop Actions scope: every collected jump-list action across the
+-- visible library, matched on the action name or "app action" combined.
+function desktopActionResults(arg, limit)
+  local out = {}
+  local scored = {}
+  local la = lower(arg or "")
+  for idx, app in ipairs(apps) do
+    if type(app) == "table" and (showHidden or not isHiddenApp(app.id)) and type(app.actions) == "table" then
+      for ai, act in ipairs(app.actions) do
+        if type(act) == "table" and act.id and act.name then
+          local score = 0
+          if arg ~= "" then
+            local an = lower(tostring(act.name))
+            local combined = lower(tostring(app.name or "") .. " " .. tostring(act.name))
+            if an == la then score = 100
+            elseif string.sub(an, 1, #la) == la then score = 80
+            elseif contains(tostring(act.name), arg) then score = 60
+            elseif contains(combined, arg) then score = 40
+            else
+              local okF, fs = pcall(function() return noctalia.fuzzyScore(la, an) end)
+              if not (okF and tonumber(fs)) then
+                local okF2, fs2 = pcall(function() return noctalia.fuzzyScore(la, combined) end)
+                if okF2 and tonumber(fs2) then score = 10 end
+              else
+                score = 10
+              end
+            end
+          end
+          if arg == "" or score > 0 then
+            table.insert(scored, { app = app, act = act, score = score, idx = idx, ai = ai })
+          end
+        end
+      end
+    end
+  end
+  table.sort(scored, function(x, y)
+    if x.score ~= y.score then return x.score > y.score end
+    if x.idx ~= y.idx then return x.idx < y.idx end
+    return x.ai < y.ai
+  end)
+  for _, s in ipairs(scored) do
+    if #out >= limit then break end
+    table.insert(out, { kind = "deskaction", id = "deskaction:" .. tostring(s.app.id) .. ":" .. tostring(s.act.id),
+      appId = s.app.id, actionId = tostring(s.act.id), name = tostring(s.act.name), generic = tostring(s.app.name or s.app.id) })
+  end
+  return out
+end
+
 local function filteredApps()
   local q = trim(query)
   if string.sub(q, 1, 1) == ">" then
@@ -1299,6 +1439,11 @@ local function filteredApps()
     SearchScope.scope, SearchScope.arg = "cmd", rest
     if rest == "" then return {} end
     return { { kind = "cmdrun", id = "cmdline", name = "Run: " .. rest, generic = "Command", cmd = rest } }
+  end
+  if q == "/" then
+    -- Discovery overview: static scope list, no app scan at all.
+    SearchScope.scope, SearchScope.arg = "help", ""
+    return {}
   end
   local maxResults = 10
   local ok, mr = pcall(function() return noctalia.getConfig("max_results") end)
@@ -1318,6 +1463,8 @@ local function filteredApps()
   end
   local scope, arg = SearchScope.parse(q)
   SearchScope.scope, SearchScope.arg = scope, arg or ""
+  if scope == "wall" then return wallpaperResults(arg or "", limit) end
+  if scope == "action" then return desktopActionResults(arg or "", limit) end
   local tiled = nil
   if scope == "tile" then tiled = SearchScope.tiled() end
   if scope and arg == "" then
@@ -1362,6 +1509,9 @@ local function filteredApps()
   end
   table.sort(scored, function(x, y)
     if x.score ~= y.score then return x.score > y.score end
+    -- Usage only breaks ties inside the same lexical tier.
+    local ux, uy = usageCount(x.app.id), usageCount(y.app.id)
+    if ux ~= uy then return ux > uy end
     return x.idx < y.idx
   end)
   local out = {}
@@ -1842,7 +1992,17 @@ local function launchApp(app, argsText)
     runCmdTile({ kind = "cmd", cmd = tostring(app.cmd or "") })
     return
   end
+  if app.kind == "deskaction" then
+    launchDesktopAction(app.appId, app.actionId)
+    return
+  end
+  if app.kind == "wallpaper" then
+    pcall(function() noctalia.setWallpaper(tostring(app.path or "")) end)
+    panel.close()
+    return
+  end
   local id = tostring(app.id or "")
+  recordUsage(id)
   local extraArgs = splitArgs(argsText or "")
   if string.match(id, "^game:") then
     -- Game from alexander/game-launcher's cache: launch its protocol URL
@@ -1900,7 +2060,8 @@ end
 
 -- Launch one of an app's Desktop Action entries (right-click jump-list
 -- actions from its .desktop file). Runs the action's Exec directly.
-local function launchDesktopAction(appId, actionId)
+-- Global: launchApp (defined above) dispatches here for action: results.
+function launchDesktopAction(appId, actionId)
   local app = appById(appId)
   if not app then return end
   local action = nil
@@ -1915,6 +2076,7 @@ local function launchDesktopAction(appId, actionId)
   end
   local argv = argvFromExec({ id = app.id, name = app.name, generic = app.generic }, action.exec)
   if argv and #argv > 0 then
+    recordUsage(app.id)
     pcall(function() noctalia.runAsync(argv) end)
     panel.close()
   else
@@ -2461,38 +2623,11 @@ local function moveListSelection(delta)
   if app then letterRevealKey = "app-" .. tostring(app.id) end
 end
 
-local function moveFolderSelection(chord)
-  local folder = openFolderRef
-  if not folder then return end
-  local n = #(folder.items or {})
-  if n == 0 then return end
-  local pos = selectedFolderItem
-  if pos < 1 or pos > n then
-    selectedFolderItem = 1
-    return
-  end
-  local cols = gridCols
-  local r = math.floor((pos - 1) / cols) + 1
-  local c = ((pos - 1) % cols) + 1
-  if chord == "up" then r = r - 1
-  elseif chord == "down" then r = r + 1
-  elseif chord == "left" then c = c - 1
-  elseif chord == "right" then c = c + 1 end
-  local maxR = math.ceil(n / cols)
-  if r < 1 then r = 1 end
-  if r > maxR then r = maxR end
-  if c < 1 then c = 1 end
-  if c > cols then c = cols end
-  local np = (r - 1) * cols + c
-  if np > n then np = n end
-  if np ~= pos then selectedFolderItem = np end
-end
-
 -- Delete key removes the selected tile -- or the selected list group
 -- when browsing (capture_keys in plugin.toml). Clicking a group header
 -- selects it and clears the tile selection, and vice versa, so the two
 -- never compete. Ignored while editing text (tile controls or group
--- rename open), in folder view, on key release, and on held-key repeats
+-- rename open), on key release, and on held-key repeats
 -- (repeats are allowed for arrow navigation).
 function onKey(chord, pressed, repeated)
   local c = lower(chord or "")
@@ -2500,14 +2635,6 @@ function onKey(chord, pressed, repeated)
   if c ~= "delete" and not isArrow then return end
   if not pressed then return end
   if c == "delete" and repeated then return end
-  -- Folder view: arrows move between its items.
-  if openFolderRef then
-    if not isArrow then return end
-    if editingCell ~= 0 or renamingListGroupId ~= "" or placesEditing then return end
-    moveFolderSelection(c)
-    render()
-    return
-  end
   if editingCell ~= 0 or renamingListGroupId ~= "" or placesEditing then return end
   if c == "delete" then
     if trim(query) == "" and selectedListGroupId ~= "" and selectedListGroupId ~= "__ungrouped__" then
@@ -3013,7 +3140,7 @@ function onSectionInsertDrop(payload, value, dragType)
   end
   local fpInsert = string.match(p, "^fitem:(%d+)$")
   if fpInsert then
-    local srcFolder = expandedFolderRef or openFolderRef
+    local srcFolder = expandedFolderRef
     if not srcFolder then return end
     local items = srcFolder.items or {}
     local item = items[tonumber(fpInsert)]
@@ -3121,7 +3248,7 @@ function onTileDrop(payload, value, dragType)
   -- onto the main grid moves it out of its folder.
   local fpDrag = string.match(tostring(payload or ""), "^fitem:(%d+)$")
   if fpDrag then
-    local srcFolder = expandedFolderRef or openFolderRef
+    local srcFolder = expandedFolderRef
     if not srcFolder then return end
     local items = srcFolder.items or {}
     local item = items[tonumber(fpDrag)]
@@ -3549,7 +3676,7 @@ function addResultsToTiles()
   local added, skipped = 0, 0
   for _, app in ipairs(r) do
     local id = tostring((type(app) == "table" and app.id) or "")
-    if id == "" or (type(app) == "table" and app.kind == "cmdrun") or tiled[id] then
+    if id == "" or (type(app) == "table" and (app.kind == "cmdrun" or app.kind == "wallpaper" or app.kind == "deskaction")) or tiled[id] then
       skipped = skipped + 1
     else
       local idx = findFirstFreeSlot("small")
@@ -3789,6 +3916,51 @@ activateGridCell = function(idx)
   end
 end
 
+-- Tap handling for sized tiles. The host fires dragSource onClick only
+-- for presses released before the drag threshold, so real drags never
+-- reach here (they become drops instead). With single_click_launch a
+-- tap activates immediately; otherwise first tap selects and a second
+-- within 450ms activates.
+function handleTileTap(v, index)
+  if singleClickLaunch then
+    launchTile(v, index)
+    return
+  end
+  local now = 0
+  pcall(function() now = noctalia.nowMs() or 0 end)
+  local isDouble = (selectedCell == index and lastClickCell == index and now > 0 and (now - lastClickMs) <= 450)
+  lastClickCell = index
+  lastClickMs = now
+  if isDouble then
+    launchTile(v, index)
+    return
+  end
+  selectedCell = index
+  selectedListGroupId = ""
+  editingCell = 0
+  kbPane = "grid"
+  render()
+end
+
+-- Same tap rules for items inside an expanded folder.
+function handleFolderItemTap(item, pos, name)
+  if singleClickLaunch then
+    launchApp({ id = item.id, name = name }, item.args or "")
+    return
+  end
+  local now = 0
+  pcall(function() now = noctalia.nowMs() or 0 end)
+  local isDouble = (selectedFolderItem == pos and lastClickFolderItem == pos and now > 0 and (now - lastClickFolderMs) <= 450)
+  lastClickFolderItem = pos
+  lastClickFolderMs = now
+  if isDouble then
+    launchApp({ id = item.id, name = name }, item.args or "")
+    return
+  end
+  selectedFolderItem = pos
+  render()
+end
+
 -- Right-click menu for a tile's … button: launch/open plus the
 -- tile's Desktop Actions (app tiles), then the edit-panel actions.
 -- Must be called directly from the button onRightClick callback.
@@ -3864,7 +4036,9 @@ function onTileMenuAction(actionId, context)
     if v.kind == "app" then
       launchApp({ id = v.id, name = displayNameForCell(v) }, v.args or "")
     elseif v.kind == "folder" then
-      openFolderAt(index)
+      -- Menu "Open" toggles the inline expansion (no separate folder page).
+      if expandedFolderRef == v then expandedFolderRef = nil else expandedFolderRef = v end
+      render()
     elseif v.kind == "action" then
       runActionTile(v)
     elseif v.kind == "cmd" then
@@ -3907,16 +4081,6 @@ local function makeDotsButton(index, cell, translateX, translateY)
   return ui.button(props)
 end
 
-local function openFolderAt(idx)
-  local v = cells[idx]
-  if type(v) == "table" and v.kind == "folder" then
-    openFolderRef = v
-    selectedFolderItem = 0
-    lastClickFolderItem = 0
-    render()
-  end
-end
-
 local function makeCell(index)
   local v = cells[index]
   if isSkipCell(v) then
@@ -3953,9 +4117,17 @@ local function makeCell(index)
       border = isSel and "primary/0.8" or "outline_variant/0.35",
       borderWidth = 1,
     }
-    -- Preview the first contained apps as mini icons on the folder tile.
+    -- Custom icon wins; otherwise preview the first contained apps.
     local previewNode = ui.glyph({ name = "folder", size = glyphPx, color = "primary" })
-    if count > 0 then
+    local customIconPath = nil
+    if type(v.icon) == "string" and v.icon ~= "" then
+      local okFile, exists = pcall(function() return noctalia.fileExists(v.icon) end)
+      if okFile and exists then customIconPath = v.icon end
+    end
+    if customIconPath then
+      local iconPx = compactTiles and ((sz == "large") and 45 or 32) or ((sz == "large") and 56 or 40)
+      previewNode = ui.image({ path = customIconPath, width = iconPx, height = iconPx, radius = 8, fit = "contain" })
+    elseif count > 0 then
       local miniPx = compactTiles and ((sz == "large") and 28 or (sz == "wide" and 20 or 14)) or ((sz == "large") and 48 or (sz == "wide" and 32 or 28))
       local perRow = (sz == "wide") and 4 or 2
       local maxShow = (sz == "wide") and 4 or 4
@@ -3988,23 +4160,7 @@ local function makeCell(index)
       ui.label({ text = fname .. (count > 0 and (" (" .. tostring(count) .. ")") or ""), fontSize = compactTiles and 10 or 11, maxLines = 2, textAlign = "center", maxWidth = w - (compactTiles and 12 or 16) }),
     })
     local tile = ui.column(props, {
-      ui.dragSource({ dragType = "tile", payload = "tile:" .. tostring(index), flexGrow = 1, tooltip = fname .. " (" .. count .. (count == 1 and " item" or " items") .. ", click to select, double-click to expand)", onClick = function()
-        local now = 0
-        pcall(function() now = noctalia.nowMs() or 0 end)
-        local isDouble = (selectedCell == index and lastClickCell == index and now > 0 and (now - lastClickMs) <= 450)
-        lastClickCell = index
-        lastClickMs = now
-        if isDouble then
-          if expandedFolderRef == v then expandedFolderRef = nil else expandedFolderRef = v end
-          render()
-          return
-        end
-        selectedCell = index
-        selectedListGroupId = ""
-        editingCell = 0
-        kbPane = "grid"
-        render()
-      end }, { tileContent }),
+      ui.dragSource({ dragType = "tile", payload = "tile:" .. tostring(index), flexGrow = 1, tooltip = fname .. " (" .. count .. (count == 1 and " item" or " items") .. ", " .. (singleClickLaunch and "click to collapse/expand" or "click to select, double-click to expand") .. ")", onClick = function() handleTileTap(v, index) end }, { tileContent }),
       ui.row({ height = 0, justify = "end" }, {
         makeDotsButton(index, v, -6, -6),
       }),
@@ -4047,22 +4203,7 @@ local function makeCell(index)
     -- paint-only translate props (plugin API 52) inset it 6px from the
     -- corner without taking any layout space from the tile.
     local tile = ui.column(props, {
-      ui.dragSource({ dragType = "tile", payload = "tile:" .. tostring(index), flexGrow = 1, tooltip = name .. " (click to select, double-click to launch)", onClick = function()
-        local now = 0
-        pcall(function() now = noctalia.nowMs() or 0 end)
-        local isDouble = (selectedCell == index and lastClickCell == index and now > 0 and (now - lastClickMs) <= 450)
-        lastClickCell = index
-        lastClickMs = now
-        if isDouble then
-          launchTile(v, index)
-          return
-        end
-        selectedCell = index
-        selectedListGroupId = ""
-        editingCell = 0
-        kbPane = "grid"
-        render()
-      end }, { tileContent }),
+      ui.dragSource({ dragType = "tile", payload = "tile:" .. tostring(index), flexGrow = 1, tooltip = name .. (singleClickLaunch and " (click to launch)" or " (click to select, double-click to launch)"), onClick = function() handleTileTap(v, index) end }, { tileContent }),
       ui.row({ height = 0, justify = "end" }, {
         makeDotsButton(index, v, -6, -6),
       }),
@@ -4107,22 +4248,7 @@ local function makeCell(index)
       ui.label({ text = name, fontSize = compactTiles and 10 or 11, maxLines = 2, textAlign = "center", maxWidth = w - (compactTiles and 12 or 16) }),
     })
     local tile = ui.column(props, {
-      ui.dragSource({ dragType = "tile", payload = "tile:" .. tostring(index), flexGrow = 1, tooltip = name .. " (click to select, double-click to run)", onClick = function()
-        local now = 0
-        pcall(function() now = noctalia.nowMs() or 0 end)
-        local isDouble = (selectedCell == index and lastClickCell == index and now > 0 and (now - lastClickMs) <= 450)
-        lastClickCell = index
-        lastClickMs = now
-        if isDouble then
-          launchTile(v, index)
-          return
-        end
-        selectedCell = index
-        selectedListGroupId = ""
-        editingCell = 0
-        kbPane = "grid"
-        render()
-      end }, { tileContent }),
+      ui.dragSource({ dragType = "tile", payload = "tile:" .. tostring(index), flexGrow = 1, tooltip = name .. (singleClickLaunch and " (click to run)" or " (click to select, double-click to run)"), onClick = function() handleTileTap(v, index) end }, { tileContent }),
       ui.row({ height = 0, justify = "end" }, {
         makeDotsButton(index, v, -6, -6),
       }),
@@ -4130,8 +4256,9 @@ local function makeCell(index)
     return ui.dropZone({ accepts = {"app","tile","folderitem","listgroup"}, value = tostring(index), onDrop = "onTileDrop", direction = "column" }, { tile })
   end
 
-  -- empty slot
-  local showSlot = arrangeMode
+  -- empty slot (visible while editing; otherwise near-invisible but
+  -- still a drop target)
+  local showSlot = editorDraft.open
   local slotW, slotH = tileDimsFor("small")
   local box = ui.box({
     width = slotW, height = slotH, radius = 10,
@@ -4174,74 +4301,16 @@ local function makeFolderItemNode(item, pos)
     ui.label({ text = name, fontSize = compactTiles and 10 or 11, maxLines = 2, textAlign = "center", maxWidth = w - (compactTiles and 12 or 16) }),
   })
   return ui.dropZone({ accepts = {"app", "folderitem"}, value = tostring(pos), onDrop = "onFolderItemDrop", direction = "column" }, {
-    ui.dragSource({ dragType = "folderitem", payload = "fitem:" .. tostring(pos), tooltip = name .. " (click to select, double-click to launch)", onClick = function()
-      local now = 0
-      pcall(function() now = noctalia.nowMs() or 0 end)
-      local isDouble = (selectedFolderItem == pos and lastClickFolderItem == pos and now > 0 and (now - lastClickFolderMs) <= 450)
-      lastClickFolderItem = pos
-      lastClickFolderMs = now
-      if isDouble then
-        launchApp({ id = item.id, name = name }, item.args or "")
-        return
-      end
-      selectedFolderItem = pos
-      render()
-    end }, { tileContent })
+    ui.dragSource({ dragType = "folderitem", payload = "fitem:" .. tostring(pos), tooltip = name .. (singleClickLaunch and " (click to launch)" or " (click to select, double-click to launch)"), onClick = function() handleFolderItemTap(item, pos, name) end }, { tileContent })
   })
 end
 
-local function makeFolderEmptySlot(insertPos)
-  local w, h = tileDimsFor("small")
-  local box = ui.box({ width = w, height = h, radius = 10, fill = fillToken("surface_container", 0.01), border = "outline_variant/0.01", borderWidth = 1 })
-  return ui.dropZone({ accepts = {"app", "folderitem"}, value = tostring(insertPos), onDrop = "onFolderItemDrop", direction = "column" }, { box })
-end
-
 function onFolderItemDrop(payload, value, dragType)
-  local srcFolder = openFolderRef or expandedFolderRef
+  local srcFolder = expandedFolderRef
   if not srcFolder then return end
   local items = srcFolder.items
   if type(items) ~= "table" then items = {}; srcFolder.items = items end
   local fp = string.match(tostring(payload or ""), "^fitem:(%d+)$")
-  if value == "back" then
-    if fp then
-      local fromPos = tonumber(fp)
-      local item = items[fromPos]
-      if not item then return end
-      table.remove(items, fromPos)
-      local slot = findFirstFreeSlot(item.size)
-      if not slot then
-        local _, rs = tileSpan(item.size)
-        gridRows = gridRows + rs
-        ensureCells()
-        slot = findFirstFreeSlot(item.size)
-      end
-      if slot then
-        cells[slot] = item
-        writeTileSkips(slot, item.size)
-        selectedCell = slot
-      end
-      if #items == 0 then openFolderRef = nil end
-      selectedFolderItem = 0
-      pcall(function() saveGrid() end)
-      render()
-      return
-    end
-    if type(payload) == "string" and payload ~= "" then
-      local slot = findFirstFreeSlot("small")
-      if not slot then
-        gridRows = gridRows + 1
-        ensureCells()
-        slot = findFirstFreeSlot("small")
-      end
-      if slot then
-        cells[slot] = { kind = "app", id = payload, label = "", size = "small", icon = coverIconFor(payload) }
-        selectedCell = slot
-      end
-      pcall(function() saveGrid() end)
-      render()
-    end
-    return
-  end
   local toPos = tonumber(tostring(value or ""))
   if not toPos then return end
   if fp then
@@ -4380,6 +4449,7 @@ function render()
   iconSliceMs = 6
   local okAs, as = pcall(function() return noctalia.getConfig("list_action_size") end)
   if okAs and tonumber(as) then listActionSize = tonumber(as) else listActionSize = 24 end
+  singleClickLaunch = settingBool("single_click_launch", false)
   panelOpacityFactor = 1.0
   local okOp, op = pcall(function() return noctalia.getConfig("panel_opacity") end)
   if okOp and tonumber(op) then
@@ -4489,17 +4559,55 @@ function render()
   elseif #results == 0 and not loading and not scanRequested then
     if SearchScope.scope == "cmd" then
       table.insert(listChildren, ui.label({ text = "Type a command after > to run it", color = "on_surface/0.6", fontSize = 13 }))
+    elseif SearchScope.scope == "help" then
+      table.insert(listChildren, ui.label({ text = "Metro search scopes:", fontSize = 12, fontWeight = "bold", color = "on_surface/0.85" }))
+      for _, line in ipairs({
+        ">command — run a command or open a URL",
+        "wall: — set a wallpaper",
+        "action: — search app actions (jump lists)",
+        "game: / g: — games only",
+        "appimage: / img: — AppImages only",
+        "flatpak: / fp: — Flatpaks only",
+        "desktop: / native: — desktop apps only",
+        "group:<name> — apps in a list group",
+        "tile: — apps already on tiles",
+      }) do
+        table.insert(listChildren, ui.label({ text = line, fontSize = 12, color = "on_surface/0.7" }))
+      end
     else
       table.insert(listChildren, ui.label({ text = "No apps found", color = "on_surface/0.6", fontSize = 13 }))
     end
   elseif #results == 1 and results[1].kind == "cmdrun" then
     local cmd = results[1]
     table.insert(listChildren, ui.button({ key = "cmdrun", text = "Run: " .. tostring(cmd.cmd or ""), variant = "ghost", contentAlign = "start", tooltip = tostring(cmd.cmd or ""), onClick = function() launchApp(cmd) end }))
+  elseif #results > 0 and results[1].kind == "wallpaper" then
+    -- Thumbnail grid: 3 across, tap (or Enter on the selection) applies.
+    local cellW = 104
+    local rowCells = {}
+    for i, app in ipairs(results) do
+      local isSel = (i == selectedIndex)
+      local cell = ui.column({ gap = 2, align = "center", width = cellW, padding = 3, radius = 8, fill = isSel and fillToken("primary", 0.18) or fillToken("surface_container", 0.35), border = isSel and "primary/0.8" or "outline_variant/0.25", borderWidth = 1 }, {
+        ui.image({ path = tostring(app.path or ""), width = cellW - 10, height = 68, radius = 6, fit = "cover" }),
+        ui.label({ text = tostring(app.name or ""), fontSize = 9, maxLines = 1, textAlign = "center", maxWidth = cellW - 8 }),
+      })
+      table.insert(rowCells, ui.dragSource({ dragType = "wallpaper", payload = tostring(app.path or ""), tooltip = tostring(app.path or ""), onClick = function() launchApp(app) end }, { cell }))
+      if #rowCells == 3 then
+        table.insert(listChildren, ui.row({ gap = 6, align = "start", justify = "center" }, rowCells))
+        rowCells = {}
+      end
+    end
+    if #rowCells > 0 then
+      table.insert(listChildren, ui.row({ gap = 6, align = "start", justify = "center" }, rowCells))
+    end
   else
     for i, app in ipairs(results) do
-      local g = groupByApp[app.id]
-      table.insert(listChildren, makeAppRow(app, i, g and g.name or nil))
-      noteLetter(app)
+      if app.kind == "deskaction" then
+        table.insert(listChildren, ui.button({ key = "deskaction-" .. tostring(i), text = tostring(app.name or "Action"), variant = "ghost", contentAlign = "start", tooltip = tostring(app.generic or ""), onClick = function() launchApp(app) end }))
+      else
+        local g = groupByApp[app.id]
+        table.insert(listChildren, makeAppRow(app, i, g and g.name or nil))
+        noteLetter(app)
+      end
     end
   end
 
@@ -4510,15 +4618,6 @@ function render()
         onChange = function(v) query = tostring(v or ""); selectedIndex = 1; letterRevealKey = ""; render() end,
         onSubmit = function()
           -- Enter launches whichever pane the keyboard is driving.
-          if openFolderRef then
-            local items = openFolderRef.items or {}
-            local it = items[selectedFolderItem]
-            if it then
-              local iname = (it.label ~= nil and it.label ~= "" and it.label) or (appById(it.id) and appById(it.id).name or it.id)
-              launchApp({ id = it.id, name = iname }, it.args or "")
-            end
-            return
-          end
           if kbPane == "grid" and selectedCell >= 1 and selectedCell <= totalCells() then
             local v = cells[selectedCell]
             if type(v) == "table" and not isSkipCell(v) then activateGridCell(selectedCell); return end
@@ -4540,6 +4639,13 @@ function render()
         listGroupRenameText = g.name
         render()
       end }),
+    })
+  elseif SearchScope.scope == "wall" or SearchScope.scope == "action" or SearchScope.scope == "help" then
+    local headText = "Search help"
+    if SearchScope.scope == "wall" then headText = "Wallpapers (" .. tostring(#results) .. ")"
+    elseif SearchScope.scope == "action" then headText = "Desktop actions (" .. tostring(#results) .. ")" end
+    leftChildren[3] = ui.row({ gap = 6, align = "center" }, {
+      ui.label({ text = headText, fontSize = 11, color = "on_surface/0.6", flexGrow = 1 }),
     })
   elseif #results > 0 and not (results[1] and results[1].kind == "cmdrun") then
     leftChildren[3] = ui.row({ gap = 6, align = "center" }, {
@@ -4594,48 +4700,11 @@ function render()
 
   local left = ui.column({ gap = 10, flexGrow = 1, minWidth = 340, padding = 14 }, leftChildren)
 
-  -- grid (or the inside of an open folder)
+  -- grid
   -- Fresh icon slice for the tiles pane (see iconFor).
   iconDeadlineMs = 0
   iconCutoffReached = false
-  local folderMode = nil
-  if openFolderRef then
-    for i = 1, totalCells() do
-      if cells[i] == openFolderRef then folderMode = openFolderRef; break end
-    end
-    if not folderMode then openFolderRef = nil end
-  end
   local gridChildren = {}
-  if folderMode then
-    local flat = {}
-    for _, it in ipairs(folderMode.items or {}) do
-      local cs, rs = tileSpan(it.size)
-      table.insert(flat, { kind = "app", ref = it, cs = cs, rs = rs })
-    end
-    local packed, packedCount = packItems(flat, gridCols, nil)
-    local posByRef = {}
-    for i, it in ipairs(folderMode.items or {}) do posByRef[it] = i end
-    for pr = 1, packedCount do
-      local rowChildren = {}
-      local row = packed[pr]
-      for c = 1, gridCols do
-        local slot = row[c]
-        if type(slot) == "table" and slot.kind == "app" then
-          table.insert(rowChildren, makeFolderItemNode(slot.ref, posByRef[slot.ref]))
-        elseif slot == nil then
-          table.insert(rowChildren, makeFolderEmptySlot(#(folderMode.items or {}) + 1))
-        end
-      end
-      if #rowChildren > 0 then
-        table.insert(gridChildren, ui.row({ gap = tileGapPx, align = "start" }, rowChildren))
-      end
-    end
-    if packedCount == 0 then
-      local rowChildren = {}
-      for c = 1, gridCols do table.insert(rowChildren, makeFolderEmptySlot(1)) end
-      table.insert(gridChildren, ui.row({ gap = tileGapPx, align = "start" }, rowChildren))
-    end
-  else
   local rowChildren = {}
   local consumedBelow = {}
   local usedCols = 0
@@ -4816,7 +4885,6 @@ function render()
     end
     r = r + 1
   end
-  end
 
   -- Collapse-all toggle state: derived per render, no stored flag.
   local sepTotal, sepCollapsed = 0, 0
@@ -4828,13 +4896,12 @@ function render()
     end
   end
   local tileToolbarRow = {
-    ui.label({ text = arrangeMode and "Arrange mode" or "Tiles", fontSize = 12, color = "on_surface/0.7", flexGrow = 1 }),
+    ui.label({ text = "Tiles", fontSize = 12, color = "on_surface/0.7", flexGrow = 1 }),
   }
   if sepTotal > 0 then
     table.insert(tileToolbarRow, ui.button({ key = "toggle-all-sections", text = (sepCollapsed == sepTotal) and "Expand all" or "Collapse all", variant = "ghost", tooltip = (sepCollapsed == sepTotal) and "Expand all sections" or "Collapse all sections", onClick = function() toggleAllSections() end }))
   end
   table.insert(tileToolbarRow, ui.button({ key = "tidy-grid", text = "Tidy", variant = "destructive", tooltip = "Compact tiles upward, closing gaps. WARNING: EDITS ORDER - tile positions change (relative order kept)", onClick = function() tidyGrid() end }))
-  table.insert(tileToolbarRow, ui.button({ text = (arrangeMode and "Done" or "Arrange"), variant = arrangeMode and "primary" or "ghost", onClick = function() arrangeMode = not arrangeMode; render() end }))
   local rightChildren = {
     ui.row({ gap = 8, align = "center", justify = "space_between" }, {
       ui.label({ text = "Start", fontSize = 28, fontWeight = "light" }),
@@ -4842,15 +4909,6 @@ function render()
     }),
     ui.row({ gap = 6, align = "center" }, tileToolbarRow),
   }
-  if folderMode then
-    table.insert(rightChildren, ui.row({ gap = 8, align = "center" }, {
-      ui.dropZone({ accepts = {"app", "folderitem"}, value = "back", onDrop = "onFolderItemDrop", direction = "row" }, {
-        ui.button({ glyph = "chevron-left", text = "Back", variant = "ghost", onClick = function() openFolderRef = nil; selectedFolderItem = 0; render() end }),
-      }),
-      ui.label({ text = folderMode.label or "Folder", fontSize = 14, fontWeight = "bold", flexGrow = 1 }),
-      ui.label({ text = tostring(#(folderMode.items or {})) .. " items", fontSize = 11, color = "on_surface/0.6" }),
-    }))
-  end
   table.insert(rightChildren, ui.scroll({ flexGrow = 1 }, { ui.column({ gap = tileGapPx }, gridChildren) }))
 
   -- Shared counts/labels for the Library section (third column) below.
@@ -4963,7 +5021,12 @@ function render()
           }))
         end
         if sv.kind == "folder" then
-          table.insert(editorChildren, ui.button({ text = "Open folder", variant = "ghost", contentAlign = "end", onClick = function() openFolderAt(selectedCell) end }))
+          table.insert(editorChildren, ui.input({ key = "foldericon-" .. tostring(selectedCell) .. "-" .. tostring(openCount), value = sv.icon or "", placeholder = "Icon path (blank = preview)", onChange = "onTileIconChange" }))
+          table.insert(editorChildren, ui.button({ text = "Apply icon", variant = "ghost", contentAlign = "end", onClick = function()
+            sv.icon = trim(editIconText)
+            pcall(function() saveGrid() end)
+            render()
+          end }))
         end
         if sv.kind == "separator" then
           table.insert(editorChildren, ui.button({ text = "Add row to section", variant = "ghost", contentAlign = "end", onClick = function()
@@ -5173,7 +5236,6 @@ function onOpen(context)
   pendingRender = false
   scanFoldoutOpen = false
   expandedFolderRef = nil
-  openFolderRef = nil
   selectedFolderItem = 0
   gameLauncherChecked = false
   gameLauncherDirCache = nil
@@ -5185,6 +5247,7 @@ function onOpen(context)
   openCount = openCount + 1
   pcall(function() loadGrid() end)
   pcall(function() loadHidden() end)
+  pcall(function() loadUsage() end)
   renamingListGroupId = ""
   openListGroupMenuId = ""
   selectedListGroupId = ""

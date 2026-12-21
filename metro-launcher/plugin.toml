@@ -10,11 +10,18 @@ tags = ["launcher", "panel", "bar", "utility"]
 dependencies = ["python3", "gtk-launch", "xdg-open", "cc"]
 
 [[setting]]
-key = "pinned"
-type = "string_list"
-label_key = "settings.pinned.label"
-description_key = "settings.pinned.description"
-default = ["firefox", "org.kde.dolphin", "kitty", "code", "discord"]
+key = "compact_tiles"
+type = "bool"
+label_key = "settings.compact_tiles.label"
+description_key = "settings.compact_tiles.description"
+default = false
+
+[[setting]]
+key = "single_click_launch"
+type = "bool"
+label_key = "settings.single_click_launch.label"
+description_key = "settings.single_click_launch.description"
+default = false
 
 [[setting]]
 key = "tile_columns"
@@ -62,13 +69,6 @@ default = 100
 min = 20
 max = 100
 step = 5
-
-[[setting]]
-key = "compact_tiles"
-type = "bool"
-label_key = "settings.compact_tiles.label"
-description_key = "settings.compact_tiles.description"
-default = false
 
 [[setting]]
 key = "list_action_size"

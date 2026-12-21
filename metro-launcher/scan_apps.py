@@ -185,6 +185,37 @@ def file_mtime(path):
         return 0
 
 
+def collect_wallpapers(home, root=None):
+    """Images under the user's one configured wallpaper folder.
+
+    `root` is the directory Noctalia resolved for this plugin via
+    wallpaperDirectory() (the folder set in host wallpaper settings,
+    falling back to XDG Pictures). Manual runs without it fall back to
+    the XDG Pictures dir. Sorted by name, capped for cache size. The
+    walk happens here, outside Luau, so it never counts against the
+    script CPU budget.
+    """
+    pics = root or os.path.join(home, "Pictures")
+    if not root:
+        try:
+            with open(os.path.join(home, ".config", "user-dirs.dirs")) as handle:
+                for line in handle:
+                    match = re.match(r'XDG_PICTURES_DIR="([^"]+)"', line.strip())
+                    if match:
+                        pics = match.group(1).replace("$HOME", home)
+                        break
+        except OSError:
+            pass
+    exts = {".png", ".jpg", ".jpeg", ".webp", ".gif", ".bmp", ".avif"}
+    out = []
+    for root, _dirs, files in os.walk(pics):
+        for name in files:
+            if os.path.splitext(name)[1].lower() in exts:
+                out.append({"path": os.path.join(root, name), "name": name})
+    out.sort(key=lambda e: (e["path"].count(os.sep), e["name"].lower(), e["path"]))
+    return out[:500]
+
+
 def collect_apps(home):
     seen = set()
     apps = []
@@ -263,16 +294,19 @@ def collect_apps(home):
 
 
 def main():
-    if len(sys.argv) != 2:
-        print("usage: scan_apps.py <cache-path>", file=sys.stderr)
+    if len(sys.argv) not in (2, 3):
+        print("usage: scan_apps.py <cache-path> [wallpaper-dir]", file=sys.stderr)
         return 2
     cache_path = sys.argv[1]
-    apps = collect_apps(os.path.expanduser("~"))
+    wall_root = sys.argv[2] if len(sys.argv) == 3 and sys.argv[2] else None
+    home = os.path.expanduser("~")
+    apps = collect_apps(home)
     out = {
         "version": 1,
         "pendingIndex": 999999,
         "pendingTotal": len(apps),
         "apps": apps,
+        "wallpapers": collect_wallpapers(home, wall_root),
     }
     parent = os.path.dirname(cache_path)
     if parent:
