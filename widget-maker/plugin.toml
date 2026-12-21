@@ -1,0 +1,138 @@
+id = "ishan0121/widget-maker"
+name = "Widget Maker"
+version = "1.0.0"
+plugin_api = 52
+author = "Ishan0121"
+license = "MIT"
+icon = "artboard"
+description = "Build custom desktop overlays and widgets with Noctalia icons, images, custom fonts, live tokens, and 8 presets."
+dependencies = ["python3", "fc-list"]
+tags = ["desktop", "panel", "bar", "service", "clock", "theming", "system", "utility"]
+
+[[widget]]
+id = "bar"
+entry = "bar.luau"
+
+[[desktop_widget]]
+id = "widget"
+entry = "desktop.luau"
+
+  [[desktop_widget.setting]]
+  key = "preset_id"
+  type = "string"
+  label_key = "desktop.preset_id.label"
+  description_key = "desktop.preset_id.description"
+  default = "compact-dashboard"
+
+  [[desktop_widget.setting]]
+  key = "show_background"
+  type = "bool"
+  label_key = "desktop.show_background.label"
+  description_key = "desktop.show_background.description"
+  default = true
+
+  [[desktop_widget.setting]]
+  key = "background_color"
+  type = "color"
+  label_key = "desktop.background_color.label"
+  description_key = "desktop.background_color.description"
+  default = "surface_container/0.86"
+
+  [[desktop_widget.setting]]
+  key = "corner_radius"
+  type = "int"
+  label_key = "desktop.corner_radius.label"
+  description_key = "desktop.corner_radius.description"
+  default = 12
+  min = 0
+  max = 48
+
+  [[desktop_widget.setting]]
+  key = "padding"
+  type = "int"
+  label_key = "desktop.padding.label"
+  description_key = "desktop.padding.description"
+  default = 16
+  min = 0
+  max = 64
+
+[[panel]]
+id = "studio"
+entry = "panel.luau"
+width = 1040
+height = 780
+placement = "floating"
+position = "center"
+keyboard_focus = "on_demand"
+
+[[layer]]
+id = "overlay"
+entry = "overlay.luau"
+layer = "bottom"
+anchors = ["top", "bottom", "left", "right"]
+exclusive_zone = 0
+click_through = true
+keyboard = "none"
+output = "all"
+
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[setting]]
+key = "respect_desktop_widgets"
+type = "bool"
+label_key = "settings.respect_desktop_widgets.label"
+description_key = "settings.respect_desktop_widgets.description"
+default = true
+
+[[setting]]
+key = "overlay_enabled"
+type = "bool"
+label_key = "settings.overlay_enabled.label"
+description_key = "settings.overlay_enabled.description"
+default = true
+
+[[setting]]
+key = "active_preset"
+type = "string"
+label_key = "settings.active_preset.label"
+description_key = "settings.active_preset.description"
+default = "swiss-lab"
+
+[[setting]]
+key = "gpu_monitoring"
+type = "bool"
+label_key = "settings.gpu_monitoring.label"
+description_key = "settings.gpu_monitoring.description"
+default = false
+
+[[setting]]
+key = "refresh_ms"
+type = "int"
+label_key = "settings.refresh_ms.label"
+description_key = "settings.refresh_ms.description"
+default = 2000
+min = 500
+max = 10000
+
+[[setting]]
+key = "show_seconds"
+type = "bool"
+label_key = "settings.show_seconds.label"
+description_key = "settings.show_seconds.description"
+default = false
+
+[[setting]]
+key = "use_24h"
+type = "bool"
+label_key = "settings.use_24h.label"
+description_key = "settings.use_24h.description"
+default = true
+
+[[setting]]
+key = "custom_font_path"
+type = "string"
+label_key = "settings.custom_font_path.label"
+description_key = "settings.custom_font_path.description"
+default = ""
