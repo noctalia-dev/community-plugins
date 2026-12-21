@@ -164,7 +164,8 @@ M.LAYOUTS = {
   colemak = { id = "colemak", locale = nil, toLat = COLEMAK_TO_EN, toNative = EN_TO_COLEMAK },
 }
 
--- Returns (fullLocale, langCode) from LC_ALL / LC_MESSAGES / LANG, e.g. ("ru_RU", "ru").
+-- Returns (fullLocale, langCode) from LC_ALL / LC_MESSAGES / LANG, preserving @modifier in full
+-- (e.g. ("sr_RS@latin", "sr")).
 function M.detectSystemLocale(): (string, string)
   local raw = noctalia.getenv("LC_ALL")
   if raw == nil or raw == "" then
@@ -177,16 +178,18 @@ function M.detectSystemLocale(): (string, string)
     return "en", "en"
   end
 
+  local mod = ""
+  local at = string.find(raw, "@", 1, true)
+  if at ~= nil then
+    mod = string.sub(raw, at)
+    raw = string.sub(raw, 1, at - 1)
+  end
   local dot = string.find(raw, ".", 1, true)
   if dot ~= nil then
     raw = string.sub(raw, 1, dot - 1)
   end
-  local at = string.find(raw, "@", 1, true)
-  if at ~= nil then
-    raw = string.sub(raw, 1, at - 1)
-  end
-  raw = string.gsub(raw, "^%s+", "")
-  raw = string.gsub(raw, "%s+$", "")
+  raw = utf8_lower.trim(raw)
+  mod = utf8_lower.trim(mod)
 
   if raw == "" or raw == "C" or raw == "POSIX" then
     return "en", "en"
@@ -194,7 +197,9 @@ function M.detectSystemLocale(): (string, string)
 
   local us = string.find(raw, "_", 1, true)
   local lang = if us ~= nil then string.lower(string.sub(raw, 1, us - 1)) else string.lower(raw)
-  local full = if us ~= nil then lang .. "_" .. string.upper(string.sub(raw, us + 1)) else lang
+  local full = if us ~= nil
+    then (lang .. "_" .. string.upper(string.sub(raw, us + 1)) .. mod)
+    else (lang .. mod)
   return full, lang
 end
 
@@ -253,7 +258,7 @@ function M.detectLayoutsFromQuery(lowerText: string): { string }
     if utf8_lower.hasUkrainianSpecific(lowerText) then
       table.insert(ids, "uk")
     end
-    if utf8_lower.hasBelarusianSpecific(lowerText) then
+    if utf8_lower.hasBelarusianSpecific(lowerText) or string.find(lowerText, "і", 1, true) ~= nil then
       table.insert(ids, "be")
     end
   end
@@ -270,14 +275,16 @@ function M.detectLayoutsFromQuery(lowerText: string): { string }
 end
 
 -- Returns ordered deduplicated locale codes used for parsing Name[xx] / GenericName[xx],
--- plus the highest-priority (fullLocale, langCode) pair for pickLocalizedValue.
+-- the highest-priority (fullLocale, langCode) pair, and ordered displayLocales for pickLocalizedValue.
 -- Follows GNU gettext priority: LANGUAGE (unless effective locale is C/POSIX) before LC_ALL/LC_MESSAGES/LANG.
-function M.getActiveLocales(activeLayoutIds: { string }): ({ string }, string, string)
+function M.getActiveLocales(activeLayoutIds: { string }): ({ string }, string, string, { string })
   local sysFull, sysLang = M.detectSystemLocale()
   local primaryFull = sysFull
   local primaryLang = sysLang
   local locales = {}
   local seen: { [string]: boolean } = {}
+  local displayLocales = {}
+  local seenDisplay: { [string]: boolean } = {}
 
   local function add(code: string?)
     if code == nil or code == "" or seen[code] then
@@ -287,15 +294,31 @@ function M.getActiveLocales(activeLayoutIds: { string }): ({ string }, string, s
     table.insert(locales, code)
   end
 
+  local function addDisplay(code: string?)
+    if code == nil or code == "" then
+      return
+    end
+    add(code)
+    if not seenDisplay[code] then
+      seenDisplay[code] = true
+      table.insert(displayLocales, code)
+    end
+  end
+
   local lcAllEnv = noctalia.getenv("LC_ALL")
+  local lcMsgEnv = noctalia.getenv("LC_MESSAGES")
   local langEnv = noctalia.getenv("LANG")
-  local effLocale = if lcAllEnv ~= nil and lcAllEnv ~= "" then lcAllEnv else langEnv
+  local effLocale = if lcAllEnv ~= nil and lcAllEnv ~= ""
+    then lcAllEnv
+    elseif lcMsgEnv ~= nil and lcMsgEnv ~= ""
+    then lcMsgEnv
+    else langEnv
   local effClean = ""
   if effLocale ~= nil and effLocale ~= "" then
-    local dot = string.find(effLocale, ".", 1, true)
-    effClean = if dot ~= nil then string.sub(effLocale, 1, dot - 1) else effLocale
-    local at = string.find(effClean, "@", 1, true)
-    effClean = if at ~= nil then string.sub(effClean, 1, at - 1) else effClean
+    local at = string.find(effLocale, "@", 1, true)
+    effClean = if at ~= nil then string.sub(effLocale, 1, at - 1) else effLocale
+    local dot = string.find(effClean, ".", 1, true)
+    effClean = if dot ~= nil then string.sub(effClean, 1, dot - 1) else effClean
     effClean = utf8_lower.trim(effClean)
   end
 
@@ -308,18 +331,21 @@ function M.getActiveLocales(activeLayoutIds: { string }): ({ string }, string, s
       local colon = string.find(languageEnv, ":", pos, true)
       local segEnd = if colon ~= nil then colon - 1 else len
       local raw = string.sub(languageEnv, pos, segEnd)
+      local at = string.find(raw, "@", 1, true)
+      local mod = ""
+      if at ~= nil then
+        mod = utf8_lower.trim(string.sub(raw, at))
+        raw = string.sub(raw, 1, at - 1)
+      end
       local dot = string.find(raw, ".", 1, true)
       if dot ~= nil then
         raw = string.sub(raw, 1, dot - 1)
       end
-      local at = string.find(raw, "@", 1, true)
-      local mod = ""
-      if at ~= nil then
-        mod = string.sub(raw, at)
-        raw = string.sub(raw, 1, at - 1)
-      end
       raw = utf8_lower.trim(raw)
-      if raw ~= "" and raw ~= "C" and raw ~= "POSIX" then
+      if raw == "C" or raw == "POSIX" then
+        break
+      end
+      if raw ~= "" then
         local us = string.find(raw, "_", 1, true)
         if us ~= nil then
           local lang = string.lower(string.sub(raw, 1, us - 1))
@@ -330,12 +356,12 @@ function M.getActiveLocales(activeLayoutIds: { string }): ({ string }, string, s
             primaryLang = lang
             hasLanguagePrimary = true
           end
-          add(fullTag)
+          addDisplay(fullTag)
           if mod ~= "" then
-            add(lang .. mod)
+            addDisplay(lang .. mod)
           end
-          add(lang .. "_" .. region)
-          add(lang)
+          addDisplay(lang .. "_" .. region)
+          addDisplay(lang)
         else
           local lang = string.lower(raw)
           local fullTag = lang .. mod
@@ -344,8 +370,10 @@ function M.getActiveLocales(activeLayoutIds: { string }): ({ string }, string, s
             primaryLang = lang
             hasLanguagePrimary = true
           end
-          add(fullTag)
-          add(lang)
+          addDisplay(fullTag)
+          if mod ~= "" then
+            addDisplay(lang)
+          end
         end
       end
       if colon == nil then
@@ -355,9 +383,18 @@ function M.getActiveLocales(activeLayoutIds: { string }): ({ string }, string, s
     end
   end
 
-  add(sysFull)
-  add(sysLang)
-  add("en")
+  addDisplay(sysFull)
+  if sysFull ~= sysLang then
+    local at = string.find(sysFull, "@", 1, true)
+    if at ~= nil then
+      local mod = string.sub(sysFull, at)
+      local noMod = string.sub(sysFull, 1, at - 1)
+      addDisplay(sysLang .. mod)
+      addDisplay(noMod)
+    end
+    addDisplay(sysLang)
+  end
+  addDisplay("en")
 
   for _, id in ipairs(activeLayoutIds) do
     local def = M.LAYOUTS[id]
@@ -366,7 +403,7 @@ function M.getActiveLocales(activeLayoutIds: { string }): ({ string }, string, s
     end
   end
 
-  return locales, primaryFull, primaryLang
+  return locales, primaryFull, primaryLang, displayLocales
 end
 
 local function convertWithMap(

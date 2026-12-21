@@ -316,8 +316,8 @@ function M.hasNonAscii(s: string): boolean
 end
 
 function M.hasCyrillic(s: string): boolean
-  -- Cyrillic UTF-8 2-byte sequences start with 0xD0 or 0xD1
-  return string.find(s, "[\208\209][\128-\191]") ~= nil
+  -- Cyrillic UTF-8 2-byte sequences start with 0xD0..0xD2 (covers Ґ/ґ at 0xD2 0x90/0x91)
+  return string.find(s, "[\208-\210][\128-\191]") ~= nil
 end
 
 function M.hasGreek(s: string): boolean

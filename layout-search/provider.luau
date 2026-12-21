@@ -29,7 +29,6 @@ local BOOST_WORD_PREFIX = 10
 local GENERIC_PREFIX_BASE = 450
 local GENERIC_WORD_PREFIX_BASE = 340
 local GENERIC_INWORD_BASE = 210
-local GENERIC_PHONETIC_BASE = 130
 
 -- Strict single-token fuzzy threshold to eliminate scattered cross-word noise
 local MIN_FUZZY_LEN = 3
@@ -56,6 +55,10 @@ type AliasEntry = {
 type PreparedEntry = {
   nameBlob: string,
   foldBlob: string?,
+  altFoldedName: string?,
+  altFoldedTokens: { string }?,
+  altFoldedNames: { string }?,
+  altFoldedNameTokens: { string }?,
   genericLower: string,
   genericFolded: string,
   hasGenericDiacritic: boolean,
@@ -90,8 +93,7 @@ local cfg = {
 local activeLayoutIds: { string } = {}
 local autoScriptFallback = false
 local activeLocales: { string } = {}
-local activeSysFull = "en"
-local activeSysLang = "en"
+local activeDisplayLocales: { string } = { "en" }
 local activeLocalesKey = ""
 local includeGreekLat = false
 local compiledAliases: { AliasEntry } = {}
@@ -159,7 +161,41 @@ local function rebuildPrepared(entries: { any })
     end
 
     local nameBlob = buildBlob(entry.displayNameLower, entry.namesLower)
+    local altFoldedName = utf8_lower.foldDiacriticsAlt(entry.displayNameLower)
+    local altFoldedTokens: { string }? = if altFoldedName ~= nil
+      then utf8_lower.tokenize(altFoldedName)
+      else nil
+
+    local altFoldedNames: { string }? = nil
+    local altFoldedNameTokens: { string }? = nil
+    local altFoldTokSeen: { [string]: boolean }? = nil
+    for j = 1, #entry.namesLower do
+      local alt = utf8_lower.foldDiacriticsAlt(entry.namesLower[j])
+      if alt ~= nil then
+        if altFoldedNames == nil then
+          altFoldedNames = {}
+          altFoldedNameTokens = {}
+          altFoldTokSeen = {}
+        end
+        table.insert(altFoldedNames :: { string }, alt)
+        local toks = utf8_lower.tokenize(alt)
+        for k = 1, #toks do
+          local tok = toks[k]
+          if not (altFoldTokSeen :: { [string]: boolean })[tok] then
+            (altFoldTokSeen :: { [string]: boolean })[tok] = true
+            table.insert(altFoldedNameTokens :: { string }, tok)
+          end
+        end
+      end
+    end
+
     local foldBlobCandidate = buildBlob(entry.displayNameFolded, entry.namesFolded)
+    if altFoldedName ~= nil then
+      foldBlobCandidate = foldBlobCandidate .. altFoldedName .. "\0"
+    end
+    if altFoldedNames ~= nil then
+      foldBlobCandidate = foldBlobCandidate .. table.concat(altFoldedNames, "\0") .. "\0"
+    end
     local foldBlob: string? = if foldBlobCandidate ~= nameBlob then foldBlobCandidate else nil
 
     local genericLower = entry.genericLower
@@ -185,6 +221,10 @@ local function rebuildPrepared(entries: { any })
     out[i] = {
       nameBlob = nameBlob,
       foldBlob = foldBlob,
+      altFoldedName = altFoldedName,
+      altFoldedTokens = altFoldedTokens,
+      altFoldedNames = altFoldedNames,
+      altFoldedNameTokens = altFoldedNameTokens,
       genericLower = genericLower,
       genericFolded = genericFolded,
       hasGenericDiacritic = hasGenericDiacritic,
@@ -260,7 +300,26 @@ local function compileAliases(rawMap: { [string]: string })
         end
         addKey(kl)
         addKey(kf)
-        for _, swapped in ipairs(layouts.swapVariants(kl, activeLayoutIds)) do
+        local aliasLayoutIds = activeLayoutIds
+        if autoScriptFallback then
+          local detected = layouts.detectLayoutsFromQuery(kl)
+          if #detected > 0 then
+            local merged = {}
+            local seenLayout: { [string]: boolean } = {}
+            for _, id in ipairs(activeLayoutIds) do
+              seenLayout[id] = true
+              table.insert(merged, id)
+            end
+            for _, id in ipairs(detected) do
+              if not seenLayout[id] then
+                seenLayout[id] = true
+                table.insert(merged, id)
+              end
+            end
+            aliasLayoutIds = merged
+          end
+        end
+        for _, swapped in ipairs(layouts.swapVariants(kl, aliasLayoutIds)) do
           addKey(swapped)
           addKey(utf8_lower.foldDiacritics(swapped))
         end
@@ -340,7 +399,9 @@ local function loadConfig(): boolean
   end
 
   local prevLocalesKey = activeLocalesKey
-  activeLocales, activeSysFull, activeSysLang = layouts.getActiveLocales(activeLayoutIds)
+  local _, _, displayLocales
+  activeLocales, _, _, displayLocales = layouts.getActiveLocales(activeLayoutIds)
+  activeDisplayLocales = displayLocales
   activeLocalesKey = table.concat(activeLocales, ",")
 
   compileAliases(cfg.aliases)
@@ -394,8 +455,9 @@ local function matchAlias(entry: any, matchedAliases: { AliasEntry }): string?
   for i = 1, #matchedAliases do
     local alias = matchedAliases[i]
     local tgt = alias.targetLower
+    local tgtNoExt = if string.sub(tgt, -8) == ".desktop" then string.sub(tgt, 1, -9) else tgt
     local tgtFold = alias.targetFolded
-    if idLower == tgt then
+    if idLower == tgt or idLower == tgtNoExt then
       return alias.rawKey
     end
     if dLower == tgt or (tgtFold ~= "" and dFolded == tgtFold) then
@@ -443,6 +505,8 @@ local function matchNameAndTokens(
     if pos == 1 then
       local exactBonus = if #fullName == patByteLen then 20 else 0
       return "prefix", BOOST_FULL_PREFIX + exactBonus
+    elseif pos ~= nil and pos > 1 and string.byte(fullName, pos - 1) == 32 then
+      return "word_prefix", BOOST_WORD_PREFIX
     end
   end
 
@@ -531,7 +595,8 @@ local function scoreNameFields(
   entry: any,
   useFolded: boolean,
   prefixBase: number,
-  inwordBase: number
+  inwordBase: number,
+  prep: PreparedEntry?
 ): number?
   local best: number? = nil
 
@@ -545,6 +610,19 @@ local function scoreNameFields(
       return s1
     end
     best = s1
+  end
+
+  if useFolded and prep ~= nil and prep.altFoldedName ~= nil then
+    local ka, ba = matchNameAndTokens(pattern, patByteLen, prep.altFoldedName, prep.altFoldedTokens)
+    local sa = scoreWithBase(ka, ba, prefixBase, inwordBase, true)
+    if sa ~= nil then
+      if ka == "prefix" then
+        return sa
+      end
+      if best == nil or sa > best then
+        best = sa
+      end
+    end
   end
 
   local altNames = if useFolded then entry.namesFolded else entry.namesLower
@@ -562,12 +640,35 @@ local function scoreNameFields(
     end
   end
 
+  if useFolded and prep ~= nil and prep.altFoldedNames ~= nil then
+    local extraAlt = prep.altFoldedNames
+    for i = 1, #extraAlt do
+      local nm = extraAlt[i]
+      if string.find(nm, pattern, 1, true) == 1 then
+        local exactBonus = if #nm == patByteLen then 20 else 0
+        local s = prefixBase + BOOST_FULL_PREFIX + exactBonus
+        if best == nil or s > best then
+          best = s
+        end
+        break
+      end
+    end
+  end
+
   local altToks = if useFolded then entry.namesFoldedTokens else entry.namesTokens
   if type(altToks) == "table" and #altToks > 0 then
     local k2, b2 = matchNameAndTokens(pattern, patByteLen, "", altToks)
     local s2 = scoreWithBase(k2, b2, prefixBase, inwordBase, false)
     if s2 ~= nil and (best == nil or s2 > best) then
       best = s2
+    end
+  end
+
+  if useFolded and prep ~= nil and prep.altFoldedNameTokens ~= nil then
+    local k2a, b2a = matchNameAndTokens(pattern, patByteLen, "", prep.altFoldedNameTokens)
+    local s2a = scoreWithBase(k2a, b2a, prefixBase, inwordBase, false)
+    if s2a ~= nil and (best == nil or s2a > best) then
+      best = s2a
     end
   end
 
@@ -652,6 +753,7 @@ end
 
 local function tryVariantPass1(
   entry: any,
+  prep: PreparedEntry?,
   blob: string?,
   genericText: string,
   genericTokens: { string }?,
@@ -664,11 +766,13 @@ local function tryVariantPass1(
   bestHint: string?
 ): (number?, string?)
   if blob ~= nil and string.find(blob, v.text, 1, true) ~= nil then
-    local s = scoreNameFields(v.text, v.byteLen, entry, useFolded, prefixBase, inwordBase)
+    local s = scoreNameFields(v.text, v.byteLen, entry, useFolded, prefixBase, inwordBase, prep)
     if s ~= nil and (bestScore == nil or s > bestScore) then
-      return s, v.hint
+      bestScore = s
+      bestHint = v.hint
     end
-  elseif
+  end
+  if
     bestScore == nil
     and allowGeneric
     and genericText ~= ""
@@ -726,7 +830,7 @@ runQuery = function(text: string)
       -- Flush deferred cache write on empty query where no matching runs.
       if not indexer.flushCache() then
         -- Run full directory signature check on empty query where no matching runs.
-        indexer.maybeRefresh(activeLocales, activeSysFull, activeSysLang, true)
+        indexer.maybeRefresh(activeLocales, activeDisplayLocales, true)
       end
     end
     launcher.setResults(text, {})
@@ -743,7 +847,7 @@ runQuery = function(text: string)
   end
 
   if #entries == 0 then
-    indexer.startScan(activeLocales, activeSysFull, activeSysLang, false)
+    indexer.startScan(activeLocales, activeDisplayLocales, false)
     launcher.setResults(text, {})
     return
   end
@@ -955,6 +1059,7 @@ runQuery = function(text: string)
       for j = 1, numLayout do
         bestScore, bestHint = tryVariantPass1(
           entry,
+          prep,
           nameBlob,
           genericLower,
           entry.genericTokens,
@@ -975,6 +1080,7 @@ runQuery = function(text: string)
           local blob: string? = if fv.differsFromRaw then (foldBlob or nameBlob) else foldBlob
           bestScore, bestHint = tryVariantPass1(
             entry,
+            prep,
             blob,
             genericFolded,
             prep.genericFoldedTokens,
@@ -994,6 +1100,7 @@ runQuery = function(text: string)
         for j = 1, numTranslit do
           bestScore, bestHint = tryVariantPass1(
             entry,
+            prep,
             nameBlob,
             genericLower,
             entry.genericTokens,
@@ -1104,10 +1211,11 @@ runQuery = function(text: string)
 
         -- 3. Diacritics variants fuzzy
         if checkDiacritics and dFolded ~= "" then
+          local prep = prepared[i]
           local entryHasDiacritic = dFolded ~= dLower
           for j = 1, numFolded do
             local fv = foldedVariants[j]
-            if fv.len >= MIN_FUZZY_LEN and (entryHasDiacritic or fv.differsFromRaw) then
+            if fv.len >= MIN_FUZZY_LEN and (entryHasDiacritic or (prep ~= nil and prep.altFoldedName ~= nil) or fv.differsFromRaw) then
               bestScore, bestHint = tryVariantPass2(
                 dFolded,
                 entry.displayNameFoldedTokens,
@@ -1116,6 +1224,16 @@ runQuery = function(text: string)
                 bestScore,
                 bestHint
               )
+              if prep ~= nil and prep.altFoldedName ~= nil then
+                bestScore, bestHint = tryVariantPass2(
+                  prep.altFoldedName,
+                  prep.altFoldedTokens,
+                  fv,
+                  BASE_DIACRITIC_INWORD,
+                  bestScore,
+                  bestHint
+                )
+              end
             end
           end
         end
@@ -1162,7 +1280,7 @@ runQuery = function(text: string)
   launcher.setResults(text, results)
 
   if not hasClock or (os.clock() - callbackStart) < QUERY_BUDGET_SECONDS then
-    indexer.maybeRefresh(activeLocales, activeSysFull, activeSysLang, false)
+    indexer.maybeRefresh(activeLocales, activeDisplayLocales, false)
   end
 end
 
@@ -1173,7 +1291,7 @@ end
 function onConfigChanged()
   local localesChanged = loadConfig()
   if localesChanged then
-    indexer.startScan(activeLocales, activeSysFull, activeSysLang, false)
+    indexer.startScan(activeLocales, activeDisplayLocales, false)
   end
   if lastQuery ~= nil and lastQuery ~= "" then
     runQuery(lastQuery)
@@ -1201,26 +1319,29 @@ function onActivate(id)
   end
 
   if entry.terminal then
-    local cleanExec = exec_util.buildTerminalCommand(entry.exec)
+    local cleanExec = exec_util.buildTerminalCommand(entry.exec, entry.displayName, entry.path)
     if cleanExec ~= "" then
       noctalia.runInTerminal(cleanExec)
     end
+    indexer.flushCache()
     return
   end
 
   if hasGio and entry.path ~= nil and entry.path ~= "" then
     if noctalia.runAsync({ "gio", "launch", entry.path }) then
+      indexer.flushCache()
       return
     end
   end
 
-  local argv = exec_util.buildArgv(entry.exec)
+  local argv = exec_util.buildArgv(entry.exec, entry.displayName, entry.path)
   if #argv > 0 then
     noctalia.runAsync(argv)
   end
+  indexer.flushCache()
 end
 
 -- Initialize config, usage history, and start cached/background index scan on load
 loadConfig()
 loadUsage()
-indexer.startScan(activeLocales, activeSysFull, activeSysLang, false)
+indexer.startScan(activeLocales, activeDisplayLocales, false)

@@ -177,7 +177,7 @@ local function getApplicationDirs(): { string }
   end
 
   local dataHome = noctalia.getenv("XDG_DATA_HOME")
-  if dataHome ~= nil and dataHome ~= "" then
+  if dataHome ~= nil and dataHome ~= "" and string.byte(dataHome, 1) == 47 then -- '/'
     addDir(dataHome)
   else
     addDir(noctalia.expandPath("~/.local/share"))
@@ -305,24 +305,24 @@ end
 local function pickLocalizedValue(
   baseVal: string,
   map: { [string]: string },
-  sysFull: string,
-  sysLang: string,
+  displayLocales: { string },
   fallback: string
 ): string
-  local v = map[sysFull]
-  if v ~= nil and v ~= "" then
-    return v
-  end
-  v = map[sysLang]
-  if v ~= nil and v ~= "" then
-    return v
+  for _, loc in ipairs(displayLocales) do
+    local v = map[loc]
+    if v ~= nil and v ~= "" then
+      return v
+    end
+    if loc == "en" and baseVal ~= "" then
+      return baseVal
+    end
   end
   if baseVal ~= "" then
     return baseVal
   end
-  v = map["en"]
-  if v ~= nil and v ~= "" then
-    return v
+  local enVal = map["en"]
+  if enVal ~= nil and enVal ~= "" then
+    return enVal
   end
   return fallback
 end
@@ -364,8 +364,7 @@ local function parseDesktopContent(
   content: string,
   currentDesktops: { [string]: boolean },
   activeLocaleSet: { [string]: boolean },
-  sysFull: string,
-  sysLang: string,
+  displayLocales: { string },
   tryExecCache: { [string]: boolean }
 ): (DesktopEntry?, boolean)
   local inDesktopEntry = false
@@ -522,9 +521,9 @@ local function parseDesktopContent(
     return nil, true
   end
 
-  -- Resolve displayName: Name[ll_CC] -> Name[ll] -> Name -> id
-  local displayName = pickLocalizedValue(baseName, locNames, sysFull, sysLang, id)
-  local displayGenericName = pickLocalizedValue(baseGeneric, locGenerics, sysFull, sysLang, "")
+  -- Resolve displayName using ordered gettext/XDG displayLocales chain -> base Name -> id
+  local displayName = pickLocalizedValue(baseName, locNames, displayLocales, id)
+  local displayGenericName = pickLocalizedValue(baseGeneric, locGenerics, displayLocales, "")
 
   local displayNameLower = utf8_lower.lower(displayName)
   local displayNameFolded = utf8_lower.foldDiacritics(displayNameLower)
@@ -646,25 +645,6 @@ local function parseDesktopContent(
   return entry, true
 end
 
-local function stringArraysEqual(a: { string }?, b: { string }?): boolean
-  if a == b then
-    return true
-  end
-  if type(a) ~= "table" or type(b) ~= "table" then
-    return false
-  end
-  local n = #a
-  if n ~= #b then
-    return false
-  end
-  for i = 1, n do
-    if a[i] ~= b[i] then
-      return false
-    end
-  end
-  return true
-end
-
 local function compactList(list: { string }?): { string }?
   if type(list) == "table" and #list > 0 then
     return list
@@ -680,7 +660,7 @@ local function compactStr(s: string?): string?
 end
 
 -- Strips derived/redundant fields before persisting to index_v2.json.
--- Never serializes prepared fields (nameBlob, foldBlob, phonBlob, genericFoldedTokens).
+-- Never serializes folded fields or prepared fields (recomputed deterministically on hydrate).
 local function compactEntryForCache(e: DesktopEntry): { [string]: any }
   local out: { [string]: any } = {
     id = e.id,
@@ -695,36 +675,18 @@ local function compactEntryForCache(e: DesktopEntry): { [string]: any }
   end
 
   out.displayNameLower = compactStr(e.displayNameLower)
-  if e.displayNameFolded ~= "" and e.displayNameFolded ~= e.displayNameLower then
-    out.displayNameFolded = e.displayNameFolded
-  end
   out.displayNameTokens = compactList(e.displayNameTokens)
-  if #e.displayNameFoldedTokens > 0 and not stringArraysEqual(e.displayNameFoldedTokens, e.displayNameTokens) then
-    out.displayNameFoldedTokens = e.displayNameFoldedTokens
-  end
-
   out.namesLower = compactList(e.namesLower)
-  if #e.namesFolded > 0 and not stringArraysEqual(e.namesFolded, e.namesLower) then
-    out.namesFolded = e.namesFolded
-  end
   out.namesTokens = compactList(e.namesTokens)
-  if #e.namesFoldedTokens > 0 and not stringArraysEqual(e.namesFoldedTokens, e.namesTokens) then
-    out.namesFoldedTokens = e.namesFoldedTokens
-  end
-
   out.genericLower = compactStr(e.genericLower)
-  if e.genericFolded ~= "" and e.genericFolded ~= e.genericLower then
-    out.genericFolded = e.genericFolded
-  end
   out.genericTokens = compactList(e.genericTokens)
-
   out.phoneticKeys = compactList(e.phoneticKeys)
   out.altPhoneticKeys = compactList(e.altPhoneticKeys)
   out.nativeFields = compactList(e.nativeFields)
   return out
 end
 
--- Restores omitted fields on load (compatible with both compact and legacy index_v2.json).
+-- Restores omitted fields on load and deterministically recomputes *Folded fields.
 local function hydrateEntry(raw: any): DesktopEntry
   local id: string = if type(raw.id) == "string" then raw.id else ""
   local path: string = if type(raw.path) == "string" then raw.path else ""
@@ -735,6 +697,34 @@ local function hydrateEntry(raw: any): DesktopEntry
   local namesTokens: { string } = if type(raw.namesTokens) == "table" then raw.namesTokens else {}
   local genericLower: string = if type(raw.genericLower) == "string" then raw.genericLower else ""
 
+  local displayNameFolded = utf8_lower.foldDiacritics(displayNameLower)
+  local displayNameFoldedTokens: { string } = {}
+  local dispFoldTokSeen: { [string]: boolean } = {}
+  for _, tok in ipairs(displayNameTokens) do
+    addUnique(displayNameFoldedTokens, dispFoldTokSeen, utf8_lower.foldDiacritics(tok))
+  end
+
+  local namesFolded: { string } = {}
+  local namesFoldedSeen: { [string]: boolean } = { [displayNameFolded] = true }
+  for _, nm in ipairs(namesLower) do
+    local folded = utf8_lower.foldDiacritics(nm)
+    if not namesFoldedSeen[folded] then
+      namesFoldedSeen[folded] = true
+      table.insert(namesFolded, folded)
+    end
+  end
+
+  local namesFoldedTokens: { string } = {}
+  local namesFoldTokSeen: { [string]: boolean } = {}
+  for _, tok in ipairs(displayNameFoldedTokens) do
+    namesFoldTokSeen[tok] = true
+  end
+  for _, tok in ipairs(namesTokens) do
+    addUnique(namesFoldedTokens, namesFoldTokSeen, utf8_lower.foldDiacritics(tok))
+  end
+
+  local genericFolded = utf8_lower.foldDiacritics(genericLower)
+
   return {
     id = id,
     path = path,
@@ -744,17 +734,15 @@ local function hydrateEntry(raw: any): DesktopEntry
     exec = exec,
     terminal = raw.terminal == true,
     displayNameLower = displayNameLower,
-    displayNameFolded = if type(raw.displayNameFolded) == "string" then raw.displayNameFolded else displayNameLower,
+    displayNameFolded = displayNameFolded,
     displayNameTokens = displayNameTokens,
-    displayNameFoldedTokens = if type(raw.displayNameFoldedTokens) == "table"
-      then raw.displayNameFoldedTokens
-      else displayNameTokens,
+    displayNameFoldedTokens = displayNameFoldedTokens,
     namesLower = namesLower,
-    namesFolded = if type(raw.namesFolded) == "table" then raw.namesFolded else namesLower,
+    namesFolded = namesFolded,
     namesTokens = namesTokens,
-    namesFoldedTokens = if type(raw.namesFoldedTokens) == "table" then raw.namesFoldedTokens else namesTokens,
+    namesFoldedTokens = namesFoldedTokens,
     genericLower = genericLower,
-    genericFolded = if type(raw.genericFolded) == "string" then raw.genericFolded else genericLower,
+    genericFolded = genericFolded,
     genericTokens = if type(raw.genericTokens) == "table" then raw.genericTokens else {},
     phoneticKeys = if type(raw.phoneticKeys) == "table" then raw.phoneticKeys else {},
     altPhoneticKeys = if type(raw.altPhoneticKeys) == "table" then raw.altPhoneticKeys else {},
@@ -771,9 +759,10 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
   local scanGeneration = 0
   local cacheDirty = false
   local pendingRescan = false
-  local pendingRescanOpts: { locales: { string }, sysFull: string, sysLang: string, force: boolean }? = nil
+  local pendingRescanOpts: { locales: { string }, displayLocales: { string }, force: boolean }? = nil
 
   local pendingPaths: { { id: string, path: string } } = {}
+  local candidatesByStem: { [string]: { string } } = {}
   local seenIds: { [string]: boolean } = {}
   local inFlight = 0
   local nextIndex = 1
@@ -789,8 +778,7 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
   local buildLocalesKey = ""
   local activeLocalesKey = ""
   local activeLocaleSet: { [string]: boolean } = {}
-  local activeSysFull = "en"
-  local activeSysLang = "en"
+  local activeDisplayLocales: { string } = { "en" }
   local currentDesktops: { [string]: boolean } = {}
   local tryExecCache: { [string]: boolean } = {}
 
@@ -859,19 +847,28 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
     existingRoots: { string },
     dirNames: { [string]: { string } },
   }
-  local startScan: ({ string }, string, string, boolean?, DirSnapshot?) -> ()
+  local startScan: ({ string }, { string }, boolean?, DirSnapshot?) -> ()
+
+  local function abortScan()
+    scanGeneration += 1
+    scanning = false
+    scanStartedAt = 0
+    inFlight = 0
+    pendingPaths = {}
+    candidatesByStem = {}
+    buildEntries = {}
+    buildMtimes = {}
+    buildSigs = {}
+    buildSubdirs = {}
+    buildLocalesKey = ""
+    seenIds = {}
+    tryExecCache = {}
+    nextIndex = 1
+  end
 
   local function checkScanWatchdog(now: number)
     if scanning and scanStartedAt > 0 and (now - scanStartedAt) > SCAN_WATCHDOG_SECONDS then
-      scanGeneration += 1
-      scanning = false
-      scanStartedAt = 0
-      inFlight = 0
-      pendingPaths = {}
-      buildEntries = {}
-      seenIds = {}
-      tryExecCache = {}
-      nextIndex = 1
+      abortScan()
     end
   end
 
@@ -896,6 +893,7 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
     lastCheckTime = lastScanTime
     buildEntries = {}
     pendingPaths = {}
+    candidatesByStem = {}
     seenIds = {}
     tryExecCache = {}
     cacheDirty = true
@@ -911,7 +909,7 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
       local opts = pendingRescanOpts
       pendingRescan = false
       pendingRescanOpts = nil
-      startScan(opts.locales, opts.sysFull, opts.sysLang, opts.force)
+      startScan(opts.locales, opts.displayLocales, opts.force)
     end
   end
 
@@ -935,8 +933,7 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
               content,
               currentDesktops,
               activeLocaleSet,
-              activeSysFull,
-              activeSysLang,
+              activeDisplayLocales,
               tryExecCache
             )
             if claim then
@@ -944,6 +941,14 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
             end
             if entry ~= nil then
               table.insert(buildEntries, entry)
+            end
+          elseif not seenIds[item.id] then
+            local fallbacks = candidatesByStem[item.id]
+            if fallbacks ~= nil and #fallbacks > 0 then
+              local nextPath = table.remove(fallbacks, 1)
+              if nextPath ~= nil then
+                table.insert(pendingPaths, { id = item.id, path = nextPath })
+              end
             end
           end
 
@@ -957,8 +962,9 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
         if not accepted then
           inFlight -= 1
           if inFlight == 0 then
-            -- Queue rejected with nothing in flight; finish immediately instead of stalling until watchdog.
-            nextIndex = #pendingPaths + 1
+            -- Queue rejected with nothing in flight; abort cleanly and preserve existing entries/cache.
+            abortScan()
+            return
           else
             nextIndex -= 1
           end
@@ -975,9 +981,9 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
   local function collectDesktopFiles(
     existingRoots: { string },
     preloaded: DirSnapshot?
-  ): ({ { id: string, path: string } }, { string }, { [string]: number }, { [string]: string })
+  ): ({ { id: string, path: string } }, { [string]: { string } }, { string }, { [string]: number }, { [string]: string })
     local found = {}
-    local seenStems: { [string]: boolean } = {}
+    local stemFallbacks: { [string]: { string } } = {}
     local discoveredSubdirs: { string } = {}
     local mtimes: { [string]: number } = {}
     local sigs: { [string]: string } = {}
@@ -1015,9 +1021,12 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
             local baseStem = string.sub(name, 1, -9)
             if baseStem ~= "" then
               local stem = if idPrefix ~= "" then (idPrefix .. "-" .. baseStem) else baseStem
-              if not seenStems[stem] then
-                seenStems[stem] = true
+              local fallbacks = stemFallbacks[stem]
+              if fallbacks == nil then
+                stemFallbacks[stem] = {}
                 table.insert(found, { id = stem, path = fullPath })
+              else
+                table.insert(fallbacks, fullPath)
               end
             end
           elseif depth < MAX_SUBDIR_DEPTH then
@@ -1044,10 +1053,10 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
     for _, dir in ipairs(existingRoots) do
       walkDir(dir, "", 0)
     end
-    return found, discoveredSubdirs, mtimes, sigs
+    return found, stemFallbacks, discoveredSubdirs, mtimes, sigs
   end
 
-  startScan = function(locales: { string }, sysFull: string, sysLang: string, force: boolean?, snapshot: DirSnapshot?)
+  startScan = function(locales: { string }, displayLocales: { string }, force: boolean?, snapshot: DirSnapshot?)
     local localesKey = table.concat(locales, ",")
     local now = os.time()
     checkScanWatchdog(now)
@@ -1056,8 +1065,7 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
         pendingRescan = true
         pendingRescanOpts = {
           locales = locales,
-          sysFull = sysFull,
-          sysLang = sysLang,
+          displayLocales = displayLocales,
           force = force == true,
         }
       end
@@ -1121,7 +1129,7 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
     -- Collect desktop files before setting scanning=true so a budget abort
     -- can never wedge future refreshes.
     lastCheckTime = now
-    local foundPaths, discoveredSubdirs, scanMtimes, scanSigs = collectDesktopFiles(snap.existingRoots, snap)
+    local foundPaths, stemFallbacks, discoveredSubdirs, scanMtimes, scanSigs = collectDesktopFiles(snap.existingRoots, snap)
 
     -- Keep existing working entries live until the background scan completes
     scanGeneration += 1
@@ -1134,8 +1142,7 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
     for _, loc in ipairs(locales) do
       activeLocaleSet[loc] = true
     end
-    activeSysFull = sysFull
-    activeSysLang = sysLang
+    activeDisplayLocales = displayLocales
     currentDesktops = getCurrentDesktops()
     tryExecCache = {}
     buildSubdirs = discoveredSubdirs
@@ -1144,6 +1151,7 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
     buildEntries = {}
     seenIds = {}
     pendingPaths = foundPaths
+    candidatesByStem = stemFallbacks
     nextIndex = 1
     inFlight = 0
 
@@ -1155,7 +1163,7 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
     pumpBatch()
   end
 
-  local function maybeRefresh(locales: { string }, sysFull: string, sysLang: string, fullSigCheck: boolean?): boolean
+  local function maybeRefresh(locales: { string }, displayLocales: { string }, fullSigCheck: boolean?): boolean
     local now = os.time()
     checkScanWatchdog(now)
     if scanning then
@@ -1166,8 +1174,8 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
     end
     lastCheckTime = now
 
-    if lastScanTime > 0 and (now - lastScanTime) >= REFRESH_TTL_SECONDS then
-      startScan(locales, sysFull, sysLang, true, nil)
+    if fullSigCheck and lastScanTime > 0 and (now - lastScanTime) >= REFRESH_TTL_SECONDS then
+      startScan(locales, displayLocales, true, nil)
       return true
     end
 
@@ -1175,7 +1183,7 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
     if fullSigCheck then
       local liveMtimes, liveSigs, existingRoots, dirNames = computeDirSnapshot(allDirs, lastSubdirs)
       if not mapsEqual(lastMtimes, liveMtimes) or not mapsEqual(lastSigs, liveSigs) then
-        startScan(locales, sysFull, sysLang, true, {
+        startScan(locales, displayLocales, true, {
           mtimes = liveMtimes,
           sigs = liveSigs,
           existingRoots = existingRoots,
@@ -1233,7 +1241,7 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
     end
 
     if changed then
-      startScan(locales, sysFull, sysLang, true, nil)
+      startScan(locales, displayLocales, true, nil)
       return true
     end
 
