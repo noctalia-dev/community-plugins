@@ -51,12 +51,12 @@ RC=0
 
 run_apt_system() {
     echo "--- APT system ---"
-    sudo apt-get update && sudo apt-get -o Dpkg::Use-Pty=0 upgrade "${APT_FLAGS[@]}" || RC=1
+    sudo apt-get update && sudo apt-get -o Dpkg::Use-Pty=0 --with-new-pkgs upgrade "${APT_FLAGS[@]}" || RC=1
 }
 
 run_apt_backports() {
     echo "--- APT backports ($SUITE) ---"
-    sudo apt-get -o Dpkg::Use-Pty=0 -t "$SUITE" upgrade "${APT_FLAGS[@]}" || RC=1
+    sudo apt-get -o Dpkg::Use-Pty=0 --with-new-pkgs -t "$SUITE" upgrade "${APT_FLAGS[@]}" || RC=1
 }
 
 run_flatpak() {

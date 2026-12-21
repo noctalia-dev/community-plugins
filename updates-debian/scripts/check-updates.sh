@@ -25,17 +25,37 @@ while [ "$#" -gt 0 ]; do
     shift
 done
 
-# apt list --upgradable needs no root and works without sudo.
-# Output example (English and Spanish locales):
-#   pkg/trixie 1.2 amd64 [upgradable from: 1.1]
-#   pkg/trixie 1.2 amd64 [actualizable desde: 1.1]
+# Count only packages apt would actually upgrade. `apt list --upgradable`
+# also lists packages held back by apt (for example when an upgrade needs new
+# dependencies), and those would otherwise never clear from the widget.
+upgradable_names() {
+    LC_ALL=C apt list --upgradable "$@" 2>/dev/null \
+        | awk -F/ 'NR > 1 && /upgradable/ { print $1 }' \
+        | sed 's/:.*//' | sort -u
+}
+
+upgrade_names() {
+    LC_ALL=C apt-get -s --with-new-pkgs "$@" upgrade 2>/dev/null \
+        | sed -n 's/^Inst \([^ ]*\) \[.*/\1/p' \
+        | sed 's/:.*//' | sort -u
+}
+
+count_upgrades() {
+    # $1 is optional: a suite passed to apt via -t.
+    local suite="${1:-}"
+    if [ -n "$suite" ]; then
+        comm -12 <(upgradable_names -t "$suite") <(upgrade_names -t "$suite") | wc -l
+    else
+        comm -12 <(upgradable_names) <(upgrade_names) | wc -l
+    fi
+}
+
 count_deb() {
-    apt list --upgradable 2>/dev/null | grep -cE 'upgradable|actualizable' || true
+    count_upgrades
 }
 
 count_backports() {
-    local suite="${1:-trixie-backports}"
-    apt list --upgradable -t "$suite" 2>/dev/null | grep -cE 'upgradable|actualizable' || true
+    count_upgrades "${1:-trixie-backports}"
 }
 
 DEB=0
