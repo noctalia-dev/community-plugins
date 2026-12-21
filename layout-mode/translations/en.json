@@ -1,0 +1,18 @@
+{
+  "settings": {
+    "view": {
+      "label": "View",
+      "description": "Single icon shows only the current layout. All icons shows every layout and highlights the active one; click an icon to switch to it.",
+      "single": "Single icon",
+      "all": "All icons"
+    },
+    "style": {
+      "label": "Style",
+      "description": "How the layout icons are drawn on the bar.",
+      "minimal": "Minimal: plain icons, active one larger",
+      "pill": "Pill: rounded track, active layout in a filled pill",
+      "chips": "Chips: each icon in its own tile, active tile filled",
+      "indicator": "Indicator: equal icons, accent bar marks the active one"
+    }
+  }
+}

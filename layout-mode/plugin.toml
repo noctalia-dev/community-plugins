@@ -1,0 +1,38 @@
+id = "jgarza/layout-mode"
+name = "Layout Mode"
+version = "1.2.0"
+plugin_api = 55
+author = "jgarza"
+license = "MIT"
+icon = "layout-columns"
+description = "Shows the focused Umbriel workspace's layout (scrolling, master, floating). Click to cycle."
+dependencies = ["umbriel"]
+tags = ["umbriel", "bar", "indicator"]
+
+[[widget]]
+id = "widget"
+entry = "widget.luau"
+
+[[widget.setting]]
+key = "view"
+type = "select"
+label_key = "settings.view.label"
+description_key = "settings.view.description"
+default = "single"
+options = [
+    { value = "single", label_key = "settings.view.single" },
+    { value = "all", label_key = "settings.view.all" },
+]
+
+[[widget.setting]]
+key = "style"
+type = "select"
+label_key = "settings.style.label"
+description_key = "settings.style.description"
+default = "minimal"
+options = [
+    { value = "minimal", label_key = "settings.style.minimal" },
+    { value = "pill", label_key = "settings.style.pill" },
+    { value = "chips", label_key = "settings.style.chips" },
+    { value = "indicator", label_key = "settings.style.indicator" },
+]
