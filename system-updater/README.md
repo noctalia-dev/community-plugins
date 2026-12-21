@@ -37,8 +37,9 @@ Other requirements are depend of update adapter. Plugin disables update adapter 
 APT update adapter requires `python3`, `apt-get`, `dpkg-query`, and `pkexec` to be installed into `$PATH`.
 
 - **Rootless refresh:** Checking for updates runs `apt-get update` against a user-owned cache (`$XDG_CACHE_HOME/noctalia/system-updater-apt`) so no password prompt is required during checks.
+- **New dependencies included, removals avoided:** Uses `apt-get upgrade --with-new-pkgs` so upgrades that require new dependencies are handled without automatically removing packages.
 - **Source-package grouping:** Related binary packages (such as multiarch `amd64` + `i386` updates) are grouped by source package and upgraded together when selected.
-- **Broken repository reporting:** Fatal `apt-get` errors fail the check with error lines prioritized; partial repository warnings (missing keys, unreachable mirrors, unsigned repos) are surfaced as an info banner while still listing valid updates.
+- **Kept-back & broken repository reporting:** Fatal `apt-get` errors fail the check with error lines prioritized; partial repository warnings (missing keys, unreachable mirrors, unsigned repos) and kept-back package counts are surfaced in the info banner while still listing valid updates.
 - **Reboot detection:** Detects `/var/run/reboot-required` (or `/run/reboot-required`) and shows a **Reboot** action button.
 - **Note:** On Debian/Ubuntu/Mint systems where `pkgcli` is not installed, `PackageKit` disables itself automatically and `APT` handles system updates. If both `pkgcli` and `apt-get` are available, disable one of them in Settings to avoid duplicate entries.
 

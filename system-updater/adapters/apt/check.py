@@ -120,7 +120,7 @@ def refresh_indices(apt_opts, env):
 
 def get_upgradable_packages(apt_opts, env):
     proc = subprocess.run(
-        ["apt-get", "-s", *apt_opts, "upgrade"],
+        ["apt-get", "-s", *apt_opts, "upgrade", "--with-new-pkgs"],
         capture_output=True,
         text=True,
         env=env,
@@ -134,11 +134,22 @@ def get_upgradable_packages(apt_opts, env):
         sys.exit(1)
 
     parsed = []
-    for line in proc.stdout.splitlines():
-        match = INST_RE.match(line.strip())
+    kept_back = []
+    in_kept_back = False
+    for raw_line in proc.stdout.splitlines():
+        stripped = raw_line.strip()
+        if in_kept_back:
+            if raw_line.startswith((" ", "\t")) and stripped:
+                kept_back.extend(stripped.split())
+                continue
+            in_kept_back = False
+        if stripped.startswith("The following packages have been kept back:"):
+            in_kept_back = True
+            continue
+        match = INST_RE.match(stripped)
         if match:
             parsed.append(match.groups())
-    return parsed
+    return parsed, len(kept_back)
 
 
 def get_package_metadata(pkg_names, env):
@@ -287,10 +298,17 @@ def apt_updates():
     apt_opts = _prepare_cache_opts()
 
     repo_warning = refresh_indices(apt_opts, env)
-    parsed = get_upgradable_packages(apt_opts, env)
+    parsed, kept_back_count = get_upgradable_packages(apt_opts, env)
     by_exact, by_base = get_package_metadata([item[0] for item in parsed], env)
     lookup_icon = _make_icon_lookup()
     updates = _build_updates_list(parsed, by_exact, by_base, lookup_icon)
+
+    notes = []
+    if repo_warning:
+        notes.append(repo_warning)
+    if kept_back_count > 0:
+        noun = "package" if kept_back_count == 1 else "packages"
+        notes.append(f"{kept_back_count} {noun} kept back (may require manual review).")
 
     reboot_required = any(os.path.exists(path) for path in REBOOT_REQUIRED_PATHS)
     result = {"info": "", "updates": updates}
@@ -303,13 +321,13 @@ def apt_updates():
                 "command": "reboot",
             }
         ]
-        if repo_warning:
-            result["info"] = f"System restart required to complete updates. {repo_warning}"
+        if notes:
+            result["info"] = " ".join(["System restart required to complete updates.", *notes])
         else:
             result["info"] = "System restart required to complete updates."
             result["info_key"] = "info_reboot_required"
-    elif repo_warning:
-        result["info"] = repo_warning
+    elif notes:
+        result["info"] = " ".join(notes)
 
     return result
 

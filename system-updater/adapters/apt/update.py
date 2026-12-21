@@ -22,7 +22,7 @@ def _run_update(env):
 
 def _get_upgradable_ids(env):
     proc = subprocess.run(
-        ["apt-get", "-s", "upgrade"],
+        ["apt-get", "-s", "upgrade", "--with-new-pkgs"],
         capture_output=True,
         text=True,
         env=env,
@@ -105,7 +105,7 @@ def main():
         cmd = ["apt-get"]
         if args.dry_run:
             cmd.append("-s")
-        cmd.extend(["upgrade", "-y"])
+        cmd.extend(["upgrade", "--with-new-pkgs", "-y"])
         sys.exit(subprocess.run(cmd, env=env).returncode)
 
     upgradable_ids = _get_upgradable_ids(env)
