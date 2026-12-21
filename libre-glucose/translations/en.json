@@ -1,0 +1,64 @@
+{
+  "title": "Libre Glucose",
+  "settings": {
+    "email": {
+      "label": "LibreLinkUp email",
+      "description": "Email of your LibreLinkUp (follower) account. The password is read from the keyring (see README)."
+    },
+    "patient_id": {
+      "label": "Patient ID",
+      "description": "Leave empty to use the first connection your account follows."
+    },
+    "poll_seconds": {
+      "label": "Poll interval (seconds)",
+      "description": "How often to ask LibreLinkUp for a new reading."
+    },
+    "stale_minutes": {
+      "label": "Stale after (minutes)",
+      "description": "Grey out the widget when the latest reading is older than this."
+    },
+    "units": {
+      "label": "Displayed units",
+      "description": "Thresholds below are always in mmol/L.",
+      "options": {
+        "mmol": "mmol/L",
+        "mgdl": "mg/dL"
+      }
+    },
+    "color_style": {
+      "label": "Colour style",
+      "description": "Colour the value and arrow, or fill the widget background.",
+      "options": {
+        "text": "Coloured text",
+        "background": "Coloured background"
+      }
+    },
+    "low": {
+      "label": "Low below (mmol/L)",
+      "description": "Readings below this are shown in the low colour."
+    },
+    "high": {
+      "label": "High from (mmol/L)",
+      "description": "Readings at or above this are shown in the high colour."
+    },
+    "very_high": {
+      "label": "Very high from (mmol/L)",
+      "description": "Readings at or above this are shown in the very-high colour."
+    },
+    "color_low": {
+      "label": "Low colour"
+    },
+    "color_in_range": {
+      "label": "In-range colour"
+    },
+    "color_high": {
+      "label": "High colour"
+    },
+    "color_very_high": {
+      "label": "Very-high colour"
+    },
+    "color_stale": {
+      "label": "No-data colour"
+    }
+  }
+}
