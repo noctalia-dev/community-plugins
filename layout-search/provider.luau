@@ -38,6 +38,7 @@ local MIN_FUZZY_DENSITY = 0.45
 -- Soft wall-clock budget guard for very large app lists (300+ entries).
 local hasClock = type(os) == "table" and type(os.clock) == "function"
 local QUERY_BUDGET_SECONDS = 0.014
+local FUZZY_BUDGET_SECONDS = 0.008
 
 local lastQuery: string? = nil
 local usageMap: { [string]: number } = {}
@@ -317,16 +318,34 @@ local function splitExecWords(cmd: string): { string }
   return args
 end
 
+-- Extract the first UTF-8 codepoint (1..4 bytes) for accurate prefiltering.
+local function firstUtf8Char(s: string): string
+  if s == "" then
+    return ""
+  end
+  local b = string.byte(s, 1)
+  if b < 0x80 then
+    return string.sub(s, 1, 1)
+  elseif b < 0xE0 then
+    return string.sub(s, 1, 2)
+  elseif b < 0xF0 then
+    return string.sub(s, 1, 3)
+  end
+  return string.sub(s, 1, 4)
+end
+
 -- Returns true if Noctalia's built-in AppProvider (ASCII lowercase + fzy) already matches.
 local function nativeAppProviderMatches(rawAsciiLower: string, entry): boolean
   local patLen = #rawAsciiLower
   if patLen == 0 then
     return false
   end
-  local firstByte = string.sub(rawAsciiLower, 1, 1)
+  -- Both rawAsciiLower and nativeFields are ASCII-lowercased only (non-ASCII case preserved),
+  -- matching AppProvider's byte-level fzy comparison.
+  local firstChar = firstUtf8Char(rawAsciiLower)
   if entry.nativeFields ~= nil then
     for _, field in ipairs(entry.nativeFields) do
-      if #field >= patLen and string.find(field, firstByte, 1, true) ~= nil then
+      if #field >= patLen and string.find(field, firstChar, 1, true) ~= nil then
         if noctalia.fuzzyScore(rawAsciiLower, field) ~= nil then
           return true
         end
@@ -334,13 +353,13 @@ local function nativeAppProviderMatches(rawAsciiLower: string, entry): boolean
     end
   end
   local idLower = entry.idLower
-  if #idLower >= patLen and string.find(idLower, firstByte, 1, true) ~= nil then
+  if #idLower >= patLen and string.find(idLower, firstChar, 1, true) ~= nil then
     if noctalia.fuzzyScore(rawAsciiLower, idLower) ~= nil then
       return true
     end
   end
   local execLower = entry.execLower
-  if #execLower >= patLen and string.find(execLower, firstByte, 1, true) ~= nil then
+  if #execLower >= patLen and string.find(execLower, firstChar, 1, true) ~= nil then
     if noctalia.fuzzyScore(rawAsciiLower, execLower) ~= nil then
       return true
     end
@@ -412,7 +431,7 @@ local function matchNameAndTokens(
   end
 
   local useFuzzy = (allowFuzzy ~= false) and patCharLen >= MIN_FUZZY_LEN
-  local firstByte = if useFuzzy then string.sub(pattern, 1, 1) else ""
+  local firstChar = if useFuzzy then firstUtf8Char(pattern) else ""
   local bestKind: string? = nil
   local bestBonus = 0
 
@@ -433,7 +452,7 @@ local function matchNameAndTokens(
             bestKind = "inword"
             bestBonus = bonus
           end
-        elseif useFuzzy and bestKind == nil and string.find(tok, firstByte, 1, true) ~= nil then
+        elseif useFuzzy and bestKind == nil and string.find(tok, firstChar, 1, true) ~= nil then
           local s = noctalia.fuzzyScore(pattern, tok)
           if s ~= nil and s >= MIN_FUZZY_SCORE then
             local density = patCharLen / math.max(utf8_lower.len(tok), 1)
@@ -664,6 +683,7 @@ local function formatSubtitle(hint: string?, genericName: string): string
 end
 
 runQuery = function(text: string)
+  local callbackStart = if hasClock then os.clock() else 0
   lastQuery = text
   local entries = indexer.getEntries()
   local trimmed = trim(text)
@@ -677,14 +697,6 @@ runQuery = function(text: string)
     end
     launcher.setResults(text, {})
     return
-  end
-
-  if #entries > 0 then
-    if indexer.maybeRefresh(activeLocales, activeSysFull, activeSysLang, false) then
-      -- Background scan just started; onUpdated will re-run runQuery(lastQuery)
-      -- on a fresh callback budget once index_v2.json is updated.
-      return
-    end
   end
 
   local rawCharLen = utf8_lower.len(trimmed)
@@ -780,23 +792,28 @@ runQuery = function(text: string)
 
   local results = {}
   entryById = {}
-  local queryStart = if hasClock then os.clock() else 0
   local strongHits = 0
+  local fuzzyEnabled = true
 
   for idx, entry in ipairs(entries) do
-    if hasClock and (idx % 32 == 0) and (os.clock() - queryStart) > QUERY_BUDGET_SECONDS then
-      break
+    if hasClock and (idx % 16 == 0) then
+      local elapsed = os.clock() - callbackStart
+      if elapsed > QUERY_BUDGET_SECONDS then
+        break
+      elseif elapsed > FUZZY_BUDGET_SECONDS then
+        fuzzyEnabled = false
+      end
     end
     local score: number? = nil
     local hint: string? = nil
-    local allowFuzzy = strongHits < cfg.maxResults
+    local allowFuzzy = fuzzyEnabled and strongHits < cfg.maxResults
 
     -- 0. Custom aliases always take precedence (even if native AppProvider matches)
     local aliasKey = matchAlias(entry, aliasQueryCandidates)
     if aliasKey ~= nil then
       score = BASE_ALIAS
       hint = "★ " .. aliasKey
-    elseif not nativeAppProviderMatches(rawAsciiLower, entry) then
+    else
       score, hint = matchEntry(
         entry,
         rawUtf8Lower,
@@ -809,6 +826,11 @@ runQuery = function(text: string)
         queryTranslitHint,
         allowFuzzy
       )
+      -- Lazy deduplication: only probe AppProvider when matchEntry actually matched.
+      if score ~= nil and nativeAppProviderMatches(rawAsciiLower, entry) then
+        score = nil
+        hint = nil
+      end
     end
 
     if score ~= nil then
@@ -844,6 +866,10 @@ runQuery = function(text: string)
   end
 
   launcher.setResults(text, results)
+
+  if not hasClock or (os.clock() - callbackStart) < QUERY_BUDGET_SECONDS then
+    indexer.maybeRefresh(activeLocales, activeSysFull, activeSysLang, false)
+  end
 end
 
 function onQuery(text)
