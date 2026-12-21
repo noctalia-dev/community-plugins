@@ -1146,7 +1146,7 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
       lastSubdirs = checkSubdirs or {}
       lastCheckTime = now
       lastScanTime = now
-      if #entries == 0 then
+      if #entries == 0 or activeLocalesKey ~= localesKey or activeDesktopEnvKey ~= liveDesktopEnvKey then
         entries = cachedEntries
         activeLocalesKey = localesKey
         activeDesktopEnvKey = liveDesktopEnvKey

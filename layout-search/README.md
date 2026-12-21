@@ -51,7 +51,7 @@ Bidirectional mapping against US QWERTY is built in for:
 
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
-| `primary_layout` | `select` | `"auto"` | Primary layout mapped against US QWERTY. `auto` detects it from `LC_ALL` / `LC_MESSAGES` / `LANG` and falls back to the query's script (Cyrillic, Greek, Hebrew, Arabic) on English locales; `none` disables layout swapping. |
+| `primary_layout` | `select` | `"auto"` | Primary layout mapped against US QWERTY. `auto` detects it from `LANGUAGE` / `LC_ALL` / `LC_MESSAGES` / `LANG` and falls back to the query's script (Cyrillic, Greek, Hebrew, Arabic) on English locales; `none` disables layout swapping. |
 | `enable_translit` | `bool` | `true` | Enable bidirectional Cyrillic (RU/UK/BE) and Greek transliteration. |
 | `enable_diacritics` | `bool` | `true` | Fold accented and umlauted characters to plain ASCII equivalents (including `ä/ö/ü` → `ae/oe/ue`). |
 | `enable_utf8_case` | `bool` | `true` | Enable UTF-8 case-insensitive fallback for non-ASCII names missed by ASCII-only matching. |

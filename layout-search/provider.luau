@@ -500,6 +500,9 @@ local function matchNameAndTokens(
     return nil, 0
   end
 
+  local bestKind: string? = nil
+  local bestBonus = 0
+
   if fullName ~= "" then
     local pos = string.find(fullName, pattern, 1, true)
     if pos == 1 then
@@ -508,16 +511,17 @@ local function matchNameAndTokens(
     elseif pos ~= nil and pos > 1 and string.byte(fullName, pos - 1) == 32 then
       local afterPos = pos + patByteLen
       local isWordEnd = afterPos > #fullName or string.byte(fullName, afterPos) == 32
-      return "word_prefix", BOOST_WORD_PREFIX + (if isWordEnd then 15 else 0)
+      if isWordEnd then
+        return "word_prefix", BOOST_WORD_PREFIX + 15
+      end
+      bestKind = "word_prefix"
+      bestBonus = BOOST_WORD_PREFIX
     end
   end
 
   if type(tokens) ~= "table" or #tokens == 0 then
-    return nil, 0
+    return bestKind, bestBonus
   end
-
-  local bestKind: string? = nil
-  local bestBonus = 0
 
   for i = 1, #tokens do
     local tok = tokens[i]

@@ -246,7 +246,7 @@ local function detectPrimaryLanguage(): string
         end
         raw = utf8_lower.trim(raw)
         if raw == "C" or raw == "POSIX" then
-          break
+          return "en"
         end
         if raw ~= "" then
           local us = string.find(raw, "_", 1, true)
@@ -368,6 +368,7 @@ function M.getActiveLocales(activeLayoutIds: { string }): ({ string }, string, s
 
   local languageEnv = if effClean == "C" or effClean == "POSIX" then nil else noctalia.getenv("LANGUAGE")
   local hasLanguagePrimary = false
+  local stoppedAtC = false
   if languageEnv ~= nil and languageEnv ~= "" then
     local len = #languageEnv
     local pos = 1
@@ -387,6 +388,7 @@ function M.getActiveLocales(activeLayoutIds: { string }): ({ string }, string, s
       end
       raw = utf8_lower.trim(raw)
       if raw == "C" or raw == "POSIX" then
+        stoppedAtC = true
         break
       end
       if raw ~= "" then
@@ -427,16 +429,18 @@ function M.getActiveLocales(activeLayoutIds: { string }): ({ string }, string, s
     end
   end
 
-  addDisplay(sysFull)
-  if sysFull ~= sysLang then
-    local at = string.find(sysFull, "@", 1, true)
-    if at ~= nil then
-      local mod = string.sub(sysFull, at)
-      local noMod = string.sub(sysFull, 1, at - 1)
-      addDisplay(sysLang .. mod)
-      addDisplay(noMod)
+  if not stoppedAtC then
+    addDisplay(sysFull)
+    if sysFull ~= sysLang then
+      local at = string.find(sysFull, "@", 1, true)
+      if at ~= nil then
+        local mod = string.sub(sysFull, at)
+        local noMod = string.sub(sysFull, 1, at - 1)
+        addDisplay(sysLang .. mod)
+        addDisplay(noMod)
+      end
+      addDisplay(sysLang)
     end
-    addDisplay(sysLang)
   end
   addDisplay("en")
 
