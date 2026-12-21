@@ -1,13 +1,14 @@
 # System Updates Manager
 
-Manage system updates inside the noctalia panel. Currently supported PackageKit, Flatpak, Cargo, pipx, Gear Lever, and XBPS.
+Manage system updates inside the noctalia panel. Currently supported APT, PackageKit, Flatpak, Cargo, pipx, Gear Lever, and XBPS.
 
 # Features
 
-* Check updates with [PackageKit](https://www.freedesktop.org/software/PackageKit), [Flatpak](https://flatpak.org/), [Cargo](https://doc.rust-lang.org/cargo/), [pipx](https://pipx.pypa.io/latest/index.html), [Gear Lever](https://gearlever.mijorus.it/), and [XBPS](https://github.com/void-linux/xbps).
+* Check updates with [APT](https://wiki.debian.org/Apt), [PackageKit](https://www.freedesktop.org/software/PackageKit), [Flatpak](https://flatpak.org/), [Cargo](https://doc.rust-lang.org/cargo/), [pipx](https://pipx.pypa.io/latest/index.html), [Gear Lever](https://gearlever.mijorus.it/), and [XBPS](https://github.com/void-linux/xbps).
 * Extensible with user created adapters
-* Support for offline updates with PackageKit
-* Single package update is supported
+* Live package search/filter bar in the panel (matches name, ID, description, and optional `search_terms`)
+* Support for offline updates with PackageKit and reboot-required detection with APT
+* Single package update is supported (and source-package group updates with APT)
 * Show brief package information: Name, description, installed version, updated version
 * Show application icon if found
 * Show number of pending packages in the bar widget
@@ -30,6 +31,16 @@ pip install pycairo PyGObject
 ```
 
 Other requirements are depend of update adapter. Plugin disables update adapter if any of its own dependences are not installed.
+
+### APT
+
+APT update adapter requires `python3`, `apt-get`, `dpkg-query`, and `pkexec` to be installed into `$PATH`.
+
+- **Rootless refresh:** Checking for updates runs `apt-get update` against a user-owned cache (`$XDG_CACHE_HOME/noctalia/system-updater-apt`) so no password prompt is required during checks.
+- **Source-package grouping:** Related binary packages (such as multiarch `amd64` + `i386` updates) are grouped by source package and upgraded together when selected.
+- **Broken repository reporting:** Fatal `apt-get` errors fail the check with error lines prioritized; partial repository warnings (missing keys, unreachable mirrors, unsigned repos) are surfaced as an info banner while still listing valid updates.
+- **Reboot detection:** Detects `/var/run/reboot-required` (or `/run/reboot-required`) and shows a **Reboot** action button.
+- **Note:** On Debian/Ubuntu/Mint systems where `pkgcli` is not installed, `PackageKit` disables itself automatically and `APT` handles system updates. If both `pkgcli` and `apt-get` are available, disable one of them in Settings to avoid duplicate entries.
 
 ### PackageKit
 
@@ -75,6 +86,7 @@ noctalia msg panel-toggle tordex/system-updater:panel
 
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
+| `enable_apt` | `bool` | `true` | Enable the APT adapter for managing Debian/Ubuntu system updates. |
 | `enable_packagekit` | `bool` | `true` | Enable the PackageKit adapter for managing system updates. |
 | `enable_flatpak` | `bool` | `true` | Enable the Flatpak adapter for managing system updates. |
 | `enable_cargo` | `bool` | `true` | Enable the Cargo adapter for managing system updates. |
@@ -186,3 +198,4 @@ Actions are the spesial buttons shown after update checking. `adapter.json` has 
 | `updates.description` | `string` | (optional) The description of the package |
 | `updates.from_version` | `string` | (optional) The current version of the package |
 | `updates.to_version` | `string` | (optional) The new version of the package |
+| `updates.search_terms` | `string` | (optional) Extra text matched by the panel search bar (e.g. member package names for grouped updates) |
