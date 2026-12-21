@@ -66,7 +66,7 @@ local function clientRow(client)
     gap = 10,
     paddingH = 14,
     paddingV = 10,
-    fill = "surface_container",
+    fill = "surface_container/0.35",
     radius = 10,
   }, {
     ui.glyph({ name = "device-mobile", size = 18, color = "primary" }),
@@ -120,7 +120,7 @@ render = function()
     ui.row({
       align = "center",
       gap = 10,
-      fill = "surface_container",
+      fill = "surface_container/0.45",
       radius = 10,
       padding = 12,
     }, {
@@ -178,7 +178,7 @@ render = function()
     table.insert(children, ui.scroll({ flexGrow = 1, gap = 8 }, listChildren))
   end
 
-  panel.render(ui.column({ flexGrow = 1, gap = 12, fill = "surface", padding = 14, radius = 12 }, children))
+  panel.render(ui.column({ flexGrow = 1, gap = 12 }, children))
 end
 
 noctalia.state.watch("hotspot_status", function(value)
