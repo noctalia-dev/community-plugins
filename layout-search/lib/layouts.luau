@@ -203,6 +203,66 @@ function M.detectSystemLocale(): (string, string)
   return full, lang
 end
 
+-- Extracts the effective locale from LC_ALL / LC_MESSAGES / LANG (stripped of @modifier and .codeset).
+local function getEffectiveLocaleClean(): string
+  local lcAllEnv = noctalia.getenv("LC_ALL")
+  local lcMsgEnv = noctalia.getenv("LC_MESSAGES")
+  local langEnv = noctalia.getenv("LANG")
+  local effLocale = if lcAllEnv ~= nil and lcAllEnv ~= ""
+    then lcAllEnv
+    elseif lcMsgEnv ~= nil and lcMsgEnv ~= ""
+    then lcMsgEnv
+    else langEnv
+  if effLocale == nil or effLocale == "" then
+    return ""
+  end
+  local at = string.find(effLocale, "@", 1, true)
+  local clean = if at ~= nil then string.sub(effLocale, 1, at - 1) else effLocale
+  local dot = string.find(clean, ".", 1, true)
+  clean = if dot ~= nil then string.sub(clean, 1, dot - 1) else clean
+  return utf8_lower.trim(clean)
+end
+
+-- Returns the primary language code considering LANGUAGE (unless effective locale is C/POSIX
+-- or the first LANGUAGE entry is C/POSIX), falling back to detectSystemLocale().
+local function detectPrimaryLanguage(): string
+  local effClean = getEffectiveLocaleClean()
+  if effClean ~= "C" and effClean ~= "POSIX" then
+    local languageEnv = noctalia.getenv("LANGUAGE")
+    if languageEnv ~= nil and languageEnv ~= "" then
+      local len = #languageEnv
+      local pos = 1
+      while pos <= len do
+        local colon = string.find(languageEnv, ":", pos, true)
+        local segEnd = if colon ~= nil then colon - 1 else len
+        local raw = string.sub(languageEnv, pos, segEnd)
+        local at = string.find(raw, "@", 1, true)
+        if at ~= nil then
+          raw = string.sub(raw, 1, at - 1)
+        end
+        local dot = string.find(raw, ".", 1, true)
+        if dot ~= nil then
+          raw = string.sub(raw, 1, dot - 1)
+        end
+        raw = utf8_lower.trim(raw)
+        if raw == "C" or raw == "POSIX" then
+          break
+        end
+        if raw ~= "" then
+          local us = string.find(raw, "_", 1, true)
+          return if us ~= nil then string.lower(string.sub(raw, 1, us - 1)) else string.lower(raw)
+        end
+        if colon == nil then
+          break
+        end
+        pos = colon + 1
+      end
+    end
+  end
+  local _, lang = M.detectSystemLocale()
+  return lang
+end
+
 -- Resolves active layout IDs from primary_layout ("auto", "none", or layout id) + extra_layouts.
 function M.resolveActiveLayouts(primaryLayout: string?, extraLayouts: { string }?): { string }
   local ids = {}
@@ -221,7 +281,7 @@ function M.resolveActiveLayouts(primaryLayout: string?, extraLayouts: { string }
 
   local primary = if primaryLayout ~= nil and primaryLayout ~= "" then string.lower(primaryLayout) else "auto"
   if primary == "auto" then
-    local _, lang = M.detectSystemLocale()
+    local lang = detectPrimaryLanguage()
     if M.LAYOUTS[lang] ~= nil then
       add(lang)
     end
@@ -240,10 +300,9 @@ function M.resolveActiveLayouts(primaryLayout: string?, extraLayouts: { string }
   return ids
 end
 
--- Returns true if the detected system locale maps directly to a built-in layout.
+-- Returns true if the detected primary language (respecting LANGUAGE) maps directly to a built-in layout.
 function M.hasLocaleLayout(): boolean
-  local _, lang = M.detectSystemLocale()
-  return M.LAYOUTS[lang] ~= nil
+  return M.LAYOUTS[detectPrimaryLanguage()] ~= nil
 end
 
 -- Detects likely layout IDs from the script of a lowered query.
@@ -305,22 +364,7 @@ function M.getActiveLocales(activeLayoutIds: { string }): ({ string }, string, s
     end
   end
 
-  local lcAllEnv = noctalia.getenv("LC_ALL")
-  local lcMsgEnv = noctalia.getenv("LC_MESSAGES")
-  local langEnv = noctalia.getenv("LANG")
-  local effLocale = if lcAllEnv ~= nil and lcAllEnv ~= ""
-    then lcAllEnv
-    elseif lcMsgEnv ~= nil and lcMsgEnv ~= ""
-    then lcMsgEnv
-    else langEnv
-  local effClean = ""
-  if effLocale ~= nil and effLocale ~= "" then
-    local at = string.find(effLocale, "@", 1, true)
-    effClean = if at ~= nil then string.sub(effLocale, 1, at - 1) else effLocale
-    local dot = string.find(effClean, ".", 1, true)
-    effClean = if dot ~= nil then string.sub(effClean, 1, dot - 1) else effClean
-    effClean = utf8_lower.trim(effClean)
-  end
+  local effClean = getEffectiveLocaleClean()
 
   local languageEnv = if effClean == "C" or effClean == "POSIX" then nil else noctalia.getenv("LANGUAGE")
   local hasLanguagePrimary = false

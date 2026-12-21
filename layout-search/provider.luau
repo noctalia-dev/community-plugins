@@ -506,7 +506,9 @@ local function matchNameAndTokens(
       local exactBonus = if #fullName == patByteLen then 20 else 0
       return "prefix", BOOST_FULL_PREFIX + exactBonus
     elseif pos ~= nil and pos > 1 and string.byte(fullName, pos - 1) == 32 then
-      return "word_prefix", BOOST_WORD_PREFIX
+      local afterPos = pos + patByteLen
+      local isWordEnd = afterPos > #fullName or string.byte(fullName, afterPos) == 32
+      return "word_prefix", BOOST_WORD_PREFIX + (if isWordEnd then 15 else 0)
     end
   end
 
@@ -635,7 +637,9 @@ local function scoreNameFields(
         if best == nil or s > best then
           best = s
         end
-        break
+        if exactBonus > 0 then
+          break
+        end
       end
     end
   end
@@ -650,7 +654,9 @@ local function scoreNameFields(
         if best == nil or s > best then
           best = s
         end
-        break
+        if exactBonus > 0 then
+          break
+        end
       end
     end
   end

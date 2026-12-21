@@ -125,6 +125,17 @@ local function getCurrentDesktops(): { [string]: boolean }
   return set
 end
 
+local function desktopEnvKey(current: { [string]: boolean }): string
+  local keys: { string } = {}
+  for k, v in pairs(current) do
+    if v then
+      table.insert(keys, k)
+    end
+  end
+  table.sort(keys)
+  return table.concat(keys, ",")
+end
+
 local function desktopMatchesEnv(onlyShowIn: { string }, notShowIn: { string }, current: { [string]: boolean }): boolean
   if #onlyShowIn > 0 then
     local matched = false
@@ -371,6 +382,7 @@ local function parseDesktopContent(
   local entryType = ""
   local baseName = ""
   local locNames: { [string]: string } = {}
+  local extraLocNames: { string } = {}
   local baseGeneric = ""
   local locGenerics: { [string]: string } = {}
   local keywordsRaw = ""
@@ -430,13 +442,15 @@ local function parseDesktopContent(
               elseif klen > 6 and string.sub(key, 1, 5) == "Name[" and string.byte(key, klen) == 93 then
                 local rawTag = string.sub(key, 6, klen - 1)
                 local normTag, langOnly = normalizeLocaleTag(rawTag)
-                if activeLocaleSet[normTag] or activeLocaleSet[langOnly] then
+                if activeLocaleSet[normTag] then
                   local val = trimRange(content, eq + 1, lineEnd)
                   if val ~= "" then
                     locNames[normTag] = val
-                    if normTag ~= langOnly and locNames[langOnly] == nil then
-                      locNames[langOnly] = val
-                    end
+                  end
+                elseif activeLocaleSet[langOnly] then
+                  local val = trimRange(content, eq + 1, lineEnd)
+                  if val ~= "" then
+                    table.insert(extraLocNames, val)
                   end
                 end
               end
@@ -445,14 +459,11 @@ local function parseDesktopContent(
                 baseGeneric = trimRange(content, eq + 1, lineEnd)
               elseif klen > 13 and string.sub(key, 1, 12) == "GenericName[" and string.byte(key, klen) == 93 then
                 local rawTag = string.sub(key, 13, klen - 1)
-                local normTag, langOnly = normalizeLocaleTag(rawTag)
-                if activeLocaleSet[normTag] or activeLocaleSet[langOnly] then
+                local normTag = normalizeLocaleTag(rawTag)
+                if activeLocaleSet[normTag] then
                   local val = trimRange(content, eq + 1, lineEnd)
                   if val ~= "" then
                     locGenerics[normTag] = val
-                    if normTag ~= langOnly and locGenerics[langOnly] == nil then
-                      locGenerics[langOnly] = val
-                    end
                   end
                 end
               end
@@ -582,6 +593,9 @@ local function parseDesktopContent(
   registerName(displayName, false)
   registerName(baseName, true)
   for _, val in pairs(locNames) do
+    registerName(val, true)
+  end
+  for _, val in ipairs(extraLocNames) do
     registerName(val, true)
   end
 
@@ -777,6 +791,8 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
   local lastScanTime = 0
   local buildLocalesKey = ""
   local activeLocalesKey = ""
+  local buildDesktopEnvKey = ""
+  local activeDesktopEnvKey = ""
   local activeLocaleSet: { [string]: boolean } = {}
   local activeDisplayLocales: { string } = { "en" }
   local currentDesktops: { [string]: boolean } = {}
@@ -802,6 +818,7 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
     local ok, encoded = pcall(noctalia.json.encode, {
       version = CACHE_VERSION,
       locales_key = activeLocalesKey,
+      desktop_env = activeDesktopEnvKey,
       dir_mtimes = lastMtimes,
       dir_sigs = lastSigs,
       subdirs = lastSubdirs,
@@ -812,21 +829,21 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
     end
   end
 
-  local function loadCache(): (string?, { [string]: number }?, { [string]: string }?, { string }?, { DesktopEntry }?)
+  local function loadCache(): (string?, string?, { [string]: number }?, { [string]: string }?, { string }?, { DesktopEntry }?)
     local path = cachePath()
     if path == nil then
-      return nil, nil, nil, nil, nil
+      return nil, nil, nil, nil, nil, nil
     end
     local raw = noctalia.readFile(path)
     if raw == nil or raw == "" then
-      return nil, nil, nil, nil, nil
+      return nil, nil, nil, nil, nil, nil
     end
     local ok, decoded = pcall(noctalia.json.decode, raw)
     if not ok or type(decoded) ~= "table" then
-      return nil, nil, nil, nil, nil
+      return nil, nil, nil, nil, nil, nil
     end
     if decoded.version ~= CACHE_VERSION or type(decoded.entries) ~= "table" then
-      return nil, nil, nil, nil, nil
+      return nil, nil, nil, nil, nil, nil
     end
     local rawEntries = decoded.entries
     local hydrated: { DesktopEntry } = table.create(#rawEntries)
@@ -835,9 +852,10 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
         table.insert(hydrated, hydrateEntry(rawEntries[i]))
       end
     end
+    local desktopEnv = if type(decoded.desktop_env) == "string" then decoded.desktop_env else nil
     local subdirs = if type(decoded.subdirs) == "table" then decoded.subdirs else nil
     local sigs = if type(decoded.dir_sigs) == "table" then decoded.dir_sigs else nil
-    return decoded.locales_key, decoded.dir_mtimes, sigs, subdirs, hydrated
+    return decoded.locales_key, desktopEnv, decoded.dir_mtimes, sigs, subdirs, hydrated
   end
 
   local pumpBatch: () -> ()
@@ -861,6 +879,7 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
     buildSigs = {}
     buildSubdirs = {}
     buildLocalesKey = ""
+    buildDesktopEnvKey = ""
     seenIds = {}
     tryExecCache = {}
     nextIndex = 1
@@ -886,6 +905,7 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
     scanStartedAt = 0
     entries = buildEntries
     activeLocalesKey = buildLocalesKey
+    activeDesktopEnvKey = buildDesktopEnvKey
     lastMtimes = buildMtimes
     lastSigs = buildSigs
     lastSubdirs = buildSubdirs
@@ -1071,14 +1091,17 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
       end
       return
     end
+    local liveDesktops = getCurrentDesktops()
+    local liveDesktopEnvKey = desktopEnvKey(liveDesktops)
     local cachedLocalesKey: string? = nil
+    local cachedDesktopEnv: string? = nil
     local cachedMtimes: { [string]: number }? = nil
     local cachedSigs: { [string]: string }? = nil
     local cachedSubdirs: { string }? = nil
     local cachedEntries: { DesktopEntry }? = nil
 
     if not force or #entries == 0 then
-      cachedLocalesKey, cachedMtimes, cachedSigs, cachedSubdirs, cachedEntries = loadCache()
+      cachedLocalesKey, cachedDesktopEnv, cachedMtimes, cachedSigs, cachedSubdirs, cachedEntries = loadCache()
     end
 
     local snap: DirSnapshot
@@ -1096,9 +1119,15 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
       }
     end
 
-    if cachedEntries ~= nil and #entries == 0 and cachedLocalesKey == localesKey then
+    if
+      cachedEntries ~= nil
+      and #entries == 0
+      and cachedLocalesKey == localesKey
+      and cachedDesktopEnv == liveDesktopEnvKey
+    then
       entries = cachedEntries
       activeLocalesKey = cachedLocalesKey or ""
+      activeDesktopEnvKey = liveDesktopEnvKey
       if onUpdated ~= nil then
         onUpdated(entries)
       end
@@ -1108,6 +1137,7 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
       not force
       and cachedEntries ~= nil
       and cachedLocalesKey == localesKey
+      and cachedDesktopEnv == liveDesktopEnvKey
       and mapsEqual(cachedMtimes, snap.mtimes)
       and mapsEqual(cachedSigs, snap.sigs)
     then
@@ -1119,6 +1149,7 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
       if #entries == 0 then
         entries = cachedEntries
         activeLocalesKey = localesKey
+        activeDesktopEnvKey = liveDesktopEnvKey
         if onUpdated ~= nil then
           onUpdated(entries)
         end
@@ -1138,12 +1169,13 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
     pendingRescan = false
     pendingRescanOpts = nil
     buildLocalesKey = localesKey
+    buildDesktopEnvKey = liveDesktopEnvKey
     activeLocaleSet = {}
     for _, loc in ipairs(locales) do
       activeLocaleSet[loc] = true
     end
     activeDisplayLocales = displayLocales
-    currentDesktops = getCurrentDesktops()
+    currentDesktops = liveDesktops
     tryExecCache = {}
     buildSubdirs = discoveredSubdirs
     buildMtimes = scanMtimes

@@ -350,7 +350,7 @@ function M.hasLatin(s: string): boolean
   return string.find(s, "[A-Za-z]") ~= nil
 end
 
--- O(n) tokenizer splitting on ASCII whitespace and punctuation while keeping UTF-8 letters intact.
+-- O(n) tokenizer splitting on ASCII and common Unicode whitespace/punctuation while keeping letters intact.
 function M.tokenize(lowerText: string): { string }
   local tokens = {}
   local len = #lowerText
@@ -358,10 +358,41 @@ function M.tokenize(lowerText: string): { string }
   local tokStart = 0
   while i <= len do
     local b = string.byte(lowerText, i)
-    local isWord = (b >= 128)
-      or (b >= 97 and b <= 122) -- a-z
-      or (b >= 65 and b <= 90)  -- A-Z
-      or (b >= 48 and b <= 57)  -- 0-9
+    local step = 1
+    local isWord = false
+    if b < 128 then
+      isWord = (b >= 97 and b <= 122) -- a-z
+        or (b >= 65 and b <= 90) -- A-Z
+        or (b >= 48 and b <= 57) -- 0-9
+    elseif b >= 0xF0 then
+      step = 4
+      isWord = true
+    elseif b >= 0xE0 then
+      step = 3
+      isWord = true
+      if b == 0xE2 and i + 2 <= len then
+        local b2, b3 = string.byte(lowerText, i + 1, i + 2)
+        if
+          (b2 == 0x80 and b3 >= 0x80 and b3 <= 0xBF) -- U+2000..U+203F (– — ‘ ’ “ ” • … ‹ ›)
+          or (b2 == 0x81 and b3 >= 0x80 and b3 <= 0xAF) -- U+2040..U+206F
+          or (b2 == 0x84 and b3 == 0xA2) -- ™
+        then
+          isWord = false
+        end
+      end
+    elseif b >= 0xC0 then
+      step = 2
+      isWord = true
+      if b == 0xC2 and i + 1 <= len then
+        local b2 = string.byte(lowerText, i + 1)
+        if b2 >= 0xA0 and b2 <= 0xBF then -- U+00A0..U+00BF (NBSP, «, », ®, ·, °)
+          isWord = false
+        end
+      end
+    else
+      isWord = false
+    end
+
     if isWord then
       if tokStart == 0 then
         tokStart = i
@@ -370,7 +401,7 @@ function M.tokenize(lowerText: string): { string }
       table.insert(tokens, string.sub(lowerText, tokStart, i - 1))
       tokStart = 0
     end
-    i += 1
+    i += step
   end
   if tokStart > 0 then
     table.insert(tokens, string.sub(lowerText, tokStart, len))
