@@ -269,9 +269,13 @@ function M.detectLayoutsFromQuery(lowerText: string): { string }
   return ids
 end
 
--- Returns ordered deduplicated locale codes used for parsing Name[xx] / GenericName[xx].
+-- Returns ordered deduplicated locale codes used for parsing Name[xx] / GenericName[xx],
+-- plus the highest-priority (fullLocale, langCode) pair for pickLocalizedValue.
+-- Follows GNU gettext priority: LANGUAGE (unless effective locale is C/POSIX) before LC_ALL/LC_MESSAGES/LANG.
 function M.getActiveLocales(activeLayoutIds: { string }): ({ string }, string, string)
   local sysFull, sysLang = M.detectSystemLocale()
+  local primaryFull = sysFull
+  local primaryLang = sysLang
   local locales = {}
   local seen: { [string]: boolean } = {}
 
@@ -282,9 +286,6 @@ function M.getActiveLocales(activeLayoutIds: { string }): ({ string }, string, s
     seen[code] = true
     table.insert(locales, code)
   end
-
-  add(sysFull)
-  add(sysLang)
 
   local lcAllEnv = noctalia.getenv("LC_ALL")
   local langEnv = noctalia.getenv("LANG")
@@ -299,6 +300,7 @@ function M.getActiveLocales(activeLayoutIds: { string }): ({ string }, string, s
   end
 
   local languageEnv = if effClean == "C" or effClean == "POSIX" then nil else noctalia.getenv("LANGUAGE")
+  local hasLanguagePrimary = false
   if languageEnv ~= nil and languageEnv ~= "" then
     local len = #languageEnv
     local pos = 1
@@ -322,7 +324,13 @@ function M.getActiveLocales(activeLayoutIds: { string }): ({ string }, string, s
         if us ~= nil then
           local lang = string.lower(string.sub(raw, 1, us - 1))
           local region = string.upper(string.sub(raw, us + 1))
-          add(lang .. "_" .. region .. mod)
+          local fullTag = lang .. "_" .. region .. mod
+          if not hasLanguagePrimary then
+            primaryFull = fullTag
+            primaryLang = lang
+            hasLanguagePrimary = true
+          end
+          add(fullTag)
           if mod ~= "" then
             add(lang .. mod)
           end
@@ -330,7 +338,13 @@ function M.getActiveLocales(activeLayoutIds: { string }): ({ string }, string, s
           add(lang)
         else
           local lang = string.lower(raw)
-          add(lang .. mod)
+          local fullTag = lang .. mod
+          if not hasLanguagePrimary then
+            primaryFull = fullTag
+            primaryLang = lang
+            hasLanguagePrimary = true
+          end
+          add(fullTag)
           add(lang)
         end
       end
@@ -341,6 +355,8 @@ function M.getActiveLocales(activeLayoutIds: { string }): ({ string }, string, s
     end
   end
 
+  add(sysFull)
+  add(sysLang)
   add("en")
 
   for _, id in ipairs(activeLayoutIds) do
@@ -350,7 +366,7 @@ function M.getActiveLocales(activeLayoutIds: { string }): ({ string }, string, s
     end
   end
 
-  return locales, sysFull, sysLang
+  return locales, primaryFull, primaryLang
 end
 
 local function convertWithMap(

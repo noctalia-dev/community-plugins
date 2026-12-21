@@ -134,7 +134,7 @@ function M.buildTerminalCommand(rawExec: string?): string
   local parts: { string } = table.create(#argv)
   for i = 1, #argv do
     local arg = argv[i]
-    if string.find(arg, "[%s'\"\\$`]") ~= nil then
+    if arg == "" or string.find(arg, "[^%w_%-%.%/:=@,+]") ~= nil then
       parts[i] = "'" .. string.gsub(arg, "'", "'\\''") .. "'"
     else
       parts[i] = arg
