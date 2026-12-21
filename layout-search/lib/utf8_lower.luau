@@ -37,6 +37,17 @@ local LOWER_MAP: { [string]: string } = {
   ["Ŗ"] = "ŗ", ["Ř"] = "ř", ["Ś"] = "ś", ["Ŝ"] = "ŝ", ["Ş"] = "ş", ["Š"] = "š", ["Ţ"] = "ţ",
   ["Ť"] = "ť", ["Ŧ"] = "ŧ", ["Ũ"] = "ũ", ["Ū"] = "ū", ["Ŭ"] = "ŭ", ["Ů"] = "ů", ["Ű"] = "ű",
   ["Ų"] = "ų", ["Ŵ"] = "ŵ", ["Ŷ"] = "ŷ", ["Ÿ"] = "ÿ", ["Ź"] = "ź", ["Ż"] = "ż", ["Ž"] = "ž",
+  -- Latin Extended-B (Romanian comma-below, Vietnamese horn)
+  ["Ș"] = "ș", ["Ț"] = "ț", ["Ơ"] = "ơ", ["Ư"] = "ư",
+  -- Vietnamese Latin Extended Additional (U+1EA0..U+1EF9)
+  ["Ạ"] = "ạ", ["Ả"] = "ả", ["Ấ"] = "ấ", ["Ầ"] = "ầ", ["Ẩ"] = "ẩ", ["Ẫ"] = "ẫ", ["Ậ"] = "ậ",
+  ["Ắ"] = "ắ", ["Ằ"] = "ằ", ["Ẳ"] = "ẳ", ["Ẵ"] = "ẵ", ["Ặ"] = "ặ",
+  ["Ẹ"] = "ẹ", ["Ẻ"] = "ẻ", ["Ẽ"] = "ẽ", ["Ế"] = "ế", ["Ề"] = "ề", ["Ể"] = "ể", ["Ễ"] = "ễ", ["Ệ"] = "ệ",
+  ["Ỉ"] = "ỉ", ["Ị"] = "ị",
+  ["Ọ"] = "ọ", ["Ỏ"] = "ỏ", ["Ố"] = "ố", ["Ồ"] = "ồ", ["Ổ"] = "ổ", ["Ỗ"] = "ỗ", ["Ộ"] = "ộ",
+  ["Ớ"] = "ớ", ["Ờ"] = "ờ", ["Ở"] = "ở", ["Ỡ"] = "ỡ", ["Ợ"] = "ợ",
+  ["Ụ"] = "ụ", ["Ủ"] = "ủ", ["Ứ"] = "ứ", ["Ừ"] = "ừ", ["Ử"] = "ử", ["Ữ"] = "ữ", ["Ự"] = "ự",
+  ["Ỳ"] = "ỳ", ["Ỵ"] = "ỵ", ["Ỷ"] = "ỷ", ["Ỹ"] = "ỹ",
 }
 
 -- Base diacritic folding (for lowercase UTF-8 input)
@@ -62,6 +73,19 @@ local DIACRITIC_MAP: { [string]: string } = {
   ["ϊ"] = "ι", ["ϋ"] = "υ", ["ΐ"] = "ι", ["ΰ"] = "υ", ["ς"] = "σ",
   -- Cyrillic diaeresis (optional fold so е/ё match cleanly in diacritic mode)
   ["ё"] = "е", ["ї"] = "и", ["ѝ"] = "и", ["ѐ"] = "е",
+  -- Latin Extended-B (Romanian comma-below, Vietnamese horn)
+  ["ș"] = "s", ["ț"] = "t", ["ơ"] = "o", ["ư"] = "u",
+  -- Vietnamese Latin Extended Additional (U+1EA0..U+1EF9)
+  ["ạ"] = "a", ["ả"] = "a", ["ấ"] = "a", ["ầ"] = "a", ["ẩ"] = "a", ["ẫ"] = "a", ["ậ"] = "a",
+  ["ắ"] = "a", ["ằ"] = "a", ["ẳ"] = "a", ["ẵ"] = "a", ["ặ"] = "a",
+  ["ẹ"] = "e", ["ẻ"] = "e", ["ẽ"] = "e", ["ế"] = "e", ["ề"] = "e", ["ể"] = "e", ["ễ"] = "e", ["ệ"] = "e",
+  ["ỉ"] = "i", ["ị"] = "i",
+  ["ọ"] = "o", ["ỏ"] = "o", ["ố"] = "o", ["ồ"] = "o", ["ổ"] = "o", ["ỗ"] = "o", ["ộ"] = "o",
+  ["ớ"] = "o", ["ờ"] = "o", ["ở"] = "o", ["ỡ"] = "o", ["ợ"] = "o",
+  ["ụ"] = "u", ["ủ"] = "u", ["ứ"] = "u", ["ừ"] = "u", ["ử"] = "u", ["ữ"] = "u", ["ự"] = "u",
+  ["ỳ"] = "y", ["ỵ"] = "y", ["ỷ"] = "y", ["ỹ"] = "y",
+  -- Arabic alef variants and alef maqsura normalization
+  ["أ"] = "ا", ["إ"] = "ا", ["آ"] = "ا", ["ى"] = "ي",
 }
 
 -- German umlaut digraph expansions (ä -> ae, ö -> oe, ü -> ue)
@@ -206,8 +230,28 @@ function M.lower(s: string): string
   return table.concat(chars)
 end
 
+-- Returns true if a UTF-8 codepoint slice should be stripped during folding:
+--   - Combining Diacritical Marks (U+0300..U+036F): 0xCC 0x80..0xBF, 0xCD 0x80..0xAF
+--   - Arabic tashkeel (U+064B..U+065F, U+0670) and tatweel (U+0640):
+--     0xD9 0x80, 0xD9 0x8B..0x9F, 0xD9 0xB0
+local function isCombiningMark(ch: string): boolean
+  if #ch ~= 2 then
+    return false
+  end
+  local b1, b2 = string.byte(ch, 1, 2)
+  if b1 == 0xCC then
+    return b2 >= 0x80 and b2 <= 0xBF
+  elseif b1 == 0xCD then
+    return b2 >= 0x80 and b2 <= 0xAF
+  elseif b1 == 0xD9 then
+    return b2 == 0x80 or (b2 >= 0x8B and b2 <= 0x9F) or b2 == 0xB0
+  end
+  return false
+end
+
 -- Folds accents/umlauts/diacritics on already-lowercased text.
 -- Returns the base folded string (e.g. "ü" -> "u", "ß" -> "ss", "é" -> "e").
+-- Also strips NFD combining diacritical marks (U+0300..U+036F).
 function M.foldDiacritics(lowerText: string): string
   if lowerText == "" then
     return ""
@@ -218,10 +262,16 @@ function M.foldDiacritics(lowerText: string): string
   local chars = M.splitChars(lowerText)
   local changed = false
   for idx = 1, #chars do
-    local mapped = DIACRITIC_MAP[chars[idx]]
-    if mapped ~= nil then
-      chars[idx] = mapped
+    local ch = chars[idx]
+    if isCombiningMark(ch) then
+      chars[idx] = ""
       changed = true
+    else
+      local mapped = DIACRITIC_MAP[ch]
+      if mapped ~= nil then
+        chars[idx] = mapped
+        changed = true
+      end
     end
   end
   if not changed then
@@ -240,14 +290,18 @@ function M.foldDiacriticsAlt(lowerText: string): string?
   local hasUmlaut = false
   for idx = 1, #chars do
     local ch = chars[idx]
-    local uml = UMLAUT_EXPAND_MAP[ch]
-    if uml ~= nil then
-      chars[idx] = uml
-      hasUmlaut = true
+    if isCombiningMark(ch) then
+      chars[idx] = ""
     else
-      local mapped = DIACRITIC_MAP[ch]
-      if mapped ~= nil then
-        chars[idx] = mapped
+      local uml = UMLAUT_EXPAND_MAP[ch]
+      if uml ~= nil then
+        chars[idx] = uml
+        hasUmlaut = true
+      else
+        local mapped = DIACRITIC_MAP[ch]
+        if mapped ~= nil then
+          chars[idx] = mapped
+        end
       end
     end
   end

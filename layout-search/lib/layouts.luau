@@ -285,6 +285,62 @@ function M.getActiveLocales(activeLayoutIds: { string }): ({ string }, string, s
 
   add(sysFull)
   add(sysLang)
+
+  local lcAllEnv = noctalia.getenv("LC_ALL")
+  local langEnv = noctalia.getenv("LANG")
+  local effLocale = if lcAllEnv ~= nil and lcAllEnv ~= "" then lcAllEnv else langEnv
+  local effClean = ""
+  if effLocale ~= nil and effLocale ~= "" then
+    local dot = string.find(effLocale, ".", 1, true)
+    effClean = if dot ~= nil then string.sub(effLocale, 1, dot - 1) else effLocale
+    local at = string.find(effClean, "@", 1, true)
+    effClean = if at ~= nil then string.sub(effClean, 1, at - 1) else effClean
+    effClean = utf8_lower.trim(effClean)
+  end
+
+  local languageEnv = if effClean == "C" or effClean == "POSIX" then nil else noctalia.getenv("LANGUAGE")
+  if languageEnv ~= nil and languageEnv ~= "" then
+    local len = #languageEnv
+    local pos = 1
+    while pos <= len do
+      local colon = string.find(languageEnv, ":", pos, true)
+      local segEnd = if colon ~= nil then colon - 1 else len
+      local raw = string.sub(languageEnv, pos, segEnd)
+      local dot = string.find(raw, ".", 1, true)
+      if dot ~= nil then
+        raw = string.sub(raw, 1, dot - 1)
+      end
+      local at = string.find(raw, "@", 1, true)
+      local mod = ""
+      if at ~= nil then
+        mod = string.sub(raw, at)
+        raw = string.sub(raw, 1, at - 1)
+      end
+      raw = utf8_lower.trim(raw)
+      if raw ~= "" and raw ~= "C" and raw ~= "POSIX" then
+        local us = string.find(raw, "_", 1, true)
+        if us ~= nil then
+          local lang = string.lower(string.sub(raw, 1, us - 1))
+          local region = string.upper(string.sub(raw, us + 1))
+          add(lang .. "_" .. region .. mod)
+          if mod ~= "" then
+            add(lang .. mod)
+          end
+          add(lang .. "_" .. region)
+          add(lang)
+        else
+          local lang = string.lower(raw)
+          add(lang .. mod)
+          add(lang)
+        end
+      end
+      if colon == nil then
+        break
+      end
+      pos = colon + 1
+    end
+  end
+
   add("en")
 
   for _, id in ipairs(activeLayoutIds) do

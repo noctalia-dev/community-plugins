@@ -9,9 +9,9 @@ version = "1.0.0"
 plugin_api = 24
 author = "ineron"
 license = "MIT"
-# gio is used to launch .desktop entries directly without a shell; falls back
-# to direct Exec= argv splitting when gio is absent.
-dependencies = ["gio"]
+# gio is optional: used to launch .desktop entries directly without a shell;
+# falls back to direct Exec= argv splitting when gio is absent.
+dependencies = []
 tags = ["launcher", "language", "utility", "productivity"]
 icon = "language"
 description = "Cross-layout, transliteration, diacritic, and UTF-8 case-insensitive search for desktop applications."

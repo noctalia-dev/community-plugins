@@ -74,9 +74,6 @@ function M.cyrToLat(lowerText: string): string
   return table.concat(chars)
 end
 
--- Backwards-compatible alias
-M.ruToLat = M.cyrToLat
-
 function M.latToCyr(lowerText: string): string
   if not utf8_lower.hasLatin(lowerText) then
     return lowerText
@@ -94,8 +91,6 @@ function M.latToCyr(lowerText: string): string
   end
   return table.concat(chars)
 end
-
-M.latToRu = M.latToCyr
 
 function M.grToLat(lowerText: string): string
   if not utf8_lower.hasGreek(lowerText) then
