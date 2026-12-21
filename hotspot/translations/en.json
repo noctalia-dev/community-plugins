@@ -7,7 +7,12 @@
     "no_wifi_device": "No Wi-Fi adapter was found.",
     "password_too_short": "The hotspot password must be at least 8 characters.",
     "state_mismatch": "The requested hotspot state could not be confirmed.",
-    "status_failed": "NetworkManager status could not be read."
+    "status_failed": "NetworkManager status could not be read.",
+    "wifi_disable_failed": "Hotspot stopped, but failed to turn off the Wi-Fi radio.",
+    "wifi_disabled": "Wi-Fi is turned off. Enable Wi-Fi or turn on Auto-enable Wi-Fi in settings.",
+    "wifi_enable_failed": "Failed to turn on the Wi-Fi radio.",
+    "wifi_hard_blocked": "Wi-Fi is blocked by a hardware switch (rfkill).",
+    "wifi_ready_timeout": "Timed out waiting for the Wi-Fi adapter to become ready."
   },
   "notification": {
     "disabled": {
@@ -45,6 +50,10 @@
     }
   },
   "settings": {
+    "auto_enable_wifi": {
+      "description": "Automatically turn on the Wi-Fi radio before starting the hotspot when it is currently disabled.",
+      "label": "Auto-enable Wi-Fi"
+    },
     "autostart": {
       "description": "Automatically start the hotspot when the system boots.",
       "label": "Autostart hotspot"
@@ -67,6 +76,15 @@
     "ssid": {
       "description": "Network name broadcast by the hotspot.",
       "label": "Hotspot name"
+    },
+    "wifi_on_stop": {
+      "description": "What to do with the Wi-Fi radio after stopping the hotspot.",
+      "label": "Wi-Fi on stop",
+      "options": {
+        "keep": "Keep enabled",
+        "off": "Turn off",
+        "restore": "Restore previous state"
+      }
     }
   },
   "shortcut": {

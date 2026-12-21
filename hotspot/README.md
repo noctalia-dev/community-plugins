@@ -38,6 +38,9 @@ while the access point is active.
 | `password` | `string` | *(empty)* | WPA password. Must be at least 8 characters before starting. |
 | `interface` | `string` | *(empty)* | Optional Wi-Fi interface such as `wlan0`. Auto-detected when empty. |
 | `refresh_interval` | `int` | `5` | Seconds between status and client-list refreshes. |
+| `autostart` | `bool` | `true` | Automatically start the hotspot on startup. |
+| `auto_enable_wifi` | `bool` | `false` | Turn on the Wi-Fi radio automatically before starting the hotspot when it is disabled. |
+| `wifi_on_stop` | `select` | `keep` | What to do with the Wi-Fi radio after stopping the hotspot: `keep`, `restore` (restore pre-start state), or `off`. |
 
 ## IPC
 
@@ -63,3 +66,7 @@ take no payload.
   custom icon yet.
 - Hotspots started outside Noctalia are detected when NetworkManager reports an
   active `802-11-wireless` connection in `ap` mode.
+- When `auto_enable_wifi` is enabled and Wi-Fi is disabled, the service checks `rfkill`
+  for hardware blocks (if installed), enables the radio with `nmcli radio wifi on`,
+  and polls asynchronously until an adapter leaves `unavailable` before starting the
+  access point.
