@@ -1,0 +1,15 @@
+-- Props each control accepts, taken from Noctalia 5.8.0 (ui_tree_reconciler.cpp).
+return {
+  column = { align = true, border = true, borderWidth = true, clip = true, fill = true, flexGrow = true, gap = true, height = true, justify = true, key = true, minHeight = true, minWidth = true, onClick = true, onHover = true, opacity = true, padding = true, paddingH = true, paddingV = true, radius = true, tooltip = true, visible = true, width = true },
+  box = { border = true, borderWidth = true, fill = true, flexGrow = true, height = true, key = true, onClick = true, onHover = true, opacity = true, radius = true, softness = true, tooltip = true, visible = true, width = true },
+  label = { baseline = true, color = true, flexGrow = true, fontFamily = true, fontSize = true, fontWeight = true, height = true, key = true, maxLines = true, maxWidth = true, opacity = true, shadow = true, text = true, textAlign = true, visible = true, width = true },
+  glyph = { color = true, flexGrow = true, height = true, key = true, name = true, opacity = true, size = true, visible = true, width = true },
+  separator = { color = true, flexGrow = true, height = true, key = true, opacity = true, orientation = true, spacing = true, thickness = true, visible = true, width = true },
+  button = { contentAlign = true, controlSize = true, enabled = true, flexGrow = true, fontSize = true, glyph = true, glyphSize = true, height = true, key = true, onClick = true, onHover = true, onRightClick = true, opacity = true, selected = true, text = true, tooltip = true, variant = true, visible = true, width = true },
+  graph = { color = true, color2 = true, fillOpacity = true, flexGrow = true, height = true, key = true, lineWidth = true, onPointerLeave = true, onPointerMove = true, opacity = true, values = true, values2 = true, visible = true, width = true },
+  input = { controlSize = true, enabled = true, flexGrow = true, focus = true, fontSize = true, frameVisible = true, height = true, key = true, multiline = true, onChange = true, onSubmit = true, opacity = true, password = true, placeholder = true, selectAll = true, submitOnEnter = true, value = true, visible = true, width = true },
+  segmented = { enabled = true, flexGrow = true, height = true, key = true, onChange = true, opacity = true, options = true, selectedIndex = true, visible = true, width = true },
+  scroll = { align = true, border = true, borderWidth = true, fill = true, flexGrow = true, gap = true, height = true, justify = true, key = true, onScroll = true, opacity = true, padding = true, paddingH = true, paddingV = true, radius = true, revealKey = true, scrollToBottomRev = true, stickToBottom = true, visible = true, width = true },
+  row = { align = true, border = true, borderWidth = true, clip = true, fill = true, flexGrow = true, gap = true, height = true, justify = true, key = true, minHeight = true, minWidth = true, onClick = true, onHover = true, opacity = true, padding = true, paddingH = true, paddingV = true, radius = true, tooltip = true, visible = true, width = true },
+  spacer = { flexGrow = true, height = true, key = true, opacity = true, visible = true, width = true },
+}

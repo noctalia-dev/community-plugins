@@ -1,0 +1,128 @@
+{
+  "apps": {
+    "connections": {
+      "one": "{count} connection",
+      "other": "{count} connections"
+    },
+    "idle": "Nothing is transferring",
+    "measuring": "Measuring…",
+    "title": "Busiest right now",
+    "too_many": "Too many connections for a breakdown",
+    "why": "Show the rule and route"
+  },
+  "conn": {
+    "address": "Address",
+    "all": "All connections",
+    "app": "App",
+    "close": "Close the connection",
+    "loading": "Loading…",
+    "match": "Match: no other rule fits",
+    "more": "{count} more not shown",
+    "no_rule": "No rule (global or direct mode)",
+    "none": "No open connections",
+    "path": "Route",
+    "rule": "Rule",
+    "traffic": "Traffic"
+  },
+  "error": {
+    "title": "mihomo",
+    "unauthorized": "Wrong secret",
+    "unreachable": "The core does not answer"
+  },
+  "groups": {
+    "empty": "No proxy groups in the config",
+    "test_all": "Test all groups (Ctrl+T)",
+    "title": "Groups",
+    "too_large": "The node list is too large to load here. Use the dashboard.",
+    "unused": "Groups (not used in direct mode)"
+  },
+  "mode": {
+    "direct": "Direct",
+    "global": "Global",
+    "rule": "Rules"
+  },
+  "node": {
+    "balanced": "This group balances load, so a node cannot be chosen",
+    "favourite": "Favourite",
+    "keys": "↑↓ choose · Enter apply · Ctrl+T test · Alt+← back",
+    "more": "{count} more, refine the search",
+    "none": "Nothing found",
+    "pinned": "Chosen by hand, automatic choice is off",
+    "search": "Find a node",
+    "test": "Test latency (Ctrl+T)",
+    "timeout": "timeout",
+    "unpin": "Back to auto"
+  },
+  "panel": {
+    "back": "Back (Alt+←)",
+    "close_connections": "Drop connections",
+    "confirm": "Click again",
+    "dashboard": "Dashboard",
+    "mode": "Mode",
+    "more": "More",
+    "restart": "Restart core",
+    "retry": "Try again",
+    "settings": "Settings"
+  },
+  "settings": {
+    "allow_insecure_tls": {
+      "description": "Skips certificate checks. Only for a self-signed controller you trust.",
+      "label": "Allow insecure TLS"
+    },
+    "auto_test": {
+      "description": "Tests a group when the panel opens and its last result is over 10 minutes old.",
+      "label": "Test latency on open"
+    },
+    "dashboard_url": {
+      "description": "Opened by the Dashboard button.",
+      "label": "Dashboard address"
+    },
+    "host": {
+      "description": "Address of the mihomo external controller.",
+      "label": "Host"
+    },
+    "label_content": {
+      "download": "Download speed",
+      "label": "Label",
+      "latency": "Latency of the first group",
+      "node": "Node of the first group",
+      "none": "Icon only",
+      "traffic": "Download and upload"
+    },
+    "port": {
+      "label": "Port"
+    },
+    "secret": {
+      "description": "The secret from the mihomo config. Leave empty if there is none.",
+      "label": "Secret"
+    },
+    "test_url": {
+      "description": "Used for groups without a test URL of their own.",
+      "label": "Latency test URL"
+    },
+    "use_https": {
+      "label": "Use HTTPS"
+    }
+  },
+  "sort": {
+    "config": "Config order",
+    "delay": "By latency",
+    "name": "By name"
+  },
+  "status": {
+    "connecting": "Connecting…",
+    "offline": "Not connected",
+    "online": "Connected",
+    "restarting": "The core is restarting"
+  },
+  "time": {
+    "hours": "{count} h",
+    "minutes": "{count} min",
+    "seconds": "{count} s"
+  },
+  "traffic": {
+    "ago": "{seconds} s ago",
+    "peak": "peak {rate}",
+    "total": "Total: ↓ {down} · ↑ {up}"
+  }
+}
