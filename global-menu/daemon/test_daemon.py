@@ -292,6 +292,36 @@ assert hello['type'] == 'hello' and hello['port'] == 0, hello
 assert hello['token'] == daemon.token, 'hello must carry the private token'
 print('hello token OK (%d hex chars)' % len(daemon.token))
 
+# --- action failures are returned to the plugin for visible reporting --------
+command_results = []
+command_daemon = object.__new__(gmd.GlobalMenuDaemon)
+command_daemon.handle_command = lambda request: False
+command_daemon.out = types.SimpleNamespace(
+        line=lambda payload: command_results.append(payload))
+command_daemon.log = lambda message: None
+command_daemon._run_command({
+    'cmd': 'activate', 'requestId': 'test-1', 'label': 'Save'})
+assert command_results == [{
+    'type': 'command-result', 'id': 'test-1', 'label': 'Save', 'ok': False}], \
+    command_results
+print('failed activation result reporting OK')
+
+# --- failed synthesized keystrokes surface their actual error ---------------
+import keyer as keyer_module
+
+failed_keystrokes = []
+original_run = keyer_module.subprocess.run
+keyer_module.subprocess.run = lambda *args, **kwargs: types.SimpleNamespace(
+        returncode=1, stderr=b'synthetic failure')
+try:
+    assert keyer_module.Keyer().send(
+            '<Ctrl>x', on_failure=failed_keystrokes.append) is False
+finally:
+    keyer_module.subprocess.run = original_run
+assert len(failed_keystrokes) == 1 and 'synthetic failure' in \
+        failed_keystrokes[0], failed_keystrokes
+print('keystroke failure reporting OK')
+
 # --- loopback HTTP server must reject unauthenticated callers ----------------
 import socket
 

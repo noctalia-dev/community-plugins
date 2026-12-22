@@ -381,37 +381,53 @@ class GlobalMenuDaemon(object):
         GLib.idle_add(self._run_command, request)
 
     def _run_command(self, request):
+        ok = False
         try:
-            self.handle_command(request)
+            ok = bool(self.handle_command(request))
         except Exception as exc:      # never die from a bad command
             self.log('command error: %s' % exc)
+        request_id = request.get('requestId')
+        if request_id is not None:
+            self.out.line({
+                'type': 'command-result',
+                'id': str(request_id),
+                'label': str(request.get('label') or 'Menu action'),
+                'ok': ok,
+            })
         return False
 
     def handle_command(self, request):
         cmd = request.get('cmd')
         if cmd == 'activate':
-            self.activate(request.get('key', ''))
+            return self.activate(request.get('key', ''),
+                                 request.get('requestId'),
+                                 request.get('label'))
         elif cmd == 'config':
             for key in ('shortcutMenus', 'fallbackMenus'):
                 if key in request:
                     self.config[key] = bool(request[key])
             self._save_config()
             self.resolve()
+            return True
         elif cmd == 'refresh':
             self.emit_current()
+            return True
         elif cmd == 'reloadShortcuts':
             self.store.reload()
             self.resolve()
+            return True
         elif cmd == 'window':
-            if self.wayland:
-                self.wayland.window_action(request.get('action', ''))
+            return bool(self.wayland and self.wayland.window_action(
+                    request.get('action', '')))
         elif cmd == 'session':
-            if self.fallback:
-                self.fallback.execute('session', request.get('action', ''))
+            return bool(self.fallback and self.fallback.execute(
+                    'session', request.get('action', '')))
         elif cmd == 'ping':
             self.out.line({'type': 'pong'})
+            return True
         else:
             self.log('unknown command: %r' % cmd)
+            return False
 
     # -------------------------------------------------------------- resolve
 
@@ -576,41 +592,59 @@ class GlobalMenuDaemon(object):
 
     # ------------------------------------------------------------- activate
 
-    def activate(self, key):
+    def activate(self, key, request_id=None, label=None):
         key = str(key)
         source = self.source_name
+
+        def report_async_failure(reason):
+            if request_id is None:
+                return
+            self.out.line({
+                'type': 'command-result',
+                'id': str(request_id),
+                'label': str(label or 'Menu action'),
+                'ok': False,
+                'error': str(reason),
+            })
+
+        on_failure = report_async_failure if request_id is not None else None
         if source == 'dbusmenu' or source == 'gtk':
-            if self.reader is not None:
-                if self.reader.activate(key):
-                    GLib.timeout_add(RESEND_AFTER_ACTIVATE_MS,
-                                     self._reemit_after_activate)
+            if self.reader is None or not self.reader.activate(key):
+                return False
+            GLib.timeout_add(RESEND_AFTER_ACTIVATE_MS,
+                             self._reemit_after_activate)
+            return True
         elif source == 'shortcut':
             entry = self.shortcut_actions.get(key)
-            if entry:
-                accel = entry.get('accel') or ''
-                action = entry.get('action') or ''
-                if action and self.app_id and '.' in self.app_id:
-                    # activate on the application's own action bus; the
-                    # keyer falls back to typing the accelerator if the
-                    # app refuses the action or has no action bus
-                    app_path = '/' + self.app_id.replace('.', '/')
-                    # the plugin closes its panel first; give focus a
-                    # moment to land back on the window before firing
-                    self.keyer.activate_action(
-                            self.app_id, app_path, action,
-                            target=entry.get('target'),
-                            fallback_accel=accel, delay_ms=250)
-                elif accel:
-                    # the plugin closes its panel first; give focus a
-                    # moment to land back on the window before typing
-                    self.keyer.send(accel, delay_ms=250)
+            if not entry:
+                return False
+            accel = entry.get('accel') or ''
+            action = entry.get('action') or ''
+            if action and self.app_id and '.' in self.app_id:
+                # Activate the application's own action bus after the popup
+                # gives focus back to its window; the keyer tries the mapped
+                # accelerator if the action bus refuses the request.
+                app_path = '/' + self.app_id.replace('.', '/')
+                return bool(self.keyer.activate_action(
+                        self.app_id, app_path, action,
+                        target=entry.get('target'),
+                        fallback_accel=accel, delay_ms=250,
+                        on_failure=on_failure))
+            if accel:
+                return bool(self.keyer.send(accel, delay_ms=250,
+                                            on_failure=on_failure))
+            return False
         elif source == 'fallback':
-            action = self.fallback.actions.get(key)
-            if action:
-                kind, name = action
-                self.fallback.execute(kind, name)
+            action = self.fallback.actions.get(key) if self.fallback else None
+            if not action:
+                return False
+            kind, name = action
+            ok = self.fallback.execute(kind, name)
+            if ok:
                 GLib.timeout_add(RESEND_AFTER_ACTIVATE_MS,
                                  self._reemit_after_activate)
+            return bool(ok)
+        return False
 
     def _reemit_after_activate(self):
         if self.reader is not None:

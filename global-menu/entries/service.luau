@@ -130,6 +130,18 @@ local function onLine(line)
         end
     elseif kind == "ping" then
         lastPingMs = noctalia.nowMs()
+    elseif kind == "command-result" then
+        if msg.ok ~= true then
+            local label = tostring(msg.label or "Menu action")
+            local detail = tostring(msg.error or "")
+            log("action failed: " .. label .. " (request " ..
+                tostring(msg.id or "?") .. "): " .. detail)
+            if detail ~= "" then
+                detail = " " .. detail:sub(1, 180)
+            end
+            noctalia.notifyError("Global Menu",
+                label .. " could not be activated." .. detail)
+        end
     elseif kind == "window" then
         -- live state of the focused window (maximized/minimized/fullscreen);
         -- nil when no window is focused

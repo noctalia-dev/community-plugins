@@ -77,23 +77,25 @@ class Keyer(object):
         key = NAMED_KEYS.get(rest.lower(), rest)
         return mods, key
 
-    def send(self, accel, delay_ms=0):
+    def send(self, accel, delay_ms=0, on_failure=None):
         parsed = self.parse_accel(accel)
         if parsed is None:
-            self._log('unparseable accelerator: %r' % accel)
+            message = 'unparseable accelerator: %r' % accel
+            self._log(message)
+            if on_failure:
+                on_failure(message)
             return False
         mods, key = parsed
         if delay_ms:
             timer = threading.Timer(delay_ms / 1000.0, self._type,
-                                    args=(mods, key))
+                                    args=(mods, key, on_failure))
             timer.daemon = True
             timer.start()
-        else:
-            self._type(mods, key)
-        return True
+            return True
+        return self._type(mods, key, on_failure)
 
     def activate_action(self, bus_name, object_path, action, target=None,
-                        fallback_accel=None, delay_ms=0):
+                        fallback_accel=None, delay_ms=0, on_failure=None):
         """Activate a GTK action on the application's action bus.
 
         Calls org.gtk.Actions.Activate at the application object path;
@@ -104,22 +106,25 @@ class Keyer(object):
             timer = threading.Timer(
                     delay_ms / 1000.0, self._activate_action,
                     args=(bus_name, object_path, action, target,
-                          fallback_accel))
+                          fallback_accel, on_failure))
             timer.daemon = True
             timer.start()
-        else:
-            self._activate_action(bus_name, object_path, action, target,
-                                  fallback_accel)
+            return True
+        return self._activate_action(bus_name, object_path, action, target,
+                                     fallback_accel, on_failure)
 
     def _activate_action(self, bus_name, object_path, action, target,
-                         fallback_accel):
+                         fallback_accel, on_failure=None):
         try:
             from gi.repository import Gio, GLib
         except ImportError:
             self._log('gio unavailable; typing accelerator instead of '
                       'activating %r' % action)
-            self._fallback_type(fallback_accel)
-            return
+            if fallback_accel:
+                return self._fallback_type(fallback_accel, on_failure)
+            if on_failure:
+                on_failure('Gio is unavailable and there is no accelerator fallback')
+            return False
         parameters = [] if target is None else [GLib.Variant('i', int(target))]
         try:
             bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
@@ -128,17 +133,20 @@ class Keyer(object):
                           GLib.Variant('(sava{sv})',
                                        (action, parameters, {})),
                           None, Gio.DBusCallFlags.NONE, 2000, None)
-            return
+            return True
         except Exception as exc:
-            self._log('action %r failed on %s: %s'
-                      % (action, bus_name, exc))
-        self._fallback_type(fallback_accel)
+            message = 'action %r failed on %s: %s' % (action, bus_name, exc)
+            self._log(message)
+            if fallback_accel:
+                return self._fallback_type(fallback_accel, on_failure)
+            if on_failure:
+                on_failure(message)
+            return False
 
-    def _fallback_type(self, accel):
-        if accel:
-            self.send(accel)
+    def _fallback_type(self, accel, on_failure=None):
+        return self.send(accel, on_failure=on_failure) if accel else False
 
-    def _type(self, mods, key):
+    def _type(self, mods, key, on_failure=None):
         argv = ['wtype']
         for mod in mods:
             argv += ['-M', mod]
@@ -150,9 +158,17 @@ class Keyer(object):
                 result = subprocess.run(
                         argv, capture_output=True, timeout=5)
         except (OSError, subprocess.SubprocessError) as exc:
-            self._log('wtype failed: %s' % exc)
-            return
+            message = 'wtype failed: %s' % exc
+            self._log(message)
+            if on_failure:
+                on_failure(message)
+            return False
         if result.returncode != 0:
-            self._log('wtype exit %d: %s' % (
+            message = 'wtype exit %d: %s' % (
                     result.returncode,
-                    result.stderr.decode('utf-8', 'replace').strip()))
+                    result.stderr.decode('utf-8', 'replace').strip())
+            self._log(message)
+            if on_failure:
+                on_failure(message)
+            return False
+        return True

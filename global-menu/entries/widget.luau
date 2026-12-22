@@ -57,6 +57,7 @@ end
 -- reserved openMenu labels the popup panel understands
 local APP_MENU = "__app__"
 local OVERFLOW_MENU = "__overflow__"
+local COMPACT_MENU = "__compact__"
 
 local data = nil        -- last published menu snapshot
 local openMenu = nil    -- what the panel shows: a menu label or a reserved one
@@ -66,6 +67,7 @@ local openMenu = nil    -- what the panel shows: a menu label or a reserved one
 local pendingReopenSince = nil
 local REOPEN_GRACE_MS = 800
 local TICK_MS = 250
+local wheelSequence = tonumber(noctalia.state.get("menuScrollSequence")) or 0
 
 -- bar fitting: a bar widget has no width to read, so the strip is
 -- budgeted from the output's logical width and the pills are measured
@@ -111,6 +113,10 @@ end
 local function showAppName()
     if noctalia.getConfig("show_app_name") == false then return false end
     return appName() ~= nil
+end
+
+local function compactView()
+    return noctalia.getConfig("compact_view") == true
 end
 
 -- text width in logical px; utf8 codepoint aware (CJK reads wider), with
@@ -225,20 +231,52 @@ local function onMenuClick(label)
     showMenu(label)
 end
 
--- clicking the app name behaves like macOS: it opens the application's
--- own menu (About, Minimize, Maximize, Resize, Quit), or closes the popup
--- when that menu is already showing
-local function openOrToggle()
-    local panelOpen = noctalia.state.get("panelOpen") == true
-    if panelOpen and openMenu == APP_MENU then
-        noctalia.togglePanel(PANEL_ID)          -- closes the popup
+-- Like KDE's appmenu widget, moving across the top-level labels changes the
+-- open menu without closing the popup. This also makes hover navigation work
+-- while the panel is already open.
+local function onMenuHover(label)
+    if noctalia.getConfig("hover_navigation") == false or
+            noctalia.state.get("panelOpen") ~= true or openMenu == label then
         return
     end
-    showMenu(APP_MENU)
+    openMenu = label
+    pendingReopenSince = nil
+    noctalia.state.set("openMenu", label)
+end
+
+-- In compact mode this button opens the app's complete menu tree, matching
+-- KDE's one-button view. In full mode it opens the synthetic app menu.
+local function openOrToggle()
+    local panelOpen = noctalia.state.get("panelOpen") == true
+    local target = compactView() and COMPACT_MENU or APP_MENU
+    if panelOpen and openMenu == target then
+        noctalia.togglePanel(PANEL_ID)
+        return
+    end
+    showMenu(target)
 end
 
 function onClick()
     openOrToggle()
+end
+
+-- Let the bar widget's wheel move through the open menu just like its Up/Down
+-- keys. The panel owns selection and reveals each newly selected row.
+function onScroll(axis, steps, _startsGesture)
+    if (axis ~= "vertical" and axis ~= "horizontal") or
+            noctalia.state.get("panelOpen") ~= true then
+        return
+    end
+    local count = math.floor(tonumber(steps) or 0)
+    if count == 0 then return end
+    local publishedSequence =
+            tonumber(noctalia.state.get("menuScrollSequence")) or 0
+    wheelSequence = math.max(wheelSequence, publishedSequence) + 1
+    noctalia.state.set("menuScrollSequence", wheelSequence)
+    noctalia.state.set("menuScroll", {
+        sequence = wheelSequence,
+        steps = count,
+    })
 end
 
 -- ----------------------------------------------------------------- render
@@ -253,16 +291,19 @@ local function render()
 
     local container = barWidget.isVertical() and ui.column or ui.row
     local panelOpen = noctalia.state.get("panelOpen") == true
+    local compact = compactView()
     local visible, overflow = layoutLabels()
+    if compact then overflow = {} end
     local children = {}
 
-    if showAppName() then
+    if showAppName() or compact then
         local tooltip = data.title
         if tooltip == nil or tooltip == "" then tooltip = name end
-        -- macOS style: the app name lights up while its own menu (or the
-        -- About view reached from it) is open
+        if compact and not showAppName() then tooltip = "Application menu" end
+        -- The app button lights up while its synthetic or compact menu is open.
         local appActive = panelOpen and
-                (openMenu == APP_MENU or openMenu == "__about__")
+                (openMenu == APP_MENU or openMenu == COMPACT_MENU or
+                 openMenu == "__about__")
         table.insert(children, ui.row({
             key = "app-name",
             gap = 0,
@@ -271,8 +312,18 @@ local function render()
             radius = getRadius(6),
             fill = appActive and litFill("0.16") or nil,
             onClick = function() openOrToggle() end,
+            onHover = function(state)
+                if state == "true" then
+                    onMenuHover(compact and COMPACT_MENU or APP_MENU)
+                end
+            end,
             tooltip = tooltip,
-        }, {
+        }, compact and not showAppName() and {
+            ui.glyph({
+                name = "menu-2", size = 14,
+                color = appActive and litForeground() or accentRole(),
+            }),
+        } or {
             ui.label({
                 text = name,
                 fontWeight = "bold",
@@ -281,43 +332,48 @@ local function render()
         }))
     end
 
-    for index, label in ipairs(visible) do
-        -- the menu whose popup is open gets its own lit pill, so the bar
-        -- always shows which dropdown belongs to which label
-        local active = panelOpen and openMenu == label
-        table.insert(children, ui.row({
-            key = "menu-" .. tostring(index) .. "-" .. label,
-            gap = 0,
-            align = "center",
-            paddingH = PILL_PAD_H,
-            radius = getRadius(6),
-            fill = active and litFill("0.16") or nil,
-            onClick = function() onMenuClick(label) end,
-            tooltip = label,
-        }, {
-            ui.label({ text = label,
-                       color = active and litForeground() or nil }),
-        }))
-    end
+    if not compact then
+        for index, label in ipairs(visible) do
+            -- the menu whose popup is open gets its own lit pill, so the bar
+            -- always shows which dropdown belongs to which label
+            local active = panelOpen and openMenu == label
+            table.insert(children, ui.row({
+                key = "menu-" .. tostring(index) .. "-" .. label,
+                gap = 0,
+                align = "center",
+                paddingH = PILL_PAD_H,
+                radius = getRadius(6),
+                fill = active and litFill("0.16") or nil,
+                onClick = function() onMenuClick(label) end,
+                onHover = function(state)
+                    if state == "true" then onMenuHover(label) end
+                end,
+                tooltip = label,
+            }, {
+                ui.label({ text = label,
+                           color = active and litForeground() or nil }),
+            }))
+        end
 
-    if #overflow > 0 then
-        -- everything that did not fit stays reachable under »
-        local moreActive = panelOpen and openMenu == OVERFLOW_MENU
-        table.insert(children, ui.row({
-            key = "menu-more",
-            gap = 0,
-            align = "center",
-            paddingH = PILL_PAD_H,
-            radius = getRadius(6),
-            fill = moreActive and litFill("0.16") or nil,
-            onClick = function() onMenuClick(OVERFLOW_MENU) end,
-            tooltip = "More menus",
-        }, {
-            ui.glyph({
-                name = "chevrons-right", size = 14,
-                color = moreActive and litForeground() or "on_surface/0.6",
-            }),
-        }))
+        if #overflow > 0 then
+            -- everything that did not fit stays reachable under »
+            local moreActive = panelOpen and openMenu == OVERFLOW_MENU
+            table.insert(children, ui.row({
+                key = "menu-more",
+                gap = 0,
+                align = "center",
+                paddingH = PILL_PAD_H,
+                radius = getRadius(6),
+                fill = moreActive and litFill("0.16") or nil,
+                onClick = function() onMenuClick(OVERFLOW_MENU) end,
+                tooltip = "More menus",
+            }, {
+                ui.glyph({
+                    name = "chevrons-right", size = 14,
+                    color = moreActive and litForeground() or "on_surface/0.6",
+                }),
+            }))
+        end
     end
 
     -- publish the overflowed labels for the panel's » surface
@@ -338,7 +394,8 @@ noctalia.state.watch("menu", function(value)
     if data ~= nil then
         -- a fresh application may not contain the remembered selection;
         -- follow macOS and land on the application menu instead
-        if openMenu ~= APP_MENU then
+        if openMenu ~= APP_MENU and openMenu ~= OVERFLOW_MENU and
+                openMenu ~= COMPACT_MENU and openMenu ~= "__about__" then
             local known = false
             for _, label in ipairs(visibleMenus()) do
                 if label == openMenu then

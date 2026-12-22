@@ -21,6 +21,7 @@ local MODE_MENU = "menu"
 local MODE_APP = "app"
 local MODE_ABOUT = "about"
 local MODE_OVERFLOW = "overflow"
+local MODE_COMPACT = "compact"
 
 local data = nil          -- menu snapshot from the state channel
 local mode = MODE_MENU    -- which surface is showing
@@ -29,6 +30,7 @@ local selIndex = 1        -- keyboard selection within the visible items
 local depthLabels = {}    -- breadcrumb labels for the nav stack
 local hoverIndex = nil    -- pointer-hovered item within the visible items
 local specialRoot = nil   -- synthetic item list for app/overflow surfaces
+local lastWheelSequence = tonumber(noctalia.state.get("menuScrollSequence")) or 0
 
 -- defined near the bottom; activate() and view callbacks below call it
 local syncFromState
@@ -104,10 +106,18 @@ local function appName()
     return nil
 end
 
-local function postCommand(body)
+local commandSeq = 0
+
+local function postCommand(body, label)
     local port = getPort()
-    if port == nil then return end
-    noctalia.http({
+    if port == nil then
+        noctalia.notifyError("Global Menu", "The menu service is not ready.")
+        return false
+    end
+    commandSeq = commandSeq + 1
+    body.requestId = tostring(noctalia.nowMs()) .. "-" .. tostring(commandSeq)
+    body.label = label or "Menu action"
+    local accepted = noctalia.http({
         url = "http://127.0.0.1:" .. tostring(port) .. "/cmd",
         method = "POST",
         headers = {
@@ -115,7 +125,19 @@ local function postCommand(body)
             "X-GlobalMenu-Token: " .. getToken(),
         },
         body = noctalia.json.encode(body),
-    }, function() end)
+    }, function(response)
+        if response == nil or response.ok ~= true then
+            noctalia.log("command request failed: " .. tostring(body.label))
+            noctalia.notifyError("Global Menu",
+                tostring(body.label) .. " could not be sent to the menu service.")
+        end
+    end)
+    if not accepted then
+        noctalia.log("command request was not queued: " .. tostring(body.label))
+        noctalia.notifyError("Global Menu",
+            tostring(body.label) .. " could not be sent to the menu service.")
+    end
+    return accepted
 end
 
 local function features()
@@ -161,6 +183,23 @@ local function hasRealChildren(node)
         end
     end
     return false
+end
+
+local function selectable(item)
+    return item ~= nil and item.separator ~= true and item.enabled ~= false
+end
+
+local function findSelectable(items, startIndex, step)
+    local index = startIndex
+    while index >= 1 and index <= #items do
+        if selectable(items[index]) then return index end
+        index = index + step
+    end
+    return nil
+end
+
+local function rowKey(index)
+    return "it-" .. tostring(#(nav or {})) .. "-" .. tostring(index)
 end
 
 -- look for the application's own Quit/Exit item (top-level menus only);
@@ -316,10 +355,12 @@ local function activate(item, index)
     if item == nil or item.separator == true then return end
     selIndex = index
     if hasRealChildren(item) then
-        -- enter the submenu
+        -- Enter the submenu. Reset hover state because row indices are local
+        -- to each level and the old index may otherwise highlight a new row.
         table.insert(nav, selIndex)
         table.insert(depthLabels, item.label or "")
         selIndex = 1
+        hoverIndex = nil
         render()
         return
     end
@@ -340,11 +381,12 @@ local function activate(item, index)
     end
     if item.action ~= nil then
         -- synthetic command: window control or app-menu action
-        postCommand(item.action)
+        postCommand(item.action, item.label)
         panel.close()
         return
     end
-    postCommand({ cmd = "activate", key = item.key or item.label or "" })
+    postCommand({ cmd = "activate", key = item.key or item.label or "" },
+                item.label)
     panel.close()
 end
 
@@ -426,7 +468,7 @@ local function renderRow(item, index, items)
     end
 
     return ui.row({
-        key = "it-" .. tostring(#(nav or {})) .. "-" .. tostring(index),
+        key = rowKey(index),
         height = ROW_HEIGHT,
         gap = ROW_GAP,
         align = "center",
@@ -436,7 +478,19 @@ local function renderRow(item, index, items)
         onClick = function() activate(item, index) end,
         onHover = function(state)
             if state == "true" then
-                if hoverIndex ~= index then
+                if enabled then
+                    hoverIndex = index
+                    if noctalia.getConfig("hover_navigation") ~= false then
+                        selIndex = index
+                        if navigable then
+                            activate(item, index)
+                        else
+                            render()
+                        end
+                    else
+                        render()
+                    end
+                elseif hoverIndex ~= index then
                     hoverIndex = index
                     render()
                 end
@@ -655,14 +709,22 @@ function render()
     end
 
     local rows = {}
-    local maxItems = 400
     for index, item in ipairs(items) do
-        if index > maxItems then break end
         rows[#rows + 1] = renderRow(item, index, items)
     end
 
-    table.insert(column, ui.scroll({ flexGrow = 1, width = "fill",
-                                     gap = LIST_GAP }, rows))
+    local scrollProps = {
+        flexGrow = 1,
+        width = "fill",
+        gap = LIST_GAP,
+    }
+    local selected = items[selIndex]
+    if selectable(selected) then
+        -- Keep keyboard navigation in view as the selection crosses the
+        -- viewport. Mouse-wheel scrolling remains available on the same list.
+        scrollProps.revealKey = rowKey(selIndex)
+    end
+    table.insert(column, ui.scroll(scrollProps, rows))
 
     panel.render(ui.column({ padding = 8, gap = 4 }, column))
 end
@@ -674,6 +736,18 @@ local function itemsOrEmpty()
     return items or {}
 end
 
+local function moveSelection(steps)
+    local items = itemsOrEmpty()
+    local direction = steps > 0 and 1 or -1
+    local count = math.min(math.abs(math.floor(steps)), #items)
+    for _ = 1, count do
+        local nextIndex = findSelectable(items, selIndex + direction, direction)
+        if nextIndex == nil then break end
+        selIndex = nextIndex
+    end
+    render()
+end
+
 function onKey(chord, pressed)
     if not pressed then return end
     if mode == MODE_ABOUT then
@@ -683,21 +757,13 @@ function onKey(chord, pressed)
     end
     local items = itemsOrEmpty()
     if chord == "Down" then
-        local next = selIndex + 1
-        while next <= #items and items[next].separator == true do
-            next = next + 1
-        end
-        if next <= #items then selIndex = next end
-        render()
+        moveSelection(1)
     elseif chord == "Up" then
-        local prev = selIndex - 1
-        while prev >= 1 and items[prev].separator == true do
-            prev = prev - 1
-        end
-        if prev >= 1 then selIndex = prev end
-        render()
+        moveSelection(-1)
     elseif chord == "Return" then
-        activate(items[selIndex], selIndex)
+        if selectable(items[selIndex]) then
+            activate(items[selIndex], selIndex)
+        end
     elseif chord == "Right" then
         local item = items[selIndex]
         if item ~= nil and hasRealChildren(item) and item.enabled ~= false then
@@ -719,6 +785,7 @@ local function modeForLabel(label)
     if label == "__app__" then return MODE_APP end
     if label == "__about__" then return MODE_ABOUT end
     if label == "__overflow__" then return MODE_OVERFLOW end
+    if label == "__compact__" then return MODE_COMPACT end
     return MODE_MENU
 end
 
@@ -740,6 +807,9 @@ function syncFromState()
     elseif mode == MODE_OVERFLOW then
         specialRoot = buildOverflowMenu()
         if nav == nil then nav = {}; depthLabels = {}; selIndex = 1 end
+    elseif mode == MODE_COMPACT then
+        specialRoot = nil
+        if nav == nil then nav = {}; depthLabels = {}; selIndex = 1 end
     else
         specialRoot = nil
         if nav == nil then
@@ -759,10 +829,16 @@ function syncFromState()
             end
         end
     end
-    -- clamp selection
+    -- Keep selection on a real, enabled action (not a separator or disabled
+    -- heading) when menus change or a panel is opened.
     local items = currentItems()
-    if items ~= nil and selIndex > #items then
-        selIndex = math.max(1, #items)
+    if items ~= nil then
+        selIndex = math.clamp(selIndex, 1, math.max(1, #items))
+        if not selectable(items[selIndex]) then
+            selIndex = findSelectable(items, selIndex, 1)
+                    or findSelectable(items, selIndex - 1, -1)
+                    or 1
+        end
     end
 end
 
@@ -783,6 +859,18 @@ function onClose()
     hoverIndex = nil
     data = nil
 end
+
+noctalia.state.watch("menuScroll", function(value)
+    if type(value) ~= "table" or
+            noctalia.state.get("panelOpen") ~= true then
+        return
+    end
+    local sequence = tonumber(value.sequence) or 0
+    if sequence <= lastWheelSequence then return end
+    lastWheelSequence = sequence
+    local steps = tonumber(value.steps) or 0
+    if steps ~= 0 then moveSelection(steps) end
+end)
 
 noctalia.state.watch("menu", function(_value)
     if data == nil then return end

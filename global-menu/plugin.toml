@@ -1,7 +1,7 @@
 id           = "amancode22/global-menu"
 name         = "Global Menu"
-version      = "1.6.0"
-plugin_api   = 26
+version      = "1.7.0"
+plugin_api   = 42
 author       = "amancode22"
 license      = "GPL-3.0-or-later"
 icon         = "menu-2"
@@ -15,6 +15,20 @@ type     = "bool"
 label_key = "settings.show_app_name.label"
 description_key = "settings.show_app_name.description"
 default  = true
+
+[[setting]]
+key      = "hover_navigation"
+type     = "bool"
+label_key = "settings.hover_navigation.label"
+description_key = "settings.hover_navigation.description"
+default  = true
+
+[[setting]]
+key      = "compact_view"
+type     = "bool"
+label_key = "settings.compact_view.label"
+description_key = "settings.compact_view.description"
+default  = false
 
 [[setting]]
 key      = "shortcut_menus"
@@ -79,7 +93,8 @@ entry = "entries/widget.luau"
 id          = "menu"
 entry       = "entries/panel.luau"
 width       = 360
-height      = 440
+height      = "content"
+max_height  = 720
 placement   = "attached"
 open_near_click = true
 keyboard_focus = "exclusive"
