@@ -106,7 +106,7 @@ local function onLine(line)
             if pendingChunks.part >= pendingChunks.chunks then
                 local menu = {
                     app = msg.app, title = msg.title,
-                    appName = msg.appName,
+                    appName = msg.appName, windowId = msg.windowId,
                     source = msg.source, id = msg.id,
                 }
                 pendingChunks.menu = menu
@@ -124,7 +124,7 @@ local function onLine(line)
             pendingChunks = nil
             publish({
                 app = msg.app, title = msg.title,
-                appName = msg.appName,
+                appName = msg.appName, windowId = msg.windowId,
                 source = msg.source, tree = msg.tree or {}, id = msg.id,
             })
         end

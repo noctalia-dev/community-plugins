@@ -112,6 +112,9 @@ end
 
 local function focusedWindowKey(menu)
     if type(menu) ~= "table" then return nil end
+    if menu.windowId ~= nil then
+        return "window:" .. tostring(menu.windowId)
+    end
     local app = tostring(menu.app or "")
     local title = tostring(menu.title or "")
     if app == "" and title == "" then return nil end

@@ -78,11 +78,12 @@ class StdoutBridge(object):
             sys.stdout.write(data + '\n')
             sys.stdout.flush()
 
-    def emit_menu(self, app_id, title, source, tree, app_name=''):
+    def emit_menu(self, app_id, title, source, tree, app_name='',
+                  window_id=None):
         self.tree_seq += 1
         header = {'type': 'menu', 'app': app_id or '', 'title': title or '',
                   'appName': app_name or '', 'source': source,
-                  'id': self.tree_seq}
+                  'windowId': window_id, 'id': self.tree_seq}
         try:
             body = json.dumps(tree)
         except (TypeError, ValueError):
@@ -664,8 +665,9 @@ class GlobalMenuDaemon(object):
         title = self.app_title or ''
         source = self.source_name if self.last_tree else 'none'
         _add_accel_labels(self.last_tree)
+        window_id = self.wayland.focused_wid if self.wayland else None
         self.out.emit_menu(app, title, source, self.last_tree,
-                           self.app_name or '')
+                           self.app_name or '', window_id)
 
     # ------------------------------------------------------------------ run
 
