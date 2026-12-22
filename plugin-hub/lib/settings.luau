@@ -92,13 +92,14 @@ local function barsOfInstances()
   return where
 end
 
--- The setting fields of a manifest, each with its scope ("setting", "panel", "widget" or
--- "desktop_widget"), the id of its entry, and its texts from <translations>.
-local function fieldsOf(manifest, translations)
+-- The setting fields of a manifest's tables, from Toml.manifest, each with its scope
+-- ("setting", "panel", "widget" or "desktop_widget"), the id of its entry, and its texts
+-- from <translations>.
+local function fieldsOf(tables, translations)
   local fields = {}
   local entryIds = {} -- the id of the last [[widget]], [[panel]] or [[desktop_widget]]
   local last = nil -- the last field, which a [[...setting.options]] table adds to
-  for _, section in ipairs(Toml.manifest(manifest)) do
+  for _, section in ipairs(tables) do
     local header = section.header or ""
     local scope = header == "setting" and "setting" or header:match("^(%a[%w_]*)%.setting$")
     if header == "widget" or header == "panel" or header == "desktop_widget" then
@@ -233,8 +234,10 @@ local function sectionsOf(id, fields)
 end
 
 -- Reads the settings of <plugin> ({ id, source }) and calls <done>(sections) or
--- <done>(nil, error). The translations are English, then the shell's language.
-function Settings.load(plugin, done)
+-- <done>(nil, error). The translations are English, then the shell's language. <parse>(text,
+-- done) reads the manifest's tables, as Toml.manifest does, over as many update ticks as
+-- it needs.
+function Settings.load(plugin, parse, done)
   local dir = Settings.pluginDir(plugin.source, plugin.id)
   local lang = language()
   local files = { "en" }
@@ -251,7 +254,9 @@ function Settings.load(plugin, done)
           done(nil, err or dir)
           return
         end
-        done(sectionsOf(plugin.id, fieldsOf(manifest, translations)))
+        parse(manifest, function(tables)
+          done(sectionsOf(plugin.id, fieldsOf(tables, translations)))
+        end)
       end)
       return
     end
