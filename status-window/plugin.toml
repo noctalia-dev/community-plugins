@@ -1,7 +1,7 @@
 id = "ebadshelby/status-window"
 name = "Status Window"
 version = "1.0.0"
-plugin_api = 36
+plugin_api = 43
 author = "ebadshelby"
 license = "MIT"
 icon = "swords"

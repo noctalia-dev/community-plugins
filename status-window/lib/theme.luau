@@ -180,12 +180,12 @@ local PALETTES = {
         bodyFill = "surface/0.95",
         panelFill = "surface/0.92",
         frameBorder = "primary",
-        cardFill = "surface_variant/0.48",
-        cardFillStrong = "surface_variant/0.72",
+        cardFill = "surface_container/0.48",
+        cardFillStrong = "surface_container/0.72",
         cardBorder = "primary/0.32",
         inputFill = "surface/0.85",
         inputBorder = "primary/0.50",
-        btnFill = "surface_variant/0.80",
+        btnFill = "surface_container/0.80",
         btnBorder = "outline_variant",
         btnText = "on_surface",
         btnPrimaryFill = "primary",
@@ -200,7 +200,7 @@ local PALETTES = {
         text = "on_surface",
         textBright = "on_surface",
         muted = "on_surface_variant",
-        track = "surface_variant",
+        track = "surface_container",
         xpFill = "primary",
         gold = "tertiary",
         success = "primary",
@@ -229,7 +229,7 @@ local HEATMAP_RAMPS = {
     shadow_violet = { "#0E0824C8", "#2E1666D9", "#5524A8E6", "#883EEBF2", "#CFA0FFFF" },
     emerald       = { "#031A17C8", "#074A3ED9", "#0A7D65E6", "#14B88CF2", "#6BFFCBFF" },
     crimson       = { "#18060EC8", "#4C1026D9", "#82183DE6", "#C42454F2", "#FF7298FF" },
-    noctalia      = { "surface_variant/0.34", "primary/0.26", "primary/0.50", "primary/0.76", "primary" },
+    noctalia      = { "surface_container/0.34", "primary/0.26", "primary/0.50", "primary/0.76", "primary" },
 }
 
 function Theme.heatmapColors(t)
