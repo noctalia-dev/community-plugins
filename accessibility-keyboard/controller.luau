@@ -5,14 +5,17 @@
 
 local C = require("./lib/colors.luau")
 local command = require("./lib/command.luau")
+local Motion = require("./lib/motion.luau")
 
 local BUTTON = 30
 local SPEED_WIDTH = 52
 local BUTTON_RADIUS = 7
-local BUTTON_BORDER = 1.5
+local BUTTON_BORDER = 1
 
 local hovered = nil
 local render
+
+Motion.configure()
 
 local function glyph(name)
     return ui.glyph({ name = name, size = 16, color = C.text })
@@ -27,7 +30,12 @@ local function button(id, child, action, tooltip, width)
         key = id,
         width = width or BUTTON,
         height = BUTTON,
-        fill = hovered == id and C.keyHover or C.key,
+        fill = Motion.mix(
+            Motion.mix(C.key, C.keyHover, Motion.get("hover:" .. id)),
+            C.keyPressed,
+            Motion.get("press:" .. id)
+        ),
+        scale = 1 - 0.07 * Motion.get("press:" .. id),
         border = C.keyBorder,
         borderWidth = BUTTON_BORDER,
         radius = BUTTON_RADIUS,
@@ -36,11 +44,18 @@ local function button(id, child, action, tooltip, width)
         tooltip = tooltip,
         onClick = function()
             command(action)
+            Motion.flash("press:" .. id, 280)
+            render()
         end,
         onHover = function(state)
             if state == "true" then
+                if hovered then
+                    Motion.to("hover:" .. hovered, 0, 220)
+                end
                 hovered = id
+                Motion.to("hover:" .. id, 1, 80)
             elseif hovered == id then
+                Motion.to("hover:" .. id, 0, 220)
                 hovered = nil
             end
             render()
@@ -81,11 +96,26 @@ render = function()
         borderWidth = 1,
         radius = 12,
         align = "center",
+        opacity = Motion.get("open"),
+        scale = 0.97 + 0.03 * Motion.get("open"),
     }, children))
+    layer.setNeedsFrameTick(Motion.moving())
+end
+
+function onFrameTick(deltaMs)
+    if Motion.step(math.min(tonumber(deltaMs) or 16, 50)) then
+        render()
+    end
+end
+
+function onConfigChanged()
+    Motion.configure()
+    render()
 end
 
 noctalia.state.watch("speech", function()
     render()
 end)
 
+Motion.to("open", 1, 200)
 render()

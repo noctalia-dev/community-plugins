@@ -1,7 +1,7 @@
 id = "voltcrash/accessibility-keyboard"
 name = "Accessibility Keyboard"
 version = "0.1.0"
-plugin_api = 36
+plugin_api = 52
 author = "voltcrash"
 license = "MIT"
 icon = "keyboard"

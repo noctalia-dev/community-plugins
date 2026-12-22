@@ -1,20 +1,21 @@
 --!nonstrict
 -- Sizes the keyboard draws with. The service uses them too, to place the
 -- speech controller next to the keyboard.
+--
+-- Everything follows the key unit (the width of a letter key and its gap), so
+-- the keyboard keeps its proportions at every size.
 
 local Layout = require("./layout.luau")
 
 local M = {}
 
-M.GAP = 6 -- between keys and rows
-M.PADDING_H = 10 -- left and right of the keys
-M.PADDING_V = 6 -- above the title bar and below the keys
-M.BORDER = 1
-M.TITLE_HEIGHT = 26
-M.SUGGESTION_UNITS = 0.85 -- height of the suggestion row, in key units
+M.EDGE = 12 -- between the keyboard and the screen's edges
+M.BORDER = 1 -- drawn inside the panel, so it takes no space
 
--- The width of a letter key, in pixels, for each keyboard_size setting. The
--- whole keyboard scales with it.
+local SUGGESTION_UNITS = 0.85 -- height of the suggestion row, in key units
+local MIN_UNIT = 22
+
+-- The key unit, in pixels, for each keyboard_size setting.
 local KEY_UNITS = {
     small = 36,
     medium = 46,
@@ -22,31 +23,78 @@ local KEY_UNITS = {
     extra_large = 66,
 }
 
--- The key unit (the width of a letter key) from the keyboard_size setting.
-function M.unit()
-    return KEY_UNITS[noctalia.getConfig("keyboard_size")] or KEY_UNITS.medium
+local function round(value)
+    return math.floor(value + 0.5)
 end
 
--- Height of the suggestion row in pixels.
+-- Between keys and rows.
+function M.gap(unit)
+    return round(unit * 0.125)
+end
+
+-- Left and right of the keys.
+function M.paddingH(unit)
+    return round(unit * 0.22)
+end
+
+-- Above the title bar and below the keys.
+function M.paddingV(unit)
+    return round(unit * 0.15)
+end
+
+function M.titleHeight(unit)
+    return math.max(24, round(unit * 0.57))
+end
+
 function M.suggestionHeight(unit)
-    return math.floor(M.SUGGESTION_UNITS * unit + 0.5) - M.GAP
+    return round(SUGGESTION_UNITS * unit) - M.gap(unit)
 end
 
 -- Height of a key row of `units` key units, in pixels.
 function M.rowHeight(units, unit)
-    return math.floor(units * unit + 0.5) - M.GAP
+    return round(units * unit) - M.gap(unit)
+end
+
+function M.width(unit)
+    return round(Layout.ROW_UNITS * unit) - M.gap(unit) + 2 * M.paddingH(unit)
 end
 
 -- The keyboard's height in pixels, with or without the suggestion row.
 function M.height(unit, withSuggestions)
-    local height = 2 * (M.PADDING_V + M.BORDER) + M.TITLE_HEIGHT
+    local gap = M.gap(unit)
+    local height = 2 * M.paddingV(unit) + M.titleHeight(unit)
     if withSuggestions then
-        height += M.GAP + M.suggestionHeight(unit)
+        height += gap + M.suggestionHeight(unit)
     end
     for _, row in ipairs(Layout.rows) do
-        height += M.GAP + M.rowHeight(row.height, unit)
+        height += gap + M.rowHeight(row.height, unit)
     end
     return height
+end
+
+-- The screen called `name`, or the first one.
+function M.screen(name)
+    local outputs = noctalia.outputs()
+    for _, output in ipairs(outputs) do
+        if output.name == name then
+            return output
+        end
+    end
+    return outputs[1]
+end
+
+-- The key unit from the keyboard_size setting, reduced until the keyboard fits
+-- on the screen called `outputName`.
+function M.unit(outputName)
+    local unit = KEY_UNITS[noctalia.getConfig("keyboard_size")] or KEY_UNITS.medium
+    local screen = M.screen(outputName)
+    if screen then
+        local width, height = screen.width - 2 * M.EDGE, screen.height - 2 * M.EDGE
+        while unit > MIN_UNIT and (M.width(unit) > width or M.height(unit, true) > height) do
+            unit -= 1
+        end
+    end
+    return unit
 end
 
 return M

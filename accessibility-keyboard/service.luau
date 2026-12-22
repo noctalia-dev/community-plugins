@@ -17,7 +17,7 @@ noctalia.state.set("learned_words", nil)
 local KEYBOARD = "keyboard"
 local CORNER = "corner"
 local CONTROLLER = "controller"
-local EDGE = 12 -- space between the keyboard and the screen edge it sits at
+local EDGE = Metrics.EDGE
 local CONTROLLER_GAP = 8 -- space between the keyboard and the speech controller
 
 local visible = false
@@ -60,17 +60,6 @@ local function applyPosition()
     noctalia.layer.configure(KEYBOARD, { anchors = anchors, margins = margins, output = keyboardOutput or "focused" })
 end
 
--- Logical height of the screen called `name`.
-local function screenHeight(name)
-    local outputs = noctalia.outputs()
-    for _, output in ipairs(outputs) do
-        if output.name == name then
-            return output.height
-        end
-    end
-    return outputs[1] and outputs[1].height or nil
-end
-
 -- ── Speech controller ───────────────────────────────────────────────────────
 --
 -- The `speech_controller` setting shows the controller while speaking
@@ -101,7 +90,7 @@ local function applyController()
     if visible then
         -- The power menu takes the suggestion row's place, or adds that row.
         local tall = noctalia.getConfig("suggestions") ~= false or noctalia.state.get("menu_open") == true
-        local height = Metrics.height(Metrics.unit(), tall)
+        local height = Metrics.height(Metrics.unit(keyboardOutput), tall)
         if table.find(anchors, "bottom") then
             margins.bottom = EDGE + height + CONTROLLER_GAP
         elseif table.find(anchors, "top") then
@@ -109,8 +98,8 @@ local function applyController()
         else
             -- A vertically centered keyboard: measure from the top edge.
             table.insert(anchors, "top")
-            local screen = screenHeight(controllerOutput)
-            margins.top = screen and (math.floor((screen - height) / 2) + height + CONTROLLER_GAP) or EDGE
+            local screen = Metrics.screen(controllerOutput)
+            margins.top = screen and (math.floor((screen.height - height) / 2) + height + CONTROLLER_GAP) or EDGE
         end
     end
     noctalia.layer.configure(CONTROLLER, {

@@ -69,9 +69,17 @@ local function complete(word, prefix)
     return current .. rest
 end
 
+-- The last answer. The keyboard asks on every redraw, and searching the whole
+-- dictionary each time would make its animations stutter.
+local cached = { word = "", limit = 0, out = {} }
+
 -- Up to `limit` completions for the current word, best first.
 function M.suggestions(limit)
+    if cached.word == current and cached.limit == limit then
+        return cached.out
+    end
     local out = {}
+    cached = { word = current, limit = limit, out = out }
     if limit <= 0 or current == "" then
         return out
     end

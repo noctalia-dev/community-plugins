@@ -14,19 +14,30 @@
 
 local Layout = require("./lib/layout.luau")
 local Metrics = require("./lib/metrics.luau")
+local Motion = require("./lib/motion.luau")
 local Suggest = require("./lib/suggest.luau")
 local command = require("./lib/command.luau")
 local warnMissingWtype = require("./lib/warn.luau")
 
 local C = require("./lib/colors.luau")
 
-local GAP = Metrics.GAP
-local KEY_RADIUS = 7
-local KEY_BORDER = 1.5
-local PANEL_RADIUS = 12
+local mix = Motion.mix
+
+local KEY_BORDER = 1
 local MAX_SUGGESTIONS = 6
-local PRESS_MS = 120
 local FADE_MS = 300
+
+-- How long things take to move, in milliseconds. Changes under the pointer are
+-- quick; going back to rest is slower.
+local HOVER_IN_MS = 80
+local HOVER_OUT_MS = 220
+local RELEASE_MS = 280
+local TOGGLE_MS = 140
+local APPEAR_MS = 160
+local OPEN_MS = 200
+
+local PRESS_DEPTH = 0.07 -- how much a pressed key shrinks
+local OPEN_DEPTH = 0.03 -- how much smaller the keyboard starts when it opens
 local DWELL_FRAME_MS = 33
 
 -- Shared with the service and every output, and kept across hides.
@@ -34,10 +45,14 @@ local DWELL_KEY = "dwell_enabled"
 
 -- ── Settings ────────────────────────────────────────────────────────────────
 
-local unit, dwellDelay, fadeDelay, fadedOpacity, showSuggestions
+local unit, gap, keyRadius, textScale, dwellDelay, fadeDelay, fadedOpacity, showSuggestions
 
 local function readSettings()
-    unit = Metrics.unit()
+    unit = Metrics.unit(layer.outputName())
+    gap = Metrics.gap(unit)
+    keyRadius = unit * 0.15
+    textScale = math.max(0.1, tonumber(noctalia.getSetting("accessibility.font_scale")) or 1)
+    Motion.configure()
     dwellDelay = math.clamp(tonumber(noctalia.getConfig("dwell_delay_ms")) or 1000, 200, 10000)
     fadeDelay = math.clamp(tonumber(noctalia.getConfig("fade_after_seconds")) or 10, 0, 3600) * 1000
     fadedOpacity = math.clamp(tonumber(noctalia.getConfig("faded_opacity")) or 35, 5, 100) / 100
@@ -63,7 +78,6 @@ local function setMenu(name)
 end
 setMenu(nil)
 local hovered = nil -- id of the control under the pointer
-local pressed = {} -- id -> nowMs() until which it shows as pressed
 local dwell = { id = nil, start = 0, done = false }
 local lastActivity = noctalia.nowMs()
 local opacity = 1
@@ -270,8 +284,9 @@ local function textEffect(key)
     return nil
 end
 
+-- Shows control `id` pressed at once, then lets it ease back.
 local function flash(id)
-    pressed[id] = noctalia.nowMs() + PRESS_MS
+    Motion.flash("press:" .. id, RELEASE_MS)
 end
 
 local function press(key)
@@ -335,9 +350,14 @@ end
 local function hoverHandler(id)
     return function(state)
         if state == "true" then
+            if hovered then
+                Motion.to("hover:" .. hovered, 0, HOVER_OUT_MS)
+            end
             hovered = id
+            Motion.to("hover:" .. id, 1, HOVER_IN_MS)
             dwell = { id = id, start = noctalia.nowMs(), done = false }
         elseif hovered == id then
+            Motion.to("hover:" .. id, 0, HOVER_OUT_MS)
             hovered = nil
             dwell = { id = nil, start = 0, done = false }
         end
@@ -365,23 +385,18 @@ local function dwelling()
     return dwellOn() and dwell.id ~= nil and not dwell.done and actions[dwell.id] ~= nil
 end
 
--- Frames are needed only while something moves: a dwell fill, a key flash, a fade.
+-- Frames are needed only while something moves.
 local function wantFrames(now)
-    return dwelling() or next(pressed) ~= nil or opacity ~= targetOpacity(now)
+    return dwelling() or Motion.moving() or opacity ~= targetOpacity(now)
 end
 
 local function tick()
     local now = noctalia.nowMs()
     local delta = now - lastTick
     lastTick = now
-    local dirty = false
-
-    for id, untilMs in pairs(pressed) do
-        if now >= untilMs then
-            pressed[id] = nil
-            dirty = true
-        end
-    end
+    -- The clock keeps running while nothing moves, so a new animation would
+    -- otherwise skip its start.
+    local dirty = Motion.step(math.min(delta, 50))
 
     if dwelling() then
         if now - dwell.start >= dwellDelay then
@@ -424,38 +439,17 @@ noctalia.setUpdateInterval(250)
 
 -- ── Drawing ─────────────────────────────────────────────────────────────────
 
-local function channel(hex, index)
-    return tonumber(string.sub(hex, 2 * index, 2 * index + 1), 16) or 0
-end
-
--- Mixes two "#rrggbb" colours.
-local function mix(from, to, amount)
-    if amount <= 0 then
-        return from
-    end
-    local parts = {}
-    for index = 1, 3 do
-        local a, b = channel(from, index), channel(to, index)
-        table.insert(parts, string.format("%02x", math.floor(a + (b - a) * amount + 0.5)))
-    end
-    return "#" .. table.concat(parts)
-end
-
--- The fill and border of a key-like control in its current state.
-local function keyColors(id, fill, border, hoverFill)
-    if pressed[id] then
-        return C.keyPressed, border
-    end
-    if hovered == id then
-        fill = hoverFill or fill
-    end
-    return mix(fill, C.keyPressed, dwellProgress(id)), border
+-- The fill of a key-like control in its current state.
+local function keyFill(id, fill, hoverFill)
+    fill = mix(fill, hoverFill, Motion.get("hover:" .. id))
+    return mix(fill, C.keyPressed, math.max(dwellProgress(id), Motion.get("press:" .. id)))
 end
 
 -- A clickable, dwell-able control drawn like a key.
 local function control(id, action, props, children)
     actions[id] = action
     props.key = id
+    props.scale = 1 - PRESS_DEPTH * Motion.get("press:" .. id)
     props.onClick = function()
         -- Clicking counts as the dwell, so the dwell does not click again.
         if dwell.id == id then
@@ -467,82 +461,107 @@ local function control(id, action, props, children)
     return ui.column(props, children)
 end
 
-local function label(text, size, color)
-    return ui.label({ text = text, fontSize = size, color = color or C.text, textAlign = "center" })
+-- Text of `size` pixels. Noctalia's font scale enlarges it only as far as there
+-- is room: keys do not grow with their text, the keyboard_size setting does that.
+local function label(text, size, color, weight)
+    return ui.label({
+        text = text,
+        fontSize = size * math.min(textScale, 1.15) / textScale,
+        fontWeight = weight or "normal",
+        color = color or C.text,
+        textAlign = "center",
+    })
 end
 
 local function glyph(name, size, color)
     return ui.glyph({ name = name, size = size, color = color or C.text })
 end
 
--- What is printed on `key` in the current state.
-local function face(key)
-    local big, small = unit * 0.36, unit * 0.26
+-- Centers `child` on a band `height` pixels tall, however tall its line is.
+-- Stacked straight in a key, two lines of text are taller than the key and the
+-- lower one runs out of the bottom.
+local function band(height, child)
+    return ui.row({ height = height, align = "center", justify = "center" }, { child })
+end
+
+-- What is printed on `key`, which is `height` pixels tall, in the current state.
+local function face(key, height)
+    local big, small, icon = unit * 0.4, unit * 0.27, unit * 0.38
     if key.kind == "char" then
         if isLetter(key) or active("shift") then
             return { label(charText(key), big) }
         end
-        return { label(key.shifted, small, C.dim), label(key.base, small * 1.15) }
+        local half = math.floor(height * 0.43)
+        return {
+            band(half, label(key.shifted, unit * 0.28, C.dim)),
+            band(half, label(key.base, unit * 0.31)),
+        }
     elseif key.kind == "named" then
         local fnKey = active("fn") and Layout.FN_KEYSYMS[key.sym]
         if fnKey then
-            return { label(fnKey.text, small) }
+            return { label(fnKey.text, height < unit * 0.6 and unit * 0.2 or small) }
         elseif key.glyph then
-            return { glyph(key.glyph, unit * 0.38) }
+            return { glyph(key.glyph, height < unit * 0.6 and unit * 0.28 or icon) }
         end
         return { label(key.text, small) }
     elseif key.kind == "modifier" then
         local look = Layout.MODIFIER_FACES[key.mod]
         if look.glyph then
-            return { glyph(look.glyph, unit * 0.38) }
+            return { glyph(look.glyph, icon) }
         end
         return { label(look.text, key.mod == "fn" and small or big) }
     elseif key.kind == "caps" then
+        local dot = math.floor(unit * 0.11 + 0.5)
+        Motion.to("caps", caps and 1 or 0, TOGGLE_MS)
         return {
-            ui.box({ width = 6, height = 6, radius = 3, fill = caps and C.capsOn or C.capsOff }),
-            glyph(key.glyph, unit * 0.38),
+            ui.box({
+                width = dot,
+                height = dot,
+                radius = dot / 2,
+                fill = mix(C.capsOff, C.capsOn, Motion.get("caps")),
+            }),
+            glyph(key.glyph, unit * 0.36),
         }
     elseif key.kind == "function" then
         if active("fn") then
             return { label("F" .. key.n, small) }
         end
-        return { glyph(key.glyph, unit * 0.32) }
     end
-    return { glyph(key.glyph, unit * 0.32) }
+    return { glyph(key.glyph, unit * 0.33) }
 end
 
 local function keyNode(key, width, height)
-    local fill, border = C.key, C.keyBorder
-    local hoverFill = C.keyHover
-    local state = key.kind == "modifier" and mods[key.mod]
-    if state and state.side == key.side then
-        if state.state == "locked" then
-            fill, border, hoverFill = C.locked, C.lockedBorder, C.locked
-        else
-            fill, border, hoverFill = C.latched, C.latchedBorder, C.latched
-        end
+    local fill, border, hoverFill = C.key, C.keyBorder, C.keyHover
+    if key.kind == "modifier" then
+        local entry = mods[key.mod]
+        local state = entry and entry.side == key.side and entry.state
+        Motion.to("latched:" .. key.id, state == "latched" and 1 or 0, TOGGLE_MS)
+        Motion.to("locked:" .. key.id, state == "locked" and 1 or 0, TOGGLE_MS)
+        local latched, locked = Motion.get("latched:" .. key.id), Motion.get("locked:" .. key.id)
+        fill = mix(mix(fill, C.latched, latched), C.locked, locked)
+        hoverFill = mix(mix(hoverFill, C.latchedHover, latched), C.lockedHover, locked)
+        border = mix(mix(border, C.latchedBorder, latched), C.lockedBorder, locked)
     end
-    fill, border = keyColors(key.id, fill, border, hoverFill)
     return control(key.id, function()
         press(key)
     end, {
         width = width,
         height = height,
-        fill = fill,
+        fill = keyFill(key.id, fill, hoverFill),
         border = border,
         borderWidth = KEY_BORDER,
-        radius = KEY_RADIUS,
+        radius = math.min(keyRadius, height * 0.3),
         align = "center",
         justify = "center",
-        gap = 3,
-    }, face(key))
+        gap = key.kind == "caps" and math.floor(unit * 0.05) or 0,
+    }, face(key, height))
 end
 
 -- Pixel bounds of a cell spanning [start, start + units) key units, so every
 -- row ends exactly where the others do.
 local function span(start, units)
     local left = math.floor(start * unit + 0.5)
-    local right = math.floor((start + units) * unit + 0.5) - GAP
+    local right = math.floor((start + units) * unit + 0.5) - gap
     return right - left
 end
 
@@ -568,8 +587,11 @@ local function rowNode(row, index)
             table.insert(cells, keyNode(cell.key, width, height))
         end
     end
-    return ui.row({ key = "row" .. index, gap = GAP, height = height }, cells)
+    return ui.row({ key = "row" .. index, gap = gap, height = height }, cells)
 end
+
+-- Pills in the current render; ones that go away fade in again next time.
+local shown = {}
 
 -- A word-sized button in the suggestion row. `style` is nil, or "danger" for
 -- drastic actions.
@@ -578,18 +600,20 @@ local function pill(id, text, height, action, style)
     if style == "danger" then
         fill, border, hoverFill = C.danger, C.dangerBorder, C.dangerHover
     end
-    fill, border = keyColors(id, fill, border, hoverFill)
+    shown[id] = true
+    Motion.to("show:" .. id, 1, APPEAR_MS)
     return control(id, action, {
         height = height,
         minWidth = math.floor(unit * 1.2),
-        paddingH = 14,
-        fill = fill,
+        paddingH = math.floor(unit * 0.3),
+        opacity = Motion.get("show:" .. id),
+        fill = keyFill(id, fill, hoverFill),
         border = border,
         borderWidth = KEY_BORDER,
-        radius = KEY_RADIUS,
+        radius = math.min(keyRadius, height * 0.3),
         align = "center",
         justify = "center",
-    }, { label(text, unit * 0.3) })
+    }, { label(text, unit * 0.31) })
 end
 
 local function suggestionRow(height)
@@ -604,7 +628,7 @@ local function suggestionRow(height)
     -- widen the keyboard and shift the keys under the pointer.
     return ui.row({
         key = "suggestions",
-        gap = GAP,
+        gap = gap,
         height = height,
         width = span(0, Layout.ROW_UNITS),
         clip = true,
@@ -634,11 +658,7 @@ local function menuRow(height)
     else
         local reboot = menu == "confirm_reboot"
         cells = {
-            ui.label({
-                text = noctalia.tr(reboot and "power.confirm_restart" or "power.confirm_shutdown"),
-                fontSize = unit * 0.28,
-                color = C.text,
-            }),
+            label(noctalia.tr(reboot and "power.confirm_restart" or "power.confirm_shutdown"), unit * 0.3),
             pill("confirm", noctalia.tr(reboot and "power.restart" or "power.shutdown"), height, function()
                 session(reboot and "reboot" or "shutdown")
             end, "danger"),
@@ -646,40 +666,34 @@ local function menuRow(height)
     end
     table.insert(cells, ui.spacer({ flexGrow = 1 }))
     table.insert(cells, pill("cancel", noctalia.tr("power.cancel"), height, openMenu(nil)))
-    return ui.row({ key = "menu_" .. menu, gap = GAP, height = height, align = "center" }, cells)
+    return ui.row({ key = "menu_" .. menu, gap = gap, height = height, align = "center" }, cells)
 end
 
 local function titleButton(id, glyphName, action, on)
-    local fill = on and C.titleOn or (hovered == id and C.titleHover or C.clear)
-    local progress = dwellProgress(id)
-    if progress > 0 then
-        fill = mix("#1a1a1c", C.keyPressed, progress)
-    end
+    Motion.to("on:" .. id, on and 1 or 0, TOGGLE_MS)
+    local lit = Motion.get("on:" .. id)
+    local height = Metrics.titleHeight(unit) - 4
     return control(id, action, {
-        width = 26,
-        height = 22,
-        radius = 6,
-        fill = fill,
+        width = height + 4,
+        height = height,
+        radius = height * 0.28,
+        fill = keyFill(id, mix(C.panel, C.titleOn, lit), C.titleHover),
         align = "center",
         justify = "center",
-    }, { glyph(glyphName, 15, on and C.lockedBorder or C.text) })
+    }, { glyph(glyphName, height * 0.68, mix(C.text, C.lockedBorder, lit)) })
 end
 
 local function titleBar()
-    local side = 94
-    return ui.row({ key = "title", height = Metrics.TITLE_HEIGHT, align = "center" }, {
+    local height = Metrics.titleHeight(unit)
+    local side = 3 * height + 2 * gap -- three buttons, on both sides so the title stays centered
+    return ui.row({ key = "title", height = height, align = "center" }, {
         ui.row({ width = side, align = "center" }, {
             titleButton("close", "x", hide, false),
         }),
-        ui.label({
-            text = noctalia.tr("title_bar"),
-            flexGrow = 1,
-            textAlign = "center",
-            fontSize = 13,
-            fontWeight = "semibold",
-            color = C.text,
+        ui.row({ flexGrow = 1, height = height, align = "center", justify = "center" }, {
+            label(noctalia.tr("title_bar"), height * 0.5, C.text, "semibold"),
         }),
-        ui.row({ width = side, align = "center", justify = "end", gap = 4 }, {
+        ui.row({ width = side, align = "center", justify = "end", gap = gap }, {
             -- Speak Selection: reads the selected text aloud, or stops.
             titleButton("speak", "volume", function()
                 command("speak")
@@ -696,6 +710,8 @@ end
 
 render = function()
     actions = {}
+    local before = shown
+    shown = {}
     local children = { titleBar() }
     local suggestionHeight = Metrics.suggestionHeight(unit)
     if menu then
@@ -706,16 +722,23 @@ render = function()
     for index, row in ipairs(Layout.rows) do
         table.insert(children, rowNode(row, index))
     end
+    for id in pairs(before) do
+        if not shown[id] then
+            Motion.clear("show:" .. id)
+        end
+    end
+    local open = Motion.get("open")
     layer.render(ui.column({
         key = "panel",
-        paddingH = Metrics.PADDING_H,
-        paddingV = Metrics.PADDING_V,
-        gap = GAP,
+        paddingH = Metrics.paddingH(unit),
+        paddingV = Metrics.paddingV(unit),
+        gap = gap,
         fill = C.panel,
         border = C.panelBorder,
         borderWidth = Metrics.BORDER,
-        radius = PANEL_RADIUS,
-        opacity = opacity,
+        radius = keyRadius + Metrics.paddingH(unit) * 0.6,
+        opacity = opacity * open,
+        scale = 1 - OPEN_DEPTH * (1 - open),
         onHover = hoverHandler("panel"),
     }, children))
     layer.setNeedsFrameTick(wantFrames(noctalia.nowMs()))
@@ -735,4 +758,5 @@ function onConfigChanged()
     render()
 end
 
+Motion.to("open", 1, OPEN_MS)
 render()

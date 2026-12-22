@@ -184,7 +184,8 @@ speakCurrent = function()
     end
     local template = dir .. "/accessibility-keyboard.XXXXXXXXXX"
     local launched = noctalia.runAsync({ "mktemp", template }, function(result)
-        local path = result.exitCode == 0 and string.match(result.stdout, "^(.+)\n$")
+        -- Noctalia trims the output, so there may be no newline at the end.
+        local path = result.exitCode == 0 and string.match(result.stdout, "^(/[^\n]+)\n?$")
         if process ~= current then
             if path then
                 noctalia.removeFile(path)

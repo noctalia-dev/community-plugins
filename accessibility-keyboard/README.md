@@ -18,6 +18,7 @@ you are not using it. Like macOS Spoken Content, it can also read selected text 
 
 - `wtype`, which types the keys into the focused app. Install it from your distribution's packages, for example
   `sudo pacman -S wtype`, `sudo dnf install wtype` or `sudo apt install wtype`.
+- Noctalia 5.6.0 or newer.
 - `noctalia`, the shell's own command line, which the function row and the power menu use.
 
 `wtype` needs a compositor with the Wayland virtual keyboard protocol. Niri, Hyprland, Sway, river, labwc and most
@@ -117,13 +118,19 @@ After a while without use the keyboard fades so you can see the windows behind i
 point at it. The power key in the top-right corner opens **Lock**, **Sleep**, **Restart** and **Shut Down**;
 Restart and Shut Down ask for confirmation first. The **⋯** button opens this plugin's settings.
 
+### Animations and text size
+
+Keys ease between states, and the keyboard follows Noctalia's own animation settings (`[shell.animation]`). With
+animations off, a pressed key still lights up for a moment. Noctalia's `font_scale` enlarges the text on the keys only
+as far as it fits; use `keyboard_size` for bigger keys.
+
 ## Settings
 
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `position` | `select` | `top_right` | Where the keyboard sits: top left, top center, top right, middle left, center, middle right, bottom left, bottom center or bottom right. |
 | `suggestions` | `bool` | `true` | Show typing suggestions above the keys. |
-| `keyboard_size` | `select` | `medium` | How big the keyboard is: `small`, `medium`, `large` or `extra_large` (about 536, 681, 826 and 971 pixels wide). The whole keyboard scales with it. |
+| `keyboard_size` | `select` | `medium` | How big the keyboard is: `small`, `medium`, `large` or `extra_large` (about 533, 681, 829 and 979 pixels wide). The whole keyboard scales with it, and shrinks to fit a smaller screen. |
 | `dwell_delay_ms` | `int` | `1000` | Milliseconds the pointer must rest on a control before dwell clicking presses it (200-5000). |
 | `fade_after_seconds` | `int` | `10` | Seconds without use before the keyboard fades. `0` never fades. |
 | `faded_opacity` | `int` | `35` | Opacity of the faded keyboard, in percent. |
