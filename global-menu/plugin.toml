@@ -24,13 +24,6 @@ description_key = "settings.hover_navigation.description"
 default  = true
 
 [[setting]]
-key      = "compact_view"
-type     = "bool"
-label_key = "settings.compact_view.label"
-description_key = "settings.compact_view.description"
-default  = false
-
-[[setting]]
 key      = "shortcut_menus"
 type     = "bool"
 label_key = "settings.shortcut_menus.label"

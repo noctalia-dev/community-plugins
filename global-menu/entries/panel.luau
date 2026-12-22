@@ -21,7 +21,6 @@ local MODE_MENU = "menu"
 local MODE_APP = "app"
 local MODE_ABOUT = "about"
 local MODE_OVERFLOW = "overflow"
-local MODE_COMPACT = "compact"
 
 local data = nil          -- menu snapshot from the state channel
 local mode = MODE_MENU    -- which surface is showing
@@ -785,7 +784,6 @@ local function modeForLabel(label)
     if label == "__app__" then return MODE_APP end
     if label == "__about__" then return MODE_ABOUT end
     if label == "__overflow__" then return MODE_OVERFLOW end
-    if label == "__compact__" then return MODE_COMPACT end
     return MODE_MENU
 end
 
@@ -806,9 +804,6 @@ function syncFromState()
         if nav == nil then nav = {}; depthLabels = {}; selIndex = 1 end
     elseif mode == MODE_OVERFLOW then
         specialRoot = buildOverflowMenu()
-        if nav == nil then nav = {}; depthLabels = {}; selIndex = 1 end
-    elseif mode == MODE_COMPACT then
-        specialRoot = nil
         if nav == nil then nav = {}; depthLabels = {}; selIndex = 1 end
     else
         specialRoot = nil

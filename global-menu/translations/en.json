@@ -4,10 +4,6 @@
       "description": "Maximum width in px for the app name and menu labels before the rest moves under the » button; 0 fits to half of the screen width.",
       "label": "Menu bar width budget"
     },
-    "compact_view": {
-      "description": "Show one application-menu button instead of the full row of top-level menu labels, like KDE's compact appmenu view.",
-      "label": "Compact menu button"
-    },
     "fallback_menus": {
       "description": "Show window and session actions when the application exports no menu at all.",
       "label": "Fallback menus"

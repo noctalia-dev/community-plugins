@@ -124,7 +124,6 @@ plugin row); the two widget settings are edited where the widget is added.
 | --- | --- | --- | --- |
 | `show_app_name` | `bool` | `true` | Show the focused app's name in front of its menus. |
 | `hover_navigation` | `bool` | `true` | Switch menus and open submenus by hovering; turn off for click/keyboard-only navigation. |
-| `compact_view` | `bool` | `false` | Use one application-menu button, like KDE's compact appmenu view, instead of the full row of top-level menu labels. |
 | `shortcut_menus` | `bool` | `true` | Curated menus for apps that export none; clicks activate GTK actions or send keystrokes (`wtype`). |
 | `fallback_menus` | `bool` | `true` | Window and session actions for apps with no menu at all. |
 | `highlight_color` | `select` | `primary` | Theme color for the open menu's label and the hovered or selected row: `primary`, `secondary` or `tertiary`. |
