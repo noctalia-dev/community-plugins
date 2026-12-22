@@ -1,0 +1,128 @@
+# Layout & Translit Search — cross-layout, transliteration, diacritic, phonetic,
+# custom-alias, and UTF-8 case-insensitive search provider for desktop apps.
+
+id = "ineron/layout-search"
+name = "Layout & Translit Search"
+version = "1.0.0"
+# 22 for relative Luau require("./lib/..."), 23 for noctalia.readFileAsync,
+# and 24 for direct argv execution in noctalia.runAsync.
+plugin_api = 24
+author = "ineron"
+license = "MIT"
+# gio is optional: used to launch .desktop entries directly without a shell;
+# falls back to direct Exec= argv splitting when gio is absent.
+dependencies = []
+tags = ["launcher", "language", "utility", "productivity"]
+icon = "language"
+description = "Cross-layout, transliteration, diacritic, and UTF-8 case-insensitive search for desktop applications."
+
+[[setting]]
+key = "primary_layout"
+type = "select"
+label_key = "settings.primary_layout.label"
+description_key = "settings.primary_layout.description"
+default = "auto"
+options = [
+  { value = "auto", label_key = "settings.primary_layout.options.auto" },
+  { value = "ru", label_key = "settings.primary_layout.options.ru" },
+  { value = "uk", label_key = "settings.primary_layout.options.uk" },
+  { value = "be", label_key = "settings.primary_layout.options.be" },
+  { value = "de", label_key = "settings.primary_layout.options.de" },
+  { value = "fr", label_key = "settings.primary_layout.options.fr" },
+  { value = "el", label_key = "settings.primary_layout.options.el" },
+  { value = "he", label_key = "settings.primary_layout.options.he" },
+  { value = "ar", label_key = "settings.primary_layout.options.ar" },
+  { value = "dvorak", label_key = "settings.primary_layout.options.dvorak" },
+  { value = "colemak", label_key = "settings.primary_layout.options.colemak" },
+  { value = "none", label_key = "settings.primary_layout.options.none" },
+]
+
+[[setting]]
+key = "enable_translit"
+type = "bool"
+label_key = "settings.enable_translit.label"
+description_key = "settings.enable_translit.description"
+default = true
+
+[[setting]]
+key = "enable_diacritics"
+type = "bool"
+label_key = "settings.enable_diacritics.label"
+description_key = "settings.enable_diacritics.description"
+default = true
+
+[[setting]]
+key = "enable_utf8_case"
+type = "bool"
+label_key = "settings.enable_utf8_case.label"
+description_key = "settings.enable_utf8_case.description"
+default = true
+
+[[setting]]
+key = "aliases"
+type = "string_map"
+label_key = "settings.aliases.label"
+description_key = "settings.aliases.description"
+default = {}
+
+[[setting]]
+key = "show_match_hint"
+type = "bool"
+label_key = "settings.show_match_hint.label"
+description_key = "settings.show_match_hint.description"
+default = true
+
+[[setting]]
+key = "extra_layouts"
+type = "string_list"
+label_key = "settings.extra_layouts.label"
+description_key = "settings.extra_layouts.description"
+default = []
+advanced = true
+
+[[setting]]
+key = "enable_phonetic"
+type = "bool"
+label_key = "settings.enable_phonetic.label"
+description_key = "settings.enable_phonetic.description"
+default = true
+advanced = true
+visible_when = { key = "enable_translit", values = [true] }
+
+[[setting]]
+key = "min_query_len"
+type = "int"
+label_key = "settings.min_query_len.label"
+description_key = "settings.min_query_len.description"
+default = 2
+min = 1
+max = 5
+step = 1
+advanced = true
+
+[[setting]]
+key = "max_results"
+type = "int"
+label_key = "settings.max_results.label"
+description_key = "settings.max_results.description"
+default = 12
+min = 3
+max = 30
+step = 1
+advanced = true
+
+[[setting]]
+key = "track_frecency"
+type = "bool"
+label_key = "settings.track_frecency.label"
+description_key = "settings.track_frecency.description"
+default = true
+advanced = true
+
+[[launcher_provider]]
+id = "layout-search"
+entry = "provider.luau"
+prefix = ""
+include_in_global_search = true
+debounce_ms = 25
+glyph = "language"
