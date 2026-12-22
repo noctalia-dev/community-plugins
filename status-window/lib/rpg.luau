@@ -47,6 +47,7 @@ Rpg.VALID_THEMES = {
 }
 
 Rpg.DAILY_CLEAR_BONUS_XP = 60
+Rpg.SUB_STAT_RATIO = 0.30
 
 function Rpg.defaultStatDefs()
     return {
@@ -252,6 +253,7 @@ function Rpg.defaultState()
         showBanners = true,
         penaltyEnabled = true,
         soundsEnabled = true,
+        settingsTipSeen = false,
         level = 1,
         xp = 0,
         totalXp = 0,
@@ -479,9 +481,19 @@ function Rpg.ensureSchema(state)
                     count = c,
                 })
                 if kind ~= "habit_fail" then
-                    local share = item.awardedStatXp or Rpg.statShareXp(unitXp, #copyS)
-                    for _, sk in ipairs(copyS) do
-                        builtStats[sk] = (builtStats[sk] or 0) + (share * c)
+                    if type(item.awardedStatXpMap) == "table" then
+                        for sk, v in pairs(item.awardedStatXpMap) do
+                            builtStats[sk] = (builtStats[sk] or 0) + (math.floor(tonumber(v) or 0) * c)
+                        end
+                    elseif type(item.awardedStatXp) == "number" then
+                        for _, sk in ipairs(copyS) do
+                            builtStats[sk] = (builtStats[sk] or 0) + (item.awardedStatXp * c)
+                        end
+                    else
+                        local xpMap = Rpg.statXpMap(unitXp, copyS)
+                        for sk, v in pairs(xpMap) do
+                            builtStats[sk] = (builtStats[sk] or 0) + (v * c)
+                        end
                     end
                 end
             end
@@ -836,8 +848,31 @@ function Rpg.statShareXp(totalXp, statCount)
     return math.max(1, math.floor((totalXp / n) + 0.5))
 end
 
+-- Main + Sub stat XP distribution:
+-- 1st selected stat (Main) receives 100% of Rank XP; each additional stat (Sub) receives 30% bonus stat XP.
+function Rpg.statXpMap(totalXp, statKeys)
+    local out = {}
+    local xp = math.max(0, math.floor(totalXp or 0))
+    if xp <= 0 then return out end
+    if type(statKeys) == "string" and statKeys ~= "" then
+        out[statKeys] = xp
+        return out
+    end
+    if type(statKeys) ~= "table" or #statKeys == 0 then
+        return out
+    end
+    local subXp = math.max(1, math.floor((xp * Rpg.SUB_STAT_RATIO) + 0.5))
+    for i, k in ipairs(statKeys) do
+        if type(k) == "string" and k ~= "" and out[k] == nil then
+            out[k] = (i == 1) and xp or subXp
+        end
+    end
+    return out
+end
+
 -- Award XP and direct stat growth from completed tasks/habits.
--- statKeys may be a single stat string OR an array of stat strings (XP split equally across selected stats).
+-- statKeys may be a single stat string OR an ordered array (1st = Main 100%, rest = Sub 30% each).
+-- perStatXpOverride may be a per-stat table { [key] = xp }, a legacy scalar number, or nil.
 -- Every 30 stat-XP earned on a stat raises that stat by +1 automatically.
 function Rpg.grantReward(state, xpAmount, statKeys, directStatPoints, perStatXpOverride)
     local events = {}
@@ -860,13 +895,20 @@ function Rpg.grantReward(state, xpAmount, statKeys, directStatPoints, perStatXpO
                 statDeltas[k] = (statDeltas[k] or 0) + (directStatPoints * 30)
             end
         elseif gainedXp > 0 then
-            local share = perStatXpOverride or Rpg.statShareXp(gainedXp, #keys)
+            local xpMap = (type(perStatXpOverride) == "table") and perStatXpOverride or nil
+            local scalar = (type(perStatXpOverride) == "number") and perStatXpOverride or nil
+            if not xpMap and not scalar then
+                xpMap = Rpg.statXpMap(gainedXp, keys)
+            end
             for _, k in ipairs(keys) do
-                state.statProgress[k] = (state.statProgress[k] or 0) + share
-                statDeltas[k] = (statDeltas[k] or 0) + share
-                while state.statProgress[k] >= 30 do
-                    state.statProgress[k] = state.statProgress[k] - 30
-                    state.stats[k] = state.stats[k] + 1
+                local gainForStat = scalar or (xpMap and xpMap[k]) or 0
+                if gainForStat > 0 then
+                    state.statProgress[k] = (state.statProgress[k] or 0) + gainForStat
+                    statDeltas[k] = (statDeltas[k] or 0) + gainForStat
+                    while state.statProgress[k] >= 30 do
+                        state.statProgress[k] = state.statProgress[k] - 30
+                        state.stats[k] = state.stats[k] + 1
+                    end
                 end
             end
         end
@@ -909,7 +951,7 @@ function Rpg.grantReward(state, xpAmount, statKeys, directStatPoints, perStatXpO
 end
 
 -- Exact mathematical inverse of grantReward: cleanly subtracts XP, rolls back level-ups,
--- and subtracts stat XP / stat points across single or multiple stats down to baseline (Level 1, Stat 1).
+-- and subtracts stat XP / stat points across Main + Sub stats down to baseline (Level 1, Stat 1).
 function Rpg.revokeReward(state, xpAmount, statKeys, directStatPoints, perStatXpOverride)
     local lostXp = math.max(0, math.floor(xpAmount or 0))
 
@@ -930,16 +972,23 @@ function Rpg.revokeReward(state, xpAmount, statKeys, directStatPoints, perStatXp
                 statDeltas[k] = (statDeltas[k] or 0) - (directStatPoints * 30)
             end
         elseif lostXp > 0 then
-            local share = perStatXpOverride or Rpg.statShareXp(lostXp, #keys)
+            local xpMap = (type(perStatXpOverride) == "table") and perStatXpOverride or nil
+            local scalar = (type(perStatXpOverride) == "number") and perStatXpOverride or nil
+            if not xpMap and not scalar then
+                xpMap = Rpg.statXpMap(lostXp, keys)
+            end
             for _, k in ipairs(keys) do
-                state.statProgress[k] = (state.statProgress[k] or 0) - share
-                statDeltas[k] = (statDeltas[k] or 0) - share
-                while state.statProgress[k] < 0 and (state.stats[k] or 1) > 1 do
-                    state.stats[k] = state.stats[k] - 1
-                    state.statProgress[k] = state.statProgress[k] + 30
-                end
-                if state.statProgress[k] < 0 then
-                    state.statProgress[k] = 0
+                local lossForStat = scalar or (xpMap and xpMap[k]) or 0
+                if lossForStat > 0 then
+                    state.statProgress[k] = (state.statProgress[k] or 0) - lossForStat
+                    statDeltas[k] = (statDeltas[k] or 0) - lossForStat
+                    while state.statProgress[k] < 0 and (state.stats[k] or 1) > 1 do
+                        state.stats[k] = state.stats[k] - 1
+                        state.statProgress[k] = state.statProgress[k] + 30
+                    end
+                    if state.statProgress[k] < 0 then
+                        state.statProgress[k] = 0
+                    end
                 end
             end
         end
@@ -979,7 +1028,8 @@ function Rpg.toggleDailyQuest(state, questId)
                 if q.claimedToday ~= false then
                     local revXp = q.awardedXp or Rpg.xpForDifficulty(q.rank)
                     local revStats = q.awardedStats or Rpg.itemStats(state, q)
-                    Rpg.revokeReward(state, revXp, revStats, nil, q.awardedStatXp)
+                    local revOverride = q.awardedStatXpMap or q.awardedStatXp
+                    Rpg.revokeReward(state, revXp, revStats, nil, revOverride)
                     Rpg.recordActivity(state, 0, -1, nil)
                     Rpg.recordActivityItem(state, "daily", q.title, revXp, revStats, -1, q.id, q.rank)
                 end
@@ -988,18 +1038,20 @@ function Rpg.toggleDailyQuest(state, questId)
                 q.awardedStat = nil
                 q.awardedStats = nil
                 q.awardedStatXp = nil
+                q.awardedStatXpMap = nil
                 return events, false
             end
 
             q.done = true
             local xpGain = Rpg.xpForDifficulty(q.rank)
             local targetStats = Rpg.itemStats(state, q)
-            local shareXp = Rpg.statShareXp(xpGain, #targetStats)
+            local xpMap = Rpg.statXpMap(xpGain, targetStats)
             q.claimedToday = true
             q.awardedXp = xpGain
             q.awardedStats = targetStats
-            q.awardedStatXp = shareXp
-            local evs = Rpg.grantReward(state, xpGain, targetStats, nil, shareXp)
+            q.awardedStatXp = nil
+            q.awardedStatXpMap = xpMap
+            local evs = Rpg.grantReward(state, xpGain, targetStats, nil, xpMap)
             Rpg.recordActivity(state, 0, 1, nil)
             Rpg.recordActivityItem(state, "daily", q.title, xpGain, targetStats, 1, q.id, q.rank)
             for _, e in ipairs(evs) do table.insert(events, e) end
@@ -1045,7 +1097,8 @@ function Rpg.toggleOneOffQuest(state, questId)
                 if q.claimedToday ~= false then
                     local revXp = q.awardedXp or Rpg.xpForDifficulty(q.rank)
                     local revStats = q.awardedStats or Rpg.itemStats(state, q)
-                    Rpg.revokeReward(state, revXp, revStats, nil, q.awardedStatXp)
+                    local revOverride = q.awardedStatXpMap or q.awardedStatXp
+                    Rpg.revokeReward(state, revXp, revStats, nil, revOverride)
                     Rpg.recordActivity(state, 0, -1, nil)
                     Rpg.recordActivityItem(state, "oneoff", q.title, revXp, revStats, -1, q.id, q.rank)
                 end
@@ -1054,17 +1107,19 @@ function Rpg.toggleOneOffQuest(state, questId)
                 q.awardedStat = nil
                 q.awardedStats = nil
                 q.awardedStatXp = nil
+                q.awardedStatXpMap = nil
                 return events, false
             end
             q.done = true
             local xpGain = Rpg.xpForDifficulty(q.rank)
             local targetStats = Rpg.itemStats(state, q)
-            local shareXp = Rpg.statShareXp(xpGain, #targetStats)
+            local xpMap = Rpg.statXpMap(xpGain, targetStats)
             q.claimedToday = true
             q.awardedXp = xpGain
             q.awardedStats = targetStats
-            q.awardedStatXp = shareXp
-            local evs = Rpg.grantReward(state, xpGain, targetStats, nil, shareXp)
+            q.awardedStatXp = nil
+            q.awardedStatXpMap = xpMap
+            local evs = Rpg.grantReward(state, xpGain, targetStats, nil, xpMap)
             Rpg.recordActivity(state, 0, 1, nil)
             Rpg.recordActivityItem(state, "oneoff", q.title, xpGain, targetStats, 1, q.id, q.rank)
             for _, e in ipairs(evs) do table.insert(events, e) end
@@ -1085,8 +1140,8 @@ function Rpg.triggerHabit(state, habitId)
             end
             local xpGain = Rpg.xpForDifficulty(h.rank)
             local targetStats = Rpg.itemStats(state, h)
-            local shareXp = Rpg.statShareXp(xpGain, #targetStats)
-            local evs = Rpg.grantReward(state, xpGain, targetStats, nil, shareXp)
+            local xpMap = Rpg.statXpMap(xpGain, targetStats)
+            local evs = Rpg.grantReward(state, xpGain, targetStats, nil, xpMap)
             if prevCount < 0 then
                 -- Recovering from a failed habit logged earlier today
                 Rpg.recordActivityItem(state, "habit_fail", h.title, xpGain, targetStats, -1, h.id, h.rank)
@@ -1111,8 +1166,8 @@ function Rpg.failHabit(state, habitId)
             end
             local xpLoss = Rpg.xpForDifficulty(h.rank)
             local targetStats = Rpg.itemStats(state, h)
-            local shareXp = Rpg.statShareXp(xpLoss, #targetStats)
-            Rpg.revokeReward(state, xpLoss, targetStats, nil, shareXp)
+            local xpMap = Rpg.statXpMap(xpLoss, targetStats)
+            Rpg.revokeReward(state, xpLoss, targetStats, nil, xpMap)
             if prevCount > 0 then
                 -- Undoing a completed habit rep from earlier today
                 Rpg.recordActivity(state, 0, -1, nil)
@@ -1503,6 +1558,7 @@ function Rpg.resetProgress(state)
         q.awardedStat = nil
         q.awardedStats = nil
         q.awardedStatXp = nil
+        q.awardedStatXpMap = nil
     end
     Rpg.clearCompletedOneOffs(state)
     for _, h in ipairs(state.habits or {}) do
@@ -1544,6 +1600,7 @@ function Rpg.checkDailyReset(state)
         q.awardedStat = nil
         q.awardedStats = nil
         q.awardedStatXp = nil
+        q.awardedStatXpMap = nil
     end
     Rpg.clearCompletedOneOffs(state)
     for _, h in ipairs(state.habits) do

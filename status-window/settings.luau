@@ -875,6 +875,12 @@ end)
 
 function onOpen()
     local st = Storage.load()
+    if not st.settingsTipSeen then
+        Storage.mutate(function(s)
+            s.settingsTipSeen = true
+            return {}
+        end)
+    end
     playerNameDraft = st.playerName or "Player"
     playerNameMsg = ""
     playerNameIsErr = false

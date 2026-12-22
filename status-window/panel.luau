@@ -178,25 +178,41 @@ local function sanitizeSelectedStats(state, list)
     return out
 end
 
-local function formatStatTags(state, item)
-    local tags = {}
-    for _, k in ipairs(Rpg.itemStats(state, item)) do
-        table.insert(tags, "[" .. tostring(k) .. "]")
+local function formatStatList(statsList)
+    if type(statsList) ~= "table" or #statsList == 0 then return "" end
+    if #statsList == 1 then
+        return "[" .. tostring(statsList[1]) .. "]"
     end
-    return table.concat(tags, " ")
+    local subs = {}
+    for i = 2, #statsList do
+        table.insert(subs, "+" .. tostring(statsList[i]))
+    end
+    return "[★" .. tostring(statsList[1]) .. "] " .. table.concat(subs, " ")
+end
+
+local function formatStatTags(state, item)
+    return formatStatList(Rpg.itemStats(state, item))
 end
 
 local function statPickerRow(state, selectedList, onToggle, t)
     local defs = Rpg.getStatDefs(state)
+    local mainKey = selectedList and selectedList[1] or nil
     local rows = {}
     local current = {}
     for _, sd in ipairs(defs) do
         local key = sd.key
-        local isSel = hasSelectedStat(selectedList, key)
+        local isMain = (mainKey == key)
+        local isSub = (not isMain) and hasSelectedStat(selectedList, key)
+        local btnText = isMain and ("★ " .. key) or (isSub and ("+ " .. key) or key)
+        local tip = sd.name .. (isMain and " (Main 100% XP — click to remove)" or (isSub and " (Sub +30% XP — click to remove)" or " (click to add as Sub +30%)"))
         table.insert(current, Theme.button(t, {
-            text = key,
-            tooltip = sd.name .. (isSel and " (selected — click to toggle)" or " (click to add)"),
-            variant = isSel and "primary" or "default",
+            text = btnText,
+            fontSize = 11,
+            tooltip = tip,
+            variant = isMain and "primary" or "default",
+            customFill = isSub and t.accentSoft or nil,
+            customBorder = isSub and t.accent or nil,
+            customText = isSub and t.accentBright or nil,
             compact = true,
             flexGrow = 1,
             onClick = function()
@@ -213,15 +229,12 @@ local function statPickerRow(state, selectedList, onToggle, t)
         table.insert(rows, ui.row({ gap = 6, align = "center" }, current))
     end
 
-    local selTags = {}
-    for _, k in ipairs(selectedList or {}) do
-        table.insert(selTags, "[" .. tostring(k) .. "]")
-    end
+    local summaryText = formatStatList(selectedList)
 
     local wrapperChildren = {
         ui.row({ justify = "space_between", align = "center" }, {
-            ui.label({ text = "STATS (MULTI-SELECT)", fontSize = 10, fontWeight = "bold", color = t.muted }),
-            ui.label({ text = table.concat(selTags, " "), fontSize = 11, fontWeight = "bold", color = t.accent }),
+            ui.label({ text = "STATS (★ MAIN 100%, +SUB 30%)", fontSize = 10, fontWeight = "bold", color = t.muted }),
+            ui.label({ text = summaryText, fontSize = 11, fontWeight = "bold", color = t.accent }),
         }),
     }
     for _, r in ipairs(rows) do
@@ -463,8 +476,66 @@ local function buildStatusTab(state, t)
         statusRightColor = t.success
     end
 
-    local statusChildren = {
-        ui.column({
+    local statusChildren = {}
+
+    if not state.settingsTipSeen then
+        table.insert(statusChildren, ui.row({
+            key = "settings_first_tip",
+            fill = t.cardFillStrong,
+            border = t.accent,
+            borderWidth = 1,
+            radius = t.cardRadius,
+            paddingH = 10,
+            paddingV = 7,
+            gap = 8,
+            align = "center",
+            justify = "space_between",
+        }, {
+            ui.column({ flexGrow = 1, gap = 1 }, {
+                ui.label({ text = "[ TIP ]", fontSize = 10, fontWeight = "bold", color = t.accent }),
+                ui.label({
+                    text = "Right-click Status Window on bar for Settings",
+                    fontSize = 11,
+                    color = t.textBright,
+                }),
+            }),
+            ui.row({ gap = 5, align = "center" }, {
+                Theme.button(t, {
+                    key = "tip_open_settings",
+                    text = "Open",
+                    fontSize = 11,
+                    variant = "primary",
+                    compact = true,
+                    onClick = function()
+                        Storage.mutate(function(s)
+                            s.settingsTipSeen = true
+                            return {}
+                        end)
+                        noctalia.togglePanel("ebadshelby/status-window:settings")
+                        render()
+                    end,
+                }),
+                Theme.button(t, {
+                    key = "tip_dismiss",
+                    text = "X",
+                    fontSize = 10,
+                    width = 24,
+                    height = 24,
+                    compact = true,
+                    tooltip = "Dismiss tip",
+                    onClick = function()
+                        Storage.mutate(function(s)
+                            s.settingsTipSeen = true
+                            return {}
+                        end)
+                        render()
+                    end,
+                }),
+            }),
+        }))
+    end
+
+    table.insert(statusChildren, ui.column({
             fill = t.cardFillStrong,
             border = t.cardBorder,
             borderWidth = 1,
@@ -523,10 +594,9 @@ local function buildStatusTab(state, t)
                     color = statusRightColor,
                 }),
             }),
-        }),
+        }))
 
-        ui.label({ text = "ATTRIBUTES", fontSize = 12, fontWeight = "bold", color = t.accent }),
-    }
+    table.insert(statusChildren, ui.label({ text = "ATTRIBUTES", fontSize = 12, fontWeight = "bold", color = t.accent }))
 
     for _, row in ipairs(statRows) do
         table.insert(statusChildren, row)
@@ -1669,10 +1739,8 @@ local function buildActivityTab(state, t)
                     table.insert(metaChildren, Theme.rankPill(t, it.rank, it.rank .. "-RANK", true))
                 end
                 if type(it.stats) == "table" and #it.stats > 0 then
-                    local tags = {}
-                    for _, sk in ipairs(it.stats) do table.insert(tags, "[" .. tostring(sk) .. "]") end
                     table.insert(metaChildren, ui.label({
-                        text = table.concat(tags, " "),
+                        text = formatStatList(it.stats),
                         fontSize = 10,
                         color = isFail and t.muted or t.accent,
                     }))

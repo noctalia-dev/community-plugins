@@ -21,7 +21,7 @@ Add the `bar` widget from Noctalia's bar widget picker.
 
 - **Left-click `bar` widget:** Toggle the main Status Window (`panel`) with 4 tabs:
   - **STATUS:** Rank-framed avatar portrait (click to open Settings), player name, color-coded `E → SSS` rank, XP bar, Daily Quest progress (`Quest Cleared!` / `Rest Day`), and **Bars View** or **Radar View** (with dashed weekly-growth outline).
-  - **QUESTS:** Scheduled **Daily Quests** (`Every Day`, `Weekdays`, `Weekends`, or custom `M–S` active days with midnight auto-reset, Daily Clear Bonus, and optional `[FATIGUED]` penalty) and **One-Off Quests**. Supports multi-stat XP splitting, `E → SSS` fixed difficulty XP, drag-to-reorder, 2-tap delete safety, and exact undo rollback.
+  - **QUESTS:** Scheduled **Daily Quests** (`Every Day`, `Weekdays`, `Weekends`, or custom `M–S` active days with midnight auto-reset, Daily Clear Bonus, and optional `[FATIGUED]` penalty) and **One-Off Quests**. Supports Main (`100%`) + Sub (`+30%`) multi-stat XP, `E → SSS` fixed difficulty XP, drag-to-reorder, 2-tap delete safety, and exact undo rollback.
   - **HABITS:** Pass (`✓`) and Fail (`−`) habit tracking that rewards completions or deducts XP/stat progress on slips (even from `0`), with drag-to-reorder and 2-tap delete safety.
   - **ACTIVITY:** 16-week consistency heatmap synced to your chosen theme, **Last 7 Days by Stat** level gains, and clickable days showing every completed quest, habit, and failed habit on that day.
 - **Right-click `bar` widget:** Toggle the unified `[ SETTINGS ]` panel (`settings`) with **GENERAL** (Profile Name & Picture with Square/Circle and Top/Center/Bottom crop alignment, Bars/Radar View, Taskbar Display Text/Icon/Both + icon picker, 5 HUD Color Schemes including Native, Alert Banners, Sound Chimes, Daily Fatigue toggle, Export/Import JSON Backup, Reset Progress) and **STATS** (add, edit, drag-to-reorder, or remove custom real-life stats).
@@ -61,4 +61,4 @@ noctalia msg plugin ebadshelby/status-window:engine all grant-xp 50:SKL
   - `scripts/render_radar.py`: renders the anti-aliased radar chart PNG when Radar View is enabled and stats/theme change.
   - `scripts/pick_avatar.py`: opens the desktop file chooser (`xdg-desktop-portal`, `zenity`, or `kdialog`) and crops the selected image (`Top` / `Center` / `Bottom` alignment) into a `192×192` Square or Circle PNG.
   - `scripts/backup_state.py`: opens the desktop file chooser to export or validate/import `state.json`.
-- **Rank difficulty XP:** Fixed tiers `E = 10`, `D = 20`, `C = 35`, `B = 60`, `A = 100`, `S = 150`, `SS = 200`, `SSS = 300`; every `30` stat XP raises that stat by `+1`.
+- **Rank difficulty XP:** Fixed tiers `E = 10`, `D = 20`, `C = 35`, `B = 60`, `A = 100`, `S = 150`, `SS = 200`, `SSS = 300`. The first selected stat (Main) gains `100%` of the task's Rank XP and each additional Sub stat gains `+30%`; every `30` stat XP raises that stat by `+1`.
