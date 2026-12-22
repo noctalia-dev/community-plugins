@@ -36,6 +36,12 @@ noctalia msg plugin 8bury/lid-guard:lid-guard-service all toggle
 noctalia msg plugin 8bury/lid-guard:lid-guard-service all refresh
 ```
 
+## Settings
+
+| Setting | Type | Default | Description |
+| --- | --- | --- | --- |
+| `feedback` | `select` | `notification` | How a change is reported: `notification`, `osd` for the shell's on-screen display (as the built-in caffeine does), or `none`. Errors are always notifications. |
+
 ## IPC
 
 The `enable`, `disable`, and `toggle` events change the inhibitor state.
