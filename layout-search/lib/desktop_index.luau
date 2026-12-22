@@ -5,6 +5,7 @@
 
 local utf8_lower = require("./utf8_lower.luau")
 local translit = require("./translit.luau")
+local exec_util = require("./exec.luau")
 
 local M = {}
 
@@ -369,6 +370,38 @@ local function addPhoneticKeys(
   end
 end
 
+local function basename(path: string): string
+  local len = #path
+  local lastSlash = 0
+  for i = len, 1, -1 do
+    if string.byte(path, i) == 47 then -- '/'
+      lastSlash = i
+      break
+    end
+  end
+  return if lastSlash > 0 then string.sub(path, lastSlash + 1) else path
+end
+
+local function extractExecToken(execLine: string): string
+  if execLine == "" then
+    return ""
+  end
+  local words = exec_util.splitExecWords(execLine)
+  if #words == 0 then
+    return ""
+  end
+  local firstBase = string.lower(basename(words[1]))
+  if firstBase == "flatpak" and #words >= 3 and words[2] == "run" then
+    for i = 3, #words do
+      local arg = words[i]
+      if arg ~= "" and string.byte(arg, 1) ~= 45 then -- not '-'
+        return string.lower(arg)
+      end
+    end
+  end
+  return firstBase
+end
+
 local function parseDesktopContent(
   id: string,
   path: string,
@@ -376,7 +409,8 @@ local function parseDesktopContent(
   currentDesktops: { [string]: boolean },
   activeLocaleSet: { [string]: boolean },
   displayLocales: { string },
-  tryExecCache: { [string]: boolean }
+  tryExecCache: { [string]: boolean },
+  hasGio: boolean
 ): (DesktopEntry?, boolean)
   local inDesktopEntry = false
   local entryType = ""
@@ -503,7 +537,7 @@ local function parseDesktopContent(
   if hidden or noDisplay then
     return nil, true
   end
-  if entryType ~= "Application" or (execLine == "" and not dbusActivatable) then
+  if entryType ~= "Application" or (execLine == "" and (not dbusActivatable or not hasGio)) then
     return nil, true
   end
   if tryExec ~= "" then
@@ -652,7 +686,7 @@ local function parseDesktopContent(
     phoneticKeys = phoneticKeys,
     altPhoneticKeys = altPhoneticKeys,
     idLower = string.lower(id),
-    execLower = string.lower(execLine),
+    execLower = extractExecToken(execLine),
     nativeFields = nativeFields,
   }
 
@@ -761,12 +795,13 @@ local function hydrateEntry(raw: any): DesktopEntry
     phoneticKeys = if type(raw.phoneticKeys) == "table" then raw.phoneticKeys else {},
     altPhoneticKeys = if type(raw.altPhoneticKeys) == "table" then raw.altPhoneticKeys else {},
     idLower = if type(raw.idLower) == "string" then raw.idLower else string.lower(id),
-    execLower = if type(raw.execLower) == "string" then raw.execLower else string.lower(exec),
+    execLower = if type(raw.execLower) == "string" then raw.execLower else extractExecToken(exec),
     nativeFields = if type(raw.nativeFields) == "table" then raw.nativeFields else {},
   }
 end
 
-function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
+function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?, hasGioArg: boolean?)
+  local hasGio = if hasGioArg ~= nil then hasGioArg else (noctalia.commandExists("gio") == true)
   local entries: { DesktopEntry } = {}
   local scanning = false
   local scanStartedAt = 0
@@ -886,6 +921,9 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
   end
 
   local function checkScanWatchdog(now: number)
+    if scanStartedAt > now then
+      scanStartedAt = now
+    end
     if scanning and scanStartedAt > 0 and (now - scanStartedAt) > SCAN_WATCHDOG_SECONDS then
       abortScan()
     end
@@ -917,12 +955,9 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
     seenIds = {}
     tryExecCache = {}
     cacheDirty = true
-    local ranQuery = false
     if onUpdated ~= nil then
-      ranQuery = onUpdated(entries) == true
-    end
-    if not ranQuery then
-      -- Defer JSON encoding when an active query just used this callback budget.
+      onUpdated(entries)
+    else
       flushCache()
     end
     if pendingRescan and pendingRescanOpts ~= nil then
@@ -954,7 +989,8 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
               currentDesktops,
               activeLocaleSet,
               activeDisplayLocales,
-              tryExecCache
+              tryExecCache,
+              hasGio
             )
             if claim then
               seenIds[item.id] = true
@@ -1198,6 +1234,12 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
   local function maybeRefresh(locales: { string }, displayLocales: { string }, fullSigCheck: boolean?): boolean
     local now = os.time()
     checkScanWatchdog(now)
+    if lastCheckTime > now then
+      lastCheckTime = now
+    end
+    if lastScanTime > now then
+      lastScanTime = now
+    end
     if scanning then
       return false
     end
@@ -1212,22 +1254,9 @@ function M.new(onUpdated: (({ DesktopEntry }) -> boolean?)?)
     end
 
     local allDirs = getApplicationDirs()
-    if fullSigCheck then
-      local liveMtimes, liveSigs, existingRoots, dirNames = computeDirSnapshot(allDirs, lastSubdirs)
-      if not mapsEqual(lastMtimes, liveMtimes) or not mapsEqual(lastSigs, liveSigs) then
-        startScan(locales, displayLocales, true, {
-          mtimes = liveMtimes,
-          sigs = liveSigs,
-          existingRoots = existingRoots,
-          dirNames = dirNames,
-        })
-        return true
-      end
-      return false
-    end
 
-    -- Fast mtime-only check on non-empty queries to preserve the 25 ms CPU budget.
-    -- Only hash directory entries when mtime <= 1 (NixOS/Guix pinned mtimes).
+    -- Only call listDir + hashDirNames when mtime <= 1 (NixOS/Guix pinned mtimes)
+    -- or when mtime itself has changed (skip redundant listDir on unchanged dirs even on fullSigCheck).
     local seen: { [string]: boolean } = {}
     local changed = false
     local function checkFast(dir: string)

@@ -36,9 +36,9 @@ local MIN_FUZZY_SCORE = 0.0
 local MIN_FUZZY_DENSITY = 0.45
 
 -- Soft wall-clock budget guard for very large app lists (300+ entries).
-local hasClock = type(os) == "table" and type(os.clock) == "function"
-local QUERY_BUDGET_SECONDS = 0.014
-local FUZZY_BUDGET_SECONDS = 0.010
+local hasNowMs = type(noctalia.nowMs) == "function"
+local QUERY_BUDGET_MS = 14
+local FUZZY_BUDGET_MS = 10
 
 local lastQuery: string? = nil
 local usageMap: { [string]: number } = {}
@@ -735,7 +735,7 @@ local indexer = desktop_index.new(function(entries)
     return true
   end
   return false
-end)
+end, hasGio)
 
 local entryById: { [string]: any } = {}
 
@@ -831,7 +831,7 @@ local function pushResult(results: { any }, entry: any, score: number, hint: str
 end
 
 runQuery = function(text: string)
-  local callbackStart = if hasClock then os.clock() else 0
+  local callbackStart = if hasNowMs then noctalia.nowMs() else 0
   lastQuery = text
   local entries = indexer.getEntries()
   local trimmed = trim(text)
@@ -851,6 +851,93 @@ runQuery = function(text: string)
   if rawCharLen < cfg.minQueryLen then
     if #entries > 0 then
       indexer.flushCache()
+    end
+    if #compiledAliases > 0 and #entries > 0 then
+      local shortLower = utf8_lower.lower(trimmed)
+      local shortCandidates = { shortLower }
+      if cfg.enableDiacritics then
+        local fBase = utf8_lower.foldDiacritics(shortLower)
+        if fBase ~= shortLower then
+          table.insert(shortCandidates, fBase)
+        end
+        local fAlt = utf8_lower.foldDiacriticsAlt(shortLower)
+        if fAlt ~= nil and fAlt ~= fBase and fAlt ~= shortLower then
+          table.insert(shortCandidates, fAlt)
+        end
+      end
+      local shortLayoutIds = activeLayoutIds
+      if autoScriptFallback then
+        local detected = layouts.detectLayoutsFromQuery(shortLower)
+        if #detected > 0 then
+          local merged = {}
+          local seenLayout: { [string]: boolean } = {}
+          for i = 1, #activeLayoutIds do
+            local id = activeLayoutIds[i]
+            seenLayout[id] = true
+            table.insert(merged, id)
+          end
+          for i = 1, #detected do
+            local id = detected[i]
+            if not seenLayout[id] then
+              seenLayout[id] = true
+              table.insert(merged, id)
+            end
+          end
+          shortLayoutIds = merged
+        end
+      end
+      for _, s in ipairs(layouts.swapVariants(shortLower, shortLayoutIds)) do
+        table.insert(shortCandidates, s)
+      end
+
+      local shortMatched: { AliasEntry } = {}
+      for i = 1, #compiledAliases do
+        local alias = compiledAliases[i]
+        local akList = alias.keysLower
+        local keyMatched = false
+        for j = 1, #shortCandidates do
+          local q = shortCandidates[j]
+          for k = 1, #akList do
+            if q == akList[k] then
+              keyMatched = true
+              break
+            end
+          end
+          if keyMatched then
+            break
+          end
+        end
+        if keyMatched then
+          table.insert(shortMatched, alias)
+        end
+      end
+
+      if #shortMatched > 0 then
+        local shortResults = {}
+        entryById = {}
+        for i = 1, #entries do
+          local entry = entries[i]
+          local aliasKey = matchAlias(entry, shortMatched)
+          if aliasKey ~= nil then
+            pushResult(shortResults, entry, BASE_ALIAS, "★ " .. aliasKey)
+          end
+        end
+        table.sort(shortResults, function(a, b)
+          if a.score ~= b.score then
+            return a.score > b.score
+          end
+          return a.title < b.title
+        end)
+        if #shortResults > cfg.maxResults then
+          local capped = {}
+          for i = 1, cfg.maxResults do
+            capped[i] = shortResults[i]
+          end
+          shortResults = capped
+        end
+        launcher.setResults(text, shortResults)
+        return
+      end
     end
     launcher.setResults(text, {})
     return
@@ -1016,7 +1103,7 @@ runQuery = function(text: string)
 
   -- Pass 1: Fast exact/prefix/inword/phonetic pass with flat C-level blob prefilters.
   for i = 1, entryCount do
-    if hasClock and (i % 32 == 0) and (os.clock() - callbackStart) > QUERY_BUDGET_SECONDS then
+    if hasNowMs and (i % 32 == 0) and (noctalia.nowMs() - callbackStart) > QUERY_BUDGET_MS then
       break
     end
 
@@ -1173,11 +1260,11 @@ runQuery = function(text: string)
   if
     hasFuzzyCandidate
     and strongHits < cfg.maxResults
-    and (not hasClock or (os.clock() - callbackStart) < FUZZY_BUDGET_SECONDS)
+    and (not hasNowMs or (noctalia.nowMs() - callbackStart) < FUZZY_BUDGET_MS)
   then
     for i = 1, entryCount do
       if not matchedIdx[i] then
-        if hasClock and (i % 16 == 0) and (os.clock() - callbackStart) >= FUZZY_BUDGET_SECONDS then
+        if hasNowMs and (i % 16 == 0) and (noctalia.nowMs() - callbackStart) >= FUZZY_BUDGET_MS then
           break
         end
 
@@ -1289,7 +1376,7 @@ runQuery = function(text: string)
 
   launcher.setResults(text, results)
 
-  if not hasClock or (os.clock() - callbackStart) < QUERY_BUDGET_SECONDS then
+  if not hasNowMs or (noctalia.nowMs() - callbackStart) < QUERY_BUDGET_MS then
     indexer.maybeRefresh(activeLocales, activeDisplayLocales, false)
   end
 end
