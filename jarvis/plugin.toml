@@ -1,0 +1,125 @@
+# Jarvis — the on-screen face of a local voice assistant.
+# Reads $XDG_RUNTIME_DIR/jarvis/state.json (written by the assistant) and draws:
+#   * an animated dot-sphere orb + live captions while the assistant is active
+#   * an animated "press here" ring on the screen when the assistant points
+#   * a small state orb in the bar, and a control-centre toggle
+# The orb is inspired by thinking-orbs (MIT, (c) 2026 Jakub Antalik); see LICENSE.
+
+id = "abhinavv/jarvis"
+name = "Jarvis"
+version = "1.0.0"
+plugin_api = 55
+author = "Abhinav Verma"
+license = "MIT"
+icon = "sparkles"
+tags = ["ai", "animation", "bar", "service", "shortcut"]
+description = "Animated orb, live captions and on-screen pointer for the linux-jarvis voice assistant."
+
+# ── Settings ────────────────────────────────────────────────────────────────
+
+[[setting]]
+key = "enabled"
+type = "bool"
+label_key = "settings.enabled.label"
+description_key = "settings.enabled.description"
+default = true
+
+[[setting]]
+key = "position"
+type = "select"
+label_key = "settings.position.label"
+description_key = "settings.position.description"
+default = "bottomCenter"
+options = [
+  { value = "bottomCenter", label_key = "settings.position.bottomCenter" },
+  { value = "bottomLeft", label_key = "settings.position.bottomLeft" },
+  { value = "bottomRight", label_key = "settings.position.bottomRight" },
+  { value = "topLeft", label_key = "settings.position.topLeft" },
+  { value = "topRight", label_key = "settings.position.topRight" },
+  { value = "center", label_key = "settings.position.center" },
+]
+
+[[setting]]
+key = "orb_size"
+type = "int"
+label_key = "settings.orb_size.label"
+description_key = "settings.orb_size.description"
+default = 120
+min = 60
+max = 260
+step = 10
+
+[[setting]]
+key = "accent"
+type = "select"
+label_key = "settings.accent.label"
+description_key = "settings.accent.description"
+default = "primary"
+options = [
+  { value = "primary", label_key = "settings.accent.primary" },
+  { value = "secondary", label_key = "settings.accent.secondary" },
+  { value = "tertiary", label_key = "settings.accent.tertiary" },
+  { value = "white", label_key = "settings.accent.white" },
+]
+
+[[setting]]
+key = "show_captions"
+type = "bool"
+label_key = "settings.show_captions.label"
+description_key = "settings.show_captions.description"
+default = true
+
+[[setting]]
+key = "show_pointer"
+type = "bool"
+label_key = "settings.show_pointer.label"
+description_key = "settings.show_pointer.description"
+default = true
+
+[[setting]]
+key = "state_file"
+type = "string"
+label_key = "settings.state_file.label"
+description_key = "settings.state_file.description"
+default = ""
+advanced = true
+
+# ── Entries ─────────────────────────────────────────────────────────────────
+
+# Polls the assistant's state file and shows/hides the two layers.
+[[service]]
+id = "service"
+entry = "service.luau"
+
+# The orb + captions. Small surface; anchors/margins are set at runtime from
+# the "position" setting. Shown only while the assistant is not idle.
+[[layer]]
+id = "orb"
+entry = "orb.luau"
+layer = "overlay"
+anchors = ["bottom"]
+width = 720
+height = 300
+exclusive_zone = -1
+click_through = true
+keyboard = "none"
+output = "focused"
+
+# Full-screen pointer ring. Its output is set at runtime to point.screen.
+[[layer]]
+id = "pointer"
+entry = "pointer.luau"
+layer = "overlay"
+anchors = ["top", "bottom", "left", "right"]
+exclusive_zone = -1
+click_through = true
+keyboard = "none"
+output = "focused"
+
+[[widget]]
+id = "bar"
+entry = "bar.luau"
+
+[[shortcut]]
+id = "toggle"
+entry = "shortcut.luau"

@@ -1,0 +1,54 @@
+{
+  "settings": {
+    "enabled": {
+      "label": "Enable Jarvis overlay",
+      "description": "Show the orb, captions and pointer while the assistant is active."
+    },
+    "position": {
+      "label": "Orb position",
+      "description": "Where the orb and its captions appear on the focused screen.",
+      "bottomCenter": "Bottom center",
+      "bottomLeft": "Bottom left",
+      "bottomRight": "Bottom right",
+      "topLeft": "Top left",
+      "topRight": "Top right",
+      "center": "Center"
+    },
+    "orb_size": {
+      "label": "Orb size",
+      "description": "Diameter of the orb in pixels."
+    },
+    "accent": {
+      "label": "Accent colour",
+      "description": "Colour of the orb, captions highlight and pointer ring. Theme colours follow your palette.",
+      "primary": "Theme primary",
+      "secondary": "Theme secondary",
+      "tertiary": "Theme tertiary",
+      "white": "White"
+    },
+    "show_captions": {
+      "label": "Live captions",
+      "description": "Show what you said (and the short reply) under the orb."
+    },
+    "show_pointer": {
+      "label": "On-screen pointer",
+      "description": "Draw an animated ring where the assistant tells you to click."
+    },
+    "state_file": {
+      "label": "State file",
+      "description": "Path of the assistant's state.json. Empty means $XDG_RUNTIME_DIR/jarvis/state.json."
+    }
+  },
+  "bar": {
+    "idle": "Jarvis — idle",
+    "listening": "Jarvis — listening",
+    "transcribing": "Jarvis — transcribing",
+    "thinking": "Jarvis — thinking",
+    "speaking": "Jarvis — speaking",
+    "confirm": "Jarvis — waiting for your OK (say yes / no)",
+    "hidden": "Jarvis overlay hidden (click to show)"
+  },
+  "shortcut": {
+    "label": "Jarvis"
+  }
+}
