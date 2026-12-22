@@ -79,9 +79,6 @@ noctalia msg plugin frigaut/libre-glucose:fetcher all logout    # forget the cac
 
 ## Notes
 
-- **Not a medical device.** The plugin uses LibreLinkUp's unofficial, undocumented API, so
-  data can be delayed, missing or wrong, and the API can change without notice. Do not base
-  treatment decisions on it. Not affiliated with or endorsed by Abbott.
 - **Network:** HTTPS requests to `api.libreview.io`, or the regional `api-<region>.libreview.io`
   host it redirects to. It logs in (`/llu/auth/login`) only when needed and polls
   `/llu/connections` every `poll_seconds`. One background service polls for all bars.
@@ -97,3 +94,20 @@ noctalia msg plugin frigaut/libre-glucose:fetcher all logout    # forget the cac
   HTTP 429 waits at least 5 minutes.
 - **Debugging:** service messages go to the Noctalia log
   (`grep libre-glucose ~/.cache/noctalia/noctalia.log`).
+
+## Disclaimer
+
+This plugin is an independent community project. It is **not affiliated with, endorsed by,
+or supported by Abbott** (or Abbott Diabetes Care). FreeStyle Libre, LibreLinkUp and
+LibreView are trademarks of Abbott.
+
+The plugin uses LibreView endpoints the way the official mobile apps do. That API is
+**not publicly documented**: it can change or break without notice, and Abbott may
+restrict, suspend or terminate access for accounts it considers to be used unusually.
+
+The software is provided **as is**, without warranty of any kind (see the MIT licence).
+The author accepts **no liability** for failed logins, delayed, missing or incorrect
+readings, account restrictions, service outages, or any other consequence of its use.
+It is a desktop convenience, **not a medical device, and not meant for medical
+decisions**. Always use your sensor, reader or phone app, or other clinician-approved
+tools for treatment choices.
