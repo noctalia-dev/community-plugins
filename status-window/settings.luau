@@ -55,13 +55,14 @@ local function savePlayerName(raw)
     render()
 end
 
-local function requestAvatarPick(shape)
+local function requestAvatarPick(shape, align)
     playerNameMsg = ""
     playerNameIsErr = false
     noctalia.state.set("avatarReq", {
         id = tostring(noctalia.nowMs()),
         action = "pick",
         shape = shape or "square",
+        align = align or "center",
     })
     render()
 end
@@ -128,12 +129,14 @@ local function buildGeneralTab(state, t)
     local currentBarIcon = state.barIcon or "swords"
     local currentTheme = state.theme or "manhwa_cyan"
     local currentShape = (state.avatarShape == "circle") and "circle" or "square"
+    local currentAlign = (state.avatarAlign == "top" or state.avatarAlign == "bottom") and state.avatarAlign or "center"
     local hasAvatar = type(state.avatarPath) == "string" and state.avatarPath ~= ""
+    local reCropSource = (type(state.avatarOrigPath) == "string" and state.avatarOrigPath ~= "") and state.avatarOrigPath or (state.avatarRawPath or "")
     local rank = Rpg.rankForLevel(state.level)
     local avStatus = noctalia.state.get("avatarStatus")
     local avatarBusy = type(avStatus) == "table" and avStatus.busy == true
 
-    -- Unified Profile Card (Avatar preview + Player Name + Choose Picture / Shape / Remove)
+    -- Unified Profile Card (Avatar preview + Player Name + Choose Picture / Shape / Crop Align / Remove)
     local avatarActionBtns = {
         Theme.button(t, {
             text = avatarBusy and "Picking..." or (hasAvatar and "Change Picture" or "Choose Picture"),
@@ -142,7 +145,7 @@ local function buildGeneralTab(state, t)
             disabled = avatarBusy,
             flexGrow = 1,
             onClick = function()
-                requestAvatarPick(currentShape)
+                requestAvatarPick(currentShape, currentAlign)
             end,
         }),
     }
@@ -154,17 +157,17 @@ local function buildGeneralTab(state, t)
         tooltip = "Switch between Square and Circle portrait",
         onClick = function()
             local nextShape = (currentShape == "circle") and "square" or "circle"
-            local rawPath = state.avatarRawPath or ""
             Storage.mutate(function(s)
                 s.avatarShape = nextShape
                 return {}
             end)
-            if rawPath ~= "" then
+            if reCropSource ~= "" then
                 noctalia.state.set("avatarReq", {
                     id = tostring(noctalia.nowMs()),
                     action = "reshape",
                     shape = nextShape,
-                    source = rawPath,
+                    align = currentAlign,
+                    source = reCropSource,
                 })
             end
             render()
@@ -184,6 +187,7 @@ local function buildGeneralTab(state, t)
                     s.avatarPath = ""
                     s.avatarRawPath = ""
                     s.avatarOrigPath = ""
+                    s.avatarAlign = "center"
                     return {}
                 end)
                 noctalia.state.set("avatarStatus", { busy = false, msg = "Picture removed" })
@@ -216,7 +220,7 @@ local function buildGeneralTab(state, t)
                 tooltip = "Click to choose profile picture",
                 onClick = function()
                     if not avatarBusy then
-                        requestAvatarPick(currentShape)
+                        requestAvatarPick(currentShape, currentAlign)
                     end
                 end,
             }),
@@ -241,6 +245,37 @@ local function buildGeneralTab(state, t)
             }),
         }),
     }
+    if hasAvatar and reCropSource ~= "" then
+        local alignBtns = {}
+        for _, al in ipairs({ { id = "top", label = "Top" }, { id = "center", label = "Center" }, { id = "bottom", label = "Bottom" } }) do
+            local alignId = al.id
+            table.insert(alignBtns, Theme.button(t, {
+                text = al.label,
+                variant = (currentAlign == alignId) and "primary" or "default",
+                compact = true,
+                flexGrow = 1,
+                tooltip = "Align crop to " .. al.label,
+                onClick = function()
+                    Storage.mutate(function(s)
+                        s.avatarAlign = alignId
+                        return {}
+                    end)
+                    noctalia.state.set("avatarReq", {
+                        id = tostring(noctalia.nowMs()),
+                        action = "reshape",
+                        shape = currentShape,
+                        align = alignId,
+                        source = reCropSource,
+                    })
+                    render()
+                end,
+            }))
+        end
+        table.insert(nameCardChildren, ui.row({ gap = 6, align = "center" }, {
+            ui.label({ text = "CROP", fontSize = 10, fontWeight = "bold", color = t.muted, width = 36 }),
+            ui.row({ gap = 5, flexGrow = 1 }, alignBtns),
+        }))
+    end
     if profileFeedback ~= "" then
         table.insert(nameCardChildren, ui.label({
             text = profileFeedback,

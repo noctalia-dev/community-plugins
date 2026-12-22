@@ -244,6 +244,7 @@ function Rpg.defaultState()
         avatarRawPath = "",
         avatarOrigPath = "",
         avatarShape = "square",
+        avatarAlign = "center",
         theme = "manhwa_cyan",
         statsView = "bars",
         barDisplay = "text",
@@ -335,6 +336,10 @@ function Rpg.ensureSchema(state)
     end
     if state.avatarShape ~= "square" and state.avatarShape ~= "circle" then
         state.avatarShape = "square"
+        migrated = true
+    end
+    if state.avatarAlign ~= "top" and state.avatarAlign ~= "center" and state.avatarAlign ~= "bottom" then
+        state.avatarAlign = "center"
         migrated = true
     end
     if not Rpg.VALID_THEMES[state.theme] then

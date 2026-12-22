@@ -24,6 +24,7 @@ local function handleAvatarRequest(req)
     if not pluginDir or not dataDir then return end
     local scriptPath = pluginDir .. "/scripts/pick_avatar.py"
     local shape = (req.shape == "circle") and "circle" or "square"
+    local align = (req.align == "top" or req.align == "bottom") and req.align or "center"
 
     if req.action == "clear" then
         noctalia.runAsync({ "python3", scriptPath, "--clear", "--data-dir", dataDir })
@@ -43,6 +44,7 @@ local function handleAvatarRequest(req)
             "--pick",
             "--data-dir", dataDir,
             "--shape", shape,
+            "--align", align,
         }, function(res)
             pickInFlight = false
             if not res or res.exitCode ~= 0 then
@@ -60,10 +62,13 @@ local function handleAvatarRequest(req)
             end
             if parsed.ok and type(parsed.path) == "string" and parsed.path ~= "" then
                 local outShape = (parsed.shape == "circle") and "circle" or "square"
+                local outAlign = (parsed.align == "top" or parsed.align == "bottom") and parsed.align or "center"
                 Storage.mutate(function(state)
                     state.avatarPath = parsed.path
                     state.avatarRawPath = parsed.rawPath or state.avatarRawPath or ""
+                    state.avatarOrigPath = parsed.origPath or state.avatarOrigPath or ""
                     state.avatarShape = outShape
+                    state.avatarAlign = outAlign
                     return {}
                 end)
                 noctalia.state.set("avatarStatus", { busy = false, msg = "Profile picture updated" })
@@ -86,6 +91,7 @@ local function handleAvatarRequest(req)
             "--source", req.source,
             "--data-dir", dataDir,
             "--shape", shape,
+            "--align", align,
         }, function(res)
             if not res or res.exitCode ~= 0 then return end
             local ok, parsed = pcall(noctalia.json.decode, res.stdout or "")
@@ -97,6 +103,7 @@ local function handleAvatarRequest(req)
                         state.avatarOrigPath = parsed.origPath
                     end
                     state.avatarShape = shape
+                    state.avatarAlign = align
                     return {}
                 end)
             end
@@ -222,6 +229,7 @@ function onIpc(event, payload)
             action = "reshape",
             source = payload,
             shape = st.avatarShape or "square",
+            align = st.avatarAlign or "center",
         })
     elseif event == "test-banner" then
         Storage.triggerBanner({

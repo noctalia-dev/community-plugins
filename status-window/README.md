@@ -24,7 +24,7 @@ Add the `bar` widget from Noctalia's bar widget picker.
   - **QUESTS:** Scheduled **Daily Quests** (`Every Day`, `Weekdays`, `Weekends`, or custom `M–S` active days with midnight auto-reset, Daily Clear Bonus, and optional `[FATIGUED]` penalty) and **One-Off Quests**. Supports multi-stat XP splitting, `E → SSS` fixed difficulty XP, drag-to-reorder, 2-tap delete safety, and exact undo rollback.
   - **HABITS:** Pass (`✓`) and Fail (`−`) habit tracking that rewards completions or deducts XP/stat progress on slips (even from `0`), with drag-to-reorder and 2-tap delete safety.
   - **ACTIVITY:** 16-week consistency heatmap synced to your chosen theme, **Last 7 Days by Stat** level gains, and clickable days showing every completed quest, habit, and failed habit on that day.
-- **Right-click `bar` widget:** Toggle the unified `[ SETTINGS ]` panel (`settings`) with **GENERAL** (Profile Name & Picture with Square/Circle toggle, Bars/Radar View, Taskbar Display Text/Icon/Both + icon picker, 5 HUD Color Schemes including Native, Alert Banners, Sound Chimes, Daily Fatigue toggle, Export/Import JSON Backup, Reset Progress) and **STATS** (add, edit, drag-to-reorder, or remove custom real-life stats).
+- **Right-click `bar` widget:** Toggle the unified `[ SETTINGS ]` panel (`settings`) with **GENERAL** (Profile Name & Picture with Square/Circle and Top/Center/Bottom crop alignment, Bars/Radar View, Taskbar Display Text/Icon/Both + icon picker, 5 HUD Color Schemes including Native, Alert Banners, Sound Chimes, Daily Fatigue toggle, Export/Import JSON Backup, Reset Progress) and **STATS** (add, edit, drag-to-reorder, or remove custom real-life stats).
 - **Floating Alert Banner (`banner`):** Automatically appears click-through at the top center when you level up, clear all daily quests, or enter `[FATIGUED]` status.
 - **Background Service (`engine`):** Runs midnight daily resets, cross-entry state sync, and IPC handlers automatically while the plugin is enabled.
 
@@ -59,6 +59,6 @@ noctalia msg plugin ebadshelby/status-window:engine all grant-xp 50:SKL
 - **Files written:** Stores progress in `state.json` (plus `state.pre_import.json` before importing a backup), rendered radar charts (`radar_*.png`), and cropped avatars (`avatar_*.png`) inside Noctalia's plugin data directory (`noctalia.pluginDataDir()`). Exported backups are written only to the path chosen by the user.
 - **Spawned processes:** Runs `python3` only on demand for three bundled scripts:
   - `scripts/render_radar.py`: renders the anti-aliased radar chart PNG when Radar View is enabled and stats/theme change.
-  - `scripts/pick_avatar.py`: opens the desktop file chooser (`xdg-desktop-portal`, `zenity`, or `kdialog`) and center-crops the selected image into a `192×192` Square or Circle PNG.
+  - `scripts/pick_avatar.py`: opens the desktop file chooser (`xdg-desktop-portal`, `zenity`, or `kdialog`) and crops the selected image (`Top` / `Center` / `Bottom` alignment) into a `192×192` Square or Circle PNG.
   - `scripts/backup_state.py`: opens the desktop file chooser to export or validate/import `state.json`.
 - **Rank difficulty XP:** Fixed tiers `E = 10`, `D = 20`, `C = 35`, `B = 60`, `A = 100`, `S = 150`, `SS = 200`, `SSS = 300`; every `30` stat XP raises that stat by `+1`.

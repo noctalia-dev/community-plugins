@@ -24,6 +24,8 @@ import time
 import urllib.parse
 
 AVATAR_SIZE = 192
+MAX_ORIG_DIM = 1600
+ALIGN_Y = {"top": 0.0, "center": 0.5, "bottom": 1.0}
 
 
 def emit(payload: dict, exit_code: int = 0):
@@ -193,7 +195,7 @@ def pick_file() -> tuple[str | None, bool, str | None]:
     return (None, False, "Install zenity, kdialog, or python3-gobject for file picking.")
 
 
-def process_avatar(source_path: str, data_dir: str, shape: str) -> dict:
+def process_avatar(source_path: str, data_dir: str, shape: str, align: str = "center") -> dict:
     try:
         from PIL import Image, ImageDraw, ImageOps
     except Exception:
@@ -205,13 +207,30 @@ def process_avatar(source_path: str, data_dir: str, shape: str) -> dict:
 
     os.makedirs(data_dir, exist_ok=True)
     raw_path = os.path.join(data_dir, "avatar_raw.png")
+    orig_path = os.path.join(data_dir, "avatar_orig.png")
+    final_align = align if align in ALIGN_Y else "center"
 
     try:
         with Image.open(src) as opened:
             img = ImageOps.exif_transpose(opened).convert("RGBA")
-            square = ImageOps.fit(img, (AVATAR_SIZE, AVATAR_SIZE), method=Image.Resampling.LANCZOS)
     except Exception as e:
         return {"ok": False, "error": f"Unsupported image: {e}"}
+
+    # Cache capped uncropped original so Top / Center / Bottom re-crops cleanly anytime
+    if os.path.abspath(src) not in (os.path.abspath(raw_path), os.path.abspath(orig_path)):
+        orig_copy = img.copy()
+        if max(orig_copy.width, orig_copy.height) > MAX_ORIG_DIM:
+            orig_copy.thumbnail((MAX_ORIG_DIM, MAX_ORIG_DIM), Image.Resampling.LANCZOS)
+        tmp_orig = orig_path + ".tmp.png"
+        orig_copy.save(tmp_orig, "PNG")
+        os.replace(tmp_orig, orig_path)
+
+    square = ImageOps.fit(
+        img,
+        (AVATAR_SIZE, AVATAR_SIZE),
+        method=Image.Resampling.LANCZOS,
+        centering=(0.5, ALIGN_Y[final_align]),
+    )
 
     if os.path.abspath(src) != os.path.abspath(raw_path):
         tmp_raw = raw_path + ".tmp.png"
@@ -239,7 +258,7 @@ def process_avatar(source_path: str, data_dir: str, shape: str) -> dict:
     out_img.save(tmp_out, "PNG")
     os.replace(tmp_out, out_path)
 
-    keep = {os.path.abspath(out_path), os.path.abspath(raw_path)}
+    keep = {os.path.abspath(out_path), os.path.abspath(raw_path), os.path.abspath(orig_path)}
     for old in glob.glob(os.path.join(data_dir, "avatar_*.png")):
         if os.path.abspath(old) not in keep:
             try:
@@ -247,7 +266,14 @@ def process_avatar(source_path: str, data_dir: str, shape: str) -> dict:
             except OSError:
                 pass
 
-    return {"ok": True, "path": out_path, "rawPath": raw_path, "shape": final_shape}
+    return {
+        "ok": True,
+        "path": out_path,
+        "rawPath": raw_path,
+        "origPath": orig_path if os.path.isfile(orig_path) else raw_path,
+        "shape": final_shape,
+        "align": final_align,
+    }
 
 
 def clear_avatars(data_dir: str) -> dict:
@@ -263,6 +289,7 @@ def main():
     p = argparse.ArgumentParser()
     p.add_argument("--data-dir", required=True, help="Plugin data directory")
     p.add_argument("--shape", default="square", choices=["square", "circle"])
+    p.add_argument("--align", default="center", choices=["top", "center", "bottom"])
     group = p.add_mutually_exclusive_group(required=True)
     group.add_argument("--pick", action="store_true", help="Open desktop file chooser")
     group.add_argument("--source", help="Process an existing image path directly")
@@ -278,9 +305,9 @@ def main():
             emit({"ok": False, "error": err})
         if cancelled or not chosen:
             emit({"ok": False, "cancelled": True})
-        emit(process_avatar(chosen, args.data_dir, args.shape))
+        emit(process_avatar(chosen, args.data_dir, args.shape, args.align))
 
-    emit(process_avatar(args.source, args.data_dir, args.shape))
+    emit(process_avatar(args.source, args.data_dir, args.shape, args.align))
 
 
 if __name__ == "__main__":
