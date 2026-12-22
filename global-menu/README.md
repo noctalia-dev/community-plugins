@@ -70,8 +70,8 @@ widget to your bar. The widget appears only when a window is focused.
   gesture cannot be implemented in this plugin alone.
 - Menu labels that do not fit the bar's width budget stay reachable under the
   » button, which opens the popup with the overflowed menus listed.
-- If the focused window disappears and the menu bar hides, its open popup closes
-  as well.
+- When the focused window changes or disappears, the old popup closes and the
+  menu selection resets to the application menu.
 - Open or close the popup from a terminal:
 
 ```sh

@@ -110,6 +110,14 @@ local function appName()
     return nil
 end
 
+local function focusedWindowKey(menu)
+    if type(menu) ~= "table" then return nil end
+    local app = tostring(menu.app or "")
+    local title = tostring(menu.title or "")
+    if app == "" and title == "" then return nil end
+    return app .. "\0" .. title
+end
+
 local function showAppName()
     if noctalia.getConfig("show_app_name") == false then return false end
     return appName() ~= nil
@@ -283,6 +291,10 @@ local function render()
     if data == nil or (name == nil and #visibleMenus() == 0) then
         barWidget.setVisible(false)
         pendingReopenSince = nil
+        if openMenu ~= APP_MENU then
+            openMenu = APP_MENU
+            noctalia.state.set("openMenu", APP_MENU)
+        end
         if noctalia.state.get("panelOpen") == true and not closePending then
             closePending = true
             noctalia.togglePanel(PANEL_ID)
@@ -378,10 +390,24 @@ end
 -- ------------------------------------------------------------- wiring
 
 noctalia.state.watch("menu", function(value)
+    local previousWindow = focusedWindowKey(data)
+    local nextWindow = focusedWindowKey(value)
     data = value
-    if data ~= nil then
-        -- a fresh application may not contain the remembered selection;
-        -- follow macOS and land on the application menu instead
+
+    if previousWindow ~= nextWindow then
+        -- A selection belongs to the window that created it. Do not carry it
+        -- into another window, even if both applications have a menu named File.
+        pendingReopenSince = nil
+        if openMenu ~= APP_MENU then
+            openMenu = APP_MENU
+            noctalia.state.set("openMenu", APP_MENU)
+        end
+        if noctalia.state.get("panelOpen") == true and not closePending then
+            closePending = true
+            noctalia.togglePanel(PANEL_ID)
+        end
+    elseif data ~= nil then
+        -- A refreshed tree for the same window may remove its selected menu.
         if openMenu ~= APP_MENU and openMenu ~= OVERFLOW_MENU and
                 openMenu ~= "__about__" then
             local known = false
