@@ -1,0 +1,168 @@
+{
+  "tag_day": "Day only",
+  "tag_night": "Night only",
+  "tag_both": "Any time",
+  "tag_unknown": "Unclassified",
+  "daylight_rotation": "Match wallpaper brightness to time of day",
+  "daylight_hint": "Follow Noctalia’s active theme. Light uses day and all-day wallpapers. Dark uses night and all-day wallpapers. Manual picks are unaffected.",
+  "performance": "Performance",
+  "clear_eco": "Clear optimized copies",
+  "eco_hint": "Balanced uses the limits below. Saver caps at 720p / 24 FPS. Original uses the source. Transitions follow the display refresh rate.",
+  "decoder": "Active decoder",
+  "no_video": "No video",
+  "power_profile": "Performance mode",
+  "power_profile_balanced": "Balanced",
+  "power_profile_saver": "Saver",
+  "power_profile_original": "Original",
+  "eco_size": "Video resolution",
+  "eco_size_display": "Display",
+  "eco_size_720": "720p",
+  "eco_size_1080": "1080p",
+  "eco_size_source": "Original",
+  "eco_fps": "Video frame limit",
+  "eco_fps_30": "30 FPS",
+  "eco_fps_24": "24 FPS",
+  "eco_fps_60": "60 FPS",
+  "eco_fps_0": "Original",
+  "eco_cache": "Energy-saving copies",
+  "eco_mib": "Cache limit (MiB)",
+  "pause_locked": "Pause when locked",
+  "release_hidden": "Release decoder while hidden",
+  "all_outputs": "All Outputs",
+  "empty": "No matching wallpapers",
+  "not_installed": "mpvpaper is not installed",
+  "output": "Output",
+  "pause": "Pause",
+  "resume": "Resume",
+  "settings": {
+    "allowed_cpus": {
+      "label": "Allowed CPUs"
+    },
+    "auto_pause": {
+      "description": "Pause playback while a window covers the wallpaper (experimental: may not work on all compositors)",
+      "label": "Pause When Covered",
+      "options": {
+        "full": "Fullscreen",
+        "max": "Maximized",
+        "off": "Off"
+      }
+    },
+    "cpu_quota": {
+      "label": "CPU Quota"
+    },
+    "cpu_weight": {
+      "label": "CPU Weight"
+    },
+    "extract_last_frame": {
+      "description": "Automatically extract a frame from the video to use as the static wallpaper when playback is stopped",
+      "label": "Static Fallback Frame"
+    },
+    "glyph": {
+      "label": "Glyph"
+    },
+    "hardware_decode": {
+      "description": "Use GPU video decoding (mpv hwdec=auto)",
+      "label": "Hardware Decoding"
+    },
+    "memory_max": {
+      "label": "Max Memory"
+    },
+    "mpv_options": {
+      "description": "Additional space-separated mpv options, e.g. panscan=1.0 video-zoom=0.1",
+      "label": "Extra mpv Options"
+    },
+    "mute": {
+      "label": "Mute Audio"
+    },
+    "nice": {
+      "label": "Nice Value"
+    },
+    "run_as_systemd": {
+      "description": "Run the wallpaper in a systemd transient scope to enforce strict resource limits",
+      "label": "Run as systemd Service"
+    },
+    "video_directory": {
+      "description": "Folder scanned for videos. Leave empty to use the shared wallpaper gallery.",
+      "label": "Video Directory"
+    },
+    "better_enabled": {
+      "label": "Enable Better Wallpaper"
+    }
+  },
+  "stop": "Stop",
+  "title": "Better Wallpaper",
+  "all_media": "All media",
+  "gallery": "Gallery",
+  "wallpaper_settings": "Wallpaper settings",
+  "search": "Search wallpapers…",
+  "images": "Images",
+  "videos": "Videos",
+  "favorites": "Favorites",
+  "general": "General",
+  "directories": "Directories",
+  "monitors": "Monitors",
+  "transition": "Transitions",
+  "automation": "Automation",
+  "video_options": "Video options",
+  "invalid_value": "Enter a valid value",
+  "enter_to_save": "Press Enter to save",
+  "native_renderer": "Enable Better Wallpaper",
+  "fill_mode": "Fill mode",
+  "fill_color": "Fill color (role or hex)",
+  "center": "Center",
+  "crop": "Crop",
+  "fit": "Fit",
+  "stretch": "Stretch",
+  "repeat": "Tile",
+  "span": "Span",
+  "directory_light": "Light mode directory",
+  "directory_dark": "Dark mode directory",
+  "per_monitor_directories": "Per-monitor directories",
+  "duration": "Duration (ms)",
+  "edge_smoothness": "Edge smoothness (0–1)",
+  "transition_on_startup": "Transition on startup",
+  "sync_transitions": "Synchronize monitors",
+  "rotation_media": "Media type",
+  "rotation_image": "Images only",
+  "rotation_video": "Videos only",
+  "rotation_mixed": "Images and videos",
+  "image_rotation": "Rotate wallpapers",
+  "automation_explanation": "Rotate matching wallpapers from the gallery directories.",
+  "interval": "Interval (seconds)",
+  "order": "Order",
+  "random": "Random",
+  "alphabetical": "Alphabetical",
+  "recursive": "Include subdirectories",
+  "pause_fullscreen": "Pause in fullscreen",
+  "competing_plugin": "The official Video Wallpaper plugin is enabled.",
+  "disable_competing_plugin": "Disable official plugin",
+  "flatten": "Include subfolders",
+  "name_asc": "Name A–Z",
+  "name_desc": "Name Z–A",
+  "date_desc": "Newest first",
+  "date_asc": "Oldest first",
+  "solid_color": "Solid color wallpaper",
+  "scan_error": "Could not scan the wallpaper directory.",
+  "theme": "Theme & colors",
+  "theme_mode": "Theme mode",
+  "dark": "Dark",
+  "light": "Light",
+  "auto": "Automatic",
+  "palette_source": "Palette source",
+  "palette_scheme": "Extraction scheme",
+  "palette_name": "Palette name",
+  "builtin": "Built-in",
+  "wallpaper": "Wallpaper",
+  "community": "Community",
+  "custom": "Custom",
+  "pick_fill_color": "Pick fill color",
+  "native_active": "Noctalia's built-in wallpaper service is enabled.",
+  "take_over": "Use Better Wallpaper only",
+  "playback_failed": "Could not play wallpaper on",
+  "disable_video_plugin": "Disable Noctalia Video Wallpaper before applying wallpapers.",
+  "enable_takeover": "Enable Better Wallpaper before applying wallpapers.",
+  "renderer_stopped": "Renderer stopped on",
+  "cache_cleanup_failed": "Cache cleanup failed",
+  "decoder_software": "Software",
+  "decoder_released": "Released"
+}

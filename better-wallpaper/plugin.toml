@@ -1,0 +1,242 @@
+# Unified wallpaper picker and independent wallpaper layers.
+id = "zigzag/better-wallpaper"
+name = "Better Wallpaper"
+version = "0.1.1"
+plugin_api = 50
+author = "zigzag"
+license = "MIT"
+dependencies = ["python3", "ffmpeg", "ffprobe", "nice", "mpvpaper", "noctalia", "niri", "loginctl", "systemd-run", "systemctl", "pkill", "sleep", "mkdir"]
+tags = ["wallpaper", "video"]
+icon = "library-photo"
+description = "Browse and rotate image and video wallpapers by display, with previews and light or dark theme matching."
+
+[[setting]]
+key = "better_enabled"
+type = "bool"
+label_key = "settings.better_enabled.label"
+default = true
+
+[[setting]]
+key = "video_directory"
+type = "folder"
+label_key = "settings.video_directory.label"
+description_key = "settings.video_directory.description"
+default = ""
+
+[[setting]]
+key = "mute"
+type = "bool"
+label_key = "settings.mute.label"
+default = true
+
+[[setting]]
+key = "hardware_decode"
+type = "bool"
+label_key = "settings.hardware_decode.label"
+description_key = "settings.hardware_decode.description"
+default = true
+
+[[setting]]
+key = "auto_pause"
+type = "select"
+label_key = "settings.auto_pause.label"
+description_key = "settings.auto_pause.description"
+default = "full"
+options = [
+  { value = "off", label_key = "settings.auto_pause.options.off" },
+  { value = "max", label_key = "settings.auto_pause.options.max" },
+  { value = "full", label_key = "settings.auto_pause.options.full" },
+]
+
+[[setting]]
+key = "mpv_options"
+type = "string"
+label_key = "settings.mpv_options.label"
+description_key = "settings.mpv_options.description"
+default = ""
+
+[[setting]]
+key = "run_as_systemd"
+type = "bool"
+label_key = "settings.run_as_systemd.label"
+description_key = "settings.run_as_systemd.description"
+default = false
+
+[[setting]]
+key = "extract_last_frame"
+type = "bool"
+label_key = "settings.extract_last_frame.label"
+description_key = "settings.extract_last_frame.description"
+default = true
+
+[[setting]]
+key = "cpu_quota"
+type = "int"
+label_key = "settings.cpu_quota.label"
+default = 0
+min = 0
+max = 1600
+step = 10
+visible_when = { key = "run_as_systemd", values = ["true"] }
+
+[[setting]]
+key = "allowed_cpus"
+type = "string"
+label_key = "settings.allowed_cpus.label"
+default = ""
+visible_when = { key = "run_as_systemd", values = ["true"] }
+
+[[setting]]
+key = "memory_max"
+type = "string"
+label_key = "settings.memory_max.label"
+default = ""
+visible_when = { key = "run_as_systemd", values = ["true"] }
+
+[[setting]]
+key = "cpu_weight"
+type = "int"
+label_key = "settings.cpu_weight.label"
+default = 0
+min = 0
+max = 10000
+step = 10
+visible_when = { key = "run_as_systemd", values = ["true"] }
+
+[[setting]]
+key = "nice"
+type = "int"
+label_key = "settings.nice.label"
+default = 0
+min = -20
+max = 19
+step = 1
+visible_when = { key = "run_as_systemd", values = ["true"] }
+
+[[setting]]
+key = "daylight_rotation"
+type = "bool"
+label_key = "daylight_rotation"
+description_key = "daylight_hint"
+default = true
+
+[[setting]]
+key = "rotation_media"
+type = "select"
+label_key = "rotation_media"
+default = "image"
+options = [
+  { value = "image", label_key = "rotation_image" },
+  { value = "video", label_key = "rotation_video" },
+  { value = "mixed", label_key = "rotation_mixed" },
+]
+
+[[setting]]
+key = "power_profile"
+label_key = "power_profile"
+type = "select"
+default = "balanced"
+options = [
+  { value = "balanced", label_key = "power_profile_balanced" },
+  { value = "saver", label_key = "power_profile_saver" },
+  { value = "original", label_key = "power_profile_original" },
+]
+
+[[setting]]
+key = "eco_size"
+label_key = "eco_size"
+type = "select"
+default = "display"
+options = [
+  { value = "display", label_key = "eco_size_display" },
+  { value = "720", label_key = "eco_size_720" },
+  { value = "1080", label_key = "eco_size_1080" },
+  { value = "source", label_key = "eco_size_source" },
+]
+
+[[setting]]
+key = "eco_fps"
+label_key = "eco_fps"
+type = "select"
+default = "30"
+options = [
+  { value = "30", label_key = "eco_fps_30" },
+  { value = "24", label_key = "eco_fps_24" },
+  { value = "60", label_key = "eco_fps_60" },
+  { value = "0", label_key = "eco_fps_0" },
+]
+
+[[setting]]
+key = "eco_cache"
+label_key = "eco_cache"
+type = "bool"
+default = true
+
+[[setting]]
+key = "eco_mib"
+label_key = "eco_mib"
+type = "int"
+default = 2048
+min = 64
+max = 32768
+step = 64
+
+[[setting]]
+key = "pause_locked"
+label_key = "pause_locked"
+type = "bool"
+default = true
+
+[[setting]]
+key = "release_hidden"
+label_key = "release_hidden"
+type = "bool"
+default = true
+
+# Headless background service: owns the mpvpaper logic and per-output assignments.
+[[service]]
+id = "service"
+entry = "mpvpaper_service.luau"
+
+# Per-output video picker.
+[[panel]]
+id = "picker"
+entry = "panel.luau"
+width = 920
+height = 780
+placement = "attached"
+position = "auto"
+
+# Bar tile that opens the picker.
+[[widget]]
+id = "mpvpaper"
+entry = "widget.luau"
+
+  [[widget.setting]]
+  key = "glyph"
+  type = "glyph"
+  label_key = "settings.glyph.label"
+  default = "library-photo"
+
+# Control center shortcut that opens the picker.
+[[shortcut]]
+id = "shortcut"
+entry = "shortcut.luau"
+
+[[layer]]
+id = "background"
+entry = "background.luau"
+layer = "background"
+anchors = ["top", "bottom", "left", "right"]
+exclusive_zone = -1
+keyboard = "none"
+click_through = true
+
+[[layer]]
+id = "handoff"
+entry = "handoff.luau"
+layer = "bottom"
+anchors = ["top", "bottom", "left", "right"]
+exclusive_zone = -1
+keyboard = "none"
+click_through = true
