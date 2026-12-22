@@ -16,12 +16,11 @@ you are not using it. Like macOS Spoken Content, it can also read selected text 
 
 ## Requirements
 
-- `wtype`, which types the keys into the focused app. Install it from your distribution's packages, for example
-  `sudo pacman -S wtype`, `sudo dnf install wtype` or `sudo apt install wtype`.
+- `python3`, which runs the small helper that types the keys into the focused app. It needs no extra packages.
 - Noctalia 5.6.0 or newer.
 - `noctalia`, the shell's own command line, which the function row and the power menu use.
 
-`wtype` needs a compositor with the Wayland virtual keyboard protocol. Niri, Hyprland, Sway, river, labwc and most
+Typing needs a compositor with the Wayland virtual keyboard protocol. Niri, Hyprland, Sway, river, labwc and most
 other wlroots-based compositors support it.
 
 Speak Selection also needs:
@@ -185,19 +184,22 @@ bindsym Mod4+k exec noctalia msg plugin voltcrash/accessibility-keyboard:service
 
 ## Notes
 
-- **Processes:** every key press runs `wtype` once. The function row and the power menu run `noctalia msg` (for
-  example `noctalia msg volume-up` or `noctalia msg session lock`). Speak Selection runs `wl-paste` to read the
-  selection and starts `espeak-ng` or `piper` piped into `aplay` through `/bin/sh` for each sentence. Playback
-  controls use `kill` only on the keyboard's own eSpeak NG or aplay process. If a stop arrives before the process
-  ID, `sleep 3` limits how long the controller waits for it. Speech Dispatcher is never stopped.
+- **Processes:** while the keyboard is open, `python3` runs `typist.py`, which adds one virtual keyboard to the
+  session and types the keys through it. It stops when the keyboard closes. The function row and the power menu run
+  `noctalia msg` (for example `noctalia msg volume-up` or `noctalia msg session lock`). Speak Selection runs
+  `wl-paste` to read the selection and starts `espeak-ng` or `piper` piped into `aplay` through `/bin/sh` for each
+  sentence. Playback controls use `kill` only on the keyboard's own eSpeak NG or aplay process. If a stop arrives
+  before the process ID, `sleep 3` limits how long the controller waits for it. Speech Dispatcher is never stopped.
 - **Speech input:** `mktemp` creates an owner-only file in `$XDG_RUNTIME_DIR` for one sentence. The shell opens
   it, removes its name with `rm` before playback and passes the open file to the engine as standard input.
   Selected and copied text stays out of the speech commands' arguments.
-- **Network and files:** the plugin makes no network calls. Besides the temporary speech input, it reads the
+- **Typed keys:** they reach the helper through an owner-only file in `$XDG_RUNTIME_DIR`, which holds only the
+  latest keys and is removed when the keyboard closes.
+- **Network and files:** the plugin makes no network calls. Besides these temporary files, it reads the
   configured Piper model's JSON for its sample rate and checks `~/.config/umbriel/config.toml` or niri's
   `config.kdl` for hot corner conflicts on those compositors.
-- **Layout:** the keys follow the US Mac layout. `wtype` types the characters themselves, so they come out right
-  whatever keyboard layout your system uses.
+- **Layout:** the keys follow the US Mac layout. The virtual keyboard has its own US layout, so the characters come
+  out right whatever keyboard layout your system uses.
 - **Hot corner:** the corner is a 2-pixel transparent surface above everything else in the chosen corner of every
   screen, including over a bar.
 - **Focus:** the keyboard never takes keyboard focus, so clicking it does not take focus from your app.

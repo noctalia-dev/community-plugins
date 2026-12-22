@@ -6,7 +6,7 @@ author = "voltcrash"
 license = "MIT"
 icon = "keyboard"
 description = "An on-screen keyboard that looks like the macOS Accessibility Keyboard, with typing suggestions and dwell clicking."
-dependencies = ["wtype", "noctalia", "wl-paste", "espeak-ng", "piper", "aplay", "kill", "sleep", "mktemp", "rm"]
+dependencies = ["python3", "noctalia", "wl-paste", "espeak-ng", "piper", "aplay", "kill", "sleep", "mktemp", "rm"]
 tags = ["bar", "service", "shortcut", "utility"]
 
 [[setting]]

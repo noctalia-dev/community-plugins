@@ -9,7 +9,7 @@
 
 local Metrics = require("./lib/metrics.luau")
 local Speaker = require("./lib/speaker.luau")
-local warnMissingWtype = require("./lib/warn.luau")
+local warnMissingPython = require("./lib/warn.luau")
 
 -- Discard any words left in memory by a live upgrade from the learning version.
 noctalia.state.set("learned_words", nil)
@@ -123,7 +123,7 @@ local function setVisible(show)
     end
     visible = show
     if show then
-        warnMissingWtype()
+        warnMissingPython()
         keyboardOutput = noctalia.focusedOutputName()
         applyPosition()
         noctalia.layer.show(KEYBOARD)

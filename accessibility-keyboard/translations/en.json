@@ -1,7 +1,7 @@
 {
   "title": "Accessibility Keyboard",
   "title_bar": "Keyboard",
-  "wtype_missing": "wtype was not found, so keys cannot be typed. Install wtype and make sure it is on your PATH.",
+  "python_missing": "python3 was not found, so keys cannot be typed. Install Python 3 and make sure it is on your PATH.",
   "tooltip": {
     "show": "Show the keyboard",
     "hide": "Hide the keyboard"

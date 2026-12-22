@@ -2,8 +2,8 @@
 -- Accessibility Keyboard: the keyboard layer.
 --
 -- Draws a keyboard after the macOS Accessibility Keyboard and types into the
--- focused window with wtype. The layer never takes the keyboard focus, so
--- every key goes to the app you are typing in.
+-- focused window through lib/typist.luau. The layer never takes the keyboard
+-- focus, so every key goes to the app you are typing in.
 --
 -- Modifiers are sticky: one click latches a modifier for the next key, a
 -- second click locks it, a third turns it off. With dwell clicking on, resting
@@ -16,8 +16,8 @@ local Layout = require("./lib/layout.luau")
 local Metrics = require("./lib/metrics.luau")
 local Motion = require("./lib/motion.luau")
 local Suggest = require("./lib/suggest.luau")
+local Typist = require("./lib/typist.luau")
 local command = require("./lib/command.luau")
-local warnMissingWtype = require("./lib/warn.luau")
 
 local C = require("./lib/colors.luau")
 
@@ -101,45 +101,6 @@ end
 
 -- ── Typing ──────────────────────────────────────────────────────────────────
 
--- wtype runs one at a time, so fast clicks arrive in order.
-local queue = {}
-local running = false
-local hasWtype = noctalia.commandExists("wtype")
-
-local function pump()
-    if running or #queue == 0 then
-        return
-    end
-    running = true
-    local argv = table.remove(queue, 1)
-    local started = noctalia.runAsync(argv, function(result)
-        running = false
-        if result.exitCode ~= 0 then
-            noctalia.log("accessibility-keyboard: wtype failed: " .. result.stderr)
-        end
-        pump()
-    end, 5000)
-    if not started then
-        running = false
-        queue = {}
-    end
-end
-
-local function wtype(args)
-    if not hasWtype then
-        warnMissingWtype()
-        return
-    end
-    -- Each invocation installs a new keymap. Give Wayland clients time to
-    -- load it before the first key, or Chromium can drop punctuation.
-    local argv = { "wtype", "-s", "40" }
-    for _, arg in ipairs(args) do
-        table.insert(argv, arg)
-    end
-    table.insert(queue, argv)
-    pump()
-end
-
 -- A Noctalia command, for the system controls and the power menu.
 local function noctaliaMsg(args)
     local argv = { "noctalia", "msg" }
@@ -164,28 +125,6 @@ local CONTROL_COMMANDS = {
     volume_up = { "volume-up" },
 }
 
--- wtype numbers the keys it uses from keycode 1, which is Escape. Chromium and
--- Electron read the keycode, so a lone symbol would arrive as Escape and type
--- nothing. Releasing keys that were never pressed fills the earlier keycodes
--- without typing anything. F13 has no meaning to apps, so it stands in for Escape.
-local function typeText(text)
-    wtype({ "-p", "F13", "--", text })
-end
-
--- wtype arguments that put `keysym` on the keycode it has on a real keyboard,
--- so apps that match shortcuts by keycode see the right key.
-local function placeKey(keysym)
-    local index = table.find(Layout.KEYCODES, keysym)
-    local args = {}
-    for i = 1, (index or 1) - 1 do
-        table.insert(args, "-p")
-        table.insert(args, Layout.KEYCODES[i])
-    end
-    return args
-end
-
-local WTYPE_MODIFIERS = { control = "ctrl", option = "alt", command = "logo", shift = "shift" }
-
 local function active(mod)
     return mods[mod] ~= nil
 end
@@ -194,23 +133,13 @@ local function shortcutHeld()
     return active("control") or active("option") or active("command")
 end
 
--- wtype arguments that press `keysym` with every active modifier held.
+-- Presses `keysym` with every active modifier held.
 local function chord(keysym)
-    local args, releases = placeKey(keysym), {}
-    for _, mod in ipairs({ "control", "option", "command", "shift" }) do
-        if active(mod) then
-            table.insert(args, "-M")
-            table.insert(args, WTYPE_MODIFIERS[mod])
-            table.insert(releases, "-m")
-            table.insert(releases, WTYPE_MODIFIERS[mod])
-        end
+    local held = {}
+    for mod in pairs(mods) do
+        table.insert(held, mod)
     end
-    table.insert(args, "-k")
-    table.insert(args, keysym)
-    for _, arg in ipairs(releases) do
-        table.insert(args, arg)
-    end
-    return args
+    Typist.key(keysym, held)
 end
 
 -- Off -> latched -> locked -> off. The other side's key moves the modifier to
@@ -299,17 +228,17 @@ local function press(key)
         setMenu("power")
     elseif key.kind == "char" then
         if shortcutHeld() then
-            wtype(chord(key.sym))
+            chord(key.sym)
         else
-            typeText(charText(key))
+            Typist.text(charText(key))
         end
         useLatched()
     elseif key.kind == "named" then
-        wtype(chord(namedKeysym(key)))
+        chord(namedKeysym(key))
         useLatched()
     elseif key.kind == "function" then
         if active("fn") then
-            wtype(chord("F" .. key.n))
+            chord("F" .. key.n)
         else
             noctaliaMsg(CONTROL_COMMANDS[key.control])
         end
@@ -326,7 +255,7 @@ local function acceptSuggestion(id, word)
     if not showSuggestions then
         return
     end
-    typeText(Suggest.accept(word))
+    Typist.text(Suggest.accept(word))
     flash(id)
     render()
 end
@@ -760,3 +689,4 @@ end
 
 Motion.to("open", 1, OPEN_MS)
 render()
+Typist.start()
