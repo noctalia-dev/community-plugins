@@ -1,0 +1,106 @@
+# Mihomo Panel: a quick remote for a mihomo (Clash Meta) core.
+#
+# service.luau owns every network call and publishes plain state; panel.luau and
+# widget.luau only render that state and send commands back.
+
+id = "nonplayt/mihomo-panel"
+name = "Mihomo Panel"
+version = "0.1.0"
+plugin_api = 61
+author = "nonplayt"
+license = "MIT"
+icon = "cat"
+description = "Quick remote for mihomo (Clash Meta): mode, node switching with search, latency tests, live traffic and busiest apps."
+tags = ["network", "bar", "panel", "service"]
+dependencies = ["xdg-open"]
+
+[[setting]]
+key = "host"
+type = "string"
+default = "127.0.0.1"
+label_key = "settings.host.label"
+description_key = "settings.host.description"
+
+[[setting]]
+key = "port"
+type = "string" # an int would be a slider over 65535 values
+default = "9090"
+label_key = "settings.port.label"
+
+[[setting]]
+key = "secret"
+type = "string"
+default = ""
+secret = true
+label_key = "settings.secret.label"
+description_key = "settings.secret.description"
+
+[[setting]]
+key = "use_https"
+type = "bool"
+default = false
+advanced = true
+label_key = "settings.use_https.label"
+
+[[setting]]
+key = "allow_insecure_tls"
+type = "bool"
+default = false
+advanced = true
+label_key = "settings.allow_insecure_tls.label"
+description_key = "settings.allow_insecure_tls.description"
+visible_when = { key = "use_https", values = ["true"] }
+
+[[setting]]
+key = "test_url"
+type = "string"
+default = "https://www.gstatic.com/generate_204"
+label_key = "settings.test_url.label"
+description_key = "settings.test_url.description"
+
+[[setting]]
+key = "auto_test"
+type = "bool"
+default = true
+label_key = "settings.auto_test.label"
+description_key = "settings.auto_test.description"
+
+[[setting]]
+key = "dashboard_url"
+type = "string"
+default = "https://metacubex.github.io/metacubexd/"
+label_key = "settings.dashboard_url.label"
+description_key = "settings.dashboard_url.description"
+
+[[widget]]
+id = "widget"
+entry = "widget.luau"
+
+  [[widget.setting]]
+  key = "label_content"
+  type = "select"
+  default = "download"
+  label_key = "settings.label_content.label"
+  options = [
+    { value = "none", label_key = "settings.label_content.none" },
+    { value = "download", label_key = "settings.label_content.download" },
+    { value = "traffic", label_key = "settings.label_content.traffic" },
+    { value = "node", label_key = "settings.label_content.node" },
+    { value = "latency", label_key = "settings.label_content.latency" },
+  ]
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 420
+height = "content"
+max_height = 720
+placement = "attached"
+position = "auto"
+open_near_click = true
+keyboard_focus = "exclusive"
+capture_keys = ["up", "down", "return", "alt+left", "ctrl+t"]
+
+[[service]]
+id = "service"
+entry = "service.luau"
