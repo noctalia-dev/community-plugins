@@ -64,6 +64,7 @@ local openMenu = nil    -- what the panel shows: a menu label or a reserved one
 -- a close+reopen round in flight (re-anchoring the popup under a newly
 -- clicked label); if the reopen gets lost, update() tries once more
 local pendingReopenSince = nil
+local closePending = false
 local REOPEN_GRACE_MS = 800
 local TICK_MS = 250
 local wheelSequence = tonumber(noctalia.state.get("menuScrollSequence")) or 0
@@ -281,6 +282,11 @@ local function render()
     local name = appName()
     if data == nil or (name == nil and #visibleMenus() == 0) then
         barWidget.setVisible(false)
+        pendingReopenSince = nil
+        if noctalia.state.get("panelOpen") == true and not closePending then
+            closePending = true
+            noctalia.togglePanel(PANEL_ID)
+        end
         return
     end
 
@@ -403,6 +409,7 @@ end)
 -- opening/closing the popup lights or dims the active label's pill; the
 -- open event also settles a close+reopen round
 noctalia.state.watch("panelOpen", function(value)
+    closePending = false
     if value == true then
         pendingReopenSince = nil
     end
