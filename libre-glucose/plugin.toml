@@ -1,0 +1,156 @@
+# Compact FreeStyle Libre glucose readout for the Noctalia bar, fed by LibreLinkUp.
+#
+# A headless service logs in to LibreLinkUp, polls the latest reading and publishes it
+# to the plugin's shared state; the bar widget only renders it (so several bars on
+# several monitors cost a single API poll).
+
+id = "frigaut/libre-glucose"
+name = "Libre Glucose"
+version = "0.2.0"
+plugin_api = 32
+author = "frigaut"
+license = "MIT"
+dependencies = ["libsecret"]
+tags = ["bar", "indicator", "service", "utility"]
+icon = "droplet"
+description = "Current FreeStyle Libre glucose level and trend arrow from LibreLinkUp."
+
+# ── Account ──────────────────────────────────────────────────────────────────
+
+[[setting]]
+key = "email"
+type = "string"
+label_key = "settings.email.label"
+description_key = "settings.email.description"
+default = ""
+
+[[setting]]
+key = "patient_id"
+type = "string"
+label_key = "settings.patient_id.label"
+description_key = "settings.patient_id.description"
+default = ""
+advanced = true
+
+# ── Polling / staleness ──────────────────────────────────────────────────────
+
+[[setting]]
+key = "poll_seconds"
+type = "int"
+label_key = "settings.poll_seconds.label"
+description_key = "settings.poll_seconds.description"
+default = 60
+min = 30
+max = 900
+
+[[setting]]
+key = "stale_minutes"
+type = "int"
+label_key = "settings.stale_minutes.label"
+description_key = "settings.stale_minutes.description"
+default = 10
+min = 2
+max = 120
+
+# ── Display ──────────────────────────────────────────────────────────────────
+
+[[setting]]
+key = "units"
+type = "select"
+label_key = "settings.units.label"
+description_key = "settings.units.description"
+default = "mmol"
+options = [
+  { value = "mmol", label_key = "settings.units.options.mmol" },
+  { value = "mgdl", label_key = "settings.units.options.mgdl" },
+]
+
+[[setting]]
+key = "color_style"
+type = "select"
+label_key = "settings.color_style.label"
+description_key = "settings.color_style.description"
+default = "text"
+options = [
+  { value = "text", label_key = "settings.color_style.options.text" },
+  { value = "background", label_key = "settings.color_style.options.background" },
+]
+
+# ── Thresholds (mmol/L) ──────────────────────────────────────────────────────
+
+[[setting]]
+key = "low"
+type = "double"
+label_key = "settings.low.label"
+description_key = "settings.low.description"
+default = 3.9
+min = 2.0
+max = 6.0
+step = 0.1
+
+[[setting]]
+key = "high"
+type = "double"
+label_key = "settings.high.label"
+description_key = "settings.high.description"
+default = 10.0
+min = 6.0
+max = 20.0
+step = 0.1
+
+[[setting]]
+key = "very_high"
+type = "double"
+label_key = "settings.very_high.label"
+description_key = "settings.very_high.description"
+default = 13.0
+min = 6.0
+max = 25.0
+step = 0.1
+
+# ── Colours (advanced) ───────────────────────────────────────────────────────
+
+[[setting]]
+key = "color_low"
+type = "color"
+label_key = "settings.color_low.label"
+default = "#e5484d"
+advanced = true
+
+[[setting]]
+key = "color_in_range"
+type = "color"
+label_key = "settings.color_in_range.label"
+default = "#46a758"
+advanced = true
+
+[[setting]]
+key = "color_high"
+type = "color"
+label_key = "settings.color_high.label"
+default = "#f5d90a"
+advanced = true
+
+[[setting]]
+key = "color_very_high"
+type = "color"
+label_key = "settings.color_very_high.label"
+default = "#f76b15"
+advanced = true
+
+[[setting]]
+key = "color_stale"
+type = "color"
+label_key = "settings.color_stale.label"
+default = "#8b8d98"
+advanced = true
+
+# ── Entries ──────────────────────────────────────────────────────────────────
+
+[[widget]]
+id = "glucose"
+entry = "widget.luau"
+
+[[service]]
+id = "fetcher"
+entry = "service.luau"
