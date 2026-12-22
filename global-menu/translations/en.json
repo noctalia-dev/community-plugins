@@ -9,7 +9,7 @@
       "label": "Fallback menus"
     },
     "hover_navigation": {
-      "description": "Switch top-level menus and open submenus by hovering over them.",
+      "description": "Switch top-level menus by hovering over their labels; submenu rows highlight but open only on click or Right.",
       "label": "Hover menu navigation"
     },
     "highlight_color": {

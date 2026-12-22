@@ -481,14 +481,8 @@ local function renderRow(item, index, items)
                     hoverIndex = index
                     if noctalia.getConfig("hover_navigation") ~= false then
                         selIndex = index
-                        if navigable then
-                            activate(item, index)
-                        else
-                            render()
-                        end
-                    else
-                        render()
                     end
+                    render()
                 elseif hoverIndex ~= index then
                     hoverIndex = index
                     render()

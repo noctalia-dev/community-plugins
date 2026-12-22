@@ -55,12 +55,14 @@ widget to your bar. The widget appears only when a window is focused.
   otherwise closes every window of the app.
 - Inside the popup: `Up`/`Down` move the selection and keep it visible,
   `Right` enters a submenu, `Left` goes back, and `Return` activates. Clicks
-  work too; hovering a submenu opens it, and hovering another bar label while
-  the popup is open switches to that menu, matching KDE's appmenu behavior.
-  A back row with breadcrumbs appears inside submenus. The bar widget's mouse
-  wheel also moves the selection through the currently open menu.
-- **Hover menu navigation** in Settings → Plugins controls both switching
-  top-level menus on hover and opening submenus on hover.
+  work too; hovering a submenu highlights it but does not open it. Click the
+  submenu or press `Right` to enter. Hovering another bar label while the popup
+  is open switches to that menu, matching KDE's appmenu behavior. A back row
+  with breadcrumbs appears inside submenus. The bar widget's mouse wheel also
+  moves the selection through the currently open menu.
+- **Hover menu navigation** in Settings → Plugins controls switching
+  top-level menus and selecting rows on hover; submenus still require click or
+  `Right`.
 - The popup grows to fit its contents and is capped at 720 logical px; larger
   menus scroll with the mouse wheel, while arrow-key navigation reveals the
   selected row. Failed menu-service requests or rejected actions are logged
@@ -125,7 +127,7 @@ plugin row); the two widget settings are edited where the widget is added.
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `show_app_name` | `bool` | `true` | Show the focused app's name in front of its menus. |
-| `hover_navigation` | `bool` | `true` | Switch menus and open submenus by hovering; turn off for click/keyboard-only navigation. |
+| `hover_navigation` | `bool` | `true` | Switch top-level menus and select rows by hovering; submenus still require click or `Right`. |
 | `shortcut_menus` | `bool` | `true` | Curated menus for apps that export none; clicks activate GTK actions or send keystrokes (`wtype`). |
 | `fallback_menus` | `bool` | `true` | Window and session actions for apps with no menu at all. |
 | `highlight_color` | `select` | `primary` | Theme color for the open menu's label and the hovered or selected row: `primary`, `secondary` or `tertiary`. |
