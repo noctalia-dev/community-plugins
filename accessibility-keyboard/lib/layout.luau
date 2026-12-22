@@ -169,6 +169,17 @@ M.FN_KEYSYMS = {
     BackSpace = { sym = "Delete", text = "del" },
 }
 
+-- The character keys' keysyms by Linux keycode, from 1. The keys between them
+-- that would do something (escape, delete, tab, return, control and shift) are
+-- replaced by F13-F18, which apps ignore.
+-- stylua: ignore
+M.KEYCODES = {
+    "F13", "1", "2", "3", "4", "5", "6", "7", "8", "9", "0", "minus", "equal", "F14",
+    "F15", "q", "w", "e", "r", "t", "y", "u", "i", "o", "p", "bracketleft", "bracketright", "F16",
+    "F17", "a", "s", "d", "f", "g", "h", "j", "k", "l", "semicolon", "apostrophe", "grave",
+    "F18", "backslash", "z", "x", "c", "v", "b", "n", "m", "comma", "period", "slash",
+}
+
 -- Sanity check, run once at load: a layout typo shows up in the log.
 for index, row in ipairs(M.rows) do
     local units = 0

@@ -150,6 +150,26 @@ local CONTROL_COMMANDS = {
     volume_up = { "volume-up" },
 }
 
+-- wtype numbers the keys it uses from keycode 1, which is Escape. Chromium and
+-- Electron read the keycode, so a lone symbol would arrive as Escape and type
+-- nothing. Releasing keys that were never pressed fills the earlier keycodes
+-- without typing anything. F13 has no meaning to apps, so it stands in for Escape.
+local function typeText(text)
+    wtype({ "-p", "F13", "--", text })
+end
+
+-- wtype arguments that put `keysym` on the keycode it has on a real keyboard,
+-- so apps that match shortcuts by keycode see the right key.
+local function placeKey(keysym)
+    local index = table.find(Layout.KEYCODES, keysym)
+    local args = {}
+    for i = 1, (index or 1) - 1 do
+        table.insert(args, "-p")
+        table.insert(args, Layout.KEYCODES[i])
+    end
+    return args
+end
+
 local WTYPE_MODIFIERS = { control = "ctrl", option = "alt", command = "logo", shift = "shift" }
 
 local function active(mod)
@@ -162,7 +182,7 @@ end
 
 -- wtype arguments that press `keysym` with every active modifier held.
 local function chord(keysym)
-    local args, releases = {}, {}
+    local args, releases = placeKey(keysym), {}
     for _, mod in ipairs({ "control", "option", "command", "shift" }) do
         if active(mod) then
             table.insert(args, "-M")
@@ -266,7 +286,7 @@ local function press(key)
         if shortcutHeld() then
             wtype(chord(key.sym))
         else
-            wtype({ "--", charText(key) })
+            typeText(charText(key))
         end
         useLatched()
     elseif key.kind == "named" then
@@ -291,7 +311,7 @@ local function acceptSuggestion(id, word)
     if not showSuggestions then
         return
     end
-    wtype({ "--", Suggest.accept(word) })
+    typeText(Suggest.accept(word))
     flash(id)
     render()
 end
