@@ -1,0 +1,107 @@
+{
+  "badge": {
+    "d0_active": "D0 Активна",
+    "d3cold": "D3cold",
+    "igpu": "Только iGPU",
+    "no_driver": "Нет драйвера",
+    "passthrough": "VFIO",
+    "pci_error": "Ошибка PCI",
+    "resuming": "Пробуждение",
+    "single_gpu": "1 GPU",
+    "suspending": "Усыпление"
+  },
+  "metrics": {
+    "power": "Мощность",
+    "temp": "Темп.",
+    "util": "Загрузка",
+    "vram": "VRAM"
+  },
+  "notify": {
+    "battery_body": "{gpu} активна уже {duration} при работе от батареи.",
+    "battery_title": "dGPU не спит от батареи"
+  },
+  "panel": {
+    "battery_warning": "dGPU активна от батареи уже {duration}. Проверьте процессы ниже.",
+    "col_name": "Процесс",
+    "col_pid": "PID",
+    "col_vram": "VRAM",
+    "disabled_body": "Дискретная GPU не обнаружена (режим только iGPU).",
+    "disabled_title": "Режим iGPU",
+    "invalid_pci_body": "Указанный PCI-адрес «{pci}» некорректен. Используйте формат 0000:01:00.0.",
+    "invalid_pci_title": "Некорректный PCI-адрес",
+    "loading": "Чтение датчиков и активных процессов…",
+    "missing_proc_tool": "Установите fuser или lsof для поиска процессов, использующих DRI/NVIDIA устройства.",
+    "no_driver_body": "К дискретной GPU ({pci}) не привязан драйвер ядра.",
+    "no_driver_title": "Драйвер не привязан",
+    "no_pci": "Автоопределение не выполнено",
+    "no_processes": "Нет активных процессов (ожидание перехода в D3cold)",
+    "no_processes_unsupported": "Нет активных процессов",
+    "not_display_pci_body": "PCI-устройство {pci} не является видеоконтроллером (класс 0x03xxxx).",
+    "not_display_pci_title": "Устройство не является GPU",
+    "passthrough_body": "Дискретная GPU ({pci}) привязана к драйверу {driver} для проброса в VM.",
+    "passthrough_title": "Проброс в VM",
+    "pci_not_found_body": "PCI-устройство {pci} не найдено в sysfs.",
+    "pci_not_found_title": "PCI-устройство не найдено",
+    "polling_paused": "Опрос датчиков приостановлен ({age} назад), чтобы не мешать переходу в D3cold. Нажмите «Обновить».",
+    "processes": "Активные процессы",
+    "refresh": "Обновить",
+    "resuming_body": "Датчики и поиск процессов приостановлены, пока карта просыпается.",
+    "resuming_title": "dGPU просыпается",
+    "settings": "Настройки плагина",
+    "single_gpu_body": "Обнаружена только одна GPU ({pci}). Мониторинг гибридного D3cold требует пару iGPU + dGPU.",
+    "single_gpu_title": "Система с одной GPU",
+    "suspended_body": "Датчики и поиск процессов приостановлены, чтобы не будить карту.",
+    "suspended_title": "dGPU в {state}",
+    "suspending_body": "Датчики и поиск процессов приостановлены, пока карта переходит в сон.",
+    "suspending_title": "dGPU переходит в сон"
+  },
+  "settings": {
+    "battery_alert_minutes": {
+      "description": "Отправлять одно уведомление за эпизод активности, если dGPU не спит от батареи дольше указанного числа минут. 0 — выключить.",
+      "label": "Порог уведомления на батарее (мин)"
+    },
+    "panel_poll_interval_ms": {
+      "description": "Как часто обновлять метрики и процессы при открытой панели и активной dGPU.",
+      "label": "Интервал опроса панели (мс)"
+    },
+    "pci_address": {
+      "description": "Ручной PCI-адрес (например, 0000:01:00.0). Оставьте пустым для автоматического определения.",
+      "label": "PCI-адрес вручную"
+    },
+    "poll_interval_ms": {
+      "description": "Как часто проверять runtime_status, power_state и статус батареи в sysfs в фоновом режиме.",
+      "label": "Интервал фонового опроса (мс)"
+    },
+    "show_text_in_bar": {
+      "description": "Показывать короткий текст (D3, D0 или время активности) рядом с иконкой в баре.",
+      "label": "Показывать текст в баре"
+    }
+  },
+  "state": {
+    "ac": "От сети",
+    "active": "Активна",
+    "active_short": "активна",
+    "battery": "Батарея",
+    "igpu_only": "Только iGPU",
+    "no_driver": "Нет драйвера",
+    "passthrough": "Проброс в VM",
+    "pci_error": "Ошибка PCI",
+    "resuming": "Пробуждение",
+    "single_gpu": "Одна GPU",
+    "suspending": "Усыпление"
+  },
+  "title": "dGPU Monitor",
+  "tooltip": {
+    "active_for": "Активна",
+    "driver": "Драйвер",
+    "gpu": "GPU",
+    "pci": "PCI",
+    "power_source": "Питание",
+    "status": "Статус"
+  },
+  "units": {
+    "h": "ч",
+    "m": "м",
+    "s": "с"
+  }
+}
