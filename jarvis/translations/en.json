@@ -7,11 +7,11 @@
     "position": {
       "label": "Orb position",
       "description": "Where the orb and its captions appear on the focused screen.",
-      "bottomCenter": "Bottom center",
-      "bottomLeft": "Bottom left",
-      "bottomRight": "Bottom right",
-      "topLeft": "Top left",
-      "topRight": "Top right",
+      "bottom_center": "Bottom center",
+      "bottom_left": "Bottom left",
+      "bottom_right": "Bottom right",
+      "top_left": "Top left",
+      "top_right": "Top right",
       "center": "Center"
     },
     "orb_size": {

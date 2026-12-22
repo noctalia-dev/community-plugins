@@ -12,6 +12,7 @@ plugin_api = 55
 author = "Abhinav Verma"
 license = "MIT"
 icon = "sparkles"
+dependencies = []
 tags = ["ai", "animation", "bar", "service", "shortcut"]
 description = "Animated orb, live captions and on-screen pointer for the linux-jarvis voice assistant."
 
@@ -31,11 +32,11 @@ label_key = "settings.position.label"
 description_key = "settings.position.description"
 default = "bottomCenter"
 options = [
-  { value = "bottomCenter", label_key = "settings.position.bottomCenter" },
-  { value = "bottomLeft", label_key = "settings.position.bottomLeft" },
-  { value = "bottomRight", label_key = "settings.position.bottomRight" },
-  { value = "topLeft", label_key = "settings.position.topLeft" },
-  { value = "topRight", label_key = "settings.position.topRight" },
+  { value = "bottomCenter", label_key = "settings.position.bottom_center" },
+  { value = "bottomLeft", label_key = "settings.position.bottom_left" },
+  { value = "bottomRight", label_key = "settings.position.bottom_right" },
+  { value = "topLeft", label_key = "settings.position.top_left" },
+  { value = "topRight", label_key = "settings.position.top_right" },
   { value = "center", label_key = "settings.position.center" },
 ]
 
