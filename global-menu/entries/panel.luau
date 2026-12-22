@@ -561,6 +561,16 @@ local function sourceText()
     return "None"
 end
 
+local function returnToAppMenu()
+    noctalia.state.set("openMenu", "__app__")
+    syncFromState()
+    nav = {}
+    depthLabels = {}
+    selIndex = 1
+    hoverIndex = nil
+    render()
+end
+
 -- the App Info view reached from the application menu's About row
 local function renderAbout()
     local name = appName() or "Application"
@@ -574,11 +584,7 @@ local function renderAbout()
         radius = getRadius(ROW_RADIUS),
         fill = accentRole() .. "/0.10",
         paddingH = ROW_PAD_H,
-        onClick = function()
-            noctalia.state.set("openMenu", "__app__")
-            syncFromState()
-            render()
-        end,
+        onClick = returnToAppMenu,
     }, {
         ui.glyph({ name = "chevron-left", size = 14, color = accentRole() }),
         ui.label({ text = "About", fontWeight = "semibold",
@@ -629,6 +635,11 @@ end
 -- global so early helpers (activate) and event closures all see one render
 function render()
     refreshRadiusScale()
+    if (mode == MODE_APP or mode == MODE_ABOUT) and appName() == nil then
+        -- Never leave the synthetic app menu open after its window vanished.
+        panel.close()
+        return
+    end
     if mode == MODE_ABOUT then
         renderAbout()
         return
@@ -741,11 +752,26 @@ local function moveSelection(steps)
     render()
 end
 
+local function navigateBack()
+    if mode == MODE_ABOUT then
+        returnToAppMenu()
+        return
+    end
+    if nav ~= nil and #nav > 0 then
+        table.remove(nav)
+        table.remove(depthLabels)
+        selIndex = 1
+        hoverIndex = nil
+        render()
+    end
+end
+
 function onKey(chord, pressed)
     if not pressed then return end
     if mode == MODE_ABOUT then
-        -- the info view has no selectable rows; Left/Return would land on
-        -- the real menu tree underneath, so swallow everything
+        if chord == "Left" or chord == "BackSpace" then
+            navigateBack()
+        end
         return
     end
     local items = itemsOrEmpty()
@@ -762,13 +788,8 @@ function onKey(chord, pressed)
         if item ~= nil and hasRealChildren(item) and item.enabled ~= false then
             activate(item, selIndex)
         end
-    elseif chord == "Left" then
-        if nav ~= nil and #nav > 0 then
-            table.remove(nav)
-            table.remove(depthLabels)
-            selIndex = 1
-            render()
-        end
+    elseif chord == "Left" or chord == "BackSpace" then
+        navigateBack()
     end
 end
 

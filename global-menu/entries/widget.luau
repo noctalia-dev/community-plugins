@@ -439,6 +439,10 @@ end)
 -- the popup would stay closed, so try exactly once more after a grace period
 function update()
     if pendingReopenSince == nil then return end
+    if data == nil or (appName() == nil and #visibleMenus() == 0) then
+        pendingReopenSince = nil
+        return
+    end
     if noctalia.state.get("panelOpen") == true then
         pendingReopenSince = nil
         return

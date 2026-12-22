@@ -54,9 +54,10 @@ widget to your bar. The widget appears only when a window is focused.
   activates the application's own Quit item when it exports one, and
   otherwise closes every window of the app.
 - Inside the popup: `Up`/`Down` move the selection and keep it visible,
-  `Right` enters a submenu, `Left` goes back, and `Return` activates. Clicks
-  work too; hovering a submenu highlights it but does not open it. Click the
-  submenu or press `Right` to enter. Hovering another bar label while the popup
+  `Right` enters a submenu, `Left` or `Backspace` goes back, and `Return`
+  activates. The About view's back row and the same keys return to the app menu.
+  Clicks work too; hovering a submenu highlights it but does not open it. Click
+  the submenu or press `Right` to enter. Hovering another bar label while the popup
   is open switches to that menu, matching KDE's appmenu behavior. A back row
   with breadcrumbs appears inside submenus. The bar widget's mouse wheel also
   moves the selection through the currently open menu.

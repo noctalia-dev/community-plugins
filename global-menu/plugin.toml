@@ -91,7 +91,7 @@ max_height  = 720
 placement   = "attached"
 open_near_click = true
 keyboard_focus = "exclusive"
-capture_keys = ["Up", "Down", "Return", "Left", "Right"]
+capture_keys = ["Up", "Down", "Return", "Left", "Right", "BackSpace"]
 
 [[launcher_provider]]
 id     = "hud"
