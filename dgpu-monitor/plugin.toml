@@ -1,0 +1,75 @@
+# dGPU Monitor: hybrid discrete GPU D3cold/D0 watcher with zero-wakeup
+# background polling, on-battery alerts, metrics, and active processes.
+
+id = "ineron/dgpu-monitor"
+name = "dGPU Monitor"
+version = "1.0.0"
+plugin_api = 43
+author = "ineron"
+license = "MIT"
+icon = "cpu"
+description = "Hybrid dGPU D3cold/D0 watcher with zero-wakeup polling, on-battery alerts, metrics, and active processes."
+tags = ["bar", "panel", "service", "hardware", "indicator", "system", "utility"]
+# Optional runtime tools (nvidia-smi, fuser, lsof, lspci) are discovered via
+# commandExists at runtime and only invoked while the panel is open and the
+# dGPU is already active.
+dependencies = []
+
+[[setting]]
+key = "pollIntervalMs"
+type = "int"
+label_key = "settings.poll_interval_ms.label"
+description_key = "settings.poll_interval_ms.description"
+default = 3000
+min = 1000
+max = 30000
+
+[[setting]]
+key = "panelPollIntervalMs"
+type = "int"
+label_key = "settings.panel_poll_interval_ms.label"
+description_key = "settings.panel_poll_interval_ms.description"
+default = 2000
+min = 1000
+max = 10000
+
+[[setting]]
+key = "batteryAlertMinutes"
+type = "int"
+label_key = "settings.battery_alert_minutes.label"
+description_key = "settings.battery_alert_minutes.description"
+default = 5
+min = 0
+max = 60
+
+[[setting]]
+key = "pciAddress"
+type = "string"
+label_key = "settings.pci_address.label"
+description_key = "settings.pci_address.description"
+default = ""
+
+[[setting]]
+key = "showTextInBar"
+type = "bool"
+label_key = "settings.show_text_in_bar.label"
+description_key = "settings.show_text_in_bar.description"
+default = true
+
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[widget]]
+id = "widget"
+entry = "widget.luau"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 380
+height = 420
+placement = "attached"
+position = "auto"
+open_near_click = true
+dismiss_on_outside_click = true

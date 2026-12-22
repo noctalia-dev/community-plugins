@@ -1,0 +1,107 @@
+{
+  "badge": {
+    "d0_active": "D0 Active",
+    "d3cold": "D3cold",
+    "igpu": "iGPU Only",
+    "no_driver": "No Driver",
+    "passthrough": "VFIO",
+    "pci_error": "PCI Error",
+    "resuming": "Resuming",
+    "single_gpu": "1 GPU",
+    "suspending": "Suspending"
+  },
+  "metrics": {
+    "power": "Power",
+    "temp": "Temp",
+    "util": "Load",
+    "vram": "VRAM"
+  },
+  "notify": {
+    "battery_body": "{gpu} has been active for {duration} on battery power.",
+    "battery_title": "dGPU awake on battery"
+  },
+  "panel": {
+    "battery_warning": "dGPU has been awake on battery for {duration}. Check active processes below.",
+    "col_name": "Process",
+    "col_pid": "PID",
+    "col_vram": "VRAM",
+    "disabled_body": "No discrete GPU was detected on this system (iGPU-only mode).",
+    "disabled_title": "iGPU mode",
+    "invalid_pci_body": "Configured PCI address \"{pci}\" is not valid. Use the format 0000:01:00.0.",
+    "invalid_pci_title": "Invalid PCI address",
+    "loading": "Reading sensors and active processes…",
+    "missing_proc_tool": "Install fuser or lsof to list processes holding DRI/NVIDIA devices.",
+    "no_driver_body": "Discrete GPU at {pci} has no bound kernel driver.",
+    "no_driver_title": "No driver bound",
+    "no_pci": "Auto-detection inactive",
+    "no_processes": "No active processes (waiting for D3cold)",
+    "no_processes_unsupported": "No active processes",
+    "not_display_pci_body": "PCI device {pci} is not a display controller (class 0x03xxxx).",
+    "not_display_pci_title": "Not a GPU device",
+    "passthrough_body": "Discrete GPU at {pci} is bound to {driver} for VM passthrough.",
+    "passthrough_title": "VM passthrough",
+    "pci_not_found_body": "PCI device {pci} was not found in sysfs.",
+    "pci_not_found_title": "PCI device not found",
+    "polling_paused": "Sensor polling paused ({age} ago) so the card can enter D3cold. Click Refresh to update.",
+    "processes": "Active processes",
+    "refresh": "Refresh now",
+    "resuming_body": "Sensors and process inspection are paused while the card wakes up.",
+    "resuming_title": "dGPU is resuming",
+    "settings": "Plugin settings",
+    "single_gpu_body": "Only one GPU ({pci}) was detected. Hybrid D3cold monitoring requires an iGPU + dGPU pair.",
+    "single_gpu_title": "Single GPU system",
+    "suspended_body": "Sensors and process inspection are paused to avoid waking the card.",
+    "suspended_title": "dGPU is in {state}",
+    "suspending_body": "Sensors and process inspection are paused while the card enters sleep.",
+    "suspending_title": "dGPU is suspending"
+  },
+  "settings": {
+    "battery_alert_minutes": {
+      "description": "Send one notification per active episode after the dGPU stays awake on battery for this many minutes. Set to 0 to disable.",
+      "label": "Battery alert delay (minutes)"
+    },
+    "panel_poll_interval_ms": {
+      "description": "How often metrics and processes are refreshed while the panel is open and the dGPU is active.",
+      "label": "Panel poll interval (ms)"
+    },
+    "pci_address": {
+      "description": "Optional manual PCI address (for example 0000:01:00.0). Leave empty for automatic detection.",
+      "label": "Manual PCI address"
+    },
+    "poll_interval_ms": {
+      "description": "How often sysfs runtime_status, power_state, and battery status are checked in the background.",
+      "label": "Background poll interval (ms)"
+    },
+    "show_text_in_bar": {
+      "description": "Show a short status label (D3, D0, or active duration) next to the bar icon.",
+      "label": "Show text in bar"
+    }
+  },
+  "state": {
+    "ac": "AC",
+    "active": "Active",
+    "active_short": "active",
+    "battery": "Battery",
+    "igpu_only": "iGPU Only",
+    "no_driver": "No driver",
+    "passthrough": "VM passthrough",
+    "pci_error": "PCI error",
+    "resuming": "Resuming",
+    "single_gpu": "Single GPU",
+    "suspending": "Suspending"
+  },
+  "title": "dGPU Monitor",
+  "tooltip": {
+    "active_for": "Active for",
+    "driver": "Driver",
+    "gpu": "GPU",
+    "pci": "PCI",
+    "power_source": "Power",
+    "status": "Status"
+  },
+  "units": {
+    "h": "h",
+    "m": "m",
+    "s": "s"
+  }
+}
