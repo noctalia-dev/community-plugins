@@ -1,13 +1,25 @@
 id = "8bury/lid-guard"
 name = "Lid Guard"
-version = "1.0.0"
-plugin_api = 3
+version = "1.1.0"
+plugin_api = 39
 author = "8bury"
 license = "MIT"
 icon = "shield-lock"
 description = "Keep the laptop awake when its lid is closed, so background jobs can continue running."
 tags = ["bar", "indicator", "productivity", "service", "shortcut", "system", "utility"]
 dependencies = ["systemctl", "systemd-run", "systemd-inhibit", "sleep"]
+
+[[setting]]
+key = "feedback"
+type = "select"
+label_key = "settings.feedback.label"
+description_key = "settings.feedback.description"
+default = "notification"
+options = [
+  { value = "notification", label_key = "settings.feedback.options.notification" },
+  { value = "osd", label_key = "settings.feedback.options.osd" },
+  { value = "none", label_key = "settings.feedback.options.none" },
+]
 
 [[service]]
 id = "lid-guard-service"
