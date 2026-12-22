@@ -10,6 +10,7 @@
 
 local dataDir = noctalia.pluginDataDir()
 local pluginDir = noctalia.pluginDir()
+local PANEL_ID = "amancode22/global-menu:menu"
 
 local daemonHandle = nil
 local lastPingMs = 0
@@ -41,6 +42,52 @@ end
 -- publish a plain-data snapshot for the other entries
 local function publish(menu)
     noctalia.state.set("menu", menu)
+end
+
+local function focusIdentity(menu)
+    if type(menu) ~= "table" then return nil end
+    if menu.windowId ~= nil then
+        return "window:" .. tostring(menu.windowId)
+    end
+    local app = tostring(menu.app or "")
+    local title = tostring(menu.title or "")
+    if app == "" and title == "" then return nil end
+    return app .. "\0" .. title
+end
+
+local function hasVisibleBarContent(menu)
+    if tostring(menu.appName or "") ~= "" or
+            tostring(menu.app or "") ~= "" or
+            tostring(menu.title or "") ~= "" then
+        return true
+    end
+    for _, node in ipairs(menu.tree or {}) do
+        if type(node) == "table" and node.separator ~= true and
+                node.label ~= nil and node.label ~= "" then
+            return true
+        end
+    end
+    return false
+end
+
+local previousMenu = noctalia.state.get("menu")
+local lastFocusIdentity = focusIdentity(previousMenu)
+local hasPreviousMenu = type(previousMenu) == "table"
+
+-- There is one service runtime, unlike the bar widget which has an instance on
+-- every monitor. Close here so a focus change cannot toggle the same panel
+-- once per output and accidentally reopen it on a different monitor.
+local function closePanelForMenu(menu)
+    local nextIdentity = focusIdentity(menu)
+    local focusChanged = hasPreviousMenu and
+            nextIdentity ~= lastFocusIdentity
+    hasPreviousMenu = true
+    lastFocusIdentity = nextIdentity
+    if (focusChanged or not hasVisibleBarContent(menu)) and
+            noctalia.state.get("panelOpen") == true then
+        noctalia.log("[global-menu] closing popup after focused window/menu changed")
+        noctalia.togglePanel(PANEL_ID)
+    end
 end
 
 -- send a command to the daemon (authenticated with the hello token)
@@ -117,16 +164,19 @@ local function onLine(line)
                 end)
                 if okTree and tree ~= nil then
                     menu.tree = tree
+                    closePanelForMenu(menu)
                     publish(menu)
                 end
             end
         else
             pendingChunks = nil
-            publish({
+            local menu = {
                 app = msg.app, title = msg.title,
                 appName = msg.appName, windowId = msg.windowId,
                 source = msg.source, tree = msg.tree or {}, id = msg.id,
-            })
+            }
+            closePanelForMenu(menu)
+            publish(menu)
         end
     elseif kind == "ping" then
         lastPingMs = noctalia.nowMs()
