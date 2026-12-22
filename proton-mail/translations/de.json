@@ -1,0 +1,61 @@
+{
+  "panel": {
+    "title": "Proton Mail",
+    "subtitle": "Posteingang · moderner sicherer E-Mail-Client",
+    "compose": "Verfassen",
+    "refresh": "Posteingang aktualisieren",
+    "close": "Schließen",
+    "mark_read": "Als gelesen markieren",
+    "open_message": "Nachricht öffnen",
+    "no_subject": "(Kein Betreff)",
+    "unknown_sender": "Unbekannter Absender",
+    "unread_pill": "Ungelesen: {count}",
+    "last_sync": "Aktualisiert um {time}",
+    "empty": "Posteingang leer",
+    "empty_body": "Keine neuen E-Mails — nimm dir einen Moment zum Durchatmen.",
+    "no_data": "Noch keine Posteingangsdaten",
+    "no_data_body": "Starte Proton Mail, um deine neuesten Nachrichten zu sehen.",
+    "status_online": "Verbunden",
+    "status_stale": "Daten könnten veraltet sein",
+    "status_offline": "App läuft nicht",
+    "status_auth_required": "Anmeldung erforderlich",
+    "status_service_unavailable": "Dienst nicht verfügbar",
+    "status_missing": "Keine Daten",
+    "open_app": "Proton Mail öffnen",
+    "callout_stale_title": "Daten könnten veraltet sein",
+    "callout_stale_body": "Letzte Aktualisierung um {time}. Drücke Aktualisieren, um neue Posteingangsdaten anzufordern.",
+    "callout_stale_body_no_time": "Drücke Aktualisieren, um neue Posteingangsdaten anzufordern.",
+    "callout_auth_title": "Anmeldung erforderlich",
+    "callout_auth_body": "Du wurdest in Proton Mail abgemeldet. Öffne die App und melde dich an, um deinen Posteingang wieder zu sehen.",
+    "callout_service_title": "Proton Mail-Hintergrunddienst läuft nicht",
+    "callout_service_body": "Starte proton-mail-web --background oder den Benutzerdienst proton-mail-web.service, um E-Mails zu erhalten.",
+    "callout_missing_title": "Proton Mail wurde noch nicht gestartet",
+    "callout_missing_body": "Starte die App einmal — nach der Anmeldung erscheint hier dein Posteingang.",
+    "callout_offline_title": "Proton Mail läuft nicht",
+    "callout_offline_body": "Unten werden die zuletzt gespeicherten Nachrichten angezeigt. Starte die App, um neue E-Mails und Benachrichtigungen zu erhalten."
+  },
+  "widget": {
+    "unread": "Proton Mail: {count} ungelesen",
+    "no_unread": "Proton Mail: keine ungelesenen E-Mails",
+    "missing": "Proton Mail: keine Daten",
+    "offline": "Proton Mail läuft nicht",
+    "auth_required": "Proton Mail: Anmeldung erforderlich",
+    "service_unavailable": "Proton Mail: Dienst nicht verfügbar"
+  },
+  "notify": {
+    "launch_failed": "Proton Mail konnte nicht gestartet werden",
+    "binary_missing": "Befehl {binary} wurde nicht gefunden. Installiere proton-mail-web oder setze den Pfad in den Plugin-Einstellungen.",
+    "command_failed": "Proton Mail-Befehl fehlgeschlagen",
+    "command_failed_body": "Prüfe die proton-mail-web-Installation."
+  },
+  "settings": {
+    "binary": {
+      "label": "Startbefehl",
+      "description": "Name oder Pfad der Proton Mail Web-Binärdatei (standardmäßig proton-mail-web)."
+    },
+    "glyph": {
+      "label": "Symbol",
+      "description": "Noctalia-Leisten-Glyph für das Proton Mail-Widget."
+    }
+  }
+}

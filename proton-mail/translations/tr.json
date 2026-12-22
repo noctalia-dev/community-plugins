@@ -1,0 +1,61 @@
+{
+  "panel": {
+    "title": "Proton Mail",
+    "subtitle": "Gelen kutusu · modern güvenli e-posta istemcisi",
+    "compose": "Yaz",
+    "refresh": "Gelen kutusunu yenile",
+    "close": "Kapat",
+    "mark_read": "Okundu olarak işaretle",
+    "open_message": "Mesajı aç",
+    "no_subject": "(Konu yok)",
+    "unknown_sender": "Bilinmeyen gönderen",
+    "unread_pill": "Okunmamış: {count}",
+    "last_sync": "{time} tarihinde güncellendi",
+    "empty": "Gelen kutusu boş",
+    "empty_body": "Yeni e-posta yok — biraz nefes al.",
+    "no_data": "Henüz gelen kutusu verisi yok",
+    "no_data_body": "En son mesajlarını görmek için Proton Mail'i başlat.",
+    "status_online": "Bağlı",
+    "status_stale": "Veriler eski olabilir",
+    "status_offline": "Uygulama çalışmıyor",
+    "status_auth_required": "Oturum açma gerekli",
+    "status_service_unavailable": "Hizmet kullanılamıyor",
+    "status_missing": "Veri yok",
+    "open_app": "Proton Mail'i aç",
+    "callout_stale_title": "Veriler eski olabilir",
+    "callout_stale_body": "Son güncelleme {time}. Taze veri istemek için Yenile'ye bas.",
+    "callout_stale_body_no_time": "Taze veri istemek için Yenile'ye bas.",
+    "callout_auth_title": "Oturum açma gerekli",
+    "callout_auth_body": "Proton Mail oturumun kapatıldı. Gelen kutusunu tekrar görmek için uygulamayı açıp oturum aç.",
+    "callout_service_title": "Proton Mail arka plan hizmeti çalışmıyor",
+    "callout_service_body": "Posta almak için proton-mail-web --background veya proton-mail-web.service kullanıcı hizmetini başlat.",
+    "callout_missing_title": "Proton Mail henüz çalıştırılmadı",
+    "callout_missing_body": "Uygulamayı bir kez başlat — oturum açtıktan sonra gelen kutusu burada görünecek.",
+    "callout_offline_title": "Proton Mail çalışmıyor",
+    "callout_offline_body": "Aşağıda son kaydedilen gelen kutusu görünüyor. Yeni posta ve bildirimler için uygulamayı başlat."
+  },
+  "widget": {
+    "unread": "Proton Mail: {count} okunmamış",
+    "no_unread": "Proton Mail: okunmamış posta yok",
+    "missing": "Proton Mail: veri yok",
+    "offline": "Proton Mail çalışmıyor",
+    "auth_required": "Proton Mail: oturum açma gerekli",
+    "service_unavailable": "Proton Mail: hizmet kullanılamıyor"
+  },
+  "notify": {
+    "launch_failed": "Proton Mail başlatılamadı",
+    "binary_missing": "{binary} komutu bulunamadı. proton-mail-web'i yükle veya eklenti ayarlarında yolunu belirt.",
+    "command_failed": "Proton Mail komutu başarısız oldu",
+    "command_failed_body": "proton-mail-web kurulumunu kontrol et."
+  },
+  "settings": {
+    "binary": {
+      "label": "Başlatma komutu",
+      "description": "Proton Mail Web ikili dosyasının adı veya yolu (varsayılan proton-mail-web)."
+    },
+    "glyph": {
+      "label": "Simge",
+      "description": "Proton Mail bileşeni için Noctalia çubuğu simgesi."
+    }
+  }
+}

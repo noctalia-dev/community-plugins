@@ -1,0 +1,61 @@
+{
+  "panel": {
+    "title": "Proton Mail",
+    "subtitle": "Caixa de entrada · cliente de e-mail moderno e seguro",
+    "compose": "Escrever",
+    "refresh": "Atualizar caixa",
+    "close": "Fechar",
+    "mark_read": "Marcar como lida",
+    "open_message": "Abrir mensagem",
+    "no_subject": "(Sem assunto)",
+    "unknown_sender": "Remetente desconhecido",
+    "unread_pill": "Não lidas: {count}",
+    "last_sync": "Atualizado às {time}",
+    "empty": "Caixa de entrada vazia",
+    "empty_body": "Nenhum e-mail novo — reserve um momento para respirar.",
+    "no_data": "Ainda não há dados da caixa",
+    "no_data_body": "Abra o Proton Mail para ver suas mensagens mais recentes.",
+    "status_online": "Conectado",
+    "status_stale": "Os dados podem estar desatualizados",
+    "status_offline": "Aplicativo não está em execução",
+    "status_auth_required": "Login necessário",
+    "status_service_unavailable": "Serviço indisponível",
+    "status_missing": "Sem dados",
+    "open_app": "Abrir Proton Mail",
+    "callout_stale_title": "Os dados podem estar desatualizados",
+    "callout_stale_body": "Última atualização às {time}. Pressione Atualizar para solicitar dados recentes.",
+    "callout_stale_body_no_time": "Pressione Atualizar para solicitar dados recentes.",
+    "callout_auth_title": "Login necessário",
+    "callout_auth_body": "Sua sessão no Proton Mail foi encerrada. Abra o aplicativo e faça login para ver sua caixa de entrada novamente.",
+    "callout_service_title": "O serviço em segundo plano do Proton Mail não está em execução",
+    "callout_service_body": "Inicie proton-mail-web --background ou o serviço de usuário proton-mail-web.service para receber e-mails.",
+    "callout_missing_title": "O Proton Mail ainda não foi executado",
+    "callout_missing_body": "Abra o aplicativo uma vez — sua caixa de entrada aparecerá aqui após o login.",
+    "callout_offline_title": "O Proton Mail não está em execução",
+    "callout_offline_body": "Abaixo estão as últimas mensagens salvas. Abra o aplicativo para receber e-mails e notificações recentes."
+  },
+  "widget": {
+    "unread": "Proton Mail: {count} não lidas",
+    "no_unread": "Proton Mail: nenhum e-mail não lido",
+    "missing": "Proton Mail: sem dados",
+    "offline": "Proton Mail não está em execução",
+    "auth_required": "Proton Mail: login necessário",
+    "service_unavailable": "Proton Mail: serviço indisponível"
+  },
+  "notify": {
+    "launch_failed": "Não foi possível iniciar o Proton Mail",
+    "binary_missing": "Comando {binary} não encontrado. Instale proton-mail-web ou defina o caminho nas configurações do plugin.",
+    "command_failed": "O comando do Proton Mail falhou",
+    "command_failed_body": "Verifique a instalação do proton-mail-web."
+  },
+  "settings": {
+    "binary": {
+      "label": "Comando de inicialização",
+      "description": "Nome ou caminho do binário Proton Mail Web (proton-mail-web por padrão)."
+    },
+    "glyph": {
+      "label": "Ícone",
+      "description": "Glifo da barra do Noctalia para o widget Proton Mail."
+    }
+  }
+}

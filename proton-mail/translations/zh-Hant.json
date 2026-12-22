@@ -1,0 +1,61 @@
+{
+  "panel": {
+    "title": "Proton Mail",
+    "subtitle": "收件匣 · 現代且安全的郵件用戶端",
+    "compose": "撰寫",
+    "refresh": "重新整理收件匣",
+    "close": "關閉",
+    "mark_read": "標記為已讀",
+    "open_message": "開啟郵件",
+    "no_subject": "(無主旨)",
+    "unknown_sender": "未知寄件者",
+    "unread_pill": "未讀：{count}",
+    "last_sync": "更新於 {time}",
+    "empty": "收件匣是空的",
+    "empty_body": "沒有新郵件——稍微休息一下吧。",
+    "no_data": "尚無收件匣資料",
+    "no_data_body": "啟動 Proton Mail 以查看最新郵件。",
+    "status_online": "已連線",
+    "status_stale": "資料可能已過期",
+    "status_offline": "應用程式未執行",
+    "status_auth_required": "需要登入",
+    "status_service_unavailable": "服務無法使用",
+    "status_missing": "無資料",
+    "open_app": "開啟 Proton Mail",
+    "callout_stale_title": "資料可能已過期",
+    "callout_stale_body": "上次更新於 {time}。按下重新整理以要求最新收件匣資料。",
+    "callout_stale_body_no_time": "按下重新整理以要求最新收件匣資料。",
+    "callout_auth_title": "需要登入",
+    "callout_auth_body": "你已在 Proton Mail 登出。開啟應用程式並登入，即可再次查看收件匣。",
+    "callout_service_title": "Proton Mail 背景服務未執行",
+    "callout_service_body": "啟動 proton-mail-web --background 或使用者服務 proton-mail-web.service 以接收郵件。",
+    "callout_missing_title": "Proton Mail 尚未執行",
+    "callout_missing_body": "啟動應用程式一次——登入後收件匣會顯示在這裡。",
+    "callout_offline_title": "Proton Mail 未執行",
+    "callout_offline_body": "下方顯示最後儲存的收件匣。啟動應用程式以接收新郵件與通知。"
+  },
+  "widget": {
+    "unread": "Proton Mail：{count} 封未讀",
+    "no_unread": "Proton Mail：沒有未讀郵件",
+    "missing": "Proton Mail：無資料",
+    "offline": "Proton Mail 未執行",
+    "auth_required": "Proton Mail：需要登入",
+    "service_unavailable": "Proton Mail：服務無法使用"
+  },
+  "notify": {
+    "launch_failed": "無法啟動 Proton Mail",
+    "binary_missing": "找不到命令 {binary}。請安裝 proton-mail-web 或在外部設定中指定路徑。",
+    "command_failed": "Proton Mail 命令失敗",
+    "command_failed_body": "請檢查 proton-mail-web 的安裝。"
+  },
+  "settings": {
+    "binary": {
+      "label": "啟動命令",
+      "description": "Proton Mail Web 執行檔名稱或路徑（預設 proton-mail-web）。"
+    },
+    "glyph": {
+      "label": "圖示",
+      "description": "Proton Mail 小工具的 Noctalia 列圖示。"
+    }
+  }
+}

@@ -16,7 +16,7 @@ through the wrapper CLI without requiring an open Proton Mail window.
 | Field | Value |
 | --- | --- |
 | ID | `modernbyte/proton-mail` |
-| Version | `0.2.4` |
+| Version | `0.3.0` |
 | Noctalia API | `plugin_api = 43` |
 | Author | Modern Byte |
 | License | `MIT` |
@@ -31,7 +31,7 @@ through the wrapper CLI without requiring an open Proton Mail window.
   not need to be open;
 - distinguishes online, stale, offline, `auth_required`, and
   `service_unavailable` states;
-- localized through `translations/en.json` with English as the default;
+- localized in every locale supported by Noctalia core (30 languages, English default);
 - no network access or Proton credentials in the Luau plugin itself.
 
 ## Screenshots
@@ -81,7 +81,7 @@ Noctalia if it is running. To pin a release:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ModernByte/noctalia-proton-mail/main/install.sh \
-  | VERSION=v0.2.4 bash
+  | VERSION=v0.3.0 bash
 ```
 
 Enable the plugin in `~/.config/noctalia/conf.d/90-plugins.toml` by adding

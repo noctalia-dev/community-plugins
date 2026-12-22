@@ -1,0 +1,61 @@
+{
+  "panel": {
+    "title": "Proton Mail",
+    "subtitle": "Doručená pošta · moderní bezpečný e-mailový klient",
+    "compose": "Napsat",
+    "refresh": "Obnovit doručenou poštu",
+    "close": "Zavřít",
+    "mark_read": "Označit jako přečtené",
+    "open_message": "Otevřít zprávu",
+    "no_subject": "(Bez předmětu)",
+    "unknown_sender": "Neznámý odesílatel",
+    "unread_pill": "Nepřečtené: {count}",
+    "last_sync": "Aktualizováno v {time}",
+    "empty": "Doručená pošta je prázdná",
+    "empty_body": "Žádné nové e-maily — dej si chvilku na oddech.",
+    "no_data": "Zatím žádná data doručené pošty",
+    "no_data_body": "Spusť Proton Mail, abys viděl své nejnovější zprávy.",
+    "status_online": "Připojeno",
+    "status_stale": "Data mohou být zastaralá",
+    "status_offline": "Aplikace neběží",
+    "status_auth_required": "Vyžaduje se přihlášení",
+    "status_service_unavailable": "Služba není dostupná",
+    "status_missing": "Žádná data",
+    "open_app": "Otevřít Proton Mail",
+    "callout_stale_title": "Data mohou být zastaralá",
+    "callout_stale_body": "Poslední aktualizace v {time}. Stiskni Obnovit pro vyžádání čerstvých dat.",
+    "callout_stale_body_no_time": "Stiskni Obnovit pro vyžádání čerstvých dat.",
+    "callout_auth_title": "Vyžaduje se přihlášení",
+    "callout_auth_body": "V Proton Mailu proběhlo odhlášení. Otevři aplikaci a přihlas se, aby se znovu zobrazila doručená pošta.",
+    "callout_service_title": "Služba Proton Mail na pozadí neběží",
+    "callout_service_body": "Spusť proton-mail-web --background nebo uživatelskou službu proton-mail-web.service pro příjem pošty.",
+    "callout_missing_title": "Proton Mail ještě nebyl spuštěn",
+    "callout_missing_body": "Spusť aplikaci jednou — po přihlášení se zde objeví doručená pošta.",
+    "callout_offline_title": "Proton Mail neběží",
+    "callout_offline_body": "Níže jsou poslední uložené zprávy. Spusť aplikaci pro příjem nové pošty a oznámení."
+  },
+  "widget": {
+    "unread": "Proton Mail: {count} nepřečtených",
+    "no_unread": "Proton Mail: žádné nepřečtené e-maily",
+    "missing": "Proton Mail: žádná data",
+    "offline": "Proton Mail neběží",
+    "auth_required": "Proton Mail: vyžaduje se přihlášení",
+    "service_unavailable": "Proton Mail: služba není dostupná"
+  },
+  "notify": {
+    "launch_failed": "Nepodařilo se spustit Proton Mail",
+    "binary_missing": "Příkaz {binary} nebyl nalezen. Nainstaluj proton-mail-web nebo nastav cestu v nastavení pluginu.",
+    "command_failed": "Příkaz Proton Mail selhal",
+    "command_failed_body": "Zkontroluj instalaci proton-mail-web."
+  },
+  "settings": {
+    "binary": {
+      "label": "Příkaz pro spuštění",
+      "description": "Název nebo cesta k binárce Proton Mail Web (výchozí proton-mail-web)."
+    },
+    "glyph": {
+      "label": "Ikona",
+      "description": "Glyf panelu Noctalia pro widget Proton Mail."
+    }
+  }
+}

@@ -1,0 +1,61 @@
+{
+  "panel": {
+    "title": "Proton Mail",
+    "subtitle": "收件箱 · 现代安全的邮件客户端",
+    "compose": "写邮件",
+    "refresh": "刷新收件箱",
+    "close": "关闭",
+    "mark_read": "标记为已读",
+    "open_message": "打开邮件",
+    "no_subject": "(无主题)",
+    "unknown_sender": "未知发件人",
+    "unread_pill": "未读：{count}",
+    "last_sync": "更新于 {time}",
+    "empty": "收件箱为空",
+    "empty_body": "没有新邮件——稍作休息吧。",
+    "no_data": "暂无收件箱数据",
+    "no_data_body": "启动 Proton Mail 以查看最新邮件。",
+    "status_online": "已连接",
+    "status_stale": "数据可能已过期",
+    "status_offline": "应用未运行",
+    "status_auth_required": "需要登录",
+    "status_service_unavailable": "服务不可用",
+    "status_missing": "无数据",
+    "open_app": "打开 Proton Mail",
+    "callout_stale_title": "数据可能已过期",
+    "callout_stale_body": "上次更新于 {time}。点击刷新以请求最新收件箱数据。",
+    "callout_stale_body_no_time": "点击刷新以请求最新收件箱数据。",
+    "callout_auth_title": "需要登录",
+    "callout_auth_body": "你已在 Proton Mail 中退出登录。打开应用并登录以再次查看收件箱。",
+    "callout_service_title": "Proton Mail 后台服务未运行",
+    "callout_service_body": "启动 proton-mail-web --background 或用户服务 proton-mail-web.service 以接收邮件。",
+    "callout_missing_title": "Proton Mail 尚未运行",
+    "callout_missing_body": "启动一次应用——登录后收件箱会显示在这里。",
+    "callout_offline_title": "Proton Mail 未运行",
+    "callout_offline_body": "下方显示最后保存的收件箱。启动应用以接收新邮件和通知。"
+  },
+  "widget": {
+    "unread": "Proton Mail：{count} 封未读",
+    "no_unread": "Proton Mail：没有未读邮件",
+    "missing": "Proton Mail：无数据",
+    "offline": "Proton Mail 未运行",
+    "auth_required": "Proton Mail：需要登录",
+    "service_unavailable": "Proton Mail：服务不可用"
+  },
+  "notify": {
+    "launch_failed": "无法启动 Proton Mail",
+    "binary_missing": "未找到命令 {binary}。请安装 proton-mail-web 或在插件设置中指定路径。",
+    "command_failed": "Proton Mail 命令失败",
+    "command_failed_body": "请检查 proton-mail-web 的安装。"
+  },
+  "settings": {
+    "binary": {
+      "label": "启动命令",
+      "description": "Proton Mail Web 二进制文件名称或路径（默认 proton-mail-web）。"
+    },
+    "glyph": {
+      "label": "图标",
+      "description": "Proton Mail 小组件的 Noctalia 栏图标。"
+    }
+  }
+}

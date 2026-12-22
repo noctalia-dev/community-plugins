@@ -1,0 +1,61 @@
+{
+  "panel": {
+    "title": "Proton Mail",
+    "subtitle": "Cutie de recepție · client de e-mail modern și sigur",
+    "compose": "Compune",
+    "refresh": "Reîncarcă inbox",
+    "close": "Închide",
+    "mark_read": "Marchează ca citit",
+    "open_message": "Deschide mesajul",
+    "no_subject": "(Fără subiect)",
+    "unknown_sender": "Expeditor necunoscut",
+    "unread_pill": "Necitite: {count}",
+    "last_sync": "Actualizat la {time}",
+    "empty": "Inbox gol",
+    "empty_body": "Nu sunt e-mailuri noi — ia o pauză și respiră.",
+    "no_data": "Nu există încă date despre inbox",
+    "no_data_body": "Lansează Proton Mail pentru a vedea cele mai recente mesaje.",
+    "status_online": "Conectat",
+    "status_stale": "Datele pot fi învechite",
+    "status_offline": "Aplicația nu rulează",
+    "status_auth_required": "Autentificare necesară",
+    "status_service_unavailable": "Serviciu indisponibil",
+    "status_missing": "Fără date",
+    "open_app": "Deschide Proton Mail",
+    "callout_stale_title": "Datele pot fi învechite",
+    "callout_stale_body": "Ultima actualizare la {time}. Apasă Reîncarcă pentru a solicita date proaspete.",
+    "callout_stale_body_no_time": "Apasă Reîncarcă pentru a solicita date proaspete.",
+    "callout_auth_title": "Autentificare necesară",
+    "callout_auth_body": "Ai fost deconectat din Proton Mail. Deschide aplicația și autentifică-te pentru a vedea din nou inboxul.",
+    "callout_service_title": "Serviciul de fundal Proton Mail nu rulează",
+    "callout_service_body": "Pornește proton-mail-web --background sau serviciul de utilizator proton-mail-web.service pentru a primi e-mailuri.",
+    "callout_missing_title": "Proton Mail nu a fost încă lansat",
+    "callout_missing_body": "Lansează aplicația o dată — inboxul va apărea aici după autentificare.",
+    "callout_offline_title": "Proton Mail nu rulează",
+    "callout_offline_body": "Mai jos sunt afișate ultimele mesaje salvate. Lansează aplicația pentru a primi e-mailuri și notificări."
+  },
+  "widget": {
+    "unread": "Proton Mail: {count} necitite",
+    "no_unread": "Proton Mail: niciun e-mail necitit",
+    "missing": "Proton Mail: fără date",
+    "offline": "Proton Mail nu rulează",
+    "auth_required": "Proton Mail: autentificare necesară",
+    "service_unavailable": "Proton Mail: serviciu indisponibil"
+  },
+  "notify": {
+    "launch_failed": "Nu s-a putut lansa Proton Mail",
+    "binary_missing": "Comanda {binary} nu a fost găsită. Instalează proton-mail-web sau setează calea în setările pluginului.",
+    "command_failed": "Comanda Proton Mail a eșuat",
+    "command_failed_body": "Verifică instalarea proton-mail-web."
+  },
+  "settings": {
+    "binary": {
+      "label": "Comandă de lansare",
+      "description": "Numele sau calea binarului Proton Mail Web (proton-mail-web implicit)."
+    },
+    "glyph": {
+      "label": "Pictogramă",
+      "description": "Glifa barei Noctalia pentru widgetul Proton Mail."
+    }
+  }
+}

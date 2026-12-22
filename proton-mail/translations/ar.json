@@ -1,0 +1,61 @@
+{
+  "panel": {
+    "title": "Proton Mail",
+    "subtitle": "صندوق الوارد · عميل بريد حديث وآمن",
+    "compose": "إنشاء",
+    "refresh": "تحديث البريد",
+    "close": "إغلاق",
+    "mark_read": "تحديد كمقروء",
+    "open_message": "فتح الرسالة",
+    "no_subject": "(بدون موضوع)",
+    "unknown_sender": "مرسل غير معروف",
+    "unread_pill": "غير المقروء: {count}",
+    "last_sync": "تم التحديث في {time}",
+    "empty": "صندوق الوارد فارغ",
+    "empty_body": "لا توجد رسائل جديدة — خذ لحظة للتنفس.",
+    "no_data": "لا توجد بيانات للوارد بعد",
+    "no_data_body": "شغّل Proton Mail لعرض أحدث رسائلك.",
+    "status_online": "متصل",
+    "status_stale": "قد تكون البيانات قديمة",
+    "status_offline": "التطبيق غير مشغّل",
+    "status_auth_required": "يلزم تسجيل الدخول",
+    "status_service_unavailable": "الخدمة غير متاحة",
+    "status_missing": "لا توجد بيانات",
+    "open_app": "فتح Proton Mail",
+    "callout_stale_title": "قد تكون البيانات قديمة",
+    "callout_stale_body": "آخر تحديث في {time}. اضغط تحديث لطلب بيانات حديثة.",
+    "callout_stale_body_no_time": "اضغط تحديث لطلب بيانات حديثة.",
+    "callout_auth_title": "يلزم تسجيل الدخول",
+    "callout_auth_body": "تم تسجيل خروجك من Proton Mail. افتح التطبيق وسجّل الدخول لرؤية الوارد مجددًا.",
+    "callout_service_title": "خدمة Proton Mail الخلفية غير مشغّلة",
+    "callout_service_body": "شغّل proton-mail-web --background أو خدمة المستخدم proton-mail-web.service لتلقي البريد.",
+    "callout_missing_title": "لم يتم تشغيل Proton Mail بعد",
+    "callout_missing_body": "شغّل التطبيق مرة واحدة — سيظهر الوارد هنا بعد تسجيل الدخول.",
+    "callout_offline_title": "Proton Mail غير مشغّل",
+    "callout_offline_body": "يظهر أدناه آخر بريد محفوظ. افتح التطبيق لتلقي البريد الجديد والإشعارات."
+  },
+  "widget": {
+    "unread": "Proton Mail: {count} غير مقروء",
+    "no_unread": "Proton Mail: لا يوجد بريد غير مقروء",
+    "missing": "Proton Mail: لا توجد بيانات",
+    "offline": "Proton Mail غير مشغّل",
+    "auth_required": "Proton Mail: يلزم تسجيل الدخول",
+    "service_unavailable": "Proton Mail: الخدمة غير متاحة"
+  },
+  "notify": {
+    "launch_failed": "تعذّر تشغيل Proton Mail",
+    "binary_missing": "لم يُعثر على الأمر {binary}. ثبّت proton-mail-web أو حدّد مساره في إعدادات الإضافة.",
+    "command_failed": "فشل أمر Proton Mail",
+    "command_failed_body": "تحقق من تثبيت proton-mail-web."
+  },
+  "settings": {
+    "binary": {
+      "label": "أمر التشغيل",
+      "description": "اسم أو مسار ملف Proton Mail Web التنفيذي (الافتراضي proton-mail-web)."
+    },
+    "glyph": {
+      "label": "الأيقونة",
+      "description": "رمز شريط Noctalia لأداة Proton Mail."
+    }
+  }
+}

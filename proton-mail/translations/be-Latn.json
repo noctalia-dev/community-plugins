@@ -1,0 +1,61 @@
+{
+  "panel": {
+    "title": "Proton Mail",
+    "subtitle": "Uvachodnyja · sučasny abaronieny klijent pošty",
+    "compose": "Napisać",
+    "refresh": "Abnavić uvachodnyja",
+    "close": "Zakryć",
+    "mark_read": "Paznačyć pračitnym",
+    "open_message": "Adkryć list",
+    "no_subject": "(Biez temy)",
+    "unknown_sender": "Nievadomy adpraŭnik",
+    "unread_pill": "Niepračytanych: {count}",
+    "last_sync": "Abnoŭlena ŭ {time}",
+    "empty": "Uvachodnyja pustyja",
+    "empty_body": "Novych listoŭ niama — možna krychu pieradychnuć.",
+    "no_data": "Niama danych pra uvachodnyja",
+    "no_data_body": "Zapuscite Proton Mail, kab ubačyć apošnija listy.",
+    "status_online": "Na suviazi",
+    "status_stale": "Danyja sastareli",
+    "status_offline": "Pragrama nie zapuščana",
+    "status_auth_required": "Patrabna ŭvajsci",
+    "status_service_unavailable": "Služba niedastupnaja",
+    "status_missing": "Niama danych",
+    "open_app": "Adkryć Proton Mail",
+    "callout_stale_title": "Danyja mahli sastareć",
+    "callout_stale_body": "Apošniaje abnaŭlennie — {time}. Nacisnice «Abnavić», kab zapytać sviežyja uvachodnyja.",
+    "callout_stale_body_no_time": "Nacisnice «Abnavić», kab zapytać sviežyja uvachodnyja.",
+    "callout_auth_title": "Patrabna ŭvajsci",
+    "callout_auth_body": "U pragramie Proton Mail vykanany vychad z akaunta. Adkryjcie jaje i ŭvajdzicie, kab znoŭ bačyć uvachodnyja.",
+    "callout_service_title": "Fonovaja služba Proton Mail nie zapuščana",
+    "callout_service_body": "Zapuscite proton-mail-web --background abo službu karystalnika proton-mail-web.service, kab atrymlivać listy.",
+    "callout_missing_title": "Proton Mail jašče nie zapuskaŭsia",
+    "callout_missing_body": "Zapuscite pragramu adzin raz — paslia ŭvachodu tut zjavicca spis uvachodnych.",
+    "callout_offline_title": "Proton Mail nie zapuščany",
+    "callout_offline_body": "Nižej — apošnija zachavanyja uvachodnyja. Adkryjcie pragramu, kab atrymlivać sviežyja listy i apavieščanni."
+  },
+  "widget": {
+    "unread": "Proton Mail: niepračytanych — {count}",
+    "no_unread": "Proton Mail: novych listoŭ niama",
+    "missing": "Proton Mail: niama danych",
+    "offline": "Proton Mail nie zapuščany",
+    "auth_required": "Proton Mail: patrabna ŭvajsci",
+    "service_unavailable": "Proton Mail: služba niedastupnaja"
+  },
+  "notify": {
+    "launch_failed": "Nie ŭdalosia zapuscić Proton Mail",
+    "binary_missing": "Nie znojdziena kamanda {binary}. Ustalujcie proton-mail-web abo ŭkažycie šliach u naladach plahina.",
+    "command_failed": "Kamanda Proton Mail zaviaršylasia z pamyłkaj",
+    "command_failed_body": "Praviarcie ŭstanoŭku proton-mail-web."
+  },
+  "settings": {
+    "binary": {
+      "label": "Kamanda zapusku",
+      "description": "Imia abo šliach da binarnika Proton Mail Web (pa zmaŭčanni proton-mail-web)."
+    },
+    "glyph": {
+      "label": "Značok",
+      "description": "Hlif paneli Noctalia dla vidžeta Proton Mail."
+    }
+  }
+}

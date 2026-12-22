@@ -1,6 +1,6 @@
 id = "modernbyte/proton-mail"
 name = "Proton Mail"
-version = "0.2.4"
+version = "0.3.0"
 plugin_api = 43
 author = "Modern Byte"
 license = "MIT"

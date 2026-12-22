@@ -1,0 +1,61 @@
+{
+  "panel": {
+    "title": "Proton Mail",
+    "subtitle": "Postvak IN · moderne veilige e-mailclient",
+    "compose": "Opstellen",
+    "refresh": "Postvak vernieuwen",
+    "close": "Sluiten",
+    "mark_read": "Markeren als gelezen",
+    "open_message": "Bericht openen",
+    "no_subject": "(Geen onderwerp)",
+    "unknown_sender": "Onbekende afzender",
+    "unread_pill": "Ongelezen: {count}",
+    "last_sync": "Bijgewerkt om {time}",
+    "empty": "Postvak leeg",
+    "empty_body": "Geen nieuwe e-mail — neem even een moment om adem te halen.",
+    "no_data": "Nog geen postvakgegevens",
+    "no_data_body": "Start Proton Mail om je nieuwste berichten te zien.",
+    "status_online": "Verbonden",
+    "status_stale": "Gegevens zijn mogelijk verouderd",
+    "status_offline": "App niet actief",
+    "status_auth_required": "Aanmelden vereist",
+    "status_service_unavailable": "Service niet beschikbaar",
+    "status_missing": "Geen gegevens",
+    "open_app": "Proton Mail openen",
+    "callout_stale_title": "Gegevens zijn mogelijk verouderd",
+    "callout_stale_body": "Laatste update om {time}. Druk op Vernieuwen om nieuwe gegevens op te vragen.",
+    "callout_stale_body_no_time": "Druk op Vernieuwen om nieuwe gegevens op te vragen.",
+    "callout_auth_title": "Aanmelden vereist",
+    "callout_auth_body": "Je bent afgemeld bij Proton Mail. Open de app en meld je aan om je postvak weer te zien.",
+    "callout_service_title": "De Proton Mail-achtergronddienst draait niet",
+    "callout_service_body": "Start proton-mail-web --background of de gebruikersdienst proton-mail-web.service om e-mail te ontvangen.",
+    "callout_missing_title": "Proton Mail is nog niet gestart",
+    "callout_missing_body": "Start de app één keer — na aanmelden verschijnt je postvak hier.",
+    "callout_offline_title": "Proton Mail draait niet",
+    "callout_offline_body": "Hieronder staan de laatst opgeslagen berichten. Start de app om nieuwe e-mail en meldingen te ontvangen."
+  },
+  "widget": {
+    "unread": "Proton Mail: {count} ongelezen",
+    "no_unread": "Proton Mail: geen ongelezen e-mail",
+    "missing": "Proton Mail: geen gegevens",
+    "offline": "Proton Mail draait niet",
+    "auth_required": "Proton Mail: aanmelden vereist",
+    "service_unavailable": "Proton Mail: service niet beschikbaar"
+  },
+  "notify": {
+    "launch_failed": "Kan Proton Mail niet starten",
+    "binary_missing": "Opdracht {binary} niet gevonden. Installeer proton-mail-web of stel het pad in de plugin-instellingen in.",
+    "command_failed": "Proton Mail-opdracht mislukt",
+    "command_failed_body": "Controleer de installatie van proton-mail-web."
+  },
+  "settings": {
+    "binary": {
+      "label": "Startopdracht",
+      "description": "Naam of pad van het Proton Mail Web-binary (standaard proton-mail-web)."
+    },
+    "glyph": {
+      "label": "Pictogram",
+      "description": "Noctalia-balkglyph voor de Proton Mail-widget."
+    }
+  }
+}

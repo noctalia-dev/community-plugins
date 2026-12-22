@@ -1,0 +1,61 @@
+{
+  "panel": {
+    "title": "Proton Mail",
+    "subtitle": "Skrzynka odbiorcza · nowoczesny bezpieczny klient poczty",
+    "compose": "Utwórz wiadomość",
+    "refresh": "Odśwież skrzynkę",
+    "close": "Zamknij",
+    "mark_read": "Oznacz jako przeczytane",
+    "open_message": "Otwórz wiadomość",
+    "no_subject": "(Brak tematu)",
+    "unknown_sender": "Nieznany nadawca",
+    "unread_pill": "Nieprzeczytane: {count}",
+    "last_sync": "Zaktualizowano o {time}",
+    "empty": "Skrzynka jest pusta",
+    "empty_body": "Brak nowych wiadomości — chwila na oddech.",
+    "no_data": "Brak danych skrzynki",
+    "no_data_body": "Uruchom Proton Mail, aby zobaczyć najnowsze wiadomości.",
+    "status_online": "Połączono",
+    "status_stale": "Dane mogą być nieaktualne",
+    "status_offline": "Aplikacja nie działa",
+    "status_auth_required": "Wymagane zalogowanie",
+    "status_service_unavailable": "Usługa niedostępna",
+    "status_missing": "Brak danych",
+    "open_app": "Otwórz Proton Mail",
+    "callout_stale_title": "Dane mogą być nieaktualne",
+    "callout_stale_body": "Ostatnia aktualizacja: {time}. Naciśnij Odśwież, aby pobrać świeże dane skrzynki.",
+    "callout_stale_body_no_time": "Naciśnij Odśwież, aby pobrać świeże dane skrzynki.",
+    "callout_auth_title": "Wymagane zalogowanie",
+    "callout_auth_body": "Wylogowano z Proton Mail. Otwórz aplikację i zaloguj się ponownie, aby zobaczyć skrzynkę.",
+    "callout_service_title": "Usługa w tle Proton Mail nie działa",
+    "callout_service_body": "Uruchom proton-mail-web --background lub usługę użytkownika proton-mail-web.service, aby otrzymywać pocztę.",
+    "callout_missing_title": "Proton Mail jeszcze nie uruchomiono",
+    "callout_missing_body": "Uruchom aplikację raz — po zalogowaniu zobaczysz tu skrzynkę.",
+    "callout_offline_title": "Proton Mail nie działa",
+    "callout_offline_body": "Poniżej ostatnio zapisana skrzynka. Uruchom aplikację, aby otrzymywać nowe wiadomości i powiadomienia."
+  },
+  "widget": {
+    "unread": "Proton Mail: nieprzeczytane — {count}",
+    "no_unread": "Proton Mail: brak nieprzeczytanych",
+    "missing": "Proton Mail: brak danych",
+    "offline": "Proton Mail nie działa",
+    "auth_required": "Proton Mail: wymagane zalogowanie",
+    "service_unavailable": "Proton Mail: usługa niedostępna"
+  },
+  "notify": {
+    "launch_failed": "Nie udało się uruchomić Proton Mail",
+    "binary_missing": "Nie znaleziono polecenia {binary}. Zainstaluj proton-mail-web lub ustaw ścieżkę w ustawieniach wtyczki.",
+    "command_failed": "Polecenie Proton Mail zakończyło się błędem",
+    "command_failed_body": "Sprawdź instalację proton-mail-web."
+  },
+  "settings": {
+    "binary": {
+      "label": "Polecenie uruchomienia",
+      "description": "Nazwa lub ścieżka pliku wykonywalnego Proton Mail Web (domyślnie proton-mail-web)."
+    },
+    "glyph": {
+      "label": "Ikona",
+      "description": "Glif paska Noctalia dla widżetu Proton Mail."
+    }
+  }
+}
