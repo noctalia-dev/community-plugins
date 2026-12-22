@@ -116,7 +116,9 @@ local function wtype(args)
         warnMissingWtype()
         return
     end
-    local argv = { "wtype" }
+    -- Each invocation installs a new keymap. Give Wayland clients time to
+    -- load it before the first key, or Chromium can drop punctuation.
+    local argv = { "wtype", "-s", "40" }
     for _, arg in ipairs(args) do
         table.insert(argv, arg)
     end
