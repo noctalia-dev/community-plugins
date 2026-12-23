@@ -9,13 +9,37 @@
       "circle": "Circle: fills up from the bottom",
       "hourglass": "Sand timer: a pinched bar, top drains, bottom fills"
     },
-    "show_percent": {
-      "label": "Show percent",
-      "description": "Show the number next to the shape. The tooltip always has it."
+    "text": {
+      "label": "Text",
+      "description": "What to show next to the shape. On a vertical bar it is stacked on two lines when needed.",
+      "percent": "Percent passed",
+      "percent_left": "Percent left",
+      "time_left": "Time left",
+      "none": "No text"
+    },
+    "fill_color": {
+      "label": "Fill color",
+      "description": "Color of the filled part. The default follows the theme's accent color."
+    },
+    "end_color_enabled": {
+      "label": "Change color near the end",
+      "description": "Use a different color for the last part of the day."
+    },
+    "end_color": {
+      "label": "End color",
+      "description": "Color for the last part of the day. The default follows the theme's error color."
+    },
+    "end_color_percent": {
+      "label": "End color starts at",
+      "description": "How much of the day is left, in percent, when the color changes."
     },
     "length": {
       "label": "Bar length",
       "description": "Length of the bar in pixels."
+    },
+    "thickness": {
+      "label": "Bar thickness",
+      "description": "Thickness of the bar in pixels."
     },
     "size": {
       "label": "Shape size",

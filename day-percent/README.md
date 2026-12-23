@@ -27,21 +27,42 @@ The same five styles on a horizontal bar, shown side by side:
 
 ![All five styles on a horizontal bar](screenshots/horizontal.png)
 
+Time left with a thicker bar and a custom color, and percent left with the end color on:
+
+| Time left | Percent left |
+| :---: | :---: |
+| ![Time left on a thick green bar](screenshots/time-left.png) | ![Percent left on a red sand timer](screenshots/end-color.png) |
+
 ## Settings
 
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `style` | `select` | `bar` | `bar` fills left to right, or bottom to top on a vertical bar. `ring` and `pie` fill clockwise from the top. `circle` fills up from the bottom. `hourglass` is a sand timer, drawn as a bar pinched in the middle: the top drains while the bottom fills (left to right on a horizontal bar). |
-| `show_percent` | `bool` | `true` | Show the number next to the shape. |
+| `text` | `select` | `percent` | Text next to the shape: `percent` (passed), `percent_left`, `time_left` or `none`. See the formats below. |
+| `fill_color` | `color` | `primary` | Color of the filled part. The default follows the theme's accent color. |
+| `end_color_enabled` | `bool` | `false` | Use a different color for the last part of the day. |
+| `end_color` | `color` | `error` | That color. The default follows the theme's error color. |
+| `end_color_percent` | `int` | `10` | How much of the day is left, in percent, when the color changes (1 to 50). |
 | `length` | `int` | `80` | Length of the bar in pixels (30 to 300). |
+| `thickness` | `int` | `8` | Thickness of the bar in pixels (2 to 24). |
 | `size` | `int` | `22` | Size of the ring, pie or circle in pixels (12 to 32). |
 | `timer_length` | `int` | `48` | End-to-end size of the sand timer in pixels (30 to 150). |
 | `timer_width` | `int` | `20` | Width of the sand timer at its widest, in pixels (10 to 32). |
+
+The text fits itself to the bar's direction:
+
+| `text` | Horizontal bar | Vertical bar |
+| --- | --- | --- |
+| `percent` | `87%` | `87%` |
+| `percent_left` | `13% left` | `13%` over `left` |
+| `time_left` | `2h 51m` | `2h` over `51m` |
+
+In the last hour, `time_left` shows only the minutes.
 
 ## Notes
 
 Setting changes show up within about 3 seconds. The percentage follows the wall clock, so 12:00 is always 50%, even on
 days when daylight saving time starts or ends.
 
-The widget follows the local clock and the theme's accent color. It runs no commands, makes no network calls and writes
+The widget follows the local clock and the theme's colors. It runs no commands, makes no network calls and writes
 no files.

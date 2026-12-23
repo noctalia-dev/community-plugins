@@ -1,6 +1,6 @@
 id = "jgarza/day-percent"
 name = "Day Percent"
-version = "1.2.0"
+version = "1.3.0"
 plugin_api = 55
 author = "jgarza"
 license = "MIT"
@@ -28,11 +28,50 @@ options = [
 ]
 
 [[widget.setting]]
-key = "show_percent"
+key = "text"
+type = "select"
+label_key = "settings.text.label"
+description_key = "settings.text.description"
+default = "percent"
+options = [
+    { value = "percent", label_key = "settings.text.percent" },
+    { value = "percent_left", label_key = "settings.text.percent_left" },
+    { value = "time_left", label_key = "settings.text.time_left" },
+    { value = "none", label_key = "settings.text.none" },
+]
+
+[[widget.setting]]
+key = "fill_color"
+type = "color"
+label_key = "settings.fill_color.label"
+description_key = "settings.fill_color.description"
+default = "primary"
+
+[[widget.setting]]
+key = "end_color_enabled"
 type = "bool"
-label_key = "settings.show_percent.label"
-description_key = "settings.show_percent.description"
-default = true
+label_key = "settings.end_color_enabled.label"
+description_key = "settings.end_color_enabled.description"
+default = false
+
+[[widget.setting]]
+key = "end_color"
+type = "color"
+label_key = "settings.end_color.label"
+description_key = "settings.end_color.description"
+default = "error"
+visible_when = { key = "end_color_enabled", values = ["true"] }
+
+[[widget.setting]]
+key = "end_color_percent"
+type = "int"
+label_key = "settings.end_color_percent.label"
+description_key = "settings.end_color_percent.description"
+default = 10
+min = 1
+max = 50
+step = 1
+visible_when = { key = "end_color_enabled", values = ["true"] }
 
 [[widget.setting]]
 key = "length"
@@ -43,6 +82,17 @@ default = 80
 min = 30
 max = 300
 step = 5
+visible_when = { key = "style", values = ["bar"] }
+
+[[widget.setting]]
+key = "thickness"
+type = "int"
+label_key = "settings.thickness.label"
+description_key = "settings.thickness.description"
+default = 8
+min = 2
+max = 24
+step = 1
 visible_when = { key = "style", values = ["bar"] }
 
 [[widget.setting]]
