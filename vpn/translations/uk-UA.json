@@ -1,0 +1,71 @@
+{
+  "settings": {
+    "language": {
+      "label": "Мова",
+      "description": "Мова інтерфейсу та назв серверів",
+      "ru": "Русский",
+      "en": "English",
+      "zh-hans": "简体中文",
+      "tr": "Türkçe",
+      "ar": "العربية",
+      "vi": "Tiếng Việt",
+      "uk-ua": "Українська",
+      "be": "Беларуская"
+    },
+    "port_hopping": {
+      "label": "Порт-хопінг Hysteria2",
+      "description": "Використовувати діапазон портів mport із підписки (інтервал 30 с); якщо сервер його не підтримує, клієнт автоматично перейде на звичайний порт"
+    },
+    "keepalive": {
+      "label": "Keepalive Hysteria2 (сек)",
+      "description": "Інтервал QUIC keepalive для Hysteria2 (2–60 секунд)"
+    },
+    "auto_connect": {
+      "label": "Автопідключення під час запуску",
+      "description": "Автоматично підключати вибраний сервер під час старту оболонки"
+    },
+    "hide_label": {
+      "label": "Лише значок",
+      "description": "Приховати напис VPN на панелі й залишити тільки щит"
+    },
+    "tls_fragment": {
+      "label": "Фрагментація TLS",
+      "description": "Розбивати TLS-рукостискання на дрібні пакети"
+    }
+  },
+  "tooltip": {
+    "vpn": "VPN",
+    "server": "Сервер",
+    "connected": "Підключено",
+    "disconnected": "Відключено",
+    "not_selected": "не вибрано"
+  },
+  "panel": {
+    "subscription": "Підписка",
+    "subscription_tooltip": "Підписка",
+    "back": "Назад",
+    "close": "Закрити",
+    "sub_hint": "Вставте посилання на підписку. Після збереження список серверів оновиться.",
+    "save_refresh": "Зберегти й оновити",
+    "saving": "Збереження…",
+    "saving_subscription": "Збереження підписки…",
+    "url_required": "Вставте посилання на підписку",
+    "no_server": "Сервер не вибрано",
+    "vpn_connected": "VPN підключено",
+    "vpn_disconnected": "VPN вимкнено",
+    "connect_vpn": "Підключити VPN",
+    "disconnect_vpn": "Відключити VPN",
+    "connecting": "Підключення…",
+    "disconnecting": "Відключення…",
+    "please_wait": "Зачекайте…",
+    "servers_title": "Сервери підписки",
+    "ping_tooltip": "Перевірити пінг серверів",
+    "ping_progress": "Перевірка пінгу…",
+    "refresh_tooltip": "Оновити підписку",
+    "refresh_progress": "Оновлення списку…",
+    "empty_hint": "Список порожній — відкрийте шестерінку й вставте посилання на підписку.",
+    "soon": " · незабаром",
+    "selecting": "Вибір…",
+    "command_failed": "помилка команди"
+  }
+}

@@ -1,0 +1,71 @@
+{
+  "settings": {
+    "language": {
+      "label": "语言",
+      "description": "界面和服务器显示语言",
+      "ru": "Русский",
+      "en": "English",
+      "zh-hans": "简体中文",
+      "tr": "Türkçe",
+      "ar": "العربية",
+      "vi": "Tiếng Việt",
+      "uk-ua": "Українська",
+      "be": "Беларуская"
+    },
+    "port_hopping": {
+      "label": "Hysteria2 端口跳跃",
+      "description": "使用订阅中的 mport 端口范围（每 30 秒跳跃一次）；如果服务器不支持，客户端会自动回退到普通端口"
+    },
+    "keepalive": {
+      "label": "Hysteria2 保活（秒）",
+      "description": "Hysteria2 的 QUIC 保活间隔（2–60 秒）"
+    },
+    "auto_connect": {
+      "label": "启动时连接",
+      "description": "启动 Noctalia 时自动连接所选服务器"
+    },
+    "hide_label": {
+      "label": "仅显示图标",
+      "description": "隐藏状态栏中的 VPN 文字，只显示盾牌图标"
+    },
+    "tls_fragment": {
+      "label": "TLS 分片",
+      "description": "将 TLS 握手拆分为小数据包"
+    }
+  },
+  "tooltip": {
+    "vpn": "VPN",
+    "server": "服务器",
+    "connected": "已连接",
+    "disconnected": "已断开",
+    "not_selected": "未选择"
+  },
+  "panel": {
+    "subscription": "订阅",
+    "subscription_tooltip": "订阅",
+    "back": "返回",
+    "close": "关闭",
+    "sub_hint": "粘贴订阅链接。保存后服务器列表会自动刷新。",
+    "save_refresh": "保存并刷新",
+    "saving": "保存中…",
+    "saving_subscription": "正在保存订阅…",
+    "url_required": "请粘贴订阅链接",
+    "no_server": "未选择服务器",
+    "vpn_connected": "VPN 已连接",
+    "vpn_disconnected": "VPN 已断开",
+    "connect_vpn": "连接 VPN",
+    "disconnect_vpn": "断开 VPN",
+    "connecting": "连接中…",
+    "disconnecting": "断开中…",
+    "please_wait": "请稍候…",
+    "servers_title": "订阅服务器",
+    "ping_tooltip": "测试服务器延迟",
+    "ping_progress": "正在测试延迟…",
+    "refresh_tooltip": "刷新订阅",
+    "refresh_progress": "正在刷新列表…",
+    "empty_hint": "列表为空 — 点击齿轮并粘贴订阅链接。",
+    "soon": " · 即将支持",
+    "selecting": "选择中…",
+    "command_failed": "命令失败"
+  }
+}
