@@ -7,7 +7,7 @@
 
 id = "rylos/tailnet"
 name = "Tailnet"
-version = "2.2.1"
+version = "2.3.0"
 plugin_api = 43
 author = "Marco Ziliani"
 license = "MIT"
@@ -40,6 +40,27 @@ type = "bool"
 label_key = "settings.hide_offline.label"
 description_key = "settings.hide_offline.description"
 default = false
+
+[[setting]]
+key = "taildrop_auto_receive"
+type = "bool"
+label_key = "settings.taildrop_auto_receive.label"
+description_key = "settings.taildrop_auto_receive.description"
+default = false
+
+[[setting]]
+key = "taildrop_conflict"
+type = "select"
+label_key = "settings.taildrop_conflict.label"
+description_key = "settings.taildrop_conflict.description"
+default = "auto"
+options = [
+  { value = "auto", label_key = "settings.taildrop_conflict.options.auto" },
+  { value = "skip", label_key = "settings.taildrop_conflict.options.skip" },
+  { value = "overwrite", label_key = "settings.taildrop_conflict.options.overwrite" },
+  { value = "rename", label_key = "settings.taildrop_conflict.options.rename" },
+]
+advanced = true
 
 [[setting]]
 key = "taildrop_dir"

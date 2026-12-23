@@ -20,6 +20,10 @@ local pollStartedAt = 0
 local pollAgain = false
 local installed = nil -- nil = unknown, checked on first poll
 
+local receiveTaildrop -- defined below, also called by the poll
+local receivePending = false
+local failureNotified = false
+
 local function trim(s)
   return noctalia.string.trim(s or "")
 end
@@ -285,6 +289,9 @@ function poll()
       publish(snapshot, generation)
       return
     end
+    if noctalia.getConfig("taildrop_auto_receive") == true then
+      receiveTaildrop(false)
+    end
     readPrefs(snapshot, generation, function()
       publish(snapshot, generation)
     end)
@@ -313,20 +320,35 @@ end
 -- Taildrop receive: snapshot the target dir, run `tailscale file get`, then
 -- diff to list what actually arrived. Requires operator mode
 -- (`sudo tailscale set --operator=$USER`) to run without root.
-local function receiveTaildrop()
+-- Automatic runs (manual = false) stay quiet on an empty inbox and report a
+-- repeated failure only once.
+function receiveTaildrop(manual)
   local dir = trim(noctalia.getConfig("taildrop_dir"))
+  local conflict = noctalia.getConfig("taildrop_conflict")
+  if conflict == "auto" then
+    -- A skipped file stays in the inbox, so every automatic run would hit it again.
+    conflict = noctalia.getConfig("taildrop_auto_receive") == true and "rename" or "skip"
+  end
 
   local function go(target)
+    if receivePending then
+      return
+    end
     local pre = {}
     for _, f in (noctalia.listDir(target) or {}) do
       pre[f] = true
     end
-    noctalia.runAsync(`{tsBin()} file get {shq(target)}`, function(result)
+    receivePending = noctalia.runAsync(`{tsBin()} file get --conflict={shq(conflict)} {shq(target)}`, function(result)
+      receivePending = false
       if result.exitCode ~= 0 then
-        local err = trim(result.stderr)
-        noctalia.notifyError(noctalia.tr("toast.title"), err ~= "" and err or noctalia.tr("taildrop.failed"))
+        if manual or not failureNotified then
+          local err = trim(result.stderr)
+          noctalia.notifyError(noctalia.tr("toast.title"), err ~= "" and err or noctalia.tr("taildrop.failed"))
+        end
+        failureNotified = true
         return
       end
+      failureNotified = false
       local fresh = {}
       for _, f in (noctalia.listDir(target) or {}) do
         if not pre[f] then
@@ -336,7 +358,7 @@ local function receiveTaildrop()
       if #fresh > 0 then
         noctalia.notify(noctalia.tr("toast.title"),
           `{noctalia.tr("taildrop.received", { count = #fresh, dir = target })}\n{table.concat(fresh, "\n")}`)
-      else
+      elseif manual then
         noctalia.notify(noctalia.tr("toast.title"), noctalia.tr("taildrop.none"))
       end
     end, 60000)
@@ -425,7 +447,7 @@ noctalia.state.watch("tn.cmd", function(raw)
         { name = noctalia.tr(`pref.{pref.label}`) })
     end
   elseif cmd.action == "taildrop_get" then
-    receiveTaildrop()
+    receiveTaildrop(true)
   elseif cmd.action == "ping" and cmd.ip then
     pingPeer(cmd.ip, cmd.name or cmd.ip)
   elseif cmd.action == "login" then

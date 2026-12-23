@@ -76,6 +76,20 @@
       "description": "Username for the SSH button. Empty = system default.",
       "label": "SSH username"
     },
+    "taildrop_auto_receive": {
+      "description": "Save files as they arrive. Needs operator mode.",
+      "label": "Auto-receive Taildrop files"
+    },
+    "taildrop_conflict": {
+      "description": "When a file already exists: skip, overwrite or rename. Auto = rename if auto-receive is enabled, otherwise skip.",
+      "label": "Taildrop conflict mode",
+      "options": {
+        "auto": "Auto",
+        "overwrite": "Overwrite",
+        "rename": "Rename",
+        "skip": "Skip"
+      }
+    },
     "taildrop_dir": {
       "description": "Where received files are saved. Empty = the XDG download folder.",
       "label": "Taildrop download folder"
