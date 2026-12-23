@@ -1,0 +1,14 @@
+{
+  "settings.show_label.label": "Show VPN labels",
+  "settings.show_label.description": "Show each VPN connection name next to its shield glyph.",
+  "settings.glyph.label": "VPN glyph",
+  "settings.glyph.description": "Bar glyph shown for each active VPN connection.",
+  "settings.hide_when_empty.label": "Hide when no VPN is active",
+  "settings.hide_when_empty.description": "Hide the widget capsule when no matching VPN connections are active.",
+  "settings.include_tun.label": "Include TUN connections",
+  "settings.include_tun.description": "Also display NetworkManager connections of type tun (e.g. Tailscale, sing-box, OpenVPN 3).",
+  "settings.exclude.label": "Excluded connections",
+  "settings.exclude.description": "Exact connection names to hide from the bar.",
+  "settings.interval_ms.label": "Fallback poll interval (ms)",
+  "settings.interval_ms.description": "How often to re-check active VPNs as a fallback to nmcli monitor."
+}
