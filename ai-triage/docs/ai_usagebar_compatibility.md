@@ -30,6 +30,37 @@ rate-limit backoff. The plugin consumes the report without modifying credentials
 See upstream's [report projection](https://github.com/akitaonrails/ai-usagebar/blob/v1.43.0/src/report.rs)
 and [Antigravity CLI deadlines](https://github.com/akitaonrails/ai-usagebar/blob/v1.43.0/src/antigravity/agy.rs).
 
+## ai-usagebar 1.62, BF16 and OpenKodo
+
+Reviewed 2026-12-23 with installed ai-usagebar 1.62.0 and Noctalia 5.8.0.
+
+ai-usagebar 1.60 through 1.62 expand the built-in catalogue from 37 to 39
+providers by adding **OpenKodo** (`openkodo`, v1.60.0) and **BF16** (`bf16`,
+v1.62.0). Both are opt-in API-key providers (`OPENKODO_API_KEY` and
+`BF16_API_KEY`). AI Triage 1.14.1 adds selector options, shipped translations,
+glyphs (`code` and `wallet`), dashboard links (`https://openkodo.ai/` and
+`https://bf16.ai/`), and `API_KEY_PROVIDERS` classification (also covering the
+1.58 API-key providers `explabs`, `fireworks`, `martllm`, and `mistral`).
+
+BF16 exposes no percentage quota metrics; its `Available balance` text section
+maps through `shared.balanceText()` in the bar and tooltip. OpenKodo emits
+`Session (5h)`, `Weekly (7d)`, and unwindowed `Monthly` metrics plus estimated
+5-hour per-model text rows; `dualMetrics()` selects the 5h and weekly windows.
+The optional `brand_color` field added in 1.61.0 and Codex Business
+`Individual limit` metrics added in 1.62.0 fit the schema v1 adapter: an
+individual spending limit renders cleanly when OpenAI omits 5h/weekly windows,
+and does not displace them when present.
+
+The new `tests/fixtures/ai_usagebar_1_62_catalog.json` fixture records all 39
+providers while retaining the historical 1.43, 1.44, 1.47, and 1.58 fixtures.
+The strict catalog mismatch check remains enabled. BF16 and OpenKodo are
+unconfigured on this machine, so their coverage is contract/fixture-based rather
+than authenticated live endpoints.
+
+[ai-usagebar 1.60 release notes](https://github.com/akitaonrails/ai-usagebar/releases/tag/v1.60.0),
+[1.61 release notes](https://github.com/akitaonrails/ai-usagebar/releases/tag/v1.61.0),
+and [1.62 release notes](https://github.com/akitaonrails/ai-usagebar/releases/tag/v1.62.0).
+
 ## ai-usagebar 1.59 and Antigravity
 
 ai-usagebar 1.59 renamed Antigravity's shared non-Gemini quota to **Third-party

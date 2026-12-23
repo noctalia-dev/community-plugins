@@ -170,7 +170,9 @@
         "martllm": "MartLLM",
         "mistral": "Mistral",
         "deeprelay": "DeepRelay",
-        "venice": "Venice"
+        "venice": "Venice",
+        "bf16": "BF16",
+        "openkodo": "OpenKodo"
       }
     },
     "visualization": {

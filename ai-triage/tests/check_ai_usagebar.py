@@ -66,10 +66,8 @@ def main():
                    if s["key"] == "vendor")["options"]
     version = cli("--version").strip()
     catalog = json.loads(cli("vendors", "--json"))["vendors"]
-    baseline = json.loads((REPO_ROOT / "tests/fixtures/ai_usagebar_1_58_catalog.json").read_text())
+    baseline = json.loads((REPO_ROOT / "tests/fixtures/ai_usagebar_1_62_catalog.json").read_text())
     expected = {entry["id"] for entry in baseline}
-    if not version.startswith("ai-usagebar 1.58."):
-        expected.add("venice")
     ids = {entry["id"] for entry in catalog}
     assert ids == expected, "CLI provider catalog changed: review compatibility"
     assert ids <= {option["value"] for option in offered}, "provider selector misses CLI providers"

@@ -69,6 +69,8 @@ local PROVIDER_GLYPHS = {
     mistral = "bolt",
     deeprelay = "route",
     venice = "wallet",
+    bf16 = "wallet",
+    openkodo = "code",
     gemini = "brand-google",
     ["claude-oss"] = "robot",
     ["claude_oss"] = "robot",
@@ -103,6 +105,8 @@ local PROVIDER_DASHBOARDS = {
     mistral = "https://console.mistral.ai/",
     deeprelay = "https://deeprelay.ai/cloud/api-keys",
     venice = "https://venice.ai/settings/api",
+    bf16 = "https://bf16.ai/",
+    openkodo = "https://openkodo.ai/",
     gemini = "https://aistudio.google.com/",
     copilot = "https://github.com/settings/copilot",
     minimax = "https://platform.minimaxi.com/",
@@ -220,7 +224,9 @@ local API_KEY_PROVIDERS = {
     anthropic_api = true, zai = true, openrouter = true, deepseek = true,
     deepinfra = true, kilo = true, novita = true, synthetic = true,
     moonshot = true, grok = true, minimax = true, ["opencode-go"] = true,
-    ollama = true, orcarouter = true, lyceum = true, deeprelay = true, venice = true,
+    ollama = true, orcarouter = true, lyceum = true, explabs = true,
+    fireworks = true, martllm = true, mistral = true, deeprelay = true,
+    venice = true, bf16 = true, openkodo = true,
 }
 
 function M.diagnostic(entry)

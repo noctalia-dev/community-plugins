@@ -127,6 +127,8 @@
         "deepinfra": "DeepInfra",
         "deeprelay": "DeepRelay",
         "venice": "Venice",
+        "bf16": "BF16",
+        "openkodo": "OpenKodo",
         "devin": "Devin",
         "droid": "Droid",
         "grokbot": "Grok Bot",

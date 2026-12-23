@@ -6,6 +6,13 @@ AI Triage is an intelligent AI quota monitoring, smart routing, and rolling sess
 
 Using [ai-usagebar](https://github.com/akitaonrails/ai-usagebar) by default, AI Triage elevates quota numbers into actionable routing decisions, real-time pace analysis, and automated session priming. An optional [Shuvquota](https://github.com/shuv1337/shuvquota) backend reads the shared local collector API.
 
+**Version 1.14.1 supports the 39-provider ai-usagebar 1.62 catalogue.**
+BF16 and OpenKodo are now selectable with translated labels, glyphs, dashboard
+links, and API-key diagnostics. BF16 displays its available USD balance in the
+bar and tooltip, while OpenKodo feeds its 5-hour and weekly plan windows into
+the standard quota layout.
+[Compatibility notes](docs/ai_usagebar_compatibility.md#ai-usagebar-162-bf16-and-openkodo).
+
 **Version 1.14.0 supports the 37-provider ai-usagebar 1.59 catalogue.**
 Use **Hide Antigravity third-party models** to hide the shared non-Gemini quota
 from the bar, panel, and reset schedule. Existing preferences and pinned

@@ -63,6 +63,8 @@
         "mistral": "Mistral",
         "deeprelay": "DeepRelay",
         "venice": "Venice",
+        "bf16": "BF16",
+        "openkodo": "OpenKodo",
         "claude_oss": "Antigravity üçüncü taraf modelleri",
         "commandcode": "Command Code",
         "copilot": "GitHub Copilot",

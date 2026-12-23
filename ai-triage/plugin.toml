@@ -1,6 +1,6 @@
 id = "miguelfm/ai-triage"
 name = "AI Triage"
-version = "1.14.0"
+version = "1.14.1"
 plugin_api = 43
 author = "miguelfm"
 license = "MIT"
@@ -285,6 +285,8 @@ options = [
   { value = "mistral", label_key = "settings.vendor.option.mistral" },
   { value = "deeprelay", label_key = "settings.vendor.option.deeprelay" },
   { value = "venice", label_key = "settings.vendor.option.venice" },
+  { value = "bf16", label_key = "settings.vendor.option.bf16" },
+  { value = "openkodo", label_key = "settings.vendor.option.openkodo" },
 ]
 
 # One capsule can carry more than one provider; "auto" fills it with the busiest.

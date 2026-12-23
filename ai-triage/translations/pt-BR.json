@@ -153,6 +153,8 @@
         "mistral": "Mistral",
         "deeprelay": "DeepRelay",
         "venice": "Venice",
+        "bf16": "BF16",
+        "openkodo": "OpenKodo",
         "antigravity": "Antigravity",
         "commandcode": "Command Code",
         "copilot": "GitHub Copilot",

@@ -177,6 +177,58 @@ assert(h.shared.providerGlyph(venice.id) == "wallet"
 assert(h.shared.headline(venice) == nil and hasText(h.bar(), "$50.23") and h.tooltip()[1].value == "$50.23",
     "Venice must show its USD balance without fabricating a usage quota")
 
+local bf16 = { id = "bf16", display_name = "BF16", status = "ready", metrics = {}, sections = {
+    { type = "text", label = "Available balance", value = "$42.50" },
+    { type = "text", label = "Reserved balance", value = "$1.25" },
+    { type = "text", label = "Tier", value = "Pro" },
+    { type = "text", label = "Concurrency", value = "2/10" },
+} }
+h = host({ entries = { bf16 } }, { vendor = "bf16" })
+h.load("bar.luau")
+assert(h.shared.providerGlyph(bf16.id) == "wallet"
+    and h.shared.providerDashboard(bf16.id) == "https://bf16.ai/")
+assert(h.shared.headline(bf16) == nil and hasText(h.bar(), "$42.50") and h.tooltip()[1].value == "$42.50",
+    "BF16 must show its available USD balance without fabricating a usage quota")
+assert(h.shared.diagnostic({ id = "bf16", status = "error", error = "HTTP 401: unauthorized" }).actionKey
+    == "ui.diagnostic.action.missing_key", "BF16 auth failures must suggest checking the API key")
+
+local openkodoSession = metric("Session (5h)", 35, 18000)
+local openkodoWeekly = metric("Weekly (7d)", 62, 604800)
+local openkodoMonthly = { label = "Monthly", percent = 48, value = "48%", headline = "percent",
+    severity = "low", reset_at = os.date("!%Y-%m-%dT%H:%M:%SZ", os.time() + 1296000) }
+local openkodo = { id = "openkodo", name = "OpenKodo", display_name = "OpenKodo", status = "ready",
+    brand = "openkodo", brand_color = "#4f46e5",
+    metrics = { openkodoSession, openkodoWeekly, openkodoMonthly },
+    sections = {
+        { type = "metric", label = "Session (5h)", percent = 35, value = "35%", window_secs = 18000 },
+        { type = "metric", label = "Weekly (7d)", percent = 62, value = "62%", window_secs = 604800 },
+        { type = "metric", label = "Monthly", percent = 48, value = "48%" },
+        { type = "text", label = "Est. 5h requests (model-a)", value = "120" },
+    },
+}
+h = host({ schema_version = 1, entries = { partial.entries[1], openkodo } }, { vendor = "openkodo" })
+assert(h.shared.providerGlyph(openkodo.id) == "code"
+    and h.shared.providerDashboard(openkodo.id) == "https://openkodo.ai/")
+assert(h.shared.diagnostic({ id = "openkodo", status = "error", error = "HTTP 401: unauthorized" }).actionKey
+    == "ui.diagnostic.action.missing_key", "OpenKodo auth failures must suggest checking the API key")
+h.load("bar.luau")
+assert(h.tooltip()[1].key == "OpenKodo" and h.tooltip()[1].value == "35% / 62%",
+    "a pinned OpenKodo capsule must show its 5h and weekly plan quotas ahead of monthly")
+h.load("panel.luau")
+h.env.onOpen()
+assert(hasText(h.tree(), "OpenKodo"), "OpenKodo must render in the triage panel")
+
+local spendOnly = { label = "Individual limit", percent = 45, value = "45%", headline = "percent",
+    severity = "low", reset_at = os.date("!%Y-%m-%dT%H:%M:%SZ", os.time() + 864000) }
+h = host({ entries = { { id = "openai", display_name = "Codex", status = "ready",
+    metrics = { spendOnly } } } }, { vendor = "openai" })
+h.load("bar.luau")
+assert(hasText(h.bar(), "45%") and h.tooltip()[1].value == "45%",
+    "Codex Business accounts reporting only an individual spending limit must render cleanly")
+local s1, w1 = h.shared.dualMetrics({ metric("Codex 5h", 15, 18000), weekly, spendOnly })
+assert(s1.label == "Codex 5h" and w1.label == "Codex weekly",
+    "an additional Codex individual spending limit must not displace 5h/weekly windows")
+
 local renamedPool = { id = "antigravity@work", metrics = {
     metric("Gemini", 20, 18000), metric("Gemini", 40, 604800),
     metric("Third-party models", 60, 18000), metric("Third-party models", 100, 604800),
