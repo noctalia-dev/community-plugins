@@ -705,16 +705,15 @@ should survive into future changes:
 - **The pinentry close only happens if `pass show` is still running after
   `pinentryGraceMs`** — a race, not an unconditional close — so a cached
   passphrase produces no flicker.
-- **Superseded detail fetches cancel their decrypt and pinentry.** `fetchDetail`
-  tags its `pass show` with a unique `PINENTRY_USER_DATA` marker and records it
-  as the active fetch. When `onQuery` receives a different text (or a duplicate
-  `fetchDetail` starts), it cancels that fetch by writing a per-fetch cancel
-  file. `runUnbounded`'s watcher polls every 100 ms, scans
-  `/proc/*/environ` for the marker, sends TERM to the pass/gpg/pinentry tree
-  and the child (then KILL after 200 ms), and the completion callback removes
-  the file. The `lastQuery == text` guards remain as a backstop for completion
-  racing cancellation: a superseded fetch never closes the panel or reopens
-  its old view.
+- **Superseded detail fetches cancel their decrypt.** `fetchDetail` tags its
+  `pass show` with a unique `LAUNCHER_PASS_FETCH_ID` marker (leaving
+  `PINENTRY_USER_DATA` untouched for user pinentry wrappers) and records it as
+  the active fetch. When `onQuery` receives a different text (or a duplicate
+  `fetchDetail` starts), it writes a per-fetch cancel file. `runUnbounded`'s
+  watcher polls every 100 ms, scans `/proc/*/environ` for the marker, sends
+  TERM then KILL (200 ms later) to the `pass`/`gpg` tree and child, and the
+  completion callback removes the file. `lastQuery == text` guards stay as a
+  backstop so a superseded fetch never closes or reopens the panel.
 - **Quick-action IPC needs a `[[service]]` entry — a launcher provider can't
   receive IPC.** `noctalia msg plugin …:<launcher-id> …` errors with "no plugin
   entry matched"; only `[[service]]` / `[[widget]]` / `[[panel]]` / … entries
@@ -825,8 +824,8 @@ to subprocesses (`grep`), parse only capped output, cap C-boundary calls
   RUNASYNC_MAX_TIMEOUT_MS)`.
   The optional `cancel = { file, tag }` wraps the command in a watcher that
   waits for `file` to exist, then kills every process whose environment contains
-  `tag` (used for `PINENTRY_USER_DATA` on detail decrypts, so gpg-agent's
-  pinentry process is included) plus the direct child, with TERM then KILL.
+  `tag` (`LAUNCHER_PASS_FETCH_ID` on detail decrypts) plus the direct child,
+  with TERM then KILL.
   Short runs (`find`, `grep`, `test -e`, `sleep`, typing-backend steps,
   `noctalia msg`) stay on `runAsync`.
 

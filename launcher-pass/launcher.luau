@@ -1311,11 +1311,6 @@ local function fetchDetail(entryPath, text, filter)
   local cancelTag = "launcher-pass-detail-" .. VM_TAG .. "-" .. tostring(detailFetchSeq)
       .. "-" .. tostring(math.floor(noctalia.nowMs()))
   local cancelFile = noctalia.pluginDataDir() .. "/" .. cancelTag .. ".cancel"
-  local pinentryData = cancelTag
-  local existingUserData = noctalia.getenv("PINENTRY_USER_DATA")
-  if existingUserData ~= nil and existingUserData ~= "" then
-    pinentryData = existingUserData .. " " .. cancelTag
-  end
 
   -- Populate detailCache / setResults *before* reopening the panel: reopening
   -- re-delivers `text` to onQuery, and that re-entrant fetchDetail must see a
@@ -1366,7 +1361,7 @@ local function fetchDetail(entryPath, text, filter)
   -- belatedly close the panel so it can get focus.
 
   runUnbounded(
-    passArgv({ "pass", "show", entryPath }, false, { "PINENTRY_USER_DATA=" .. pinentryData }),
+    passArgv({ "pass", "show", entryPath }, false, { "LAUNCHER_PASS_FETCH_ID=" .. cancelTag }),
     function(result)
       noctalia.removeFile(cancelFile)
       if activeDetailFetch == fetch then
