@@ -22,6 +22,8 @@ local state = {
   dnf = {
     count = 0,
     packages = {},
+    skipped_count = 0,
+    skipped_packages = {},
     total_download_bytes = 0,
     total_install_bytes = 0,
     total_delta_bytes = 0,
@@ -190,14 +192,57 @@ local function shellQuote(str)
   return "'" .. string.gsub(str, "'", "'\\''") .. "'"
 end
 
+local function parseDryRunInstallable(output)
+  local installable = {}
+  local sawNothingToDo = false
+  local sawTransaction = false
+  local inInstallSection = false
+
+  for line in (output or ""):gmatch("[^\r\n]+") do
+    if line:match("^Nothing to do%.") then
+      sawNothingToDo = true
+      inInstallSection = false
+    elseif line:match("^[^%s].*:%s*$") then
+      local header = line:match("^(.-):%s*$")
+      inInstallSection = (
+        header == "Upgrading"
+        or header == "Installing"
+        or header == "Installing dependencies"
+        or header == "Installing weak dependencies"
+        or header == "Downgrading"
+        or header == "Reinstalling"
+      )
+    elseif inInstallSection then
+      local name, arch = line:match("^ (%S+)%s+(%S+)%s+%S+%s+%S+")
+      if name and arch then
+        installable[name .. "." .. arch] = true
+        sawTransaction = true
+      end
+    end
+  end
+
+  if not sawNothingToDo and not sawTransaction then
+    return nil
+  end
+  return installable
+end
+
+local function resetDnfEmpty()
+  state.dnf.count = 0
+  state.dnf.packages = {}
+  state.dnf.skipped_count = 0
+  state.dnf.skipped_packages = {}
+  state.dnf.total_download_bytes = 0
+  state.dnf.total_install_bytes = 0
+  state.dnf.total_delta_bytes = 0
+  state.dnf.total_download_formatted = "0 B"
+  state.dnf.total_install_formatted = "0 B"
+  state.dnf.total_delta_formatted = "0 B"
+end
+
 local function checkDnf(onFinished, isRetry)
   if not enableDnf then
-    state.dnf.count = 0
-    state.dnf.packages = {}
-    state.dnf.total_download_bytes = 0
-    state.dnf.total_install_bytes = 0
-    state.dnf.total_download_formatted = "0 B"
-    state.dnf.total_install_formatted = "0 B"
+    resetDnfEmpty()
     state.dnf.status = "idle"
     state.dnf.error = nil
     onFinished(true)
@@ -206,12 +251,7 @@ local function checkDnf(onFinished, isRetry)
 
   local dnfBin = getDnfBinary()
   if not dnfBin then
-    state.dnf.count = 0
-    state.dnf.packages = {}
-    state.dnf.total_download_bytes = 0
-    state.dnf.total_install_bytes = 0
-    state.dnf.total_download_formatted = "0 B"
-    state.dnf.total_install_formatted = "0 B"
+    resetDnfEmpty()
     state.dnf.status = "error"
     state.dnf.error = "DNF package manager not found"
     onFinished(false)
@@ -236,12 +276,7 @@ local function checkDnf(onFinished, isRetry)
 
     local raw = noctalia.string.trim(result.stdout)
     if raw == "" then
-      state.dnf.count = 0
-      state.dnf.packages = {}
-      state.dnf.total_download_bytes = 0
-      state.dnf.total_install_bytes = 0
-      state.dnf.total_download_formatted = "0 B"
-      state.dnf.total_install_formatted = "0 B"
+      resetDnfEmpty()
       state.dnf.status = "done"
       state.dnf.error = nil
       onFinished(true)
@@ -250,7 +285,7 @@ local function checkDnf(onFinished, isRetry)
 
     local decoded, err = noctalia.json.decode(raw)
     if type(decoded) == "table" and (type(decoded.upgrades) == "table" or type(decoded.obsoleting_packages) == "table") then
-      local packages = {}
+      local allPackages = {}
       local seenPkgs = {}
 
       local function addPackage(item)
@@ -259,7 +294,7 @@ local function checkDnf(onFinished, isRetry)
           local key = item.name .. "." .. arch
           if not seenPkgs[key] then
             seenPkgs[key] = true
-            table.insert(packages, {
+            table.insert(allPackages, {
               name = item.name,
               evr = item.evr or "",
               arch = arch,
@@ -284,10 +319,25 @@ local function checkDnf(onFinished, isRetry)
         end
       end
 
-      state.dnf.count = #packages
-      state.dnf.packages = packages
+      local function continueWithPackages(packages, skipped)
+        state.dnf.count = #packages
+        state.dnf.packages = packages
+        state.dnf.skipped_count = #skipped
+        state.dnf.skipped_packages = skipped
 
-      if #packages > 0 then
+        if #packages == 0 then
+          state.dnf.total_download_bytes = 0
+          state.dnf.total_install_bytes = 0
+          state.dnf.total_delta_bytes = 0
+          state.dnf.total_download_formatted = "0 B"
+          state.dnf.total_install_formatted = "0 B"
+          state.dnf.total_delta_formatted = "0 B"
+          state.dnf.status = "done"
+          state.dnf.error = nil
+          onFinished(true)
+          return
+        end
+
         -- Query individual package download and install sizes from local cache
         noctalia.runAsync({ dnfBin, "repoquery", "--cacheonly", "--upgrades", "--queryformat", "%{name}\t%{arch}\t%{downloadsize}\t%{installsize}\n" }, function(resSizes)
           local dnfTotalDownload = 0
@@ -365,16 +415,34 @@ local function checkDnf(onFinished, isRetry)
             onFinished(true)
           end, 10000)
         end, 30000)
+      end
+
+      if #allPackages > 0 then
+        -- Dry-run resolves conflicts/broken deps; check-upgrade lists unsolvable packages too.
+        noctalia.runAsync({ "env", "LC_ALL=C", dnfBin, "upgrade", "--cacheonly", "--assumeno" }, function(resDry)
+          local installable = nil
+          if resDry and not resDry.timedOut then
+            local combined = (resDry.stdout or "") .. "\n" .. (resDry.stderr or "")
+            installable = parseDryRunInstallable(combined)
+          end
+
+          if installable then
+            local packages = {}
+            local skipped = {}
+            for _, pkg in ipairs(allPackages) do
+              if installable[pkg.name .. "." .. (pkg.arch or "")] then
+                table.insert(packages, pkg)
+              else
+                table.insert(skipped, pkg)
+              end
+            end
+            continueWithPackages(packages, skipped)
+          else
+            continueWithPackages(allPackages, {})
+          end
+        end, 30000)
       else
-        state.dnf.total_download_bytes = 0
-        state.dnf.total_install_bytes = 0
-        state.dnf.total_delta_bytes = 0
-        state.dnf.total_download_formatted = "0 B"
-        state.dnf.total_install_formatted = "0 B"
-        state.dnf.total_delta_formatted = "0 B"
-        state.dnf.status = "done"
-        state.dnf.error = nil
-        onFinished(true)
+        continueWithPackages({}, {})
       end
     else
       -- If JSON parsing failed or command returned non-standard error
@@ -383,12 +451,7 @@ local function checkDnf(onFinished, isRetry)
         state.dnf.error = result.stderr ~= "" and result.stderr or (err or "DNF check failed")
         onFinished(false)
       else
-        state.dnf.count = 0
-        state.dnf.packages = {}
-        state.dnf.total_download_bytes = 0
-        state.dnf.total_install_bytes = 0
-        state.dnf.total_download_formatted = "0 B"
-        state.dnf.total_install_formatted = "0 B"
+        resetDnfEmpty()
         state.dnf.status = "done"
         state.dnf.error = nil
         onFinished(true)
@@ -427,9 +490,10 @@ local function checkFlatpak(onFinished, isRetry)
   state.flatpak.status = "checking"
   state.flatpak.error = nil
 
-  local flatpakArgs = { "flatpak", "remote-ls", "--updates", "--columns=name,application,version,branch,origin,installed-size,download-size,ref", "-j" }
+  -- Flatpak translates JSON keys too, so force C.UTF-8 for stable English keys and UTF-8 names.
+  local flatpakArgs = { "env", "LC_ALL=C.UTF-8", "flatpak", "remote-ls", "--updates", "--columns=name,application,version,branch,origin,installed-size,download-size,ref", "-j" }
   if not includeFlatpakRuntimes then
-    table.insert(flatpakArgs, 4, "--app")
+    table.insert(flatpakArgs, 6, "--app")
   end
 
   noctalia.runAsync(flatpakArgs, function(result)
@@ -491,7 +555,7 @@ local function checkFlatpak(onFinished, isRetry)
       state.flatpak.packages = packages
 
       if #packages > 0 then
-        noctalia.runAsync({ "flatpak", "list", "--columns=ref,size" }, function(resList)
+        noctalia.runAsync({ "env", "LC_ALL=C.UTF-8", "flatpak", "list", "--columns=ref,size" }, function(resList)
           local oldFpSizes = {}
           if resList and resList.stdout and resList.stdout ~= "" then
             for line in resList.stdout:gmatch("[^\r\n]+") do
