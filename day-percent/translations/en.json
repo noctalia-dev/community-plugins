@@ -1,0 +1,71 @@
+{
+  "settings": {
+    "style": {
+      "label": "Style",
+      "description": "How the passed part of the day is drawn.",
+      "bar": "Bar: fills from 0 to 100%",
+      "ring": "Ring: fills clockwise from the top",
+      "pie": "Pie: fills clockwise from the top",
+      "circle": "Circle: fills up from the bottom",
+      "hourglass": "Sand timer: a pinched bar, top drains, bottom fills"
+    },
+    "text": {
+      "label": "Text",
+      "description": "What to show next to the shape. On a vertical bar it is stacked on two lines when needed.",
+      "percent": "Percent passed",
+      "percent_left": "Percent left",
+      "time_left": "Time left",
+      "none": "No text"
+    },
+    "start_time": {
+      "label": "Start time",
+      "description": "When the count starts, as HH:MM. The default is midnight."
+    },
+    "end_time": {
+      "label": "End time",
+      "description": "When it reaches 100%, as HH:MM. An end before the start runs into the next day."
+    },
+    "outside_hours": {
+      "label": "Outside those hours",
+      "description": "What to do before the start time and after the end time.",
+      "show": "Show: full after the end, empty from midnight",
+      "hide": "Hide the widget"
+    },
+    "fill_color": {
+      "label": "Fill color",
+      "description": "Color of the filled part. The default follows the theme's accent color."
+    },
+    "end_color_enabled": {
+      "label": "Change color near the end",
+      "description": "Use a different color for the last part of the day or of your hours."
+    },
+    "end_color": {
+      "label": "End color",
+      "description": "Color for the last part. The default follows the theme's error color."
+    },
+    "end_color_percent": {
+      "label": "End color starts at",
+      "description": "How much is left, in percent, when the color changes."
+    },
+    "length": {
+      "label": "Bar length",
+      "description": "Length of the bar in pixels."
+    },
+    "thickness": {
+      "label": "Bar thickness",
+      "description": "Thickness of the bar in pixels."
+    },
+    "size": {
+      "label": "Shape size",
+      "description": "Size of the ring, pie or circle in pixels."
+    },
+    "timer_length": {
+      "label": "Sand timer height",
+      "description": "End-to-end size of the sand timer in pixels."
+    },
+    "timer_width": {
+      "label": "Sand timer width",
+      "description": "Width of the sand timer at its widest, in pixels."
+    }
+  }
+}
