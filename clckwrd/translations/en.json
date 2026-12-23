@@ -1,0 +1,34 @@
+{
+  "setting": {
+    "command": {
+      "label": "Command"
+    },
+    "template_dir": {
+      "label": "Template directory",
+      "description": "Empty = $XDG_CONFIG_HOME/clckwrd/templates"
+    },
+    "template": {
+      "label": "Template",
+      "description": "Pick a file, or type the name of a template in the template directory. Empty = built-in."
+    },
+    "typeface": {
+      "label": "Font family",
+      "description": "Installed family name, see fc-list : family. Empty = shell font."
+    },
+    "font_size": {
+      "label": "Font size"
+    },
+    "color": {
+      "label": "Color"
+    },
+    "font_weight": {
+      "label": "Font weight"
+    }
+  },
+  "weight": {
+    "thin": "Thin",
+    "normal": "Normal",
+    "bold": "Bold",
+    "heavy": "Heavy"
+  }
+}
