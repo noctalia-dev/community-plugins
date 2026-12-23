@@ -425,6 +425,10 @@ function onOpen(_context)
     goto_today()
 end
 
+function onClose()
+    ready = false
+end
+
 -- Keep "today" honest when the panel is left open across midnight.
 function update()
     local now = today_parts()

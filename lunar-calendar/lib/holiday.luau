@@ -207,42 +207,88 @@ function M.on(days, year, month, day)
     return days[string.format("%04d-%02d-%02d", year, month, day)]
 end
 
+local cached_days_ref
+local cached_key_count = -1
+local cached_off_list = {}
+local cached_by_month = {}
+
+local function ensure_index(days)
+    if type(days) ~= "table" then
+        return {}, {}
+    end
+    local count = 0
+    for _ in pairs(days) do
+        count = count + 1
+    end
+    if days == cached_days_ref and count == cached_key_count then
+        return cached_off_list, cached_by_month
+    end
+
+    local off_list = {}
+    local by_month = {}
+    for key, entry in pairs(days) do
+        local y, m, d = string.match(key, "^(%d%d%d%d)-(%d%d)-(%d%d)$")
+        if y then
+            local yn, mn, dn = tonumber(y), tonumber(m), tonumber(d)
+            local ym = yn * 100 + mn
+            local mtable = by_month[ym]
+            if not mtable then
+                mtable = {}
+                by_month[ym] = mtable
+            end
+            mtable[dn] = entry
+            if entry.off then
+                off_list[#off_list + 1] = {
+                    key = key,
+                    name = entry.name,
+                    day_number = lunar.days_from_civil(yn, mn, dn),
+                }
+            end
+        end
+    end
+    table.sort(off_list, function(a, b)
+        return a.day_number < b.day_number
+    end)
+
+    cached_days_ref = days
+    cached_key_count = count
+    cached_off_list = off_list
+    cached_by_month = by_month
+    return off_list, by_month
+end
+
 --- The nearest day off strictly after `from_number`, used for a countdown.
 function M.next_off(days, from_number, max_days)
     if type(days) ~= "table" then
         return nil
     end
     max_days = max_days or 400
-    local best
-    for key, entry in pairs(days) do
-        if entry.off then
-            local number = key_to_days(key)
-            if number and number > from_number then
-                local delta = number - from_number
-                if delta <= max_days and (not best or delta < best.in_days) then
-                    best = { key = key, name = entry.name, in_days = delta, day_number = number }
-                end
+    local off_list = ensure_index(days)
+    for _, item in ipairs(off_list) do
+        local delta = item.day_number - from_number
+        if delta > 0 then
+            if delta <= max_days then
+                return {
+                    key = item.key,
+                    name = item.name,
+                    in_days = delta,
+                    day_number = item.day_number,
+                }
             end
+            return nil
         end
     end
-    return best
+    return nil
 end
 
 --- Every day off or make-up work day in a Gregorian month, keyed by day number,
 --- as `{ [day] = { name, off } }`. Used to decorate a month grid.
 function M.for_month(days, year, month)
-    local out = {}
     if type(days) ~= "table" then
-        return out
+        return {}
     end
-    local total = lunar.days_in_month(year, month)
-    for day = 1, total do
-        local entry = M.on(days, year, month, day)
-        if entry then
-            out[day] = entry
-        end
-    end
-    return out
+    local _, by_month = ensure_index(days)
+    return by_month[year * 100 + month] or {}
 end
 
 return M
