@@ -38,8 +38,8 @@
       "label": "Передаточное число: Claude Pro (сеансов/нед.)"
     },
     "gearing_claude_oss": {
-      "description": "Оценка количества 5-часовых сессий в неделю для Claude и GPT OSS. На панели отображаются целые числа; расчеты и автоматическая калибровка сохраняют десятичную точность.",
-      "label": "Передаточное число: Claude и GPT OSS (сеансов/нед.)"
+      "description": "Оценка количества полных 5-часовых сеансов на недельную квоту сторонних моделей Antigravity. На панели отображаются целые числа; расчёты и автоматическая калибровка сохраняют десятичную точность.",
+      "label": "Передаточное число: сторонние модели Antigravity (сеансов/нед.)"
     },
     "gearing_default": {
       "description": "Оценка количества 5-часовых сессий в неделю для неуказанных моделей. На панели отображаются целые числа; расчеты и автоматическая калибровка сохраняют десятичную точность.",
@@ -66,8 +66,8 @@
       "label": "Скрытые сервисы и модели"
     },
     "hide_claude_oss": {
-      "description": "Скрывает уровень Claude и GPT OSS для Antigravity как с бара, так и из панели, оставляя Gemini активным.",
-      "label": "Скрыть Claude и GPT OSS"
+      "description": "Скрывает общую квоту сторонних моделей Antigravity в виджете и на панели. Квота Gemini остаётся видимой.",
+      "label": "Скрыть сторонние модели Antigravity"
     },
     "meal_pause_hours": {
       "description": "Оценка часов неактивности в дневное время для обеда, ужина или отдыха.",
@@ -119,11 +119,30 @@
       "description": "Какой план отслеживает этот виджет? Добавьте виджет дважды, чтобы следить за двумя планами.",
       "label": "Провайдер",
       "option": {
+        "explabs": "Experiential Labs",
+        "fireworks": "Fireworks",
+        "martllm": "MartLLM",
+        "mistral": "Mistral",
+        "cline": "Cline",
+        "deepinfra": "DeepInfra",
+        "deeprelay": "DeepRelay",
+        "venice": "Venice",
+        "bf16": "BF16",
+        "openkodo": "OpenKodo",
+        "devin": "Devin",
+        "droid": "Droid",
+        "grokbot": "Grok Bot",
+        "lyceum": "Lyceum",
+        "modelstudio": "Model Studio",
+        "muse_code": "Muse Code",
+        "ollama": "Ollama Cloud",
+        "orcarouter": "OrcaRouter",
+        "synthetic": "Synthetic",
         "anthropic": "Claude",
         "anthropic_api": "Anthropic API",
         "antigravity": "Antigravity",
         "auto": "Автоматически (главный)",
-        "claude_oss": "Claude & GPT OSS",
+        "claude_oss": "Сторонние модели Antigravity",
         "commandcode": "Command Code",
         "copilot": "GitHub Copilot",
         "cursor": "Cursor",
