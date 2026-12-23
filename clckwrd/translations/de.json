@@ -1,0 +1,34 @@
+{
+  "setting": {
+    "command": {
+      "label": "Befehl"
+    },
+    "template_dir": {
+      "label": "Template-Verzeichnis",
+      "description": "Leer = $XDG_CONFIG_HOME/clckwrd/templates"
+    },
+    "template": {
+      "label": "Template",
+      "description": "Datei wählen oder Namen eines Templates im Template-Verzeichnis eingeben. Leer = built-in."
+    },
+    "typeface": {
+      "label": "Schriftfamilie",
+      "description": "Name einer installierten Familie, siehe fc-list : family. Leer = Shell-Schrift."
+    },
+    "font_size": {
+      "label": "Schriftgröße"
+    },
+    "color": {
+      "label": "Farbe"
+    },
+    "font_weight": {
+      "label": "Schriftschnitt"
+    }
+  },
+  "weight": {
+    "thin": "Fein",
+    "normal": "Normal",
+    "bold": "Fett",
+    "heavy": "Extra Fett"
+  }
+}

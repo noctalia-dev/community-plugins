@@ -1,0 +1,67 @@
+id           = "vuimuich/clckwrd"
+name         = "Clckwrd"
+version      = "1.0.0"
+plugin_api   = 3
+author       = "vuimuich"
+license      = "GPL-3.0"
+dependencies = ["clckwrd"]
+icon         = "clock"
+description  = "Desktop widget showing the output of clckwrd"
+tags         = ["desktop", "clock", "time"]
+
+[[setting]]
+key       = "command"
+type      = "string"
+label_key = "setting.command.label"
+default   = "clckwrd"
+
+[[setting]]
+key             = "template_dir"
+type            = "folder"
+label_key       = "setting.template_dir.label"
+description_key = "setting.template_dir.description"
+default         = ""
+
+[[desktop_widget]]
+id    = "clock"
+entry = "widget.luau"
+
+[[desktop_widget.setting]]
+key             = "template"
+type            = "file"
+extensions      = [".ron"]
+label_key       = "setting.template.label"
+description_key = "setting.template.description"
+default         = ""
+
+[[desktop_widget.setting]]
+key       = "font_size"
+type      = "int"
+label_key = "setting.font_size.label"
+default   = 32
+
+[[desktop_widget.setting]]
+key       = "color"
+type      = "color"
+label_key = "setting.color.label"
+default   = "on_surface"
+
+# Not "font_family": the host consumes that key itself (see widget.luau).
+[[desktop_widget.setting]]
+key             = "typeface"
+type            = "string"
+label_key       = "setting.typeface.label"
+description_key = "setting.typeface.description"
+default         = ""
+
+[[desktop_widget.setting]]
+key       = "font_weight"
+type      = "select"
+label_key = "setting.font_weight.label"
+default   = "normal"
+options   = [
+  { value = "thin",   label_key = "weight.thin" },
+  { value = "normal", label_key = "weight.normal" },
+  { value = "bold",   label_key = "weight.bold" },
+  { value = "heavy",  label_key = "weight.heavy" },
+]
