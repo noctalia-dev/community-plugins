@@ -1,0 +1,152 @@
+{
+  "bar": {
+    "text": "{name} in {time}"
+  },
+  "countdown": {
+    "hm": "{h}h {m}m",
+    "hms": "{h}h {m}m {s}s",
+    "m": "{m}m",
+    "ms": "{m}m {s}s"
+  },
+  "error": {
+    "coords": "Enter a valid latitude and longitude in this plugin's settings.",
+    "location": "Set your location in Settings → Location, or enter coordinates in this plugin's settings.",
+    "network": "Could not reach the prayer times service. Retrying…",
+    "offline": "Offline mode is on, so prayer times cannot be fetched.",
+    "parse": "The prayer times service sent an unexpected answer. Retrying…"
+  },
+  "hijri": {
+    "format": "{day} {month} {year} AH",
+    "month": {
+      "1": "Muharram",
+      "10": "Shawwal",
+      "11": "Dhu al-Qi'dah",
+      "12": "Dhu al-Hijjah",
+      "2": "Safar",
+      "3": "Rabi' al-Awwal",
+      "4": "Rabi' al-Thani",
+      "5": "Jumada al-Ula",
+      "6": "Jumada al-Akhirah",
+      "7": "Rajab",
+      "8": "Sha'ban",
+      "9": "Ramadan"
+    }
+  },
+  "method": {
+    "0": "Shia Ithna-Ashari (Qum)",
+    "1": "University of Islamic Sciences, Karachi",
+    "10": "Qatar",
+    "11": "Singapore (MUIS)",
+    "12": "France (UOIF)",
+    "13": "Turkey (Diyanet)",
+    "14": "Russia",
+    "15": "Moonsighting Committee Worldwide",
+    "16": "Dubai",
+    "17": "Malaysia (JAKIM)",
+    "18": "Tunisia",
+    "19": "Algeria",
+    "2": "Islamic Society of North America",
+    "20": "Indonesia (KEMENAG)",
+    "21": "Morocco",
+    "22": "Lisbon Islamic Community",
+    "23": "Jordan",
+    "3": "Muslim World League",
+    "4": "Umm Al-Qura University, Makkah",
+    "5": "Egyptian General Authority of Survey",
+    "7": "University of Tehran",
+    "8": "Gulf Region",
+    "9": "Kuwait"
+  },
+  "notify": {
+    "before": {
+      "body": "Adhan at {time}, in {minutes} min",
+      "title": "{name} is coming up"
+    },
+    "now": {
+      "body": "Adhan at {time}",
+      "title": "Time for {name}"
+    }
+  },
+  "panel": {
+    "at": "Adhan at {time}",
+    "location": "Location",
+    "method": "Method: {method}",
+    "next": "Time until {name}",
+    "refresh": "Fetch the times again",
+    "settings": "Settings",
+    "title": "Prayer Times"
+  },
+  "prayer": {
+    "asr": "Asr",
+    "dhuhr": "Dhuhr",
+    "fajr": "Fajr",
+    "isha": "Isha",
+    "jumuah": "Jumu'ah",
+    "maghrib": "Maghrib",
+    "sunrise": "Sunrise"
+  },
+  "settings": {
+    "clock_format": {
+      "12h": "12-hour",
+      "24h": "24-hour",
+      "auto": "Automatic",
+      "description": "Automatic follows Noctalia's time format.",
+      "label": "Clock format"
+    },
+    "glyph": {
+      "label": "Icon"
+    },
+    "latitude": {
+      "description": "Decimal degrees, for example 24.71.",
+      "label": "Latitude"
+    },
+    "location_mode": {
+      "description": "Use the location set in Noctalia (Settings → Location), or enter coordinates here.",
+      "label": "Location source",
+      "manual": "Coordinates",
+      "shell": "Noctalia location"
+    },
+    "longitude": {
+      "description": "Decimal degrees, for example 46.68.",
+      "label": "Longitude"
+    },
+    "method": {
+      "auto": "Automatic (by location)",
+      "description": "Automatic uses the method AlAdhan assigns to your location.",
+      "label": "Calculation method"
+    },
+    "notify_at_time": {
+      "description": "Send a notification when each prayer time begins.",
+      "label": "Notify at adhan time"
+    },
+    "reminder_minutes": {
+      "description": "Send a notification this many minutes before each prayer. 0 turns it off.",
+      "label": "Reminder before adhan (minutes)"
+    },
+    "school": {
+      "description": "Standard is used by the Shafi'i, Maliki and Hanbali schools.",
+      "hanafi": "Hanafi",
+      "label": "Asr time",
+      "standard": "Standard"
+    },
+    "show_list": {
+      "description": "List every prayer time of the day under the countdown.",
+      "label": "Show today's times"
+    },
+    "show_name": {
+      "description": "Show the next prayer's name before the countdown.",
+      "label": "Show prayer name"
+    },
+    "show_seconds": {
+      "description": "Count down in seconds instead of minutes.",
+      "label": "Show seconds"
+    }
+  },
+  "status": {
+    "loading": "Loading prayer times…"
+  },
+  "time": {
+    "am": "AM",
+    "pm": "PM"
+  }
+}
