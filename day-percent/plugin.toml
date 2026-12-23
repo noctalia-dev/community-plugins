@@ -1,0 +1,79 @@
+id = "jgarza/day-percent"
+name = "Day Percent"
+version = "1.2.0"
+plugin_api = 55
+author = "jgarza"
+license = "MIT"
+icon = "hourglass"
+description = "Shows how much of the day has passed, as a bar, ring, pie, filling circle or sand timer."
+dependencies = []
+tags = ["bar", "clock", "indicator", "time"]
+
+[[widget]]
+id = "widget"
+entry = "widget.luau"
+
+[[widget.setting]]
+key = "style"
+type = "select"
+label_key = "settings.style.label"
+description_key = "settings.style.description"
+default = "bar"
+options = [
+    { value = "bar", label_key = "settings.style.bar" },
+    { value = "ring", label_key = "settings.style.ring" },
+    { value = "pie", label_key = "settings.style.pie" },
+    { value = "circle", label_key = "settings.style.circle" },
+    { value = "hourglass", label_key = "settings.style.hourglass" },
+]
+
+[[widget.setting]]
+key = "show_percent"
+type = "bool"
+label_key = "settings.show_percent.label"
+description_key = "settings.show_percent.description"
+default = true
+
+[[widget.setting]]
+key = "length"
+type = "int"
+label_key = "settings.length.label"
+description_key = "settings.length.description"
+default = 80
+min = 30
+max = 300
+step = 5
+visible_when = { key = "style", values = ["bar"] }
+
+[[widget.setting]]
+key = "size"
+type = "int"
+label_key = "settings.size.label"
+description_key = "settings.size.description"
+default = 22
+min = 12
+max = 32
+step = 1
+visible_when = { key = "style", values = ["ring", "pie", "circle"] }
+
+[[widget.setting]]
+key = "timer_length"
+type = "int"
+label_key = "settings.timer_length.label"
+description_key = "settings.timer_length.description"
+default = 48
+min = 30
+max = 150
+step = 1
+visible_when = { key = "style", values = ["hourglass"] }
+
+[[widget.setting]]
+key = "timer_width"
+type = "int"
+label_key = "settings.timer_width.label"
+description_key = "settings.timer_width.description"
+default = 20
+min = 10
+max = 32
+step = 1
+visible_when = { key = "style", values = ["hourglass"] }

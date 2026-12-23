@@ -1,0 +1,33 @@
+{
+  "settings": {
+    "style": {
+      "label": "Style",
+      "description": "How the passed part of the day is drawn.",
+      "bar": "Bar: fills from 0 to 100%",
+      "ring": "Ring: fills clockwise from the top",
+      "pie": "Pie: fills clockwise from the top",
+      "circle": "Circle: fills up from the bottom",
+      "hourglass": "Sand timer: a pinched bar, top drains, bottom fills"
+    },
+    "show_percent": {
+      "label": "Show percent",
+      "description": "Show the number next to the shape. The tooltip always has it."
+    },
+    "length": {
+      "label": "Bar length",
+      "description": "Length of the bar in pixels."
+    },
+    "size": {
+      "label": "Shape size",
+      "description": "Size of the ring, pie or circle in pixels."
+    },
+    "timer_length": {
+      "label": "Sand timer height",
+      "description": "End-to-end size of the sand timer in pixels."
+    },
+    "timer_width": {
+      "label": "Sand timer width",
+      "description": "Width of the sand timer at its widest, in pixels."
+    }
+  }
+}
