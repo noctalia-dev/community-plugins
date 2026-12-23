@@ -1,0 +1,168 @@
+id           = "2ve2/awqat"
+name         = "Awqat"
+version      = "1.1.1"
+plugin_api   = 26
+author       = "2ve2"
+license      = "MIT"
+icon         = "building-mosque"
+description  = "Prayer times with a live countdown and reminders. The calculation method follows your location."
+tags         = ["bar", "desktop", "panel", "service", "time", "countdown", "utility"]
+dependencies = []
+
+# ── Plugin-level settings ─────────────────────────────────────────────────────
+
+[[setting]]
+key             = "location_mode"
+type            = "select"
+label_key       = "settings.location_mode.label"
+description_key = "settings.location_mode.description"
+default         = "shell"
+options = [
+    { value = "shell",  label_key = "settings.location_mode.shell" },
+    { value = "manual", label_key = "settings.location_mode.manual" },
+]
+
+[[setting]]
+key             = "latitude"
+type            = "string"
+label_key       = "settings.latitude.label"
+description_key = "settings.latitude.description"
+default         = ""
+visible_when    = { key = "location_mode", values = ["manual"] }
+
+[[setting]]
+key             = "longitude"
+type            = "string"
+label_key       = "settings.longitude.label"
+description_key = "settings.longitude.description"
+default         = ""
+visible_when    = { key = "location_mode", values = ["manual"] }
+
+[[setting]]
+key             = "method"
+type            = "select"
+label_key       = "settings.method.label"
+description_key = "settings.method.description"
+default         = "auto"
+options = [
+    { value = "auto", label_key = "settings.method.auto" },
+    { value = "4",    label_key = "method.4" },
+    { value = "3",    label_key = "method.3" },
+    { value = "2",    label_key = "method.2" },
+    { value = "5",    label_key = "method.5" },
+    { value = "1",    label_key = "method.1" },
+    { value = "8",    label_key = "method.8" },
+    { value = "9",    label_key = "method.9" },
+    { value = "10",   label_key = "method.10" },
+    { value = "16",   label_key = "method.16" },
+    { value = "23",   label_key = "method.23" },
+    { value = "18",   label_key = "method.18" },
+    { value = "19",   label_key = "method.19" },
+    { value = "21",   label_key = "method.21" },
+    { value = "13",   label_key = "method.13" },
+    { value = "7",    label_key = "method.7" },
+    { value = "0",    label_key = "method.0" },
+    { value = "11",   label_key = "method.11" },
+    { value = "17",   label_key = "method.17" },
+    { value = "20",   label_key = "method.20" },
+    { value = "12",   label_key = "method.12" },
+    { value = "14",   label_key = "method.14" },
+    { value = "22",   label_key = "method.22" },
+    { value = "15",   label_key = "method.15" },
+]
+
+[[setting]]
+key             = "school"
+type            = "select"
+label_key       = "settings.school.label"
+description_key = "settings.school.description"
+default         = "0"
+options = [
+    { value = "0", label_key = "settings.school.standard" },
+    { value = "1", label_key = "settings.school.hanafi" },
+]
+
+[[setting]]
+key             = "reminder_minutes"
+type            = "int"
+label_key       = "settings.reminder_minutes.label"
+description_key = "settings.reminder_minutes.description"
+default         = 10
+min             = 0
+max             = 120
+
+[[setting]]
+key             = "notify_at_time"
+type            = "bool"
+label_key       = "settings.notify_at_time.label"
+description_key = "settings.notify_at_time.description"
+default         = true
+
+[[setting]]
+key             = "clock_format"
+type            = "select"
+label_key       = "settings.clock_format.label"
+description_key = "settings.clock_format.description"
+default         = "auto"
+options = [
+    { value = "auto", label_key = "settings.clock_format.auto" },
+    { value = "12h",  label_key = "settings.clock_format.12h" },
+    { value = "24h",  label_key = "settings.clock_format.24h" },
+]
+
+# ── Entries ───────────────────────────────────────────────────────────────────
+
+[[service]]
+id    = "core"
+entry = "service.luau"
+
+[[widget]]
+id    = "bar"
+entry = "widget.luau"
+
+  [[widget.setting]]
+  key             = "show_name"
+  type            = "bool"
+  label_key       = "settings.show_name.label"
+  description_key = "settings.show_name.description"
+  default         = true
+
+  [[widget.setting]]
+  key             = "show_seconds"
+  type            = "bool"
+  label_key       = "settings.show_seconds.label"
+  description_key = "settings.show_seconds.description"
+  default         = true
+
+  [[widget.setting]]
+  key       = "glyph"
+  type      = "glyph"
+  label_key = "settings.glyph.label"
+  default   = "building-mosque"
+
+[[panel]]
+id              = "panel"
+entry           = "panel.luau"
+width           = 340
+height          = 504
+placement       = "attached"
+position        = "auto"
+open_near_click = true
+
+[[desktop_widget]]
+id    = "desktop"
+entry = "desktop.luau"
+
+  [[desktop_widget.setting]]
+  key             = "show_list"
+  type            = "bool"
+  label_key       = "settings.show_list.label"
+  description_key = "settings.show_list.description"
+  default         = true
+
+  [[desktop_widget.setting]]
+  key             = "show_seconds"
+  type            = "bool"
+  label_key       = "settings.show_seconds.label"
+  description_key = "settings.show_seconds.description"
+  default         = true
