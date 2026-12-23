@@ -1,0 +1,23 @@
+{
+  "launcher": {
+    "loading": "Loading Steam library…",
+    "empty": "No installed Steam apps found",
+    "filtered": "All installed Steam apps are filtered out",
+    "unavailable": "{command} is not available",
+    "launch_failed": "Could not launch {name}"
+  },
+  "settings": {
+    "excluded_name_prefixes": {
+      "label": "Excluded name prefixes",
+      "description": "Hide installed Steam entries whose names start with any of these values (case insensitive)."
+    },
+    "excluded_app_types": {
+      "label": "Excluded app types",
+      "description": "Hide Steam app types such as Tool or Demo (case insensitive). Leave empty to disable type filtering."
+    },
+    "publish_hicolor_icons": {
+      "label": "Publish Steam icons to hicolor",
+      "description": "Create links named steam_app_<AppID> to generated icons in the user hicolor theme."
+    }
+  }
+}

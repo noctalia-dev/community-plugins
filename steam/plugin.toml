@@ -1,0 +1,37 @@
+id = "d-itu/steam"
+name = "Steam Launcher"
+version = "0.2.2"
+plugin_api = 53
+author = "d-itu"
+license = "MIT"
+icon = "brand-steam"
+description = "Search and launch installed Steam games from the Noctalia launcher."
+tags = ["launcher", "gaming"]
+dependencies = ["steam", "flatpak", "dd", "unzip", "ln", "readlink", "magick"]
+
+[[setting]]
+key = "excluded_name_prefixes"
+type = "string_list"
+label_key = "settings.excluded_name_prefixes.label"
+description_key = "settings.excluded_name_prefixes.description"
+default = []
+
+[[setting]]
+key = "excluded_app_types"
+type = "string_list"
+label_key = "settings.excluded_app_types.label"
+description_key = "settings.excluded_app_types.description"
+default = ["Tool"]
+
+[[setting]]
+key = "publish_hicolor_icons"
+type = "bool"
+label_key = "settings.publish_hicolor_icons.label"
+description_key = "settings.publish_hicolor_icons.description"
+default = true
+
+[[launcher_provider]]
+id = "steam"
+entry = "launcher.luau"
+prefix = "steam"
+glyph = "brand-steam"
