@@ -1,0 +1,71 @@
+{
+  "settings": {
+    "language": {
+      "label": "Язык",
+      "description": "Язык интерфейса и названий серверов",
+      "ru": "Русский",
+      "en": "English",
+      "zh-hans": "简体中文",
+      "tr": "Türkçe",
+      "ar": "العربية",
+      "vi": "Tiếng Việt",
+      "uk-ua": "Українська",
+      "be": "Беларуская"
+    },
+    "port_hopping": {
+      "label": "Порт-хоппинг Hysteria2",
+      "description": "Использовать диапазон портов mport из подписки (интервал 30с); если сервер его не поддерживает, клиент сам подключится по обычному порту"
+    },
+    "keepalive": {
+      "label": "Keepalive Hysteria2 (сек)",
+      "description": "Интервал QUIC keepalive для Hysteria2 (2–60 секунд)"
+    },
+    "auto_connect": {
+      "label": "Автоподключение при запуске",
+      "description": "Автоматически подключать выбранный сервер при старте оболочки"
+    },
+    "hide_label": {
+      "label": "Только значок",
+      "description": "Скрывать надпись VPN на панели и оставлять только щит"
+    },
+    "tls_fragment": {
+      "label": "Фрагментация TLS",
+      "description": "Разбивать TLS-рукопожатие на мелкие пакеты"
+    }
+  },
+  "tooltip": {
+    "vpn": "VPN",
+    "server": "Сервер",
+    "connected": "подключён",
+    "disconnected": "отключён",
+    "not_selected": "не выбран"
+  },
+  "panel": {
+    "subscription": "Подписка",
+    "subscription_tooltip": "Подписка",
+    "back": "Назад",
+    "close": "Закрыть",
+    "sub_hint": "Вставь ссылку подписки. После сохранения список серверов обновится автоматически.",
+    "save_refresh": "Сохранить и обновить",
+    "saving": "Сохранение…",
+    "saving_subscription": "Сохранение подписки…",
+    "url_required": "Вставь ссылку подписки",
+    "no_server": "Сервер не выбран",
+    "vpn_connected": "VPN подключён",
+    "vpn_disconnected": "VPN выключен",
+    "connect_vpn": "Подключить VPN",
+    "disconnect_vpn": "Отключить VPN",
+    "connecting": "Подключение…",
+    "disconnecting": "Отключение…",
+    "please_wait": "Подождите…",
+    "servers_title": "Серверы подписки",
+    "ping_tooltip": "Проверить пинг серверов",
+    "ping_progress": "Проверка пинга…",
+    "refresh_tooltip": "Обновить подписку",
+    "refresh_progress": "Обновление списка…",
+    "empty_hint": "Список пуст — открой шестерёнку и вставь ссылку подписки.",
+    "soon": " · позже",
+    "selecting": "Выбор…",
+    "command_failed": "команда не выполнена"
+  }
+}

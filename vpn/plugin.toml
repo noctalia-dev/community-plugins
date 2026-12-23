@@ -1,0 +1,84 @@
+id = "raijinnn666xd/vpn"
+name = "VPN"
+version = "1.5.0"
+plugin_api = 43
+author = "raijinnn666xd"
+license = "MIT"
+icon = "shield-lock"
+description = "VPN (VLESS, VMess, Trojan, Shadowsocks, Hysteria2) via Xray TUN with any subscription link"
+tags = ["network", "bar", "panel", "service", "privacy"]
+dependencies = ["python3", "curl", "systemctl", "ip", "resolvectl", "journalctl", "xray", "hysteria"]
+
+# Client settings (shown in Settings -> Plugins -> VPN -> Configure)
+
+[[setting]]
+key = "language"
+type = "select"
+label_key = "settings.language.label"
+description_key = "settings.language.description"
+default = "ru"
+options = [
+  { value = "ru", label_key = "settings.language.ru" },
+  { value = "en", label_key = "settings.language.en" },
+  { value = "zh-Hans", label_key = "settings.language.zh-hans" },
+  { value = "tr", label_key = "settings.language.tr" },
+  { value = "ar", label_key = "settings.language.ar" },
+  { value = "vi", label_key = "settings.language.vi" },
+  { value = "uk-UA", label_key = "settings.language.uk-ua" },
+  { value = "be", label_key = "settings.language.be" },
+]
+
+[[setting]]
+key = "port_hopping"
+type = "bool"
+label_key = "settings.port_hopping.label"
+description_key = "settings.port_hopping.description"
+default = false
+
+[[setting]]
+key = "keepalive"
+type = "int"
+label_key = "settings.keepalive.label"
+description_key = "settings.keepalive.description"
+default = 10
+min = 2
+max = 60
+
+[[setting]]
+key = "auto_connect"
+type = "bool"
+label_key = "settings.auto_connect.label"
+description_key = "settings.auto_connect.description"
+default = false
+
+[[setting]]
+key = "hide_label"
+type = "bool"
+label_key = "settings.hide_label.label"
+description_key = "settings.hide_label.description"
+default = false
+
+[[setting]]
+key = "tls_fragment"
+type = "bool"
+label_key = "settings.tls_fragment.label"
+description_key = "settings.tls_fragment.description"
+default = false
+
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[widget]]
+id = "bar"
+entry = "widget.luau"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 440
+height = 560
+placement = "attached"
+position = "auto"
+open_near_click = true
+keyboard_focus = "on_demand"

@@ -1,0 +1,71 @@
+{
+  "settings": {
+    "language": {
+      "label": "اللغة",
+      "description": "لغة الواجهة وأسماء الخوادم",
+      "ru": "Русский",
+      "en": "English",
+      "zh-hans": "简体中文",
+      "tr": "Türkçe",
+      "ar": "العربية",
+      "vi": "Tiếng Việt",
+      "uk-ua": "Українська",
+      "be": "Беларуская"
+    },
+    "port_hopping": {
+      "label": "تبديل منافذ Hysteria2",
+      "description": "استخدام نطاق mport من الاشتراك (تبديل كل 30 ثانية)؛ إذا لم يدعمه الخادم يعود العميل تلقائياً إلى المنفذ العادي"
+    },
+    "keepalive": {
+      "label": "استمرار اتصال Hysteria2 (ثانية)",
+      "description": "فترة إرسال QUIC keepalive لـ Hysteria2 (2–60 ثانية)"
+    },
+    "auto_connect": {
+      "label": "الاتصال عند البدء",
+      "description": "الاتصال تلقائياً بالخادم المحدد عند بدء الواجهة"
+    },
+    "hide_label": {
+      "label": "أيقونة فقط",
+      "description": "إخفاء نص VPN من الشريط وإظهار الدرع فقط"
+    },
+    "tls_fragment": {
+      "label": "تجزئة TLS",
+      "description": "تقسيم مصافحة TLS إلى حزم صغيرة"
+    }
+  },
+  "tooltip": {
+    "vpn": "VPN",
+    "server": "الخادم",
+    "connected": "متصل",
+    "disconnected": "غير متصل",
+    "not_selected": "غير محدد"
+  },
+  "panel": {
+    "subscription": "الاشتراك",
+    "subscription_tooltip": "الاشتراك",
+    "back": "رجوع",
+    "close": "إغلاق",
+    "sub_hint": "الصق رابط الاشتراك. ستُحدَّث قائمة الخوادم بعد الحفظ.",
+    "save_refresh": "حفظ وتحديث",
+    "saving": "جارٍ الحفظ…",
+    "saving_subscription": "جارٍ حفظ الاشتراك…",
+    "url_required": "الصق رابط الاشتراك",
+    "no_server": "لم يتم اختيار خادم",
+    "vpn_connected": "VPN متصل",
+    "vpn_disconnected": "VPN غير متصل",
+    "connect_vpn": "اتصال VPN",
+    "disconnect_vpn": "قطع اتصال VPN",
+    "connecting": "جارٍ الاتصال…",
+    "disconnecting": "جارٍ قطع الاتصال…",
+    "please_wait": "يرجى الانتظار…",
+    "servers_title": "خوادم الاشتراك",
+    "ping_tooltip": "اختبار بينغ الخوادم",
+    "ping_progress": "جارٍ اختبار البينغ…",
+    "refresh_tooltip": "تحديث الاشتراك",
+    "refresh_progress": "جارٍ تحديث القائمة…",
+    "empty_hint": "القائمة فارغة — افتح الترس والصق رابط الاشتراك.",
+    "soon": " · قريباً",
+    "selecting": "جارٍ الاختيار…",
+    "command_failed": "فشل الأمر"
+  }
+}

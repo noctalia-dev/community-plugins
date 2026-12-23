@@ -1,0 +1,71 @@
+{
+  "settings": {
+    "language": {
+      "label": "Dil",
+      "description": "Arayüz ve sunucu görüntüleme dili",
+      "ru": "Русский",
+      "en": "English",
+      "zh-hans": "简体中文",
+      "tr": "Türkçe",
+      "ar": "العربية",
+      "vi": "Tiếng Việt",
+      "uk-ua": "Українська",
+      "be": "Беларуская"
+    },
+    "port_hopping": {
+      "label": "Hysteria2 port atlama",
+      "description": "Abonelikteki mport aralığını kullan (30 sn atlama aralığı); sunucu desteklemezse istemci normal porta geri döner"
+    },
+    "keepalive": {
+      "label": "Hysteria2 keepalive (sn)",
+      "description": "Hysteria2 için QUIC keepalive aralığı (2–60 saniye)"
+    },
+    "auto_connect": {
+      "label": "Başlangıçta bağlan",
+      "description": "Kabuk başladığında seçili sunucuya otomatik bağlan"
+    },
+    "hide_label": {
+      "label": "Yalnızca simge",
+      "description": "Çubuktaki VPN yazısını gizle ve yalnızca kalkanı göster"
+    },
+    "tls_fragment": {
+      "label": "TLS parçalama",
+      "description": "TLS el sıkışmasını küçük paketlere böl"
+    }
+  },
+  "tooltip": {
+    "vpn": "VPN",
+    "server": "Sunucu",
+    "connected": "Bağlı",
+    "disconnected": "Bağlı değil",
+    "not_selected": "seçilmedi"
+  },
+  "panel": {
+    "subscription": "Abonelik",
+    "subscription_tooltip": "Abonelik",
+    "back": "Geri",
+    "close": "Kapat",
+    "sub_hint": "Abonelik bağlantısını yapıştırın. Kaydettikten sonra sunucu listesi yenilenir.",
+    "save_refresh": "Kaydet ve yenile",
+    "saving": "Kaydediliyor…",
+    "saving_subscription": "Abonelik kaydediliyor…",
+    "url_required": "Abonelik bağlantısını yapıştırın",
+    "no_server": "Sunucu seçilmedi",
+    "vpn_connected": "VPN bağlı",
+    "vpn_disconnected": "VPN bağlı değil",
+    "connect_vpn": "VPN'e bağlan",
+    "disconnect_vpn": "VPN bağlantısını kes",
+    "connecting": "Bağlanıyor…",
+    "disconnecting": "Bağlantı kesiliyor…",
+    "please_wait": "Lütfen bekleyin…",
+    "servers_title": "Abonelik sunucuları",
+    "ping_tooltip": "Sunucuları ping testi yap",
+    "ping_progress": "Ping test ediliyor…",
+    "refresh_tooltip": "Aboneliği yenile",
+    "refresh_progress": "Liste yenileniyor…",
+    "empty_hint": "Liste boş — dişli simgesine basıp abonelik bağlantısını yapıştırın.",
+    "soon": " · yakında",
+    "selecting": "Seçiliyor…",
+    "command_failed": "komut başarısız"
+  }
+}

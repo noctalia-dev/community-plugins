@@ -1,0 +1,71 @@
+{
+  "settings": {
+    "language": {
+      "label": "Ngôn ngữ",
+      "description": "Ngôn ngữ giao diện và tên máy chủ",
+      "ru": "Русский",
+      "en": "English",
+      "zh-hans": "简体中文",
+      "tr": "Türkçe",
+      "ar": "العربية",
+      "vi": "Tiếng Việt",
+      "uk-ua": "Українська",
+      "be": "Беларуская"
+    },
+    "port_hopping": {
+      "label": "Nhảy cổng Hysteria2",
+      "description": "Dùng dải cổng mport trong gói đăng ký (đổi mỗi 30 giây); nếu máy chủ không hỗ trợ, ứng dụng sẽ tự quay về cổng thường"
+    },
+    "keepalive": {
+      "label": "Keepalive Hysteria2 (giây)",
+      "description": "Khoảng thời gian QUIC keepalive cho Hysteria2 (2–60 giây)"
+    },
+    "auto_connect": {
+      "label": "Kết nối khi khởi động",
+      "description": "Tự động kết nối máy chủ đã chọn khi khởi động shell"
+    },
+    "hide_label": {
+      "label": "Chỉ biểu tượng",
+      "description": "Ẩn chữ VPN trên thanh và chỉ hiển thị biểu tượng khiên"
+    },
+    "tls_fragment": {
+      "label": "Phân mảnh TLS",
+      "description": "Chia tay bắt tay TLS thành các gói nhỏ"
+    }
+  },
+  "tooltip": {
+    "vpn": "VPN",
+    "server": "Máy chủ",
+    "connected": "Đã kết nối",
+    "disconnected": "Đã ngắt kết nối",
+    "not_selected": "chưa chọn"
+  },
+  "panel": {
+    "subscription": "Gói đăng ký",
+    "subscription_tooltip": "Gói đăng ký",
+    "back": "Quay lại",
+    "close": "Đóng",
+    "sub_hint": "Dán URL đăng ký. Danh sách máy chủ sẽ tự làm mới sau khi lưu.",
+    "save_refresh": "Lưu và làm mới",
+    "saving": "Đang lưu…",
+    "saving_subscription": "Đang lưu đăng ký…",
+    "url_required": "Hãy dán URL đăng ký",
+    "no_server": "Chưa chọn máy chủ",
+    "vpn_connected": "VPN đã kết nối",
+    "vpn_disconnected": "VPN đã ngắt",
+    "connect_vpn": "Kết nối VPN",
+    "disconnect_vpn": "Ngắt kết nối VPN",
+    "connecting": "Đang kết nối…",
+    "disconnecting": "Đang ngắt kết nối…",
+    "please_wait": "Vui lòng chờ…",
+    "servers_title": "Máy chủ đăng ký",
+    "ping_tooltip": "Kiểm tra ping máy chủ",
+    "ping_progress": "Đang kiểm tra ping…",
+    "refresh_tooltip": "Làm mới đăng ký",
+    "refresh_progress": "Đang làm mới danh sách…",
+    "empty_hint": "Danh sách trống — mở bánh răng và dán URL đăng ký.",
+    "soon": " · sắp có",
+    "selecting": "Đang chọn…",
+    "command_failed": "lệnh thất bại"
+  }
+}

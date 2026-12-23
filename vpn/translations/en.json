@@ -1,0 +1,71 @@
+{
+  "settings": {
+    "language": {
+      "label": "Language",
+      "description": "Interface and server display language",
+      "ru": "Русский",
+      "en": "English",
+      "zh-hans": "简体中文",
+      "tr": "Türkçe",
+      "ar": "العربية",
+      "vi": "Tiếng Việt",
+      "uk-ua": "Українська",
+      "be": "Беларуская"
+    },
+    "port_hopping": {
+      "label": "Hysteria2 port hopping",
+      "description": "Use the subscription mport range (30s hop interval); if the server does not support it, the client falls back to the normal port"
+    },
+    "keepalive": {
+      "label": "Hysteria2 keepalive (sec)",
+      "description": "QUIC keepalive interval for Hysteria2 (2–60 seconds)"
+    },
+    "auto_connect": {
+      "label": "Connect on startup",
+      "description": "Automatically connect the selected server when the shell starts"
+    },
+    "hide_label": {
+      "label": "Icon only",
+      "description": "Hide the VPN label in the bar and show only the shield"
+    },
+    "tls_fragment": {
+      "label": "TLS fragmentation",
+      "description": "Split the TLS handshake into small packets"
+    }
+  },
+  "tooltip": {
+    "vpn": "VPN",
+    "server": "Server",
+    "connected": "Connected",
+    "disconnected": "Disconnected",
+    "not_selected": "not selected"
+  },
+  "panel": {
+    "subscription": "Subscription",
+    "subscription_tooltip": "Subscription",
+    "back": "Back",
+    "close": "Close",
+    "sub_hint": "Paste the subscription URL. The server list refreshes after saving.",
+    "save_refresh": "Save and refresh",
+    "saving": "Saving…",
+    "saving_subscription": "Saving subscription…",
+    "url_required": "Paste the subscription URL",
+    "no_server": "No server selected",
+    "vpn_connected": "VPN connected",
+    "vpn_disconnected": "VPN disconnected",
+    "connect_vpn": "Connect VPN",
+    "disconnect_vpn": "Disconnect VPN",
+    "connecting": "Connecting…",
+    "disconnecting": "Disconnecting…",
+    "please_wait": "Please wait…",
+    "servers_title": "Subscription servers",
+    "ping_tooltip": "Ping servers",
+    "ping_progress": "Pinging…",
+    "refresh_tooltip": "Refresh subscription",
+    "refresh_progress": "Refreshing list…",
+    "empty_hint": "List is empty — open the gear and paste a subscription URL.",
+    "soon": " · soon",
+    "selecting": "Selecting…",
+    "command_failed": "command failed"
+  }
+}
