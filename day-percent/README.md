@@ -1,7 +1,8 @@
 # Day Percent
 
 A bar widget that shows how much of the day has passed, from 0% at midnight to 100% at the next midnight, or
-between a start and end time you choose, such as your workday. Pick one of five styles: a bar, ring, pie, filling circle or sand timer.
+between a start and end time you choose, such as your workday. Pick one of five styles: a bar, ring, pie, filling circle
+or sand timer.
 
 ## Plugin
 
@@ -13,7 +14,25 @@ between a start and end time you choose, such as your workday. Pick one of five 
 ## Usage
 
 Add the **Day Percent** widget (`jgarza/day-percent:widget`) to a bar section in Settings. It works on horizontal and
-vertical bars. Hover over it to see the percentage and the time left in the day.
+vertical bars. Hover over it to see the percentage and the time left, or when your hours start or ended.
+
+Change the options in the widget's settings, or from a terminal:
+
+```sh
+noctalia msg config-set 'widget."jgarza/day-percent:widget".style' '"ring"'
+noctalia msg config-set 'widget."jgarza/day-percent:widget".text' '"time_left"'
+```
+
+### Manual install
+
+To install it from GitHub instead of the plugin store, clone it into a folder for local plugins, add that folder as a
+source, and enable the plugin:
+
+```sh
+git clone https://github.com/jgarza9788/day-percent ~/.local/share/noctalia-plugins/day-percent
+noctalia msg plugins source add local path ~/.local/share/noctalia-plugins
+noctalia msg plugins enable jgarza/day-percent
+```
 
 ### Screenshots
 
