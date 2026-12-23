@@ -1,5 +1,6 @@
 --!nonstrict
--- Bar widget: how much of the day (local midnight to midnight) has passed.
+-- Bar widget: how much of the day has passed, from midnight to midnight or
+-- between a custom start and end time.
 -- style = "bar":  a track that fills left to right, or bottom to top on a vertical bar.
 --         "ring": a ring that fills clockwise from the top.
 --         "pie":  a disc that fills clockwise from the top.
@@ -10,6 +11,7 @@
 local TRACK = "on_surface_variant/0.25"
 local GLASS = "outline_variant" -- opaque, because the slices of the glass overlap
 local TIMER_CORNER = 3 -- small, so the ends of the hourglass look nearly flat
+local DAY = 86400
 local SLICE = 0.5 -- height of the slices that make up the circle and hourglass
 
 local rendered = nil
@@ -24,6 +26,33 @@ end
 local function secondsToday()
     local t = os.date("*t")
     return t.hour * 3600 + t.min * 60 + t.sec
+end
+
+-- "9:30" or "09:30" to seconds since midnight. "24:00" is the end of the day.
+-- Anything that is not a time gives the default.
+local function parseTime(text, default)
+    local h, m = tostring(text):match("^%s*(%d%d?):(%d%d)%s*$")
+    if not h then return default end
+    local secs = tonumber(h) * 3600 + tonumber(m) * 60
+    if tonumber(m) > 59 or secs > DAY then return default end
+    return secs
+end
+
+-- Where `now` is in the range from start to finish: seconds elapsed, length of the
+-- range, and "during", "before" or "after". The range may cross midnight, and the
+-- same start and finish means 24 hours. Outside it, the range counts as done until
+-- midnight, then as not started. One that crosses midnight stays done until it restarts.
+local function progress(now, start, finish)
+    local length = (finish - start) % DAY
+    if length == 0 then length = DAY end
+    local elapsed = (now - start) % DAY
+    if elapsed < length then return elapsed, length, "during" end
+    if now < start and start + length <= DAY then return 0, length, "before" end
+    return length, length, "after"
+end
+
+local function clock(secs)
+    return string.format("%02d:%02d", secs // 3600, secs % 3600 // 60)
 end
 
 local function drawBar(frac, vertical, length, thickness, color)
@@ -185,11 +214,13 @@ local function drawText(parts, vertical)
 end
 
 local function render()
-    local secs = secondsToday()
-    local frac = secs / 86400
+    local start, finish = parseTime(cfg("start_time", "00:00"), 0), parseTime(cfg("end_time", "24:00"), DAY)
+    local elapsed, total, state = progress(secondsToday(), start, finish)
+    local frac = elapsed / total
     local percent = math.floor(frac * 100)
-    local left = math.ceil((86400 - secs) / 60)
+    local left = math.ceil((total - elapsed) / 60)
     local hoursLeft, minutesLeft = left // 60, left % 60
+    local visible = state == "during" or cfg("outside_hours", "show") ~= "hide"
     local vertical = barWidget.isVertical()
 
     local style, text = cfg("style", "bar"), cfg("text", "percent")
@@ -202,10 +233,13 @@ local function render()
     end
 
     -- Redraw only when the minute or a setting changes.
-    local sig = table.concat({ left, style, text, length, thickness, size,
+    local sig = table.concat({ left, state, start, finish, tostring(visible), style, text, length, thickness, size,
         timerLength, timerWidth, color, tostring(vertical) }, "/")
     if sig == rendered then return end
     rendered = sig
+
+    barWidget.setVisible(visible)
+    if not visible then return end
 
     local children = {}
     if style == "ring" then
@@ -222,8 +256,11 @@ local function render()
     local parts = textParts(text, percent, hoursLeft, minutesLeft)
     if #parts > 0 then table.insert(children, drawText(parts, vertical)) end
 
-    barWidget.setTooltip(string.format("%d%% of the day has passed\n%dh %02dm left",
-        percent, hoursLeft, minutesLeft))
+    local range = total == DAY and "the day" or clock(start) .. " to " .. clock(finish)
+    local second = string.format("%dh %02dm left", hoursLeft, minutesLeft)
+    if state == "before" then second = "Starts at " .. clock(start) end
+    if state == "after" then second = "Ended at " .. clock(finish) end
+    barWidget.setTooltip(string.format("%d%% of %s has passed\n%s", percent, range, second))
     barWidget.render((vertical and ui.column or ui.row)({ gap = 5, align = "center" }, children))
 end
 

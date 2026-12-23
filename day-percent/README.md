@@ -1,7 +1,7 @@
 # Day Percent
 
-A bar widget that shows how much of the day has passed, from 0% at midnight to 100% at the next midnight. Pick
-one of five styles: a bar, ring, pie, filling circle or sand timer.
+A bar widget that shows how much of the day has passed, from 0% at midnight to 100% at the next midnight, or
+between a start and end time you choose, such as your workday. Pick one of five styles: a bar, ring, pie, filling circle or sand timer.
 
 ## Plugin
 
@@ -39,10 +39,13 @@ Time left with a thicker bar and a custom color, and percent left with the end c
 | --- | --- | --- | --- |
 | `style` | `select` | `bar` | `bar` fills left to right, or bottom to top on a vertical bar. `ring` and `pie` fill clockwise from the top. `circle` fills up from the bottom. `hourglass` is a sand timer, drawn as a bar pinched in the middle: the top drains while the bottom fills (left to right on a horizontal bar). |
 | `text` | `select` | `percent` | Text next to the shape: `percent` (passed), `percent_left`, `time_left` or `none`. See the formats below. |
+| `start_time` | `string` | `00:00` | When the count starts, as `HH:MM`. |
+| `end_time` | `string` | `24:00` | When it reaches 100%, as `HH:MM`. |
+| `outside_hours` | `select` | `show` | Before the start and after the end: `show` keeps the widget on the bar, `hide` hides it. |
 | `fill_color` | `color` | `primary` | Color of the filled part. The default follows the theme's accent color. |
-| `end_color_enabled` | `bool` | `false` | Use a different color for the last part of the day. |
+| `end_color_enabled` | `bool` | `false` | Use a different color for the last part of the day, or of your hours. |
 | `end_color` | `color` | `error` | That color. The default follows the theme's error color. |
-| `end_color_percent` | `int` | `10` | How much of the day is left, in percent, when the color changes (1 to 50). |
+| `end_color_percent` | `int` | `10` | How much is left, in percent, when the color changes (1 to 50). |
 | `length` | `int` | `80` | Length of the bar in pixels (30 to 300). |
 | `thickness` | `int` | `8` | Thickness of the bar in pixels (2 to 24). |
 | `size` | `int` | `22` | Size of the ring, pie or circle in pixels (12 to 32). |
@@ -59,10 +62,18 @@ The text fits itself to the bar's direction:
 
 In the last hour, `time_left` shows only the minutes.
 
+### Custom hours
+
+- For a workday, set `start_time` to `09:00` and `end_time` to `17:00`. The widget then shows 50% at 13:00.
+- An end time before the start time runs into the next day, so `22:00` to `06:00` is an 8-hour night.
+- With `outside_hours` set to `show`, the widget stays full after the end time and turns empty at midnight. Hours that
+  cross midnight stay full until they start again.
+- Times use the 24-hour clock. A value that is not a valid time is ignored and the default is used.
+
 ## Notes
 
-Setting changes show up within about 3 seconds. The percentage follows the wall clock, so 12:00 is always 50%, even on
-days when daylight saving time starts or ends.
+Setting changes show up within about 3 seconds. The percentage follows the wall clock, so with the default hours
+12:00 is always 50%, even on days when daylight saving time starts or ends.
 
 The widget follows the local clock and the theme's colors. It runs no commands, makes no network calls and writes
 no files.

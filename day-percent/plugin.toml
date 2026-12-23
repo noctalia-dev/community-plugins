@@ -1,6 +1,6 @@
 id = "jgarza/day-percent"
 name = "Day Percent"
-version = "1.3.0"
+version = "1.4.0"
 plugin_api = 55
 author = "jgarza"
 license = "MIT"
@@ -38,6 +38,31 @@ options = [
     { value = "percent_left", label_key = "settings.text.percent_left" },
     { value = "time_left", label_key = "settings.text.time_left" },
     { value = "none", label_key = "settings.text.none" },
+]
+
+[[widget.setting]]
+key = "start_time"
+type = "string"
+label_key = "settings.start_time.label"
+description_key = "settings.start_time.description"
+default = "00:00"
+
+[[widget.setting]]
+key = "end_time"
+type = "string"
+label_key = "settings.end_time.label"
+description_key = "settings.end_time.description"
+default = "24:00"
+
+[[widget.setting]]
+key = "outside_hours"
+type = "select"
+label_key = "settings.outside_hours.label"
+description_key = "settings.outside_hours.description"
+default = "show"
+options = [
+    { value = "show", label_key = "settings.outside_hours.show" },
+    { value = "hide", label_key = "settings.outside_hours.hide" },
 ]
 
 [[widget.setting]]
