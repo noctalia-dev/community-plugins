@@ -1,0 +1,111 @@
+id = "pingvin320tb/selection-toy"
+name = "Selection Toy"
+version = "1.0.0"
+plugin_api = 50
+author = "pingvin320tb"
+license = "MIT"
+dependencies = ["python3"]
+icon = "crop_free"
+description = "Draw a soft, fading selection rectangle on the desktop without moving or selecting files."
+tags = ["desktop", "fun"]
+
+[[layer]]
+id = "selection"
+entry = "selection.luau"
+layer = "background"
+anchors = ["top", "bottom", "left", "right"]
+keyboard = "none"
+output = "all"
+visible = true
+
+[[service]]
+id = "canvas"
+entry = "service.luau"
+
+[[setting]]
+key = "corner_radius"
+type = "int"
+label_key = "settings.corner_radius.label"
+description_key = "settings.corner_radius.description"
+default = 14
+min = 0
+max = 80
+step = 1
+
+[[setting]]
+key = "fade_ms"
+type = "int"
+label_key = "settings.fade_ms.label"
+description_key = "settings.fade_ms.description"
+default = 900
+min = 0
+max = 5000
+step = 100
+
+[[setting]]
+key = "border_color"
+type = "color"
+label_key = "settings.border_color.label"
+description_key = "settings.border_color.description"
+default = "#88CDFF"
+
+[[setting]]
+key = "fill_color"
+type = "color"
+label_key = "settings.fill_color.label"
+description_key = "settings.fill_color.description"
+default = "#489DFF"
+
+[[setting]]
+key = "border_width"
+type = "int"
+label_key = "settings.border_width.label"
+description_key = "settings.border_width.description"
+default = 3
+min = 1
+max = 20
+step = 1
+
+[[setting]]
+key = "fill_opacity"
+type = "double"
+label_key = "settings.fill_opacity.label"
+description_key = "settings.fill_opacity.description"
+default = 0.18
+min = 0.0
+max = 0.8
+step = 0.02
+
+[[setting]]
+key = "glow_enabled"
+type = "bool"
+label_key = "settings.glow_enabled.label"
+description_key = "settings.glow_enabled.description"
+default = true
+
+[[setting]]
+key = "glow_radius"
+type = "int"
+label_key = "settings.glow_radius.label"
+description_key = "settings.glow_radius.description"
+default = 12
+min = 0
+max = 48
+step = 1
+
+[[setting]]
+key = "glow_opacity"
+type = "double"
+label_key = "settings.glow_opacity.label"
+description_key = "settings.glow_opacity.description"
+default = 0.24
+min = 0.0
+max = 0.8
+step = 0.02
+
+[[setting]]
+key = "output"
+type = "string"
+label_key = "settings.output.label"
+description_key = "settings.output.description"
+default = "all"

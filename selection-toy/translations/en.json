@@ -1,0 +1,44 @@
+{
+  "settings": {
+    "corner_radius": {
+      "label": "Corner radius",
+      "description": "Selection corner radius in pixels."
+    },
+    "fade_ms": {
+      "label": "Fade-out time",
+      "description": "Milliseconds the selection takes to fade after releasing the mouse. 0 disappears immediately."
+    },
+    "border_color": {
+      "label": "Border color",
+      "description": "Color of the selection outline."
+    },
+    "fill_color": {
+      "label": "Fill color",
+      "description": "Color inside the selection rectangle."
+    },
+    "border_width": {
+      "label": "Border thickness",
+      "description": "Selection outline width in pixels."
+    },
+    "fill_opacity": {
+      "label": "Fill opacity",
+      "description": "Opacity of the selection fill."
+    },
+    "glow_enabled": {
+      "label": "Border glow",
+      "description": "Draw a soft glow around the selection outline."
+    },
+    "glow_radius": {
+      "label": "Glow radius",
+      "description": "Width of the glow around the outline in pixels."
+    },
+    "glow_opacity": {
+      "label": "Glow opacity",
+      "description": "Intensity of the outline glow."
+    },
+    "output": {
+      "label": "Monitor output",
+      "description": "Use all, focused, or enter an output connector name such as DP-1."
+    }
+  }
+}
