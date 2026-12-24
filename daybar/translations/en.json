@@ -1,0 +1,6 @@
+{
+  "plugin": {
+    "name": "daybar",
+    "description": "Local-first daily activity tracker with native stacked bar chart and one-click session controls."
+  }
+}
