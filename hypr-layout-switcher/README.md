@@ -29,13 +29,29 @@ In Settings → Bar, add **Hyprland Layout Switcher → toggle** to the section 
 
 The `poller` service runs `hyprctl activeworkspace -j` once per second and publishes the layout, so the widget stays in sync when you switch workspaces or change the layout from elsewhere.
 
-Clicking the widget cycles to the next layout in `dwindle → master → monocle → scrolling → dwindle`. Special workspaces (scratchpads) are handled too, matched by name instead of id.
+Clicking the widget cycles to the next enabled layout in `dwindle → master → monocle → scrolling → dwindle`. By default all four are enabled. Special workspaces (scratchpads) are handled too, matched by name instead of id.
 
 ## Settings
 
-| Setting | Type | Default | Description |
-| --- | --- | --- | --- |
-| `show_label` | `bool` | `true` | Show the layout name next to the icon. Turn off for an icon-only widget. |
+| Setting | Scope | Type | Default | Description |
+| --- | --- | --- | --- | --- |
+| `show_label` | Widget | `bool` | `true` | Show the layout name next to the icon. Turn off for an icon-only widget. |
+| `layout_dwindle` | Plugin | `bool` | `true` | Include Dwindle in the layout rotation. |
+| `layout_master` | Plugin | `bool` | `true` | Include Master in the layout rotation. |
+| `layout_monocle` | Plugin | `bool` | `true` | Include Monocle in the layout rotation. |
+| `layout_scrolling` | Plugin | `bool` | `true` | Include Scrolling in the layout rotation. |
+
+The four `layout_*` settings are edited under **Settings → Plugins → Hyprland Layout Switcher** (the gear on the plugin's row), or in `settings.toml` / `config.toml`:
+
+```toml
+[plugin_settings."maddingo/hypr-layout-switcher"]
+layout_dwindle = true
+layout_master = true
+layout_monocle = false
+layout_scrolling = true
+```
+
+If all four are turned off, the rotation falls back to using all four layouts.
 
 ## IPC
 
@@ -69,13 +85,7 @@ Note that `general:layout` changes the global default, whereas the plugin's `cyc
 ## Notes
 
 - **Commands spawned:** `hyprctl activeworkspace -j` every second while the plugin is enabled, and `hyprctl eval '…'` on each cycle. No network access, no files written.
-- **Layout list is fixed.** To change the list or its glyphs, use a local clone or fork. The layout list lives at the top of `service.luau`:
-
-  ```lua
-  local layouts = { "dwindle", "master", "monocle", "scrolling" }
-  ```
-
-  Trim it to the layouts you actually have installed, and keep the `glyphs` table at the top of `widget.luau` in sync. Reload the plugin afterwards.
+- **Layout rotation is configurable.** Use the `layout_dwindle`, `layout_master`, `layout_monocle` and `layout_scrolling` checkboxes to choose which layouts the click and `cycle` IPC event rotate through. To change the order or glyphs instead, use a local clone or fork: the full list and order live at the top of `service.luau`, and the `glyphs` table at the top of `widget.luau` must be kept in sync. Reload the plugin afterwards.
 - The plugin only sets the layout; per-layout options stay in your Hyprland config, for example:
 
   ```lua
