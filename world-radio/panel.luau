@@ -4,7 +4,6 @@
 
 local COUNTRIES_CACHE_AGE = 4 * 3600
 local STATIONS_PAGE = 40
-local COUNTRIES_PAGE = 50
 local TOP_COUNTRIES = 12
 local SEARCH_DEBOUNCE_MS = 350
 local FAV_ANIM_MS = 500
@@ -195,7 +194,6 @@ end
 local genreLoading = false
 
 local countriesExpanded = false
-local countriesShown = COUNTRIES_PAGE
 local genresExpanded = false
 local decadesExpanded = false
 
@@ -216,7 +214,6 @@ local allOffset = 0
 local allDone = false
 local allErr = false
 local allLoading = false
-local allCountryShown = COUNTRIES_PAGE
 
 local playingUuid = nil
 local playingName = ""
@@ -814,7 +811,6 @@ end
 local function openAllCountries()
   perf.page.allc = nil
   view = "all_countries"
-  allCountryShown = COUNTRIES_PAGE
   errorMessage = ""
   hoveredKey = nil
   render()
@@ -3271,7 +3267,6 @@ function onBack()
   allDone = false
   allErr = false
   allLoading = false
-  allCountryShown = COUNTRIES_PAGE
   errorMessage = ""
   hoveredKey = nil
   render()
