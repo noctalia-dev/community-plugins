@@ -1,0 +1,33 @@
+id = "foxtr0/protondb"
+name = "ProtonDB"
+version = "0.1.0"
+plugin_api = 61
+author = "foxtr0"
+license = "MIT"
+icon = "device-gamepad-2"
+description = "Search Steam games and check their Linux compatibility rating from ProtonDB."
+tags = ["gaming", "panel"]
+dependencies = []
+
+[[setting]]
+key = "max_results"
+type = "int"
+label_key = "settings.max_results.label"
+description_key = "settings.max_results.description"
+default = 12
+min = 5
+max = 25
+step = 1
+
+[[widget]]
+id = "widget"
+entry = "widget.luau"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 480
+height = 600
+placement = "floating"
+position = "center"
+keyboard_focus = "exclusive"

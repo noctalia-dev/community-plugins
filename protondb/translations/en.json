@@ -1,0 +1,201 @@
+{
+  "settings": {
+    "max_results": {
+      "label": "Maximum search results",
+      "description": "How many Steam games to list for each search."
+    }
+  },
+  "app": {
+    "title": "ProtonDB",
+    "tagline": "Linux compatibility for Steam games"
+  },
+  "widget": {
+    "tooltip": "Open ProtonDB"
+  },
+  "action": {
+    "close": "Close",
+    "back": "Back to results",
+    "refresh": "Refresh",
+    "refreshing": "Refreshing…",
+    "copy_id": "Copy App ID"
+  },
+  "search": {
+    "placeholder": "Search for a Steam game…",
+    "button_tooltip": "Search Steam",
+    "searching": "Searching Steam for “{query}”…",
+    "results_hint": "Select a game",
+    "footer": "Game data from the Steam Store and ProtonDB.",
+    "error": {
+      "title": "Search failed",
+      "unreachable": "Could not reach Steam. Check your connection and try again.",
+      "http": "Steam returned HTTP {status}.",
+      "bad_response": "Steam sent back an unexpected reply.",
+      "rejected": "Could not start the Steam search."
+    },
+    "retry": "Try again",
+    "no_results": {
+      "title": "No games found",
+      "body": "Nothing on Steam matched “{query}”. Check the spelling or try another name."
+    }
+  },
+  "results": {
+    "count": {
+      "one": "{count} matching game",
+      "other": "{count} matching games"
+    }
+  },
+  "empty": {
+    "title": "Find Linux compatibility ratings",
+    "body": "Search the Steam store, pick a game from the list, and see how it runs on Linux according to ProtonDB community reports.",
+    "step1": "Type a game name above",
+    "step2": "Choose it from the results",
+    "step3": "Read its ProtonDB score"
+  },
+  "result": {
+    "app_id": "Steam App {id}",
+    "app_fallback": "Steam App {id}",
+    "score_label": "ProtonDB tier",
+    "score": "{score}% compatibility score",
+    "loading": {
+      "title": "Checking ProtonDB…",
+      "body": "Fetching community reports for this game."
+    },
+    "stat": {
+      "best": "Best reported",
+      "trending": "Trending now",
+      "reports": "Reports",
+      "confidence": "Confidence"
+    },
+    "legend": "ProtonDB combines community reports into a score from 0 to 100%. Higher scores mean fewer issues running this game on Linux.",
+    "refreshing": "Refreshing in the background…",
+    "error": {
+      "title": "Couldn't load the rating",
+      "refresh_title": "Couldn't refresh the rating",
+      "unreachable": "Could not reach ProtonDB. Check your connection and try again.",
+      "http": "ProtonDB returned HTTP {status}.",
+      "bad_response": "ProtonDB sent back an unexpected reply.",
+      "rejected": "Could not start the ProtonDB request.",
+      "no_data": {
+        "title": "No ProtonDB rating yet",
+        "body": "This game has no community reports on ProtonDB right now."
+      }
+    }
+  },
+  "toast": {
+    "copied": "Copied Steam App ID {id}"
+  },
+  "tier": {
+    "platinum": "Platinum",
+    "gold": "Gold",
+    "silver": "Silver",
+    "bronze": "Bronze",
+    "borked": "Borked",
+    "unknown": "Unknown"
+  },
+  "confidence": {
+    "strong": "Strong",
+    "good": "Good",
+    "fair": "Fair",
+    "moderate": "Moderate",
+    "low": "Low",
+    "weak": "Weak",
+    "high": "High",
+    "unknown": "Unknown"
+  },
+  "reports": {
+    "heading": "Community reports",
+    "tab": {
+      "all": "ALL",
+      "pc": "PC",
+      "steam_deck": "STEAM DECK",
+      "chromeos": "CHROMEOS"
+    },
+    "device": {
+      "pc": "PC",
+      "steam_deck": "Steam Deck",
+      "chromeos": "ChromeOS"
+    },
+    "loading": "Loading community reports…",
+    "error": {
+      "title": "Couldn't load reports",
+      "unreachable": "Could not reach ProtonDB. Check your connection and try again.",
+      "http": "ProtonDB returned HTTP {status}.",
+      "bad_response": "ProtonDB sent back an unexpected reports list.",
+      "rejected": "Could not start the ProtonDB reports request."
+    },
+    "retry": "Try again",
+    "empty": {
+      "title": "No reports here yet",
+      "body": "No ProtonDB community reports exist for this platform yet."
+    },
+    "range": "Reports {from}–{to} of {total}",
+    "show_more": "Show more reports",
+    "loading_more": "Loading more reports…",
+    "recommended": "Recommended",
+    "not_recommended": "Not recommended",
+    "anonymous": "Steam user",
+    "count": {
+      "one": "{count} report",
+      "other": "{count} reports"
+    },
+    "hours_played": "{hours} h played",
+    "under_hour": "<1 h played",
+    "owned": "Owned",
+    "not_owned": "Not owned",
+    "ram": "{ram} RAM",
+    "launch_options": "Launch options",
+    "tweaked_tooltip": "Uses tweaks or launch options",
+    "proton": {
+      "version": "Proton {version}",
+      "experimental": "Proton Experimental",
+      "ge": "GE-Proton",
+      "ge_version": "GE-Proton {version}",
+      "custom": "Custom Proton",
+      "unknown": "Proton version unknown"
+    },
+    "field": {
+      "performance": "Performance",
+      "graphics": "Graphics",
+      "stability": "Stability",
+      "windowing": "Window",
+      "input": "Input",
+      "audio": "Audio",
+      "saving": "Save games",
+      "bugs": "Bugs",
+      "battery": "Battery",
+      "readability": "Readability",
+      "multiplayer": "Multiplayer",
+      "tinkering": "Tinkering",
+      "customizations": "Customizations",
+      "controls": "Controls",
+      "extra": "Extra notes"
+    },
+    "time": {
+      "just_now": "just now",
+      "minutes": {
+        "one": "1 minute ago",
+        "other": "{count} minutes ago"
+      },
+      "hours": {
+        "one": "1 hour ago",
+        "other": "{count} hours ago"
+      },
+      "days": {
+        "one": "1 day ago",
+        "other": "{count} days ago"
+      },
+      "weeks": {
+        "one": "1 week ago",
+        "other": "{count} weeks ago"
+      },
+      "months": {
+        "one": "1 month ago",
+        "other": "{count} months ago"
+      },
+      "years": {
+        "one": "1 year ago",
+        "other": "{count} years ago"
+      }
+    }
+  }
+}
