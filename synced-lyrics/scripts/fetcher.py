@@ -1702,6 +1702,12 @@ def _partial_payload(sources, checked, done):
     }
 
 
+def _is_untimed(result):
+    """True when several lines all start at 0s: plain text dressed up as synced lyrics."""
+    lines = result.get("lines") or []
+    return len(lines) > 1 and all(line.get("begin", 0) <= 0 for line in lines)
+
+
 def get_lyrics(title, artist, album="", preferred_source="auto",
                betterlyrics_key="", spicy_lyrics_key="", spotify_track_id="",
                spotify_client_id="", spotify_client_secret="", cache_dir=None,
@@ -1725,7 +1731,8 @@ def get_lyrics(title, artist, album="", preferred_source="auto",
     if not isinstance(cache_time, (int, float)):
         cache_time = 0
     age = time.time() - cache_time
-    sources = dict(cached.get("sources", {}))
+    # Drop untimed entries saved by earlier runs; a forced refresh would otherwise keep them.
+    sources = {name: src for name, src in cached.get("sources", {}).items() if not _is_untimed(src)}
 
     # Recently confirmed "no lyrics" - skip the whole fan-out for this recording.
     if not force_refresh and cached.get("negative") and age < CACHE_TTL_NEGATIVE_SEC:
@@ -1738,7 +1745,7 @@ def get_lyrics(title, artist, album="", preferred_source="auto",
         return _build_full_payload(sources, active, cached.get("checked_sources", []))
 
     # Legacy cache files that hold a single payload instead of per-source entries.
-    if cached.get("lines") and not sources:
+    if cached.get("lines") and not cached.get("sources") and not _is_untimed(cached):
         sources["local_cache"] = cached
 
     # Show whatever is already cached while the providers run.
@@ -1810,7 +1817,7 @@ def get_lyrics(title, artist, album="", preferred_source="auto",
                 except Exception as e:
                     sys.stderr.write(f"{name} worker notice: {e}\n")
                     continue
-                if res and res.get("lines"):
+                if res and res.get("lines") and not _is_untimed(res):
                     sources[name] = res
                     arrived = True
             if arrived:
