@@ -1,6 +1,6 @@
 # daybar
 
-Local-first daily activity tracker for **Noctalia Shell v5+** (`plugin_api = 31`).
+Local-first daily activity tracker for **Noctalia Shell v5+** (`plugin_api = 43`).
 Track daily study and work sessions from the top bar with a 100% native stacked
 bar chart, live second-by-second breakdowns, and one-click session controls —
 zero external dependencies, zero SVG redraw flicker, and restart-safe storage.
