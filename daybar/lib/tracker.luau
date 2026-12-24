@@ -438,7 +438,7 @@ end
 function M.palette()
     local primary = safeColor("primary", "#7aa2f7")
     local surface = safeColor("surface", "#1e1e2e")
-    local surfaceVar = safeColor("surface_variant", "#313244")
+    local surfaceVar = safeColor("surface_container", "#313244")
     local onSurface = safeColor("on_surface", "#cdd6f4")
     local isDark = true
     if type(noctalia) == "table" and type(noctalia.isDarkMode) == "function" then

@@ -5,6 +5,9 @@ plugin_api = 31
 description = "Local-first daily activity tracker with native stacked bar chart and one-click session controls."
 author = "zharfanfw"
 license = "MIT"
+icon = "chart-bar"
+dependencies = []
+tags = ["bar", "panel", "productivity", "time", "utility"]
 
 [[widget]]
 id = "widget"
