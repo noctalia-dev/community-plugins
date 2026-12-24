@@ -289,11 +289,11 @@ function poll()
       publish(snapshot, generation)
       return
     end
-    if noctalia.getConfig("taildrop_auto_receive") == true then
-      receiveTaildrop(false)
-    end
     readPrefs(snapshot, generation, function()
       publish(snapshot, generation)
+      if noctalia.getConfig("taildrop_auto_receive") == true then
+        receiveTaildrop(false)
+      end
     end)
   end, 10000)
   if not launched then
@@ -317,8 +317,8 @@ local function runThenRefresh(cmdline, okKey, failKey, subst)
   end, 30000)
 end
 
--- Taildrop receive: snapshot the target dir, run `tailscale file get`, then
--- diff to list what actually arrived. Requires operator mode
+-- Taildrop receive: run `tailscale file get` and list the files it reports as
+-- written. Requires operator mode
 -- (`sudo tailscale set --operator=$USER`) to run without root.
 -- Automatic runs (manual = false) stay quiet on an empty inbox and report a
 -- repeated failure only once.
@@ -334,31 +334,23 @@ function receiveTaildrop(manual)
     if receivePending then
       return
     end
-    local pre = {}
-    for _, f in (noctalia.listDir(target) or {}) do
-      pre[f] = true
-    end
-    receivePending = noctalia.runAsync(`{tsBin()} file get --conflict={shq(conflict)} {shq(target)}`, function(result)
+    receivePending = noctalia.runAsync(`{tsBin()} file get --verbose --conflict={shq(conflict)} {shq(target)}`, function(result)
       receivePending = false
-      if result.exitCode ~= 0 then
-        if manual or not failureNotified then
-          local err = trim(result.stderr)
-          noctalia.notifyError(noctalia.tr("toast.title"), err ~= "" and err or noctalia.tr("taildrop.failed"))
-        end
-        failureNotified = true
-        return
+      local failed = result.exitCode ~= 0
+      if failed and (manual or not failureNotified) then
+        local err = trim(result.stderr)
+        noctalia.notifyError(noctalia.tr("toast.title"), err ~= "" and err or noctalia.tr("taildrop.failed"))
       end
-      failureNotified = false
-      local fresh = {}
-      for _, f in (noctalia.listDir(target) or {}) do
-        if not pre[f] then
-          table.insert(fresh, f)
-        end
+      failureNotified = failed
+      local files = {}
+      -- wrote <name> as <path> (<size> bytes)
+      for name in result.stdout:gmatch("wrote [^\n]*/([^\n]+) %(%d+ bytes%)") do
+        table.insert(files, name)
       end
-      if #fresh > 0 then
+      if #files > 0 then
         noctalia.notify(noctalia.tr("toast.title"),
-          `{noctalia.tr("taildrop.received", { count = #fresh, dir = target })}\n{table.concat(fresh, "\n")}`)
-      elseif manual then
+          `{noctalia.tr("taildrop.received", { count = #files, dir = target })}\n{table.concat(files, "\n")}`)
+      elseif manual and not failed then
         noctalia.notify(noctalia.tr("toast.title"), noctalia.tr("taildrop.none"))
       end
     end, 60000)
