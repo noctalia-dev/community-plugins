@@ -7,7 +7,7 @@ a panel.
 
 ![SongRec panel](thumbnail.webp)
 
-<video controls src="runtime.mp4" aria-label="SongRec runtime demo"></video>
+[Watch the runtime demo](runtime.mp4)
 
 ## Plugin
 
