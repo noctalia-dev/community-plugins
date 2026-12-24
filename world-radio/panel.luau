@@ -4,7 +4,6 @@
 
 local COUNTRIES_CACHE_AGE = 4 * 3600
 local STATIONS_PAGE = 40
-local COUNTRIES_PAGE = 50
 local TOP_COUNTRIES = 12
 local SEARCH_DEBOUNCE_MS = 350
 local FAV_ANIM_MS = 500
@@ -17,7 +16,9 @@ local USER_AGENT = "nilsonlinux/world-radio/1.2.0"
 local perf = {
   rowsPerPage = 40,     -- station rows built in a single render
   maxDownloads = 3,     -- favicon downloads in flight
-  renderEveryMs = 150,  -- coalesced redraws and mini player animation
+  renderEveryMs = 150,  -- mini player animation while playing
+  dirtyEveryMs = 50,    -- coalesced redraws (hover, finished downloads)
+  countriesPerPage = 30,
   active = 0,
   queue = {},
   page = {},            -- current page per view
@@ -193,7 +194,6 @@ end
 local genreLoading = false
 
 local countriesExpanded = false
-local countriesShown = COUNTRIES_PAGE
 local genresExpanded = false
 local decadesExpanded = false
 
@@ -214,7 +214,6 @@ local allOffset = 0
 local allDone = false
 local allErr = false
 local allLoading = false
-local allCountryShown = COUNTRIES_PAGE
 
 local playingUuid = nil
 local playingName = ""
@@ -810,8 +809,8 @@ local function openAllStations()
 end
 
 local function openAllCountries()
+  perf.page.allc = nil
   view = "all_countries"
-  allCountryShown = COUNTRIES_PAGE
   errorMessage = ""
   hoveredKey = nil
   render()
@@ -1925,7 +1924,7 @@ local function statCard(label, value, onClick)
     props.onClick = onClick
     props.onHover = function(isHovering)
       hoveredKey = isHovering and key or nil
-      render()
+      perf.requestRender()
     end
   end
   return ui.column(props, {
@@ -1966,7 +1965,7 @@ local function countryCard(c)
     onClick     = function() selectCountry(c.iso, c.name) end,
     onHover     = function(isHovering)
       hoveredKey = isHovering and key or nil
-      render()
+      perf.requestRender()
     end,
   }, {
     ui.column({ width = 28, height = 28, radius = 7, fill = "surface_container/0.65", align = "center", justify = "center" }, { flagInner }),
@@ -1998,7 +1997,7 @@ local function countryRow(c)
     onClick = function() selectCountry(c.iso, c.name) end,
     onHover = function(isHovering)
       hoveredKey = isHovering and key or nil
-      render()
+      perf.requestRender()
     end,
   }, {
     flagWidget,
@@ -2023,7 +2022,7 @@ local function genreChip(g)
     onClick = function() selectGenre(g) end,
     onHover = function(isHovering)
       hoveredKey = isHovering and key or nil
-      render()
+      perf.requestRender()
     end,
   }, {
     ui.glyph({ name = g.icon, size = 11, color = isActive and "primary" or "outline_variant" }),
@@ -2173,9 +2172,7 @@ renderDashboard = function()
             fill        = "surface_container/0.5",
             onClick     = function()
               countriesExpanded = not countriesExpanded
-              if countriesExpanded then
-                countriesShown = COUNTRIES_PAGE
-              end
+              perf.page.dash = nil
               render()
             end,
           }, {
@@ -2183,22 +2180,11 @@ renderDashboard = function()
             ui.glyph({ name = countriesExpanded and "chevron-up" or "chevron-down", size = 14, color = "outline_variant" }),
           }))
           if countriesExpanded then
-            local last = math.min(#countries, TOP_COUNTRIES + countriesShown)
-            for i = TOP_COUNTRIES + 1, last do
-              table.insert(scrollChildren, countryRow(countries[i]))
+            local rest = {}
+            for i = TOP_COUNTRIES + 1, #countries do
+              table.insert(rest, countries[i])
             end
-            if last < #countries then
-              table.insert(scrollChildren, ui.button({
-                text         = tr("panel.load_more"),
-                variant      = "secondary",
-                controlSize  = "md",
-                contentAlign = "center",
-                onClick      = function()
-                  countriesShown = countriesShown + COUNTRIES_PAGE
-                  render()
-                end,
-              }))
-            end
+            perf.addCountries(scrollChildren, "dash", rest, countryRow)
           end
         end
       end
@@ -2212,14 +2198,12 @@ renderDashboard = function()
       if #matches == 0 then
         table.insert(scrollChildren, centeredLabel(tr("panel.countries_empty")))
       else
-        for _, c in ipairs(matches) do
-          table.insert(scrollChildren, countryRow(c))
-        end
+        perf.addCountries(scrollChildren, "dash", matches, countryRow)
       end
     end
   end
 
-  table.insert(children, ui.scroll({ gap = 8, flexGrow = 1 }, scrollChildren))
+  table.insert(children, ui.scroll({ key = "dash-" .. (perf.page.dash or 1), gap = 8, flexGrow = 1 }, scrollChildren))
 
   return children
 end
@@ -2352,6 +2336,37 @@ local function stationRow(s, sourceView)
       perf.requestRender()
     end,
   }, parts)
+end
+
+-- Adds one page of country rows (plus a pager) to `target`.
+function perf.addCountries(target, pageKey, list, rowFn)
+  local total = #list
+  local per = perf.countriesPerPage
+  local pages = math.max(1, math.ceil(total / per))
+  local page = math.min(perf.page[pageKey] or 1, pages)
+  perf.page[pageKey] = page
+  for i = (page - 1) * per + 1, math.min(page * per, total) do
+    table.insert(target, rowFn(list[i]))
+  end
+  if pages > 1 then
+    table.insert(target, ui.row({ gap = 8, align = "center", justify = "center" }, {
+      ui.button({
+        glyph = "chevron-left", variant = "secondary", controlSize = "md", enabled = page > 1,
+        onClick = function()
+          perf.page[pageKey] = page - 1
+          render()
+        end,
+      }),
+      ui.label({ text = tostring(page) .. " / " .. tostring(pages), fontSize = 11, color = "outline_variant" }),
+      ui.button({
+        glyph = "chevron-right", variant = "secondary", controlSize = "md", enabled = page < pages,
+        onClick = function()
+          perf.page[pageKey] = page + 1
+          render()
+        end,
+      }),
+    }))
+  end
 end
 
 -- Adds one page of station rows, plus a pager when there is more to show.
@@ -2564,13 +2579,11 @@ renderCountrySearch = function()
       if #matches == 0 then
         table.insert(scrollChildren, centeredLabel(tr("panel.countries_empty")))
       else
-        for _, c in ipairs(matches) do
-          table.insert(scrollChildren, countryRow(c))
-        end
+        perf.addCountries(scrollChildren, "csearch", matches, countryRow)
       end
     end
   end
-  table.insert(children, ui.scroll({ gap = 2, flexGrow = 1 }, scrollChildren))
+  table.insert(children, ui.scroll({ key = "csearch-" .. (perf.page.csearch or 1), gap = 2, flexGrow = 1 }, scrollChildren))
 
   return children
 end
@@ -2609,7 +2622,7 @@ renderAllCountries = function()
     ui.glyph({ name = "world", size = 16, color = "primary" }),
     ui.column({ flexGrow = 1, gap = 0 }, {
       ui.label({ text = tr("panel.all_countries_title"), fontSize = 15, fontWeight = "bold", maxLines = 1 }),
-      ui.label({ text = tr("panel.all_countries_subtitle", { shown = tostring(math.min(allCountryShown, total)), total = tostring(total) }), fontSize = 11, color = "outline_variant" }),
+      ui.label({ text = tr("panel.all_countries_subtitle", { shown = tostring(math.min((perf.page.allc or 1) * perf.countriesPerPage, total)), total = tostring(total) }), fontSize = 11, color = "outline_variant" }),
     }),
   }))
 
@@ -2622,24 +2635,10 @@ renderAllCountries = function()
     if #countries == 0 then
       table.insert(scrollChildren, centeredLabel(tr("panel.countries_empty")))
     else
-      for i = 1, math.min(allCountryShown, #countries) do
-        table.insert(scrollChildren, countryRow(countries[i]))
-      end
+      perf.addCountries(scrollChildren, "allc", countries, countryRow)
     end
   end
-  table.insert(children, ui.scroll({ gap = 2, flexGrow = 1 }, scrollChildren))
-  if countries ~= nil and allCountryShown < #countries then
-    table.insert(children, ui.button({
-      text         = tr("panel.load_more"),
-      variant      = "secondary",
-      controlSize  = "md",
-      contentAlign = "center",
-      onClick      = function()
-        allCountryShown = math.min(#countries, allCountryShown + COUNTRIES_PAGE)
-        render()
-      end,
-    }))
-  end
+  table.insert(children, ui.scroll({ key = "allc-" .. (perf.page.allc or 1), gap = 2, flexGrow = 1 }, scrollChildren))
 
   return children
 end
@@ -2713,7 +2712,7 @@ local function customRow(s, index)
     borderWidth = (isHovered or isPlaying) and 1 or 0,
     onHover = function(isHovering)
       hoveredKey = isHovering and key or nil
-      render()
+      perf.requestRender()
     end,
   }, parts)
 end
@@ -3268,10 +3267,23 @@ function onBack()
   allDone = false
   allErr = false
   allLoading = false
-  allCountryShown = COUNTRIES_PAGE
   errorMessage = ""
   hoveredKey = nil
   render()
+end
+
+-- mpv is started detached so it can outlive the panel (and a shell restart),
+-- but turning the plugin off or removing it must not leave it playing.
+function onExit(_signal, reason)
+  if reason ~= "disable" and reason ~= "uninstall" then
+    return
+  end
+  local pidFile = shellQuote(getDataDir() .. "/player.pid")
+  noctalia.runAsync(
+    "pid=$(cat " .. pidFile .. " 2>/dev/null); "
+    .. "case \"$(cat /proc/$pid/comm 2>/dev/null)\" in mpv|ffplay) kill \"$pid\" 2>/dev/null;; esac"
+  )
+  pcall(clearPlayingState)
 end
 
 function onStop()
@@ -3286,6 +3298,7 @@ function onOpenFavorites()
 end
 
 function onSearchCountries(value)
+  perf.page.csearch = nil
   query = value or ""
   render()
 end
@@ -3324,6 +3337,7 @@ function onOpenGlobalSearch()
 end
 
 function onOpenCountrySearch()
+  perf.page.csearch = nil
   view = "country_search"
   errorMessage = ""
   query = ""
@@ -3408,7 +3422,10 @@ function onFrameTick(_deltaMs)
   end
   -- The dashboard count-up runs at full rate. Everything else (mini player,
   -- finished downloads, hover) is rate limited, as each render rebuilds the list.
-  if pulseStart >= 0 or ((playingUuid ~= nil or perf.dirty) and nowMs - perf.lastRender >= perf.renderEveryMs) then
+  local since = nowMs - perf.lastRender
+  if pulseStart >= 0
+    or (perf.dirty and since >= perf.dirtyEveryMs)
+    or (playingUuid ~= nil and since >= perf.renderEveryMs) then
     render()
   end
   if favAnimUuid == nil and playingUuid == nil and pulseStart < 0 and not perf.dirty then
