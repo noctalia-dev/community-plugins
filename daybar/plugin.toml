@@ -1,9 +1,9 @@
-id = "zharfan/daybar"
+id = "zharfanfw/daybar"
 name = "daybar"
 version = "0.1.0"
 plugin_api = 31
 description = "Local-first daily activity tracker with native stacked bar chart and one-click session controls."
-author = "zharfan"
+author = "zharfanfw"
 license = "MIT"
 
 [[widget]]

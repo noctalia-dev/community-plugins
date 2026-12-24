@@ -33,8 +33,8 @@ Track your daily study and work sessions right from the top bar with a **100% na
 
 ### From Community Plugins
 
-1. Enable **daybar** (`zharfan/daybar`) in **Settings → Plugins**.
-2. Open **Settings → Bar**, choose a section (`left`, `center`, or `right`), and add **`zharfan/daybar:widget`**.
+1. Enable **daybar** (`zharfanfw/daybar`) in **Settings → Plugins**.
+2. Open **Settings → Bar**, choose a section (`left`, `center`, or `right`), and add **`zharfanfw/daybar:widget`**.
 
 ### Local Development
 
@@ -44,23 +44,23 @@ ln -sfn /path/to/daybar ~/.local/share/noctalia-local-plugins/daybar
 
 noctalia msg plugins source add dev path ~/.local/share/noctalia-local-plugins
 noctalia msg plugins update dev
-noctalia msg plugins enable zharfan/daybar
+noctalia msg plugins enable zharfanfw/daybar
 ```
 
-Add `zharfan/daybar:widget` to your bar via **Settings → Bar**.
+Add `zharfanfw/daybar:widget` to your bar via **Settings → Bar**.
 
 ## Keybind / IPC
 
 Toggle the panel from any compositor keybind (e.g. Niri):
 
 ```bash
-noctalia msg panel-toggle zharfan/daybar:panel
+noctalia msg panel-toggle zharfanfw/daybar:panel
 ```
 
 Example Niri binding:
 
 ```kdl
-Mod+Shift+T { spawn "noctalia" "msg" "panel-toggle" "zharfan/daybar:panel"; }
+Mod+Shift+T { spawn "noctalia" "msg" "panel-toggle" "zharfanfw/daybar:panel"; }
 ```
 
 ## Controls Reference

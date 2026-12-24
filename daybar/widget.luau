@@ -3,7 +3,7 @@
 
 local tracker = require("./lib/tracker.luau")
 
-local PANEL_ID = "zharfan/daybar:panel"
+local PANEL_ID = "zharfanfw/daybar:panel"
 local lastSignature = ""
 
 local function stateGlyph(state)
