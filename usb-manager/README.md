@@ -137,7 +137,10 @@ so that a passphrase never ends up in a command line or in shell history.
   can unmount and power off a drive faster than the scan interval, so the
   drive goes from mounted to gone between two scans: before warning, the
   plugin looks in the udisks2 journal for a power-off of that drive since it
-  was last seen mounted, and stays silent if there is one.
+  was last seen mounted, and stays silent if there is one. It looks a few
+  seconds after the drive drops out of the scan, because the drive can vanish
+  while udisks2 is still powering it off, before the power-off is logged; a
+  drive that is back by then is not reported.
 - **Busy drives**: when a volume is in use, unmounting fails and the
   notification names the processes that hold it (for example
   `zsh (PID 4242)`, a terminal still sitting in a folder of the drive); close

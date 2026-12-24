@@ -1277,6 +1277,7 @@ def _select_best_source(sources, preferred_source):
     # 2. Otherwise, prefer by quality: syllable > word > line
     for granularity in ("syllable", "word"):
         for candidate in ("amll_ttml", "kugou_krc", "parsenix", "spicylyrics", "binimum", "lyricsplus", "betterlyrics", "unison", "qqmusic", "lrclib"):
+
             if candidate in sources and sources[candidate].get("type") == granularity:
                 return candidate
 

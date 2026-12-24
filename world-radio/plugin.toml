@@ -1,6 +1,6 @@
 id          = "nilsonlinux/world-radio"
 name        = "World Radio"
-version     = "1.4.0"
+version     = "1.4.1"
 plugin_api  = 43
 author      = "Nilsonlinux"
 license     = "MIT"
