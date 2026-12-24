@@ -22,12 +22,18 @@ id = "panel"
 entry = "panel.luau"
 width = 480
 height = 600
+placement = "floating"
+position = "auto"
+open_near_click = true
 
 [[panel]]
 id = "settings"
 entry = "settings.luau"
 width = 480
 height = 580
+placement = "floating"
+position = "auto"
+open_near_click = true
 
 [[layer]]
 id = "banner"
