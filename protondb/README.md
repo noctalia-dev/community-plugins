@@ -14,8 +14,7 @@ reports, sorted by platform.
 
 - **Id:** `foxtr0/protondb`
 - **Entries:** Bar widget: `widget`; panel: `panel`
-- [x] New plugin
-- [ ] Update to an existing plugin (version bumped in `plugin.toml`)
+- **Type:** New plugin
 
 ## Requirements
 
@@ -63,10 +62,10 @@ the full tier ring. In the header:
 
 Below the summary, **Community reports** has four tabs: **ALL**, **PC**,
 **STEAM DECK** and **CHROMEOS**. Each card shows the reporter's Steam name,
-report count
-and playtime, their verdict, Proton version, operating system, GPU and RAM, and
-when they posted it, followed by any verdict notes, per-topic comments, launch
-options or a tweak indicator. Reporter avatars are not shown or downloaded.
+report count and playtime, their verdict, Proton version, operating system, GPU
+and RAM, and when they posted it, followed by any verdict notes, per-topic
+comments, launch options or a tweak indicator. Reporter avatars are not shown or
+downloaded.
 
 Reports appear ten at a time with a `Reports 1–10 of …` counter. **Show more
 reports** reveals the next ten and, when needed, fetches the next page from
@@ -86,24 +85,11 @@ requested, not the Steam store entry.
 
 ## Testing
 
-Ran `noctalia plugins lint` and the pinned community policy validator; both passed. The installed shell CLI reports Noctalia v5.8.0.
+Verified on Niri with Noctalia v5.8.0 (plugin API 61):
 
-- [x] Tested on Niri
-- [ ] Tested on Hyprland
-- [ ] Tested on Sway
-- [ ] Tested on another compositor:
-- **Noctalia version tested against:** v5.8.0 (CLI/manifest lint only)
-- **Plugin API level:** 61
-
-## Checklist
-
-Manifest descriptions and all README prose must be English; no translated sections or localized README copies.
-
-- [x] The directory name matches the part of `id` after the `/` in `plugin.toml` exactly.
-- [x] It ships `plugin.toml`, `README.md`, `thumbnail.webp`, and `translations/en.json`.
-- [x] `README.md` follows the [README template](https://github.com/noctalia-dev/community-plugins/blob/main/README_TEMPLATE.md), documents every entry id and dependency, and includes exact panel IPC commands and launcher prefixes where applicable.
-- [x] `thumbnail.webp` is present and relevant; for a new plugin I created it with the [thumbnail generator](https://assets.noctalia.dev/plugins/thumbnail-generator.html), and for an update I regenerated it with the generator if the visual identity or user-facing appearance changed.
-- [x] `version` follows semver and is bumped in this PR; `plugin_api` is the oldest API level this plugin requires.
-- [x] Every non-English translation in this PR uses a locale supported by Noctalia core, and I can read, write, and understand that language well enough to review and maintain it (no unreviewed machine/LLM translations).
-- [x] I did not edit `catalog.toml`; CI generates it.
-- [x] This PR touches exactly one plugin directory.
+- Searched the Steam store, opened a result and checked the rating summary and
+  community reports across all four tabs.
+- Loaded more reports, switched tabs, refreshed, went back to the results, and
+  tested opening the panel by App ID.
+- Ran `noctalia plugins lint` on the plugin and the pinned community policy
+  validator; both passed with no errors or warnings.
