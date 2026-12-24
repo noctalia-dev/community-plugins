@@ -1,6 +1,6 @@
 id = "kaler/synced-lyrics"
 name = "Synced Lyrics"
-version = "1.2.4"
+version = "1.2.5"
 plugin_api = 43
 author = "kaler"
 license = "MIT"
@@ -114,6 +114,7 @@ options = [
   { value = "lyricsplus", label_key = "settings.preferred-source.options.lyricsplus" },
   { value = "betterlyrics", label_key = "settings.preferred-source.options.betterlyrics" },
   { value = "unison", label_key = "settings.preferred-source.options.unison" },
+  { value = "qqmusic", label_key = "settings.preferred-source.options.qqmusic" },
   { value = "lrclib", label_key = "settings.preferred-source.options.lrclib" },
 ]
 
