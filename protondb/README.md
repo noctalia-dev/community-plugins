@@ -6,9 +6,9 @@ reports, sorted by platform.
 
 ## Screenshots
 
-| Rating summary | Community reports |
-| --- | --- |
-| ![ProtonDB rating summary for Elden Ring](screenshots/panel-summary.png) | ![Community reports for Elden Ring](screenshots/panel-reports.png) |
+| Search results | Rating summary | Community reports |
+| --- | --- | --- |
+| ![Steam search results in ProtonDB](screenshots/search-results.png) | ![ProtonDB rating summary for Elden Ring](screenshots/panel-summary.png) | ![Community reports for Elden Ring](screenshots/panel-reports.png) |
 
 ## Plugin
 
