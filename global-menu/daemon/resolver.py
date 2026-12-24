@@ -466,7 +466,8 @@ class GtkProbe(object):
             self._neg_cache[bus_name] = time.time()
             return None
 
-        app_path = '/' + bus_name.replace('.', '/')
+        # GApplication maps '-' to '_': D-Bus object paths do not allow '-'
+        app_path = '/' + bus_name.replace('.', '/').replace('-', '_')
         if not self._introspectable(bus_name, app_path):
             self._neg_cache[bus_name] = time.time()
             return None
@@ -537,5 +538,6 @@ class GtkProbe(object):
             obj = self.session.get_object(bus_name, path)
             iface = dbus.Interface(obj, INTROSPECT_IFACE)
             return str(iface.Introspect(timeout=2))
-        except dbus.exceptions.DBusException:
+        except (dbus.exceptions.DBusException, ValueError):
+            # ValueError: the app id yields an invalid object path
             return None

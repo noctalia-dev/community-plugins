@@ -445,4 +445,32 @@ assert [c[1] for c in calls if c[0] == 'manager'] == ['Reboot', 'PowerOff'], cal
 assert [c[1] for c in calls if c[0] == 'bus'] == ['system', 'system'], calls
 print('login1 session actions OK: system bus, correct methods/signatures')
 
+# --- GTK probe: app ids that are not valid object paths as they stand --------
+class GtkBus(object):
+    def __init__(self):
+        self.paths = []
+
+    def get_object(self, service, path):
+        if '-' in path:
+            raise ValueError('Invalid object path %r' % path)
+        self.paths.append(path)
+        return types.SimpleNamespace(NameHasOwner=lambda name, **kw: True)
+
+
+gtk_dbus = types.SimpleNamespace(
+    Interface=lambda obj, iface: types.SimpleNamespace(
+        Introspect=lambda **kw: '<node/>'),
+    exceptions=types.SimpleNamespace(DBusException=DBusException))
+original_dbus = resolver.dbus
+resolver.dbus = gtk_dbus
+try:
+    bus = GtkBus()
+    probe = resolver.GtkProbe(bus)
+    assert probe.discover('org.kde.polkit-kde-authentication-agent-1') is None
+    assert '/org/kde/polkit_kde_authentication_agent_1' in bus.paths, bus.paths
+    assert probe._introspect('org.test.App', '/org/test/in-valid') is None
+finally:
+    resolver.dbus = original_dbus
+print('GTK probe OK: hyphenated app id, invalid object path')
+
 print('ALL DAEMON TESTS PASSED')
