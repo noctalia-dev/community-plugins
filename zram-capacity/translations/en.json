@@ -1,0 +1,26 @@
+{
+  "format": {
+    "gib": "{value} GiB",
+    "used_total": "{used} / {total} GiB"
+  },
+  "metrics": {
+    "physical": "Physical RAM",
+    "zram_ram": "RAM used by zram",
+    "saved": "RAM saved by zram",
+    "ratio": "Compression ratio",
+    "estimated_capacity": "Estimated capacity",
+    "effective_usage": "Effective usage"
+  },
+  "status": {
+    "memory_unavailable": "Could not read physical memory statistics.",
+    "unavailable": "Stats unavailable",
+    "no_zram": "No active zram swap",
+    "no_sample": "No sample yet"
+  },
+  "settings": {
+    "refresh_seconds": {
+      "label": "Refresh interval",
+      "description": "How often to update the widget, in seconds."
+    }
+  }
+}
