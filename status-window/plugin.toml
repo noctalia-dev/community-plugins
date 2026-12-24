@@ -1,0 +1,49 @@
+id = "ebadshelby/status-window"
+name = "Status Window"
+version = "1.0.0"
+plugin_api = 43
+author = "ebadshelby"
+license = "MIT"
+icon = "swords"
+dependencies = ["python3"]
+tags = ["bar", "panel", "service", "productivity", "gaming"]
+description = "Manhwa-style RPG status window with customizable stats, radar chart, quests, habits, and consistency heatmap."
+
+[[service]]
+id = "engine"
+entry = "service.luau"
+
+[[widget]]
+id = "bar"
+entry = "widget.luau"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 480
+height = 600
+placement = "floating"
+position = "auto"
+open_near_click = true
+
+[[panel]]
+id = "settings"
+entry = "settings.luau"
+width = 480
+height = 580
+placement = "floating"
+position = "auto"
+open_near_click = true
+
+[[layer]]
+id = "banner"
+entry = "banner.luau"
+layer = "overlay"
+anchors = ["top"]
+width = 480
+height = 128
+margins = { top = 36 }
+keyboard = "none"
+click_through = true
+output = "focused"
+visible = false
