@@ -1,0 +1,12 @@
+{
+	"settings": {
+		"request_timeout": {
+			"label": "Listen time (seconds)",
+			"description": "How long one recognition listens before it gives up. Longer values find more songs but hold the button longer."
+		},
+		"show_title": {
+			"label": "Show song title on the bar",
+			"description": "Show the last recognized title next to the bar icon. Turn it off to show the icon alone."
+		}
+	}
+}

@@ -1,0 +1,47 @@
+# SongRec — identify the song playing on your speakers from the bar.
+# Runs the `songrec` CLI once per click and shows the cover art, artist and a
+# history list in a panel.
+
+id = "nakedlittlezombie/songrec"
+name = "SongRec"
+version = "0.2.0"
+plugin_api = 43
+author = "nakedlittlezombie"
+license = "MIT"
+icon = "music"
+description = "Identify the song playing on your speakers with SongRec, then show its cover art, artist and history."
+tags = ["bar", "panel", "service", "audio", "music", "media", "recording"]
+dependencies = ["songrec", "pactl", "xdg-open"]
+
+[[setting]]
+key = "request_timeout"
+type = "int"
+advanced = true
+label_key = "settings.request_timeout.label"
+description_key = "settings.request_timeout.description"
+default = 20
+min = 5
+max = 60
+
+[[service]]
+id = "engine"
+entry = "service.luau"
+
+[[widget]]
+id = "bar"
+entry = "widget.luau"
+
+  [[widget.setting]]
+  key = "show_title"
+  type = "bool"
+  label_key = "settings.show_title.label"
+  description_key = "settings.show_title.description"
+  default = true
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 430
+height = 500
+placement = "floating"
+position = "center"
