@@ -193,7 +193,7 @@ local QUALITY_RANK = { syllable = 3, word = 2, line = 1 }
 -- Tie-break within a quality tier. Earlier = preferred.
 local PROVIDER_PRIORITY = {
   "amll_ttml", "kugou_krc", "parsenix", "spicylyrics", "binimum",
-  "lyricsplus", "betterlyrics", "unison", "lrclib", "local_cache",
+  "lyricsplus", "betterlyrics", "unison", "qqmusic", "lrclib", "local_cache",
 }
 
 local PARTIAL_POLL_MS = 500

@@ -22,6 +22,7 @@ import html
 import hashlib
 import base64
 import difflib
+import random
 import time
 import unicodedata
 import xml.etree.ElementTree as ET
@@ -438,6 +439,10 @@ def parse_qrc(qrc_text, source_name="QQ Music"):
             if timed:
                 syllables.append(timed)
                 text_parts.append(segment.group(1))
+            elif syllables and segment.group(1):
+                # A space that QRC stores as its own timed segment: attach it to the previous word.
+                syllables[-1]["space"] = True
+                text_parts.append(segment.group(1))
         if not syllables:
             plain = content.strip()
             if plain:
@@ -539,6 +544,24 @@ _DES_SBOXES = tuple(tuple(int(value, 16) for value in box.replace(" ", "")) for 
 ))
 
 
+# QQ Music's QRC cipher is Triple-DES on top of a *modified* DES. Compared with the textbook
+# algorithm above it differs in three ways (plain DES output is garbage for QRC):
+#   1. blocks and keys are read as two little-endian 32-bit words, i.e. the bytes inside each
+#      4-byte half are reversed before/after the cipher;
+#   2. S-box 2 (index 23) and S-box 4 (index 53) each hold a different value;
+#   3. PC-2 reads the key schedule's "D" half one bit position later than standard DES does.
+def _qq_patched_sboxes():
+    boxes = [list(box) for box in _DES_SBOXES]
+    boxes[1][23] = 15
+    boxes[3][53] = 10
+    return tuple(tuple(box) for box in boxes)
+
+
+_QQ_SBOXES = _qq_patched_sboxes()
+_QRC_KEY = b"!@#)(*$%123ZXC!@!@#)(NHL"
+_qrc_schedules = None
+
+
 def _des_permute(value, table, input_bits):
     result = 0
     for position in table:
@@ -546,87 +569,122 @@ def _des_permute(value, table, input_bits):
     return result
 
 
-def _des_round_keys(key):
-    selected = _des_permute(int.from_bytes(key, "big"), _DES_PC1, 64)
-    left, right = selected >> 28, selected & 0x0fffffff
+def _swap_words(data):
+    """Reverse the bytes inside each 4-byte half of an 8-byte block."""
+    return data[3::-1] + data[7:3:-1]
+
+
+def _qq_round_keys(key):
+    """Round keys for QQ's DES variant (standard PC-1, shifts and PC-2 apart from the D-half offset)."""
+    bits = int.from_bytes(key, "big")
+
+    def load(table):
+        value = 0
+        for index, position in enumerate(table):
+            value |= ((bits >> (64 - position)) & 1) << (31 - index)
+        return value
+
+    left, right = load(_DES_PC1[:28]), load(_DES_PC1[28:])
     keys = []
     for shift in _DES_SHIFTS:
-        left = ((left << shift) | (left >> (28 - shift))) & 0x0fffffff
-        right = ((right << shift) | (right >> (28 - shift))) & 0x0fffffff
-        keys.append(_des_permute((left << 28) | right, _DES_PC2, 56))
+        left = ((left << shift) | (left >> (28 - shift))) & 0xfffffff0
+        right = ((right << shift) | (right >> (28 - shift))) & 0xfffffff0
+        # PC-2 reads the D half one bit position later than standard DES does.
+        keys.append(_des_permute(((left >> 4) << 28) | (((right >> 4) << 1) & 0x0fffffff), _DES_PC2, 56))
     return keys
 
 
-def _des_block(block, key, decrypt=False):
-    subkeys = _des_round_keys(key)
-    if decrypt:
-        subkeys.reverse()
-    state = _des_permute(int.from_bytes(block, "big"), _DES_IP, 64)
+def _des_core(state, subkeys, sboxes=_DES_SBOXES):
+    """Run one DES pass over a 64-bit integer using precomputed round keys."""
+    state = _des_permute(state, _DES_IP, 64)
     left, right = state >> 32, state & 0xffffffff
     for subkey in subkeys:
         mixed = _des_permute(right, _DES_E, 32) ^ subkey
         substituted = 0
-        for index, box in enumerate(_DES_SBOXES):
+        for index, box in enumerate(sboxes):
             chunk = (mixed >> (42 - index * 6)) & 0x3f
             row = ((chunk & 0x20) >> 4) | (chunk & 1)
-            column = (chunk >> 1) & 0x0f
-            substituted = (substituted << 4) | box[row * 16 + column]
-        right, left = left ^ _des_permute(substituted, _DES_P, 32), right
-    final = _des_permute((right << 32) | left, _DES_FP, 64)
-    return final.to_bytes(8, "big")
+            substituted = (substituted << 4) | box[row * 16 + ((chunk >> 1) & 0x0f)]
+        left, right = right, left ^ _des_permute(substituted, _DES_P, 32)
+    return _des_permute((right << 32) | left, _DES_FP, 64)
 
 
-def _qq_qrc_decrypt_hex(value):
-    import zlib
-    key = b"!@#)(*$%123ZXC!@!@#)(NHL"
-    if not value or len(value) % 16 or not re.fullmatch(r"[0-9a-fA-F]+", value):
+def _qrc_decrypt_schedules():
+    """Key schedules for QRC's 3DES decrypt (D-E-D with key parts 3, 2, 1), built once."""
+    global _qrc_schedules
+    if _qrc_schedules is None:
+        parts = [_swap_words(_QRC_KEY[offset:offset + 8]) for offset in (16, 8, 0)]
+        schedules = [_qq_round_keys(part) for part in parts]
+        schedules[0].reverse()   # decrypt
+        schedules[2].reverse()   # decrypt
+        _qrc_schedules = schedules
+    return _qrc_schedules
+
+
+def _qrc_decrypt_bytes(encrypted):
+    if not encrypted or len(encrypted) % 8:
         return None
-    try:
-        encrypted = bytes.fromhex(value)
-    except ValueError:
-        return None
-    decrypted = bytearray()
+    first, second, third = _qrc_decrypt_schedules()
+    out = bytearray()
     for offset in range(0, len(encrypted), 8):
-        block = encrypted[offset:offset + 8]
-        block = _des_block(block, key[16:24], decrypt=True)
-        block = _des_block(block, key[8:16])
-        block = _des_block(block, key[0:8], decrypt=True)
-        decrypted.extend(block)
+        state = int.from_bytes(_swap_words(encrypted[offset:offset + 8]), "big")
+        state = _des_core(state, first, _QQ_SBOXES)
+        state = _des_core(state, second, _QQ_SBOXES)
+        state = _des_core(state, third, _QQ_SBOXES)
+        out += _swap_words(state.to_bytes(8, "big"))
+    return bytes(out)
+
+
+def _inflate_text(data):
+    import zlib
     for window in (zlib.MAX_WBITS, -zlib.MAX_WBITS, 16 + zlib.MAX_WBITS):
         try:
-            return zlib.decompress(decrypted, window).decode("utf-8-sig")
+            return zlib.decompress(data, window).decode("utf-8-sig")
         except (zlib.error, UnicodeDecodeError):
             continue
     return None
 
 
+def _qq_qrc_decrypt_hex(value):
+    if not value or len(value) % 16 or not re.fullmatch(r"[0-9a-fA-F]+", value):
+        return None
+    try:
+        decrypted = _qrc_decrypt_bytes(bytes.fromhex(value))
+    except ValueError:
+        return None
+    return _inflate_text(decrypted) if decrypted else None
+
+
 def _decode_qq_qrc(value):
-    """Decode QQ's base64-wrapped, Triple-DES encrypted QRC payload."""
-    import zlib
+    """Return QRC/LRC text from QQ's lyric field, or None when it can't be decoded.
+
+    The field is plain text, hex of encrypted+zlib data, or base64 of either of those."""
     if not value:
-        return ""
-    text = value.decode("ascii", errors="ignore") if isinstance(value, bytes) else str(value).strip()
-    if text.lstrip().startswith("["):
+        return None
+    text = value.decode("ascii", errors="ignore").strip() if isinstance(value, bytes) else str(value).strip()
+    if text.lstrip().startswith(("[", "<")):
         return text
     if len(text) % 16 == 0 and re.fullmatch(r"[0-9a-fA-F]+", text):
-        decrypted = _qq_qrc_decrypt_hex(text)
-        return decrypted if decrypted is not None else text
+        return _qq_qrc_decrypt_hex(text)
     try:
         decoded = base64.b64decode(text, validate=False)
     except Exception:
-        return text
+        return None
     decoded_text = decoded.decode("ascii", errors="ignore").strip()
-    if decoded_text.lstrip().startswith("["):
+    if decoded_text.lstrip().startswith(("[", "<")):
         return decoded_text
     if len(decoded_text) % 16 == 0 and re.fullmatch(r"[0-9a-fA-F]+", decoded_text):
-        decrypted = _qq_qrc_decrypt_hex(decoded_text)
-        return decrypted if decrypted is not None else decoded_text
-    for window in (zlib.MAX_WBITS, -zlib.MAX_WBITS, 16 + zlib.MAX_WBITS):
-        try:
-            return zlib.decompress(decoded, window).decode("utf-8-sig")
-        except (zlib.error, UnicodeDecodeError):
-            continue
-    return decoded.decode("utf-8", errors="replace")
+        return _qq_qrc_decrypt_hex(decoded_text)
+    return _inflate_text(decoded)
+
+
+def _qrc_lyric_content(text):
+    """Pull the lyric body out of QRC's XML wrapper.
+
+    Not parsed with ElementTree on purpose: XML attribute normalisation would turn the
+    newlines inside LyricContent into spaces and merge every line into one."""
+    match = re.search(r'LyricContent="(.*?)"\s*/>', text, re.DOTALL)
+    return html.unescape(match.group(1)) if match else text
 
 
 def _amll_items(payload):
@@ -1004,6 +1062,206 @@ def _fetch_json(url, timeout=1.5):
         return json.loads(resp.read().decode("utf-8"))
 
 
+def _qqmusic_request(module, method, params, timeout=6.0, platform="web"):
+    comm = {
+        "uin": "0",
+        "format": "json",
+        "inCharset": "utf-8",
+        "outCharset": "utf-8",
+    }
+    if platform != "minimal":
+        comm.update({"needNewCode": 1, "g_tk": 5381, "g_tk_new_2020": 5381})
+    if platform == "minimal":
+        comm.update({"ct": 24, "cv": 4747474})
+    elif platform == "desktop":
+        comm.update({"ct": 19, "cv": 2201, "platform": "desktop"})
+    else:
+        comm.update({"ct": 24, "cv": 4747474, "platform": "yqq.json"})
+
+    payload = {
+        "comm": comm,
+        "req_0": {
+            "module": module,
+            "method": method,
+            "param": params,
+        },
+    }
+    request = urllib.request.Request(
+        "https://u.y.qq.com/cgi-bin/musicu.fcg",
+        data=json.dumps(payload, ensure_ascii=False).encode("utf-8"),
+        headers={
+            "Content-Type": "application/json;charset=utf-8",
+            "Origin": "https://y.qq.com",
+            "Referer": "https://y.qq.com/",
+            "User-Agent": "Mozilla/5.0 (X11; Linux x86_64)",
+        },
+        method="POST",
+    )
+    with urllib.request.urlopen(request, timeout=timeout) as resp:
+        return json.loads(resp.read().decode("utf-8"))
+
+
+def _qqmusic_response_data(payload):
+    request_data = payload.get("req_0", payload) if isinstance(payload, dict) else {}
+    if not isinstance(request_data, dict):
+        return {}
+    data = request_data.get("data", request_data)
+    return data if isinstance(data, dict) else {}
+
+
+def _qqmusic_songs(payload):
+    data = _qqmusic_response_data(payload)
+    body = data.get("body", data)
+    if not isinstance(body, dict):
+        return []
+
+    songs = body.get("item_song")
+    if songs is None:
+        song_data = body.get("song")
+        songs = song_data.get("list") if isinstance(song_data, dict) else None
+    if songs is None:
+        songs = body.get("songs")
+    if isinstance(songs, dict):
+        songs = songs.get("list") or songs.get("items")
+    return songs if isinstance(songs, list) else []
+
+
+def _qqmusic_song_id(song):
+    if not isinstance(song, dict):
+        return None, None
+    song_mid = song.get("songmid") or song.get("songMid") or song.get("mid")
+    song_id = song.get("songid") or song.get("songId") or song.get("id")
+    if song_mid:
+        return "songMid", str(song_mid)
+    if song_id is not None and str(song_id).isdigit():
+        return "songId", int(song_id)
+    return None, None
+
+
+def _qqmusic_song_artist(song):
+    singers = song.get("singer", []) if isinstance(song, dict) else []
+    if isinstance(singers, list):
+        return " ".join(
+            str(item.get("name") or item.get("title") or "")
+            for item in singers if isinstance(item, dict)
+        )
+    return str(singers or song.get("artist", "")) if isinstance(song, dict) else ""
+
+
+def _qqmusic_legacy_search(query):
+    """Older public search endpoint, normalised to the shape of the musicu search results."""
+    url = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?" + urllib.parse.urlencode(
+        {"w": query, "format": "json", "p": 1, "n": 20})
+    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0", "Referer": "https://y.qq.com/"})
+    with urllib.request.urlopen(req, timeout=6.0) as resp:
+        payload = json.loads(resp.read().decode("utf-8"))
+    songs = ((payload.get("data") or {}).get("song") or {}).get("list") or []
+    return [
+        {"title": song.get("songname", ""), "mid": song.get("songmid"), "id": song.get("songid"),
+         "singer": [{"name": singer.get("name", "")} for singer in song.get("singer", [])]}
+        for song in songs if isinstance(song, dict)
+    ]
+
+
+def fetch_qqmusic(title, artist, album="", duration_seconds=0):
+    """Search QQ Music and fetch its synchronized LRC/QRC lyrics."""
+    query = " ".join(part for part in (title, artist) if part).strip()
+    if not query:
+        return None
+
+    def note(message):
+        sys.stderr.write(f"qqmusic notice: {message}\n")
+
+    try:
+        songs = []
+        try:
+            songs = _qqmusic_legacy_search(query)
+        except Exception as e:
+            note(f"legacy search failed ({type(e).__name__}); trying musicu search")
+        if not songs:
+            try:
+                search_payload = _qqmusic_request(
+                    "music.search.SearchCgiService",
+                    "DoSearchForQQMusicMobile",
+                    {
+                        "query": query,
+                        "search_type": 0,
+                        "num_per_page": 20,
+                        "page_num": 1,
+                        "search_id": f"{random.randrange(10**18)}{int(time.time())}",
+                        "highlight": 1,
+                    },
+                    platform="desktop",
+                )
+                songs = _qqmusic_songs(search_payload)
+                if not songs:
+                    code = search_payload.get("req_0", {}).get("code") if isinstance(search_payload, dict) else None
+                    note(f"musicu search returned no songs (code {code})")
+            except Exception as e:
+                note(f"musicu search failed ({type(e).__name__})")
+        if not songs:
+            note("no search results")
+            return None
+
+        wanted_title = _normalize_track_text(title)
+        wanted_artist = _normalize_track_text(artist)
+        ranked = []
+        for index, song in enumerate(songs):
+            id_type, song_value = _qqmusic_song_id(song)
+            if not id_type:
+                continue
+            hit_title = _normalize_track_text(song.get("title", ""))
+            hit_artist = _normalize_track_text(_qqmusic_song_artist(song))
+            title_score = difflib.SequenceMatcher(None, wanted_title, hit_title).ratio() if hit_title else 0
+            artist_match = not wanted_artist or wanted_artist in hit_artist or hit_artist in wanted_artist
+            score = title_score + (0.25 if artist_match else 0)
+            ranked.append((score, -index, id_type, song_value))
+
+        if not ranked:
+            note("search results had no usable song id")
+            return None
+        _, _, id_type, song_value = max(ranked)
+
+        attempts = (
+            ("minimal", {id_type: song_value, "crypt": 1, "qrc": 1, "type": 1, "trans": 0, "roma": 0}),
+            ("web", {
+                id_type: song_value, "crypt": 1, "type": 1, "qrc": 1, "qrc_t": 0, "trans": 0,
+                "trans_t": 0, "roma": 0, "roma_t": 0, "lrc_t": 0, "needSingingAnnotations": 0,
+            }),
+        )
+        raw_lyric = ""
+        for platform, lyric_params in attempts:
+            lyric_payload = _qqmusic_request(
+                "music.musichallSong.PlayLyricInfo", "GetPlayLyricInfo", lyric_params, platform=platform)
+            data = _qqmusic_response_data(lyric_payload)
+            raw_lyric = data.get("lyric") or data.get("qrc") or ""
+            if raw_lyric:
+                break
+            code = lyric_payload.get("req_0", {}).get("code") if isinstance(lyric_payload, dict) else None
+            note(f"lyric field empty for {id_type}={song_value} ({platform} request, code {code})")
+        if not raw_lyric:
+            return None
+        lyric = _decode_qq_qrc(raw_lyric)
+        if lyric is None:
+            note("could not decrypt lyric payload")
+            return None
+        lyric = _qrc_lyric_content(lyric)
+        if not lyric.strip():
+            note("decoded lyric was empty")
+            return None
+
+        if re.search(r"^\[\d+,\d+\]", lyric, re.MULTILINE):
+            parsed = parse_qrc(lyric, "QQ Music")
+        else:
+            parsed = parse_lrc(lyric, "QQ Music")
+        if not parsed or not parsed.get("lines"):
+            note("lyric text did not parse into timed lines")
+        return parsed
+    except Exception as e:
+        note(f"fetch failed ({type(e).__name__}: {e})")
+        return None
+
+
 def _select_best_source(sources, preferred_source):
     """
     Apply selection policy to choose the best source from collected results.
@@ -1018,12 +1276,12 @@ def _select_best_source(sources, preferred_source):
 
     # 2. Otherwise, prefer by quality: syllable > word > line
     for granularity in ("syllable", "word"):
-        for candidate in ("amll_ttml", "kugou_krc", "parsenix", "spicylyrics", "binimum", "lyricsplus", "betterlyrics", "unison", "lrclib"):
+        for candidate in ("amll_ttml", "kugou_krc", "parsenix", "spicylyrics", "binimum", "lyricsplus", "betterlyrics", "unison", "qqmusic", "lrclib"):
             if candidate in sources and sources[candidate].get("type") == granularity:
                 return candidate
 
     # 3. Fall back to any karaoke/word source
-    for candidate in ("amll_ttml", "kugou_krc", "parsenix", "spicylyrics", "binimum", "lyricsplus", "betterlyrics", "unison", "lrclib", "local_cache"):
+    for candidate in ("amll_ttml", "kugou_krc", "parsenix", "spicylyrics", "binimum", "lyricsplus", "betterlyrics", "unison", "qqmusic", "lrclib", "local_cache"):
         if candidate in sources and sources[candidate].get("type") in ("syllable", "word"):
             return candidate
 
@@ -1421,7 +1679,7 @@ def save_payload_to_cache(payload, title, artist, cache_dir):
 # ── Orchestration ────────────────────────────────────────────────────────────
 
 # Total budget for a cold fetch. Every provider runs in parallel under this deadline.
-FETCH_BUDGET_SEC = 8.0
+FETCH_BUDGET_SEC = 12.0
 CACHE_TTL_QUALITY_SEC = 3 * 24 * 60 * 60
 CACHE_TTL_LINE_SEC = 24 * 60 * 60
 CACHE_TTL_NEGATIVE_SEC = 60 * 60
@@ -1520,6 +1778,7 @@ def get_lyrics(title, artist, album="", preferred_source="auto",
         submit("lrclib", lambda: fetch_lrclib(title, artist, album))
         submit("binimum", lambda: fetch_binimum(title, artist, album, duration_seconds, isrc_value()))
         submit("unison", lambda: fetch_unison(title, artist, album, duration_seconds))
+        submit("qqmusic", lambda: fetch_qqmusic(title, artist, album, duration_seconds))
         if betterlyrics_key:
             submit("betterlyrics", lambda: fetch_betterlyrics(title, artist, album, betterlyrics_key))
         if spicy_lyrics_key:

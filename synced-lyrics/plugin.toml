@@ -114,6 +114,7 @@ options = [
   { value = "lyricsplus", label_key = "settings.preferred-source.options.lyricsplus" },
   { value = "betterlyrics", label_key = "settings.preferred-source.options.betterlyrics" },
   { value = "unison", label_key = "settings.preferred-source.options.unison" },
+  { value = "qqmusic", label_key = "settings.preferred-source.options.qqmusic" },
   { value = "lrclib", label_key = "settings.preferred-source.options.lrclib" },
 ]
 
