@@ -1,0 +1,8 @@
+{
+  "settings": {
+    "python": {
+      "label": "Python executable",
+      "description": "Python used to run the manga backend. Point it at a virtual environment (for example ~/.venvs/manga/bin/python) if curl_cffi is installed there. Relative paths and ~ are not expanded."
+    }
+  }
+}

@@ -14,7 +14,7 @@ local function checkRow(key, value)
     local color = value == "ok" and "primary" or (pending and "on_surface_variant" or "error")
     local errorKeys = { network = true, unauthorized = true, http = true, invalid_response = true,
         too_large = true, request_rejected = true, invalid_url = true, credentials_unreadable = true,
-        credentials_invalid = true, processing_error = true }
+        credentials_invalid = true, processing_error = true, stalled = true }
     local status = value == "ok" and "check_ok" or (pending and "check_pending"
         or (errorKeys[value] and "check_" .. value or "check_failed"))
     return ui.row({ key = "check-" .. key, height = 28, align = "center", gap = 8,
@@ -52,6 +52,7 @@ function Connection.render(dashboard, width)
     elseif failure == "credentials_unreadable" then hint = "hint_unreadable"
     elseif failure == "credentials_invalid" then hint = "hint_invalid_credentials"
     elseif failure == "processing_error" then hint = "hint_processing"
+    elseif failure == "stalled" then hint = "hint_stalled"
     elseif status == "partial" then hint = "hint_partial"
     elseif status == "error" then hint = "hint_response" end
     if status == "ready" and #(dashboard.providers or {}) == 0 then hint = "hint_empty" end

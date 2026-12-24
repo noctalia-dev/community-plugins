@@ -131,6 +131,7 @@
     "check_pending": "Checking",
     "check_processing_error": "Processing interrupted",
     "check_request_rejected": "Request rejected",
+    "check_stalled": "No response",
     "check_too_large": "Response too large",
     "check_unauthorized": "Authentication failed",
     "checked": "Last check · {time}",
@@ -150,6 +151,7 @@
     "hint_processing": "Local data processing was interrupted. Try again when the desktop is less busy.",
     "hint_ready": "Both data endpoints are available. Provider collection runs in Token Monitor.",
     "hint_response": "The Hub did not return supported data. Check its address and Token Monitor version.",
+    "hint_stalled": "A Hub request stopped responding and was dropped. Later refreshes retry automatically; use Refresh to retry now.",
     "hint_unauthorized": "The Hub rejected this file’s secret. Check the selected file and Hub address, then test again.",
     "hint_unreadable": "The selected file cannot be read. Choose an existing file accessible to Noctalia.",
     "history": "History · activity and trends",
@@ -186,6 +188,7 @@
     "network": "Could not reach the Hub. Check its address and connection.",
     "processing_error": "Local data processing was interrupted. Retry the connection test.",
     "request_rejected": "Noctalia could not start the Hub request.",
+    "stalled": "The Hub request did not finish in time and was abandoned. Later refreshes retry automatically.",
     "too_large": "The Hub response exceeds the supported size.",
     "unauthorized": "Hub authentication failed. Check the credentials file."
   },

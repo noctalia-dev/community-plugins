@@ -1,19 +1,8 @@
--- Redaction test for service.luau's safeText() and scrub().
---
--- A CLI that fails an HTTP request tends to quote the request, and safeText is
--- the only thing between that and a rendered label. The functions are read out of
--- service.luau rather than copied, so a copy cannot keep passing after the real
--- one changes.
---
---   lua tests/scrub_test.lua      (or luajit)
---
--- Run it from the plugin directory. Exits non-zero if anything fails.
+-- Run from the plugin directory: lua tests/scrub_test.lua (or luajit).
 
 local SOURCE = "service.luau"
 
--- The slices are cut by marker, which is fragile by construction: a cut survives
--- only while the line named at the call below stays where it is, so a miss says
--- so rather than leaving the caller with a nil.
+-- Source slices depend on declaration markers; update them when moving functions.
 local function loadSlice(endMarker, returns)
     local file = io.open(SOURCE, "r")
     if file == nil then
@@ -39,10 +28,9 @@ local function loadSlice(endMarker, returns)
     return load(chunk .. "\nreturn " .. returns, SOURCE, "t", env)()
 end
 
--- The first slice runs from the redaction constants through scrub, which is what
--- the poller's callback actually calls; the second reaches on to classify.
+-- Load redaction and process-failure helpers without starting the poller.
 local safeText, scrub, classifyKey = loadSlice("local function failure", "safeText, scrub, classifyKey")
-local classify = loadSlice("local inFlight", "classify")
+local classify = loadSlice("local usageInFlight", "processFailure")
 
 -- Each case names the material that must not survive.
 local SECRETS = {
@@ -78,18 +66,13 @@ local SECRETS = {
     { "password='single-quoted-password'", "single-quoted-password" },
     -- Authorization schemes do not necessarily use a field containing key/token.
     { "Authorization: Basic dXNlcjpwYXNz", "dXNlcjpwYXNz" },
-    -- Numeric quota readings stay visible, but a credential-shaped field does not.
-    -- The singular `token` after a qualifier names a credential, however short and
-    -- numeric its value looks.
+    -- Numeric token counters may stay visible; access_token must always be redacted.
     { "access_token: 123456789", "123456789" },
     { "refresh_token: 987654", "987654" },
     -- A label ending in `token` is no licence on its own: this value is long and
     -- hexadecimal, which no quota reading ever is.
     { "api_token: 9f8e7d6c5b4a3f2e1d0c", "9f8e7d6c5b4a3f2e1d0c" },
-    -- A label that carries a credential word as well as a counter is read as the
-    -- credential. Each keyword redacts on its own pass and the last match wins, so
-    -- the numeric exemption offered to the `token` pass is taken back by the
-    -- `key`, `secret` and `password` passes that surround it.
+    -- Credential words override the token-counter exemption.
     { "api_key_tokens: 42", "42" },
     { "secret_tokens: 500", "500" },
     { "password_tokens: 500", "500" },
@@ -98,8 +81,7 @@ local SECRETS = {
     { "api_key=sk-ant-REALKEY123 " .. string.rep("noise ", 60), "REALKEY123" },
 }
 
--- Readings the plugin draws every minute. A scrubber that eats these is worse
--- than the leak it prevents.
+-- Redaction must preserve quota readings.
 local BENIGN = {
     "Claude Pro",
     "Session (5h)",
@@ -150,8 +132,7 @@ if structured.nested.input_tokens ~= 45000 or structured.nested.tokens_used ~= "
     fail("structured token counts must retain their values and types")
 end
 
--- A healthy usage entry is reported as `ok` by the CLI. Only `error` is a
--- failed provider state.
+-- The CLI uses `ok` for healthy entries and `error` for failures.
 local healthy = classify({ exitCode = 0, stdout = "not json", stderr = "" })
 if healthy.code ~= "no_data" then
     fail("malformed successful output should be no_data")
@@ -182,17 +163,7 @@ if #long > 210 then
     fail("long text was not capped: " .. #long .. " characters")
 end
 
--- The poller scrubs the whole report inside one async callback, and the shell
--- kills a callback that overruns its CPU budget: the reading is lost, not just
--- late. So the cost is asserted, not only the output.
---
--- The meter is `string.gsub`, which every pattern in safeText runs through. The
--- work itself happens inside the C matcher, where an instruction-count hook sees
--- nothing, so what gets counted is the calls and the bytes handed to them.
---
--- The report below has the shape of a real `usage --json`: four vendors, six
--- metrics each, and the credential error the CLI writes for a provider it has no
--- key for, which is the string that opens the redaction patterns.
+-- Count gsub input bytes: Lua instruction hooks miss work inside the C pattern matcher.
 local function sampleReport()
     local entries = {}
     for _, vendor in ipairs({ "anthropic", "openai", "zai", "openrouter" }) do
@@ -236,8 +207,8 @@ scrub(sampleReport())
 string.gsub = realGsub
 
 -- Repeated labels and reset details should only be scrubbed once per report.
--- Without that cache this fixture hands 17664 bytes to gsub; with it, 10080.
-local MAX_BYTES = 12000
+-- Value reuse and text fast paths keep this fixture below 8 KB of pattern input.
+local MAX_BYTES = 8000
 if bytes > MAX_BYTES then
     fail("the redaction patterns were handed " .. bytes .. " bytes of a four-vendor report"
         .. " in " .. calls .. " gsub calls, past the " .. MAX_BYTES .. " bytes this callback"
@@ -327,11 +298,38 @@ if failures > 0 then
     os.exit(1)
 end
 
-io.write("ok: ", #SECRETS, " secrets redacted, ", #BENIGN, " readings untouched, length capped, ",
-    calls, " gsub calls over ", bytes, " bytes per report\n")
-
 -- Capping display text must not split a multibyte character.
 local cappedUnicode=safeText(string.rep('á',110))
 assert(cappedUnicode==string.rep('á',100)..'...', 'two-byte text remains intact at the cap')
 local cappedFourBytes=safeText('a'..string.rep('🦈',60))
 assert(cappedFourBytes=='a'..string.rep('🦈',49)..'...', 'four-byte text is capped before the next codepoint')
+
+-- Key classification is reusable, while the token-count exemption is per value.
+do
+    for _, value in ipairs({42, "synthetic-token", 900, "1234567890"}) do
+        local actual = scrub({input_tokens=value, api_key_tokens=value, password_tokens=value})
+        local numericReading = type(value) == "number"
+        assert(actual.input_tokens == (numericReading and value or "<redacted>"),
+            "a cached token key must not retain a previous value's exemption")
+        assert(actual.api_key_tokens == "<redacted>" and actual.password_tokens == "<redacted>",
+            "credential keywords must override the token-count exemption")
+    end
+    local lowerCalls = 0
+    local originalLower = string.lower
+    string.lower = function(value)
+        lowerCalls = lowerCalls + 1
+        return originalLower(value)
+    end
+    scrub({budget_probe=42})
+    local cold = lowerCalls
+    scrub({budget_probe=42})
+    assert(cold > 0 and lowerCalls == cold, "repeated keys must reuse their classification")
+    for index = 1, 300 do scrub({["budget_probe_" .. index]=42}) end
+    local before = lowerCalls
+    scrub({budget_probe=42})
+    assert(lowerCalls > before, "the bounded key cache must discard old classifications")
+    string.lower = originalLower
+end
+
+io.write("ok: ", #SECRETS, " secrets redacted, ", #BENIGN, " readings untouched, length capped, ",
+    calls, " gsub calls over ", bytes, " bytes per report\n")

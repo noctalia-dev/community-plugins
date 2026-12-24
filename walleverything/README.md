@@ -17,8 +17,8 @@ needed, and wallpapers can rotate on a timer.
 ## Requirements
 
 - `python3` runs the helper script `walls.py` (standard library only).
-- `ffmpeg` and `ffprobe` make thumbnails of local files, read video sizes, cut video previews into frames and crop
-  images.
+- `ffmpeg` and `ffprobe` make thumbnails of local files, read video sizes, cut video previews into frames, crop
+  images and take the frame of a video wallpaper used for the theme colors.
 - `mpvpaper` plays video wallpapers (version 1.9 or newer for the window-based pause modes).
 - `mpv` opens a video preview in a window ("Open in mpv").
 - Optional, for the **Wallpaper Engine** source: Steam with Wallpaper Engine installed (a paid app; it is a
@@ -67,8 +67,8 @@ what Steam has already downloaded:
 
 The source scans every Steam library (native and Flatpak Steam). Categories are the types: `scene`, `video`,
 `web`. Video wallpapers play through `mpvpaper` like any other video; scene and web wallpapers run one
-`linux-wallpaperengine` per monitor on the bottom layer. Noctalia gets the Workshop preview as its wallpaper,
-so the theme colors follow the live wallpaper. The **Steam** button on a wallpaper opens its Workshop page.
+`linux-wallpaperengine` per monitor on the bottom layer. Noctalia gets a full-size frame of the wallpaper as
+its wallpaper (see Files below), so the theme colors follow the live wallpaper. The **Steam** button on a wallpaper opens its Workshop page.
 
 **Scene settings.** Scene and web wallpapers have a **Scene settings** button. It holds, per wallpaper:
 
@@ -120,6 +120,21 @@ reconnected; a monitor cleared with `stop-video` stays on its image.
 
 ## Notes
 
+- **niri overview.** Videos and Wallpaper Engine scenes play on the `background` layer, and Noctalia's own
+  wallpaper surface is removed while they play. If your niri config places Noctalia's wallpaper in the overview
+  backdrop, add the players to that rule, or the overview shows a plain background:
+
+  ```kdl
+  layer-rule {
+      match namespace="^noctalia-wallpaper"
+      match namespace="^mpvpaper$"
+      match namespace="^linux-wallpaperengine"
+      place-within-backdrop true
+  }
+  ```
+
+  niri gives no mouse input to surfaces in the backdrop, so with this rule Wallpaper Engine scenes do not react
+  to the mouse.
 - **Network.** The plugin talks to `moewalls.com` and `motionbgs.com` (their pages are parsed, as they have no
   API), `wallhaven.cc` (official API), `api.github.com` (one file-list request per collection, cached until
   you press the reload button next to the source; the unauthenticated limit is 60 requests per hour) and
@@ -130,7 +145,10 @@ reconnected; a monitor cleared with `stop-video` stays on its image.
   public images.
 - **Files.** Downloads go to `image_dir` / `video_dir`. Favorites, the list of downloads, the video
   assignments, the remembered crop frames, the last 30 cropped images (`cropped/`) and the Wallpaper Engine scene
-  settings (`we-options.json`) are stored in the plugin data folder. Steam libraries are only read. Thumbnails, preview frames, GitHub file lists and image
+  settings (`we-options.json`) are stored in the plugin data folder, as well as one full-size frame per monitor of the
+  video or live wallpaper on it (`stills/`; videos: cut by `ffmpeg` at 1 s, Wallpaper Engine scenes: taken by
+  `linux-wallpaperengine --screenshot` on their first start). It is set as Noctalia's wallpaper, so the theme colors
+  (palette source *Wallpaper*), the lock screen and the greeter follow the video instead of the last image. Steam libraries are only read. Thumbnails, preview frames, GitHub file lists and image
   sizes are cached in `~/.cache/noctalia/walleverything`; preview frames are deleted when the preview is
   closed. Once a day thumbnails not shown for 30 days are removed, then the oldest while the folder is
   over 200 MB.

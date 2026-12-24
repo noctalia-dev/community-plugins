@@ -26,7 +26,7 @@ annotation run through the shell's own screenshot stack (no extra binaries);
 only pixel processing and recording need external tools.
 
 - **`slurp`** — region crosshair for region recording; invisible click waiter for Annotate Window
-- **`hyprpicker`** — pixel color picking
+- **`hyprpicker`** — fallback pixel color picking on shells without the native `color-pick` IPC
 - **`tesseract`** — OCR engine (plus your language packs, e.g. `tesseract-data-eng`)
 - **`imagemagick`** — image processing
 - **`zbar`** — QR / barcode scanning (`zbarimg`)
@@ -185,6 +185,7 @@ All settings live in Settings → Plugins (gear on the plugin's row).
 | `x02-api-key` | `string` | *(empty)* | up.x02.me key for longer-lived, larger uploads. |
 | `x02-expiry` | `select` | `7d` | Link lifetime when an x02 key is set: `1h`, `1d`, `7d`, `30d`, or `permanent`. |
 | `upload-provider` | `select` | `auto` | Which host Share and Lens uploads go to: `auto` (expiring hosts first — uguu.se, tmpfiles.org — then pomf.lain.la, then permanent catbox.moe), or one host directly with no fallback. Lens skips tmpfiles.org (Google can't fetch it). |
+| `color-picker-backend` | `select` | `auto` | Color picker backend: `auto` (native shell loupe, hyprpicker fallback), `native`, or `hyprpicker`. |
 | `share-skip-popover` | `bool` | `false` | Compatibility setting retained from v4. The v5 result panel copies share links directly. |
 | `annotate-keep-raw` | `bool` | `false` | Save the un-annotated capture to the screenshots folder before the annotation editor opens. Off by default: the raw stays in a temporary file and only the editor's Copy / Save output is kept. |
 | `record-audio-out` | `bool` | `false` | Record the desktop's audio output. |
@@ -244,7 +245,7 @@ Summary of every service command:
 | Command | Payload | Action |
 | --- | --- | --- |
 | `toggle` | — | Open/close the single reused tools panel |
-| `colorPicker` | — | Pick a color from the screen (hyprpicker magnifier) |
+| `colorPicker` | — | Pick a color from the screen (native shell loupe, hyprpicker fallback) |
 | `ocr` | — | Extract text from a region |
 | `qr` | — | Decode a QR / barcode from a region |
 | `palette` | — | Extract hex colors from a region |
@@ -309,10 +310,20 @@ Summary of every service command:
   the merged shell configuration and uses the XDG Pictures directory when
   the screenshot directory is empty.
 - The current screenshot IPC acknowledges launch, without reporting when
-  selection finishes or is cancelled. Region selection must complete within
-  the capture script's roughly ten-second file-pickup window (five seconds
-  on the legacy path). Cancelling can therefore show the no-file hint after
-  that window; reliable cancellation handling needs host IPC support.
+  selection finishes or is cancelled. Region selection may take up to ~55
+  seconds (the capture script's file-pickup window, sized to fit inside
+  core's 60 s `runAsync` clamp); cancelling after that window can show the
+  no-file hint while the overlay is still open, because a later pick has
+  nowhere to land. Reliable cancellation handling needs host IPC support
+  (e.g. a completion/cancel event or a blocking `screenshot-region`).
+- The color picker is chosen by the `color-picker-backend` setting (`auto` by
+  default: the shell's native `color-pick` loupe, correct on rotated outputs
+  where hyprpicker stretches the image, with `hyprpicker` fallback on older
+  shells). The native IPC returns as soon as the picker opens, so the picked
+  hex is read back from the clipboard; cancelling leaves the clipboard
+  untouched and ends silently. Picking the exact color already on the
+  clipboard looks identical to a cancel and also ends silently — the IPC
+  reports no completion or cancel signal.
 - Files are written to your configured screenshot/video directories and the
   plugin's persistent data directory (state, color history). Captures in `/tmp`
   are transient.

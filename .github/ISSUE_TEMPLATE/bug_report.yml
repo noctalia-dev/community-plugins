@@ -109,6 +109,8 @@ body:
         - desktop-lyrics
         - discord-voice
         - discord-voice-controls
+        - display-manager
+        - display-profiles
         - dnf-updater
         - dns-switcher
         - drive-health
@@ -198,6 +200,7 @@ body:
         - lyrics
         - lyrics-carousel
         - maildir
+        - manga
         - mango-displays
         - mango_layouts
         - mangowm-keymode
@@ -258,6 +261,7 @@ body:
         - ocr
         - omniroute-quota
         - omp-launcher
+        - onedesk
         - opencode-companion
         - opencode-go-usage
         - opencode-monitor

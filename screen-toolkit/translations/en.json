@@ -116,6 +116,15 @@
       "description": "Save the un-annotated capture to the shell's screenshot folder before the annotation editor opens. Off by default: the raw capture stays in a temporary file and only what you copy or save from the editor reaches your outputs.",
       "label": "Keep Raw Markup Captures"
     },
+    "color_picker_backend": {
+      "description": "Which color picker the Color tool uses. Auto uses the shell's native loupe when available (correct on rotated outputs) and falls back to hyprpicker; the other options force one backend.",
+      "label": "Color Picker Backend",
+      "options": {
+        "auto": "Auto (native, hyprpicker fallback)",
+        "hyprpicker": "hyprpicker",
+        "native": "Native shell loupe"
+      }
+    },
     "filename_format": {
       "description": "Template for generated filenames. Extension is added automatically. Tokens: %Y %m %d %H %M %S.",
       "label": "Filename Format"

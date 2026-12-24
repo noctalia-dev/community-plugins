@@ -32,10 +32,19 @@ socket.setdefaulttimeout(3.0)
 
 USER_AGENT = "NoctaliaLyrics/1.0 (https://noctalia.dev; contact@noctalia.dev)"
 
+_OFFSET_TIME_RE = re.compile(r'^([0-9]*\.?[0-9]+)(ms|h|m|s)$')
+_OFFSET_UNITS = {"ms": 0.001, "s": 1.0, "m": 60.0, "h": 3600.0}
+
+
 def parse_time(t_str):
+    """Parse LRC/TTML timestamps: "mm:ss.xx", "hh:mm:ss.xxx", plain seconds, and TTML
+    offset-time such as "12.345s", "250ms", "1.5m", "1h". Anything else returns 0.0."""
     if not t_str:
         return 0.0
-    t_str = str(t_str).strip()
+    t_str = str(t_str).strip().replace(",", ".")
+    offset = _OFFSET_TIME_RE.match(t_str)
+    if offset:
+        return float(offset.group(1)) * _OFFSET_UNITS[offset.group(2)]
     parts = t_str.split(":")
     try:
         if len(parts) == 3:
@@ -118,6 +127,11 @@ def parse_ttml(ttml_xml, source_name="ttml"):
             "begin": p_begin, "end": p_end, "end_": p_end, "endTime": p_end,
             "text": full_text, "syllables": syllables,
         })
+
+    # Untimed TTML (lrc.red sends lrc:timing="None" with plain <p> lines) would otherwise come out
+    # as every line at 0s, which the widget shows as dots. Treat it as no usable result.
+    if len(lines) > 1 and all(line["begin"] <= 0.0 for line in lines):
+        return None
 
     lines.sort(key=lambda line: line["begin"])
     segment_count = sum(len(line["syllables"]) for line in lines)
@@ -1004,12 +1018,12 @@ def _select_best_source(sources, preferred_source):
 
     # 2. Otherwise, prefer by quality: syllable > word > line
     for granularity in ("syllable", "word"):
-        for candidate in ("amll_ttml", "kugou_krc", "qq_qrc", "netease_yrc", "musixmatch_richsync", "parsenix", "spicylyrics", "binimum", "lyricsplus", "betterlyrics", "unison", "lrclib"):
+        for candidate in ("amll_ttml", "kugou_krc", "parsenix", "spicylyrics", "binimum", "lyricsplus", "betterlyrics", "unison", "lrclib"):
             if candidate in sources and sources[candidate].get("type") == granularity:
                 return candidate
 
     # 3. Fall back to any karaoke/word source
-    for candidate in ("amll_ttml", "kugou_krc", "qq_qrc", "netease_yrc", "musixmatch_richsync", "parsenix", "spicylyrics", "binimum", "lyricsplus", "betterlyrics", "unison", "lrclib", "local_cache"):
+    for candidate in ("amll_ttml", "kugou_krc", "parsenix", "spicylyrics", "binimum", "lyricsplus", "betterlyrics", "unison", "lrclib", "local_cache"):
         if candidate in sources and sources[candidate].get("type") in ("syllable", "word"):
             return candidate
 
@@ -1353,248 +1367,6 @@ def fetch_lrclib(title, artist, album=""):
         sys.stderr.write(f"lrclib fetch notice: {e}\n")
     return None
 
-# ── NetEase / QQ Music / Musixmatch syllable providers ───────────────────────────
-# NetEase's lyric endpoint needs the "eapi" envelope (AES-128-ECB + MD5 signature).
-# The module is stdlib-only, so a small AES encryptor lives here (same approach as the DES above).
-
-_AES_SBOX = None
-
-
-def _aes_tables():
-    global _AES_SBOX
-    if _AES_SBOX is None:
-        sbox = [0] * 256
-        p = q = 1
-        while True:
-            p = p ^ ((p << 1) & 0xFF) ^ (0x1B if p & 0x80 else 0)
-            q ^= q << 1
-            q ^= q << 2
-            q ^= q << 4
-            q &= 0xFF
-            if q & 0x80:
-                q ^= 0x09
-            x = q ^ (q << 1 | q >> 7) & 0xFF ^ (q << 2 | q >> 6) & 0xFF ^ (q << 3 | q >> 5) & 0xFF ^ (q << 4 | q >> 4) & 0xFF
-            sbox[p] = (x ^ 0x63) & 0xFF
-            if p == 1:
-                break
-        sbox[0] = 0x63
-        _AES_SBOX = sbox
-    return _AES_SBOX
-
-
-def _aes_xtime(a):
-    return ((a << 1) ^ 0x1B) & 0xFF if a & 0x80 else a << 1
-
-
-def _aes128_encrypt_block(block, round_keys):
-    sbox = _aes_tables()
-    state = [b ^ k for b, k in zip(block, round_keys[0])]
-    for rnd in range(1, 11):
-        state = [sbox[b] for b in state]
-        # ShiftRows (column-major state)
-        state = [state[(i + 4 * (i % 4)) % 16] for i in range(16)]
-        if rnd != 10:
-            mixed = []
-            for c in range(4):
-                a = state[4 * c:4 * c + 4]
-                t = a[0] ^ a[1] ^ a[2] ^ a[3]
-                mixed += [
-                    a[0] ^ t ^ _aes_xtime(a[0] ^ a[1]),
-                    a[1] ^ t ^ _aes_xtime(a[1] ^ a[2]),
-                    a[2] ^ t ^ _aes_xtime(a[2] ^ a[3]),
-                    a[3] ^ t ^ _aes_xtime(a[3] ^ a[0]),
-                ]
-            state = mixed
-        state = [b ^ k for b, k in zip(state, round_keys[rnd])]
-    return bytes(state)
-
-
-def _aes128_round_keys(key):
-    sbox = _aes_tables()
-    words = [list(key[i:i + 4]) for i in range(0, 16, 4)]
-    rcon = 1
-    for i in range(4, 44):
-        temp = list(words[i - 1])
-        if i % 4 == 0:
-            temp = temp[1:] + temp[:1]
-            temp = [sbox[b] for b in temp]
-            temp[0] ^= rcon
-            rcon = _aes_xtime(rcon)
-        words.append([a ^ b for a, b in zip(words[i - 4], temp)])
-    return [sum(words[4 * r:4 * r + 4], []) for r in range(11)]
-
-
-def _aes128_ecb_encrypt(data, key):
-    pad = 16 - len(data) % 16
-    data = data + bytes([pad]) * pad
-    round_keys = _aes128_round_keys(key)
-    return b"".join(_aes128_encrypt_block(data[i:i + 16], round_keys) for i in range(0, len(data), 16))
-
-
-def _netease_eapi(path, params):
-    """POST to NetEase's eapi gateway; returns decoded JSON."""
-    body = json.dumps(params, separators=(",", ":"))
-    digest = hashlib.md5(f"nobody{path}use{body}md5forencrypt".encode()).hexdigest()
-    message = f"{path}-36cd479b6b5-{body}-36cd479b6b5-{digest}"
-    encrypted = _aes128_ecb_encrypt(message.encode(), b"e82ckenh8dichen8").hex().upper()
-    req = urllib.request.Request(
-        "https://interface.music.163.com/eapi" + path[len("/api"):],
-        data=urllib.parse.urlencode({"params": encrypted}).encode(),
-        headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/124.0 Safari/537.36",
-                 "Referer": "https://music.163.com/", "Cookie": "os=pc; appver=2.10.13",
-                 "Content-Type": "application/x-www-form-urlencoded"})
-    with urllib.request.urlopen(req, timeout=2.5) as resp:
-        return json.loads(resp.read().decode("utf-8"))
-
-
-def fetch_netease_yrc(title, artist, album="", duration_seconds=0):
-    """Search NetEase Cloud Music and return word-level YRC lyrics for the best match."""
-    try:
-        search_req = urllib.request.Request(
-            "https://music.163.com/api/search/get/web",
-            data=urllib.parse.urlencode({"s": f"{title} {artist}", "type": 1, "offset": 0,
-                                         "total": "true", "limit": 10}).encode(),
-            headers={"User-Agent": "Mozilla/5.0", "Referer": "https://music.163.com/",
-                     "Cookie": "os=pc; appver=2.10.13"})
-        with urllib.request.urlopen(search_req, timeout=2.0) as resp:
-            payload = json.loads(resp.read().decode("utf-8"))
-        songs = (payload.get("result") or {}).get("songs") or []
-        ranked = []
-        for song in songs:
-            artists = " ".join(a.get("name", "") for a in song.get("artists", song.get("ar", [])))
-            hit_album = (song.get("album") or song.get("al") or {}).get("name", "")
-            duration = (song.get("duration") or song.get("dt") or 0) / 1000.0
-            score = _metadata_match_score(title, artist, song.get("name", ""), artists,
-                                          album, hit_album, duration_seconds, duration)
-            if score is not None and song.get("id"):
-                ranked.append((score, song["id"]))
-        for _, song_id in sorted(ranked, key=lambda pair: pair[0], reverse=True)[:3]:
-            try:
-                data = _netease_eapi("/api/song/lyric/v1", {
-                    "id": song_id, "cp": False, "tv": 0, "lv": 0, "rv": 0,
-                    "kv": 0, "yv": 0, "ytv": 0, "yrv": 0})
-                yrc = (data.get("yrc") or {}).get("lyric")
-                if yrc:
-                    parsed = parse_yrc(yrc, "NetEase Cloud Music")
-                    if parsed and any(l["syllables"] for l in parsed["lines"]):
-                        return parsed
-            except Exception:
-                continue
-    except Exception as e:
-        sys.stderr.write(f"netease_yrc fetch notice: {type(e).__name__}\n")
-    return None
-
-
-def fetch_qq_qrc(title, artist, album="", duration_seconds=0):
-    """Search QQ Music and return word-level QRC lyrics for the best match."""
-    headers = {"User-Agent": "Mozilla/5.0", "Referer": "https://y.qq.com/"}
-    try:
-        url = "https://c.y.qq.com/soso/fcgi-bin/client_search_cp?" + urllib.parse.urlencode({
-            "format": "json", "new_json": 1, "w": f"{title} {artist}", "n": 10, "p": 1, "cr": 1, "t": 0})
-        with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=2.0) as resp:
-            payload = json.loads(resp.read().decode("utf-8"))
-        songs = (((payload.get("data") or {}).get("song") or {}).get("list")) or []
-        ranked = []
-        for song in songs:
-            singers = " ".join(s.get("name", "") for s in song.get("singer", []))
-            score = _metadata_match_score(
-                title, artist, song.get("name") or song.get("title", ""), singers,
-                album, (song.get("album") or {}).get("name", ""),
-                duration_seconds, song.get("interval", 0))
-            if score is not None and song.get("id"):
-                ranked.append((score, song["id"]))
-        for _, song_id in sorted(ranked, key=lambda pair: pair[0], reverse=True)[:3]:
-            try:
-                req = urllib.request.Request(
-                    "https://c.y.qq.com/qqmusic/fcgi-bin/lyric_download.fcg",
-                    data=urllib.parse.urlencode({"version": 15, "miniversion": 82,
-                                                 "lrctype": 4, "musicid": song_id}).encode(),
-                    headers=headers)
-                with urllib.request.urlopen(req, timeout=2.0) as resp:
-                    xml_text = resp.read().decode("utf-8", errors="replace")
-                match = re.search(r"<content><!\[CDATA\[([0-9A-Fa-f]+)\]\]></content>", xml_text)
-                if not match:
-                    continue
-                decoded = _decode_qq_qrc(match.group(1))
-                attr = re.search(r'LyricContent="(.*?)"\s*/>', decoded, re.S)
-                qrc_text = html.unescape(attr.group(1)) if attr else decoded
-                parsed = parse_qrc(qrc_text, "QQ Music")
-                if parsed and any(l["syllables"] for l in parsed["lines"]):
-                    return parsed
-            except Exception:
-                continue
-    except Exception as e:
-        sys.stderr.write(f"qq_qrc fetch notice: {type(e).__name__}\n")
-    return None
-
-
-def _parse_musixmatch_richsync(body, source_name="Musixmatch RichSync"):
-    rows = json.loads(body) if isinstance(body, str) else body
-    lines = []
-    for row in rows or []:
-        start, end = float(row.get("ts", 0)), float(row.get("te", 0))
-        pieces = row.get("l") or []
-        syllables = []
-        for index, piece in enumerate(pieces):
-            text = piece.get("c", "")
-            if not text.strip():
-                if syllables:
-                    syllables[-1]["space"] = True
-                continue
-            begin = start + float(piece.get("o", 0))
-            nxt = start + float(pieces[index + 1].get("o", 0)) if index + 1 < len(pieces) else end
-            segment = _make_timed_segment(begin, max(0.0, nxt - begin), text)
-            if segment:
-                syllables.append(segment)
-        if syllables:
-            lines.append({"begin": start, "end": end, "end_": end, "endTime": end,
-                          "text": (row.get("x") or "".join(s["text"] + (" " if s["space"] else "")
-                                                           for s in syllables)).strip(),
-                          "syllables": syllables})
-    return _timed_result(lines, source_name)
-
-
-def fetch_musixmatch_richsync(title, artist, album="", duration_seconds=0, isrc="", usertoken=""):
-    """Musixmatch RichSync via the desktop-app gateway (needs a usertoken; see notes)."""
-    usertoken = usertoken or os.environ.get("MUSIXMATCH_TOKEN", "")
-    if not usertoken:
-        return None
-    base = "https://apic-desktop.musixmatch.com/ws/1.1/"
-    common = {"format": "json", "app_id": "web-desktop-app-v1.0", "usertoken": usertoken}
-    headers = {"User-Agent": "Mozilla/5.0", "Cookie": "x-mxm-token-guid="}
-    try:
-        match_params = dict(common, q_track=title, q_artist=artist)
-        if album:
-            match_params["q_album"] = album
-        if isrc:
-            match_params["track_isrc"] = isrc
-        if duration_seconds:
-            match_params["q_duration"] = int(duration_seconds)
-        with urllib.request.urlopen(urllib.request.Request(
-                base + "matcher.track.get?" + urllib.parse.urlencode(match_params), headers=headers), timeout=2.5) as resp:
-            track = (((json.loads(resp.read().decode("utf-8")).get("message") or {}).get("body") or {})
-                     .get("track")) or {}
-        if not track or not track.get("has_richsync"):
-            return None
-        if _metadata_match_score(title, artist, track.get("track_name", ""), track.get("artist_name", ""),
-                                 album, track.get("album_name", ""), duration_seconds,
-                                 track.get("track_length", 0)) is None:
-            return None
-        rs_params = dict(common, track_id=track["track_id"])
-        if duration_seconds:
-            rs_params["f_richsync_length"] = int(duration_seconds)
-            rs_params["f_richsync_length_max_deviation"] = 3
-        with urllib.request.urlopen(urllib.request.Request(
-                base + "track.richsync.get?" + urllib.parse.urlencode(rs_params), headers=headers), timeout=2.5) as resp:
-            richsync = (((json.loads(resp.read().decode("utf-8")).get("message") or {}).get("body") or {})
-                        .get("richsync")) or {}
-        body = richsync.get("richsync_body")
-        return _parse_musixmatch_richsync(body) if body else None
-    except Exception as e:
-        sys.stderr.write(f"musixmatch_richsync fetch notice: {type(e).__name__}\n")
-    return None
-
-
 def fetch_local_cache(title, artist, cache_dir=None):
     dirs = []
     if cache_dir:
@@ -1675,7 +1447,7 @@ def get_lyrics(title, artist, album="", preferred_source="auto",
                betterlyrics_key="", spicy_lyrics_key="", spotify_track_id="",
                spotify_client_id="", spotify_client_secret="", cache_dir=None,
                parsenix_base_url="https://noctalialyrics.vercel.app/", force_refresh=False, isrc="", duration_seconds=0,
-               on_update=None, musixmatch_token=""):
+               on_update=None):
     """Gather lyrics from every provider.
 
     on_update(payload, done) is called each time a provider adds a result, so the caller can
@@ -1748,7 +1520,8 @@ def get_lyrics(title, artist, album="", preferred_source="auto",
         submit("lrclib", lambda: fetch_lrclib(title, artist, album))
         submit("binimum", lambda: fetch_binimum(title, artist, album, duration_seconds, isrc_value()))
         submit("unison", lambda: fetch_unison(title, artist, album, duration_seconds))
-        submit("betterlyrics", lambda: fetch_betterlyrics(title, artist, album, betterlyrics_key))
+        if betterlyrics_key:
+            submit("betterlyrics", lambda: fetch_betterlyrics(title, artist, album, betterlyrics_key))
         if spicy_lyrics_key:
             submit("spicylyrics", lambda: spotify_job(lambda tid: fetch_spicylyrics(
                 title, artist, tid, spicy_lyrics_key, spotify_client_id, spotify_client_secret)))
@@ -1758,11 +1531,6 @@ def get_lyrics(title, artist, album="", preferred_source="auto",
         submit("amll_ttml", lambda: fetch_amll_ttml(title, artist, album, duration_seconds, isrc_value()))
         submit("kugou_krc", lambda: fetch_kugou_krc(title, artist, album, duration_seconds))
         submit("lyricsplus", lambda: fetch_lyricsplus(title, artist, album, duration_seconds, isrc_value()))
-        submit("netease_yrc", lambda: fetch_netease_yrc(title, artist, album, duration_seconds))
-        submit("qq_qrc", lambda: fetch_qq_qrc(title, artist, album, duration_seconds))
-        if musixmatch_token or os.environ.get("MUSIXMATCH_TOKEN"):
-            submit("musixmatch_richsync", lambda: fetch_musixmatch_richsync(
-                title, artist, album, duration_seconds, isrc_value(), musixmatch_token))
 
         checked = set()
         pending = set(jobs)

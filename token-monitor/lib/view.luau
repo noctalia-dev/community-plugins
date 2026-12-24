@@ -7,7 +7,7 @@ local statuses = { ok = true, disabled = true, notConfigured = true, unauthorize
     rateLimited = true, sourceRateLimited = true, unavailable = true, error = true }
 local errors = { invalid_url = true, credentials_unreadable = true, credentials_invalid = true,
     unauthorized = true, network = true, http = true, invalid_response = true,
-    too_large = true, request_rejected = true, processing_error = true }
+    too_large = true, request_rejected = true, processing_error = true, stalled = true }
 local brandFont, fontLoaded = nil, false
 local function providerEntry(id, adapterId)
     if id == "thirdparty" and Providers.adapters[adapterId] then return Providers.adapters[adapterId] end
