@@ -1,7 +1,7 @@
 id = "maddingo/hypr-layout-switcher"
 name = "Hyprland Layout Switcher"
 description = "Shows and cycles the active workspace's layout"
-version = "0.2.0"
+version = "0.3.0"
 plugin_api = 3
 author = "maddingo"
 license = "MIT"
@@ -23,3 +23,34 @@ entry = "widget.luau"
   label_key = "settings.show_label.label"
   description_key = "settings.show_label.description"
   default = true
+
+# Plugin-level settings: which layouts take part in the rotation, shared by the
+# poller service and the widget.
+
+[[setting]]
+key = "layout_dwindle"
+type = "bool"
+label_key = "settings.layout_dwindle.label"
+description_key = "settings.layout_dwindle.description"
+default = true
+
+[[setting]]
+key = "layout_master"
+type = "bool"
+label_key = "settings.layout_master.label"
+description_key = "settings.layout_master.description"
+default = true
+
+[[setting]]
+key = "layout_monocle"
+type = "bool"
+label_key = "settings.layout_monocle.label"
+description_key = "settings.layout_monocle.description"
+default = true
+
+[[setting]]
+key = "layout_scrolling"
+type = "bool"
+label_key = "settings.layout_scrolling.label"
+description_key = "settings.layout_scrolling.description"
+default = true
