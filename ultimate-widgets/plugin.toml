@@ -1,0 +1,2718 @@
+id = "jgarza/ultimate-widgets"
+name = "Ultimate Widgets"
+version = "1.2.1"
+plugin_api = 55
+author = "jgarza"
+license = "MIT"
+icon = "layout-dashboard"
+description = "A big set of desktop widgets in one style, with a searchable gallery to add them."
+dependencies = ["xdg-open", "sh", "awk", "cat", "chmod", "cut", "grep", "head", "nproc", "od", "ps", "rm", "sed", "sort", "tr", "python3", "busctl", "pactl", "parec", "wpctl", "nmcli", "tailscale", "bluetoothctl", "ping", "upower", "top", "kill", "lspci", "systemctl", "journalctl", "checkupdates", "paru", "yay", "dnf", "apt", "zypper", "flatpak", "sudo", "umbriel", "niri", "hyprctl", "mpv", "pkill", "gpu-screen-recorder", "wf-recorder", "wl-screenrec", "fd", "fdfind", "find", "gtk-launch", "gh", "docker", "podman", "ssh", "kdeconnect-cli", "lpstat", "cancel"]
+tags = ["desktop", "bar", "panel", "clock", "system", "productivity", "media", "fun"]
+
+[[desktop_widget]]
+id = "clock"
+entry = "clock.luau"
+
+[[desktop_widget.setting]]
+key = "size"
+type = "select"
+label_key = "w.clock.size.label"
+default = "medium"
+options = [
+    { value = "small", label_key = "w.clock.size.o.small" },
+    { value = "medium", label_key = "w.clock.size.o.medium" },
+    { value = "large", label_key = "w.clock.size.o.large" },
+]
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.clock.accent.label"
+description_key = "w.clock.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "style"
+type = "select"
+label_key = "w.clock.style.label"
+default = "stacked"
+options = [
+    { value = "stacked", label_key = "w.clock.style.o.stacked" },
+    { value = "inline", label_key = "w.clock.style.o.inline" },
+    { value = "tiles", label_key = "w.clock.style.o.tiles" },
+]
+
+[[desktop_widget.setting]]
+key = "show_seconds"
+type = "bool"
+label_key = "w.clock.show_seconds.label"
+description_key = "w.clock.show_seconds.description"
+default = false
+
+[[desktop_widget.setting]]
+key = "show_date"
+type = "bool"
+label_key = "w.clock.show_date.label"
+default = true
+
+[[desktop_widget]]
+id = "analog-clock"
+entry = "analog-clock.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.analog-clock.accent.label"
+description_key = "w.analog-clock.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "marks"
+type = "select"
+label_key = "w.analog-clock.marks.label"
+default = "bars"
+options = [
+    { value = "bars", label_key = "w.analog-clock.marks.o.bars" },
+    { value = "dots", label_key = "w.analog-clock.marks.o.dots" },
+    { value = "numbers", label_key = "w.analog-clock.marks.o.numbers" },
+    { value = "none", label_key = "w.analog-clock.marks.o.none" },
+]
+
+[[desktop_widget.setting]]
+key = "size"
+type = "int"
+label_key = "w.analog-clock.size.label"
+description_key = "w.analog-clock.size.description"
+default = 220
+min = 100
+max = 600
+step = 10
+
+[[desktop_widget.setting]]
+key = "show_seconds"
+type = "bool"
+label_key = "w.analog-clock.show_seconds.label"
+default = true
+
+[[desktop_widget.setting]]
+key = "show_date"
+type = "bool"
+label_key = "w.analog-clock.show_date.label"
+default = true
+
+[[desktop_widget]]
+id = "world-clock"
+entry = "world-clock.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.world-clock.accent.label"
+description_key = "w.world-clock.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.world-clock.show_title.label"
+description_key = "w.world-clock.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "zones"
+type = "string_list"
+label_key = "w.world-clock.zones.label"
+description_key = "w.world-clock.zones.description"
+default = ["America/Los_Angeles", "Europe/London", "Asia/Tokyo"]
+
+[[desktop_widget]]
+id = "calendar"
+entry = "calendar.luau"
+
+[[desktop_widget.setting]]
+key = "size"
+type = "select"
+label_key = "w.calendar.size.label"
+default = "large"
+options = [
+    { value = "small", label_key = "w.calendar.size.o.small" },
+    { value = "medium", label_key = "w.calendar.size.o.medium" },
+    { value = "large", label_key = "w.calendar.size.o.large" },
+    { value = "xlarge", label_key = "w.calendar.size.o.xlarge" },
+]
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.calendar.accent.label"
+description_key = "w.calendar.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "week_start"
+type = "select"
+label_key = "w.calendar.week_start.label"
+default = "sunday"
+options = [
+    { value = "sunday", label_key = "w.calendar.week_start.o.sunday" },
+    { value = "monday", label_key = "w.calendar.week_start.o.monday" },
+]
+
+[[desktop_widget]]
+id = "agenda"
+entry = "agenda.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.agenda.accent.label"
+description_key = "w.agenda.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.agenda.show_title.label"
+description_key = "w.agenda.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "count"
+type = "int"
+label_key = "w.agenda.count.label"
+default = 6
+min = 1
+max = 15
+step = 1
+
+[[desktop_widget]]
+id = "countdown"
+entry = "countdown.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.countdown.accent.label"
+description_key = "w.countdown.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.countdown.show_title.label"
+description_key = "w.countdown.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "timer"
+entry = "timer.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.timer.accent.label"
+description_key = "w.timer.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.timer.show_title.label"
+description_key = "w.timer.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "sound"
+type = "bool"
+label_key = "w.timer.sound.label"
+default = true
+
+[[desktop_widget]]
+id = "stopwatch"
+entry = "stopwatch.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.stopwatch.accent.label"
+description_key = "w.stopwatch.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.stopwatch.show_title.label"
+description_key = "w.stopwatch.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "alarm"
+entry = "alarm.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.alarm.accent.label"
+description_key = "w.alarm.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.alarm.show_title.label"
+description_key = "w.alarm.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "sound"
+type = "bool"
+label_key = "w.alarm.sound.label"
+default = true
+
+[[desktop_widget]]
+id = "pomodoro"
+entry = "pomodoro.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.pomodoro.accent.label"
+description_key = "w.pomodoro.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.pomodoro.show_title.label"
+description_key = "w.pomodoro.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "work"
+type = "int"
+label_key = "w.pomodoro.work.label"
+default = 25
+min = 1
+max = 180
+step = 1
+
+[[desktop_widget.setting]]
+key = "short_break"
+type = "int"
+label_key = "w.pomodoro.short_break.label"
+default = 5
+min = 1
+max = 60
+step = 1
+
+[[desktop_widget.setting]]
+key = "long_break"
+type = "int"
+label_key = "w.pomodoro.long_break.label"
+default = 15
+min = 1
+max = 120
+step = 1
+
+[[desktop_widget.setting]]
+key = "rounds"
+type = "int"
+label_key = "w.pomodoro.rounds.label"
+default = 4
+min = 1
+max = 10
+step = 1
+
+[[desktop_widget.setting]]
+key = "auto_start"
+type = "bool"
+label_key = "w.pomodoro.auto_start.label"
+default = true
+
+[[desktop_widget.setting]]
+key = "sound"
+type = "bool"
+label_key = "w.pomodoro.sound.label"
+default = true
+
+[[desktop_widget]]
+id = "progress"
+entry = "progress.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.progress.accent.label"
+description_key = "w.progress.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.progress.show_title.label"
+description_key = "w.progress.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "weather"
+entry = "weather.luau"
+
+[[desktop_widget.setting]]
+key = "size"
+type = "select"
+label_key = "w.weather.size.label"
+default = "large"
+options = [
+    { value = "small", label_key = "w.weather.size.o.small" },
+    { value = "medium", label_key = "w.weather.size.o.medium" },
+    { value = "large", label_key = "w.weather.size.o.large" },
+    { value = "xlarge", label_key = "w.weather.size.o.xlarge" },
+]
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.weather.accent.label"
+description_key = "w.weather.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_place"
+type = "bool"
+label_key = "w.weather.show_place.label"
+default = true
+
+[[desktop_widget.setting]]
+key = "units"
+type = "select"
+label_key = "w.weather.units.label"
+default = "auto"
+options = [
+    { value = "auto", label_key = "w.weather.units.o.auto" },
+    { value = "metric", label_key = "w.weather.units.o.metric" },
+    { value = "imperial", label_key = "w.weather.units.o.imperial" },
+]
+
+[[desktop_widget]]
+id = "sun"
+entry = "sun.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.sun.accent.label"
+description_key = "w.sun.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.sun.show_title.label"
+description_key = "w.sun.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "moon"
+entry = "moon.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.moon.accent.label"
+description_key = "w.moon.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.moon.show_title.label"
+description_key = "w.moon.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "hemisphere"
+type = "select"
+label_key = "w.moon.hemisphere.label"
+default = "north"
+options = [
+    { value = "north", label_key = "w.moon.hemisphere.o.north" },
+    { value = "south", label_key = "w.moon.hemisphere.o.south" },
+]
+
+[[desktop_widget]]
+id = "air-quality"
+entry = "air-quality.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.air-quality.accent.label"
+description_key = "w.air-quality.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.air-quality.show_title.label"
+description_key = "w.air-quality.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "news"
+entry = "news.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.news.accent.label"
+description_key = "w.news.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.news.show_title.label"
+description_key = "w.news.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "feeds"
+type = "string_list"
+label_key = "w.news.feeds.label"
+description_key = "w.news.feeds.description"
+default = ["https://feeds.bbci.co.uk/news/world/rss.xml", "https://news.ycombinator.com/rss"]
+
+[[desktop_widget.setting]]
+key = "count"
+type = "int"
+label_key = "w.news.count.label"
+default = 5
+min = 1
+max = 12
+step = 1
+
+[[desktop_widget]]
+id = "stocks"
+entry = "stocks.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.stocks.accent.label"
+description_key = "w.stocks.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.stocks.show_title.label"
+description_key = "w.stocks.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "symbols"
+type = "string_list"
+label_key = "w.stocks.symbols.label"
+description_key = "w.stocks.symbols.description"
+default = ["^GSPC", "AAPL", "MSFT", "NVDA"]
+
+[[desktop_widget]]
+id = "crypto"
+entry = "crypto.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.crypto.accent.label"
+description_key = "w.crypto.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.crypto.show_title.label"
+description_key = "w.crypto.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "coins"
+type = "string_list"
+label_key = "w.crypto.coins.label"
+description_key = "w.crypto.coins.description"
+default = ["bitcoin", "ethereum", "solana"]
+
+[[desktop_widget.setting]]
+key = "currency"
+type = "select"
+label_key = "w.crypto.currency.label"
+default = "usd"
+options = [
+    { value = "usd", label_key = "w.crypto.currency.o.usd" },
+    { value = "eur", label_key = "w.crypto.currency.o.eur" },
+    { value = "gbp", label_key = "w.crypto.currency.o.gbp" },
+    { value = "jpy", label_key = "w.crypto.currency.o.jpy" },
+    { value = "cad", label_key = "w.crypto.currency.o.cad" },
+    { value = "aud", label_key = "w.crypto.currency.o.aud" },
+    { value = "chf", label_key = "w.crypto.currency.o.chf" },
+    { value = "inr", label_key = "w.crypto.currency.o.inr" },
+    { value = "mxn", label_key = "w.crypto.currency.o.mxn" },
+    { value = "brl", label_key = "w.crypto.currency.o.brl" },
+]
+
+[[desktop_widget]]
+id = "sports"
+entry = "sports.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.sports.accent.label"
+description_key = "w.sports.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.sports.show_title.label"
+description_key = "w.sports.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "league"
+type = "select"
+label_key = "w.sports.league.label"
+default = "basketball/nba"
+options = [
+    { value = "basketball/nba", label_key = "w.sports.league.o.basketball_nba" },
+    { value = "football/nfl", label_key = "w.sports.league.o.football_nfl" },
+    { value = "baseball/mlb", label_key = "w.sports.league.o.baseball_mlb" },
+    { value = "hockey/nhl", label_key = "w.sports.league.o.hockey_nhl" },
+    { value = "soccer/eng.1", label_key = "w.sports.league.o.soccer_eng_1" },
+    { value = "soccer/esp.1", label_key = "w.sports.league.o.soccer_esp_1" },
+    { value = "soccer/ger.1", label_key = "w.sports.league.o.soccer_ger_1" },
+    { value = "soccer/ita.1", label_key = "w.sports.league.o.soccer_ita_1" },
+    { value = "soccer/usa.1", label_key = "w.sports.league.o.soccer_usa_1" },
+    { value = "soccer/uefa.champions", label_key = "w.sports.league.o.soccer_uefa_champions" },
+    { value = "football/college-football", label_key = "w.sports.league.o.football_college_football" },
+    { value = "basketball/mens-college-basketball", label_key = "w.sports.league.o.basketball_mens_college_basketball" },
+    { value = "basketball/wnba", label_key = "w.sports.league.o.basketball_wnba" },
+]
+
+[[desktop_widget.setting]]
+key = "team"
+type = "string"
+label_key = "w.sports.team.label"
+description_key = "w.sports.team.description"
+default = ""
+
+[[desktop_widget.setting]]
+key = "count"
+type = "int"
+label_key = "w.sports.count.label"
+default = 5
+min = 1
+max = 12
+step = 1
+
+[[desktop_widget]]
+id = "packages"
+entry = "packages.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.packages.accent.label"
+description_key = "w.packages.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.packages.show_title.label"
+description_key = "w.packages.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "transit"
+entry = "transit.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.transit.accent.label"
+description_key = "w.transit.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.transit.show_title.label"
+description_key = "w.transit.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "stop"
+type = "string"
+label_key = "w.transit.stop.label"
+description_key = "w.transit.stop.description"
+default = ""
+
+[[desktop_widget.setting]]
+key = "count"
+type = "int"
+label_key = "w.transit.count.label"
+default = 6
+min = 1
+max = 12
+step = 1
+
+[[desktop_widget]]
+id = "commute"
+entry = "commute.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.commute.accent.label"
+description_key = "w.commute.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.commute.show_title.label"
+description_key = "w.commute.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "places"
+type = "string_list"
+label_key = "w.commute.places.label"
+description_key = "w.commute.places.description"
+default = []
+
+[[desktop_widget.setting]]
+key = "mode"
+type = "select"
+label_key = "w.commute.mode.label"
+default = "driving"
+options = [
+    { value = "driving", label_key = "w.commute.mode.o.driving" },
+    { value = "cycling", label_key = "w.commute.mode.o.cycling" },
+    { value = "walking", label_key = "w.commute.mode.o.walking" },
+]
+
+[[desktop_widget.setting]]
+key = "units"
+type = "select"
+label_key = "w.commute.units.label"
+default = "metric"
+options = [
+    { value = "metric", label_key = "w.commute.units.o.metric" },
+    { value = "imperial", label_key = "w.commute.units.o.imperial" },
+]
+
+[[desktop_widget]]
+id = "system"
+entry = "system.luau"
+
+[[desktop_widget.setting]]
+key = "size"
+type = "select"
+label_key = "w.system.size.label"
+default = "medium"
+options = [
+    { value = "small", label_key = "w.system.size.o.small" },
+    { value = "medium", label_key = "w.system.size.o.medium" },
+    { value = "large", label_key = "w.system.size.o.large" },
+    { value = "xlarge", label_key = "w.system.size.o.xlarge" },
+]
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.system.accent.label"
+description_key = "w.system.accent.description"
+default = "primary"
+
+[[desktop_widget]]
+id = "cpu"
+entry = "cpu.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.cpu.accent.label"
+description_key = "w.cpu.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.cpu.show_title.label"
+description_key = "w.cpu.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "show_cores"
+type = "bool"
+label_key = "w.cpu.show_cores.label"
+default = true
+
+[[desktop_widget]]
+id = "memory"
+entry = "memory.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.memory.accent.label"
+description_key = "w.memory.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.memory.show_title.label"
+description_key = "w.memory.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "gpu"
+entry = "gpu.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.gpu.accent.label"
+description_key = "w.gpu.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.gpu.show_title.label"
+description_key = "w.gpu.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "temperatures"
+entry = "temperatures.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.temperatures.accent.label"
+description_key = "w.temperatures.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.temperatures.show_title.label"
+description_key = "w.temperatures.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "unit"
+type = "select"
+label_key = "w.temperatures.unit.label"
+default = "c"
+options = [
+    { value = "c", label_key = "w.temperatures.unit.o.c" },
+    { value = "f", label_key = "w.temperatures.unit.o.f" },
+]
+
+[[desktop_widget.setting]]
+key = "count"
+type = "int"
+label_key = "w.temperatures.count.label"
+default = 8
+min = 1
+max = 20
+step = 1
+
+[[desktop_widget]]
+id = "fans"
+entry = "fans.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.fans.accent.label"
+description_key = "w.fans.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.fans.show_title.label"
+description_key = "w.fans.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "disk"
+entry = "disk.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.disk.accent.label"
+description_key = "w.disk.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.disk.show_title.label"
+description_key = "w.disk.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "paths"
+type = "string_list"
+label_key = "w.disk.paths.label"
+description_key = "w.disk.paths.description"
+default = []
+
+[[desktop_widget]]
+id = "network-speed"
+entry = "network-speed.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.network-speed.accent.label"
+description_key = "w.network-speed.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.network-speed.show_title.label"
+description_key = "w.network-speed.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "unit"
+type = "select"
+label_key = "w.network-speed.unit.label"
+default = "bytes"
+options = [
+    { value = "bytes", label_key = "w.network-speed.unit.o.bytes" },
+    { value = "bits", label_key = "w.network-speed.unit.o.bits" },
+]
+
+[[desktop_widget]]
+id = "battery"
+entry = "battery.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.battery.accent.label"
+description_key = "w.battery.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.battery.show_title.label"
+description_key = "w.battery.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "uptime"
+entry = "uptime.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.uptime.accent.label"
+description_key = "w.uptime.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.uptime.show_title.label"
+description_key = "w.uptime.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "processes"
+entry = "processes.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.processes.accent.label"
+description_key = "w.processes.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.processes.show_title.label"
+description_key = "w.processes.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "sort"
+type = "select"
+label_key = "w.processes.sort.label"
+default = "cpu"
+options = [
+    { value = "cpu", label_key = "w.processes.sort.o.cpu" },
+    { value = "mem", label_key = "w.processes.sort.o.mem" },
+]
+
+[[desktop_widget.setting]]
+key = "count"
+type = "int"
+label_key = "w.processes.count.label"
+default = 8
+min = 3
+max = 20
+step = 1
+
+[[desktop_widget]]
+id = "updates"
+entry = "updates.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.updates.accent.label"
+description_key = "w.updates.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.updates.show_title.label"
+description_key = "w.updates.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "hours"
+type = "int"
+label_key = "w.updates.hours.label"
+default = 3
+min = 1
+max = 48
+step = 1
+
+[[desktop_widget]]
+id = "quick-settings"
+entry = "quick-settings.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.quick-settings.accent.label"
+description_key = "w.quick-settings.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.quick-settings.show_title.label"
+description_key = "w.quick-settings.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "volume"
+entry = "volume.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.volume.accent.label"
+description_key = "w.volume.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.volume.show_title.label"
+description_key = "w.volume.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "audio-devices"
+entry = "audio-devices.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.audio-devices.accent.label"
+description_key = "w.audio-devices.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.audio-devices.show_title.label"
+description_key = "w.audio-devices.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "privacy"
+entry = "privacy.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.privacy.accent.label"
+description_key = "w.privacy.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.privacy.show_title.label"
+description_key = "w.privacy.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "brightness"
+entry = "brightness.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.brightness.accent.label"
+description_key = "w.brightness.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.brightness.show_title.label"
+description_key = "w.brightness.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "night-light"
+entry = "night-light.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.night-light.accent.label"
+description_key = "w.night-light.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.night-light.show_title.label"
+description_key = "w.night-light.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "wifi"
+entry = "wifi.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.wifi.accent.label"
+description_key = "w.wifi.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.wifi.show_title.label"
+description_key = "w.wifi.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "bluetooth"
+entry = "bluetooth.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.bluetooth.accent.label"
+description_key = "w.bluetooth.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.bluetooth.show_title.label"
+description_key = "w.bluetooth.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "vpn"
+entry = "vpn.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.vpn.accent.label"
+description_key = "w.vpn.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.vpn.show_title.label"
+description_key = "w.vpn.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "power-profile"
+entry = "power-profile.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.power-profile.accent.label"
+description_key = "w.power-profile.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.power-profile.show_title.label"
+description_key = "w.power-profile.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "do-not-disturb"
+entry = "do-not-disturb.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.do-not-disturb.accent.label"
+description_key = "w.do-not-disturb.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.do-not-disturb.show_title.label"
+description_key = "w.do-not-disturb.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "keep-awake"
+entry = "keep-awake.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.keep-awake.accent.label"
+description_key = "w.keep-awake.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.keep-awake.show_title.label"
+description_key = "w.keep-awake.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "keyboard-layout"
+entry = "keyboard-layout.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.keyboard-layout.accent.label"
+description_key = "w.keyboard-layout.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.keyboard-layout.show_title.label"
+description_key = "w.keyboard-layout.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "session"
+entry = "session.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.session.accent.label"
+description_key = "w.session.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.session.show_title.label"
+description_key = "w.session.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "launcher"
+entry = "launcher.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.launcher.accent.label"
+description_key = "w.launcher.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.launcher.show_title.label"
+description_key = "w.launcher.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "apps"
+type = "string_list"
+label_key = "w.launcher.apps.label"
+description_key = "w.launcher.apps.description"
+default = []
+
+[[desktop_widget.setting]]
+key = "columns"
+type = "int"
+label_key = "w.launcher.columns.label"
+default = 4
+min = 1
+max = 12
+step = 1
+
+[[desktop_widget]]
+id = "workspaces"
+entry = "workspaces.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.workspaces.accent.label"
+description_key = "w.workspaces.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.workspaces.show_title.label"
+description_key = "w.workspaces.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "windows"
+entry = "windows.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.windows.accent.label"
+description_key = "w.windows.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.windows.show_title.label"
+description_key = "w.windows.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "count"
+type = "int"
+label_key = "w.windows.count.label"
+default = 10
+min = 1
+max = 30
+step = 1
+
+[[desktop_widget]]
+id = "active-window"
+entry = "active-window.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.active-window.accent.label"
+description_key = "w.active-window.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.active-window.show_title.label"
+description_key = "w.active-window.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "tray"
+entry = "tray.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.tray.accent.label"
+description_key = "w.tray.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.tray.show_title.label"
+description_key = "w.tray.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "notifications"
+entry = "notifications.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.notifications.accent.label"
+description_key = "w.notifications.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.notifications.show_title.label"
+description_key = "w.notifications.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "count"
+type = "int"
+label_key = "w.notifications.count.label"
+default = 5
+min = 1
+max = 12
+step = 1
+
+[[desktop_widget]]
+id = "wallpaper"
+entry = "wallpaper.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.wallpaper.accent.label"
+description_key = "w.wallpaper.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.wallpaper.show_title.label"
+description_key = "w.wallpaper.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "output"
+type = "string"
+label_key = "w.wallpaper.output.label"
+description_key = "w.wallpaper.output.description"
+default = ""
+
+[[desktop_widget]]
+id = "theme"
+entry = "theme.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.theme.accent.label"
+description_key = "w.theme.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.theme.show_title.label"
+description_key = "w.theme.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "now-playing"
+entry = "now-playing.luau"
+
+[[desktop_widget.setting]]
+key = "size"
+type = "select"
+label_key = "w.now-playing.size.label"
+default = "medium"
+options = [
+    { value = "small", label_key = "w.now-playing.size.o.small" },
+    { value = "medium", label_key = "w.now-playing.size.o.medium" },
+    { value = "large", label_key = "w.now-playing.size.o.large" },
+]
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.now-playing.accent.label"
+description_key = "w.now-playing.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "only_playing"
+type = "bool"
+label_key = "w.now-playing.only_playing.label"
+description_key = "w.now-playing.only_playing.description"
+default = false
+
+[[desktop_widget]]
+id = "visualizer"
+entry = "visualizer.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.visualizer.accent.label"
+description_key = "w.visualizer.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.visualizer.show_title.label"
+description_key = "w.visualizer.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "style"
+type = "select"
+label_key = "w.visualizer.style.label"
+default = "bars"
+options = [
+    { value = "bars", label_key = "w.visualizer.style.o.bars" },
+    { value = "mirror", label_key = "w.visualizer.style.o.mirror" },
+    { value = "blocks", label_key = "w.visualizer.style.o.blocks" },
+]
+
+[[desktop_widget.setting]]
+key = "bands"
+type = "int"
+label_key = "w.visualizer.bands.label"
+default = 24
+min = 6
+max = 48
+step = 1
+
+[[desktop_widget]]
+id = "lyrics"
+entry = "lyrics.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.lyrics.accent.label"
+description_key = "w.lyrics.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.lyrics.show_title.label"
+description_key = "w.lyrics.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "photo-frame"
+entry = "photo-frame.luau"
+
+[[desktop_widget.setting]]
+key = "size"
+type = "select"
+label_key = "w.photo-frame.size.label"
+default = "large"
+options = [
+    { value = "small", label_key = "w.photo-frame.size.o.small" },
+    { value = "medium", label_key = "w.photo-frame.size.o.medium" },
+    { value = "large", label_key = "w.photo-frame.size.o.large" },
+    { value = "xlarge", label_key = "w.photo-frame.size.o.xlarge" },
+]
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.photo-frame.accent.label"
+description_key = "w.photo-frame.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "folder"
+type = "folder"
+label_key = "w.photo-frame.folder.label"
+default = "~/Pictures"
+
+[[desktop_widget.setting]]
+key = "seconds"
+type = "int"
+label_key = "w.photo-frame.seconds.label"
+default = 30
+min = 3
+max = 3600
+step = 1
+
+[[desktop_widget.setting]]
+key = "shuffle"
+type = "bool"
+label_key = "w.photo-frame.shuffle.label"
+default = true
+
+[[desktop_widget]]
+id = "radio"
+entry = "radio.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.radio.accent.label"
+description_key = "w.radio.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.radio.show_title.label"
+description_key = "w.radio.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "stations"
+type = "string_list"
+label_key = "w.radio.stations.label"
+description_key = "w.radio.stations.description"
+default = []
+
+[[desktop_widget]]
+id = "calculator"
+entry = "calculator.luau"
+
+[[desktop_widget.setting]]
+key = "size"
+type = "select"
+label_key = "w.calculator.size.label"
+default = "large"
+options = [
+    { value = "large", label_key = "w.calculator.size.o.large" },
+    { value = "xlarge", label_key = "w.calculator.size.o.xlarge" },
+]
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.calculator.accent.label"
+description_key = "w.calculator.accent.description"
+default = "primary"
+
+[[desktop_widget]]
+id = "converter"
+entry = "converter.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.converter.accent.label"
+description_key = "w.converter.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.converter.show_title.label"
+description_key = "w.converter.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "currency"
+entry = "currency.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.currency.accent.label"
+description_key = "w.currency.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.currency.show_title.label"
+description_key = "w.currency.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "base"
+type = "string"
+label_key = "w.currency.base.label"
+default = "USD"
+
+[[desktop_widget.setting]]
+key = "currencies"
+type = "string_list"
+label_key = "w.currency.currencies.label"
+default = ["EUR", "GBP", "JPY", "CAD", "MXN"]
+
+[[desktop_widget]]
+id = "notes"
+entry = "notes.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.notes.accent.label"
+description_key = "w.notes.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.notes.show_title.label"
+description_key = "w.notes.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "notebook"
+type = "string"
+label_key = "w.notes.notebook.label"
+description_key = "w.notes.notebook.description"
+default = "main"
+
+[[desktop_widget]]
+id = "todo"
+entry = "todo.luau"
+
+[[desktop_widget.setting]]
+key = "size"
+type = "select"
+label_key = "w.todo.size.label"
+description_key = "w.todo.size.description"
+default = "large"
+options = [
+    { value = "small", label_key = "w.todo.size.o.small" },
+    { value = "medium", label_key = "w.todo.size.o.medium" },
+    { value = "large", label_key = "w.todo.size.o.large" },
+    { value = "xlarge", label_key = "w.todo.size.o.xlarge" },
+    { value = "free", label_key = "w.todo.size.o.free" },
+]
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.todo.accent.label"
+description_key = "w.todo.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "list"
+type = "string"
+label_key = "w.todo.list.label"
+description_key = "w.todo.list.description"
+default = "main"
+
+[[desktop_widget]]
+id = "habits"
+entry = "habits.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.habits.accent.label"
+description_key = "w.habits.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.habits.show_title.label"
+description_key = "w.habits.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "clipboard"
+entry = "clipboard.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.clipboard.accent.label"
+description_key = "w.clipboard.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.clipboard.show_title.label"
+description_key = "w.clipboard.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "count"
+type = "int"
+label_key = "w.clipboard.count.label"
+default = 6
+min = 1
+max = 15
+step = 1
+
+[[desktop_widget.setting]]
+key = "hide"
+type = "bool"
+label_key = "w.clipboard.hide.label"
+default = false
+
+[[desktop_widget]]
+id = "dictionary"
+entry = "dictionary.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.dictionary.accent.label"
+description_key = "w.dictionary.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.dictionary.show_title.label"
+description_key = "w.dictionary.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "translator"
+entry = "translator.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.translator.accent.label"
+description_key = "w.translator.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.translator.show_title.label"
+description_key = "w.translator.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "mail"
+entry = "mail.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.mail.accent.label"
+description_key = "w.mail.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.mail.show_title.label"
+description_key = "w.mail.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "host"
+type = "string"
+label_key = "w.mail.host.label"
+description_key = "w.mail.host.description"
+default = ""
+
+[[desktop_widget.setting]]
+key = "port"
+type = "int"
+label_key = "w.mail.port.label"
+default = 993
+min = 1
+max = 65535
+step = 1
+
+[[desktop_widget.setting]]
+key = "user"
+type = "string"
+label_key = "w.mail.user.label"
+default = ""
+
+[[desktop_widget.setting]]
+key = "password"
+type = "string"
+label_key = "w.mail.password.label"
+description_key = "w.mail.password.description"
+default = ""
+secret = true
+
+[[desktop_widget.setting]]
+key = "minutes"
+type = "int"
+label_key = "w.mail.minutes.label"
+default = 5
+min = 1
+max = 120
+step = 1
+
+[[desktop_widget.setting]]
+key = "notify"
+type = "bool"
+label_key = "w.mail.notify.label"
+default = true
+
+[[desktop_widget.setting]]
+key = "webmail"
+type = "string"
+label_key = "w.mail.webmail.label"
+description_key = "w.mail.webmail.description"
+default = ""
+
+[[desktop_widget]]
+id = "bookmarks"
+entry = "bookmarks.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.bookmarks.accent.label"
+description_key = "w.bookmarks.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.bookmarks.show_title.label"
+description_key = "w.bookmarks.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "screenshot"
+entry = "screenshot.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.screenshot.accent.label"
+description_key = "w.screenshot.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.screenshot.show_title.label"
+description_key = "w.screenshot.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "recorder"
+entry = "recorder.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.recorder.accent.label"
+description_key = "w.recorder.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.recorder.show_title.label"
+description_key = "w.recorder.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "folder"
+type = "folder"
+label_key = "w.recorder.folder.label"
+default = "~/Videos"
+
+[[desktop_widget.setting]]
+key = "audio"
+type = "bool"
+label_key = "w.recorder.audio.label"
+default = true
+
+[[desktop_widget]]
+id = "color-picker"
+entry = "color-picker.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.color-picker.accent.label"
+description_key = "w.color-picker.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.color-picker.show_title.label"
+description_key = "w.color-picker.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "qr-code"
+entry = "qr-code.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.qr-code.accent.label"
+description_key = "w.qr-code.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.qr-code.show_title.label"
+description_key = "w.qr-code.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "text"
+type = "string"
+label_key = "w.qr-code.text.label"
+description_key = "w.qr-code.text.description"
+default = ""
+
+[[desktop_widget]]
+id = "emoji"
+entry = "emoji.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.emoji.accent.label"
+description_key = "w.emoji.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.emoji.show_title.label"
+description_key = "w.emoji.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "password"
+entry = "password.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.password.accent.label"
+description_key = "w.password.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.password.show_title.label"
+description_key = "w.password.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "file-search"
+entry = "file-search.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.file-search.accent.label"
+description_key = "w.file-search.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.file-search.show_title.label"
+description_key = "w.file-search.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "folder"
+type = "folder"
+label_key = "w.file-search.folder.label"
+default = "~"
+
+[[desktop_widget]]
+id = "keybinds"
+entry = "keybinds.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.keybinds.accent.label"
+description_key = "w.keybinds.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.keybinds.show_title.label"
+description_key = "w.keybinds.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "count"
+type = "int"
+label_key = "w.keybinds.count.label"
+default = 12
+min = 4
+max = 40
+step = 1
+
+[[desktop_widget]]
+id = "github"
+entry = "github.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.github.accent.label"
+description_key = "w.github.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.github.show_title.label"
+description_key = "w.github.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "count"
+type = "int"
+label_key = "w.github.count.label"
+default = 6
+min = 1
+max = 15
+step = 1
+
+[[desktop_widget]]
+id = "pull-requests"
+entry = "pull-requests.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.pull-requests.accent.label"
+description_key = "w.pull-requests.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.pull-requests.show_title.label"
+description_key = "w.pull-requests.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "contributions"
+entry = "contributions.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.contributions.accent.label"
+description_key = "w.contributions.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.contributions.show_title.label"
+description_key = "w.contributions.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "weeks"
+type = "int"
+label_key = "w.contributions.weeks.label"
+default = 26
+min = 8
+max = 53
+step = 1
+
+[[desktop_widget.setting]]
+key = "user"
+type = "string"
+label_key = "w.contributions.user.label"
+description_key = "w.contributions.user.description"
+default = ""
+
+[[desktop_widget]]
+id = "ci"
+entry = "ci.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.ci.accent.label"
+description_key = "w.ci.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.ci.show_title.label"
+description_key = "w.ci.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "repos"
+type = "string_list"
+label_key = "w.ci.repos.label"
+description_key = "w.ci.repos.description"
+default = []
+
+[[desktop_widget.setting]]
+key = "notify"
+type = "bool"
+label_key = "w.ci.notify.label"
+default = true
+
+[[desktop_widget]]
+id = "containers"
+entry = "containers.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.containers.accent.label"
+description_key = "w.containers.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.containers.show_title.label"
+description_key = "w.containers.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "services"
+entry = "services.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.services.accent.label"
+description_key = "w.services.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.services.show_title.label"
+description_key = "w.services.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "units"
+type = "string_list"
+label_key = "w.services.units.label"
+description_key = "w.services.units.description"
+default = []
+
+[[desktop_widget]]
+id = "ssh"
+entry = "ssh.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.ssh.accent.label"
+description_key = "w.ssh.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.ssh.show_title.label"
+description_key = "w.ssh.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "ping"
+entry = "ping.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.ping.accent.label"
+description_key = "w.ping.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.ping.show_title.label"
+description_key = "w.ping.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "hosts"
+type = "string_list"
+label_key = "w.ping.hosts.label"
+default = ["1.1.1.1", "github.com"]
+
+[[desktop_widget.setting]]
+key = "seconds"
+type = "int"
+label_key = "w.ping.seconds.label"
+default = 10
+min = 2
+max = 600
+step = 1
+
+[[desktop_widget.setting]]
+key = "notify"
+type = "bool"
+label_key = "w.ping.notify.label"
+default = false
+
+[[desktop_widget]]
+id = "ai-chat"
+entry = "ai-chat.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.ai-chat.accent.label"
+description_key = "w.ai-chat.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.ai-chat.show_title.label"
+description_key = "w.ai-chat.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "command"
+type = "string_list"
+label_key = "w.ai-chat.command.label"
+description_key = "w.ai-chat.command.description"
+default = ["claude", "-p"]
+
+[[desktop_widget]]
+id = "ai-usage"
+entry = "ai-usage.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.ai-usage.accent.label"
+description_key = "w.ai-usage.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.ai-usage.show_title.label"
+description_key = "w.ai-usage.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "home-assistant"
+entry = "home-assistant.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.home-assistant.accent.label"
+description_key = "w.home-assistant.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.home-assistant.show_title.label"
+description_key = "w.home-assistant.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "url"
+type = "string"
+label_key = "w.home-assistant.url.label"
+description_key = "w.home-assistant.url.description"
+default = ""
+
+[[desktop_widget.setting]]
+key = "token"
+type = "string"
+label_key = "w.home-assistant.token.label"
+description_key = "w.home-assistant.token.description"
+default = ""
+secret = true
+
+[[desktop_widget.setting]]
+key = "entities"
+type = "string_list"
+label_key = "w.home-assistant.entities.label"
+description_key = "w.home-assistant.entities.description"
+default = []
+
+[[desktop_widget]]
+id = "phone"
+entry = "phone.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.phone.accent.label"
+description_key = "w.phone.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.phone.show_title.label"
+description_key = "w.phone.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "device-batteries"
+entry = "device-batteries.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.device-batteries.accent.label"
+description_key = "w.device-batteries.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.device-batteries.show_title.label"
+description_key = "w.device-batteries.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "printer"
+entry = "printer.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.printer.accent.label"
+description_key = "w.printer.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.printer.show_title.label"
+description_key = "w.printer.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "printer-3d"
+entry = "printer-3d.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.printer-3d.accent.label"
+description_key = "w.printer-3d.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.printer-3d.show_title.label"
+description_key = "w.printer-3d.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "kind"
+type = "select"
+label_key = "w.printer-3d.kind.label"
+default = "moonraker"
+options = [
+    { value = "moonraker", label_key = "w.printer-3d.kind.o.moonraker" },
+    { value = "octoprint", label_key = "w.printer-3d.kind.o.octoprint" },
+]
+
+[[desktop_widget.setting]]
+key = "url"
+type = "string"
+label_key = "w.printer-3d.url.label"
+default = ""
+
+[[desktop_widget.setting]]
+key = "key"
+type = "string"
+label_key = "w.printer-3d.key.label"
+description_key = "w.printer-3d.key.description"
+default = ""
+secret = true
+
+[[desktop_widget]]
+id = "pet"
+entry = "pet.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.pet.accent.label"
+description_key = "w.pet.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.pet.show_title.label"
+description_key = "w.pet.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "quote"
+entry = "quote.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.quote.accent.label"
+description_key = "w.quote.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.quote.show_title.label"
+description_key = "w.quote.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "fact"
+entry = "fact.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.fact.accent.label"
+description_key = "w.fact.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.fact.show_title.label"
+description_key = "w.fact.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "dice"
+entry = "dice.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.dice.accent.label"
+description_key = "w.dice.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.dice.show_title.label"
+description_key = "w.dice.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "coin"
+entry = "coin.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.coin.accent.label"
+description_key = "w.coin.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.coin.show_title.label"
+description_key = "w.coin.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "magic-ball"
+entry = "magic-ball.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.magic-ball.accent.label"
+description_key = "w.magic-ball.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.magic-ball.show_title.label"
+description_key = "w.magic-ball.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "game-2048"
+entry = "game-2048.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.game-2048.accent.label"
+description_key = "w.game-2048.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.game-2048.show_title.label"
+description_key = "w.game-2048.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "minesweeper"
+entry = "minesweeper.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.minesweeper.accent.label"
+description_key = "w.minesweeper.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.minesweeper.show_title.label"
+description_key = "w.minesweeper.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "level"
+type = "select"
+label_key = "w.minesweeper.level.label"
+default = "easy"
+options = [
+    { value = "easy", label_key = "w.minesweeper.level.o.easy" },
+    { value = "medium", label_key = "w.minesweeper.level.o.medium" },
+    { value = "hard", label_key = "w.minesweeper.level.o.hard" },
+]
+
+[[desktop_widget]]
+id = "tic-tac-toe"
+entry = "tic-tac-toe.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.tic-tac-toe.accent.label"
+description_key = "w.tic-tac-toe.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.tic-tac-toe.show_title.label"
+description_key = "w.tic-tac-toe.show_title.description"
+default = true
+
+[[desktop_widget.setting]]
+key = "level"
+type = "select"
+label_key = "w.tic-tac-toe.level.label"
+default = "normal"
+options = [
+    { value = "normal", label_key = "w.tic-tac-toe.level.o.normal" },
+    { value = "hard", label_key = "w.tic-tac-toe.level.o.hard" },
+]
+
+[[desktop_widget]]
+id = "memory-game"
+entry = "memory-game.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.memory-game.accent.label"
+description_key = "w.memory-game.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.memory-game.show_title.label"
+description_key = "w.memory-game.show_title.description"
+default = true
+
+[[desktop_widget]]
+id = "lights-out"
+entry = "lights-out.luau"
+
+[[desktop_widget.setting]]
+key = "accent"
+type = "color"
+label_key = "w.lights-out.accent.label"
+description_key = "w.lights-out.accent.description"
+default = "primary"
+
+[[desktop_widget.setting]]
+key = "show_title"
+type = "bool"
+label_key = "w.lights-out.show_title.label"
+description_key = "w.lights-out.show_title.description"
+default = true
+
+[[widget]]
+id = "gallery-button"
+entry = "gallery-button.luau"
+
+[[widget.setting]]
+key = "glyph"
+type = "glyph"
+label_key = "button.glyph.label"
+description_key = "button.glyph.description"
+default = "layout-dashboard"
+
+[[widget.setting]]
+key = "label"
+type = "string"
+label_key = "button.label.label"
+description_key = "button.label.description"
+default = ""
+
+[[panel]]
+id = "prompt"
+entry = "prompt.luau"
+width = 420
+height = "content"
+max_height = 520
+keyboard_focus = "exclusive"
+placement = "floating"
+position = "center"
+
+[[panel]]
+id = "gallery"
+entry = "gallery.luau"
+width = 760
+height = 640
+placement = "floating"
+position = "center"

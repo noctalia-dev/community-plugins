@@ -1,0 +1,1496 @@
+{
+  "w": {
+    "clock": {
+      "size": {
+        "label": "Size",
+        "o": {
+          "small": "Small",
+          "medium": "Medium",
+          "large": "Large"
+        }
+      },
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "style": {
+        "label": "Style",
+        "o": {
+          "stacked": "Stacked",
+          "inline": "One line",
+          "tiles": "Tiles"
+        }
+      },
+      "show_seconds": {
+        "label": "Show seconds",
+        "description": "Not in the small size."
+      },
+      "show_date": {
+        "label": "Show date"
+      }
+    },
+    "analog-clock": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "marks": {
+        "label": "Hour marks",
+        "o": {
+          "bars": "Bars",
+          "dots": "Dots",
+          "numbers": "Numbers",
+          "none": "None"
+        }
+      },
+      "size": {
+        "label": "Size",
+        "description": "Diameter in pixels."
+      },
+      "show_seconds": {
+        "label": "Show second hand"
+      },
+      "show_date": {
+        "label": "Show date"
+      }
+    },
+    "world-clock": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "zones": {
+        "label": "Timezones",
+        "description": "Names such as Europe/Paris. Add =Label to rename one: Asia/Tokyo=Office."
+      }
+    },
+    "calendar": {
+      "size": {
+        "label": "Size",
+        "o": {
+          "small": "Small",
+          "medium": "Medium",
+          "large": "Large",
+          "xlarge": "Extra large"
+        }
+      },
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "week_start": {
+        "label": "Week starts on",
+        "o": {
+          "sunday": "Sunday",
+          "monday": "Monday"
+        }
+      }
+    },
+    "agenda": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "count": {
+        "label": "Events to show"
+      }
+    },
+    "countdown": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "timer": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "sound": {
+        "label": "Play a sound"
+      }
+    },
+    "stopwatch": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "alarm": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "sound": {
+        "label": "Play a sound"
+      }
+    },
+    "pomodoro": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "work": {
+        "label": "Focus minutes"
+      },
+      "short_break": {
+        "label": "Short break minutes"
+      },
+      "long_break": {
+        "label": "Long break minutes"
+      },
+      "rounds": {
+        "label": "Sessions before a long break"
+      },
+      "auto_start": {
+        "label": "Start the next one automatically"
+      },
+      "sound": {
+        "label": "Play a sound"
+      }
+    },
+    "progress": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "weather": {
+      "size": {
+        "label": "Size",
+        "o": {
+          "small": "Small",
+          "medium": "Medium",
+          "large": "Large",
+          "xlarge": "Extra large"
+        }
+      },
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_place": {
+        "label": "Show the place name"
+      },
+      "units": {
+        "label": "Units",
+        "o": {
+          "auto": "Same as Noctalia",
+          "metric": "Celsius",
+          "imperial": "Fahrenheit"
+        }
+      }
+    },
+    "sun": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "moon": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "hemisphere": {
+        "label": "Hemisphere",
+        "o": {
+          "north": "Northern",
+          "south": "Southern"
+        }
+      }
+    },
+    "air-quality": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "news": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "feeds": {
+        "label": "Feeds",
+        "description": "Addresses of RSS or Atom feeds."
+      },
+      "count": {
+        "label": "Headlines per page"
+      }
+    },
+    "stocks": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "symbols": {
+        "label": "Symbols",
+        "description": "Yahoo Finance symbols."
+      }
+    },
+    "crypto": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "coins": {
+        "label": "Coins",
+        "description": "CoinGecko ids, which are the last part of a coin's page address."
+      },
+      "currency": {
+        "label": "Currency",
+        "o": {
+          "usd": "USD",
+          "eur": "EUR",
+          "gbp": "GBP",
+          "jpy": "JPY",
+          "cad": "CAD",
+          "aud": "AUD",
+          "chf": "CHF",
+          "inr": "INR",
+          "mxn": "MXN",
+          "brl": "BRL"
+        }
+      }
+    },
+    "sports": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "league": {
+        "label": "League",
+        "o": {
+          "basketball_nba": "NBA",
+          "football_nfl": "NFL",
+          "baseball_mlb": "MLB",
+          "hockey_nhl": "NHL",
+          "soccer_eng_1": "Premier League",
+          "soccer_esp_1": "La Liga",
+          "soccer_ger_1": "Bundesliga",
+          "soccer_ita_1": "Serie A",
+          "soccer_usa_1": "MLS",
+          "soccer_uefa_champions": "Champions League",
+          "football_college_football": "College football",
+          "basketball_mens_college_basketball": "College basketball",
+          "basketball_wnba": "WNBA"
+        }
+      },
+      "team": {
+        "label": "Only this team",
+        "description": "Part of a team's name. Empty shows every game."
+      },
+      "count": {
+        "label": "Games to show"
+      }
+    },
+    "packages": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "transit": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "stop": {
+        "label": "Stop",
+        "description": "Stop name with its city."
+      },
+      "count": {
+        "label": "Departures to show"
+      }
+    },
+    "commute": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "places": {
+        "label": "Places",
+        "description": "An address, or Label=address."
+      },
+      "mode": {
+        "label": "Travel by",
+        "o": {
+          "driving": "Car",
+          "cycling": "Bike",
+          "walking": "Foot"
+        }
+      },
+      "units": {
+        "label": "Distance",
+        "o": {
+          "metric": "Kilometers",
+          "imperial": "Miles"
+        }
+      }
+    },
+    "system": {
+      "size": {
+        "label": "Size",
+        "o": {
+          "small": "Small",
+          "medium": "Medium",
+          "large": "Large",
+          "xlarge": "Extra large"
+        }
+      },
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      }
+    },
+    "cpu": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "show_cores": {
+        "label": "Show cores"
+      }
+    },
+    "memory": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "gpu": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "temperatures": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "unit": {
+        "label": "Unit",
+        "o": {
+          "c": "Celsius",
+          "f": "Fahrenheit"
+        }
+      },
+      "count": {
+        "label": "Sensors to show"
+      }
+    },
+    "fans": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "disk": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "paths": {
+        "label": "Only these folders",
+        "description": "Mount points to show. Empty shows every disk."
+      }
+    },
+    "network-speed": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "unit": {
+        "label": "Unit",
+        "o": {
+          "bytes": "Bytes (MB/s)",
+          "bits": "Bits (Mb/s)"
+        }
+      }
+    },
+    "battery": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "uptime": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "processes": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "sort": {
+        "label": "Sort by",
+        "o": {
+          "cpu": "CPU",
+          "mem": "Memory"
+        }
+      },
+      "count": {
+        "label": "Processes to show"
+      }
+    },
+    "updates": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "hours": {
+        "label": "Check every (hours)"
+      }
+    },
+    "quick-settings": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "volume": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "audio-devices": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "privacy": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "brightness": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "night-light": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "wifi": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "bluetooth": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "vpn": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "power-profile": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "do-not-disturb": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "keep-awake": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "keyboard-layout": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "session": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "launcher": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "apps": {
+        "label": "Apps",
+        "description": "Desktop entry names, such as firefox. Empty uses the apps pinned to the dock."
+      },
+      "columns": {
+        "label": "Columns"
+      }
+    },
+    "workspaces": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "windows": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "count": {
+        "label": "Windows to show"
+      }
+    },
+    "active-window": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "tray": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "notifications": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "count": {
+        "label": "Notifications to show"
+      }
+    },
+    "wallpaper": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "output": {
+        "label": "Screen",
+        "description": "Connector such as DP-1. Empty follows the focused screen."
+      }
+    },
+    "theme": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "now-playing": {
+      "size": {
+        "label": "Size",
+        "o": {
+          "small": "Small",
+          "medium": "Medium",
+          "large": "Large"
+        }
+      },
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "only_playing": {
+        "label": "Only while playing",
+        "description": "Hide the widget 10 seconds after the music stops or is paused."
+      }
+    },
+    "visualizer": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "style": {
+        "label": "Style",
+        "o": {
+          "bars": "Bars",
+          "mirror": "Mirrored",
+          "blocks": "Blocks"
+        }
+      },
+      "bands": {
+        "label": "Bars"
+      }
+    },
+    "lyrics": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "photo-frame": {
+      "size": {
+        "label": "Size",
+        "o": {
+          "small": "Small",
+          "medium": "Medium",
+          "large": "Large",
+          "xlarge": "Extra large"
+        }
+      },
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "folder": {
+        "label": "Folder"
+      },
+      "seconds": {
+        "label": "Seconds per picture"
+      },
+      "shuffle": {
+        "label": "Shuffle"
+      }
+    },
+    "radio": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "stations": {
+        "label": "Your stations",
+        "description": "Name=https://address-of-the-stream"
+      }
+    },
+    "calculator": {
+      "size": {
+        "label": "Size",
+        "o": {
+          "large": "Large",
+          "xlarge": "Extra large"
+        }
+      },
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      }
+    },
+    "converter": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "currency": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "base": {
+        "label": "Your currency"
+      },
+      "currencies": {
+        "label": "Convert to"
+      }
+    },
+    "notes": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "notebook": {
+        "label": "Notebook",
+        "description": "Widgets with the same name show the same notes."
+      }
+    },
+    "todo": {
+      "size": {
+        "label": "Size",
+        "description": "Free grows with the list.",
+        "o": {
+          "small": "Small",
+          "medium": "Medium",
+          "large": "Large",
+          "xlarge": "Extra large",
+          "free": "Free"
+        }
+      },
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "list": {
+        "label": "List",
+        "description": "Widgets with the same name show the same tasks."
+      }
+    },
+    "habits": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "clipboard": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "count": {
+        "label": "Entries to show"
+      },
+      "hide": {
+        "label": "Hide text at first"
+      }
+    },
+    "dictionary": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "translator": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "mail": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "host": {
+        "label": "IMAP server",
+        "description": "Such as imap.gmail.com."
+      },
+      "port": {
+        "label": "Port"
+      },
+      "user": {
+        "label": "User name"
+      },
+      "password": {
+        "label": "App password",
+        "description": "Use an app password, not your main one. Noctalia stores it in its settings file."
+      },
+      "minutes": {
+        "label": "Check every (minutes)"
+      },
+      "notify": {
+        "label": "Notify about new mail"
+      },
+      "webmail": {
+        "label": "Webmail address",
+        "description": "Opened by the link button."
+      }
+    },
+    "bookmarks": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "screenshot": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "recorder": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "folder": {
+        "label": "Save to"
+      },
+      "audio": {
+        "label": "Record sound"
+      }
+    },
+    "color-picker": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "qr-code": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "text": {
+        "label": "Text",
+        "description": "Shown when the widget loads."
+      }
+    },
+    "emoji": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "password": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "file-search": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "folder": {
+        "label": "Search in"
+      }
+    },
+    "keybinds": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "count": {
+        "label": "Rows"
+      }
+    },
+    "github": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "count": {
+        "label": "Notifications to show"
+      }
+    },
+    "pull-requests": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "contributions": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "weeks": {
+        "label": "Weeks"
+      },
+      "user": {
+        "label": "User",
+        "description": "Empty shows your own."
+      }
+    },
+    "ci": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "repos": {
+        "label": "Repositories",
+        "description": "owner/name. Empty uses the ones you pushed to last."
+      },
+      "notify": {
+        "label": "Notify when a run fails"
+      }
+    },
+    "containers": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "services": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "units": {
+        "label": "Always show",
+        "description": "Unit names, such as sshd. Write user:name for your own services."
+      }
+    },
+    "ssh": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "ping": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "hosts": {
+        "label": "Hosts"
+      },
+      "seconds": {
+        "label": "Check every (seconds)"
+      },
+      "notify": {
+        "label": "Notify when one goes down"
+      }
+    },
+    "ai-chat": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "command": {
+        "label": "Command",
+        "description": "Your question is added at the end. For Ollama: ollama, run, llama3."
+      }
+    },
+    "ai-usage": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "home-assistant": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "url": {
+        "label": "Server address",
+        "description": "Such as http://homeassistant.local:8123."
+      },
+      "token": {
+        "label": "Access token",
+        "description": "A long-lived access token from your Home Assistant profile."
+      },
+      "entities": {
+        "label": "Entities",
+        "description": "Such as light.kitchen."
+      }
+    },
+    "phone": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "device-batteries": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "printer": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "printer-3d": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "kind": {
+        "label": "Software",
+        "o": {
+          "moonraker": "Klipper (Moonraker)",
+          "octoprint": "OctoPrint"
+        }
+      },
+      "url": {
+        "label": "Address"
+      },
+      "key": {
+        "label": "API key",
+        "description": "Needed for OctoPrint."
+      }
+    },
+    "pet": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "quote": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "fact": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "dice": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "coin": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "magic-ball": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "game-2048": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "minesweeper": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "level": {
+        "label": "Size",
+        "o": {
+          "easy": "Small",
+          "medium": "Medium",
+          "hard": "Large"
+        }
+      }
+    },
+    "tic-tac-toe": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      },
+      "level": {
+        "label": "Opponent",
+        "o": {
+          "normal": "Makes mistakes",
+          "hard": "Perfect"
+        }
+      }
+    },
+    "memory-game": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    },
+    "lights-out": {
+      "accent": {
+        "label": "Accent color",
+        "description": "Main color. The default follows the theme."
+      },
+      "show_title": {
+        "label": "Show title",
+        "description": "Show the icon and name at the top."
+      }
+    }
+  },
+  "button": {
+    "glyph": {
+      "label": "Icon",
+      "description": "Icon shown in the bar."
+    },
+    "label": {
+      "label": "Label",
+      "description": "Text next to the icon. Hidden on vertical bars."
+    }
+  }
+}
