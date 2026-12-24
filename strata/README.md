@@ -6,6 +6,8 @@ recent requests, with no terminal window.
 
 ![Strata panel](thumbnail.webp)
 
+[Watch the runtime demo](runtime.mp4)
+
 ## Plugin
 
 | Field | Value |
