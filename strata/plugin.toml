@@ -1,0 +1,56 @@
+# Strata — start/stop strata inference profiles from the bar, overview panel.
+# Plugin id follows community-plugins convention: <author>/<name>, dir name = <name>.
+id = "nakedlittlezombie/strata"
+name = "Strata"
+version = "0.1.0"
+plugin_api = 43
+author = "nakedlittlezombie"
+license = "MIT"
+icon = "align-center"
+description = "Start and stop Strata inference profiles from the bar, with an overview panel for instances, models and devices."
+tags = ["bar", "panel", "service", "ai", "utility"]
+dependencies = ["strata"]
+
+[[setting]]
+key = "default_profile"
+type = "string"
+label_key = "settings.default_profile.label"
+description_key = "settings.default_profile.description"
+default = ""
+
+[[setting]]
+key = "hide_model_name"
+type = "bool"
+label_key = "settings.hide_model_name.label"
+description_key = "settings.hide_model_name.description"
+default = false
+
+[[setting]]
+key = "refresh_seconds"
+type = "int"
+advanced = true
+label_key = "settings.refresh_seconds.label"
+description_key = "settings.refresh_seconds.description"
+default = 5
+min = 2
+max = 60
+
+[[service]]
+id = "engine"
+entry = "service.luau"
+
+[[widget]]
+id = "bar"
+entry = "widget.luau"
+
+  [widget.actions]
+  right = "panel-toggle nakedlittlezombie/strata:panel"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 440
+height = 640
+placement = "floating"
+position = "center"
+keyboard_focus = "on_demand"

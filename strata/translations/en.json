@@ -1,0 +1,16 @@
+{
+	"settings": {
+		"default_profile": {
+			"label": "Default profile",
+		"description": "Profile preselected in the panel and used by the `toggle` IPC command when nothing is running. Find profile IDs with `strata profile list`."
+		},
+		"hide_model_name": {
+			"label": "Hide model name",
+			"description": "Show only the status glyph in the bar widget, hiding the model name text. The glyph color still indicates the instance state."
+		},
+		"refresh_seconds": {
+			"label": "Refresh interval (seconds)",
+			"description": "How often the plugin polls `strata status`. Lower values update the bar more often but run the CLI more frequently."
+		}
+	}
+}
