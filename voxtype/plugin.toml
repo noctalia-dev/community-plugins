@@ -1,15 +1,22 @@
 id           = "gabedunn/voxtype"
 name         = "Voxtype"
-version      = "1.1.0"
+version      = "1.2.0"
 plugin_api   = 30
 author       = "Gabe Dunn"
 license      = "MIT"
 icon         = "microphone-2"
-description  = "Shows Voxtype status in the bar and an optional live audio overlay."
+description  = "Shows Voxtype status, an optional live voice ribbon in the bar, and a dictation overlay."
 dependencies = ["voxtype", "voxtype-audio-bridge", "noctalia"]
 tags         = ["audio", "bar", "indicator", "recording", "utility", "panel", "service"]
 
-# Disabled by default so existing bar-only installations keep their behavior.
+# Disabled by default so existing installations keep their behavior.
+[[setting]]
+key = "bar_visualizer"
+type = "bool"
+label_key = "settings.bar_visualizer.label"
+description_key = "settings.bar_visualizer.description"
+default = false
+
 [[setting]]
 key = "osd_enabled"
 type = "bool"

@@ -1,8 +1,8 @@
 # Voxtype
 
-Voxtype adds a bar indicator and recording controls for Voxtype. It uses
-configurable Noctalia glyphs and colors while preserving Voxtype's own status
-tooltip.
+Voxtype adds recording controls, an optional Voice Ribbon in the bar, and an
+optional floating dictation overlay. It uses configurable Noctalia glyphs and
+colors while preserving Voxtype's status tooltip.
 
 ## Plugin
 
@@ -15,18 +15,27 @@ tooltip.
 
 Install [`voxtype`](https://github.com/peteonrails/voxtype) and make sure the
 `voxtype` command is available on `PATH`. Configure Voxtype and its recording
-hotkey before using this widget. The overlay requires `voxtype-audio-bridge`
-and `noctalia` on PATH, plus Noctalia plugin API 30. Use
-`state_file = "auto"` and `[osd] enabled = false` in Voxtype.
+hotkey before using this widget, and set `state_file = "auto"`. The plugin
+requires Noctalia plugin API 30.
+
+Live microphone levels require `voxtype-audio-bridge` on PATH. The floating
+overlay also requires `noctalia` on PATH; set `[osd] enabled = false` in
+Voxtype to avoid showing both overlays.
 
 ## Usage
 
 Enable the plugin in Settings → Plugins, then add the `status` widget to your
 bar in Settings → Bar.
 
-Enable **Live dictation overlay** in plugin settings for audio levels while
-recording and an animation while transcribing. It closes when finished or
-cancelled and works without the bar widget.
+Enable **Voice Ribbon** in plugin settings to see recent microphone levels
+beside the icon while recording or streaming. The strokes show amplitude
+over time, not frequency bands. The ribbon works on horizontal and vertical
+bars without the overlay. A static dot indicates active capture when live
+levels are unavailable.
+
+Enable **Live dictation overlay** separately for a floating level display
+while recording and an animation while transcribing. It closes when finished
+or cancelled and works without the bar widget.
 
 Panel IPC (closes immediately without active dictation):
 
@@ -63,6 +72,7 @@ settings.
 
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
+| `bar_visualizer` | `bool` | `false` | Show the Voice Ribbon on the bar during capture. |
 | `osd_enabled` | `bool` | `false` | Enable the floating overlay. |
 | `osd_position` | native panel setting | `bottom_center` | Screen position. |
 | `osd_layer` | native panel setting | `overlay` | `overlay` above fullscreen windows, or `top`. |
@@ -95,5 +105,7 @@ The plugin makes no network requests and does not directly read or write files.
 Its click actions invoke Voxtype, which records and processes audio according to
 your Voxtype configuration.
 
-The `osd-monitor` service follows status and audio levels through managed Voxtype
-processes. The overlay does not record audio, save transcripts, or use the network.
+When either visualizer is enabled, the `osd-monitor` service follows status and
+runs one managed audio bridge shared by all bars and the overlay. The bridge
+reads level data from Voxtype's local socket. Neither visualizer opens the
+microphone, saves audio or transcripts, or uses the network.

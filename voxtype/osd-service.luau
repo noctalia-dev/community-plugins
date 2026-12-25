@@ -4,7 +4,10 @@ local stream = require("./stream.luau")
 local PANEL = "gabedunn/voxtype:osd"
 local PANEL_RETRY_MS = 300
 local PANEL_ATTEMPTS = 4
-local enabled = noctalia.getConfig("osd_enabled") == true
+local SAMPLE_MS = 45
+local STALE_MS = 200
+local osdEnabled = noctalia.getConfig("osd_enabled") == true
+local showRibbon = noctalia.getConfig("bar_visualizer") == true
 local phase = "idle"
 local desiredOpen = false
 local wasOpen = false
@@ -46,31 +49,34 @@ local function syncPanel()
 end
 
 local lastLevelAt = 0
+local windowPeak = 0
+local ribbon = showRibbon and table.create(7, 0) or nil
 local previousLevel = noctalia.state.get("osd_level")
 local levelEpoch = type(previousLevel) == "table" and previousLevel.epoch or 0
 
 -- at=0 means no sample; epoch changes whenever consumers must discard their audio history.
 local function clearLevel()
-  lastLevelAt = 0
+  lastLevelAt, windowPeak = 0, 0
+  if ribbon then
+    for i = 1, #ribbon do ribbon[i] = 0 end
+  end
   levelEpoch += 1
   noctalia.state.set("osd_level", { value = 0, at = 0, epoch = levelEpoch })
 end
 
-local function isCapturing(value)
-  return value == "recording" or value == "streaming"
-end
-
 local function setPhase(value)
   if value == phase then return end
-  local capturing = isCapturing(value)
-  local changedCapture = capturing ~= isCapturing(phase)
+  local capturing = stream.isCapturing(value)
+  local changedCapture = capturing ~= stream.isCapturing(phase)
   if changedCapture then clearLevel() end
   phase = value
   noctalia.state.set("osd_phase", phase)
-  local open = capturing or phase == "transcribing"
-  if open ~= desiredOpen or (capturing and changedCapture) then resetPanelRetry() end
-  desiredOpen = open
-  syncPanel()
+  if osdEnabled then
+    local open = capturing or phase == "transcribing"
+    if open ~= desiredOpen or (capturing and changedCapture) then resetPanelRetry() end
+    desiredOpen = open
+    syncPanel()
+  end
 end
 
 local bridgeConnected = false
@@ -85,25 +91,36 @@ local function onAudio(frame)
     end
     return
   end
-  if not bridgeConnected or not isCapturing(phase) or type(frame.peak) ~= "number" then return end
+  if not bridgeConnected or not stream.isCapturing(phase) or type(frame.peak) ~= "number" then return end
   local now = noctalia.nowMs()
-  if now >= lastLevelAt and now - lastLevelAt < 45 then return end
-  lastLevelAt = now
+  if lastLevelAt ~= 0 and (now < lastLevelAt or now - lastLevelAt >= STALE_MS) then clearLevel() end
+  windowPeak = math.max(windowPeak, frame.peak)
+  if now - lastLevelAt < SAMPLE_MS then return end
+
+  if ribbon then
+    local amplitude = math.clamp((20 * math.log10(math.max(windowPeak, 0.0025)) + 52) / 52, 0, 1)
+    local smoothed = math.max(amplitude, ribbon[#ribbon] * 0.65)
+    for i = 1, #ribbon - 1 do ribbon[i] = ribbon[i + 1] end
+    ribbon[#ribbon] = smoothed
+  end
   -- Match Voxtype's waveform: linear peak amplitude with visual gain 10.
-  local level = math.clamp(frame.peak * 10, 0, 1)
-  noctalia.state.set("osd_level", { value = level, at = now, epoch = levelEpoch })
+  local level = math.clamp(windowPeak * 10, 0, 1)
+  lastLevelAt, windowPeak = now, 0
+  noctalia.state.set("osd_level", { value = level, at = now, epoch = levelEpoch, ribbon = ribbon })
 end
 
 clearLevel()
 noctalia.state.set("osd_phase", phase)
 
 local retryStatus, retryAudio
-if enabled then
-  noctalia.setUpdateInterval(PANEL_RETRY_MS)
+if osdEnabled then
   noctalia.state.watch("osd_panel_open", syncPanel)
+end
+if osdEnabled or showRibbon then
+  noctalia.setUpdateInterval(showRibbon and 100 or PANEL_RETRY_MS)
   if not noctalia.commandExists("voxtype") then
     setPhase("unavailable")
-    noctalia.log("voxtype OSD: voxtype is unavailable")
+    noctalia.log("voxtype: voxtype is unavailable")
   else
     local lastStatusFailureAt = 0
     retryStatus = stream.status(false, function(status)
@@ -112,7 +129,7 @@ if enabled then
       setPhase("unavailable")
       local now = noctalia.nowMs()
       if lastStatusFailureAt == 0 or now - lastStatusFailureAt > 10000 then
-        noctalia.log("voxtype OSD: status watcher " .. reason .. "; retrying")
+        noctalia.log("voxtype: status watcher " .. reason .. "; retrying")
       end
       lastStatusFailureAt = now
     end)
@@ -122,7 +139,7 @@ if enabled then
         if lastLevelAt ~= 0 then clearLevel() end
       end)
     else
-      noctalia.log("voxtype OSD: install voxtype-audio-bridge for live sound bars")
+      noctalia.log("voxtype: install voxtype-audio-bridge for live levels")
     end
   end
 end
@@ -130,5 +147,9 @@ end
 function update()
   if retryStatus then retryStatus() end
   if retryAudio then retryAudio() end
-  if enabled then syncPanel() end
+  if showRibbon and lastLevelAt ~= 0 then
+    local age = noctalia.nowMs() - lastLevelAt
+    if age < 0 or age >= STALE_MS then clearLevel() end
+  end
+  if osdEnabled then syncPanel() end
 end

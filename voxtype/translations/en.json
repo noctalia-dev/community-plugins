@@ -1,5 +1,9 @@
 {
   "settings": {
+    "bar_visualizer": {
+      "description": "Show recent microphone levels beside the bar icon while recording or streaming. Requires voxtype-audio-bridge; works without the overlay.",
+      "label": "Voice Ribbon"
+    },
     "idle_color": {
       "description": "Color of the icon while Voxtype is ready and waiting.",
       "label": "Idle icon color"
@@ -68,6 +72,7 @@
   "widget": {
     "backend": "Backend: {value}",
     "device": "Device: {value}",
+    "levels_unavailable": "Live microphone levels unavailable. Check voxtype-audio-bridge.",
     "model": "Model: {value}",
     "reconnecting": "Voxtype status watcher exited; reconnecting…",
     "stream_error": "Voxtype status watcher keeps exiting. Check that state_file = \"auto\" is set in Voxtype’s config.toml.",

@@ -34,6 +34,10 @@ end
 
 local classes = { idle = true, recording = true, streaming = true, transcribing = true, stopped = true }
 
+function stream.isCapturing(phase)
+  return phase == "recording" or phase == "streaming"
+end
+
 function stream.status(extended, onStatus, onFailure)
   local command = "voxtype status --follow --format json"
   if extended then command ..= " --extended" end

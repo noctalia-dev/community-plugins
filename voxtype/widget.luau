@@ -9,6 +9,7 @@
 -- bar.
 
 local stream = require("./stream.luau")
+local SHOW_RIBBON = noctalia.getConfig("bar_visualizer") == true
 local SHOW_ALT = noctalia.getConfig("show_alt") == true
 local SHOW_EXTENDED = noctalia.getConfig("show_extended") == true
 local EXTENDED_FIELDS = {
@@ -40,11 +41,68 @@ local STATES = {
   },
 }
 
-local function render(status)
-  local state = STATES[status.class]
-  barWidget.setGlyph(state.glyph)
-  barWidget.setGlyphColor(state.color)
+local appearance, caption, statusTooltip, capturing
+local shownTooltip
+local unavailableTooltip = SHOW_RIBBON and noctalia.tr("widget.levels_unavailable") or nil
 
+local function ribbonWidget(container, vertical, levels)
+  local strokes = {}
+  if levels then
+    for i, level in ipairs(levels) do
+      local size = 2 + math.floor(14 * level + 0.5)
+      strokes[i] = ui.box({
+        key = "voice-" .. i,
+        width = vertical and size or 2,
+        height = vertical and 2 or size,
+        radius = 1,
+        fill = appearance.color,
+      })
+    end
+  else
+    strokes[1] = ui.box({ width = 4, height = 4, radius = 2, fill = appearance.color })
+  end
+  return container({
+    key = "voice-ribbon", gap = 2, align = "center", justify = "center",
+    width = vertical and 16 or 26,
+    height = vertical and 26 or 16,
+  }, strokes)
+end
+
+local function draw()
+  local tooltip = statusTooltip
+  if SHOW_RIBBON then
+    local vertical = barWidget.isVertical()
+    local container = vertical and ui.column or ui.row
+    local children = { ui.glyph({ name = appearance.glyph, color = appearance.color }) }
+    if capturing then
+      local snapshot = noctalia.state.get("osd_level")
+      local levels = snapshot and snapshot.ribbon
+      children[#children + 1] = ribbonWidget(container, vertical, levels)
+      if not levels then
+        tooltip = tooltip and (tooltip .. "\n" .. unavailableTooltip) or unavailableTooltip
+      end
+    end
+    if caption ~= "" then children[#children + 1] = ui.label({ text = caption }) end
+    barWidget.render(container({ gap = 5, align = "center" }, children))
+  else
+    barWidget.setGlyph(appearance.glyph)
+    barWidget.setGlyphColor(appearance.color)
+    barWidget.setText(caption)
+  end
+
+  if tooltip ~= shownTooltip then
+    shownTooltip = tooltip
+    if tooltip then barWidget.setTooltip(tooltip) else barWidget.clearTooltip() end
+  end
+end
+
+if SHOW_RIBBON then
+  noctalia.state.watch("osd_level", function()
+    if capturing then draw() end
+  end)
+end
+
+local function render(status)
   local text = {}
   if SHOW_ALT and type(status.alt) == "string" then
     table.insert(text, status.alt)
@@ -57,20 +115,17 @@ local function render(status)
       end
     end
   end
-  barWidget.setText(table.concat(text, " · "))
-
-  if type(status.tooltip) == "string" then
-    barWidget.setTooltip(status.tooltip)
-  else
-    barWidget.clearTooltip()
-  end
+  appearance = STATES[status.class]
+  caption = table.concat(text, " · ")
+  statusTooltip = type(status.tooltip) == "string" and status.tooltip or nil
+  capturing = stream.isCapturing(status.class)
+  draw()
 end
 
 local function fallback(state, tooltip)
-  barWidget.setGlyph(state.glyph)
-  barWidget.setGlyphColor(state.color)
-  barWidget.setText("")
-  barWidget.setTooltip(noctalia.tr("widget." .. tooltip))
+  appearance, caption, capturing = state, "", false
+  statusTooltip = noctalia.tr("widget." .. tooltip)
+  draw()
 end
 
 local ERROR_STATE = { glyph = "microphone-off", color = "error" }
