@@ -1,0 +1,20 @@
+id = "zharfanfw/daybar"
+name = "daybar"
+version = "0.1.0"
+plugin_api = 43
+description = "Local-first daily activity tracker with native stacked bar chart and one-click session controls."
+author = "zharfanfw"
+license = "MIT"
+icon = "chart-bar"
+dependencies = []
+tags = ["bar", "panel", "productivity", "time", "utility"]
+
+[[widget]]
+id = "widget"
+entry = "widget.luau"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 660
+height = 410
