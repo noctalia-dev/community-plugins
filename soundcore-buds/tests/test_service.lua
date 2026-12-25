@@ -418,4 +418,41 @@ for _, m in ipairs(captured.logs or {}) do
 end
 assert(sawWatchdog, "watchdog must log")
 print("watchdog OK")
+
+print("== fallback bluetoothctl devices scan ==")
+PAIRED_EMPTY = true
+local origRunScan = noctalia.runAsync
+local scanCalls = 0
+local addedModel = nil
+noctalia.runAsync = function(argv, cb, timeout)
+	local cmd = table.concat(argv, " ")
+	if argv[1] == "bluetoothctl" and argv[2] == "devices" then
+		scanCalls = scanCalls + 1
+		cb({
+			exitCode = 0,
+			stdout = "Device 00:11:22:33:44:55 Random Speaker\n"
+				.. "Device 66:77:88:99:AA:BB Phone\n"
+				.. "Device 34:09:C9:6E:F6:D6 soundcore R60i NC\n",
+			stderr = "",
+		})
+		return true
+	end
+	if string.find(cmd, "paired%-devices add", 1) then
+		for i, a in ipairs(argv) do
+			if a == "--model" then addedModel = argv[i + 1] end
+		end
+	end
+	return origRunScan(argv, cb, timeout)
+end
+NOW_MS = NOW_MS + 31000
+onIpc("refresh", nil)
+noctalia.runAsync = origRunScan
+PAIRED_EMPTY = false
+snap = captured.state["sankity/soundcore-buds:snapshot"]
+assert(scanCalls == 1, "fallback must scan bluetoothctl devices, got " .. tostring(scanCalls))
+assert(addedModel == "SoundcoreD1202C", "fallback must register matched model, got " .. tostring(addedModel))
+assert(snap.connected == true, "scan fallback must connect")
+assert(snap.modelId == "SoundcoreD1202C", "scan modelId: " .. tostring(snap.modelId))
+assert(snap.modelName == "Soundcore R60i NC", "scan modelName: " .. tostring(snap.modelName))
+print("fallback scan OK")
 print("SERVICE TESTS PASSED")
