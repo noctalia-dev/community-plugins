@@ -16,19 +16,17 @@ local function stateGlyph(state)
 end
 
 local function refresh()
-    local now = os.time()
     local data = tracker.load()
     local state = tracker.sessionState(data)
     local active = data.active_session
 
-    -- Poll every second only while actively running; keep idle/paused lightweight.
-    noctalia.setUpdateInterval(state == "running" and 1000 or 15000)
+    -- No live stopwatch on the bar; rely on state broadcasts with a gentle fallback poll.
+    noctalia.setUpdateInterval(30000)
 
     local glyph = stateGlyph(state)
     local text
     if active then
-        local elapsed = tracker.sessionElapsed(data, now)
-        text = string.format("%s  %s", active.activity, tracker.formatClock(elapsed))
+        text = active.activity
     elseif data.selected_activity and data.selected_activity ~= "" then
         text = data.selected_activity
     else

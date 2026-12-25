@@ -382,6 +382,89 @@ function M.selectOrSwitch(data, activityName, now)
     return true
 end
 
+-- Parses manual duration input into seconds.
+-- Supports: "45" (minutes), "45m", "2h", "2hr", "1h 30m", "1h30m", "1:30" (H:MM), "90s".
+function M.parseDuration(raw)
+    local s = trim(raw):lower()
+    if s == "" then
+        return nil, "Enter a duration (e.g. 45, 45m, 1h 30m, 1:30)"
+    end
+    if s:sub(1, 1) == "-" then
+        return nil, "Duration must be positive"
+    end
+
+    -- Plain number defaults to minutes.
+    local plainNum = s:match("^(%d+)$")
+    if plainNum then
+        local secs = tonumber(plainNum) * 60
+        if secs <= 0 then
+            return nil, "Duration must be greater than 0"
+        end
+        return secs
+    end
+
+    -- H:MM format (e.g. "1:30" -> 1h 30m).
+    local hh, mm = s:match("^(%d+):(%d+)$")
+    if hh and mm then
+        local secs = tonumber(hh) * 3600 + tonumber(mm) * 60
+        if secs <= 0 then
+            return nil, "Duration must be greater than 0"
+        end
+        return secs
+    end
+
+    -- Unit tokens: h/hr/hrs/hour/hours, m/min/mins/minute/minutes, s/sec/secs/second/seconds.
+    local total = 0
+    local matchedAny = false
+    local pos = 1
+    while pos <= #s do
+        local wsEnd = s:match("^%s*()", pos)
+        pos = wsEnd
+        if pos > #s then
+            break
+        end
+        local numStr, unit, nextPos = s:match("^(%d+)%s*([a-z]+)()", pos)
+        if not numStr then
+            return nil, "Invalid format (e.g. 45, 45m, 1h 30m, 1:30)"
+        end
+        local n = tonumber(numStr)
+        if unit == "h" or unit == "hr" or unit == "hrs" or unit == "hour" or unit == "hours" then
+            total = total + n * 3600
+        elseif unit == "m" or unit == "min" or unit == "mins" or unit == "minute" or unit == "minutes" then
+            total = total + n * 60
+        elseif unit == "s" or unit == "sec" or unit == "secs" or unit == "second" or unit == "seconds" then
+            total = total + n
+        else
+            return nil, "Unknown unit '" .. unit .. "' (use h, m, or s)"
+        end
+        matchedAny = true
+        pos = nextPos
+    end
+
+    if not matchedAny or total <= 0 then
+        return nil, "Duration must be greater than 0"
+    end
+    return total
+end
+
+function M.addTime(data, activityName, rawDuration, now)
+    local target = trim(activityName or data.selected_activity)
+    if target == "" then
+        return false, "Select an activity first"
+    end
+    local secs, err = M.parseDuration(rawDuration)
+    if not secs then
+        return false, err
+    end
+    local ts = math.floor(now or os.time())
+    local day = M.dayKey(ts)
+    if type(data.daily_logs[day]) ~= "table" then
+        data.daily_logs[day] = {}
+    end
+    data.daily_logs[day][target] = (data.daily_logs[day][target] or 0) + secs
+    return true
+end
+
 function M.addActivity(data, rawName)
     local name = trim(rawName)
     if name == "" then

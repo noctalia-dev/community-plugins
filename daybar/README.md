@@ -55,6 +55,7 @@ Mod+Shift+T { spawn "noctalia" "msg" "panel-toggle" "zharfanfw/daybar:panel"; }
 | Panel (`panel`) | `pause` | Commit elapsed seconds and pause current session |
 | Panel (`panel`) | `stop` | Commit elapsed seconds and return to `IDLE` |
 | Panel (`panel`) | `+ add activities` | Add a new activity (max 8, case-insensitive unique) |
+| Panel (`panel`) | `+ time` | Log manual duration to the selected activity (`45`, `45m`, `1h 30m`, `1:30`, `90s`) |
 | Panel (`panel`) | `×` | Remove activity (inline confirmation, commits if active) |
 
 ## Notes

@@ -7,8 +7,8 @@ local tracker = require("./lib/tracker.luau")
 
 local BAR_WIDTH = 264
 local isOpen = false
-local adding = false
-local newActivityText = ""
+local inputMode = nil -- nil | "activity" | "time"
+local inputText = ""
 local inputSeed = 0
 local errorMessage = ""
 local confirmDelete = nil
@@ -53,17 +53,34 @@ local function computeSegmentWidths(slices, totalWidth, gap)
     return widths
 end
 
+local function closeInlineInput()
+    inputMode = nil
+    inputText = ""
+    errorMessage = ""
+end
+
 local function submitNewActivity(rawText)
     local ok, err = tracker.apply(function(fresh)
         return tracker.addActivity(fresh, rawText)
     end)
     if ok then
-        adding = false
-        newActivityText = ""
-        errorMessage = ""
+        closeInlineInput()
         inputSeed = inputSeed + 1
     else
         errorMessage = err or "Unable to add activity"
+    end
+    render()
+end
+
+local function submitAddTime(rawDuration)
+    local ok, err = tracker.apply(function(fresh, now)
+        return tracker.addTime(fresh, fresh.selected_activity, rawDuration, now)
+    end)
+    if ok then
+        closeInlineInput()
+        inputSeed = inputSeed + 1
+    else
+        errorMessage = err or "Unable to add time"
     end
     render()
 end
@@ -172,22 +189,29 @@ local function buildDayBar(slices, grandTotal, surfaceVar, onSurface)
 end
 
 local function buildAddSection(data)
-    if adding then
+    if inputMode == "activity" or inputMode == "time" then
+        local isTime = (inputMode == "time")
+        local target = data.selected_activity or ""
+        local placeholder = isTime
+            and string.format("Add to %s (45m, 1h 30m, 1:30)", target ~= "" and target or "activity")
+            or "New activity name..."
+        local submit = isTime and submitAddTime or submitNewActivity
+
         return ui.column({ gap = 6 }, {
             ui.row({ gap = 6, align = "center" }, {
                 ui.input({
-                    key = "add_activity_input_" .. tostring(inputSeed),
-                    value = newActivityText,
-                    placeholder = "New activity name...",
+                    key = "inline_input_" .. inputMode .. "_" .. tostring(inputSeed),
+                    value = inputText,
+                    placeholder = placeholder,
                     flexGrow = 1,
                     controlSize = "sm",
                     focus = true,
                     onChange = function(val)
-                        newActivityText = val or ""
+                        inputText = val or ""
                         errorMessage = ""
                     end,
                     onSubmit = function(val)
-                        submitNewActivity(val or newActivityText)
+                        submit(val or inputText)
                     end,
                 }),
                 ui.button({
@@ -195,7 +219,7 @@ local function buildAddSection(data)
                     variant = "primary",
                     controlSize = "sm",
                     onClick = function()
-                        submitNewActivity(newActivityText)
+                        submit(inputText)
                     end,
                 }),
                 ui.button({
@@ -204,9 +228,7 @@ local function buildAddSection(data)
                     controlSize = "sm",
                     tooltip = "Cancel",
                     onClick = function()
-                        adding = false
-                        newActivityText = ""
-                        errorMessage = ""
+                        closeInlineInput()
                         render()
                     end,
                 }),
@@ -215,25 +237,46 @@ local function buildAddSection(data)
     end
 
     local atLimit = #data.activities >= tracker.MAX_ACTIVITIES
+    local hasSelected = (data.selected_activity ~= nil and data.selected_activity ~= "")
     local addLabel = atLimit
         and string.format("Max %d/%d activities", #data.activities, tracker.MAX_ACTIVITIES)
         or string.format("+ add activities (%d/%d)", #data.activities, tracker.MAX_ACTIVITIES)
 
-    return ui.button({
-        text = addLabel,
-        variant = "outline",
-        controlSize = "sm",
-        contentAlign = "start",
-        enabled = not atLimit,
-        tooltip = atLimit and "Remove an activity before adding a new one" or "Add a new activity",
-        onClick = function()
-            adding = true
-            confirmDelete = nil
-            newActivityText = ""
-            errorMessage = ""
-            inputSeed = inputSeed + 1
-            render()
-        end,
+    return ui.row({ gap = 6, align = "center" }, {
+        ui.button({
+            text = addLabel,
+            variant = "outline",
+            controlSize = "sm",
+            contentAlign = "start",
+            flexGrow = 1,
+            enabled = not atLimit,
+            tooltip = atLimit and "Remove an activity before adding a new one" or "Add a new activity",
+            onClick = function()
+                inputMode = "activity"
+                confirmDelete = nil
+                inputText = ""
+                errorMessage = ""
+                inputSeed = inputSeed + 1
+                render()
+            end,
+        }),
+        ui.button({
+            text = "+ time",
+            variant = "outline",
+            controlSize = "sm",
+            enabled = hasSelected,
+            tooltip = hasSelected
+                and ("Add manual time to " .. data.selected_activity)
+                or "Select an activity first",
+            onClick = function()
+                inputMode = "time"
+                confirmDelete = nil
+                inputText = ""
+                errorMessage = ""
+                inputSeed = inputSeed + 1
+                render()
+            end,
+        }),
     })
 end
 
@@ -451,9 +494,8 @@ end
 
 function onClose()
     isOpen = false
-    adding = false
+    closeInlineInput()
     confirmDelete = nil
-    errorMessage = ""
     lastRenderedSec = -1
     if type(panel) == "table" and type(panel.setNeedsFrameTick) == "function" then
         panel.setNeedsFrameTick(false)
