@@ -50,16 +50,18 @@ conversions skip a file whose target name already exists.
   first drag its corner and edge handles can be dragged. Aspect-ratio presets
   are **Free**, **1:1**, **4:3**, **3:2**, and **16:9**. The pointer changes
   from a crosshair to move or resize arrows over the selection and its handles.
-  EXIF orientation is applied first, so the preview and result appear upright. The result is written
-  as `<name>-cropped.<ext>` and the original is untouched. For a batch, check
-  **Apply this crop to all same-size images** to reuse the crop for later
-  images with identical oriented dimensions; different sizes still get their
-  own dialog. Cancelling or pressing Escape stops the remaining batch.
+  EXIF orientation is applied first, so the preview and result appear upright.
+  The result is written as `<name>-cropped.<ext>` and the original is untouched.
+  For a batch, check **Apply this crop to all same-size images** to reuse the
+  crop for later images with identical oriented dimensions; different sizes
+  still get their own dialog. Cancelling or pressing Escape stops the remaining
+  batch.
 - **Resize images** opens a GTK dialog with percentage presets (**75%**,
   **50%**, **25%**), maximum long-edge presets (**1920**, **1280**, **800**
   px), or exact width and height with **Lock aspect ratio**. **Do not upscale**
-  is on by default. The result is written as `<name>-resized.<ext>`, skipping
-  images whose dimensions would be unchanged; originals are untouched.
+  is on by default. Press **Resize** (or Enter) to apply; **Cancel** or Escape
+  aborts. The result is written as `<name>-resized.<ext>`, skipping images whose
+  dimensions would be unchanged; originals are untouched.
 - **Convert image format** asks for a format ImageMagick can write, then writes
   `<name>.<format>`.
 
@@ -86,7 +88,8 @@ conversions skip a file whose target name already exists.
   one**. The grid shows each PDF's first page; clicking thumbnails picks the
   order, a second click removes and renumbers, and **Merge** is enabled once at
   least two PDFs are selected. Only the selected PDFs are merged, in that
-  order. **Cancel** or Escape aborts.
+  order. Thumbnail preparation shows the same progress notification, runs up to
+  four jobs in parallel, and can be cancelled. **Cancel** or Escape aborts.
 - **Compress** runs Ghostscript at the level you pick:
   - `screen` (smallest), `ebook` (balanced), `printer` (high quality), or
     `prepress` (highest quality).
@@ -149,11 +152,11 @@ and keeps its mode.
 
 After a successful batch that produced new files, the completion notification
 offers **Move originals to Trash** for the source files. This is available for
-image merge, conversion, compression, resizing, cropping, and format conversion,
-media conversion, PDF merge/compress/OCR/split/rotate, and folder compression
-and merging. It is not offered for **Rotate images** because that action replaces the
-original in place, nor for PDF extract actions whose output is only a subset of
-the source.
+image merge, conversion, compression, resizing, cropping, and format
+conversion, media conversion, PDF merge/compress/OCR/split/rotate, and folder
+compression and merging. It is not offered for **Rotate images** because that
+action replaces the original in place, nor for PDF extract actions whose output
+is only a subset of the source.
 
 The action never runs automatically: originals are only moved when you click it.
 It requires `gio` and `dbus-monitor`; without them the summary notification is
