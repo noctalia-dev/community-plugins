@@ -48,8 +48,9 @@ conversions skip a file whose target name already exists.
   area to keep and press **Crop** (or Enter); Escape cancels. Arrow keys nudge
   the selection by one original pixel, Shift+arrows resize it, and after the
   first drag its corner and edge handles can be dragged. Aspect-ratio presets
-  are **Free**, **1:1**, **4:3**, **3:2**, and **16:9**. EXIF orientation is
-  applied first, so the preview and result appear upright. The result is written
+  are **Free**, **1:1**, **4:3**, **3:2**, and **16:9**. The pointer changes
+  from a crosshair to move or resize arrows over the selection and its handles.
+  EXIF orientation is applied first, so the preview and result appear upright. The result is written
   as `<name>-cropped.<ext>` and the original is untouched. For a batch, check
   **Apply this crop to all same-size images** to reuse the crop for later
   images with identical oriented dimensions; different sizes still get their

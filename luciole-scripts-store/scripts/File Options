@@ -1692,6 +1692,66 @@ def hit_handle(x, y, rect):
     return None
 
 
+HANDLE_CURSORS = {
+    'nw': 'nwse-resize', 'se': 'nwse-resize',
+    'ne': 'nesw-resize', 'sw': 'nesw-resize',
+    'n': 'ns-resize', 's': 'ns-resize',
+    'w': 'ew-resize', 'e': 'ew-resize',
+}
+cursors = {}
+current_cursor = [None]
+
+
+def cursor_name_at(x, y, mode=None):
+    if mode is not None:
+        if mode == 'move':
+            return 'move'
+        if mode in HANDLE_CURSORS:
+            return HANDLE_CURSORS[mode]
+        return 'crosshair'
+    rect = selection_box()
+    if rect is None:
+        return 'crosshair'
+    handle = hit_handle(x, y, rect)
+    if handle is not None:
+        return HANDLE_CURSORS[handle]
+    left, top, right, bottom = rect
+    if left <= x <= right and top <= y <= bottom:
+        return 'move'
+    return 'crosshair'
+
+
+def set_cursor(name):
+    cursor = cursors.get(name)
+    gdk_window = area.get_window()
+    if cursor is None or gdk_window is None or current_cursor[0] == name:
+        return
+    gdk_window.set_cursor(cursor)
+    current_cursor[0] = name
+
+
+def on_motion(_widget, event):
+    set_cursor(cursor_name_at(event.x, event.y, state['mode']))
+    return False
+
+
+def on_enter(_widget, event):
+    set_cursor(cursor_name_at(event.x, event.y, state['mode']))
+    return False
+
+
+def on_leave(_widget, _event):
+    set_cursor('crosshair')
+    return False
+
+
+def update_cursor_at_pointer():
+    pointer = area.get_pointer()
+    if pointer is not None:
+        x, y = pointer[1], pointer[2]
+        set_cursor(cursor_name_at(x, y, state['mode']))
+
+
 def on_drag_begin(_gesture, start_x, start_y):
     x, y = clamp(start_x, 0, dw), clamp(start_y, 0, dh)
     rect = selection_box()
@@ -1735,6 +1795,7 @@ def on_drag_update(_gesture, offset_x, offset_y):
 def on_drag_end(gesture, offset_x, offset_y):
     on_drag_update(gesture, offset_x, offset_y)
     state['mode'] = None
+    update_cursor_at_pointer()
 
 
 def nudge(key):
@@ -1897,14 +1958,41 @@ area.set_size_request(dw, dh)
 area.set_can_focus(True)
 area.set_halign(Gtk.Align.START)
 area.set_valign(Gtk.Align.START)
+area.add_events(Gdk.EventMask.POINTER_MOTION_MASK |
+                Gdk.EventMask.ENTER_NOTIFY_MASK |
+                Gdk.EventMask.LEAVE_NOTIFY_MASK)
 area.connect('draw', on_draw)
+area.connect('motion-notify-event', on_motion)
+area.connect('enter-notify-event', on_enter)
+area.connect('leave-notify-event', on_leave)
+
+
+def load_cursor(display, themed_name, fallback):
+    try:
+        cursor = Gdk.Cursor.new_from_name(display, themed_name)
+        if cursor is not None:
+            return cursor
+    except Exception:
+        pass
+    return Gdk.Cursor.new_for_display(display, fallback)
 
 
 def on_realize(_widget):
     display = Gdk.Display.get_default()
-    if display is not None:
-        cursor = Gdk.Cursor.new_for_display(display, Gdk.CursorType.CROSSHAIR)
-        area.get_window().set_cursor(cursor)
+    if display is None:
+        return
+    cursors['crosshair'] = Gdk.Cursor.new_for_display(
+        display, Gdk.CursorType.CROSSHAIR)
+    cursors['move'] = load_cursor(display, 'move', Gdk.CursorType.FLEUR)
+    cursors['ew-resize'] = load_cursor(
+        display, 'ew-resize', Gdk.CursorType.SB_H_DOUBLE_ARROW)
+    cursors['ns-resize'] = load_cursor(
+        display, 'ns-resize', Gdk.CursorType.SB_V_DOUBLE_ARROW)
+    cursors['nwse-resize'] = load_cursor(
+        display, 'nwse-resize', Gdk.CursorType.SIZING)
+    cursors['nesw-resize'] = load_cursor(
+        display, 'nesw-resize', Gdk.CursorType.SIZING)
+    set_cursor('crosshair')
 
 
 area.connect('realize', on_realize)
