@@ -197,8 +197,8 @@ local function buildAddSection(data)
             or "New activity name..."
         local submit = isTime and submitAddTime or submitNewActivity
 
-        return ui.column({ gap = 6 }, {
-            ui.row({ gap = 6, align = "center" }, {
+        return ui.column({ key = "add_inline_col", gap = 6 }, {
+            ui.row({ key = "add_inline_row", gap = 6, align = "center" }, {
                 ui.input({
                     key = "inline_input_" .. inputMode .. "_" .. tostring(inputSeed),
                     value = inputText,
@@ -215,6 +215,7 @@ local function buildAddSection(data)
                     end,
                 }),
                 ui.button({
+                    key = "inline_submit_btn",
                     text = "Add",
                     variant = "primary",
                     controlSize = "sm",
@@ -223,6 +224,7 @@ local function buildAddSection(data)
                     end,
                 }),
                 ui.button({
+                    key = "inline_cancel_btn",
                     glyph = "x",
                     variant = "ghost",
                     controlSize = "sm",
@@ -242,8 +244,9 @@ local function buildAddSection(data)
         and string.format("Max %d/%d activities", #data.activities, tracker.MAX_ACTIVITIES)
         or string.format("+ add activities (%d/%d)", #data.activities, tracker.MAX_ACTIVITIES)
 
-    return ui.row({ gap = 6, align = "center" }, {
+    return ui.row({ key = "add_buttons_row", gap = 6, align = "center" }, {
         ui.button({
+            key = "open_add_activity_btn",
             text = addLabel,
             variant = "outline",
             controlSize = "sm",
@@ -261,6 +264,7 @@ local function buildAddSection(data)
             end,
         }),
         ui.button({
+            key = "open_add_time_btn",
             text = "+ time",
             variant = "outline",
             controlSize = "sm",
@@ -286,8 +290,9 @@ local function buildControls(data, state, active)
     local canStart = (targetActivity ~= nil and targetActivity ~= "") and not isRunningSelected
     local startLabel = (state == "paused" and active and active.activity == targetActivity) and "resume" or "start"
 
-    return ui.row({ gap = 6, align = "center" }, {
+    return ui.row({ key = "controls_row", gap = 6, align = "center" }, {
         ui.button({
+            key = "ctrl_start_btn",
             text = startLabel,
             glyph = "player-play",
             variant = canStart and "primary" or "secondary",
@@ -303,6 +308,7 @@ local function buildControls(data, state, active)
             end,
         }),
         ui.button({
+            key = "ctrl_pause_btn",
             text = "pause",
             glyph = "player-pause",
             variant = "outline",
@@ -317,6 +323,7 @@ local function buildControls(data, state, active)
             end,
         }),
         ui.button({
+            key = "ctrl_stop_btn",
             text = "stop",
             glyph = "player-stop",
             variant = "outline",
@@ -344,8 +351,8 @@ local function buildStatusRow(data, state, active, now, onSurface)
     end
 
     local dotColor = (state == "running") and "primary" or ((state == "paused") and "tertiary" or "outline")
-    return ui.row({ gap = 6, align = "center" }, {
-        ui.box({ width = 7, height = 7, radius = 4, fill = dotColor }),
+    return ui.row({ key = "status_row", gap = 6, align = "center" }, {
+        ui.box({ key = "status_dot", width = 7, height = 7, radius = 4, fill = dotColor }),
         ui.label({ key = "status_label", text = statusText, fontSize = 11, color = onSurface, opacity = 0.85 }),
     })
 end
@@ -433,8 +440,8 @@ local function buildActivityList(data, state, active, totals)
         }))
     end
 
-    return ui.scroll({ flexGrow = 1 }, {
-        ui.column({ gap = 6 }, rows),
+    return ui.scroll({ key = "activity_scroll", flexGrow = 1 }, {
+        ui.column({ key = "activity_list_col", gap = 6 }, rows),
     })
 end
 
@@ -458,12 +465,13 @@ render = function()
         buildAddSection(data),
         buildControls(data, state, active),
         buildStatusRow(data, state, active, now, onSurface),
-        ui.separator({}),
+        ui.separator({ key = "right_sep" }),
         buildActivityList(data, state, active, totals),
     }
 
     if errorMessage ~= "" then
         table.insert(rightChildren, 4, ui.label({
+            key = "error_label",
             text = errorMessage,
             fontSize = 11,
             color = "error",
