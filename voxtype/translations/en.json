@@ -16,7 +16,7 @@
       "description": "Choose a built-in icon set or use your own glyph for each state. Colors are independent.",
       "label": "Icon style",
       "options": {
-        "custom": "Classic / Custom",
+        "custom": "Classic",
         "studio": "Studio",
         "studio_compact": "Studio Compact",
         "minimal": "Minimal"
