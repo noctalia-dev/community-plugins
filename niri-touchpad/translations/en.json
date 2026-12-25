@@ -1,0 +1,33 @@
+{
+  "error": {
+    "changed": "The niri config changed while the change was being checked. Nothing was written; try again.",
+    "no_block": "No touchpad block found inside input of the niri config. Add one on separate lines:\ninput {\n    touchpad {\n    }\n}",
+    "no_niri": "Could not run niri. Is it installed and on PATH?",
+    "read": "Cannot read {path}: {reason}",
+    "restore_failed": "Restoring {path} failed; check the file.",
+    "single_line": "The touchpad block is on a single line. Put touchpad { and } on separate lines.",
+    "timeout": "niri validate did not finish in time. Nothing was changed.",
+    "validate": "niri rejected the change. The config was left as it was.",
+    "write": "Cannot write {path}: {reason}"
+  },
+  "name": "Touchpad",
+  "notify": {
+    "disabled": "Touchpad disabled",
+    "enabled": "Touchpad enabled"
+  },
+  "panel": {
+    "disable_with_mouse": "Disable when a mouse is connected",
+    "dwt": "Disable while typing",
+    "enabled": "Touchpad enabled",
+    "left_handed": "Left-handed",
+    "loading": "Reading the niri config…",
+    "middle_emulation": "Middle click with two buttons",
+    "mouse_active": "A mouse is connected, so niri keeps the touchpad off. Right-click the tile or use the keybind to turn it on anyway.",
+    "mouse_paused": "Disable when a mouse is connected is paused because you turned the touchpad on manually. It comes back the next time you turn the touchpad off.",
+    "natural_scroll": "Natural scrolling",
+    "reset": "Reset",
+    "reset_tooltip": "Back to niri's default speed (0 %)",
+    "speed": "Pointer speed: {value} %",
+    "tap": "Tap to click"
+  }
+}

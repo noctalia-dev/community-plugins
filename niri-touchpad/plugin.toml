@@ -1,0 +1,26 @@
+id = "mountaindave27/niri-touchpad"
+name = "Niri Touchpad"
+version = "1.0.0"
+plugin_api = 43
+author = "MountainDave27"
+license = "MIT"
+dependencies = ["niri"]
+tags = ["niri", "panel", "shortcut", "system", "utility"]
+icon = "pointer"
+description = "Turn the touchpad on or off and change its niri input settings from a control-center tile and panel."
+
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[shortcut]]
+id = "toggle"
+entry = "shortcut.luau"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 400
+height = 440
+placement = "floating"
+position = "center"
