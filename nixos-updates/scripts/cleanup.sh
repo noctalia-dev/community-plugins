@@ -11,7 +11,10 @@
 # - nix-optimise.service (nix.optimise.automatic) when it exists.
 # - Flatpak runtimes and extensions no installed app uses any more.
 #
-#   cleanup.sh [--dry-run]    --dry-run prints the commands without running them
+#   cleanup.sh [--dry-run | <done_file>]
+#
+# --dry-run prints the commands without running them. <done_file> is created when
+# the steps are through, so the service measures the store again.
 
 set -u
 dry=${1:-}
@@ -47,6 +50,11 @@ fi
 if command -v flatpak >/dev/null 2>&1; then
 	run flatpak uninstall --unused --noninteractive || failed=1
 fi
+
+case "$dry" in
+"" | --dry-run) ;;
+*) : >"$dry" ;;
+esac
 
 if [ "$failed" = 0 ]; then
 	printf '\nDone. '

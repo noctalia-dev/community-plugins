@@ -176,7 +176,7 @@
       "label": "Show 0 when up to date"
     },
     "store_size": {
-      "description": "Shows how much space the whole Nix store takes. du reads every store path for it, which can take a minute or more on a large store; it runs at low priority, again only after the store changed and at most once an hour, right away after a cleanup. Turn it off to never run du.",
+      "description": "Shows how much space the whole Nix store takes. du reads every store path for it, which can take a minute or more on a large store; it runs at low priority, again only after the store changed and at most once a day, right away after the Clean up button. Turn it off to never run du.",
       "label": "Store size"
     },
     "terminal": {

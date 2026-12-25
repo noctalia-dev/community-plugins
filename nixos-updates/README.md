@@ -49,9 +49,11 @@ the panel's **Update** button.
 The first check runs about a minute after the plugin starts when the last one
 is older than the check interval; the result of the last check is kept across
 restarts. After a failed check (no network yet, for instance) the plugin tries
-again every 15 minutes and keeps showing the last known lists. A change of `flake.lock` or of a Flatpak installation (after you
+again after 15 minutes, after each further failure in a row twice as long, up to
+the check interval, and keeps showing the last known lists. A change of `flake.lock` or of a Flatpak installation (after you
 updated) triggers a new check within about two minutes. A change of the
-configuration alone does not; it shows with the next check or **Check now**.
+configuration alone does not; it shows with the next check or **Check now**. A
+change of a setting the check depends on triggers one within a minute.
 
 Left-click the widget for the panel:
 
@@ -78,7 +80,7 @@ Above the lists, when they apply:
   derivations to build. While it runs, the button is disabled and shows the
   seconds and a progress bar against the duration of the last estimate (Nix
   reports no progress of its own). The result stays until a check finds a
-  different updated lock. It counts every store path,
+  different updated lock, or the flake has that lock. It counts every store path,
   libraries and packages rebuilt with an unchanged version included, so it is
   much higher than the list, which shows versions like `apt list --upgradable`.
   The unpacked size is used on top of the current system until old generations
@@ -97,7 +99,10 @@ flake (`homeConfigurations.<name>`) is compared too when you set
 `home_configuration`.
 
 Packages and Flatpaks come first, the inputs after.
-The compact panel shows at most eight rows in all; where it cuts the list, one
+The compact panel has one section open at a time, by default the first with
+updates; a click on a section header opens it. The open section lists at most
+seven packages, or five Flatpak or input rows, fewer while errors are shown, so
+the facts and buttons below stay visible. Where it cuts the list, one
 button says how many updates are hidden and opens the details window
 ("9 more · show all 17 updates", the same count as above). When everything
 fits, the same button sits under the list ("Show all 8 updates in the
@@ -179,10 +184,10 @@ Plugin settings:
 | `flake_as_path` | `bool` | `false` | Advanced. Evaluate `path:<flake_dir>` instead of the Git repository, like `nixos-rebuild --flake path:…`. Only for a configuration that imports files Git does not track (a `hardware-configuration.nix` in `.gitignore`, for instance) and is built that way anyway: Nix then copies every file of the directory, untracked ones included, to the world-readable Nix store. |
 | `home_configuration` | `string` | `""` | Advanced. Name under `homeConfigurations` of a standalone Home Manager configuration in the same flake, compared too. Not needed for Home Manager as a NixOS module. |
 | `check_flatpak` | `bool` | `true` | List pending Flatpak updates of the system and user installations. |
-| `check_interval_hours` | `int` | `6` | Hours between two checks (1-168). After a failed check at most 15 minutes. |
+| `check_interval_hours` | `int` | `6` | Hours between two checks (1-168). After a failed check sooner: 15 minutes, doubled with each further failure in a row. |
 | `update_command` | `string` | `""` | Shell command for the **Update** button, run in a terminal when you press it, never on its own. With [tack pins](#tack-pins) it runs in `flake_dir`. Empty: the button opens the settings instead. |
 | `cleanup_button` | `bool` | `true` | Show the **Clean up** button, see [Cleaning up](#cleaning-up). |
-| `store_size` | `bool` | `true` | Show how much space the whole Nix store takes. `du` reads every store path for it, from a few seconds to minutes on a large store, at low priority (`nice`, `ionice`); it runs again only after the store changed, at most once an hour, right away when a cleanup freed space. The last result is kept across restarts. Off: `du` never runs. |
+| `store_size` | `bool` | `true` | Show how much space the whole Nix store takes. `du` reads every store path for it, from a few seconds to minutes on a large store, at low priority (`nice`, `ionice`); it runs again only after the store changed, at most once a day, and right after the **Clean up** button's script finished. The last result is kept across restarts. Off: `du` never runs. |
 | `terminal` | `string` | `""` | Terminal command the **Update** and **Clean up** buttons start their command with, e.g. `kitty --class nixos-updates -e`. Include the option your terminal needs to run a command. Give it its own window class or app id, then match that in a compositor window rule to float it without affecting other terminals. Empty: Noctalia's default terminal. |
 | `github_token_file` | `file` | `""` | Optional. Path to a file with a GitHub token, see [GitHub rate limit](#github-rate-limit). The token itself never goes into the settings. |
 | `notify` | `bool` | `true` | Notify when a check finds updates that were not pending before. |
@@ -209,7 +214,7 @@ many checks in a row or other Nix use on the same address.
 
 Nix does not fail then: it warns and reuses what it knew. The plugin treats this
 as a failed check, shows the reason, keeps the last known lists and tries again
-every 15 minutes. It does not claim "up to date" after a failed check. Note that a
+after 15 minutes, then at growing intervals. It does not claim "up to date" after a failed check. Note that a
 plain `nix flake update` or your update command is affected the same way while
 the limit is reached: it can finish without updating anything.
 
@@ -331,7 +336,9 @@ noctalia msg plugin dmopp/nixos-updates:service all cleanup  # run the cleanup i
      `environment.systemPackages` entry and of `boot.kernelPackages.kernel`, once
      with `flake.lock` and once with `new.lock`, both with the configuration as
      it is at that moment, so that an edit of the configuration does not look
-     like an update. When both locks are equal the second evaluation is skipped.
+     like an update. When both locks are equal nothing is evaluated: there is
+     nothing to update, and a configuration that no longer evaluates shows with
+     the next update.
      The NixOS module of Home Manager adds `home.packages` of its users; with
      `home_configuration` the same runs for
      `homeConfigurations."<name>".config.home.packages`. With changed tack
@@ -345,10 +352,10 @@ noctalia msg plugin dmopp/nixos-updates:service all cleanup  # run the cleanup i
   4. `flatpak list` (with origin, for the Flathub link) and
      `flatpak remote-ls --system|--user --updates`.
 
-  Every `nix` and `flatpak` call runs under `timeout` (10 minutes for the
-  flake update, 15 per evaluation, 3 per Flatpak call) without stdin, so a
-  stalled call cannot keep the script alive; the service gives a run up only
-  after an hour and ignores anything a given-up run still prints.
+  The script runs at low priority (`nice`). Every `nix` and `flatpak` call runs
+  under `timeout` (10 minutes for the flake update, 10 per evaluation, 3 per
+  Flatpak call) without stdin, so a stalled call cannot keep the script alive;
+  the service gives a run up only after 90 minutes and ignores anything a given-up run still prints.
 - **Security - unaccepted code is evaluated:** step 2 evaluates the Nix code of
   input revisions you have not accepted yet, automatically and in the
   background. Nix evaluation is pure here (no `--impure`), and the plugin
@@ -371,8 +378,8 @@ noctalia msg plugin dmopp/nixos-updates:service all cleanup  # run the cleanup i
   fetches the remotes' metadata. The plugin itself makes no HTTP requests. Automatic checks pause
   while `shell.offline_mode` is on; **Check now** and the IPC command still run.
 - **CPU:** an evaluation of the NixOS configuration takes a few seconds to a
-  minute, depending on the configuration; Nix's own caches make it much
-  cheaper when neither the lock nor the configuration changed.
+  minute, depending on the configuration. Without a newer lock nothing is
+  evaluated.
 - **tack:** `tack update` fetches the pins' latest revisions the way it does
   when you run it, with the GitHub token (if set) as `GITHUB_TOKEN` in its
   environment only. It runs with your `nix.conf`; the overrides above apply to
@@ -385,7 +392,9 @@ noctalia msg plugin dmopp/nixos-updates:service all cleanup  # run the cleanup i
 - **Files written:** by the plugin only in its data directory
   (`noctalia.pluginDataDir()`, owner only): `new.lock`, `packages-old.json`,
   `packages-new.json`, `home-old.json`, `home-new.json`, `dry-run.txt`, `estimate.lock`, `flatpak-installed.tsv`, `flatpak-updates.tsv`, `stderr`
-  during a run, and `result.json` with the last result. With tack pins also
+  during a run, `store.json` with the last store size, `cleanup.done` for a moment
+  after a cleanup, and `result.json` with the last result and the settings it was
+  made with (of the token only the path). With tack pins also
   `pins-new.lock.json`, and during a run `tack/` (the copy of `.tack` and
   tack's history for it) and `tree/` (the copy of the flake source). `nix` also does what
   every flake command does: it copies `<flake_dir>` to the world-readable Nix
@@ -399,12 +408,14 @@ noctalia msg plugin dmopp/nixos-updates:service all cleanup  # run the cleanup i
   `systemd-run --user --scope --collect --quiet <terminal> sh -lc '<command>'`).
   The cleanup script runs `systemctl start nix-gc.service` /
   `nix-optimise.service` or `nix-collect-garbage`, `journalctl` (to show what was
-  freed) and `flatpak uninstall --unused`. Once a minute `df` on `/nix/store` and
-  `readlink -f` on the kernel, initrd and kernel-modules links of
-  `/run/booted-system` and `/run/current-system`; `/nix/var/nix/profiles` is
+  freed) and `flatpak uninstall --unused`. Once a minute, without a process, the
+  free space of `/nix/store` is read from Noctalia's system monitor (`df` only
+  where that does not run), and `/nix/var/nix/profiles` is
   listed to count system generations, the same for Home Manager in
   `~/.local/state/nix/profiles` or `/nix/var/nix/profiles/per-user/<user>`.
-  Only after a change: `readlink` on the system and Home Manager profile
+  Only after a change: `readlink -f` on the kernel, initrd and kernel-modules
+  links of `/run/booted-system` and `/run/current-system` (when `/run` changed),
+  `readlink` on the system and Home Manager profile
   (current generation, when its directory changed) and
   `nix path-info --closure-size /run/current-system` (when `/run` changed). Unless
   `store_size` is off: `nice -n 19 ionice -c 3 du -s -B1 /nix/store`, see the setting.
