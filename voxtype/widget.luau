@@ -16,6 +16,8 @@ local COMPACT_RIBBON = SHOW_RIBBON and (STUDIO_COMPACT or noctalia.getConfig("co
 local ANIMATE_PROCESSING = COMPACT_RIBBON and noctalia.getSetting("shell.animation.enabled") ~= false
 local COMPACT_SIZE = 20
 local HIDE_IDLE_GLYPH = noctalia.getConfig("hide_idle_glyph") == true
+local ADAPT_LAYOUT = not COMPACT_RIBBON and (SHOW_RIBBON or HIDE_IDLE_GLYPH)
+local vertical = ADAPT_LAYOUT and barWidget.isVertical()
 local SHOW_ALT = noctalia.getConfig("show_alt") == true
 local SHOW_EXTENDED = noctalia.getConfig("show_extended") == true
 local EXTENDED_FIELDS = {
@@ -144,8 +146,7 @@ local function draw()
 
   if COMPACT_RIBBON then
     barWidget.render(compactWidget(levels))
-  elseif SHOW_RIBBON or HIDE_IDLE_GLYPH then
-    local vertical = barWidget.isVertical()
+  elseif ADAPT_LAYOUT then
     local container = vertical and ui.column or ui.row
     local children = {}
     if not hideGlyph then children[1] = ui.glyph({ name = appearance.glyph, color = appearance.color }) end
@@ -237,5 +238,13 @@ end
 
 function update()
   if retryStatus then retryStatus() end
-  if ANIMATE_PROCESSING and processing then draw() end
+  if ADAPT_LAYOUT then
+    local isVertical = barWidget.isVertical()
+    if isVertical ~= vertical then
+      vertical = isVertical
+      draw()
+    end
+  elseif ANIMATE_PROCESSING and processing then
+    draw()
+  end
 end
