@@ -1,8 +1,8 @@
 # Voxtype
 
-Voxtype adds a bar indicator and recording controls for Voxtype. It uses
-configurable Noctalia glyphs and colors while preserving Voxtype's own status
-tooltip.
+Voxtype adds recording controls, an optional Voice Ribbon in the bar, and an
+optional floating dictation overlay. It uses configurable Noctalia glyphs and
+colors while preserving Voxtype's status tooltip.
 
 ## Plugin
 
@@ -15,18 +15,30 @@ tooltip.
 
 Install [`voxtype`](https://github.com/peteonrails/voxtype) and make sure the
 `voxtype` command is available on `PATH`. Configure Voxtype and its recording
-hotkey before using this widget. The overlay requires `voxtype-audio-bridge`
-and `noctalia` on PATH, plus Noctalia plugin API 30. Use
-`state_file = "auto"` and `[osd] enabled = false` in Voxtype.
+hotkey before using this widget, and set `state_file = "auto"`. The plugin
+requires Noctalia plugin API 30.
+
+Live microphone levels require `voxtype-audio-bridge` on PATH. The floating
+overlay also requires `noctalia` on PATH; set `[osd] enabled = false` in
+Voxtype to avoid showing both overlays.
 
 ## Usage
 
 Enable the plugin in Settings → Plugins, then add the `status` widget to your
 bar in Settings → Bar.
 
-Enable **Live dictation overlay** in plugin settings for audio levels while
-recording and an animation while transcribing. It closes when finished or
-cancelled and works without the bar widget.
+Enable **Voice Ribbon** in plugin settings and choose **Studio**,
+**Studio Compact**, or a **Custom EQ** layout under **Classic** to show recent
+microphone levels while recording or streaming. The strokes show amplitude
+over time, not frequency bands. The ribbon works on horizontal and vertical
+bars without the overlay. A static dot indicates active capture when live
+levels are unavailable. Lower **Ribbon sensitivity (dB)** if the display
+looks too loud in normal use. The setting does not change the microphone
+gain or the recording.
+
+Enable **Live dictation overlay** separately for a floating level display
+while recording and an animation while transcribing. It closes when finished
+or cancelled and works without the bar widget.
 
 Panel IPC (closes immediately without active dictation):
 
@@ -43,6 +55,30 @@ The widget follows Voxtype's live status and updates as soon as it changes:
 | `recording` | `microphone-2` | `error` | Recording... |
 | `transcribing` | `loader` | `primary` | Transcribing... |
 | `stopped` | `microphone-2-off` | `error` | Voxtype not running |
+
+In the bar widget settings, use **Icon style** to choose **Classic**,
+**Studio**, **Studio Compact**, or **Minimal**. **Classic** keeps the
+original icons and lets you pick a different glyph for each state. All
+styles use Noctalia's built-in Tabler glyphs by default, and each state's
+color remains configurable.
+
+With Voice Ribbon enabled, **Studio** and **Studio Compact** show the same
+transcription wave. **Studio** puts the live meter next to the icon, while
+**Studio Compact** fits it into the icon's fixed-size slot. In **Classic**,
+**Custom EQ** defaults to **Off**. Select **Full** for the adjacent meter
+or **Compact** for the fixed-size layout while keeping your custom glyphs
+and colors. Status text stays in the tooltip in the compact layout.
+
+**Minimal** does not show a meter. Its recording dot and streaming triangle
+pulse to indicate activity, independent of the microphone level. The pulse
+and the transcription wave stay static when shell animations are
+disabled.
+
+Enable **Hide idle glyph** to remove the icon when Voxtype is idle. The
+compact ribbon reserves the empty slot to avoid shifting its neighbors.
+In the regular layout, the widget is hidden entirely if there is no status
+text. Use your Voxtype hotkey to start recording or Settings → Bar to
+change the setting.
 
 Hover over the widget to see the tooltip supplied by Voxtype. By default the
 bar shows only the glyph; enable **Show status text** to display Voxtype's
@@ -63,9 +99,14 @@ settings.
 
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
+| `bar_visualizer` | `bool` | `false` | Enable the Voice Ribbon for Studio, Studio Compact, or Classic with an EQ layout selected. |
+| `ribbon_gain_db` | `int` | `0` | Adjust the ribbon display from −12 to +12 dB; negative values shorten the bars. |
 | `osd_enabled` | `bool` | `false` | Enable the floating overlay. |
 | `osd_position` | native panel setting | `bottom_center` | Screen position. |
 | `osd_layer` | native panel setting | `overlay` | `overlay` above fullscreen windows, or `top`. |
+| `icon_style` | `select` | `custom` | Use Classic, Studio, Studio Compact, or Minimal icons for this widget instance. |
+| `custom_ribbon` | `select` | `off` | Classic EQ layout: Off, Full, or Compact. Full and Compact require Voice Ribbon. |
+| `hide_idle_glyph` | `bool` | `false` | Hide the idle icon, keeping the slot only if compact mode is active or text remains. |
 | `show_alt` | `bool` | `false` | Show the current state (`idle`, `streaming`, `recording`, `transcribing`, or `stopped`) beside the glyph. |
 | `show_extended` | `bool` | `false` | Enable extended output. The tooltip includes model, device, and backend. |
 | `show_model` | `bool` | `true` | Show the model on the bar when extended status is enabled. |
@@ -95,5 +136,7 @@ The plugin makes no network requests and does not directly read or write files.
 Its click actions invoke Voxtype, which records and processes audio according to
 your Voxtype configuration.
 
-The `osd-monitor` service follows status and audio levels through managed Voxtype
-processes. The overlay does not record audio, save transcripts, or use the network.
+When either visualizer is enabled, the `osd-monitor` service follows status and
+runs one managed audio bridge shared by all bars and the overlay. The bridge
+reads level data from Voxtype's local socket. Neither visualizer opens the
+microphone, saves audio or transcripts, or uses the network.

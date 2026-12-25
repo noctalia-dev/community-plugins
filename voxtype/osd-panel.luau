@@ -1,10 +1,12 @@
 --!nonstrict
 -- Native, non-focusable panel. Semantic colors resolve against the live theme.
+local enabled = noctalia.getConfig("osd_enabled") == true
 local COUNT = 13
 local history = table.create(COUNT + 1, 0)
 local phase = "idle"
 local level = 0
 local levelAt = 0
+local levelEpoch
 local elapsed = 0
 local historyBudget = 0
 local opened = false
@@ -34,41 +36,82 @@ local function render()
   }))
 end
 
-noctalia.state.watch("osd_phase", function(value)
-  if type(value) ~= "string" then return end
-  phase = value
-  if opened and phase ~= "recording" and phase ~= "streaming" and phase ~= "transcribing" then
+local function active()
+  return phase == "recording" or phase == "streaming" or phase == "transcribing"
+end
+
+local function clearHistory()
+  level, levelAt, historyBudget = 0, 0, 0
+  for i = 1, COUNT + 1 do history[i] = 0 end
+end
+
+local function fresh(at)
+  local age = noctalia.nowMs() - at
+  return at > 0 and age >= 0 and age < 200
+end
+
+local function readLevel()
+  local snapshot = noctalia.state.get("osd_level")
+  if type(snapshot) ~= "table" then return end
+  if snapshot.epoch ~= levelEpoch then
+    clearHistory()
+    levelEpoch = snapshot.epoch
+  end
+  local at = snapshot.at or 0
+  if fresh(at) then
+    if levelAt ~= 0 and (at < levelAt or at - levelAt >= 200) then clearHistory() end
+    level, levelAt = snapshot.value, at
+  elseif levelAt ~= 0 then
+    clearHistory()
+  end
+end
+
+noctalia.state.watch("osd_phase", function()
+  if not opened then return end
+  local previous = phase
+  phase = noctalia.state.get("osd_phase") or "idle"
+  if not active() then
     panel.close()
+  elseif phase == "transcribing" and previous ~= phase then
+    elapsed = 0
   end
 end)
-noctalia.state.watch("osd_level", function(value)
-  if type(value) ~= "table" then return end
-  level = tonumber(value.value) or 0
-  levelAt = tonumber(value.at) or 0
+noctalia.state.watch("osd_level", function()
+  if opened then readLevel() end
 end)
 
 function onOpen(_context)
   phase = noctalia.state.get("osd_phase") or "idle"
-  if phase ~= "recording" and phase ~= "streaming" and phase ~= "transcribing" then
+  if not enabled or not active() then
     panel.close()
     return
   end
   opened = true
-  elapsed, historyBudget = 0, 0
-  history = table.create(COUNT + 1, 0)
+  elapsed = 0
+  clearHistory()
+  readLevel()
+  history[COUNT], history[COUNT + 1] = level, level
   panel.setNeedsFrameTick(true)
   render()
+  noctalia.state.set("osd_panel_open", true)
 end
 
 function onFrameTick(deltaMs)
+  if not opened then return end
   local dt = math.min(tonumber(deltaMs) or 16, 100)
-  elapsed += dt / 1000
-  historyBudget += dt
-  if historyBudget >= 120 then
-    historyBudget %= 120
-    table.remove(history, 1)
-    local fresh = noctalia.nowMs() - levelAt < 200
-    table.insert(history, fresh and level or 0)
+  if phase == "transcribing" then
+    elapsed += dt / 1000
+  elseif levelAt ~= 0 then
+    if not fresh(levelAt) then
+      clearHistory()
+    else
+      historyBudget += dt
+      if historyBudget >= 120 then
+        historyBudget %= 120
+        table.remove(history, 1)
+        table.insert(history, level)
+      end
+    end
   end
   render()
 end
@@ -76,4 +119,9 @@ end
 function onClose()
   opened = false
   panel.setNeedsFrameTick(false)
+  noctalia.state.set("osd_panel_open", false)
+end
+
+function onExit()
+  if opened then noctalia.state.set("osd_panel_open", false) end
 end

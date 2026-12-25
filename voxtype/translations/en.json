@@ -1,5 +1,32 @@
 {
   "settings": {
+    "bar_visualizer": {
+      "description": "Enable live microphone levels for bar styles that use the ribbon. Requires voxtype-audio-bridge; works without the overlay.",
+      "label": "Voice Ribbon"
+    },
+    "custom_ribbon": {
+      "description": "Keep the original icon-only look, place the meter beside your icon, or fit both into one slot. Full and Compact need Voice Ribbon enabled.",
+      "label": "Custom EQ",
+      "options": {
+        "off": "Off",
+        "full": "Full",
+        "compact": "Compact"
+      }
+    },
+    "hide_idle_glyph": {
+      "description": "Hide the idle icon. The compact ribbon keeps its space; otherwise the widget disappears when no status text is shown.",
+      "label": "Hide idle glyph"
+    },
+    "icon_style": {
+      "description": "Choose a built-in icon set or use your own glyph for each state. Colors are independent.",
+      "label": "Icon style",
+      "options": {
+        "custom": "Classic",
+        "studio": "Studio",
+        "studio_compact": "Studio Compact",
+        "minimal": "Minimal"
+      }
+    },
     "idle_color": {
       "description": "Color of the icon while Voxtype is ready and waiting.",
       "label": "Idle icon color"
@@ -19,6 +46,10 @@
     "recording_glyph": {
       "description": "Noctalia glyph shown while Voxtype is recording.",
       "label": "Recording icon"
+    },
+    "ribbon_gain_db": {
+      "description": "Adjust the bar display only. Use a negative value if normal speech looks too loud.",
+      "label": "Ribbon sensitivity (dB)"
     },
     "show_alt": {
       "description": "Show Voxtype's current state (idle, streaming, recording, transcribing, or stopped) next to the icon.",
@@ -68,8 +99,11 @@
   "widget": {
     "backend": "Backend: {value}",
     "device": "Device: {value}",
+    "levels_unavailable": "Live microphone levels unavailable. Check voxtype-audio-bridge.",
     "model": "Model: {value}",
-    "stream_error": "Could not start the Voxtype status stream",
+    "reconnecting": "Voxtype status watcher exited; reconnecting…",
+    "stream_error": "Voxtype status watcher keeps exiting. Check that state_file = \"auto\" is set in Voxtype’s config.toml.",
+    "stream_rejected": "Noctalia could not start the Voxtype status watcher; retrying…",
     "unavailable": "Voxtype is not installed or is not available on PATH",
     "waiting": "Waiting for Voxtype status…"
   }
