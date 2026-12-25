@@ -8,6 +8,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 2.3333,
     tags = { "object" },
+    verbs = { sleep = "Parked", walk = "Cruising", sprint = "Off-roading" },
     frames = { "\u{E000}", "\u{E001}", "\u{E002}", "\u{E003}", "\u{E004}", "\u{E005}" },
   },
   {
@@ -16,6 +17,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 2.7778,
     tags = { "fantasy" },
+    verbs = { sleep = "Hovering", walk = "Waving", sprint = "Vibing" },
     frames = { "\u{E006}", "\u{E007}", "\u{E008}", "\u{E009}", "\u{E00A}", "\u{E00B}", "\u{E00C}", "\u{E00D}", "\u{E00E}", "\u{E00F}", "\u{E010}", "\u{E011}", "\u{E012}", "\u{E013}", "\u{E014}", "\u{E015}", "\u{E016}", "\u{E017}", "\u{E018}", "\u{E019}", "\u{E01A}", "\u{E01B}", "\u{E01C}", "\u{E01D}", "\u{E01E}", "\u{E01F}", "\u{E020}", "\u{E021}", "\u{E022}", "\u{E023}" },
   },
   {
@@ -24,6 +26,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.6667,
     tags = { "animal", "dog" },
+    verbs = { sleep = "Sleeping", walk = "Trotting", sprint = "Sprinting" },
     frames = { "\u{E024}", "\u{E025}", "\u{E026}", "\u{E027}", "\u{E028}", "\u{E029}", "\u{E02A}", "\u{E02B}", "\u{E02C}" },
   },
   {
@@ -32,6 +35,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 0.8889,
     tags = { "animal" },
+    verbs = { sleep = "Resting", walk = "Flying", sprint = "Soaring" },
     frames = { "\u{E02D}", "\u{E02E}", "\u{E02F}", "\u{E030}", "\u{E031}" },
   },
   {
@@ -40,6 +44,7 @@ local RUNNERS = {
     kind = "color",
     aspect = 1.0000,
     tags = { "human" },
+    verbs = { sleep = "Closed", walk = "Blinking", sprint = "Darting" },
     frames = { "\u{F000}", "\u{F001}", "\u{F002}", "\u{F003}", "\u{F004}", "\u{F005}", "\u{F006}", "\u{F007}", "\u{F008}", "\u{F009}", "\u{F00A}", "\u{F00B}" },
   },
   {
@@ -48,6 +53,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.8889,
     tags = { "animal", "dog" },
+    verbs = { sleep = "Sleeping", walk = "Trotting", sprint = "Sprinting" },
     frames = { "\u{E032}", "\u{E033}", "\u{E034}", "\u{E035}", "\u{E036}", "\u{E037}", "\u{E038}", "\u{E039}" },
   },
   {
@@ -56,6 +62,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 2.7778,
     tags = { "animal" },
+    verbs = { sleep = "Resting", walk = "Swaying", sprint = "Wagging" },
     frames = { "\u{E03A}", "\u{E03B}", "\u{E03C}", "\u{E03D}", "\u{E03E}", "\u{E03F}", "\u{E040}", "\u{E041}" },
   },
   {
@@ -64,6 +71,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.0278,
     tags = { "animal" },
+    verbs = { sleep = "Resting", walk = "Running", sprint = "Sprinting" },
     frames = { "\u{E042}", "\u{E043}", "\u{E044}", "\u{E045}", "\u{E046}" },
   },
   {
@@ -72,6 +80,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.4167,
     tags = { "animal", "dog" },
+    verbs = { sleep = "Sleeping", walk = "Trotting", sprint = "Sprinting" },
     frames = { "\u{E047}", "\u{E048}", "\u{E049}", "\u{E04A}", "\u{E04B}", "\u{E04C}" },
   },
   {
@@ -80,6 +89,7 @@ local RUNNERS = {
     kind = "color",
     aspect = 0.7778,
     tags = { "object" },
+    verbs = { sleep = "Dimmed", walk = "Twinkling", sprint = "Dazzling" },
     frames = { "\u{F00C}", "\u{F00D}", "\u{F00E}", "\u{F00F}", "\u{F010}", "\u{F011}", "\u{F012}", "\u{F013}", "\u{F014}", "\u{F015}", "\u{F016}", "\u{F017}" },
   },
   {
@@ -88,6 +98,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.7500,
     tags = { "animal" },
+    verbs = { sleep = "Sleeping", walk = "Trotting", sprint = "Sprinting" },
     frames = { "\u{E04D}", "\u{E04E}", "\u{E04F}", "\u{E050}", "\u{E051}" },
   },
   {
@@ -96,6 +107,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.6667,
     tags = { "animal" },
+    verbs = { sleep = "Perched", walk = "Flying", sprint = "Soaring" },
     frames = { "\u{E052}", "\u{E053}", "\u{E054}", "\u{E055}", "\u{E056}", "\u{E057}", "\u{E058}", "\u{E059}", "\u{E05A}", "\u{E05B}", "\u{E05C}", "\u{E05D}", "\u{E05E}", "\u{E05F}", "\u{E060}", "\u{E061}", "\u{E062}", "\u{E063}", "\u{E064}", "\u{E065}", "\u{E066}", "\u{E067}", "\u{E068}", "\u{E069}", "\u{E06A}", "\u{E06B}", "\u{E06C}", "\u{E06D}", "\u{E06E}" },
   },
   {
@@ -104,6 +116,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.1111,
     tags = { "animal" },
+    verbs = { sleep = "Hovering", walk = "Beaming", sprint = "Abducting" },
     frames = { "\u{E06F}", "\u{E070}", "\u{E071}", "\u{E072}", "\u{E073}", "\u{E074}", "\u{E075}", "\u{E076}", "\u{E077}", "\u{E078}", "\u{E079}", "\u{E07A}", "\u{E07B}", "\u{E07C}" },
   },
   {
@@ -112,6 +125,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 0.6944,
     tags = { "object" },
+    verbs = { sleep = "Steeping", walk = "Pouring", sprint = "Steaming" },
     frames = { "\u{E07D}", "\u{E07E}", "\u{E07F}", "\u{E080}", "\u{E081}", "\u{E082}", "\u{E083}", "\u{E084}" },
   },
   {
@@ -120,6 +134,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.9167,
     tags = { "animal", "dog" },
+    verbs = { sleep = "Sleeping", walk = "Trotting", sprint = "Sprinting" },
     frames = { "\u{E085}", "\u{E086}", "\u{E087}", "\u{E088}", "\u{E089}", "\u{E08A}", "\u{E08B}", "\u{E08C}", "\u{E08D}" },
   },
   {
@@ -128,6 +143,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.4722,
     tags = { "animal" },
+    verbs = { sleep = "Resting", walk = "Galloping", sprint = "Charging" },
     frames = { "\u{E08E}", "\u{E08F}", "\u{E090}", "\u{E091}", "\u{E092}", "\u{E093}", "\u{E094}", "\u{E095}", "\u{E096}" },
   },
   {
@@ -136,6 +152,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.4167,
     tags = { "animal" },
+    verbs = { sleep = "Resting", walk = "Running", sprint = "Sprinting" },
     frames = { "\u{E097}", "\u{E098}", "\u{E099}", "\u{E09A}", "\u{E09B}", "\u{E09C}", "\u{E09D}" },
   },
   {
@@ -144,6 +161,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.1944,
     tags = { "human" },
+    verbs = { sleep = "Resting", walk = "Bowing", sprint = "Groveling" },
     frames = { "\u{E09E}", "\u{E09F}", "\u{E0A0}", "\u{E0A1}", "\u{E0A2}", "\u{E0A3}", "\u{E0A4}", "\u{E0A5}", "\u{E0A6}", "\u{E0A7}", "\u{E0A8}", "\u{E0A9}", "\u{E0AA}", "\u{E0AB}", "\u{E0AC}", "\u{E0AD}", "\u{E0AE}" },
   },
   {
@@ -152,6 +170,7 @@ local RUNNERS = {
     kind = "color",
     aspect = 1.3333,
     tags = { "animal", "fitness" },
+    verbs = { sleep = "Meditating", walk = "Training", sprint = "Sparring" },
     frames = { "\u{F018}", "\u{F019}", "\u{F01A}", "\u{F01B}", "\u{F01C}", "\u{F01D}", "\u{F01E}", "\u{F01F}", "\u{F020}", "\u{F021}", "\u{F022}", "\u{F023}" },
   },
   {
@@ -160,6 +179,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 2.5000,
     tags = { "animal" },
+    verbs = { sleep = "Floating", walk = "Swimming", sprint = "Surging" },
     frames = { "\u{E0AF}", "\u{E0B0}", "\u{E0B1}", "\u{E0B2}", "\u{E0B3}", "\u{E0B4}", "\u{E0B5}", "\u{E0B6}", "\u{E0B7}" },
   },
   {
@@ -168,6 +188,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 2.1111,
     tags = { "object" },
+    verbs = { sleep = "Idle", walk = "Pulsing", sprint = "Racing" },
     frames = { "\u{E0B8}", "\u{E0B9}", "\u{E0BA}", "\u{E0BB}", "\u{E0BC}", "\u{E0BD}", "\u{E0BE}", "\u{E0BF}", "\u{E0C0}", "\u{E0C1}" },
   },
   {
@@ -176,6 +197,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.8333,
     tags = { "object", "mechanism" },
+    verbs = { sleep = "Idle", walk = "Spinning", sprint = "Overdrive" },
     frames = { "\u{E0C2}", "\u{E0C3}", "\u{E0C4}", "\u{E0C5}", "\u{E0C6}", "\u{E0C7}", "\u{E0C8}", "\u{E0C9}", "\u{E0CA}", "\u{E0CB}", "\u{E0CC}", "\u{E0CD}", "\u{E0CE}", "\u{E0CF}", "\u{E0D0}" },
   },
   {
@@ -184,6 +206,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.9444,
     tags = { "object", "mechanism" },
+    verbs = { sleep = "Idle", walk = "Ticking", sprint = "Overdrive" },
     frames = { "\u{E0D1}", "\u{E0D2}", "\u{E0D3}", "\u{E0D4}", "\u{E0D5}", "\u{E0D6}", "\u{E0D7}", "\u{E0D8}", "\u{E0D9}", "\u{E0DA}", "\u{E0DB}", "\u{E0DC}", "\u{E0DD}", "\u{E0DE}", "\u{E0DF}", "\u{E0E0}", "\u{E0E1}", "\u{E0E2}", "\u{E0E3}", "\u{E0E4}", "\u{E0E5}", "\u{E0E6}", "\u{E0E7}", "\u{E0E8}" },
   },
   {
@@ -192,6 +215,7 @@ local RUNNERS = {
     kind = "color",
     aspect = 2.5556,
     tags = { "animal" },
+    verbs = { sleep = "Basking", walk = "Scurrying", sprint = "Dashing" },
     frames = { "\u{F024}", "\u{F025}", "\u{F026}", "\u{F027}", "\u{F028}", "\u{F029}", "\u{F02A}", "\u{F02B}" },
   },
   {
@@ -200,6 +224,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.6944,
     tags = { "fantasy" },
+    verbs = { sleep = "Floating", walk = "Swimming", sprint = "Surging" },
     frames = { "\u{E0E9}", "\u{E0EA}", "\u{E0EB}", "\u{E0EC}", "\u{E0ED}" },
   },
   {
@@ -208,6 +233,7 @@ local RUNNERS = {
     kind = "color",
     aspect = 2.3333,
     tags = { "animal" },
+    verbs = { sleep = "Sleeping", walk = "Dashing", sprint = "Blazing" },
     frames = { "\u{F02C}", "\u{F02D}", "\u{F02E}", "\u{F02F}", "\u{F030}" },
   },
   {
@@ -216,6 +242,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 2.4444,
     tags = { "object" },
+    verbs = { sleep = "Parked", walk = "Cruising", sprint = "Redlining" },
     frames = { "\u{E0EE}", "\u{E0EF}", "\u{E0F0}", "\u{E0F1}", "\u{E0F2}", "\u{E0F3}", "\u{E0F4}", "\u{E0F5}" },
   },
   {
@@ -224,6 +251,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.8056,
     tags = { "animal" },
+    verbs = { sleep = "Resting", walk = "Running", sprint = "Sprinting" },
     frames = { "\u{E0F6}", "\u{E0F7}", "\u{E0F8}", "\u{E0F9}", "\u{E0FA}", "\u{E0FB}", "\u{E0FC}", "\u{E0FD}" },
   },
   {
@@ -232,6 +260,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.3611,
     tags = { "animal" },
+    verbs = { sleep = "Resting", walk = "Hopping", sprint = "Bounding" },
     frames = { "\u{E0FE}", "\u{E0FF}", "\u{E100}", "\u{E101}", "\u{E102}" },
   },
   {
@@ -240,6 +269,7 @@ local RUNNERS = {
     kind = "color",
     aspect = 2.5000,
     tags = { "animal" },
+    verbs = { sleep = "Sleeping", walk = "Trotting", sprint = "Sprinting" },
     frames = { "\u{F031}", "\u{F032}", "\u{F033}", "\u{F034}", "\u{F035}", "\u{F036}", "\u{F037}", "\u{F038}", "\u{F039}", "\u{F03A}" },
   },
   {
@@ -248,6 +278,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.8333,
     tags = { "animal", "dog" },
+    verbs = { sleep = "Sleeping", walk = "Trotting", sprint = "Sprinting" },
     frames = { "\u{E103}", "\u{E104}", "\u{E105}", "\u{E106}", "\u{E107}", "\u{E108}", "\u{E109}", "\u{E10A}" },
   },
   {
@@ -256,6 +287,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 2.0556,
     tags = { "animal", "dog" },
+    verbs = { sleep = "Sleeping", walk = "Trotting", sprint = "Sprinting" },
     frames = { "\u{E10B}", "\u{E10C}", "\u{E10D}", "\u{E10E}", "\u{E10F}", "\u{E110}", "\u{E111}", "\u{E112}" },
   },
   {
@@ -264,6 +296,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.1111,
     tags = { "object", "mechanism" },
+    verbs = { sleep = "Idle", walk = "Cycling", sprint = "Overdrive" },
     frames = { "\u{E113}", "\u{E114}", "\u{E115}", "\u{E116}", "\u{E117}", "\u{E118}", "\u{E119}", "\u{E11A}", "\u{E11B}", "\u{E11C}", "\u{E11D}", "\u{E11E}", "\u{E11F}", "\u{E120}", "\u{E121}" },
   },
   {
@@ -272,6 +305,7 @@ local RUNNERS = {
     kind = "color",
     aspect = 1.8889,
     tags = { "animal" },
+    verbs = { sleep = "Perched", walk = "Hopping", sprint = "Bounding" },
     frames = { "\u{F03B}", "\u{F03C}", "\u{F03D}", "\u{F03E}", "\u{F03F}", "\u{F040}", "\u{F041}", "\u{F042}" },
   },
   {
@@ -280,6 +314,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.6111,
     tags = { "animal" },
+    verbs = { sleep = "Resting", walk = "Galloping", sprint = "Charging" },
     frames = { "\u{E122}", "\u{E123}", "\u{E124}", "\u{E125}", "\u{E126}", "\u{E127}" },
   },
   {
@@ -288,6 +323,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.0556,
     tags = { "object" },
+    verbs = { sleep = "Idle", walk = "Spinning", sprint = "Overdrive" },
     frames = { "\u{E128}", "\u{E129}", "\u{E12A}", "\u{E12B}", "\u{E12C}", "\u{E12D}", "\u{E12E}", "\u{E12F}", "\u{E130}", "\u{E131}", "\u{E132}", "\u{E133}" },
   },
   {
@@ -296,6 +332,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.6667,
     tags = { "animal", "dog" },
+    verbs = { sleep = "Sleeping", walk = "Trotting", sprint = "Sprinting" },
     frames = { "\u{E134}", "\u{E135}", "\u{E136}", "\u{E137}", "\u{E138}", "\u{E139}", "\u{E13A}" },
   },
   {
@@ -304,6 +341,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.8611,
     tags = { "human", "fitness" },
+    verbs = { sleep = "Resting", walk = "Lifting", sprint = "Pumping" },
     frames = { "\u{E13B}", "\u{E13C}", "\u{E13D}", "\u{E13E}", "\u{E13F}", "\u{E140}", "\u{E141}", "\u{E142}" },
   },
   {
@@ -312,6 +350,7 @@ local RUNNERS = {
     kind = "color",
     aspect = 1.3333,
     tags = { "human" },
+    verbs = { sleep = "Resting", walk = "Cheering", sprint = "Raving" },
     frames = { "\u{F043}", "\u{F044}", "\u{F045}", "\u{F046}", "\u{F047}", "\u{F048}", "\u{F049}", "\u{F04A}", "\u{F04B}", "\u{F04C}", "\u{F04D}", "\u{F04E}", "\u{F04F}", "\u{F050}", "\u{F051}", "\u{F052}", "\u{F053}", "\u{F054}" },
   },
   {
@@ -320,6 +359,7 @@ local RUNNERS = {
     kind = "color",
     aspect = 2.0000,
     tags = { "animal" },
+    verbs = { sleep = "Resting", walk = "Flying", sprint = "Soaring" },
     frames = { "\u{F055}", "\u{F056}", "\u{F057}", "\u{F058}", "\u{F059}" },
   },
   {
@@ -328,6 +368,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.0278,
     tags = { "human" },
+    verbs = { sleep = "Tuning", walk = "Jamming", sprint = "Shredding" },
     frames = { "\u{E143}", "\u{E144}", "\u{E145}", "\u{E146}", "\u{E147}", "\u{E148}", "\u{E149}", "\u{E14A}", "\u{E14B}", "\u{E14C}", "\u{E14D}", "\u{E14E}" },
   },
   {
@@ -336,6 +377,7 @@ local RUNNERS = {
     kind = "color",
     aspect = 1.8889,
     tags = { "animal" },
+    verbs = { sleep = "Resting", walk = "Gliding", sprint = "Boosting" },
     frames = { "\u{F05A}", "\u{F05B}", "\u{F05C}", "\u{F05D}", "\u{F05E}", "\u{F05F}", "\u{F060}", "\u{F061}", "\u{F062}", "\u{F063}", "\u{F064}", "\u{F065}" },
   },
   {
@@ -344,6 +386,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 2.7222,
     tags = { "animal" },
+    verbs = { sleep = "Floating", walk = "Swimming", sprint = "Surging" },
     frames = { "\u{E14F}", "\u{E150}", "\u{E151}", "\u{E152}", "\u{E153}", "\u{E154}", "\u{E155}", "\u{E156}" },
   },
   {
@@ -352,6 +395,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.3333,
     tags = { "animal" },
+    verbs = { sleep = "Perched", walk = "Flying", sprint = "Soaring" },
     frames = { "\u{E157}", "\u{E158}", "\u{E159}", "\u{E15A}", "\u{E15B}", "\u{E15C}", "\u{E15D}", "\u{E15E}", "\u{E15F}" },
   },
   {
@@ -360,6 +404,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 2.7222,
     tags = { "animal" },
+    verbs = { sleep = "Resting", walk = "Waddling", sprint = "Sliding" },
     frames = { "\u{E160}", "\u{E161}", "\u{E162}", "\u{E163}", "\u{E164}" },
   },
   {
@@ -368,6 +413,7 @@ local RUNNERS = {
     kind = "color",
     aspect = 1.0000,
     tags = { "object" },
+    verbs = { sleep = "Still", walk = "Spinning", sprint = "Overdrive" },
     frames = { "\u{F066}", "\u{F067}", "\u{F068}", "\u{F069}", "\u{F06A}", "\u{F06B}", "\u{F06C}", "\u{F06D}", "\u{F06E}", "\u{F06F}", "\u{F070}", "\u{F071}", "\u{F072}", "\u{F073}", "\u{F074}", "\u{F075}" },
   },
   {
@@ -376,6 +422,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.6667,
     tags = { "object" },
+    verbs = { sleep = "Stacked", walk = "Shuffling", sprint = "Dealing" },
     frames = { "\u{E165}", "\u{E166}", "\u{E167}", "\u{E168}", "\u{E169}", "\u{E16A}", "\u{E16B}", "\u{E16C}", "\u{E16D}", "\u{E16E}", "\u{E16F}", "\u{E170}", "\u{E171}", "\u{E172}", "\u{E173}", "\u{E174}", "\u{E175}", "\u{E176}", "\u{E177}", "\u{E178}", "\u{E179}", "\u{E17A}", "\u{E17B}", "\u{E17C}", "\u{E17D}", "\u{E17E}", "\u{E17F}", "\u{E180}", "\u{E181}", "\u{E182}" },
   },
   {
@@ -384,6 +431,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.1944,
     tags = { "animal" },
+    verbs = { sleep = "Resting", walk = "Hopping", sprint = "Bounding" },
     frames = { "\u{E183}", "\u{E184}", "\u{E185}", "\u{E186}", "\u{E187}" },
   },
   {
@@ -392,6 +440,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.2500,
     tags = { "object" },
+    verbs = { sleep = "Paused", walk = "Spinning", sprint = "Overdrive" },
     frames = { "\u{E188}", "\u{E189}", "\u{E18A}", "\u{E18B}", "\u{E18C}" },
   },
   {
@@ -400,6 +449,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 2.2500,
     tags = { "animal", "object" },
+    verbs = { sleep = "Parked", walk = "Flying", sprint = "Dashing" },
     frames = { "\u{E18D}", "\u{E18E}", "\u{E18F}", "\u{E190}", "\u{E191}" },
   },
   {
@@ -408,6 +458,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.1389,
     tags = { "object" },
+    verbs = { sleep = "Floating", walk = "Bobbing", sprint = "Splashing" },
     frames = { "\u{E192}", "\u{E193}", "\u{E194}", "\u{E195}", "\u{E196}", "\u{E197}" },
   },
   {
@@ -416,6 +467,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.6111,
     tags = { "animal", "dog" },
+    verbs = { sleep = "Sleeping", walk = "Trotting", sprint = "Sprinting" },
     frames = { "\u{E198}", "\u{E199}", "\u{E19A}", "\u{E19B}", "\u{E19C}", "\u{E19D}", "\u{E19E}", "\u{E19F}" },
   },
   {
@@ -424,6 +476,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 2.7778,
     tags = { "human" },
+    verbs = { sleep = "Resting", walk = "Pushing", sprint = "Straining" },
     frames = { "\u{E1A0}", "\u{E1A1}", "\u{E1A2}", "\u{E1A3}", "\u{E1A4}", "\u{E1A5}", "\u{E1A6}", "\u{E1A7}" },
   },
   {
@@ -432,6 +485,7 @@ local RUNNERS = {
     kind = "color",
     aspect = 1.0000,
     tags = { "object" },
+    verbs = { sleep = "Smoldering", walk = "Crackling", sprint = "Blazing" },
     frames = { "\u{F076}", "\u{F077}", "\u{F078}", "\u{F079}", "\u{F07A}", "\u{F07B}", "\u{F07C}", "\u{F07D}", "\u{F07E}", "\u{F07F}" },
   },
   {
@@ -440,6 +494,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 2.5556,
     tags = { "animal" },
+    verbs = { sleep = "Resting", walk = "Scampering", sprint = "Sprinting" },
     frames = { "\u{E1A8}", "\u{E1A9}", "\u{E1AA}", "\u{E1AB}", "\u{E1AC}" },
   },
   {
@@ -448,6 +503,7 @@ local RUNNERS = {
     kind = "color",
     aspect = 2.0000,
     tags = { "fantasy" },
+    verbs = { sleep = "Drifting", walk = "Munching", sprint = "Feasting" },
     frames = { "\u{F080}", "\u{F081}", "\u{F082}", "\u{F083}", "\u{F084}", "\u{F085}", "\u{F086}", "\u{F087}", "\u{F088}", "\u{F089}", "\u{F08A}", "\u{F08B}", "\u{F08C}", "\u{F08D}", "\u{F08E}", "\u{F08F}" },
   },
   {
@@ -456,6 +512,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.1111,
     tags = { "human" },
+    verbs = { sleep = "Resting", walk = "Running", sprint = "Sprinting" },
     frames = { "\u{E1AD}", "\u{E1AE}", "\u{E1AF}", "\u{E1B0}", "\u{E1B1}" },
   },
   {
@@ -464,6 +521,7 @@ local RUNNERS = {
     kind = "color",
     aspect = 2.7778,
     tags = { "object" },
+    verbs = { sleep = "Plated", walk = "Rolling", sprint = "Zooming" },
     frames = { "\u{F090}", "\u{F091}", "\u{F092}", "\u{F093}", "\u{F094}", "\u{F095}", "\u{F096}", "\u{F097}", "\u{F098}", "\u{F099}", "\u{F09A}", "\u{F09B}", "\u{F09C}", "\u{F09D}", "\u{F09E}", "\u{F09F}" },
   },
   {
@@ -472,6 +530,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.3333,
     tags = { "animal" },
+    verbs = { sleep = "Resting", walk = "Flying", sprint = "Soaring" },
     frames = { "\u{E1B2}", "\u{E1B3}", "\u{E1B4}", "\u{E1B5}", "\u{E1B6}", "\u{E1B7}", "\u{E1B8}", "\u{E1B9}" },
   },
   {
@@ -480,6 +539,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.3889,
     tags = { "animal", "dog" },
+    verbs = { sleep = "Sleeping", walk = "Trotting", sprint = "Sprinting" },
     frames = { "\u{E1BA}", "\u{E1BB}", "\u{E1BC}", "\u{E1BD}", "\u{E1BE}", "\u{E1BF}", "\u{E1C0}", "\u{E1C1}" },
   },
   {
@@ -488,6 +548,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 2.3333,
     tags = { "animal" },
+    verbs = { sleep = "Resting", walk = "Paddling", sprint = "Turbo" },
     frames = { "\u{E1C2}", "\u{E1C3}", "\u{E1C4}", "\u{E1C5}", "\u{E1C6}", "\u{E1C7}", "\u{E1C8}", "\u{E1C9}" },
   },
   {
@@ -496,6 +557,7 @@ local RUNNERS = {
     kind = "color",
     aspect = 1.2500,
     tags = { "fantasy" },
+    verbs = { sleep = "Resting", walk = "Bouncing", sprint = "Zooming" },
     frames = { "\u{F0A0}", "\u{F0A1}", "\u{F0A2}", "\u{F0A3}", "\u{F0A4}", "\u{F0A5}", "\u{F0A6}", "\u{F0A7}", "\u{F0A8}", "\u{F0A9}" },
   },
   {
@@ -504,6 +566,7 @@ local RUNNERS = {
     kind = "color",
     aspect = 1.6944,
     tags = { "human" },
+    verbs = { sleep = "Resting", walk = "Swinging", sprint = "Smashing" },
     frames = { "\u{F0AA}", "\u{F0AB}", "\u{F0AC}", "\u{F0AD}", "\u{F0AE}", "\u{F0AF}", "\u{F0B0}", "\u{F0B1}", "\u{F0B2}", "\u{F0B3}", "\u{F0B4}", "\u{F0B5}", "\u{F0B6}", "\u{F0B7}", "\u{F0B8}", "\u{F0B9}" },
   },
   {
@@ -512,6 +575,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.4444,
     tags = { "object", "mechanism" },
+    verbs = { sleep = "Idling", walk = "Revving", sprint = "Redlining" },
     frames = { "\u{E1CA}", "\u{E1CB}", "\u{E1CC}", "\u{E1CD}", "\u{E1CE}", "\u{E1CF}", "\u{E1D0}", "\u{E1D1}", "\u{E1D2}", "\u{E1D3}" },
   },
   {
@@ -520,6 +584,7 @@ local RUNNERS = {
     kind = "color",
     aspect = 1.3889,
     tags = { "animal" },
+    verbs = { sleep = "Floating", walk = "Swimming", sprint = "Surging" },
     frames = { "\u{F0BA}", "\u{F0BB}", "\u{F0BC}", "\u{F0BD}", "\u{F0BE}", "\u{F0BF}", "\u{F0C0}", "\u{F0C1}", "\u{F0C2}", "\u{F0C3}", "\u{F0C4}", "\u{F0C5}" },
   },
   {
@@ -528,6 +593,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 1.6944,
     tags = { "animal", "dog" },
+    verbs = { sleep = "Sleeping", walk = "Trotting", sprint = "Sprinting" },
     frames = { "\u{E1D4}", "\u{E1D5}", "\u{E1D6}", "\u{E1D7}", "\u{E1D8}", "\u{E1D9}", "\u{E1DA}" },
   },
   {
@@ -536,6 +602,7 @@ local RUNNERS = {
     kind = "font",
     aspect = 0.6944,
     tags = { "object" },
+    verbs = { sleep = "Still", walk = "Chiming", sprint = "Ringing" },
     frames = { "\u{E1DB}", "\u{E1DC}", "\u{E1DD}", "\u{E1DE}", "\u{E1DF}", "\u{E1E0}", "\u{E1E1}", "\u{E1E2}" },
   },
 }
@@ -545,8 +612,34 @@ for _, runner in ipairs(RUNNERS) do
   BY_ID[runner.id] = runner
 end
 
+local function hasTag(runner, tag)
+  if not runner or type(runner.tags) ~= "table" then
+    return false
+  end
+  for _, t in ipairs(runner.tags) do
+    if t == tag then
+      return true
+    end
+  end
+  return false
+end
+
+local function paceLabel(runner, pace)
+  local key = pace == "sleep" and "sleep" or (pace == "sprint" and "sprint" or "walk")
+  if runner and runner.verbs and runner.verbs[key] then
+    return runner.verbs[key]
+  end
+  if hasTag(runner, "mechanism") then
+    return key == "sleep" and "Idle" or (key == "sprint" and "Overdrive" or "Spinning")
+  elseif hasTag(runner, "animal") then
+    return key == "sleep" and "Sleeping" or (key == "sprint" and "Sprinting" or "Running")
+  end
+  return key == "sleep" and "Idle" or (key == "sprint" and "Turbo" or "Cruising")
+end
+
 return {
   list = RUNNERS,
   byId = BY_ID,
+  paceLabel = paceLabel,
   zzzFrames = { "\u{E1E3}", "\u{E1E4}", "\u{E1E5}", "\u{E1E6}", "\u{E1E7}", "\u{E1E8}", "\u{E1E9}", "\u{E1EA}" },
 }

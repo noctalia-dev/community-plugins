@@ -482,12 +482,7 @@ render = function()
   local sleepGlyph = (pace == "sleep" and sleepIndicator == "zzz" and #ZZZ_FRAMES > 0) and ZZZ_FRAMES[previewSleepZIndex] or nil
   local previewColor = colorMode == "rainbow" and RAINBOW_PALETTE[previewRainbowIndex] or color
 
-  local paceWord = "Sleeping"
-  if pace == "walk" then
-    paceWord = "Walking"
-  elseif pace == "sprint" then
-    paceWord = "Sprinting"
-  end
+  local paceWord = runnersData.paceLabel(runner, pace)
   local metricTag = METRIC_LABELS[driveMetric] or "CPU"
   local statusSubtitle = `{paceWord} · {metricTag}`
 

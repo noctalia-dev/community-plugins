@@ -398,9 +398,10 @@ local function render(pace, frameMs, forcePublish)
   end
 
   local runner = activeRunner()
+  local paceWord = runnersData.paceLabel(runner, pace)
   local paceLabel = pace == "sleep"
-      and (sleepIndicator == "zzz" and "Sleeping (~3 FPS)" or "Sleeping (0 FPS)")
-    or (pace == "walk" and "Walking" or "Sprinting")
+      and (sleepIndicator == "zzz" and `{paceWord} (~3 FPS)` or `{paceWord} (0 FPS)`)
+    or paceWord
   local tipLines = {
     `{runner.name} · {paceLabel}`,
     `CPU: {math.floor(cpuPercent)}%` .. (cpuTempC and ` ({math.floor(cpuTempC)}°C)` or ""),
