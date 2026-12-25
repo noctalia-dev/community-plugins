@@ -147,6 +147,10 @@ function onIpc(event, _payload)
     noctalia.runAsync("python3 " .. bridgeScript .. " command refresh")
   elseif event == "hangup" then
     noctalia.runAsync("python3 " .. bridgeScript .. " command hang-up")
+  elseif event == "toggle-mute" then
+    noctalia.runAsync("python3 " .. bridgeScript .. " command toggle-mute")
+  elseif event == "toggle-deafen" then
+    noctalia.runAsync("python3 " .. bridgeScript .. " command toggle-deaf")
   elseif event == "dump" then
     local snapshot = noctalia.state.get(BRIDGE_STATE_KEY)
     local safe = {
