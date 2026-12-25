@@ -27,8 +27,9 @@ Voxtype to avoid showing both overlays.
 Enable the plugin in Settings → Plugins, then add the `status` widget to your
 bar in Settings → Bar.
 
-Enable **Voice Ribbon** in plugin settings to see recent microphone levels
-beside the icon while recording or streaming. The strokes show amplitude
+Enable **Voice Ribbon** in plugin settings and choose **Studio**,
+**Studio Compact**, or a **Custom EQ** layout under **Classic** to show recent
+microphone levels while recording or streaming. The strokes show amplitude
 over time, not frequency bands. The ribbon works on horizontal and vertical
 bars without the overlay. A static dot indicates active capture when live
 levels are unavailable. Lower **Ribbon sensitivity (dB)** if the display
@@ -55,18 +56,23 @@ The widget follows Voxtype's live status and updates as soon as it changes:
 | `transcribing` | `loader` | `primary` | Transcribing... |
 | `stopped` | `microphone-2-off` | `error` | Voxtype not running |
 
-In the bar widget settings, use **Icon style** to choose **Studio**,
-**Studio Compact**, or **Minimal**. **Classic / Custom** keeps the original
-icons and lets you pick a different glyph for each state. All styles use
-Noctalia's built-in Tabler glyphs by default, and each state's color remains
-configurable.
+In the bar widget settings, use **Icon style** to choose **Classic**,
+**Studio**, **Studio Compact**, or **Minimal**. **Classic** keeps the
+original icons and lets you pick a different glyph for each state. All
+styles use Noctalia's built-in Tabler glyphs by default, and each state's
+color remains configurable.
 
-With Voice Ribbon enabled, **Studio Compact** fits the icon, live level bars,
-and transcription wave into one fixed-size slot. With another icon style
-selected, you can get the same layout by enabling **Compact Voice Ribbon**.
-Status text stays in the tooltip in this layout. The transcription
-wave is a processing indicator, not microphone input, and is static when
-shell animations are disabled.
+With Voice Ribbon enabled, **Studio** and **Studio Compact** show the same
+transcription wave. **Studio** puts the live meter next to the icon, while
+**Studio Compact** fits it into the icon's fixed-size slot. In **Classic**,
+**Custom EQ** defaults to **Off**. Select **Full** for the adjacent meter
+or **Compact** for the fixed-size layout while keeping your custom glyphs
+and colors. Status text stays in the tooltip in the compact layout.
+
+**Minimal** does not show a meter. Its recording dot and streaming triangle
+pulse to indicate activity, independent of the microphone level. The pulse
+and the transcription wave stay static when shell animations are
+disabled.
 
 Enable **Hide idle glyph** to remove the icon when Voxtype is idle. The
 compact ribbon reserves the empty slot to avoid shifting its neighbors.
@@ -93,13 +99,13 @@ settings.
 
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
-| `bar_visualizer` | `bool` | `false` | Show the Voice Ribbon on the bar during capture. |
+| `bar_visualizer` | `bool` | `false` | Enable the Voice Ribbon for Studio, Studio Compact, or Classic with an EQ layout selected. |
 | `ribbon_gain_db` | `int` | `0` | Adjust the ribbon display from −12 to +12 dB; negative values shorten the bars. |
 | `osd_enabled` | `bool` | `false` | Enable the floating overlay. |
 | `osd_position` | native panel setting | `bottom_center` | Screen position. |
 | `osd_layer` | native panel setting | `overlay` | `overlay` above fullscreen windows, or `top`. |
-| `icon_style` | `select` | `custom` | Use Classic / Custom, Studio, Studio Compact, or Minimal icons for this widget instance. |
-| `compact_ribbon` | `bool` | `false` | With Voice Ribbon enabled, use a fixed-size slot for the icon, levels, and transcription wave. |
+| `icon_style` | `select` | `custom` | Use Classic, Studio, Studio Compact, or Minimal icons for this widget instance. |
+| `custom_ribbon` | `select` | `off` | Classic EQ layout: Off, Full, or Compact. Full and Compact require Voice Ribbon. |
 | `hide_idle_glyph` | `bool` | `false` | Hide the idle icon, keeping the slot only if compact mode is active or text remains. |
 | `show_alt` | `bool` | `false` | Show the current state (`idle`, `streaming`, `recording`, `transcribing`, or `stopped`) beside the glyph. |
 | `show_extended` | `bool` | `false` | Enable extended output. The tooltip includes model, device, and backend. |

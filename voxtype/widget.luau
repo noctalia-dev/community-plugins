@@ -10,13 +10,19 @@
 
 local stream = require("./stream.luau")
 local ICON_STYLE = noctalia.getConfig("icon_style")
+local STUDIO = ICON_STYLE == "studio"
 local STUDIO_COMPACT = ICON_STYLE == "studio_compact"
-local SHOW_RIBBON = noctalia.getConfig("bar_visualizer") == true
-local COMPACT_RIBBON = SHOW_RIBBON and (STUDIO_COMPACT or noctalia.getConfig("compact_ribbon") == true)
-local ANIMATE_PROCESSING = COMPACT_RIBBON and noctalia.getSetting("shell.animation.enabled") ~= false
-local COMPACT_SIZE = 20
+local MINIMAL = ICON_STYLE == "minimal"
+local customRibbon = ICON_STYLE == "custom" and noctalia.getConfig("custom_ribbon")
+local compactLayout = STUDIO_COMPACT or customRibbon == "compact"
+local SHOW_RIBBON = (STUDIO or compactLayout or customRibbon == "full")
+  and noctalia.getConfig("bar_visualizer") == true
+local COMPACT_RIBBON = SHOW_RIBBON and compactLayout
+local SHOW_PROCESSING_WAVE = SHOW_RIBBON and (STUDIO or compactLayout)
+local ANIMATE = (SHOW_PROCESSING_WAVE or MINIMAL) and noctalia.getSetting("shell.animation.enabled") ~= false
+local ICON_SLOT_SIZE = 20
 local HIDE_IDLE_GLYPH = noctalia.getConfig("hide_idle_glyph") == true
-local ADAPT_LAYOUT = not COMPACT_RIBBON and (SHOW_RIBBON or HIDE_IDLE_GLYPH)
+local ADAPT_LAYOUT = not COMPACT_RIBBON and (SHOW_RIBBON or HIDE_IDLE_GLYPH or MINIMAL)
 local vertical = ADAPT_LAYOUT and barWidget.isVertical()
 local SHOW_ALT = noctalia.getConfig("show_alt") == true
 local SHOW_EXTENDED = noctalia.getConfig("show_extended") == true
@@ -69,7 +75,7 @@ local STATES = {
 
 local appearance, caption, statusTooltip, capturing, hideGlyph
 local shownTooltip, shownVisible
-local processing, processingSince = false, 0
+local processing, animationSince = false, nil
 local unavailableTooltip = SHOW_RIBBON and noctalia.tr("widget.levels_unavailable") or nil
 
 local function ribbonWidget(container, vertical, levels)
@@ -95,6 +101,19 @@ local function ribbonWidget(container, vertical, levels)
   }, strokes)
 end
 
+local function animationPhase(period)
+  return animationSince and ((noctalia.nowMs() - animationSince) % period) * (2 * math.pi / period) or 0
+end
+
+local function statusGlyph()
+  if not MINIMAL then return ui.glyph({ name = appearance.glyph, color = appearance.color }) end
+  local size = animationSince and math.floor(15.5 + 2 * math.cos(animationPhase(1150))) or 16
+  return ui.row({
+    width = ICON_SLOT_SIZE, height = ICON_SLOT_SIZE,
+    align = "center", justify = "center",
+  }, { ui.glyph({ name = appearance.glyph, color = appearance.color, size = size }) })
+end
+
 local function compactStroke(height)
   return ui.box({ width = 2, height = height, radius = 1, fill = appearance.color })
 end
@@ -102,10 +121,7 @@ end
 local function compactWidget(levels)
   local children = {}
   if processing then
-    local offset = 0
-    if ANIMATE_PROCESSING then
-      offset = ((noctalia.nowMs() - processingSince) % 720) * (2 * math.pi / 720)
-    end
+    local offset = animationPhase(720)
     for i = 1, 4 do
       local pulse = (1 + math.sin(offset - i * 1.4)) * 0.5
       children[i] = compactStroke(4 + math.floor(10 * pulse ^ 2 + 0.5))
@@ -122,7 +138,7 @@ local function compactWidget(levels)
     end
   end
   return ui.row({
-    width = COMPACT_SIZE, height = COMPACT_SIZE,
+    width = ICON_SLOT_SIZE, height = ICON_SLOT_SIZE,
     gap = 2, align = "center", justify = "center",
   }, children)
 end
@@ -144,12 +160,12 @@ local function draw()
     end
   end
 
-  if COMPACT_RIBBON then
+  if COMPACT_RIBBON or (processing and caption == "") then
     barWidget.render(compactWidget(levels))
   elseif ADAPT_LAYOUT then
     local container = vertical and ui.column or ui.row
     local children = {}
-    if not hideGlyph then children[1] = ui.glyph({ name = appearance.glyph, color = appearance.color }) end
+    if not hideGlyph then children[1] = processing and compactWidget(nil) or statusGlyph() end
     if SHOW_RIBBON and capturing then
       children[#children + 1] = ribbonWidget(container, vertical, levels)
     end
@@ -190,13 +206,10 @@ local function barCaption(status)
   return table.concat(text, " · ")
 end
 
-local function setProcessing(active)
-  if processing == active then return end
-  processing = active
-  if ANIMATE_PROCESSING then
-    if active then processingSince = noctalia.nowMs() end
-    noctalia.setUpdateInterval(active and 80 or 1000)
-  end
+local function setAnimation(active)
+  if not ANIMATE or active == (animationSince ~= nil) then return end
+  animationSince = active and noctalia.nowMs() or nil
+  noctalia.setUpdateInterval(active and 80 or 1000)
 end
 
 local function render(status)
@@ -205,13 +218,14 @@ local function render(status)
   statusTooltip = type(status.tooltip) == "string" and status.tooltip or nil
   capturing = stream.isCapturing(status.class)
   hideGlyph = HIDE_IDLE_GLYPH and status.class == "idle"
-  if COMPACT_RIBBON then setProcessing(status.class == "transcribing") end
+  processing = SHOW_PROCESSING_WAVE and status.class == "transcribing"
+  setAnimation(processing or (MINIMAL and capturing))
   draw()
 end
 
 local function fallback(state, tooltip)
-  appearance, caption, capturing, hideGlyph = state, "", false, false
-  setProcessing(false)
+  appearance, caption, capturing, hideGlyph, processing = state, "", false, false, false
+  setAnimation(false)
   statusTooltip = noctalia.tr("widget." .. tooltip)
   draw()
 end
@@ -238,13 +252,11 @@ end
 
 function update()
   if retryStatus then retryStatus() end
+  local redraw = animationSince ~= nil
   if ADAPT_LAYOUT then
     local isVertical = barWidget.isVertical()
-    if isVertical ~= vertical then
-      vertical = isVertical
-      draw()
-    end
-  elseif ANIMATE_PROCESSING and processing then
-    draw()
+    redraw = redraw or isVertical ~= vertical
+    vertical = isVertical
   end
+  if redraw then draw() end
 end

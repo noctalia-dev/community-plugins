@@ -1,12 +1,17 @@
 {
   "settings": {
     "bar_visualizer": {
-      "description": "Show recent microphone levels beside the bar icon while recording or streaming. Requires voxtype-audio-bridge; works without the overlay.",
+      "description": "Enable live microphone levels for bar styles that use the ribbon. Requires voxtype-audio-bridge; works without the overlay.",
       "label": "Voice Ribbon"
     },
-    "compact_ribbon": {
-      "description": "With Voice Ribbon enabled, use one fixed-size slot for the icon, live levels, and the transcription wave. Status text stays in the tooltip.",
-      "label": "Compact Voice Ribbon"
+    "custom_ribbon": {
+      "description": "Keep the original icon-only look, place the meter beside your icon, or fit both into one slot. Full and Compact need Voice Ribbon enabled.",
+      "label": "Custom EQ",
+      "options": {
+        "off": "Off",
+        "full": "Full",
+        "compact": "Compact"
+      }
     },
     "hide_idle_glyph": {
       "description": "Hide the idle icon. The compact ribbon keeps its space; otherwise the widget disappears when no status text is shown.",

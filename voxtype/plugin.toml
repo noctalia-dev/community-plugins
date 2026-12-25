@@ -71,12 +71,17 @@ entry = "widget.luau"
   ]
 
   [[widget.setting]]
-  key             = "compact_ribbon"
-  type            = "bool"
-  label_key       = "settings.compact_ribbon.label"
-  description_key = "settings.compact_ribbon.description"
-  default         = false
-  visible_when    = { key = "icon_style", values = ["custom", "studio", "minimal"] }
+  key             = "custom_ribbon"
+  type            = "select"
+  label_key       = "settings.custom_ribbon.label"
+  description_key = "settings.custom_ribbon.description"
+  default         = "off"
+  visible_when    = { key = "icon_style", values = ["custom"] }
+  options         = [
+    { value = "off", label_key = "settings.custom_ribbon.options.off" },
+    { value = "full", label_key = "settings.custom_ribbon.options.full" },
+    { value = "compact", label_key = "settings.custom_ribbon.options.compact" },
+  ]
 
   [[widget.setting]]
   key             = "hide_idle_glyph"
