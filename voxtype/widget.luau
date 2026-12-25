@@ -8,6 +8,7 @@
 -- all three fields; the nested settings choose which fields also appear on the
 -- bar.
 
+local stream = require("./stream.luau")
 local SHOW_ALT = noctalia.getConfig("show_alt") == true
 local SHOW_EXTENDED = noctalia.getConfig("show_extended") == true
 local EXTENDED_FIELDS = {
@@ -40,16 +41,7 @@ local STATES = {
 }
 
 local function render(status)
-  if type(status) ~= "table" then
-    return
-  end
-
   local state = STATES[status.class]
-  if state == nil then
-    noctalia.log("voxtype: ignored unknown status class " .. tostring(status.class))
-    return
-  end
-
   barWidget.setGlyph(state.glyph)
   barWidget.setGlyphColor(state.color)
 
@@ -74,40 +66,33 @@ local function render(status)
   end
 end
 
-local function onStatusLine(line)
-  local ok, status = pcall(noctalia.json.decode, line)
-  if not ok or type(status) ~= "table" then
-    noctalia.log("voxtype: ignored invalid status JSON")
-    return
-  end
-  render(status)
+local function fallback(state, tooltip)
+  barWidget.setGlyph(state.glyph)
+  barWidget.setGlyphColor(state.color)
+  barWidget.setText("")
+  barWidget.setTooltip(noctalia.tr("widget." .. tooltip))
 end
 
--- Use the configured idle appearance while waiting for the command's initial
--- status line.
-barWidget.setGlyph(STATES.idle.glyph)
-barWidget.setGlyphColor(STATES.idle.color)
-barWidget.setText("")
-barWidget.setTooltip(noctalia.tr("widget.waiting"))
-
+local ERROR_STATE = { glyph = "microphone-off", color = "error" }
+local retryStatus
 if not noctalia.commandExists("voxtype") then
-  barWidget.setGlyph("microphone-off")
-  barWidget.setGlyphColor("error")
-  barWidget.setTooltip(noctalia.tr("widget.unavailable"))
+  fallback(ERROR_STATE, "unavailable")
 else
-  local command = "voxtype status --follow --format json"
-  if SHOW_EXTENDED then
-    command = command .. " --extended"
-  end
+  fallback(STATES.idle, "waiting")
+  local lastFailureAt = 0
+  retryStatus = stream.status(SHOW_EXTENDED, render, function(reason)
+    local now = noctalia.nowMs()
+    if reason == "rejected" then
+      fallback(ERROR_STATE, "stream_rejected")
+    elseif lastFailureAt ~= 0 and now - lastFailureAt <= 10000 then
+      fallback(ERROR_STATE, "stream_error")
+    else
+      fallback(STATES.stopped, "reconnecting")
+    end
+    lastFailureAt = now
+  end)
+end
 
-  -- runStream has no exit callback or restart policy. Keep the retry lifecycle
-  -- in one managed shell process: only one status command runs at a time, a
-  -- failure waits before restarting, and the loop ends once its host is gone.
-  local retryLoop = 'P=$PPID; while kill -0 "$P" 2>/dev/null; do '
-    .. command .. "; sleep 2; done"
-  if not noctalia.runStream(retryLoop, onStatusLine) then
-    barWidget.setGlyph("microphone-off")
-    barWidget.setGlyphColor("error")
-    barWidget.setTooltip(noctalia.tr("widget.stream_error"))
-  end
+function update()
+  if retryStatus then retryStatus() end
 end

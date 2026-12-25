@@ -69,7 +69,9 @@
     "backend": "Backend: {value}",
     "device": "Device: {value}",
     "model": "Model: {value}",
-    "stream_error": "Could not start the Voxtype status stream",
+    "reconnecting": "Voxtype status watcher exited; reconnecting…",
+    "stream_error": "Voxtype status watcher keeps exiting. Check that state_file = \"auto\" is set in Voxtype’s config.toml.",
+    "stream_rejected": "Noctalia could not start the Voxtype status watcher; retrying…",
     "unavailable": "Voxtype is not installed or is not available on PATH",
     "waiting": "Waiting for Voxtype status…"
   }
