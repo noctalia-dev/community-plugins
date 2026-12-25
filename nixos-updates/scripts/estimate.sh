@@ -19,7 +19,8 @@ refmode=${4:-git}
 
 err="$out/stderr-estimate"
 rc=0
-# 10 minutes plus 30 seconds for timeout -k; the service waits longer.
+# 10 minutes, with new tack pins 5 more for the source, plus 30 seconds per call
+# for timeout -k; the service waits longer.
 . "$(dirname "$0")/lib.sh"
 resolve_dir
 

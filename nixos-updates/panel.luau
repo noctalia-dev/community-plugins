@@ -63,7 +63,7 @@ local function inputRow(input)
 		end
 		tooltip = noctalia.tr("panel.open_compare")
 	end
-	return row("input-" .. input.name, input.name, meta, dates, onClick, tooltip)
+	return row((input.tack and "tack-" or "input-") .. input.name, input.name, meta, dates, onClick, tooltip)
 end
 
 local function packageRow(pkg)
@@ -215,24 +215,20 @@ function render()
 	}))
 end
 
--- Frame ticks only while the estimate runs: they move its seconds and progress
--- bar. Frames are coalesced; drawing every 100 ms is smooth enough.
+-- update() once a second, only while the estimate runs: it moves the seconds and
+-- the progress bar.
 local ticking = false
-local sinceDraw = 0
 
 local function updateTicks()
 	local want = result.estimating == true
 	if want ~= ticking then
 		ticking = want
-		sinceDraw = 0
-		panel.setNeedsFrameTick(want)
+		panel.setWantsSecondTicks(want)
 	end
 end
 
-function onFrameTick(deltaMs)
-	sinceDraw += tonumber(deltaMs) or 0
-	if sinceDraw >= 100 then
-		sinceDraw = 0
+function update()
+	if result.estimating then
 		render()
 	end
 end

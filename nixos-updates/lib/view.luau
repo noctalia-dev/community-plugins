@@ -177,14 +177,15 @@ local function estimateProgress(result)
 	})
 end
 
--- The button that starts the download estimate: only while updates are pending,
--- package versions are compared and no estimate is there. While it runs: the
+-- The button that starts the download estimate: only while the last check's lock
+-- differs from the flake's, package versions are compared and no estimate is
+-- there. While it runs: the
 -- disabled button with elapsed seconds and a progress bar.
 function M.estimateButton(result)
 	if result.estimating then
 		return estimateProgress(result)
 	end
-	if result.running or result.estimate ~= nil or (tonumber(result.count) or 0) == 0 then
+	if result.running or result.estimate ~= nil or not result.updatePending or (tonumber(result.count) or 0) == 0 then
 		return nil
 	end
 	if type(result.packages) ~= "table" then
@@ -284,7 +285,7 @@ function M.actions(result, onUpdate)
 			glyph = "refresh",
 			variant = "ghost",
 			controlSize = "sm",
-			enabled = not result.running,
+			enabled = not result.running and not result.estimating,
 			onClick = function()
 				M.send("check")
 			end,

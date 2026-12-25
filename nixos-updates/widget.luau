@@ -115,13 +115,17 @@ end
 
 -- Whether the widget has a capsule of its own can change without any update
 -- state changing (bar settings, capsule groups, the first layout after load).
-if canFillCapsule then
+if canFillCapsule and config("fill_capsule", false) == true then
 	noctalia.setUpdateInterval(2000)
 	function update()
-		if config("fill_capsule", false) == true and barWidget.hasCapsule() ~= capsuleSeen then
+		if barWidget.hasCapsule() ~= capsuleSeen then
 			render()
 		end
 	end
+else
+	-- Everything else arrives through state.watch; without an interval of its own
+	-- the bar would wake up for this widget four times a second.
+	noctalia.setUpdateInterval(60 * 60 * 1000)
 end
 
 noctalia.state.watch(RESULT_KEY, function(value)
