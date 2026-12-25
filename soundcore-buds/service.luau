@@ -177,22 +177,37 @@ local function modelAliases(displayName)
 	return aliases
 end
 
-local function matchScore(deviceName, modelName)
-	local device = normalizeName(deviceName)
+local normalizedAliasCache = {}
+local function normalizedAliases(modelName)
+	local cached = normalizedAliasCache[modelName]
+	if cached ~= nil then
+		return cached
+	end
+	cached = {}
+	local seen = {}
+	for _, alias in ipairs(modelAliases(modelName)) do
+		local a = normalizeName(alias)
+		if a ~= "" and not seen[a] then
+			seen[a] = true
+			table.insert(cached, a)
+		end
+	end
+	normalizedAliasCache[modelName] = cached
+	return cached
+end
+
+local function matchScore(device, modelName)
 	if device == "" then
 		return 0
 	end
 	local best = 0
-	for _, alias in ipairs(modelAliases(modelName)) do
-		local a = normalizeName(alias)
-		if a ~= "" then
-			if device == a then
-				return 1000 + #a
-			end
-			if string.find(device, a, 1, true) or string.find(a, device, 1, true) then
-				if #a > best then
-					best = #a
-				end
+	for _, a in ipairs(normalizedAliases(modelName)) do
+		if device == a then
+			return 1000 + #a
+		end
+		if string.find(device, a, 1, true) or string.find(a, device, 1, true) then
+			if #a > best then
+				best = #a
 			end
 		end
 	end
@@ -1228,11 +1243,14 @@ local function checkPairedAt(models, paired, index)
 			local best = nil
 			local bestScore = 0
 			for _, d in ipairs(parseBtDevices(result.stdout)) do
-				for _, m in ipairs(models) do
-					local score = matchScore(d.name, m.name)
-					if score > bestScore then
-						bestScore = score
-						best = { mac = d.mac, btName = d.name, modelId = m.id, modelName = m.name }
+				local device = normalizeName(d.name)
+				if device ~= "" then
+					for _, m in ipairs(models) do
+						local score = matchScore(device, m.name)
+						if score > bestScore then
+							bestScore = score
+							best = { mac = d.mac, btName = d.name, modelId = m.id, modelName = m.name }
+						end
 					end
 				end
 			end
