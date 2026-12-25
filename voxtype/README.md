@@ -55,6 +55,11 @@ The widget follows Voxtype's live status and updates as soon as it changes:
 | `transcribing` | `loader` | `primary` | Transcribing... |
 | `stopped` | `microphone-2-off` | `error` | Voxtype not running |
 
+In the bar widget settings, use **Icon style** to choose **Studio** or
+**Minimal**. **Classic / Custom** keeps the original icons and lets you
+pick a different glyph for each state. All styles use Noctalia's built-in
+Tabler glyphs by default, and each state's color remains configurable.
+
 Hover over the widget to see the tooltip supplied by Voxtype. By default the
 bar shows only the glyph; enable **Show status text** to display Voxtype's
 `alt` field beside it. Enable **Extended status** to request the model, device,
@@ -79,6 +84,7 @@ settings.
 | `osd_enabled` | `bool` | `false` | Enable the floating overlay. |
 | `osd_position` | native panel setting | `bottom_center` | Screen position. |
 | `osd_layer` | native panel setting | `overlay` | `overlay` above fullscreen windows, or `top`. |
+| `icon_style` | `select` | `custom` | Use Classic / Custom, Studio, or Minimal icons for this widget instance. |
 | `show_alt` | `bool` | `false` | Show the current state (`idle`, `streaming`, `recording`, `transcribing`, or `stopped`) beside the glyph. |
 | `show_extended` | `bool` | `false` | Enable extended output. The tooltip includes model, device, and backend. |
 | `show_model` | `bool` | `true` | Show the model on the bar when extended status is enabled. |

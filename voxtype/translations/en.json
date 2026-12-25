@@ -4,6 +4,15 @@
       "description": "Show recent microphone levels beside the bar icon while recording or streaming. Requires voxtype-audio-bridge; works without the overlay.",
       "label": "Voice Ribbon"
     },
+    "icon_style": {
+      "description": "Choose a built-in icon set or use your own glyph for each state. Colors are independent.",
+      "label": "Icon style",
+      "options": {
+        "custom": "Classic / Custom",
+        "studio": "Studio",
+        "minimal": "Minimal"
+      }
+    },
     "idle_color": {
       "description": "Color of the icon while Voxtype is ready and waiting.",
       "label": "Idle icon color"

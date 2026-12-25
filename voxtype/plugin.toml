@@ -58,6 +58,18 @@ entry = "widget.luau"
   right = "exec voxtype record stop"
 
   [[widget.setting]]
+  key             = "icon_style"
+  type            = "select"
+  label_key       = "settings.icon_style.label"
+  description_key = "settings.icon_style.description"
+  default         = "custom"
+  options         = [
+    { value = "custom", label_key = "settings.icon_style.options.custom" },
+    { value = "studio", label_key = "settings.icon_style.options.studio" },
+    { value = "minimal", label_key = "settings.icon_style.options.minimal" },
+  ]
+
+  [[widget.setting]]
   key             = "show_alt"
   type            = "bool"
   label_key       = "settings.show_alt.label"
@@ -101,6 +113,7 @@ entry = "widget.luau"
   label_key       = "settings.idle_glyph.label"
   description_key = "settings.idle_glyph.description"
   default         = "microphone-2-off"
+  visible_when    = { key = "icon_style", values = ["custom"] }
 
   [[widget.setting]]
   key             = "idle_color"
@@ -115,6 +128,7 @@ entry = "widget.luau"
   label_key       = "settings.streaming_glyph.label"
   description_key = "settings.streaming_glyph.description"
   default         = "microphone-2"
+  visible_when    = { key = "icon_style", values = ["custom"] }
 
   [[widget.setting]]
   key             = "streaming_color"
@@ -129,6 +143,7 @@ entry = "widget.luau"
   label_key       = "settings.recording_glyph.label"
   description_key = "settings.recording_glyph.description"
   default         = "microphone-2"
+  visible_when    = { key = "icon_style", values = ["custom"] }
 
   [[widget.setting]]
   key             = "recording_color"
@@ -143,6 +158,7 @@ entry = "widget.luau"
   label_key       = "settings.transcribing_glyph.label"
   description_key = "settings.transcribing_glyph.description"
   default         = "loader"
+  visible_when    = { key = "icon_style", values = ["custom"] }
 
   [[widget.setting]]
   key             = "transcribing_color"
@@ -157,6 +173,7 @@ entry = "widget.luau"
   label_key       = "settings.stopped_glyph.label"
   description_key = "settings.stopped_glyph.description"
   default         = "microphone-2-off"
+  visible_when    = { key = "icon_style", values = ["custom"] }
 
   [[widget.setting]]
   key             = "stopped_color"

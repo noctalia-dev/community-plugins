@@ -18,25 +18,43 @@ local EXTENDED_FIELDS = {
   { name = "backend", visible = noctalia.getConfig("show_backend") ~= false },
 }
 
+local ICON_PRESETS = {
+  studio = {
+    idle = "microphone",
+    streaming = "broadcast",
+    recording = "circle-filled",
+    transcribing = "hourglass",
+    stopped = "player-stop",
+  },
+  minimal = {
+    idle = "circle",
+    streaming = "triangle",
+    recording = "circle-filled",
+    transcribing = "diamond",
+    stopped = "square",
+  },
+}
+local preset = ICON_PRESETS[noctalia.getConfig("icon_style")] or {}
+
 local STATES = {
   idle = {
-    glyph = noctalia.getConfig("idle_glyph") or "microphone-2-off",
+    glyph = preset.idle or noctalia.getConfig("idle_glyph") or "microphone-2-off",
     color = noctalia.getConfig("idle_color") or "on_surface",
   },
   streaming = {
-    glyph = noctalia.getConfig("streaming_glyph") or "microphone-2",
+    glyph = preset.streaming or noctalia.getConfig("streaming_glyph") or "microphone-2",
     color = noctalia.getConfig("streaming_color") or "error",
   },
   recording = {
-    glyph = noctalia.getConfig("recording_glyph") or "microphone-2",
+    glyph = preset.recording or noctalia.getConfig("recording_glyph") or "microphone-2",
     color = noctalia.getConfig("recording_color") or "error",
   },
   transcribing = {
-    glyph = noctalia.getConfig("transcribing_glyph") or "loader",
+    glyph = preset.transcribing or noctalia.getConfig("transcribing_glyph") or "loader",
     color = noctalia.getConfig("transcribing_color") or "primary",
   },
   stopped = {
-    glyph = noctalia.getConfig("stopped_glyph") or "microphone-2-off",
+    glyph = preset.stopped or noctalia.getConfig("stopped_glyph") or "microphone-2-off",
     color = noctalia.getConfig("stopped_color") or "error",
   },
 }
