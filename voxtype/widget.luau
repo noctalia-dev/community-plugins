@@ -10,6 +10,7 @@
 
 local stream = require("./stream.luau")
 local SHOW_RIBBON = noctalia.getConfig("bar_visualizer") == true
+local HIDE_IDLE_GLYPH = noctalia.getConfig("hide_idle_glyph") == true
 local SHOW_ALT = noctalia.getConfig("show_alt") == true
 local SHOW_EXTENDED = noctalia.getConfig("show_extended") == true
 local EXTENDED_FIELDS = {
@@ -59,8 +60,8 @@ local STATES = {
   },
 }
 
-local appearance, caption, statusTooltip, capturing
-local shownTooltip
+local appearance, caption, statusTooltip, capturing, hideGlyph
+local shownTooltip, shownVisible
 local unavailableTooltip = SHOW_RIBBON and noctalia.tr("widget.levels_unavailable") or nil
 
 local function ribbonWidget(container, vertical, levels)
@@ -88,11 +89,18 @@ end
 
 local function draw()
   local tooltip = statusTooltip
-  if SHOW_RIBBON then
+  local visible = not hideGlyph or caption ~= ""
+  if HIDE_IDLE_GLYPH and visible ~= shownVisible then
+    shownVisible = visible
+    barWidget.setVisible(visible)
+  end
+
+  if SHOW_RIBBON or HIDE_IDLE_GLYPH then
     local vertical = barWidget.isVertical()
     local container = vertical and ui.column or ui.row
-    local children = { ui.glyph({ name = appearance.glyph, color = appearance.color }) }
-    if capturing then
+    local children = {}
+    if not hideGlyph then children[1] = ui.glyph({ name = appearance.glyph, color = appearance.color }) end
+    if SHOW_RIBBON and capturing then
       local snapshot = noctalia.state.get("osd_level")
       local levels = snapshot and snapshot.ribbon
       children[#children + 1] = ribbonWidget(container, vertical, levels)
@@ -137,11 +145,12 @@ local function render(status)
   caption = table.concat(text, " · ")
   statusTooltip = type(status.tooltip) == "string" and status.tooltip or nil
   capturing = stream.isCapturing(status.class)
+  hideGlyph = HIDE_IDLE_GLYPH and status.class == "idle"
   draw()
 end
 
 local function fallback(state, tooltip)
-  appearance, caption, capturing = state, "", false
+  appearance, caption, capturing, hideGlyph = state, "", false, false
   statusTooltip = noctalia.tr("widget." .. tooltip)
   draw()
 end

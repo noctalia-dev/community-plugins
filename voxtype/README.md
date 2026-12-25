@@ -60,6 +60,10 @@ In the bar widget settings, use **Icon style** to choose **Studio** or
 pick a different glyph for each state. All styles use Noctalia's built-in
 Tabler glyphs by default, and each state's color remains configurable.
 
+Enable **Hide idle glyph** to remove the icon when Voxtype is idle.
+If there is no status text, the widget is hidden entirely while idle.
+Use your Voxtype hotkey to start recording or Settings → Bar to change the setting.
+
 Hover over the widget to see the tooltip supplied by Voxtype. By default the
 bar shows only the glyph; enable **Show status text** to display Voxtype's
 `alt` field beside it. Enable **Extended status** to request the model, device,
@@ -85,6 +89,7 @@ settings.
 | `osd_position` | native panel setting | `bottom_center` | Screen position. |
 | `osd_layer` | native panel setting | `overlay` | `overlay` above fullscreen windows, or `top`. |
 | `icon_style` | `select` | `custom` | Use Classic / Custom, Studio, or Minimal icons for this widget instance. |
+| `hide_idle_glyph` | `bool` | `false` | Hide the idle icon; hide the whole widget if no text remains. |
 | `show_alt` | `bool` | `false` | Show the current state (`idle`, `streaming`, `recording`, `transcribing`, or `stopped`) beside the glyph. |
 | `show_extended` | `bool` | `false` | Enable extended output. The tooltip includes model, device, and backend. |
 | `show_model` | `bool` | `true` | Show the model on the bar when extended status is enabled. |

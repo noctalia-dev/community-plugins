@@ -70,6 +70,13 @@ entry = "widget.luau"
   ]
 
   [[widget.setting]]
+  key             = "hide_idle_glyph"
+  type            = "bool"
+  label_key       = "settings.hide_idle_glyph.label"
+  description_key = "settings.hide_idle_glyph.description"
+  default         = false
+
+  [[widget.setting]]
   key             = "show_alt"
   type            = "bool"
   label_key       = "settings.show_alt.label"
