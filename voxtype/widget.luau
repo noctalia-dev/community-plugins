@@ -9,7 +9,12 @@
 -- bar.
 
 local stream = require("./stream.luau")
+local ICON_STYLE = noctalia.getConfig("icon_style")
+local STUDIO_COMPACT = ICON_STYLE == "studio_compact"
 local SHOW_RIBBON = noctalia.getConfig("bar_visualizer") == true
+local COMPACT_RIBBON = SHOW_RIBBON and (STUDIO_COMPACT or noctalia.getConfig("compact_ribbon") == true)
+local ANIMATE_PROCESSING = COMPACT_RIBBON and noctalia.getSetting("shell.animation.enabled") ~= false
+local COMPACT_SIZE = 20
 local HIDE_IDLE_GLYPH = noctalia.getConfig("hide_idle_glyph") == true
 local SHOW_ALT = noctalia.getConfig("show_alt") == true
 local SHOW_EXTENDED = noctalia.getConfig("show_extended") == true
@@ -35,7 +40,7 @@ local ICON_PRESETS = {
     stopped = "square",
   },
 }
-local preset = ICON_PRESETS[noctalia.getConfig("icon_style")] or {}
+local preset = ICON_PRESETS[STUDIO_COMPACT and "studio" or ICON_STYLE] or {}
 
 local STATES = {
   idle = {
@@ -62,6 +67,7 @@ local STATES = {
 
 local appearance, caption, statusTooltip, capturing, hideGlyph
 local shownTooltip, shownVisible
+local processing, processingSince = false, 0
 local unavailableTooltip = SHOW_RIBBON and noctalia.tr("widget.levels_unavailable") or nil
 
 local function ribbonWidget(container, vertical, levels)
@@ -87,26 +93,64 @@ local function ribbonWidget(container, vertical, levels)
   }, strokes)
 end
 
+local function compactStroke(height)
+  return ui.box({ width = 2, height = height, radius = 1, fill = appearance.color })
+end
+
+local function compactWidget(levels)
+  local children = {}
+  if processing then
+    local offset = 0
+    if ANIMATE_PROCESSING then
+      offset = ((noctalia.nowMs() - processingSince) % 720) * (2 * math.pi / 720)
+    end
+    for i = 1, 4 do
+      local pulse = (1 + math.sin(offset - i * 1.4)) * 0.5
+      children[i] = compactStroke(4 + math.floor(10 * pulse ^ 2 + 0.5))
+    end
+  elseif not hideGlyph then
+    if levels then
+      children[1] = ui.glyph({ name = appearance.glyph, color = appearance.color, size = 8 })
+      for i = 1, 3 do
+        local level = levels[#levels - 6 + 2 * i]
+        children[i + 1] = compactStroke(2 + math.floor(12 * level + 0.5))
+      end
+    else
+      children[1] = ui.glyph({ name = appearance.glyph, color = appearance.color })
+    end
+  end
+  return ui.row({
+    width = COMPACT_SIZE, height = COMPACT_SIZE,
+    gap = 2, align = "center", justify = "center",
+  }, children)
+end
+
 local function draw()
   local tooltip = statusTooltip
-  local visible = not hideGlyph or caption ~= ""
+  local visible = COMPACT_RIBBON or not hideGlyph or caption ~= ""
   if HIDE_IDLE_GLYPH and visible ~= shownVisible then
     shownVisible = visible
     barWidget.setVisible(visible)
   end
 
-  if SHOW_RIBBON or HIDE_IDLE_GLYPH then
+  local levels
+  if SHOW_RIBBON and capturing then
+    local snapshot = noctalia.state.get("osd_level")
+    levels = snapshot and snapshot.ribbon
+    if not levels then
+      tooltip = tooltip and (tooltip .. "\n" .. unavailableTooltip) or unavailableTooltip
+    end
+  end
+
+  if COMPACT_RIBBON then
+    barWidget.render(compactWidget(levels))
+  elseif SHOW_RIBBON or HIDE_IDLE_GLYPH then
     local vertical = barWidget.isVertical()
     local container = vertical and ui.column or ui.row
     local children = {}
     if not hideGlyph then children[1] = ui.glyph({ name = appearance.glyph, color = appearance.color }) end
     if SHOW_RIBBON and capturing then
-      local snapshot = noctalia.state.get("osd_level")
-      local levels = snapshot and snapshot.ribbon
       children[#children + 1] = ribbonWidget(container, vertical, levels)
-      if not levels then
-        tooltip = tooltip and (tooltip .. "\n" .. unavailableTooltip) or unavailableTooltip
-      end
     end
     if caption ~= "" then children[#children + 1] = ui.label({ text = caption }) end
     barWidget.render(container({ gap = 5, align = "center" }, children))
@@ -128,7 +172,8 @@ if SHOW_RIBBON then
   end)
 end
 
-local function render(status)
+local function barCaption(status)
+  if COMPACT_RIBBON then return "" end
   local text = {}
   if SHOW_ALT and type(status.alt) == "string" then
     table.insert(text, status.alt)
@@ -141,16 +186,31 @@ local function render(status)
       end
     end
   end
+  return table.concat(text, " · ")
+end
+
+local function setProcessing(active)
+  if processing == active then return end
+  processing = active
+  if ANIMATE_PROCESSING then
+    if active then processingSince = noctalia.nowMs() end
+    noctalia.setUpdateInterval(active and 80 or 1000)
+  end
+end
+
+local function render(status)
   appearance = STATES[status.class]
-  caption = table.concat(text, " · ")
+  caption = barCaption(status)
   statusTooltip = type(status.tooltip) == "string" and status.tooltip or nil
   capturing = stream.isCapturing(status.class)
   hideGlyph = HIDE_IDLE_GLYPH and status.class == "idle"
+  if COMPACT_RIBBON then setProcessing(status.class == "transcribing") end
   draw()
 end
 
 local function fallback(state, tooltip)
   appearance, caption, capturing, hideGlyph = state, "", false, false
+  setProcessing(false)
   statusTooltip = noctalia.tr("widget." .. tooltip)
   draw()
 end
@@ -177,4 +237,5 @@ end
 
 function update()
   if retryStatus then retryStatus() end
+  if ANIMATE_PROCESSING and processing then draw() end
 end

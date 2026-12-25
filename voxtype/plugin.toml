@@ -66,8 +66,17 @@ entry = "widget.luau"
   options         = [
     { value = "custom", label_key = "settings.icon_style.options.custom" },
     { value = "studio", label_key = "settings.icon_style.options.studio" },
+    { value = "studio_compact", label_key = "settings.icon_style.options.studio_compact" },
     { value = "minimal", label_key = "settings.icon_style.options.minimal" },
   ]
+
+  [[widget.setting]]
+  key             = "compact_ribbon"
+  type            = "bool"
+  label_key       = "settings.compact_ribbon.label"
+  description_key = "settings.compact_ribbon.description"
+  default         = false
+  visible_when    = { key = "icon_style", values = ["custom", "studio", "minimal"] }
 
   [[widget.setting]]
   key             = "hide_idle_glyph"

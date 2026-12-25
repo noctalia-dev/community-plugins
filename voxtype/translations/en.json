@@ -4,8 +4,12 @@
       "description": "Show recent microphone levels beside the bar icon while recording or streaming. Requires voxtype-audio-bridge; works without the overlay.",
       "label": "Voice Ribbon"
     },
+    "compact_ribbon": {
+      "description": "With Voice Ribbon enabled, use one fixed-size slot for the icon, live levels, and the transcription wave. Status text stays in the tooltip.",
+      "label": "Compact Voice Ribbon"
+    },
     "hide_idle_glyph": {
-      "description": "Hide the idle icon. If no status text is shown, the widget disappears until Voxtype leaves idle.",
+      "description": "Hide the idle icon. The compact ribbon keeps its space; otherwise the widget disappears when no status text is shown.",
       "label": "Hide idle glyph"
     },
     "icon_style": {
@@ -14,6 +18,7 @@
       "options": {
         "custom": "Classic / Custom",
         "studio": "Studio",
+        "studio_compact": "Studio Compact",
         "minimal": "Minimal"
       }
     },

@@ -55,14 +55,24 @@ The widget follows Voxtype's live status and updates as soon as it changes:
 | `transcribing` | `loader` | `primary` | Transcribing... |
 | `stopped` | `microphone-2-off` | `error` | Voxtype not running |
 
-In the bar widget settings, use **Icon style** to choose **Studio** or
-**Minimal**. **Classic / Custom** keeps the original icons and lets you
-pick a different glyph for each state. All styles use Noctalia's built-in
-Tabler glyphs by default, and each state's color remains configurable.
+In the bar widget settings, use **Icon style** to choose **Studio**,
+**Studio Compact**, or **Minimal**. **Classic / Custom** keeps the original
+icons and lets you pick a different glyph for each state. All styles use
+Noctalia's built-in Tabler glyphs by default, and each state's color remains
+configurable.
 
-Enable **Hide idle glyph** to remove the icon when Voxtype is idle.
-If there is no status text, the widget is hidden entirely while idle.
-Use your Voxtype hotkey to start recording or Settings → Bar to change the setting.
+With Voice Ribbon enabled, **Studio Compact** fits the icon, live level bars,
+and transcription wave into one fixed-size slot. With another icon style
+selected, you can get the same layout by enabling **Compact Voice Ribbon**.
+Status text stays in the tooltip in this layout. The transcription
+wave is a processing indicator, not microphone input, and is static when
+shell animations are disabled.
+
+Enable **Hide idle glyph** to remove the icon when Voxtype is idle. The
+compact ribbon reserves the empty slot to avoid shifting its neighbors.
+In the regular layout, the widget is hidden entirely if there is no status
+text. Use your Voxtype hotkey to start recording or Settings → Bar to
+change the setting.
 
 Hover over the widget to see the tooltip supplied by Voxtype. By default the
 bar shows only the glyph; enable **Show status text** to display Voxtype's
@@ -88,8 +98,9 @@ settings.
 | `osd_enabled` | `bool` | `false` | Enable the floating overlay. |
 | `osd_position` | native panel setting | `bottom_center` | Screen position. |
 | `osd_layer` | native panel setting | `overlay` | `overlay` above fullscreen windows, or `top`. |
-| `icon_style` | `select` | `custom` | Use Classic / Custom, Studio, or Minimal icons for this widget instance. |
-| `hide_idle_glyph` | `bool` | `false` | Hide the idle icon; hide the whole widget if no text remains. |
+| `icon_style` | `select` | `custom` | Use Classic / Custom, Studio, Studio Compact, or Minimal icons for this widget instance. |
+| `compact_ribbon` | `bool` | `false` | With Voice Ribbon enabled, use a fixed-size slot for the icon, levels, and transcription wave. |
+| `hide_idle_glyph` | `bool` | `false` | Hide the idle icon, keeping the slot only if compact mode is active or text remains. |
 | `show_alt` | `bool` | `false` | Show the current state (`idle`, `streaming`, `recording`, `transcribing`, or `stopped`) beside the glyph. |
 | `show_extended` | `bool` | `false` | Enable extended output. The tooltip includes model, device, and backend. |
 | `show_model` | `bool` | `true` | Show the model on the bar when extended status is enabled. |
