@@ -31,7 +31,9 @@ Enable **Voice Ribbon** in plugin settings to see recent microphone levels
 beside the icon while recording or streaming. The strokes show amplitude
 over time, not frequency bands. The ribbon works on horizontal and vertical
 bars without the overlay. A static dot indicates active capture when live
-levels are unavailable.
+levels are unavailable. Lower **Ribbon sensitivity (dB)** if the display
+looks too loud in normal use. The setting does not change the microphone
+gain or the recording.
 
 Enable **Live dictation overlay** separately for a floating level display
 while recording and an animation while transcribing. It closes when finished
@@ -73,6 +75,7 @@ settings.
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `bar_visualizer` | `bool` | `false` | Show the Voice Ribbon on the bar during capture. |
+| `ribbon_gain_db` | `int` | `0` | Adjust the ribbon display from −12 to +12 dB; negative values shorten the bars. |
 | `osd_enabled` | `bool` | `false` | Enable the floating overlay. |
 | `osd_position` | native panel setting | `bottom_center` | Screen position. |
 | `osd_layer` | native panel setting | `overlay` | `overlay` above fullscreen windows, or `top`. |

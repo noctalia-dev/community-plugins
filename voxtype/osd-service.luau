@@ -8,6 +8,7 @@ local SAMPLE_MS = 45
 local STALE_MS = 200
 local osdEnabled = noctalia.getConfig("osd_enabled") == true
 local showRibbon = noctalia.getConfig("bar_visualizer") == true
+local ribbonGainDb = showRibbon and noctalia.getConfig("ribbon_gain_db") or 0
 local phase = "idle"
 local desiredOpen = false
 local wasOpen = false
@@ -98,8 +99,9 @@ local function onAudio(frame)
   if now - lastLevelAt < SAMPLE_MS then return end
 
   if ribbon then
-    local amplitude = math.clamp((20 * math.log10(math.max(windowPeak, 0.0025)) + 52) / 52, 0, 1)
-    local smoothed = math.max(amplitude, ribbon[#ribbon] * 0.65)
+    local peakDb = windowPeak > 0 and 20 * math.log10(windowPeak) or -math.huge
+    local position = math.clamp((peakDb + ribbonGainDb + 52) / 52, 0, 1)
+    local smoothed = math.max(position ^ 3, ribbon[#ribbon] * 0.65)
     for i = 1, #ribbon - 1 do ribbon[i] = ribbon[i + 1] end
     ribbon[#ribbon] = smoothed
   end

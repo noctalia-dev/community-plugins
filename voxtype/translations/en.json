@@ -24,6 +24,10 @@
       "description": "Noctalia glyph shown while Voxtype is recording.",
       "label": "Recording icon"
     },
+    "ribbon_gain_db": {
+      "description": "Adjust the bar display only. Use a negative value if normal speech looks too loud.",
+      "label": "Ribbon sensitivity (dB)"
+    },
     "show_alt": {
       "description": "Show Voxtype's current state (idle, streaming, recording, transcribing, or stopped) next to the icon.",
       "label": "Show status text"

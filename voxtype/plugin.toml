@@ -18,6 +18,16 @@ description_key = "settings.bar_visualizer.description"
 default = false
 
 [[setting]]
+key = "ribbon_gain_db"
+type = "int"
+label_key = "settings.ribbon_gain_db.label"
+description_key = "settings.ribbon_gain_db.description"
+default = 0
+min = -12
+max = 12
+visible_when = { key = "bar_visualizer", values = ["true"] }
+
+[[setting]]
 key = "osd_enabled"
 type = "bool"
 label_key = "settings.osd_enabled.label"
