@@ -1,0 +1,62 @@
+{
+  "panel": {
+    "title": "Proton Mail",
+    "subtitle": "받은편지함 · 현대적이고 안전한 메일 클라이언트",
+    "compose": "작성",
+    "refresh": "받은편지함 새로고침",
+    "close": "닫기",
+    "mark_read": "읽음으로 표시",
+    "mark_all_read": "모두 읽음으로 표시",
+    "open_message": "메시지 열기",
+    "no_subject": "(제목 없음)",
+    "unknown_sender": "알 수 없는 보낸 사람",
+    "unread_pill": "읽지 않음: {count}",
+    "last_sync": "{time}에 업데이트됨",
+    "empty": "받은편지함이 비어 있습니다",
+    "empty_body": "새 메일이 없습니다 — 잠시 숨을 고르세요.",
+    "no_data": "아직 받은편지함 데이터가 없습니다",
+    "no_data_body": "Proton Mail을 실행하여 최신 메시지를 확인하세요.",
+    "status_online": "연결됨",
+    "status_stale": "데이터가 오래되었을 수 있음",
+    "status_offline": "앱이 실행 중이 아님",
+    "status_auth_required": "로그인 필요",
+    "status_service_unavailable": "서비스를 사용할 수 없음",
+    "status_missing": "데이터 없음",
+    "open_app": "Proton Mail 열기",
+    "callout_stale_title": "데이터가 오래되었을 수 있음",
+    "callout_stale_body": "마지막 업데이트: {time}. 새로고침을 눌러 최신 데이터를 요청하세요.",
+    "callout_stale_body_no_time": "새로고침을 눌러 최신 데이터를 요청하세요.",
+    "callout_auth_title": "로그인 필요",
+    "callout_auth_body": "Proton Mail에서 로그아웃되었습니다. 앱을 열고 로그인하여 받은편지함을 다시 확인하세요.",
+    "callout_service_title": "Proton Mail 백그라운드 서비스가 실행 중이 아닙니다",
+    "callout_service_body": "메일을 받으려면 proton-mail-web --background 또는 proton-mail-web.service 사용자 서비스를 시작하세요.",
+    "callout_missing_title": "Proton Mail이 아직 실행되지 않았습니다",
+    "callout_missing_body": "앱을 한 번 실행하세요 — 로그인 후 받은편지함이 여기에 표시됩니다.",
+    "callout_offline_title": "Proton Mail이 실행 중이 아닙니다",
+    "callout_offline_body": "아래에는 마지막으로 저장된 받은편지함이 표시됩니다. 새 메일과 알림을 받으려면 앱을 실행하세요."
+  },
+  "widget": {
+    "unread": "Proton Mail: 읽지 않음 {count}",
+    "no_unread": "Proton Mail: 읽지 않은 메일 없음",
+    "missing": "Proton Mail: 데이터 없음",
+    "offline": "Proton Mail이 실행 중이 아닙니다",
+    "auth_required": "Proton Mail: 로그인 필요",
+    "service_unavailable": "Proton Mail: 서비스를 사용할 수 없음"
+  },
+  "notify": {
+    "launch_failed": "Proton Mail을 실행할 수 없습니다",
+    "binary_missing": "{binary} 명령을 찾을 수 없습니다. proton-mail-web을 설치하거나 플러그인 설정에서 경로를 지정하세요.",
+    "command_failed": "Proton Mail 명령 실패",
+    "command_failed_body": "proton-mail-web 설치를 확인하세요."
+  },
+  "settings": {
+    "binary": {
+      "label": "실행 명령",
+      "description": "Proton Mail Web 바이너리 이름 또는 경로(기본값 proton-mail-web)."
+    },
+    "glyph": {
+      "label": "아이콘",
+      "description": "Proton Mail 위젯의 Noctalia 바 글리프."
+    }
+  }
+}

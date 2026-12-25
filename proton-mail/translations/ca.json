@@ -1,0 +1,62 @@
+{
+  "panel": {
+    "title": "Proton Mail",
+    "subtitle": "Safata d'entrada · client de correu modern i segur",
+    "compose": "Redacta",
+    "refresh": "Actualitza la safata",
+    "close": "Tanca",
+    "mark_read": "Marca com a llegit",
+    "mark_all_read": "Marca tots com a llegits",
+    "open_message": "Obre el missatge",
+    "no_subject": "(Sense assumpte)",
+    "unknown_sender": "Remitent desconegut",
+    "unread_pill": "No llegits: {count}",
+    "last_sync": "Actualitzat a les {time}",
+    "empty": "Safata buida",
+    "empty_body": "No hi ha correu nou: pren-te un moment per respirar.",
+    "no_data": "Encara no hi ha dades de la safata",
+    "no_data_body": "Inicia Proton Mail per veure els missatges més recents.",
+    "status_online": "Connectat",
+    "status_stale": "Les dades poden estar desactualitzades",
+    "status_offline": "L'aplicació no s'està executant",
+    "status_auth_required": "Cal iniciar sessió",
+    "status_service_unavailable": "Servei no disponible",
+    "status_missing": "Sense dades",
+    "open_app": "Obre Proton Mail",
+    "callout_stale_title": "Les dades poden estar desactualitzades",
+    "callout_stale_body": "Última actualització a les {time}. Prem Actualitza per sol·licitar dades recents.",
+    "callout_stale_body_no_time": "Prem Actualitza per sol·licitar dades recents.",
+    "callout_auth_title": "Cal iniciar sessió",
+    "callout_auth_body": "S'ha tancat la sessió a Proton Mail. Obre l'aplicació i inicia sessió per tornar a veure la safata.",
+    "callout_service_title": "El servei en segon pla de Proton Mail no s'està executant",
+    "callout_service_body": "Inicia proton-mail-web --background o el servei d'usuari proton-mail-web.service per rebre correu.",
+    "callout_missing_title": "Proton Mail encara no s'ha executat",
+    "callout_missing_body": "Inicia l'aplicació una vegada: la safata apareixerà aquí després d'iniciar sessió.",
+    "callout_offline_title": "Proton Mail no s'està executant",
+    "callout_offline_body": "A continuació es mostren els últims missatges desats. Inicia l'aplicació per rebre correu i notificacions."
+  },
+  "widget": {
+    "unread": "Proton Mail: {count} no llegits",
+    "no_unread": "Proton Mail: no hi ha correu no llegit",
+    "missing": "Proton Mail: sense dades",
+    "offline": "Proton Mail no s'està executant",
+    "auth_required": "Proton Mail: cal iniciar sessió",
+    "service_unavailable": "Proton Mail: servei no disponible"
+  },
+  "notify": {
+    "launch_failed": "No s'ha pogut iniciar Proton Mail",
+    "binary_missing": "No s'ha trobat l'ordre {binary}. Instal·la proton-mail-web o indica'n el camí a la configuració del connector.",
+    "command_failed": "L'ordre de Proton Mail ha fallat",
+    "command_failed_body": "Comprova la instal·lació de proton-mail-web."
+  },
+  "settings": {
+    "binary": {
+      "label": "Ordre d'inici",
+      "description": "Nom o camí del binari de Proton Mail Web (proton-mail-web per defecte)."
+    },
+    "glyph": {
+      "label": "Icona",
+      "description": "Glif de la barra de Noctalia per al widget de Proton Mail."
+    }
+  }
+}

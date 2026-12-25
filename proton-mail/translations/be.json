@@ -1,0 +1,62 @@
+{
+  "panel": {
+    "title": "Proton Mail",
+    "subtitle": "Уваходныя · сучасны абаронены кліент пошты",
+    "compose": "Напісаць",
+    "refresh": "Абнавіць уваходныя",
+    "close": "Закрыць",
+    "mark_read": "Пазначыць прачытаным",
+    "mark_all_read": "Пазначыць усе як прачытаныя",
+    "open_message": "Адкрыць ліст",
+    "no_subject": "(Без тэмы)",
+    "unknown_sender": "Невядомы адпраўнік",
+    "unread_pill": "Непрачытаных: {count}",
+    "last_sync": "Абноўлена ў {time}",
+    "empty": "Уваходныя пустыя",
+    "empty_body": "Новых лістоў няма — можна крыху перадыхнуць.",
+    "no_data": "Няма даных пра ўваходныя",
+    "no_data_body": "Запусціце Proton Mail, каб убачыць апошнія лісты.",
+    "status_online": "На сувязі",
+    "status_stale": "Даныя састарэлі",
+    "status_offline": "Праграма не запушчана",
+    "status_auth_required": "Потрэбна ўвайсці",
+    "status_service_unavailable": "Служба недаступная",
+    "status_missing": "Няма даных",
+    "open_app": "Адкрыць Proton Mail",
+    "callout_stale_title": "Даныя маглі састарэць",
+    "callout_stale_body": "Апошняе абнаўленне — {time}. Націсніце «Абнавіць», каб запытаць свежыя ўваходныя.",
+    "callout_stale_body_no_time": "Націсніце «Абнавіць», каб запытаць свежыя ўваходныя.",
+    "callout_auth_title": "Потрэбна ўвайсці",
+    "callout_auth_body": "У праграме Proton Mail выкананы выхад з акаўнта. Адкрыйце яе і ўвайдзіце, каб зноў бачыць уваходныя.",
+    "callout_service_title": "Фоновая служба Proton Mail не запушчана",
+    "callout_service_body": "Запусціце proton-mail-web --background або службу карыстальніка proton-mail-web.service, каб атрымліваць лісты.",
+    "callout_missing_title": "Proton Mail яшчэ не запускаўся",
+    "callout_missing_body": "Запусціце праграму адзін раз — пасля ўваходу тут з'явіцца спіс уваходных.",
+    "callout_offline_title": "Proton Mail не запушчаны",
+    "callout_offline_body": "Ніжэй — апошнія захаваныя ўваходныя. Адкрыйце праграму, каб атрымліваць свежыя лісты і апавяшчэнні."
+  },
+  "widget": {
+    "unread": "Proton Mail: непрачытаных — {count}",
+    "no_unread": "Proton Mail: новых лістоў няма",
+    "missing": "Proton Mail: няма даных",
+    "offline": "Proton Mail не запушчаны",
+    "auth_required": "Proton Mail: патрэбна ўвайсці",
+    "service_unavailable": "Proton Mail: служба недаступная"
+  },
+  "notify": {
+    "launch_failed": "Не ўдалося запусціць Proton Mail",
+    "binary_missing": "Не знойдзена каманда {binary}. Усталюйце proton-mail-web або ўкажыце шлях у наладах плагіна.",
+    "command_failed": "Каманда Proton Mail завяршылася з памылкай",
+    "command_failed_body": "Праверце ўстаноўку proton-mail-web."
+  },
+  "settings": {
+    "binary": {
+      "label": "Каманда запуску",
+      "description": "Імя або шлях да бінарніка Proton Mail Web (па змаўчанні proton-mail-web)."
+    },
+    "glyph": {
+      "label": "Значок",
+      "description": "Гліф панэлі Noctalia для віджэта Proton Mail."
+    }
+  }
+}

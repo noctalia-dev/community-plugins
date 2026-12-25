@@ -1,0 +1,62 @@
+{
+  "panel": {
+    "title": "Proton Mail",
+    "subtitle": "Caixa de entrada · cliente de correo moderno e seguro",
+    "compose": "Redactar",
+    "refresh": "Actualizar caixa",
+    "close": "Pechar",
+    "mark_read": "Marcar como lido",
+    "mark_all_read": "Marcar todo como lido",
+    "open_message": "Abrir mensaxe",
+    "no_subject": "(Sen asunto)",
+    "unknown_sender": "Remitente descoñecido",
+    "unread_pill": "Non lidos: {count}",
+    "last_sync": "Actualizado ás {time}",
+    "empty": "Caixa baleira",
+    "empty_body": "Non hai correo novo — toma un momento para respirar.",
+    "no_data": "Aínda non hai datos da caixa",
+    "no_data_body": "Inicia Proton Mail para ver as túas mensaxes máis recentes.",
+    "status_online": "Conectado",
+    "status_stale": "Os datos poden estar desactualizados",
+    "status_offline": "A aplicación non está en execución",
+    "status_auth_required": "É necesario iniciar sesión",
+    "status_service_unavailable": "Servizo non dispoñible",
+    "status_missing": "Sen datos",
+    "open_app": "Abrir Proton Mail",
+    "callout_stale_title": "Os datos poden estar desactualizados",
+    "callout_stale_body": "Última actualización ás {time}. Preme Actualizar para solicitar datos recentes.",
+    "callout_stale_body_no_time": "Preme Actualizar para solicitar datos recentes.",
+    "callout_auth_title": "É necesario iniciar sesión",
+    "callout_auth_body": "Pechouse a sesión en Proton Mail. Abre a aplicación e inicia sesión para volver ver a caixa.",
+    "callout_service_title": "O servizo en segundo plano de Proton Mail non está en execución",
+    "callout_service_body": "Inicia proton-mail-web --background ou o servizo de usuario proton-mail-web.service para recibir correo.",
+    "callout_missing_title": "Proton Mail aínda non se executou",
+    "callout_missing_body": "Inicia a aplicación unha vez — a caixa aparecerá aquí tras iniciar sesión.",
+    "callout_offline_title": "Proton Mail non está en execución",
+    "callout_offline_body": "Abaixo móstrase a última caixa gardada. Inicia a aplicación para recibir correo e notificacións."
+  },
+  "widget": {
+    "unread": "Proton Mail: {count} sen ler",
+    "no_unread": "Proton Mail: non hai correo sen ler",
+    "missing": "Proton Mail: sen datos",
+    "offline": "Proton Mail non está en execución",
+    "auth_required": "Proton Mail: é necesario iniciar sesión",
+    "service_unavailable": "Proton Mail: servizo non dispoñible"
+  },
+  "notify": {
+    "launch_failed": "Non se puido iniciar Proton Mail",
+    "binary_missing": "Non se atopou a orde {binary}. Instala proton-mail-web ou indica a ruta na configuración do complemento.",
+    "command_failed": "A orde de Proton Mail fallou",
+    "command_failed_body": "Comproba a instalación de proton-mail-web."
+  },
+  "settings": {
+    "binary": {
+      "label": "Orde de inicio",
+      "description": "Nome ou ruta do binario de Proton Mail Web (proton-mail-web por defecto)."
+    },
+    "glyph": {
+      "label": "Icona",
+      "description": "Glifo da barra de Noctalia para o widget de Proton Mail."
+    }
+  }
+}

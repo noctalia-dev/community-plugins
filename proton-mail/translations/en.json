@@ -1,0 +1,62 @@
+{
+  "panel": {
+    "title": "Proton Mail",
+    "subtitle": "Inbox · modern secure mail client",
+    "compose": "Compose",
+    "refresh": "Refresh inbox",
+    "close": "Close",
+    "mark_read": "Mark as read",
+    "mark_all_read": "Mark all as read",
+    "open_message": "Open message",
+    "no_subject": "(No subject)",
+    "unknown_sender": "Unknown sender",
+    "unread_pill": "Unread: {count}",
+    "last_sync": "Updated at {time}",
+    "empty": "Inbox zero",
+    "empty_body": "No new mail — take a moment to breathe.",
+    "no_data": "No inbox data yet",
+    "no_data_body": "Launch Proton Mail to see your latest messages.",
+    "status_online": "Connected",
+    "status_stale": "Data may be stale",
+    "status_offline": "App not running",
+    "status_auth_required": "Sign-in required",
+    "status_service_unavailable": "Service unavailable",
+    "status_missing": "No data",
+    "open_app": "Open Proton Mail",
+    "callout_stale_title": "Data may be stale",
+    "callout_stale_body": "Last update was at {time}. Press Refresh to request fresh inbox data.",
+    "callout_stale_body_no_time": "Press Refresh to request fresh inbox data.",
+    "callout_auth_title": "Sign-in required",
+    "callout_auth_body": "You were signed out in Proton Mail. Open the app and sign in to see your inbox again.",
+    "callout_service_title": "Proton Mail background service is not running",
+    "callout_service_body": "Start proton-mail-web --background or the proton-mail-web.service user service to receive mail.",
+    "callout_missing_title": "Proton Mail has not run yet",
+    "callout_missing_body": "Launch the app once — your inbox will appear here after sign-in.",
+    "callout_offline_title": "Proton Mail is not running",
+    "callout_offline_body": "Showing the last saved inbox below. Launch the app to get fresh mail and notifications."
+  },
+  "widget": {
+    "unread": "Proton Mail: {count} unread",
+    "no_unread": "Proton Mail: no unread mail",
+    "missing": "Proton Mail: no data",
+    "offline": "Proton Mail is not running",
+    "auth_required": "Proton Mail: sign-in required",
+    "service_unavailable": "Proton Mail: service unavailable"
+  },
+  "notify": {
+    "launch_failed": "Could not launch Proton Mail",
+    "binary_missing": "Command {binary} was not found. Install proton-mail-web or set its path in the plugin settings.",
+    "command_failed": "Proton Mail command failed",
+    "command_failed_body": "Check the proton-mail-web installation."
+  },
+  "settings": {
+    "binary": {
+      "label": "Launch command",
+      "description": "Proton Mail Web binary name or path (proton-mail-web by default)."
+    },
+    "glyph": {
+      "label": "Icon",
+      "description": "Noctalia bar glyph for the Proton Mail widget."
+    }
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "panel": {
+    "title": "Proton Mail",
+    "subtitle": "Posta in arrivo · client di posta moderno e sicuro",
+    "compose": "Scrivi",
+    "refresh": "Aggiorna posta",
+    "close": "Chiudi",
+    "mark_read": "Segna come letto",
+    "mark_all_read": "Segna tutto come letto",
+    "open_message": "Apri messaggio",
+    "no_subject": "(Nessun oggetto)",
+    "unknown_sender": "Mittente sconosciuto",
+    "unread_pill": "Non letti: {count}",
+    "last_sync": "Aggiornato alle {time}",
+    "empty": "Posta in arrivo vuota",
+    "empty_body": "Nessuna nuova email — prenditi un momento per respirare.",
+    "no_data": "Nessun dato della posta",
+    "no_data_body": "Avvia Proton Mail per vedere i messaggi più recenti.",
+    "status_online": "Connesso",
+    "status_stale": "I dati potrebbero non essere aggiornati",
+    "status_offline": "App non in esecuzione",
+    "status_auth_required": "Accesso richiesto",
+    "status_service_unavailable": "Servizio non disponibile",
+    "status_missing": "Nessun dato",
+    "open_app": "Apri Proton Mail",
+    "callout_stale_title": "I dati potrebbero non essere aggiornati",
+    "callout_stale_body": "Ultimo aggiornamento alle {time}. Premi Aggiorna per richiedere dati freschi.",
+    "callout_stale_body_no_time": "Premi Aggiorna per richiedere dati freschi.",
+    "callout_auth_title": "Accesso richiesto",
+    "callout_auth_body": "Sei stato disconnesso da Proton Mail. Apri l'app e accedi per rivedere la posta in arrivo.",
+    "callout_service_title": "Il servizio in background di Proton Mail non è in esecuzione",
+    "callout_service_body": "Avvia proton-mail-web --background o il servizio utente proton-mail-web.service per ricevere la posta.",
+    "callout_missing_title": "Proton Mail non è ancora stato avviato",
+    "callout_missing_body": "Avvia l'app una volta — la posta in arrivo apparirà qui dopo l'accesso.",
+    "callout_offline_title": "Proton Mail non è in esecuzione",
+    "callout_offline_body": "Di seguito gli ultimi messaggi salvati. Avvia l'app per ricevere nuovi messaggi e notifiche."
+  },
+  "widget": {
+    "unread": "Proton Mail: {count} non letti",
+    "no_unread": "Proton Mail: nessun messaggio non letto",
+    "missing": "Proton Mail: nessun dato",
+    "offline": "Proton Mail non è in esecuzione",
+    "auth_required": "Proton Mail: accesso richiesto",
+    "service_unavailable": "Proton Mail: servizio non disponibile"
+  },
+  "notify": {
+    "launch_failed": "Impossibile avviare Proton Mail",
+    "binary_missing": "Comando {binary} non trovato. Installa proton-mail-web o imposta il percorso nelle impostazioni del plugin.",
+    "command_failed": "Comando Proton Mail non riuscito",
+    "command_failed_body": "Controlla l'installazione di proton-mail-web."
+  },
+  "settings": {
+    "binary": {
+      "label": "Comando di avvio",
+      "description": "Nome o percorso del binario Proton Mail Web (predefinito proton-mail-web)."
+    },
+    "glyph": {
+      "label": "Icona",
+      "description": "Glifo della barra Noctalia per il widget Proton Mail."
+    }
+  }
+}

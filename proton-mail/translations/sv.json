@@ -1,0 +1,62 @@
+{
+  "panel": {
+    "title": "Proton Mail",
+    "subtitle": "Inkorg · modern säker e-postklient",
+    "compose": "Skriv",
+    "refresh": "Uppdatera inkorg",
+    "close": "Stäng",
+    "mark_read": "Markera som läst",
+    "mark_all_read": "Markera alla som lästa",
+    "open_message": "Öppna meddelande",
+    "no_subject": "(Inget ämne)",
+    "unknown_sender": "Okänd avsändare",
+    "unread_pill": "Olästa: {count}",
+    "last_sync": "Uppdaterad kl. {time}",
+    "empty": "Inkorgen är tom",
+    "empty_body": "Inga nya e-postmeddelanden — ta en stund att andas.",
+    "no_data": "Ingen inkorgsdata ännu",
+    "no_data_body": "Starta Proton Mail för att se dina senaste meddelanden.",
+    "status_online": "Ansluten",
+    "status_stale": "Datan kan vara inaktuell",
+    "status_offline": "Appen körs inte",
+    "status_auth_required": "Inloggning krävs",
+    "status_service_unavailable": "Tjänsten är otillgänglig",
+    "status_missing": "Ingen data",
+    "open_app": "Öppna Proton Mail",
+    "callout_stale_title": "Datan kan vara inaktuell",
+    "callout_stale_body": "Senast uppdaterad kl. {time}. Tryck på Uppdatera för att begära färsk inkorgsdata.",
+    "callout_stale_body_no_time": "Tryck på Uppdatera för att begära färsk inkorgsdata.",
+    "callout_auth_title": "Inloggning krävs",
+    "callout_auth_body": "Du har loggats ut från Proton Mail. Öppna appen och logga in för att se din inkorg igen.",
+    "callout_service_title": "Proton Mail-bakgrundstjänsten körs inte",
+    "callout_service_body": "Starta proton-mail-web --background eller användartjänsten proton-mail-web.service för att ta emot e-post.",
+    "callout_missing_title": "Proton Mail har inte startats än",
+    "callout_missing_body": "Starta appen en gång — din inkorg visas här efter inloggning.",
+    "callout_offline_title": "Proton Mail körs inte",
+    "callout_offline_body": "Nedan visas den senast sparade inkorgen. Starta appen för att få ny e-post och aviseringar."
+  },
+  "widget": {
+    "unread": "Proton Mail: {count} olästa",
+    "no_unread": "Proton Mail: inga olästa meddelanden",
+    "missing": "Proton Mail: ingen data",
+    "offline": "Proton Mail körs inte",
+    "auth_required": "Proton Mail: inloggning krävs",
+    "service_unavailable": "Proton Mail: tjänsten är otillgänglig"
+  },
+  "notify": {
+    "launch_failed": "Kunde inte starta Proton Mail",
+    "binary_missing": "Kommandot {binary} hittades inte. Installera proton-mail-web eller ange sökvägen i plugininställningarna.",
+    "command_failed": "Proton Mail-kommandot misslyckades",
+    "command_failed_body": "Kontrollera installationen av proton-mail-web."
+  },
+  "settings": {
+    "binary": {
+      "label": "Startkommando",
+      "description": "Namn eller sökväg till Proton Mail Web-binären (proton-mail-web som standard)."
+    },
+    "glyph": {
+      "label": "Ikon",
+      "description": "Noctalia-fältglyph för Proton Mail-widgeten."
+    }
+  }
+}

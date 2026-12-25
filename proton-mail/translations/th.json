@@ -1,0 +1,62 @@
+{
+  "panel": {
+    "title": "Proton Mail",
+    "subtitle": "กล่องจดหมาย · ไคลเอนต์อีเมลที่ทันสมัยและปลอดภัย",
+    "compose": "เขียน",
+    "refresh": "รีเฟรชกล่องจดหมาย",
+    "close": "ปิด",
+    "mark_read": "ทำเครื่องหมายว่าอ่านแล้ว",
+    "mark_all_read": "ทำเครื่องหมายทั้งหมดว่าอ่านแล้ว",
+    "open_message": "เปิดข้อความ",
+    "no_subject": "(ไม่มีหัวเรื่อง)",
+    "unknown_sender": "ผู้ส่งที่ไม่รู้จัก",
+    "unread_pill": "ยังไม่ได้อ่าน: {count}",
+    "last_sync": "อัปเดตเมื่อ {time}",
+    "empty": "กล่องจดหมายว่าง",
+    "empty_body": "ไม่มีอีเมลใหม่ — พักหายใจสักครู่",
+    "no_data": "ยังไม่มีข้อมูลกล่องจดหมาย",
+    "no_data_body": "เปิด Proton Mail เพื่อดูข้อความล่าสุด",
+    "status_online": "เชื่อมต่อแล้ว",
+    "status_stale": "ข้อมูลอาจล้าสมัย",
+    "status_offline": "แอปไม่ได้ทำงาน",
+    "status_auth_required": "ต้องเข้าสู่ระบบ",
+    "status_service_unavailable": "บริการไม่พร้อมใช้งาน",
+    "status_missing": "ไม่มีข้อมูล",
+    "open_app": "เปิด Proton Mail",
+    "callout_stale_title": "ข้อมูลอาจล้าสมัย",
+    "callout_stale_body": "อัปเดตล่าสุดเมื่อ {time} กดรีเฟรชเพื่อขอข้อมูลใหม่",
+    "callout_stale_body_no_time": "กดรีเฟรชเพื่อขอข้อมูลใหม่",
+    "callout_auth_title": "ต้องเข้าสู่ระบบ",
+    "callout_auth_body": "คุณถูกออกจากระบบ Proton Mail เปิดแอปและเข้าสู่ระบบเพื่อดูกล่องจดหมายอีกครั้ง",
+    "callout_service_title": "บริการเบื้องหลังของ Proton Mail ไม่ได้ทำงาน",
+    "callout_service_body": "เริ่ม proton-mail-web --background หรือบริการผู้ใช้ proton-mail-web.service เพื่อรับอีเมล",
+    "callout_missing_title": "ยังไม่ได้เปิด Proton Mail",
+    "callout_missing_body": "เปิดแอปหนึ่งครั้ง — กล่องจดหมายจะแสดงที่นี่หลังจากเข้าสู่ระบบ",
+    "callout_offline_title": "Proton Mail ไม่ได้ทำงาน",
+    "callout_offline_body": "ด้านล่างแสดงกล่องจดหมายล่าสุดที่บันทึกไว้ เปิดแอปเพื่อรับอีเมลและการแจ้งเตือนใหม่"
+  },
+  "widget": {
+    "unread": "Proton Mail: {count} ยังไม่ได้อ่าน",
+    "no_unread": "Proton Mail: ไม่มีอีเมลที่ยังไม่ได้อ่าน",
+    "missing": "Proton Mail: ไม่มีข้อมูล",
+    "offline": "Proton Mail ไม่ได้ทำงาน",
+    "auth_required": "Proton Mail: ต้องเข้าสู่ระบบ",
+    "service_unavailable": "Proton Mail: บริการไม่พร้อมใช้งาน"
+  },
+  "notify": {
+    "launch_failed": "ไม่สามารถเปิด Proton Mail",
+    "binary_missing": "ไม่พบคำสั่ง {binary} ติดตั้ง proton-mail-web หรือตั้งค่าเส้นทางในการตั้งค่าปลั๊กอิน",
+    "command_failed": "คำสั่ง Proton Mail ล้มเหลว",
+    "command_failed_body": "ตรวจสอบการติดตั้ง proton-mail-web"
+  },
+  "settings": {
+    "binary": {
+      "label": "คำสั่งเปิด",
+      "description": "ชื่อหรือเส้นทางของไบนารี Proton Mail Web (ค่าเริ่มต้น proton-mail-web)"
+    },
+    "glyph": {
+      "label": "ไอคอน",
+      "description": "ไกลฟ์แถบ Noctalia สำหรับวิดเจ็ต Proton Mail"
+    }
+  }
+}

@@ -1,0 +1,62 @@
+{
+  "panel": {
+    "title": "Proton Mail",
+    "subtitle": "Qutiya hatî · klîyenta e-postê ya nûjen û ewle",
+    "compose": "Nivîsandin",
+    "refresh": "Qutiyê nûve bike",
+    "close": "Girtin",
+    "mark_read": "Wek xwendî nîşan bike",
+    "mark_all_read": "Hemûyan wek xwendî nîşan bike",
+    "open_message": "Peyamê veke",
+    "no_subject": "(Bê mijar)",
+    "unknown_sender": "Şandevanê nenas",
+    "unread_pill": "Nexwendî: {count}",
+    "last_sync": "Di {time} de hate nûve kirin",
+    "empty": "Qutiya hatî vala ye",
+    "empty_body": "E-poste nû tune — bîskek bêhn vedê.",
+    "no_data": "Hîn daneya qutiyê tune",
+    "no_data_body": "Ji bo dîtina peyamên dawî Proton Mail bi dest pê bike.",
+    "status_online": "Girêdayî",
+    "status_stale": "Dibe ku dane kevn bin",
+    "status_offline": "Sepan nayê xebitandin",
+    "status_auth_required": "Têketin pêwîst e",
+    "status_service_unavailable": "Xizmet ne berdest e",
+    "status_missing": "Dane tune",
+    "open_app": "Proton Mail veke",
+    "callout_stale_title": "Dibe ku dane kevn bin",
+    "callout_stale_body": "Nûvekirina dawî di {time} de. Ji bo daxwazkirina daneyên nû Nûve bike bitikîne.",
+    "callout_stale_body_no_time": "Ji bo daxwazkirina daneyên nû Nûve bike bitikîne.",
+    "callout_auth_title": "Têketin pêwîst e",
+    "callout_auth_body": "Tu ji Proton Mail derketî. Ji bo dîtina qutiyê dîsa sepanê veke û têkeve.",
+    "callout_service_title": "Xizmeta paşnav a Proton Mail naxebite",
+    "callout_service_body": "Ji bo wergirtina postê proton-mail-web --background an xizmeta bikarhêner proton-mail-web.service bide dest pê kirin.",
+    "callout_missing_title": "Proton Mail hîn nehatiye dest pê kirin",
+    "callout_missing_body": "Sepanê carekê bide dest pê kirin — piştî têketinê qutiya hatî dê li vir xuya bibe.",
+    "callout_offline_title": "Proton Mail naxebite",
+    "callout_offline_body": "Li jêr qutiya hatî ya dawî ya tomarkirî tê nîşandan. Ji bo post û agahdariyên nû sepanê bide dest pê kirin."
+  },
+  "widget": {
+    "unread": "Proton Mail: {count} nexwendî",
+    "no_unread": "Proton Mail: e-posta nexwendî tune",
+    "missing": "Proton Mail: dane tune",
+    "offline": "Proton Mail naxebite",
+    "auth_required": "Proton Mail: têketin pêwîst e",
+    "service_unavailable": "Proton Mail: xizmet ne berdest e"
+  },
+  "notify": {
+    "launch_failed": "Proton Mail nehat dest pê kirin",
+    "binary_missing": "Ferman {binary} nehat dîtin. proton-mail-web saz bike an li mîhengên pêvekê rêça wê diyar bike.",
+    "command_failed": "Fermana Proton Mail serneket",
+    "command_failed_body": "Sazkirina proton-mail-web kontrol bike."
+  },
+  "settings": {
+    "binary": {
+      "label": "Fermana destpêkê",
+      "description": "Nav an rêça bînara Proton Mail Web (bi xwerû proton-mail-web)."
+    },
+    "glyph": {
+      "label": "Sembol",
+      "description": "Glîfa barê Noctalia ji bo widgeta Proton Mail."
+    }
+  }
+}

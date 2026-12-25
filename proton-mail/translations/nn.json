@@ -1,0 +1,62 @@
+{
+  "panel": {
+    "title": "Proton Mail",
+    "subtitle": "Innboks · moderne trygg e-postklient",
+    "compose": "Skriv",
+    "refresh": "Oppdater innboks",
+    "close": "Lukk",
+    "mark_read": "Merk som lesen",
+    "mark_all_read": "Merk alle som lesne",
+    "open_message": "Opne melding",
+    "no_subject": "(Inga emne)",
+    "unknown_sender": "Ukjend avsendar",
+    "unread_pill": "Uleste: {count}",
+    "last_sync": "Oppdatert kl. {time}",
+    "empty": "Innboksen er tom",
+    "empty_body": "Ingen nye e-postar — ta eit lite andepunkt.",
+    "no_data": "Ingen innboksdata enno",
+    "no_data_body": "Start Proton Mail for å sjå dei nyaste meldingane dine.",
+    "status_online": "Tilkopla",
+    "status_stale": "Datan kan vere utdatert",
+    "status_offline": "Appen køyrer ikkje",
+    "status_auth_required": "Innlogging krevst",
+    "status_service_unavailable": "Tenesta er utilgjengeleg",
+    "status_missing": "Ingen data",
+    "open_app": "Opne Proton Mail",
+    "callout_stale_title": "Datan kan vere utdatert",
+    "callout_stale_body": "Sist oppdatert kl. {time}. Trykk Oppdater for å be om ferske innboksdata.",
+    "callout_stale_body_no_time": "Trykk Oppdater for å be om ferske innboksdata.",
+    "callout_auth_title": "Innlogging krevst",
+    "callout_auth_body": "Du vart logga ut av Proton Mail. Opne appen og logg inn for å sjå innboksen igjen.",
+    "callout_service_title": "Bakgrunnstenesta til Proton Mail køyrer ikkje",
+    "callout_service_body": "Start proton-mail-web --background eller brukartenesta proton-mail-web.service for å motta e-post.",
+    "callout_missing_title": "Proton Mail har ikkje vore starta enno",
+    "callout_missing_body": "Start appen éin gong — innboksen din visast her etter innlogging.",
+    "callout_offline_title": "Proton Mail køyrer ikkje",
+    "callout_offline_body": "Nedanfor visast den sist lagra innboksen. Start appen for å få nye e-postar og varsel."
+  },
+  "widget": {
+    "unread": "Proton Mail: {count} uleste",
+    "no_unread": "Proton Mail: ingen uleste e-postar",
+    "missing": "Proton Mail: ingen data",
+    "offline": "Proton Mail køyrer ikkje",
+    "auth_required": "Proton Mail: innlogging krevst",
+    "service_unavailable": "Proton Mail: tenesta er utilgjengeleg"
+  },
+  "notify": {
+    "launch_failed": "Kunne ikkje starte Proton Mail",
+    "binary_missing": "Kommandoen {binary} vart ikkje funnen. Installer proton-mail-web eller set stien i plugininnstillingane.",
+    "command_failed": "Proton Mail-kommandoen feila",
+    "command_failed_body": "Kontroller installasjonen av proton-mail-web."
+  },
+  "settings": {
+    "binary": {
+      "label": "Startkommando",
+      "description": "Namn eller sti til Proton Mail Web-binæren (proton-mail-web som standard)."
+    },
+    "glyph": {
+      "label": "Ikon",
+      "description": "Noctalia-feltglyph for Proton Mail-widgeten."
+    }
+  }
+}

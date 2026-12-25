@@ -1,0 +1,62 @@
+{
+  "panel": {
+    "title": "Proton Mail",
+    "subtitle": "Входящие · современный защищённый клиент",
+    "compose": "Написать",
+    "refresh": "Обновить входящие",
+    "close": "Закрыть",
+    "mark_read": "Отметить прочитанным",
+    "mark_all_read": "Отметить все как прочитанные",
+    "open_message": "Открыть письмо",
+    "no_subject": "(Без темы)",
+    "unknown_sender": "Неизвестный отправитель",
+    "unread_pill": "Непрочитанных: {count}",
+    "last_sync": "Обновлено в {time}",
+    "empty": "Входящие пусты",
+    "empty_body": "Новых писем нет — можно немного выдохнуть.",
+    "no_data": "Нет данных о входящих",
+    "no_data_body": "Запустите Proton Mail, чтобы увидеть последние письма.",
+    "status_online": "Подключено",
+    "status_stale": "Данные устарели",
+    "status_offline": "Приложение не запущено",
+    "status_auth_required": "Нужно войти в аккаунт",
+    "status_service_unavailable": "Служба недоступна",
+    "status_missing": "Нет данных",
+    "open_app": "Открыть Proton Mail",
+    "callout_stale_title": "Данные могли устареть",
+    "callout_stale_body": "Последнее обновление — {time}. Нажмите «Обновить», чтобы запросить свежие входящие.",
+    "callout_stale_body_no_time": "Нажмите «Обновить», чтобы запросить свежие входящие.",
+    "callout_auth_title": "Нужно войти в аккаунт",
+    "callout_auth_body": "В приложении Proton Mail выполнен выход из аккаунта. Откройте его и войдите, чтобы снова видеть входящие.",
+    "callout_service_title": "Фоновый сервис Proton Mail не запущен",
+    "callout_service_body": "Запустите proton-mail-web --background или пользовательский сервис proton-mail-web.service, чтобы получать письма.",
+    "callout_missing_title": "Proton Mail ещё не запускался",
+    "callout_missing_body": "Запустите приложение один раз — после входа здесь появится список входящих.",
+    "callout_offline_title": "Proton Mail не запущен",
+    "callout_offline_body": "Ниже — последние сохранённые входящие. Откройте приложение, чтобы получать свежие письма и уведомления."
+  },
+  "widget": {
+    "unread": "Proton Mail: непрочитанных — {count}",
+    "no_unread": "Proton Mail: новых писем нет",
+    "missing": "Proton Mail: нет данных",
+    "offline": "Proton Mail не запущен",
+    "auth_required": "Proton Mail: требуется вход",
+    "service_unavailable": "Proton Mail: служба недоступна"
+  },
+  "notify": {
+    "launch_failed": "Не удалось запустить Proton Mail",
+    "binary_missing": "Не найдена команда {binary}. Установите proton-mail-web или укажите путь в настройках плагина.",
+    "command_failed": "Команда Proton Mail завершилась с ошибкой",
+    "command_failed_body": "Проверьте установку proton-mail-web."
+  },
+  "settings": {
+    "binary": {
+      "label": "Команда запуска",
+      "description": "Имя или путь бинарника Proton Mail Web (по умолчанию proton-mail-web)."
+    },
+    "glyph": {
+      "label": "Иконка",
+      "description": "Глиф панели Noctalia для виджета Proton Mail."
+    }
+  }
+}

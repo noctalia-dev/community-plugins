@@ -1,0 +1,62 @@
+{
+  "panel": {
+    "title": "Proton Mail",
+    "subtitle": "Hộp thư đến · ứng dụng email hiện đại và bảo mật",
+    "compose": "Soạn",
+    "refresh": "Làm mới hộp thư",
+    "close": "Đóng",
+    "mark_read": "Đánh dấu đã đọc",
+    "mark_all_read": "Đánh dấu tất cả là đã đọc",
+    "open_message": "Mở thư",
+    "no_subject": "(Không có tiêu đề)",
+    "unknown_sender": "Người gửi không xác định",
+    "unread_pill": "Chưa đọc: {count}",
+    "last_sync": "Cập nhật lúc {time}",
+    "empty": "Hộp thư trống",
+    "empty_body": "Không có thư mới — hãy thư giãn một chút.",
+    "no_data": "Chưa có dữ liệu hộp thư",
+    "no_data_body": "Khởi chạy Proton Mail để xem thư gần đây.",
+    "status_online": "Đã kết nối",
+    "status_stale": "Dữ liệu có thể đã cũ",
+    "status_offline": "Ứng dụng không chạy",
+    "status_auth_required": "Cần đăng nhập",
+    "status_service_unavailable": "Dịch vụ không khả dụng",
+    "status_missing": "Không có dữ liệu",
+    "open_app": "Mở Proton Mail",
+    "callout_stale_title": "Dữ liệu có thể đã cũ",
+    "callout_stale_body": "Cập nhật lần cuối lúc {time}. Nhấn Làm mới để yêu cầu dữ liệu mới.",
+    "callout_stale_body_no_time": "Nhấn Làm mới để yêu cầu dữ liệu mới.",
+    "callout_auth_title": "Cần đăng nhập",
+    "callout_auth_body": "Bạn đã bị đăng xuất khỏi Proton Mail. Mở ứng dụng và đăng nhập để xem lại hộp thư.",
+    "callout_service_title": "Dịch vụ nền Proton Mail không chạy",
+    "callout_service_body": "Khởi chạy proton-mail-web --background hoặc dịch vụ người dùng proton-mail-web.service để nhận thư.",
+    "callout_missing_title": "Proton Mail chưa được chạy",
+    "callout_missing_body": "Khởi chạy ứng dụng một lần — hộp thư sẽ xuất hiện ở đây sau khi đăng nhập.",
+    "callout_offline_title": "Proton Mail không chạy",
+    "callout_offline_body": "Bên dưới là hộp thư lưu gần nhất. Khởi chạy ứng dụng để nhận thư và thông báo mới."
+  },
+  "widget": {
+    "unread": "Proton Mail: {count} chưa đọc",
+    "no_unread": "Proton Mail: không có thư chưa đọc",
+    "missing": "Proton Mail: không có dữ liệu",
+    "offline": "Proton Mail không chạy",
+    "auth_required": "Proton Mail: cần đăng nhập",
+    "service_unavailable": "Proton Mail: dịch vụ không khả dụng"
+  },
+  "notify": {
+    "launch_failed": "Không thể khởi chạy Proton Mail",
+    "binary_missing": "Không tìm thấy lệnh {binary}. Cài đặt proton-mail-web hoặc đặt đường dẫn trong cài đặt plugin.",
+    "command_failed": "Lệnh Proton Mail thất bại",
+    "command_failed_body": "Kiểm tra bản cài đặt proton-mail-web."
+  },
+  "settings": {
+    "binary": {
+      "label": "Lệnh khởi chạy",
+      "description": "Tên hoặc đường dẫn tệp nhị phân Proton Mail Web (mặc định proton-mail-web)."
+    },
+    "glyph": {
+      "label": "Biểu tượng",
+      "description": "Biểu tượng thanh Noctalia cho tiện ích Proton Mail."
+    }
+  }
+}

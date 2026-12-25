@@ -1,0 +1,62 @@
+{
+  "panel": {
+    "title": "Proton Mail",
+    "subtitle": "Beérkező · modern, biztonságos levelező",
+    "compose": "Írás",
+    "refresh": "Beérkező frissítése",
+    "close": "Bezárás",
+    "mark_read": "Megjelölés olvasottként",
+    "mark_all_read": "Összes megjelölése olvasottként",
+    "open_message": "Üzenet megnyitása",
+    "no_subject": "(Nincs tárgy)",
+    "unknown_sender": "Ismeretlen feladó",
+    "unread_pill": "Olvasatlan: {count}",
+    "last_sync": "Frissítve: {time}",
+    "empty": "A beérkező üres",
+    "empty_body": "Nincsenek új levelek — vegyél egy mély levegőt.",
+    "no_data": "Még nincs beérkező adat",
+    "no_data_body": "Indítsd el a Proton Mailt a legutóbbi üzenetek megtekintéséhez.",
+    "status_online": "Csatlakozva",
+    "status_stale": "Az adatok elavultak lehetnek",
+    "status_offline": "Az alkalmazás nem fut",
+    "status_auth_required": "Bejelentkezés szükséges",
+    "status_service_unavailable": "A szolgáltatás nem érhető el",
+    "status_missing": "Nincs adat",
+    "open_app": "Proton Mail megnyitása",
+    "callout_stale_title": "Az adatok elavultak lehetnek",
+    "callout_stale_body": "Utolsó frissítés: {time}. Nyomd meg a Frissítése gombot az új adatok lekéréséhez.",
+    "callout_stale_body_no_time": "Nyomd meg a Frissítése gombot az új adatok lekéréséhez.",
+    "callout_auth_title": "Bejelentkezés szükséges",
+    "callout_auth_body": "Kijelentkeztél a Proton Mailből. Nyisd meg az alkalmazást és jelentkezz be, hogy újra lásd a beérkezőt.",
+    "callout_service_title": "A Proton Mail háttérszolgáltatás nem fut",
+    "callout_service_body": "Indítsd el a proton-mail-web --background parancsot vagy a proton-mail-web.service felhasználói szolgáltatást a levelek fogadásához.",
+    "callout_missing_title": "A Proton Mail még nem futott",
+    "callout_missing_body": "Indítsd el egyszer az alkalmazást — bejelentkezés után itt megjelenik a beérkező.",
+    "callout_offline_title": "A Proton Mail nem fut",
+    "callout_offline_body": "Alább a legutóbb mentett beérkező látható. Indítsd el az alkalmazást az új levelekért és értesítésekért."
+  },
+  "widget": {
+    "unread": "Proton Mail: {count} olvasatlan",
+    "no_unread": "Proton Mail: nincs olvasatlan levél",
+    "missing": "Proton Mail: nincs adat",
+    "offline": "Proton Mail nem fut",
+    "auth_required": "Proton Mail: bejelentkezés szükséges",
+    "service_unavailable": "Proton Mail: a szolgáltatás nem érhető el"
+  },
+  "notify": {
+    "launch_failed": "A Proton Mail nem indítható el",
+    "binary_missing": "A(z) {binary} parancs nem található. Telepítsd a proton-mail-web csomagot, vagy állítsd be az elérési utat a bővítmény beállításaiban.",
+    "command_failed": "A Proton Mail parancs sikertelen volt",
+    "command_failed_body": "Ellenőrizd a proton-mail-web telepítését."
+  },
+  "settings": {
+    "binary": {
+      "label": "Indítási parancs",
+      "description": "A Proton Mail Web bináris neve vagy elérési útja (alapértelmezés: proton-mail-web)."
+    },
+    "glyph": {
+      "label": "Ikon",
+      "description": "Noctalia sáv glif a Proton Mail widgethez."
+    }
+  }
+}

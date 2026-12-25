@@ -1,0 +1,62 @@
+{
+  "panel": {
+    "title": "Proton Mail",
+    "subtitle": "受信トレイ · モダンで安全なメールクライアント",
+    "compose": "作成",
+    "refresh": "受信トレイを更新",
+    "close": "閉じる",
+    "mark_read": "既読にする",
+    "mark_all_read": "すべて既読にする",
+    "open_message": "メッセージを開く",
+    "no_subject": "(件名なし)",
+    "unknown_sender": "不明な送信者",
+    "unread_pill": "未読: {count}",
+    "last_sync": "{time} に更新",
+    "empty": "受信トレイは空です",
+    "empty_body": "新着メールはありません — 少し息抜きしましょう。",
+    "no_data": "まだ受信トレイのデータがありません",
+    "no_data_body": "Proton Mail を起動して最新のメッセージを確認してください。",
+    "status_online": "接続済み",
+    "status_stale": "データが古い可能性があります",
+    "status_offline": "アプリは実行中ではありません",
+    "status_auth_required": "サインインが必要です",
+    "status_service_unavailable": "サービスを利用できません",
+    "status_missing": "データなし",
+    "open_app": "Proton Mail を開く",
+    "callout_stale_title": "データが古い可能性があります",
+    "callout_stale_body": "最終更新: {time}。更新を押して最新データを取得してください。",
+    "callout_stale_body_no_time": "更新を押して最新データを取得してください。",
+    "callout_auth_title": "サインインが必要です",
+    "callout_auth_body": "Proton Mail からサインアウトされました。アプリを開いてサインインし、受信トレイを再度表示してください。",
+    "callout_service_title": "Proton Mail のバックグラウンドサービスが実行中ではありません",
+    "callout_service_body": "メールを受け取るには proton-mail-web --background またはユーザーサービス proton-mail-web.service を開始してください。",
+    "callout_missing_title": "Proton Mail はまだ実行されていません",
+    "callout_missing_body": "アプリを一度起動してください — サインイン後に受信トレイがここに表示されます。",
+    "callout_offline_title": "Proton Mail は実行中ではありません",
+    "callout_offline_body": "以下に最後に保存された受信トレイを表示しています。新しいメールと通知を受け取るにはアプリを起動してください。"
+  },
+  "widget": {
+    "unread": "Proton Mail: 未読 {count} 件",
+    "no_unread": "Proton Mail: 未読メールなし",
+    "missing": "Proton Mail: データなし",
+    "offline": "Proton Mail は実行中ではありません",
+    "auth_required": "Proton Mail: サインインが必要です",
+    "service_unavailable": "Proton Mail: サービスを利用できません"
+  },
+  "notify": {
+    "launch_failed": "Proton Mail を起動できませんでした",
+    "binary_missing": "コマンド {binary} が見つかりません。proton-mail-web をインストールするか、プラグイン設定でパスを指定してください。",
+    "command_failed": "Proton Mail コマンドが失敗しました",
+    "command_failed_body": "proton-mail-web のインストールを確認してください。"
+  },
+  "settings": {
+    "binary": {
+      "label": "起動コマンド",
+      "description": "Proton Mail Web バイナリの名前またはパス（デフォルト: proton-mail-web）。"
+    },
+    "glyph": {
+      "label": "アイコン",
+      "description": "Proton Mail ウィジェットの Noctalia バーグリフ。"
+    }
+  }
+}

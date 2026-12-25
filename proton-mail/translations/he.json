@@ -1,0 +1,62 @@
+{
+  "panel": {
+    "title": "Proton Mail",
+    "subtitle": "תיבת דואר נכנס · לקוח דואר מודרני ומאובטח",
+    "compose": "כתיבה",
+    "refresh": "רענון תיבת הדואר",
+    "close": "סגירה",
+    "mark_read": "סימון כנקרא",
+    "mark_all_read": "סמן הכל כנקרא",
+    "open_message": "פתיחת הודעה",
+    "no_subject": "(אין נושא)",
+    "unknown_sender": "שולח לא ידוע",
+    "unread_pill": "לא נקראו: {count}",
+    "last_sync": "עודכן בשעה {time}",
+    "empty": "תיבת הדואר הנכנס ריקה",
+    "empty_body": "אין דואר חדש — קחו רגע לנשום.",
+    "no_data": "אין עדיין נתוני תיבת דואר",
+    "no_data_body": "הפעילו את Proton Mail כדי לראות את ההודעות האחרונות.",
+    "status_online": "מחובר",
+    "status_stale": "הנתונים עשויים להיות מיושנים",
+    "status_offline": "האפליקציה לא פועלת",
+    "status_auth_required": "נדרשת התחברות",
+    "status_service_unavailable": "השירות אינו זמין",
+    "status_missing": "אין נתונים",
+    "open_app": "פתיחת Proton Mail",
+    "callout_stale_title": "הנתונים עשויים להיות מיושנים",
+    "callout_stale_body": "עדכון אחרון בשעה {time}. לחצו על רענון לבקשת נתונים עדכניים.",
+    "callout_stale_body_no_time": "לחצו על רענון לבקשת נתונים עדכניים.",
+    "callout_auth_title": "נדרשת התחברות",
+    "callout_auth_body": "התנתקתם מ-Proton Mail. פתחו את האפליקציה והתחברו כדי לראות שוב את תיבת הדואר.",
+    "callout_service_title": "שירות הרקע של Proton Mail אינו פועל",
+    "callout_service_body": "הפעילו proton-mail-web --background או את שירות המשתמש proton-mail-web.service כדי לקבל דואר.",
+    "callout_missing_title": "Proton Mail עדיין לא הופעל",
+    "callout_missing_body": "הפעילו את האפליקציה פעם אחת — תיבת הדואר תופיע כאן לאחר ההתחברות.",
+    "callout_offline_title": "Proton Mail אינו פועל",
+    "callout_offline_body": "להלן תיבת הדואר האחרונה שנשמרה. הפעילו את האפליקציה לקבלת דואר והתראות חדשים."
+  },
+  "widget": {
+    "unread": "Proton Mail: {count} לא נקראו",
+    "no_unread": "Proton Mail: אין דואר שלא נקרא",
+    "missing": "Proton Mail: אין נתונים",
+    "offline": "Proton Mail אינו פועל",
+    "auth_required": "Proton Mail: נדרשת התחברות",
+    "service_unavailable": "Proton Mail: השירות אינו זמין"
+  },
+  "notify": {
+    "launch_failed": "לא ניתן להפעיל את Proton Mail",
+    "binary_missing": "הפקודה {binary} לא נמצאה. התקינו את proton-mail-web או הגדירו את הנתיב בהגדרות התוסף.",
+    "command_failed": "פקודת Proton Mail נכשלה",
+    "command_failed_body": "בדקו את התקנת proton-mail-web."
+  },
+  "settings": {
+    "binary": {
+      "label": "פקודת הפעלה",
+      "description": "שם או נתיב של קובץ הפעלה Proton Mail Web (ברירת מחדל proton-mail-web)."
+    },
+    "glyph": {
+      "label": "סמל",
+      "description": "גליף סרגל Noctalia עבור ווידג'ט Proton Mail."
+    }
+  }
+}
