@@ -6,6 +6,7 @@
     "refresh": "Actualitza la safata",
     "close": "Tanca",
     "mark_read": "Marca com a llegit",
+    "mark_all_read": "Marca tots com a llegits",
     "open_message": "Obre el missatge",
     "no_subject": "(Sense assumpte)",
     "unknown_sender": "Remitent desconegut",

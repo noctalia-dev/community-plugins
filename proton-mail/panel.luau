@@ -1,5 +1,5 @@
 --!nonstrict
--- Proton Mail — inbox panel: message list, mark as read, open, and compose.
+-- Proton Mail — inbox panel: message list, mark as read, mark all as read, open, and compose.
 
 local snapshot = {
   status = "missing",
@@ -385,6 +385,16 @@ render = function()
         variant = "primary",
         controlSize = "sm",
         onClick = compose,
+      }),
+      ui.button({
+        glyph = "checks",
+        variant = "ghost",
+        controlSize = "sm",
+        tooltip = noctalia.tr("panel.mark_all_read"),
+        enabled = unread > 0 and live_status(),
+        onClick = function()
+          send_command("mark-all-read")
+        end,
       }),
       ui.button({
         glyph = "refresh",

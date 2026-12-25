@@ -6,6 +6,7 @@
     "refresh": "受信トレイを更新",
     "close": "閉じる",
     "mark_read": "既読にする",
+    "mark_all_read": "すべて既読にする",
     "open_message": "メッセージを開く",
     "no_subject": "(件名なし)",
     "unknown_sender": "不明な送信者",

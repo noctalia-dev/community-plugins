@@ -6,6 +6,7 @@
     "refresh": "Reîncarcă inbox",
     "close": "Închide",
     "mark_read": "Marchează ca citit",
+    "mark_all_read": "Marchează tot ca citit",
     "open_message": "Deschide mesajul",
     "no_subject": "(Fără subiect)",
     "unknown_sender": "Expeditor necunoscut",

@@ -6,6 +6,7 @@
     "refresh": "Posteingang aktualisieren",
     "close": "Schließen",
     "mark_read": "Als gelesen markieren",
+    "mark_all_read": "Alle als gelesen markieren",
     "open_message": "Nachricht öffnen",
     "no_subject": "(Kein Betreff)",
     "unknown_sender": "Unbekannter Absender",

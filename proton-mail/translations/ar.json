@@ -6,6 +6,7 @@
     "refresh": "تحديث البريد",
     "close": "إغلاق",
     "mark_read": "تحديد كمقروء",
+    "mark_all_read": "تحديد الكل كمقروء",
     "open_message": "فتح الرسالة",
     "no_subject": "(بدون موضوع)",
     "unknown_sender": "مرسل غير معروف",

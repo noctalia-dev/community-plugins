@@ -6,6 +6,7 @@
     "refresh": "Actualizar caixa",
     "close": "Pechar",
     "mark_read": "Marcar como lido",
+    "mark_all_read": "Marcar todo como lido",
     "open_message": "Abrir mensaxe",
     "no_subject": "(Sen asunto)",
     "unknown_sender": "Remitente descoñecido",

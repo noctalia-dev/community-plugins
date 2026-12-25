@@ -6,6 +6,7 @@
     "refresh": "Uppdatera inkorg",
     "close": "Stäng",
     "mark_read": "Markera som läst",
+    "mark_all_read": "Markera alla som lästa",
     "open_message": "Öppna meddelande",
     "no_subject": "(Inget ämne)",
     "unknown_sender": "Okänd avsändare",

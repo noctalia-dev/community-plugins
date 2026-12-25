@@ -6,6 +6,7 @@
     "refresh": "Atualizar caixa",
     "close": "Fechar",
     "mark_read": "Marcar como lida",
+    "mark_all_read": "Marcar tudo como lida",
     "open_message": "Abrir mensagem",
     "no_subject": "(Sem assunto)",
     "unknown_sender": "Remetente desconhecido",

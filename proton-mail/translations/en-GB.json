@@ -6,6 +6,7 @@
     "refresh": "Refresh inbox",
     "close": "Close",
     "mark_read": "Mark as read",
+    "mark_all_read": "Mark all as read",
     "open_message": "Open message",
     "no_subject": "(No subject)",
     "unknown_sender": "Unknown sender",

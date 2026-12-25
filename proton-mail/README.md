@@ -16,7 +16,7 @@ through the wrapper CLI without requiring an open Proton Mail window.
 | Field | Value |
 | --- | --- |
 | ID | `modernbyte/proton-mail` |
-| Version | `0.3.0` |
+| Version | `0.4.0` |
 | Noctalia API | `plugin_api = 43` |
 | Author | Modern Byte |
 | License | `MIT` |
@@ -26,7 +26,7 @@ through the wrapper CLI without requiring an open Proton Mail window.
 
 - bar widget with unread badge and connection status indicator;
 - inbox panel with recent messages, unread highlighting, compose, refresh,
-  mark as read, and open message actions;
+  mark as read, mark all as read, and open message actions;
 - works with the background `proton-mail-web` runtime — the GUI window does
   not need to be open;
 - distinguishes online, stale, offline, `auth_required`, and
@@ -81,7 +81,7 @@ Noctalia if it is running. To pin a release:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ModernByte/noctalia-proton-mail/main/install.sh \
-  | VERSION=v0.3.0 bash
+  | VERSION=v0.4.0 bash
 ```
 
 Enable the plugin in `~/.config/noctalia/conf.d/90-plugins.toml` by adding
@@ -125,6 +125,8 @@ highlighted. Controls:
 - **Compose** opens a new message composer in Proton Mail;
 - **Refresh** requests an inbox refresh;
 - **Mark as read** marks a message as read (`--mark-read <id>`);
+- **Mark all as read** marks all unread inbox messages as read
+  (`--mark-read __grouped__`);
 - **Open message** opens the message in Proton Mail
   (`--open-message <id> --conversation-id <cid>`);
 - when offline or the service is unavailable, the last saved messages remain
@@ -212,7 +214,8 @@ setsid -f sh -c 'exec "$@" </dev/null >/dev/null 2>&1' sh proton-mail-web <args>
 
 Otherwise it falls back to `setsid -f proton-mail-web <args>` or directly to
 `proton-mail-web <args>`. The `<args>` are one of `--compose`,
-`--mark-read <id>`, `--open-message <id> [--conversation-id <cid>]`,
+`--mark-read <id>` (or `--mark-read __grouped__` for all unread),
+`--open-message <id> [--conversation-id <cid>]`,
 `--refresh-inbox`, or `--open`. The wrapper writes the snapshot and manages
 notifications; the plugin only requests these actions.
 

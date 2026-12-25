@@ -6,6 +6,7 @@
     "refresh": "받은편지함 새로고침",
     "close": "닫기",
     "mark_read": "읽음으로 표시",
+    "mark_all_read": "모두 읽음으로 표시",
     "open_message": "메시지 열기",
     "no_subject": "(제목 없음)",
     "unknown_sender": "알 수 없는 보낸 사람",

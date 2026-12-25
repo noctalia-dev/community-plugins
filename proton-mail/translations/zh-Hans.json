@@ -6,6 +6,7 @@
     "refresh": "刷新收件箱",
     "close": "关闭",
     "mark_read": "标记为已读",
+    "mark_all_read": "全部标为已读",
     "open_message": "打开邮件",
     "no_subject": "(无主题)",
     "unknown_sender": "未知发件人",

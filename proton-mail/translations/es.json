@@ -6,6 +6,7 @@
     "refresh": "Actualizar bandeja",
     "close": "Cerrar",
     "mark_read": "Marcar como leído",
+    "mark_all_read": "Marcar todo como leído",
     "open_message": "Abrir mensaje",
     "no_subject": "(Sin asunto)",
     "unknown_sender": "Remitente desconocido",

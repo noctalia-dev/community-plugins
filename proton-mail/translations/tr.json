@@ -6,6 +6,7 @@
     "refresh": "Gelen kutusunu yenile",
     "close": "Kapat",
     "mark_read": "Okundu olarak işaretle",
+    "mark_all_read": "Tümünü okundu işaretle",
     "open_message": "Mesajı aç",
     "no_subject": "(Konu yok)",
     "unknown_sender": "Bilinmeyen gönderen",
