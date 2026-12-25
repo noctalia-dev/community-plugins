@@ -76,8 +76,12 @@ noctalia msg plugin tiobaka/vm-manager:vms all autostart-once myvm
 ## Notes
 
 - Spawns `virsh list --all` (and `virsh list --all --autostart`) on every poll
-  interval, and `virsh` once per action. Launches `virt-viewer` for the Console
-  button. No network access, no data written outside of libvirt's own config.
+  interval, and `virsh` once per action, with `LC_ALL=C` so domain states are
+  always parsed as English tokens regardless of the system locale. Launches
+  `virt-viewer` for the Console button. No network access, no data written
+  outside of libvirt's own config.
+- State labels and action progress text follow Noctalia's active language via
+  `translations/` (English and Simplified Chinese included).
 - Autostart is libvirt's native mechanism: it fires when libvirtd starts
   (i.e. at system boot), **not** at login. To start VMs at login instead, use a
   systemd `--user` unit — a different mechanism than this toggle.

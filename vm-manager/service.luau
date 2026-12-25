@@ -9,6 +9,37 @@ local function connectUri()
 	return noctalia.getConfig("connect_uri") or "qemu:///system"
 end
 
+-- virsh localizes domain states ("运行"/"关闭" under zh_CN.UTF-8), while the
+-- plugin parses English tokens ("running"/"shut off"/"paused"). Force the C
+-- locale on every virsh subprocess so state, autostart and dominfo parsing are
+-- locale-independent; the UI translates states via noctalia.tr separately.
+local function virshCmd(args)
+	local cmd = { "env", "LC_ALL=C", "virsh", "--connect", connectUri() }
+	for _, arg in ipairs(args) do
+		table.insert(cmd, arg)
+	end
+	return cmd
+end
+
+-- Fallback normalization in case a localized virsh output still reaches us.
+local STATE_ALIASES = {
+	["运行"] = "running",
+	["运行中"] = "running",
+	["running"] = "running",
+	["关闭"] = "shut off",
+	["已关闭"] = "shut off",
+	["shut off"] = "shut off",
+	["暂停"] = "paused",
+	["已暂停"] = "paused",
+	["paused"] = "paused",
+	["崩溃"] = "crashed",
+	["crashed"] = "crashed",
+}
+
+local function normalizeState(state)
+	return STATE_ALIASES[state] or state
+end
+
 local snapshot = {
 	vms = {},
 	running = 0,
@@ -38,7 +69,7 @@ local function parseVirshList(output)
 			table.insert(vms, {
 				id = id,
 				name = fields[2],
-				state = noctalia.string.trim(table.concat(fields, " ", 3)),
+				state = normalizeState(noctalia.string.trim(table.concat(fields, " ", 3))),
 			})
 		end
 	end
@@ -54,7 +85,7 @@ local function tagAutostartOnce(candidates)
 			return
 		end
 		local vm = candidates[index]
-		local launched = noctalia.runAsync({ "virsh", "--connect", connectUri(), "dominfo", vm.name }, function(result)
+		local launched = noctalia.runAsync(virshCmd({ "dominfo", vm.name }), function(result)
 			if type(result) == "table" and result.exitCode == 0 then
 				-- dominfo prints e.g. "Autostart Once:   enable"
 				if (result.stdout or ""):match("Autostart Once:%s*(%S+)") == "enable" then
@@ -82,7 +113,7 @@ local function mergeAutostart(vms)
 		return
 	end
 
-	local launched = noctalia.runAsync({ "virsh", "--connect", connectUri(), "list", "--all", "--autostart" }, function(result)
+	local launched = noctalia.runAsync(virshCmd({ "list", "--all", "--autostart" }), function(result)
 		local autostartNames = {}
 		if type(result) == "table" and result.exitCode == 0 then
 			for _, vm in ipairs(parseVirshList(result.stdout or "")) do
@@ -136,7 +167,7 @@ local function virshErrorDetail(action, result, name)
 end
 
 local function refresh()
-	local launched = noctalia.runAsync({ "virsh", "--connect", connectUri(), "list", "--all" }, function(result)
+	local launched = noctalia.runAsync(virshCmd({ "list", "--all" }), function(result)
 		if type(result) ~= "table" or result.exitCode ~= 0 then
 			snapshot.error = virshErrorDetail("list", result)
 			publish()
@@ -214,15 +245,15 @@ local function runVMAction(action, name)
 
 	local cmd
 	if action == "start" then
-		cmd = { "virsh", "--connect", connectUri(), "start", name }
+		cmd = virshCmd({ "start", name })
 	elseif action == "shutdown" then
-		cmd = { "virsh", "--connect", connectUri(), "shutdown", name }
+		cmd = virshCmd({ "shutdown", name })
 	elseif action == "force-off" then
-		cmd = { "virsh", "--connect", connectUri(), "destroy", name }
+		cmd = virshCmd({ "destroy", name })
 	elseif action == "suspend" then
-		cmd = { "virsh", "--connect", connectUri(), "suspend", name }
+		cmd = virshCmd({ "suspend", name })
 	elseif action == "resume" then
-		cmd = { "virsh", "--connect", connectUri(), "resume", name }
+		cmd = virshCmd({ "resume", name })
 	else
 		return
 	end
@@ -242,13 +273,13 @@ local function setAutostart(name, mode)
 		-- libvirt, so both must be cleared: "--disable" only clears the
 		-- regular flag and "--disable --once" only clears a pending once flag.
 		cmds = {
-			{ "virsh", "--connect", connectUri(), "autostart", name, "--disable", "--once" },
-			{ "virsh", "--connect", connectUri(), "autostart", name, "--disable" },
+			virshCmd({ "autostart", name, "--disable", "--once" }),
+			virshCmd({ "autostart", name, "--disable" }),
 		}
 	elseif mode == "once" then
-		cmds = { { "virsh", "--connect", connectUri(), "autostart", name, "--once" } }
+		cmds = { virshCmd({ "autostart", name, "--once" }) }
 	else
-		cmds = { { "virsh", "--connect", connectUri(), "autostart", name } }
+		cmds = { virshCmd({ "autostart", name }) }
 	end
 
 	runVirshAll(cmds, "autostart-" .. mode, name)
