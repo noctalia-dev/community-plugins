@@ -27,6 +27,8 @@ noctalia msg panel-toggle ashur-d/wallpaper-widget:hub
 - **Search**: Press `/` or click the search button and type part of a file name.
 - **Folders**: When your wallpaper folder has subfolders, press `d` or click the folder button to show one of them.
 - **Filters**: Press `f` or click the filter button to show only wallpapers of one color, shape (landscape, ultrawide, portrait) or minimum size (1080p, 1440p, 4K). `c` cycles through the colors. A wallpaper counts for every color that stands out in it. Filters and sorting by size or color need ImageMagick or `ffmpeg`, which read each wallpaper once in the background.
+- **Details**: Press `i` or click the details button to turn the middle card around. Its back shows the resolution, file size, date, folder and colors, and has buttons to show the file in your file manager, copy the file or its path, and move it to the trash. `Delete` does that too. Both ask once more, and a wallpaper in use cannot be moved. Moving to the trash needs `gio`.
+- **Preview**: Press `p` to see the selected wallpaper on the whole screen without applying it. Browse with the arrow keys, apply with `Enter`, or go back with `p` or a click.
 - **Shortcut List**: Press `?` or click the keyboard button to show or hide all shortcuts.
 - **Sort Order**: Click the sort button or press `s` to choose **Name**, **Newest**, **Last used**, **Largest**, **Colorful**, **Color** (like a rainbow) or **Shuffle**. The choice is remembered, and Shuffle makes a new order each time the carousel opens.
 - **Per-Monitor Wallpapers**: With more than one monitor, choose which one to change at the top, or press `m` to cycle through them.

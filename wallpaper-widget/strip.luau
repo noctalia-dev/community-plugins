@@ -15,6 +15,8 @@ local BAR_NAME_HEIGHT = 24
 local BAR_NAME_ROOM = 300 -- the widest a name can be
 local SLIDE_TIME_MS = 80
 local FADE_TIME_MS = 45
+local TURN_TIME_MS = 70
+local MIN_SCALE = 0.001 -- zero is not allowed
 local MAX_SLIDE_CARDS = 4
 local ROW_GAP = 14
 local MAX_CHOICE_BUTTONS = 7
@@ -74,6 +76,9 @@ local listRevision = -1
 local jumpRevision = -1
 local position = 1
 local fade = 0
+local turn = 0 -- from 0, the front of the middle card, to 1, its back
+local turnedPlace = nil -- the place of the card that `turn` belongs to
+local back = nil -- what the back shows, kept until the card has turned
 local ticking = false
 local clickCount = 0
 local hovered = nil -- key of the button under the pointer
@@ -149,6 +154,8 @@ local function card(place)
   -- Darker toward the edges of the screen: black behind the picture shines through it.
   local shade = math.min(1, distance) * 0.18 + math.clamp(distance - 1, 0, 6) * 0.06
 
+  local faceScale = isMiddle and math.max(MIN_SCALE, 1 - 2 * turn) or 1
+
   local face
   if thumb then
     face = ui.image({
@@ -157,13 +164,14 @@ local function card(place)
       width = width,
       height = cardHeight,
       opacity = 1 - shade,
+      scaleX = faceScale,
       fit = "cover",
       radius = 12,
       borderWidth = (isMiddle or isActive) and 3 or 0,
       border = isMiddle and "primary" or isActive and "secondary" or nil,
     })
   else
-    face = ui.box({ key = "placeholder", width = width, height = cardHeight, opacity = 1 - shade, radius = 12, fill = "surface_container" })
+    face = ui.box({ key = "placeholder", width = width, height = cardHeight, opacity = 1 - shade, scaleX = faceScale, radius = 12, fill = "surface_container" })
   end
 
   return skewed(cardSkew, {
@@ -237,6 +245,123 @@ local function inputArea(first, last, left)
   })
 end
 
+local function detailLabel(key)
+  return ui.row({ key = "label", width = 90 }, {
+    ui.label({ key = "text", text = tr("back." .. key), fontSize = 13, color = "on_surface_variant" }),
+  })
+end
+
+local function detailLine(key, value)
+  return ui.row({ key = key, gap = 12 }, {
+    detailLabel(key),
+    ui.label({ key = "value", text = value, fontSize = 13, color = "on_surface", maxWidth = wideWidth - 160, maxLines = 1 }),
+  })
+end
+
+local function backButton(button)
+  local isEnabled = button.action ~= nil
+  local color = button.isWarning and "on_error" or isEnabled and "on_surface" or "on_surface_variant"
+  return ui.row({
+    key = button.key,
+    align = "center",
+    gap = 6,
+    paddingH = 12,
+    height = 32,
+    radius = 6,
+    fill = button.isWarning and "error" or isEnabled and "on_surface/0.12" or nil,
+    onClick = function()
+      if isEnabled then send(button.action, button.value) end
+    end,
+  }, {
+    ui.glyph({ key = "glyph", name = button.glyph, size = 15, color = color }),
+    ui.label({ key = "text", text = button.text, fontSize = 12, color = color }),
+  })
+end
+
+-- Lies over the middle card, above the area that takes the clicks for the cards.
+local function cardBack()
+  local lines = {
+    ui.label({ key = "filename", text = back.filename, fontSize = 16, fontWeight = "bold", color = "on_surface", maxWidth = wideWidth - 60, maxLines = 1 }),
+    ui.box({ key = "space", width = 1, height = 4 }),
+  }
+  if back.width then
+    local resolution = back.width .. " × " .. back.height .. "  ·  " .. tr("filters." .. back.shape)
+    table.insert(lines, detailLine("resolution", resolution))
+  end
+  if back.size then table.insert(lines, detailLine("file", back.size .. "  ·  " .. back.format)) end
+  if back.modified then table.insert(lines, detailLine("modified", back.modified)) end
+  table.insert(lines, detailLine("folder", back.folder))
+  if #back.colors > 0 then
+    local dots = {}
+    for _, color in ipairs(back.colors) do
+      table.insert(dots, ui.box({ key = color, width = 22, height = 14, radius = 4, fill = SWATCHES[color] }))
+    end
+    table.insert(lines, ui.row({ key = "colors", gap = 12, align = "center" }, {
+      detailLabel("colors"),
+      ui.row({ key = "dots", gap = 5 }, dots),
+    }))
+  end
+
+  local buttons = {
+    backButton({ key = "reveal", action = "reveal", glyph = "folder-open", text = tr("back.reveal") }),
+    backButton({
+      key = "copy-file",
+      action = "copy",
+      value = "file",
+      glyph = back.copied == "file" and "check" or "copy",
+      text = tr(back.copied == "file" and "back.copied" or "back.copy_file"),
+    }),
+    backButton({
+      key = "copy-path",
+      action = "copy",
+      value = "path",
+      glyph = back.copied == "path" and "check" or "link",
+      text = tr(back.copied == "path" and "back.copied" or "back.copy_path"),
+    }),
+  }
+  if back.canTrash then
+    table.insert(buttons, backButton({
+      key = "trash",
+      action = not back.isInUse and "trash" or nil,
+      glyph = "trash",
+      text = tr(back.isInUse and "back.in_use" or back.isTrashArmed and "back.confirm_trash" or "back.trash"),
+      isWarning = back.isTrashArmed,
+    }))
+  end
+
+  local slantedWidth = wideWidth + 2 * math.ceil(math.abs(CARD_SKEW) * cardHeight / 2)
+  return ui.row({
+    key = "back",
+    -- No wider than the slanted card, to leave the clicks beside it to the other cards.
+    width = slantedWidth,
+    height = cardHeight,
+    justify = "center",
+    clip = true,
+    translateX = (screenWidth - slantedWidth) / 2,
+    translateY = -2 * cardHeight,
+  }, {
+    skewed(cardSkew, { width = wideWidth, height = cardHeight }, { width = wideWidth, height = cardHeight }, {
+      ui.column({
+        key = "face",
+        width = wideWidth,
+        height = cardHeight,
+        scaleX = math.max(MIN_SCALE, 2 * turn - 1),
+        justify = "space_between",
+        paddingH = 30,
+        paddingV = 24,
+        radius = 12,
+        border = "primary",
+        borderWidth = 3,
+        fill = "surface",
+        onClick = function() end, -- otherwise it reaches the card below
+      }, {
+        ui.column({ key = "lines", gap = 9, align = "start" }, lines),
+        ui.row({ key = "buttons", gap = 8 }, buttons),
+      }),
+    }),
+  })
+end
+
 local function cardRow()
   local pitch = sliceWidth + CARD_GAP
   local base = math.floor(position)
@@ -252,6 +377,7 @@ local function cardRow()
   return ui.column({ key = "carousel", width = screenWidth, height = cardHeight, align = "start", clip = true }, {
     ui.row({ key = "cards", gap = CARD_GAP, height = cardHeight, translateX = left }, cards),
     inputArea(first, last, left),
+    back and cardBack() or nil,
   })
 end
 
@@ -359,6 +485,10 @@ local function mainButtons()
     end
   end
   add({ key = "end-gap" })
+  if #paths > 0 then
+    add({ key = "back", action = "back", glyph = "info-circle", name = tr("panel.details"), selected = view.back ~= nil })
+    add({ key = "preview", action = "preview", glyph = "eye", name = tr("panel.preview") })
+  end
   if view.canUndo then
     add({ key = "undo", action = "undo", glyph = "arrow-back-up", name = tr("panel.undo") })
   end
@@ -509,6 +639,22 @@ local function filterBar()
   return buttonRow("filter-bar", items)
 end
 
+-- hints are pairs of a key and the name of what it does.
+local function hintTag(hints)
+  local items = {}
+  for _, hint in ipairs(hints) do
+    table.insert(items, ui.row({ key = hint[2], align = "center", gap = 6 }, {
+      ui.row({ key = "key", align = "center", paddingH = 6, paddingV = 1, radius = 4, fill = "on_surface/0.12" }, {
+        ui.label({ key = "text", text = hint[1], fontSize = 11, fontWeight = "bold", color = "on_surface" }),
+      }),
+      ui.label({ key = "text", text = tr("hints." .. hint[2]), fontSize = 12, color = "on_surface_variant" }),
+    }))
+  end
+  return slantedLabel({ key = "tag", height = HINT_HEIGHT, padding = 18, fill = BAR_FILL }, {
+    ui.row({ key = "hints", align = "center", gap = 16 }, items),
+  })
+end
+
 local function hintBar()
   local hints = {
     { "← →", "browse" },
@@ -523,22 +669,13 @@ local function hintBar()
     table.insert(hints, { "c", "color" })
   end
   if #view.outputs > 1 then table.insert(hints, { "m", "monitor" }) end
+  table.insert(hints, { "i", "details" })
+  table.insert(hints, { "p", "preview" })
   table.insert(hints, { "u", "undo" })
   table.insert(hints, { tr("hints.escape"), "close" })
 
-  local items = {}
-  for _, hint in ipairs(hints) do
-    table.insert(items, ui.row({ key = hint[2], align = "center", gap = 6 }, {
-      ui.row({ key = "key", align = "center", paddingH = 6, paddingV = 1, radius = 4, fill = "on_surface/0.12" }, {
-        ui.label({ key = "text", text = hint[1], fontSize = 11, fontWeight = "bold", color = "on_surface" }),
-      }),
-      ui.label({ key = "text", text = tr("hints." .. hint[2]), fontSize = 12, color = "on_surface_variant" }),
-    }))
-  end
   return ui.row({ key = "hint-bar", align = "center", justify = "center", height = HINT_HEIGHT, clip = true }, {
-    slantedLabel({ key = "tag", height = HINT_HEIGHT, padding = 18, fill = BAR_FILL }, {
-      ui.row({ key = "hints", align = "center", gap = 16 }, items),
-    }),
+    hintTag(hints),
   })
 end
 
@@ -591,8 +728,43 @@ end
 
 local ROWS = { sort = sortBar, folders = folderBar, filters = filterBar }
 
+-- The selected wallpaper on the whole screen, with its thumbnail until it is loaded.
+local function preview()
+  local path = paths[(view.destination - 1) % #paths + 1]
+  local layers = {}
+  for _, source in ipairs({ thumbnails.find(path) or path, path }) do
+    table.insert(layers, ui.image({
+      key = "image-" .. #layers .. source,
+      path = source,
+      width = screenWidth,
+      height = screenHeight,
+      translateY = -#layers * screenHeight,
+      fit = "cover",
+    }))
+  end
+  table.insert(layers, ui.row({
+    key = "hints",
+    width = screenWidth,
+    height = HINT_HEIGHT,
+    justify = "center",
+    translateY = -screenHeight - HINT_HEIGHT - 40,
+  }, { hintTag({ { "← →", "browse" }, { tr("hints.enter"), "apply" }, { "p", "back" } }) }))
+  return ui.column({
+    key = "preview",
+    width = screenWidth,
+    height = screenHeight,
+    clip = true,
+    opacity = fade,
+    onClick = function() send("preview") end,
+  }, layers)
+end
+
 render = function()
   if not view then return end
+  if view.isPreviewing and #paths > 0 then
+    layer.render(preview())
+    return
+  end
   local buttons = mainButtons()
   local children = { buttonName(buttons), bar(buttons) }
   if view.row then table.insert(children, ROWS[view.row]()) end
@@ -633,13 +805,16 @@ local function showView(newView)
   end
 
   local target = view.open and 1 or 0
+  if view.destination ~= turnedPlace then turn = 0 end
+  turnedPlace = view.destination
+  back = view.back or turn > 0 and back or nil
   if view.jumpRevision ~= jumpRevision or not animationsEnabled() then
     jumpRevision = view.jumpRevision
     position = view.destination
   end
-  if not animationsEnabled() then fade = target end
+  if not animationsEnabled() then fade, turn = target, view.back and 1 or 0 end
   position = math.clamp(position, view.destination - MAX_SLIDE_CARDS, view.destination + MAX_SLIDE_CARDS)
-  setTicking(position ~= view.destination or fade ~= target)
+  setTicking(position ~= view.destination or fade ~= target or turn ~= (view.back and 1 or 0))
   render()
 end
 
@@ -654,7 +829,10 @@ function onFrameTick(deltaMs)
   local target = view.open and 1 or 0
   position = approach(position, view.destination, delta, SLIDE_TIME_MS, 0.003)
   fade = approach(fade, target, delta, FADE_TIME_MS, 0.01)
-  if position == view.destination and fade == target then setTicking(false) end
+  local turnTarget = view.back and 1 or 0
+  turn = approach(turn, turnTarget, delta, TURN_TIME_MS, 0.01)
+  if turn == 0 then back = nil end
+  if position == view.destination and fade == target and turn == turnTarget then setTicking(false) end
   render()
 end
 

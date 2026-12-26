@@ -24,7 +24,8 @@ local function restore(entries)
   local samePath = #entries > 0 and entries[1].path or nil
   for _, entry in ipairs(entries) do
     if entry.path ~= samePath then samePath = nil end
-    if noctalia.wallpaperPath(entry.output) ~= entry.path then
+    -- The file may have been moved to the trash since.
+    if noctalia.wallpaperPath(entry.output) ~= entry.path and noctalia.fileExists(entry.path) then
       table.insert(changed, entry)
     end
   end

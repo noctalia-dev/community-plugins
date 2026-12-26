@@ -1,4 +1,5 @@
 -- What the carousel shows and does. Drawing is left to the entry that uses it.
+local actions = require("./actions.luau")
 local analysis = require("./analysis.luau")
 local filters = require("./filters.luau")
 local history = require("./history.luau")
@@ -18,6 +19,10 @@ local carousel = {
   folder = nil, -- the one shown, or nil for all wallpapers
   filterOptions = { color = {}, shape = {}, size = {} }, -- the filters worth offering
   row = nil, -- the open row of buttons: "sort", "folders" or "filters"
+  backOf = nil, -- path of the wallpaper whose card shows its back
+  copied = nil, -- what was copied from the back: "file" or "path"
+  isTrashArmed = false, -- whether the next request moves the wallpaper to the trash
+  isPreviewing = false, -- whether the selected wallpaper fills the screen
   searching = false,
   query = "",
   inputKey = 0, -- changes whenever typing starts over, so that it does so with a fresh input
@@ -52,7 +57,14 @@ local function showImmediately(index)
   hooks.jump()
 end
 
+local function turnToFront()
+  carousel.backOf = nil
+  carousel.copied = nil
+  carousel.isTrashArmed = false
+end
+
 function carousel.slideTo(place)
+  turnToFront()
   carousel.destination = place
   hooks.slide()
   hooks.render()
@@ -309,6 +321,91 @@ local function showRestoredWallpaper()
   end)
 end
 
+-- What the back of the selected card shows, or nil while its front is up.
+function carousel.back()
+  local selected = carousel.selectedWallpaper()
+  if not selected or selected.path ~= carousel.backOf then return nil end
+  local back = actions.details(selected)
+  back.copied = carousel.copied
+  back.isTrashArmed = carousel.isTrashArmed
+  back.isInUse = actions.isInUse(selected.path)
+  back.canTrash = actions.canTrash()
+  return back
+end
+
+function carousel.turnCard()
+  local selected = carousel.selectedWallpaper()
+  if not selected then return end
+  local isBackUp = carousel.backOf == selected.path
+  turnToFront()
+  if not isBackUp then carousel.backOf = selected.path end
+  hooks.render()
+end
+
+function carousel.togglePreview()
+  if not carousel.selectedWallpaper() then return end
+  carousel.isPreviewing = not carousel.isPreviewing
+  hooks.render()
+end
+
+function carousel.reveal()
+  local selected = carousel.selectedWallpaper()
+  if not selected then return end
+  noctalia.revealPath(selected.path)
+  panel.close()
+end
+
+function carousel.copy(what)
+  local selected = carousel.selectedWallpaper()
+  if not selected then return end
+  local copy = what == "file" and actions.copyFile or actions.copyPath
+  carousel.copied = copy(selected.path) and what or nil
+  carousel.isTrashArmed = false
+  hooks.render()
+end
+
+local function forget(path)
+  local index = carousel.indexAt(carousel.destination)
+  -- Sorted by name, both are the same list.
+  for _, list in ipairs(ordered == carousel.all and { ordered } or { carousel.all, ordered }) do
+    for i, wp in ipairs(list) do
+      if wp.path == path then
+        table.remove(list, i)
+        break
+      end
+    end
+  end
+  collectFolders()
+  carousel.filterOptions = filters.options(carousel.all)
+  applyFilter()
+  -- The next one takes its place.
+  showImmediately(math.clamp(index, 1, math.max(#carousel.wallpapers, 1)))
+end
+
+-- The first request shows the back of the card and asks, the second one does it.
+function carousel.requestTrash()
+  local selected = carousel.selectedWallpaper()
+  if not selected or not actions.canTrash() then return end
+  local path = selected.path
+  if carousel.backOf ~= path then turnToFront() end
+  carousel.backOf = path
+  if actions.isInUse(path) or not carousel.isTrashArmed then
+    carousel.isTrashArmed = not actions.isInUse(path)
+    hooks.render()
+    return
+  end
+  turnToFront()
+  actions.trash(path, function(success)
+    if success then
+      forget(path)
+    else
+      noctalia.notifyError(noctalia.tr("panel.title"), noctalia.tr("back.trash_failed"))
+    end
+    renderIfOpen()
+  end)
+  hooks.render()
+end
+
 function carousel.undo()
   if switcher.undoLast() then showRestoredWallpaper() end
 end
@@ -334,6 +431,9 @@ function carousel.handleKey(chord, repeated)
     carousel.step(1)
   elseif repeated then
     return
+  elseif carousel.isPreviewing then
+    carousel.isPreviewing = false
+    if chord == "Return" then applySelected() else hooks.render() end
   elseif chord == "Return" then
     applySelected()
   elseif chord == "Space" then
@@ -344,6 +444,13 @@ function carousel.handleKey(chord, repeated)
     cycleTargetOutput()
   elseif chord == "d" then
     cycleFolder()
+  elseif chord == "i" then
+    carousel.turnCard()
+  elseif chord == "p" then
+    carousel.togglePreview()
+  elseif chord == "Delete" then
+    -- While searching, the key is meant for the text.
+    if not carousel.searching then carousel.requestTrash() end
   elseif chord == "f" then
     carousel.toggleRow("filters")
   elseif chord == "c" then
@@ -365,6 +472,8 @@ function carousel.open()
   carousel.query = ""
   carousel.folder = nil
   carousel.row = nil
+  carousel.isPreviewing = false
+  turnToFront()
   filters.clear()
   thumbnails.refresh()
   if carousel.targetOutput and not table.find(carousel.outputNames(), carousel.targetOutput) then

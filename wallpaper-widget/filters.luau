@@ -17,7 +17,7 @@ local MIN_PIXELS = {
   ["4k"] = 3840 * 2160 * 0.95,
 }
 
-local function shapeOf(info)
+function filters.shapeOf(info)
   local ratio = info.width / info.height
   if ratio < 1 then return "portrait" end
   return ratio >= ULTRAWIDE_RATIO and "ultrawide" or "landscape"
@@ -25,7 +25,7 @@ end
 
 local MATCHES = {
   color = function(info, color) return info.colors[color] == true end,
-  shape = function(info, shape) return shapeOf(info) == shape end,
+  shape = function(info, shape) return filters.shapeOf(info) == shape end,
   size = function(info, size) return info.width * info.height >= MIN_PIXELS[size] end,
 }
 
@@ -67,7 +67,7 @@ function filters.options(wallpapers)
       for color in pairs(info.colors) do
         count("color", color)
       end
-      count("shape", shapeOf(info))
+      count("shape", filters.shapeOf(info))
       for _, size in ipairs(SIZES) do
         if MATCHES.size(info, size) then count("size", size) end
       end

@@ -41,6 +41,8 @@ local function publish()
     filterOptions = carousel.filterOptions,
     filters = filters.choice,
     isFiltering = filters.active(),
+    back = carousel.back(),
+    isPreviewing = carousel.isPreviewing,
     analyzed = analysis.checked,
     toAnalyze = analysis.total,
     showHints = hints.shown(),
@@ -106,6 +108,16 @@ noctalia.state.watch("strip-click", function(click)
     carousel.setTargetOutput(click.value ~= "" and click.value or nil)
   elseif click.action == "search" then
     if carousel.searching then carousel.closeSearch() else carousel.openSearch() end
+  elseif click.action == "back" then
+    carousel.turnCard()
+  elseif click.action == "preview" then
+    carousel.togglePreview()
+  elseif click.action == "reveal" then
+    carousel.reveal()
+  elseif click.action == "copy" then
+    carousel.copy(click.value)
+  elseif click.action == "trash" then
+    carousel.requestTrash()
   elseif click.action == "undo" then
     carousel.undo()
   elseif click.action == "close" then
