@@ -24,7 +24,6 @@ local MAX_CHOICE_BUTTONS = 7
 
 -- The wheel is read from an invisible scroll area that starts far from both of its ends.
 local WHEEL_ROOM = 100000
-local SCROLL_INSET_X, SCROLL_INSET_Y = 4, 8 -- built into scroll areas
 local WHEEL_PAUSE_MS = 250
 local MIN_WHEEL_STEP = 56 -- what Noctalia scrolls per notch, at least
 
@@ -37,6 +36,7 @@ end
 -- The layer's own sizes are multiplied by the interface scale.
 local uiScale = tonumber(noctalia.getSetting("accessibility.ui_scale")) or 1
 screenWidth, screenHeight = screenWidth / uiScale, screenHeight / uiScale
+local SCROLL_INSET_X, SCROLL_INSET_Y = 4 / uiScale, 8 / uiScale -- built into scroll areas, not scaled
 
 -- Reads a number from the settings.
 local function setting(key, default, min, max)
@@ -101,6 +101,7 @@ local back = nil -- what the back shows, kept until the card has turned
 local ticking = false
 local clickCount = 0
 local hovered = nil -- key of the button under the pointer
+local isHoveredShown = false -- whether the last drawing had that button
 local wheel = { offset = nil, base = nil, at = 0 }
 
 local render
@@ -111,7 +112,7 @@ end
 
 local function send(action, value)
   clickCount = clickCount + 1
-  noctalia.state.set("strip-click", { id = clickCount, at = noctalia.nowMs(), action = action, value = value })
+  noctalia.state.set("strip-click", { id = clickCount, listRevision = listRevision, action = action, value = value })
 end
 
 local function setTicking(on)
@@ -181,7 +182,8 @@ local function pictureOf(path, isMiddle)
   if isMiddle and view.effectImage then return view.effectImage end
   -- Cards that only pass by do not start thumbnail jobs.
   if isMiddle then return thumbnails.resolve(path, function() render() end) end
-  return thumbnails.find(path)
+  local canWait = thumbnails.tool() and not view.failures[path]
+  return thumbnails.find(path) or not canWait and path or nil
 end
 
 local function card(slot, translateX, translateY)
@@ -308,6 +310,8 @@ local function inputArea(slots)
           width = screenWidth,
           height = measures.height,
           translateX = -SCROLL_INSET_X,
+          -- A single wallpaper leaves room beside it.
+          onClick = #slots == 1 and function() send("close") end or nil,
           translateY = (wheel.offset and wheel.offset / uiScale - WHEEL_ROOM or 0) - SCROLL_INSET_Y,
         }, layered(items)),
       }),
@@ -500,6 +504,7 @@ end
 
 -- Buttons without a text show their name above them while the pointer is on them.
 local function barButton(button)
+  if button.key == hovered then isHoveredShown = true end
   local swatch = button.swatch or button.palette and button.palette.surface
   return skewed(barSkew, {
     key = button.key,
@@ -936,7 +941,9 @@ local ROWS = { sort = sortBar, folders = folderBar, filters = filterBar, look = 
 local function preview()
   local path = paths[(view.destination - 1) % #paths + 1]
   local layers = {}
-  local sources = view.effectImage and { view.effectImage } or { thumbnails.find(path) or path, path }
+  local sources = { view.effectImage or path }
+  local thumb = not view.effectImage and thumbnails.find(path)
+  if thumb then table.insert(sources, 1, thumb) end
   for _, source in ipairs(sources) do
     table.insert(layers, ui.image({
       key = "image-" .. #layers .. source,
@@ -966,6 +973,12 @@ end
 
 render = function()
   if not view then return end
+  -- The pointer does not report leaving a button that disappears.
+  if not isHoveredShown then hovered = nil end
+  isHoveredShown = false
+  local hasCards = #paths > 0 and not view.isScanning
+  -- A new scroll area starts out at its own place.
+  if view.isPreviewing or not hasCards then wheel = { at = 0 } end
   if view.isPreviewing and #paths > 0 then
     layer.render(preview())
     return
@@ -973,7 +986,7 @@ render = function()
   local buttons = mainButtons()
   local children = { buttonName(buttons), bar(buttons) }
   if view.row then table.insert(children, ROWS[view.row]()) end
-  if #paths == 0 or view.isScanning then
+  if not hasCards then
     table.insert(children, message())
   else
     table.insert(children, cardArea())

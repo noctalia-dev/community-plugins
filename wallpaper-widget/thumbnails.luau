@@ -189,6 +189,18 @@ function thumbnails.find(wallpaperPath)
   return thumb
 end
 
+-- Wallpapers of which no thumbnail can be made, as path -> true.
+function thumbnails.failures(wallpapers)
+  local failures = {}
+  if next(failed) then
+    for _, wp in ipairs(wallpapers) do
+      local thumb = pathCache[wp.path]
+      if thumb and failed[thumb] then failures[wp.path] = true end
+    end
+  end
+  return failures
+end
+
 -- Returns the thumbnail, or the original image while none exists. onReady runs once a
 -- thumbnail requested by this call has been handled.
 function thumbnails.resolve(wallpaperPath, onReady)

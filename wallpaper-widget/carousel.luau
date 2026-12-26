@@ -36,8 +36,8 @@ local carousel = {
 
 local ordered = {} -- all wallpapers in the chosen sort order
 
--- render: draw the current state; jump: show `destination` at once; slide: move towards it.
-local hooks = { render = function() end, jump = function() end, slide = function() end }
+-- render: draw the current state; jump: show `destination` at once.
+local hooks = { render = function() end, jump = function() end }
 
 math.randomseed(math.floor((os.clock() * 1000000) % 2147483647) + os.time())
 
@@ -70,7 +70,6 @@ end
 function carousel.slideTo(place)
   turnToFront()
   carousel.destination = place
-  hooks.slide()
   hooks.render()
 end
 
@@ -284,8 +283,10 @@ function carousel.load(preferredPath, onLoaded)
       filters.clear()
       applyFilter(preferredPath)
     end
-    analysis.start(carousel.all, onAnalyzed)
-    thumbnails.generateAll(carousel.all, renderIfOpen, analysis.continueTo)
+    -- A copy, because moving a wallpaper to the trash changes the list while they run.
+    local toRead = table.clone(carousel.all)
+    analysis.start(toRead, onAnalyzed)
+    thumbnails.generateAll(toRead, renderIfOpen, analysis.continueTo)
     renderIfOpen()
     if onLoaded then onLoaded() end
   end)
@@ -332,6 +333,11 @@ function carousel.applySelected()
   if effects.isSaving then return end
   if effects.canSave(selected.path) then
     carousel.saveEffects(true)
+  elseif effects.active() then
+    -- Otherwise the size is still being read, and the effects do not show yet either.
+    if analysis.hasFailed(selected.path) then
+      noctalia.notifyError(noctalia.tr("panel.title"), noctalia.tr("effects.save_failed"))
+    end
   else
     carousel.applyWallpaper(selected.path)
   end
@@ -413,7 +419,10 @@ function carousel.turnCard()
   if not selected then return end
   local isBackUp = carousel.backOf == selected.path
   turnToFront()
-  if not isBackUp then carousel.backOf = selected.path end
+  if not isBackUp then
+    carousel.backOf = selected.path
+    analysis.request(selected.path, renderIfOpen)
+  end
   hooks.render()
 end
 
@@ -440,7 +449,8 @@ function carousel.copy(what)
 end
 
 local function forget(path)
-  local index = carousel.indexAt(carousel.destination)
+  local selected = carousel.selectedWallpaper()
+  local index = selected and carousel.indexAt(carousel.destination) or 1
   -- Sorted by name, both are the same list.
   for _, list in ipairs(ordered == carousel.all and { ordered } or { carousel.all, ordered }) do
     for i, wp in ipairs(list) do
@@ -452,9 +462,12 @@ local function forget(path)
   end
   collectFolders()
   carousel.filterOptions = filters.options(carousel.all)
+  if carousel.folder and not table.find(carousel.folders, carousel.folder) then carousel.folder = nil end
+  if #carousel.all == 0 then carousel.row = nil end
   applyFilter()
-  -- The next one takes its place.
-  showImmediately(math.clamp(index, 1, math.max(#carousel.wallpapers, 1)))
+  -- The next one takes its place, unless another one was selected in the meantime.
+  local moved = selected and indexOf(selected.path)
+  showImmediately(moved or math.clamp(index, 1, math.max(#carousel.wallpapers, 1)))
 end
 
 -- The first request shows the back of the card and asks, the second one does it.
@@ -558,7 +571,7 @@ function carousel.handleKey(chord, repeated)
   elseif chord == "p" then
     carousel.togglePreview()
   elseif chord == "Delete" then
-    -- While searching, the key is meant for the text.
+    -- While searching, it is easily pressed for the text.
     if not carousel.searching then carousel.requestTrash() end
   elseif chord == "v" then
     cycleLayout()
@@ -592,6 +605,7 @@ function carousel.open()
   filters.clear()
   effects.clear()
   thumbnails.refresh()
+  palettes.refresh()
   if carousel.targetOutput and not table.find(carousel.outputNames(), carousel.targetOutput) then
     carousel.targetOutput = nil
   end

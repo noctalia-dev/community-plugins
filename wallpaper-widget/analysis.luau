@@ -45,6 +45,7 @@ done 2>/dev/null
 local stored = nil -- image key -> "width height colorfulness hue" and the percent of each color
 local infos = {} -- path -> what analysis.get returns
 local failed = {}
+local requested = {} -- paths that are being read ahead of the others
 local runToken = 0
 local continueTo = function(_count) end
 
@@ -172,13 +173,51 @@ function analysis.continueTo(count)
   continueTo(count)
 end
 
+local function read(items, onDone)
+  local argv = { "/bin/sh", "-c", READ_SCRIPT, "sh", thumbnails.tool() }
+  for _, item in ipairs(items) do
+    table.insert(argv, item.path)
+    table.insert(argv, thumbnails.find(item.path) or item.path)
+  end
+  return noctalia.runAsync(argv, function(result)
+    readOutput(items, result and result.stdout or "")
+    for _, item in ipairs(items) do
+      if not infos[item.path] then failed[item.key] = true end
+    end
+    onDone()
+  end, TIMEOUT_MS)
+end
+
+-- Reads one wallpaper ahead of the others and calls onReady once it is known. Does nothing
+-- when it is known already, cannot be read, or is being read.
+function analysis.request(path, onReady)
+  if infos[path] or requested[path] or not thumbnails.tool() then return end
+  local key = thumbnails.key(path)
+  if not key or failed[key] then return end
+  loadStored()
+  infos[path] = toInfo(stored[key])
+  if infos[path] then
+    onReady()
+    return
+  end
+  requested[path] = read({ { path = path, key = key } }, function()
+    requested[path] = nil
+    onReady()
+  end) or nil
+end
+
+-- Whether reading a wallpaper did not work.
+function analysis.hasFailed(path)
+  local key = thumbnails.key(path)
+  return key == nil or failed[key] == true
+end
+
 -- Reads what is not known yet in the background. A new call replaces the previous one.
 function analysis.start(wallpapers, onProgress)
   runToken = runToken + 1
   local token = runToken
   continueTo = function(_count) end
-  local tool = thumbnails.tool()
-  if not tool then return end
+  if not thumbnails.tool() then return end
   loadStored()
   analysis.checked = 0
   analysis.total = #wallpapers
@@ -226,20 +265,11 @@ function analysis.start(wallpapers, onProgress)
       return
     end
 
-    local argv = { "/bin/sh", "-c", READ_SCRIPT, "sh", tool }
-    for _, item in ipairs(items) do
-      table.insert(argv, item.path)
-      table.insert(argv, thumbnails.find(item.path) or item.path)
-    end
-    running = noctalia.runAsync(argv, function(result)
+    running = read(items, function()
       if token ~= runToken then return end
-      readOutput(items, result and result.stdout or "")
-      for _, item in ipairs(items) do
-        if not infos[item.path] then failed[item.key] = true end
-      end
       batches = batches + 1
       running = noctalia.runAsync({ "true" }, step)
-    end, TIMEOUT_MS)
+    end)
   end
 
   continueTo = function(count)

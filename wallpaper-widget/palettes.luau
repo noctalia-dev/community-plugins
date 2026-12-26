@@ -34,6 +34,13 @@ local function parse(output)
   return styles
 end
 
+-- Tries again what did not work, for example each time the carousel opens.
+function palettes.refresh()
+  for path, styles in pairs(cache) do
+    if not next(styles) then cache[path] = nil end
+  end
+end
+
 -- Returns the colors of every style, or nil and calls onReady once they are known. While one
 -- wallpaper is being read, only the latest request is kept.
 function palettes.get(path, onReady)

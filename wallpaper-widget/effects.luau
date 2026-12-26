@@ -40,6 +40,7 @@ exit 1
 local shown = nil -- the newest preview: { path, key, file }, without a file when it failed
 local previewCount = 0
 local isRendering = false
+local discardCount = 0
 
 function effects.active()
   return next(effects.levels) ~= nil
@@ -155,14 +156,25 @@ end
 -- Returns the newest preview of this wallpaper, or nil without one, and calls onReady when a
 -- newer one is there. Only one is made at a time; asking again after that makes the next.
 function effects.preview(path, onReady)
-  if not effects.active() or not thumbnails.tool() or not analysis.get(path) then return nil end
+  if not effects.active() or not thumbnails.tool() then return nil end
+  if not analysis.get(path) then
+    -- The effects depend on the size.
+    analysis.request(path, onReady)
+    return nil
+  end
   local key = path .. "|" .. describe()
   if not isRendering and (not shown or shown.key ~= key) then
     previewCount = previewCount + 1
     -- Always a new name, because images are remembered by their path.
     local file = ("%s/%d-%d.jpg"):format(previewDir, math.floor(noctalia.nowMs()), previewCount)
+    local discardsBefore = discardCount
     isRendering = run(path, file, "jpg", PREVIEW_WIDTH, PREVIEW_TIMEOUT_MS, function(success)
       isRendering = false
+      if discardsBefore ~= discardCount then
+        if success then noctalia.removeFile(file) end
+        onReady()
+        return
+      end
       local previous = shown and shown.file
       shown = { path = path, key = key, file = success and file or nil }
       onReady()
@@ -175,6 +187,7 @@ end
 function effects.discardPreview()
   if shown and shown.file then noctalia.removeFile(shown.file) end
   shown = nil
+  discardCount = discardCount + 1
 end
 
 function effects.canSave(path)

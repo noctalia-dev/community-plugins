@@ -10,6 +10,7 @@ local layouts = require("./layouts.luau")
 local looks = require("./looks.luau")
 local sorting = require("./sorting.luau")
 local switcher = require("./switcher.luau")
+local thumbnails = require("./thumbnails.luau")
 
 local LAYER_ID = "strip"
 local FADE_OUT_SECONDS = "0.16"
@@ -37,6 +38,7 @@ local function publish()
     current = carousel.current,
     isScanning = carousel.isScanning,
     isEmpty = #carousel.all == 0,
+    failures = thumbnails.failures(carousel.all),
     folders = carousel.folders,
     folder = carousel.folder,
     canFilter = carousel.canFilter(),
@@ -67,13 +69,15 @@ end
 
 local function render()
   local children = {}
-  if carousel.searching then
+  -- Without the input, keys reach the carousel. A new one goes on with the same text.
+  if carousel.searching and not carousel.isPreviewing then
     children[1] = ui.input({
       key = "input-" .. carousel.inputKey,
       width = 4,
       height = 4,
       frameVisible = false,
       focus = true,
+      value = carousel.query,
       onChange = carousel.setQuery,
     })
   end
@@ -84,7 +88,6 @@ end
 carousel.setHooks({
   render = render,
   jump = function() jumpRevision = jumpRevision + 1 end,
-  slide = function() end,
 })
 
 local function toggleHints()
@@ -96,7 +99,8 @@ end
 noctalia.state.watch("strip-click", function(click)
   if not click or not carousel.isOpen then return end
   if click.action == "card" then
-    if #carousel.wallpapers == 0 then return end
+    -- The list may have changed since the click.
+    if #carousel.wallpapers == 0 or click.listRevision ~= listRevision then return end
     if click.value == carousel.destination then
       carousel.applySelected()
     else
@@ -173,9 +177,11 @@ function onClose()
   carousel.close()
   publish()
   local token = openToken
-  noctalia.runAsync({ "sleep", FADE_OUT_SECONDS }, function()
+  local isWaiting = noctalia.runAsync({ "sleep", FADE_OUT_SECONDS }, function()
     if token == openToken and not carousel.isOpen then noctalia.layer.hide(LAYER_ID) end
   end)
+  -- Left open, it would take every click.
+  if not isWaiting then noctalia.layer.hide(LAYER_ID) end
 end
 
 carousel.load()

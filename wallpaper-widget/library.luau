@@ -6,9 +6,12 @@ local scannedRootDir = nil
 local scannedDirMtimes = {}
 local loadToken = 0
 
+local DIGITS = 20 -- numbers in names are padded to this length, so that 10 comes after 9
+
 local function makeSortKey(s)
   local key = s:lower():gsub("%d+", function(n)
-    return string.format("%08d", tonumber(n) or 0)
+    n = n:gsub("^0+", "")
+    return ("0"):rep(DIGITS - #n) .. n
   end)
   return key
 end
@@ -67,12 +70,15 @@ local function scanDirRecursive(dir, list, depth)
   end
 end
 
+local function withoutSlash(dir)
+  return #dir > 1 and (dir:gsub("/+$", "")) or dir
+end
+
 -- The folder chosen in this plugin's settings, or nil when Noctalia's own folder applies.
 function library.customDirectory()
   local configured = noctalia.getConfig("wallpaper_dir")
   if type(configured) == "string" and configured ~= "" then
-    local dir = noctalia.expandPath(configured)
-    return #dir > 1 and (dir:gsub("/+$", "")) or dir
+    return withoutSlash(noctalia.expandPath(configured))
   end
   return nil
 end
@@ -80,30 +86,18 @@ end
 function library.directory()
   local custom = library.customDirectory()
   if custom then return custom end
-  if noctalia.wallpaperDirectory then
-    local ok, dir = pcall(function() return noctalia.wallpaperDirectory() end)
-    if ok and type(dir) == "string" and dir ~= "" then
-      return dir
-    end
-  end
+  local dir = noctalia.wallpaperDirectory()
+  if dir and dir ~= "" then return withoutSlash(dir) end
   return home .. "/Pictures/wallpapers"
 end
 
 function library.currentWallpaper()
-  if noctalia.wallpaperPath then
-    local out = noctalia.focusedOutputName and noctalia.focusedOutputName()
-    if out then
-      local path = noctalia.wallpaperPath(out)
-      if path and path ~= "" then return path end
-    end
-    if noctalia.outputs then
-      for _, o in ipairs(noctalia.outputs()) do
-        if o.name then
-          local path = noctalia.wallpaperPath(o.name)
-          if path and path ~= "" then return path end
-        end
-      end
-    end
+  local focused = noctalia.focusedOutputName()
+  local path = focused and noctalia.wallpaperPath(focused)
+  if path and path ~= "" then return path end
+  for _, output in ipairs(noctalia.outputs()) do
+    path = output.name and noctalia.wallpaperPath(output.name)
+    if path and path ~= "" then return path end
   end
   return nil
 end
@@ -147,9 +141,11 @@ function library.load(callback)
 
   local started = noctalia.runAsync(argv, function(result)
     if token ~= loadToken then return end
-    if result and result.exitCode == 0 and result.stdout then
+    -- One unreadable folder makes it fail, although the rest is found.
+    if result and result.stdout then
       for line in result.stdout:gmatch("[^\n]+") do
-        table.insert(list, makeEntry(line, line:match("([^/]+)$") or line))
+        local isHidden = line:sub(#dir + 1):find("/.", 1, true)
+        if not isHidden then table.insert(list, makeEntry(line, line:match("([^/]+)$") or line)) end
       end
       sortEntries(list)
     end

@@ -1,7 +1,7 @@
 id = "ashur-d/wallpaper-widget"
 name = "Wallpaper Widget"
 version = "1.3.0"
-plugin_api = 60
+plugin_api = 59
 author = "ashur-d"
 license = "MIT"
 icon = "image"

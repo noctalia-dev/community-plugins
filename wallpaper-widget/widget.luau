@@ -1,3 +1,4 @@
+local history = require("./history.luau")
 local library = require("./library.luau")
 local looks = require("./looks.luau")
 local switcher = require("./switcher.luau")
@@ -35,7 +36,10 @@ local function followChanges()
     end
   end
   shownPaths = paths
-  if changed then looks.follow(changed) end
+  if changed then
+    history.record(changed)
+    looks.follow(changed)
+  end
 end
 
 -- Without this the script would start over whenever the theme changes.
@@ -110,8 +114,8 @@ function onRightClick()
     return
   end
   local undoId = switcher.remember(switcher.snapshot())
-  noctalia.runAsync("noctalia msg wallpaper-random", function()
-    switcher.announce(library.currentWallpaper(), undoId)
+  noctalia.runAsync("noctalia msg wallpaper-random", function(result)
+    if result and result.exitCode == 0 then switcher.announce(library.currentWallpaper(), undoId) end
     updateTooltip()
   end)
 end
