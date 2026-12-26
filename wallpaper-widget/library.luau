@@ -13,20 +13,26 @@ local function makeSortKey(s)
   return key
 end
 
-local function isImage(name)
-  local lower = name:lower()
-  return lower:match("%.png$") ~= nil
-      or lower:match("%.jpg$") ~= nil
-      or lower:match("%.jpeg$") ~= nil
-      or lower:match("%.webp$") ~= nil
+-- The formats Noctalia can show.
+local EXTENSIONS = { "png", "jpg", "jpeg", "webp", "avif", "jxl", "heic", "heif", "gif", "bmp" }
+local isImageExtension = {}
+for _, extension in ipairs(EXTENSIONS) do
+  isImageExtension[extension] = true
 end
 
+local function isImage(name)
+  local extension = name:match("%.(%w+)$")
+  return extension ~= nil and isImageExtension[extension:lower()] == true
+end
+
+-- The folder of an entry is the first one below the wallpaper directory, or nil at the top.
 local function makeEntry(path, filename)
   local cleanName = filename:gsub("%.%w+$", "")
   return {
     path = path,
     name = cleanName,
     filename = filename,
+    folder = path:sub(#scannedRootDir + 2):match("^([^/]+)/"),
     sortKey = makeSortKey(cleanName),
   }
 end
@@ -130,10 +136,15 @@ function library.load(callback)
     return
   end
 
-  local started = noctalia.runAsync({
-    "find", dir, "-type", "f",
-    "(", "-iname", "*.png", "-o", "-iname", "*.jpg", "-o", "-iname", "*.jpeg", "-o", "-iname", "*.webp", ")",
-  }, function(result)
+  local argv = { "find", dir, "-type", "f", "(" }
+  for i, extension in ipairs(EXTENSIONS) do
+    if i > 1 then table.insert(argv, "-o") end
+    table.insert(argv, "-iname")
+    table.insert(argv, "*." .. extension)
+  end
+  table.insert(argv, ")")
+
+  local started = noctalia.runAsync(argv, function(result)
     if token ~= loadToken then return end
     if result and result.exitCode == 0 and result.stdout then
       for line in result.stdout:gmatch("[^\n]+") do

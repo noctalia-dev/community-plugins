@@ -21,13 +21,15 @@ Open the carousel directly or bind it to a custom compositor keybind:
 noctalia msg panel-toggle ashur-d/wallpaper-widget:hub
 ```
 
-- **Slanted Strip**: Your wallpapers run across the whole screen as see-through slanted slices that open up as they reach the middle. Click a slice to slide to it, click the middle card to apply it, and click next to the strip or press `Esc` to close it.
-- **Active Indicator**: The currently active wallpaper is outlined, and has a check mark next to its name.
-- **Fast Keyboard Navigation**: Browse with arrow keys (`Left` / `Right` / `Up` / `Down`), hold one to keep going, and apply with `Enter`.
-- **Search**: Press `/` or click **Search** and type part of a file name.
+- **Slanted Strip**: Your wallpapers run across the whole screen as slanted slices that open up as they reach the middle. Click a slice to slide to it, click the middle card to apply it, and click next to the strip or press `Esc` to close it.
+- **Active Indicator**: The currently active wallpaper is outlined, and has a check mark next to its name (names can be turned off).
+- **Fast Keyboard Navigation**: Browse with arrow keys (`Left` / `Right` / `Up` / `Down`), hold one to keep going, or use the mouse wheel, and apply with `Enter`.
+- **Search**: Press `/` or click the search button and type part of a file name.
+- **Folders**: When your wallpaper folder has subfolders, press `d` or click the folder button to show one of them.
+- **Shortcut List**: Press `?` or click the keyboard button to show or hide all shortcuts.
 - **Sort Order**: Choose **Name**, **Newest** or **Shuffle** at the top, or press `s` to cycle through them. The choice is remembered, and Shuffle makes a new order each time the carousel opens.
 - **Per-Monitor Wallpapers**: With more than one monitor, choose which one to change at the top, or press `m` to cycle through them.
-- **Undo**: Press `u` or click **Undo** to go back to the previous wallpaper, up to 10 changes. The notification shown after a change has an **Undo** button too.
+- **Undo**: Press `u` or click the undo button to go back to the previous wallpaper, up to 10 changes. The notification shown after a change has an **Undo** button too.
 - **Quick Actions**: Press `Space` to instantly apply a random wallpaper.
 - **Instant Switch**: Uses in-process wallpaper switching for seamless transitions with zero latency.
 
@@ -61,6 +63,13 @@ Configure Wallpaper Widget in **Settings -> Plugins -> Wallpaper Widget**:
 | `notify_on_change` | `bool` | `true` | Send a desktop notification whenever the wallpaper is switched. |
 | `osd_on_change` | `bool` | `false` | Briefly show the wallpaper name in Noctalia's on-screen popup whenever the wallpaper is switched, including by scrolling on the bar widget. |
 | `close_on_apply` | `bool` | `false` | Automatically close the Wallpaper Widget carousel after applying a wallpaper. |
+| `show_names` | `bool` | `true` | Show the name of the selected wallpaper below the carousel. |
+| `side_opacity` | `int` | `100` | How solid the pictures beside the middle one are, from 20 to 100 percent. Lower values let your windows show through. |
+| `background_dim` | `int` | `35` | How much the screen behind the carousel is darkened, from 0 to 90 percent. |
+
+### Image Formats
+
+PNG, JPEG, WebP, AVIF, JPEG XL, HEIC, GIF and BMP, like Noctalia itself. GIFs show their first frame. AVIF and HEIC need `libheif`.
 
 ## License
 

@@ -1,12 +1,30 @@
 {
+  "hints": {
+    "apply": "Apply",
+    "browse": "Browse",
+    "close": "Close",
+    "enter": "Enter",
+    "escape": "Esc",
+    "folder": "Folder",
+    "monitor": "Monitor",
+    "random": "Random",
+    "search": "Search",
+    "sort": "Sort",
+    "space": "Space",
+    "undo": "Undo",
+    "wheel": "Wheel"
+  },
   "notify": {
     "switched": "Wallpaper Switched",
     "undo": "Undo"
   },
   "panel": {
+    "all_folders": "All",
     "all_monitors": "All monitors",
     "empty": "No wallpapers found in directory.",
-    "empty_hint": "Add images (.png, .jpg, .jpeg, .webp) to your wallpapers folder.",
+    "empty_hint": "Add images to your wallpapers folder.",
+    "folders": "Folders",
+    "hints": "Shortcuts",
     "loading": "Loading wallpapers...",
     "no_matches": "No wallpapers match your search.",
     "search": "Search",
@@ -18,6 +36,10 @@
     "undo": "Undo"
   },
   "settings": {
+    "background_dim": {
+      "description": "How much the screen behind the carousel is darkened, in percent.",
+      "label": "Background Dimming"
+    },
     "close_on_apply": {
       "description": "Automatically close the Wallpaper Widget carousel after applying a wallpaper.",
       "label": "Close on Apply"
@@ -29,6 +51,14 @@
     "osd_on_change": {
       "description": "Briefly show the wallpaper name in Noctalia's on-screen popup when the wallpaper changes.",
       "label": "Popup on Change"
+    },
+    "show_names": {
+      "description": "Show the name of the selected wallpaper below the carousel.",
+      "label": "Show Wallpaper Names"
+    },
+    "side_opacity": {
+      "description": "How solid the pictures beside the middle one are, in percent. Lower values let your windows show through.",
+      "label": "Side Picture Opacity"
     },
     "wallpaper_dir": {
       "description": "Path to your wallpapers folder. Leave empty to use Noctalia's configured wallpaper folder.",

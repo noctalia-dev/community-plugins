@@ -6,11 +6,14 @@ local thumbnails = require("./thumbnails.luau")
 
 local carousel = {
   all = {},
-  wallpapers = {}, -- what is shown: all wallpapers, or the search matches
+  wallpapers = {}, -- what is shown: the wallpapers that pass the filters and the search
   current = "",
   -- Places count on past the ends of the list, so wrapping around slides like any other step.
   destination = 1,
   targetOutput = nil, -- connector name, or nil for every output
+  folders = {}, -- names of the folders that hold wallpapers
+  folder = nil, -- the one shown, or nil for all wallpapers
+  showFolders = false,
   searching = false,
   query = "",
   searchKey = 0, -- changes for every search, so that each one starts with a fresh input
@@ -85,13 +88,21 @@ local function cycleTargetOutput()
   carousel.setTargetOutput(names[at + 1])
 end
 
--- Shows the matches for the search text, best first, or everything without one.
+local function passesFilters(wp)
+  return carousel.folder == nil or wp.folder == carousel.folder
+end
+
+-- Shows what passes the filters. With a search text only its matches, best first.
 local function applyFilter(preferredPath)
+  local filtered = {}
+  for _, wp in ipairs(ordered) do
+    if passesFilters(wp) then table.insert(filtered, wp) end
+  end
   if carousel.query == "" then
-    carousel.wallpapers = ordered
+    carousel.wallpapers = filtered
   else
     local matches = {}
-    for order, wp in ipairs(ordered) do
+    for order, wp in ipairs(filtered) do
       local score = noctalia.fuzzyScore(carousel.query, wp.name)
       if score then
         table.insert(matches, { wallpaper = wp, score = score, order = order })
@@ -130,6 +141,46 @@ local function cycleSortMode()
   carousel.setSortMode(sorting.MODES[at % #sorting.MODES + 1])
 end
 
+local function refilter()
+  local selected = carousel.selectedWallpaper()
+  applyFilter(selected and selected.path or carousel.current)
+  hooks.render()
+end
+
+function carousel.toggleFolders()
+  carousel.showFolders = not carousel.showFolders and #carousel.folders > 0
+  if not carousel.showFolders and carousel.folder then
+    carousel.folder = nil
+    refilter()
+  else
+    hooks.render()
+  end
+end
+
+function carousel.setFolder(name)
+  carousel.folder = name
+  refilter()
+end
+
+local function cycleFolder()
+  if #carousel.folders == 0 then return end
+  carousel.showFolders = true
+  local at = carousel.folder and table.find(carousel.folders, carousel.folder) or 0
+  carousel.setFolder(carousel.folders[at + 1])
+end
+
+local function collectFolders()
+  local seen = {}
+  carousel.folders = {}
+  for _, wp in ipairs(carousel.all) do
+    if wp.folder and not seen[wp.folder] then
+      seen[wp.folder] = true
+      table.insert(carousel.folders, wp.folder)
+    end
+  end
+  table.sort(carousel.folders, function(a, b) return a:lower() < b:lower() end)
+end
+
 function carousel.openSearch()
   if carousel.searching or #carousel.all == 0 then return end
   carousel.searching = true
@@ -150,6 +201,7 @@ function carousel.load()
   library.load(function(list)
     carousel.isScanning = false
     carousel.all = list
+    collectFolders()
     ordered = sorting.sorted(carousel.all)
     refreshCurrentWallpaper()
     applyFilter(carousel.current)
@@ -205,7 +257,7 @@ function carousel.undo()
   if switcher.undoLast() then showRestoredWallpaper() end
 end
 
-local function step(delta)
+function carousel.step(delta)
   if #carousel.wallpapers > 1 then carousel.slideTo(carousel.destination + delta) end
 end
 
@@ -221,19 +273,21 @@ end
 
 function carousel.handleKey(chord, repeated)
   if chord == "Left" or chord == "Up" then
-    step(-1)
+    carousel.step(-1)
   elseif chord == "Right" or chord == "Down" then
-    step(1)
+    carousel.step(1)
   elseif repeated then
     return
   elseif chord == "Return" then
     applySelected()
   elseif chord == "Space" then
     applyRandom()
-  elseif chord == "slash" then
+  elseif chord == "slash" or chord == "shift+slash" then
     carousel.openSearch()
   elseif chord == "m" then
     cycleTargetOutput()
+  elseif chord == "d" then
+    cycleFolder()
   elseif chord == "s" then
     cycleSortMode()
   elseif chord == "u" then
@@ -249,6 +303,8 @@ function carousel.open()
   carousel.isOpen = true
   carousel.searching = false
   carousel.query = ""
+  carousel.folder = nil
+  carousel.showFolders = false
   thumbnails.refresh()
   if carousel.targetOutput and not table.find(carousel.outputNames(), carousel.targetOutput) then
     carousel.targetOutput = nil

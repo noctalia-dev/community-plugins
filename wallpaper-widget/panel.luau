@@ -2,6 +2,7 @@
 -- this small panel stays hidden behind the middle card, holds the keyboard focus and runs the
 -- carousel, while strip.luau draws it.
 local carousel = require("./carousel.luau")
+local hints = require("./hints.luau")
 local sorting = require("./sorting.luau")
 local switcher = require("./switcher.luau")
 
@@ -31,6 +32,10 @@ local function publish()
     current = carousel.current,
     isScanning = carousel.isScanning,
     isEmpty = #carousel.all == 0,
+    folders = carousel.folders,
+    folder = carousel.folder,
+    showFolders = carousel.showFolders,
+    showHints = hints.shown(),
     searching = carousel.searching,
     query = carousel.query,
     sortMode = sorting.mode(),
@@ -62,7 +67,12 @@ carousel.setHooks({
   slide = function() end,
 })
 
--- Clicks arrive from the layer.
+local function toggleHints()
+  hints.toggle()
+  render()
+end
+
+-- Clicks and wheel steps arrive from the layer.
 noctalia.state.watch("strip-click", function(click)
   if not click or not carousel.isOpen then return end
   if click.action == "card" then
@@ -72,6 +82,14 @@ noctalia.state.watch("strip-click", function(click)
     else
       carousel.slideTo(click.value)
     end
+  elseif click.action == "step" then
+    carousel.step(click.value)
+  elseif click.action == "folders" then
+    carousel.toggleFolders()
+  elseif click.action == "folder" then
+    carousel.setFolder(click.value ~= "" and click.value or nil)
+  elseif click.action == "hints" then
+    toggleHints()
   elseif click.action == "sort" then
     carousel.setSortMode(click.value)
   elseif click.action == "output" then
@@ -86,7 +104,12 @@ noctalia.state.watch("strip-click", function(click)
 end)
 
 function onKey(chord, pressed, repeated)
-  if pressed then carousel.handleKey(chord, repeated) end
+  if not pressed then return end
+  if chord == "question" or chord == "shift+question" then
+    if not repeated then toggleHints() end
+  else
+    carousel.handleKey(chord, repeated)
+  end
 end
 
 function onNotificationAction(id, context)

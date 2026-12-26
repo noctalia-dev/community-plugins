@@ -37,6 +37,33 @@ label_key = "settings.close_on_apply.label"
 description_key = "settings.close_on_apply.description"
 default = false
 
+[[setting]]
+key = "show_names"
+type = "bool"
+label_key = "settings.show_names.label"
+description_key = "settings.show_names.description"
+default = true
+
+[[setting]]
+key = "side_opacity"
+type = "int"
+label_key = "settings.side_opacity.label"
+description_key = "settings.side_opacity.description"
+default = 100
+min = 20
+max = 100
+step = 5
+
+[[setting]]
+key = "background_dim"
+type = "int"
+label_key = "settings.background_dim.label"
+description_key = "settings.background_dim.description"
+default = 35
+min = 0
+max = 90
+step = 5
+
 # A small panel for the keyboard, hidden behind the middle card of the strip layer.
 [[panel]]
 id = "hub"
@@ -46,9 +73,10 @@ height = 1
 placement = "floating"
 position = "center"
 layer = "top"
-dismiss_on_outside_click = true
+# The strip layer reports clicks beside the cards; to the host every click on it is outside.
+dismiss_on_outside_click = false
 keyboard_focus = "exclusive"
-capture_keys = ["Left", "Right", "Up", "Down", "Return", "Space", "slash", "m", "s", "u"]
+capture_keys = ["Left", "Right", "Up", "Down", "Return", "Space", "slash", "shift+slash", "question", "shift+question", "d", "m", "s", "u"]
 
 [[layer]]
 id = "strip"

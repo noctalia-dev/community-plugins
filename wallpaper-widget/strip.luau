@@ -7,9 +7,23 @@ local CARD_GAP = 3
 local CARD_SKEW = -0.066
 local BAR_SKEW = -0.3
 local BAR_HEIGHT = 34
+local BAR_FILL = "surface/0.92"
+local HINT_HEIGHT = 30
+local BAR_BUTTON_PADDING = 14
+local BAR_BUTTON_GAP = 4
+local BAR_NAME_HEIGHT = 24
+local BAR_NAME_ROOM = 300 -- the widest a name can be
 local SLIDE_TIME_MS = 80
 local FADE_TIME_MS = 45
 local MAX_SLIDE_CARDS = 4
+local ROW_GAP = 14
+local MAX_FOLDER_BUTTONS = 7
+
+-- The wheel is read from an invisible scroll area that starts far from both of its ends.
+local WHEEL_ROOM = 100000
+local SCROLL_INSET_X, SCROLL_INSET_Y = 4, 8 -- built into scroll areas
+local WHEEL_PAUSE_MS = 250
+local MIN_WHEEL_STEP = 56 -- what Noctalia scrolls per notch, at least
 
 local screenWidth, screenHeight = 1920, 1080
 for _, output in ipairs(noctalia.outputs()) do
@@ -17,10 +31,21 @@ for _, output in ipairs(noctalia.outputs()) do
     screenWidth, screenHeight = output.width, output.height
   end
 end
+-- The layer's own sizes are multiplied by the interface scale.
+local uiScale = tonumber(noctalia.getSetting("accessibility.ui_scale")) or 1
+screenWidth, screenHeight = screenWidth / uiScale, screenHeight / uiScale
+
 -- The middle card is 16:9 and leaves room for slices on narrow screens too.
 local wideWidth = math.floor(math.min(screenWidth * 0.463, screenHeight * 0.48 * 16 / 9))
 local cardHeight = math.floor(wideWidth * 9 / 16)
 local sliceWidth = math.max(48, math.floor(wideWidth * 0.113))
+
+local SORT_GLYPHS = { name = "sort-ascending-letters", newest = "clock", shuffle = "arrows-shuffle" }
+
+local showNames = noctalia.getConfig("show_names") ~= false
+local sideOpacity = math.clamp(tonumber(noctalia.getConfig("side_opacity")) or 100, 20, 100) / 100
+local dimAlpha = math.clamp(tonumber(noctalia.getConfig("background_dim")) or 35, 0, 90) / 100
+local dimFill = ("#000000%02x"):format(math.round(dimAlpha * 255))
 
 local view = nil
 local paths = {}
@@ -30,6 +55,8 @@ local position = 1
 local fade = 0
 local ticking = false
 local clickCount = 0
+local hovered = nil -- key of the button under the pointer
+local wheel = { offset = nil, base = nil, at = 0 }
 
 local render
 
@@ -68,6 +95,8 @@ local cardSkew = skewProps(CARD_SKEW)
 local barSkew = skewProps(BAR_SKEW)
 local uprightSkew = skewProps(-BAR_SKEW)
 
+-- Only the inner node has the final shape, so that is where clicks and hovering go. The outer
+-- one reaches above and below it and would block what is there: rows of these need `clip`.
 local function skewed(skew, props, innerProps, children)
   props.rotation = skew.outer
   props.scaleX = skew.scaleX
@@ -76,11 +105,15 @@ local function skewed(skew, props, innerProps, children)
   return ui.column(props, { ui.column(innerProps, children) })
 end
 
+local function cardWidth(place)
+  return sliceWidth + (wideWidth - sliceWidth) * math.max(0, 1 - math.abs(place - position))
+end
+
 local function card(place)
-  local path = paths[(place - 1) % #paths + 1]
+  local index = (place - 1) % #paths + 1
+  local path = paths[index]
   local distance = math.abs(place - position)
-  local openness = math.max(0, 1 - distance)
-  local width = sliceWidth + (wideWidth - sliceWidth) * openness
+  local width = cardWidth(place)
   local isMiddle = place == view.destination
   local isActive = path == view.current
 
@@ -92,6 +125,9 @@ local function card(place)
     thumb = thumbnails.find(path)
   end
 
+  -- Darker toward the edges of the screen: black behind the picture shines through it.
+  local shade = math.min(1, distance) * 0.18 + math.clamp(distance - 1, 0, 6) * 0.06
+
   local face
   if thumb then
     face = ui.image({
@@ -99,22 +135,85 @@ local function card(place)
       path = thumb,
       width = width,
       height = cardHeight,
+      opacity = 1 - shade,
       fit = "cover",
       radius = 12,
       borderWidth = (isMiddle or isActive) and 3 or 0,
       border = isMiddle and "primary" or isActive and "secondary" or nil,
     })
   else
-    face = ui.box({ key = "placeholder", width = width, height = cardHeight, radius = 12, fill = "surface_container" })
+    face = ui.box({ key = "placeholder", width = width, height = cardHeight, opacity = 1 - shade, radius = 12, fill = "surface_container" })
   end
 
   return skewed(cardSkew, {
     key = "card-" .. place,
     width = width,
     height = cardHeight,
-    opacity = math.max(0.3, 1 - math.max(0, distance - 1) * 0.09),
-    onClick = function() send("card", place) end,
-  }, { width = width, height = cardHeight }, { face })
+    opacity = 1 - (1 - sideOpacity) * math.min(1, distance),
+  }, {
+    width = width,
+    height = cardHeight,
+    radius = 12,
+    fill = shade > 0 and "#000000" or nil,
+  }, { face })
+end
+
+-- Reports whole wheel notches. The base moves along, and starts afresh after every pause.
+local function onWheel(offset)
+  offset = tonumber(offset) or 0
+  local now = noctalia.nowMs()
+  if not wheel.base or now - wheel.at > WHEEL_PAUSE_MS then
+    wheel.base = wheel.offset or offset
+  end
+  wheel.offset = offset
+  wheel.at = now
+  local notch = math.max(MIN_WHEEL_STEP, ((cardHeight - 2 * SCROLL_INSET_Y) * uiScale) ^ (2 / 3))
+  local steps = math.round((offset - wheel.base) / notch)
+  if steps ~= 0 then
+    wheel.base = wheel.base + steps * notch
+    send("step", steps)
+  end
+  render()
+end
+
+-- Lies over the cards and takes their clicks, because a wheel event only reaches the scroll
+-- area around whatever is under the pointer. The click targets follow its scrolling.
+local function inputArea(first, last, left)
+  local targets = {}
+  for place = first, last do
+    local width = cardWidth(place)
+    table.insert(targets, skewed(cardSkew, {
+      key = "target-" .. place,
+      width = width,
+      height = cardHeight,
+    }, {
+      width = width,
+      height = cardHeight,
+      onClick = function() send("card", place) end,
+    }, {}))
+  end
+  -- A scroll area has no size of its own; it fills this column.
+  return ui.column({
+    key = "input",
+    -- Wider than the screen, which leaves its scroll bar outside.
+    width = screenWidth + 60,
+    height = cardHeight,
+    translateY = -cardHeight,
+  }, {
+    ui.scroll({ key = "scroll", flexGrow = 1, onScroll = onWheel, revealKey = "targets" }, {
+      ui.box({ key = "above", width = 1, height = WHEEL_ROOM }),
+      ui.row({ key = "targets", height = cardHeight - 2 * SCROLL_INSET_Y }, {
+        ui.row({
+          key = "row",
+          gap = CARD_GAP,
+          height = cardHeight,
+          translateX = left - SCROLL_INSET_X,
+          translateY = (wheel.offset and wheel.offset / uiScale - WHEEL_ROOM or 0) - SCROLL_INSET_Y,
+        }, targets),
+      }),
+      ui.box({ key = "below", width = 1, height = WHEEL_ROOM }),
+    }),
+  })
 end
 
 local function cardRow()
@@ -129,60 +228,245 @@ local function cardRow()
     table.insert(cards, card(place))
   end
   local left = (screenWidth - wideWidth) / 2 - (position - first) * pitch
-  return ui.row({
-    key = "cards",
-    align = "center",
-    justify = "start",
-    gap = CARD_GAP,
-    height = cardHeight,
-    translateX = left,
-  }, cards)
-end
-
-local function barButton(key, text, glyph, selected, action, value)
-  local color = selected and "on_primary" or "on_surface"
-  local content = {}
-  if glyph then table.insert(content, ui.glyph({ key = "glyph", name = glyph, size = 15, color = color })) end
-  if text then
-    table.insert(content, ui.label({ key = "text", text = text, fontSize = 13, color = color, maxWidth = 260, maxLines = 1 }))
-  end
-  return skewed(barSkew, {
-    key = key,
-    height = BAR_HEIGHT,
-    onClick = function() send(action, value) end,
-  }, {
-    height = BAR_HEIGHT,
-    justify = "center",
-    paddingH = 16,
-    radius = 6,
-    fill = selected and "primary" or "surface/0.88",
-  }, {
-    skewed(uprightSkew, {}, {}, { ui.row({ align = "center", gap = 7 }, content) }),
+  return ui.column({ key = "carousel", width = screenWidth, height = cardHeight, align = "start", clip = true }, {
+    ui.row({ key = "cards", gap = CARD_GAP, height = cardHeight, translateX = left }, cards),
+    inputArea(first, last, left),
   })
 end
 
-local function bar()
-  local items = {}
+local function barButtonContent(button)
+  local color = button.selected and "on_primary" or "on_surface"
+  local content = {}
+  if button.glyph then
+    table.insert(content, ui.glyph({ key = "glyph", name = button.glyph, size = 16, color = color }))
+  end
+  if button.text then
+    table.insert(content, ui.label({
+      key = "text",
+      text = button.text,
+      fontSize = 13,
+      color = color,
+      maxWidth = 260,
+      maxLines = 1,
+    }))
+  end
+  return ui.row({ key = "content", align = "center", gap = 7 }, content)
+end
+
+-- Buttons without a text show their name above them while the pointer is on them.
+local function barButton(button)
+  return skewed(barSkew, {
+    key = button.key,
+    height = BAR_HEIGHT,
+  }, {
+    onClick = function() send(button.action, button.value) end,
+    onHover = button.name and function(state)
+      if state == "true" then
+        hovered = button.key
+      elseif hovered == button.key then
+        hovered = nil
+      end
+      render()
+    end or nil,
+    height = BAR_HEIGHT,
+    justify = "center",
+    paddingH = BAR_BUTTON_PADDING,
+    radius = 6,
+    fill = button.selected and "primary" or BAR_FILL,
+  }, {
+    skewed(uprightSkew, {}, {}, { barButtonContent(button) }),
+  })
+end
+
+-- Takes the clicks between its buttons, which would close the carousel otherwise.
+local function buttonRow(key, buttons)
+  return ui.row({ key = key, align = "center", justify = "center", height = BAR_HEIGHT }, {
+    ui.row({
+      key = "buttons",
+      align = "center",
+      gap = BAR_BUTTON_GAP,
+      height = BAR_HEIGHT,
+      paddingH = 8,
+      clip = true,
+      onClick = function() end,
+    }, buttons),
+  })
+end
+
+local function barGap(key)
+  return ui.box({ key = key, width = 10, height = 1 })
+end
+
+-- The buttons of the main bar; those with only a key are gaps.
+local function mainButtons()
+  local buttons = {}
+  local function add(button) table.insert(buttons, button) end
+
   if view.searching then
     local text = view.query ~= "" and view.query .. "▏" or tr("panel.search_placeholder")
-    table.insert(items, barButton("search", text, "search", true, "search"))
+    add({ key = "search", action = "search", glyph = "search", text = text, selected = true })
   elseif not view.isEmpty then
-    table.insert(items, barButton("search", tr("panel.search"), "search", false, "search"))
-    for _, mode in ipairs(sorting.MODES) do
-      table.insert(items, barButton("sort-" .. mode, tr("panel.sort_" .. mode), nil, view.sortMode == mode, "sort", mode))
+    add({ key = "search", action = "search", glyph = "search", name = tr("panel.search") })
+  end
+  if not view.isEmpty then
+    if #view.folders > 0 then
+      add({
+        key = "folders",
+        action = "folders",
+        glyph = "folder",
+        name = tr("panel.folders"),
+        selected = view.showFolders,
+      })
     end
   end
-  if view.canUndo then
-    table.insert(items, barButton("undo", tr("panel.undo"), "arrow-back-up", false, "undo"))
+  -- Search results are ordered by how well they match.
+  if not view.isEmpty and not view.searching then
+    add({ key = "sort-gap" })
+    for _, mode in ipairs(sorting.MODES) do
+      add({
+        key = "sort-" .. mode,
+        action = "sort",
+        value = mode,
+        glyph = SORT_GLYPHS[mode],
+        name = tr("panel.sort_" .. mode),
+        selected = view.sortMode == mode,
+      })
+    end
   end
   if #view.outputs > 1 then
-    table.insert(items, ui.box({ key = "output-gap", width = 14, height = 1 }))
-    table.insert(items, barButton("output-all", tr("panel.all_monitors"), nil, view.targetOutput == nil, "output", ""))
+    add({ key = "output-gap" })
+    add({ key = "output-all", action = "output", value = "", text = tr("panel.all_monitors"), selected = view.targetOutput == nil })
     for _, name in ipairs(view.outputs) do
-      table.insert(items, barButton("output-" .. name, name, nil, view.targetOutput == name, "output", name))
+      add({ key = "output-" .. name, action = "output", value = name, text = name, selected = view.targetOutput == name })
     end
   end
-  return ui.row({ key = "bar", align = "center", justify = "center", gap = 4, height = BAR_HEIGHT }, items)
+  add({ key = "end-gap" })
+  if view.canUndo then
+    add({ key = "undo", action = "undo", glyph = "arrow-back-up", name = tr("panel.undo") })
+  end
+  add({ key = "hints", action = "hints", glyph = "keyboard", name = tr("panel.hints"), selected = view.showHints })
+  return buttons
+end
+
+local function bar(buttons)
+  local items = {}
+  for _, button in ipairs(buttons) do
+    table.insert(items, button.action and barButton(button) or barGap(button.key))
+  end
+  return buttonRow("bar", items)
+end
+
+-- Nothing tells where a button ends up, so this repeats the bar invisibly to find the place.
+local function buttonName(buttons)
+  local hoveredButton = nil
+  for _, button in ipairs(buttons) do
+    if button.key == hovered and button.name then hoveredButton = button end
+  end
+  local items = {}
+  for _, button in ipairs(hoveredButton and buttons or {}) do
+    if not button.action then
+      table.insert(items, barGap(button.key))
+    else
+      local cell = {
+        ui.row({ key = "space", align = "center", height = BAR_NAME_HEIGHT, paddingH = BAR_BUTTON_PADDING, opacity = 0 }, {
+          barButtonContent(button),
+        }),
+      }
+      if button == hoveredButton then
+        -- Takes one pixel in the row, the name reaches over the neighbors.
+        cell[2] = ui.column({ key = "name", width = 1, height = BAR_NAME_HEIGHT, align = "start", translateY = -BAR_NAME_HEIGHT }, {
+          ui.row({ width = BAR_NAME_ROOM, height = BAR_NAME_HEIGHT, justify = "center", translateX = -BAR_NAME_ROOM / 2 }, {
+            ui.row({ key = "pill", align = "center", height = BAR_NAME_HEIGHT, paddingH = 12, radius = 12, fill = "surface/0.88" }, {
+              ui.label({ key = "text", text = button.name, fontSize = 12, color = "on_surface", maxLines = 1 }),
+            }),
+          }),
+        })
+      end
+      table.insert(items, ui.column({ key = button.key, align = "center", height = BAR_NAME_HEIGHT }, cell))
+    end
+  end
+  return ui.row({
+    key = "button-name",
+    align = "start",
+    justify = "center",
+    gap = BAR_BUTTON_GAP,
+    height = BAR_NAME_HEIGHT,
+  }, items)
+end
+
+-- Shows the folders around the selected one; arrows lead to those that do not fit.
+local function folderBar()
+  local folders = view.folders
+  local at = view.folder and table.find(folders, view.folder) or 0
+  local first = math.clamp(at - MAX_FOLDER_BUTTONS // 2, 1, math.max(1, #folders - MAX_FOLDER_BUTTONS + 1))
+  local last = math.min(#folders, first + MAX_FOLDER_BUTTONS - 1)
+  local items = {
+    barButton({ key = "folder-all", action = "folder", value = "", text = tr("panel.all_folders"), selected = at == 0 }),
+  }
+  if first > 1 then
+    table.insert(items, barButton({ key = "folder-back", action = "folder", value = folders[at - 1], glyph = "chevron-left" }))
+  end
+  for i = first, last do
+    table.insert(items, barButton({
+      key = "folder-" .. folders[i],
+      action = "folder",
+      value = folders[i],
+      text = folders[i],
+      selected = i == at,
+    }))
+  end
+  if last < #folders then
+    table.insert(items, barButton({
+      key = "folder-next",
+      action = "folder",
+      value = folders[math.max(at, last - MAX_FOLDER_BUTTONS // 2) + 1],
+      glyph = "chevron-right",
+    }))
+  end
+  return buttonRow("folder-bar", items)
+end
+
+-- A slanted label that matches the buttons. Its row has to clip, see `skewed`.
+local function tag(props, children)
+  return skewed(barSkew, { key = props.key, height = props.height }, {
+    height = props.height,
+    justify = "center",
+    paddingH = props.padding,
+    radius = 6,
+    fill = props.fill,
+    onClick = function() end, -- otherwise it counts as a click beside the strip
+  }, {
+    skewed(uprightSkew, {}, {}, children),
+  })
+end
+
+local function hintBar()
+  local hints = {
+    { "← →", "browse" },
+    { tr("hints.enter"), "apply" },
+    { tr("hints.space"), "random" },
+    { "/", "search" },
+    { "s", "sort" },
+  }
+  if #view.folders > 0 then table.insert(hints, { "d", "folder" }) end
+  if #view.outputs > 1 then table.insert(hints, { "m", "monitor" }) end
+  table.insert(hints, { "u", "undo" })
+  table.insert(hints, { tr("hints.escape"), "close" })
+
+  local items = {}
+  for _, hint in ipairs(hints) do
+    table.insert(items, ui.row({ key = hint[2], align = "center", gap = 6 }, {
+      ui.row({ key = "key", align = "center", paddingH = 6, paddingV = 1, radius = 4, fill = "on_surface/0.12" }, {
+        ui.label({ key = "text", text = hint[1], fontSize = 11, fontWeight = "bold", color = "on_surface" }),
+      }),
+      ui.label({ key = "text", text = tr("hints." .. hint[2]), fontSize = 12, color = "on_surface_variant" }),
+    }))
+  end
+  return ui.row({ key = "hint-bar", align = "center", justify = "center", height = HINT_HEIGHT, clip = true }, {
+    tag({ key = "tag", height = HINT_HEIGHT, padding = 18, fill = BAR_FILL }, {
+      ui.row({ key = "hints", align = "center", gap = 16 }, items),
+    }),
+  })
 end
 
 local function footer()
@@ -198,13 +482,22 @@ local function footer()
     table.insert(content, 1, ui.glyph({ key = "active", name = "check", size = 15, color = "primary" }))
   end
   return ui.row({ key = "footer", align = "center", justify = "center" }, {
-    ui.row({ align = "center", gap = 10, paddingH = 16, paddingV = 7, radius = 16, fill = "surface/0.88" }, content),
+    ui.row({
+      align = "center",
+      gap = 10,
+      paddingH = 16,
+      paddingV = 7,
+      radius = 16,
+      fill = "surface/0.88",
+      onClick = function() end, -- otherwise it counts as a click beside the strip
+    }, content),
   })
 end
 
 -- Fills the middle card's place, which also keeps the keyboard panel behind it hidden.
 local function message()
-  local key = view.isScanning and "panel.loading" or view.isEmpty and "panel.empty" or "panel.no_matches"
+  local key = view.isScanning and "panel.loading" or view.isEmpty and "panel.empty"
+    or "panel.no_matches"
   local lines = { ui.label({ key = "text", text = tr(key), fontSize = 15, color = "on_surface" }) }
   if key == "panel.empty" then
     table.insert(lines, ui.label({ key = "hint", text = tr("panel.empty_hint"), fontSize = 12, color = "on_surface_variant" }))
@@ -224,20 +517,24 @@ end
 
 render = function()
   if not view then return end
-  local children = { bar() }
+  local buttons = mainButtons()
+  local children = { buttonName(buttons), bar(buttons) }
+  if view.showFolders then table.insert(children, folderBar()) end
   if #paths == 0 or view.isScanning then
     table.insert(children, message())
   else
     table.insert(children, cardRow())
-    table.insert(children, footer())
+    if showNames then table.insert(children, footer()) end
   end
+  if view.showHints then table.insert(children, hintBar()) end
   layer.render(ui.column({
     key = "screen",
     width = screenWidth,
     height = screenHeight,
     justify = "center",
-    gap = 18,
+    gap = ROW_GAP,
     opacity = fade,
+    fill = dimFill,
     onClick = function() send("close") end,
   }, children))
 end
