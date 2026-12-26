@@ -64,9 +64,19 @@ function switcher.apply(path, output)
   end
 end
 
--- undoId comes from switcher.remember. The entry that calls this must define a global onNotificationAction(id, context) that
+-- Shows the wallpaper name in Noctalia's on-screen popup when that setting is on.
+function switcher.showOsd(path)
+  if noctalia.getConfig("osd_on_change") ~= true or not path or path == "" then return end
+  local filename = path:match("([^/]+)$") or path
+  local name = filename:gsub("%.%w+$", "")
+  noctalia.osd.show("photo", name)
+end
+
+-- Announces a change in the ways chosen in the settings. undoId comes from switcher.remember.
+-- The entry that calls this must define a global onNotificationAction(id, context) that
 -- forwards to switcher.handleAction.
-function switcher.notify(path, undoId)
+function switcher.announce(path, undoId)
+  switcher.showOsd(path)
   if noctalia.getConfig("notify_on_change") == false then return end
   local title = noctalia.tr("panel.title")
   local body = noctalia.tr("notify.switched")

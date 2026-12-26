@@ -58,6 +58,7 @@ Configure Wallpaper Widget in **Settings -> Plugins -> Wallpaper Widget**:
 | --- | --- | --- | --- |
 | `wallpaper_dir` | `folder` | *(empty)* | Path to your wallpapers directory. Leave empty to automatically use Noctalia's configured wallpaper folder. |
 | `notify_on_change` | `bool` | `true` | Send a desktop notification whenever the wallpaper is switched. |
+| `osd_on_change` | `bool` | `false` | Briefly show the wallpaper name in Noctalia's on-screen popup whenever the wallpaper is switched, including by scrolling on the bar widget. |
 | `close_on_apply` | `bool` | `false` | Automatically close the Wallpaper Widget carousel after applying a wallpaper. |
 
 ## License

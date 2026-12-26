@@ -63,7 +63,7 @@ local function stepCustom(delta)
     local total = #wallpapers
     if total == 0 then return end
     local index = currentIndex() or (delta > 0 and 0 or 1)
-    applyIndex((index - 1 + delta) % total + 1)
+    switcher.showOsd(applyIndex((index - 1 + delta) % total + 1))
   end)
 end
 
@@ -79,7 +79,7 @@ local function randomCustom()
       index = math.random(1, total)
     end
     local undoId = switcher.remember(switcher.snapshot())
-    switcher.notify(applyIndex(index), undoId)
+    switcher.announce(applyIndex(index), undoId)
   end)
 end
 
@@ -90,7 +90,7 @@ function onRightClick()
   end
   local undoId = switcher.remember(switcher.snapshot())
   noctalia.runAsync("noctalia msg wallpaper-random", function()
-    switcher.notify(library.currentWallpaper(), undoId)
+    switcher.announce(library.currentWallpaper(), undoId)
     updateTooltip()
   end)
 end
@@ -113,10 +113,12 @@ function onScroll(axis, steps, _startsGesture)
     stepCustom((steps or 0) > 0 and 1 or -1)
   elseif (steps or 0) > 0 then
     noctalia.runAsync("noctalia msg wallpaper-next", function()
+      switcher.showOsd(library.currentWallpaper())
       updateTooltip()
     end)
   else
     noctalia.runAsync("noctalia msg wallpaper-previous", function()
+      switcher.showOsd(library.currentWallpaper())
       updateTooltip()
     end)
   end

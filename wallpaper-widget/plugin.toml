@@ -1,6 +1,6 @@
 id = "ashur-d/wallpaper-widget"
 name = "Wallpaper Widget"
-version = "1.1.0"
+version = "1.2.0"
 plugin_api = 57
 author = "ashur-d"
 license = "MIT"
@@ -22,6 +22,13 @@ type = "bool"
 label_key = "settings.notify_on_change.label"
 description_key = "settings.notify_on_change.description"
 default = true
+
+[[setting]]
+key = "osd_on_change"
+type = "bool"
+label_key = "settings.osd_on_change.label"
+description_key = "settings.osd_on_change.description"
+default = false
 
 [[setting]]
 key = "close_on_apply"

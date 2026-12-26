@@ -166,7 +166,7 @@ local function applyWallpaper(path)
   currentWallpaper = path
   render()
   switcher.apply(path, targetOutput)
-  switcher.notify(path, undoId)
+  switcher.announce(path, undoId)
   if noctalia.getConfig("close_on_apply") == true then
     panel.close()
   end

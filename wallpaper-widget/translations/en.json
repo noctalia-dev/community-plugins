@@ -27,6 +27,10 @@
       "description": "Show a desktop notification when the wallpaper changes.",
       "label": "Notify on Change"
     },
+    "osd_on_change": {
+      "description": "Briefly show the wallpaper name in Noctalia's on-screen popup when the wallpaper changes.",
+      "label": "Popup on Change"
+    },
     "wallpaper_dir": {
       "description": "Path to your wallpapers folder. Leave empty to use Noctalia's configured wallpaper folder.",
       "label": "Wallpaper Directory"
