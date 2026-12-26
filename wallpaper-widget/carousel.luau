@@ -244,16 +244,6 @@ function carousel.toggleFilter(kind, value)
   refilter()
 end
 
-local function cycleColor()
-  if not carousel.canFilter() then return end
-  carousel.row = "filters"
-  local colors = carousel.filterOptions.color
-  local color = filters.choice.color
-  local at = color and table.find(colors, color) or 0
-  filters.choice.color = colors[at + 1]
-  refilter()
-end
-
 local function onAnalyzed()
   carousel.filterOptions = filters.options(carousel.all)
   if not carousel.isOpen then return end
@@ -620,14 +610,12 @@ function carousel.handleKey(chord, repeated)
     if not carousel.searching then carousel.requestTrash() end
   elseif chord == "v" then
     cycleLayout()
-  elseif chord == "l" then
+  elseif chord == "t" or chord == "l" then
     carousel.toggleRow("look")
   elseif chord == "e" then
     carousel.toggleRow("effects")
   elseif chord == "f" then
     carousel.toggleRow("filters")
-  elseif chord == "c" then
-    cycleColor()
   elseif chord == "s" then
     cycleSortMode()
   elseif chord == "u" then

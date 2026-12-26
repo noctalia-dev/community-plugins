@@ -501,6 +501,9 @@ local function barButtonContent(button)
       maxLines = 1,
     }))
   end
+  if button.endGlyph then
+    table.insert(content, ui.glyph({ key = "end-glyph", name = button.endGlyph, size = 14, color = color }))
+  end
   return ui.row({ key = "content", align = "center", gap = 7 }, content)
 end
 
@@ -513,6 +516,8 @@ local function barButton(button)
     border = button.palette and "primary" or "on_surface"
   elseif button.isActive and not button.selected then
     border = "primary"
+  elseif button.isShown then
+    border = "on_surface/0.35"
   end
   return skewed(barSkew, {
     key = button.key,
@@ -534,7 +539,7 @@ local function barButton(button)
     paddingH = not swatch and BAR_BUTTON_PADDING or nil,
     radius = 6,
     border = border,
-    borderWidth = border and (button.palette and 3 or 2) or nil,
+    borderWidth = border and (button.palette and 3 or button.isShown and 1 or 2) or nil,
     fill = swatch or button.selected and "primary" or button.isShown and "surface_variant" or BAR_FILL,
   }, {
     skewed(uprightSkew, {}, {}, { barButtonContent(button) }),
@@ -581,7 +586,7 @@ local function mainButtons()
 
   if view.searching then
     local text = view.query ~= "" and view.query .. "▏" or tr("panel.search_placeholder")
-    add({ key = "search", action = "search", glyph = "search", text = text, selected = true })
+    add({ key = "search", action = "search", glyph = "search", text = text, endGlyph = "x", selected = true })
   elseif not view.isEmpty then
     add({ key = "search", action = "search", glyph = "search", name = tr("panel.search") })
     -- Search results are ordered by how well they match.
@@ -592,7 +597,7 @@ local function mainButtons()
 
   if #paths > 0 then
     add({ key = "wallpaper-gap" })
-    addRowButton("look", "color-swatch", tr("panel.look"), next(view.look) ~= nil)
+    addRowButton("look", "palette", tr("panel.look"), next(view.look) ~= nil)
     if view.canFilter then addRowButton("effects", "wand", tr("panel.effects"), next(view.effects) ~= nil) end
     add({ key = "back", action = "back", glyph = "info-circle", name = tr("panel.details"), selected = view.back ~= nil })
     add({ key = "preview", action = "preview", glyph = "eye", name = tr("panel.preview") })
@@ -708,6 +713,7 @@ local function monitorBar()
   return buttonRow("monitor-bar", items)
 end
 
+-- Dimmed instead of hidden without anything to clear, so that the others don't move under the pointer.
 local function clearButton(row, isDimmed)
   return barButton({ key = "clear", action = "clear", value = row, glyph = "x", text = tr("panel.clear"), isDimmed = isDimmed })
 end
@@ -789,10 +795,8 @@ local function filterBar()
       }),
     }))
   end
-  if view.isFiltering then
-    table.insert(items, barGap("clear-gap"))
-    table.insert(items, clearButton("filters"))
-  end
+  table.insert(items, barGap("clear-gap"))
+  table.insert(items, clearButton("filters", not view.isFiltering))
   return buttonRow("filter-bar", items)
 end
 
@@ -824,14 +828,13 @@ local function lookBar()
       key = "kind-" .. kind,
       action = "palette-kind",
       value = kind,
-      glyph = kind == "wallpaper" and "photo" or "palette",
+      glyph = kind == "wallpaper" and "photo" or "color-swatch",
       text = tr("look.from_" .. kind),
       isShown = isShown,
       isDimmed = not isShown,
     }))
   end
   table.insert(choices, barGap("clear-gap", GROUP_GAP))
-  -- It stays, so that the others don't move under the pointer.
   table.insert(choices, clearButton("look", next(look) == nil))
 
   local options, hasMore = {}, false
@@ -898,11 +901,12 @@ local function effectsBar()
     table.insert(items, slantedLabel({ key = "saving", height = BAR_HEIGHT, padding = BAR_BUTTON_PADDING, fill = BAR_FILL }, {
       ui.label({ key = "text", text = tr("effects.saving"), fontSize = 13, color = "on_surface_variant" }),
     }))
-  elseif next(view.effects) then
+  else
+    local isDimmed = next(view.effects) == nil
     table.insert(items, barGap("save-gap"))
-    table.insert(items, barButton({ key = "save", action = "save", glyph = "device-floppy", text = tr("effects.save") }))
-    table.insert(items, barButton({ key = "save-apply", action = "save", value = "apply", glyph = "check", text = tr("effects.save_apply") }))
-    table.insert(items, clearButton("effects"))
+    table.insert(items, barButton({ key = "save", action = "save", glyph = "device-floppy", text = tr("effects.save"), isDimmed = isDimmed }))
+    table.insert(items, barButton({ key = "save-apply", action = "save", value = "apply", glyph = "check", text = tr("effects.save_apply"), isDimmed = isDimmed }))
+    table.insert(items, clearButton("effects", isDimmed))
   end
   return buttonRow("effects-bar", items)
 end
@@ -924,7 +928,6 @@ local function hintTag(hints)
 end
 
 local function hintBar()
-  local hasRoom = screenWidth >= 1500
   local hints = {}
   local function add(isShown, key, name)
     if isShown then table.insert(hints, { key, name }) end
@@ -937,14 +940,13 @@ local function hintBar()
   add(true, "s", "sort")
   add(#view.folders > 0, "d", "folder")
   add(view.canFilter, "f", "filter")
-  add(view.canFilter and hasRoom, "c", "color")
-  add(true, "l", "look")
+  add(true, "t", "look")
   add(view.canFilter, "e", "effects")
   add(true, "i", "details")
   add(true, "p", "preview")
   add(#view.outputs > 1, "m", "monitor")
-  add(hasRoom, "v", "layout")
-  add(hasRoom, "u", "undo")
+  add(true, "v", "layout")
+  add(view.canUndo, "u", "undo")
   add(true, tr("hints.escape"), "close")
 
   return ui.row({ key = "hint-bar", align = "center", justify = "center", height = HINT_HEIGHT, clip = true }, {

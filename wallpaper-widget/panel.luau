@@ -121,7 +121,8 @@ noctalia.state.watch("strip-click", function(click)
   elseif click.action == "settings" then
     noctalia.openSettings()
   elseif click.action == "folder" then
-    carousel.setFolder(click.value ~= "" and click.value or nil)
+    -- The same folder again goes back to all.
+    carousel.setFolder(click.value ~= "" and click.value ~= carousel.folder and click.value or nil)
   elseif click.action == "color" or click.action == "shape" or click.action == "size" then
     carousel.toggleFilter(click.action, click.value)
   elseif click.action == "hints" then
