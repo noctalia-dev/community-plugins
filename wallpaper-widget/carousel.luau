@@ -4,6 +4,8 @@ local analysis = require("./analysis.luau")
 local filters = require("./filters.luau")
 local history = require("./history.luau")
 local library = require("./library.luau")
+local looks = require("./looks.luau")
+local palettes = require("./palettes.luau")
 local sorting = require("./sorting.luau")
 local switcher = require("./switcher.luau")
 local thumbnails = require("./thumbnails.luau")
@@ -18,7 +20,7 @@ local carousel = {
   folders = {}, -- names of the folders that hold wallpapers
   folder = nil, -- the one shown, or nil for all wallpapers
   filterOptions = { color = {}, shape = {}, size = {} }, -- the filters worth offering
-  row = nil, -- the open row of buttons: "sort", "folders" or "filters"
+  row = nil, -- the open row of buttons: "sort", "folders", "filters" or "look"
   backOf = nil, -- path of the wallpaper whose card shows its back
   copied = nil, -- what was copied from the back: "file" or "path"
   isTrashArmed = false, -- whether the next request moves the wallpaper to the trash
@@ -333,6 +335,27 @@ function carousel.back()
   return back
 end
 
+-- key is "mode" or "style"; a value of nil goes back to the general theme.
+function carousel.setLook(key, value)
+  local selected = carousel.selectedWallpaper()
+  if not selected then return end
+  looks.set(selected.path, key, value)
+  if actions.isInUse(selected.path) then looks.follow(selected.path) end
+  hooks.render()
+end
+
+function carousel.look()
+  local selected = carousel.selectedWallpaper()
+  return selected and looks.of(selected.path) or {}
+end
+
+-- The colors of every style for the selected wallpaper, or nil while unknown or not shown.
+function carousel.palettes()
+  local selected = carousel.selectedWallpaper()
+  if carousel.row ~= "look" or not selected then return nil end
+  return palettes.get(selected.path, renderIfOpen)
+end
+
 function carousel.turnCard()
   local selected = carousel.selectedWallpaper()
   if not selected then return end
@@ -451,6 +474,8 @@ function carousel.handleKey(chord, repeated)
   elseif chord == "Delete" then
     -- While searching, the key is meant for the text.
     if not carousel.searching then carousel.requestTrash() end
+  elseif chord == "l" then
+    carousel.toggleRow("look")
   elseif chord == "f" then
     carousel.toggleRow("filters")
   elseif chord == "c" then

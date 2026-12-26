@@ -43,6 +43,9 @@ local function publish()
     isFiltering = filters.active(),
     back = carousel.back(),
     isPreviewing = carousel.isPreviewing,
+    look = carousel.look(),
+    palettes = carousel.palettes(),
+    isDark = noctalia.isDarkMode(),
     analyzed = analysis.checked,
     toAnalyze = analysis.total,
     showHints = hints.shown(),
@@ -108,6 +111,8 @@ noctalia.state.watch("strip-click", function(click)
     carousel.setTargetOutput(click.value ~= "" and click.value or nil)
   elseif click.action == "search" then
     if carousel.searching then carousel.closeSearch() else carousel.openSearch() end
+  elseif click.action == "mode" or click.action == "style" then
+    carousel.setLook(click.action, click.value ~= "" and click.value or nil)
   elseif click.action == "back" then
     carousel.turnCard()
   elseif click.action == "preview" then
@@ -132,6 +137,11 @@ function onKey(chord, pressed, repeated)
   else
     carousel.handleKey(chord, repeated)
   end
+end
+
+-- The theme changed; without this the script would start over.
+function onConfigChanged()
+  if carousel.isOpen then render() end
 end
 
 function onNotificationAction(id, context)

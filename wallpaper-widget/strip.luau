@@ -1,5 +1,6 @@
 -- Drawing side of the carousel: a see-through layer that shows what panel.luau publishes
 -- and sends clicks back.
+local looks = require("./looks.luau")
 local sorting = require("./sorting.luau")
 local thumbnails = require("./thumbnails.luau")
 
@@ -43,6 +44,8 @@ local cardHeight = math.floor(wideWidth * 9 / 16)
 local sliceWidth = math.max(48, math.floor(wideWidth * 0.113))
 
 local SWATCH_WIDTH = 32
+local PALETTE_WIDTH = 62
+local STYLE_NAME_WIDTH = 110
 local SWATCHES = {
   red = "#e5484d",
   orange = "#f0883e",
@@ -382,6 +385,13 @@ local function cardRow()
 end
 
 local function barButtonContent(button)
+  if button.palette then
+    local dots = {}
+    for _, role in ipairs({ "primary", "secondary", "tertiary" }) do
+      table.insert(dots, ui.box({ key = role, width = 11, height = 11, radius = 6, fill = button.palette[role] }))
+    end
+    return ui.row({ key = "dots", align = "center", gap = 4 }, dots)
+  end
   if button.swatch then
     return ui.glyph({ key = "check", name = "check", size = 16, color = button.selected and "#000000" or "#00000000" })
   end
@@ -405,6 +415,7 @@ end
 
 -- Buttons without a text show their name above them while the pointer is on them.
 local function barButton(button)
+  local swatch = button.swatch or button.palette and button.palette.surface
   return skewed(barSkew, {
     key = button.key,
     height = BAR_HEIGHT,
@@ -420,13 +431,13 @@ local function barButton(button)
     end or nil,
     height = BAR_HEIGHT,
     justify = "center",
-    align = button.swatch and "center" or nil,
-    width = button.swatch and SWATCH_WIDTH or nil,
-    paddingH = not button.swatch and BAR_BUTTON_PADDING or nil,
+    align = swatch and "center" or nil,
+    width = swatch and (button.palette and PALETTE_WIDTH or SWATCH_WIDTH) or nil,
+    paddingH = not swatch and BAR_BUTTON_PADDING or nil,
     radius = 6,
-    border = button.swatch and button.selected and "on_surface" or nil,
-    borderWidth = button.swatch and button.selected and 2 or nil,
-    fill = button.swatch or button.selected and "primary" or BAR_FILL,
+    border = swatch and button.selected and "on_surface" or nil,
+    borderWidth = swatch and button.selected and 2 or nil,
+    fill = swatch or button.selected and "primary" or BAR_FILL,
   }, {
     skewed(uprightSkew, {}, {}, { barButtonContent(button) }),
   })
@@ -475,6 +486,9 @@ local function mainButtons()
     end
     if view.canFilter then
       addRowButton("filters", "filter", tr("panel.filters"), view.isFiltering)
+    end
+    if #paths > 0 then
+      addRowButton("look", "color-swatch", tr("panel.look"), next(view.look) ~= nil)
     end
   end
   if #view.outputs > 1 then
@@ -639,6 +653,56 @@ local function filterBar()
   return buttonRow("filter-bar", items)
 end
 
+-- Stands in for the colors of a style until they are known.
+local UNKNOWN_PALETTE = { surface = BAR_FILL, primary = "on_surface/0.15", secondary = "on_surface/0.15", tertiary = "on_surface/0.15" }
+
+-- The look of the selected wallpaper. The styles show the colors they would make of it.
+local function lookBar()
+  local look = view.look
+  local items = { barButton({ key = "mode-", action = "mode", value = "", text = tr("look.default"), selected = look.mode == nil }) }
+  for _, mode in ipairs(looks.MODES) do
+    table.insert(items, barButton({
+      key = "mode-" .. mode,
+      action = "mode",
+      value = mode,
+      glyph = mode == "dark" and "moon" or "sun",
+      text = tr("look." .. mode),
+      selected = look.mode == mode,
+    }))
+  end
+  table.insert(items, barGap("style-gap"))
+  table.insert(items, barButton({ key = "style-", action = "style", value = "", text = tr("look.default"), selected = look.style == nil }))
+  local variant = look.mode or (view.isDark and "dark" or "light")
+  local shownStyle = look.style
+  for _, style in ipairs(looks.STYLES) do
+    local key = "style-" .. style
+    local colors = view.palettes and view.palettes[style]
+    if hovered == key then shownStyle = style end
+    table.insert(items, barButton({
+      key = key,
+      action = "style",
+      value = style,
+      name = tr("look." .. style),
+      palette = colors and colors[variant] or UNKNOWN_PALETTE,
+      selected = look.style == style,
+    }))
+  end
+  -- Always as wide, so that the buttons stay under the pointer.
+  table.insert(items, slantedLabel({ key = "style-name", height = BAR_HEIGHT, padding = BAR_BUTTON_PADDING, fill = BAR_FILL }, {
+    ui.row({ key = "text", width = STYLE_NAME_WIDTH }, {
+      ui.label({
+        key = "name",
+        text = tr(shownStyle and "look." .. shownStyle or "look.colors"),
+        fontSize = 13,
+        color = shownStyle and "on_surface" or "on_surface_variant",
+        maxWidth = STYLE_NAME_WIDTH,
+        maxLines = 1,
+      }),
+    }),
+  }))
+  return buttonRow("look-bar", items)
+end
+
 -- hints are pairs of a key and the name of what it does.
 local function hintTag(hints)
   local items = {}
@@ -668,6 +732,7 @@ local function hintBar()
     table.insert(hints, { "f", "filter" })
     table.insert(hints, { "c", "color" })
   end
+  table.insert(hints, { "l", "look" })
   if #view.outputs > 1 then table.insert(hints, { "m", "monitor" }) end
   table.insert(hints, { "i", "details" })
   table.insert(hints, { "p", "preview" })
@@ -726,7 +791,7 @@ local function message()
   })
 end
 
-local ROWS = { sort = sortBar, folders = folderBar, filters = filterBar }
+local ROWS = { sort = sortBar, folders = folderBar, filters = filterBar, look = lookBar }
 
 -- The selected wallpaper on the whole screen, with its thumbnail until it is loaded.
 local function preview()

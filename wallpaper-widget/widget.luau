@@ -1,4 +1,5 @@
 local library = require("./library.luau")
+local looks = require("./looks.luau")
 local switcher = require("./switcher.luau")
 
 local wallpapers = {}
@@ -21,7 +22,27 @@ local function updateTooltip(activePath)
   })
 end
 
+local shownPaths = nil -- output name -> wallpaper
+
+-- Notices wallpapers that were changed anywhere, also by Noctalia itself.
+local function followChanges()
+  local paths, changed = {}, nil
+  for _, output in ipairs(noctalia.outputs()) do
+    local path = output.name and noctalia.wallpaperPath(output.name)
+    if path and path ~= "" then
+      paths[output.name] = path
+      if shownPaths and shownPaths[output.name] and shownPaths[output.name] ~= path then changed = path end
+    end
+  end
+  shownPaths = paths
+  if changed then looks.follow(changed) end
+end
+
+-- Without this the script would start over whenever the theme changes.
+function onConfigChanged() end
+
 function update()
+  followChanges()
   barWidget.setGlyph("image")
   updateTooltip()
 end
