@@ -1,7 +1,5 @@
 #!/bin/sh
 # focus.sh PID [MULTIPLEXER]: bring the terminal running Claude session PID to the front.
-# - zellij (MULTIPLEXER is "zellij", and ZELLIJ_SESSION_NAME / ZELLIJ_PANE_ID in the session's
-#   environment): focus the session's pane, then the window showing its zellij session.
 # - kitty outside tmux (KITTY_PID / KITTY_WINDOW_ID in the session's environment, and kitty remote
 #   control enabled): jump to the exact tab/split, then focus that kitty OS window.
 # - tmux (TMUX / TMUX_PANE in the session's environment): select the session's pane in a tmux
