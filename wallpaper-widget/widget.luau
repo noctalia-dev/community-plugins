@@ -1,29 +1,14 @@
+local library = require("./library.luau")
+
+local wallpapers = {}
+
 local function tr(key, args)
   return noctalia.tr(key, args)
 end
 
-local function getCurrentWallpaper()
-  if noctalia.wallpaperPath then
-    local out = noctalia.focusedOutputName and noctalia.focusedOutputName()
-    if out then
-      local path = noctalia.wallpaperPath(out)
-      if path and path ~= "" then return path end
-    end
-    if noctalia.outputs then
-      for _, o in ipairs(noctalia.outputs()) do
-        if o.name then
-          local path = noctalia.wallpaperPath(o.name)
-          if path and path ~= "" then return path end
-        end
-      end
-    end
-  end
-  return nil
-end
-
-local function updateTooltip()
+local function updateTooltip(activePath)
   local current = ""
-  local active = getCurrentWallpaper()
+  local active = activePath or library.currentWallpaper()
   if active and active ~= "" then
     current = active:match("([^/]+)$") or active
   end
@@ -44,17 +29,75 @@ function onClick()
   noctalia.togglePanel("ashur-d/wallpaper-widget:hub")
 end
 
-function onRightClick()
-  noctalia.runAsync("noctalia msg wallpaper-random", function()
-    if noctalia.getConfig("notify_on_change") ~= false then
-      local active = getCurrentWallpaper()
-      local fname = active and (active:match("([^/]+)$") or active) or ""
-      if fname ~= "" then
-        noctalia.notify(tr("panel.title"), tr("notify.switched") .. ": " .. fname)
-      else
-        noctalia.notify(tr("panel.title"), tr("notify.switched"))
-      end
+local function notifySwitched(path)
+  if noctalia.getConfig("notify_on_change") == false then return end
+  local fname = path and (path:match("([^/]+)$") or path) or ""
+  if fname ~= "" then
+    noctalia.notify(tr("panel.title"), tr("notify.switched") .. ": " .. fname)
+  else
+    noctalia.notify(tr("panel.title"), tr("notify.switched"))
+  end
+end
+
+local function withWallpapers(callback)
+  if #wallpapers > 0 and not library.isStale() then
+    callback()
+    return
+  end
+  library.load(function(list)
+    wallpapers = list
+    callback()
+  end)
+end
+
+local function currentIndex()
+  local active = library.currentWallpaper()
+  for i, wp in ipairs(wallpapers) do
+    if wp.path == active then return i end
+  end
+  return nil
+end
+
+local function applyIndex(index)
+  local path = wallpapers[index].path
+  noctalia.setWallpaper(path)
+  updateTooltip(path)
+  return path
+end
+
+-- Noctalia's own commands only know its configured folder, so a folder chosen in this
+-- plugin's settings is stepped through here.
+local function stepCustom(delta)
+  withWallpapers(function()
+    local total = #wallpapers
+    if total == 0 then return end
+    local index = currentIndex() or (delta > 0 and 0 or 1)
+    applyIndex((index - 1 + delta) % total + 1)
+  end)
+end
+
+local function randomCustom()
+  withWallpapers(function()
+    local total = #wallpapers
+    if total == 0 then return end
+    local current = currentIndex()
+    local index
+    if current and total > 1 then
+      index = (current - 1 + math.random(1, total - 1)) % total + 1
+    else
+      index = math.random(1, total)
     end
+    notifySwitched(applyIndex(index))
+  end)
+end
+
+function onRightClick()
+  if library.customDirectory() then
+    randomCustom()
+    return
+  end
+  noctalia.runAsync("noctalia msg wallpaper-random", function()
+    notifySwitched(library.currentWallpaper())
     updateTooltip()
   end)
 end
@@ -69,7 +112,9 @@ function onScroll(axis, steps, _startsGesture)
   end
   lastScrollTime = now
 
-  if (steps or 0) > 0 then
+  if library.customDirectory() then
+    stepCustom((steps or 0) > 0 and 1 or -1)
+  elseif (steps or 0) > 0 then
     noctalia.runAsync("noctalia msg wallpaper-next", function()
       updateTooltip()
     end)

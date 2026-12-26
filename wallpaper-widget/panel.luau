@@ -1,14 +1,13 @@
+local library = require("./library.luau")
+local thumbnails = require("./thumbnails.luau")
+
 local selectedIndex = 1
 local displayedIndex = 1
 local allWallpapers = {}
 local currentWallpaper = ""
 local isScanning = false
 local navToken = 0
-local generatingPending = {}
-local batchRunning = false
 local isOpen = false
-local scannedRootDir = nil
-local scannedDirMtimes = {}
 
 math.randomseed(math.floor((os.clock() * 1000000) % 2147483647) + os.time())
 
@@ -20,204 +19,14 @@ local function shellQuote(s)
   return "'" .. s:gsub("'", "'\\''") .. "'"
 end
 
-local function makeSortKey(s)
-  local lower = s:lower()
-  return lower:gsub("%d+", function(n)
-    return string.format("%08d", tonumber(n) or 0)
-  end)
-end
-
-local home = noctalia.getenv("HOME") or "~"
-local xdgCache = noctalia.getenv("XDG_CACHE_HOME")
-local cacheDir = (xdgCache and xdgCache ~= "" and xdgCache or (home .. "/.cache")) .. "/noctalia/wallpaper-widget/thumbnails"
-
-local cacheDirPrepared = false
-local function ensureCacheDir()
-  if cacheDirPrepared then return end
-  cacheDirPrepared = true
-  if not noctalia.fileExists(cacheDir) then
-    noctalia.runAsync("mkdir -p " .. shellQuote(cacheDir))
-  end
-end
-
-local function getThumbPath(wallpaperPath)
-  local h = 2166136261
-  for i = 1, #wallpaperPath do
-    h = bit32.bxor(h, string.byte(wallpaperPath, i))
-    local lo = bit32.band(h, 0xFFFF) * 16777619
-    local hi = bit32.band(bit32.rshift(h, 16), 0xFFFF) * 16777619
-    h = bit32.band(lo + bit32.lshift(hi, 16), 0xFFFFFFFF)
-  end
-  local base = wallpaperPath:match("([^/]+)%.[^.]+$") or "wp"
-  local safeBase = base:gsub("[^%w_%-]", "_"):sub(1, 24)
-  return string.format("%s/%s_%08x.jpg", cacheDir, safeBase, h)
-end
-
-local function makeGenerateCmd(src, dst)
-  return string.format(
-    "[ -d %s ] || mkdir -p %s; if command -v magick >/dev/null 2>&1; then nice -n 19 magick %s -thumbnail 512x288\\> %s >/dev/null 2>&1; elif command -v convert >/dev/null 2>&1; then nice -n 19 convert %s -thumbnail 512x288\\> %s >/dev/null 2>&1; elif command -v ffmpeg >/dev/null 2>&1; then nice -n 19 ffmpeg -y -i %s -vf \"scale=512:288:force_original_aspect_ratio=decrease\" %s >/dev/null 2>&1; fi",
-    shellQuote(cacheDir), shellQuote(cacheDir),
-    shellQuote(src), shellQuote(dst),
-    shellQuote(src), shellQuote(dst),
-    shellQuote(src), shellQuote(dst)
-  )
-end
-
 local render
 
+local function renderIfOpen()
+  if isOpen and render then render() end
+end
+
 local function resolveDisplayPath(originalPath)
-  if not originalPath or originalPath == "" then return originalPath end
-  ensureCacheDir()
-  local thumb = getThumbPath(originalPath)
-  if noctalia.fileExists(thumb) then
-    return thumb
-  end
-
-  if not generatingPending[originalPath] then
-    generatingPending[originalPath] = true
-    local cmd = makeGenerateCmd(originalPath, thumb)
-    noctalia.runAsync(cmd, function()
-      generatingPending[originalPath] = nil
-      if isOpen and noctalia.fileExists(thumb) and render then
-        render()
-      end
-    end)
-  end
-
-  return originalPath
-end
-
-local function triggerBatchThumbnails()
-  if batchRunning or #allWallpapers == 0 then return end
-  ensureCacheDir()
-
-  local missing = {}
-  for _, wp in ipairs(allWallpapers) do
-    local thumb = getThumbPath(wp.path)
-    if not noctalia.fileExists(thumb) then
-      table.insert(missing, { src = wp.path, dst = thumb })
-    end
-  end
-
-  if #missing == 0 then return end
-  batchRunning = true
-
-  local chunkSize = 25
-  local chunkIndex = 1
-
-  local function processNextChunk()
-    if chunkIndex > #missing then
-      batchRunning = false
-      return
-    end
-
-    local scriptParts = {
-      "[ -d " .. shellQuote(cacheDir) .. " ] || mkdir -p " .. shellQuote(cacheDir) .. "; ",
-      "if command -v magick >/dev/null 2>&1; then GEN=magick; ",
-      "elif command -v convert >/dev/null 2>&1; then GEN=convert; ",
-      "elif command -v ffmpeg >/dev/null 2>&1; then GEN=ffmpeg; ",
-      "else exit 0; fi; ",
-      "gen() { if [ ! -f \"$2\" ]; then if [ \"$GEN\" = \"ffmpeg\" ]; then nice -n 19 ffmpeg -y -i \"$1\" -vf \"scale=512:288:force_original_aspect_ratio=decrease\" \"$2\" >/dev/null 2>&1; else nice -n 19 \"$GEN\" \"$1\" -thumbnail 512x288\\> \"$2\" >/dev/null 2>&1; fi; fi; }; ",
-    }
-
-    local chunkEnd = math.min(chunkIndex + chunkSize - 1, #missing)
-    for i = chunkIndex, chunkEnd do
-      local item = missing[i]
-      table.insert(scriptParts, string.format("gen %s %s; ", shellQuote(item.src), shellQuote(item.dst)))
-    end
-
-    chunkIndex = chunkEnd + 1
-    local batchCmd = table.concat(scriptParts)
-
-    noctalia.runAsync(batchCmd, function()
-      if isOpen and render then
-        render()
-      end
-      processNextChunk()
-    end)
-  end
-
-  processNextChunk()
-end
-
-local function getWallpaperDir()
-  local configured = noctalia.getConfig("wallpaper_dir")
-  if type(configured) == "string" and configured ~= "" then
-    return noctalia.expandPath(configured)
-  end
-  if noctalia.wallpaperDirectory then
-    local ok, d = pcall(function() return noctalia.wallpaperDirectory() end)
-    if ok and type(d) == "string" and d ~= "" then
-      return d
-    end
-  end
-  return home .. "/Pictures/wallpapers"
-end
-
-local function isImage(name)
-  local lower = name:lower()
-  return lower:match("%.png$") ~= nil
-      or lower:match("%.jpg$") ~= nil
-      or lower:match("%.jpeg$") ~= nil
-      or lower:match("%.webp$") ~= nil
-end
-
-local function getCurrentWallpaper()
-  if noctalia.wallpaperPath then
-    local out = noctalia.focusedOutputName and noctalia.focusedOutputName()
-    if out then
-      local path = noctalia.wallpaperPath(out)
-      if path and path ~= "" then return path end
-    end
-    if noctalia.outputs then
-      for _, o in ipairs(noctalia.outputs()) do
-        if o.name then
-          local path = noctalia.wallpaperPath(o.name)
-          if path and path ~= "" then return path end
-        end
-      end
-    end
-  end
-  return nil
-end
-
-local function scanDirRecursive(dir, list, depth)
-  if depth > 2 then return end
-  local dirInfo = noctalia.fileInfo(dir)
-  if dirInfo then
-    scannedDirMtimes[dir] = dirInfo.mtime
-  end
-  local entries = noctalia.listDir(dir)
-  if not entries then return end
-
-  for _, name in ipairs(entries) do
-    if name ~= "." and name ~= ".." and not name:match("^%.") then
-      local fullPath = dir .. "/" .. name
-      if isImage(name) then
-        local cleanName = name:gsub("%.%w+$", "")
-        table.insert(list, {
-          path = fullPath,
-          name = cleanName,
-          filename = name,
-          sortKey = makeSortKey(cleanName),
-        })
-      else
-        local info = noctalia.fileInfo(fullPath)
-        if info and info.isDir then
-          scanDirRecursive(fullPath, list, depth + 1)
-        end
-      end
-    end
-  end
-end
-
-local function wallpaperDirsChanged()
-  if getWallpaperDir() ~= scannedRootDir then return true end
-  for dirPath, scannedMtime in pairs(scannedDirMtimes) do
-    local dirInfo = noctalia.fileInfo(dirPath)
-    if not dirInfo or dirInfo.mtime ~= scannedMtime then return true end
-  end
-  return false
+  return thumbnails.resolve(originalPath, renderIfOpen)
 end
 
 local function getDisplayedWallpaperAt(offset)
@@ -246,7 +55,7 @@ local function syncSelectedIndexToActive()
 end
 
 local function refreshActiveWallpaper(callback)
-  local active = getCurrentWallpaper()
+  local active = library.currentWallpaper()
   if active and active ~= "" then
     currentWallpaper = active
     if callback then callback() end
@@ -261,73 +70,19 @@ local function refreshActiveWallpaper(callback)
   end, 1500)
 end
 
-local function loadWallpapers(forceRescan)
-  if not forceRescan and #allWallpapers > 0 then
-    local active = getCurrentWallpaper()
-    if active and active ~= "" then
-      currentWallpaper = active
-      syncSelectedIndexToActive()
-    end
-    triggerBatchThumbnails()
-    render()
-    return
-  end
-
+local function loadWallpapers()
   isScanning = true
-  local dir = getWallpaperDir()
-  local list = {}
-
-  scannedRootDir = dir
-  scannedDirMtimes = {}
-  scanDirRecursive(dir, list, 0)
-
-  if #list == 0 then
-    local cmd = "find " .. shellQuote(dir) .. " -type f \\( -iname '*.png' -o -iname '*.jpg' -o -iname '*.jpeg' -o -iname '*.webp' \\) 2>/dev/null"
-    noctalia.runAsync(cmd, function(result)
-      isScanning = false
-      if result and result.exitCode == 0 and result.stdout then
-        local fallbackList = {}
-        for line in result.stdout:gmatch("[^\n]+") do
-          local fname = line:match("([^/]+)$") or line
-          local cname = fname:gsub("%.%w+$", "")
-          table.insert(fallbackList, {
-            path = line,
-            name = cname,
-            filename = fname,
-            sortKey = makeSortKey(cname),
-          })
-        end
-        table.sort(fallbackList, function(a, b)
-          return a.sortKey < b.sortKey
-        end)
-        allWallpapers = fallbackList
-        clampIndices()
-        triggerBatchThumbnails()
-      else
-        allWallpapers = {}
-      end
-      refreshActiveWallpaper(function()
-        syncSelectedIndexToActive()
-        if isOpen and render then
-          render()
-        end
-      end)
-    end, 4000)
-  else
-    table.sort(list, function(a, b)
-      return a.sortKey < b.sortKey
-    end)
+  library.load(function(list)
+    isScanning = false
     allWallpapers = list
     clampIndices()
-    isScanning = false
-    triggerBatchThumbnails()
+    thumbnails.generateAll(allWallpapers, renderIfOpen)
     refreshActiveWallpaper(function()
       syncSelectedIndexToActive()
-      if isOpen and render then
-        render()
-      end
+      renderIfOpen()
     end)
-  end
+  end)
+  if isScanning then renderIfOpen() end
 end
 
 local function applyWallpaper(path)
@@ -382,9 +137,9 @@ local function cardsCached(centerIdx)
   if total == 0 then return true end
   local leftIdx = ((centerIdx - 2 + total) % total) + 1
   local rightIdx = (centerIdx % total) + 1
-  return noctalia.fileExists(getThumbPath(allWallpapers[centerIdx].path))
-     and noctalia.fileExists(getThumbPath(allWallpapers[leftIdx].path))
-     and noctalia.fileExists(getThumbPath(allWallpapers[rightIdx].path))
+  return thumbnails.isCached(allWallpapers[centerIdx].path)
+     and thumbnails.isCached(allWallpapers[leftIdx].path)
+     and thumbnails.isCached(allWallpapers[rightIdx].path)
 end
 
 local function scheduleDisplay()
@@ -430,7 +185,7 @@ render = function()
   end
 
   if #allWallpapers == 0 then
-    local dir = getWallpaperDir()
+    local dir = library.directory()
     panel.render(ui.column({
       align = "center",
       justify = "center",
@@ -590,35 +345,20 @@ function onKey(chord, pressed)
   end
 end
 
-local lastScrollTime = 0
-
-function onScroll(axis, steps, _startsGesture)
-  if axis ~= "vertical" then return end
-  if #allWallpapers == 0 then return end
-  local now = os.clock()
-  if now - lastScrollTime < 0.12 then return end
-  lastScrollTime = now
-
-  if (steps or 0) > 0 then
-    stepSelection(1)
-  else
-    stepSelection(-1)
-  end
-end
-
 function onOpen(_context)
   isOpen = true
-  local active = getCurrentWallpaper()
+  thumbnails.refresh()
+  local active = library.currentWallpaper()
   if active and active ~= "" then
     currentWallpaper = active
     syncSelectedIndexToActive()
   end
 
-  if #allWallpapers > 0 and not wallpaperDirsChanged() then
+  if #allWallpapers > 0 and not library.isStale() then
     displayedIndex = selectedIndex
     render()
   else
-    loadWallpapers(true)
+    loadWallpapers()
   end
 end
 
@@ -626,4 +366,4 @@ function onClose()
   isOpen = false
 end
 
-loadWallpapers(false)
+loadWallpapers()

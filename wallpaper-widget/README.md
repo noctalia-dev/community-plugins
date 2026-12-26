@@ -32,7 +32,8 @@ noctalia msg panel-toggle ashur-d/wallpaper-widget:hub
 Add the `widget` entry to your Noctalia bar:
 - **Left click**: Toggles the Wallpaper Widget carousel panel.
 - **Right click**: Immediately picks and applies a random wallpaper.
-- **Scroll wheel up / down**: Cycles to the next or previous wallpaper.
+- **Scroll wheel down / up**: Cycles to the next or previous wallpaper.
+- **Custom folder**: When `wallpaper_dir` is set, right click and scrolling use that folder, like the carousel.
 - **Tooltip**: Displays the currently active wallpaper filename and control tips.
 
 ### Control Center Shortcut
@@ -41,7 +42,7 @@ Add the `toggle` shortcut to your Control Center to toggle the widget panel with
 
 ### Performance & Background Thumbnail Caching
 
-Wallpaper Widget automatically generates and caches downscaled 512x288 thumbnails in `~/.cache/noctalia/wallpaper-widget/thumbnails/` for buttery-smooth 60 FPS carousel navigation:
+Wallpaper Widget automatically generates and caches downscaled thumbnails (up to 960x540) in `~/.cache/noctalia/wallpaper-widget/thumbnails/` for buttery-smooth 60 FPS carousel navigation:
 - **Low-Priority Background Processing**: Runs thumbnail jobs in the background with `nice -n 19` so your desktop compositor and user input never hitch.
 - **Auto-Detection**: Automatically detects `magick` (ImageMagick 7), `convert` (ImageMagick 6), or `ffmpeg`.
 - **Graceful Fallback**: If none of these image utilities are installed, Wallpaper Widget falls back to original wallpaper files with zero required dependencies.
