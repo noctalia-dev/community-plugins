@@ -1,4 +1,5 @@
 local library = require("./library.luau")
+local switcher = require("./switcher.luau")
 
 local wallpapers = {}
 
@@ -29,16 +30,6 @@ function onClick()
   noctalia.togglePanel("ashur-d/wallpaper-widget:hub")
 end
 
-local function notifySwitched(path)
-  if noctalia.getConfig("notify_on_change") == false then return end
-  local fname = path and (path:match("([^/]+)$") or path) or ""
-  if fname ~= "" then
-    noctalia.notify(tr("panel.title"), tr("notify.switched") .. ": " .. fname)
-  else
-    noctalia.notify(tr("panel.title"), tr("notify.switched"))
-  end
-end
-
 local function withWallpapers(callback)
   if #wallpapers > 0 and not library.isStale() then
     callback()
@@ -60,7 +51,7 @@ end
 
 local function applyIndex(index)
   local path = wallpapers[index].path
-  noctalia.setWallpaper(path)
+  switcher.apply(path)
   updateTooltip(path)
   return path
 end
@@ -87,7 +78,8 @@ local function randomCustom()
     else
       index = math.random(1, total)
     end
-    notifySwitched(applyIndex(index))
+    local undoId = switcher.remember(switcher.snapshot())
+    switcher.notify(applyIndex(index), undoId)
   end)
 end
 
@@ -96,10 +88,15 @@ function onRightClick()
     randomCustom()
     return
   end
+  local undoId = switcher.remember(switcher.snapshot())
   noctalia.runAsync("noctalia msg wallpaper-random", function()
-    notifySwitched(library.currentWallpaper())
+    switcher.notify(library.currentWallpaper(), undoId)
     updateTooltip()
   end)
+end
+
+function onNotificationAction(id, context)
+  switcher.handleAction(id, context)
 end
 
 local lastScrollTime = 0

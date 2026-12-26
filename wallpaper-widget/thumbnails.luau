@@ -41,6 +41,7 @@ done
 local tool = nil
 local toolChecked = false
 local pathCache = {}
+local ready = {} -- thumbnails already seen on disk, so sliding does not check again
 local pending = {}
 local failed = {}
 local batchToken = 0
@@ -121,21 +122,28 @@ end
 -- Looks at files and tools afresh, for example each time the panel opens.
 function thumbnails.refresh()
   pathCache = {}
+  ready = {}
   toolChecked = false
 end
 
-function thumbnails.isCached(wallpaperPath)
+-- Returns the thumbnail, or nil while none exists.
+function thumbnails.find(wallpaperPath)
   local thumb = thumbPath(wallpaperPath)
-  return thumb ~= nil and noctalia.fileExists(thumb)
+  if not thumb then return nil end
+  if not ready[thumb] then
+    if not noctalia.fileExists(thumb) then return nil end
+    ready[thumb] = true
+  end
+  return thumb
 end
 
 -- Returns the thumbnail, or the original image while none exists. onReady runs once a
 -- thumbnail requested by this call has been handled.
 function thumbnails.resolve(wallpaperPath, onReady)
+  local existing = thumbnails.find(wallpaperPath)
+  if existing then return existing end
   local thumb = thumbPath(wallpaperPath)
-  if not thumb then return wallpaperPath end
-  if noctalia.fileExists(thumb) then return thumb end
-  if findTool() and needsThumb(thumb) then
+  if thumb and findTool() and needsThumb(thumb) then
     generate({ { src = wallpaperPath, dst = thumb } }, onReady)
   end
   return wallpaperPath

@@ -1,7 +1,7 @@
 id = "ashur-d/wallpaper-widget"
 name = "Wallpaper Widget"
-version = "1.0.4"
-plugin_api = 43
+version = "1.1.0"
+plugin_api = 57
 author = "ashur-d"
 license = "MIT"
 icon = "image"
@@ -34,12 +34,12 @@ default = false
 id = "hub"
 entry = "panel.luau"
 width = 1160
-height = 420
+height = 464
 placement = "floating"
 position = "center"
 dismiss_on_outside_click = true
 keyboard_focus = "exclusive"
-capture_keys = ["Left", "Right", "Up", "Down", "Return", "Escape", "Space"]
+capture_keys = ["Left", "Right", "Up", "Down", "Return", "Space", "slash", "m", "u"]
 
 [[widget]]
 id = "widget"

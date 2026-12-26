@@ -1,14 +1,22 @@
 {
   "notify": {
-    "switched": "Wallpaper Switched"
+    "switched": "Wallpaper Switched",
+    "undo": "Undo"
   },
   "panel": {
     "active": "ACTIVE",
+    "all_monitors": "All monitors",
     "empty": "No wallpapers found in directory.",
     "empty_hint": "Add images (.png, .jpg, .jpeg, .webp) to your wallpapers folder.",
-    "hint": "←  →  ↑  ↓ to browse   ·   Enter to apply   ·   Space for random   ·   Esc to close",
+    "hint": "←  →  to browse   ·   Enter to apply   ·   Space for random   ·   / to search   ·   Esc to close",
+    "hint_search": "Type to filter   ·   ←  →  to browse   ·   Enter to apply   ·   Esc to close",
     "loading": "Loading wallpapers...",
-    "title": "Wallpaper Widget"
+    "no_matches": "No wallpapers match your search.",
+    "search": "Search",
+    "search_close": "Clear search",
+    "search_placeholder": "Search wallpapers",
+    "title": "Wallpaper Widget",
+    "undo": "Undo"
   },
   "settings": {
     "close_on_apply": {
