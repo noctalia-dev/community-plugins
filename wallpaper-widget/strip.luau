@@ -40,6 +40,19 @@ local wideWidth = math.floor(math.min(screenWidth * 0.463, screenHeight * 0.48 *
 local cardHeight = math.floor(wideWidth * 9 / 16)
 local sliceWidth = math.max(48, math.floor(wideWidth * 0.113))
 
+local SWATCH_WIDTH = 32
+local SWATCHES = {
+  red = "#e5484d",
+  orange = "#f0883e",
+  yellow = "#f2cc3d",
+  green = "#46a758",
+  teal = "#2ab7a9",
+  blue = "#3b82f6",
+  purple = "#8e5bd9",
+  pink = "#e35cb0",
+  gray = "#8b8d98",
+}
+
 local SORT_GLYPHS = { name = "sort-ascending-letters", newest = "clock", shuffle = "arrows-shuffle" }
 
 local showNames = noctalia.getConfig("show_names") ~= false
@@ -235,6 +248,9 @@ local function cardRow()
 end
 
 local function barButtonContent(button)
+  if button.swatch then
+    return ui.glyph({ key = "check", name = "check", size = 16, color = button.selected and "#000000" or "#00000000" })
+  end
   local color = button.selected and "on_primary" or "on_surface"
   local content = {}
   if button.glyph then
@@ -270,9 +286,13 @@ local function barButton(button)
     end or nil,
     height = BAR_HEIGHT,
     justify = "center",
-    paddingH = BAR_BUTTON_PADDING,
+    align = button.swatch and "center" or nil,
+    width = button.swatch and SWATCH_WIDTH or nil,
+    paddingH = not button.swatch and BAR_BUTTON_PADDING or nil,
     radius = 6,
-    fill = button.selected and "primary" or BAR_FILL,
+    border = button.swatch and button.selected and "on_surface" or nil,
+    borderWidth = button.swatch and button.selected and 2 or nil,
+    fill = button.swatch or button.selected and "primary" or BAR_FILL,
   }, {
     skewed(uprightSkew, {}, {}, { barButtonContent(button) }),
   })
@@ -316,6 +336,15 @@ local function mainButtons()
         glyph = "folder",
         name = tr("panel.folders"),
         selected = view.showFolders,
+      })
+    end
+    if view.canFilter then
+      add({
+        key = "filters",
+        action = "filters",
+        glyph = "filter",
+        name = tr("panel.filters"),
+        selected = view.showFilters,
       })
     end
   end
@@ -440,6 +469,36 @@ local function tag(props, children)
   })
 end
 
+local function filterBar()
+  local items = {}
+  for _, kind in ipairs({ "color", "shape", "size" }) do
+    local options = view.filterOptions[kind]
+    if #options > 0 and #items > 0 then table.insert(items, barGap(kind .. "-gap")) end
+    for _, value in ipairs(options) do
+      table.insert(items, barButton({
+        key = kind .. "-" .. value,
+        action = kind,
+        value = value,
+        swatch = kind == "color" and SWATCHES[value] or nil,
+        text = kind ~= "color" and tr("filters." .. value) or nil,
+        selected = view.filters[kind] == value,
+      }))
+    end
+  end
+  if view.analyzed < view.toAnalyze or view.toAnalyze == 0 then
+    if #items > 0 then table.insert(items, barGap("progress-gap")) end
+    table.insert(items, tag({ key = "progress", height = BAR_HEIGHT, padding = BAR_BUTTON_PADDING, fill = BAR_FILL }, {
+      ui.label({
+        key = "text",
+        text = noctalia.tr("filters.checking", { done = view.analyzed, total = view.toAnalyze }),
+        fontSize = 12,
+        color = "on_surface_variant",
+      }),
+    }))
+  end
+  return buttonRow("filter-bar", items)
+end
+
 local function hintBar()
   local hints = {
     { "← →", "browse" },
@@ -449,6 +508,10 @@ local function hintBar()
     { "s", "sort" },
   }
   if #view.folders > 0 then table.insert(hints, { "d", "folder" }) end
+  if view.canFilter then
+    table.insert(hints, { "f", "filter" })
+    table.insert(hints, { "c", "color" })
+  end
   if #view.outputs > 1 then table.insert(hints, { "m", "monitor" }) end
   table.insert(hints, { "u", "undo" })
   table.insert(hints, { tr("hints.escape"), "close" })
@@ -511,6 +574,7 @@ local function message()
       radius = 12,
       fill = "surface_container",
       gap = 6,
+      onClick = function() end,
     }, lines),
   })
 end
@@ -520,6 +584,7 @@ render = function()
   local buttons = mainButtons()
   local children = { buttonName(buttons), bar(buttons) }
   if view.showFolders then table.insert(children, folderBar()) end
+  if view.showFilters then table.insert(children, filterBar()) end
   if #paths == 0 or view.isScanning then
     table.insert(children, message())
   else

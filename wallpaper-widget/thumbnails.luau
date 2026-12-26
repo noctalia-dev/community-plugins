@@ -47,13 +47,15 @@ local thumbWidth = nil
 local tool = nil
 local toolChecked = false
 local pathCache = {}
+local keyCache = {}
 local folderHashes = {}
 local ready = {} -- thumbnails already seen on disk, so sliding does not check again
 local pending = {}
 local failed = {}
 local batchToken = 0
 
-local function findTool()
+-- The image tool in use, or nil when none is installed.
+function thumbnails.tool()
   if not toolChecked then
     toolChecked = true
     tool = nil
@@ -107,21 +109,30 @@ local function hashPath(path)
   return hashOnto(folderHash, filename)
 end
 
--- The name includes size and modification time, so a replaced image gets a new thumbnail.
-local function thumbPath(wallpaperPath)
-  local cached = pathCache[wallpaperPath]
+-- Identifies the content of an image. It includes size and modification time, so a replaced
+-- image gets a new thumbnail.
+function thumbnails.key(wallpaperPath)
+  local cached = keyCache[wallpaperPath]
   if cached then return cached end
   local info = noctalia.fileInfo(wallpaperPath)
   if not info then return nil end
-  local base = wallpaperPath:match("([^/]+)%.[^.]+$") or "wp"
-  local safeBase = base:gsub("[^%w_%-]", "_"):sub(1, 24)
   -- Rounded because the reported time varies slightly between calls.
   local mtime = math.floor((info.mtime or 0) + 0.5)
+  local key = string.format("%08x_%d-%d", hashPath(wallpaperPath), info.size or 0, mtime)
+  keyCache[wallpaperPath] = key
+  return key
+end
+
+local function thumbPath(wallpaperPath)
+  local cached = pathCache[wallpaperPath]
+  if cached then return cached end
+  local key = thumbnails.key(wallpaperPath)
+  if not key then return nil end
+  local base = wallpaperPath:match("([^/]+)%.[^.]+$") or "wp"
+  local safeBase = base:gsub("[^%w_%-]", "_"):sub(1, 24)
   local width = targetWidth()
   local sizeSuffix = width ~= BASE_WIDTH and "-" .. width or ""
-  local path = string.format(
-    "%s/%s_%08x_%d-%d%s.jpg", cacheDir, safeBase, hashPath(wallpaperPath), info.size or 0, mtime, sizeSuffix
-  )
+  local path = string.format("%s/%s_%s%s.jpg", cacheDir, safeBase, key, sizeSuffix)
   pathCache[wallpaperPath] = path
   return path
 end
@@ -160,6 +171,7 @@ end
 -- Looks at files and tools afresh, for example each time the panel opens.
 function thumbnails.refresh()
   pathCache = {}
+  keyCache = {}
   ready = {}
   toolChecked = false
   thumbWidth = nil
@@ -182,20 +194,21 @@ function thumbnails.resolve(wallpaperPath, onReady)
   local existing = thumbnails.find(wallpaperPath)
   if existing then return existing end
   local thumb = thumbPath(wallpaperPath)
-  if thumb and findTool() and needsThumb(thumb) then
+  if thumb and thumbnails.tool() and needsThumb(thumb) then
     generate({ { src = wallpaperPath, dst = thumb } }, onReady)
   end
   return wallpaperPath
 end
 
 -- Generates missing thumbnails in the background. A new call replaces the previous batch.
-function thumbnails.generateAll(wallpapers, onProgress)
+-- onReady gets the number of wallpapers, from the start of the list, that are done.
+function thumbnails.generateAll(wallpapers, onProgress, onReady)
   batchToken = batchToken + 1
   local token = batchToken
   local cursor = 1
 
   local function step()
-    if token ~= batchToken or not findTool() then return end
+    if token ~= batchToken or not thumbnails.tool() then return end
     local missing = {}
     local stopAt = os.clock() + STEP_SECONDS
     while cursor <= #wallpapers and #missing < BATCH_SIZE and os.clock() < stopAt do
@@ -208,12 +221,15 @@ function thumbnails.generateAll(wallpapers, onProgress)
     end
 
     if #missing > 0 then
+      local done = cursor - 1
       generate(missing, function()
         onProgress()
+        if token == batchToken then onReady(done) end
         step()
       end)
-    elseif cursor <= #wallpapers then
-      noctalia.runAsync({ "true" }, step)
+    else
+      onReady(cursor - 1)
+      if cursor <= #wallpapers then noctalia.runAsync({ "true" }, step) end
     end
   end
 

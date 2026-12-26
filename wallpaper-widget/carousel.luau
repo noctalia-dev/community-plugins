@@ -1,4 +1,6 @@
 -- What the carousel shows and does. Drawing is left to the entry that uses it.
+local analysis = require("./analysis.luau")
+local filters = require("./filters.luau")
 local library = require("./library.luau")
 local sorting = require("./sorting.luau")
 local switcher = require("./switcher.luau")
@@ -14,6 +16,8 @@ local carousel = {
   folders = {}, -- names of the folders that hold wallpapers
   folder = nil, -- the one shown, or nil for all wallpapers
   showFolders = false,
+  filterOptions = { color = {}, shape = {}, size = {} }, -- the filters worth offering
+  showFilters = false,
   searching = false,
   query = "",
   searchKey = 0, -- changes for every search, so that each one starts with a fresh input
@@ -89,7 +93,7 @@ local function cycleTargetOutput()
 end
 
 local function passesFilters(wp)
-  return carousel.folder == nil or wp.folder == carousel.folder
+  return (carousel.folder == nil or wp.folder == carousel.folder) and filters.passes(wp.path)
 end
 
 -- Shows what passes the filters. With a search text only its matches, best first.
@@ -169,6 +173,47 @@ local function cycleFolder()
   carousel.setFolder(carousel.folders[at + 1])
 end
 
+-- Without an image tool nothing is known about the wallpapers.
+function carousel.canFilter()
+  return #carousel.all > 0 and thumbnails.tool() ~= nil
+end
+
+function carousel.toggleFilters()
+  if not carousel.canFilter() then return end
+  carousel.showFilters = not carousel.showFilters
+  if not carousel.showFilters and filters.active() then
+    filters.clear()
+    refilter()
+  else
+    hooks.render()
+  end
+end
+
+function carousel.toggleFilter(kind, value)
+  filters.toggle(kind, value)
+  refilter()
+end
+
+local function cycleColor()
+  if not carousel.canFilter() then return end
+  carousel.showFilters = true
+  local colors = carousel.filterOptions.color
+  local color = filters.choice.color
+  local at = color and table.find(colors, color) or 0
+  filters.choice.color = colors[at + 1]
+  refilter()
+end
+
+local function onAnalyzed()
+  carousel.filterOptions = filters.options(carousel.all)
+  if not carousel.isOpen then return end
+  if filters.active() then
+    refilter()
+  elseif carousel.showFilters then
+    hooks.render()
+  end
+end
+
 local function collectFolders()
   local seen = {}
   carousel.folders = {}
@@ -205,7 +250,8 @@ function carousel.load()
     ordered = sorting.sorted(carousel.all)
     refreshCurrentWallpaper()
     applyFilter(carousel.current)
-    thumbnails.generateAll(carousel.all, renderIfOpen)
+    analysis.start(carousel.all, onAnalyzed)
+    thumbnails.generateAll(carousel.all, renderIfOpen, analysis.continueTo)
     renderIfOpen()
   end)
   if carousel.isScanning then renderIfOpen() end
@@ -288,6 +334,10 @@ function carousel.handleKey(chord, repeated)
     cycleTargetOutput()
   elseif chord == "d" then
     cycleFolder()
+  elseif chord == "f" then
+    carousel.toggleFilters()
+  elseif chord == "c" then
+    cycleColor()
   elseif chord == "s" then
     cycleSortMode()
   elseif chord == "u" then
@@ -305,6 +355,8 @@ function carousel.open()
   carousel.query = ""
   carousel.folder = nil
   carousel.showFolders = false
+  filters.clear()
+  carousel.showFilters = false
   thumbnails.refresh()
   if carousel.targetOutput and not table.find(carousel.outputNames(), carousel.targetOutput) then
     carousel.targetOutput = nil

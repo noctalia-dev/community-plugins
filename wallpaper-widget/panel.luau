@@ -1,7 +1,9 @@
 -- Keyboard side of the carousel. Layers are see-through but receive no key chords, so
 -- this small panel stays hidden behind the middle card, holds the keyboard focus and runs the
 -- carousel, while strip.luau draws it.
+local analysis = require("./analysis.luau")
 local carousel = require("./carousel.luau")
+local filters = require("./filters.luau")
 local hints = require("./hints.luau")
 local sorting = require("./sorting.luau")
 local switcher = require("./switcher.luau")
@@ -35,6 +37,12 @@ local function publish()
     folders = carousel.folders,
     folder = carousel.folder,
     showFolders = carousel.showFolders,
+    canFilter = carousel.canFilter(),
+    showFilters = carousel.showFilters,
+    filterOptions = carousel.filterOptions,
+    filters = filters.choice,
+    analyzed = analysis.checked,
+    toAnalyze = analysis.total,
     showHints = hints.shown(),
     searching = carousel.searching,
     query = carousel.query,
@@ -88,6 +96,10 @@ noctalia.state.watch("strip-click", function(click)
     carousel.toggleFolders()
   elseif click.action == "folder" then
     carousel.setFolder(click.value ~= "" and click.value or nil)
+  elseif click.action == "filters" then
+    carousel.toggleFilters()
+  elseif click.action == "color" or click.action == "shape" or click.action == "size" then
+    carousel.toggleFilter(click.action, click.value)
   elseif click.action == "hints" then
     toggleHints()
   elseif click.action == "sort" then
