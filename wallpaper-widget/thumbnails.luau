@@ -8,8 +8,8 @@ local cacheDir = (xdgCache and xdgCache ~= "" and xdgCache or (home .. "/.cache"
 -- runAsync stops a command after 5 seconds unless told otherwise; 60 seconds is its maximum.
 local GENERATE_TIMEOUT_MS = 60000
 local BATCH_SIZE = 10
--- Wallpapers checked per callback, so a large collection stays within the script time budget.
-local CHECKS_PER_STEP = 100
+-- How long one callback looks for missing thumbnails. Noctalia stops callbacks after 25 ms.
+local STEP_SECONDS = 0.008
 
 -- Arguments: tool, then source/destination pairs. Each thumbnail covers 960x540 without
 -- enlarging small images, and is moved into place only once complete. Older thumbnails of
@@ -41,6 +41,7 @@ done
 local tool = nil
 local toolChecked = false
 local pathCache = {}
+local folderHashes = {}
 local pending = {}
 local failed = {}
 local batchToken = 0
@@ -59,15 +60,26 @@ local function findTool()
   return tool
 end
 
-local function hashPath(path)
-  local h = 2166136261
-  for i = 1, #path do
-    h = bit32.bxor(h, string.byte(path, i))
+local function hashOnto(h, text)
+  for i = 1, #text do
+    h = bit32.bxor(h, string.byte(text, i))
     local lo = bit32.band(h, 0xFFFF) * 16777619
     local hi = bit32.band(bit32.rshift(h, 16), 0xFFFF) * 16777619
     h = bit32.band(lo + bit32.lshift(hi, 16), 0xFFFFFFFF)
   end
   return h
+end
+
+-- The hash runs from left to right, so what a folder contributes is computed only once.
+local function hashPath(path)
+  local folder, filename = path:match("^(.*/)([^/]*)$")
+  if not folder then folder, filename = "", path end
+  local folderHash = folderHashes[folder]
+  if not folderHash then
+    folderHash = hashOnto(2166136261, folder)
+    folderHashes[folder] = folderHash
+  end
+  return hashOnto(folderHash, filename)
 end
 
 -- The name includes size and modification time, so a replaced image gets a new thumbnail.
@@ -150,8 +162,8 @@ function thumbnails.generateAll(wallpapers, onProgress)
   local function step()
     if token ~= batchToken or not findTool() then return end
     local missing = {}
-    local lastCheck = math.min(cursor + CHECKS_PER_STEP - 1, #wallpapers)
-    while cursor <= lastCheck and #missing < BATCH_SIZE do
+    local stopAt = os.clock() + STEP_SECONDS
+    while cursor <= #wallpapers and #missing < BATCH_SIZE and os.clock() < stopAt do
       local src = wallpapers[cursor].path
       local thumb = thumbPath(src)
       if thumb and needsThumb(thumb) then
@@ -170,7 +182,8 @@ function thumbnails.generateAll(wallpapers, onProgress)
     end
   end
 
-  step()
+  -- Not at once, because the caller has just spent time on scanning the folder.
+  noctalia.runAsync({ "true" }, step)
 end
 
 return thumbnails
