@@ -1,0 +1,58 @@
+{
+  "settings": {
+    "respect_desktop_widgets": {
+      "label": "Follow Desktop Widgets Toggle",
+      "description": "Automatically hide the desktop overlay when Noctalia's Desktop Widgets toggle is turned off."
+    },
+    "overlay_enabled": {
+      "label": "Enable Desktop Overlay",
+      "description": "Show the active Widget Maker preset as a full-screen overlay over your wallpaper."
+    },
+    "active_preset": {
+      "label": "Active Preset ID",
+      "description": "Preset ID rendered on the desktop overlay (default: swiss-lab)."
+    },
+    "gpu_monitoring": {
+      "label": "GPU Monitoring",
+      "description": "Enable live GPU usage, temperature, and VRAM telemetry tokens (may wake discrete GPUs)."
+    },
+    "refresh_ms": {
+      "label": "Refresh Interval (ms)",
+      "description": "How often system telemetry tokens refresh on the desktop overlay."
+    },
+    "show_seconds": {
+      "label": "Show Seconds",
+      "description": "Include seconds in default clock tokens and trigger per-second updates."
+    },
+    "use_24h": {
+      "label": "24-Hour Clock",
+      "description": "Format time tokens in 24-hour format instead of 12-hour format."
+    },
+    "custom_font_path": {
+      "label": "Custom Font File",
+      "description": "Optional absolute or plugin-relative path to a .ttf or .otf font loaded via Noctalia."
+    }
+  },
+  "desktop": {
+    "preset_id": {
+      "label": "Preset ID",
+      "description": "ID of the built-in or custom preset to render in this desktop widget tile."
+    },
+    "show_background": {
+      "label": "Show Background",
+      "description": "Render a container background behind the widget elements."
+    },
+    "background_color": {
+      "label": "Background Color",
+      "description": "Theme color role (e.g. surface_container/0.86) or hex color."
+    },
+    "corner_radius": {
+      "label": "Corner Radius",
+      "description": "Corner radius in pixels when background is enabled."
+    },
+    "padding": {
+      "label": "Padding",
+      "description": "Inner padding in pixels for the desktop widget tile."
+    }
+  }
+}
