@@ -14,6 +14,19 @@
     "trash": "Move to trash",
     "trash_failed": "The wallpaper could not be moved to the trash."
   },
+  "effects": {
+    "blur": "Blur",
+    "dim": "Dim",
+    "grayscale": "Grayscale",
+    "mirror": "Mirror",
+    "pixelate": "Pixelate",
+    "save": "Save",
+    "save_apply": "Save and apply",
+    "save_failed": "The new wallpaper could not be saved.",
+    "saving": "Saving…",
+    "vignette": "Vignette",
+    "warm": "Warm"
+  },
   "filters": {
     "1080p": "1080p+",
     "1440p": "1440p+",
@@ -30,6 +43,7 @@
     "close": "Close",
     "color": "Color",
     "details": "Details",
+    "effects": "Effects",
     "enter": "Enter",
     "escape": "Esc",
     "filter": "Filter",
@@ -68,6 +82,7 @@
     "all": "All",
     "all_monitors": "All monitors",
     "details": "Details",
+    "effects": "Effects",
     "empty": "No wallpapers found in directory.",
     "empty_hint": "Add images to your wallpapers folder.",
     "filters": "Filters",

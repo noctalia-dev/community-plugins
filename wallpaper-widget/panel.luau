@@ -3,6 +3,7 @@
 -- carousel, while strip.luau draws it.
 local analysis = require("./analysis.luau")
 local carousel = require("./carousel.luau")
+local effects = require("./effects.luau")
 local filters = require("./filters.luau")
 local hints = require("./hints.luau")
 local sorting = require("./sorting.luau")
@@ -43,6 +44,9 @@ local function publish()
     isFiltering = filters.active(),
     back = carousel.back(),
     isPreviewing = carousel.isPreviewing,
+    effects = effects.levels,
+    effectImage = carousel.effectImage(),
+    isSaving = effects.isSaving,
     look = carousel.look(),
     palettes = carousel.palettes(),
     isDark = noctalia.isDarkMode(),
@@ -91,7 +95,7 @@ noctalia.state.watch("strip-click", function(click)
   if click.action == "card" then
     if #carousel.wallpapers == 0 then return end
     if click.value == carousel.destination then
-      carousel.applyWallpaper(carousel.wallpapers[carousel.indexAt(click.value)].path)
+      carousel.applySelected()
     else
       carousel.slideTo(click.value)
     end
@@ -113,6 +117,10 @@ noctalia.state.watch("strip-click", function(click)
     if carousel.searching then carousel.closeSearch() else carousel.openSearch() end
   elseif click.action == "mode" or click.action == "style" then
     carousel.setLook(click.action, click.value ~= "" and click.value or nil)
+  elseif click.action == "effect" then
+    carousel.cycleEffect(click.value)
+  elseif click.action == "save" then
+    carousel.saveEffects(click.value == "apply")
   elseif click.action == "back" then
     carousel.turnCard()
   elseif click.action == "preview" then

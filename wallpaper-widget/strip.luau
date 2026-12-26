@@ -1,5 +1,6 @@
 -- Drawing side of the carousel: a see-through layer that shows what panel.luau publishes
 -- and sends clicks back.
+local effects = require("./effects.luau")
 local looks = require("./looks.luau")
 local sorting = require("./sorting.luau")
 local thumbnails = require("./thumbnails.luau")
@@ -153,6 +154,8 @@ local function card(place)
   else
     thumb = thumbnails.find(path)
   end
+
+  if isMiddle and view.effectImage then thumb = view.effectImage end
 
   -- Darker toward the edges of the screen: black behind the picture shines through it.
   local shade = math.min(1, distance) * 0.18 + math.clamp(distance - 1, 0, 6) * 0.06
@@ -435,8 +438,8 @@ local function barButton(button)
     width = swatch and (button.palette and PALETTE_WIDTH or SWATCH_WIDTH) or nil,
     paddingH = not swatch and BAR_BUTTON_PADDING or nil,
     radius = 6,
-    border = swatch and button.selected and "on_surface" or nil,
-    borderWidth = swatch and button.selected and 2 or nil,
+    border = swatch and button.selected and (button.palette and "primary" or "on_surface") or nil,
+    borderWidth = swatch and button.selected and (button.palette and 3 or 2) or nil,
     fill = swatch or button.selected and "primary" or BAR_FILL,
   }, {
     skewed(uprightSkew, {}, {}, { barButtonContent(button) }),
@@ -489,6 +492,7 @@ local function mainButtons()
     end
     if #paths > 0 then
       addRowButton("look", "color-swatch", tr("panel.look"), next(view.look) ~= nil)
+      if view.canFilter then addRowButton("effects", "wand", tr("panel.effects"), next(view.effects) ~= nil) end
     end
   end
   if #view.outputs > 1 then
@@ -703,6 +707,31 @@ local function lookBar()
   return buttonRow("look-bar", items)
 end
 
+local function effectsBar()
+  local items = {}
+  for _, name in ipairs(effects.NAMES) do
+    local level = view.effects[name]
+    table.insert(items, barButton({
+      key = "effect-" .. name,
+      action = "effect",
+      value = name,
+      text = tr("effects." .. name) .. (level and level > 1 and " " .. level or ""),
+      selected = level ~= nil,
+    }))
+  end
+  if view.isSaving then
+    table.insert(items, barGap("save-gap"))
+    table.insert(items, slantedLabel({ key = "saving", height = BAR_HEIGHT, padding = BAR_BUTTON_PADDING, fill = BAR_FILL }, {
+      ui.label({ key = "text", text = tr("effects.saving"), fontSize = 13, color = "on_surface_variant" }),
+    }))
+  elseif next(view.effects) then
+    table.insert(items, barGap("save-gap"))
+    table.insert(items, barButton({ key = "save", action = "save", glyph = "device-floppy", text = tr("effects.save") }))
+    table.insert(items, barButton({ key = "save-apply", action = "save", value = "apply", glyph = "check", text = tr("effects.save_apply") }))
+  end
+  return buttonRow("effects-bar", items)
+end
+
 -- hints are pairs of a key and the name of what it does.
 local function hintTag(hints)
   local items = {}
@@ -720,6 +749,7 @@ local function hintTag(hints)
 end
 
 local function hintBar()
+  local hasRoom = screenWidth >= 1500
   local hints = {
     { "← →", "browse" },
     { tr("hints.enter"), "apply" },
@@ -730,13 +760,14 @@ local function hintBar()
   if #view.folders > 0 then table.insert(hints, { "d", "folder" }) end
   if view.canFilter then
     table.insert(hints, { "f", "filter" })
-    table.insert(hints, { "c", "color" })
+    if hasRoom then table.insert(hints, { "c", "color" }) end
   end
   table.insert(hints, { "l", "look" })
+  if view.canFilter then table.insert(hints, { "e", "effects" }) end
   if #view.outputs > 1 then table.insert(hints, { "m", "monitor" }) end
   table.insert(hints, { "i", "details" })
   table.insert(hints, { "p", "preview" })
-  table.insert(hints, { "u", "undo" })
+  if hasRoom then table.insert(hints, { "u", "undo" }) end
   table.insert(hints, { tr("hints.escape"), "close" })
 
   return ui.row({ key = "hint-bar", align = "center", justify = "center", height = HINT_HEIGHT, clip = true }, {
@@ -791,13 +822,14 @@ local function message()
   })
 end
 
-local ROWS = { sort = sortBar, folders = folderBar, filters = filterBar, look = lookBar }
+local ROWS = { sort = sortBar, folders = folderBar, filters = filterBar, look = lookBar, effects = effectsBar }
 
 -- The selected wallpaper on the whole screen, with its thumbnail until it is loaded.
 local function preview()
   local path = paths[(view.destination - 1) % #paths + 1]
   local layers = {}
-  for _, source in ipairs({ thumbnails.find(path) or path, path }) do
+  local sources = view.effectImage and { view.effectImage } or { thumbnails.find(path) or path, path }
+  for _, source in ipairs(sources) do
     table.insert(layers, ui.image({
       key = "image-" .. #layers .. source,
       path = source,
@@ -812,7 +844,7 @@ local function preview()
     width = screenWidth,
     height = HINT_HEIGHT,
     justify = "center",
-    translateY = -screenHeight - HINT_HEIGHT - 40,
+    translateY = -(#sources - 1) * screenHeight - HINT_HEIGHT - 40,
   }, { hintTag({ { "← →", "browse" }, { tr("hints.enter"), "apply" }, { "p", "back" } }) }))
   return ui.column({
     key = "preview",
