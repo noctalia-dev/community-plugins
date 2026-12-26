@@ -1,0 +1,176 @@
+-- Thumbnail cache: names, background generation, and failure tracking.
+local thumbnails = {}
+
+local home = noctalia.getenv("HOME") or "~"
+local xdgCache = noctalia.getenv("XDG_CACHE_HOME")
+local cacheDir = (xdgCache and xdgCache ~= "" and xdgCache or (home .. "/.cache")) .. "/noctalia/wallpaper-widget/thumbnails"
+
+-- runAsync stops a command after 5 seconds unless told otherwise; 60 seconds is its maximum.
+local GENERATE_TIMEOUT_MS = 60000
+local BATCH_SIZE = 10
+-- Wallpapers checked per callback, so a large collection stays within the script time budget.
+local CHECKS_PER_STEP = 100
+
+-- Arguments: tool, then source/destination pairs. Each thumbnail covers 960x540 without
+-- enlarging small images, and is moved into place only once complete. Older thumbnails of
+-- the same wallpaper are removed. ImageMagick reads stdin so that special characters in
+-- file names are not interpreted, and [0] picks the first frame of animated images.
+local GENERATE_SCRIPT = [==[
+tool=$1; shift
+tmp=
+trap 'rm -f "$tmp"; exit 1' TERM INT HUP
+while [ $# -ge 2 ]; do
+  src=$1; dst=$2; shift 2
+  [ -f "$dst" ] && continue
+  mkdir -p "${dst%/*}" || exit 1
+  tmp="$dst.$$.tmp"
+  if [ "$tool" = ffmpeg ]; then
+    nice -n 19 ffmpeg -nostdin -v error -y -i "file:$src" -frames:v 1 -vf "scale=w='if(gt(iw/ih,16/9),-2,min(960,iw))':h='if(gt(iw/ih,16/9),min(540,ih),-2)',crop=w='min(960,iw)':h='min(540,ih)'" -q:v 3 -f mjpeg "$tmp"
+  else
+    nice -n 19 "$tool" '-[0]' -thumbnail '960x540^>' -gravity center -crop 960x540+0+0 +repage -quality 88 "jpg:$tmp" < "$src"
+  fi >/dev/null 2>&1
+  if [ $? -eq 0 ] && [ -s "$tmp" ]; then
+    rm -f "${dst%_*}.jpg" "${dst%_*}"_*.jpg
+    mv -f "$tmp" "$dst"
+  else
+    rm -f "$tmp"
+  fi
+done
+]==]
+
+local tool = nil
+local toolChecked = false
+local pathCache = {}
+local pending = {}
+local failed = {}
+local batchToken = 0
+
+local function findTool()
+  if not toolChecked then
+    toolChecked = true
+    tool = nil
+    for _, name in ipairs({ "magick", "convert", "ffmpeg" }) do
+      if noctalia.commandExists(name) then
+        tool = name
+        break
+      end
+    end
+  end
+  return tool
+end
+
+local function hashPath(path)
+  local h = 2166136261
+  for i = 1, #path do
+    h = bit32.bxor(h, string.byte(path, i))
+    local lo = bit32.band(h, 0xFFFF) * 16777619
+    local hi = bit32.band(bit32.rshift(h, 16), 0xFFFF) * 16777619
+    h = bit32.band(lo + bit32.lshift(hi, 16), 0xFFFFFFFF)
+  end
+  return h
+end
+
+-- The name includes size and modification time, so a replaced image gets a new thumbnail.
+local function thumbPath(wallpaperPath)
+  local cached = pathCache[wallpaperPath]
+  if cached then return cached end
+  local info = noctalia.fileInfo(wallpaperPath)
+  if not info then return nil end
+  local base = wallpaperPath:match("([^/]+)%.[^.]+$") or "wp"
+  local safeBase = base:gsub("[^%w_%-]", "_"):sub(1, 24)
+  -- Rounded because the reported time varies slightly between calls.
+  local mtime = math.floor((info.mtime or 0) + 0.5)
+  local path = string.format(
+    "%s/%s_%08x_%d-%d.jpg", cacheDir, safeBase, hashPath(wallpaperPath), info.size or 0, mtime
+  )
+  pathCache[wallpaperPath] = path
+  return path
+end
+
+local function needsThumb(thumb)
+  return not pending[thumb] and not failed[thumb] and not noctalia.fileExists(thumb)
+end
+
+local function generate(items, onDone)
+  local argv = { "/bin/sh", "-c", GENERATE_SCRIPT, "sh", tool }
+  for _, item in ipairs(items) do
+    pending[item.dst] = true
+    table.insert(argv, item.src)
+    table.insert(argv, item.dst)
+  end
+
+  local started = noctalia.runAsync(argv, function(result)
+    -- A batch that ran out of time says nothing about the images it did not reach.
+    local conclusive = #items == 1 or not (result and result.timedOut)
+    for _, item in ipairs(items) do
+      pending[item.dst] = nil
+      if conclusive and not noctalia.fileExists(item.dst) then
+        failed[item.dst] = true
+      end
+    end
+    onDone()
+  end, GENERATE_TIMEOUT_MS)
+
+  if not started then
+    for _, item in ipairs(items) do
+      pending[item.dst] = nil
+    end
+  end
+end
+
+-- Looks at files and tools afresh, for example each time the panel opens.
+function thumbnails.refresh()
+  pathCache = {}
+  toolChecked = false
+end
+
+function thumbnails.isCached(wallpaperPath)
+  local thumb = thumbPath(wallpaperPath)
+  return thumb ~= nil and noctalia.fileExists(thumb)
+end
+
+-- Returns the thumbnail, or the original image while none exists. onReady runs once a
+-- thumbnail requested by this call has been handled.
+function thumbnails.resolve(wallpaperPath, onReady)
+  local thumb = thumbPath(wallpaperPath)
+  if not thumb then return wallpaperPath end
+  if noctalia.fileExists(thumb) then return thumb end
+  if findTool() and needsThumb(thumb) then
+    generate({ { src = wallpaperPath, dst = thumb } }, onReady)
+  end
+  return wallpaperPath
+end
+
+-- Generates missing thumbnails in the background. A new call replaces the previous batch.
+function thumbnails.generateAll(wallpapers, onProgress)
+  batchToken = batchToken + 1
+  local token = batchToken
+  local cursor = 1
+
+  local function step()
+    if token ~= batchToken or not findTool() then return end
+    local missing = {}
+    local lastCheck = math.min(cursor + CHECKS_PER_STEP - 1, #wallpapers)
+    while cursor <= lastCheck and #missing < BATCH_SIZE do
+      local src = wallpapers[cursor].path
+      local thumb = thumbPath(src)
+      if thumb and needsThumb(thumb) then
+        table.insert(missing, { src = src, dst = thumb })
+      end
+      cursor = cursor + 1
+    end
+
+    if #missing > 0 then
+      generate(missing, function()
+        onProgress()
+        step()
+      end)
+    elseif cursor <= #wallpapers then
+      noctalia.runAsync({ "true" }, step)
+    end
+  end
+
+  step()
+end
+
+return thumbnails
