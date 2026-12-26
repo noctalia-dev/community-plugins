@@ -1,12 +1,12 @@
 id           = "gabedunn/voxtype"
 name         = "Voxtype"
-version      = "1.1.0"
+version      = "1.2.0"
 plugin_api   = 30
 author       = "Gabe Dunn"
 license      = "MIT"
 icon         = "microphone-2"
-description  = "Shows Voxtype status in the bar and an optional live audio overlay."
-dependencies = ["voxtype", "voxtype-audio-bridge", "noctalia"]
+description  = "Shows Voxtype dictation and meetings in the bar, with an optional live audio overlay."
+dependencies = ["voxtype", "voxtype-audio-bridge", "noctalia", "sed"]
 tags         = ["audio", "bar", "indicator", "recording", "utility", "panel", "service"]
 
 # Disabled by default so existing bar-only installations keep their behavior.
@@ -16,6 +16,19 @@ type = "bool"
 label_key = "settings.osd_enabled.label"
 description_key = "settings.osd_enabled.description"
 default = false
+
+[[setting]]
+key = "osd_show_for"
+type = "select"
+label_key = "settings.osd_show_for.label"
+description_key = "settings.osd_show_for.description"
+default = "both"
+options = [
+  { value = "dictation", label_key = "settings.show_for.options.dictation" },
+  { value = "meetings", label_key = "settings.show_for.options.meetings" },
+  { value = "both", label_key = "settings.show_for.options.both" },
+]
+visible_when = { key = "osd_enabled", values = ["true"] }
 
 [[service]]
 id = "osd-monitor"
@@ -37,8 +50,19 @@ id    = "status"
 entry = "widget.luau"
 
   [widget.actions]
-  left  = "exec voxtype record toggle"
   right = "exec voxtype record stop"
+
+  [[widget.setting]]
+  key             = "show_for"
+  type            = "select"
+  label_key       = "settings.show_for.label"
+  description_key = "settings.show_for.description"
+  default         = "both"
+  options         = [
+    { value = "dictation", label_key = "settings.show_for.options.dictation" },
+    { value = "meetings", label_key = "settings.show_for.options.meetings" },
+    { value = "both", label_key = "settings.show_for.options.both" },
+  ]
 
   [[widget.setting]]
   key             = "show_alt"
@@ -147,3 +171,35 @@ entry = "widget.luau"
   label_key       = "settings.stopped_color.label"
   description_key = "settings.stopped_color.description"
   default         = "error"
+
+  [[widget.setting]]
+  key             = "meeting_glyph"
+  type            = "glyph"
+  label_key       = "settings.meeting_glyph.label"
+  description_key = "settings.meeting_glyph.description"
+  default         = "users"
+  visible_when    = { key = "show_for", values = ["meetings", "both"] }
+
+  [[widget.setting]]
+  key             = "meeting_color"
+  type            = "color"
+  label_key       = "settings.meeting_color.label"
+  description_key = "settings.meeting_color.description"
+  default         = "error"
+  visible_when    = { key = "show_for", values = ["meetings", "both"] }
+
+  [[widget.setting]]
+  key             = "meeting_paused_glyph"
+  type            = "glyph"
+  label_key       = "settings.meeting_paused_glyph.label"
+  description_key = "settings.meeting_paused_glyph.description"
+  default         = "player-pause"
+  visible_when    = { key = "show_for", values = ["meetings", "both"] }
+
+  [[widget.setting]]
+  key             = "meeting_paused_color"
+  type            = "color"
+  label_key       = "settings.meeting_paused_color.label"
+  description_key = "settings.meeting_paused_color.description"
+  default         = "on_surface"
+  visible_when    = { key = "show_for", values = ["meetings", "both"] }
