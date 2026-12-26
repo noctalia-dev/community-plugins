@@ -676,7 +676,7 @@ local function lookBar()
   end
   table.insert(items, barGap("style-gap"))
   table.insert(items, barButton({ key = "style-", action = "style", value = "", text = tr("look.default"), selected = look.style == nil }))
-  local variant = look.mode or (view.isDark and "dark" or "light")
+  local variant = look.mode or (view.isDarkByDefault and "dark" or "light")
   local shownStyle = look.style
   for _, style in ipairs(looks.STYLES) do
     local key = "style-" .. style

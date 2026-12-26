@@ -66,6 +66,18 @@ local function currentTheme()
   }
 end
 
+-- Whether wallpapers without a mode of their own are shown in dark mode. The theme in use can
+-- belong to a single wallpaper, or still be changing.
+function looks.isDarkByDefault()
+  local saved = readJson("theme.json")
+  local mode = noctalia.getSetting("theme.mode")
+  local applied = saved.applied and saved.applied.mode
+  local isSettling = saved.at ~= nil and math.abs(noctalia.nowMs() - saved.at) < SETTLE_MS
+  if saved.general and (isSettling or mode == applied) then mode = saved.general.mode end
+  if mode == "dark" or mode == "light" then return mode == "dark" end
+  return noctalia.isDarkMode()
+end
+
 local queue = {} -- pairs of a command and its value
 local isRunning = false
 

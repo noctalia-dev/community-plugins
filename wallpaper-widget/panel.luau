@@ -6,6 +6,7 @@ local carousel = require("./carousel.luau")
 local effects = require("./effects.luau")
 local filters = require("./filters.luau")
 local hints = require("./hints.luau")
+local looks = require("./looks.luau")
 local sorting = require("./sorting.luau")
 local switcher = require("./switcher.luau")
 
@@ -49,7 +50,7 @@ local function publish()
     isSaving = effects.isSaving,
     look = carousel.look(),
     palettes = carousel.palettes(),
-    isDark = noctalia.isDarkMode(),
+    isDarkByDefault = carousel.row == "look" and looks.isDarkByDefault(),
     analyzed = analysis.checked,
     toAnalyze = analysis.total,
     showHints = hints.shown(),
