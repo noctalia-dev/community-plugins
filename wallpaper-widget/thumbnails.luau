@@ -76,6 +76,7 @@ local function targetWidth()
     for _, output in ipairs(noctalia.outputs()) do
       needed = math.max(needed, (output.pixelWidth or output.width or 0) * MIDDLE_CARD_SHARE)
     end
+    needed = needed * (tonumber(noctalia.getConfig("card_size")) or 100) / 100
     thumbWidth = WIDTHS[#WIDTHS]
     for _, width in ipairs(WIDTHS) do
       if width >= needed then

@@ -48,6 +48,7 @@
     "escape": "Esc",
     "filter": "Filter",
     "folder": "Folder",
+    "layout": "Layout",
     "look": "Theme",
     "monitor": "Monitor",
     "preview": "Preview",
@@ -57,6 +58,12 @@
     "space": "Space",
     "undo": "Undo",
     "wheel": "Wheel"
+  },
+  "layout": {
+    "fan": "Fan",
+    "stack": "Stack",
+    "strip": "Strip",
+    "wall": "Wall"
   },
   "look": {
     "colors": "Colors",
@@ -88,6 +95,7 @@
     "filters": "Filters",
     "folders": "Folders",
     "hints": "Shortcuts",
+    "layout": "Layout",
     "loading": "Loading wallpapers...",
     "look": "Theme for this wallpaper",
     "no_matches": "No matching wallpapers.",
@@ -103,9 +111,21 @@
       "description": "How much the screen behind the carousel is darkened, in percent.",
       "label": "Background Dimming"
     },
+    "card_gap": {
+      "description": "Space between the pictures, in pixels.",
+      "label": "Picture Spacing"
+    },
+    "card_size": {
+      "description": "Size of the pictures in the carousel, in percent.",
+      "label": "Picture Size"
+    },
     "close_on_apply": {
       "description": "Automatically close the Wallpaper Widget carousel after applying a wallpaper.",
       "label": "Close on Apply"
+    },
+    "corner_radius": {
+      "description": "How round the corners of the pictures are. 0 makes them square.",
+      "label": "Corner Rounding"
     },
     "notify_on_change": {
       "description": "Show a desktop notification when the wallpaper changes.",
@@ -122,6 +142,10 @@
     "side_opacity": {
       "description": "How solid the pictures beside the middle one are, in percent. Lower values let your windows show through.",
       "label": "Side Picture Opacity"
+    },
+    "slant": {
+      "description": "How slanted the strip is. 0 makes the pictures and buttons straight.",
+      "label": "Slant"
     },
     "wallpaper_dir": {
       "description": "Path to your wallpapers folder. Leave empty to use Noctalia's configured wallpaper folder.",

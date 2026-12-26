@@ -6,6 +6,7 @@ local carousel = require("./carousel.luau")
 local effects = require("./effects.luau")
 local filters = require("./filters.luau")
 local hints = require("./hints.luau")
+local layouts = require("./layouts.luau")
 local looks = require("./looks.luau")
 local sorting = require("./sorting.luau")
 local switcher = require("./switcher.luau")
@@ -40,6 +41,7 @@ local function publish()
     folder = carousel.folder,
     canFilter = carousel.canFilter(),
     row = carousel.row,
+    layout = layouts.current(),
     filterOptions = carousel.filterOptions,
     filters = filters.choice,
     isFiltering = filters.active(),
@@ -102,6 +104,10 @@ noctalia.state.watch("strip-click", function(click)
     end
   elseif click.action == "step" then
     carousel.step(click.value)
+  elseif click.action == "step-row" then
+    carousel.stepRow(click.value)
+  elseif click.action == "layout" then
+    carousel.setLayout(click.value)
   elseif click.action == "row" then
     carousel.toggleRow(click.value)
   elseif click.action == "folder" then

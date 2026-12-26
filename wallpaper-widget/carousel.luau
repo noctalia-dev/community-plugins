@@ -4,6 +4,7 @@ local analysis = require("./analysis.luau")
 local effects = require("./effects.luau")
 local filters = require("./filters.luau")
 local history = require("./history.luau")
+local layouts = require("./layouts.luau")
 local library = require("./library.luau")
 local looks = require("./looks.luau")
 local palettes = require("./palettes.luau")
@@ -21,7 +22,7 @@ local carousel = {
   folders = {}, -- names of the folders that hold wallpapers
   folder = nil, -- the one shown, or nil for all wallpapers
   filterOptions = { color = {}, shape = {}, size = {} }, -- the filters worth offering
-  row = nil, -- the open row of buttons: "sort", "folders", "filters", "look" or "effects"
+  row = nil, -- the open row of buttons: "sort", "folders", "filters", "look", "effects" or "layout"
   backOf = nil, -- path of the wallpaper whose card shows its back
   copied = nil, -- what was copied from the back: "file" or "path"
   isTrashArmed = false, -- whether the next request moves the wallpaper to the trash
@@ -488,6 +489,36 @@ function carousel.step(delta)
   if #carousel.wallpapers > 1 then carousel.slideTo(carousel.destination + delta) end
 end
 
+-- Moves up or down by rows, which only the wall has; the other layouts move by one.
+function carousel.stepRow(delta)
+  local columns = layouts.current() == "wall" and noctalia.state.get("strip-columns") or 1
+  local total = #carousel.wallpapers
+  if columns == 1 or total == 0 then
+    carousel.step(delta)
+    return
+  end
+  local index = carousel.indexAt(carousel.destination)
+  local column = (index - 1) % columns
+  local rowCount = math.ceil(total / columns)
+  local row = ((index - 1) // columns + delta) % rowCount
+  -- The last row may be shorter.
+  carousel.slideTo(math.min(row * columns + column + 1, total))
+end
+
+function carousel.setLayout(name)
+  layouts.set(name)
+  turnToFront()
+  hooks.jump()
+  hooks.render()
+end
+
+local function cycleLayout()
+  if #carousel.all == 0 then return end
+  carousel.row = "layout"
+  local at = table.find(layouts.NAMES, layouts.current())
+  carousel.setLayout(layouts.NAMES[at % #layouts.NAMES + 1])
+end
+
 function carousel.setQuery(text)
   carousel.query = text
   applyFilter()
@@ -499,10 +530,14 @@ function carousel.setHooks(newHooks)
 end
 
 function carousel.handleKey(chord, repeated)
-  if chord == "Left" or chord == "Up" then
+  if chord == "Left" then
     carousel.step(-1)
-  elseif chord == "Right" or chord == "Down" then
+  elseif chord == "Right" then
     carousel.step(1)
+  elseif chord == "Up" then
+    carousel.stepRow(-1)
+  elseif chord == "Down" then
+    carousel.stepRow(1)
   elseif repeated then
     return
   elseif carousel.isPreviewing then
@@ -525,6 +560,8 @@ function carousel.handleKey(chord, repeated)
   elseif chord == "Delete" then
     -- While searching, the key is meant for the text.
     if not carousel.searching then carousel.requestTrash() end
+  elseif chord == "v" then
+    cycleLayout()
   elseif chord == "l" then
     carousel.toggleRow("look")
   elseif chord == "e" then

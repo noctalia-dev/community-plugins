@@ -1,13 +1,11 @@
 -- Drawing side of the carousel: a see-through layer that shows what panel.luau publishes
 -- and sends clicks back.
 local effects = require("./effects.luau")
+local layouts = require("./layouts.luau")
 local looks = require("./looks.luau")
 local sorting = require("./sorting.luau")
 local thumbnails = require("./thumbnails.luau")
 
-local CARD_GAP = 3
-local CARD_SKEW = -0.066
-local BAR_SKEW = -0.3
 local BAR_HEIGHT = 34
 local BAR_FILL = "surface/0.92"
 local HINT_HEIGHT = 30
@@ -20,6 +18,7 @@ local FADE_TIME_MS = 45
 local TURN_TIME_MS = 70
 local MIN_SCALE = 0.001 -- zero is not allowed
 local MAX_SLIDE_CARDS = 4
+local MAX_SLIDE_ROWS = 2
 local ROW_GAP = 14
 local MAX_CHOICE_BUTTONS = 7
 
@@ -39,10 +38,18 @@ end
 local uiScale = tonumber(noctalia.getSetting("accessibility.ui_scale")) or 1
 screenWidth, screenHeight = screenWidth / uiScale, screenHeight / uiScale
 
--- The middle card is 16:9 and leaves room for slices on narrow screens too.
-local wideWidth = math.floor(math.min(screenWidth * 0.463, screenHeight * 0.48 * 16 / 9))
-local cardHeight = math.floor(wideWidth * 9 / 16)
-local sliceWidth = math.max(48, math.floor(wideWidth * 0.113))
+-- Reads a number from the settings.
+local function setting(key, default, min, max)
+  return math.clamp(tonumber(noctalia.getConfig(key)) or default, min, max)
+end
+
+local cardSize = setting("card_size", 100, 60, 125) / 100
+local cardGap = setting("card_gap", 3, 0, 40)
+local cornerRadius = setting("corner_radius", 12, 0, 40)
+local slant = setting("slant", 7, 0, 20) / 100
+
+local measures = layouts.measure("strip", screenWidth, screenHeight, cardSize, cardGap)
+local wideWidth, cardHeight = measures.mainWidth, measures.mainHeight
 
 local SWATCH_WIDTH = 32
 local PALETTE_WIDTH = 62
@@ -59,6 +66,13 @@ local SWATCHES = {
   gray = "#8b8d98",
 }
 
+local LAYOUT_GLYPHS = {
+  strip = "columns-3",
+  stack = "stack-2",
+  fan = "cards",
+  wall = "layout-grid",
+}
+
 local SORT_GLYPHS = {
   name = "sort-ascending-letters",
   newest = "clock",
@@ -70,8 +84,8 @@ local SORT_GLYPHS = {
 }
 
 local showNames = noctalia.getConfig("show_names") ~= false
-local sideOpacity = math.clamp(tonumber(noctalia.getConfig("side_opacity")) or 100, 20, 100) / 100
-local dimAlpha = math.clamp(tonumber(noctalia.getConfig("background_dim")) or 35, 0, 90) / 100
+local sideOpacity = setting("side_opacity", 100, 20, 100) / 100
+local dimAlpha = setting("background_dim", 35, 0, 90) / 100
 local dimFill = ("#000000%02x"):format(math.round(dimAlpha * 255))
 
 local view = nil
@@ -79,6 +93,7 @@ local paths = {}
 local listRevision = -1
 local jumpRevision = -1
 local position = 1
+local scroll = 0 -- first row of the wall
 local fade = 0
 local turn = 0 -- from 0, the front of the middle card, to 1, its back
 local turnedPlace = nil -- the place of the card that `turn` belongs to
@@ -121,76 +136,106 @@ local function skewProps(amount)
   }
 end
 
-local cardSkew = skewProps(CARD_SKEW)
-local barSkew = skewProps(BAR_SKEW)
-local uprightSkew = skewProps(-BAR_SKEW)
+-- Only the strip has slanted cards; without a slant the buttons are straight too.
+local stripSkew, straight = skewProps(-slant), skewProps(0)
+local cardSkew = stripSkew
+local barSlant = slant > 0 and 0.3 or 0
+local barSkew = skewProps(-barSlant)
+local uprightSkew = skewProps(barSlant)
 
 -- Only the inner node has the final shape, so that is where clicks and hovering go. The outer
 -- one reaches above and below it and would block what is there: rows of these need `clip`.
-local function skewed(skew, props, innerProps, children)
-  props.rotation = skew.outer
+local function skewed(skew, props, innerProps, children, rotation)
+  props.rotation = skew.outer + (rotation or 0)
   props.scaleX = skew.scaleX
   props.scaleY = skew.scaleY
   innerProps.rotation = skew.inner
   return ui.column(props, { ui.column(innerProps, children) })
 end
 
-local function cardWidth(place)
-  return sliceWidth + (wideWidth - sliceWidth) * math.max(0, 1 - math.abs(place - position))
+-- Puts nodes at their own places in one area, later ones on top. Every item is { x, y, height, node }
+-- with node(translateX, translateY) making it.
+local function layered(items)
+  if measures.name == "strip" then
+    -- Slanted cards placed on their own would take the clicks of the cards beside them.
+    local nodes = {}
+    for i, item in ipairs(items) do
+      nodes[i] = item.node(0, 0)
+    end
+    return { ui.row({ key = "row", gap = cardGap, height = measures.height, translateX = items[1].x }, nodes) }
+  end
+  local nodes, above = {}, 0
+  for i, item in ipairs(items) do
+    -- They would lie below each other without this.
+    nodes[i] = item.node(item.x, item.y - above)
+    above = above + item.height
+  end
+  return nodes
 end
 
-local function card(place)
-  local index = (place - 1) % #paths + 1
-  local path = paths[index]
-  local distance = math.abs(place - position)
-  local width = cardWidth(place)
-  local isMiddle = place == view.destination
-  local isActive = path == view.current
+local function radiusFor(slot)
+  return math.min(cornerRadius, math.floor(slot.height / 6))
+end
 
+local function pictureOf(path, isMiddle)
+  if isMiddle and view.effectImage then return view.effectImage end
   -- Cards that only pass by do not start thumbnail jobs.
-  local thumb
-  if math.abs(place - view.destination) <= 1 then
-    thumb = thumbnails.resolve(path, function() render() end)
-  else
-    thumb = thumbnails.find(path)
-  end
+  if isMiddle then return thumbnails.resolve(path, function() render() end) end
+  return thumbnails.find(path)
+end
 
-  if isMiddle and view.effectImage then thumb = view.effectImage end
+local function card(slot, translateX, translateY)
+  local path = paths[(slot.place - 1) % #paths + 1]
+  local isMiddle = slot.place == view.destination
+  local isActive = path == view.current
+  local radius = radiusFor(slot)
+  local width, height, shade = slot.width, slot.height, slot.shade
+  local picture = pictureOf(path, isMiddle)
 
-  -- Darker toward the edges of the screen: black behind the picture shines through it.
-  local shade = math.min(1, distance) * 0.18 + math.clamp(distance - 1, 0, 6) * 0.06
+  -- The wall shows the back of a card above everything else instead of turning a small tile.
+  local faceScale = isMiddle and measures.name ~= "wall" and math.max(MIN_SCALE, 1 - 2 * turn) or 1
 
-  local faceScale = isMiddle and math.max(MIN_SCALE, 1 - 2 * turn) or 1
-
+  -- Black behind the picture shines through it and makes it darker.
   local face
-  if thumb then
+  if picture then
     face = ui.image({
       key = "image",
-      path = thumb,
+      path = picture,
       width = width,
-      height = cardHeight,
+      height = height,
       opacity = 1 - shade,
       scaleX = faceScale,
       fit = "cover",
-      radius = 12,
+      radius = radius,
       borderWidth = (isMiddle or isActive) and 3 or 0,
       border = isMiddle and "primary" or isActive and "secondary" or nil,
     })
   else
-    face = ui.box({ key = "placeholder", width = width, height = cardHeight, opacity = 1 - shade, scaleX = faceScale, radius = 12, fill = "surface_container" })
+    face = ui.box({
+      key = "placeholder",
+      width = width,
+      height = height,
+      opacity = 1 - shade,
+      scaleX = faceScale,
+      radius = radius,
+      fill = "surface_container",
+    })
   end
 
+  local distance = measures.name == "wall" and (isMiddle and 0 or 1) or math.min(1, math.abs(slot.place - position))
   return skewed(cardSkew, {
-    key = "card-" .. place,
+    key = "card-" .. slot.place,
     width = width,
-    height = cardHeight,
-    opacity = 1 - (1 - sideOpacity) * math.min(1, distance),
+    height = height,
+    translateX = translateX,
+    translateY = translateY,
+    opacity = (1 - (1 - sideOpacity) * distance) * (slot.opacity or 1),
   }, {
     width = width,
-    height = cardHeight,
-    radius = 12,
+    height = height,
+    radius = radius,
     fill = shade > 0 and "#000000" or nil,
-  }, { face })
+  }, { face }, slot.rotation)
 end
 
 -- Reports whole wheel notches. The base moves along, and starts afresh after every pause.
@@ -202,49 +247,69 @@ local function onWheel(offset)
   end
   wheel.offset = offset
   wheel.at = now
-  local notch = math.max(MIN_WHEEL_STEP, ((cardHeight - 2 * SCROLL_INSET_Y) * uiScale) ^ (2 / 3))
+  local notch = math.max(MIN_WHEEL_STEP, ((measures.height - 2 * SCROLL_INSET_Y) * uiScale) ^ (2 / 3))
   local steps = math.round((offset - wheel.base) / notch)
   if steps ~= 0 then
     wheel.base = wheel.base + steps * notch
-    send("step", steps)
+    send(measures.name == "wall" and "step-row" or "step", steps)
   end
   render()
 end
 
 -- Lies over the cards and takes their clicks, because a wheel event only reaches the scroll
 -- area around whatever is under the pointer. The click targets follow its scrolling.
-local function inputArea(first, last, left)
-  local targets = {}
-  for place = first, last do
-    local width = cardWidth(place)
-    table.insert(targets, skewed(cardSkew, {
-      key = "target-" .. place,
-      width = width,
-      height = cardHeight,
-    }, {
-      width = width,
-      height = cardHeight,
-      onClick = function() send("card", place) end,
-    }, {}))
+local function inputArea(slots)
+  local items = {}
+  local function addArea(key, x, width, onClick)
+    table.insert(items, { x = x, y = 0, height = measures.height, node = function(translateX, translateY)
+      return ui.box({
+        key = key,
+        width = width,
+        height = measures.height,
+        translateX = translateX,
+        translateY = translateY,
+        onClick = onClick,
+      })
+    end })
+  end
+  -- The strip fills the whole width; the others leave room beside the cards.
+  if measures.name ~= "strip" then addArea("beside", 0, screenWidth, function() send("close") end) end
+  -- A click between two pictures of the wall does nothing.
+  if measures.name == "wall" then addArea("between", measures.left, screenWidth - 2 * measures.left, function() end) end
+  for _, slot in ipairs(slots) do
+    table.insert(items, { x = slot.x, y = slot.y, height = slot.height, node = function(x, y)
+      return skewed(cardSkew, {
+        key = "target-" .. slot.place,
+        width = slot.width,
+        height = slot.height,
+        translateX = x,
+        translateY = y,
+      }, {
+        width = slot.width,
+        height = slot.height,
+        onClick = function() send("card", slot.place) end,
+      }, {}, slot.rotation)
+    end })
   end
   -- A scroll area has no size of its own; it fills this column.
   return ui.column({
     key = "input",
     -- Wider than the screen, which leaves its scroll bar outside.
     width = screenWidth + 60,
-    height = cardHeight,
-    translateY = -cardHeight,
+    height = measures.height,
+    translateY = -measures.height,
   }, {
     ui.scroll({ key = "scroll", flexGrow = 1, onScroll = onWheel, revealKey = "targets" }, {
       ui.box({ key = "above", width = 1, height = WHEEL_ROOM }),
-      ui.row({ key = "targets", height = cardHeight - 2 * SCROLL_INSET_Y }, {
-        ui.row({
-          key = "row",
-          gap = CARD_GAP,
-          height = cardHeight,
-          translateX = left - SCROLL_INSET_X,
+      ui.row({ key = "targets", height = measures.height - 2 * SCROLL_INSET_Y }, {
+        ui.column({
+          key = "area",
+          align = "start",
+          width = screenWidth,
+          height = measures.height,
+          translateX = -SCROLL_INSET_X,
           translateY = (wheel.offset and wheel.offset / uiScale - WHEEL_ROOM or 0) - SCROLL_INSET_Y,
-        }, targets),
+        }, layered(items)),
       }),
       ui.box({ key = "below", width = 1, height = WHEEL_ROOM }),
     }),
@@ -335,7 +400,7 @@ local function cardBack()
     }))
   end
 
-  local slantedWidth = wideWidth + 2 * math.ceil(math.abs(CARD_SKEW) * cardHeight / 2)
+  local slantedWidth = wideWidth + 2 * math.ceil((measures.name == "strip" and slant or 0) * cardHeight / 2)
   return ui.row({
     key = "back",
     -- No wider than the slanted card, to leave the clicks beside it to the other cards.
@@ -344,7 +409,7 @@ local function cardBack()
     justify = "center",
     clip = true,
     translateX = (screenWidth - slantedWidth) / 2,
-    translateY = -2 * cardHeight,
+    translateY = (measures.height - cardHeight) / 2 - 2 * measures.height,
   }, {
     skewed(cardSkew, { width = wideWidth, height = cardHeight }, { width = wideWidth, height = cardHeight }, {
       ui.column({
@@ -355,7 +420,7 @@ local function cardBack()
         justify = "space_between",
         paddingH = 30,
         paddingV = 24,
-        radius = 12,
+        radius = cornerRadius,
         border = "primary",
         borderWidth = 3,
         fill = "surface",
@@ -368,22 +433,39 @@ local function cardBack()
   })
 end
 
-local function cardRow()
-  local pitch = sliceWidth + CARD_GAP
-  local base = math.floor(position)
-  local side = math.ceil((screenWidth - wideWidth) / 2 / pitch) + 1
-  local first, last = base - side, base + side + 1
-  if #paths == 1 then first, last = view.destination, view.destination end
+-- The tiles of the wall are too small to judge effects, so the result is shown large above them.
+local function largeCard()
+  return ui.image({
+    key = "large",
+    path = view.effectImage,
+    width = wideWidth,
+    height = cardHeight,
+    translateX = (screenWidth - wideWidth) / 2,
+    translateY = (measures.height - cardHeight) / 2 - 2 * measures.height,
+    fit = "cover",
+    radius = cornerRadius,
+    border = "primary",
+    borderWidth = 3,
+    onClick = function() send("card", view.destination) end,
+  })
+end
 
+local function cardArea()
+  local slots = layouts.slots(measures, position, scroll, view.destination, #paths)
   local cards = {}
-  for place = first, last do
-    table.insert(cards, card(place))
+  for i, slot in ipairs(slots) do
+    cards[i] = { x = slot.x, y = slot.y, height = slot.height, node = function(x, y) return card(slot, x, y) end }
   end
-  local left = (screenWidth - wideWidth) / 2 - (position - first) * pitch
-  return ui.column({ key = "carousel", width = screenWidth, height = cardHeight, align = "start", clip = true }, {
-    ui.row({ key = "cards", gap = CARD_GAP, height = cardHeight, translateX = left }, cards),
-    inputArea(first, last, left),
-    back and cardBack() or nil,
+  local overlay = nil
+  if back then
+    overlay = cardBack()
+  elseif measures.name == "wall" and view.effectImage then
+    overlay = largeCard()
+  end
+  return ui.column({ key = "carousel", width = screenWidth, height = measures.height, align = "start", clip = true }, {
+    ui.column({ key = "cards", width = screenWidth, height = measures.height, align = "start" }, layered(cards)),
+    inputArea(slots),
+    overlay,
   })
 end
 
@@ -503,6 +585,16 @@ local function mainButtons()
     end
   end
   add({ key = "end-gap" })
+  if not view.isEmpty then
+    add({
+      key = "layout",
+      action = "row",
+      value = "layout",
+      glyph = LAYOUT_GLYPHS[view.layout],
+      name = tr("panel.layout") .. ": " .. tr("layout." .. view.layout),
+      selected = view.row == "layout",
+    })
+  end
   if #paths > 0 then
     add({ key = "back", action = "back", glyph = "info-circle", name = tr("panel.details"), selected = view.back ~= nil })
     add({ key = "preview", action = "preview", glyph = "eye", name = tr("panel.preview") })
@@ -575,6 +667,21 @@ local function sortBar()
     end
   end
   return buttonRow("sort-bar", items)
+end
+
+local function layoutBar()
+  local items = {}
+  for _, name in ipairs(layouts.NAMES) do
+    table.insert(items, barButton({
+      key = "layout-" .. name,
+      action = "layout",
+      value = name,
+      glyph = LAYOUT_GLYPHS[name],
+      text = tr("layout." .. name),
+      selected = view.layout == name,
+    }))
+  end
+  return buttonRow("layout-bar", items)
 end
 
 -- One button for all, then the values around the selected one; arrows lead to those that do
@@ -767,6 +874,7 @@ local function hintBar()
   if #view.outputs > 1 then table.insert(hints, { "m", "monitor" }) end
   table.insert(hints, { "i", "details" })
   table.insert(hints, { "p", "preview" })
+  if hasRoom then table.insert(hints, { "v", "layout" }) end
   if hasRoom then table.insert(hints, { "u", "undo" }) end
   table.insert(hints, { tr("hints.escape"), "close" })
 
@@ -814,7 +922,7 @@ local function message()
       height = cardHeight,
       align = "center",
       justify = "center",
-      radius = 12,
+      radius = cornerRadius,
       fill = "surface_container",
       gap = 6,
       onClick = function() end,
@@ -822,7 +930,7 @@ local function message()
   })
 end
 
-local ROWS = { sort = sortBar, folders = folderBar, filters = filterBar, look = lookBar, effects = effectsBar }
+local ROWS = { sort = sortBar, folders = folderBar, filters = filterBar, look = lookBar, effects = effectsBar, layout = layoutBar }
 
 -- The selected wallpaper on the whole screen, with its thumbnail until it is loaded.
 local function preview()
@@ -868,7 +976,7 @@ render = function()
   if #paths == 0 or view.isScanning then
     table.insert(children, message())
   else
-    table.insert(children, cardRow())
+    table.insert(children, cardArea())
     if showNames then table.insert(children, footer()) end
   end
   if view.showHints then table.insert(children, hintBar()) end
@@ -886,6 +994,23 @@ render = function()
   }, children))
 end
 
+-- The row that the wall should start with.
+local function targetScroll()
+  if measures.name ~= "wall" or #paths == 0 then return 0 end
+  return layouts.firstRow(measures, (view.destination - 1) % #paths + 1, #paths)
+end
+
+local function useLayout(name)
+  if measures.name == name then return end
+  measures = layouts.measure(name, screenWidth, screenHeight, cardSize, cardGap)
+  cardSkew = name == "strip" and stripSkew or straight
+  wheel.base = nil
+  position = view.destination
+  scroll = targetScroll()
+  -- The arrow keys need it to move by a row.
+  noctalia.state.set("strip-columns", measures.columns)
+end
+
 local function animationsEnabled()
   return noctalia.getSetting("shell.animation.enabled") ~= false
 end
@@ -901,6 +1026,8 @@ local function showView(newView)
     end
   end
 
+  useLayout(view.layout)
+
   local target = view.open and 1 or 0
   if view.destination ~= turnedPlace then turn = 0 end
   turnedPlace = view.destination
@@ -908,10 +1035,13 @@ local function showView(newView)
   if view.jumpRevision ~= jumpRevision or not animationsEnabled() then
     jumpRevision = view.jumpRevision
     position = view.destination
+    scroll = targetScroll()
   end
   if not animationsEnabled() then fade, turn = target, view.back and 1 or 0 end
   position = math.clamp(position, view.destination - MAX_SLIDE_CARDS, view.destination + MAX_SLIDE_CARDS)
-  setTicking(position ~= view.destination or fade ~= target or turn ~= (view.back and 1 or 0))
+  local row = targetScroll()
+  scroll = math.clamp(scroll, row - MAX_SLIDE_ROWS, row + MAX_SLIDE_ROWS)
+  setTicking(position ~= view.destination or scroll ~= row or fade ~= target or turn ~= (view.back and 1 or 0))
   render()
 end
 
@@ -925,11 +1055,13 @@ function onFrameTick(deltaMs)
   local delta = math.min(tonumber(deltaMs) or 16, 50)
   local target = view.open and 1 or 0
   position = approach(position, view.destination, delta, SLIDE_TIME_MS, 0.003)
+  local row = targetScroll()
+  scroll = approach(scroll, row, delta, SLIDE_TIME_MS, 0.003)
   fade = approach(fade, target, delta, FADE_TIME_MS, 0.01)
   local turnTarget = view.back and 1 or 0
   turn = approach(turn, turnTarget, delta, TURN_TIME_MS, 0.01)
   if turn == 0 then back = nil end
-  if position == view.destination and fade == target and turn == turnTarget then setTicking(false) end
+  if position == view.destination and scroll == row and fade == target and turn == turnTarget then setTicking(false) end
   render()
 end
 

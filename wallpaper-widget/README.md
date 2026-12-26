@@ -22,6 +22,7 @@ noctalia msg panel-toggle ashur-d/wallpaper-widget:hub
 ```
 
 - **Slanted Strip**: Your wallpapers run across the whole screen as slanted slices that open up as they reach the middle. Click a slice to slide to it, click the middle card to apply it, and click next to the strip or press `Esc` to close it.
+- **Layouts**: Press `v` or click the layout button to switch between **Strip**, **Stack** (smaller pictures behind a large one), **Fan** (like a hand of cards) and **Wall** (a grid, where `Up` / `Down` and the wheel move by a row). The choice is remembered.
 - **Active Indicator**: The currently active wallpaper is outlined, and has a check mark next to its name (names can be turned off).
 - **Fast Keyboard Navigation**: Browse with arrow keys (`Left` / `Right` / `Up` / `Down`), hold one to keep going, or use the mouse wheel, and apply with `Enter`.
 - **Search**: Press `/` or click the search button and type part of a file name.
@@ -71,6 +72,10 @@ Configure Wallpaper Widget in **Settings -> Plugins -> Wallpaper Widget**:
 | `show_names` | `bool` | `true` | Show the name of the selected wallpaper below the carousel. |
 | `side_opacity` | `int` | `100` | How solid the pictures beside the middle one are, from 20 to 100 percent. Lower values let your windows show through. |
 | `background_dim` | `int` | `35` | How much the screen behind the carousel is darkened, from 0 to 90 percent. |
+| `card_size` | `int` | `100` | Size of the pictures, from 60 to 125 percent. |
+| `card_gap` | `int` | `3` | Space between the pictures, from 0 to 40 pixels. |
+| `corner_radius` | `int` | `12` | How round the corners of the pictures are, from 0 (square) to 40. |
+| `slant` | `int` | `7` | How slanted the strip is, from 0 (straight pictures and buttons) to 20. |
 
 ### Image Formats
 

@@ -64,6 +64,46 @@ min = 0
 max = 90
 step = 5
 
+[[setting]]
+key = "card_size"
+type = "int"
+label_key = "settings.card_size.label"
+description_key = "settings.card_size.description"
+default = 100
+min = 60
+max = 125
+step = 5
+
+[[setting]]
+key = "card_gap"
+type = "int"
+label_key = "settings.card_gap.label"
+description_key = "settings.card_gap.description"
+default = 3
+min = 0
+max = 40
+step = 1
+
+[[setting]]
+key = "corner_radius"
+type = "int"
+label_key = "settings.corner_radius.label"
+description_key = "settings.corner_radius.description"
+default = 12
+min = 0
+max = 40
+step = 1
+
+[[setting]]
+key = "slant"
+type = "int"
+label_key = "settings.slant.label"
+description_key = "settings.slant.description"
+default = 7
+min = 0
+max = 20
+step = 1
+
 # A small panel for the keyboard, hidden behind the middle card of the strip layer.
 [[panel]]
 id = "hub"
@@ -76,7 +116,7 @@ layer = "top"
 # The strip layer reports clicks beside the cards; to the host every click on it is outside.
 dismiss_on_outside_click = false
 keyboard_focus = "exclusive"
-capture_keys = ["Left", "Right", "Up", "Down", "Return", "Space", "slash", "shift+slash", "question", "shift+question", "Delete", "c", "d", "e", "f", "i", "l", "m", "p", "s", "u"]
+capture_keys = ["Left", "Right", "Up", "Down", "Return", "Space", "slash", "shift+slash", "question", "shift+question", "Delete", "c", "d", "e", "f", "i", "l", "m", "p", "s", "u", "v"]
 
 [[layer]]
 id = "strip"
