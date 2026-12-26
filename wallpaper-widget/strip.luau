@@ -17,7 +17,7 @@ local SLIDE_TIME_MS = 80
 local FADE_TIME_MS = 45
 local MAX_SLIDE_CARDS = 4
 local ROW_GAP = 14
-local MAX_FOLDER_BUTTONS = 7
+local MAX_CHOICE_BUTTONS = 7
 
 -- The wheel is read from an invisible scroll area that starts far from both of its ends.
 local WHEEL_ROOM = 100000
@@ -53,7 +53,15 @@ local SWATCHES = {
   gray = "#8b8d98",
 }
 
-local SORT_GLYPHS = { name = "sort-ascending-letters", newest = "clock", shuffle = "arrows-shuffle" }
+local SORT_GLYPHS = {
+  name = "sort-ascending-letters",
+  newest = "clock",
+  recent = "history",
+  largest = "aspect-ratio",
+  colorful = "palette",
+  color = "rainbow",
+  shuffle = "arrows-shuffle",
+}
 
 local showNames = noctalia.getConfig("show_names") ~= false
 local sideOpacity = math.clamp(tonumber(noctalia.getConfig("side_opacity")) or 100, 20, 100) / 100
@@ -329,37 +337,18 @@ local function mainButtons()
     add({ key = "search", action = "search", glyph = "search", name = tr("panel.search") })
   end
   if not view.isEmpty then
+    local function addRowButton(row, glyph, name, isActive)
+      add({ key = row, action = "row", value = row, glyph = glyph, name = name, selected = view.row == row or isActive })
+    end
+    -- Search results are ordered by how well they match.
+    if not view.searching then
+      addRowButton("sort", SORT_GLYPHS[view.sortMode], tr("panel.sort") .. ": " .. tr("sort." .. view.sortMode), false)
+    end
     if #view.folders > 0 then
-      add({
-        key = "folders",
-        action = "folders",
-        glyph = "folder",
-        name = tr("panel.folders"),
-        selected = view.showFolders,
-      })
+      addRowButton("folders", "folder", tr("panel.folders"), view.folder ~= nil)
     end
     if view.canFilter then
-      add({
-        key = "filters",
-        action = "filters",
-        glyph = "filter",
-        name = tr("panel.filters"),
-        selected = view.showFilters,
-      })
-    end
-  end
-  -- Search results are ordered by how well they match.
-  if not view.isEmpty and not view.searching then
-    add({ key = "sort-gap" })
-    for _, mode in ipairs(sorting.MODES) do
-      add({
-        key = "sort-" .. mode,
-        action = "sort",
-        value = mode,
-        glyph = SORT_GLYPHS[mode],
-        name = tr("panel.sort_" .. mode),
-        selected = view.sortMode == mode,
-      })
+      addRowButton("filters", "filter", tr("panel.filters"), view.isFiltering)
     end
   end
   if #view.outputs > 1 then
@@ -423,40 +412,61 @@ local function buttonName(buttons)
   }, items)
 end
 
--- Shows the folders around the selected one; arrows lead to those that do not fit.
-local function folderBar()
-  local folders = view.folders
-  local at = view.folder and table.find(folders, view.folder) or 0
-  local first = math.clamp(at - MAX_FOLDER_BUTTONS // 2, 1, math.max(1, #folders - MAX_FOLDER_BUTTONS + 1))
-  local last = math.min(#folders, first + MAX_FOLDER_BUTTONS - 1)
+local function sortBar()
+  local items = {}
+  for _, mode in ipairs(sorting.MODES) do
+    if view.canFilter or not sorting.needsAnalysis(mode) then
+      table.insert(items, barButton({
+        key = "sort-" .. mode,
+        action = "sort",
+        value = mode,
+        glyph = SORT_GLYPHS[mode],
+        text = tr("sort." .. mode),
+        selected = view.sortMode == mode,
+      }))
+    end
+  end
+  return buttonRow("sort-bar", items)
+end
+
+-- One button for all, then the values around the selected one; arrows lead to those that do
+-- not fit.
+local function choiceButtons(action, values, selected)
+  local at = selected and table.find(values, selected) or 0
+  local first = math.clamp(at - MAX_CHOICE_BUTTONS // 2, 1, math.max(1, #values - MAX_CHOICE_BUTTONS + 1))
+  local last = math.min(#values, first + MAX_CHOICE_BUTTONS - 1)
   local items = {
-    barButton({ key = "folder-all", action = "folder", value = "", text = tr("panel.all_folders"), selected = at == 0 }),
+    barButton({ key = action .. "-all", action = action, value = "", text = tr("panel.all"), selected = at == 0 }),
   }
   if first > 1 then
-    table.insert(items, barButton({ key = "folder-back", action = "folder", value = folders[at - 1], glyph = "chevron-left" }))
+    table.insert(items, barButton({ key = "back", action = action, value = values[at - 1], glyph = "chevron-left" }))
   end
   for i = first, last do
     table.insert(items, barButton({
-      key = "folder-" .. folders[i],
-      action = "folder",
-      value = folders[i],
-      text = folders[i],
+      key = action .. "-" .. values[i],
+      action = action,
+      value = values[i],
+      text = values[i],
       selected = i == at,
     }))
   end
-  if last < #folders then
+  if last < #values then
     table.insert(items, barButton({
-      key = "folder-next",
-      action = "folder",
-      value = folders[math.max(at, last - MAX_FOLDER_BUTTONS // 2) + 1],
+      key = "next",
+      action = action,
+      value = values[math.max(at, last - MAX_CHOICE_BUTTONS // 2) + 1],
       glyph = "chevron-right",
     }))
   end
-  return buttonRow("folder-bar", items)
+  return items
+end
+
+local function folderBar()
+  return buttonRow("folder-bar", choiceButtons("folder", view.folders, view.folder))
 end
 
 -- A slanted label that matches the buttons. Its row has to clip, see `skewed`.
-local function tag(props, children)
+local function slantedLabel(props, children)
   return skewed(barSkew, { key = props.key, height = props.height }, {
     height = props.height,
     justify = "center",
@@ -487,7 +497,7 @@ local function filterBar()
   end
   if view.analyzed < view.toAnalyze or view.toAnalyze == 0 then
     if #items > 0 then table.insert(items, barGap("progress-gap")) end
-    table.insert(items, tag({ key = "progress", height = BAR_HEIGHT, padding = BAR_BUTTON_PADDING, fill = BAR_FILL }, {
+    table.insert(items, slantedLabel({ key = "progress", height = BAR_HEIGHT, padding = BAR_BUTTON_PADDING, fill = BAR_FILL }, {
       ui.label({
         key = "text",
         text = noctalia.tr("filters.checking", { done = view.analyzed, total = view.toAnalyze }),
@@ -526,7 +536,7 @@ local function hintBar()
     }))
   end
   return ui.row({ key = "hint-bar", align = "center", justify = "center", height = HINT_HEIGHT, clip = true }, {
-    tag({ key = "tag", height = HINT_HEIGHT, padding = 18, fill = BAR_FILL }, {
+    slantedLabel({ key = "tag", height = HINT_HEIGHT, padding = 18, fill = BAR_FILL }, {
       ui.row({ key = "hints", align = "center", gap = 16 }, items),
     }),
   })
@@ -579,12 +589,13 @@ local function message()
   })
 end
 
+local ROWS = { sort = sortBar, folders = folderBar, filters = filterBar }
+
 render = function()
   if not view then return end
   local buttons = mainButtons()
   local children = { buttonName(buttons), bar(buttons) }
-  if view.showFolders then table.insert(children, folderBar()) end
-  if view.showFilters then table.insert(children, filterBar()) end
+  if view.row then table.insert(children, ROWS[view.row]()) end
   if #paths == 0 or view.isScanning then
     table.insert(children, message())
   else
@@ -592,6 +603,8 @@ render = function()
     if showNames then table.insert(children, footer()) end
   end
   if view.showHints then table.insert(children, hintBar()) end
+  -- Keeps the buttons at the top where they are when a row opens below them.
+  if not view.row then table.insert(children, ui.box({ key = "row-room", width = 1, height = BAR_HEIGHT })) end
   layer.render(ui.column({
     key = "screen",
     width = screenWidth,

@@ -1,6 +1,7 @@
 -- What the carousel shows and does. Drawing is left to the entry that uses it.
 local analysis = require("./analysis.luau")
 local filters = require("./filters.luau")
+local history = require("./history.luau")
 local library = require("./library.luau")
 local sorting = require("./sorting.luau")
 local switcher = require("./switcher.luau")
@@ -15,12 +16,11 @@ local carousel = {
   targetOutput = nil, -- connector name, or nil for every output
   folders = {}, -- names of the folders that hold wallpapers
   folder = nil, -- the one shown, or nil for all wallpapers
-  showFolders = false,
   filterOptions = { color = {}, shape = {}, size = {} }, -- the filters worth offering
-  showFilters = false,
+  row = nil, -- the open row of buttons: "sort", "folders" or "filters"
   searching = false,
   query = "",
-  searchKey = 0, -- changes for every search, so that each one starts with a fresh input
+  inputKey = 0, -- changes whenever typing starts over, so that it does so with a fresh input
   isScanning = false,
   isOpen = false,
 }
@@ -93,7 +93,8 @@ local function cycleTargetOutput()
 end
 
 local function passesFilters(wp)
-  return (carousel.folder == nil or wp.folder == carousel.folder) and filters.passes(wp.path)
+  if carousel.folder and wp.folder ~= carousel.folder then return false end
+  return filters.passes(wp.path)
 end
 
 -- Shows what passes the filters. With a search text only its matches, best first.
@@ -134,13 +135,13 @@ function carousel.setSortMode(mode)
   sorting.setMode(mode)
   sorting.reshuffle()
   ordered = sorting.sorted(carousel.all)
-  -- Newest first is for finding recent additions, so it starts at the first one.
-  applyFilter(mode ~= "newest" and selected and selected.path or nil)
+  applyFilter(not sorting.startsAtFirst(mode) and selected and selected.path or nil)
   hooks.render()
 end
 
 local function cycleSortMode()
   if #carousel.all == 0 or carousel.searching then return end
+  carousel.row = "sort"
   local at = table.find(sorting.MODES, sorting.mode())
   carousel.setSortMode(sorting.MODES[at % #sorting.MODES + 1])
 end
@@ -151,14 +152,31 @@ local function refilter()
   hooks.render()
 end
 
-function carousel.toggleFolders()
-  carousel.showFolders = not carousel.showFolders and #carousel.folders > 0
-  if not carousel.showFolders and carousel.folder then
+local function clearRowFilter(row)
+  if row == "folders" then
     carousel.folder = nil
-    refilter()
-  else
-    hooks.render()
+  elseif row == "filters" then
+    filters.clear()
   end
+end
+
+local function canOpenRow(row)
+  if #carousel.all == 0 then return false end
+  if row == "folders" then return #carousel.folders > 0 end
+  if row == "filters" then return carousel.canFilter() end
+  return true
+end
+
+-- Opens a row of buttons in place of the one that is open. Closing it drops what it filters.
+function carousel.toggleRow(row)
+  if not canOpenRow(row) then return end
+  if carousel.row == row then
+    carousel.row = nil
+    clearRowFilter(row)
+  else
+    carousel.row = row
+  end
+  refilter()
 end
 
 function carousel.setFolder(name)
@@ -168,7 +186,7 @@ end
 
 local function cycleFolder()
   if #carousel.folders == 0 then return end
-  carousel.showFolders = true
+  carousel.row = "folders"
   local at = carousel.folder and table.find(carousel.folders, carousel.folder) or 0
   carousel.setFolder(carousel.folders[at + 1])
 end
@@ -178,17 +196,6 @@ function carousel.canFilter()
   return #carousel.all > 0 and thumbnails.tool() ~= nil
 end
 
-function carousel.toggleFilters()
-  if not carousel.canFilter() then return end
-  carousel.showFilters = not carousel.showFilters
-  if not carousel.showFilters and filters.active() then
-    filters.clear()
-    refilter()
-  else
-    hooks.render()
-  end
-end
-
 function carousel.toggleFilter(kind, value)
   filters.toggle(kind, value)
   refilter()
@@ -196,7 +203,7 @@ end
 
 local function cycleColor()
   if not carousel.canFilter() then return end
-  carousel.showFilters = true
+  carousel.row = "filters"
   local colors = carousel.filterOptions.color
   local color = filters.choice.color
   local at = color and table.find(colors, color) or 0
@@ -207,9 +214,12 @@ end
 local function onAnalyzed()
   carousel.filterOptions = filters.options(carousel.all)
   if not carousel.isOpen then return end
-  if filters.active() then
+  if sorting.needsAnalysis(sorting.mode()) then
+    ordered = sorting.sorted(carousel.all)
     refilter()
-  elseif carousel.showFilters then
+  elseif filters.active() then
+    refilter()
+  elseif carousel.row == "filters" then
     hooks.render()
   end
 end
@@ -229,7 +239,7 @@ end
 function carousel.openSearch()
   if carousel.searching or #carousel.all == 0 then return end
   carousel.searching = true
-  carousel.searchKey = carousel.searchKey + 1
+  carousel.inputKey = carousel.inputKey + 1
   hooks.render()
 end
 
@@ -326,6 +336,8 @@ function carousel.handleKey(chord, repeated)
     return
   elseif chord == "Return" then
     applySelected()
+  elseif carousel.searching then
+    return -- typed before the search field was ready
   elseif chord == "Space" then
     applyRandom()
   elseif chord == "slash" or chord == "shift+slash" then
@@ -335,7 +347,7 @@ function carousel.handleKey(chord, repeated)
   elseif chord == "d" then
     cycleFolder()
   elseif chord == "f" then
-    carousel.toggleFilters()
+    carousel.toggleRow("filters")
   elseif chord == "c" then
     cycleColor()
   elseif chord == "s" then
@@ -354,17 +366,19 @@ function carousel.open()
   carousel.searching = false
   carousel.query = ""
   carousel.folder = nil
-  carousel.showFolders = false
+  carousel.row = nil
   filters.clear()
-  carousel.showFilters = false
   thumbnails.refresh()
   if carousel.targetOutput and not table.find(carousel.outputNames(), carousel.targetOutput) then
     carousel.targetOutput = nil
   end
 
+  refreshCurrentWallpaper()
+  -- It may have been chosen somewhere else.
+  history.record(carousel.current)
+
   if #carousel.all > 0 and not library.isStale() then
     local selected = carousel.selectedWallpaper()
-    refreshCurrentWallpaper()
     sorting.reshuffle()
     ordered = sorting.sorted(carousel.all)
     applyFilter(carousel.current)
@@ -373,7 +387,9 @@ function carousel.open()
     end
     hooks.render()
   else
-    carousel.load()
+    hooks.render()
+    -- On its own, because scanning a large folder takes much of the script time budget.
+    noctalia.runAsync({ "true" }, carousel.load)
   end
 end
 

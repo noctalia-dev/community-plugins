@@ -8,7 +8,7 @@ local analysis = {
 }
 
 -- Raise this when the stored numbers change their meaning.
-local FORMAT = 1
+local FORMAT = 2
 local TIMEOUT_MS = 60000
 -- Each callback reads the pixels of one batch, within the script time budget.
 local BATCH_SIZE = 3
@@ -42,8 +42,8 @@ while [ $# -ge 2 ]; do
 done 2>/dev/null
 ]==]
 
-local stored = nil -- image key -> "width height" and the percent of each color
-local infos = {} -- path -> { width, height, colors }
+local stored = nil -- image key -> "width height colorfulness hue" and the percent of each color
+local infos = {} -- path -> what analysis.get returns
 local failed = {}
 local runToken = 0
 local continueTo = function(_count) end
@@ -77,15 +77,22 @@ local function toInfo(text)
   for number in text:gmatch("%d+") do
     table.insert(numbers, tonumber(number))
   end
-  if #numbers ~= 2 + #analysis.COLORS then return nil end
+  if #numbers ~= 4 + #analysis.COLORS then return nil end
   local colors = {}
   for i, color in ipairs(analysis.COLORS) do
-    if numbers[i + 2] >= NOTABLE_SHARE then colors[color] = true end
+    if numbers[i + 4] >= NOTABLE_SHARE then colors[color] = true end
   end
-  return { width = numbers[1], height = numbers[2], colors = colors }
+  return {
+    width = numbers[1],
+    height = numbers[2],
+    colorfulness = numbers[3],
+    hue = numbers[4],
+    colors = colors,
+  }
 end
 
-local function hueIndex(r, g, b, high, spread)
+-- Returns the color and the hue in degrees, which is negative for the reds before 0.
+local function colorOf(r, g, b, high, spread)
   local hue
   if high == r then
     hue = 60 * ((g - b) / spread % 6)
@@ -95,14 +102,16 @@ local function hueIndex(r, g, b, high, spread)
     hue = 60 * ((r - g) / spread + 4)
   end
   for i, hueEnd in ipairs(HUE_ENDS) do
-    if hue < hueEnd then return i end
+    if hue < hueEnd then return i, hue end
   end
-  return 1
+  return 1, hue - 360
 end
 
--- Percent of each color, where vivid pixels count more than pale ones.
-local function colorShares(pixels)
+-- Returns the percent of each color, the colorfulness from 0 to 1000, and the average hue of
+-- the strongest color. Vivid pixels count more than pale ones.
+local function readColors(pixels)
   local weights = table.create(GRAY, 0)
+  local hueSums = table.create(GRAY, 0)
   local colorful, total, count = 0, 0, 0
   for r, g, b in pixels:gmatch("(%d+)%s+(%d+)%s+(%d+)") do
     r, g, b = tonumber(r), tonumber(g), tonumber(b)
@@ -111,21 +120,28 @@ local function colorShares(pixels)
     total = total + spread
     count = count + 1
     if spread >= FAINT_PIXEL then
-      local i = hueIndex(r, g, b, high, spread)
+      local i, hue = colorOf(r, g, b, high, spread)
       weights[i] = weights[i] + spread
+      hueSums[i] = hueSums[i] + hue * spread
       colorful = colorful + spread
     end
   end
   if count == 0 then return nil end
-  if colorful == 0 or total / count / 255 < FAINT_IMAGE then
+  local colorfulness = total / count / 255
+  if colorful == 0 or colorfulness < FAINT_IMAGE then
     weights = table.create(GRAY, 0)
     weights[GRAY] = 100
-    return weights
+    return weights, math.round(colorfulness * 1000), 0
   end
+  local strongest = 1
+  for i, weight in ipairs(weights) do
+    if weight > weights[strongest] then strongest = i end
+  end
+  local hue = math.round(hueSums[strongest] / weights[strongest]) % 360
   for i, weight in ipairs(weights) do
     weights[i] = math.round(weight * 100 / colorful)
   end
-  return weights
+  return weights, math.round(colorfulness * 1000), hue
 end
 
 local function readOutput(items, output)
@@ -134,15 +150,18 @@ local function readOutput(items, output)
     at = at + 1
     local item = items[at]
     local width, height = size:match("^%s*(%d+)%s+(%d+)")
-    local shares = width and tonumber(width) * tonumber(height) > 0 and colorShares(pixels)
+    local shares, colorfulness, hue
+    if width and tonumber(width) * tonumber(height) > 0 then
+      shares, colorfulness, hue = readColors(pixels)
+    end
     if item and shares then
-      stored[item.key] = ("%s %s %s"):format(width, height, table.concat(shares, " "))
+      stored[item.key] = ("%s %s %d %d %s"):format(width, height, colorfulness, hue, table.concat(shares, " "))
       infos[item.path] = toInfo(stored[item.key])
     end
   end
 end
 
--- Returns { width, height, colors = { [name] = true } }, or nil while unknown.
+-- Returns { width, height, colorfulness, hue, colors = { [name] = true } }, or nil while unknown.
 function analysis.get(path)
   return infos[path]
 end

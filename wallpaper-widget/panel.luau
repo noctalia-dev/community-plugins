@@ -36,11 +36,11 @@ local function publish()
     isEmpty = #carousel.all == 0,
     folders = carousel.folders,
     folder = carousel.folder,
-    showFolders = carousel.showFolders,
     canFilter = carousel.canFilter(),
-    showFilters = carousel.showFilters,
+    row = carousel.row,
     filterOptions = carousel.filterOptions,
     filters = filters.choice,
+    isFiltering = filters.active(),
     analyzed = analysis.checked,
     toAnalyze = analysis.total,
     showHints = hints.shown(),
@@ -57,7 +57,7 @@ local function render()
   local children = {}
   if carousel.searching then
     children[1] = ui.input({
-      key = "search-" .. carousel.searchKey,
+      key = "input-" .. carousel.inputKey,
       width = 4,
       height = 4,
       frameVisible = false,
@@ -92,12 +92,10 @@ noctalia.state.watch("strip-click", function(click)
     end
   elseif click.action == "step" then
     carousel.step(click.value)
-  elseif click.action == "folders" then
-    carousel.toggleFolders()
+  elseif click.action == "row" then
+    carousel.toggleRow(click.value)
   elseif click.action == "folder" then
     carousel.setFolder(click.value ~= "" and click.value or nil)
-  elseif click.action == "filters" then
-    carousel.toggleFilters()
   elseif click.action == "color" or click.action == "shape" or click.action == "size" then
     carousel.toggleFilter(click.action, click.value)
   elseif click.action == "hints" then

@@ -26,9 +26,9 @@ noctalia msg panel-toggle ashur-d/wallpaper-widget:hub
 - **Fast Keyboard Navigation**: Browse with arrow keys (`Left` / `Right` / `Up` / `Down`), hold one to keep going, or use the mouse wheel, and apply with `Enter`.
 - **Search**: Press `/` or click the search button and type part of a file name.
 - **Folders**: When your wallpaper folder has subfolders, press `d` or click the folder button to show one of them.
-- **Filters**: Press `f` or click the filter button to show only wallpapers of one color, shape (landscape, ultrawide, portrait) or minimum size (1080p, 1440p, 4K). `c` cycles through the colors. A wallpaper counts for every color that stands out in it. This needs ImageMagick or `ffmpeg`, which read each wallpaper once in the background.
+- **Filters**: Press `f` or click the filter button to show only wallpapers of one color, shape (landscape, ultrawide, portrait) or minimum size (1080p, 1440p, 4K). `c` cycles through the colors. A wallpaper counts for every color that stands out in it. Filters and sorting by size or color need ImageMagick or `ffmpeg`, which read each wallpaper once in the background.
 - **Shortcut List**: Press `?` or click the keyboard button to show or hide all shortcuts.
-- **Sort Order**: Choose **Name**, **Newest** or **Shuffle** at the top, or press `s` to cycle through them. The choice is remembered, and Shuffle makes a new order each time the carousel opens.
+- **Sort Order**: Click the sort button or press `s` to choose **Name**, **Newest**, **Last used**, **Largest**, **Colorful**, **Color** (like a rainbow) or **Shuffle**. The choice is remembered, and Shuffle makes a new order each time the carousel opens.
 - **Per-Monitor Wallpapers**: With more than one monitor, choose which one to change at the top, or press `m` to cycle through them.
 - **Undo**: Press `u` or click the undo button to go back to the previous wallpaper, up to 10 changes. The notification shown after a change has an **Undo** button too.
 - **Quick Actions**: Press `Space` to instantly apply a random wallpaper.

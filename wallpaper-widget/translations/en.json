@@ -30,7 +30,7 @@
     "undo": "Undo"
   },
   "panel": {
-    "all_folders": "All",
+    "all": "All",
     "all_monitors": "All monitors",
     "empty": "No wallpapers found in directory.",
     "empty_hint": "Add images to your wallpapers folder.",
@@ -41,9 +41,7 @@
     "no_matches": "No matching wallpapers.",
     "search": "Search",
     "search_placeholder": "Search wallpapers",
-    "sort_name": "Name",
-    "sort_newest": "Newest",
-    "sort_shuffle": "Shuffle",
+    "sort": "Sort",
     "title": "Wallpaper Widget",
     "undo": "Undo"
   },
@@ -79,6 +77,15 @@
   },
   "shortcut": {
     "label": "Wallpaper Widget"
+  },
+  "sort": {
+    "color": "Color",
+    "colorful": "Colorful",
+    "largest": "Largest",
+    "name": "Name",
+    "newest": "Newest",
+    "recent": "Last used",
+    "shuffle": "Shuffle"
   },
   "widget": {
     "click": "Click",

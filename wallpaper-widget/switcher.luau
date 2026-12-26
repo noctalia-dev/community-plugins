@@ -1,4 +1,6 @@
 -- Applying wallpapers, announcing the change, and undoing it.
+local history = require("./history.luau")
+
 local switcher = {}
 
 local MAX_UNDO_ENTRIES = 10
@@ -62,6 +64,7 @@ function switcher.apply(path, output)
   else
     noctalia.setWallpaper(path)
   end
+  history.record(path)
 end
 
 -- Shows the wallpaper name in Noctalia's on-screen popup when that setting is on.
