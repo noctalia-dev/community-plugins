@@ -11,7 +11,7 @@ Zoombriel toggles and controls the native GPU desktop zoom of the Umbriel Waylan
 
 ## Requirements
 
-Run Noctalia under the **Umbriel** Wayland compositor with IPC enabled (`noctalia.umbriel.action`).
+Install and run the `umbriel` Wayland compositor with Noctalia IPC enabled (`noctalia.umbriel.action`).
 
 ## Usage
 
