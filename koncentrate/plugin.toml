@@ -1,0 +1,138 @@
+id          = "ram-gold/koncentrate"
+name        = "Koncentrate"
+version     = "1.0.0"
+plugin_api  = 55
+author      = "ram-gold"
+license     = "GPL-3.0-or-later"
+icon        = "clock"
+description = "Unified Pomodoro timer and grouped To-Do list with deadlines, color tags, and drag-and-drop."
+tags        = ["bar", "panel", "desktop", "service", "productivity", "time"]
+dependencies = []
+
+# ── Settings (1:1 with KDE Plasma Koncentrate) ───────────────────────────────
+
+[[setting]]
+key             = "timer_style"
+type            = "select"
+label_key       = "settings.timer_style.label"
+description_key = "settings.timer_style.description"
+default         = "circle"
+options         = [
+    { value = "circle",       label_key = "settings.timer_style.circle"       },
+    { value = "progress_bar", label_key = "settings.timer_style.progress_bar" },
+]
+
+[[setting]]
+key             = "focus_time"
+type            = "int"
+label_key       = "settings.focus_time.label"
+description_key = "settings.focus_time.description"
+default         = 25
+min             = 1
+max             = 120
+
+[[setting]]
+key             = "short_break_time"
+type            = "int"
+label_key       = "settings.short_break_time.label"
+description_key = "settings.short_break_time.description"
+default         = 5
+min             = 1
+max             = 60
+
+[[setting]]
+key             = "long_break_time"
+type            = "int"
+label_key       = "settings.long_break_time.label"
+description_key = "settings.long_break_time.description"
+default         = 15
+min             = 1
+max             = 120
+
+[[setting]]
+key             = "number_of_sessions"
+type            = "int"
+label_key       = "settings.number_of_sessions.label"
+description_key = "settings.number_of_sessions.description"
+default         = 5
+min             = 1
+max             = 10
+
+[[setting]]
+key             = "play_chime"
+type            = "bool"
+label_key       = "settings.play_chime.label"
+description_key = "settings.play_chime.description"
+default         = true
+
+[[setting]]
+key             = "chime_path"
+type            = "string"
+label_key       = "settings.chime_path.label"
+description_key = "settings.chime_path.description"
+default         = "assets/chime.mp3"
+visible_when    = { key = "play_chime", values = ["true"] }
+
+[[setting]]
+key             = "show_notifications"
+type            = "bool"
+label_key       = "settings.show_notifications.label"
+description_key = "settings.show_notifications.description"
+default         = true
+
+# ── Entries ──────────────────────────────────────────────────────────────────
+
+[[service]]
+id    = "service"
+entry = "src/service.luau"
+
+[[widget]]
+id    = "widget"
+entry = "src/widget.luau"
+
+    [[widget.setting]]
+    key             = "show_time"
+    type            = "bool"
+    label_key       = "settings.widget.show_time.label"
+    description_key = "settings.widget.show_time.description"
+    default         = true
+
+[[panel]]
+id              = "panel"
+entry           = "src/panel.luau"
+placement       = "attached"
+open_near_click = true
+width           = 320
+height          = "content"
+max_height      = 900
+
+    [[panel.setting]]
+    key             = "panel_height"
+    type            = "int"
+    label_key       = "settings.panel.height.label"
+    description_key = "settings.panel.height.description"
+    default         = 580
+    min             = 400
+    max             = 860
+
+[[desktop_widget]]
+id    = "desktop"
+entry = "src/desktop.luau"
+
+    [[desktop_widget.setting]]
+    key             = "widget_width"
+    type            = "int"
+    label_key       = "settings.desktop.width.label"
+    description_key = "settings.desktop.width.description"
+    default         = 320
+    min             = 260
+    max             = 720
+
+    [[desktop_widget.setting]]
+    key             = "widget_height"
+    type            = "int"
+    label_key       = "settings.desktop.height.label"
+    description_key = "settings.desktop.height.description"
+    default         = 540
+    min             = 380
+    max             = 960

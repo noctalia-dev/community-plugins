@@ -1,0 +1,140 @@
+{
+  "app": {
+    "name": "Koncentrate"
+  },
+  "phase": {
+    "pomodoro": "Pomodoro",
+    "short_break": "Short Break",
+    "long_break": "Long Break"
+  },
+  "timer": {
+    "focusing": "Focusing",
+    "break": "Break",
+    "resting": "Resting"
+  },
+  "controls": {
+    "plus_one": "+1 Min",
+    "minus_one": "-1 Min",
+    "reset": "Reset",
+    "start": "Start",
+    "pause": "Pause",
+    "skip": "Skip Phase"
+  },
+  "bar": {
+    "running": "Running",
+    "paused": "Paused"
+  },
+  "panel": {
+    "settings": "Plugin settings"
+  },
+  "todo": {
+    "title": "To-Do-List",
+    "new_task": "New Task",
+    "new_group": "New Group",
+    "clear_done": "Clear completed tasks",
+    "empty": "No tasks yet. Add a task or group below.",
+    "task_placeholder": "Task name...",
+    "group_placeholder": "Group name...",
+    "save": "Save",
+    "cancel": "Cancel",
+    "drag_hint": "Drag to reorder or drop into a group"
+  },
+  "deadline": {
+    "clear": "Clear",
+    "today": "Today",
+    "tomorrow": "Tomorrow",
+    "in_3_days": "In 3 days",
+    "next_week": "Next week",
+    "in_2_weeks": "In 2 weeks",
+    "in_a_month": "In a month",
+    "prev_month": "Previous month",
+    "next_month": "Next month",
+    "pick_hint": "Optional due date (pick below)"
+  },
+  "menu": {
+    "edit": "Edit",
+    "mark_done": "Mark as done",
+    "mark_undone": "Mark as undone",
+    "collapse": "Collapse group",
+    "expand": "Expand group",
+    "color": "Color",
+    "delete": "Delete"
+  },
+  "colors": {
+    "default": "Default",
+    "red": "Red",
+    "green": "Green",
+    "blue": "Blue",
+    "yellow": "Yellow",
+    "purple": "Purple",
+    "orange": "Orange",
+    "teal": "Teal",
+    "pink": "Pink",
+    "indigo": "Indigo",
+    "brown": "Brown",
+    "gray": "Gray"
+  },
+  "notification": {
+    "focus_done": "Focus session complete. Time for a break!",
+    "short_break_done": "Short break finished. Ready to focus?",
+    "long_break_done": "Long break finished. Ready for a new cycle?"
+  },
+  "settings": {
+    "timer_style": {
+      "label": "Timer style",
+      "description": "Display the countdown as a circular progress ring or a horizontal progress bar.",
+      "circle": "Circle",
+      "progress_bar": "Progress Bar"
+    },
+    "focus_time": {
+      "label": "Focus duration (min)",
+      "description": "Length of a Pomodoro focus session in minutes."
+    },
+    "short_break_time": {
+      "label": "Short break duration (min)",
+      "description": "Length of a short break between focus sessions in minutes."
+    },
+    "long_break_time": {
+      "label": "Long break duration (min)",
+      "description": "Length of the long break after completing a full session cycle in minutes."
+    },
+    "number_of_sessions": {
+      "label": "Number of sessions",
+      "description": "How many focus sessions run before a long break."
+    },
+    "play_chime": {
+      "label": "Enable chime",
+      "description": "Play an audio chime when a Pomodoro or break phase finishes."
+    },
+    "chime_path": {
+      "label": "Chime sound",
+      "description": "Plugin-relative or absolute path to an audio file (mp3, wav, ogg)."
+    },
+    "show_notifications": {
+      "label": "Desktop notifications",
+      "description": "Send a desktop notification when each phase finishes."
+    },
+    "widget": {
+      "show_time": {
+        "label": "Show remaining time",
+        "description": "Display the countdown text beside the circular ring in the bar."
+      }
+    },
+    "panel": {
+      "height": {
+        "label": "Panel height",
+        "description": "Height of the Koncentrate popup panel in pixels."
+      }
+    },
+    "desktop": {
+      "width": {
+        "label": "Widget width",
+        "description": "Width of the Koncentrate desktop widget in pixels."
+      },
+      "height": {
+        "label": "Widget height",
+        "description": "Height of the Koncentrate desktop widget in pixels."
+      }
+    }
+  }
+}
