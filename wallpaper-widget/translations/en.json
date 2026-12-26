@@ -4,16 +4,12 @@
     "undo": "Undo"
   },
   "panel": {
-    "active": "ACTIVE",
     "all_monitors": "All monitors",
     "empty": "No wallpapers found in directory.",
     "empty_hint": "Add images (.png, .jpg, .jpeg, .webp) to your wallpapers folder.",
-    "hint": "←  →  to browse   ·   Enter to apply   ·   Space for random   ·   / to search   ·   Esc to close",
-    "hint_search": "Type to filter   ·   ←  →  to browse   ·   Enter to apply   ·   Esc to close",
     "loading": "Loading wallpapers...",
     "no_matches": "No wallpapers match your search.",
     "search": "Search",
-    "search_close": "Clear search",
     "search_placeholder": "Search wallpapers",
     "sort_name": "Name",
     "sort_newest": "Newest",

@@ -1,32 +1,32 @@
 # Wallpaper Widget
 
-A cinematic horizontal wallpaper switcher carousel and interactive bar widget for Noctalia.
+A slanted wallpaper carousel across your screen and an interactive bar widget for Noctalia.
 
 ## Plugin
 
 | Field | Value |
 | --- | --- |
 | ID | `ashur-d/wallpaper-widget` |
-| Entries | Panel: `hub`; bar widget: `widget`; shortcut: `toggle` |
+| Entries | Panel: `hub`; layer: `strip`; bar widget: `widget`; shortcut: `toggle` |
 
 ## Usage
 
 Wallpaper Widget provides convenient ways to browse and switch your desktop wallpapers:
 
-### Visual Carousel Panel
+### Carousel
 
-Open the floating carousel panel directly or bind it to a custom compositor keybind:
+Open the carousel directly or bind it to a custom compositor keybind:
 
 ```sh
 noctalia msg panel-toggle ashur-d/wallpaper-widget:hub
 ```
 
-- **Cinematic Carousel**: Focus on your wallpapers with an active center spotlight card and adjacent previews.
-- **Active Indicator**: The currently active wallpaper is highlighted with a primary accent border and active badge.
+- **Slanted Strip**: Your wallpapers run across the whole screen as see-through slanted slices that open up as they reach the middle. Click a slice to slide to it, click the middle card to apply it, and click next to the strip or press `Esc` to close it.
+- **Active Indicator**: The currently active wallpaper is outlined, and has a check mark next to its name.
 - **Fast Keyboard Navigation**: Browse with arrow keys (`Left` / `Right` / `Up` / `Down`), hold one to keep going, and apply with `Enter`.
 - **Search**: Press `/` or click **Search** and type part of a file name.
 - **Sort Order**: Choose **Name**, **Newest** or **Shuffle** at the top, or press `s` to cycle through them. The choice is remembered, and Shuffle makes a new order each time the carousel opens.
-- **Per-Monitor Wallpapers**: With more than one monitor, choose which one to change at the top right, or press `m` to cycle through them.
+- **Per-Monitor Wallpapers**: With more than one monitor, choose which one to change at the top, or press `m` to cycle through them.
 - **Undo**: Press `u` or click **Undo** to go back to the previous wallpaper, up to 10 changes. The notification shown after a change has an **Undo** button too.
 - **Quick Actions**: Press `Space` to instantly apply a random wallpaper.
 - **Instant Switch**: Uses in-process wallpaper switching for seamless transitions with zero latency.
@@ -34,7 +34,7 @@ noctalia msg panel-toggle ashur-d/wallpaper-widget:hub
 ### Bar Widget
 
 Add the `widget` entry to your Noctalia bar:
-- **Left click**: Toggles the Wallpaper Widget carousel panel.
+- **Left click**: Toggles the carousel.
 - **Right click**: Immediately picks and applies a random wallpaper.
 - **Scroll wheel down / up**: Cycles to the next or previous wallpaper.
 - **Custom folder**: When `wallpaper_dir` is set, right click and scrolling use that folder, like the carousel.
@@ -42,11 +42,11 @@ Add the `widget` entry to your Noctalia bar:
 
 ### Control Center Shortcut
 
-Add the `toggle` shortcut to your Control Center to toggle the widget panel with a single click.
+Add the `toggle` shortcut to your Control Center to toggle the carousel with a single click.
 
 ### Performance & Background Thumbnail Caching
 
-Wallpaper Widget automatically generates and caches downscaled thumbnails (up to 960x540) in `~/.cache/noctalia/wallpaper-widget/thumbnails/` for buttery-smooth 60 FPS carousel navigation:
+Wallpaper Widget automatically generates and caches downscaled thumbnails (960x540, or up to 1920x1080 on large screens) in `~/.cache/noctalia/wallpaper-widget/thumbnails/` for buttery-smooth 60 FPS carousel navigation:
 - **Low-Priority Background Processing**: Runs thumbnail jobs in the background with `nice -n 19` so your desktop compositor and user input never hitch.
 - **Auto-Detection**: Automatically detects `magick` (ImageMagick 7), `convert` (ImageMagick 6), or `ffmpeg`.
 - **Graceful Fallback**: If none of these image utilities are installed, Wallpaper Widget falls back to original wallpaper files with zero required dependencies.

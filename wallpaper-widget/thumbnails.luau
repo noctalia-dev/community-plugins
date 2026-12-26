@@ -11,12 +11,12 @@ local BATCH_SIZE = 10
 -- Wallpapers checked per callback, so a large collection stays within the script time budget.
 local CHECKS_PER_STEP = 100
 
--- Arguments: tool, then source/destination pairs. Each thumbnail covers 960x540 without
+-- Arguments: tool, width, height, then source/destination pairs. Thumbnails cover that size without
 -- enlarging small images, and is moved into place only once complete. Older thumbnails of
 -- the same wallpaper are removed. ImageMagick reads stdin so that special characters in
 -- file names are not interpreted, and [0] picks the first frame of animated images.
 local GENERATE_SCRIPT = [==[
-tool=$1; shift
+tool=$1; w=$2; h=$3; shift 3
 tmp=
 trap 'rm -f "$tmp"; exit 1' TERM INT HUP
 while [ $# -ge 2 ]; do
@@ -25,9 +25,9 @@ while [ $# -ge 2 ]; do
   mkdir -p "${dst%/*}" || exit 1
   tmp="$dst.$$.tmp"
   if [ "$tool" = ffmpeg ]; then
-    nice -n 19 ffmpeg -nostdin -v error -y -i "file:$src" -frames:v 1 -vf "scale=w='if(gt(iw/ih,16/9),-2,min(960,iw))':h='if(gt(iw/ih,16/9),min(540,ih),-2)',crop=w='min(960,iw)':h='min(540,ih)'" -q:v 3 -f mjpeg "$tmp"
+    nice -n 19 ffmpeg -nostdin -v error -y -i "file:$src" -frames:v 1 -vf "scale=w='if(gt(iw/ih,16/9),-2,min($w,iw))':h='if(gt(iw/ih,16/9),min($h,ih),-2)',crop=w='min($w,iw)':h='min($h,ih)'" -q:v 3 -f mjpeg "$tmp"
   else
-    nice -n 19 "$tool" '-[0]' -thumbnail '960x540^>' -gravity center -crop 960x540+0+0 +repage -quality 88 "jpg:$tmp" < "$src"
+    nice -n 19 "$tool" '-[0]' -thumbnail "${w}x${h}^>" -gravity center -crop "${w}x${h}+0+0" +repage -quality 88 "jpg:$tmp" < "$src"
   fi >/dev/null 2>&1
   if [ $? -eq 0 ] && [ -s "$tmp" ]; then
     rm -f "${dst%_*}.jpg" "${dst%_*}"_*.jpg
@@ -38,6 +38,12 @@ while [ $# -ge 2 ]; do
 done
 ]==]
 
+-- The middle card takes up to this much of the screen width.
+local MIDDLE_CARD_SHARE = 0.463
+local BASE_WIDTH = 960
+local WIDTHS = { BASE_WIDTH, 1440, 1920 }
+
+local thumbWidth = nil
 local tool = nil
 local toolChecked = false
 local pathCache = {}
@@ -58,6 +64,24 @@ local function findTool()
     end
   end
   return tool
+end
+
+-- Wide enough for the middle card on the largest screen.
+local function targetWidth()
+  if not thumbWidth then
+    local needed = 0
+    for _, output in ipairs(noctalia.outputs()) do
+      needed = math.max(needed, (output.pixelWidth or output.width or 0) * MIDDLE_CARD_SHARE)
+    end
+    thumbWidth = WIDTHS[#WIDTHS]
+    for _, width in ipairs(WIDTHS) do
+      if width >= needed then
+        thumbWidth = width
+        break
+      end
+    end
+  end
+  return thumbWidth
 end
 
 local function hashPath(path)
@@ -81,8 +105,10 @@ local function thumbPath(wallpaperPath)
   local safeBase = base:gsub("[^%w_%-]", "_"):sub(1, 24)
   -- Rounded because the reported time varies slightly between calls.
   local mtime = math.floor((info.mtime or 0) + 0.5)
+  local width = targetWidth()
+  local sizeSuffix = width ~= BASE_WIDTH and "-" .. width or ""
   local path = string.format(
-    "%s/%s_%08x_%d-%d.jpg", cacheDir, safeBase, hashPath(wallpaperPath), info.size or 0, mtime
+    "%s/%s_%08x_%d-%d%s.jpg", cacheDir, safeBase, hashPath(wallpaperPath), info.size or 0, mtime, sizeSuffix
   )
   pathCache[wallpaperPath] = path
   return path
@@ -93,7 +119,7 @@ local function needsThumb(thumb)
 end
 
 local function generate(items, onDone)
-  local argv = { "/bin/sh", "-c", GENERATE_SCRIPT, "sh", tool }
+  local argv = { "/bin/sh", "-c", GENERATE_SCRIPT, "sh", tool, tostring(targetWidth()), tostring(targetWidth() * 9 // 16) }
   for _, item in ipairs(items) do
     pending[item.dst] = true
     table.insert(argv, item.src)
@@ -124,6 +150,7 @@ function thumbnails.refresh()
   pathCache = {}
   ready = {}
   toolChecked = false
+  thumbWidth = nil
 end
 
 -- Returns the thumbnail, or nil while none exists.
