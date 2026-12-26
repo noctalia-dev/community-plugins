@@ -1,0 +1,12 @@
+id = "abrasion66/zoombriel"
+name = "Zoombriel"
+version = "1.0.0"
+plugin_api = 45
+author = "abrasion66"
+license = "MIT"
+description = "Toggle and control Umbriel native GPU desktop zoom from the bar"
+tags = ["bar", "utility"]
+
+[[widget]]
+id = "zoom"
+entry = "widget.luau"
