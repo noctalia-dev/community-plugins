@@ -210,7 +210,7 @@ local function card(slot, translateX, translateY)
       path = picture,
       width = width,
       height = height,
-      translateY = isBroken and -height or nil,
+      translateY = isBroken and -height or 0, -- leaving it out would keep the old value
       opacity = 1 - shade,
       scaleX = faceScale,
       fit = "cover",
@@ -239,6 +239,7 @@ local function card(slot, translateX, translateY)
       height = height,
       align = "center",
       justify = "center",
+      opacity = 1 - shade,
       scaleX = faceScale,
       radius = radius,
       borderWidth = borderWidth,
@@ -427,22 +428,23 @@ local function cardBack()
     }))
   end
 
-  local slantedWidth = backWidth + 2 * math.ceil((measures.name == "strip" and slant or 0) * cardHeight / 2)
+  local backHeight = math.min(cardHeight, measures.height)
+  local slantedWidth = backWidth + 2 * math.ceil((measures.name == "strip" and slant or 0) * backHeight / 2)
   return ui.row({
     key = "back",
     -- No wider than its slanted face, to leave the clicks beside it to the other cards.
     width = slantedWidth,
-    height = cardHeight,
+    height = backHeight,
     justify = "center",
     clip = true,
     translateX = (screenWidth - slantedWidth) / 2,
-    translateY = (measures.height - cardHeight) / 2 - 2 * measures.height,
+    translateY = (measures.height - backHeight) / 2 - 2 * measures.height,
   }, {
-    skewed(cardSkew, { width = backWidth, height = cardHeight }, { width = backWidth, height = cardHeight }, {
+    skewed(cardSkew, { width = backWidth, height = backHeight }, { width = backWidth, height = backHeight }, {
       ui.column({
         key = "face",
         width = backWidth,
-        height = cardHeight,
+        height = backHeight,
         scaleX = math.max(MIN_SCALE, 2 * turn - 1),
         justify = "space_between",
         paddingH = 30,

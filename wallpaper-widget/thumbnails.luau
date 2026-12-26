@@ -197,7 +197,11 @@ function thumbnails.failures()
   for path in pairs(failedPaths) do
     -- A replaced image gets another thumbnail.
     local thumb = thumbPath(path)
-    if thumb and failed[thumb] then failures[path] = true end
+    if thumb and failed[thumb] then
+      failures[path] = true
+    else
+      failedPaths[path] = nil
+    end
   end
   return failures
 end

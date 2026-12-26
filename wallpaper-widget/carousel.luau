@@ -267,6 +267,18 @@ local function collectFolders()
   table.sort(carousel.folders, function(a, b) return a:lower() < b:lower() end)
 end
 
+-- Leaves what is no longer there.
+local function onListChanged()
+  collectFolders()
+  if carousel.folder and not table.find(carousel.folders, carousel.folder) then carousel.folder = nil end
+  if carousel.row == "folders" and #carousel.folders == 0 then carousel.row = nil end
+  if #carousel.all == 0 then
+    carousel.row = nil
+    carousel.searching = false
+    carousel.query = ""
+  end
+end
+
 function carousel.openSearch()
   if carousel.searching or #carousel.all == 0 then return end
   carousel.searching = true
@@ -289,10 +301,11 @@ function carousel.load()
   library.load(function(list)
     carousel.isScanning = false
     carousel.all = list
-    collectFolders()
+    onListChanged()
     ordered = sorting.sorted(carousel.all)
     refreshCurrentWallpaper()
     applyFilter(carousel.current)
+    if #carousel.wallpapers == 0 then carousel.isPreviewing = false end
     -- A copy, because moving a wallpaper to the trash changes the list while they run.
     local toRead = table.clone(carousel.all)
     analysis.start(toRead, onAnalyzed)
@@ -459,15 +472,8 @@ local function forget(path)
       end
     end
   end
-  collectFolders()
+  onListChanged()
   carousel.filterOptions = filters.options(carousel.all)
-  if carousel.folder and not table.find(carousel.folders, carousel.folder) then carousel.folder = nil end
-  if carousel.row == "folders" and #carousel.folders == 0 then carousel.row = nil end
-  if #carousel.all == 0 then
-    carousel.row = nil
-    carousel.searching = false
-    carousel.query = ""
-  end
   applyFilter()
   if #carousel.wallpapers == 0 then carousel.isPreviewing = false end
   -- The next one takes its place, unless another one was selected in the meantime.
