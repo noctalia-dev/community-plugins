@@ -1,0 +1,20 @@
+{
+  "settings": {
+    "poll_interval": {
+      "label": "Refresh every (seconds)",
+      "description": "How often the state of your connections is checked while the panel is closed."
+    },
+    "auto_reconnect": {
+      "label": "Reconnect automatically",
+      "description": "Mount a connection again when it drops by itself, for example after Wi-Fi reconnects or the server restarts. One you unmount in Net Mounts stays unmounted."
+    },
+    "show_count": {
+      "label": "Show count",
+      "description": "Show how many connections are mounted next to the icon."
+    },
+    "hide_when_empty": {
+      "label": "Hide when empty",
+      "description": "Hide the icon until you have saved a connection."
+    }
+  }
+}
