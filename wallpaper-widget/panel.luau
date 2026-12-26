@@ -3,7 +3,6 @@
 -- carousel, while strip.luau draws it.
 local analysis = require("./analysis.luau")
 local carousel = require("./carousel.luau")
-local effects = require("./effects.luau")
 local filters = require("./filters.luau")
 local hints = require("./hints.luau")
 local layouts = require("./layouts.luau")
@@ -49,9 +48,6 @@ local function publish()
     isFiltering = filters.active(),
     back = carousel.back(),
     isPreviewing = carousel.isPreviewing,
-    effects = effects.levels,
-    effectImage = carousel.effectImage(),
-    isSaving = effects.isSaving,
     look = carousel.look(),
     paletteKind = carousel.paletteKind,
     themes = carousel.themes(),
@@ -139,10 +135,6 @@ noctalia.state.watch("strip-click", function(click)
     carousel.setPaletteKind(click.value)
   elseif click.action == "theme-page" then
     carousel.stepThemePage(click.value)
-  elseif click.action == "effect" then
-    carousel.cycleEffect(click.value)
-  elseif click.action == "save" then
-    carousel.saveEffects(click.value == "apply")
   elseif click.action == "back" then
     carousel.turnCard()
   elseif click.action == "preview" then

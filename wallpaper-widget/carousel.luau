@@ -1,7 +1,6 @@
 -- What the carousel shows and does. Drawing is left to the entry that uses it.
 local actions = require("./actions.luau")
 local analysis = require("./analysis.luau")
-local effects = require("./effects.luau")
 local filters = require("./filters.luau")
 local history = require("./history.luau")
 local layouts = require("./layouts.luau")
@@ -23,7 +22,7 @@ local carousel = {
   folders = {}, -- names of the folders that hold wallpapers
   folder = nil, -- the one shown, or nil for all wallpapers
   filterOptions = { color = {}, shape = {}, size = {} }, -- the filters worth offering
-  row = nil, -- the open row of buttons: "sort", "folders", "filters", "look", "effects",
+  row = nil, -- the open row of buttons: "sort", "folders", "filters", "look",
   -- "monitor" or "layout"
   -- What the row for the theme offers: "wallpaper", colors made from the wallpaper, or "themes".
   paletteKind = "wallpaper",
@@ -185,8 +184,6 @@ function carousel.clearRow(row)
   end
   if row == "filters" then
     filters.clear()
-  elseif row == "effects" then
-    effects.clear()
   end
   refilter()
 end
@@ -195,7 +192,7 @@ local function canOpenRow(row)
   if row == "monitor" then return #carousel.outputNames() > 1 end
   if #carousel.all == 0 then return false end
   if row == "folders" then return #carousel.folders > 0 end
-  if row == "filters" or row == "effects" then return carousel.canFilter() end
+  if row == "filters" then return carousel.canFilter() end
   return true
 end
 
@@ -284,8 +281,7 @@ function carousel.closeSearch()
   hooks.render()
 end
 
--- preferredPath is the wallpaper to show afterwards, otherwise it is the current one.
-function carousel.load(preferredPath, onLoaded)
+function carousel.load()
   carousel.isScanning = true
   library.load(function(list)
     carousel.isScanning = false
@@ -293,18 +289,12 @@ function carousel.load(preferredPath, onLoaded)
     collectFolders()
     ordered = sorting.sorted(carousel.all)
     refreshCurrentWallpaper()
-    applyFilter(preferredPath or carousel.current)
-    if preferredPath and not indexOf(preferredPath) then
-      carousel.folder = nil
-      filters.clear()
-      applyFilter(preferredPath)
-    end
+    applyFilter(carousel.current)
     -- A copy, because moving a wallpaper to the trash changes the list while they run.
     local toRead = table.clone(carousel.all)
     analysis.start(toRead, onAnalyzed)
     thumbnails.generateAll(toRead, renderIfOpen, analysis.continueTo)
     renderIfOpen()
-    if onLoaded then onLoaded() end
   end)
   if carousel.isScanning then renderIfOpen() end
 end
@@ -320,54 +310,9 @@ function carousel.applyWallpaper(path)
   end
 end
 
--- Saves the selected wallpaper with its effects as a new one, which is applied on request.
-function carousel.saveEffects(isApplied)
-  local selected = carousel.selectedWallpaper()
-  if not selected then return end
-  effects.save(selected.path, function(saved)
-    if not saved then
-      noctalia.notifyError(noctalia.tr("panel.title"), noctalia.tr("effects.save_failed"))
-      renderIfOpen()
-      return
-    end
-    -- It starts out with the look of the original.
-    for key, value in pairs(looks.of(selected.path)) do
-      looks.set(saved, key, value, renderIfOpen)
-    end
-    effects.clear()
-    carousel.load(saved, function()
-      if isApplied then carousel.applyWallpaper(saved) end
-    end)
-  end)
-  hooks.render()
-end
-
--- Applies the selected wallpaper as it is shown.
 function carousel.applySelected()
   local selected = carousel.selectedWallpaper()
-  if not selected then return end
-  if effects.isSaving then return end
-  if effects.canSave(selected.path) then
-    carousel.saveEffects(true)
-  elseif effects.active() then
-    -- Otherwise the size is still being read, and the effects do not show yet either.
-    if analysis.hasFailed(selected.path) then
-      noctalia.notifyError(noctalia.tr("panel.title"), noctalia.tr("effects.save_failed"))
-    end
-  else
-    carousel.applyWallpaper(selected.path)
-  end
-end
-
-function carousel.cycleEffect(name)
-  effects.cycle(name)
-  hooks.render()
-end
-
--- The selected wallpaper with its effects, or nil while there are none.
-function carousel.effectImage()
-  local selected = carousel.selectedWallpaper()
-  return selected and effects.preview(selected.path, renderIfOpen)
+  if selected then carousel.applyWallpaper(selected.path) end
 end
 
 local function applyRandom()
@@ -378,7 +323,6 @@ local function applyRandom()
     local from = indexOf(carousel.current) or carousel.indexAt(carousel.destination)
     index = (from - 1 + math.random(1, total - 1)) % total + 1
   end
-  effects.clear()
   slideToIndex(index)
   carousel.applyWallpaper(carousel.wallpapers[index].path)
 end
@@ -612,8 +556,6 @@ function carousel.handleKey(chord, repeated)
     cycleLayout()
   elseif chord == "t" or chord == "l" then
     carousel.toggleRow("look")
-  elseif chord == "e" then
-    carousel.toggleRow("effects")
   elseif chord == "f" then
     carousel.toggleRow("filters")
   elseif chord == "s" then
@@ -636,7 +578,6 @@ function carousel.open()
   carousel.isPreviewing = false
   turnToFront()
   filters.clear()
-  effects.clear()
   thumbnails.refresh()
   palettes.refresh()
   themes.refresh()
@@ -661,13 +602,12 @@ function carousel.open()
   else
     hooks.render()
     -- On its own, because scanning a large folder takes much of the script time budget.
-    noctalia.runAsync({ "true" }, function() carousel.load() end)
+    noctalia.runAsync({ "true" }, carousel.load)
   end
 end
 
 function carousel.close()
   carousel.isOpen = false
-  effects.discardPreview()
 end
 
 return carousel

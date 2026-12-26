@@ -1,6 +1,5 @@
 -- Drawing side of the carousel: a see-through layer that shows what panel.luau publishes
 -- and sends clicks back.
-local effects = require("./effects.luau")
 local layouts = require("./layouts.luau")
 local looks = require("./looks.luau")
 local sorting = require("./sorting.luau")
@@ -180,7 +179,6 @@ local function radiusFor(slot)
 end
 
 local function pictureOf(path, isMiddle)
-  if isMiddle and view.effectImage then return view.effectImage end
   -- Cards that only pass by do not start thumbnail jobs.
   if isMiddle then return thumbnails.resolve(path, function() render() end) end
   local canWait = thumbnails.tool() and not view.failures[path]
@@ -438,39 +436,16 @@ local function cardBack()
   })
 end
 
--- The tiles of the wall are too small to judge effects, so the result is shown large above them.
-local function largeCard()
-  return ui.image({
-    key = "large",
-    path = view.effectImage,
-    width = wideWidth,
-    height = cardHeight,
-    translateX = (screenWidth - wideWidth) / 2,
-    translateY = (measures.height - cardHeight) / 2 - 2 * measures.height,
-    fit = "cover",
-    radius = cornerRadius,
-    border = "primary",
-    borderWidth = 3,
-    onClick = function() send("card", view.destination) end,
-  })
-end
-
 local function cardArea()
   local slots = layouts.slots(measures, position, scroll, view.destination, #paths)
   local cards = {}
   for i, slot in ipairs(slots) do
     cards[i] = { x = slot.x, y = slot.y, height = slot.height, node = function(x, y) return card(slot, x, y) end }
   end
-  local overlay = nil
-  if back then
-    overlay = cardBack()
-  elseif measures.name == "wall" and view.effectImage then
-    overlay = largeCard()
-  end
   return ui.column({ key = "carousel", width = screenWidth, height = measures.height, align = "start", clip = true }, {
     ui.column({ key = "cards", width = screenWidth, height = measures.height, align = "start" }, layered(cards)),
     inputArea(slots),
-    overlay,
+    back and cardBack() or nil,
   })
 end
 
@@ -598,7 +573,6 @@ local function mainButtons()
   if #paths > 0 then
     add({ key = "wallpaper-gap" })
     addRowButton("look", "palette", tr("panel.look"), next(view.look) ~= nil)
-    if view.canFilter then addRowButton("effects", "wand", tr("panel.effects"), next(view.effects) ~= nil) end
     add({ key = "back", action = "back", glyph = "info-circle", name = tr("panel.details"), selected = view.back ~= nil })
     add({ key = "preview", action = "preview", glyph = "eye", name = tr("panel.preview") })
   end
@@ -884,33 +858,6 @@ local function lookBar()
   return ui.column({ key = "look-bars", gap = BAR_BUTTON_GAP }, { buttonRow("mode-bar", choices), buttonRow("palette-bar", items) })
 end
 
-local function effectsBar()
-  local items = {}
-  for _, name in ipairs(effects.NAMES) do
-    local level = view.effects[name]
-    table.insert(items, barButton({
-      key = "effect-" .. name,
-      action = "effect",
-      value = name,
-      text = tr("effects." .. name) .. (level and level > 1 and " " .. level or ""),
-      selected = level ~= nil,
-    }))
-  end
-  if view.isSaving then
-    table.insert(items, barGap("save-gap"))
-    table.insert(items, slantedLabel({ key = "saving", height = BAR_HEIGHT, padding = BAR_BUTTON_PADDING, fill = BAR_FILL }, {
-      ui.label({ key = "text", text = tr("effects.saving"), fontSize = 13, color = "on_surface_variant" }),
-    }))
-  else
-    local isDimmed = next(view.effects) == nil
-    table.insert(items, barGap("save-gap"))
-    table.insert(items, barButton({ key = "save", action = "save", glyph = "device-floppy", text = tr("effects.save"), isDimmed = isDimmed }))
-    table.insert(items, barButton({ key = "save-apply", action = "save", value = "apply", glyph = "check", text = tr("effects.save_apply"), isDimmed = isDimmed }))
-    table.insert(items, clearButton("effects", isDimmed))
-  end
-  return buttonRow("effects-bar", items)
-end
-
 -- hints are pairs of a key and the name of what it does.
 local function hintTag(hints)
   local items = {}
@@ -941,7 +888,6 @@ local function hintBar()
   add(#view.folders > 0, "d", "folder")
   add(view.canFilter, "f", "filter")
   add(true, "t", "look")
-  add(view.canFilter, "e", "effects")
   add(true, "i", "details")
   add(true, "p", "preview")
   add(#view.outputs > 1, "m", "monitor")
@@ -1006,19 +952,15 @@ local ROWS = {
   folders = folderBar,
   filters = filterBar,
   look = lookBar,
-  effects = effectsBar,
   monitor = monitorBar,
   layout = layoutBar,
 }
--- They are about the selected wallpaper.
-local NEEDS_WALLPAPER = { look = true, effects = true }
-
 -- The selected wallpaper on the whole screen, with its thumbnail until it is loaded.
 local function preview()
   local path = paths[(view.destination - 1) % #paths + 1]
   local layers = {}
-  local sources = { view.effectImage or path }
-  local thumb = not view.effectImage and thumbnails.find(path)
+  local sources = { path }
+  local thumb = thumbnails.find(path)
   if thumb then table.insert(sources, 1, thumb) end
   for _, source in ipairs(sources) do
     table.insert(layers, ui.image({
@@ -1060,7 +1002,7 @@ render = function()
   end
   local buttons = mainButtons()
   local children = { buttonName(buttons), bar(buttons) }
-  local row = (#paths > 0 or not NEEDS_WALLPAPER[view.row]) and ROWS[view.row]
+  local row = (#paths > 0 or view.row ~= "look") and ROWS[view.row]
   if row then table.insert(children, row()) end
   if not hasCards then
     table.insert(children, message())

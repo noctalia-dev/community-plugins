@@ -206,12 +206,6 @@ function analysis.request(path, onReady)
   end) or nil
 end
 
--- Whether reading a wallpaper did not work.
-function analysis.hasFailed(path)
-  local key = thumbnails.key(path)
-  return key == nil or failed[key] == true
-end
-
 -- Reads what is not known yet in the background. A new call replaces the previous one.
 function analysis.start(wallpapers, onProgress)
   runToken = runToken + 1
