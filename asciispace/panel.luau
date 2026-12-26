@@ -62,10 +62,10 @@ local function import(path)
     local temp=dir.."/incoming.gray"
     local ok=noctalia.runAsync({"ffmpeg","-v","error","-nostdin","-y","-protocol_whitelist","file",
         "-f","image2","-pattern_type","none","-i",path,"-frames:v","1","-vf",
-        "scale=1280:720:force_original_aspect_ratio=decrease:flags=lanczos,format=gray",
-        "-c:v","pgm","-f","image2","-update","1",temp},function(result)
+        "scale=1280:720:force_original_aspect_ratio=decrease:flags=lanczos,format=rgb24",
+        "-c:v","ppm","-f","image2","-update","1",temp},function(result)
         local info=noctalia.fileInfo(temp)
-        if result.exitCode~=0 or not info or info.size<12 or info.size>921632 or not noctalia.renameFile(temp,dir.."/image.gray") then
+        if result.exitCode~=0 or not info or info.size<14 or info.size>1280*720*3+32 or not noctalia.renameFile(temp,dir.."/image.gray") then
             failure("converter exit "..tostring(result.exitCode)..", bytes "..tostring(info and info.size))
             return
         end
@@ -77,6 +77,7 @@ local function import(path)
         if opened then preview.start(render) end
         group=1
         scenes.select(s,7)
+        scenes.originalColors(s)
         s.detail=s.detail or 3
         s.imageVersion=(s.imageVersion or 0)+1
         submit()
@@ -84,6 +85,7 @@ local function import(path)
     if not ok then failure("failed to start ffmpeg") end
 end
 local function edit(key,value)
+    if s.shape==7 and s.sourceColors and (key=="ink" or key=="glow") then s.sourceColors=false end
     s[key]=value
     submit()
 end
@@ -218,7 +220,7 @@ for _,key in ipairs(scenes.seasonKeys) do colors[key]=scenes.fallColor end
 local function color(name,key)
     local hex=colors[key](s)
     return ui.row({gap=12,align="center",height=40,onClick=function()
-        editing={name=name,key=key,original=s[key]}
+        editing={name=name,key=key,original=s[key],sourceColors=s.sourceColors}
         render()
     end},{
         swatch(hex),ui.label({text=name,flexGrow=1}),label(hex),ui.glyph({name="chevron-right",size=17}),
@@ -234,7 +236,10 @@ local function editor()
     local rows={
         ui.row({gap=10,align="center"},{
             title(editing.name),ui.button({text="Reset",controlSize="sm",variant="outline",
-                onClick=function() edit(key,editing.original) end}),
+                onClick=function()
+                    s[key],s.sourceColors=editing.original,editing.sourceColors
+                    submit()
+                end}),
             ui.button({text="Done",controlSize="sm",variant="primary",
                 onClick=function() editing=nil;render() end}),
         }),
@@ -502,8 +507,11 @@ local function settings()
         end
         add(label("Detail"))
         add(choices("detail",scenes.details))
-        if scenes.hasSettings(s.shape) then
-            add(button("Original colors",function() scenes.originalColors(s);submit() end,false))
+        if picture and s.sourceColors==nil then
+            add(label("Choose the image again to recover its original colors."))
+        elseif picture or scenes.hasSettings(s.shape) then
+            local original=picture and s.sourceColors and not s.invert and s.bg==scenes.imageBackground
+            add(button("Original colors",function() scenes.originalColors(s);submit() end,original))
         end
     end
     return ui.column({key=tab,gap=15},body)

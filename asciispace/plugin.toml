@@ -1,6 +1,6 @@
 id = "dr6m6/asciispace"
 name = "asciispace"
-version = "0.13.0"
+version = "0.15.0"
 license = "GPL-3.0-only"
 author = "dr6m6"
 plugin_api = 40

@@ -56,6 +56,7 @@ function palettes.get() return data end
 function palettes.apply(s,index)
     local p=data.items[index]
     if not p then return end
+    if s.shape==7 and s.sourceColors then s.sourceColors=false end
     s.ink,s.glow,s.bg=p.ink,p.glow,p.bg
     s.starColor,s.accent=p.starColor,p.accent
     if not scenes.models[s.shape] then s.moonColor=p.moonColor end

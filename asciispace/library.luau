@@ -9,7 +9,14 @@ local function path(id)
 end
 local function copy(from,to)
     local contents=noctalia.readFile(from)
-    return contents and (#contents==38400 or (#contents<=921632 and contents:sub(1,3)=="P5\n")) and noctalia.writeFile(to..".tmp",contents)
+    if not contents then return false end
+    local format,w,h,start=contents:match("^P([56])\n(%d+) (%d+)\n255\n()")
+    if format then
+        local width,height=tonumber(w),tonumber(h)
+        local channels=if format=="6" then 3 else 1
+        if width<1 or width>1280 or height<1 or height>720 or #contents~=start-1+width*height*channels then return false end
+    elseif #contents~=38400 then return false end
+    return noctalia.writeFile(to..".tmp",contents)
         and noctalia.renameFile(to..".tmp",to)
 end
 local function save(nextData)

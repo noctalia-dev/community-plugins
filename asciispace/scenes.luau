@@ -80,6 +80,7 @@ function scenes.restore(s)
 end
 scenes.orbitSpeeds={1,5,10,30,60,120,300,600,1200,1800,3600}
 scenes.framing={"Fit","Crop","Stretch"}
+scenes.imageBackground="#020308"
 scenes.details = {"Coarse","Classic","Fine","Ultra"}
 -- The original palette indices remain readable in saved scenes.
 local inks = {"#FFDEE6","#DBF5FF","#D6FFDB","#F8E6FF","#FFF1C7","#F4F7FF"}
@@ -105,6 +106,10 @@ scenes.presets = {
         snow=0,speed=100,fps=24,bg="#05070F",ink="#FEDEA5",glow="#A15549",motion=true,motionSpeed=100},
 }
 function scenes.originalColors(s)
+    if s.shape==7 then
+        s.sourceColors,s.invert,s.bg=true,false,scenes.imageBackground
+        return
+    end
     local model=scenes.models[s.shape]
     if model then
         local c=model.colors
@@ -169,8 +174,8 @@ function scenes.encode(s)
         s.snow,s.speed,s.fps,s.bg:sub(2),s.detail or 3,scenes.ink(s):sub(2),scenes.glow(s):sub(2),
         scenes.fallColor(s):sub(2),scenes.glowLevel(s),if s.invert then 1 else 0,
         if scenes.moving(s) then 1 else 0,s.motionSpeed or s.speed)
-    if s.shape==7 and (s.framing or s.alignX or s.alignY) then
-        line..=string.format(" %d %d %d",s.framing or 1,s.alignX or 50,s.alignY or 50)
+    if s.shape==7 then
+        line..=string.format(" %d %d %d %d",s.framing or 1,s.alignX or 50,s.alignY or 50,if s.sourceColors then 1 else 0)
     elseif scenes.isPet(s.shape) then
         line..=string.format(" %d %d %d",if s.interact==false then 0 else 1,tonumber(scenes.accent(s):sub(2),16),if s.tracks==false then 0 else 1)
     elseif scenes.hasSettings(s.shape) then
@@ -236,6 +241,7 @@ function scenes.valid(s)
         and (s.alignX==nil or between(s.alignX,0,100))
         and (s.alignY==nil or between(s.alignY,0,100))
         and (s.invert==nil or type(s.invert)=="boolean")
+        and (s.sourceColors==nil or type(s.sourceColors)=="boolean")
         and (s.motion==nil or type(s.motion)=="boolean")
         and (s.motionSpeed==nil or between(s.motionSpeed,1,200))
         and (s.detail==nil or between(s.detail,1,4))

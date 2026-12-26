@@ -11,7 +11,7 @@ Pick a live ASCII wallpaper from 38 scenes, or turn a photo into text art. Try d
 
 ## Requirements
 
-Install [asciispace 0.13.0](https://github.com/dr6m6/asciispace/blob/v0.13.0/docs/packages.md) and make sure Noctalia can run `asciispace-render`, `node` (22.2 or newer), `ffmpeg` and `sh` on its PATH. The renderer is a separate native executable. This package asks it for pixels and displays them through Noctalia's layer and widgets. No browser is needed for this plugin. Keep the standalone wallpaper switched off while using this one.
+Install [asciispace 0.15.0](https://github.com/dr6m6/asciispace/blob/v0.15.0/docs/packages.md) and make sure Noctalia can run `asciispace-render`, `node` (22.2 or newer), `ffmpeg` and `sh` on its PATH. The renderer is a separate native executable. This package asks it for pixels and displays them through Noctalia's layer and widgets. No browser is needed for this plugin. Keep the standalone wallpaper switched off while using this one.
 
 ## Usage
 
@@ -24,6 +24,8 @@ noctalia msg panel-toggle dr6m6/asciispace:studio
 Add **asciispace** to the bar in Settings → Bar → Widget list. Left-click the sparkle to open the studio or right-click it to toggle the wallpaper. Add the **asciispace** shortcut to the control center for a second toggle.
 
 Choose Classics, Space, Ocean or Animals below the preview, then select a scene. Edit its palette and motion, or choose an image from disk. Switch on the wallpaper in the upper right. The background layer shows the same scene on all displays at up to 30 fps. Changing Noctalia's wallpaper path stops the animation. This layer ignores clicks, so pets follow their own paths.
+
+New photos keep their colors. After applying a palette, click **Image → Original colors** to restore the photo without changing its framing or motion. For older grayscale imports, choose the original file again.
 
 The optional **lock** widget displays the active scene to anyone who can see your locked screen, including personal photos. Put it behind your clock and login controls. See the [placement example](https://github.com/dr6m6/asciispace#live-lock-screen).
 
@@ -47,4 +49,4 @@ Preset numbers 1 to 7 select Frost, Dusk, Eclipse, Jupiter, Helix, Koi and Hamst
 
 ## Notes
 
-The service remembers the scene, palettes, templates and imported brightness maps in the plugin data directory. The file browser lists local folders, mounted drives and bookmarks. It caches thumbnails under `$XDG_CACHE_HOME/asciispace/thumbs`. FFmpeg decodes pictures locally. The renderer uses private sockets under `$XDG_RUNTIME_DIR` for the preview, background and lock screen. If you opt into the lock transition setup, the plugin also updates its own lockscreen.toml and a temporary backdrop there. No network access or code downloads are needed.
+The service remembers the scene, palettes, templates and resized color copies of imported pictures in the plugin data directory. The file browser lists local folders, mounted drives and bookmarks. It caches thumbnails under `$XDG_CACHE_HOME/asciispace/thumbs`. FFmpeg decodes pictures locally. The renderer uses private sockets under `$XDG_RUNTIME_DIR` for the preview, background and lock screen. If you opt into the lock transition setup, the plugin also updates its own lockscreen.toml and a temporary backdrop there. No network access or code downloads are needed.
