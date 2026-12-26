@@ -7,7 +7,9 @@ local STACK_REACH, FAN_REACH = 5, 6 -- how many cards show on each side
 local WALL_COLUMNS = 5
 local WALL_SHARE = 0.8 -- of the screen width
 local MIN_WALL_ROWS = 2
-local OTHER_ROWS_HEIGHT = 270 -- the buttons, names and shortcuts around the wall
+local OTHER_ROWS_HEIGHT = 270 -- the buttons, names and shortcuts around the cards
+local MIN_MAIN_WIDTH = 480 -- its back has to hold the details
+local FAN_HEIGHT = 1.3 -- room for the turned cards, as a share of the main one
 
 local current = nil
 
@@ -37,6 +39,10 @@ end
 function layouts.measure(name, screenWidth, screenHeight, size, gap)
   -- The main card is 16:9 and leaves room for others on narrow screens too.
   local mainWidth = math.floor(math.min(screenWidth * 0.463, screenHeight * 0.48 * 16 / 9) * size)
+  mainWidth = math.max(mainWidth, math.min(MIN_MAIN_WIDTH, screenWidth))
+  if name == "fan" then
+    mainWidth = math.min(mainWidth, math.floor((screenHeight - OTHER_ROWS_HEIGHT) / FAN_HEIGHT * 16 / 9))
+  end
   local mainHeight = math.floor(mainWidth * 9 / 16)
   local measures = {
     name = name,
@@ -50,7 +56,7 @@ function layouts.measure(name, screenWidth, screenHeight, size, gap)
   if name == "strip" then
     measures.sliceWidth = math.max(48, math.floor(mainWidth * 0.113))
   elseif name == "fan" then
-    measures.height = math.floor(mainHeight * 1.3)
+    measures.height = math.floor(mainHeight * FAN_HEIGHT)
   elseif name == "wall" then
     local room = screenWidth * WALL_SHARE
     local columns = math.max(2, math.round(WALL_COLUMNS / size))

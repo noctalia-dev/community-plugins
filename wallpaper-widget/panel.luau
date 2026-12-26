@@ -37,7 +37,7 @@ local function publish()
     current = carousel.current,
     isScanning = carousel.isScanning,
     isEmpty = #carousel.all == 0,
-    failures = thumbnails.failures(carousel.all),
+    failures = thumbnails.failures(),
     folders = carousel.folders,
     folder = carousel.folder,
     canFilter = carousel.canFilter(),
@@ -154,7 +154,7 @@ end)
 
 function onKey(chord, pressed, repeated)
   if not pressed then return end
-  if chord == "question" or chord == "shift+question" then
+  if not carousel.isPreviewing and (chord == "question" or chord == "shift+question") then
     if not repeated then toggleHints() end
   else
     carousel.handleKey(chord, repeated)
@@ -179,6 +179,10 @@ end
 function onClose()
   carousel.close()
   publish()
+  if noctalia.getSetting("shell.animation.enabled") == false then
+    noctalia.layer.hide(LAYER_ID)
+    return
+  end
   local token = openToken
   local isWaiting = noctalia.runAsync({ "sleep", FADE_OUT_SECONDS }, function()
     if token == openToken and not carousel.isOpen then noctalia.layer.hide(LAYER_ID) end

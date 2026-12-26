@@ -52,6 +52,7 @@ local folderHashes = {}
 local ready = {} -- thumbnails already seen on disk, so sliding does not check again
 local pending = {}
 local failed = {}
+local failedPaths = {} -- wallpapers of the failed thumbnails
 local batchToken = 0
 
 -- The image tool in use, or nil when none is installed.
@@ -157,6 +158,7 @@ local function generate(items, onDone)
       pending[item.dst] = nil
       if conclusive and not noctalia.fileExists(item.dst) then
         failed[item.dst] = true
+        failedPaths[item.src] = true
       end
     end
     onDone()
@@ -190,13 +192,12 @@ function thumbnails.find(wallpaperPath)
 end
 
 -- Wallpapers of which no thumbnail can be made, as path -> true.
-function thumbnails.failures(wallpapers)
+function thumbnails.failures()
   local failures = {}
-  if next(failed) then
-    for _, wp in ipairs(wallpapers) do
-      local thumb = pathCache[wp.path]
-      if thumb and failed[thumb] then failures[wp.path] = true end
-    end
+  for path in pairs(failedPaths) do
+    -- A replaced image gets another thumbnail.
+    local thumb = thumbPath(path)
+    if thumb and failed[thumb] then failures[path] = true end
   end
   return failures
 end

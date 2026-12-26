@@ -50,6 +50,8 @@ local slant = setting("slant", 7, 0, 20) / 100
 
 local measures = layouts.measure("strip", screenWidth, screenHeight, cardSize, cardGap)
 local wideWidth, cardHeight = measures.mainWidth, measures.mainHeight
+-- The back needs room for its buttons, also with small cards.
+local backWidth = math.min(screenWidth - 40, math.max(wideWidth, 600))
 
 local SWATCH_WIDTH = 32
 local PALETTE_WIDTH = 62
@@ -196,7 +198,11 @@ local function card(slot, translateX, translateY)
   -- The wall shows the back of a card above everything else instead of turning a small tile.
   local faceScale = isMiddle and measures.name ~= "wall" and math.max(MIN_SCALE, 1 - 2 * turn) or 1
 
+  local isBroken = picture ~= nil and view.failures[path] == true
+
   -- Black behind the picture shines through it and makes it darker.
+  local borderWidth = (isMiddle or isActive) and 3 or 0
+  local border = isMiddle and "primary" or isActive and "secondary" or nil
   local face
   if picture then
     face = ui.image({
@@ -204,12 +210,13 @@ local function card(slot, translateX, translateY)
       path = picture,
       width = width,
       height = height,
+      translateY = isBroken and -height or nil,
       opacity = 1 - shade,
       scaleX = faceScale,
       fit = "cover",
       radius = radius,
-      borderWidth = (isMiddle or isActive) and 3 or 0,
-      border = isMiddle and "primary" or isActive and "secondary" or nil,
+      borderWidth = borderWidth,
+      border = border,
     })
   else
     face = ui.box({
@@ -221,6 +228,23 @@ local function card(slot, translateX, translateY)
       radius = radius,
       fill = "surface_container",
     })
+  end
+
+  local faces = { face }
+  if isBroken then
+    -- Noctalia may show it all the same, on top of this.
+    table.insert(faces, 1, ui.row({
+      key = "broken",
+      width = width,
+      height = height,
+      align = "center",
+      justify = "center",
+      scaleX = faceScale,
+      radius = radius,
+      borderWidth = borderWidth,
+      border = border,
+      fill = "surface_container",
+    }, { ui.glyph({ key = "glyph", name = "photo-off", size = 28, color = "on_surface_variant" }) }))
   end
 
   local distance = measures.name == "wall" and (isMiddle and 0 or 1) or math.min(1, math.abs(slot.place - position))
@@ -236,7 +260,7 @@ local function card(slot, translateX, translateY)
     height = height,
     radius = radius,
     fill = shade > 0 and "#000000" or nil,
-  }, { face }, slot.rotation)
+  }, faces, slot.rotation)
 end
 
 -- Reports whole wheel notches. The base moves along, and starts afresh after every pause.
@@ -328,7 +352,7 @@ end
 local function detailLine(key, value)
   return ui.row({ key = key, gap = 12 }, {
     detailLabel(key),
-    ui.label({ key = "value", text = value, fontSize = 13, color = "on_surface", maxWidth = wideWidth - 160, maxLines = 1 }),
+    ui.label({ key = "value", text = value, fontSize = 13, color = "on_surface", maxWidth = backWidth - 160, maxLines = 1 }),
   })
 end
 
@@ -355,7 +379,7 @@ end
 -- Lies over the middle card, above the area that takes the clicks for the cards.
 local function cardBack()
   local lines = {
-    ui.label({ key = "filename", text = back.filename, fontSize = 16, fontWeight = "bold", color = "on_surface", maxWidth = wideWidth - 60, maxLines = 1 }),
+    ui.label({ key = "filename", text = back.filename, fontSize = 16, fontWeight = "bold", color = "on_surface", maxWidth = backWidth - 60, maxLines = 1 }),
     ui.box({ key = "space", width = 1, height = 4 }),
   }
   if back.width then
@@ -403,10 +427,10 @@ local function cardBack()
     }))
   end
 
-  local slantedWidth = wideWidth + 2 * math.ceil((measures.name == "strip" and slant or 0) * cardHeight / 2)
+  local slantedWidth = backWidth + 2 * math.ceil((measures.name == "strip" and slant or 0) * cardHeight / 2)
   return ui.row({
     key = "back",
-    -- No wider than the slanted card, to leave the clicks beside it to the other cards.
+    -- No wider than its slanted face, to leave the clicks beside it to the other cards.
     width = slantedWidth,
     height = cardHeight,
     justify = "center",
@@ -414,10 +438,10 @@ local function cardBack()
     translateX = (screenWidth - slantedWidth) / 2,
     translateY = (measures.height - cardHeight) / 2 - 2 * measures.height,
   }, {
-    skewed(cardSkew, { width = wideWidth, height = cardHeight }, { width = wideWidth, height = cardHeight }, {
+    skewed(cardSkew, { width = backWidth, height = cardHeight }, { width = backWidth, height = cardHeight }, {
       ui.column({
         key = "face",
-        width = wideWidth,
+        width = backWidth,
         height = cardHeight,
         scaleX = math.max(MIN_SCALE, 2 * turn - 1),
         justify = "space_between",
@@ -877,7 +901,8 @@ end
 local function hintBar()
   local hints = {}
   local function add(isShown, key, name)
-    if isShown then table.insert(hints, { key, name }) end
+    -- Without wallpapers there is only leaving.
+    if isShown and (not view.isEmpty or name == "close") then table.insert(hints, { key, name }) end
   end
   add(true, "← →", "browse")
   add(true, tr("hints.enter"), "apply")

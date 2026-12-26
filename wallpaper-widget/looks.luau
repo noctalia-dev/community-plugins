@@ -24,6 +24,7 @@ local PALETTE_KEYS = {
 local favorites = {} -- as in Noctalia's configuration, with the changes that are being saved
 local changes = {} -- what is still to be saved: { path, mode or palette, value }
 local isSaving = false
+local saveCount = 0
 local added = nil -- paths of the favorites that exist only because of their theme
 
 local function addedFile()
@@ -155,8 +156,10 @@ end
 
 -- Loads the themes; onReady runs once they are known.
 function looks.refresh(onReady)
+  local savesBefore = saveCount
   read(function(list)
-    if isSaving then return end
+    -- What was read before a change is out of date.
+    if isSaving or saveCount ~= savesBefore then return end
     favorites = list or {}
     onReady()
   end)
@@ -176,6 +179,7 @@ local function save(onDone)
     save(onDone)
   end
   isSaving = true
+  saveCount = saveCount + 1
   -- Afresh, because Noctalia's own wallpaper panel changes them as well.
   local isReading = read(function(list)
     if not list then return finish(false) end

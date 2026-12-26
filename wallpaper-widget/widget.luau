@@ -38,9 +38,6 @@ local function followChanges()
   if changed then history.record(changed) end
 end
 
--- Without this the script would start over whenever the theme changes.
-function onConfigChanged() end
-
 function update()
   followChanges()
   barWidget.setGlyph("image")

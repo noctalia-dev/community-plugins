@@ -45,8 +45,6 @@ local ordered = {} -- all wallpapers in the chosen sort order
 -- render: draw the current state; jump: show `destination` at once.
 local hooks = { render = function() end, jump = function() end }
 
-math.randomseed(math.floor((os.clock() * 1000000) % 2147483647) + os.time())
-
 local function renderIfOpen()
   if carousel.isOpen then hooks.render() end
 end
@@ -165,7 +163,10 @@ local function cycleSortMode()
   if #carousel.all == 0 or carousel.searching then return end
   carousel.row = "sort"
   local at = table.find(sorting.MODES, sorting.mode())
-  carousel.setSortMode(sorting.MODES[at % #sorting.MODES + 1])
+  repeat
+    at = at % #sorting.MODES + 1
+  until carousel.canFilter() or not sorting.needsAnalysis(sorting.MODES[at])
+  carousel.setSortMode(sorting.MODES[at])
 end
 
 local function refilter()
@@ -269,6 +270,8 @@ end
 function carousel.openSearch()
   if carousel.searching or #carousel.all == 0 then return end
   carousel.searching = true
+  -- Search results have their own order.
+  if carousel.row == "sort" then carousel.row = nil end
   carousel.inputKey = carousel.inputKey + 1
   hooks.render()
 end
@@ -299,7 +302,24 @@ function carousel.load()
   if carousel.isScanning then renderIfOpen() end
 end
 
+-- A monitor can be unplugged while it is the chosen one.
+local function forgetMissingOutput()
+  local names = carousel.outputNames()
+  if carousel.targetOutput and not table.find(names, carousel.targetOutput) then carousel.targetOutput = nil end
+  if carousel.row == "monitor" and #names < 2 then carousel.row = nil end
+end
+
+-- On its own, because scanning a large folder takes much of the script time budget.
+local function loadSoon()
+  if not noctalia.runAsync({ "true" }, carousel.load) then carousel.load() end
+end
+
 function carousel.applyWallpaper(path)
+  if not noctalia.fileExists(path) then
+    loadSoon()
+    return
+  end
+  forgetMissingOutput()
   local undoId = switcher.remember(switcher.snapshot())
   carousel.current = path
   hooks.render()
@@ -442,8 +462,14 @@ local function forget(path)
   collectFolders()
   carousel.filterOptions = filters.options(carousel.all)
   if carousel.folder and not table.find(carousel.folders, carousel.folder) then carousel.folder = nil end
-  if #carousel.all == 0 then carousel.row = nil end
+  if carousel.row == "folders" and #carousel.folders == 0 then carousel.row = nil end
+  if #carousel.all == 0 then
+    carousel.row = nil
+    carousel.searching = false
+    carousel.query = ""
+  end
   applyFilter()
+  if #carousel.wallpapers == 0 then carousel.isPreviewing = false end
   -- The next one takes its place, unless another one was selected in the meantime.
   local moved = selected and indexOf(selected.path)
   showImmediately(moved or math.clamp(index, 1, math.max(#carousel.wallpapers, 1)))
@@ -454,8 +480,11 @@ function carousel.requestTrash()
   local selected = carousel.selectedWallpaper()
   if not selected or not actions.canTrash() then return end
   local path = selected.path
-  if carousel.backOf ~= path then turnToFront() end
-  carousel.backOf = path
+  if carousel.backOf ~= path then
+    turnToFront()
+    carousel.backOf = path
+    analysis.request(path, renderIfOpen)
+  end
   if actions.isInUse(path) or not carousel.isTrashArmed then
     carousel.isTrashArmed = not actions.isInUse(path)
     hooks.render()
@@ -582,9 +611,7 @@ function carousel.open()
   palettes.refresh()
   themes.refresh()
   looks.refresh(renderIfOpen)
-  if carousel.targetOutput and not table.find(carousel.outputNames(), carousel.targetOutput) then
-    carousel.targetOutput = nil
-  end
+  forgetMissingOutput()
 
   refreshCurrentWallpaper()
   -- It may have been chosen somewhere else.
@@ -600,9 +627,9 @@ function carousel.open()
     end
     hooks.render()
   else
+    if #carousel.all == 0 then carousel.isScanning = true end
     hooks.render()
-    -- On its own, because scanning a large folder takes much of the script time budget.
-    noctalia.runAsync({ "true" }, carousel.load)
+    loadSoon()
   end
 end
 
