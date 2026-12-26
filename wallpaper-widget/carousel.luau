@@ -336,8 +336,6 @@ function carousel.handleKey(chord, repeated)
     return
   elseif chord == "Return" then
     applySelected()
-  elseif carousel.searching then
-    return -- typed before the search field was ready
   elseif chord == "Space" then
     applyRandom()
   elseif chord == "slash" or chord == "shift+slash" then
