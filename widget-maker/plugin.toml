@@ -5,7 +5,7 @@ plugin_api = 52
 author = "Ishan0121"
 license = "MIT"
 icon = "artboard"
-description = "Build custom desktop overlays and widgets with Noctalia icons, images, custom fonts, live tokens, and 8 presets."
+description = "Build custom desktop overlays and widgets with icons, images, fonts, live tokens, and 8 presets."
 dependencies = ["python3", "fc-list"]
 tags = ["desktop", "panel", "bar", "service", "clock", "theming", "system", "utility"]
 
