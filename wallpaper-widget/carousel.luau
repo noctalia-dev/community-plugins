@@ -10,6 +10,7 @@ local looks = require("./looks.luau")
 local palettes = require("./palettes.luau")
 local sorting = require("./sorting.luau")
 local switcher = require("./switcher.luau")
+local themes = require("./themes.luau")
 local thumbnails = require("./thumbnails.luau")
 
 local carousel = {
@@ -24,6 +25,9 @@ local carousel = {
   filterOptions = { color = {}, shape = {}, size = {} }, -- the filters worth offering
   row = nil, -- the open row of buttons: "sort", "folders", "filters", "look", "effects",
   -- "monitor" or "layout"
+  -- What the row for the theme offers: "wallpaper", colors made from the wallpaper, or "themes".
+  paletteKind = "wallpaper",
+  themePage = 1,
   backOf = nil, -- path of the wallpaper whose card shows its back
   copied = nil, -- what was copied from the back: "file" or "path"
   isTrashArmed = false, -- whether the next request moves the wallpaper to the trash
@@ -34,6 +38,8 @@ local carousel = {
   isScanning = false,
   isOpen = false,
 }
+
+local THEMES_PER_PAGE = 10
 
 local ordered = {} -- all wallpapers in the chosen sort order
 
@@ -171,6 +177,12 @@ end
 
 -- Turns off everything that was chosen in a row.
 function carousel.clearRow(row)
+  if row == "look" then
+    for key in pairs(carousel.look()) do
+      carousel.setLook(key, nil)
+    end
+    return
+  end
   if row == "filters" then
     filters.clear()
   elseif row == "effects" then
@@ -187,10 +199,26 @@ local function canOpenRow(row)
   return true
 end
 
+function carousel.look()
+  local selected = carousel.selectedWallpaper()
+  return selected and looks.of(selected.path) or {}
+end
+
+local function openThemePage()
+  local palette = carousel.look().palette
+  if not palette then return end
+  carousel.paletteKind = "themes"
+  if palette:match("^wallpaper ") then carousel.paletteKind = "wallpaper" end
+  for i, theme in ipairs(themes.all()) do
+    if theme.palette == palette then carousel.themePage = math.ceil(i / THEMES_PER_PAGE) end
+  end
+end
+
 -- Opens a row of buttons in place of the one that is open, or closes it. What was chosen in it stays.
 function carousel.toggleRow(row)
   if not canOpenRow(row) then return end
   carousel.row = if carousel.row == row then nil else row
+  if carousel.row == "look" then openThemePage() end
   hooks.render()
 end
 
@@ -314,7 +342,7 @@ function carousel.saveEffects(isApplied)
     end
     -- It starts out with the look of the original.
     for key, value in pairs(looks.of(selected.path)) do
-      looks.set(saved, key, value)
+      looks.set(saved, key, value, renderIfOpen)
     end
     effects.clear()
     carousel.load(saved, function()
@@ -391,24 +419,43 @@ function carousel.back()
   return back
 end
 
--- key is "mode" or "style"; a value of nil goes back to the general theme.
+-- key is "mode" or "palette"; a value of nil goes back to the general theme.
 function carousel.setLook(key, value)
   local selected = carousel.selectedWallpaper()
   if not selected then return end
-  looks.set(selected.path, key, value)
-  if actions.isInUse(selected.path) then looks.follow(selected.path) end
+  looks.set(selected.path, key, value, renderIfOpen)
   hooks.render()
 end
 
-function carousel.look()
-  local selected = carousel.selectedWallpaper()
-  return selected and looks.of(selected.path) or {}
+function carousel.setPaletteKind(kind)
+  carousel.paletteKind = kind
+  hooks.render()
+end
+
+function carousel.stepThemePage(delta)
+  carousel.themePage = carousel.themePage + delta
+  hooks.render()
+end
+
+-- The shown page of named themes as { items = { { palette, name, colors } }, hasMore }, or nil while
+-- not shown.
+function carousel.themes()
+  if carousel.row ~= "look" or carousel.paletteKind ~= "themes" then return nil end
+  local all = themes.all()
+  local pageCount = math.ceil(#all / THEMES_PER_PAGE)
+  carousel.themePage = (carousel.themePage - 1) % pageCount + 1
+  local items = {}
+  local first = (carousel.themePage - 1) * THEMES_PER_PAGE + 1
+  for i = first, math.min(#all, first + THEMES_PER_PAGE - 1) do
+    table.insert(items, { palette = all[i].palette, name = all[i].name, colors = themes.colors(all[i]) })
+  end
+  return { items = items, hasMore = pageCount > 1 }
 end
 
 -- The colors of every style for the selected wallpaper, or nil while unknown or not shown.
 function carousel.palettes()
   local selected = carousel.selectedWallpaper()
-  if carousel.row ~= "look" or not selected then return nil end
+  if carousel.row ~= "look" or carousel.paletteKind ~= "wallpaper" or not selected then return nil end
   return palettes.get(selected.path, renderIfOpen)
 end
 
@@ -604,6 +651,8 @@ function carousel.open()
   effects.clear()
   thumbnails.refresh()
   palettes.refresh()
+  themes.refresh()
+  looks.refresh(renderIfOpen)
   if carousel.targetOutput and not table.find(carousel.outputNames(), carousel.targetOutput) then
     carousel.targetOutput = nil
   end

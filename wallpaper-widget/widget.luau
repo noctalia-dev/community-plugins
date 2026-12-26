@@ -1,6 +1,5 @@
 local history = require("./history.luau")
 local library = require("./library.luau")
-local looks = require("./looks.luau")
 local switcher = require("./switcher.luau")
 
 local wallpapers = {}
@@ -36,10 +35,7 @@ local function followChanges()
     end
   end
   shownPaths = paths
-  if changed then
-    history.record(changed)
-    looks.follow(changed)
-  end
+  if changed then history.record(changed) end
 end
 
 -- Without this the script would start over whenever the theme changes.

@@ -53,6 +53,8 @@ local function publish()
     effectImage = carousel.effectImage(),
     isSaving = effects.isSaving,
     look = carousel.look(),
+    paletteKind = carousel.paletteKind,
+    themes = carousel.themes(),
     palettes = carousel.palettes(),
     isDarkByDefault = carousel.row == "look" and looks.isDarkByDefault(),
     analyzed = analysis.checked,
@@ -130,8 +132,12 @@ noctalia.state.watch("strip-click", function(click)
     carousel.setTargetOutput(click.value ~= "" and click.value or nil)
   elseif click.action == "search" then
     if carousel.searching then carousel.closeSearch() else carousel.openSearch() end
-  elseif click.action == "mode" or click.action == "style" then
+  elseif click.action == "mode" or click.action == "palette" then
     carousel.setLook(click.action, click.value ~= "" and click.value or nil)
+  elseif click.action == "palette-kind" then
+    carousel.setPaletteKind(click.value)
+  elseif click.action == "theme-page" then
+    carousel.stepThemePage(click.value)
   elseif click.action == "effect" then
     carousel.cycleEffect(click.value)
   elseif click.action == "save" then

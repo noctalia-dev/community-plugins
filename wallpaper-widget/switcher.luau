@@ -1,6 +1,5 @@
 -- Applying wallpapers, announcing the change, and undoing it.
 local history = require("./history.luau")
-local looks = require("./looks.luau")
 
 local switcher = {}
 
@@ -32,14 +31,11 @@ local function restore(entries)
   end
   if samePath and #changed == #entries then
     noctalia.setWallpaper(samePath)
-    looks.follow(samePath)
     return
   end
   for _, entry in ipairs(changed) do
     noctalia.setWallpaper(entry.output, entry.path)
   end
-  -- Like in Noctalia, the wallpaper changed last sets the theme for every monitor.
-  if #changed > 0 then looks.follow(changed[#changed].path) end
 end
 
 -- Remembers a snapshot for undoing and returns its id, or nil when there is none.
@@ -70,7 +66,6 @@ function switcher.apply(path, output)
     noctalia.setWallpaper(path)
   end
   history.record(path)
-  looks.follow(path)
 end
 
 -- Shows the wallpaper name in Noctalia's on-screen popup when that setting is on.

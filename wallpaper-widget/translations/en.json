@@ -65,11 +65,11 @@
     "wall": "Wall"
   },
   "look": {
-    "colors": "Colors",
     "dark": "Dark",
-    "default": "Default",
     "dysfunctional": "Dysfunctional",
     "faithful": "Faithful",
+    "from_themes": "Themes",
+    "from_wallpaper": "From wallpaper",
     "light": "Light",
     "m3-content": "M3 Content",
     "m3-fruit-salad": "M3 Fruit Salad",
@@ -77,6 +77,9 @@
     "m3-rainbow": "M3 Rainbow",
     "m3-tonal-spot": "M3 Tonal Spot",
     "muted": "Muted",
+    "pick_style": "Pick a style",
+    "pick_theme": "Pick a theme",
+    "save_failed": "The theme could not be saved. Noctalia's wallpaper favorites are unchanged.",
     "soft": "Soft",
     "vibrant": "Vibrant"
   },

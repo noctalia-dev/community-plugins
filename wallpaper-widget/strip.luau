@@ -54,8 +54,7 @@ local wideWidth, cardHeight = measures.mainWidth, measures.mainHeight
 
 local SWATCH_WIDTH = 32
 local PALETTE_WIDTH = 62
-local STYLE_NAME_WIDTH = 110
-local LOOK_BAR_WIDTH = 1200 -- the screen width from which the look fits into one row
+local PALETTE_NAME_WIDTH = 150
 local SWATCHES = {
   red = "#e5484d",
   orange = "#f0883e",
@@ -487,6 +486,7 @@ local function barButtonContent(button)
     return ui.glyph({ key = "check", name = "check", size = 16, color = button.selected and "#000000" or "#00000000" })
   end
   local color = button.selected and "on_primary" or button.isActive and "primary" or "on_surface"
+  if button.isDimmed then color = "on_surface_variant" end
   local content = {}
   if button.glyph then
     table.insert(content, ui.glyph({ key = "glyph", name = button.glyph, size = 16, color = color }))
@@ -535,7 +535,7 @@ local function barButton(button)
     radius = 6,
     border = border,
     borderWidth = border and (button.palette and 3 or 2) or nil,
-    fill = swatch or button.selected and "primary" or BAR_FILL,
+    fill = swatch or button.selected and "primary" or button.isShown and "surface_variant" or BAR_FILL,
   }, {
     skewed(uprightSkew, {}, {}, { barButtonContent(button) }),
   })
@@ -708,8 +708,8 @@ local function monitorBar()
   return buttonRow("monitor-bar", items)
 end
 
-local function clearButton(row)
-  return barButton({ key = "clear", action = "clear", value = row, glyph = "x", text = tr("panel.clear") })
+local function clearButton(row, isDimmed)
+  return barButton({ key = "clear", action = "clear", value = row, glyph = "x", text = tr("panel.clear"), isDimmed = isDimmed })
 end
 
 -- One button for all, then the values around the selected one; arrows lead to those that do
@@ -799,55 +799,86 @@ end
 -- Stands in for the colors of a style until they are known.
 local UNKNOWN_PALETTE = { surface = BAR_FILL, primary = "on_surface/0.15", secondary = "on_surface/0.15", tertiary = "on_surface/0.15" }
 
--- The look of the selected wallpaper. The styles show the colors they would make of it.
+-- The theme of the selected wallpaper: its mode and where its colors come from, then the colors.
 local function lookBar()
   local look = view.look
-  local modes = { barButton({ key = "mode-", action = "mode", value = "", text = tr("look.default"), selected = look.mode == nil }) }
+  local isMade = view.paletteKind == "wallpaper"
+  local isMadeChosen = look.palette and look.palette:match("^wallpaper ") ~= nil
+  local choices = {}
+  -- Choosing the same again takes it back.
   for _, mode in ipairs(looks.MODES) do
-    table.insert(modes, barButton({
+    table.insert(choices, barButton({
       key = "mode-" .. mode,
       action = "mode",
-      value = mode,
+      value = look.mode ~= mode and mode or "",
       glyph = mode == "dark" and "moon" or "sun",
       text = tr("look." .. mode),
       selected = look.mode == mode,
     }))
   end
-  local items = { barButton({ key = "style-", action = "style", value = "", text = tr("look.default"), selected = look.style == nil }) }
-  local variant = look.mode or (view.isDarkByDefault and "dark" or "light")
-  local shownStyle = look.style
-  for _, style in ipairs(looks.STYLES) do
-    local key = "style-" .. style
-    local colors = view.palettes and view.palettes[style]
-    if hovered == key then shownStyle = style end
-    table.insert(items, barButton({
-      key = key,
-      action = "style",
-      value = style,
-      name = tr("look." .. style),
-      palette = colors and colors[variant] or UNKNOWN_PALETTE,
-      selected = look.style == style,
+  table.insert(choices, barGap("kind-gap", GROUP_GAP))
+  -- These only switch between the colors below, so they don't look like something chosen.
+  for _, kind in ipairs({ "wallpaper", "themes" }) do
+    local isShown = view.paletteKind == kind
+    table.insert(choices, barButton({
+      key = "kind-" .. kind,
+      action = "palette-kind",
+      value = kind,
+      glyph = kind == "wallpaper" and "photo" or "palette",
+      text = tr("look.from_" .. kind),
+      isShown = isShown,
+      isDimmed = not isShown,
     }))
   end
+  table.insert(choices, barGap("clear-gap", GROUP_GAP))
+  -- It stays, so that the others don't move under the pointer.
+  table.insert(choices, clearButton("look", next(look) == nil))
+
+  local options, hasMore = {}, false
+  if isMade then
+    for _, style in ipairs(looks.STYLES) do
+      table.insert(options, { palette = "wallpaper " .. style, name = tr("look." .. style), colors = view.palettes and view.palettes[style] })
+    end
+  elseif view.themes then
+    options, hasMore = view.themes.items, view.themes.hasMore
+  end
+  local items = {}
+  if hasMore then
+    table.insert(items, barButton({ key = "previous-themes", action = "theme-page", value = -1, glyph = "chevron-left" }))
+  end
+  local isFixed = look.mode == "dark" or look.mode == "light"
+  local variant = isFixed and look.mode or (view.isDarkByDefault and "dark" or "light")
+  local shownName = look.palette and look.palette:match("^%S+ (.+)$")
+  if isMadeChosen then shownName = tr("look." .. shownName) end
+  for _, option in ipairs(options) do
+    local key = "palette-" .. option.palette
+    if hovered == key then shownName = option.name end
+    table.insert(items, barButton({
+      key = key,
+      action = "palette",
+      value = look.palette ~= option.palette and option.palette or "",
+      name = option.name,
+      palette = option.colors and option.colors[variant] or UNKNOWN_PALETTE,
+      selected = look.palette == option.palette,
+    }))
+  end
+  if hasMore then
+    table.insert(items, barButton({ key = "more-themes", action = "theme-page", value = 1, glyph = "chevron-right" }))
+  end
   -- Always as wide, so that the buttons stay under the pointer.
-  table.insert(items, slantedLabel({ key = "style-name", height = BAR_HEIGHT, padding = BAR_BUTTON_PADDING, fill = BAR_FILL }, {
-    ui.row({ key = "text", width = STYLE_NAME_WIDTH }, {
+  table.insert(items, slantedLabel({ key = "palette-name", height = BAR_HEIGHT, padding = BAR_BUTTON_PADDING, fill = BAR_FILL }, {
+    ui.row({ key = "text", width = PALETTE_NAME_WIDTH }, {
       ui.label({
         key = "name",
-        text = tr(shownStyle and "look." .. shownStyle or "look.colors"),
+        text = shownName or tr(isMade and "look.pick_style" or "look.pick_theme"),
         fontSize = 13,
-        color = shownStyle and "on_surface" or "on_surface_variant",
-        maxWidth = STYLE_NAME_WIDTH,
+        color = shownName and "on_surface" or "on_surface_variant",
+        maxWidth = PALETTE_NAME_WIDTH,
         maxLines = 1,
       }),
     }),
   }))
-  if screenWidth < LOOK_BAR_WIDTH then
-    return ui.column({ key = "look-bars", gap = BAR_BUTTON_GAP }, { buttonRow("mode-bar", modes), buttonRow("style-bar", items) })
-  end
-  table.insert(modes, barGap("style-gap", GROUP_GAP))
-  table.move(items, 1, #items, #modes + 1, modes)
-  return buttonRow("look-bar", modes)
+  return ui.column({ key = "look-bars", gap = BAR_BUTTON_GAP }, { buttonRow("mode-bar", choices), buttonRow("palette-bar", items) })
 end
 
 local function effectsBar()
