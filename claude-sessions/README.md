@@ -42,6 +42,7 @@ and jump to any session's terminal in one click, down to the exact kitty tab.
 | `hyprctl`, `niri`, `swaymsg` or `umbriel` | Focusing a session's window on Hyprland (classic or Lua config), niri, sway or Umbriel. On other compositors everything else still works. |
 | `kitty` *(optional)* | Exact tab/split focusing, and opening new or resumed sessions as kitty tabs. |
 | `tmux` *(optional)* | Focusing sessions that run inside tmux, down to the exact pane. |
+| `zellij` *(optional)* | Focusing sessions that run inside Zellij, with the **Terminal multiplexer** setting on Zellij. |
 
 ### kitty integration (optional)
 
@@ -62,6 +63,12 @@ Sessions running inside tmux, in any terminal, need no setup: clicking one selec
 tmux client to its tmux session, and focuses that client's terminal window. The plugin prefers a client that
 already shows the session, and otherwise switches the most recently active client. If that client runs in kitty
 with remote control enabled, the plugin also switches to its exact kitty tab or split.
+
+### Zellij
+
+Set **Terminal multiplexer** to Zellij. Clicking a session that runs inside Zellij focuses its tab and pane, then the
+window showing its Zellij session. If no window shows that session, the most recently focused Zellij window switches to
+it. Windows are matched by the title Zellij sets (`<session> | <pane title>`).
 
 ## Usage
 
@@ -223,6 +230,7 @@ Open them from **Settings → Plugins → Claude Sessions**.
 | `finished_min_minutes` | `int` | `2` | Only send the "finished" notification for turns at least this many minutes long. |
 | `show_elsewhere` | `bool` | `true` | List your live Remote Control sessions running on other machines (checked every minute). See [Remote Control](#remote-control). |
 | `hide_idle_hours` | `int` | `0` | Hide live sessions that have been idle longer than this many hours. `0` shows all. |
+| `multiplexer` | `select` | `tmux` | `zellij` enables focusing sessions inside [Zellij](#zellij). tmux sessions are focused with either value. |
 | `recent_count` | `int` | `8` | Closed sessions listed under Recent and in the launcher. `0` disables Recent. |
 | `bar_style` | `select` | `dots` | `dots`: one dot per session. `counts`: waiting count and busy/total. |
 | `bar_limits` | `select` | `5h` | Plan usage shown on the bar after each account's dots: `5h`, `7d`, `5h_7d`, `all` (every window, including per-model ones like Fable 7d) or `none`. |
@@ -258,7 +266,7 @@ list of Remote Control sessions on other machines.
 | Recent sessions | Transcripts in `<config dir>/projects/`, plus whether `<config dir>/session-env/<session id>` exists and when it was created, to tell which account a session belongs to when config dirs share a `projects` dir. Read by `recent.sh` once a minute; a session is read again only when its transcript's mtime or size changes. |
 | Last prompt | `<config dir>/history.jsonl` |
 | Cost | Estimated from token usage and `pricing-cache.json`. |
-| Terminal | The session process's environment (`/proc/<pid>/environ`), checked once for `KITTY_PID`, `KITTY_WINDOW_ID` and `TERM_PROGRAM`, and for `TMUX` and `TMUX_PANE` when you click a session. For a session inside tmux, the tmux client's environment is also checked for `KITTY_PID` and `KITTY_WINDOW_ID` when you click it. Nothing else from either is kept. |
+| Terminal | The session process's environment (`/proc/<pid>/environ`), checked once for `KITTY_PID`, `KITTY_WINDOW_ID` and `TERM_PROGRAM`, and for `TMUX` and `TMUX_PANE` when you click a session. With `multiplexer` set to `zellij`, `ZELLIJ_SESSION_NAME` and `ZELLIJ_PANE_ID` are read on click. For a session inside tmux, the tmux client's environment is also checked for `KITTY_PID` and `KITTY_WINDOW_ID` when you click it. Nothing else from either is kept. |
 | Remote Control | `bridgeSessionId` in `<config dir>/sessions/*.json` for sessions on this machine. Other machines: see below. |
 | Plan limits | See below. |
 
@@ -284,7 +292,7 @@ kept, and only their title, status summary, model, permission mode, context use 
 
 - `jq`, `grep`, `tail`, `head`, `tac`, `stat`, `find` and `sha256sum` to extract data;
 - `pgrep` (in `running.sh`) to find running `claude` processes;
-- `kitty @`, `tmux`, `hyprctl`, `niri msg`, `swaymsg` or `umbriel` to focus windows, panes and tabs, and to open
+- `kitty @`, `tmux`, `zellij`, `hyprctl`, `niri msg`, `swaymsg` or `umbriel` to focus windows, panes and tabs, and to open
   tabs;
 - `xdg-open`;
 - `kill -TERM <pid>` when you stop a session;

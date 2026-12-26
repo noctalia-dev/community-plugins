@@ -39,6 +39,12 @@
       "description": "Hide live sessions idle longer than this. 0 shows all.",
       "label": "Hide sessions idle for (hours)"
     },
+    "multiplexer": {
+      "description": "Which multiplexer to search for a session's pane when you click it.",
+      "label": "Terminal multiplexer",
+      "tmux": "tmux",
+      "zellij": "Zellij"
+    },
     "notify_finished": {
       "description": "Desktop notification when a session goes from working to idle.",
       "label": "Notify when a long turn finishes"
