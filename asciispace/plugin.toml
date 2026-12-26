@@ -1,0 +1,58 @@
+id = "dr6m6/asciispace"
+name = "asciispace"
+version = "0.13.0"
+license = "GPL-3.0-only"
+author = "dr6m6"
+plugin_api = 40
+icon = "sparkles"
+description = "Animate 38 ASCII wallpapers, turn photos into text art and tune colors and motion in a live studio."
+tags = ["bar", "desktop", "panel", "service", "shortcut", "animation", "wallpaper"]
+dependencies = ["node", "ffmpeg", "sh", "asciispace-render"]
+
+[[service]]
+id = "engine"
+entry = "service.luau"
+
+[[shortcut]]
+id = "toggle"
+entry = "shortcut.luau"
+
+[[panel]]
+id = "studio"
+entry = "panel.luau"
+width = 920
+height = 640
+placement = "floating"
+position = "center"
+
+[[widget]]
+id = "asciispace"
+entry = "widget.luau"
+
+[[desktop_widget]]
+id = "lock"
+entry = "lock.luau"
+
+[[desktop_widget.setting]]
+key = "raise_shape"
+type = "int"
+label_key = "lock.raise_shape"
+default = 0
+min = 0
+max = 35
+
+[[desktop_widget.setting]]
+key = "monitor"
+type = "string"
+label_key = "lock.monitor"
+default = ""
+
+[[layer]]
+id = "background"
+entry = "desktop.luau"
+layer = "background"
+anchors = ["top", "bottom", "left", "right"]
+exclusive_zone = -1
+click_through = true
+keyboard = "none"
+output = "all"

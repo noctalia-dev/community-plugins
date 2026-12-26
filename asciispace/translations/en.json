@@ -1,0 +1,9 @@
+{
+  "layer": {
+    "native": "Use Noctalia background layer (up to 30 fps)"
+  },
+  "lock": {
+    "raise_shape": "Raise shape (% of screen height)",
+    "monitor": "Monitor connector (optional)"
+  }
+}
