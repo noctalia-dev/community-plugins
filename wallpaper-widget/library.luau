@@ -113,7 +113,8 @@ function library.isStale()
   if library.directory() ~= scannedRootDir then return true end
   for dirPath, scannedMtime in pairs(scannedDirMtimes) do
     local dirInfo = noctalia.fileInfo(dirPath)
-    if not dirInfo or dirInfo.mtime ~= scannedMtime then return true end
+    -- The reported time of an unchanged folder varies slightly between calls.
+    if not dirInfo or math.abs(dirInfo.mtime - scannedMtime) > 0.01 then return true end
   end
   return false
 end
