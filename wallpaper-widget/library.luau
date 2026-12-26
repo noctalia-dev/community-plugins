@@ -61,12 +61,15 @@ local function scanDirRecursive(dir, list, depth)
   end
 end
 
+local function withoutSlash(dir)
+  return #dir > 1 and (dir:gsub("/+$", "")) or dir
+end
+
 -- The folder chosen in this plugin's settings, or nil when Noctalia's own folder applies.
 function library.customDirectory()
   local configured = noctalia.getConfig("wallpaper_dir")
   if type(configured) == "string" and configured ~= "" then
-    local dir = noctalia.expandPath(configured)
-    return #dir > 1 and (dir:gsub("/+$", "")) or dir
+    return withoutSlash(noctalia.expandPath(configured))
   end
   return nil
 end
@@ -77,7 +80,7 @@ function library.directory()
   if noctalia.wallpaperDirectory then
     local ok, dir = pcall(function() return noctalia.wallpaperDirectory() end)
     if ok and type(dir) == "string" and dir ~= "" then
-      return dir
+      return withoutSlash(dir)
     end
   end
   return home .. "/Pictures/wallpapers"
@@ -107,7 +110,8 @@ function library.isStale()
   if library.directory() ~= scannedRootDir then return true end
   for dirPath, scannedMtime in pairs(scannedDirMtimes) do
     local dirInfo = noctalia.fileInfo(dirPath)
-    if not dirInfo or dirInfo.mtime ~= scannedMtime then return true end
+    -- The reported time of an unchanged folder varies slightly between calls.
+    if not dirInfo or math.abs(dirInfo.mtime - scannedMtime) > 0.01 then return true end
   end
   return false
 end

@@ -96,8 +96,8 @@ function onRightClick()
     randomCustom()
     return
   end
-  noctalia.runAsync("noctalia msg wallpaper-random", function()
-    notifySwitched(library.currentWallpaper())
+  noctalia.runAsync("noctalia msg wallpaper-random", function(result)
+    if result and result.exitCode == 0 then notifySwitched(library.currentWallpaper()) end
     updateTooltip()
   end)
 end
