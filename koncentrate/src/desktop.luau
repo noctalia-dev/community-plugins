@@ -1,7 +1,7 @@
 --!nonstrict
--- Desktop widget for Koncentrate (pinned on the desktop background, just like Plasma).
--- Timer controls, task checkoffs, group expand/collapse, and clearing completed tasks
--- all work directly on the desktop; actions requiring keyboard input hand off to the panel.
+-- Desktop widget for Koncentrate.
+-- Timer controls, task checkoffs, group expand/collapse, delete, and clear-done work directly;
+-- actions that need keyboard input open the popup panel.
 
 local common = require("./src/common.luau")
 local timerUi = require("./src/timer_ui.luau")

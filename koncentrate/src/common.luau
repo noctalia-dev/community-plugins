@@ -1,6 +1,5 @@
 --!nonstrict
--- Shared constants, color helpers, time/deadline formatters, and task-tree utilities
--- for Koncentrate (1:1 port of the KDE Plasma 6 Koncentrate widget).
+-- Shared constants, color helpers, date/time formatters, and task-tree utilities.
 
 local M = {}
 
@@ -13,7 +12,7 @@ M.STATE_CMD = "koncentrate.cmd"
 M.STATE_PANEL_INTENT = "koncentrate.panel_intent"
 M.STATE_PANEL_OPEN = "koncentrate.panel_open"
 
--- Exact 12 color tags from Plasma Koncentrate (Default + 11 palette colors).
+-- 12 task/group color tags (Default + 11 palette colors).
 M.COLORS = {
     { id = "",       labelKey = "colors.default", hex = ""        },
     { id = "red",    labelKey = "colors.red",     hex = "#ff6b6b" },
@@ -161,7 +160,7 @@ function M.getGroupStats(group: any): (number, number)
     return done, total
 end
 
--- ── Date & Calendar Helpers (date-only: YYYY-MM-DD, compatible with legacy MM/DD) ──
+-- Date and calendar helpers (YYYY-MM-DD, with legacy MM/DD parsing).
 
 M.MONTH_SHORT = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }
 M.MONTH_FULL = {

@@ -1,6 +1,6 @@
 --!nonstrict
--- Shared Pomodoro Timer UI (Phase Pills, Circle / Progress Bar timer, Session Dots, Controls).
--- Used by both the popup panel and the desktop widget for 1:1 visual consistency.
+-- Shared Pomodoro timer UI (phase pills, ring/progress bar, session dots, controls)
+-- rendered by both the popup panel and the desktop widget.
 
 local common = require("./common.luau")
 
@@ -135,7 +135,7 @@ function M.render(timer: any, keyPrefix: string)
     local isLongBreak = common.isLongBreak(stateVal, numberOfSessions)
     local statusText = noctalia.tr(common.phaseStatusKey(stateVal, numberOfSessions))
 
-    -- 1. Phase pills (Pomodoro | Short Break | Long Break)
+    -- Phase pills
     local pillsRow = ui.row({
         key = keyPrefix .. "-pills",
         gap = 4,
@@ -147,7 +147,7 @@ function M.render(timer: any, keyPrefix: string)
         phasePill(keyPrefix, noctalia.tr("phase.long_break"), 2, isLongBreak, phaseColor, onPhaseColor),
     })
 
-    -- 2. Timer visual (Circle ring OR Progress bar)
+    -- Timer display (circle ring or progress bar)
     local timerVisual
     local dotsNode = sessionDots(keyPrefix, stateVal, numberOfSessions, phaseColor)
 
@@ -241,7 +241,7 @@ function M.render(timer: any, keyPrefix: string)
         }, barChildren)
     end
 
-    -- 3. Controls row: (+1) (Reset) (Play/Pause) (Skip) (-1)
+    -- Controls (+1, reset, play/pause, skip, -1)
     local controlsRow = ui.row({
         key = keyPrefix .. "-controls",
         gap = 8,

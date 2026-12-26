@@ -1,14 +1,13 @@
 --!nonstrict
 -- Background service for Koncentrate.
 -- Owns the Pomodoro timer state machine, chime playback, IPC commands,
--- and persistent To-Do task tree so bar widget, panel, and desktop widget
--- stay perfectly synchronized.
+-- and task persistence shared by the bar widget, panel, and desktop widget.
 
 local common = require("./src/common.luau")
 
 local CHIME_NAME = "koncentrate_chime"
 
--- ── Configuration ────────────────────────────────────────────────────────────
+-- Configuration
 
 local cfg = {
     focusTime = 25 * 60,
@@ -79,7 +78,7 @@ local function readConfig()
     cfg.showNotifications = noctalia.getConfig("show_notifications") ~= false
 end
 
--- ── Timer State Machine (1:1 with Plasma Koncentrate) ────────────────────────
+-- Timer state machine
 
 local timerState = 0 -- 0: Stopped/Paused, 1: Running
 local stateVal = 1 -- 1: Focus 1, 2: Short Break 1, ..., 2*N: Long Break
@@ -176,7 +175,7 @@ local function notifyPhaseComplete(finishedStateVal: number)
     end
 end
 
--- ── Task Tree Storage & Mutations ────────────────────────────────────────────
+-- Task tree storage and mutations
 
 local taskTree: { any } = {}
 local idCounter = 0
@@ -266,7 +265,7 @@ local function saveTasks()
     if not path then
         return
     end
-    -- Strip unnamed draft entries if any slipped through, mirroring Plasma saveTasks()
+    -- Drop any unnamed draft entries before writing to disk.
     local clean = {}
     for _, item in ipairs(taskTree) do
         if item.type == "group" then
@@ -352,7 +351,7 @@ local function removeById(targetId: string): any?
     end
 end
 
--- Move an item by drag-and-drop, mirroring Plasma Koncentrate's executeDrop()
+-- Move a task or group via drag-and-drop.
 -- targetKind:
 --   "root"  -> insert at root index `index` (1-based)
 --   "nest"  -> append inside group `groupId`
@@ -371,7 +370,7 @@ local function handleMoveItem(cmd: { [string]: any })
 
     local draggedIsGroup = (sS == nil and dragged.type == "group")
 
-    -- Mirror Plasma: groups cannot be nested inside groups or placed into child lists
+    -- Groups cannot be nested inside other groups or placed into child lists.
     if draggedIsGroup and (targetKind == "nest" or targetKind == "child") then
         return
     end
@@ -436,7 +435,7 @@ local function handleMoveItem(cmd: { [string]: any })
     publishTasks()
 end
 
--- ── Command Dispatcher ───────────────────────────────────────────────────────
+-- Command dispatcher
 
 local lastNonce = ""
 
@@ -512,7 +511,7 @@ local function handleCommand(cmd: any)
         if name == "" then
             return
         end
-        -- Insert after existing groups, 1:1 with Plasma Koncentrate's New Group button
+        -- Insert after existing top-level groups.
         local insertPos = 1
         for i, existing in ipairs(taskTree) do
             if existing.type == "group" then
@@ -597,7 +596,7 @@ local function handleCommand(cmd: any)
     end
 end
 
--- ── Lifecycle Hooks ──────────────────────────────────────────────────────────
+-- Lifecycle hooks
 
 function onConfigChanged()
     local wasAtFull = (timerState == 0 and counterSeconds == initialSeconds)
@@ -673,7 +672,7 @@ function update()
     end
 end
 
--- ── Bootstrap ────────────────────────────────────────────────────────────────
+-- Bootstrap
 
 readConfig()
 resetTime()

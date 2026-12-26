@@ -1,7 +1,6 @@
 --!nonstrict
--- Popup panel for Koncentrate.
--- Full 1:1 recreation of the KDE Plasma Koncentrate widget, upgraded with a
--- floating month/day calendar date picker when adding or editing tasks.
+-- Popup panel for Koncentrate: Pomodoro timer, grouped To-Do list,
+-- drag-and-drop ordering, and calendar due-date picker.
 
 local common = require("./src/common.luau")
 local timerUi = require("./src/timer_ui.luau")
@@ -128,7 +127,7 @@ local function commitEdit()
             common.sendCmd("group_add", { taskName = trimmed })
         end
     elseif editMode == "edit" and editTargetId ~= nil then
-        -- Empty name removes the item, 1:1 with Plasma commitEdit()
+        -- Empty name removes the item.
         common.sendCmd("item_update", {
             id = editTargetId,
             taskName = trimmed,
@@ -140,7 +139,7 @@ local function commitEdit()
     render()
 end
 
--- ── Right-Click Context Menu (all 12 Koncentrate color tags + quick actions) ─
+-- Right-click context menu (color tags and item actions)
 
 local function openItemMenu(item: any)
     local isGroup = item.type == "group"
@@ -221,7 +220,7 @@ function onItemMenuActivate(actionId: string, itemId: string)
     end
 end
 
--- ── Drag and Drop Handler ────────────────────────────────────────────────────
+-- Drag-and-drop handler
 
 function onItemDropped(payload: string, value: string)
     if type(payload) ~= "string" or type(value) ~= "string" then
@@ -256,7 +255,7 @@ function onItemDropped(payload: string, value: string)
     end
 end
 
--- ── Floating Task Composer + Calendar Picker Card ────────────────────────────
+-- Task composer and calendar picker
 
 local function quickDatePill(key: string, label: string, targetYmd: string, phaseColor: string)
     local isSelected = (draftDeadline ~= "" and draftDeadline == targetYmd)
@@ -319,7 +318,7 @@ local function floatingCalendarCard(phaseColor: string, onPhaseColor: string)
         }))
     end
 
-    -- Quick-pick pills section (exact layout of the calendar popover)
+    -- Quick-pick date shortcuts
     local quickPills = ui.column({
         key = "cal-quick-pills",
         gap = 6,
@@ -496,7 +495,7 @@ local function floatingCalendarCard(phaseColor: string, onPhaseColor: string)
     }, calBody)
 end
 
--- Full floating composer overlay shown when adding or editing a task
+-- Task composer view shown while adding or editing a task.
 local function taskComposerView(phaseColor: string, onPhaseColor: string, panelHeight: number)
     local isNew = (editMode == "new_task")
     local selectedBadge = common.formatDeadlineBadge(draftDeadline)
@@ -590,7 +589,7 @@ local function taskComposerView(phaseColor: string, onPhaseColor: string, panelH
             }),
         }),
 
-        -- Scrollable composer body so the calendar stays usable even at minimum panel_height (400px)
+        -- Scrollable body so the calendar stays usable at minimum panel_height (400px).
         ui.scroll({
             key = "composer-scroll",
             flexGrow = 1,
@@ -673,7 +672,7 @@ local function groupEditorCard(keySuffix: string, tintColor: string?)
     })
 end
 
--- ── Task & Group Rows ────────────────────────────────────────────────────────
+-- Task and group rows
 
 local function effectiveColors(item: any, parentGroup: any?, phaseColor: string): (string, string)
     local hex = common.resolveColorHex(item.backgroundColor)
@@ -1000,7 +999,7 @@ local function rootInsertZone(index: number)
     })
 end
 
--- ── Main Panel Render ────────────────────────────────────────────────────────
+-- Main panel render
 
 render = function()
     local timer = timerData or {
@@ -1019,13 +1018,13 @@ render = function()
     local phaseColor, onPhaseColor = common.phaseColors(timer.stateVal or 1, timer.numberOfSessions or 5)
     local panelHeight = math.max(400, math.min(860, math.floor(tonumber(noctalia.getConfig("panel_height")) or 580)))
 
-    -- When adding or editing a task, present the floating composer + calendar card cleanly
+    -- Switch to the task composer while adding or editing a task.
     if editMode == "new_task" or (editMode == "edit" and not editIsGroup) then
         panel.render(taskComposerView(phaseColor, onPhaseColor, panelHeight))
         return
     end
 
-    -- To-Do header (Tier 1: 15px bold section title; Tier 3: 11px counter)
+    -- To-Do header
     local todoHeader = ui.row({
         key = "todo-header",
         gap = 6,
@@ -1090,7 +1089,7 @@ render = function()
         }))
     end
 
-    -- Footer (Tier 3: compact 11px secondary actions so they stay subordinate to header & tasks)
+    -- Footer actions
     local footer = ui.row({
         key = "todo-footer",
         gap = 4,
@@ -1169,7 +1168,7 @@ render = function()
     }))
 end
 
--- ── Lifecycle & Intent Handling ──────────────────────────────────────────────
+-- Lifecycle and panel intents
 
 local function consumePanelIntent(intent: any)
     if type(intent) ~= "table" or type(intent.action) ~= "string" then

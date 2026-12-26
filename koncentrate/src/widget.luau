@@ -1,7 +1,7 @@
 --!nonstrict
 -- Status bar widget for Koncentrate.
--- Shows a dynamic circular ring progress indicator (matching Plasma's compact pie timer)
--- plus optional remaining time, with click-to-toggle panel and right-click play/pause.
+-- Shows a circular progress ring and optional countdown text;
+-- left-click toggles the panel, right-click toggles play/pause.
 
 local common = require("./src/common.luau")
 

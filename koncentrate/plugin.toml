@@ -9,7 +9,7 @@ description = "Unified Pomodoro timer and grouped To-Do list with deadlines, col
 tags        = ["bar", "panel", "desktop", "service", "productivity", "time"]
 dependencies = []
 
-# ── Settings (1:1 with KDE Plasma Koncentrate) ───────────────────────────────
+# Settings
 
 [[setting]]
 key             = "timer_style"
@@ -80,7 +80,7 @@ label_key       = "settings.show_notifications.label"
 description_key = "settings.show_notifications.description"
 default         = true
 
-# ── Entries ──────────────────────────────────────────────────────────────────
+# Entries
 
 [[service]]
 id    = "service"
