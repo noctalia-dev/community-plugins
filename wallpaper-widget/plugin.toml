@@ -9,12 +9,19 @@ description = "Slanted wallpaper carousel across your screen, and a bar widget."
 tags = ["bar", "panel", "shortcut", "wallpaper"]
 dependencies = []
 
+# Behavior
 [[setting]]
 key = "wallpaper_dir"
 type = "folder"
 label_key = "settings.wallpaper_dir.label"
 description_key = "settings.wallpaper_dir.description"
 
+[[setting]]
+key = "close_on_apply"
+type = "bool"
+label_key = "settings.close_on_apply.label"
+description_key = "settings.close_on_apply.description"
+default = false
 
 [[setting]]
 key = "notify_on_change"
@@ -30,29 +37,13 @@ label_key = "settings.osd_on_change.label"
 description_key = "settings.osd_on_change.description"
 default = false
 
-[[setting]]
-key = "close_on_apply"
-type = "bool"
-label_key = "settings.close_on_apply.label"
-description_key = "settings.close_on_apply.description"
-default = false
-
+# Appearance
 [[setting]]
 key = "show_names"
 type = "bool"
 label_key = "settings.show_names.label"
 description_key = "settings.show_names.description"
 default = true
-
-[[setting]]
-key = "side_opacity"
-type = "int"
-label_key = "settings.side_opacity.label"
-description_key = "settings.side_opacity.description"
-default = 100
-min = 20
-max = 100
-step = 5
 
 [[setting]]
 key = "background_dim"
@@ -62,6 +53,16 @@ description_key = "settings.background_dim.description"
 default = 35
 min = 0
 max = 90
+step = 5
+
+[[setting]]
+key = "side_opacity"
+type = "int"
+label_key = "settings.side_opacity.label"
+description_key = "settings.side_opacity.description"
+default = 100
+min = 20
+max = 100
 step = 5
 
 [[setting]]
@@ -103,6 +104,36 @@ default = 7
 min = 0
 max = 20
 step = 1
+
+# Noctalia offers these four for every panel. Here they would only move the invisible panel for
+# the keyboard and break it, so they are declared with the values it needs and never shown.
+[[setting]]
+key = "hub_placement"
+type = "string"
+label_key = "settings.hidden.label"
+default = "floating"
+visible_when = { key = "notify_on_change", values = ["never"] }
+
+[[setting]]
+key = "hub_position"
+type = "string"
+label_key = "settings.hidden.label"
+default = "center"
+visible_when = { key = "notify_on_change", values = ["never"] }
+
+[[setting]]
+key = "hub_layer"
+type = "string"
+label_key = "settings.hidden.label"
+default = "top"
+visible_when = { key = "notify_on_change", values = ["never"] }
+
+[[setting]]
+key = "hub_open_near_click"
+type = "bool"
+label_key = "settings.hidden.label"
+default = false
+visible_when = { key = "notify_on_change", values = ["never"] }
 
 # A small panel for the keyboard, hidden behind the middle card of the strip layer.
 [[panel]]

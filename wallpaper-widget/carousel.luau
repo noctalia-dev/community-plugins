@@ -22,7 +22,8 @@ local carousel = {
   folders = {}, -- names of the folders that hold wallpapers
   folder = nil, -- the one shown, or nil for all wallpapers
   filterOptions = { color = {}, shape = {}, size = {} }, -- the filters worth offering
-  row = nil, -- the open row of buttons: "sort", "folders", "filters", "look", "effects" or "layout"
+  row = nil, -- the open row of buttons: "sort", "folders", "filters", "look", "effects",
+  -- "monitor" or "layout"
   backOf = nil, -- path of the wallpaper whose card shows its back
   copied = nil, -- what was copied from the back: "file" or "path"
   isTrashArmed = false, -- whether the next request moves the wallpaper to the trash
@@ -103,6 +104,7 @@ end
 local function cycleTargetOutput()
   local names = carousel.outputNames()
   if #names < 2 then return end
+  carousel.row = "monitor"
   local at = carousel.targetOutput and table.find(names, carousel.targetOutput) or 0
   carousel.setTargetOutput(names[at + 1])
 end
@@ -167,33 +169,29 @@ local function refilter()
   hooks.render()
 end
 
-local function clearRowFilter(row)
-  if row == "folders" then
-    carousel.folder = nil
-  elseif row == "filters" then
+-- Turns off everything that was chosen in a row.
+function carousel.clearRow(row)
+  if row == "filters" then
     filters.clear()
   elseif row == "effects" then
     effects.clear()
   end
+  refilter()
 end
 
 local function canOpenRow(row)
+  if row == "monitor" then return #carousel.outputNames() > 1 end
   if #carousel.all == 0 then return false end
   if row == "folders" then return #carousel.folders > 0 end
   if row == "filters" or row == "effects" then return carousel.canFilter() end
   return true
 end
 
--- Opens a row of buttons in place of the one that is open. Closing it drops what it filters.
+-- Opens a row of buttons in place of the one that is open, or closes it. What was chosen in it stays.
 function carousel.toggleRow(row)
   if not canOpenRow(row) then return end
-  if carousel.row == row then
-    carousel.row = nil
-    clearRowFilter(row)
-  else
-    carousel.row = row
-  end
-  refilter()
+  carousel.row = if carousel.row == row then nil else row
+  hooks.render()
 end
 
 function carousel.setFolder(name)

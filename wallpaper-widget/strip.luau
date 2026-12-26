@@ -11,6 +11,7 @@ local BAR_FILL = "surface/0.92"
 local HINT_HEIGHT = 30
 local BAR_BUTTON_PADDING = 14
 local BAR_BUTTON_GAP = 4
+local GROUP_GAP = 26
 local BAR_NAME_HEIGHT = 24
 local BAR_NAME_ROOM = 300 -- the widest a name can be
 local SLIDE_TIME_MS = 80
@@ -54,6 +55,7 @@ local wideWidth, cardHeight = measures.mainWidth, measures.mainHeight
 local SWATCH_WIDTH = 32
 local PALETTE_WIDTH = 62
 local STYLE_NAME_WIDTH = 110
+local LOOK_BAR_WIDTH = 1200 -- the screen width from which the look fits into one row
 local SWATCHES = {
   red = "#e5484d",
   orange = "#f0883e",
@@ -101,7 +103,7 @@ local back = nil -- what the back shows, kept until the card has turned
 local ticking = false
 local clickCount = 0
 local hovered = nil -- key of the button under the pointer
-local isHoveredShown = false -- whether the last drawing had that button
+local isHoveredShown = false -- whether the current drawing has that button
 local wheel = { offset = nil, base = nil, at = 0 }
 
 local render
@@ -484,7 +486,7 @@ local function barButtonContent(button)
   if button.swatch then
     return ui.glyph({ key = "check", name = "check", size = 16, color = button.selected and "#000000" or "#00000000" })
   end
-  local color = button.selected and "on_primary" or "on_surface"
+  local color = button.selected and "on_primary" or button.isActive and "primary" or "on_surface"
   local content = {}
   if button.glyph then
     table.insert(content, ui.glyph({ key = "glyph", name = button.glyph, size = 16, color = color }))
@@ -506,6 +508,12 @@ end
 local function barButton(button)
   if button.key == hovered then isHoveredShown = true end
   local swatch = button.swatch or button.palette and button.palette.surface
+  local border = nil
+  if button.selected and swatch then
+    border = button.palette and "primary" or "on_surface"
+  elseif button.isActive and not button.selected then
+    border = "primary"
+  end
   return skewed(barSkew, {
     key = button.key,
     height = BAR_HEIGHT,
@@ -525,8 +533,8 @@ local function barButton(button)
     width = swatch and (button.palette and PALETTE_WIDTH or SWATCH_WIDTH) or nil,
     paddingH = not swatch and BAR_BUTTON_PADDING or nil,
     radius = 6,
-    border = swatch and button.selected and (button.palette and "primary" or "on_surface") or nil,
-    borderWidth = swatch and button.selected and (button.palette and 3 or 2) or nil,
+    border = border,
+    borderWidth = border and (button.palette and 3 or 2) or nil,
     fill = swatch or button.selected and "primary" or BAR_FILL,
   }, {
     skewed(uprightSkew, {}, {}, { barButtonContent(button) }),
@@ -548,73 +556,68 @@ local function buttonRow(key, buttons)
   })
 end
 
-local function barGap(key)
-  return ui.box({ key = key, width = 10, height = 1 })
+local function barGap(key, width)
+  return ui.box({ key = key, width = width or 10, height = 1 })
 end
 
--- The buttons of the main bar; those with only a key are gaps.
+-- The buttons of the main bar in three groups: finding wallpapers, the selected one, and the
+-- carousel itself. Those with only a key are gaps.
 local function mainButtons()
   local buttons = {}
   local function add(button) table.insert(buttons, button) end
+  -- isActive tells that something is chosen in the row, which also shows while it is closed.
+  local function addRowButton(row, glyph, name, isActive, text)
+    add({
+      key = row,
+      action = "row",
+      value = row,
+      glyph = glyph,
+      name = name,
+      text = text,
+      selected = view.row == row,
+      isActive = isActive,
+    })
+  end
 
   if view.searching then
     local text = view.query ~= "" and view.query .. "▏" or tr("panel.search_placeholder")
     add({ key = "search", action = "search", glyph = "search", text = text, selected = true })
   elseif not view.isEmpty then
     add({ key = "search", action = "search", glyph = "search", name = tr("panel.search") })
-  end
-  if not view.isEmpty then
-    local function addRowButton(row, glyph, name, isActive)
-      add({ key = row, action = "row", value = row, glyph = glyph, name = name, selected = view.row == row or isActive })
-    end
     -- Search results are ordered by how well they match.
-    if not view.searching then
-      addRowButton("sort", SORT_GLYPHS[view.sortMode], tr("panel.sort") .. ": " .. tr("sort." .. view.sortMode), false)
-    end
-    if #view.folders > 0 then
-      addRowButton("folders", "folder", tr("panel.folders"), view.folder ~= nil)
-    end
-    if view.canFilter then
-      addRowButton("filters", "filter", tr("panel.filters"), view.isFiltering)
-    end
-    if #paths > 0 then
-      addRowButton("look", "color-swatch", tr("panel.look"), next(view.look) ~= nil)
-      if view.canFilter then addRowButton("effects", "wand", tr("panel.effects"), next(view.effects) ~= nil) end
-    end
+    addRowButton("sort", SORT_GLYPHS[view.sortMode], tr("panel.sort") .. ": " .. tr("sort." .. view.sortMode))
   end
-  if #view.outputs > 1 then
-    add({ key = "output-gap" })
-    add({ key = "output-all", action = "output", value = "", text = tr("panel.all_monitors"), selected = view.targetOutput == nil })
-    for _, name in ipairs(view.outputs) do
-      add({ key = "output-" .. name, action = "output", value = name, text = name, selected = view.targetOutput == name })
-    end
-  end
-  add({ key = "end-gap" })
-  if not view.isEmpty then
-    add({
-      key = "layout",
-      action = "row",
-      value = "layout",
-      glyph = LAYOUT_GLYPHS[view.layout],
-      name = tr("panel.layout") .. ": " .. tr("layout." .. view.layout),
-      selected = view.row == "layout",
-    })
-  end
+  if #view.folders > 0 then addRowButton("folders", "folder", tr("panel.folders"), view.folder ~= nil) end
+  if view.canFilter then addRowButton("filters", "filter", tr("panel.filters"), view.isFiltering) end
+
   if #paths > 0 then
+    add({ key = "wallpaper-gap" })
+    addRowButton("look", "color-swatch", tr("panel.look"), next(view.look) ~= nil)
+    if view.canFilter then addRowButton("effects", "wand", tr("panel.effects"), next(view.effects) ~= nil) end
     add({ key = "back", action = "back", glyph = "info-circle", name = tr("panel.details"), selected = view.back ~= nil })
     add({ key = "preview", action = "preview", glyph = "eye", name = tr("panel.preview") })
+  end
+
+  if #buttons > 0 then add({ key = "carousel-gap" }) end
+  if #view.outputs > 1 then
+    local target = view.targetOutput
+    addRowButton("monitor", "device-desktop", tr("panel.monitor"), target ~= nil, target or tr("panel.all"))
+  end
+  if not view.isEmpty then
+    addRowButton("layout", LAYOUT_GLYPHS[view.layout], tr("panel.layout") .. ": " .. tr("layout." .. view.layout))
   end
   if view.canUndo then
     add({ key = "undo", action = "undo", glyph = "arrow-back-up", name = tr("panel.undo") })
   end
   add({ key = "hints", action = "hints", glyph = "keyboard", name = tr("panel.hints"), selected = view.showHints })
+  add({ key = "settings", action = "settings", glyph = "settings", name = tr("panel.settings") })
   return buttons
 end
 
 local function bar(buttons)
   local items = {}
   for _, button in ipairs(buttons) do
-    table.insert(items, button.action and barButton(button) or barGap(button.key))
+    table.insert(items, button.action and barButton(button) or barGap(button.key, GROUP_GAP))
   end
   return buttonRow("bar", items)
 end
@@ -628,7 +631,7 @@ local function buttonName(buttons)
   local items = {}
   for _, button in ipairs(hoveredButton and buttons or {}) do
     if not button.action then
-      table.insert(items, barGap(button.key))
+      table.insert(items, barGap(button.key, GROUP_GAP))
     else
       local cell = {
         ui.row({ key = "space", align = "center", height = BAR_NAME_HEIGHT, paddingH = BAR_BUTTON_PADDING, opacity = 0 }, {
@@ -687,6 +690,26 @@ local function layoutBar()
     }))
   end
   return buttonRow("layout-bar", items)
+end
+
+local function monitorBar()
+  local items = {
+    barButton({ key = "output-", action = "output", value = "", text = tr("panel.all_monitors"), selected = view.targetOutput == nil }),
+  }
+  for _, name in ipairs(view.outputs) do
+    table.insert(items, barButton({
+      key = "output-" .. name,
+      action = "output",
+      value = name,
+      text = name,
+      selected = view.targetOutput == name,
+    }))
+  end
+  return buttonRow("monitor-bar", items)
+end
+
+local function clearButton(row)
+  return barButton({ key = "clear", action = "clear", value = row, glyph = "x", text = tr("panel.clear") })
 end
 
 -- One button for all, then the values around the selected one; arrows lead to those that do
@@ -766,6 +789,10 @@ local function filterBar()
       }),
     }))
   end
+  if view.isFiltering then
+    table.insert(items, barGap("clear-gap"))
+    table.insert(items, clearButton("filters"))
+  end
   return buttonRow("filter-bar", items)
 end
 
@@ -775,9 +802,9 @@ local UNKNOWN_PALETTE = { surface = BAR_FILL, primary = "on_surface/0.15", secon
 -- The look of the selected wallpaper. The styles show the colors they would make of it.
 local function lookBar()
   local look = view.look
-  local items = { barButton({ key = "mode-", action = "mode", value = "", text = tr("look.default"), selected = look.mode == nil }) }
+  local modes = { barButton({ key = "mode-", action = "mode", value = "", text = tr("look.default"), selected = look.mode == nil }) }
   for _, mode in ipairs(looks.MODES) do
-    table.insert(items, barButton({
+    table.insert(modes, barButton({
       key = "mode-" .. mode,
       action = "mode",
       value = mode,
@@ -786,8 +813,7 @@ local function lookBar()
       selected = look.mode == mode,
     }))
   end
-  table.insert(items, barGap("style-gap"))
-  table.insert(items, barButton({ key = "style-", action = "style", value = "", text = tr("look.default"), selected = look.style == nil }))
+  local items = { barButton({ key = "style-", action = "style", value = "", text = tr("look.default"), selected = look.style == nil }) }
   local variant = look.mode or (view.isDarkByDefault and "dark" or "light")
   local shownStyle = look.style
   for _, style in ipairs(looks.STYLES) do
@@ -816,7 +842,12 @@ local function lookBar()
       }),
     }),
   }))
-  return buttonRow("look-bar", items)
+  if screenWidth < LOOK_BAR_WIDTH then
+    return ui.column({ key = "look-bars", gap = BAR_BUTTON_GAP }, { buttonRow("mode-bar", modes), buttonRow("style-bar", items) })
+  end
+  table.insert(modes, barGap("style-gap", GROUP_GAP))
+  table.move(items, 1, #items, #modes + 1, modes)
+  return buttonRow("look-bar", modes)
 end
 
 local function effectsBar()
@@ -840,6 +871,7 @@ local function effectsBar()
     table.insert(items, barGap("save-gap"))
     table.insert(items, barButton({ key = "save", action = "save", glyph = "device-floppy", text = tr("effects.save") }))
     table.insert(items, barButton({ key = "save-apply", action = "save", value = "apply", glyph = "check", text = tr("effects.save_apply") }))
+    table.insert(items, clearButton("effects"))
   end
   return buttonRow("effects-bar", items)
 end
@@ -862,26 +894,27 @@ end
 
 local function hintBar()
   local hasRoom = screenWidth >= 1500
-  local hints = {
-    { "← →", "browse" },
-    { tr("hints.enter"), "apply" },
-    { tr("hints.space"), "random" },
-    { "/", "search" },
-    { "s", "sort" },
-  }
-  if #view.folders > 0 then table.insert(hints, { "d", "folder" }) end
-  if view.canFilter then
-    table.insert(hints, { "f", "filter" })
-    if hasRoom then table.insert(hints, { "c", "color" }) end
+  local hints = {}
+  local function add(isShown, key, name)
+    if isShown then table.insert(hints, { key, name }) end
   end
-  table.insert(hints, { "l", "look" })
-  if view.canFilter then table.insert(hints, { "e", "effects" }) end
-  if #view.outputs > 1 then table.insert(hints, { "m", "monitor" }) end
-  table.insert(hints, { "i", "details" })
-  table.insert(hints, { "p", "preview" })
-  if hasRoom then table.insert(hints, { "v", "layout" }) end
-  if hasRoom then table.insert(hints, { "u", "undo" }) end
-  table.insert(hints, { tr("hints.escape"), "close" })
+  add(true, "← →", "browse")
+  add(true, tr("hints.enter"), "apply")
+  add(true, tr("hints.space"), "random")
+  -- From here on like the buttons.
+  add(true, "/", "search")
+  add(true, "s", "sort")
+  add(#view.folders > 0, "d", "folder")
+  add(view.canFilter, "f", "filter")
+  add(view.canFilter and hasRoom, "c", "color")
+  add(true, "l", "look")
+  add(view.canFilter, "e", "effects")
+  add(true, "i", "details")
+  add(true, "p", "preview")
+  add(#view.outputs > 1, "m", "monitor")
+  add(hasRoom, "v", "layout")
+  add(hasRoom, "u", "undo")
+  add(true, tr("hints.escape"), "close")
 
   return ui.row({ key = "hint-bar", align = "center", justify = "center", height = HINT_HEIGHT, clip = true }, {
     hintTag(hints),
@@ -935,7 +968,17 @@ local function message()
   })
 end
 
-local ROWS = { sort = sortBar, folders = folderBar, filters = filterBar, look = lookBar, effects = effectsBar, layout = layoutBar }
+local ROWS = {
+  sort = sortBar,
+  folders = folderBar,
+  filters = filterBar,
+  look = lookBar,
+  effects = effectsBar,
+  monitor = monitorBar,
+  layout = layoutBar,
+}
+-- They are about the selected wallpaper.
+local NEEDS_WALLPAPER = { look = true, effects = true }
 
 -- The selected wallpaper on the whole screen, with its thumbnail until it is loaded.
 local function preview()
@@ -973,19 +1016,19 @@ end
 
 render = function()
   if not view then return end
-  -- The pointer does not report leaving a button that disappears.
-  if not isHoveredShown then hovered = nil end
   isHoveredShown = false
   local hasCards = #paths > 0 and not view.isScanning
   -- A new scroll area starts out at its own place.
   if view.isPreviewing or not hasCards then wheel = { at = 0 } end
   if view.isPreviewing and #paths > 0 then
     layer.render(preview())
+    hovered = nil
     return
   end
   local buttons = mainButtons()
   local children = { buttonName(buttons), bar(buttons) }
-  if view.row then table.insert(children, ROWS[view.row]()) end
+  local row = (#paths > 0 or not NEEDS_WALLPAPER[view.row]) and ROWS[view.row]
+  if row then table.insert(children, row()) end
   if not hasCards then
     table.insert(children, message())
   else
@@ -994,7 +1037,7 @@ render = function()
   end
   if view.showHints then table.insert(children, hintBar()) end
   -- Keeps the buttons at the top where they are when a row opens below them.
-  if not view.row then table.insert(children, ui.box({ key = "row-room", width = 1, height = BAR_HEIGHT })) end
+  if not row then table.insert(children, ui.box({ key = "row-room", width = 1, height = BAR_HEIGHT })) end
   layer.render(ui.column({
     key = "screen",
     width = screenWidth,
@@ -1005,6 +1048,8 @@ render = function()
     fill = dimFill,
     onClick = function() send("close") end,
   }, children))
+  -- The pointer does not report leaving a button that disappears.
+  if not isHoveredShown then hovered = nil end
 end
 
 -- The row that the wall should start with.

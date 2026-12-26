@@ -114,6 +114,10 @@ noctalia.state.watch("strip-click", function(click)
     carousel.setLayout(click.value)
   elseif click.action == "row" then
     carousel.toggleRow(click.value)
+  elseif click.action == "clear" then
+    carousel.clearRow(click.value)
+  elseif click.action == "settings" then
+    noctalia.openSettings()
   elseif click.action == "folder" then
     carousel.setFolder(click.value ~= "" and click.value or nil)
   elseif click.action == "color" or click.action == "shape" or click.action == "size" then

@@ -87,6 +87,7 @@
   "panel": {
     "all": "All",
     "all_monitors": "All monitors",
+    "clear": "Clear",
     "details": "Details",
     "effects": "Effects",
     "empty": "No wallpapers found in directory.",
@@ -97,10 +98,12 @@
     "layout": "Layout",
     "loading": "Loading wallpapers...",
     "look": "Theme for this wallpaper",
+    "monitor": "Monitor",
     "no_matches": "No matching wallpapers.",
     "preview": "Preview on desktop",
     "search": "Search",
     "search_placeholder": "Search wallpapers",
+    "settings": "Settings",
     "sort": "Sort",
     "title": "Wallpaper Widget",
     "undo": "Undo"
@@ -115,40 +118,43 @@
       "label": "Picture Spacing"
     },
     "card_size": {
-      "description": "Size of the pictures in the carousel, in percent.",
+      "description": "Size of the pictures, in percent.",
       "label": "Picture Size"
     },
     "close_on_apply": {
-      "description": "Automatically close the Wallpaper Widget carousel after applying a wallpaper.",
-      "label": "Close on Apply"
+      "description": "Close the carousel once a wallpaper is applied.",
+      "label": "Close After Applying"
     },
     "corner_radius": {
-      "description": "How round the corners of the pictures are. 0 makes them square.",
-      "label": "Corner Rounding"
+      "description": "How round the corners are. 0 makes them square.",
+      "label": "Picture Rounding"
+    },
+    "hidden": {
+      "label": "Keyboard Panel"
     },
     "notify_on_change": {
-      "description": "Show a desktop notification when the wallpaper changes.",
-      "label": "Notify on Change"
+      "description": "Show a notification with an Undo button when the wallpaper changes.",
+      "label": "Notification on Change"
     },
     "osd_on_change": {
-      "description": "Briefly show the wallpaper name in Noctalia's on-screen popup when the wallpaper changes.",
+      "description": "Briefly show the wallpaper name in Noctalia's on-screen popup.",
       "label": "Popup on Change"
     },
     "show_names": {
-      "description": "Show the name of the selected wallpaper below the carousel.",
-      "label": "Show Wallpaper Names"
+      "description": "Show the name of the selected wallpaper below the pictures.",
+      "label": "Show Wallpaper Name"
     },
     "side_opacity": {
-      "description": "How solid the pictures beside the middle one are, in percent. Lower values let your windows show through.",
-      "label": "Side Picture Opacity"
+      "description": "How solid the pictures around the selected one are, in percent. Lower values let your windows show through.",
+      "label": "Picture Opacity"
     },
     "slant": {
-      "description": "How slanted the strip is. 0 makes the pictures and buttons straight.",
+      "description": "How slanted the pictures of the Strip layout are. 0 also makes the buttons straight, in every layout.",
       "label": "Slant"
     },
     "wallpaper_dir": {
-      "description": "Path to your wallpapers folder. Leave empty to use Noctalia's configured wallpaper folder.",
-      "label": "Wallpaper Directory"
+      "description": "Where your wallpapers are. Leave empty to use the folder set in Noctalia.",
+      "label": "Wallpaper Folder"
     }
   },
   "shortcut": {
