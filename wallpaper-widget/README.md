@@ -25,6 +25,7 @@ noctalia msg panel-toggle ashur-d/wallpaper-widget:hub
 - **Active Indicator**: The currently active wallpaper is highlighted with a primary accent border and active badge.
 - **Fast Keyboard Navigation**: Browse with arrow keys (`Left` / `Right` / `Up` / `Down`), hold one to keep going, and apply with `Enter`.
 - **Search**: Press `/` or click **Search** and type part of a file name.
+- **Sort Order**: Choose **Name**, **Newest** or **Shuffle** at the top, or press `s` to cycle through them. The choice is remembered, and Shuffle makes a new order each time the carousel opens.
 - **Per-Monitor Wallpapers**: With more than one monitor, choose which one to change at the top right, or press `m` to cycle through them.
 - **Undo**: Press `u` or click **Undo** to go back to the previous wallpaper, up to 10 changes. The notification shown after a change has an **Undo** button too.
 - **Quick Actions**: Press `Space` to instantly apply a random wallpaper.

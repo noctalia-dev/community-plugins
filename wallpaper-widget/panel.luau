@@ -1,4 +1,5 @@
 local library = require("./library.luau")
+local sorting = require("./sorting.luau")
 local switcher = require("./switcher.luau")
 local thumbnails = require("./thumbnails.luau")
 
@@ -15,6 +16,7 @@ local SLIDE_TIME_MS = 70
 local MAX_SLIDE_CARDS = 3
 
 local allWallpapers = {}
+local ordered = {} -- all wallpapers in the chosen sort order
 local wallpapers = {} -- what the carousel shows: all wallpapers, or the search matches
 local currentWallpaper = ""
 local isScanning = false
@@ -107,10 +109,10 @@ end
 -- Shows the matches for the search text, best first, or everything without one.
 local function applyFilter(preferredPath)
   if query == "" then
-    wallpapers = allWallpapers
+    wallpapers = ordered
   else
     local matches = {}
-    for order, wp in ipairs(allWallpapers) do
+    for order, wp in ipairs(ordered) do
       local score = noctalia.fuzzyScore(query, wp.name)
       if score then
         table.insert(matches, { wallpaper = wp, score = score, order = order })
@@ -133,6 +135,22 @@ local function selectedWallpaper()
   return wallpapers[indexAt(destination)]
 end
 
+local function setSortMode(mode)
+  local selected = selectedWallpaper()
+  sorting.setMode(mode)
+  sorting.reshuffle()
+  ordered = sorting.sorted(allWallpapers)
+  -- Newest first is for finding recent additions, so it starts at the first one.
+  applyFilter(mode ~= "newest" and selected and selected.path or nil)
+  render()
+end
+
+local function cycleSortMode()
+  if #allWallpapers == 0 or searching then return end
+  local at = table.find(sorting.MODES, sorting.mode())
+  setSortMode(sorting.MODES[at % #sorting.MODES + 1])
+end
+
 local function openSearch()
   if searching or #allWallpapers == 0 then return end
   searching = true
@@ -153,6 +171,7 @@ local function loadWallpapers()
   library.load(function(list)
     isScanning = false
     allWallpapers = list
+    ordered = sorting.sorted(allWallpapers)
     refreshCurrentWallpaper()
     applyFilter(currentWallpaper)
     thumbnails.generateAll(allWallpapers, renderIfOpen)
@@ -332,6 +351,16 @@ local function header()
       controlSize = "sm",
       onClick = openSearch,
     }))
+    local options = {}
+    for i, mode in ipairs(sorting.MODES) do
+      options[i] = { value = mode, label = tr("panel.sort_" .. mode) }
+    end
+    table.insert(items, ui.segmented({
+      key = "sort",
+      options = options,
+      selectedIndex = table.find(sorting.MODES, sorting.mode()) - 1,
+      onChange = function(_index, mode) setSortMode(mode) end,
+    }))
   end
   if switcher.canUndo() then
     table.insert(items, ui.button({
@@ -366,7 +395,7 @@ local function header()
       }))
     end
   end
-  return ui.row({ key = "header", align = "center", gap = 6, height = 32 }, items)
+  return ui.row({ key = "header", align = "center", gap = 6, height = 38 }, items)
 end
 
 local function info()
@@ -464,6 +493,8 @@ function onKey(chord, pressed, repeated)
     openSearch()
   elseif chord == "m" then
     cycleTargetOutput()
+  elseif chord == "s" then
+    cycleSortMode()
   elseif chord == "u" then
     undo()
   end
@@ -485,6 +516,8 @@ function onOpen(_context)
   if #allWallpapers > 0 and not library.isStale() then
     local selected = selectedWallpaper()
     refreshCurrentWallpaper()
+    sorting.reshuffle()
+    ordered = sorting.sorted(allWallpapers)
     applyFilter(currentWallpaper)
     if not indexOf(currentWallpaper) and selected then
       showImmediately(indexOf(selected.path) or 1)

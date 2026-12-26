@@ -15,6 +15,9 @@
     "search": "Search",
     "search_close": "Clear search",
     "search_placeholder": "Search wallpapers",
+    "sort_name": "Name",
+    "sort_newest": "Newest",
+    "sort_shuffle": "Shuffle",
     "title": "Wallpaper Widget",
     "undo": "Undo"
   },
