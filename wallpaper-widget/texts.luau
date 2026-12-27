@@ -6,7 +6,6 @@ local thumbnails = require("./thumbnails.luau")
 local texts = {}
 
 local HINT_HEIGHT = 30
-local HINT_LINE_WIDTH = 1550 -- on narrower screens the shortcuts take two lines
 
 local tr, send, skewed = scene.tr, scene.send, scene.skewed
 
@@ -26,38 +25,22 @@ local function hintTag(hints)
   })
 end
 
+-- Only what cannot be guessed: the names of the buttons tell the other keys.
 function texts.hints()
-  local hints = {}
-  local function add(isShown, key, name)
-    -- Without wallpapers there is only leaving.
-    if isShown and (not scene.view.isEmpty or name == "close") then table.insert(hints, { key, name }) end
+  local hints = { { tr("hints.escape"), "close" } }
+  -- Without wallpapers there is only leaving.
+  if not scene.view.isEmpty then
+    hints = {
+      { "← →", "browse" },
+      { tr("hints.enter"), "apply" },
+      { tr("hints.space"), "random" },
+      { tr("hints.tab"), "buttons" },
+      { "/", "search" },
+      { "h", scene.view.showButtons and "hide_buttons" or "show_buttons" },
+      hints[1],
+    }
   end
-  add(true, "← →", "browse")
-  add(true, tr("hints.enter"), "apply")
-  add(true, tr("hints.space"), "random")
-  add(true, tr("hints.tab"), "buttons")
-  -- From here on like the buttons.
-  add(true, "/", "search")
-  add(true, "s", "sort")
-  add(#scene.view.folders > 0, "d", "folder")
-  add(scene.view.canFilter, "f", "filter")
-  add(true, "t", "look")
-  add(true, "i", "details")
-  add(true, "p", "preview")
-  add(#scene.view.outputs > 1, "m", "monitor")
-  add(true, "v", "layout")
-  add(scene.view.canUndo, "u", "undo")
-  add(true, "h", scene.view.showButtons and "hide_buttons" or "show_buttons")
-  add(true, tr("hints.escape"), "close")
-
-  local lineCount = scene.screenWidth < HINT_LINE_WIDTH and #hints > 8 and 2 or 1
-  local perLine = math.ceil(#hints / lineCount)
-  local lines = {}
-  for i = 1, lineCount do
-    local line = table.move(hints, (i - 1) * perLine + 1, math.min(i * perLine, #hints), 1, {})
-    lines[i] = ui.row({ key = "line-" .. i, align = "center", justify = "center", height = HINT_HEIGHT, clip = true }, { hintTag(line) })
-  end
-  return ui.column({ key = "hint-bar", gap = 4 }, lines)
+  return ui.row({ key = "hint-bar", align = "center", justify = "center", height = HINT_HEIGHT, clip = true }, { hintTag(hints) })
 end
 
 function texts.footer()

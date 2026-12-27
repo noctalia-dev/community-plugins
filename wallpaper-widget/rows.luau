@@ -36,13 +36,14 @@ function rows.mainButtons()
   local items = {}
   local function add(button) table.insert(items, button) end
   -- isActive tells that something is chosen in the row, which also shows while it is closed.
-  local function addRowButton(row, glyph, name, isActive, text)
+  local function addRowButton(row, shortcut, glyph, name, isActive, text)
     add({
       key = row,
       action = "row",
       value = row,
       glyph = glyph,
       name = name,
+      shortcut = shortcut,
       text = text,
       selected = scene.view.row == row,
       isActive = isActive,
@@ -53,32 +54,32 @@ function rows.mainButtons()
     local text = scene.view.query ~= "" and scene.view.query .. (tabs.focused and "" or "▏") or tr("panel.search_placeholder")
     add({ key = "search", action = "search", glyph = "search", text = text, endGlyph = "x", selected = true })
   elseif not scene.view.isEmpty then
-    add({ key = "search", action = "search", glyph = "search", name = tr("panel.search") })
+    add({ key = "search", action = "search", glyph = "search", name = tr("panel.search"), shortcut = "/" })
     -- Search results are ordered by how well they match.
-    addRowButton("sort", SORT_GLYPHS[scene.view.sortMode], tr("panel.sort") .. ": " .. tr("sort." .. scene.view.sortMode))
+    addRowButton("sort", "s", SORT_GLYPHS[scene.view.sortMode], tr("panel.sort") .. ": " .. tr("sort." .. scene.view.sortMode))
   end
-  if #scene.view.folders > 0 then addRowButton("folders", "folder", tr("panel.folders"), scene.view.folder ~= nil) end
-  if scene.view.canFilter then addRowButton("filters", "filter", tr("panel.filters"), scene.view.isFiltering) end
+  if #scene.view.folders > 0 then addRowButton("folders", "d", "folder", tr("panel.folders"), scene.view.folder ~= nil) end
+  if scene.view.canFilter then addRowButton("filters", "f", "filter", tr("panel.filters"), scene.view.isFiltering) end
 
   if #scene.paths > 0 then
     add({ key = "wallpaper-gap" })
-    addRowButton("look", "palette", tr("panel.look"), next(scene.view.look) ~= nil)
-    add({ key = "back", action = "back", glyph = "info-circle", name = tr("panel.details"), selected = scene.view.back ~= nil })
-    add({ key = "preview", action = "preview", glyph = "eye", name = tr("panel.preview") })
+    addRowButton("look", "t", "palette", tr("panel.look"), next(scene.view.look) ~= nil)
+    add({ key = "back", action = "back", glyph = "info-circle", name = tr("panel.details"), shortcut = "i", selected = scene.view.back ~= nil })
+    add({ key = "preview", action = "preview", glyph = "eye", name = tr("panel.preview"), shortcut = "p" })
   end
 
   if #items > 0 then add({ key = "carousel-gap" }) end
   if #scene.view.outputs > 1 then
     local target = scene.view.targetOutput
-    addRowButton("monitor", "device-desktop", tr("panel.monitor"), target ~= nil, target or tr("panel.all"))
+    addRowButton("monitor", "m", "device-desktop", tr("panel.monitor"), target ~= nil, target or tr("panel.all"))
   end
   if not scene.view.isEmpty then
-    addRowButton("layout", LAYOUT_GLYPHS[scene.view.layout], tr("panel.layout") .. ": " .. tr("layout." .. scene.view.layout))
+    addRowButton("layout", "v", LAYOUT_GLYPHS[scene.view.layout], tr("panel.layout") .. ": " .. tr("layout." .. scene.view.layout))
   end
   if scene.view.canUndo then
-    add({ key = "undo", action = "undo", glyph = "arrow-back-up", name = tr("panel.undo") })
+    add({ key = "undo", action = "undo", glyph = "arrow-back-up", name = tr("panel.undo"), shortcut = "u" })
   end
-  add({ key = "hints", action = "hints", glyph = "keyboard", name = tr("panel.hints"), selected = scene.view.showHints })
+  add({ key = "hints", action = "hints", glyph = "keyboard", name = tr("panel.hints"), shortcut = "?", selected = scene.view.showHints })
   add({ key = "settings", action = "settings", glyph = "settings", name = tr("panel.settings") })
   return items
 end

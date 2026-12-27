@@ -153,7 +153,7 @@ function buttons.names(bar)
         cell[2] = ui.column({ key = "name", width = 1, height = NAME_HEIGHT, align = "start", translateY = -NAME_HEIGHT }, {
           ui.row({ width = NAME_ROOM, height = NAME_HEIGHT, justify = "center", translateX = -NAME_ROOM / 2 }, {
             ui.row({ key = "pill", align = "center", height = NAME_HEIGHT, paddingH = 12, radius = 12, fill = "surface/0.88" }, {
-              ui.label({ key = "text", text = button.name, fontSize = 12, color = "on_surface", maxLines = 1 }),
+              ui.label({ key = "text", text = button.shortcut and button.name .. "  (" .. button.shortcut .. ")" or button.name, fontSize = 12, color = "on_surface", maxLines = 1 }),
             }),
           }),
         })
