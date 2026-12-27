@@ -610,7 +610,7 @@ local function barButton(button)
     radius = 6,
     border = border,
     borderWidth = border and ((button.palette or isFocused) and 3 or button.isShown and 1 or 2) or nil,
-    fill = swatch or isFocused and "on_surface" or button.selected and "primary" or button.isShown and "surface_variant" or BAR_FILL,
+    fill = swatch or isFocused and "on_surface" or button.selected and "primary" or button.isShown and "surface_container" or BAR_FILL,
   }, {
     skewed(uprightSkew, {}, {}, { barButtonContent(button) }),
   })
