@@ -1,7 +1,7 @@
 --!nonstrict
 -- Status bar widget for Koncentrate.
--- Shows a circular progress ring and optional countdown text;
--- left-click toggles the panel, right-click toggles play/pause.
+-- Shows a circular progress ring or horizontal progress bar with optional
+-- countdown text; left-click toggles the panel, right-click toggles play/pause.
 
 local common = require("./src/common.luau")
 
@@ -22,22 +22,37 @@ local function render()
 
     local phaseColor, _ = common.phaseColors(timer.stateVal or 1, timer.numberOfSessions or 5)
     local isRunning = timer.timerState == 1
-    local ringColor = isRunning and phaseColor or (phaseColor .. "/0.75")
+    local indicatorColor = isRunning and phaseColor or (phaseColor .. "/0.75")
+    local barStyle = noctalia.getConfig("bar_style") or "circle"
     local showTime = noctalia.getConfig("show_time") ~= false
     local isVertical = barWidget.isVertical()
+    local progress = math.max(0, math.min(1, timer.progress or 1))
 
-    local ringNode = ui.ring({
-        key = "bar-ring",
-        progress = timer.progress or 1,
-        fill = ringColor,
-        track = "on_surface/0.18",
-        thickness = 3,
-        width = 18,
-        height = 18,
-    })
+    local children = {}
+    if barStyle == "progress_bar" then
+        table.insert(children, ui.progress({
+            key = "bar-progress",
+            progress = progress,
+            fill = indicatorColor,
+            track = "on_surface/0.18",
+            width = isVertical and 22 or (showTime and 36 or 48),
+            height = 5,
+            radius = 3,
+        }))
+    elseif barStyle ~= "none" then
+        table.insert(children, ui.ring({
+            key = "bar-ring",
+            progress = progress,
+            fill = indicatorColor,
+            track = "on_surface/0.18",
+            thickness = 3,
+            width = 18,
+            height = 18,
+        }))
+    end
 
-    local children = { ringNode }
-    if showTime then
+    -- Never render an empty widget if both the indicator and countdown are turned off.
+    if showTime or #children == 0 then
         local timeText = timer.display or "25:00"
         if isVertical then
             timeText = (string.gsub(timeText, ":", "\n"))

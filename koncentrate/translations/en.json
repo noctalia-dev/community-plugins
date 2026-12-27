@@ -115,9 +115,16 @@
       "description": "Send a desktop notification when each phase finishes."
     },
     "widget": {
+      "bar_style": {
+        "label": "Bar indicator",
+        "description": "Show a circular progress ring, a horizontal progress bar, or no indicator on the status bar.",
+        "circle": "Circle",
+        "progress_bar": "Progress Bar",
+        "none": "None"
+      },
       "show_time": {
         "label": "Show remaining time",
-        "description": "Display the countdown text beside the circular ring in the bar."
+        "description": "Display the countdown text beside the bar indicator."
       }
     },
     "panel": {

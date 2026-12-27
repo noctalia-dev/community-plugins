@@ -91,6 +91,18 @@ id    = "widget"
 entry = "src/widget.luau"
 
     [[widget.setting]]
+    key             = "bar_style"
+    type            = "select"
+    label_key       = "settings.widget.bar_style.label"
+    description_key = "settings.widget.bar_style.description"
+    default         = "circle"
+    options         = [
+        { value = "circle",       label_key = "settings.widget.bar_style.circle"       },
+        { value = "progress_bar", label_key = "settings.widget.bar_style.progress_bar" },
+        { value = "none",         label_key = "settings.widget.bar_style.none"         },
+    ]
+
+    [[widget.setting]]
     key             = "show_time"
     type            = "bool"
     label_key       = "settings.widget.show_time.label"

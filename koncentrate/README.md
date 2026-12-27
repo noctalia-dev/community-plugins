@@ -43,7 +43,8 @@ Koncentrate combines a customizable Pomodoro timer with a grouped To-Do list in 
 | `play_chime` | Play an audio chime when a phase finishes. | `true` |
 | `chime_path` | Plugin-relative or absolute path to a custom chime audio file. | `assets/chime.mp3` |
 | `show_notifications` | Send a desktop notification when each phase finishes. | `true` |
-| `show_time` (bar widget) | Show the countdown text beside the circular ring on the bar. | `true` |
+| `bar_style` (bar widget) | Display the bar indicator as a circular ring (`circle`), horizontal progress bar (`progress_bar`), or hide it (`none`). | `circle` |
+| `show_time` (bar widget) | Show the countdown text beside the bar indicator. | `true` |
 | `panel_height` (panel) | Height of the popup panel in pixels (400–860). | `580` |
 | `widget_width` / `widget_height` (desktop widget) | Customize desktop widget width (260–720 px) and height (380–960 px). Background opacity, padding, and corner radius are controlled by Noctalia's desktop widget editor. | `320` / `540` |
 
