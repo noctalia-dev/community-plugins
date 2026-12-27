@@ -1,16 +1,15 @@
--- What stands below and in place of the cards: names, shortcuts and messages. And the preview.
+-- What stands below and in place of the cards: the name, shortcuts and messages.
 local buttons = require("./buttons.luau")
 local scene = require("./scene.luau")
-local thumbnails = require("./thumbnails.luau")
 
-local texts = {}
+local texts = {
+  HINT_HEIGHT = 30,
+}
 
-local HINT_HEIGHT = 30
-
-local tr, send, skewed = scene.tr, scene.send, scene.skewed
+local tr, skewed = scene.tr, scene.skewed
 
 -- hints are pairs of a key and the name of what it does.
-local function hintTag(hints)
+function texts.hintTag(hints)
   local items = {}
   for _, hint in ipairs(hints) do
     table.insert(items, ui.row({ key = hint[2], align = "center", gap = 6 }, {
@@ -20,7 +19,7 @@ local function hintTag(hints)
       ui.label({ key = "text", text = tr("hints." .. hint[2]), fontSize = 12, color = "on_surface_variant" }),
     }))
   end
-  return buttons.label({ key = "tag", height = HINT_HEIGHT, padding = 18, fill = scene.BAR_FILL }, {
+  return buttons.label({ key = "tag", height = texts.HINT_HEIGHT, padding = 18, fill = scene.BAR_FILL }, {
     ui.row({ key = "hints", align = "center", gap = 16 }, items),
   })
 end
@@ -40,7 +39,7 @@ function texts.hints()
       hints[1],
     }
   end
-  return ui.row({ key = "hint-bar", align = "center", justify = "center", height = HINT_HEIGHT, clip = true }, { hintTag(hints) })
+  return ui.row({ key = "hint-bar", align = "center", justify = "center", height = texts.HINT_HEIGHT, clip = true }, { texts.hintTag(hints) })
 end
 
 function texts.footer()
@@ -88,40 +87,6 @@ function texts.message()
       onClick = function() end,
     }, lines),
   })
-end
-
--- The selected wallpaper on the whole screen, with its thumbnail until it is loaded.
-function texts.preview()
-  local path = scene.paths[(scene.view.destination - 1) % #scene.paths + 1]
-  local layers = {}
-  local sources = { path }
-  local thumb = thumbnails.find(path)
-  if thumb then table.insert(sources, 1, thumb) end
-  for _, source in ipairs(sources) do
-    table.insert(layers, ui.image({
-      key = "image-" .. #layers .. source,
-      path = source,
-      width = scene.screenWidth,
-      height = scene.screenHeight,
-      translateY = -#layers * scene.screenHeight,
-      fit = "cover",
-    }))
-  end
-  table.insert(layers, ui.row({
-    key = "hints",
-    width = scene.screenWidth,
-    height = HINT_HEIGHT,
-    justify = "center",
-    translateY = -(#sources - 1) * scene.screenHeight - HINT_HEIGHT - 40,
-  }, { hintTag({ { "← →", "browse" }, { tr("hints.enter"), "apply" }, { "p", "back" } }) }))
-  return ui.column({
-    key = "preview",
-    width = scene.screenWidth,
-    height = scene.screenHeight,
-    clip = true,
-    opacity = scene.fade,
-    onClick = function() send("preview") end,
-  }, layers)
 end
 
 return texts

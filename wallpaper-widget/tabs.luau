@@ -9,7 +9,7 @@ local tabs = {
 local tabStops = {}
 local firstTabStop = 1
 local drawnStops = {}
-local tabSteps = 0 -- how many of the steps are done
+local tabSteps = nil -- how many of the steps are done
 
 function tabs.add(button)
   table.insert(drawnStops, { key = button.key, action = button.action, value = button.value })
@@ -46,14 +46,17 @@ end
 -- Goes along with Tab. The first step leads into what is open.
 function tabs.follow()
   if not scene.view.tabSteps then
-    tabs.focused, tabSteps = nil, 0
+    tabs.focused, tabSteps = nil, nil
     return
   end
   -- Nothing was drawn yet, so `render` catches up.
   if #tabStops == 0 then return end
-  local delta = scene.view.tabSteps - tabSteps
+  local delta = scene.view.tabSteps - (tabSteps or 0)
   tabSteps = scene.view.tabSteps
-  if delta == 0 then return end
+  if delta == 0 then
+    if tabs.focused then return end
+    delta = 1 -- this script started over meanwhile
+  end
   local index = tabs.focused and stopIndex(tabStops, tabs.focused)
   if not index then
     index = delta > 0 and firstTabStop - 1 or #tabStops + 1

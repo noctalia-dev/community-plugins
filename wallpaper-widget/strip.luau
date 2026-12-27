@@ -3,6 +3,7 @@
 local buttons = require("./buttons.luau")
 local cards = require("./cards.luau")
 local layouts = require("./layouts.luau")
+local preview = require("./preview.luau")
 local rows = require("./rows.luau")
 local scene = require("./scene.luau")
 local tabs = require("./tabs.luau")
@@ -37,7 +38,7 @@ local function render()
   -- A new scroll area starts out at its own place.
   if scene.view.isPreviewing or not hasCards then scene.wheel = { at = 0 } end
   if scene.view.isPreviewing and #scene.paths > 0 then
-    layer.render(texts.preview())
+    layer.render(preview.draw())
     scene.hovered = nil
     return
   end
