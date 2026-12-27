@@ -1,0 +1,51 @@
+{
+  "settings": {
+    "glyph": {
+      "label": "Button icon",
+      "description": "Glyph shown on the bar. The arrow flips up while the menu is open."
+    }
+  },
+  "drawer": {
+    "title": "Plugins Tray",
+    "add_title": "Add plugins",
+    "search_pinned": "Search pinned…",
+    "search_add": "Search plugins…",
+    "tooltip_search": "Search",
+    "tooltip_close_search": "Close search",
+    "tooltip_add": "Add plugins",
+    "tooltip_back": "Back",
+    "tooltip_close": "Close",
+    "tooltip_unpin": "Remove from pinned",
+    "tooltip_pin": "Pin to menu",
+    "tooltip_pinned": "Pinned — click to remove",
+    "tooltip_sort_default": "Sort by most used",
+    "tooltip_sort_usage": "Most used first — click for default order",
+    "tooltip_usage": "Used {count} times",
+    "enter_hint": "Enter opens first result",
+    "section_plugins": "Plugins",
+    "section_builtin": "Built-in",
+    "empty_title": "No pinned plugins",
+    "empty_body": "Add plugins and built-in tools to reach them quickly from the bar.",
+    "empty_action": "Add plugin",
+    "no_results_title": "No matches",
+    "no_results_body": "Try a different search.",
+    "pruned_one": "Removed 1 unavailable plugin",
+    "pruned_other": "Removed {count} unavailable plugins",
+    "tooltip_empty": "Nothing pinned yet",
+    "tooltip_count": "{count} pinned",
+    "kind_panel": "Panel",
+    "kind_toggle": "Toggle",
+    "builtin_clipboard_title": "Clipboard",
+    "builtin_clipboard_sub": "Built-in · Clipboard history",
+    "builtin_control_center_title": "Control Center",
+    "builtin_control_center_sub": "Built-in · Quick settings and toggles",
+    "builtin_wallpaper_title": "Wallpaper",
+    "builtin_wallpaper_sub": "Built-in · Wallpaper picker",
+    "builtin_session_title": "Session",
+    "builtin_session_sub": "Built-in · Power and session menu",
+    "loading_title": "Loading plugins…",
+    "loading_body": "Checking enabled plugins.",
+    "error_title": "Could not load plugins",
+    "error_body": "Check the Noctalia log for details."
+  }
+}

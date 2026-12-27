@@ -1,0 +1,39 @@
+# Plugins Tray - a compact overflow menu for Noctalia plugins and built-in tools.
+#
+# Instead of filling the bar with a widget for every utility, pin the ones you
+# reach often and trigger them from one dropdown arrow. The menu discovers the
+# actions exposed by currently enabled plugins, keeps your pins in plugin data,
+# and automatically prunes pins whose plugin was disabled or uninstalled.
+
+id = "spont-427/plugins-tray"
+name = "Plugins Tray"
+version = "1.1.1"
+plugin_api = 43
+author = "spont-427"
+license = "MIT"
+icon = "layout-grid"
+description = "Keep your favorite plugin panels and tools one click away in a searchable bar tray."
+tags = ["bar", "panel", "utility"]
+dependencies = ["python3"]
+
+[[widget]]
+id = "drawer"
+entry = "widget.luau"
+
+  [[widget.setting]]
+  key = "glyph"
+  type = "glyph"
+  label_key = "settings.glyph.label"
+  description_key = "settings.glyph.description"
+  default = "chevron-down"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 380
+height = "content"
+max_height = 540
+placement = "attached"
+position = "auto"
+open_near_click = true
+keyboard_focus = "exclusive"
