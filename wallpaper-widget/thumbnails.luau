@@ -247,8 +247,9 @@ function thumbnails.generateAll(wallpapers, onProgress, onReady)
       local done = cursor - 1
       isBusy = generate(missing, function()
         onProgress()
-        if token == batchToken then onReady(done) end
-        step()
+        if token ~= batchToken then return end
+        onReady(done)
+        if done < #wallpapers then step() else isBusy = false end
       end)
     else
       onReady(cursor - 1)
