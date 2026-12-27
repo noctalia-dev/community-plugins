@@ -8,8 +8,10 @@ local thumbnails = require("./thumbnails.luau")
 local BAR_HEIGHT = 34
 local BAR_FILL = "surface/0.92"
 local HINT_HEIGHT = 30
+local HINT_LINE_WIDTH = 1550 -- on narrower screens the shortcuts take two lines
 local BAR_BUTTON_PADDING = 14
 local BAR_BUTTON_GAP = 4
+local TALLEST_ROW = 2 * BAR_HEIGHT + BAR_BUTTON_GAP -- the one for themes
 local GROUP_GAP = 26
 local BAR_NAME_HEIGHT = 24
 local BAR_NAME_ROOM = 300 -- the widest a name can be
@@ -653,7 +655,7 @@ local function mainButtons()
   end
 
   if view.searching then
-    local text = view.query ~= "" and view.query .. "▏" or tr("panel.search_placeholder")
+    local text = view.query ~= "" and view.query .. (focused and "" or "▏") or tr("panel.search_placeholder")
     add({ key = "search", action = "search", glyph = "search", text = text, endGlyph = "x", selected = true })
   elseif not view.isEmpty then
     add({ key = "search", action = "search", glyph = "search", name = tr("panel.search") })
@@ -964,7 +966,7 @@ local function hintTag(hints)
     }))
   end
   return slantedLabel({ key = "tag", height = HINT_HEIGHT, padding = 18, fill = BAR_FILL }, {
-    ui.row({ key = "hints", align = "center", gap = screenWidth < 1400 and 9 or 16 }, items),
+    ui.row({ key = "hints", align = "center", gap = 16 }, items),
   })
 end
 
@@ -992,9 +994,14 @@ local function hintBar()
   add(true, "h", view.showButtons and "hide_buttons" or "show_buttons")
   add(true, tr("hints.escape"), "close")
 
-  return ui.row({ key = "hint-bar", align = "center", justify = "center", height = HINT_HEIGHT, clip = true }, {
-    hintTag(hints),
-  })
+  local lineCount = screenWidth < HINT_LINE_WIDTH and #hints > 8 and 2 or 1
+  local perLine = math.ceil(#hints / lineCount)
+  local lines = {}
+  for i = 1, lineCount do
+    local line = table.move(hints, (i - 1) * perLine + 1, math.min(i * perLine, #hints), 1, {})
+    lines[i] = ui.row({ key = "line-" .. i, align = "center", justify = "center", height = HINT_HEIGHT, clip = true }, { hintTag(line) })
+  end
+  return ui.column({ key = "hint-bar", gap = 4 }, lines)
 end
 
 local function footer()
@@ -1134,8 +1141,12 @@ render = function()
     render()
     return
   end
-  -- Keeps the buttons at the top where they are when a row opens below them.
-  if not row then table.insert(children, ui.box({ key = "row-room", width = 1, height = BAR_HEIGHT })) end
+  -- Makes up for the row, so that the buttons at the top stay where they are when one opens.
+  if not row then
+    table.insert(children, ui.box({ key = "row-room", width = 1, height = TALLEST_ROW }))
+  elseif view.row ~= "look" then
+    table.insert(children, ui.box({ key = "row-room", width = 1, height = TALLEST_ROW - BAR_HEIGHT - ROW_GAP }))
+  end
   layer.render(ui.column({
     key = "screen",
     width = screenWidth,

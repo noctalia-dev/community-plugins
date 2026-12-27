@@ -9,9 +9,13 @@ A slanted wallpaper carousel across your screen and an interactive bar widget fo
 | ID | `ashur-d/wallpaper-widget` |
 | Entries | Panel: `hub`; layer: `strip`; bar widget: `widget`; shortcut: `toggle` |
 
-## Usage
+## Requirements
 
-Wallpaper Widget provides convenient ways to browse and switch your desktop wallpapers:
+- `find`, `sh` and the usual command line tools, which every distribution has.
+- `magick` (ImageMagick, or `convert` from version 6) or `ffmpeg` with `ffprobe`, optional: makes thumbnails and reads sizes and colors. Without either, the carousel loads the full pictures, and filters and sorting by size or color are not available. With both installed, ImageMagick is used.
+- `gio` (GLib), optional: moves wallpapers to the trash.
+
+## Usage
 
 ### Carousel
 
@@ -41,7 +45,6 @@ The buttons at the top come in three groups: finding wallpapers (search, sort, f
 - **Undo**: Press `u` or click the undo button to go back to the previous wallpaper, up to 10 changes. The notification shown after a change has an **Undo** button too.
 - **Settings**: The gear button opens this plugin's settings.
 - **Quick Actions**: Press `Space` to instantly apply a random wallpaper.
-- **Instant Switch**: Uses in-process wallpaper switching for seamless transitions with zero latency.
 
 ### Bar Widget
 
@@ -54,14 +57,7 @@ Add the `widget` entry to your Noctalia bar:
 
 ### Control Center Shortcut
 
-Add the `toggle` shortcut to your Control Center to toggle the carousel with a single click.
-
-### Performance & Background Thumbnail Caching
-
-Wallpaper Widget automatically generates and caches downscaled thumbnails (960x540, or up to 1920x1080 on large screens) in `~/.cache/noctalia/wallpaper-widget/thumbnails/` for buttery-smooth 60 FPS carousel navigation:
-- **Low-Priority Background Processing**: Runs thumbnail jobs in the background with `nice -n 19` so your desktop compositor and user input never hitch.
-- **Auto-Detection**: Automatically detects `magick` (ImageMagick 7), `convert` (ImageMagick 6), or `ffmpeg`.
-- **Graceful Fallback**: If none of these image utilities are installed, Wallpaper Widget falls back to original wallpaper files with zero required dependencies.
+Add the `toggle` shortcut in **Settings -> Control Center** to open and close the carousel with a click.
 
 ## Settings
 
@@ -86,6 +82,15 @@ Configure Wallpaper Widget in **Settings -> Plugins -> Wallpaper Widget**:
 ### Image Formats
 
 PNG, JPEG, WebP, AVIF, JPEG XL, HEIC, GIF and BMP, like Noctalia itself. GIFs show their first frame. AVIF and HEIC need `libheif`.
+
+## Notes
+
+- Nothing is sent or downloaded.
+- Thumbnails are kept in `~/.cache/noctalia/wallpaper-widget/thumbnails/` and made in the background at low priority. They are 960x540, or up to 1920x1080 on large screens.
+- Colors and sizes of the wallpapers, the last used ones, the chosen layout and sort order, and which favorites the carousel added are kept in the plugin's data folder.
+- Themes per wallpaper are saved to Noctalia's `wallpaper.favorite` setting. `h` and `?` change this plugin's own settings.
+- Version 2.0.0 replaces the old panel. If you had moved that panel in the settings, the carousel resets its position the first time it closes.
+- When `h` or `?` changed a setting, the **Undo** button of notifications shown before closing the carousel no longer works. `u` in the carousel still does.
 
 ## License
 

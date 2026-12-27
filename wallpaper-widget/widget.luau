@@ -129,17 +129,13 @@ function onScroll(axis, steps, _startsGesture)
 
   if library.customDirectory() then
     stepCustom((steps or 0) > 0 and 1 or -1)
-  elseif (steps or 0) > 0 then
-    noctalia.runAsync("noctalia msg wallpaper-next", function()
-      switcher.showOsd(library.currentWallpaper())
-      updateTooltip()
-    end)
-  else
-    noctalia.runAsync("noctalia msg wallpaper-previous", function()
-      switcher.showOsd(library.currentWallpaper())
-      updateTooltip()
-    end)
+    return
   end
+  local command = (steps or 0) > 0 and "wallpaper-next" or "wallpaper-previous"
+  noctalia.runAsync("noctalia msg " .. command, function(result)
+    if result and result.exitCode == 0 then switcher.showOsd(library.currentWallpaper()) end
+    updateTooltip()
+  end)
 end
 
 barWidget.setGlyph("image")

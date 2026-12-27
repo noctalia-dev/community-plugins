@@ -1,13 +1,13 @@
 id = "ashur-d/wallpaper-widget"
 name = "Wallpaper Widget"
-version = "1.3.0"
+version = "2.0.0"
 plugin_api = 59
 author = "ashur-d"
 license = "MIT"
 icon = "image"
 description = "Slanted wallpaper carousel across your screen, and a bar widget."
 tags = ["bar", "panel", "shortcut", "wallpaper"]
-dependencies = []
+dependencies = ["magick", "ffmpeg", "gio", "find"]
 
 # Behavior
 [[setting]]

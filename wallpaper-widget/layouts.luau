@@ -7,7 +7,7 @@ local STACK_REACH, FAN_REACH = 5, 6 -- how many cards show on each side
 local WALL_COLUMNS = 5
 local WALL_SHARE = 0.8 -- of the screen width
 local MIN_WALL_ROWS = 2
-local OTHER_ROWS_HEIGHT = 270 -- the buttons, names and shortcuts around the cards
+local OTHER_ROWS_HEIGHT = 300 -- the buttons, names and shortcuts around the cards
 local MIN_MAIN_WIDTH = 480 -- its back has to hold the details
 local FAN_HEIGHT = 1.3 -- room for the turned cards, as a share of the main one
 
@@ -39,6 +39,7 @@ end
 function layouts.measure(name, screenWidth, screenHeight, size, gap)
   -- The main card is 16:9 and leaves room for others on narrow screens too.
   local mainWidth = math.floor(math.min(screenWidth * 0.463, screenHeight * 0.48 * 16 / 9) * size)
+  mainWidth = math.min(mainWidth, math.floor((screenHeight - OTHER_ROWS_HEIGHT) * 16 / 9))
   mainWidth = math.max(mainWidth, math.min(MIN_MAIN_WIDTH, screenWidth))
   if name == "fan" then
     mainWidth = math.min(mainWidth, math.floor((screenHeight - OTHER_ROWS_HEIGHT) / FAN_HEIGHT * 16 / 9))
