@@ -7,7 +7,8 @@ local cacheDir = (xdgCache and xdgCache ~= "" and xdgCache or (home .. "/.cache"
 
 -- runAsync stops a command after 5 seconds unless told otherwise; 60 seconds is its maximum.
 local GENERATE_TIMEOUT_MS = 60000
-local BATCH_SIZE = 10
+local BATCH_SIZE = 4
+local MAX_BATCHES = 3 -- at the same time; Noctalia allows 8 commands per script, and others need some
 -- How long one callback looks for missing thumbnails. Noctalia stops callbacks after 25 ms.
 local STEP_SECONDS = 0.008
 
@@ -17,6 +18,8 @@ local STEP_SECONDS = 0.008
 -- file names are not interpreted, and [0] picks the first frame of animated images.
 local GENERATE_SCRIPT = [==[
 tool=$1; w=$2; h=$3; shift 3
+# Several of these run at once.
+export MAGICK_THREAD_LIMIT=2
 tmp=
 trap 'rm -f "$tmp"; exit 1' TERM INT HUP
 while [ $# -ge 2 ]; do
@@ -25,13 +28,16 @@ while [ $# -ge 2 ]; do
   mkdir -p "${dst%/*}" || exit 1
   tmp="$dst.$$.tmp"
   if [ "$tool" = ffmpeg ]; then
-    nice -n 19 ffmpeg -nostdin -v error -y -i "file:$src" -frames:v 1 -vf "scale=w='if(gt(iw/ih,16/9),-2,min($w,iw))':h='if(gt(iw/ih,16/9),min($h,ih),-2)',crop=w='min($w,iw)':h='min($h,ih)'" -q:v 3 -f mjpeg "$tmp"
+    nice -n 19 ffmpeg -nostdin -v error -y -threads 2 -filter_threads 2 -i "file:$src" -threads 2 -frames:v 1 -vf "scale=w='if(gt(iw/ih,16/9),-2,min($w,iw))':h='if(gt(iw/ih,16/9),min($h,ih),-2)',crop=w='min($w,iw)':h='min($h,ih)'" -q:v 3 -f mjpeg "$tmp"
   else
     nice -n 19 "$tool" '-[0]' -auto-orient -thumbnail "${w}x${h}^>" -gravity center -crop "${w}x${h}+0+0" +repage -quality 88 "jpg:$tmp" < "$src"
   fi >/dev/null 2>&1
   if [ $? -eq 0 ] && [ -s "$tmp" ]; then
-    rm -f "${dst%_*}.jpg" "${dst%_*}"_*.jpg
     mv -f "$tmp" "$dst"
+    # Not the new one, which may be on screen already.
+    for old in "${dst%_*}.jpg" "${dst%_*}"_*.jpg; do
+      [ "$old" = "$dst" ] || rm -f "$old"
+    done
   else
     rm -f "$tmp"
   fi
@@ -53,8 +59,9 @@ local ready = {} -- thumbnails already seen on disk, so sliding does not check a
 local pending = {}
 local failed = {}
 local failedPaths = {} -- wallpapers of the failed thumbnails
-local batchToken = 0
-local isBusy = false -- whether the batch goes on by itself
+local batchCount = 0 -- how many run now, including those of a replaced list
+local isWaiting = false -- whether the search for missing thumbnails goes on in a moment
+local goOn = function() end
 
 -- The image tool in use, or nil when none is installed.
 function thumbnails.tool()
@@ -131,7 +138,7 @@ local function thumbPath(wallpaperPath)
   if cached then return cached end
   local key = thumbnails.key(wallpaperPath)
   if not key then return nil end
-  local base = wallpaperPath:match("([^/]+)%.[^.]+$") or "wp"
+  local base = (wallpaperPath:match("^.*/(.*)$") or wallpaperPath):match("^(.+)%.") or "wp"
   local safeBase = base:gsub("[^%w_%-]", "_"):sub(1, 24)
   local width = targetWidth()
   -- The "r" tells them from those made before photos were rotated.
@@ -221,49 +228,82 @@ function thumbnails.resolve(wallpaperPath, onReady)
   return wallpaperPath
 end
 
--- Generates missing thumbnails in the background. A new call replaces the previous batch.
+-- Goes on in a callback of its own, to stay within the script time budget.
+local function goOnSoon()
+  if isWaiting then return end
+  isWaiting = noctalia.runAsync({ "true" }, function()
+    isWaiting = false
+    goOn()
+  end)
+end
+
+-- Generates missing thumbnails in the background. A new call replaces the previous list.
 -- onReady gets the number of wallpapers, from the start of the list, that are done.
 function thumbnails.generateAll(wallpapers, onProgress, onReady)
-  batchToken = batchToken + 1
-  local token = batchToken
   local cursor = 1
+  local unfinished = {} -- where each running batch starts, as index -> true
+  local reported = 0
 
-  local function step()
-    if token ~= batchToken then return end
-    isBusy = false
-    if not thumbnails.tool() then return end
+  -- Starts a batch with the next missing thumbnails. Returns false when that is not possible now.
+  local function startBatch(stopAt)
+    local first = cursor
     local missing = {}
-    local stopAt = os.clock() + STEP_SECONDS
+    local isBlocked = false
     while cursor <= #wallpapers and #missing < BATCH_SIZE and os.clock() < stopAt do
       local src = wallpapers[cursor].path
       local thumb = thumbPath(src)
+      -- A batch of a replaced list is still making it, and goes on here at its end.
+      isBlocked = thumb ~= nil and pending[thumb] and batchCount > 0
+      if isBlocked then break end
       if thumb and needsThumb(thumb) then
         table.insert(missing, { src = src, dst = thumb })
       end
       cursor = cursor + 1
     end
+    if #missing == 0 then return not isBlocked end
 
-    if #missing > 0 then
-      local done = cursor - 1
-      isBusy = generate(missing, function()
-        onProgress()
-        if token ~= batchToken then return end
-        onReady(done)
-        if done < #wallpapers then step() else isBusy = false end
-      end)
+    local started = generate(missing, function()
+      batchCount = batchCount - 1
+      unfinished[first] = nil
+      onProgress()
+      goOn()
+    end)
+    if started then
+      batchCount = batchCount + 1
+      unfinished[first] = true
     else
-      onReady(cursor - 1)
-      if cursor <= #wallpapers then isBusy = noctalia.runAsync({ "true" }, step) end
+      cursor = first
+    end
+    return started
+  end
+
+  goOn = function()
+    if not thumbnails.tool() then return end
+    local stopAt = os.clock() + STEP_SECONDS
+    local canStart = true
+    while canStart and cursor <= #wallpapers and batchCount < MAX_BATCHES and os.clock() < stopAt do
+      canStart = startBatch(stopAt)
+    end
+    -- Otherwise the end of a running batch goes on.
+    if canStart and cursor <= #wallpapers and batchCount < MAX_BATCHES then goOnSoon() end
+
+    local done = cursor - 1
+    for first in pairs(unfinished) do
+      done = math.min(done, first - 1)
+    end
+    if done > reported then
+      reported = done
+      onReady(done)
     end
   end
 
   -- Not at once, because the caller has just spent time on scanning the folder.
-  isBusy = noctalia.runAsync({ "true" }, step)
+  goOnSoon()
 end
 
--- False once the batch is through, or when Noctalia had too many commands running to go on.
+-- False once the list is through, or when Noctalia had too many commands running to go on.
 function thumbnails.isGenerating()
-  return isBusy
+  return isWaiting or batchCount > 0
 end
 
 return thumbnails

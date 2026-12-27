@@ -45,7 +45,7 @@ end
 function texts.footer()
   local index = (scene.view.destination - 1) % #scene.paths + 1
   local path = scene.paths[index]
-  local filename = path:match("([^/]+)$") or path
+  local filename = path:match("^.*/(.*)$") or path
   local name = filename:gsub("%.%w+$", "")
   local content = {
     ui.label({ key = "name", text = name, fontSize = 14, fontWeight = "bold", color = "on_surface", maxWidth = 500, maxLines = 1 }),
