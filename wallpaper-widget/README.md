@@ -27,6 +27,7 @@ The buttons at the top come in three groups: finding wallpapers (search, sort, f
 - **Layouts**: Press `v` or click the layout button to switch between **Strip**, **Stack** (smaller pictures behind a large one), **Fan** (like a hand of cards) and **Wall** (a grid, where `Up` / `Down` and the wheel move by a row). The choice is remembered.
 - **Active Indicator**: The currently active wallpaper is outlined, and has a check mark next to its name (names can be turned off).
 - **Fast Keyboard Navigation**: Browse with arrow keys (`Left` / `Right` / `Up` / `Down`), hold one to keep going, or use the mouse wheel, and apply with `Enter`.
+- **Buttons by Keyboard**: `Tab` and `Shift+Tab` go through the buttons, and `Enter` or `Space` presses the highlighted one. The choices a button opens come right after it. The arrow keys go back to the wallpapers.
 - **Search**: Press `/` or click the search button and type part of a file name.
 - **Folders**: When your wallpaper folder has subfolders, press `d` or click the folder button to show one of them.
 - **Filters**: Press `f` or click the filter button to show only wallpapers of one color, shape (landscape, ultrawide, portrait) or minimum size (1080p, 1440p, 4K). **Clear** turns all filters off. A wallpaper counts for every color that stands out in it. Filters and sorting by size or color need ImageMagick or `ffmpeg`, which read each wallpaper once in the background.

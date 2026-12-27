@@ -147,7 +147,7 @@ layer = "top"
 # The strip layer reports clicks beside the cards; to the host every click on it is outside.
 dismiss_on_outside_click = false
 keyboard_focus = "exclusive"
-capture_keys = ["Left", "Right", "Up", "Down", "Return", "Space", "slash", "shift+slash", "question", "shift+question", "Delete", "d", "f", "i", "l", "m", "p", "s", "t", "u", "v"]
+capture_keys = ["Left", "Right", "Up", "Down", "Return", "Space", "slash", "shift+slash", "question", "shift+question", "Delete", "Tab", "shift+Tab", "shift+ISO_Left_Tab", "d", "f", "i", "l", "m", "p", "s", "t", "u", "v"]
 
 [[layer]]
 id = "strip"

@@ -13,11 +13,17 @@ local thumbnails = require("./thumbnails.luau")
 
 local LAYER_ID = "strip"
 local FADE_OUT_SECONDS = "0.16"
+-- With Shift, most keyboards send a key of its own.
+local TAB_STEPS = { ["Tab"] = 1, ["shift+Tab"] = -1, ["shift+ISO_Left_Tab"] = -1 }
 
 local sentWallpapers = nil
 local listRevision = 0
 local jumpRevision = 0
 local openToken = 0
+local pressCount = 0
+-- How far Tab has moved along the buttons, or nil while the keys go to the wallpapers. The strip
+-- knows the buttons and which one that is.
+local tabSteps = nil
 
 local function publish()
   if carousel.wallpapers ~= sentWallpapers then
@@ -34,6 +40,7 @@ local function publish()
     listRevision = listRevision,
     jumpRevision = jumpRevision,
     destination = carousel.destination,
+    tabSteps = tabSteps,
     current = carousel.current,
     isScanning = carousel.isScanning,
     isEmpty = #carousel.all == 0,
@@ -76,7 +83,10 @@ local function render()
       frameVisible = false,
       focus = true,
       value = carousel.query,
-      onChange = carousel.setQuery,
+      onChange = function(text)
+        tabSteps = nil
+        carousel.setQuery(text)
+      end,
     })
   end
   panel.render(ui.column({}, children))
@@ -96,6 +106,11 @@ end
 -- Clicks and wheel steps arrive from the layer.
 noctalia.state.watch("strip-click", function(click)
   if not click or not carousel.isOpen then return end
+  -- What follows on these two is not about the buttons, and neither is the mouse.
+  if tabSteps and (not click.isFromTab or click.action == "search" or click.action == "preview") then
+    tabSteps = nil
+    render()
+  end
   if click.action == "card" then
     -- The list may have changed since the click.
     if #carousel.wallpapers == 0 or click.listRevision ~= listRevision then return end
@@ -154,6 +169,24 @@ end)
 
 function onKey(chord, pressed, repeated)
   if not pressed then return end
+  if not carousel.isPreviewing then
+    if TAB_STEPS[chord] then
+      tabSteps = (tabSteps or 0) + TAB_STEPS[chord]
+      render()
+      return
+    end
+    if tabSteps and (chord == "Return" or chord == "Space") then
+      if not repeated then
+        pressCount = pressCount + 1
+        noctalia.state.set("strip-press", pressCount)
+      end
+      return
+    end
+  end
+  if tabSteps then
+    tabSteps = nil
+    render()
+  end
   if not carousel.isPreviewing and (chord == "question" or chord == "shift+question") then
     if not repeated then toggleHints() end
   else
@@ -172,6 +205,7 @@ end
 
 function onOpen(_context)
   openToken = openToken + 1
+  tabSteps = nil
   carousel.open()
   noctalia.layer.show(LAYER_ID)
 end

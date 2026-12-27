@@ -104,6 +104,12 @@ local ticking = false
 local clickCount = 0
 local hovered = nil -- key of the button under the pointer
 local isHoveredShown = false -- whether the current drawing has that button
+-- The buttons in the order of Tab, as { key, action, value }, and those of the parts while they are drawn.
+local tabStops = {}
+local firstTabStop = 1
+local drawnStops = {}
+local focused = nil -- key of the button that Tab went to
+local tabSteps = 0 -- how many of the steps are done
 local wheel = { offset = nil, base = nil, at = 0 }
 
 local render
@@ -112,9 +118,59 @@ local function tr(key)
   return noctalia.tr(key)
 end
 
-local function send(action, value)
+local function send(action, value, isFromTab)
   clickCount = clickCount + 1
-  noctalia.state.set("strip-click", { id = clickCount, listRevision = listRevision, action = action, value = value })
+  noctalia.state.set("strip-click", { id = clickCount, listRevision = listRevision, action = action, value = value, isFromTab = isFromTab })
+end
+
+local function addTabStop(button)
+  table.insert(drawnStops, { key = button.key, action = button.action, value = button.value })
+end
+
+local function takeDrawnStops()
+  local stops = drawnStops
+  drawnStops = {}
+  return stops
+end
+
+local function stopIndex(stops, key)
+  for i, stop in ipairs(stops) do
+    if stop.key == key then return i end
+  end
+  return nil
+end
+
+-- What a button opened comes right after it.
+local function setTabStops(barStops, rowStops, backStops)
+  -- The search button would end the search.
+  local stops, first = {}, view.searching and 2 or 1
+  for _, stop in ipairs(barStops) do
+    table.insert(stops, stop)
+    local opened = stop.action == "row" and stop.value == view.row and rowStops or stop.key == "back" and view.back and backStops or {}
+    if #opened > 0 then first = #stops + 1 end
+    for _, inner in ipairs(opened) do
+      table.insert(stops, inner)
+    end
+  end
+  tabStops, firstTabStop = stops, first
+end
+
+-- Goes along with Tab. The first step leads into what is open.
+local function followTab()
+  if not view.tabSteps then
+    focused, tabSteps = nil, 0
+    return
+  end
+  -- Nothing was drawn yet, so `render` catches up.
+  if #tabStops == 0 then return end
+  local delta = view.tabSteps - tabSteps
+  tabSteps = view.tabSteps
+  if delta == 0 then return end
+  local index = focused and stopIndex(tabStops, focused)
+  if not index then
+    index = delta > 0 and firstTabStop - 1 or #tabStops + 1
+  end
+  focused = tabStops[(index + delta - 1) % #tabStops + 1].key
 end
 
 local function setTicking(on)
@@ -359,7 +415,9 @@ end
 
 local function backButton(button)
   local isEnabled = button.action ~= nil
-  local color = button.isWarning and "on_error" or isEnabled and "on_surface" or "on_surface_variant"
+  if isEnabled then addTabStop(button) end
+  local isFocused = button.key == focused
+  local color = button.isWarning and "on_error" or isFocused and "surface" or isEnabled and "on_surface" or "on_surface_variant"
   return ui.row({
     key = button.key,
     align = "center",
@@ -367,7 +425,9 @@ local function backButton(button)
     paddingH = 12,
     height = 32,
     radius = 6,
-    fill = button.isWarning and "error" or isEnabled and "on_surface/0.12" or nil,
+    fill = button.isWarning and "error" or isFocused and "on_surface" or isEnabled and "on_surface/0.12" or nil,
+    border = isFocused and "on_surface" or nil,
+    borderWidth = isFocused and 2 or 0,
     onClick = function()
       if isEnabled then send(button.action, button.value) end
     end,
@@ -488,6 +548,7 @@ local function barButtonContent(button)
   end
   local color = button.selected and "on_primary" or button.isActive and "primary" or "on_surface"
   if button.isDimmed then color = "on_surface_variant" end
+  if button.key == focused then color = "surface" end
   local content = {}
   if button.glyph then
     table.insert(content, ui.glyph({ key = "glyph", name = button.glyph, size = 16, color = color }))
@@ -508,14 +569,20 @@ local function barButtonContent(button)
   return ui.row({ key = "content", align = "center", gap = 7 }, content)
 end
 
--- Buttons without a text show their name above them while the pointer is on them.
+-- Buttons without a text show their name above them while the pointer or Tab is on them.
 local function barButton(button)
   if button.key == hovered then isHoveredShown = true end
+  addTabStop(button)
+  local isFocused = button.key == focused
   local swatch = button.swatch or button.palette and button.palette.surface
   local border = nil
-  if button.selected and swatch then
+  if isFocused and swatch then
+    border = "on_surface"
+  elseif button.swatch and focused then
+    border = nil -- the check mark is enough, and the border shows where Tab is
+  elseif button.selected and swatch then
     border = button.palette and "primary" or "on_surface"
-  elseif button.isActive and not button.selected then
+  elseif isFocused and button.selected or button.isActive and not button.selected then
     border = "primary"
   elseif button.isShown then
     border = "on_surface/0.35"
@@ -540,8 +607,8 @@ local function barButton(button)
     paddingH = not swatch and BAR_BUTTON_PADDING or nil,
     radius = 6,
     border = border,
-    borderWidth = border and (button.palette and 3 or button.isShown and 1 or 2) or nil,
-    fill = swatch or button.selected and "primary" or button.isShown and "surface_variant" or BAR_FILL,
+    borderWidth = border and ((button.palette or isFocused) and 3 or button.isShown and 1 or 2) or nil,
+    fill = swatch or isFocused and "on_surface" or button.selected and "primary" or button.isShown and "surface_variant" or BAR_FILL,
   }, {
     skewed(uprightSkew, {}, {}, { barButtonContent(button) }),
   })
@@ -631,7 +698,7 @@ end
 local function buttonName(buttons)
   local hoveredButton = nil
   for _, button in ipairs(buttons) do
-    if button.key == hovered and button.name then hoveredButton = button end
+    if button.key == (focused or hovered) and button.name then hoveredButton = button end
   end
   local items = {}
   for _, button in ipairs(hoveredButton and buttons or {}) do
@@ -725,10 +792,10 @@ local function choiceButtons(action, values, selected)
   local first = math.clamp(at - MAX_CHOICE_BUTTONS // 2, 1, math.max(1, #values - MAX_CHOICE_BUTTONS + 1))
   local last = math.min(#values, first + MAX_CHOICE_BUTTONS - 1)
   local items = {
-    barButton({ key = action .. "-all", action = action, value = "", text = tr("panel.all"), selected = at == 0 }),
+    barButton({ key = action .. "-", action = action, value = "", text = tr("panel.all"), selected = at == 0 }),
   }
   if first > 1 then
-    table.insert(items, barButton({ key = "back", action = action, value = values[at - 1], glyph = "chevron-left" }))
+    table.insert(items, barButton({ key = "previous", action = action, value = values[at - 1], glyph = "chevron-left" }))
   end
   for i = first, last do
     table.insert(items, barButton({
@@ -855,7 +922,7 @@ local function lookBar()
   if isMadeChosen then shownName = tr("look." .. shownName) end
   for _, option in ipairs(options) do
     local key = "palette-" .. option.palette
-    if hovered == key then shownName = option.name end
+    if (focused or hovered) == key then shownName = option.name end
     table.insert(items, barButton({
       key = key,
       action = "palette",
@@ -909,6 +976,7 @@ local function hintBar()
   add(true, "← →", "browse")
   add(true, tr("hints.enter"), "apply")
   add(true, tr("hints.space"), "random")
+  add(true, tr("hints.tab"), "buttons")
   -- From here on like the buttons.
   add(true, "/", "search")
   add(true, "s", "sort")
@@ -1019,6 +1087,7 @@ end
 render = function()
   if not view then return end
   isHoveredShown = false
+  drawnStops = {}
   local hasCards = #paths > 0 and not view.isScanning
   -- A new scroll area starts out at its own place.
   if view.isPreviewing or not hasCards then wheel = { at = 0 } end
@@ -1029,8 +1098,10 @@ render = function()
   end
   local buttons = mainButtons()
   local children = { buttonName(buttons), bar(buttons) }
+  local barStops = takeDrawnStops()
   local row = (#paths > 0 or view.row ~= "look") and ROWS[view.row]
   if row then table.insert(children, row()) end
+  local rowStops = takeDrawnStops()
   if not hasCards then
     table.insert(children, message())
   else
@@ -1038,6 +1109,24 @@ render = function()
     if showNames then table.insert(children, footer()) end
   end
   if view.showHints then table.insert(children, hintBar()) end
+
+  local oldStops = tabStops
+  setTabStops(barStops, rowStops, takeDrawnStops())
+  if view.tabSteps and view.tabSteps ~= tabSteps then
+    followTab()
+    render()
+    return
+  end
+  if focused and not stopIndex(tabStops, focused) then
+    -- It disappeared, so the one before it takes over.
+    local index = stopIndex(oldStops, focused) or 1
+    repeat
+      index = index - 1
+    until index < 1 or stopIndex(tabStops, oldStops[index].key)
+    focused = index < 1 and tabStops[1].key or oldStops[index].key
+    render()
+    return
+  end
   -- Keeps the buttons at the top where they are when a row opens below them.
   if not row then table.insert(children, ui.box({ key = "row-room", width = 1, height = BAR_HEIGHT })) end
   layer.render(ui.column({
@@ -1087,6 +1176,7 @@ local function showView(newView)
   end
 
   useLayout(view.layout)
+  followTab()
 
   local target = view.open and 1 or 0
   if view.destination ~= turnedPlace then turn = 0 end
@@ -1126,4 +1216,8 @@ function onFrameTick(deltaMs)
 end
 
 noctalia.state.watch("strip-view", showView)
+noctalia.state.watch("strip-press", function()
+  local stop = focused and tabStops[stopIndex(tabStops, focused)]
+  if stop then send(stop.action, stop.value, true) end
+end)
 showView(noctalia.state.get("strip-view"))

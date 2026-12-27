@@ -27,6 +27,7 @@
     "apply": "Apply",
     "back": "Back",
     "browse": "Browse",
+    "buttons": "Buttons",
     "close": "Close",
     "details": "Details",
     "enter": "Enter",
@@ -41,6 +42,7 @@
     "search": "Search",
     "sort": "Sort",
     "space": "Space",
+    "tab": "Tab",
     "undo": "Undo"
   },
   "layout": {
