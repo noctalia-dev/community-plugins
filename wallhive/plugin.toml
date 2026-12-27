@@ -1,0 +1,126 @@
+# Wallhive: an animated wallpaper picker for Noctalia v5.
+# The service scans folders, bakes thumbnails and analyses colours. The stage draws the
+# wallpapers and only animates paint properties. The panel is the control bar.
+
+id = "jgarza/wallhive"
+name = "Wallhive"
+version = "1.0.0"
+plugin_api = 57
+author = "jgarza"
+license = "MIT"
+icon = "hexagons"
+description = "A lively wallpaper picker: honeycomb, bubbles, slanted slices, card fan or grid, with colour filters and shuffle."
+dependencies = ["magick", "find"]
+tags = ["wallpaper", "panel", "bar", "animation", "desktop"]
+
+[[setting]]
+key = "default_view"
+type = "select"
+label_key = "settings.default_view.label"
+description_key = "settings.default_view.description"
+default = "honeycomb"
+options = [
+    { value = "honeycomb", label_key = "settings.default_view.honeycomb" },
+    { value = "slices", label_key = "settings.default_view.slices" },
+    { value = "fan", label_key = "settings.default_view.fan" },
+    { value = "grid", label_key = "settings.default_view.grid" },
+    { value = "bubbles", label_key = "settings.default_view.bubbles" },
+]
+
+[[setting]]
+key = "wallpaper_dir"
+type = "folder"
+label_key = "settings.wallpaper_dir.label"
+description_key = "settings.wallpaper_dir.description"
+default = ""
+
+[[setting]]
+key = "extra_dirs"
+type = "string_list"
+label_key = "settings.extra_dirs.label"
+description_key = "settings.extra_dirs.description"
+default = []
+
+[[setting]]
+key = "subfolders"
+type = "bool"
+label_key = "settings.subfolders.label"
+description_key = "settings.subfolders.description"
+default = true
+
+[[setting]]
+key = "speed"
+type = "select"
+label_key = "settings.speed.label"
+description_key = "settings.speed.description"
+default = "snappy"
+options = [
+    { value = "relaxed", label_key = "settings.speed.relaxed" },
+    { value = "snappy", label_key = "settings.speed.snappy" },
+    { value = "instant", label_key = "settings.speed.instant" },
+]
+
+[[setting]]
+key = "backdrop"
+type = "bool"
+label_key = "settings.backdrop.label"
+description_key = "settings.backdrop.description"
+default = true
+
+[[setting]]
+key = "pause_blur"
+type = "bool"
+label_key = "settings.pause_blur.label"
+description_key = "settings.pause_blur.description"
+default = false
+
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[widget]]
+id = "widget"
+entry = "widget.luau"
+
+[[widget.setting]]
+key = "view"
+type = "select"
+label_key = "settings.view.label"
+description_key = "settings.view.description"
+default = "default"
+options = [
+    { value = "default", label_key = "settings.view.default" },
+    { value = "honeycomb", label_key = "settings.default_view.honeycomb" },
+    { value = "slices", label_key = "settings.default_view.slices" },
+    { value = "fan", label_key = "settings.default_view.fan" },
+    { value = "grid", label_key = "settings.default_view.grid" },
+    { value = "bubbles", label_key = "settings.default_view.bubbles" },
+]
+
+# The control bar: a small panel, because panels get the keyboard, search and Escape.
+[[panel]]
+id = "picker"
+entry = "panel.luau"
+width = 1400
+height = 66
+placement = "floating"
+position = "bottom_center"
+layer = "overlay"
+keyboard_focus = "exclusive"
+dismiss_on_outside_click = false
+capture_keys = [
+    "left", "right", "up", "down", "h", "j", "k", "l",
+    "Home", "End", "Page_Up", "Page_Down",
+    "return", "space", "tab", "slash", "f", "r", "s",
+    "1", "2", "3", "4", "5",
+]
+
+# The wallpapers. A layer has no background, border or shadow of its own; at 4K those
+# alone cost an integrated GPU more time than everything drawn here.
+[[layer]]
+id = "stage"
+entry = "stage.luau"
+layer = "top"
+anchors = ["top", "bottom", "left", "right"]
+exclusive_zone = -1
+keyboard = "none"

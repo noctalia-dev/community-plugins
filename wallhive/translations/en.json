@@ -1,0 +1,45 @@
+{
+  "settings": {
+    "default_view": {
+      "label": "View",
+      "description": "How wallpapers are laid out when the picker opens. While it is open, the control bar and keys 1 to 5 switch views too.",
+      "honeycomb": "Honeycomb",
+      "slices": "Slices",
+      "fan": "Card fan",
+      "grid": "Grid",
+      "bubbles": "Bubbles"
+    },
+    "wallpaper_dir": {
+      "label": "Wallpaper folder",
+      "description": "Leave empty to use Noctalia's own wallpaper folder."
+    },
+    "extra_dirs": {
+      "label": "Extra folders",
+      "description": "More folders to show wallpapers from."
+    },
+    "subfolders": {
+      "label": "Include subfolders",
+      "description": "Also look inside folders within your wallpaper folders."
+    },
+    "speed": {
+      "label": "Animation speed",
+      "description": "Instant turns the movement off.",
+      "relaxed": "Relaxed",
+      "snappy": "Snappy",
+      "instant": "Instant"
+    },
+    "backdrop": {
+      "label": "Preview behind the cards",
+      "description": "Show the selected wallpaper across the whole picker."
+    },
+    "pause_blur": {
+      "label": "Pause blur while open (Umbriel)",
+      "description": "Turns the compositor's blur off while the picker covers the screen, and back on when it closes. Much smoother on integrated graphics at 4K."
+    },
+    "view": {
+      "label": "View",
+      "description": "The view this button opens the picker in.",
+      "default": "Same as the plugin setting"
+    }
+  }
+}
