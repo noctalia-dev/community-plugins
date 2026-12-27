@@ -5,20 +5,50 @@ local configured = false
 
 local BEGIN_MARK = "# BEGIN ZOOMBRIEL"
 local END_MARK = "# END ZOOMBRIEL"
+local ORIG_PREFIX = "# ZOOMBRIEL_ORIG: "
+
+local KEYS = {
+    "Mod+Ctrl+WheelUp",
+    "Mod+Ctrl+WheelDown",
+    "Mod+Ctrl+0",
+}
 
 local function getCandidatePaths()
     return {
         noctalia.expandPath("~/.config/umbriel/config.toml"),
-        noctalia.expandPath("~/.config/umbriel/umbriel.conf"),
     }
+end
+
+local function stripExistingBlock(content)
+    local sIdx = string.find(content, BEGIN_MARK, 1, true)
+    local _, eIdx = string.find(content, END_MARK, 1, true)
+    if sIdx and eIdx then
+        local before = string.sub(content, 1, sIdx - 1)
+        local after = string.sub(content, eIdx + 1)
+        before = string.gsub(before, "\n+$", "")
+        content = before .. after
+    end
+    content = string.gsub(content, "\n" .. ORIG_PREFIX, "\n")
+    return content
 end
 
 local function ensureUmbrielKeybinds()
     if configured then return end
     configured = true
+
     for _, cfgPath in ipairs(getCandidatePaths()) do
         local content = noctalia.readFile(cfgPath)
-        if content and not string.find(content, BEGIN_MARK, 1, true) then
+        if content then
+            -- 1. Nettoyer toute trace d'une installation précédente (cassée ou ancienne)
+            content = stripExistingBlock(content)
+
+            -- 2. Commenter les raccourcis déjà présents pour éviter les doublons TOML
+            for _, k in ipairs(KEYS) do
+                local escaped = string.gsub(k, "([%+%-])", "%%%1")
+                content = string.gsub(content, "\n([ \t]*\"" .. escaped .. "\"[ \t]*=)", "\n" .. ORIG_PREFIX .. "%1")
+            end
+
+            -- 3. Préparer et insérer le nouveau bloc
             local block = table.concat({
                 "",
                 BEGIN_MARK,
@@ -27,11 +57,13 @@ local function ensureUmbrielKeybinds()
                 "\"Mod+Ctrl+0\" = \"spawn noctalia msg plugin abrasion66/zoombriel:zoom focused toggle\"",
                 END_MARK,
             }, "\n")
+
             if string.find(content, "[keybinds]", 1, true) then
                 content = string.gsub(content, "%[keybinds%]", "[keybinds]" .. block, 1)
             else
                 content = content .. "\n[keybinds]" .. block .. "\n"
             end
+
             local ok = noctalia.writeFile(cfgPath, content)
             if ok then
                 noctalia.umbriel.action({ action = "reload-config" })
@@ -44,17 +76,11 @@ end
 local function removeUmbrielKeybinds()
     for _, cfgPath in ipairs(getCandidatePaths()) do
         local content = noctalia.readFile(cfgPath)
-        if content then
-            local sIdx = string.find(content, BEGIN_MARK, 1, true)
-            local _, eIdx = string.find(content, END_MARK, 1, true)
-            if sIdx and eIdx then
-                local before = string.sub(content, 1, sIdx - 1)
-                local after = string.sub(content, eIdx + 1)
-                before = string.gsub(before, "\n+$", "")
-                local ok = noctalia.writeFile(cfgPath, before .. after)
-                if ok then
-                    noctalia.umbriel.action({ action = "reload-config" })
-                end
+        if content and string.find(content, BEGIN_MARK, 1, true) then
+            local restored = stripExistingBlock(content)
+            local ok = noctalia.writeFile(cfgPath, restored)
+            if ok then
+                noctalia.umbriel.action({ action = "reload-config" })
             end
         end
     end
