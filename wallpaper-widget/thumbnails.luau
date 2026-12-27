@@ -27,7 +27,7 @@ while [ $# -ge 2 ]; do
   if [ "$tool" = ffmpeg ]; then
     nice -n 19 ffmpeg -nostdin -v error -y -i "file:$src" -frames:v 1 -vf "scale=w='if(gt(iw/ih,16/9),-2,min($w,iw))':h='if(gt(iw/ih,16/9),min($h,ih),-2)',crop=w='min($w,iw)':h='min($h,ih)'" -q:v 3 -f mjpeg "$tmp"
   else
-    nice -n 19 "$tool" '-[0]' -thumbnail "${w}x${h}^>" -gravity center -crop "${w}x${h}+0+0" +repage -quality 88 "jpg:$tmp" < "$src"
+    nice -n 19 "$tool" '-[0]' -auto-orient -thumbnail "${w}x${h}^>" -gravity center -crop "${w}x${h}+0+0" +repage -quality 88 "jpg:$tmp" < "$src"
   fi >/dev/null 2>&1
   if [ $? -eq 0 ] && [ -s "$tmp" ]; then
     rm -f "${dst%_*}.jpg" "${dst%_*}"_*.jpg
@@ -54,6 +54,7 @@ local pending = {}
 local failed = {}
 local failedPaths = {} -- wallpapers of the failed thumbnails
 local batchToken = 0
+local isBusy = false -- whether the batch goes on by itself
 
 -- The image tool in use, or nil when none is installed.
 function thumbnails.tool()
@@ -133,7 +134,8 @@ local function thumbPath(wallpaperPath)
   local base = wallpaperPath:match("([^/]+)%.[^.]+$") or "wp"
   local safeBase = base:gsub("[^%w_%-]", "_"):sub(1, 24)
   local width = targetWidth()
-  local sizeSuffix = width ~= BASE_WIDTH and "-" .. width or ""
+  -- The "r" tells them from those made before photos were rotated.
+  local sizeSuffix = width ~= BASE_WIDTH and "r-" .. width or "r"
   local path = string.format("%s/%s_%s%s.jpg", cacheDir, safeBase, key, sizeSuffix)
   pathCache[wallpaperPath] = path
   return path
@@ -169,6 +171,7 @@ local function generate(items, onDone)
       pending[item.dst] = nil
     end
   end
+  return started
 end
 
 -- Looks at files and tools afresh, for example each time the panel opens.
@@ -226,7 +229,9 @@ function thumbnails.generateAll(wallpapers, onProgress, onReady)
   local cursor = 1
 
   local function step()
-    if token ~= batchToken or not thumbnails.tool() then return end
+    if token ~= batchToken then return end
+    isBusy = false
+    if not thumbnails.tool() then return end
     local missing = {}
     local stopAt = os.clock() + STEP_SECONDS
     while cursor <= #wallpapers and #missing < BATCH_SIZE and os.clock() < stopAt do
@@ -240,19 +245,24 @@ function thumbnails.generateAll(wallpapers, onProgress, onReady)
 
     if #missing > 0 then
       local done = cursor - 1
-      generate(missing, function()
+      isBusy = generate(missing, function()
         onProgress()
         if token == batchToken then onReady(done) end
         step()
       end)
     else
       onReady(cursor - 1)
-      if cursor <= #wallpapers then noctalia.runAsync({ "true" }, step) end
+      if cursor <= #wallpapers then isBusy = noctalia.runAsync({ "true" }, step) end
     end
   end
 
   -- Not at once, because the caller has just spent time on scanning the folder.
-  noctalia.runAsync({ "true" }, step)
+  isBusy = noctalia.runAsync({ "true" }, step)
+end
+
+-- False once the batch is through, or when Noctalia had too many commands running to go on.
+function thumbnails.isGenerating()
+  return isBusy
 end
 
 return thumbnails

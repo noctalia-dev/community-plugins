@@ -83,7 +83,7 @@ function library.customDirectory()
   return nil
 end
 
-function library.directory()
+local function directory()
   local custom = library.customDirectory()
   if custom then return custom end
   local dir = noctalia.wallpaperDirectory()
@@ -104,7 +104,7 @@ end
 
 -- True when the folder setting or any scanned folder changed since the last load.
 function library.isStale()
-  if library.directory() ~= scannedRootDir then return true end
+  if directory() ~= scannedRootDir then return true end
   for dirPath, scannedMtime in pairs(scannedDirMtimes) do
     local dirInfo = noctalia.fileInfo(dirPath)
     -- The reported time of an unchanged folder varies slightly between calls.
@@ -118,7 +118,7 @@ end
 function library.load(callback)
   loadToken = loadToken + 1
   local token = loadToken
-  local dir = library.directory()
+  local dir = directory()
   local list = {}
 
   scannedRootDir = dir
@@ -145,7 +145,14 @@ function library.load(callback)
     if result and result.stdout then
       for line in result.stdout:gmatch("[^\n]+") do
         local isHidden = line:sub(#dir + 1):find("/.", 1, true)
-        if not isHidden then table.insert(list, makeEntry(line, line:match("([^/]+)$") or line)) end
+        if not isHidden then
+          local folder, filename = line:match("^(.*)/([^/]+)$")
+          table.insert(list, makeEntry(line, filename))
+          if not scannedDirMtimes[folder] then
+            local info = noctalia.fileInfo(folder)
+            scannedDirMtimes[folder] = info and info.mtime
+          end
+        end
       end
       sortEntries(list)
     end

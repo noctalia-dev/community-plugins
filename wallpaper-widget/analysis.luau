@@ -8,7 +8,7 @@ local analysis = {
 }
 
 -- Raise this when the stored numbers change their meaning.
-local FORMAT = 2
+local FORMAT = 3
 local TIMEOUT_MS = 60000
 -- Each callback reads the pixels of one batch, within the script time budget.
 local BATCH_SIZE = 3
@@ -27,16 +27,23 @@ local NOTABLE_SHARE = 15 -- percent of all color that a color needs to count
 -- tiny version for each pair.
 local READ_SCRIPT = [==[
 tool=$1; shift
+# Photos may be stored lying on their side.
+turned() {
+  case $3 in
+    LeftTop|RightTop|RightBottom|LeftBottom|90|-90|270|-270) echo "$2 $1" ;;
+    *) echo "$1 $2" ;;
+  esac
+}
 while [ $# -ge 2 ]; do
   src=$1; small=$2; shift 2
   [ -f "$small" ] || small=$src
   if [ "$tool" = ffmpeg ]; then
-    size=$(ffprobe -v error -select_streams v:0 -show_entries stream=width,height -of default=nw=1:nk=1 "file:$src" | head -n 2 | tr '\n' ' ')
-    echo "= $size"
+    size=$(ffprobe -v error -select_streams v:0 -read_intervals '%+#1' -show_entries frame=width,height:frame_side_data=rotation -of default=nw=1:nk=1 "file:$src" | tr '\n' ' ')
+    echo "= $(turned $size)"
     nice -n 19 ffmpeg -nostdin -v error -i "file:$small" -frames:v 1 -vf scale=20:20:flags=area -f rawvideo -pix_fmt rgb24 -
   else
-    size=$("$tool" -ping '-[0]' -format '%w %h' info: < "$src")
-    echo "= $size"
+    size=$("$tool" -ping '-[0]' -format '%w %h %[orientation]' info: < "$src")
+    echo "= $(turned $size)"
     nice -n 19 "$tool" '-[0]' -resize '20x20!' -depth 8 rgb:- < "$small"
   fi | { IFS= read -r line; echo "$line"; od -An -v -tu1; }
 done 2>/dev/null
@@ -47,6 +54,7 @@ local infos = {} -- path -> what analysis.get returns
 local failed = {}
 local requested = {} -- paths that are being read ahead of the others
 local runToken = 0
+local running = false
 local continueTo = function(_count) end
 
 local function storeFile()
@@ -181,8 +189,10 @@ local function read(items, onDone)
   end
   return noctalia.runAsync(argv, function(result)
     readOutput(items, result and result.stdout or "")
+    -- A batch that ran out of time says nothing about the images it did not reach.
+    local isConclusive = #items == 1 or not (result and result.timedOut)
     for _, item in ipairs(items) do
-      if not infos[item.path] then failed[item.key] = true end
+      if isConclusive and not infos[item.path] then failed[item.key] = true end
     end
     onDone()
   end, TIMEOUT_MS)
@@ -206,6 +216,11 @@ function analysis.request(path, onReady)
   end) or nil
 end
 
+-- True when the reading stopped early, because Noctalia had too many commands running to go on.
+function analysis.isStuck()
+  return not running and analysis.checked < analysis.total
+end
+
 -- Reads what is not known yet in the background. A new call replaces the previous one.
 function analysis.start(wallpapers, onProgress)
   runToken = runToken + 1
@@ -217,7 +232,7 @@ function analysis.start(wallpapers, onProgress)
   analysis.total = #wallpapers
   local cursor = 1
   local limit = 0
-  local running = false
+  running = false
   local batches = 0
   local savedBatches = 0
   local progressAt = 0

@@ -56,6 +56,18 @@ local function setAdded(path, value)
   if file then noctalia.writeFile(file, noctalia.json.encode(paths)) end
 end
 
+-- Forgets those whose star was removed elsewhere: a star that comes back is the user's own.
+local function checkAdded(list)
+  isAdded("") -- loads them
+  local starred = {}
+  for _, favorite in ipairs(list) do
+    starred[favorite.path] = true
+  end
+  for path in pairs(table.clone(added)) do
+    if not starred[path] then setAdded(path, false) end
+  end
+end
+
 -- Like Noctalia reads the path of a favorite.
 local function expand(path)
   if path:sub(1, 6) == "color:" then return path end
@@ -71,7 +83,7 @@ end
 
 local function find(list, path)
   for i, favorite in ipairs(list) do
-    if expand(favorite.path) == path then return favorite, i end
+    if favorite.path == path or expand(favorite.path) == path then return favorite, i end
   end
   return nil
 end
@@ -161,6 +173,7 @@ function looks.refresh(onReady)
     -- What was read before a change is out of date.
     if isSaving or saveCount ~= savesBefore then return end
     favorites = list or {}
+    if list then checkAdded(list) end
     onReady()
   end)
 end
@@ -183,6 +196,7 @@ local function save(onDone)
   -- Afresh, because Noctalia's own wallpaper panel changes them as well.
   local isReading = read(function(list)
     if not list then return finish(false) end
+    checkAdded(list)
     local stars = {}
     for _, item in ipairs(changes) do
       change(list, item, stars)

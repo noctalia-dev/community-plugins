@@ -46,6 +46,10 @@ function history.record(path)
   end
 end
 
+function history.isNewest(path)
+  return newest > 0 and places[path] == newest
+end
+
 -- Higher for wallpapers used more recently, 0 for those never applied.
 function history.place(path)
   return places[path] or 0

@@ -13,6 +13,7 @@ local TALLEST_ROW = 2 * scene.BAR_HEIGHT + buttons.GAP -- one with two lines
 local SLIDE_TIME_MS = 80
 local FADE_TIME_MS = 45
 local TURN_TIME_MS = 70
+local HIDE_SECONDS = "0.5"
 local MAX_SLIDE_CARDS = 4
 local MAX_SLIDE_ROWS = 2
 
@@ -22,6 +23,7 @@ local dimFill = ("#000000%02x"):format(math.round(scene.dimAlpha * 255))
 local jumpRevision = -1
 local turnedPlace = nil -- the place of the card that `scene.turn` belongs to
 local ticking = false
+local isLeaving = false
 
 local function setTicking(on)
   if ticking ~= on then
@@ -106,9 +108,20 @@ local function animationsEnabled()
   return noctalia.getSetting("shell.animation.enabled") ~= false
 end
 
+-- Usually the panel hides this layer first. It cannot when Noctalia starts it over, for example
+-- because any plugin was updated, and the layer would go on taking every click, unseen.
+local function hideSoon()
+  if isLeaving then return end
+  isLeaving = noctalia.runAsync({ "sleep", HIDE_SECONDS }, function()
+    isLeaving = false
+    if not scene.view.open then noctalia.layer.hide("strip") end
+  end)
+end
+
 local function showView(newView)
   if not newView then return end
   scene.view = newView
+  if not newView.open then hideSoon() end
   if scene.view.listRevision ~= scene.listRevision then
     local list = noctalia.state.get("strip-list")
     if list and list.revision == scene.view.listRevision then

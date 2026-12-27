@@ -50,7 +50,7 @@ local function renderIfOpen()
   if carousel.isOpen then hooks.render() end
 end
 
-function carousel.indexAt(place)
+local function indexAt(place)
   return (place - 1) % #carousel.wallpapers + 1
 end
 
@@ -80,7 +80,7 @@ end
 
 local function slideToIndex(index)
   local total = #carousel.wallpapers
-  local delta = (index - carousel.indexAt(carousel.destination)) % total
+  local delta = (index - indexAt(carousel.destination)) % total
   if delta > total / 2 then delta = delta - total end
   carousel.slideTo(carousel.destination + delta)
 end
@@ -148,7 +148,7 @@ end
 
 function carousel.selectedWallpaper()
   if #carousel.wallpapers == 0 then return nil end
-  return carousel.wallpapers[carousel.indexAt(carousel.destination)]
+  return carousel.wallpapers[indexAt(carousel.destination)]
 end
 
 function carousel.setSortMode(mode)
@@ -302,6 +302,33 @@ function carousel.closeSearch()
   hooks.render()
 end
 
+local function readImages()
+  -- A copy, because moving a wallpaper to the trash changes the list while they run.
+  local toRead = table.clone(carousel.all)
+  analysis.start(toRead, onAnalyzed)
+  thumbnails.generateAll(toRead, renderIfOpen, analysis.continueTo)
+end
+
+-- Thumbnails can be missing although the folder is the same, for example after connecting a larger
+-- monitor or replacing an image.
+local function checkImages()
+  if thumbnails.isGenerating() then return end
+  if analysis.isStuck() then
+    readImages()
+    return
+  end
+  local toRead = table.clone(carousel.all)
+  local isChanged = false
+  thumbnails.generateAll(toRead, function()
+    isChanged = true
+    renderIfOpen()
+  end, function(count)
+    if not isChanged or count < #toRead then return end
+    analysis.start(toRead, onAnalyzed)
+    analysis.continueTo(count)
+  end)
+end
+
 function carousel.load()
   carousel.isScanning = true
   library.load(function(list)
@@ -312,10 +339,7 @@ function carousel.load()
     refreshCurrentWallpaper()
     applyFilter(carousel.current)
     if #carousel.wallpapers == 0 then carousel.isPreviewing = false end
-    -- A copy, because moving a wallpaper to the trash changes the list while they run.
-    local toRead = table.clone(carousel.all)
-    analysis.start(toRead, onAnalyzed)
-    thumbnails.generateAll(toRead, renderIfOpen, analysis.continueTo)
+    readImages()
     renderIfOpen()
   end)
   if carousel.isScanning then renderIfOpen() end
@@ -333,7 +357,7 @@ local function loadSoon()
   if not noctalia.runAsync({ "true" }, carousel.load) then carousel.load() end
 end
 
-function carousel.applyWallpaper(path)
+local function applyWallpaper(path)
   if not noctalia.fileExists(path) then
     loadSoon()
     return
@@ -344,6 +368,8 @@ function carousel.applyWallpaper(path)
   hooks.render()
   switcher.apply(path, carousel.targetOutput)
   switcher.announce(path, undoId)
+  -- The back tells whether it is in use, which Noctalia reports a little later.
+  if carousel.backOf then noctalia.runAsync({ "sleep", "0.1" }, renderIfOpen) end
   if noctalia.getConfig("close_on_apply") == true then
     panel.close()
   end
@@ -351,7 +377,7 @@ end
 
 function carousel.applySelected()
   local selected = carousel.selectedWallpaper()
-  if selected then carousel.applyWallpaper(selected.path) end
+  if selected then applyWallpaper(selected.path) end
 end
 
 local function applyRandom()
@@ -359,11 +385,11 @@ local function applyRandom()
   if total == 0 then return end
   local index = 1
   if total > 1 then
-    local from = indexOf(carousel.current) or carousel.indexAt(carousel.destination)
+    local from = indexOf(carousel.current) or indexAt(carousel.destination)
     index = (from - 1 + math.random(1, total - 1)) % total + 1
   end
   slideToIndex(index)
-  carousel.applyWallpaper(carousel.wallpapers[index].path)
+  applyWallpaper(carousel.wallpapers[index].path)
 end
 
 -- The restored wallpaper is only reported once the callback that undid the change returned.
@@ -468,7 +494,7 @@ end
 
 local function forget(path)
   local selected = carousel.selectedWallpaper()
-  local index = selected and carousel.indexAt(carousel.destination) or 1
+  local index = selected and indexAt(carousel.destination) or 1
   -- Sorted by name, both are the same list.
   for _, list in ipairs(ordered == carousel.all and { ordered } or { carousel.all, ordered }) do
     for i, wp in ipairs(list) do
@@ -530,7 +556,7 @@ function carousel.stepRow(delta)
     carousel.step(delta)
     return
   end
-  local index = carousel.indexAt(carousel.destination)
+  local index = indexAt(carousel.destination)
   local column = (index - 1) % columns
   local rowCount = math.ceil(total / columns)
   local row = ((index - 1) // columns + delta) % rowCount
@@ -610,6 +636,16 @@ function carousel.handleNotificationAction(id, context)
   if switcher.handleAction(id, context) then showRestoredWallpaper() end
 end
 
+-- The wallpaper may have been chosen somewhere else. When the last one recorded still shows on a
+-- monitor, there is nothing new.
+local function recordChange()
+  history.refresh()
+  for _, name in ipairs(carousel.outputNames()) do
+    if history.isNewest(noctalia.wallpaperPath(name) or "") then return end
+  end
+  history.record(carousel.current)
+end
+
 function carousel.open()
   carousel.isOpen = true
   carousel.searching = false
@@ -627,8 +663,7 @@ function carousel.open()
   forgetMissingOutput()
 
   refreshCurrentWallpaper()
-  -- It may have been chosen somewhere else.
-  history.record(carousel.current)
+  recordChange()
 
   if #carousel.all > 0 and not library.isStale() then
     local selected = carousel.selectedWallpaper()
@@ -639,6 +674,7 @@ function carousel.open()
       showImmediately(indexOf(selected.path) or 1)
     end
     hooks.render()
+    checkImages()
   else
     if #carousel.all == 0 then carousel.isScanning = true end
     hooks.render()
