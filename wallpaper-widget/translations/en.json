@@ -34,12 +34,14 @@
     "escape": "Esc",
     "filter": "Filter",
     "folder": "Folder",
+    "hide_buttons": "Hide buttons",
     "layout": "Layout",
     "look": "Theme",
     "monitor": "Monitor",
     "preview": "Preview",
     "random": "Random",
     "search": "Search",
+    "show_buttons": "Show buttons",
     "sort": "Sort",
     "space": "Space",
     "tab": "Tab",
@@ -129,9 +131,17 @@
       "description": "Briefly show the wallpaper name in Noctalia's on-screen popup.",
       "label": "Popup on Change"
     },
+    "show_buttons": {
+      "description": "Show the buttons above the pictures. The h key in the carousel changes this too.",
+      "label": "Show Buttons"
+    },
     "show_names": {
       "description": "Show the name of the selected wallpaper below the pictures.",
       "label": "Show Wallpaper Name"
+    },
+    "show_shortcuts": {
+      "description": "Show the list of keys below the pictures. The ? key in the carousel changes this too.",
+      "label": "Show Shortcut List"
     },
     "side_opacity": {
       "description": "How solid the pictures around the selected one are, in percent. Lower values let your windows show through.",

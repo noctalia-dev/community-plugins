@@ -34,7 +34,8 @@ The buttons at the top come in three groups: finding wallpapers (search, sort, f
 - **Details**: Press `i` or click the details button to turn the middle card around. Its back shows the resolution, file size, date, folder and colors, and has buttons to show the file in your file manager, copy the file or its path, and move it to the trash. `Delete` does that too. Both ask once more, and a wallpaper in use cannot be moved. Moving to the trash needs `gio`.
 - **Preview**: Press `p` to see the selected wallpaper on the whole screen without applying it. Browse with the arrow keys, apply with `Enter`, or go back with any other key or a click.
 - **Theme per Wallpaper**: Press `t` or click the theme button to give the selected wallpaper its own dark or light mode and colors: either made from the wallpaper, or a named theme. Named themes are Noctalia's own, the community themes it has downloaded (choose one once in Noctalia's settings to get it here), and your custom palettes. Every choice shows its colors. Click a choice again to take it back, or **Clear** to remove the whole theme. They are saved with Noctalia's wallpaper favorites, so the wallpaper gets a star in Noctalia's wallpaper panel, themes chosen there show up here, and Noctalia switches to them however the wallpaper is changed. All other wallpapers return to your general theme.
-- **Shortcut List**: All shortcuts are listed below the carousel. Press `?` or click the keyboard button to hide or show them; the choice is remembered.
+- **Shortcut List**: The shortcuts are listed below the carousel. Press `?` or click the keyboard button to hide or show them.
+- **Hidden Buttons**: Press `h` to hide or show the buttons at the top. All shortcuts still work without them, and `Tab` brings them back for as long as you use it. This and the shortcut list are also in the settings, which follow what you choose with the keys once the carousel closes.
 - **Sort Order**: Click the sort button or press `s` to choose **Name**, **Newest**, **Last used**, **Largest**, **Colorful**, **Color** (like a rainbow) or **Shuffle**. The choice is remembered, and Shuffle makes a new order each time the carousel opens.
 - **Per-Monitor Wallpapers**: With more than one monitor, choose which one to change with the monitor button, or press `m` to cycle through them.
 - **Undo**: Press `u` or click the undo button to go back to the previous wallpaper, up to 10 changes. The notification shown after a change has an **Undo** button too.
@@ -73,6 +74,8 @@ Configure Wallpaper Widget in **Settings -> Plugins -> Wallpaper Widget**:
 | `notify_on_change` | `bool` | `true` | Send a desktop notification whenever the wallpaper is switched. |
 | `osd_on_change` | `bool` | `false` | Briefly show the wallpaper name in Noctalia's on-screen popup whenever the wallpaper is switched, including by scrolling on the bar widget. |
 | `show_names` | `bool` | `true` | Show the name of the selected wallpaper below the carousel. |
+| `show_buttons` | `bool` | `true` | Show the buttons above the carousel. `h` changes it too. |
+| `show_shortcuts` | `bool` | `true` | Show the list of shortcuts below the carousel. `?` changes it too. |
 | `background_dim` | `int` | `35` | How much the screen behind the carousel is darkened, from 0 to 90 percent. |
 | `side_opacity` | `int` | `100` | How solid the pictures around the selected one are, from 20 to 100 percent. Lower values let your windows show through. |
 | `card_size` | `int` | `100` | Size of the pictures, from 60 to 125 percent. |

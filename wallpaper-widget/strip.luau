@@ -687,6 +687,7 @@ local function mainButtons()
 end
 
 local function bar(buttons)
+  if #buttons == 0 then return ui.box({ key = "bar", width = 1, height = BAR_HEIGHT }) end
   local items = {}
   for _, button in ipairs(buttons) do
     table.insert(items, button.action and barButton(button) or barGap(button.key, GROUP_GAP))
@@ -963,7 +964,7 @@ local function hintTag(hints)
     }))
   end
   return slantedLabel({ key = "tag", height = HINT_HEIGHT, padding = 18, fill = BAR_FILL }, {
-    ui.row({ key = "hints", align = "center", gap = 16 }, items),
+    ui.row({ key = "hints", align = "center", gap = screenWidth < 1400 and 9 or 16 }, items),
   })
 end
 
@@ -988,6 +989,7 @@ local function hintBar()
   add(#view.outputs > 1, "m", "monitor")
   add(true, "v", "layout")
   add(view.canUndo, "u", "undo")
+  add(true, "h", view.showButtons and "hide_buttons" or "show_buttons")
   add(true, tr("hints.escape"), "close")
 
   return ui.row({ key = "hint-bar", align = "center", justify = "center", height = HINT_HEIGHT, clip = true }, {
@@ -1097,6 +1099,10 @@ render = function()
     return
   end
   local buttons = mainButtons()
+  -- Tab brings hidden buttons back for as long as it is used.
+  local showButtons = view.showButtons or view.tabSteps ~= nil
+  -- What is typed shows in the first one.
+  if not showButtons then buttons = view.searching and { buttons[1] } or {} end
   local children = { buttonName(buttons), bar(buttons) }
   local barStops = takeDrawnStops()
   local row = (#paths > 0 or view.row ~= "look") and ROWS[view.row]
@@ -1112,6 +1118,7 @@ render = function()
 
   local oldStops = tabStops
   setTabStops(barStops, rowStops, takeDrawnStops())
+  if not showButtons then tabStops = {} end
   if view.tabSteps and view.tabSteps ~= tabSteps then
     followTab()
     render()

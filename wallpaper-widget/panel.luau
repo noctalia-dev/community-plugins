@@ -4,12 +4,12 @@
 local analysis = require("./analysis.luau")
 local carousel = require("./carousel.luau")
 local filters = require("./filters.luau")
-local hints = require("./hints.luau")
 local layouts = require("./layouts.luau")
 local looks = require("./looks.luau")
 local sorting = require("./sorting.luau")
 local switcher = require("./switcher.luau")
 local thumbnails = require("./thumbnails.luau")
+local visibility = require("./visibility.luau")
 
 local LAYER_ID = "strip"
 local FADE_OUT_SECONDS = "0.16"
@@ -21,6 +21,7 @@ local listRevision = 0
 local jumpRevision = 0
 local openToken = 0
 local pressCount = 0
+local opensSettings = false -- once closed
 -- How far Tab has moved along the buttons, or nil while the keys go to the wallpapers. The strip
 -- knows the buttons and which one that is.
 local tabSteps = nil
@@ -62,7 +63,8 @@ local function publish()
     isDarkByDefault = carousel.row == "look" and looks.isDarkByDefault(),
     analyzed = analysis.checked,
     toAnalyze = analysis.total,
-    showHints = hints.shown(),
+    showButtons = visibility.shown("show_buttons"),
+    showHints = visibility.shown("show_shortcuts"),
     searching = carousel.searching,
     query = carousel.query,
     sortMode = sorting.mode(),
@@ -98,8 +100,8 @@ carousel.setHooks({
   jump = function() jumpRevision = jumpRevision + 1 end,
 })
 
-local function toggleHints()
-  hints.toggle()
+local function toggle(key)
+  visibility.toggle(key)
   render()
 end
 
@@ -130,14 +132,19 @@ noctalia.state.watch("strip-click", function(click)
   elseif click.action == "clear" then
     carousel.clearRow(click.value)
   elseif click.action == "settings" then
-    noctalia.openSettings()
+    if visibility.isSaved() then
+      noctalia.openSettings()
+    else
+      opensSettings = true
+      panel.close()
+    end
   elseif click.action == "folder" then
     -- The same folder again goes back to all.
     carousel.setFolder(click.value ~= "" and click.value ~= carousel.folder and click.value or nil)
   elseif click.action == "color" or click.action == "shape" or click.action == "size" then
     carousel.toggleFilter(click.action, click.value)
   elseif click.action == "hints" then
-    toggleHints()
+    toggle("show_shortcuts")
   elseif click.action == "sort" then
     carousel.setSortMode(click.value)
   elseif click.action == "output" then
@@ -188,7 +195,9 @@ function onKey(chord, pressed, repeated)
     render()
   end
   if not carousel.isPreviewing and (chord == "question" or chord == "shift+question") then
-    if not repeated then toggleHints() end
+    if not repeated then toggle("show_shortcuts") end
+  elseif not carousel.isPreviewing and chord == "h" then
+    if not repeated then toggle("show_buttons") end
   else
     carousel.handleKey(chord, repeated)
   end
@@ -206,23 +215,31 @@ end
 function onOpen(_context)
   openToken = openToken + 1
   tabSteps = nil
+  opensSettings = false
   carousel.open()
   noctalia.layer.show(LAYER_ID)
+end
+
+local function finishClosing()
+  noctalia.layer.hide(LAYER_ID)
+  visibility.save(opensSettings)
+  opensSettings = false
 end
 
 function onClose()
   carousel.close()
   publish()
   if noctalia.getSetting("shell.animation.enabled") == false then
-    noctalia.layer.hide(LAYER_ID)
+    finishClosing()
     return
   end
   local token = openToken
   local isWaiting = noctalia.runAsync({ "sleep", FADE_OUT_SECONDS }, function()
-    if token == openToken and not carousel.isOpen then noctalia.layer.hide(LAYER_ID) end
+    if token == openToken and not carousel.isOpen then finishClosing() end
   end)
   -- Left open, it would take every click.
-  if not isWaiting then noctalia.layer.hide(LAYER_ID) end
+  if not isWaiting then finishClosing() end
 end
 
+switcher.keepAs("undo")
 carousel.load()

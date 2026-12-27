@@ -46,6 +46,20 @@ description_key = "settings.show_names.description"
 default = true
 
 [[setting]]
+key = "show_buttons"
+type = "bool"
+label_key = "settings.show_buttons.label"
+description_key = "settings.show_buttons.description"
+default = true
+
+[[setting]]
+key = "show_shortcuts"
+type = "bool"
+label_key = "settings.show_shortcuts.label"
+description_key = "settings.show_shortcuts.description"
+default = true
+
+[[setting]]
 key = "background_dim"
 type = "int"
 label_key = "settings.background_dim.label"
@@ -147,7 +161,7 @@ layer = "top"
 # The strip layer reports clicks beside the cards; to the host every click on it is outside.
 dismiss_on_outside_click = false
 keyboard_focus = "exclusive"
-capture_keys = ["Left", "Right", "Up", "Down", "Return", "Space", "slash", "shift+slash", "question", "shift+question", "Delete", "Tab", "shift+Tab", "shift+ISO_Left_Tab", "d", "f", "i", "l", "m", "p", "s", "t", "u", "v"]
+capture_keys = ["Left", "Right", "Up", "Down", "Return", "Space", "slash", "shift+slash", "question", "shift+question", "Delete", "Tab", "shift+Tab", "shift+ISO_Left_Tab", "d", "f", "h", "i", "l", "m", "p", "s", "t", "u", "v"]
 
 [[layer]]
 id = "strip"

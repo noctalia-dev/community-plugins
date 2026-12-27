@@ -6,6 +6,27 @@ local switcher = {}
 local MAX_UNDO_ENTRIES = 10
 local undoEntries = {}
 local lastUndoId = 0
+local stateKey = nil
+
+local function keep()
+  if not stateKey then return end
+  local list = {}
+  for id = lastUndoId - MAX_UNDO_ENTRIES + 1, lastUndoId do
+    if undoEntries[id] then table.insert(list, { id = id, entries = undoEntries[id] }) end
+  end
+  noctalia.state.set(stateKey, { lastId = lastUndoId, list = list })
+end
+
+-- Keeps what can be undone when this entry starts over, which it does when a setting changes.
+function switcher.keepAs(key)
+  stateKey = key
+  local kept = noctalia.state.get(key)
+  if not kept then return end
+  lastUndoId = kept.lastId
+  for _, item in ipairs(kept.list) do
+    undoEntries[item.id] = item.entries
+  end
+end
 
 -- The wallpaper of every output, taken before a change so that it can be undone.
 function switcher.snapshot()
@@ -44,6 +65,7 @@ function switcher.remember(before)
   lastUndoId = lastUndoId + 1
   undoEntries[lastUndoId] = before
   undoEntries[lastUndoId - MAX_UNDO_ENTRIES] = nil
+  keep()
   return lastUndoId
 end
 
@@ -104,6 +126,7 @@ function switcher.handleAction(id, context)
   local before = undoId and undoEntries[undoId]
   if id ~= "undo" or not before then return false end
   undoEntries[undoId] = nil
+  keep()
   restore(before)
   return true
 end
