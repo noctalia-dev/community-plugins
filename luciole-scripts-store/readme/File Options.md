@@ -73,6 +73,17 @@ conversions skip a file whose target name already exists.
   - **Convert file format** asks for an `ffmpeg` muxer that writes a single
     file and writes `<name>.<extension>`. Multi-file and streaming muxers are not
     offered, so the collision check guards every file FFmpeg can write.
+  - **Convert video codec** asks for the target codec and lists only encoders
+    the installed FFmpeg provides. **H.264** writes `<name>-h264.mp4` and
+    **H.265 / HEVC** writes `<name>-h265.mp4`, both with AAC audio. **VP9** and
+    **AV1** write `<name>-vp9.webm` and `<name>-av1.webm` with Opus audio
+    (falling back to Vorbis when needed). A numbered suffix is added if the
+    result name is taken.
+  - **Convert audio codec** transcodes the video's audio track while copying
+    the video stream unchanged. It offers **AAC**, **Opus**, **MP3**, **FLAC**,
+    and **Vorbis** encoders available in the installed FFmpeg, and writes
+    `<name>-<codec>.mkv` (`-aac`, `-opus`, `-mp3`, `-flac`, or `-vorbis`).
+    Existing result names get a numbered suffix.
 - **Audio** asks for an `ffmpeg` format that writes a single file and writes
   `<name>.<extension>`.
 - A conversion is skipped when its target file already exists; nothing is
@@ -144,8 +155,9 @@ Selecting only folders opens a smaller menu:
 
 Results stay next to their source. The common suffixes are `-compressed`,
 `-ocr`, `-extract`, `-rotated`, `-cropped`, `-resized`, `-pages`, `-images`,
-and `merged`; numbered variants such as `merged-2.pdf` are used instead of
-overwriting. **Rotate images** is the exception: it replaces the original path
+and `merged`; video/audio codec conversions add the codec name (`-h264`,
+`-h265`, `-vp9`, `-av1`, `-aac`, `-opus`, `-mp3`, `-flac`, or `-vorbis`).
+Numbered variants such as `merged-2.pdf` are used instead of overwriting. **Rotate images** is the exception: it replaces the original path
 and keeps its mode.
 
 ## Removing originals

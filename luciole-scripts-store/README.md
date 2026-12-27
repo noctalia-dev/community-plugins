@@ -66,7 +66,9 @@ that is linked here.
   Shift+arrow resizing, draggable handles with move/resize cursors, aspect-ratio
   presets, and batch reuse for same-size images; **Resize images** offers
   percentage, max-long-edge, and exact-size presets; merge-order grids prepare
-  thumbnails in parallel with a progress notification.
+  thumbnails in parallel with a progress notification. Video Tools can also
+  transcode to H.264/H.265/VP9/AV1 video codecs or AAC/Opus/MP3/FLAC/Vorbis
+  audio codecs, listing only codecs the installed FFmpeg supports.
   Dependencies: `sh`, core file utilities (`find`, `file`, `stat`, `mktemp`,
   `setsid`), `noctalia`, and `busctl`. Actions additionally use ImageMagick
   (`magick`/`convert`), `img2pdf`, `ffmpeg`/`ffprobe`, `qpdf`, `pdfinfo`, `gs`,

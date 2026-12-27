@@ -430,6 +430,12 @@ ext_for() {
   [ -n "$e" ] && echo "$e" || echo "$1"
 }
 
+# has_av_encoder <name>: check the ffmpeg -encoders list loaded for media
+# actions, so codec menus only offer encoders this FFmpeg build provides.
+has_av_encoder() {
+  printf '%s\n' "$av_encoders" | grep -Fxq -- "$1"
+}
+
 convert_av() {
   prog=$(mktemp)
   dur=$(ffprobe -v error -show_entries format=duration -of csv=p=0 "$1" 2>/dev/null)
@@ -2730,17 +2736,140 @@ if [ "$has_vid" = 1 ] || [ "$has_aud" = 1 ]; then
     | awk '$1 ~ /^D?E$/ && $2 !~ /,/ { print $2 }' \
     | grep -vxE 'dash|fifo|hds|hls|image2|image2pipe|segment|smoothstreaming|tee|webm_chunk|webm_dash_manifest|ffmetadata|framecrc|framehash|framemd5|hash|md5|streamhash|null|rtp|rtp_mpegts|rtsp|sap|whip' \
     | sort -u)
+  av_encoders=$(ffmpeg -hide_banner -encoders 2>/dev/null \
+    | awk '$1 ~ /^[VA]/ { print $2 }' | sort -u)
+
+  codec_video_options=""
+  if has_av_encoder libx264; then
+    codec_video_options="H.264"
+  fi
+  if has_av_encoder libx265; then
+    codec_video_options="${codec_video_options:+$codec_video_options
+}H.265 / HEVC"
+  fi
+  if has_av_encoder libvpx-vp9; then
+    codec_video_options="${codec_video_options:+$codec_video_options
+}VP9"
+  fi
+  if has_av_encoder libsvtav1 || has_av_encoder libaom-av1; then
+    codec_video_options="${codec_video_options:+$codec_video_options
+}AV1"
+  fi
+
+  codec_audio_options=""
+  if has_av_encoder aac; then
+    codec_audio_options="AAC"
+  fi
+  if has_av_encoder libopus || has_av_encoder opus; then
+    codec_audio_options="${codec_audio_options:+$codec_audio_options
+}Opus"
+  fi
+  if has_av_encoder libmp3lame; then
+    codec_audio_options="${codec_audio_options:+$codec_audio_options
+}MP3"
+  fi
+  if has_av_encoder flac; then
+    codec_audio_options="${codec_audio_options:+$codec_audio_options
+}FLAC"
+  fi
+  if has_av_encoder libvorbis || has_av_encoder vorbis; then
+    codec_audio_options="${codec_audio_options:+$codec_audio_options
+}Vorbis"
+  fi
 
   if [ "$has_vid" = 1 ]; then
-    video_action=$(pick video-tool-usage "Video Tools" "Compress
-Convert file format") || exit 0
-    if [ "$video_action" = "Compress" ]; then
-      video_mode="compress"
-    else
-      video_mode="convert"
-      video_fmt=$(pick video-format-usage "Convert Video to" "$av_formats") || exit 0
-      [ -n "$video_fmt" ] && video_ext=$(ext_for "$video_fmt")
-    fi
+    video_actions="Compress
+Convert file format"
+    [ -n "$codec_video_options" ] && video_actions="$video_actions
+Convert video codec"
+    [ -n "$codec_audio_options" ] && video_actions="$video_actions
+Convert audio codec"
+    video_action=$(pick video-tool-usage "Video Tools" "$video_actions") || exit 0
+    case "$video_action" in
+      "Compress")
+        video_mode="compress"
+        ;;
+      "Convert file format")
+        video_mode="convert"
+        video_fmt=$(pick video-format-usage "Convert Video to" "$av_formats") || exit 0
+        [ -n "$video_fmt" ] && video_ext=$(ext_for "$video_fmt")
+        ;;
+      "Convert video codec")
+        video_mode="video-codec"
+        video_codec=$(pick video-codec-usage "Video Codec" "$codec_video_options") || exit 0
+        [ -n "$video_codec" ] || exit 0
+        case "$video_codec" in
+          "H.264")
+            video_codec_slug=h264; video_codec_fmt=mp4; video_codec_ext=mp4
+            video_codec_args="-c:v libx264 -crf 23 -preset medium -pix_fmt yuv420p"
+            video_codec_audio_args="-c:a aac -b:a 192k -movflags +faststart"
+            ;;
+          "H.265 / HEVC")
+            video_codec_slug=h265; video_codec_fmt=mp4; video_codec_ext=mp4
+            video_codec_args="-c:v libx265 -crf 28 -preset medium -pix_fmt yuv420p -tag:v hvc1"
+            video_codec_audio_args="-c:a aac -b:a 192k -movflags +faststart"
+            ;;
+          "VP9"|"AV1")
+            if [ "$video_codec" = "VP9" ]; then
+              video_codec_slug=vp9
+              video_codec_args="-c:v libvpx-vp9 -crf 32 -b:v 0 -deadline good -cpu-used 2 -row-mt 1"
+            else
+              video_codec_slug=av1
+              if has_av_encoder libsvtav1; then
+                video_codec_args="-c:v libsvtav1 -crf 30 -preset 8 -pix_fmt yuv420p"
+              else
+                video_codec_args="-c:v libaom-av1 -crf 30 -b:v 0 -cpu-used 4 -row-mt 1"
+              fi
+            fi
+            video_codec_fmt=webm; video_codec_ext=webm
+            if has_av_encoder libopus; then
+              video_codec_audio_args="-c:a libopus -b:a 160k"
+            elif has_av_encoder opus; then
+              video_codec_audio_args="-c:a opus -b:a 160k"
+            elif has_av_encoder libvorbis; then
+              video_codec_audio_args="-c:a libvorbis -q:a 5"
+            else
+              video_codec_audio_args="-c:a vorbis -q:a 5"
+            fi
+            ;;
+          *) exit 0 ;;
+        esac
+        ;;
+      "Convert audio codec")
+        video_mode="audio-codec"
+        video_audio_codec=$(pick video-audio-codec-usage "Audio Codec" "$codec_audio_options") || exit 0
+        [ -n "$video_audio_codec" ] || exit 0
+        case "$video_audio_codec" in
+          "AAC")
+            video_audio_slug=aac; video_audio_args="-c:a aac -b:a 192k"
+            ;;
+          "Opus")
+            video_audio_slug=opus
+            if has_av_encoder libopus; then
+              video_audio_args="-c:a libopus -b:a 160k"
+            else
+              video_audio_args="-c:a opus -b:a 160k"
+            fi
+            ;;
+          "MP3")
+            video_audio_slug=mp3; video_audio_args="-c:a libmp3lame -b:a 192k"
+            ;;
+          "FLAC")
+            video_audio_slug=flac; video_audio_args="-c:a flac"
+            ;;
+          "Vorbis")
+            video_audio_slug=vorbis
+            if has_av_encoder libvorbis; then
+              video_audio_args="-c:a libvorbis -q:a 5"
+            else
+              video_audio_args="-c:a vorbis -q:a 5"
+            fi
+            ;;
+          *) exit 0 ;;
+        esac
+        ;;
+      *) exit 0 ;;
+    esac
   fi
   if [ "$has_aud" = 1 ]; then
     audio_fmt=$(pick audio-format-usage "Convert Audio to" "$av_formats") || exit 0
@@ -2750,15 +2879,29 @@ Convert file format") || exit 0
   converted_n=0; skip_n=0; fail_n=0; i=0
   for f in "$@"; do
     kind=$(kind_of "$f")
-    compress_now=0
+    compress_now=0; codec_now=0; extra_opts=""
     if [ "$kind" = video ]; then
-      if [ "$video_mode" = "compress" ]; then
-        fmt=mp4; ext=mp4; vn=""; compress_now=1
-      else
-        fmt=$video_fmt; ext=$video_ext; vn=""
-      fi
+      case "$video_mode" in
+        compress)
+          fmt=mp4; ext=mp4; compress_now=1
+          ;;
+        convert)
+          fmt=$video_fmt; ext=$video_ext
+          ;;
+        video-codec)
+          fmt=$video_codec_fmt; ext=$video_codec_ext; codec_now=1
+          extra_opts="$video_codec_args $video_codec_audio_args"
+          ;;
+        audio-codec)
+          fmt=matroska; ext=mkv; codec_now=1
+          extra_opts="-c:v copy $video_audio_args"
+          ;;
+        *)
+          continue
+          ;;
+      esac
     elif [ "$kind" = audio ]; then
-      fmt=$audio_fmt; ext=$audio_ext; vn="-vn"
+      fmt=$audio_fmt; ext=$audio_ext; extra_opts="-vn"
     else
       continue
     fi
@@ -2769,6 +2912,11 @@ Convert file format") || exit 0
 
     if [ "$compress_now" = 1 ]; then
       out=$(unique_file "$dir/$(file_stem "$f")-compressed.mp4") \
+        || { fail_n=$((fail_n + 1)); continue; }
+    elif [ "$codec_now" = 1 ]; then
+      codec_suffix=$video_codec_slug
+      [ "$video_mode" = "audio-codec" ] && codec_suffix=$video_audio_slug
+      out=$(unique_file "$dir/$(file_stem "$f")-$codec_suffix.$ext") \
         || { fail_n=$((fail_n + 1)); continue; }
     else
       out="$dir/$(file_stem "$f").$ext"
@@ -2790,7 +2938,7 @@ Convert file format") || exit 0
     else
       av_verb="Converting"
       progress $(( (i - 1) * 100 / $# )) "Converting $i" "${f##*/}"
-      convert_av "$f" "$fmt" "$out" "$i" "$#" "$vn"
+      convert_av "$f" "$fmt" "$out" "$i" "$#" "$extra_opts"
     fi
     rc=$?
 
