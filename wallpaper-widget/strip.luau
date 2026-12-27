@@ -8,7 +8,7 @@ local scene = require("./scene.luau")
 local tabs = require("./tabs.luau")
 local texts = require("./texts.luau")
 
-local TALLEST_ROW = 2 * scene.BAR_HEIGHT + buttons.GAP -- the one for themes
+local TALLEST_ROW = 2 * scene.BAR_HEIGHT + buttons.GAP -- one with two lines
 local SLIDE_TIME_MS = 80
 local FADE_TIME_MS = 45
 local TURN_TIME_MS = 70
@@ -48,7 +48,7 @@ local function render()
   if not showButtons then barButtons = scene.view.searching and { barButtons[1] } or {} end
   local children = { buttons.names(barButtons), rows.main(barButtons) }
   local barStops = tabs.takeDrawn()
-  local row = rows.open()
+  local row, isTall = rows.open()
   if row then table.insert(children, row) end
   local rowStops = tabs.takeDrawn()
   if not hasCards then
@@ -66,7 +66,7 @@ local function render()
   -- Makes up for the row, so that the buttons at the top stay where they are when one opens.
   if not row then
     table.insert(children, ui.box({ key = "row-room", width = 1, height = TALLEST_ROW }))
-  elseif scene.view.row ~= "look" then
+  elseif not isTall then
     table.insert(children, ui.box({ key = "row-room", width = 1, height = TALLEST_ROW - scene.BAR_HEIGHT - scene.ROW_GAP }))
   end
   layer.render(ui.column({

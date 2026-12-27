@@ -53,6 +53,7 @@ local function publish()
     layout = layouts.current(),
     filterOptions = carousel.filterOptions,
     filters = filters.choice,
+    filterKind = carousel.filterKind,
     isFiltering = filters.active(),
     back = carousel.back(),
     isPreviewing = carousel.isPreviewing,
@@ -143,6 +144,8 @@ noctalia.state.watch("strip-click", function(click)
     carousel.setFolder(click.value ~= "" and click.value ~= carousel.folder and click.value or nil)
   elseif click.action == "color" or click.action == "shape" or click.action == "size" then
     carousel.toggleFilter(click.action, click.value)
+  elseif click.action == "filter-kind" then
+    carousel.toggleFilterKind(click.value)
   elseif click.action == "hints" then
     toggle("show_shortcuts")
   elseif click.action == "sort" then

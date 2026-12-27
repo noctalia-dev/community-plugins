@@ -26,6 +26,7 @@ local carousel = {
   -- "monitor" or "layout"
   -- What the row for the theme offers: "wallpaper", colors made from the wallpaper, or "themes".
   paletteKind = "wallpaper",
+  filterKind = nil, -- whose choices the row for filters shows: "shape" or "size"
   themePage = 1,
   backOf = nil, -- path of the wallpaper whose card shows its back
   copied = nil, -- what was copied from the back: "file" or "path"
@@ -235,6 +236,11 @@ end
 -- Without an image tool nothing is known about the wallpapers.
 function carousel.canFilter()
   return #carousel.all > 0 and thumbnails.tool() ~= nil
+end
+
+function carousel.toggleFilterKind(kind)
+  carousel.filterKind = if carousel.filterKind == kind then nil else kind
+  hooks.render()
 end
 
 function carousel.toggleFilter(kind, value)
@@ -610,6 +616,7 @@ function carousel.open()
   carousel.query = ""
   carousel.folder = nil
   carousel.row = nil
+  carousel.filterKind = nil
   carousel.isPreviewing = false
   turnToFront()
   filters.clear()

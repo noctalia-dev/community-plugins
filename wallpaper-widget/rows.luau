@@ -177,20 +177,42 @@ local function folderBar()
   return buttons.row("folder-bar", choiceButtons("folder", scene.view.folders, scene.view.folder))
 end
 
+local function filterButton(kind, value)
+  return buttons.button({
+    key = kind .. "-" .. value,
+    action = kind,
+    value = value,
+    swatch = kind == "color" and scene.SWATCHES[value] or nil,
+    text = kind ~= "color" and tr("filters." .. value) or nil,
+    selected = scene.view.filters[kind] == value,
+  })
+end
+
+-- The colors, and a button each for shape and size, which opens its choices below.
 local function filterBar()
-  local items = {}
-  for _, kind in ipairs({ "color", "shape", "size" }) do
-    local options = scene.view.filterOptions[kind]
-    if #options > 0 and #items > 0 then table.insert(items, buttons.gap(kind .. "-gap")) end
-    for _, value in ipairs(options) do
+  local options = scene.view.filterOptions
+  local items, choices = {}, {}
+  for _, color in ipairs(options.color) do
+    table.insert(items, filterButton("color", color))
+  end
+  if #items > 0 and #options.shape + #options.size > 0 then table.insert(items, buttons.gap("group-gap")) end
+  for _, kind in ipairs({ "shape", "size" }) do
+    if #options[kind] > 0 then
+      local isOpen = scene.view.filterKind == kind
+      local chosen = scene.view.filters[kind]
       table.insert(items, buttons.button({
-        key = kind .. "-" .. value,
-        action = kind,
-        value = value,
-        swatch = kind == "color" and scene.SWATCHES[value] or nil,
-        text = kind ~= "color" and tr("filters." .. value) or nil,
-        selected = scene.view.filters[kind] == value,
+        key = "kind-" .. kind,
+        action = "filter-kind",
+        value = kind,
+        text = tr("filters." .. (chosen or kind)),
+        endGlyph = isOpen and "chevron-up" or "chevron-down",
+        isActive = chosen ~= nil,
+        isShown = isOpen,
       }))
+      -- Tab reaches them right after their button.
+      for _, value in ipairs(isOpen and options[kind] or {}) do
+        table.insert(choices, filterButton(kind, value))
+      end
     end
   end
   if scene.view.analyzed < scene.view.toAnalyze or scene.view.toAnalyze == 0 then
@@ -206,7 +228,9 @@ local function filterBar()
   end
   table.insert(items, buttons.gap("clear-gap"))
   table.insert(items, buttons.clear("filters", not scene.view.isFiltering))
-  return buttons.row("filter-bar", items)
+  local bar = buttons.row("filter-bar", items)
+  if #choices == 0 then return bar end
+  return ui.column({ key = "filter-bars", gap = buttons.GAP }, { bar, buttons.row("choice-bar", choices) }), true
 end
 
 -- Stands in for the colors of a style until they are known.
@@ -290,7 +314,7 @@ local function lookBar()
       }),
     }),
   }))
-  return ui.column({ key = "look-bars", gap = buttons.GAP }, { buttons.row("mode-bar", choices), buttons.row("palette-bar", items) })
+  return ui.column({ key = "look-bars", gap = buttons.GAP }, { buttons.row("mode-bar", choices), buttons.row("palette-bar", items) }), true
 end
 
 local ROWS = {
@@ -302,11 +326,12 @@ local ROWS = {
   layout = layoutBar,
 }
 
--- The open row, or nil.
+-- The open row and whether it takes two lines, or nil.
 function rows.open()
   local name = scene.view.row
   local draw = (#scene.paths > 0 or name ~= "look") and ROWS[name]
-  return draw and draw() or nil
+  if not draw then return nil end
+  return draw()
 end
 
 return rows

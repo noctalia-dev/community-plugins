@@ -21,6 +21,8 @@
     "checking": "Checking {done} / {total}",
     "landscape": "Landscape",
     "portrait": "Portrait",
+    "shape": "Shape",
+    "size": "Size",
     "ultrawide": "Ultrawide"
   },
   "hints": {
