@@ -115,16 +115,23 @@ end
 -- A static inventory and a dynamic floor cannot both apply, so choosing one
 -- clears the other rather than letting Umbriel reject the pair.
 local function workspaceControls(output)
-  local static = tonumber(value(output, "workspaces", ""))
-  local modes = { tr("field.dynamic"), tr("field.static") }
-  local mode = static ~= nil and modes[2] or modes[1]
+  local raw = value(output, "workspaces")
+  local modes = { tr("field.dynamic"), tr("field.static"), tr("field.global") }
+  local mode = modes[1]
+  if raw == "global" then
+    mode = modes[3]
+  elseif tonumber(raw) ~= nil then
+    mode = modes[2]
+  end
 
   return {
     controls.control(tr("field.workspaces_mode"), controls.chips(modes, mode, function(picked)
-      if picked == modes[2] then
-        commit(output, { workspaces = tostring(STATIC_DEFAULT), min_workspaces = false })
-      else
+      if picked == modes[1] then
         commit(output, { workspaces = false })
+      elseif picked == modes[2] then
+        commit(output, { workspaces = tostring(STATIC_DEFAULT), min_workspaces = false })
+      elseif picked == modes[3] then
+        commit(output, { workspaces = string.format("%q", "global"), min_workspaces = false })
       end
     end)),
     enumControl(output, "workspace_axis", AXIS, "vertical"),
