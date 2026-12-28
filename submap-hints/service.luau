@@ -31,7 +31,7 @@ local function showKeybinds(name)
     end
     local binds = if result.exitCode == 0 then noctalia.json.decode(result.stdout) else nil
     if type(binds) ~= "table" then
-      noctalia.log("submap-bar: could not read keybinds: " .. tostring(result.stderr))
+      noctalia.log("submap-hints: could not read keybinds: " .. tostring(result.stderr))
       noctalia.layer.hide("bar")
       return
     end
@@ -63,9 +63,9 @@ if noctalia.compositor.name() == "umbriel" then
     elseif event == "reset" then
       apply(nil)
     elseif event == "error" then
-      noctalia.log("submap-bar: " .. tostring(data))
+      noctalia.log("submap-hints: " .. tostring(data))
     end
   end)
 else
-  noctalia.log("submap-bar: Umbriel is not the running compositor, nothing to do")
+  noctalia.log("submap-hints: Umbriel is not the running compositor, nothing to do")
 end

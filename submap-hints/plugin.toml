@@ -1,9 +1,9 @@
-# Submap Bar - a bar at the top, center or bottom of the screen that appears while an Umbriel
+# Submap Hints - a bar at the top, center or bottom of the screen that appears while an Umbriel
 # keybind submap is active and shows the text you configured for it.
 
-id = "local/submap-bar"
-name = "Submap Bar"
-version = "1.4.0"
+id = "local/submap-hints"
+name = "Submap Hints"
+version = "1.5.0"
 plugin_api = 54
 author = "local"
 license = "MIT"
