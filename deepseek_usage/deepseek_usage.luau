@@ -13,6 +13,30 @@ local CURRENCY_SYMBOLS = {
   JPY = "¥",
 }
 
+-- Sort wallets by total_balance descending; entries without a numeric
+-- total_balance are dropped. Returns { { currency, total_balance } }.
+local function sortWalletsByBalance(balanceInfos: any): { { currency: string, total_balance: number } }
+  local wallets = {}
+  if type(balanceInfos) ~= "table" then
+    return wallets
+  end
+  for _, info in ipairs(balanceInfos) do
+    if type(info) == "table" then
+      local total = tonumber(info.total_balance)
+      if total ~= nil then
+        table.insert(wallets, {
+          currency = info.currency or "USD",
+          total_balance = total,
+        })
+      end
+    end
+  end
+  table.sort(wallets, function(a, b)
+    return a.total_balance > b.total_balance
+  end)
+  return wallets
+end
+
 local function formatBalance(balance: number?, currency: string?): string
   if balance == nil then
     return "--.--"
@@ -29,6 +53,7 @@ end
 local state = {
   balance = nil :: number?,
   currency = "USD",
+  wallets = {} :: { { currency: string, total_balance: number } },
   lastUpdated = nil :: string?,
   errorMsg = nil :: string?,
   isFetching = false,
@@ -52,29 +77,29 @@ end
 local function recordBalanceSample(val: number)
   local dir = noctalia.pluginDataDir()
   if not dir then return end
-  
+
   local history = loadHistory()
   local now = os.time()
-  
+
   table.insert(history, { time = now, balance = val })
-  
+
   -- Keep only the latest N samples
   while #history > MAX_HISTORY_POINTS do
     table.remove(history, 1)
   end
-  
+
   local encoded = noctalia.json.encode(history, false)
   if encoded then
     noctalia.writeFile(dir .. "/" .. HISTORY_FILE, encoded)
   end
-  
+
   -- Share history state with panel
   noctalia.state.set("deepseek.history", history)
 end
 
 local function renderWidget()
   local apiKey = noctalia.getConfig("api_key") or ""
-  
+
   if apiKey == "" then
     barWidget.setGlyph("wallet")
     barWidget.setText(noctalia.tr("widget.no_key"))
@@ -84,13 +109,13 @@ local function renderWidget()
     })
     return
   end
-  
+
   if state.isFetching and state.balance == nil then
     barWidget.setGlyph("refresh")
     barWidget.setText(noctalia.tr("widget.loading"))
     return
   end
-  
+
   if state.errorMsg and state.balance == nil then
     barWidget.setGlyph("alert-circle")
     barWidget.setText(noctalia.tr("widget.error"))
@@ -99,19 +124,19 @@ local function renderWidget()
     })
     return
   end
-  
+
   local threshold = tonumber(noctalia.getConfig("low_balance_threshold")) or 2.0
   local balanceStr = formatBalance(state.balance, state.currency)
-  
+
   barWidget.setGlyph("wallet")
   barWidget.setText(balanceStr)
-  
+
   if state.balance ~= nil and state.balance < threshold then
     barWidget.setColor("error")
   else
     barWidget.setColor("primary")
   end
-  
+
   barWidget.setTooltip({
     { key = noctalia.tr("tooltip.balance"), value = balanceStr .. " " .. state.currency },
     { key = noctalia.tr("tooltip.last_updated"), value = state.lastUpdated or noctalia.tr("status.never") },
@@ -127,10 +152,10 @@ local function fetchSummary()
     renderWidget()
     return
   end
-  
+
   state.isFetching = true
   renderWidget()
-  
+
   noctalia.http({
     url = "https://api.deepseek.com/user/balance",
     method = "GET",
@@ -140,7 +165,7 @@ local function fetchSummary()
     },
   }, function(res)
     state.isFetching = false
-    
+
     if not res.ok then
       state.errorMsg = string.format("HTTP Transport Error (%d)", res.status)
       noctalia.notifyError("DeepSeek Usage", state.errorMsg)
@@ -148,7 +173,7 @@ local function fetchSummary()
       renderWidget()
       return
     end
-    
+
     if res.status ~= 200 then
       state.errorMsg = string.format("API Error (%d)", res.status)
       if res.status == 401 then
@@ -159,7 +184,7 @@ local function fetchSummary()
       renderWidget()
       return
     end
-    
+
     local parsed, err = noctalia.json.decode(res.body)
     if not parsed or type(parsed) ~= "table" then
       state.errorMsg = noctalia.tr("error.parse_failed")
@@ -167,17 +192,18 @@ local function fetchSummary()
       renderWidget()
       return
     end
-    
-    local balanceInfos = parsed.balance_infos
-    if balanceInfos and #balanceInfos > 0 then
-      local primaryWallet = balanceInfos[1]
-      state.currency = primaryWallet.currency or "USD"
-      state.balance = tonumber(primaryWallet.total_balance) or 0.0
+
+    local wallets = sortWalletsByBalance(parsed.balance_infos)
+    local primaryWallet = wallets[1]
+    if primaryWallet then
+      state.wallets = wallets
+      state.currency = primaryWallet.currency
+      state.balance = primaryWallet.total_balance
       state.errorMsg = nil
       state.lastUpdated = noctalia.formatTime("%H:%M:%S", os.time())
-      
+
       recordBalanceSample(state.balance)
-      
+
       -- Check low balance notification
       local threshold = tonumber(noctalia.getConfig("low_balance_threshold")) or 2.0
       if state.balance < threshold then
@@ -186,7 +212,7 @@ local function fetchSummary()
     else
       state.errorMsg = noctalia.tr("error.no_wallet")
     end
-    
+
     noctalia.state.set("deepseek.state", state)
     renderWidget()
   end)
