@@ -1,0 +1,8 @@
+{
+  "settings": {
+    "start_with_lorem": {
+      "label": "Start with \"Lorem ipsum\"",
+      "description": "Begin generated text with the classic \"Lorem ipsum dolor sit amet\" opening."
+    }
+  }
+}

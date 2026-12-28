@@ -1,0 +1,24 @@
+id = "hylu/lorem"
+name = "Lorem Ipsum"
+version = "0.1.0"
+plugin_api = 3
+author = "hylu"
+license = "MIT"
+dependencies = []
+icon = "square-letter-l"
+tags = ["launcher", "utility"]
+description = "Generate random lorem ipsum from the launcher and copy it to the clipboard."
+
+[[setting]]
+key = "start_with_lorem"
+type = "bool"
+label_key = "settings.start_with_lorem.label"
+description_key = "settings.start_with_lorem.description"
+default = true
+
+[[launcher_provider]]
+id = "lorem"
+entry = "lorem.luau"
+prefix = "lorem"
+glyph = "square-letter-l"
+include_in_global_search = false
