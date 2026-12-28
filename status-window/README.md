@@ -1,5 +1,7 @@
 # Status Window
 
+![Status Window](thumbnail.webp)
+
 A manhwa-style RPG `[ STATUS ]` HUD for Noctalia v5 that turns real-life daily quests, one-off tasks, and habits into level-ups, custom stat growth, a glowing spider radar chart, and a 16-week consistency heatmap.
 
 ## Plugin
