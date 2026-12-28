@@ -6,6 +6,13 @@ Noctalia plugin that adds a **top-bar active-task counter** and a panel where yo
 
 > Requires the Noctalia plugin API **v59+**.
 
+## Plugin
+
+| Field | Value |
+| --- | --- |
+| ID | `riodevelop/todotxt-on-panel` |
+| Entries | Bar widget: `tasks`; panel: `tasks-panel` |
+
 ## Features
 
 - **Top-bar widget** — a `clipboard`-glyph counter showing the number of active tasks

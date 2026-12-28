@@ -6,6 +6,8 @@ author       = "riodevelop"
 description  = "Manage a Todo.txt file: a top-bar active-task counter plus a panel to add, complete, and return tasks."
 tags         = ["bar", "productivity"]
 license      = "MIT"
+icon         = "checklist"
+dependencies = []
 
 [[setting]]
 key         = "file"
