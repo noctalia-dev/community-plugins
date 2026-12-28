@@ -1,0 +1,317 @@
+id = "ijosuec/moe-clock"
+name = "Moe Clock"
+version = "1.0.0"
+plugin_api = 43
+author = "ijosuec"
+license = "MIT"
+dependencies = []
+icon = "clock"
+description = "Retro digital desktop clock widget with 60 Moe-Counter sprite themes."
+tags = ["desktop", "clock", "fun", "animation"]
+
+[[setting]]
+key = "theme"
+type = "select"
+label_key = "settings.theme.label"
+description_key = "settings.theme.description"
+default = "moebooru"
+
+[[setting.options]]
+value = "3d-num"
+label_key = "settings.theme.options.3d-num"
+
+[[setting.options]]
+value = "ai-1"
+label_key = "settings.theme.options.ai-1"
+
+[[setting.options]]
+value = "asoul"
+label_key = "settings.theme.options.asoul"
+
+[[setting.options]]
+value = "booru-ffsr"
+label_key = "settings.theme.options.booru-ffsr"
+
+[[setting.options]]
+value = "booru-helltaker"
+label_key = "settings.theme.options.booru-helltaker"
+
+[[setting.options]]
+value = "booru-huggboo"
+label_key = "settings.theme.options.booru-huggboo"
+
+[[setting.options]]
+value = "booru-jaypee"
+label_key = "settings.theme.options.booru-jaypee"
+
+[[setting.options]]
+value = "booru-koe"
+label_key = "settings.theme.options.booru-koe"
+
+[[setting.options]]
+value = "booru-lewd"
+label_key = "settings.theme.options.booru-lewd"
+
+[[setting.options]]
+value = "booru-lisu"
+label_key = "settings.theme.options.booru-lisu"
+
+[[setting.options]]
+value = "booru-mjg"
+label_key = "settings.theme.options.booru-mjg"
+
+[[setting.options]]
+value = "booru-mof"
+label_key = "settings.theme.options.booru-mof"
+
+[[setting.options]]
+value = "booru-nandroid"
+label_key = "settings.theme.options.booru-nandroid"
+
+[[setting.options]]
+value = "booru-qualityhentais"
+label_key = "settings.theme.options.booru-qualityhentais"
+
+[[setting.options]]
+value = "booru-r6gdrawfriends"
+label_key = "settings.theme.options.booru-r6gdrawfriends"
+
+[[setting.options]]
+value = "booru-rfck"
+label_key = "settings.theme.options.booru-rfck"
+
+[[setting.options]]
+value = "booru-smtg"
+label_key = "settings.theme.options.booru-smtg"
+
+[[setting.options]]
+value = "booru-snyde"
+label_key = "settings.theme.options.booru-snyde"
+
+[[setting.options]]
+value = "booru-the-collection"
+label_key = "settings.theme.options.booru-the-collection"
+
+[[setting.options]]
+value = "booru-touhoulat"
+label_key = "settings.theme.options.booru-touhoulat"
+
+[[setting.options]]
+value = "booru-townofgravityfalls"
+label_key = "settings.theme.options.booru-townofgravityfalls"
+
+[[setting.options]]
+value = "booru-twifanartsfw"
+label_key = "settings.theme.options.booru-twifanartsfw"
+
+[[setting.options]]
+value = "booru-ve"
+label_key = "settings.theme.options.booru-ve"
+
+[[setting.options]]
+value = "booru-vivi"
+label_key = "settings.theme.options.booru-vivi"
+
+[[setting.options]]
+value = "booru-vp"
+label_key = "settings.theme.options.booru-vp"
+
+[[setting.options]]
+value = "booru-yuyuyui"
+label_key = "settings.theme.options.booru-yuyuyui"
+
+[[setting.options]]
+value = "bully"
+label_key = "settings.theme.options.bully"
+
+[[setting.options]]
+value = "capoo-1"
+label_key = "settings.theme.options.capoo-1"
+
+[[setting.options]]
+value = "capoo-2"
+label_key = "settings.theme.options.capoo-2"
+
+[[setting.options]]
+value = "cat-girls-yay"
+label_key = "settings.theme.options.cat-girls-yay"
+
+[[setting.options]]
+value = "e621"
+label_key = "settings.theme.options.e621"
+
+[[setting.options]]
+value = "eva"
+label_key = "settings.theme.options.eva"
+
+[[setting.options]]
+value = "food"
+label_key = "settings.theme.options.food"
+
+[[setting.options]]
+value = "gelbooru"
+label_key = "settings.theme.options.gelbooru"
+
+[[setting.options]]
+value = "gelbooru-h"
+label_key = "settings.theme.options.gelbooru-h"
+
+[[setting.options]]
+value = "green"
+label_key = "settings.theme.options.green"
+
+[[setting.options]]
+value = "kasuterura-1"
+label_key = "settings.theme.options.kasuterura-1"
+
+[[setting.options]]
+value = "kasuterura-2"
+label_key = "settings.theme.options.kasuterura-2"
+
+[[setting.options]]
+value = "kasuterura-3"
+label_key = "settings.theme.options.kasuterura-3"
+
+[[setting.options]]
+value = "kasuterura-4"
+label_key = "settings.theme.options.kasuterura-4"
+
+[[setting.options]]
+value = "kyun"
+label_key = "settings.theme.options.kyun"
+
+[[setting.options]]
+value = "love-and-deepspace"
+label_key = "settings.theme.options.love-and-deepspace"
+
+[[setting.options]]
+value = "miku"
+label_key = "settings.theme.options.miku"
+
+[[setting.options]]
+value = "minecraft"
+label_key = "settings.theme.options.minecraft"
+
+[[setting.options]]
+value = "moebooru"
+label_key = "settings.theme.options.moebooru"
+
+[[setting.options]]
+value = "moebooru-h"
+label_key = "settings.theme.options.moebooru-h"
+
+[[setting.options]]
+value = "morden-num"
+label_key = "settings.theme.options.morden-num"
+
+[[setting.options]]
+value = "nixietube-1"
+label_key = "settings.theme.options.nixietube-1"
+
+[[setting.options]]
+value = "nixietube-2"
+label_key = "settings.theme.options.nixietube-2"
+
+[[setting.options]]
+value = "normal-1"
+label_key = "settings.theme.options.normal-1"
+
+[[setting.options]]
+value = "normal-2"
+label_key = "settings.theme.options.normal-2"
+
+[[setting.options]]
+value = "original-new"
+label_key = "settings.theme.options.original-new"
+
+[[setting.options]]
+value = "original-old"
+label_key = "settings.theme.options.original-old"
+
+[[setting.options]]
+value = "rule34"
+label_key = "settings.theme.options.rule34"
+
+[[setting.options]]
+value = "shimeji"
+label_key = "settings.theme.options.shimeji"
+
+[[setting.options]]
+value = "shimmie2"
+label_key = "settings.theme.options.shimmie2"
+
+[[setting.options]]
+value = "sketch-1"
+label_key = "settings.theme.options.sketch-1"
+
+[[setting.options]]
+value = "sketch-2"
+label_key = "settings.theme.options.sketch-2"
+
+[[setting.options]]
+value = "yousa-ling"
+label_key = "settings.theme.options.yousa-ling"
+
+[[setting.options]]
+value = "yuki-catboy"
+label_key = "settings.theme.options.yuki-catboy"
+
+[[setting]]
+key = "use_24h"
+type = "bool"
+label_key = "settings.use_24h.label"
+description_key = "settings.use_24h.description"
+default = true
+
+[[setting]]
+key = "show_seconds"
+type = "bool"
+label_key = "settings.show_seconds.label"
+description_key = "settings.show_seconds.description"
+default = false
+
+[[setting]]
+key = "show_colon"
+type = "bool"
+label_key = "settings.show_colon.label"
+description_key = "settings.show_colon.description"
+default = true
+
+[[setting]]
+key = "blink_colon"
+type = "bool"
+label_key = "settings.blink_colon.label"
+description_key = "settings.blink_colon.description"
+default = true
+visible_when = { key = "show_colon", values = ["true"] }
+
+[[setting]]
+key = "sprite_height"
+type = "int"
+label_key = "settings.sprite_height.label"
+description_key = "settings.sprite_height.description"
+default = 140
+min = 24
+max = 360
+step = 4
+
+[[setting]]
+key = "sprite_spacing"
+type = "int"
+label_key = "settings.sprite_spacing.label"
+description_key = "settings.sprite_spacing.description"
+default = 4
+min = 0
+max = 48
+step = 1
+
+[[setting]]
+key = "show_background"
+type = "bool"
+label_key = "settings.show_background.label"
+description_key = "settings.show_background.description"
+default = false
+
+[[desktop_widget]]
+id = "clock"
+entry = "desktop_widget.luau"
