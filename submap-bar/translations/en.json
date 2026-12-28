@@ -1,0 +1,36 @@
+{
+  "settings": {
+    "submaps": {
+      "label": "Submaps",
+      "description": "Submap name and your own text for it. Put a key in [brackets] to draw it as a badge."
+    },
+    "show_name": {
+      "label": "Show submap name",
+      "description": "Show the submap name at the start of the bar."
+    },
+    "min_width": {
+      "label": "Minimum width",
+      "description": "The bar grows past this when the text needs more room."
+    },
+    "height": {
+      "label": "Height"
+    },
+    "margin_bottom": {
+      "label": "Bottom margin",
+      "description": "Gap between the bar and the screen edge."
+    },
+    "radius": {
+      "label": "Corner radius"
+    },
+    "font_size": {
+      "label": "Font size"
+    },
+    "opacity": {
+      "label": "Background opacity"
+    },
+    "auto": {
+      "label": "Automatic bars",
+      "description": "Build the bar from the Umbriel keybinds for submaps that have no text of their own."
+    }
+  }
+}

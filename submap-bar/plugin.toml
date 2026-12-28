@@ -1,0 +1,100 @@
+# Submap Bar - a bar at the bottom of the screen that appears while an Umbriel
+# keybind submap is active and shows the text you configured for it.
+
+id = "local/submap-bar"
+name = "Submap Bar"
+version = "1.1.0"
+plugin_api = 54
+author = "local"
+license = "MIT"
+dependencies = ["umbriel"]
+tags = ["umbriel", "bar", "utility"]
+icon = "keyboard"
+description = "Shows a bottom-centered bar with your own text while an Umbriel submap is active."
+
+[[setting]]
+key = "submaps"
+type = "string_map"
+label_key = "settings.submaps.label"
+description_key = "settings.submaps.description"
+# Keep this empty: an entry added in Settings replaces the whole default map.
+default = {}
+
+[[setting]]
+key = "auto"
+type = "bool"
+label_key = "settings.auto.label"
+description_key = "settings.auto.description"
+default = true
+
+[[setting]]
+key = "show_name"
+type = "bool"
+label_key = "settings.show_name.label"
+description_key = "settings.show_name.description"
+default = false
+
+[[setting]]
+key = "min_width"
+type = "int"
+label_key = "settings.min_width.label"
+description_key = "settings.min_width.description"
+default = 600
+min = 0
+max = 3840
+step = 10
+
+[[setting]]
+key = "height"
+type = "int"
+label_key = "settings.height.label"
+default = 40
+min = 24
+max = 120
+
+[[setting]]
+key = "margin_bottom"
+type = "int"
+label_key = "settings.margin_bottom.label"
+description_key = "settings.margin_bottom.description"
+default = 10
+min = 0
+max = 400
+
+[[setting]]
+key = "radius"
+type = "int"
+label_key = "settings.radius.label"
+default = 12
+min = 0
+max = 60
+
+[[setting]]
+key = "font_size"
+type = "int"
+label_key = "settings.font_size.label"
+default = 14
+min = 8
+max = 40
+
+[[setting]]
+key = "opacity"
+type = "double"
+label_key = "settings.opacity.label"
+default = 1.0
+min = 0.0
+max = 1.0
+step = 0.05
+
+[[service]]
+id = "service"
+entry = "service.luau"
+
+# Anchored to the bottom edge only, so the compositor centers it horizontally.
+[[layer]]
+id = "bar"
+entry = "bar.luau"
+layer = "overlay"
+anchors = ["bottom"]
+keyboard = "none"
+output = "focused"

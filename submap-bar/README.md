@@ -1,0 +1,31 @@
+# Submap Bar
+
+Shows a bar at the bottom center of the focused screen while an Umbriel submap is active.
+Needs Umbriel and a Noctalia version with plugin API 54 or newer.
+
+## Install
+
+1. Put this folder at `~/.local/share/noctalia/plugins/submap-bar/`.
+2. Run `noctalia msg plugins enable local/submap-bar`.
+
+## Configure
+
+Every submap gets a bar built from its Umbriel keybinds. Add your own text for a submap to
+replace the automatic one, or set `auto = false` to show only the submaps you listed.
+
+Use Settings > Plugins > Submap Bar (gear icon), or Noctalia's `config.toml`:
+
+```toml
+[plugin_settings."local/submap-bar"]
+auto = true
+min_width = 600
+height = 40
+margin_bottom = 10
+
+[plugin_settings."local/submap-bar".submaps]
+layouts = "[A] Scrolling [S] Master [D] Dwindle [F] Stacking [Esc] Cancel"
+resize = "[H] Narrower [L] Wider [Esc] Done"
+```
+
+The name on the left must match the submap name in Umbriel exactly. `[X]` is drawn as a
+key badge; everything else is plain text. Values changed in Settings take precedence over `config.toml`.
