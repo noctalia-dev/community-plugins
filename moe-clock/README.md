@@ -1,83 +1,49 @@
-# Moe Clock (Noctalia v5 Desktop Widget)
+# Moe Clock
 
-A retro digital desktop clock plugin for **Noctalia Shell v5** (Niri / Wayland) that renders the time using 60 sprite themes from [journey-ad/Moe-Counter](https://github.com/journey-ad/Moe-Counter).
+A retro digital desktop clock widget for Noctalia Shell v5 that renders the time using 60 sprite themes from [journey-ad/Moe-Counter](https://github.com/journey-ad/Moe-Counter) (ported from [kilobyt1/moe-clock-plasmoid](https://github.com/kilobyt1/moe-clock-plasmoid)).
 
-Ported from [kilobyt1/moe-clock-plasmoid](https://github.com/kilobyt1/moe-clock-plasmoid) (KDE Plasma 6) to Noctalia v5's Luau `[[desktop_widget]]` plugin architecture.
+## Plugin
 
----
+| Field | Value |
+| --- | --- |
+| ID | `ijosuec/moe-clock` |
+| Entries | Desktop widget: `clock` |
+
+## Usage
+
+1. Enable the plugin in **Settings -> Plugins** (or via `noctalia msg plugins enable ijosuec/moe-clock`).
+2. Enter desktop widget edit mode with `noctalia msg desktop-widgets-toggle-edit` and add the `clock` widget to your desktop.
+3. Configure your preferred sprite theme, time format, colon behavior, and sizing in **Settings -> Plugins -> Moe Clock**.
+
+## Settings
+
+| Setting | Type | Default | Description |
+| --- | --- | --- | --- |
+| `theme` | `select` | `"moebooru"` | Moe-Counter sprite pack (60 GIF/PNG themes) used to render clock digits. |
+| `use_24h` | `bool` | `true` | Use 24-hour time instead of 12-hour format. |
+| `show_seconds` | `bool` | `false` | Include seconds in the clock display. |
+| `show_colon` | `bool` | `true` | Render the `:` separator between hours, minutes, and seconds. |
+| `blink_colon` | `bool` | `true` | Pulse the colon separator every second (visible when `show_colon` is `true`). |
+| `sprite_height` | `int` | `140` | Height of each digit sprite in logical pixels (`24`–`360`). |
+| `sprite_spacing` | `int` | `4` | Horizontal gap between sprites in logical pixels (`0`–`48`). |
+| `show_background` | `bool` | `false` | Wrap the clock in a surface container background card. |
 
 ## Screenshots
 
 ### Desktop Widget
-<img src="screenshots/clock-preview.webp" alt="Moe Clock Desktop Preview" width="680" />
+
+![Moe Clock Desktop Preview](screenshots/clock-preview.webp)
 
 ### Widget Settings
-<img src="screenshots/settings-widget.webp" alt="Moe Clock Settings" width="450" />
 
-### Theme Selector (60 Themes)
-<img src="screenshots/settings-themes.webp" alt="Moe Clock Theme Selector" width="450" />
+![Moe Clock Settings](screenshots/settings-widget.webp)
 
----
+### Theme Selector
 
-## Features
+![Moe Clock Theme Selector](screenshots/settings-themes.webp)
 
-- **60 built-in sprite themes** (`0`–`9` in GIF/PNG) selectable from the plugin settings dropdown (`moebooru`, `gelbooru`, `miku`, `minecraft`, `capoo-1`, `nixietube-1`, and more).
-- **Exact per-digit aspect ratios** precomputed in `themes.luau` so sprites of varying widths scale without distortion.
-- **12/24-hour format** and optional **seconds** display.
-- **Colon separator (`:`)** with optional blinking every second, plus support for custom `colon.<ext>` assets (`hasColon = true` in `themes.luau`).
-- **Configurable sprite height, spacing, and optional card background**.
+## Notes
 
----
-
-## Project Structure
-
-```text
-moe-clock-noctalia/
-├── plugin.toml
-├── desktop_widget.luau
-├── themes.luau
-├── translations/
-│   ├── en.json
-│   └── es.json
-├── assets/
-│   └── themes/          # 60 sprite themes (0–9, GIF/PNG) from Moe-Counter
-├── screenshots/
-├── LICENSE
-└── README.md
-```
-
----
-
-## Local Installation (Noctalia v5)
-
-1. Clone or link this repository into Noctalia's local plugins directory:
-
-   ```bash
-   mkdir -p ~/.local/share/noctalia/plugins
-   ln -s "$(pwd)" ~/.local/share/noctalia/plugins/moe-clock
-   ```
-
-   Or clone it directly:
-
-   ```bash
-   git clone https://github.com/ijosuec/moe-clock-noctalia.git ~/.local/share/noctalia/plugins/moe-clock
-   ```
-
-2. Validate the plugin manifest and settings:
-
-   ```bash
-   noctalia plugins lint ~/.local/share/noctalia/plugins/moe-clock
-   ```
-
-3. Enable the plugin in **Settings → Plugins** (or via `noctalia msg plugins enable ijosuec/moe-clock`), then place it on your desktop with:
-
-   ```bash
-   noctalia msg desktop-widgets-toggle-edit
-   ```
-
----
-
-## Credits & License
-
-- Original KDE Plasma 6 widget: [kilobyt1/moe-clock-plasmoid](https://github.com/kilobyt1/moe-clock-plasmoid) (MIT License — see [LICENSE](LICENSE)).
-- Digit sprite assets under `assets/themes/` are sourced from [journey-ad/Moe-Counter](https://github.com/journey-ad/Moe-Counter) and belong to their respective creators and upstream maintainers.
+- On first run, the plugin unpacks `assets/themes.tar.gz` into `noctalia.pluginDataDir()` using `tar` so all 60 sprite themes are cached locally without shipping 600+ individual files.
+- Digit sprite assets belong to their respective creators and upstream maintainers at [journey-ad/Moe-Counter](https://github.com/journey-ad/Moe-Counter).
+- Widget code is licensed under the MIT License; see [LICENSE](LICENSE).
