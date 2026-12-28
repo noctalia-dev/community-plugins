@@ -29,3 +29,13 @@ resize = "[H] Narrower [L] Wider [Esc] Done"
 
 The name on the left must match the submap name in Umbriel exactly. `[X]` is drawn as a
 key badge; everything else is plain text. Values changed in Settings take precedence over `config.toml`.
+
+## Hide from screenshots and capture
+
+You can configure Umbriel to hide the submap bar from screenshots or screen capture like this:
+
+```toml
+[[layer_rule]]
+match.namespace = "submap-bar:bar$"
+block_capture = true
+```
