@@ -1,0 +1,142 @@
+{
+  "settings": {
+    "wip_limit": {
+      "label": "Default DOING WIP limit",
+      "description": "Soft task limit on DOING before highlighting the counter as a gentle nudge (0 disables)."
+    },
+    "auto_archive_done": {
+      "label": "Auto-archive DONE tasks",
+      "description": "Automatically roll completed tasks out of DONE into the Heatmap history so the board stays clean.",
+      "midnight": "At midnight",
+      "week": "After 7 days",
+      "manual": "Manual only"
+    },
+    "confirm_delete": {
+      "label": "Confirm before deleting",
+      "description": "Require a second confirmation tap before deleting tasks, habits, or tags."
+    },
+    "bar_display": {
+      "label": "Bar display mode",
+      "description": "Choose whether the bar capsule shows live counts, your top active DOING task, or a minimal icon.",
+      "counts": "Doing & daily counts",
+      "doing": "Active DOING task",
+      "icon": "Icon only"
+    }
+  },
+  "common": {
+    "add": "Add",
+    "back": "Back",
+    "save": "Save",
+    "cancel": "Cancel",
+    "close": "Close",
+    "delete": "Delete",
+    "undo": "Undo",
+    "confirm_delete_tap": "Click again to permanently delete"
+  },
+  "tabs": {
+    "board": "Board",
+    "daily": "Daily & Activity"
+  },
+  "header": {
+    "new_board": "New board",
+    "new_board_placeholder": "New board name..."
+  },
+  "board": {
+    "add_task_btn": "Add task",
+    "add_card_placeholder": "Task title...",
+    "wip_exceeded": "Over WIP limit — consider finishing active tasks before starting more",
+    "has_notes": "Has notes",
+    "countdown_tooltip": "Target: %s",
+    "archive_done": "Archive %d done",
+    "archive_done_hint": "Move completed tasks off the board while keeping them in Heatmap history",
+    "empty_col": "Drop tasks here or add one below",
+    "empty_done": "Completed tasks appear here and light up your heatmap",
+    "show_more": "Show %d more",
+    "show_less": "Show less"
+  },
+  "detail": {
+    "rename": "Rename",
+    "delete_confirm": "Delete this task?",
+    "tags": "Tags:",
+    "board_label": "Board:",
+    "subtasks": "Subtasks",
+    "add_subtask_placeholder": "+ Add subtask...",
+    "no_subtasks": "Break larger tasks into checkable subtasks. Completing a subtask credits your daily heatmap.",
+    "notes": "Notes",
+    "notes_placeholder": "Write Markdown notes...",
+    "notes_empty": "No notes yet.",
+    "add_notes": "Write notes",
+    "edit": "Edit",
+    "preview": "Preview",
+    "set_timer": "Set countdown",
+    "target_time": "Target Time",
+    "countdown": "Countdown",
+    "clear_timer": "Remove countdown",
+    "clear": "Clear",
+    "preset_tonight": "Tonight",
+    "preset_tomorrow": "Tomorrow"
+  },
+  "daily": {
+    "habits_title": "Daily Habits",
+    "habits_empty": "Add recurring daily routines. They auto-reset at midnight and track your streak.",
+    "rest_day": "No habits scheduled today — rest day.",
+    "offday_count": "%d off-day habit(s)",
+    "add_habit": "Add habit",
+    "edit_habit": "Edit habit",
+    "habit_input_placeholder": "Habit name...",
+    "preset_everyday": "Every day",
+    "preset_weekdays": "Weekdays",
+    "preset_weekends": "Weekends",
+    "heatmap_title": "Consistency Heatmap",
+    "kpi_streak": "STREAK",
+    "kpi_best": "BEST",
+    "less": "Less",
+    "more": "More",
+    "click_day_hint": "Click any day to inspect completed tasks, subtasks & habits",
+    "today": "Today",
+    "action_singular": "action",
+    "action_plural": "actions",
+    "day_empty": "No recorded completions on this day.",
+    "kind_card": "Completed Task",
+    "kind_subtask": "Subtask",
+    "kind_habit": "Daily Habit",
+    "restore": "Restore",
+    "restore_hint": "Restore this archived task back to TODO"
+  },
+  "manage": {
+    "title": "Board Setup & Backup",
+    "boards_title": "Boards",
+    "board_name_placeholder": "Board name...",
+    "delete_board": "Delete board",
+    "show_subtasks_label": "Show subtasks on board",
+    "show_subtasks_hint": "Expand checkable subtasks directly under tasks in TODO and DOING.",
+    "show_bar_count_label": "Show task count in bar",
+    "show_bar_count_hint": "Display doing and daily counts next to the bar icon.",
+    "completion_sound_label": "Completion sound",
+    "completion_sound_hint": "Play a subtle chime when completing tasks, habits, or timers.",
+    "tags_title": "Category Tags",
+    "tag_input_placeholder": "New tag name...",
+    "cycle_color_hint": "Click tag to cycle color",
+    "backup_heading": "Backup & Restore",
+    "backup_desc": "Save or restore your tasks, habits, and history locally. A safety copy is saved before importing.",
+    "export_btn": "Export",
+    "import_btn": "Import",
+    "overwrite_confirm": "File already exists. Overwrite it?",
+    "overwrite": "Overwrite",
+    "export_ok": "Exported backup to %s",
+    "import_ok": "Backup imported successfully.",
+    "reset_heading": "Reset All Data",
+    "reset_confirm_hint": "Type \"Reset All Data\" below to clear all tasks, habits, and heatmap history.",
+    "reset_input_placeholder": "Reset All Data",
+    "reset_button": "Reset All"
+  },
+  "toast": {
+    "deleted_card": "Deleted \"%s\"",
+    "deleted_habit": "Deleted habit \"%s\"",
+    "archived_done": "Archived %d completed task(s) to Heatmap history",
+    "restored_card": "Task restored to board",
+    "board_renamed": "Board title updated",
+    "deleted_board": "Deleted board \"%s\"",
+    "data_reset": "All FocusBoard data reset"
+  }
+}

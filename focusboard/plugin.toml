@@ -1,0 +1,68 @@
+id = "ebadshelby/focusboard"
+name = "FocusBoard"
+version = "1.0.0"
+plugin_api = 43
+author = "ebadshelby"
+license = "MIT"
+icon = "layout-kanban"
+dependencies = []
+tags = ["bar", "panel", "service", "productivity"]
+description = "Minimal TODO/DOING/DONE Kanban board with recurring daily habits and a GitHub-style consistency heatmap."
+
+[[setting]]
+key = "wip_limit"
+type = "int"
+label_key = "settings.wip_limit.label"
+description_key = "settings.wip_limit.description"
+default = 3
+min = 0
+max = 20
+
+[[setting]]
+key = "auto_archive_done"
+type = "select"
+label_key = "settings.auto_archive_done.label"
+description_key = "settings.auto_archive_done.description"
+default = "midnight"
+options = [
+  { value = "midnight", label_key = "settings.auto_archive_done.midnight" },
+  { value = "week", label_key = "settings.auto_archive_done.week" },
+  { value = "manual", label_key = "settings.auto_archive_done.manual" },
+]
+
+[[setting]]
+key = "confirm_delete"
+type = "bool"
+label_key = "settings.confirm_delete.label"
+description_key = "settings.confirm_delete.description"
+default = true
+
+[[service]]
+id = "engine"
+entry = "service.luau"
+
+[[widget]]
+id = "bar"
+entry = "widget.luau"
+
+  [[widget.setting]]
+  key = "bar_display"
+  type = "select"
+  label_key = "settings.bar_display.label"
+  description_key = "settings.bar_display.description"
+  default = "counts"
+  options = [
+    { value = "counts", label_key = "settings.bar_display.counts" },
+    { value = "doing", label_key = "settings.bar_display.doing" },
+    { value = "icon", label_key = "settings.bar_display.icon" },
+  ]
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 980
+height = 590
+placement = "floating"
+position = "auto"
+open_near_click = true
+keyboard_focus = "exclusive"
