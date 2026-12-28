@@ -22,6 +22,24 @@ Noctalia plugin that adds a **top-bar active-task counter** and a panel where yo
 - **Safe writes** — every mutation re-reads the file and verifies the in-memory model still
   matches before writing, so line numbers can't go stale.
 
+## Usage
+
+After installing, the widget appears automatically in the Noctalia top bar.
+
+- **Toggle the panel** by clicking the counter, or from a terminal:
+
+  ```sh
+  noctalia msg panel-toggle riodevelop/todotxt-on-panel:tasks-panel
+  ```
+
+- **In the panel**
+  - **Add**: type a task into the input and press `Enter`.
+  - **Complete / return**: click **Done** or **Return** on a task row.
+  - **List**: open tasks are listed first, completed tasks below (hide them via the
+    `hide_completed` setting).
+  - **Open the file**: click **Open file** in the footer to open the todo file in your
+    default editor.
+
 ## Settings
 
 | Setting | Type | Default | Description |
@@ -63,6 +81,16 @@ x finish readme
 - Lines starting with `#` are comments and are ignored.
 - A task is **completed** when it (after leading whitespace) starts with `x `.
 - Blank lines are ignored.
+
+## Notes
+
+- The plugin reads and writes the file configured by the `file` setting (default
+  `~/Tasks.todotxt`).
+- If the file does not exist, **Open file** creates an empty one and opens it in your
+  default editor via the OS file opener.
+- Every mutation re-reads the file and verifies the in-memory model before writing; if the
+  file changed on disk since the last render, the action is skipped and the panel refreshes
+  instead, so stale line numbers can't corrupt the file.
 
 ## Installation
 
