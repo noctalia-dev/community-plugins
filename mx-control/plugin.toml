@@ -1,6 +1,6 @@
 # MX Control for Noctalia: a port of the Omarchy plugin by Zach Wilke,
 #   https://github.com/zachwilke/omarchy-mxcontrol
-# backend/ is that plugin's Python helper with two local fixes (see UPSTREAM.md);
+# backend/ is that plugin's Python helper with four local fixes (see UPSTREAM.md);
 # the Luau UI is new. GPL-2.0-or-later like the original.
 
 id = "gamaraan/mx-control"

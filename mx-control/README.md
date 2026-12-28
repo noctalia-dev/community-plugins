@@ -6,7 +6,7 @@ the devices over HID++ through Solaar's libraries, so it works over Bluetooth, U
 and Unifying.
 
 A port of [omarchy-mxcontrol](https://github.com/zachwilke/omarchy-mxcontrol) by Zach
-Wilke: its Python helper ships in `backend/` with two local fixes (see [UPSTREAM.md](UPSTREAM.md)),
+Wilke: its Python helper ships in `backend/` with four local fixes (see [UPSTREAM.md](UPSTREAM.md)),
 and the Noctalia widget, panel and service are new.
 
 ## Plugin

@@ -3,7 +3,7 @@
 `backend/` is a copy of the Python helper from
 [omarchy-mxcontrol](https://github.com/zachwilke/omarchy-mxcontrol) by **Zach Wilke**,
 which drives Logitech HID++ devices through Solaar's libraries. The hard part of this
-plugin is that helper, and it is his. Two local changes are listed below.
+plugin is that helper, and it is his. Four local changes are listed below.
 
 | | |
 |---|---|
@@ -16,7 +16,7 @@ SHA-256 of the copied files. `mxctl.py` differs from upstream by the local chang
 the other two are byte-identical:
 
 ```
-52184ac55b54c4be9e3070b393dc3498f1bc23afacb4329a7a1db4e6a6d6b8f3  backend/mxctl.py
+8f70e1cc0b4ba122efa3bac92ec5ab2500e251c565bfaaa0cfd8e598f41fcfe8  backend/mxctl.py
 6f14325f8710bb185adf19712d0acfb7dc2440ea58bbe8c793fcbdd02467a767  backend/mxactions.py
 f22cb52bb21e399e40f13fd00f38f661252dd9759013d82b89e03277bfaa3157  backend/mxpointer.py
 ```

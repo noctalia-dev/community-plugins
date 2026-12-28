@@ -97,9 +97,6 @@ function M.pickDevice(status, preferred)
     return online or first
 end
 
--- The online device with the lowest known battery level, so the bar capsule
--- shows whichever device needs attention first. Falls back to the first online
--- device, then the first device, when no online device reports a level.
 -- Whether a device matches a widget's "device" setting. "mouse" covers every
 -- kind but keyboard, as the glyph does; "lowest" or nil matches any device.
 function M.isKind(device, kind)
@@ -142,6 +139,9 @@ function M.deviceIdForContext(status, context)
     return nil
 end
 
+-- The online device with the lowest known battery level, so the bar capsule
+-- shows whichever device needs attention first. Falls back to the first online
+-- device, then the first device, when no online device reports a level.
 -- kind ("mouse" / "keyboard", nil = any) limits the choice to that device type.
 function M.lowestDevice(status, kind)
     if type(status) ~= "table" or type(status.devices) ~= "table" then

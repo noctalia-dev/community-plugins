@@ -1972,7 +1972,10 @@ def check_battery_index(dev) -> None:
     waking up can cache a wrong one: an MX Mechanical had UNIFIED BATTERY at
     the DEVICE FW VERSION index, so the firmware type byte (1) read as 1%.
     Ask the device for the battery feature's index again (one ROOT request)
-    and drop the cached table if it differs."""
+    and drop the cached table if it differs. Solaar skips this
+    lookup for Centurion devices, whose dongle rejects it; so does this."""
+    if getattr(dev, "centurion", False):
+        return
     features = getattr(dev, "features", None)
     if features is None or features.__class__.__name__ != "FeaturesArray":
         return
