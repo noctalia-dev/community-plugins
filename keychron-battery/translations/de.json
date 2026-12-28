@@ -1,4 +1,8 @@
 {
+  "bar": {
+    "no_value": "Kein Akkustand",
+    "no_value_hint": "Die Maus ist aus oder schläft, oder der Empfänger gibt nichts weiter. Oft hilft es, den Empfänger neu einzustecken."
+  },
   "connection": {
     "bluetooth": "Bluetooth",
     "receiver": "Empfänger / Kabel"

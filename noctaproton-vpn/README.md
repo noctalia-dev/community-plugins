@@ -30,7 +30,7 @@ Built for **Noctalia Shell**, extensively tested on **MangoWM** on **Arch Linux 
 
 ## Features
 
-- 🎨 **Dynamic Theme Coloring**: Automatically synchronizes with your active Noctalia color palette and wallpaper tones (using semantic `primary`, `on_surface`, and `surface_variant` tokens).
+- 🎨 **Dynamic Theme Coloring**: Automatically synchronizes with your active Noctalia color palette and wallpaper tones (using semantic `primary`, `on_surface`, and `surface_container` tokens).
 - 🛡️ **Kill Switch**: Instant standard Kill Switch toggle to prevent accidental IP leaks.
 - 🛡️ **NetShield Ad & Malware Blocker**: 3-level DNS filtering (`Off`, `Malware only`, `Malware, Ads & Trackers`).
 - ⚡ **Port Forwarding**: Automatic continuous NAT-PMP port mapping renewal every 45s with one-click port copying to clipboard for torrent clients and P2P software.
@@ -88,7 +88,7 @@ noctalia msg plugins enable riversyx/noctaproton-vpn
 
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
-| `refresh_interval` | `int` | `5` | How often (in seconds) to poll the Proton VPN CLI and NetworkManager for status. |
+| `refresh_interval` | `int` | `30` | While signed out, how often (in seconds) to check whether you have signed in. Connection changes are picked up from NetworkManager on their own. |
 | `traffic_monitoring` | `bool` | `true` | Enables continuous sampling of interface throughput from `/sys/class/net/proton0/statistics/`. |
 | `notify_on_connect` | `bool` | `true` | Show desktop notifications when the VPN tunnel connects or disconnects. |
 

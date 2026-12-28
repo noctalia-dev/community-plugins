@@ -1,0 +1,41 @@
+{
+  "settings": {
+    "date_style": {
+      "bubble": "Burbujas",
+      "label": "Burbujas de fecha",
+      "rect": "Rectángulos"
+    },
+    "dial_style": {
+      "dots": "Puntos",
+      "full": "Líneas horarias",
+      "label": "Estilo de la esfera",
+      "none": "Ninguno",
+      "numbers": "Números"
+    },
+    "hour_hand": {
+      "label": "Aguja horaria"
+    },
+    "minute_hand": {
+      "label": "Minutero"
+    },
+    "second_hand": {
+      "label": "Segundero"
+    },
+    "show_seconds": {
+      "label": "Mostrar segundero"
+    },
+    "sides": {
+      "label": "Curvas de la galleta"
+    },
+    "style": {
+      "bold": "Gruesa",
+      "classic": "Clásica",
+      "dot": "Punto",
+      "fill": "Rellena",
+      "hide": "Oculta",
+      "line": "Línea",
+      "medium": "Media",
+      "thin": "Fina"
+    }
+  }
+}

@@ -1,0 +1,19 @@
+{
+  "settings": {
+    "battery_path": {
+      "description": "指向 UPower 电池设备的 D-Bus 对象路径",
+      "label": "电池设备路径"
+    },
+    "graph_time": {
+      "description": "图表显示的时间范围（小时）",
+      "label": "图表时间范围"
+    },
+    "interpol_time": {
+      "description": "两点之间的间隔时长（分钟）",
+      "label": "两点之间的时间间隔"
+    }
+  },
+  "text": {
+    "graph_name": "电池"
+  }
+}

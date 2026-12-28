@@ -1,0 +1,349 @@
+{
+  "alarm": {
+    "add": "Añadir alarma",
+    "back": "Atrás",
+    "background": "Fondo",
+    "cancel": "Cancelar",
+    "decrease": "Disminuir",
+    "delete": "Eliminar alarma",
+    "delete_selected": "Eliminar {count}",
+    "done": "Listo",
+    "edit": "Editar alarma",
+    "edit_mode": "Editar",
+    "empty_body": "Añade una alarma y sonará aunque el panel esté cerrado.",
+    "empty_title": "Aún no hay alarmas",
+    "every_day": "Todos los días",
+    "increase": "Aumentar",
+    "label": "Etiqueta",
+    "label_placeholder": "Despiértate, reunión…",
+    "move_down": "Bajar",
+    "move_up": "Subir",
+    "new": "Nueva alarma",
+    "next": "Próxima alarma",
+    "none": "No hay alarmas programadas",
+    "once": "Una vez",
+    "preview_sound": "Escuchar sonido",
+    "reorder_hint": "Selecciona una alarma y usa las flechas de la cabecera para reordenarla. Toca una alarma para seleccionarla.",
+    "repeat": "Repetir",
+    "save": "Guardar alarma",
+    "select": "Seleccionar alarmas",
+    "selected_count": "{count} seleccionadas",
+    "snooze": "Posponer",
+    "snooze_forever": "Siempre",
+    "snooze_times": "{count} veces",
+    "snoozed_until": "Pospuesta hasta {time}",
+    "sound": "Sonido",
+    "weekdays": "Entre semana",
+    "weekends": "Fines de semana",
+    "your_alarms": "Tus alarmas"
+  },
+  "alarms": {
+    "default_label": "Alarma"
+  },
+  "days": {
+    "every_day": "Todos los días",
+    "once": "Una vez",
+    "weekdays": "Entre semana",
+    "weekends": "Fines de semana"
+  },
+  "notify": {
+    "alarm_title": "Alarma",
+    "custom_sound_format": "Elige un archivo WAV, OGG, MP3 o FLAC.",
+    "custom_sound_invalid": "Ese archivo no se pudo abrir.",
+    "custom_sound_limit": "Puedes añadir hasta 20 sonidos personalizados.",
+    "custom_sound_too_large": "Ese archivo supera los 20 MB.",
+    "error_title": "Reloj",
+    "invalid_action": "Esa acción no está disponible.",
+    "invalid_duration": "Usa una duración como 5:00, 90s o 1h30m.",
+    "invalid_time": "Usa una hora de 24 horas como 07:30 o 19:45 (07:30 PM también vale).",
+    "invalid_timezone": "Esa zona horaria no es válida.",
+    "status_alarms": "{count} alarmas",
+    "status_next": "Próxima: {time} · {label}",
+    "status_no_next": "No hay próxima alarma",
+    "status_stopwatch": "Cronómetro: {time}",
+    "status_timer": "Temporizador: {time}",
+    "status_timer_paused": "Temporizador en pausa: {time}",
+    "status_timers": "{count} temporizadores · próximo {time}",
+    "status_title": "Estado del reloj",
+    "timer_body": "Tu cuenta atrás llegó a cero.",
+    "timer_limit": "Puedes tener hasta 10 temporizadores a la vez.",
+    "timer_missed_body": "Un temporizador terminó mientras Clock no estaba en marcha.",
+    "timer_missed_title": "Temporizador finalizado",
+    "timer_title": "Temporizador",
+    "upcoming_body": "En {minutes} min · {time} · {label}",
+    "upcoming_title": "Próxima alarma",
+    "zone_limit": "Puedes añadir hasta 30 ciudades."
+  },
+  "panel": {
+    "close": "Cerrar",
+    "settings": "Ajustes del plugin",
+    "title": "Reloj"
+  },
+  "ring": {
+    "alarm": "Alarma",
+    "dismiss": "Descartar",
+    "hint": "Posponer mantiene la alarma para después; Detener la finaliza.",
+    "snooze_disabled": "Posponer desactivado",
+    "snooze_left": "quedan {count}",
+    "snooze_minutes": "Posponer {count} min",
+    "stop": "Detener",
+    "timer": "Temporizador",
+    "timer_hint": "Descartar detiene el temporizador.",
+    "timer_message": "Se acabó el tiempo",
+    "title": "Reloj sonando"
+  },
+  "settings": {
+    "default_snooze": {
+      "description": "Cuánto tiempo se pospone una alarma nueva al pulsar Posponer.",
+      "label": "Posposición predeterminada (minutos)"
+    },
+    "default_snooze_repeat": {
+      "description": "Cuántas veces se puede posponer una alarma nueva antes de dejar de ofrecer Posponer.",
+      "label": "Límite de posposiciones",
+      "options": {
+        "0": "Sin límite",
+        "3": "3 veces",
+        "5": "5 veces"
+      }
+    },
+    "default_sound": {
+      "description": "Sonido usado por las alarmas nuevas y el temporizador.",
+      "label": "Sonido de alarma predeterminado",
+      "options": {
+        "beep": "Pitido",
+        "bells": "Campanas",
+        "chime": "Campana",
+        "digital": "Digital",
+        "harp": "Arpa",
+        "pulse": "Pulso"
+      }
+    },
+    "default_tab": {
+      "description": "Pestaña que se muestra al abrir el panel sin una petición.",
+      "label": "Pestaña predeterminada",
+      "options": {
+        "alarm": "Alarma",
+        "stopwatch": "Cronómetro",
+        "timer": "Temporizador",
+        "world": "Mundo"
+      }
+    },
+    "default_theme": {
+      "description": "Fondo que usa la pantalla de alarma para las alarmas nuevas.",
+      "label": "Fondo de alarma predeterminado"
+    },
+    "default_timer_minutes": {
+      "description": "Se usa al pulsar Iniciar sin escribir una duración.",
+      "label": "Temporizador predeterminado (minutos)"
+    },
+    "format": {
+      "description": "Sistema sigue el formato de reloj de Noctalia.",
+      "label": "Formato de hora en la barra",
+      "options": {
+        "12h": "12 horas",
+        "24h": "24 horas",
+        "system": "Sistema"
+      }
+    },
+    "header_seconds": {
+      "description": "Muestra el reloj en vivo con segundos.",
+      "label": "Mostrar segundos en la cabecera del panel"
+    },
+    "notify": {
+      "description": "Muestra una notificación de escritorio cuando una alarma o el temporizador empiezan a sonar.",
+      "label": "Notificaciones"
+    },
+    "ring_timeout": {
+      "description": "Deja de sonar automáticamente tras estos minutos. 0 suena hasta que se descarte.",
+      "label": "Tiempo de sonido (minutos)"
+    },
+    "show_alarm": {
+      "description": "Muestra un pequeño icono de alarma cuando hay una programada.",
+      "label": "Mostrar icono de alarma"
+    },
+    "show_seconds": {
+      "description": "Muestra el reloj con segundos.",
+      "label": "Mostrar segundos en la barra"
+    },
+    "show_timer": {
+      "description": "Muestra el tiempo restante junto al reloj mientras el temporizador está en marcha.",
+      "label": "Mostrar temporizador activo"
+    },
+    "temperature_unit": {
+      "description": "Unidad que se muestra junto a cada ciudad.",
+      "label": "Unidad de temperatura",
+      "options": {
+        "celsius": "Celsius",
+        "fahrenheit": "Fahrenheit"
+      }
+    },
+    "time_format": {
+      "description": "Sistema sigue el formato de reloj de Noctalia.",
+      "label": "Formato de hora",
+      "options": {
+        "12h": "12 horas",
+        "24h": "24 horas",
+        "system": "Sistema"
+      }
+    },
+    "timer_sound": {
+      "description": "Sonido que suena cuando termina cualquier temporizador.",
+      "label": "Sonido del temporizador",
+      "options": {
+        "beep": "Pitido",
+        "bells": "Campanas",
+        "chime": "Campana",
+        "digital": "Digital",
+        "harp": "Arpa",
+        "pulse": "Pulso"
+      }
+    },
+    "upcoming_alarm": {
+      "description": "Avisa antes de la próxima alarma; desactivado lo deshabilita.",
+      "label": "Aviso de próxima alarma",
+      "options": {
+        "0": "Desactivado",
+        "5": "5 min antes",
+        "15": "15 min antes",
+        "30": "30 min antes"
+      }
+    }
+  },
+  "snooze": {
+    "minutes": "{count} min"
+  },
+  "sound": {
+    "add_custom": "Añadir sonido personalizado",
+    "beep": "Pitido",
+    "bells": "Campanas",
+    "chime": "Campana",
+    "custom": "Sonido personalizado",
+    "digital": "Digital",
+    "harp": "Arpa",
+    "path_add": "Añadir",
+    "path_cancel": "Cancelar",
+    "path_label": "Ruta al archivo de sonido",
+    "path_placeholder": "/ruta/al/sonido.ogg",
+    "picker_filter": "Archivos de audio",
+    "picker_title": "Elige un sonido de alarma",
+    "pulse": "Pulso"
+  },
+  "stopwatch": {
+    "copy": "Copiar",
+    "copy_title": "Cronómetro",
+    "empty_body": "Inicia el cronómetro y pulsa Vuelta para registrar parciales.",
+    "empty_title": "Aún no hay vueltas",
+    "lap": "Vuelta",
+    "lap_number": "Vuelta {number}",
+    "laps": "Vueltas",
+    "pause": "Pausar",
+    "paused": "En pausa",
+    "ready": "Listo",
+    "reset": "Reiniciar",
+    "running": "En marcha",
+    "start": "Iniciar"
+  },
+  "tabs": {
+    "alarm": "Alarma",
+    "stopwatch": "Cronómetro",
+    "timer": "Temporizador",
+    "world": "Mundo"
+  },
+  "theme": {
+    "ember": "Brasa",
+    "forest": "Bosque",
+    "midnight": "Medianoche",
+    "mono": "Monocromo",
+    "ocean": "Océano",
+    "palette": "Paleta",
+    "role": {
+      "primary_container": "Primario",
+      "secondary_container": "Secundario",
+      "surface_container": "Superficie",
+      "surface_container_high": "Superficie alta",
+      "surface_container_highest": "Superficie máxima",
+      "tertiary_container": "Terciario"
+    },
+    "violet": "Violeta"
+  },
+  "time": {
+    "in_days": "en {count} d",
+    "in_hours": "en {hours} h",
+    "in_hours_minutes": "en {hours} h {minutes} min",
+    "in_minutes": "en {count} min",
+    "now": "ahora"
+  },
+  "timer": {
+    "add": "Añadir temporizador",
+    "add_hour": "Añadir una hora",
+    "add_minute": "Añadir un minuto",
+    "add_second": "Añadir un segundo",
+    "cancel": "Cancelar",
+    "delete": "Eliminar temporizador",
+    "dismiss": "Descartar",
+    "empty_body": "Inicia varios a la vez; cada uno suena por su cuenta.",
+    "empty_title": "No hay temporizadores",
+    "ends_at": "Termina a las {time}",
+    "limit": "Puedes tener hasta 10 temporizadores a la vez.",
+    "minutes_short": "{count} min",
+    "new": "Nuevo temporizador",
+    "pause": "Pausar",
+    "paused_label": "En pausa",
+    "resume": "Reanudar",
+    "ringing": "Temporizador finalizado",
+    "running_label": "En marcha",
+    "start": "Iniciar",
+    "timers": "Temporizadores"
+  },
+  "weekday": {
+    "fri": {
+      "short": "Vie"
+    },
+    "mon": {
+      "short": "Lun"
+    },
+    "sat": {
+      "short": "Sáb"
+    },
+    "sun": {
+      "short": "Dom"
+    },
+    "thu": {
+      "short": "Jue"
+    },
+    "tue": {
+      "short": "Mar"
+    },
+    "wed": {
+      "short": "Mié"
+    }
+  },
+  "widget": {
+    "next_alarm": "Próxima {time} en {remaining} · {label}",
+    "ringing_alarm": "{label} está sonando",
+    "ringing_timer": "Temporizador finalizado",
+    "timer_running": "Temporizador {time}",
+    "timers_running": "{count} temporizadores · próximo {time}"
+  },
+  "world": {
+    "add": "Añadir ciudad",
+    "cancel_add": "Cancelar",
+    "cities": "Reloj mundial",
+    "convert": "Conversor",
+    "convert_empty": "Añade una ciudad para usar el conversor de zonas horarias.",
+    "convert_tooltip": "Compara una hora con otra ciudad",
+    "drag": "Arrastra para reordenar",
+    "empty_body": "Añade una ciudad para comparar su hora con la tuya.",
+    "empty_title": "Aún no hay ciudades",
+    "local_time": "Hora local",
+    "next": "Ciudad siguiente",
+    "no_results": "No hay ciudades coincidentes",
+    "now": "Ahora",
+    "now_shift": "Hora actual",
+    "previous": "Ciudad anterior",
+    "remove": "Eliminar ciudad",
+    "search_placeholder": "Buscar ciudad o zona horaria",
+    "tomorrow": "Mañana",
+    "yesterday": "Ayer"
+  }
+}

@@ -77,6 +77,8 @@
         "nixos_25_11_small": "NixOS 25.11 Small",
         "nixos_26_05": "NixOS 26.05",
         "nixos_26_05_small": "NixOS 26.05 Small",
+        "nixos_26_11": "NixOS 26.11",
+        "nixos_26_11_small": "NixOS 26.11 Small",
         "nixos_unstable": "NixOS Unstable",
         "nixos_unstable_small": "NixOS Unstable Small"
       },

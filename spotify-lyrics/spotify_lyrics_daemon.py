@@ -169,17 +169,14 @@ class SpotifyLyricsDaemon:
             spotify_player = next((p for p in players if "spotify" in p.lower()), None)
             player_name = spotify_player if spotify_player else players[0]
             
-            # Query all metadata in ONE execution using unit separator (\x1f) delimiter
+            # Keep the exact MPRIS instance alongside its metadata for panel actions.
             output = subprocess.check_output([
-                "playerctl", "-p", player_name, "metadata", 
-                "--format", "{{status}}\x1f{{position}}\x1f{{title}}\x1f{{artist}}\x1f{{mpris:artUrl}}"
-            ], stderr=subprocess.DEVNULL).decode("utf-8").strip()
-            
-            parts = output.split("\x1f")
-            if len(parts) >= 4:
-                status, pos_raw, title, artist = parts[0], parts[1], parts[2], parts[3]
-                art_url = parts[4] if len(parts) >= 5 else ""
-                
+                "playerctl", "-p", player_name, "metadata", "--format",
+                "{{playerInstance}}\x1f{{status}}\x1f{{position}}\x1f{{title}}\x1f{{artist}}\x1f{{mpris:artUrl}}",
+            ], stderr=subprocess.DEVNULL).decode("utf-8").rstrip("\r\n")
+            fields = output.split("\x1f", 5)
+            if len(fields) == 6:
+                instance, status, pos_raw, title, artist, art_url = fields
                 # Position is in microseconds (us), convert safely to milliseconds (ms)
                 try:
                     position_ms = int(float(pos_raw) / 1000) if pos_raw else 0
@@ -187,6 +184,7 @@ class SpotifyLyricsDaemon:
                     position_ms = 0
                 
                 return {
+                    "player": instance,
                     "status": status,
                     "position_ms": position_ms,
                     "title": title,
@@ -239,6 +237,7 @@ class SpotifyLyricsDaemon:
             art_path = self.get_album_art_path(player.get("art_url", ""))
             
             state = {
+                "player": player["player"],
                 "status": player["status"],
                 "title": title,
                 "artist": artist,

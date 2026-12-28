@@ -115,7 +115,7 @@ local function renderPartitionRow(part)
     return ui.row({
         align = "center",
         justify = "space_between",
-        fill = "surface_variant/0.2",
+        fill = "surface_container/0.2",
         radius = 6,
         paddingV = 6,
         paddingH = 8,
@@ -152,22 +152,26 @@ local function renderDriveCard(drvItem)
     local parts = drvItem.partitions or {}
     local sizeStr = formatSize(drv.size)
 
-    local driveHeaderActions = {
-        ui.button({
+    -- Only offer actions supported by the capabilities already provided by the service.
+    local driveHeaderActions = {}
+    if drv.isEjectable then
+        table.insert(driveHeaderActions, ui.button({
             text = noctalia.tr("btn_eject"),
             glyph = "player-eject",
             variant = "outline",
             controlSize = "sm",
             onClick = function() ejectDevice(drv.device) end,
-        }),
-        ui.button({
+        }))
+    end
+    if drv.isDetachable then
+        table.insert(driveHeaderActions, ui.button({
             glyph = "plug-off",
             tooltip = noctalia.tr("btn_poweroff"),
             variant = "destructive",
             controlSize = "sm",
             onClick = function() detachDevice(drv.device) end,
-        }),
-    }
+        }))
+    end
 
     local partRows = {}
     if #parts == 0 then
@@ -179,7 +183,7 @@ local function renderDriveCard(drvItem)
     end
 
     return ui.column({
-        fill = "surface_variant/0.3",
+        fill = "surface_container/0.3",
         radius = 8,
         padding = 12,
         gap = 10,
@@ -199,7 +203,7 @@ local function renderDriveCard(drvItem)
             }),
             ui.row({ gap = 4, align = "center" }, driveHeaderActions),
         }),
-        ui.separator({ thickness = 1, color = "surface_variant/0.4" }),
+        ui.separator({ thickness = 1, color = "surface_container/0.4" }),
         -- Partition List
         ui.column({ gap = 6 }, partRows),
     })
@@ -244,7 +248,7 @@ local function render()
     local children = {}
 
     table.insert(children, renderHeaderRow())
-    table.insert(children, ui.separator({ thickness = 1, color = "surface_variant" }))
+    table.insert(children, ui.separator({ thickness = 1, color = "surface_container" }))
 
     local drives = data.drives or {}
     local standalone = data.standalone or {}

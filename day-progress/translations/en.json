@@ -1,0 +1,28 @@
+{
+  "settings": {
+    "bar_height": {
+      "description": "The height of the progress bar.",
+      "label": "Bar height"
+    },
+    "bar_radius": {
+      "description": "The radius of the progress bar.",
+      "label": "Bar radius"
+    },
+    "bar_width": {
+      "description": "The width of the progress bar.",
+      "label": "Bar width"
+    },
+    "end_time": {
+      "description": "The time at which the bar finishes.",
+      "label": "End time (HH:MM)"
+    },
+    "show_percentage": {
+      "description": "Whether to show the percentage next to the bar.",
+      "label": "Show percentage"
+    },
+    "start_time": {
+      "description": "the time at which the bar starts.",
+      "label": "Start time (HH:MM)"
+    }
+  }
+}

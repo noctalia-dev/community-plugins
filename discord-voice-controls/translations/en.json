@@ -1,0 +1,128 @@
+{
+  "auth": {
+    "body": "Discord will ask you to allow local voice read and control access (StreamKit).",
+    "button": "Authorize",
+    "expired": "Your Discord authorization expired. Authorize again to restore voice controls.",
+    "logout": "Sign out",
+    "title": "Authorize Discord",
+    "waiting": "Waiting for Discord",
+    "waiting_body": "Approve the prompt in your Discord client."
+  },
+  "bar": {
+    "authorize": "Authorize",
+    "authorizing": "Authorizing…",
+    "calling": "Calling {name}…",
+    "idle": "Not in a call",
+    "offline": "Not running"
+  },
+  "call": {
+    "direct": "Direct call",
+    "group": "Group call",
+    "ringing": "Calling…",
+    "server": "Server",
+    "voice_channel": "Voice channel"
+  },
+  "connection": {
+    "connecting": "Connecting…",
+    "down": "Disconnected",
+    "fair": "Connected",
+    "good": "Connected",
+    "ping": "{ping} ms",
+    "poor": "Poor connection"
+  },
+  "controls": {
+    "deafen": "Deafen",
+    "leave": "Leave",
+    "mute": "Mute",
+    "muted": "Muted",
+    "undeafen": "Undeafen",
+    "unmute": "Unmute"
+  },
+  "error": {
+    "bridge": "The Discord bridge stopped. python3 must be on PATH.",
+    "no_client": "No Discord client found. Set one under plugin settings.",
+    "retry": "Restart bridge",
+    "title": "Something went wrong"
+  },
+  "idle": {
+    "body": "Join a voice channel or call someone in Discord.",
+    "title": "Not in a call"
+  },
+  "offline": {
+    "body": "Start your Discord client. The plugin reconnects automatically.",
+    "launch": "Launch Discord",
+    "title": "Discord isn't running"
+  },
+  "open_discord": "Open in Discord",
+  "participant": {
+    "adjust": "Adjust volume",
+    "mute_local": "Mute for me",
+    "unmute_local": "Unmute for me",
+    "volume": "Volume",
+    "you": "{name} (you)"
+  },
+  "participants": {
+    "empty": "Nobody else here yet.",
+    "title": "In call ({count})"
+  },
+  "recent": {
+    "call": "Call",
+    "empty": "Calls and voice channels you join show up here.",
+    "forget": "Remove",
+    "join": "Join",
+    "title": "Recent"
+  },
+  "settings": {
+    "client_command": {
+      "description": "Command used to launch Discord. Empty auto-detects Vesktop, Discord, Equibop and Flatpak installs.",
+      "label": "Discord command"
+    },
+    "controls_when_idle": {
+      "description": "Keep the mute and deafen buttons visible when not in a call.",
+      "label": "Controls outside calls"
+    },
+    "glyph": {
+      "label": "Icon"
+    },
+    "hide_when_idle": {
+      "description": "Hide the widget when not in a call.",
+      "label": "Hide outside calls"
+    },
+    "scroll_action": {
+      "input": "Mic volume",
+      "label": "Scroll adjusts",
+      "none": "Nothing",
+      "output": "Output volume"
+    },
+    "show_controls": {
+      "description": "Mute and deafen buttons in the bar while in a call.",
+      "label": "Inline controls"
+    },
+    "show_hangup": {
+      "label": "Leave button"
+    },
+    "show_server_icon": {
+      "description": "Show the server's icon in voice channels. Speakers' avatars appear next to it.",
+      "label": "Server icon"
+    },
+    "show_title": {
+      "description": "The person you're calling, or the voice channel name.",
+      "label": "Show call name"
+    }
+  },
+  "settings_button": "Plugin settings",
+  "starting": "Connecting to Discord…",
+  "title": "Discord",
+  "tooltip": {
+    "connection": "Connection",
+    "duration": "Duration",
+    "gestures": "Right-click: mute · Middle-click: deafen · Scroll: volume",
+    "hint": "Tip",
+    "mic": "Mic",
+    "participants": "Participants"
+  },
+  "voice": {
+    "input": "Mic",
+    "output": "Output"
+  }
+}

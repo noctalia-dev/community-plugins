@@ -14,7 +14,9 @@ includes: a change applies live and is already persistent, with nothing to save.
 
 ## Requirements
 
-- [Umbriel](https://github.com/noctalia-dev/umbriel), with `umbriel` on `PATH`.
+- [Umbriel](https://github.com/noctalia-dev/umbriel), with `umbriel` on `PATH`
+  for output queries and config validation.
+- Noctalia plugin API 48 or newer, for sleep callbacks.
 - Two minutes of setup below, done once.
 
 ## Install
@@ -59,9 +61,9 @@ position = [0, 0]
 scale = 1.0
 ```
 
-`umbriel outputs` prints the `Config name` for each display; use the connector,
-`eDP-1` above, for one that reports no serial. The file is created on the first
-change if you have nothing to move.
+`umbriel outputs` prints the `Config name` for each display. Use the connector
+when all identity fields are blank or connected displays have identical
+identities. The file is created on the first change if you have nothing to move.
 
 Done. The plugin owns `outputs.toml` from here, and there is no output config
 left to edit by hand.
@@ -114,8 +116,10 @@ however many there are, rather than the window growing.
 
 ## Notes
 
-- **Files written.** Only the file named by `outputs_path`. Sections are
-  rewritten in place, and keys the plugin does not manage are preserved.
+- **Files written.** Panel edits and watchdog recovery write the file named by
+  `outputs_path`. It is the sole source of display settings; the plugin does not
+  create runtime overrides. Sections are rewritten in place, and keys the plugin
+  does not manage are preserved.
 - **Keyed to the display, not the port.** A section is named
   `<make> <model> <serial>`, with `Unknown` filling any field the display leaves
   blank, which is the form Umbriel matches. Settings then follow the monitor
@@ -125,26 +129,31 @@ however many there are, rather than the window growing.
   the same three and would answer to one name while both are attached. A section
   found under a connector moves to the monitor name on the next write, carrying
   its settings.
-- **Processes spawned.** `umbriel outputs --json` on panel open, on Refresh and
-  on a hotplug event, and `umbriel config validate` once per change. There is no
-  polling and no network access.
+- **Processes spawned.** `umbriel outputs --json` on panel open, on Refresh,
+  at service startup, on hotplug and on resume, and `umbriel config validate`
+  once per change. There is no
+  polling and no network access. Queries execute the CLI directly without a
+  shell. All changes are validated and applied through `outputs_path`.
 - **Nothing lands unvalidated.** A change is written to a candidate file beside
   the target and handed to `umbriel config validate` first; only a config the
   running compositor accepts is renamed into place. A key your Umbriel is too
   old for is named back to you and the live file is left alone, so the plugin
   stays usable on an older build than the one it was written against.
-- **Never dark.** The `watchdog` service takes `onOutputsChanged`. If no
-  connected display is enabled, which happens when you turn one off and then
-  unplug the other, it turns the best survivor back on, preferring the internal
-  panel. It also relays out the arrangement whenever a display returns, since
-  the returning display would otherwise reclaim a position the others have since
-  been packed into and the two would overlap. Both surfaces refuse to turn off
-  the last enabled display.
+- **Never dark.** The `watchdog` service takes `onOutputsChanged`. If connected
+  displays exist but none is enabled, it writes `enabled = true` for one available
+  display, preferring the internal panel. With one enabled display, it keeps that
+  display's flag explicitly true. Other displays' flags are untouched. Recovery
+  is persistent, including at startup; there is no temporary state to roll back.
+  The service pauses during suspend and queries again on resume. An empty output
+  list, including during KVM switching, never triggers recovery. Both surfaces
+  refuse to turn off the last enabled display.
+- **Overlap recovery.** When enabled displays overlap, the watchdog writes packed
+  positions to `outputs_path`, preserving row and left-to-right order without
+  changing enabled flags. Non-overlapping layouts are left alone.
 - **Limitations.** No mirroring: Umbriel cannot clone an output. Displays are
   edge to edge within each row, and rows are centered, so a deliberate custom
   pixel offset has to be written by hand. Positions are normalised so the
   top-left of the arrangement sits at `0, 0`; Umbriel accepts negative
   coordinates, but the origin carries no meaning, so a hand-written negative
-  layout is rewritten to the equivalent one. Disabling an output is a config
-  decision by design, since
-  Umbriel rejects protocol requests that disable one.
+  layout is rewritten to the equivalent one on a panel edit. Hotplug overlap
+  repairs and enablement changes are persistent.

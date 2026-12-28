@@ -1,0 +1,28 @@
+{
+  "notifications": {
+    "eyecare-break-body": "注视约 6 米外的一个物体，持续 {seconds} 秒",
+    "eyecare-break-finished-body": "眼睛已得到充分休息，可以继续使用屏幕了",
+    "eyecare-break-finished-title": "休息结束",
+    "eyecare-break-title": "该休息一下了",
+    "eyecare-reset-body": "计时器已重置",
+    "eyecare-reset-title": "Eye-Care"
+  },
+  "settings": {
+    "eyecare-active-duration": {
+      "description": "触发休息提醒前的连续屏幕使用时间（分钟）",
+      "label": "使用时长"
+    },
+    "eyecare-break-duration": {
+      "description": "护眼休息所需时长（秒）",
+      "label": "休息时长"
+    },
+    "eyecare-notifications": {
+      "description": "显示系统级提醒通知",
+      "label": "启用通知"
+    },
+    "eyecare-sound": {
+      "description": "在休息开始或结束时播放通知音效",
+      "label": "启用声音反馈"
+    }
+  }
+}

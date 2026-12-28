@@ -5,8 +5,6 @@ import errno
 import json
 import traceback
 
-import draw_graph
-
 self_pid = os.getpid()
 g_process = None
 
@@ -53,7 +51,7 @@ def to_int(value, default=0):
     except (ValueError, TypeError):
         return default
 
-def process_buffer(buffer, skin):
+def process_buffer(buffer):
     global g_selected_gpu
 
     save_path = os.environ.get("XDG_RUNTIME_DIR", "/dev/shm")
@@ -62,67 +60,11 @@ def process_buffer(buffer, skin):
     read_params()
     data = json.loads("".join(buffer))
 
-    gpu_graph_path = f"{save_path}/noctalia_tordex_nvtop_gpu_usage.png"
-    mem_graph_path = f"{save_path}/noctalia_tordex_nvtop_mem_usage.png"
-
-    if g_selected_gpu < 1 or g_selected_gpu > len(data):
-        g_selected_gpu = 1
-
-    # Draw GPU usage graph
-    if data[g_selected_gpu - 1] is None:
-        gpu_load = 0
-        gpu_load_val_text = "N/A"
-    else:
-        gpu_load = to_int(data[g_selected_gpu - 1]["gpu_util"][:-1])
-        gpu_load_val_text = f"{gpu_load}%"
-
-    if data[g_selected_gpu - 1]["temp"] is None:
-        gpu_temp = "N/A"
-    else:
-        gpu_temp = data[g_selected_gpu - 1]["temp"]
-
-    ret = draw_graph.draw_graph(
-        percent=gpu_load,
-        val_text=gpu_load_val_text,
-        label_text="GPU",
-        sub_text=f"{gpu_temp}",
-        skin=skin,
-        filename=gpu_graph_path)
-    if not ret:
-        gpu_graph_path = None
-
-    # Draw VRAM usage graph
-    if data[g_selected_gpu - 1]["mem_used"] is None or data[g_selected_gpu - 1]["mem_total"] is None:
-        mem_used = 0
-        mem_total = 0
-        mem_val_text = "N/A"
-        mem_sub_text = "N/A"
-        mem_percent = 0
-    else:
-        mem_used = to_int(data[g_selected_gpu - 1]["mem_used"])
-        mem_total = to_int(data[g_selected_gpu - 1]["mem_total"])
-        mem_val_text = f"{round(mem_used / (1024 * 1024 * 1024), 1)}G"
-        mem_sub_text = f"+{round((mem_total - mem_used) / (1024 * 1024 * 1024), 1)}G"
-        mem_percent = int(mem_used / mem_total * 100)
-
-    ret = draw_graph.draw_graph(
-        percent=mem_percent,
-        val_text=mem_val_text,
-        label_text="VRAM",
-        sub_text=mem_sub_text,
-        skin=skin,
-        filename=mem_graph_path
-    )
-    if not ret:
-        mem_graph_path = None
-
     with open(output_path, "w", opener=nofollow_opener) as output_file:
         output_file.writelines(buffer)
 
     out = {
         "data": output_path,
-        "gpu_graph": gpu_graph_path,
-        "mem_graph": mem_graph_path,
     }
 
     print(f"tordex/nvtop:ready:{json.dumps(out)}", flush=True)
@@ -145,11 +87,10 @@ def main():
     global g_process
 
     interval = (int)(sys.argv[1]) if len(sys.argv) > 1 else 5
-    skin = sys.argv[2] if len(sys.argv) > 2 else "dark"
 
     # First run to get the initial state
     buffer = run_process(["nvtop", "-s"])
-    process_buffer(buffer, skin)
+    process_buffer(buffer)
 
     g_process = subprocess.Popen(
         ["nvtop", "-l", "-d", str(interval)],
@@ -165,7 +106,7 @@ def main():
         elif buffer is not None:
             buffer.append(line)
             if line == "]\n":
-                process_buffer(buffer, skin)
+                process_buffer(buffer)
                 buffer = None
 
     g_process.wait()

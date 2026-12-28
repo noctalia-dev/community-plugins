@@ -1,0 +1,90 @@
+{
+  "widget_tooltip": "Open OneDesk",
+  "settings": {
+    "storage_dir": {
+      "label": "Storage directory",
+      "description": "Location where OneDesk stores imported and managed files. Leave empty to use the default XDG data directory."
+    },
+    "show_hidden_files": {
+      "label": "Show hidden files",
+      "description": "Include dotfiles when scanning OneDesk storage."
+    },
+    "use_trash_on_remove": {
+      "label": "Move files to Trash",
+      "description": "Use gio trash when removing files instead of permanent deletion."
+    },
+    "auto_sync_interval_sec": {
+      "label": "Auto-sync interval (seconds)",
+      "description": "Check OneDesk storage modification time while the panel is open (0 disables automatic checks)."
+    },
+    "clock_use_24h": {
+      "label": "Use 24-hour clock",
+      "description": "Display panel clock in 24-hour format instead of 12-hour AM/PM."
+    },
+    "clock_show_seconds": {
+      "label": "Show seconds in clock",
+      "description": "Display seconds in the panel header clock while open."
+    },
+    "timezone": {
+      "label": "Clock timezone",
+      "description": "Optional IANA timezone (for example, America/New_York). Leave empty for system local time."
+    },
+    "glyph": {
+      "label": "Bar glyph",
+      "description": "Icon shown in the bar launcher widget."
+    }
+  },
+  "panel": {
+    "title": "OneDesk",
+    "close": "Close",
+    "import": "Import",
+    "refresh": "Refresh",
+    "sort_label": "Sort:",
+    "sort_name": "Name",
+    "sort_date": "Date",
+    "sort_size": "Size",
+    "search_files_placeholder": "Filter files...",
+    "clear": "Clear",
+    "files_loading": "Scanning files...",
+    "files_empty": "OneDesk is empty",
+    "files_empty_hint": "Use Import to copy files into OneDesk or clear your filter.",
+    "files_no_matches": "No matching files",
+    "folder_tag": "Folder",
+    "pin": "Pin",
+    "unpin": "Unpin",
+    "copy_file": "Copy file",
+    "copy_file_success": "Copied file {name} to clipboard",
+    "copy_file_failed": "Could not copy file to clipboard",
+    "open": "Open",
+    "trash": "Trash",
+    "confirm_trash": "Confirm",
+    "confirm_delete": "Confirm Delete",
+    "confirm_trash_single_prompt": "Move \"{name}\" to Trash?",
+    "confirm_delete_single_prompt": "Permanently delete \"{name}\"?",
+    "delete": "Delete",
+    "cancel": "Cancel",
+    "selection_count": "{count} selected",
+    "select_file": "Toggle selection",
+    "deselect_file": "Deselect",
+    "delete_selected": "Delete Selected",
+    "confirm_trash_group_prompt": "Move {count} selected item(s) ({names}) to Trash?",
+    "confirm_delete_group_prompt": "Permanently delete {count} selected item(s) ({names})?",
+    "showing_partial": "Showing {shown} of {total} items...",
+    "load_more": "Load more",
+    "items_count": "{count} items",
+    "status_ready": "Ready",
+    "stale_delete_rejected": "Storage state changed; stale remove request cancelled",
+    "picker_up": "Parent folder",
+    "picker_home": "Home folder",
+    "picker_go": "Go",
+    "picker_path_placeholder": "Navigate or enter folder/file path",
+    "picker_filter_placeholder": "Filter...",
+    "picker_hidden": "Toggle hidden files",
+    "picker_select_all": "Select All",
+    "picker_selected_count": "{count} selected",
+    "picker_confirm_import": "Import ({count})",
+    "picker_open_dir": "Open folder",
+    "picker_empty": "This folder is empty",
+    "picker_no_matches": "No matching items"
+  }
+}

@@ -20,7 +20,7 @@ local function pair(name, value, strong)
 end
 local function card(ctx, key, children)
     return ui.column({ key = key, width = ctx.width or 480, padding = 16,
-        fill = "surface_variant/0.25", radius = 12, border = "on_surface/0.06", borderWidth = 1,
+        fill = "surface_container/0.25", radius = 12, border = "on_surface/0.06", borderWidth = 1,
         gap = 8 }, children)
 end
 local function money(value) return view.money(value) end
@@ -151,7 +151,10 @@ local function sessionDetails(rows, item, showNames)
         rows[#rows + 1] = pair(model.name, number(model.tokens))
         rows[#rows + 1] = pair(tr("cost"), money(model.cost))
     end
-    if #distribution > 8 then rows[#rows + 1] = note(tr("more_models", { count = #distribution - 8 })) end
+    local shown = math.min(8, #distribution)
+    local total = math.max(#distribution, item.modelCount or 0)
+    if total > shown then rows[#rows + 1] = note(tr("more_models", { count = total - shown })) end
+    if item.modelsTruncated then rows[#rows + 1] = note(tr("local_truncated"), "secondary") end
 end
 local function sessions(dashboard, ctx)
     if ctx.period == "allTime" then return unavailable(ctx, "all_time_sessions") end

@@ -2,6 +2,9 @@ local games = {}
 local lastQuery = ""
 local cmdById = {}
 
+local recent = require("./recent.luau")
+local sort = require("./sort.luau")
+
 local function isRunnerEnabled(runner)
   local ok, val = pcall(noctalia.getConfig, runner .. "_enabled")
   if ok and val ~= nil then return val == true or val == "true" end
@@ -55,15 +58,17 @@ end
 
 -- Browse mode (empty query, like web-launcher): list every enabled game.
 local function allRows()
-  local results = {}
+  local pool = {}
   for _, g in ipairs(games) do
     if g.name and g.runner and isRunnerEnabled(g.runner) then
-      table.insert(results, makeRow(g))
+      table.insert(pool, g)
     end
   end
-  table.sort(results, function(a, b)
-    return a.title:lower() < b.title:lower()
-  end)
+  sort.apply(pool)
+  local results = {}
+  for _, g in ipairs(pool) do
+    table.insert(results, makeRow(g))
+  end
   return results
 end
 
@@ -143,6 +148,7 @@ function onActivate(id)
     end
   end
   if cmd and isValidProtocol(cmd) then
+    recent.record(id)
     noctalia.runAsync('xdg-open "' .. cmd .. '"')
   else
     noctalia.log("game-launcher: cannot launch id " .. tostring(id))

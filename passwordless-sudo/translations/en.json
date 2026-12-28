@@ -1,0 +1,89 @@
+{
+  "button": {
+    "apply": "Apply",
+    "cancel": "Cancel",
+    "close": "Close",
+    "disable": "Disable now",
+    "enable": "Enable {span}"
+  },
+  "duration": {
+    "15m": "15 minutes",
+    "1d": "1 day",
+    "1h": "1 hour",
+    "permanent": "Permanently"
+  },
+  "notify": {
+    "already_disabled": "Already disabled.",
+    "bad_duration": "Duration must be 1–1440 minutes or \"permanent\".",
+    "disabled": "Disabled. sudo asks for a password again once any cached authorization expires.",
+    "enable_failed": "Could not enable passwordless sudo",
+    "enable_failed_body": "Check the Noctalia log for details.",
+    "enabled_permanent": "Enabled permanently. Click the bar icon to turn it off.",
+    "enabled_timed": "Enabled. It will automatically turn off in {span}.",
+    "not_authorized": "Authentication failed or not authorized. Your account must be an administrator (wheel group).",
+    "still_external": "Your grant was removed, but another sudoers rule still allows sudo without a password.",
+    "title": "Passwordless sudo"
+  },
+  "panel": {
+    "change_prompt": "Change how long it stays enabled",
+    "checking": "Checking…",
+    "external_note": "Passwordless sudo comes from a sudoers rule this plugin did not create, so it cannot turn it off. Edit /etc/sudoers.d to remove it.",
+    "prompt": "How long should passwordless sudo stay enabled?",
+    "status_external": "On, granted by another sudoers rule",
+    "status_off": "Off. sudo asks for your password.",
+    "status_permanent": "On permanently",
+    "status_timed": "On until {time} ({span} left)",
+    "title": "Passwordless sudo",
+    "waiting": "Waiting for authentication…"
+  },
+  "phrase": {
+    "for": "for {span}",
+    "permanently": "permanently"
+  },
+  "settings": {
+    "glyph": {
+      "label": "Icon"
+    },
+    "hide_when_inactive": {
+      "description": "Show the icon only while passwordless sudo is on, like Omarchy. Use the control center tile or IPC to turn it on.",
+      "label": "Hide when inactive"
+    },
+    "show_countdown": {
+      "description": "Show the time left next to the icon while a timed grant is active.",
+      "label": "Show countdown"
+    }
+  },
+  "shortcut": {
+    "label": "No-pass sudo",
+    "left": "Sudo: {span} left",
+    "on": "Sudo: no password"
+  },
+  "state": {
+    "off": "Off",
+    "on": "On"
+  },
+  "time": {
+    "hours": "{h} h",
+    "hours_minutes": "{h} h {m} min",
+    "minutes": "{n} min",
+    "seconds": "{n} s"
+  },
+  "tooltip": {
+    "click_disable": "Click to disable",
+    "click_enable": "Click to enable",
+    "expires": "Expires",
+    "external": "another sudoers rule",
+    "never": "Never",
+    "source": "Granted by",
+    "title": "Passwordless sudo",
+    "waiting_auth": "Waiting for authentication…",
+    "working": "Working…"
+  },
+  "warning": {
+    "agents": "This is useful for AI agents that need sudo, but anyone or anything with access to your account gets full root.",
+    "body": "Any process running as your user can run any command as root without a password {span}.",
+    "expiry_permanent": "It stays on across reboots until you turn it off.",
+    "expiry_timed": "It turns off automatically after {span}, even if the machine reboots before then.",
+    "title": "Significant security risk"
+  }
+}

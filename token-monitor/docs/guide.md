@@ -188,6 +188,11 @@ Only point the plugin at a Hub you trust. Use HTTPS for remote network paths.
   the configured Hub. If History succeeds but the chart has no records, the
   Hub may not have recorded data for that period; changing the heatmap metric
   or time range cannot create missing history.
+- **No response / abandoned request:** a Hub request that does not settle within
+  45 seconds is dropped and reported as `stalled`, and later refreshes retry by
+  themselves. Noctalia can abort a plugin callback that exceeds its CPU budget,
+  which used to leave the refresh waiting forever. Use **Refresh** or the IPC
+  command below to retry immediately.
 
 Once enabled, open the panel or refresh through Noctalia IPC:
 

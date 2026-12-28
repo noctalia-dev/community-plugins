@@ -1,17 +1,72 @@
 {
   "panel": {
     "bin_missing": "{bin} is not installed. Install it to use this plugin.",
+    "bin_missing_title": "{bin} not found",
+    "copy_command": "Copy command",
+    "empty_deploys_body": "None of the followed repositories has a successful deployment.",
+    "empty_deploys_title": "No deployment yet",
+    "empty_issues_body": "No open issue is assigned to you.",
+    "empty_issues_title": "No issues",
+    "empty_prs_body": "You have no open pull or merge request.",
+    "empty_prs_title": "Nothing open",
+    "empty_reviews_body": "No pull or merge request is waiting for your review.",
+    "empty_reviews_title": "Nothing to review",
     "fetch_failed": "{bin} could not fetch your items:",
+    "fetch_failed_title": "{bin} could not refresh your list",
+    "footer": "Updated {time}",
+    "footer_failed": "Last successful update {time}",
+    "footer_retrying": "Not updated yet",
+    "gh_auth_missing": "gh is installed but not signed in. Run `gh auth login` in a terminal, then refresh.",
+    "gh_auth_missing_title": "Sign in to GitHub",
+    "gitea_auth_missing": "gt has no account on your Gitea instance. Run `gt auth login` in a terminal, then refresh.",
+    "gitea_auth_missing_title": "Sign in to Gitea",
     "gitea_ctx_failed": "Could not prepare tea's working directory. Is git installed?",
     "gitea_login_missing": "No matching tea login. Run `tea login add` to sign in to your Gitea instance.",
     "gitlab_scope_missing": "Set a Repository or Group in settings to view your items.",
+    "group_needs_you": "Needs you",
+    "group_ready": "Ready to merge",
+    "group_waiting": "Waiting",
     "last_update": "Last update",
     "last_update_placeholder": "...",
     "merge_requests": "Merge Requests",
+    "merge_status": {
+      "approvals_syncing": "Approvals syncing",
+      "ci_must_pass": "CI failed",
+      "ci_still_running": "CI running",
+      "commits_status": "Source branch missing",
+      "conflict": "Conflicts",
+      "discussions_not_resolved": "Unresolved threads",
+      "draft_status": "Draft",
+      "jira_association_missing": "Jira issue missing",
+      "locked_lfs_files": "LFS files locked",
+      "locked_paths": "Paths locked",
+      "merge_request_blocked": "Blocked",
+      "merge_time": "Waiting for merge time",
+      "mergeable": "Ready to merge",
+      "need_rebase": "Out of date",
+      "not_approved": "Review required",
+      "not_open": "Closed",
+      "requested_changes": "Changes requested",
+      "security_policy_pipeline_check": "Security pipeline pending",
+      "security_policy_violations": "Security policy violated",
+      "status_checks_must_pass": "Status checks pending",
+      "title_regex": "Title format invalid"
+    },
     "no_items": "No items",
     "no_tabs": "Every tab is hidden. Enable one in the plugin settings.",
+    "no_tabs_title": "No tab to show",
+    "open_settings": "Open settings",
     "pull_requests": "Pull Requests",
+    "refresh": "Refresh",
+    "retry": "Retry",
+    "scope_missing_title": "Choose what to follow",
+    "settings": "Settings",
+    "showing_from": "Showing the list from {time}.",
+    "tab_deploys": "Deploys",
     "tab_issues": "Issues ({count})",
+    "tab_name_deploys": "Deploys",
+    "tab_name_issues": "Issues",
+    "tab_name_reviews": "Reviews",
     "tab_prs": "{label} ({count})",
     "tab_reviews": "Code Review ({count})",
     "title": "Git Companion",
@@ -19,6 +74,8 @@
   },
   "service": {
     "bin_missing": "{bin} is not installed.",
+    "gh_auth_missing": "gh is not signed in. Run `gh auth login`.",
+    "gitea_auth_missing": "gt is not signed in. Run `gt auth login`.",
     "gitea_ctx_failed": "Could not prepare tea's working directory.",
     "gitea_login_missing": "No matching tea login. Run `tea login add`.",
     "gitlab_scope_missing": "GitLab requires a repo or group scope in settings.",
@@ -62,6 +119,14 @@
       "description": "Add reviews to the PR/MR count in the bar. The tooltip always lists both.",
       "label": "Count Code Reviews with PRs/MRs"
     },
+    "deploy_hidden_envs": {
+      "description": "Environments left out of the Deploys tab: one name per entry (prod), or a prefix ending in * (bot-*).",
+      "label": "Hidden Environments"
+    },
+    "deploy_repos": {
+      "description": "Repositories shown in the Deploys tab: owner/repo (GitHub) or project path (GitLab). Empty uses Repository; with neither, the tab is hidden.",
+      "label": "Deployment Repositories"
+    },
     "gitea_login": {
       "description": "Name of the tea login to use, as shown by `tea login list`. Leave empty for tea's default login.",
       "label": "Gitea Login"
@@ -103,6 +168,10 @@
       "description": "e.g. owner/repo (GitHub) or project path (GitLab). Leave empty to use group/owner.",
       "label": "Repository"
     },
+    "show_deploys": {
+      "description": "Show the tab listing the last successful deployment of each environment.",
+      "label": "Show Deploys tab"
+    },
     "show_issues": {
       "description": "Show the tab listing the issues assigned to you.",
       "label": "Show Issues tab"
@@ -114,6 +183,15 @@
     "show_reviews": {
       "description": "Show the tab listing open pull/merge requests awaiting your review. Not available on Gitea.",
       "label": "Show Code Review tab"
+    },
+    "tab_style": {
+      "description": "Simple shows the tab names, Full adds their icons, Compact keeps the icons and counts only.",
+      "label": "Tab Style",
+      "options": {
+        "compact": "Compact",
+        "full": "Full",
+        "simple": "Simple"
+      }
     }
   },
   "widget": {

@@ -1,0 +1,58 @@
+id = "enastri/day-progress"
+name = "Day Progress"
+version = "1.0.0"
+plugin_api = 3
+author = "enastri"
+license = "MIT"
+deprecated = false
+icon = "clock"
+description = "A progress bar to track how much time has elapsed in a day."
+tags = [ "countdown", "clock", "time" ]
+dependencies = []
+
+[[widget]]
+id = "day-progress"
+entry = "day-progress.luau"
+
+    [[widget.setting]]
+    key = "start_time"
+    type = "string"
+    label_key = "settings.start_time.label"
+    default = "00:00"
+
+    [[widget.setting]]
+    key = "end_time"
+    type = "string"
+    label_key = "settings.end_time.label"
+    default = "23:59"
+
+    [[widget.setting]]
+    key = "bar_width"
+    type = "int"
+    label_key = "settings.bar_width.label"
+    default = 50
+    min = 20
+    max = 400
+
+    [[widget.setting]]
+    key = "bar_height"
+    type = "int"
+    label_key = "settings.bar_height.label"
+    default = 6
+    min = 2
+    max = 20
+
+    [[widget.setting]]
+    key = "bar_radius"
+    type = "int"
+    label_key = "settings.bar_radius.label"
+    default = 3
+    min = 0
+    max = 10
+
+    [[widget.setting]]
+    key = "show_percent"
+    type = "bool"
+    label_key = "settings.show_percentage.label"
+    default = false
+

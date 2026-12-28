@@ -1,20 +1,6 @@
 --!nonstrict
--- Keeps the arrangement honest across hotplug.
---
--- Being off outlives the cable, so a disabled panel plus an unplugged monitor
--- leaves a session with something connected and nothing drawing on it. A
--- display that returns is the mirror of that: it takes the position its section
--- still holds, which the displays that stayed have since been packed into, and
--- the two land on one rectangle looking like a frozen clone.
---
--- Both are the same fix: wake something if the session is dark, then lay the
--- arrangement out again. Umbriel advertises a disabled output as a head, so the
--- survivor is visible here. It also runs at start, for a config already dark.
-
 local displays = require("./outputs.luau")
 
--- The internal panel is the safest one to wake: it is the only output that
--- cannot be unplugged out from under the session again.
 local function preferred(candidate, current)
   if current == nil then
     return true
@@ -27,79 +13,131 @@ local function preferred(candidate, current)
   return candidate.name < current.name
 end
 
--- Nothing was reported, so there is no output to match a section against. The
--- blunt recovery is to drop every `enabled = false` in the file and let Umbriel
--- light whatever is attached.
-local function enableEverything()
-  local sections = displays.read()
-  local changed = false
-  for _, fields in pairs(sections) do
-    if fields.enabled ~= nil then
-      fields.enabled = nil
-      changed = true
-    end
-  end
-  if changed then
-    displays.write(sections, function() end)
-  end
-  return changed
-end
-
--- Output events arrive in bursts while a display settles, and each query is a
--- process. One in flight is enough: the last event's answer is the current one.
-local querying = false
-
-local function reconcile()
-  if querying then
-    return
-  end
-  querying = true
-
-  displays.query(function(outputs)
-    querying = false
-    if outputs == nil then
-      return
-    end
-
-    if #outputs == 0 then
-      if enableEverything() then
-        noctalia.notifyError(noctalia.tr("rescue.title"), noctalia.tr("rescue.blind"))
-      end
-      return
-    end
-
-    local woken = nil
-    local lit = false
-    for _, output in ipairs(outputs) do
-      lit = lit or output.enabled
-    end
-    if not lit then
-      for _, output in ipairs(outputs) do
-        if preferred(output, woken) then
-          woken = output
+local function overlapping(outputs)
+  local boxes = {}
+  for _, output in ipairs(outputs) do
+    if output.enabled and output.currentMode ~= nil and output.logicalWidth > 0 and output.logicalHeight > 0 then
+      local right, bottom = output.x + output.logicalWidth, output.y + output.logicalHeight
+      for _, box in ipairs(boxes) do
+        if output.x < box.right and box.x < right and output.y < box.bottom and box.y < bottom then
+          return true
         end
       end
-      woken.enabled = true
+      table.insert(boxes, { x = output.x, y = output.y, right = right, bottom = bottom })
+    end
+  end
+  return false
+end
+
+local busy = false
+local pending = false
+local sleeping = false
+local generation = 0
+local reconcile
+
+local function finish()
+  busy = false
+  if pending then
+    pending = false
+    reconcile()
+  end
+end
+
+reconcile = function()
+  if sleeping then
+    return
+  end
+  if busy then
+    pending = true
+    return
+  end
+  busy = true
+  local queriedGeneration = generation
+  local function current()
+    return not sleeping and generation == queriedGeneration
+  end
+
+  displays.query(function(outputs)
+    if not current() or outputs == nil or #outputs == 0 then
+      finish()
+      return
     end
 
-    -- Only write when the file would actually change: this runs on every output
-    -- event, and a write is another reload is another event.
-    local sections, changed = displays.apply(outputs, displays.rows(outputs))
+    local lit, survivor, fallback = 0, nil, nil
+    for _, output in ipairs(outputs) do
+      if output.enabled then
+        lit = lit + 1
+        survivor = output
+      elseif preferred(output, fallback) then
+        fallback = output
+      end
+    end
+
+    local repair = lit > 1 and overlapping(outputs)
+    if lit > 1 and not repair then
+      finish()
+      return
+    end
+
+    local sections = displays.read()
+    local changed = false
+    if lit <= 1 then
+      survivor = survivor or fallback
+      local section = displays.sectionFor(sections, survivor)
+      if section.enabled ~= "true" then
+        section.enabled = "true"
+        changed = true
+      end
+    end
+    if repair then
+      -- Native bounds avoid fractional-scale rounding drift.
+      local places = displays.positions(displays.rows(outputs), function(output)
+        return output.logicalWidth, output.logicalHeight
+      end)
+      for _, output in ipairs(outputs) do
+        local place = places[output.name]
+        if place ~= nil then
+          local section = displays.sectionFor(sections, output)
+          local position = string.format("[%d, %d]", place.x, place.y)
+          if section.position ~= position then
+            section.position = position
+            changed = true
+          end
+        end
+      end
+    end
     if not changed then
+      finish()
       return
     end
 
     displays.write(sections, function(ok, err)
-      if not ok then
-        noctalia.log("umbriel-displays: cannot rewrite the arrangement: " .. tostring(err))
-      elseif woken ~= nil then
-        noctalia.notify(noctalia.tr("rescue.title"), noctalia.tr("rescue.body", { name = woken.name }))
+      if current() then
+        if not ok then
+          noctalia.log("umbriel-displays: " .. tostring(err))
+        elseif lit == 0 then
+          noctalia.notify(noctalia.tr("rescue.title"), noctalia.tr("rescue.body", { name = survivor.name }))
+        end
       end
-    end)
+      finish()
+    end, current)
   end)
 end
 
 function onOutputsChanged()
+  generation = generation + 1
+  reconcile()
+end
+
+function onSuspend()
+  sleeping = true
+  generation = generation + 1
+  pending = false
+end
+
+function onResume()
+  sleeping = false
+  generation = generation + 1
   reconcile()
 end
 

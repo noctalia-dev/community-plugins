@@ -90,7 +90,7 @@ native color picking, clipboard paste, and reset actions.
 | Mango | `~/.config/mango/config.conf` | `bind`, `axisbind`, `mousebind`, `gesturebind`, `switchbind`, `source`, and `source-optional` |
 | Hyprland classic | `~/.config/hypr/hyprland.conf` | `bind*` directives, variables, and recursive `source` paths |
 | Hyprland Lua | `~/.config/hypr/hyprland.lua` | Live `hyprctl binds -j` data plus category and description scanning through `require()` files |
-| Niri | `~/.config/niri/config.kdl` | KDL `binds` blocks, action categorization, and recursive `include` paths |
+| Niri | `~/.config/niri/config.kdl` | KDL `binds` blocks, action categorization, and recursive `include` paths; a key bound more than once shows only the bind niri uses |
 | Fcitx5 | `~/.config/fcitx5` (or `$XDG_CONFIG_HOME/fcitx5`) | Input-method trigger, alternate trigger, enumeration, group, and Simplified/Traditional Chinese hotkeys |
 
 Includes support `*`, `?`, and bracket glob components. Traversal is limited to

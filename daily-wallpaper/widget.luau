@@ -44,9 +44,7 @@ noctalia.state.watch("status", function(value)
 end)
 
 function onClick()
-  if not noctalia.runAsync("noctalia msg panel-toggle 'nzlov/daily-wallpaper:panel'") then
-    noctalia.notifyError(tr("widget.title"), tr("widget.panel_launch_failed"))
-  end
+  noctalia.togglePanel("nzlov/daily-wallpaper:panel")
 end
 
 render()

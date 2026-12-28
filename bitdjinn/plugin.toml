@@ -3,8 +3,8 @@
 
 id = "nirvam/bitdjinn"
 name = "BitDjinn"
-version = "1.0.0"
-plugin_api = 19
+version = "1.0.2"
+plugin_api = 43
 author = "nirvam"
 license = "MIT"
 dependencies = []
@@ -46,8 +46,8 @@ key = "interval"
 type = "int"
 label_key = "settings.interval.label"
 description_key = "settings.interval.description"
-default = 30
-min = 10
+default = 60
+min = 30
 max = 600
 
 [[setting]]

@@ -18,8 +18,8 @@ Install `xdg-utils` on `PATH` (for the panel's "Learn more" button, via `xdg-ope
 ## Usage
 
 Enable the plugin in Settings → Plugins. Its headless service checks for the
-current image on startup and every ten minutes, applying at most one new image
-per source and Bing locale each day.
+current image on startup and once an hour, applying at most one new image per
+source and Bing locale each day.
 
 Choose Bing or NASA under the plugin's settings. Bing accepts a market locale
 such as `en-US`, `de-DE`, or `fr-FR`; NASA ignores the locale setting.

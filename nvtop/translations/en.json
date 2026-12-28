@@ -64,6 +64,86 @@
     "temperature": "Temperature"
   },
   "settings": {
+    "color_dark_gpu_fill": {
+      "description": "Select the fill color for the GPU gauge in dark mode",
+      "label": "GPU fill color (dark)"
+    },
+    "color_dark_gpu_label": {
+      "description": "Select the label color for the GPU gauge in dark mode",
+      "label": "GPU label color (dark)"
+    },
+    "color_dark_gpu_subtext": {
+      "description": "Select the subtext color for the GPU gauge in dark mode",
+      "label": "GPU subtext color (dark)"
+    },
+    "color_dark_gpu_track": {
+      "description": "Select the track color for the GPU gauge in dark mode",
+      "label": "GPU track color (dark)"
+    },
+    "color_dark_gpu_value": {
+      "description": "Select the value color for the GPU gauge in dark mode",
+      "label": "GPU value color (dark)"
+    },
+    "color_dark_mem_fill": {
+      "description": "Select the fill color for the VRAM gauge in dark mode",
+      "label": "VRAM fill color (dark)"
+    },
+    "color_dark_mem_label": {
+      "description": "Select the label color for the VRAM gauge in dark mode",
+      "label": "VRAM label color (dark)"
+    },
+    "color_dark_mem_subtext": {
+      "description": "Select the subtext color for the VRAM gauge in dark mode",
+      "label": "VRAM subtext color (dark)"
+    },
+    "color_dark_mem_track": {
+      "description": "Select the track color for the VRAM gauge in dark mode",
+      "label": "VRAM track color (dark)"
+    },
+    "color_dark_mem_value": {
+      "description": "Select the value color for the VRAM gauge in dark mode",
+      "label": "VRAM value color (dark)"
+    },
+    "color_light_gpu_fill": {
+      "description": "Select the fill color for the GPU gauge in light mode",
+      "label": "GPU fill color (light)"
+    },
+    "color_light_gpu_label": {
+      "description": "Select the label color for the GPU gauge in light mode",
+      "label": "GPU label color (light)"
+    },
+    "color_light_gpu_subtext": {
+      "description": "Select the subtext color for the GPU gauge in light mode",
+      "label": "GPU subtext color (light)"
+    },
+    "color_light_gpu_track": {
+      "description": "Select the track color for the GPU gauge in light mode",
+      "label": "GPU track color (light)"
+    },
+    "color_light_gpu_value": {
+      "description": "Select the value color for the GPU gauge in light mode",
+      "label": "GPU value color (light)"
+    },
+    "color_light_mem_fill": {
+      "description": "Select the fill color for the VRAM gauge in light mode",
+      "label": "VRAM fill color (light)"
+    },
+    "color_light_mem_label": {
+      "description": "Select the label color for the VRAM gauge in light mode",
+      "label": "VRAM label color (light)"
+    },
+    "color_light_mem_subtext": {
+      "description": "Select the subtext color for the VRAM gauge in light mode",
+      "label": "VRAM subtext color (light)"
+    },
+    "color_light_mem_track": {
+      "description": "Select the track color for the VRAM gauge in light mode",
+      "label": "VRAM track color (light)"
+    },
+    "color_light_mem_value": {
+      "description": "Select the value color for the VRAM gauge in light mode",
+      "label": "VRAM value color (light)"
+    },
     "delay": {
       "description": "Select the refresh rate (1 == 0.1s)",
       "label": "Refresh rate"

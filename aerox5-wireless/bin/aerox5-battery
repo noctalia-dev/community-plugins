@@ -1,0 +1,119 @@
+#!/usr/bin/env python3
+"""Read the SteelSeries Aerox 5 Wireless battery level over /dev/hidraw.
+
+Why this exists instead of `rivalcfg --battery-level`:
+
+rivalcfg reaches the dongle through libusb. On every call, libusb detaches the
+kernel's HID driver from the dongle's settings interface (USB interface 3) and
+attaches it again. Linux reports that as the device being removed and added
+back. Proton and Steam Input re-scan every input device when one is added, and
+the game freezes for ~200 ms. Polling the battery with rivalcfg every two
+minutes caused a stutter every two minutes. The mouse's pointer interface is
+never touched, so the cursor keeps working while the game frame stalls.
+
+This script opens the dongle's existing /dev/hidraw node and leaves the kernel
+driver attached, so nothing is removed or added. Both ways take ~0.1 s.
+The plugin still uses rivalcfg to change settings, because that only happens
+when the user asks for it.
+
+Protocol, from rivalcfg's aerox5_wireless profile: write report ID 0 followed
+by 0xD2, which is the battery command 0x92 plus the wireless flag 0x40. The
+dongle replies with at least two bytes. The first echoes 0xD2. In the second,
+bit 7 means charging, and the other bits hold a value where (value - 1) * 5 is
+the percent.
+
+Output and exit codes, read by the plugin's lib/battery.luau:
+  0  a line like rivalcfg's, such as "Discharging [========= ] 95 %"
+  1  the mouse is asleep or switched off, with a message on stdout
+  2  the dongle isn't plugged in, with a message on stderr
+Any other failure, such as no permission to open the hidraw node, exits 1
+with a Python traceback on stderr. The plugin shows that as an error.
+"""
+import glob
+import os
+import select
+import sys
+
+VENDOR_PRODUCT = "HID_ID=0003:00001038:00001852"
+INTERFACE_SUFFIX = "/input3"
+BATTERY_QUERY = bytes([0x00, 0x92 | 0x40])  # report id 0 + command | wireless flag
+CHARGING_FLAG = 0x80
+REPLY_TIMEOUT_S = 0.3
+
+
+def find_hidraw():
+    """Return the /dev/hidraw node for the dongle's vendor interface, or None."""
+    for uevent in glob.glob("/sys/class/hidraw/hidraw*/device/uevent"):
+        fields = dict(line.split("=", 1) for line in open(uevent).read().split("\n") if "=" in line)
+        if fields.get("HID_ID") == VENDOR_PRODUCT.split("=")[1] and fields.get("HID_PHYS", "").endswith(INTERFACE_SUFFIX):
+            return "/dev/" + uevent.split("/")[4]
+    return None
+
+
+def decode(reply):
+    """Turn the raw reply into (is_charging, level_percent).
+
+    >>> decode(bytes([0xd2, 0x14]))
+    (False, 95)
+    >>> decode(bytes([0xd2, 0x80 | 0x09]))
+    (True, 40)
+
+    Returns None when the mouse is unreachable. A real reply echoes the query
+    byte, 0xd2. While the mouse is asleep or switched off, the dongle answers
+    `40 ff` instead, and the two states look the same (captured 2026-09-20).
+    Levels outside 0 to 100 return None too, as rivalcfg does.
+
+    >>> decode(bytes([0x40, 0xff])) is None
+    True
+    >>> decode(bytes([0x40, 0x14])) is None
+    True
+    >>> decode(bytes([0xd2, 0x40])) is None
+    True
+    >>> decode(bytes([0xd2, 0x00])) is None
+    True
+    """
+    raw = reply[1]
+    level = ((raw & ~CHARGING_FLAG) - 1) * 5
+    if reply[0] != BATTERY_QUERY[1] or not 0 <= level <= 100:
+        return None
+    return bool(raw & CHARGING_FLAG), level
+
+
+def render(is_charging, level):
+    """Format the line exactly like rivalcfg, which lib/battery.luau parses.
+
+    >>> render(False, 95)
+    'Discharging [========= ] 95 %'
+    >>> render(True, 40)
+    'Charging [====      ] 40 %'
+    """
+    return "%s [%-10s] %i %%" % ("Charging" if is_charging else "Discharging", "=" * (level // 10), level)
+
+
+def query(node):
+    """Send the battery query and return the raw reply, or None on timeout."""
+    fd = os.open(node, os.O_RDWR | os.O_NONBLOCK)
+    try:
+        os.write(fd, BATTERY_QUERY)
+        readable, _, _ = select.select([fd], [], [], REPLY_TIMEOUT_S)
+        return os.read(fd, 64) if readable else None
+    finally:
+        os.close(fd)
+
+
+def main():
+    node = find_hidraw()
+    if node is None:
+        print("Aerox 5 Wireless dongle not found", file=sys.stderr)
+        return 2
+    reply = query(node)
+    reading = decode(reply) if reply and len(reply) >= 2 else None
+    if reading is None:
+        print("Unable to get the battery level. Is the mouse turned on?")
+        return 1
+    print(render(*reading))
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -11,6 +11,7 @@
 -- ~/.claude/skills/synced is claude.ai's own sync bucket and stays hidden.
 
 local M = {}
+local shared = require("./shared.luau")
 
 local LOCAL_SKILLS_DIR = noctalia.expandPath("~/.claude/skills")
 M.LOCAL_SKILLS_DIR = LOCAL_SKILLS_DIR
@@ -43,7 +44,7 @@ local function outcomeMessage(result)
 end
 
 local function runCli(args, done)
-    local argv = { "claude", "plugin" }
+    local argv = { shared.CLAUDE, "plugin" }
     for _, a in ipairs(args) do
         table.insert(argv, a)
     end
@@ -149,7 +150,7 @@ function M.openUrl(url)
 end
 
 function M.available()
-    return noctalia.commandExists("claude")
+    return shared.claudeAvailable()
 end
 
 -- Classifies what the user typed in the install box:
@@ -201,8 +202,8 @@ function M.refresh(done)
         end
     end
 
-    listJson({ "claude", "plugin", "list", "--json" }, "plugins")
-    listJson({ "claude", "plugin", "marketplace", "list", "--json" }, "marketplaces")
+    listJson({ shared.CLAUDE, "plugin", "list", "--json" }, "plugins")
+    listJson({ shared.CLAUDE, "plugin", "marketplace", "list", "--json" }, "marketplaces")
 
     -- A missing ~/.claude/skills is just "no local skills", not an error.
     local ok = noctalia.runAsync({

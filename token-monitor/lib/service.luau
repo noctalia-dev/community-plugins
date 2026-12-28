@@ -4,6 +4,9 @@ local Credentials = require("./credentials.luau")
 local Json = require("./json_decode.luau")
 local Service = {}
 local RESPONSE_LIMIT, CACHE_LIMIT = 4 * 1024 * 1024, 2 * 1024 * 1024
+-- A refresh whose native callback never settles (aborted for exceeding the CPU
+-- budget, or a Hub request that never answers) must not block later attempts.
+local SETTLE_TIMEOUT = 45
 
 function Service.new(env)
   local function initial()
@@ -16,6 +19,7 @@ function Service.new(env)
   local state = initial()
   local generation, requestId, revision = 0, 0, 0
   local busy, tickets = { stats = false, history = false }, { stats = 0, history = 0 }
+  local pendingSince = 0
   local config, scope, cachePath
   local engine = {}
   local function publish() env.publish(state) end
@@ -54,6 +58,21 @@ function Service.new(env)
       state.history.cached = state.history.lastSuccess > 0
     end
     publish()
+  end
+  -- Noctalia enforces a per-callback CPU budget, so a native callback can be
+  -- aborted mid-flight and never settle its ticket. Drop that work instead of
+  -- leaving `busy` set, which would make every later refresh skip silently.
+  local function recoverStalled()
+    if not (busy.stats or busy.history) then pendingSince = 0; return end
+    if pendingSince == 0 or env.now() - pendingSince < SETTLE_TIMEOUT then return end
+    local stalled = {}
+    for _, kind in ipairs({ "stats", "history" }) do if busy[kind] then stalled[#stalled + 1] = kind end end
+    generation += 1
+    busy, tickets, pendingSince = { stats = false, history = false }, { stats = 0, history = 0 }, 0
+    for _, kind in ipairs(stalled) do
+      report(kind, "refresh", "stalled")
+      fail(kind, "stalled")
+    end
   end
   -- Native adapters schedule one resume per frame. Pure tests may run synchronously.
   local function work(current, fn, onError)
@@ -109,6 +128,7 @@ function Service.new(env)
   end
 
   function engine.refresh()
+    recoverStalled()
     if busy.stats and busy.history then return false end
     if not config or not config.url then fail("stats", "invalid_url"); fail("history", "invalid_url"); return false end
     requestId += 1
@@ -125,6 +145,7 @@ function Service.new(env)
         else state.history.status, state.history.error = "loading", "" end
       end
     end
+    if pendingSince == 0 then pendingSince = env.now() end
     state.connection.status = "checking"
     state.connection.discovery = config.credentialFile ~= "" and "manual"
       or (config.autoDiscover and (Credentials.loopback(config.url) and "searching" or "remote") or "disabled")
@@ -212,7 +233,7 @@ function Service.new(env)
   function engine.testConnection()
     generation += 1
     revision += 1
-    busy, tickets = { stats = false, history = false }, { stats = 0, history = 0 }
+    busy, tickets, pendingSince = { stats = false, history = false }, { stats = 0, history = 0 }, 0
     state.connection.stats, state.connection.history = "waiting", "waiting"
     state.connection.credentialSource = config and config.credentialFile ~= "" and "manual" or "none"
     state.connection.credentialPath = ""
@@ -228,7 +249,7 @@ function Service.new(env)
     config, scope = { url = url, credentialFile = path, autoDiscover = autoDiscover }, nextScope
     generation += 1
     revision = 0
-    busy, tickets = { stats = false, history = false }, { stats = 0, history = 0 }
+    busy, tickets, pendingSince = { stats = false, history = false }, { stats = 0, history = 0 }, 0
     state = initial()
     state.connection.url = url or ""
     state.connection.credentialSource = path ~= "" and "manual" or "none"

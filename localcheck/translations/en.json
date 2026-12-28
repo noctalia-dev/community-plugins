@@ -1,0 +1,12 @@
+{
+  "description": "View and manage TCP services running on your machine.",
+  "panel": {
+    "ip_not_found": "IP address not found",
+    "kill": "Kill",
+    "kill_failed": "Failed to stop process",
+    "kill_success": "Process stopped successfully",
+    "no_services": "No listening services found",
+    "tcp_listeners": "TCP network listeners"
+  },
+  "title": "LocalCheck"
+}

@@ -21,6 +21,18 @@ Install these on `PATH`:
 - `kdeconnect` (kdeconnectd / kdeconnect-cli / gdbus) — KDE Connect device integration
 - `sshfs` — browsing device files (SFTP mount)
 
+### Optional thumbnail tools
+
+File and image selection work without extra tools installed. When present on
+`PATH`, the native file picker discovers them automatically while browsing and
+runs up to 3 background jobs per batch, writing cached JPEG previews under the
+plugin data directory (`thumbs/`):
+
+- `imagemagick` (`magick` or `convert`) or `libvips` (`vipsthumbnail`) — image
+  thumbnails (when absent, raster images up to 1 MiB preview directly)
+- `ffmpeg` — video thumbnails, and image thumbnail fallback when neither
+  ImageMagick nor libvips is installed
+
 ## Usage
 
 ### Panel
@@ -58,6 +70,13 @@ The panel provides a split workspace for managing KDE Connect and ADB devices:
   favorite contacts with names, inline renaming, and live search while typing.
 - **Media bar**: Bottom playback bar showing album art, now playing title and
   artist, previous / play-pause / next transport buttons, and a seek slider.
+- **Native file picker**: Inline browser opened by **Share** (multi-file send to
+  the active open device) or clicking the device avatar (single image). Supports
+  **List** and **Grid** views with thumbnails, a **Places** sidebar (**Recents**
+  from share history and XDG `recently-used.xbel`, standard user folders,
+  configured `picker_quick_dirs`, and `+` / `x` folder pinning), path input with
+  `~` / relative resolution, filename filter, remembered hidden-files toggle, and
+  chunked single-scroll progressive loading (`Load more` for large folders).
 
 ### Bar widget
 
@@ -81,6 +100,9 @@ that device immediately.
 | `language` | `select` | `en` | Panel display language (`en` or `zh-Hans`). |
 | `enable_clipboard_action` | `bool` | `true` | Show the send-clipboard quick action on device cards. |
 | `panel_placement` | `select` | `attached` | How the panel opens: attached to the bar, floating, or below the widget. |
+| `file_picker_default_view` | `select` | `list` | Default layout (`list` or `grid`) when opening the file-sharing picker. |
+| `file_picker_start_dir` | `select` | `downloads` | Starting directory (`downloads`, `home`, or `last_used`) for the file-sharing picker. |
+| `picker_quick_dirs` | `string_list` | `[]` | Custom directories shown in the file picker's sidebar Places list. |
 | `max_size` | `int` | `1920` | Maximum video long edge in pixels (up to 3840). |
 | `bit_rate` | `int` | `8` | Video bitrate in Mbps (up to 30). |
 | `max_fps` | `int` | `60` | Video frame-rate cap (up to 240). |
@@ -110,10 +132,12 @@ without Noctalia, a phone, filesystem writes, or spawned commands:
 ```sh
 lua phone-operate/tests/regressions.lua phone-operate widget
 lua phone-operate/tests/regressions.lua phone-operate panel
+lua phone-operate/tests/regressions.lua phone-operate service
 ```
 
-They cover the bar widget layout on vertical bars and panel cards with a
-charging battery, an unnamed favorite contact, and an empty SMS destination.
+They cover the bar widget layout on vertical bars, panel cards and native file
+picker chunking/path resolution (including directories over 256 entries), and
+service `file://` URL encoding and target resolution.
 
 ## Notes
 

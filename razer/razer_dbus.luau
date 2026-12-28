@@ -43,12 +43,14 @@ end
 
 -- Get detailed info for a single device
 local staticCache: { [string]: { name: string, devType: string } } = {}
+-- A sleeping wireless device times out in the driver and the daemon reports 0, so 0 means unknown.
+local lastBattery: { [string]: number } = {}
 
 function Razer.getDeviceInfo(serial: string, callback: (DeviceInfo?) -> ())
   local path = "/org/razer/device/" .. serial
 
   local function queryDynamic(name: string, devType: string)
-    local currentDpi = 1800
+    local currentDpi = 0
     local batteryVal = -1
     local hasBattery = false
     local isCharging = false
@@ -77,7 +79,7 @@ function Razer.getDeviceInfo(serial: string, callback: (DeviceInfo?) -> ())
       if dpiRes.exitCode == 0 and dpiRes.stdout and dpiRes.stdout ~= "" then
         local dpiData = noctalia.json.decode(dpiRes.stdout)
         if dpiData and dpiData.data and dpiData.data[1] and dpiData.data[1][1] then
-          currentDpi = tonumber(dpiData.data[1][1]) or 1800
+          currentDpi = tonumber(dpiData.data[1][1]) or 0
         end
       end
       checkDone()
@@ -88,7 +90,13 @@ function Razer.getDeviceInfo(serial: string, callback: (DeviceInfo?) -> ())
       if batRes.exitCode == 0 then
         hasBattery = true
         local rawBat = batRes.stdout:match('d%s+([%d%.]+)')
-        batteryVal = math.floor(tonumber(rawBat) or -1)
+        local reported = math.floor(tonumber(rawBat) or -1)
+        if reported > 0 then
+          lastBattery[serial] = reported
+          batteryVal = reported
+        else
+          batteryVal = lastBattery[serial] or -1
+        end
         noctalia.runAsync({ "busctl", "--user", "call", "org.razer", path, "razer.device.power", "isCharging" }, function(chgRes)
           isCharging = chgRes.exitCode == 0 and chgRes.stdout:find("true") ~= nil
           checkDone()

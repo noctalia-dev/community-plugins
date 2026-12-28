@@ -60,6 +60,16 @@
       "label": "Show Time Zone"
     }
   },
+  "todo": {
+    "add": "Add",
+    "back": "Back",
+    "clear_done": "Clear done",
+    "delete": "Delete",
+    "empty": "Todo is empty",
+    "open": "Todo",
+    "placeholder": "Enter in here",
+    "title": "Todo"
+  },
   "ui": {
     "leap": "leap",
     "lunar_date_suffix": "lunar",

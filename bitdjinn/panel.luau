@@ -38,8 +38,8 @@ local function renderMarketTab()
         align = "center",
         padding = 8,
         radius = 8,
-        fill = "surface_variant/0.2",
-        border = "outline/0.15",
+        fill = "surface_container/0.2",
+        border = "outline_variant/0.15",
       }, {
         -- Coin Icon & Name
         ui.row({ gap = 8, align = "center", width = 110 }, {
@@ -134,7 +134,17 @@ local function renderWalletsTab()
   local items = {}
 
   -- Total valuation banner
-  local totalValStr = format.formatPrice(summary.totalValuation or 0, summary.currency)
+  local hasInitializedWallet = #wallets == 0
+  for _, w in ipairs(wallets) do
+    if w.initialized then
+      hasInitializedWallet = true
+      break
+    end
+  end
+  local totalValStr = format.formatValuation(
+    if hasInitializedWallet then (summary.totalValuation or 0) else nil,
+    summary.currency
+  )
   local banner = ui.row({
     align = "center",
     justify = "space_between",
@@ -155,8 +165,8 @@ local function renderWalletsTab()
     gap = 6,
     padding = 8,
     radius = 8,
-    fill = "surface_variant/0.25",
-    border = "outline/0.2",
+    fill = "surface_container/0.25",
+    border = "outline_variant/0.2",
   }, {
     ui.label({ text = noctalia.tr("wallet.add_title"), fontWeight = "bold", fontSize = 12 }),
     ui.input({
@@ -195,8 +205,8 @@ local function renderWalletsTab()
   for _, w in ipairs(wallets) do
     local chainCol = if w.chain == "BTC" then "#f59e0b" elseif w.chain == "ETH" then "#6366f1" else "#14f195"
     local chainBg = if w.chain == "BTC" then "#f59e0b24" elseif w.chain == "ETH" then "#6366f124" else "#14f19524"
-    local valStr = format.formatPrice(w.value or 0, summary.currency)
-    local balStr = string.format("%.4f %s", w.balance or 0, w.chain or "")
+    local valStr = format.formatValuation(if w.initialized then (w.value or 0) else nil, summary.currency)
+    local balStr = if w.initialized then string.format("%.4f %s", w.balance or 0, w.chain or "") else "--"
 
     table.insert(items, ui.row({
       key = "wallet-" .. (w.id or w.address),
@@ -204,8 +214,8 @@ local function renderWalletsTab()
       align = "center",
       padding = 8,
       radius = 8,
-      fill = "surface_variant/0.2",
-      border = "outline/0.15",
+      fill = "surface_container/0.2",
+      border = "outline_variant/0.15",
     }, {
       -- Chain Badge
       ui.row({
@@ -284,7 +294,7 @@ function render()
     }),
 
     -- Tab Switcher Buttons (Market Trends / Wallets & Alerts)
-    ui.row({ gap = 4, padding = 2, radius = 6, fill = "surface_variant/0.3" }, {
+    ui.row({ gap = 4, padding = 2, radius = 6, fill = "surface_container/0.3" }, {
       ui.button({
         text = noctalia.tr("tab.market"),
         glyph = "chart-line",
@@ -334,7 +344,7 @@ function render()
       fontSize = 11,
       color = "on_surface_variant",
     }),
-    ui.row({ gap = 2, padding = 2, radius = 6, fill = "surface_variant/0.3" }, {
+    ui.row({ gap = 2, padding = 2, radius = 6, fill = "surface_container/0.3" }, {
       ui.button({
         text = "USD",
         variant = if summary.currency == "usd" then "primary" else "ghost",
@@ -407,7 +417,7 @@ function render()
     header,
     currencyBar,
     body,
-    ui.separator({ thickness = 1, color = "outline/0.2" }),
+    ui.separator({ thickness = 1, color = "outline_variant/0.2" }),
     footer,
   }))
 end

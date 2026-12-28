@@ -1,10 +1,12 @@
 --!nonstrict
--- Single owner of the calendar data. The panel and bar widget run in separate
+-- Single owner of the checklist data. The panel and widgets run in separate
 -- VMs, so they never touch the file: the panel sends commands through
--- noctalia.state ("command"), this service validates them, updates the JSON
--- file in the plugin data dir, and publishes the result as state ("calendar").
+-- noctalia.state ("command"), this service validates them, updates the single
+-- calendar.json in the plugin data dir, and publishes the result as state
+-- ("calendar").
 
 local store = require("./store.luau")
+local lunar = require("./lunar.luau")
 
 local data = nil
 local serial = 0
@@ -21,11 +23,7 @@ end
 
 local function publish()
     rev += 1
-    noctalia.state.set("calendar", {
-        rev = rev,
-        categories = data.categories,
-        events = data.events,
-    })
+    noctalia.state.set("calendar", { rev = rev, events = data.events })
 end
 
 local function save()
@@ -34,11 +32,7 @@ local function save()
         noctalia.notifyError("Calendar", "No plugin data directory; changes are not saved")
         return
     end
-    local encoded, encodeErr = noctalia.json.encode({
-        version = 1,
-        categories = data.categories,
-        events = data.events,
-    }, true)
+    local encoded, encodeErr = noctalia.json.encode({ version = 1, events = data.events }, true)
     if encoded == nil then
         noctalia.notifyError("Calendar", "Could not encode data: " .. tostring(encodeErr))
         return
@@ -49,22 +43,16 @@ local function save()
     end
 end
 
+-- Old files (with categories, times, ...) still load: only the items matter.
 local function load()
     local path = dataPath()
     if path ~= nil and noctalia.fileExists(path) then
         local raw = noctalia.readFile(path)
         if type(raw) == "string" and raw ~= "" then
             local decoded = noctalia.json.decode(raw)
-            if type(decoded) == "table"
-                and type(decoded.categories) == "table"
-                and #decoded.categories > 0
-            then
-                if type(decoded.events) ~= "table" then
-                    decoded.events = {}
-                end
-                return decoded
+            if type(decoded) == "table" and type(decoded.events) == "table" then
+                return { version = 1, events = decoded.events }
             end
-            -- Unreadable file: keep a copy instead of silently overwriting it.
             noctalia.writeFile(path .. ".corrupt-" .. noctalia.formatTime("%s"), raw)
             noctalia.notifyError("Calendar", "calendar.json was unreadable; started fresh (copy kept)")
         end
@@ -72,57 +60,39 @@ local function load()
     return store.defaultData()
 end
 
-local function newId(prefix)
+local function newId()
     serial += 1
-    return prefix .. tostring(noctalia.nowMs()) .. "-" .. tostring(serial)
+    return "t" .. tostring(noctalia.nowMs()) .. "-" .. tostring(serial)
 end
 
-local function findCategory(id)
-    for _, cat in ipairs(data.categories) do
-        if cat.id == id then
-            return cat
-        end
-    end
-    return nil
-end
-
-local function validColor(color)
-    return type(color) == "string" and string.match(color, "^#%x%x%x%x%x%x$") ~= nil
+local function validDate(text)
+    local y, m, d = string.match(tostring(text), "^(%d%d%d%d)%-(%d%d)%-(%d%d)$")
+    y, m, d = tonumber(y), tonumber(m), tonumber(d)
+    return y ~= nil and m >= 1 and m <= 12 and d >= 1 and d <= lunar.daysInSolarMonth(m, y)
 end
 
 local handlers = {}
 
-function handlers.add_event(a)
+function handlers.add_todo(a)
     local title = string.sub(store.trim(a.title), 1, 120)
-    if title == "" then
+    if title == "" or not validDate(a.date) then
         return false
     end
-    if type(a.date) ~= "string" or string.match(a.date, "^%d%d%d%d%-%d%d%-%d%d$") == nil then
-        return false
-    end
-    local cat = findCategory(a.cat) or data.categories[1]
-    local allDay = a.allDay == true
-    local start = math.floor(tonumber(a.start) or 0)
-    local duration = math.floor(tonumber(a.duration) or 60)
-    if allDay then
-        start, duration = 0, 0
-    else
-        start = math.max(0, math.min(1439, start))
-        duration = math.max(1, math.min(1440, duration))
-    end
-    table.insert(data.events, {
-        id = newId("e"),
-        title = title,
-        date = a.date,
-        start = start,
-        duration = duration,
-        allDay = allDay,
-        cat = cat.id,
-    })
+    table.insert(data.events, { id = newId(), title = title, date = a.date, done = false })
     return true
 end
 
-function handlers.delete_event(a)
+function handlers.toggle_done(a)
+    for _, ev in ipairs(data.events) do
+        if ev.id == a.id then
+            ev.done = not (ev.done == true)
+            return true
+        end
+    end
+    return false
+end
+
+function handlers.delete_todo(a)
     for i, ev in ipairs(data.events) do
         if ev.id == a.id then
             table.remove(data.events, i)
@@ -132,67 +102,19 @@ function handlers.delete_event(a)
     return false
 end
 
-function handlers.add_category(a)
-    local name = string.sub(store.trim(a.name), 1, 40)
-    if name == "" then
+function handlers.clear_done(a)
+    if not validDate(a.date) then
         return false
     end
-    local color = store.PALETTE[(#data.categories % #store.PALETTE) + 1]
-    table.insert(data.categories, {
-        id = newId("c"),
-        name = name,
-        color = color,
-        visible = true,
-    })
-    return true
-end
-
-function handlers.rename_category(a)
-    local cat = findCategory(a.id)
-    local name = string.sub(store.trim(a.name), 1, 40)
-    if cat == nil or name == "" or cat.name == name then
-        return false
-    end
-    cat.name = name
-    return true
-end
-
-function handlers.set_color(a)
-    local cat = findCategory(a.id)
-    if cat == nil or not validColor(a.color) or cat.color == a.color then
-        return false
-    end
-    cat.color = a.color
-    return true
-end
-
-function handlers.set_visible(a)
-    local cat = findCategory(a.id)
-    if cat == nil then
-        return false
-    end
-    cat.visible = a.visible == true
-    return true
-end
-
-function handlers.delete_category(a)
-    if #data.categories <= 1 then
-        return false
-    end
-    for i, cat in ipairs(data.categories) do
-        if cat.id == a.id then
-            table.remove(data.categories, i)
-            -- Events of the removed category move to the first remaining one.
-            local fallback = data.categories[1].id
-            for _, ev in ipairs(data.events) do
-                if ev.cat == a.id then
-                    ev.cat = fallback
-                end
-            end
-            return true
+    local changed = false
+    for i = #data.events, 1, -1 do
+        local ev = data.events[i]
+        if ev.date == a.date and ev.done == true then
+            table.remove(data.events, i)
+            changed = true
         end
     end
-    return false
+    return changed
 end
 
 local function onCommand(cmd)
@@ -211,7 +133,6 @@ local function onCommand(cmd)
 end
 
 data = load()
--- Ignore a command left over in shared state from before this (re)load.
 local previous = noctalia.state.get("command")
 if type(previous) == "table" then
     lastNonce = previous.nonce

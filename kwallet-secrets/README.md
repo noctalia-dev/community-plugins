@@ -24,13 +24,19 @@ to check all of that yourself.
 
 - `python3`, with the `python-dbus` and `python-gobject` bindings. Both ship as
   distro packages (`python-dbus` / `python3-dbus`, `python-gobject` /
-  `python3-gi`); no `pip` install and no virtualenv is involved.
+  `python3-gi`); no `pip` install and no virtualenv is involved. If the first
+  `python3` on your `PATH` lacks them — Homebrew/Linuxbrew (the default on
+  Bazzite and other Fedora Atomic images), pyenv, conda, asdf — the plugin falls
+  back to `/usr/bin/python3` by itself, or you can name one in `python_path`.
 - `kwalletd6`, the classic KWallet daemon. It provides the `org.kde.KWallet`
   D-Bus interface this plugin reads. The newer `ksecretd` serves the same wallet
   file over the Secret Service API but does not implement that interface, so it
   is not a substitute.
-- `pkill` (from procps-ng) and `systemd-cat` (from systemd), used to supervise
-  the helper process and to route its output to the journal.
+- `pkill` (from procps-ng) and `setsid` (from util-linux), used to supervise
+  the helper process.
+- Optionally `systemd-cat` (from systemd), which routes the helper's output to
+  the journal. systemd is not required: on systems without it (dinit, OpenRC,
+  runit) the log goes to `${XDG_STATE_HOME:-~/.local/state}/noctalia-kwallet-secrets/agent.log`.
 - NetworkManager as the network stack, and a KWallet wallet that is unlocked.
   `kwallet-pam` can unlock it at login, but only once `/usr/lib/pam_kwallet_init`
   runs in the session. Plasma runs it for you. On any other session, start it
@@ -52,6 +58,8 @@ To check that it is working:
 ```sh
 journalctl -b -t NetworkManager | grep 'agent registered'
 journalctl --user -t noctalia-kwallet-secrets -f
+# without systemd:
+tail -f "${XDG_STATE_HOME:-$HOME/.local/state}/noctalia-kwallet-secrets/agent.log"
 ```
 
 The first command should list an agent named `io.github.grassyloki.kwalletSecrets`.
@@ -86,6 +94,7 @@ them restarts the helper.
 | `handle_8021x` | `bool` | `false` | Also answer `802-1x` requests, for WPA-Enterprise networks such as eduroam. Off by default because those profiles often carry certificates that no wallet entry covers. |
 | `handle_vpn` | `bool` | `true` | Also answer `vpn` requests — OpenVPN, vpnc, openconnect, L2TP and the rest — and NetworkManager's own `wireguard` setting, including per-peer preshared keys. On by default, because a VPN secret is agent-owned in every profile plasma-nm imports and so prompts on every single connect. |
 | `unlock_prompt` | `bool` | `true` | Allow KWallet to raise its unlock dialog when the wallet is locked. Turn this off to treat a locked wallet as "no password" instead, so connecting fails quietly rather than popping a dialog. Either way, a connect that failed on a locked wallet is retried once the wallet is unlocked. |
+| `python_path` | `string` | *(empty)* | Interpreter that runs the helper, as a path (`/usr/bin/python3`) or a command name on `PATH`. Empty means the first `python3` on `PATH` that can import `dbus-python` and PyGObject, falling back to `/usr/bin/python3`. A path set here is used as-is with no fallback; if it lacks the bindings the plugin says so instead of starting. |
 | `debug_logging` | `bool` | `false` | Log every request, including the ones deliberately declined. Passwords are never logged at any level. |
 
 ## How your secrets are handled
@@ -260,6 +269,7 @@ pgrep -af kwallet-nm-agent
 
 # Every request it answered or refused, with key names but never values:
 journalctl --user -t noctalia-kwallet-secrets
+# (without systemd: ${XDG_STATE_HOME:-~/.local/state}/noctalia-kwallet-secrets/agent.log)
 
 # No network sockets at all (prints nothing):
 ss -tunap | grep "pid=$(pgrep -f 'kwallet-nm-agent[.]py'),"
@@ -381,39 +391,60 @@ Qt bindings — just D-Bus and a main loop.
 
 ### Supervision
 
-`service.luau` does no secret handling at all. It starts the helper under
-`systemd-cat`, so the helper's output lands in the journal under the tag
-`noctalia-kwallet-secrets` instead of a private log file, and re-checks every 30
-seconds that it is still alive. "Alive" is decided by looking for the helper's
+`service.luau` does no secret handling at all. Where the systemd journal is
+running it starts the helper under `systemd-cat`, so the helper's output lands in
+the journal under the tag `noctalia-kwallet-secrets`. Without systemd — no
+`systemd-cat`, or no journald socket for it to talk to — the output goes to
+`${XDG_STATE_HOME:-~/.local/state}/noctalia-kwallet-secrets/agent.log` instead,
+created readable by you alone; each launch moves the previous log to
+`agent.log.1`, so the directory never holds more than two runs. Lines in the file
+carry a timestamp; in the journal they don't need one. The service then re-checks
+every 30 seconds that it is still alive. "Alive" is decided by looking for the helper's
 single-instance lock, an abstract unix socket, in `/proc/net/unix`; the helper
 takes that lock at startup and a duplicate copy exits immediately, so no
 combination of restarts can end up with two agents fighting over the same
 identifier.
 
 A launch is confirmed the same way. The helper is started in the background, so
-the launching shell exits successfully whatever happens to it — a missing
-`systemd-cat` would look exactly like a clean start. Rather than trust that, the
+the launching shell exits successfully whatever happens to it — a helper that
+dies at once would look exactly like a clean start. Rather than trust that, the
 service waits for the lock to appear and only then reports the agent as running;
 if it never appears the service says so, logs it, and tries again on the next
 check. The helper is detached from Noctalia, so the service also stops it
 explicitly when the plugin is disabled or uninstalled, or when Noctalia exits.
-A hot reload of `service.luau` leaves it running. The four commands the plugin depends on are verified before any of this,
-and a missing one disables the plugin with a message naming it rather than
-failing quietly.
+A hot reload of `service.luau` leaves it running. The two commands the plugin
+needs (`pkill`, `setsid`) and the helper script itself are verified before any
+of this, and a missing one disables the plugin with a message naming it rather
+than failing quietly.
+
+The helper is never started through its `#!/usr/bin/env python3` line, because
+the first `python3` on `PATH` is often a user-level build without the D-Bus
+bindings, and the helper would die on `import dbus` every 30 seconds while the
+plugin looked healthy. Before each launch the service picks an interpreter: the
+one in `python_path` if set, otherwise the first of `python3` and
+`/usr/bin/python3` that can import everything the helper imports. It then runs
+the helper under that interpreter explicitly. If none qualifies, the plugin
+raises one notification saying why, keeps the message in its status, and checks
+again every 30 seconds, so installing the bindings or fixing the setting takes
+effect without a restart.
 
 ## Notes
 
 - **Processes spawned.** One long-lived `python3` process per session. Around
   it the service runs only short-lived shell commands: `grep` against
-  `/proc/net/unix` and `id -u` to check whether the helper is up, `setsid` plus
-  `systemd-cat` to launch it, and `pkill` to stop it when a setting changes.
-  `grep`, `id`, and `setsid` are not declared as dependencies because they come
-  with coreutils and util-linux on every supported system.
+  `/proc/net/unix` and `id -u` to check whether the helper is up, a one-line
+  `python3 -c 'import dbus, ...'` to pick the interpreter, `setsid` (plus
+  `systemd-cat` where the journal is running) to launch it, and `pkill` to stop
+  it when a setting changes. `grep` and `id` are not declared as dependencies
+  because they come with grep and coreutils on every supported system.
 - **Network access.** None. The helper talks to two D-Bus buses and nothing
   else: NetworkManager on the system bus, KWallet on the session bus.
-- **Files written.** None. The only thing the plugin ever changes is wallet
-  content, and only through KWallet's own API when NetworkManager asks for a
-  save or a delete.
+- **Files written.** With systemd, none. Without it, only its own log,
+  `${XDG_STATE_HOME:-~/.local/state}/noctalia-kwallet-secrets/agent.log` (and the
+  previous run's `agent.log.1`), mode 0600 in a 0700 directory; it holds the
+  same names-only lines the journal would. Beyond that, the only thing the
+  plugin ever changes is wallet content, and only through KWallet's own API when
+  NetworkManager asks for a save or a delete.
 - **Sensitive data.** Wi-Fi, VPN and WireGuard passwords pass through the helper
   on their way from the wallet to NetworkManager. They are never logged, stored,
   or sent anywhere else; see

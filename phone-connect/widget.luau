@@ -2,7 +2,8 @@
 -- Phone Connect - bar widget (thin UI entry).
 --
 -- Renders a device glyph with an optional name and configurable battery status,
--- colored by state (charging -> primary, low -> error, offline -> dimmed).
+-- in the bar's widget colour (charging -> primary when "Show Charging Fill" is
+-- on, low -> error, offline -> dimmed).
 -- Left-click opens the details panel; right-click opens settings.
 -- Reads state from the service entry; no DBus logic here.
 
@@ -65,13 +66,13 @@ local function render()
 	if not backend.available then
 		-- no backend: dim phone-off glyph + localized status
 		children = {
-			ui.glyph({ name = "phone-off", size = 14, color = "on_surface/0.4" }),
+			ui.glyph({ name = "phone-off", color = "on_surface/0.4" }),
 			ui.label({ text = t("status.no_backend"), fontSize = 10,
 				color = "on_surface/0.5" }),
 		}
 	elseif not d then
 		children = {
-			ui.glyph({ name = "phone-off", size = 14, color = "on_surface/0.4" }),
+			ui.glyph({ name = "phone-off", color = "on_surface/0.4" }),
 			ui.label({ text = t("status.no_devices"), fontSize = 10,
 				color = "on_surface/0.5" }),
 		}
@@ -82,34 +83,34 @@ local function render()
 		local charging = d.batteryCharging == true
 		local hasCharge = type(charge) == "number" and charge >= 0
 
-		-- device glyph: primary when charging, dim when offline, normal otherwise
-		local glyphColor = "on_surface"
+		-- device glyph: unset colour inherits the bar's widget icon colour;
+		-- primary when charging, dimmed when offline.
+		local glyphColor = nil
 		if reachable and charging and enableCharging then
 			glyphColor = "primary"
 		elseif not reachable then
 			glyphColor = "on_surface/0.4"
 		end
 
-		local kids = { ui.glyph({ name = glyphFor(d), size = 14, color = glyphColor }) }
+		local kids = { ui.glyph({ name = glyphFor(d), color = glyphColor }) }
 		if showDeviceName then
 			local aliasMap = noctalia.state.get("pc.aliasMap") or {}
 			local name = aliasMap[d.id] or d.name or "Your-Phone"
-			table.insert(kids, ui.label({ text = name, fontSize = 11, color = glyphColor }))
+			table.insert(kids, ui.label({ text = name, color = glyphColor }))
 		end
 
 		if reachable and hasCharge then
-			local batColor = "on_surface"
-			if charging then batColor = "primary"
+			local batColor = nil
+			if charging and enableCharging then batColor = "primary"
 			elseif charge <= 20 then batColor = "error" end
 
 			if batteryDisplay == "icon_and_percent" or batteryDisplay == "icon" then
 				table.insert(kids, ui.glyph({ name = batteryGlyph(charge, charging),
-					size = 12, color = batColor }))
+					color = batColor }))
 			end
 			if batteryDisplay == "icon_and_percent" or batteryDisplay == "percent" then
 				table.insert(kids, ui.label({
-					text = tostring(charge) .. "%", fontSize = 11,
-					fontWeight = "medium", color = batColor,
+					text = tostring(charge) .. "%", color = batColor,
 				}))
 			end
 		elseif not reachable and d.isPaired then

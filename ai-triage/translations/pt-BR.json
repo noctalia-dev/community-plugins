@@ -73,6 +73,10 @@
       "description": "Define quantos provedores uma cápsula exibe, começando pelos mais movimentados e indicando o restante como \"+N\". Aplica-se apenas quando o provedor é definido como \"Automático\".",
       "label": "Prestadores na cápsula"
     },
+    "query_timeout_seconds": {
+      "description": "Tempo máximo de espera por todos os provedores. Aumente para muitas contas ou inicialização lenta do Antigravity.",
+      "label": "Tempo limite da consulta de cotas (segundos)"
+    },
     "refresh_minutes": {
       "description": "Com que frequência a CLI é solicitada para obter dados de uso atualizados. As contagens regressivas são processadas localmente entre as chamadas.",
       "label": "Intervalo de atualização (minutos)"
@@ -117,13 +121,38 @@
       "option": {
         "anthropic": "Claude",
         "anthropic_api": "API da Anthropic",
+        "antigravity": "Antigravity",
         "auto": "Automático (primário)",
         "claude_oss": "Claude & GPT OSS",
+        "cline": "Cline",
+        "commandcode": "Command Code",
+        "copilot": "GitHub Copilot",
         "cursor": "Cursor",
+        "deepinfra": "DeepInfra",
         "deepseek": "DeepSeek",
+        "devin": "Devin",
+        "droid": "Droid",
         "gemini": "Gemini",
         "grok": "Grok",
-        "kilo": "Quilo"
+        "grokbot": "Grok Bot",
+        "kilo": "Quilo",
+        "kimi": "Kimi",
+        "kiro": "Kiro",
+        "lyceum": "Lyceum",
+        "minimax": "MiniMax",
+        "modelstudio": "Model Studio",
+        "moonshot": "Moonshot",
+        "muse_code": "Muse Code",
+        "nous": "Nous Research",
+        "novita": "Novita",
+        "ollama": "Ollama Cloud",
+        "openai": "Codex",
+        "opencode_go": "OpenCode Go",
+        "openrouter": "OpenRouter",
+        "orcarouter": "OrcaRouter",
+        "supergrok": "SuperGrok",
+        "synthetic": "Synthetic",
+        "zai": "Z.AI"
       }
     },
     "weekend_sleep_end_hour": {
@@ -137,6 +166,39 @@
   },
   "ui": {
     "details": "Detalhes",
+    "diagnostic": {
+      "action": {
+        "credentials": "Verifique as credenciais salvas e as permissões dos arquivos no ai-usagebar e atualize.",
+        "local_server": "Abra o Antigravity ou uma sessão do agy, entre na conta se necessário e atualize.",
+        "login": "Entre na conta pelo terminal e atualize:",
+        "missing_key": "Verifique a chave de API deste provedor no ai-usagebar e atualize.",
+        "named_account": "Reconecte a conta {account} no ai-usagebar e atualize.",
+        "network": "Verifique a conexão com a internet, VPN ou proxy e atualize.",
+        "permission": "Verifique as permissões e a assinatura da conta e atualize.",
+        "rate_limited": "Aguarde o prazo de nova tentativa. A próxima atualização automática tentará novamente.",
+        "reconnect": "Entre novamente no aplicativo ou CLI do provedor e atualize.",
+        "schema": "Atualize o ai-usagebar e consulte novamente. Se persistir, reporte o erro no formato da resposta.",
+        "server": "Aguarde a recuperação do provedor e atualize.",
+        "timeout": "Verifique a conexão e a disponibilidade do provedor e atualize. Aumente o tempo limite se o problema persistir.",
+        "unknown": "Atualize e verifique o estado do provedor se o problema persistir."
+      },
+      "cause": {
+        "authentication": "Falha de autenticação",
+        "credentials": "Problema nas credenciais",
+        "local_server": "Sessão do Antigravity indisponível",
+        "missing_key": "Chave de API ausente",
+        "network": "Falha de conexão",
+        "permission": "Acesso negado",
+        "rate_limited": "Limite de consultas atingido",
+        "schema": "Resposta de uso não reconhecida",
+        "server": "Erro no servidor do provedor",
+        "signed_out": "Login necessário",
+        "timeout": "A consulta de cotas excedeu o tempo limite",
+        "unknown": "Uso indisponível"
+      },
+      "copy_command": "Copiar comando de login",
+      "recommended_action": "Ação recomendada"
+    },
     "elapsed": "{percent}% da janela decorridos",
     "error": {
       "failed": "Não foi possível ler o uso",

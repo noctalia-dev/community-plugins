@@ -450,7 +450,7 @@ end
 
 function onIpc(event, _payload)
     if event == "refresh" then
-        noctalia.state.set("holiday-command", { action = "refresh", at = os.time() })
+        noctalia.state.set("holiday-command", { action = "refresh", at = noctalia.nowMs() })
         render()
     elseif event == "today" then
         goto_today()

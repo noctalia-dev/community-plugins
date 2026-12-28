@@ -1,0 +1,38 @@
+{
+  "bar": {
+    "tooltip": "计算器"
+  },
+  "panel": {
+    "copied": "已复制 {value}",
+    "copy": "复制结果",
+    "deg": "DEG",
+    "placeholder": "输入表达式并按回车键",
+    "rad": "RAD",
+    "title": "计算器"
+  },
+  "settings": {
+    "angle_unit": {
+      "description": "三角函数使用的角度单位",
+      "label": "角度单位",
+      "options": {
+        "deg": "度",
+        "rad": "弧度"
+      }
+    },
+    "max_bar_length": {
+      "description": "较长的结果会在状态栏中以省略号截断显示",
+      "label": "状态栏最大长度"
+    },
+    "precision": {
+      "description": "格式化结果时保留的最大小数位数",
+      "label": "小数精度"
+    },
+    "show_bar_value": {
+      "description": "在计算器图标旁显示上一次的计算结果",
+      "label": "在状态栏中显示数值"
+    }
+  },
+  "state": {
+    "error": "错误"
+  }
+}

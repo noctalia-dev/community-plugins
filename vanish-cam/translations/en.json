@@ -1,0 +1,34 @@
+{
+  "settings": {
+    "cli_command": {
+      "description": "Command or path to vanish-cam executable (searched in PATH and ~/.local/bin).",
+      "label": "CLI Command / Path"
+    },
+    "compact_bar": {
+      "description": "Show only the status icon in the bar without the mode text.",
+      "label": "Compact Bar Icon Only"
+    },
+    "default_mode": {
+      "description": "Mode used when starting VanishCam from the bar widget.",
+      "label": "Default Launch Mode",
+      "option_goku": "Goku Instant Transmission",
+      "option_itachi": "Itachi Crow Swarm",
+      "option_naruto": "Naruto Substitution Log",
+      "option_normal": "Silhouette Dissolve",
+      "option_particles": "Wind Particles",
+      "option_snap": "Snap Void (Particle Excuse)"
+    },
+    "eco_mode": {
+      "description": "Lower capture and virtual camera output to 960x540 @ 24 FPS to reduce CPU usage, heat, and battery drain during long calls.",
+      "label": "Eco Mode (540p @ 24 FPS)"
+    },
+    "hide_when_off": {
+      "description": "Only display the VanishCam bar capsule while VanishCam is actively running.",
+      "label": "Hide Bar Widget When Off"
+    },
+    "start_hidden": {
+      "description": "Keep the OpenCV preview window closed on start and output directly to the virtual camera (toggle live anytime with Show Preview).",
+      "label": "Start Hidden (No Preview Window)"
+    }
+  }
+}

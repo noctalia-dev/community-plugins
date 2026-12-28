@@ -1,9 +1,23 @@
 {
   "plugin_name": "CodexBar Meter",
   "settings": {
+    "bar_priority_providers": {
+      "description": "Comma-separated provider IDs or names to prioritize in the bar when Bar provider order is set to Manual (for example: claude, codex).",
+      "label": "Priority providers"
+    },
     "bar_provider_limit": {
       "description": "Maximum number of provider meters shown in the bar capsule; the panel and tooltip still include all providers.",
       "label": "Bar provider limit"
+    },
+    "bar_provider_order": {
+      "description": "How providers are prioritized when more providers are enabled than fit in the bar.",
+      "label": "Bar provider order",
+      "options": {
+        "default": "Default (CodexBar order)",
+        "lowest": "Lowest remaining quota",
+        "manual": "Manual priority list",
+        "recent": "Most recently active"
+      }
     },
     "codexbar_path": {
       "description": "Command or absolute path used to query enabled CodexBar providers.",

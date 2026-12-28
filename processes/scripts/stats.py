@@ -35,7 +35,6 @@ import gi
 import psutil
 import pwd
 from pathlib import Path
-import draw_graph
 import proc
 
 gi.require_version('Gio', '2.0')
@@ -818,7 +817,6 @@ def main():
     global g_params_file, g_order_by, g_show_user_processes, g_search_query
 
     interval = (int)(sys.argv[1]) if len(sys.argv) > 1 else 1
-    skin = sys.argv[2] if len(sys.argv) > 2 else "dark"
 
     save_path = os.environ.get("XDG_RUNTIME_DIR", "/dev/shm")
 
@@ -854,38 +852,6 @@ def main():
         system_processes = None
         apps = None
         processes = None
-
-        cpu_graph_path = f"{save_path}/noctalia_tordex_procs_cpu_usage.png"
-        mem_graph_path = f"{save_path}/noctalia_tordex_procs_mem_usage.png"
-
-
-        # Draw CPU Usage Graph
-        cpu_temp = output_data["system_stats"]["cpu_temp"]
-        ret = draw_graph.draw_graph(
-            percent=output_data["system_stats"]["cpu_percent"],
-            val_text=f"{int(output_data['system_stats']['cpu_percent'])}%",
-            label_text="CPU",
-            sub_text=f"{cpu_temp}",
-            skin=skin,
-            filename=cpu_graph_path)
-        if not ret:
-            cpu_graph_path = None
-
-        ret = draw_graph.draw_graph(
-            percent=output_data["system_stats"]["mem_percent"],
-            val_text=f"{round(output_data['system_stats']['mem_used'] / (1024 * 1024 * 1024), 1)}G",
-            label_text="Memory",
-            sub_text=f"+{round(output_data['system_stats']['mem_free'] / (1024 * 1024 * 1024), 1)}G",
-            skin=skin,
-            filename=mem_graph_path
-        )
-        if not ret:
-            mem_graph_path = None
-
-        if cpu_graph_path is not None:
-            output_data["system_stats"]["cpu_graph_path"] = cpu_graph_path
-        if mem_graph_path is not None:
-            output_data["system_stats"]["mem_graph_path"] = mem_graph_path
 
         filename = f"{save_path}/noctalia_tordex_procs.json"
         try:

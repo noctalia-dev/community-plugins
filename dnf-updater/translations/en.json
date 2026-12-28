@@ -1,6 +1,7 @@
 {
   "actions": {
     "check_now": "Check Now",
+    "clear_search": "Clear",
     "close": "Close",
     "collapse": "Collapse section",
     "deselect_all": "Deselect all",
@@ -8,6 +9,7 @@
     "expand": "Expand section",
     "include_pkg": "Include in update",
     "open_settings": "Settings",
+    "search_placeholder": "Search packages…",
     "select_all": "Select all",
     "update_all": "Update All",
     "update_all_size": "Update All ({count} · {size})",
@@ -16,6 +18,12 @@
     "update_selected": "Update Selected ({count})",
     "update_selected_size": "Update Selected ({count} · {size})"
   },
+  "ago": {
+    "days": "{n} d ago",
+    "hours": "{n} h ago",
+    "minutes": "{n} min ago",
+    "now": "just now"
+  },
   "notifications": {
     "update_complete_body": "System updates have completed successfully.",
     "update_complete_title": "Update Complete",
@@ -23,6 +31,9 @@
     "update_failed_title": "Update Failed",
     "updates_available_body": "{count} pending updates are ready to install.",
     "updates_available_title": "Updates Available"
+  },
+  "search": {
+    "no_matches": "No packages match \"{query}\""
   },
   "sections": {
     "dnf": "DNF · {count} updates",
@@ -56,6 +67,10 @@
       "description": "Send a desktop notification when new pending updates are found.",
       "label": "Notify on New Updates"
     },
+    "refresh_on_update": {
+      "description": "Pass --refresh to DNF on upgrade to force refreshing repository metadata cache.",
+      "label": "Refresh Metadata on Upgrade"
+    },
     "show_widget_when_clean": {
       "description": "Show the bar widget even when there are no pending updates.",
       "label": "Show Widget When Clean"
@@ -80,7 +95,9 @@
     "flatpak_updating": "Updating Flatpak…",
     "flatpak_waiting": "Flatpak waiting…",
     "last_checked": "Last checked: {time}",
+    "last_update": "last update {time}",
     "never_checked": "Never checked",
+    "reboot_required": "Restart required to complete updates",
     "skipped": "Skipped",
     "updating": "Updating packages…"
   },
@@ -90,12 +107,15 @@
     "download": "Download",
     "flatpak": "Flatpak",
     "last_checked": "Last Checked",
+    "last_update": "Last Updated",
     "storage": "Storage",
+    "system": "System",
     "total": "Total"
   },
   "title": "DNF Updater",
   "tooltip": {
     "all_up_to_date": "All packages up to date",
+    "disk_delta": "Disk impact",
     "disk_size": "Disk size",
     "download_size": "Download size",
     "updates_available": "{count} updates available"

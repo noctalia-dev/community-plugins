@@ -82,6 +82,10 @@
       "description": "When enabled, disconnects a VPN this plugin auto-started once you're back on a trusted network. Never touches a VPN you started manually.",
       "label": "Auto-disconnect on trusted networks"
     },
+    "bar_click_toggles": {
+      "description": "Left-click the bar icon to connect or disconnect the starred default VPN. Right-click opens the panel.",
+      "label": "Bar click toggles the default VPN"
+    },
     "notify_on_autoswitch": {
       "description": "Show a notification whenever the VPN is automatically connected or disconnected.",
       "label": "Notify on automatic connect/disconnect"

@@ -1,0 +1,41 @@
+{
+  "settings": {
+    "date_style": {
+      "bubble": "Bubbles",
+      "label": "Date bubbles",
+      "rect": "Rectangles"
+    },
+    "dial_style": {
+      "dots": "Dots",
+      "full": "Hour lines",
+      "label": "Dial style",
+      "none": "None",
+      "numbers": "Numbers"
+    },
+    "hour_hand": {
+      "label": "Hour hand"
+    },
+    "minute_hand": {
+      "label": "Minute hand"
+    },
+    "second_hand": {
+      "label": "Second hand"
+    },
+    "show_seconds": {
+      "label": "Show second hand"
+    },
+    "sides": {
+      "label": "Cookie curves"
+    },
+    "style": {
+      "bold": "Bold",
+      "classic": "Classic",
+      "dot": "Dot",
+      "fill": "Filled",
+      "hide": "Hidden",
+      "line": "Line",
+      "medium": "Medium",
+      "thin": "Thin"
+    }
+  }
+}

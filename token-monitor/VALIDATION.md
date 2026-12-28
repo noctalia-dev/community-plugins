@@ -1,10 +1,150 @@
 # Validation and development
 
-Validated on 2026-10-25 with Noctalia 5.3.0 (`0c192f8`).
-The plugin requires API 32; the tested host supports APIs 3–39.
+Current source is 0.1.3 (2026-12-14) and requires API 43, retaining
+the upstream API 43 theme-role migration. It adds the service refresh recovery
+below on top of the 0.1.2 revision accepted on 2026-10-28. The standalone Luau
+suites pass with the duplicate-history, shared session-model budget and stalled
+refresh regressions below, and the 2026-12-14 native runs above also cover
+0.1.3.
+Native publication stress and focused session-detail UI acceptance also pass
+on Noctalia 5.4.0 (`d8d6616`) with private headless Sway 1.12; those runs
+predate the 0.1.3 recovery change.
+
+The historical acceptance described below ran on 2026-10-25 with
+Noctalia 5.3.0 (`0c192f8`), API 32 and a host supporting APIs 3–39; it does
+not establish native acceptance of the current API 43 revision.
 Token Monitor 0.68.0 supplies the read-only Hub contract.
 
+## 2026-12-14 service refresh recovery
+
+A live host running Noctalia 5.7.0 / API 43 loaded this plugin 65 times between
+2026-12-11 and 2026-12-14 without ever writing `snapshot.json`, so the panel and
+bar kept their empty state. The Hub itself was healthy: `/api/stats` and
+`/api/history` returned `401` without a secret and `200` with the configured
+`credentials.hostSecret`, and `hub_url`, `credentials_file`, `auto_refresh` and
+`refresh_interval_seconds` all read back correctly. The host logged one matching
+failure:
+
+```
+[ERR] [luau] plugin shangshui0302/token-monitor:service: call to
+'async file callback' failed: lib/service.luau:21:
+script callback 'async file callback' exceeded its CPU budget
+```
+
+The aborted callback never settled its ticket, so `busy` stayed set and
+`engine.refresh()` returned early on every later poll with no error, no retry
+and no log entry. Only an explicit `test-connection` dispatch restored syncing,
+which the panel does not request by default (`refresh_on_open` is false).
+
+`engine.refresh()` now drops work whose request stayed unsettled for 45 seconds:
+it advances the generation so the abandoned callback can no longer publish,
+clears the tickets, records a `refresh`/`stalled` processing diagnostic, marks
+the affected endpoint `stalled` and retries within the same call. `configure()`
+and `testConnection()` reset the same timer. `README.md`,
+[docs/guide.md](docs/guide.md) and `translations/en.json` describe the new
+`stalled` state; other locales need the platform translation flow.
+
+Evidence for 0.1.3 (2026-12-14): the two new standalone Luau cases
+(`a refresh whose native callback never settles is dropped and retried`,
+`a cache read that never settles does not block the next poll`) pass with all
+other suites on Luau CLI 0.748 (21 service cases), and `noctalia plugins lint`
+reports 0 errors / 0 warnings.
+
+Native runs of this source passed on 2026-12-14: `tests/runtime_probe.py`
+against a private headless Sway 1.12 with the synthetic Hub, and again against
+the real local Hub (`--hub-url http://127.0.0.1:17321 --discover-credentials`),
+both `--no-screenshot`, both `passed: true`.
+
+A live session on Noctalia v5.7.0 (`7468f8f`, API 43, Hyprland) was exercised
+through a temporary `dev` path source: the log shows
+`.../development/token-monitor overrides .../community/token-monitor` and
+`plugins list` reported 0.1.3, with `snapshot.json` ticking every ~60 s.
+Pointing `hub_url` at a silent local listener (127.0.0.1:17399) showed the
+host's own 30 s HTTP timeout settling those requests as `network` errors, so a
+hanging network cannot wedge the plugin; after restoring `hub_url` the next
+poll recovered automatically (snapshot 17:29:53 → 17:33:51) with no manual
+`test-connection`. An 8 MB credentials file settled as invalid without wedging.
+The session was then restored: dev source removed, plugin re-enabled at 0.1.2
+from the community source, the three Nix-declared sources and all settings
+back to their declared values.
+
+The wedge itself needs a callback aborted by the CPU budget, which cannot be
+induced deterministically from outside; that exact state (callback never
+settles) is covered by the two standalone cases above. The `stalled` panel hint
+is covered by lint and the mock state; its on-screen rendering was not
+captured.
+
+## 2026-10-28 review fixes
+
+History normalization resolves duplicate daily/monthly dates in source order
+before applying retention, keeping the last source row. Counts refer to distinct
+dates, so repeated dates cannot consume retention slots or inflate list counts.
+Repeated cache restores preserve both selected values and truncation metadata.
+
+Session model detail shares 512 rows across today's and this month's retained
+sessions. Each period still retains up to 200 sessions, and each period's model
+aggregate retains up to 128 models. The detail allowance is distributed over
+remaining sessions, so a full today list cannot consume all of month's detail.
+Session and period totals are preserved. Each session keeps its source model
+count, and expanded detail reports omitted models and local truncation. Cache
+restoration reapplies the same bound and preserves source counts.
+
+The combined native test observed the actual published state: 512 quota windows,
+384 period-model rows, 400 sessions, 512 session-model rows, 370 daily and 1200
+monthly history buckets, and 4096 history-attribution rows. Initial processing
+and cache work drained in 46.759 seconds; a subsequent small stats refresh with
+the same full history drained in 12.245 seconds. There were no plugin processing
+or CPU-budget errors. An analytics-only maximum case also passed and accepted
+the subsequent small refresh. These are synthetic Hub inputs, not live account
+or network performance measurements.
+
+All 9 standalone Luau suites passed, including last-row duplicate resolution,
+retention of distinct dates, shared detail allocation, unchanged totals and
+three repeated cache restores. Lint reports 0 errors / 0 warnings, and the
+current upstream manifest validator accepts the plugin.
+
+The focused native UI test expands a session whose source has 130 models and
+confirms both "122 additional models are not shown" and the local truncation
+notice. It checks the real rendered tree and native child limits; it does not
+claim a complete new visual acceptance of every view. An earlier broad UI run
+was interrupted without a final evidence file and is not counted as passed.
+
+Evidence (local, synthetic data only):
+
+- `/tmp/noctalia-fixes-20261028/token-analytics/evidence.json`
+- `/tmp/noctalia-fixes-20261028/token-combined-final/evidence.json`
+- `/tmp/noctalia-fixes-20261028/token-ui-focused/evidence.json`
+
+The native budget harness is in the outer maintenance workspace at
+`tests/token-monitor/runtime_analytics_budget.py`. The focused UI command uses
+this plugin's `tests/runtime_probe.py --exercise-ui --session-model-overflow
+--no-screenshot`. Private Sway/Noctalia process groups, configuration, fixture
+credentials and loopback HTTP servers are cleaned up. The plugin only reads
+the loopback fixture in these tests; Noctalia's unrelated currency component
+may independently attempt its public CDN. No desktop source, real Hub account,
+GitHub data or installed plugin was modified.
+
+Accepted core SHA-256:
+
+```text
+lib/analytics.luau      f89126770747efb1905b15f6c92d504b74c41cc93e15c67374ec554c48b608aa
+lib/analytics_view.luau 9de71f4754121b75f8cb32cf8d832d1039125ef8eb100394114e700fa83065bd
+```
+
 ## Checks
+
+The PR preparation run also captured the [native session-detail notice](docs/screenshots/synthetic-session-model-truncation.png)
+with synthetic data on Noctalia 5.4.0 / Sway 1.12. The copied test panel uses the
+native `revealKey` scrolling property to bring the existing notice into view;
+production text, layout, data and source files are unchanged. The focused
+acceptance passes with capture enabled as well as with `--no-screenshot`.
+
+The two target plugin manifests pass the current upstream validator. Full-tree
+validation at upstream `0b8e15a23954c77c3539b84a4ad5ba93e5320206` fails in the
+unmodified `honor-earbuds/panel.luau` at lines 51, 157 and 188 because it still
+uses the retired `outline` role; this is also reproduced on the clean base.
+
+## Historical checks (2026-10-25)
 
 - Standalone Luau suites cover quota semantics, credential discovery, bounded
   JSON decoding, source changes, stale callbacks, caching, stable account pins,

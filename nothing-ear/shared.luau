@@ -12,14 +12,24 @@ M.DEVICES_KEY = "nothing_ear_devices"
 -- without a separate "enable polling" setting.
 M.DESKTOP_ACTIVE_KEY = "nothing_ear_desktop_active"
 
+-- `icon` names a pair of files in icons/ (dark and "-light" tint), drawn for
+-- this plugin.
 M.ANC_MODES = {
-	{ mode = "anc", glyph = "shield-check", labelKey = "panel.mode.anc" },
-	{ mode = "transparency", glyph = "ear", labelKey = "panel.mode.transparency" },
-	{ mode = "off", glyph = "volume-off", labelKey = "panel.mode.off" },
+	{ mode = "anc", icon = "mode-anc", labelKey = "panel.mode.anc" },
+	{ mode = "transparency", icon = "mode-transparency", labelKey = "panel.mode.transparency" },
+	{ mode = "off", icon = "mode-off", labelKey = "panel.mode.off" },
+}
+
+-- Spatial audio mode -> icon; a mode without one falls back to a text button.
+M.SPATIAL_ICONS = {
+	concert = "spatial-concert",
+	cinema = "spatial-cinema",
+	off = "mode-off",
 }
 
 -- Wire index -> preset, mapped against the Nothing X app on a Nothing Ear (2)
 -- (see PROTOCOL.md). Index 4 is unused; 5 is the user's custom EQ curve.
+-- Only a fallback for a status without the model's own list (models.py).
 M.EQ_PRESETS = {
 	{ index = 0, name = "balanced" },
 	{ index = 3, name = "more_bass" },
@@ -28,8 +38,24 @@ M.EQ_PRESETS = {
 	{ index = 5, name = "custom" },
 }
 
-function M.isEqPreset(index)
-	for _, preset in ipairs(M.EQ_PRESETS) do
+-- Error codes from nothing_ear_ctl.py that have their own hint under
+-- panel.error.* in the translations; any other code shows panel.error.unknown.
+M.ERROR_HINTS = {
+	not_connected = true,
+	bt_off = true,
+	refused = true,
+	unreachable = true,
+	timeout = true,
+	permission = true,
+	no_bt_support = true,
+	no_service = true,
+	sdp_failed = true,
+	no_response = true,
+	helper_failed = true,
+}
+
+function M.isEqPreset(index, presets)
+	for _, preset in ipairs(presets or M.EQ_PRESETS) do
 		if preset.index == index then
 			return true
 		end
