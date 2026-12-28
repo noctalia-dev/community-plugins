@@ -89,6 +89,27 @@
   },
   "config_unreadable_explain": "Diese Datei ist ohne Root nicht lesbar, daher kann die Zusammenführung im Panel sie nicht öffnen. Nutze das externe Tool (es eskaliert per sudo) oder entferne die .pacnew.",
   "config_view": "Diff ansehen",
+  "desktop_hint": {
+    "add": "Hinzufügen",
+    "add_tip": "Öffnet den Editor für Desktop-Widgets, dort lässt sich Arch Updater hinzufügen",
+    "dismiss_tip": "Nicht mehr anzeigen",
+    "text": "Neu: Arch Updater als Desktop-Widget"
+  },
+  "egg": {
+    "april": {
+      "claim": "4.096 Pakete zu aktualisieren",
+      "text": "Es warten natürlich keine 4.096 Updates. Oben steht jetzt wieder die echte Zahl.",
+      "title": "April, April!"
+    },
+    "birthday": {
+      "text": "Die erste Version, Arch Linux 0.1, erschien am 11. März 2002. Feier mit einem pacman -Syu!",
+      "title": "Arch Linux wird heute {age}!"
+    },
+    "btw": {
+      "text": "Sieben Klicks auf einen Titel? Du musst es wirklich jedem erzählen.",
+      "title": "I use Arch, btw"
+    }
+  },
   "err_check_timeout": "Zeitüberschreitung beim Prüfen auf Updates",
   "err_config_apply": "Die Konfigurationsänderung konnte nicht angewendet werden, Details im Systemlog",
   "err_no_checkupdates": "checkupdates nicht gefunden, pacman-contrib installieren und PATH prüfen",
@@ -116,6 +137,14 @@
   "log_title": "Update-Log",
   "log_waiting": "Warte auf die polkiit password prompt und auf die erste Log-Ausgabe…",
   "more_packages": "+{count} weitere",
+  "new_year": {
+    "donate": "Für Vögel in Europa spenden",
+    "donate_tip": "Öffnet die Spendenseite der Stiftung EuroNatur im Browser",
+    "eve_fireworks": "Feuerwerk versetzt Haus- und Wildtiere in Panik und hinterlässt Feinstaub und Müll. Wer dieses Jahr darauf verzichtet, macht Tieren und Umwelt ein Geschenk.",
+    "eve_title": "Silvester ohne Feuerwerk?",
+    "fireworks": "Ein Gedanke fürs nächste Silvester: Feuerwerk versetzt Haus- und Wildtiere in Panik und hinterlässt Feinstaub und Müll. Ohne Böller zu feiern ist ein Geschenk an Tiere und Umwelt.",
+    "title": "Frohes neues Jahr {year}!"
+  },
   "news_unread": {
     "one": "1 ungelesener Arch-News-Beitrag: „{title}“",
     "other": "{count} ungelesene Arch-News-Beiträge, zuletzt: „{title}“"
@@ -221,6 +250,14 @@
       "description": "Absolute Verzeichnisse, die nach .pacnew-/.pacsave-/.pacorig-Dateien durchsucht werden. Standard: /etc.",
       "label": "Suchpfade für Konfigurationsdateien"
     },
+    "desktop_buttons": {
+      "description": "Die Schaltflächen zum Prüfen und Aktualisieren im Desktop-Widget anzeigen. Ohne sie öffnet ein Klick weiterhin das Panel.",
+      "label": "Schaltflächen anzeigen"
+    },
+    "desktop_sources": {
+      "description": "Die ausstehenden Updates pro Quelle (Pacman, AUR, Flatpak) im Desktop-Widget auflisten.",
+      "label": "Quellen anzeigen"
+    },
     "flatpak_enabled": {
       "description": "Prüft zusätzlich (und führt beim Aktualisieren) 'flatpak update' aus. Wird automatisch übersprungen, wenn Flatpak nicht installiert ist.",
       "label": "Flatpak einbeziehen"
@@ -264,6 +301,10 @@
     "show_download_size": {
       "description": "Schätzt die gesamte Downloadgröße der ausstehenden Pacman-Pakete mit 'pacman -Si'. AUR- und Flatpak-Größen sind nicht enthalten.",
       "label": "Downloadgröße anzeigen"
+    },
+    "show_notices": {
+      "description": "Wichtige News als Pop-up-Karte im Panel anzeigen, zum Beispiel saisonale Nachrichten und Hinweise auf neue Funktionen.",
+      "label": "Wichtige News anzeigen"
     },
     "terminal": {
       "description": "Terminalbefehl für Aktualisierungen im Terminalmodus und die Ausweichoption „Im Terminal erneut versuchen“, z. B. kitty oder ghostty. Leer (Standard) verwendet die Terminalerkennung von Noctalia ($TERMINAL, anschließend die gängigen Emulatoren).",

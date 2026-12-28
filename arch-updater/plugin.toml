@@ -1,13 +1,13 @@
 id = "yuuto/arch-updater"
 name = "Arch Updater"
-version = "2.1.1"
+version = "2.2.0"
 plugin_api = 43
 author = "yuuto"
 license = "MIT"
 icon = "package"
 description = "Check pacman, AUR and Flatpak updates, upgrade in a terminal or background, with rollback and .pacnew review."
 dependencies = ["pacman-contrib", "awk", "bsdtar", "cat", "cmp", "cp", "date", "diff", "diff3", "find", "flatpak", "grep", "head", "install", "kill", "less", "ls", "mkdir", "pacman", "paru", "pkexec", "rm", "script", "sed", "sh", "stat", "sudo", "tail", "tee", "test", "uname", "wc", "xdg-open", "yay"]
-tags = ["arch", "bar", "panel", "launcher", "system", "utility"]
+tags = ["arch", "bar", "desktop", "panel", "launcher", "system", "utility"]
 
 # ── General ──────────────────────────────────────────────────────────────────
 
@@ -84,6 +84,13 @@ key = "check_reboot_needed"
 type = "bool"
 label_key = "settings.check_reboot_needed.label"
 description_key = "settings.check_reboot_needed.description"
+default = true
+
+[[setting]]
+key = "show_notices"
+type = "bool"
+label_key = "settings.show_notices.label"
+description_key = "settings.show_notices.description"
 default = true
 
 [[setting]]
@@ -300,6 +307,24 @@ entry = "widget.luau"
   type = "bool"
   label_key = "settings.config_badge.label"
   description_key = "settings.config_badge.description"
+  default = true
+
+[[desktop_widget]]
+id = "desktop"
+entry = "desktop.luau"
+
+  [[desktop_widget.setting]]
+  key = "desktop_sources"
+  type = "bool"
+  label_key = "settings.desktop_sources.label"
+  description_key = "settings.desktop_sources.description"
+  default = true
+
+  [[desktop_widget.setting]]
+  key = "desktop_buttons"
+  type = "bool"
+  label_key = "settings.desktop_buttons.label"
+  description_key = "settings.desktop_buttons.description"
   default = true
 
 [[launcher_provider]]
