@@ -1,0 +1,46 @@
+id           = "riodevelop/todotxt-on-panel"
+name         = "Todo.txt on Panel"
+version      = "0.1.0"
+plugin_api   = 59
+author       = "riodevelop"
+description  = "Manage a Todo.txt file: a top-bar active-task counter plus a panel to add, complete, and return tasks."
+tags         = ["bar", "productivity"]
+license      = "MIT"
+
+[[setting]]
+key         = "file"
+type        = "file"
+label_key   = "settings.file.label"
+default     = "~/Tasks.todotxt"
+
+# Show only open (active) tasks in the panel; hide completed ones.
+[[setting]]
+key         = "hide_completed"
+type        = "bool"
+label_key   = "settings.hide_completed.label"
+default     = false
+
+# Hide the "Open file" button in the panel footer.
+[[setting]]
+key         = "hide_open_file"
+type        = "bool"
+label_key   = "settings.hide_open_file.label"
+default     = false
+
+# Prefix shown before the open-task count in the bar counter and the panel header (e.g. "open: ").
+[[setting]]
+key         = "open_prefix"
+type        = "string"
+label_key   = "settings.open_prefix.label"
+default     = "open: "
+
+[[widget]]
+id    = "tasks"
+entry = "widget.luau"
+
+[[panel]]
+id         = "tasks-panel"
+entry      = "panel.luau"
+width      = 360
+height     = "content"
+max_height = 700

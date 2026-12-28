@@ -1,0 +1,24 @@
+{
+  "settings": {
+    "file": {
+      "label": "Tasks file",
+      "help": "Path to your Todo.txt file. `~` expands to your home directory.",
+      "tooltip": "Path to the Tasks.todotxt file"
+    },
+    "hide_completed": {
+      "label": "Hide completed",
+      "help": "When enabled, the panel shows only open (active) tasks. Completed tasks are hidden from the list.",
+      "tooltip": "Show only open tasks in the panel"
+    },
+    "hide_open_file": {
+      "label": "Hide Open File",
+      "help": "When enabled, the file path and 'Open file' button in the panel footer are hidden. Re-enable to create or open the todo file from the panel.",
+      "tooltip": "Hide the Open file button"
+    },
+    "open_prefix": {
+      "label": "Open count prefix",
+      "help": "Text shown before the open-task count in the top-bar counter and the panel header, e.g. 'open: ' produces 'open: 3' in the bar and 'open: 3 / 5' in the panel.",
+      "tooltip": "Prefix for the open count in the bar and panel"
+    }
+  }
+}
