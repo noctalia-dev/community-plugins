@@ -24,6 +24,10 @@ local volumesReady = false
 
 -- mount -> summary of its last whole-disk scan, or false when there is none
 local summaries = {}
+-- merged views of the summaries, rebuilt when a summary changes: sorting them
+-- on every redraw was a noticeable slice of the CPU budget on its own
+local largeCache = nil
+local dupesCache = nil
 
 -- the scan running now: { mount, path, files, bytes, pid, detail }
 local scanning = nil
@@ -33,6 +37,16 @@ local mapMount = nil
 local mapPath = nil
 local mapView = nil
 local mapLoading = false
+local mapPage = 0
+
+-- Every callback gets a 25 ms CPU budget, and panel.render() converts the
+-- whole tree in that call. Cleanup cards are few and cheap, so they all stay
+-- on the tab; the long lists are paged in generous chunks so one redraw still
+-- fits, without making the user click through dozens of tiny pages.
+local MAP_PAGE = 40
+local LARGE_PAGE = 40
+local DUPES_PAGE = 20
+local DUPE_FILES_PAGE = 6
 
 -- cleanup
 local cleanup = nil
@@ -40,8 +54,10 @@ local measuring = false
 local measuredAt = 0
 local busy = nil -- id of the clean / trash / mount job running now
 local confirm = nil -- id of the action waiting for a second click
-local largeShown = 8
-local dupesShown = 4
+local largePage = 0
+local dupesPage = 0
+local dupeOpen = nil -- key of the duplicate group whose copies are shown
+local dupeFilesPage = 0
 
 -- drives
 local health = {}
@@ -92,6 +108,8 @@ local function loadSummary(mount)
     else
       summaries[mount] = false
     end
+    largeCache = nil
+    dupesCache = nil
     rerender()
   end)
 end
@@ -114,6 +132,9 @@ local function loadVolumes()
 end
 
 local function loadView(path)
+  if mapPath ~= path then
+    mapPage = 0
+  end
   mapLoading = true
   mapPath = path
   common.ask({ "view", common.cacheDir(), path }, function(data)
@@ -374,6 +395,7 @@ local function openMap(mount, path)
   tab = "map"
   mapMount = mount
   mapView = nil
+  mapPage = 0
   if summaries[mount] then
     loadView(path or mount)
   else
@@ -414,6 +436,38 @@ local function iconButton(glyph, tooltipText, onClick, enabled)
     tooltip = tooltipText,
     enabled = enabled ~= false,
     onClick = onClick,
+  })
+end
+
+local function pageCount(total, perPage)
+  return math.max(1, math.ceil(total / perPage))
+end
+
+local function clampPage(page, pages)
+  if page < 0 then
+    return 0
+  end
+  if page >= pages then
+    return pages - 1
+  end
+  return page
+end
+
+-- page is 0-based; onPage receives the next 0-based page, then the panel redraws
+local function pager(page, pages, key, onPage)
+  if pages <= 1 then
+    return nil
+  end
+  return ui.row({ key = "pg-" .. key, gap = 8, align = "center", justify = "center" }, {
+    iconButton("chevron-left", tr("common.prev_page"), function()
+      onPage(page - 1)
+      rerender()
+    end, page > 0),
+    ui.label({ text = tr("common.page_of", { page = page + 1, pages = pages }), fontSize = 12, color = "on_surface_variant" }),
+    iconButton("chevron-right", tr("common.next_page"), function()
+      onPage(page + 1)
+      rerender()
+    end, page + 1 < pages),
   })
 end
 
@@ -766,8 +820,18 @@ local function mapTab()
     table.insert(kids, small(tr("map.empty")))
   end
 
-  for _, item in ipairs(v.kids) do
-    table.insert(kids, mapRow(item, v.size))
+  local mapPages = pageCount(#v.kids, MAP_PAGE)
+  mapPage = clampPage(mapPage, mapPages)
+  local from = mapPage * MAP_PAGE + 1
+  local to = math.min(#v.kids, from + MAP_PAGE - 1)
+  for i = from, to do
+    table.insert(kids, mapRow(v.kids[i], v.size))
+  end
+  local mapPager = pager(mapPage, mapPages, "map", function(p)
+    mapPage = p
+  end)
+  if mapPager then
+    table.insert(kids, mapPager)
   end
 
   local canCloser = (v.closer or (#v.kids == 0 and (tonumber(v.files) or 0) > 0)) and not (v.detailed and v.root == v.path)
@@ -971,6 +1035,9 @@ local function fileRow(f, sub)
 end
 
 local function collectLarge()
+  if largeCache then
+    return largeCache
+  end
   local all = {}
   local seen = {}
   for _, s in pairs(summaries) do
@@ -986,10 +1053,14 @@ local function collectLarge()
   table.sort(all, function(a, b)
     return a.s > b.s
   end)
+  largeCache = all
   return all
 end
 
 local function collectDupes()
+  if dupesCache then
+    return dupesCache
+  end
   local all = {}
   for _, s in pairs(summaries) do
     if s and s.dupes then
@@ -1001,21 +1072,8 @@ local function collectDupes()
   table.sort(all, function(a, b)
     return a.waste > b.waste
   end)
+  dupesCache = all
   return all
-end
-
-local function moreButton(shown, total, onMore, onLess)
-  if total <= shown and shown <= 8 then
-    return nil
-  end
-  local kids = {}
-  if shown > 8 then
-    table.insert(kids, ui.button({ text = tr("common.show_fewer"), variant = "ghost", controlSize = "sm", onClick = onLess }))
-  end
-  if total > shown then
-    table.insert(kids, ui.button({ text = tr("common.show_more", { n = math.min(10, total - shown) }), variant = "ghost", controlSize = "sm", onClick = onMore }))
-  end
-  return ui.row({ gap = 8, justify = "center" }, kids)
 end
 
 local function cleanTab()
@@ -1024,14 +1082,17 @@ local function cleanTab()
   local cards = {}
   if cleanup ~= nil then
     for _, it in ipairs(cleanup.items) do
-      local c = cleanItemView(it)
-      if c then
-        table.insert(cards, c)
-        if it.id ~= "downloads" and it.id ~= "othercaches" then
-          total += tonumber(it.size) or 0
-        end
+      if it.id ~= "downloads" and it.id ~= "othercaches" then
+        total += tonumber(it.size) or 0
+      end
+      local view = cleanItemView(it)
+      if view then
+        table.insert(cards, { view = view, size = tonumber(it.size) or 0 })
       end
     end
+    table.sort(cards, function(a, b)
+      return a.size > b.size
+    end)
   end
 
   local intro
@@ -1055,7 +1116,7 @@ local function cleanTab()
     table.insert(kids, small(tr("clean.no_pkexec"), "error"))
   end
   for _, c in ipairs(cards) do
-    table.insert(kids, c)
+    table.insert(kids, c.view)
   end
 
   -- large files
@@ -1065,18 +1126,18 @@ local function cleanTab()
     table.insert(kids, sectionTitle(tr("large.section"), tr("large.need_scan")))
   else
     table.insert(kids, sectionTitle(tr("large.section"), tr("large.sub")))
-    for i = 1, math.min(largeShown, #large) do
+    local largePages = pageCount(#large, LARGE_PAGE)
+    largePage = clampPage(largePage, largePages)
+    local lf = largePage * LARGE_PAGE + 1
+    local lt = math.min(#large, lf + LARGE_PAGE - 1)
+    for i = lf, lt do
       table.insert(kids, fileRow(large[i]))
     end
-    local more = moreButton(largeShown, #large, function()
-      largeShown += 10
-      rerender()
-    end, function()
-      largeShown = 8
-      rerender()
+    local largePager = pager(largePage, largePages, "large", function(p)
+      largePage = p
     end)
-    if more then
-      table.insert(kids, more)
+    if largePager then
+      table.insert(kids, largePager)
     end
   end
 
@@ -1089,30 +1150,57 @@ local function cleanTab()
     end
     table.insert(kids, ui.box({ height = 6 }))
     table.insert(kids, sectionTitle(tr("dupes.section"), tr("dupes.sub", { size = size(waste) })))
-    for i = 1, math.min(dupesShown, #dupes) do
+    local dupesPages = pageCount(#dupes, DUPES_PAGE)
+    dupesPage = clampPage(dupesPage, dupesPages)
+    local df = dupesPage * DUPES_PAGE + 1
+    local dt = math.min(#dupes, df + DUPES_PAGE - 1)
+    for i = df, dt do
       local g = dupes[i]
-      local rows = {
+      local key = g.files[1].p
+      local open = dupeOpen == key
+      local head = ui.row({ gap = 8, align = "center" }, {
         ui.label({
-          text = tr("dupes.group", { n = #g.files, name = common.basename(g.files[1].p), size = size(g.waste) }),
+          text = tr("dupes.group", { n = #g.files, name = common.basename(key), size = size(g.waste) }),
           fontWeight = "bold",
+          flexGrow = 1,
           maxLines = 2,
         }),
-      }
-      for j, f in ipairs(g.files) do
-        local sub = common.dirname(f.p) .. "  ·  " .. (j == 1 and tr("dupes.oldest") or "") .. tr("map.changed", { ago = common.ago(f.m) })
-        table.insert(rows, fileRow(f, sub))
+        iconButton(open and "chevron-up" or "chevron-down", open and tr("dupes.hide_copies") or tr("dupes.show_copies"), function()
+          if open then
+            dupeOpen = nil
+          else
+            dupeOpen = key
+            dupeFilesPage = 0
+          end
+          rerender()
+        end),
+      })
+      local rows = { head }
+      if open then
+        local filePages = pageCount(#g.files, DUPE_FILES_PAGE)
+        dupeFilesPage = clampPage(dupeFilesPage, filePages)
+        local ff = dupeFilesPage * DUPE_FILES_PAGE + 1
+        local ft = math.min(#g.files, ff + DUPE_FILES_PAGE - 1)
+        for j = ff, ft do
+          local f = g.files[j]
+          local sub = common.dirname(f.p) .. "  ·  " .. (j == 1 and tr("dupes.oldest") or "") .. tr("map.changed", { ago = common.ago(f.m) })
+          table.insert(rows, fileRow(f, sub))
+        end
+        local filePager = pager(dupeFilesPage, filePages, "files", function(p)
+          dupeFilesPage = p
+        end)
+        if filePager then
+          table.insert(rows, filePager)
+        end
       end
-      table.insert(kids, card({ key = "dg-" .. g.files[1].p, padding = 10, gap = 6, fill = "surface_container/0.5" }, rows))
+      table.insert(kids, card({ key = "dg-" .. key, padding = 10, gap = 6, fill = "surface_container/0.5" }, rows))
     end
-    local more = moreButton(dupesShown, #dupes, function()
-      dupesShown += 5
-      rerender()
-    end, function()
-      dupesShown = 4
-      rerender()
+    local dupesPager = pager(dupesPage, dupesPages, "dupes", function(p)
+      dupesPage = p
+      dupeOpen = nil
     end)
-    if more then
-      table.insert(kids, more)
+    if dupesPager then
+      table.insert(kids, dupesPager)
     end
   end
   return kids
