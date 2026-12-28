@@ -1,6 +1,6 @@
 # Submap Bar
 
-Shows a bar at the bottom center of the focused screen while an Umbriel submap is active.
+Shows a bar at the top, center or bottom of the focused screen while an Umbriel submap is active.
 Needs Umbriel and a Noctalia version with plugin API 54 or newer.
 
 ## Install
@@ -18,9 +18,10 @@ Use Settings > Plugins > Submap Bar (gear icon), or Noctalia's `config.toml`:
 ```toml
 [plugin_settings."local/submap-bar"]
 auto = true
+position = "bottom" # or "top", "center"
 min_width = 600
 height = 40
-margin_bottom = 10
+margin_bottom = 10 # gap to the top or bottom edge; not used in the center
 
 [plugin_settings."local/submap-bar".submaps]
 layouts = "[A] Scrolling [S] Master [D] Dwindle [F] Stacking [Esc] Cancel"
@@ -31,7 +32,6 @@ The name on the left must match the submap name in Umbriel exactly. `[X]` is dra
 key badge; everything else is plain text. Values changed in Settings take precedence over `config.toml`.
 
 ## Hide from screenshots and capture
-
 You can configure Umbriel to hide the submap bar from screenshots or screen capture like this:
 
 ```toml

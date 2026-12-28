@@ -11,7 +11,15 @@ local active = nil
 
 local function show(current)
   noctalia.state.set("current", current)
-  noctalia.layer.configure("bar", { margins = { bottom = noctalia.getConfig("margin_bottom") } })
+  -- "margin_bottom" is the gap to whichever edge is used; the key predates "position".
+  local margin = noctalia.getConfig("margin_bottom")
+  local position = noctalia.getConfig("position")
+  if position == "center" then
+    -- No anchors: the compositor centers the bar both ways.
+    noctalia.layer.configure("bar", { anchors = {}, margins = {} })
+  else
+    noctalia.layer.configure("bar", { anchors = { position }, margins = { [position] = margin } })
+  end
   noctalia.layer.show("bar")
 end
 

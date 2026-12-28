@@ -16,8 +16,8 @@
       "label": "Height"
     },
     "margin_bottom": {
-      "label": "Bottom margin",
-      "description": "Gap between the bar and the screen edge."
+      "label": "Edge margin",
+      "description": "Gap between the bar and the screen edge, or another bar on that edge. Not used in the center."
     },
     "radius": {
       "label": "Corner radius"
@@ -31,6 +31,14 @@
     "auto": {
       "label": "Automatic bars",
       "description": "Build the bar from the Umbriel keybinds for submaps that have no text of their own."
+    },
+    "position": {
+      "label": "Position",
+      "options": {
+        "top": "Top",
+        "center": "Center",
+        "bottom": "Bottom"
+      }
     }
   }
 }
