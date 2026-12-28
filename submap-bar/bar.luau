@@ -3,6 +3,7 @@
 -- Entries that do not fit the screen width wrap onto another row.
 
 local fontSize = noctalia.getConfig("font_size")
+local badgeRadius = noctalia.getConfig("badge_radius")
 
 local function trim(s)
   return (s:gsub("^%s+", ""):gsub("%s+$", ""))
@@ -13,7 +14,7 @@ local function label(text)
 end
 
 local function badge(text, fill, color)
-  return ui.row({ fill = fill, radius = 6, paddingH = 8, paddingV = 2, align = "center", justify = "center" }, {
+  return ui.row({ fill = fill, radius = badgeRadius, paddingH = 8, paddingV = 2, align = "center", justify = "center" }, {
     ui.label({ text = text, fontSize = fontSize, color = color, fontWeight = "bold", maxLines = 1 }),
   })
 end

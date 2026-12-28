@@ -20,7 +20,7 @@
       "description": "Gap between the bar and the screen edge, or another bar on that edge. Not used in the center."
     },
     "radius": {
-      "label": "Corner radius"
+      "label": "Bar corner radius"
     },
     "font_size": {
       "label": "Font size"
@@ -39,6 +39,10 @@
         "center": "Center",
         "bottom": "Bottom"
       }
+    },
+    "badge_radius": {
+      "label": "Key corner radius",
+      "description": "Rounding of the key badges and the submap name. 0 is square."
     }
   }
 }

@@ -3,7 +3,7 @@
 
 id = "local/submap-bar"
 name = "Submap Bar"
-version = "1.3.0"
+version = "1.4.0"
 plugin_api = 54
 author = "local"
 license = "MIT"
@@ -77,6 +77,15 @@ key = "radius"
 type = "int"
 label_key = "settings.radius.label"
 default = 12
+min = 0
+max = 60
+
+[[setting]]
+key = "badge_radius"
+type = "int"
+label_key = "settings.badge_radius.label"
+description_key = "settings.badge_radius.description"
+default = 6
 min = 0
 max = 60
 
