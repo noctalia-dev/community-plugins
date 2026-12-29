@@ -19,6 +19,7 @@
     "recording_started": "Recording started. Use the red REC indicator or shortcut to stop.",
     "recording_stopped": "Recording stopped. Preparing save options…",
     "saved_to": "Saved: {path}",
+    "timer_no_delay": "Set a delay first — pick minutes or seconds above zero.",
     "share_bad_args": "Share failed: no file specified.",
     "share_file_not_found": "Share failed: file not found.",
     "share_file_too_large": "File too large for anonymous upload (128 MB max). Add an X02 API key for larger files.",
@@ -104,6 +105,13 @@
     "sharing": "Uploading…",
     "stop": "Stop",
     "subtitle": "Screen utilities",
+    "timer_cancel": "Cancel",
+    "timer_minutes": "Minutes",
+    "timer_running_hint": "Screenshot fires at zero — the bar shows the countdown.",
+    "timer_seconds": "Seconds",
+    "timer_start": "Start",
+    "timer_title": "Delayed Screenshot",
+    "timer_total": "Total",
     "title": "Screen Toolkit",
     "tools": "Tools",
     "translate": "Translate",
@@ -229,7 +237,8 @@
   },
   "shortcut": {
     "label": "Screen Toolkit",
-    "recording": "Stop recording"
+    "recording": "Stop recording",
+    "timer": "Screenshot pending…"
   },
   "tools": {
     "annotate": "Markup",
@@ -247,6 +256,7 @@
     "record_fullscreen_mp4": "Rec FS",
     "record_gif": "GIF",
     "record_mp4": "Record",
+    "timer": "Timer",
     "window": "Window"
   },
   "tooltips": {
@@ -264,6 +274,7 @@
   },
   "widget": {
     "recording": "Recording — click to stop",
+    "timer_countdown": "Screenshot in {time}",
     "tooltip": "Screen Toolkit"
   }
 }

@@ -20,6 +20,8 @@ local SKIN_DATE_FONT_SIZE = 12
 local SKIN_UPDATE_LOG_FONT_SIZE = 10
 
 local state = nil
+local search_query = ""
+local search_reset_gen = 0
 
 -- Forward declaration of the render function, so it can be called from other functions before it is defined.
 local render = nil
@@ -119,10 +121,42 @@ local function packageRow(item, adapter_name)
     }, row_childs)
 end
 
-local function adapterRow(adapter)
+local function trim(s)
+    return (s or ""):match("^%s*(.-)%s*$") or ""
+end
+
+local function matchesQuery(item, needle)
+    if needle == "" then
+        return true
+    end
+    for _, field in ipairs({ item.name, item.id, item.description, item.search_terms }) do
+        if type(field) == "string" and string.find(string.lower(field), needle, 1, true) ~= nil then
+            return true
+        end
+    end
+    return false
+end
+
+local function adapterRow(adapter, needle)
+    local filtering = needle ~= nil and needle ~= ""
+    local updates_to_show = adapter.updates or {}
+    if filtering then
+        updates_to_show = {}
+        for _, pkg in ipairs(adapter.updates or {}) do
+            if matchesQuery(pkg, needle) then
+                table.insert(updates_to_show, pkg)
+            end
+        end
+        if #updates_to_show == 0 then
+            return nil
+        end
+    end
+
     local title_children = {}
     table.insert(title_children, ui.label({ text = adapter.name, fontSize = SKIN_ADAPTER_TITLE_FONT_SIZE, color = "primary", flexGrow = 0, maxLines = 1 }))
-    if adapter.total > 0 then
+    if filtering then
+        table.insert(title_children, ui.label({ text = "[" .. tostring(#updates_to_show) .. "/" .. tostring(adapter.total) .. "]", fontSize = SKIN_ADAPTER_TITLE_FONT_SIZE, flexGrow = 1, color = "primary", maxLines = 1 }))
+    elseif adapter.total > 0 then
         table.insert(title_children, ui.label({ text = "[" .. tostring(adapter.total) .. "]", fontSize = SKIN_ADAPTER_TITLE_FONT_SIZE, flexGrow = 1, color = "primary", maxLines = 1 }))
     else
         table.insert(title_children, ui.spacer({ flexGrow = 1 }))
@@ -229,7 +263,7 @@ local function adapterRow(adapter)
         }))
     end
 
-    for _, package in ipairs(adapter.updates) do
+    for _, package in ipairs(updates_to_show) do
         table.insert(children, packageRow(package, adapter.name))
     end
 
@@ -389,21 +423,60 @@ render = function()
                 end,
             }),
         }),
-        ui.label({ text = headline_text, color = color, maxLines = 2, fontSize = SKIN_HEAD_LINE_FONT_SIZE }),
+        ui.label({ key = "headline", text = headline_text, color = color, maxLines = 2, fontSize = SKIN_HEAD_LINE_FONT_SIZE }),
     }
     if state ~= nil and not busy() and state.last_check_time ~= nil then
         local last_check_time = os.date("%Y-%m-%d %H:%M:%S", state.last_check_time)
-        table.insert(children, ui.label({ text = tr("last_check_time", { time = last_check_time }), color = "on_surface_variant", maxLines = 1, fontSize = SKIN_DATE_FONT_SIZE }))
+        table.insert(children, ui.label({ key = "last-check", text = tr("last_check_time", { time = last_check_time }), color = "on_surface_variant", maxLines = 1, fontSize = SKIN_DATE_FONT_SIZE }))
     end
 
+    if state ~= nil and state.state == "idle" and totalOf() > 0 then
+        table.insert(children, ui.row({ key = "search-row", gap = 6, align = "center" }, {
+            ui.input({
+                key = "search-input:" .. tostring(search_reset_gen),
+                placeholder = tr("search_placeholder"),
+                value = search_query,
+                flexGrow = 1,
+                onChange = function(text)
+                    search_query = text or ""
+                    render()
+                end,
+            }),
+            ui.button({
+                key = "search-clear",
+                glyph = "x",
+                variant = "ghost",
+                enabled = search_query ~= "",
+                tooltip = tr("search_clear"),
+                onClick = function()
+                    search_query = ""
+                    search_reset_gen = search_reset_gen + 1
+                    render()
+                end,
+            }),
+        }))
+    end
 
     local rows = {}
     local stickToBottom = false
     if state ~= nil then
         if state.state == "idle" then
+            local trimmed_query = trim(search_query)
+            local needle = string.lower(trimmed_query)
             -- Show the adapters and their updates when idle
             for _, adapter in pairs(state.adapters) do
-                table.insert(rows, adapterRow(adapter))
+                local row = adapterRow(adapter, needle)
+                if row ~= nil then
+                    table.insert(rows, row)
+                end
+            end
+            if needle ~= "" and #rows == 0 then
+                table.insert(rows, ui.label({
+                    key = "search-empty",
+                    text = tr("search_empty", { query = trimmed_query }),
+                    color = "on_surface_variant",
+                    fontSize = SKIN_DATE_FONT_SIZE,
+                }))
             end
         elseif state.state == "checking" then
             -- Show the tasks when checking for updates
@@ -426,11 +499,11 @@ render = function()
         end
     end
 
-    table.insert(children, ui.scroll({ flexGrow = 1, gap = 6, stickToBottom = stickToBottom }, rows))
+    table.insert(children, ui.scroll({ key = "scroll", flexGrow = 1, gap = 6, stickToBottom = stickToBottom }, rows))
 
     -- The action buttons are always at the bottom, so they are easy to reach.
     -- They are disabled when the system updater is busy checking for updates or applying updates.
-    table.insert(children, ui.row({ gap = 8, align = "center" }, {
+    table.insert(children, ui.row({ key = "footer", gap = 8, align = "center" }, {
         ui.spacer({ flexGrow = 1 }),
         ui.button({
             key = "check" .. (busy() and "-off" or ""),
@@ -460,6 +533,8 @@ render = function()
 end
 
 function onOpen(_context)
+    search_query = ""
+    search_reset_gen = search_reset_gen + 1
     state = noctalia.state.get("state")
     render()
 end

@@ -6,6 +6,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.4.1] — 2026-12-08
+
+### Fixed
+
+- **No more spaces between CJK characters (#1755).** Word-timed sources split
+  Chinese lyrics into single characters and the line was assembled with an
+  unconditional `" "` between segments, so `我带着比` rendered as `我 带 着 比`
+  in the panel, the desktop widget, the `show_lyric_line` chip and the saved
+  `.lrc`. Adjacent segments are now joined without a space when either side of
+  the boundary is CJK / full-width (the `charAdv >= 3 bytes` heuristic), and an
+  explicit space from the source is never doubled. Latin lyrics are unchanged:
+  `I wanna feel` keeps its inter-word spacing.
+
 ## [1.4.0] — 2026-12-03
 
 ### Fixed

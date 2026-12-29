@@ -1,6 +1,22 @@
 --!nonstrict
 
-local layouts = { "dwindle", "master", "monocle", "scrolling" }
+local allLayouts = { "dwindle", "master", "monocle", "scrolling" }
+
+local function enabledLayouts()
+  local enabled = {}
+  for _, layout in ipairs(allLayouts) do
+    if noctalia.getConfig("layout_" .. layout) ~= false then
+      enabled[#enabled + 1] = layout
+    end
+  end
+  -- Never leave the rotation empty: with all four disabled, use all four.
+  if #enabled == 0 then
+    return allLayouts
+  end
+  return enabled
+end
+
+local layouts = enabledLayouts()
 
 noctalia.setUpdateInterval(1000)
 
@@ -54,6 +70,10 @@ function onIpc(event)
   if event == "cycle" then
     cycle()
   end
+end
+
+function onConfigChanged()
+  layouts = enabledLayouts()
 end
 
 function update()

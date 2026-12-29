@@ -57,6 +57,8 @@ local TERMINAL_CLOSED_CODE = -2 -- finishRun sentinel: the terminal's process di
 local LOG_LINE_MAX = 400 -- per-line cap on the live log tail (pollRunLog), in bytes
 local RUN_RESUME_MAX_AGE_S = 6 * 3600 -- older unfinished logs are not resumed
 local AUTO_CHECK_DELAY = 10 -- ticks before an enabled auto-check's first run
+local RECONNECT_POLL_S = 5 -- how often a check that failed offline looks for a network route
+local RECONNECT_SETTLE_S = 10 -- a route must hold this long before the retry (DNS, DHCP)
 local MAX_LISTED = 300 -- packages kept per source for the panel's expandable list
 local MAX_CONFIG_FILES = 50 -- .pacnew/.pacsave entries kept per scan
 local CONFIG_MERGE_MAX_LINES = 6000 -- a config file larger than this offers only the external tools
@@ -86,7 +88,10 @@ local runStartedAt = 0 -- os.time() the current run began, for the terminal pidf
 local pidConfirmedAlive = false -- true once a terminal run's pidfile has ever shown a live process
 local logTail = {} -- last log lines for the panel
 local lastTailText = ""
-local sinceCheck = 0
+local sinceCheck = 0 -- seconds since the last check started or finished, whatever its outcome
+local retryOnReconnect = false -- the last check failed offline: retry once when a route is back
+local reconnectTicks = 0
+local onlineS = 0 -- how long the route has been back while waiting for that retry
 local startupTicks = 0
 local resumeProbed = false -- resumeRunIfActive's log probe has answered
 local sinceNewsCheck = 0
@@ -587,9 +592,36 @@ local checkSize
 local checkReboot
 local finishCheck
 
+-- True when the kernel has a default route (IPv4 or IPv6). Reads /proc only,
+-- so waiting for a connection costs no process and no network traffic.
+local function hasDefaultRoute()
+    local v4 = noctalia.readFile("/proc/net/route")
+    local v6 = noctalia.readFile("/proc/net/ipv6_route")
+    if v4 == nil and v6 == nil then
+        return true -- can't tell: treat as online, i.e. just wait for the interval
+    end
+    for line in (v4 or ""):gmatch("[^\n]+") do
+        local iface, dest, mask = line:match("^(%S+)%s+(%x+)%s+%x+%s+%x+%s+%S+%s+%S+%s+%S+%s+(%x+)")
+        -- "*" is an unreachable/blackhole route.
+        if iface ~= nil and iface ~= "*" and dest == "00000000" and mask == "00000000" then
+            return true
+        end
+    end
+    local anyV6 = "^" .. string.rep("0", 32) .. " 00 "
+    for line in (v6 or ""):gmatch("[^\n]+") do
+        -- The kernel always lists unreachable ::/0 entries on lo.
+        if line:find(anyV6) ~= nil and line:match("(%S+)%s*$") ~= "lo" then
+            return true
+        end
+    end
+    return false
+end
+
 local function failCheck(message)
     phase = "error"
     errMsg = message
+    sinceCheck = 0
+    retryOnReconnect = retryOnReconnect or not hasDefaultRoute()
     publish()
 end
 
@@ -755,6 +787,12 @@ startCheck = function()
     if phase == "checking" or phase == "running" then
         return
     end
+    -- Reset on every attempt, not just on success: a failed check would
+    -- otherwise leave the interval expired and restart on each tick (#1730).
+    sinceCheck = 0
+    reconnectTicks = 0
+    onlineS = 0
+    retryOnReconnect = false
     if not noctalia.commandExists("checkupdates") then
         phase = "missing"
         errMsg = tr("err_no_checkupdates")
@@ -763,6 +801,7 @@ startCheck = function()
     end
 
     phase = "checking"
+    retryOnReconnect = not hasDefaultRoute() -- only matters if this check fails
     errMsg = nil
     sources = { pacman = { n = 0, items = {} }, aur = { n = 0, items = {}, helper = "" }, flatpak = { n = 0, items = {} } }
     downloadSizeMiB = nil
@@ -804,6 +843,7 @@ finishCheck = function()
     phase = total > 0 and "ready" or "clean"
     checkedAt = noctalia.formatTime("%H:%M")
     sinceCheck = 0
+    retryOnReconnect = false
     recordCheck()
     publish()
     if total > 0 and cfg("notify_on_updates") == true then
@@ -2671,6 +2711,22 @@ function onIpc(event, payload)
     end
 end
 
+-- One tick of waiting for the network after a check failed offline. True once
+-- a default route has been back for RECONNECT_SETTLE_S. The retry clears the
+-- flag, so a check that fails while online waits for the normal interval.
+local function reconnected()
+    if not retryOnReconnect or phase ~= "error" then
+        return false
+    end
+    reconnectTicks += 1
+    if reconnectTicks < RECONNECT_POLL_S then
+        return false
+    end
+    reconnectTicks = 0
+    onlineS = hasDefaultRoute() and onlineS + RECONNECT_POLL_S or 0
+    return onlineS >= RECONNECT_SETTLE_S
+end
+
 function update()
     if phase == "running" then
         runPollTicks += 1
@@ -2694,7 +2750,7 @@ function update()
                 end
             else
                 sinceCheck += 1
-                if sinceCheck >= hours * 3600 then
+                if reconnected() or sinceCheck >= hours * 3600 then
                     startCheck()
                 end
             end

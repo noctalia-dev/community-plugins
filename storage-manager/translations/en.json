@@ -157,7 +157,10 @@
     "dismiss": "Dismiss",
     "loading": "Looking…",
     "no_answer": "no answer",
+    "next_page": "Next page",
     "open": "Open",
+    "page_of": "{page} of {pages}",
+    "prev_page": "Previous page",
     "refresh": "Look again",
     "reveal": "Show in file manager",
     "show": "Show",
@@ -185,8 +188,10 @@
   },
   "dupes": {
     "group": "{n} copies of {name}. Keeping one gets {size} back.",
+    "hide_copies": "Hide copies",
     "oldest": "oldest copy, ",
     "section": "Duplicates",
+    "show_copies": "Show copies",
     "sub": "The same file in more than one place, matched by size and by samples of what is inside. Keeping one of each gets {size} back."
   },
   "health": {

@@ -16,17 +16,17 @@ local SYSTEM_KEY = "nixos_updates_system"
 local COMMAND_KEY = "nixos_updates_command"
 -- A check that has not finished after this long is given up (the stream has
 -- no exit callback, so a killed script would otherwise block every check).
--- Longer than check.sh can run (63 minutes at most) (its nix and flatpak calls have time limits, 52
--- minutes in all), so no two runs overlap; plugins cannot stop a stream
--- themselves.
-local STALE_RUN_S = 70 * 60
--- The same for the download estimate (estimate.sh: 10.5 minutes at most).
-local STALE_ESTIMATE_S = 15 * 60
+-- Longer than check.sh can run (its calls have time limits, 85 minutes in all),
+-- so no two runs overlap; plugins cannot stop a stream themselves.
+local STALE_RUN_S = 90 * 60
+-- The same for the download estimate (estimate.sh: 16 minutes at most).
+local STALE_ESTIMATE_S = 20 * 60
 -- Wait this long after flake.lock or a Flatpak installation changed before
 -- checking again, so an update in progress can finish.
 local SETTLE_S = 20
 -- After a failed check (no network yet, for instance) try again this soon
--- instead of showing the error until the next regular check.
+-- instead of showing the error until the next regular check; after each further
+-- failure in a row wait twice as long, up to the regular interval.
 local RETRY_S = 15 * 60
 
 local result = {}
@@ -41,6 +41,10 @@ local estimateId = 0
 local step = ""
 local errors = {}
 local changedAt = 0
+-- stamps() and checkSettings() from when the running check started, so a change
+-- while it runs makes the next one due.
+local runStamps = {}
+local runSettings = ""
 
 local function config(key, fallback)
 	local value = noctalia.getConfig(key)
@@ -114,6 +118,24 @@ local function stamps()
 	}
 end
 
+-- The settings a check depends on: when one changed, the last result answers
+-- another question and a new check is due.
+local function checkSettings()
+	local parts = {
+		flakeDir(),
+		noctalia.string.trim(tostring(config("nixos_configuration", ""))),
+		tostring(config("check_packages", true)),
+		tostring(config("check_flatpak", true)),
+		tokenFile(),
+		homeConfiguration(),
+		refMode(),
+	}
+	for _, name in ipairs(config("ignored_inputs", {})) do
+		table.insert(parts, tostring(name))
+	end
+	return table.concat(parts, "\n")
+end
+
 local function publish()
 	result.running = running
 	result.estimating = estimating
@@ -185,6 +207,17 @@ local function updatedLocks(dir)
 	return (noctalia.readFile(dir .. "/new.lock") or "") .. (noctalia.readFile(dir .. "/pins-new.lock.json") or "")
 end
 
+-- Whether the last check wrote a lock that differs from the flake's own, i.e.
+-- there is something to estimate.
+local function updatePending(dir)
+	local function differs(current, updated)
+		local new = noctalia.readFile(updated)
+		return new ~= nil and new ~= noctalia.readFile(current)
+	end
+	return differs(flakeDir() .. "/flake.lock", dir .. "/new.lock")
+		or differs(flakeDir() .. "/.tack/pins.lock.json", dir .. "/pins-new.lock.json")
+end
+
 -- Replaces the result with what this run found. What a failed step could not
 -- find keeps its last known list: a network hiccup must not empty the panel or
 -- announce the same updates again afterwards.
@@ -197,8 +230,13 @@ local function collect()
 		checkedAt = os.time(),
 		flakeDir = flakeDir(),
 		errors = errors,
-		stamps = stamps(),
+		stamps = runStamps,
+		settings = runSettings,
+		updatePending = flakeDir() ~= "" and updatePending(dir),
 	}
+	if view.incomplete(fresh) then
+		fresh.failures = (previous.settings == runSettings and tonumber(previous.failures) or 0) + 1
+	end
 
 	local failed = {}
 	for _, e in ipairs(errors) do
@@ -238,8 +276,8 @@ local function collect()
 		end
 	end
 	-- An estimate is made on request for one updated lock; it stays as long as
-	-- the check finds the same one.
-	if previous.estimate ~= nil and sameFlake then
+	-- the check finds the same one and the flake does not have it yet.
+	if previous.estimate ~= nil and sameFlake and fresh.updatePending then
 		local made = noctalia.readFile(dir .. "/estimate.lock")
 		if made ~= nil and made == updatedLocks(dir) then
 			fresh.estimate = previous.estimate
@@ -283,7 +321,9 @@ local function finish()
 		table.insert(errors, { step = "", message = noctalia.tr("errors.bad_result") })
 		result.errors = errors
 		result.checkedAt = os.time()
-		result.stamps = stamps()
+		result.stamps = runStamps
+		result.settings = runSettings
+		result.failures = (tonumber(result.failures) or 0) + 1
 	end
 	running = false
 	step = ""
@@ -314,7 +354,7 @@ local function check()
 		flake = ""
 	end
 	local command = table.concat({
-		"sh",
+		"nice -n 10 sh",
 		quote(pluginDir .. "/scripts/check.sh"),
 		quote(dir),
 		quote(flake),
@@ -328,6 +368,8 @@ local function check()
 
 	running = true
 	runStarted = os.time()
+	runStamps = stamps()
+	runSettings = checkSettings()
 	runId += 1
 	local id = runId
 	step = ""
@@ -440,13 +482,16 @@ local function runUpdate()
 	runInTerminal(diff.updateCommand(cmd, flake, tack))
 end
 
+-- Created by cleanup.sh when it is through: the store is measured again.
+local cleanupFile = dataDir() ~= nil and (dataDir() .. "/cleanup.done") or nil
+
 -- The plugin's own cleanup script, the same on every system (see its header).
 -- Nothing to check afterwards: it removes only what nothing uses, the pending
 -- updates stay the same.
 local function runCleanup()
 	local pluginDir = noctalia.pluginDir()
-	if pluginDir ~= nil and config("cleanup_button", true) == true then
-		runInTerminal("sh " .. quote(pluginDir .. "/scripts/cleanup.sh"))
+	if pluginDir ~= nil and cleanupFile ~= nil and config("cleanup_button", true) == true then
+		runInTerminal("sh " .. quote(pluginDir .. "/scripts/cleanup.sh") .. " " .. quote(cleanupFile))
 	end
 end
 
@@ -523,14 +568,14 @@ local profiles = {
 }
 
 -- Size of the whole store (setting store_size, on by default): du reads every
--- store path, which takes from seconds to minutes, so it runs at low priority,
--- only after the store changed (its directory gets a new or one fewer entry)
--- and then at most once an hour, except right after a cleanup freed space.
+-- store path, which takes from seconds to minutes and reads gigabytes, so it
+-- runs at low priority, only after the store changed (its directory gets a new
+-- or one fewer entry) and then at most once a day, except right after the Clean
+-- up button's script finished.
 -- The last measurement is kept in the plugin data directory, so a restart of
 -- the shell does not measure again.
-local STORE_MIN_S = 60 * 60
+local STORE_MIN_S = 24 * 60 * 60
 local STALE_STORE_S = 30 * 60
-local CLEANUP_BYTES = 1024 * 1024 * 1024
 local storeFile = dataDir() ~= nil and (dataDir() .. "/store.json") or nil
 local store = storeFile ~= nil and readJson(storeFile) or nil
 if type(store) ~= "table" or tonumber(store.bytes) == nil then
@@ -724,7 +769,7 @@ local function measureStore(now, stamp)
 		if line == "done" then
 			measuring = false
 			if bytes ~= nil then
-				store = { bytes = bytes, stamp = stamp, measuredAt = now, free = system.free }
+				store = { bytes = bytes, stamp = stamp, measuredAt = now }
 				saveStore()
 			end
 			sendSystem()
@@ -746,16 +791,18 @@ local function refreshStore()
 	if measuring or not storeEnabled() then
 		return
 	end
+	local cleaned = cleanupFile ~= nil and noctalia.fileExists(cleanupFile)
+	if cleaned then
+		noctalia.removeFile(cleanupFile)
+	end
 	local stamp = mtime("/nix/store")
-	if store == nil then
-		measureStore(now, stamp)
+	if store ~= nil and stamp == store.stamp then
 		return
 	end
-	if stamp == store.stamp then
-		return
-	end
-	local freed = system.free ~= nil and tonumber(store.free) ~= nil and system.free - store.free >= CLEANUP_BYTES
-	if freed or now - (tonumber(store.measuredAt) or 0) >= STORE_MIN_S then
+	-- measureStarted: a measurement that failed counts too, else it would start
+	-- again every minute.
+	local last = math.max(store ~= nil and tonumber(store.measuredAt) or 0, measureStarted)
+	if cleaned or now - last >= STORE_MIN_S then
 		measureStore(now, stamp)
 	end
 end
@@ -813,8 +860,9 @@ function update()
 	end
 	local last = tonumber(result.checkedAt) or 0
 	local interval = math.max(tonumber(config("check_interval_hours", 6)) or 6, 1) * 3600
-	if type(result.errors) == "table" and #result.errors > 0 then
-		interval = math.min(interval, RETRY_S)
+	-- Not for a refused token alone: the check ran without it.
+	if view.incomplete(result) then
+		interval = math.min(interval, RETRY_S * 2 ^ (math.max(tonumber(result.failures) or 1, 1) - 1))
 	end
 	local old = result.stamps or {}
 	local current = stamps()
@@ -831,7 +879,7 @@ function update()
 			return
 		end
 	end
-	if now - last >= interval or (touched and last > 0) then
+	if now - last >= interval or (touched and last > 0) or result.settings ~= checkSettings() then
 		changedAt = 0
 		check()
 	end

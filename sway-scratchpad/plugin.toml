@@ -1,13 +1,14 @@
 id = "ismay/sway-scratchpad"
 name = "Sway Scratchpad"
-version = "1.0.0"
+version = "1.1.0"
 plugin_api = 24
-author = "ismay"
+author = "unmaintained"
 license = "MIT"
 icon = "archive"
 description = "Displays the number of windows in the Sway scratchpad."
 tags = ["bar", "sway", "indicator"]
 dependencies = ["sway", "swaymsg"]
+deprecated = true
 
 [[widget]]
 id = "sway-scratchpad"

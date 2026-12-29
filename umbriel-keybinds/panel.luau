@@ -41,6 +41,8 @@ local buildJob        -- in-progress incremental render, or nil
 local renderPending = false
 local reloadPending = false
 local desktopPending = false
+local panelOpen = false
+local generation = 0
 
 -- The last successful read, reused while its files are unchanged. The disk
 -- copy in pluginDataDir covers plugin reloads and shell restarts.
@@ -166,6 +168,7 @@ local function rowText(row)
     view.detail = detail
     view.search = table.concat({
       row.chord or "", label or "", detail or "", row.submap or "",
+      row.submap_transition or "", row.action or "", row.release or "",
     }, "\0"):lower()
   end
   return view
@@ -229,6 +232,14 @@ local function flags(row)
         ui.glyph({ name = badge.glyph, size = 12, color = "on_surface_variant" }),
       })
     end
+  end
+  if type(row.submap_transition) == "string" and row.submap_transition ~= "" then
+    out[#out + 1] = ui.row({
+      tooltip = noctalia.tr("flags.submap", { name = row.submap_transition }),
+      align = "center",
+    }, {
+      ui.glyph({ name = "arrow-badge-right", size = 12, color = "on_surface_variant" }),
+    })
   end
   return out
 end
@@ -406,7 +417,7 @@ local function cardHeader(entry)
     ui.glyph({ name = hidden and "chevron-right" or "chevron-down", size = 14, color = "on_surface_variant" }),
     ui.box({ width = 3, height = 16, radius = 2, fill = color }),
     ui.label({ text = entry.name, fontSize = 13, fontWeight = "semibold", flexGrow = 1 }),
-    ui.label({ text = tostring(#entry.rows), fontSize = 11, color = "on_surface_variant" }),
+    ui.label({ text = tostring(entry.count or #entry.rows), fontSize = 11, color = "on_surface_variant" }),
   })
 end
 
@@ -459,6 +470,10 @@ local function warningLines()
         add(noctalia.tr("notice.cycle", { path = warning.path or "" }), false)
       elseif warning.kind == "limit" then
         add(noctalia.tr("notice.limit", { path = warning.path or "" }), true)
+      elseif warning.kind == "budget" then
+        add(noctalia.tr("notice.budget", {
+          path = warning.path or "", from = warning.from or "",
+        }), true)
       elseif warning.kind == "marker" then
         add(noctalia.tr("notice.marker", { message = warning.message or "" }), false)
       elseif warning.kind == "used_fallback" then
@@ -682,6 +697,7 @@ local function advanceFilter(job)
         group = current.group,
         name = current.name,
         index = current.index,
+        count = #current.rows,
         rows = format.compact(current.rows),
       }
       job.shown = job.shown + #current.rows
@@ -760,6 +776,8 @@ local function finishBuild(job)
 end
 
 function onOpen(_context)
+  panelOpen = true
+  generation = generation + 1
   query = ""
   searchRev = searchRev + 1
   forceReload = false
@@ -794,13 +812,14 @@ function onFrameTick(_delta)
     reloadPending = false
     listRev = listRev + 1
     readSettings()
+    plugins.clear()
+    clearRowCache()
 
     local mainPath, tested, fromSystem = config.resolve({ path = configPath })
     local cached = cachedResult(mainPath)
     if cached then
       result, loadError = cached, nil
     else
-      clearRowCache()
       result, loadError = config.load({
         path = configPath,
         scanIncludes = scanIncludes,
@@ -827,7 +846,12 @@ function onFrameTick(_delta)
   -- Persisting is deferred so encode + write never share a frame with the read.
   if cacheSavePending then
     cacheSavePending = false
-    if memoryCache then cache.write(memoryCache) end
+    if memoryCache then
+      local ok, writeError = cache.write(memoryCache)
+      if not ok and noctalia.log then
+        noctalia.log("umbriel-keybinds: cache write failed: " .. tostring(writeError))
+      end
+    end
     panel.setNeedsFrameTick(true)
     return
   end
@@ -835,12 +859,16 @@ function onFrameTick(_delta)
   if desktopPending then
     if not desktop.ready() then
       -- Never block the first render on the .desktop index; rows fall back to
-      -- their normal glyphs until the scan finishes, then redraw once.
-      desktop.ensureAsync(function()
+      -- their normal glyphs until the scan finishes, then redraw once. Each
+      -- callback is bound to the open generation so stale completions are ignored.
+      local callbackGeneration = generation
+      local queued = desktop.ensureAsync(function()
+        if not panelOpen or callbackGeneration ~= generation then return end
         desktopPending = false
         clearRowCache()
         scheduleRender()
       end)
+      if not queued then desktopPending = false end
     else
       desktopPending = false
     end
@@ -883,6 +911,8 @@ function onConfigChanged()
 end
 
 function onClose()
+  panelOpen = false
+  generation = generation + 1
   buildJob = nil
   renderPending = false
   reloadPending = false

@@ -1,0 +1,14 @@
+{
+    "name": "APT",
+    "enabled": true,
+    "dependencies": ["python3", "apt-get", "dpkg-query", "pkexec"],
+    "check_command": "python3 {adapter_dir}/check.py",
+    "update_package_command": "pkexec python3 -u {adapter_dir}/update.py --package \"{package_name}\"",
+    "update_all_command": "pkexec python3 -u {adapter_dir}/update.py --all",
+    "actions": {
+        "reboot": {
+            "command": "noctalia msg session reboot",
+            "check_after": false
+        }
+    }
+}

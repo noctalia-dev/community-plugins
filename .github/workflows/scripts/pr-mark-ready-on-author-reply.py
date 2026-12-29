@@ -1,5 +1,7 @@
 import os
+import runpy
 import sys
+from pathlib import Path
 
 from github import Auth, Github, GithubException
 
@@ -71,6 +73,38 @@ def mark_ready(repo, pull_request, comment_author, comment_body: str = "") -> bo
     return True
 
 
+def approval_state(reviews, author, head):
+    """Return the most recent decisive owner review and whether it covers head."""
+    latest = max(
+        (r for r in reviews if r.user and r.user.login.casefold() == author.casefold()
+         and r.submitted_at and r.state in {"APPROVED", "CHANGES_REQUESTED", "DISMISSED"}),
+        key=lambda review: (review.submitted_at, review.id),
+        default=None,
+    )
+    return latest is not None and latest.state == "APPROVED" and latest.commit_id == head
+
+
+def reconcile_approval(repo, pr, *, new_head=False):
+    if pr.state != "open" or pr.base.ref != "main" or not has_notification_marker(pr):
+        return False
+    count, author = plugin_author.plugin_author(repo, pr)
+    if count != 1 or author is None or pr.user.login.casefold() == author.casefold():
+        return False
+    reviews = list(pr.get_reviews())
+    head = pr.head.sha
+    current = repo.get_pull(pr.number)
+    if current.state != "open" or current.head.sha != head:
+        return False
+    if approval_state(reviews, author, head):
+        return mark_ready(repo, current, author)
+    if new_head and any(r.user and r.user.login.casefold() == author.casefold() and r.state == "APPROVED" for r in reviews):
+        if not current.draft:
+            current.convert_to_draft()
+        if not any(label.name == "waiting-for-plugin-author" for label in current.labels):
+            current.add_to_labels("waiting-for-plugin-author")
+    return False
+
+
 def main(argv: list[str]) -> int:
     token = os.environ.get("GITHUB_TOKEN", "")
     repo_name = os.environ.get("REPOSITORY", "")
@@ -78,24 +112,29 @@ def main(argv: list[str]) -> int:
     comment_author = os.environ.get("COMMENT_AUTHOR", "")
     comment_body = os.environ.get("COMMENT_BODY", "")
 
-    if not pull_request_number.isdigit():
+    event = os.environ.get("GITHUB_EVENT_NAME", "issue_comment")
+    if event != "schedule" and not pull_request_number.isdigit():
         print("Pull Request number is not numeric!")
         return 1
 
-    auth = Auth.Token(token)
-    gh = Github(auth=auth)
-    repo = gh.get_repo(repo_name)
-    pull_request = repo.get_pull(int(pull_request_number))
+    repo = Github(auth=Auth.Token(token)).get_repo(repo_name)
+    if event == "schedule":
+        candidates = (
+            pr for pr in repo.get_pulls(state="open", base="main")
+            if any(label.name == "waiting-for-plugin-author" for label in pr.labels)
+        )
+    else:
+        candidates = (repo.get_pull(int(pull_request_number)),)
 
-    marked = mark_ready(repo, pull_request, comment_author, comment_body)
-
-    # Events caused by the workflow's built-in token start no other workflow runs, so the
-    # ready_for_review event does not re-run enforce-pr-template.yml; the calling workflow
-    # runs the template check itself when this step reports marked=true.
-    output_path = os.environ.get("GITHUB_OUTPUT")
-    if output_path:
-        with open(output_path, "a", encoding="utf-8") as output:
-            output.write(f"marked={'true' if marked else 'false'}\n")
+    for pr in candidates:
+        if event == "issue_comment":
+            marked = mark_ready(repo, pr, comment_author, comment_body)
+        else:
+            marked = reconcile_approval(repo, pr, new_head=event == "pull_request_target")
+        if marked:
+            # Actions caused by GITHUB_TOKEN do not trigger the normal template workflow.
+            enforce = runpy.run_path(str(Path(__file__).with_name("enforce-pr-template.py")))["enforce"]
+            enforce({"pull_request": repo.get_pull(pr.number).raw_data}, token)
     return 0
 
 
