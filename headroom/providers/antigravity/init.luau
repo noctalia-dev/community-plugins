@@ -1,7 +1,10 @@
 --!nonstrict
 -- Google Antigravity (the `agy` CLI and the Antigravity apps share one quota).
 --
--- Credentials: the Google session Antigravity saves through go-keyring, read
+-- Prefer the CLI's account-specific quota windows. The Hub endpoint may list
+-- models the CLI account cannot use, with no reset or time window.
+--
+-- Fallback credentials: the Google session Antigravity saves through go-keyring, read
 -- with `secret-tool lookup service gemini username antigravity` (Secret
 -- Service), or the `agy` CLI's file ~/.gemini/antigravity-cli/antigravity-oauth-token.
 -- Read-only, like every adapter.
@@ -172,11 +175,19 @@ local function parse(data, ctx): (model.Snapshot?, model.ProviderError?)
   local windows = {}
   local validBuckets = 0
   for _, group in groups do
-    local matches = groupMatchesFilter(group.displayName, filter)
-    local label = groupLabel(group.displayName)
+    if type(group) ~= "table" then
+      continue
+    end
+    -- Hub uses camelCase; agy usage uses snake_case and shorter names.
+    local name = group.displayName or group.name
+    local matches = groupMatchesFilter(name, filter)
+    local label = groupLabel(name)
     for _, bucket in (if type(group.buckets) == "table" then group.buckets else {}) do
-      local remaining = tonumber(bucket.remainingFraction)
-      local id = tostring(bucket.bucketId or "")
+      if type(bucket) ~= "table" then
+        continue
+      end
+      local remaining = tonumber(bucket.remainingFraction or bucket.remaining_fraction)
+      local id = tostring(bucket.bucketId or bucket.id or "")
       local cadence = bucket.window
       local weekly = cadence == "weekly" or id:sub(-6) == "weekly"
       local session = cadence == "5h" or id:sub(-2) == "5h"
@@ -194,7 +205,7 @@ local function parse(data, ctx): (model.Snapshot?, model.ProviderError?)
         kind = kind,
         label = `{label} · {ctx.tr(`window.{kind}`)}`,
         usedPercent = (1 - remaining) * 100,
-        resetsAt = time.parseIso8601(bucket.resetTime),
+        resetsAt = time.parseIso8601(bucket.resetTime or bucket.reset_time),
         periodSeconds = if weekly then WEEK_SECONDS else SESSION_SECONDS,
       }))
     end
@@ -263,6 +274,30 @@ local function query(ctx, session: Session, done)
   end, classify)
 end
 
+local function fetchFromHub(ctx, done)
+  readSession(ctx, function(session)
+    if session == nil then
+      done(nil, model.err(E.NotConfigured))
+    elseif isFresh(session, ctx.now()) then
+      query(ctx, session, done)
+    else
+      renewWithAgy(ctx, function(renewed)
+        if not renewed then
+          done(nil, model.err(E.Expired))
+          return
+        end
+        readSession(ctx, function(again)
+          if isFresh(again, ctx.now()) then
+            query(ctx, again, done)
+          else
+            done(nil, model.err(E.Expired))
+          end
+        end)
+      end)
+    end
+  end)
+end
+
 return provider.define({
   id = "antigravity",
   name = "Antigravity",
@@ -281,26 +316,23 @@ return provider.define({
   end,
 
   fetch = function(ctx, done)
-    readSession(ctx, function(session)
-      if session == nil then
-        done(nil, model.err(E.NotConfigured))
-      elseif isFresh(session, ctx.now()) then
-        query(ctx, session, done)
-      else
-        renewWithAgy(ctx, function(renewed)
-          if not renewed then
-            done(nil, model.err(E.Expired))
-            return
-          end
-          readSession(ctx, function(again)
-            if isFresh(again, ctx.now()) then
-              query(ctx, again, done)
-            else
-              done(nil, model.err(E.Expired))
-            end
-          end)
-        end)
+    local agy = agyCommand(ctx)
+    if not agy then
+      fetchFromHub(ctx, done)
+      return
+    end
+    -- No prompt or model call. Use structured data, not the rounded display text.
+    ctx.run({ "env", "AGY_CLI_DISABLE_AUTO_UPDATE=true", agy, "usage", "--json" }, 15000, function(result)
+      local payload = result and result.exitCode == 0 and ctx.decodeJson(result.stdout)
+      local command = type(payload) == "table" and payload.status == "SUCCESS" and payload.command
+      if type(command) == "table" and command.name == "usage" and type(command.data) == "table" then
+        local snapshot = parse(command.data, ctx)
+        if snapshot then
+          done(snapshot, nil)
+          return
+        end
       end
+      fetchFromHub(ctx, done)
     end)
   end,
 
