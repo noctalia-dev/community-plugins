@@ -252,7 +252,7 @@ list of Remote Control sessions on other machines.
 
 | What | Where it comes from |
 | --- | --- |
-| Accounts | `~/.claude`, the `config_dirs` setting, config dirs inside the `workspace_dirs` folders, and the `CLAUDE_CONFIG_DIR` of running `claude` processes (or, in a separate mount namespace, the dir mounted over `~/.claude`, from `/proc/<pid>/mountinfo`), found by `running.sh` once a minute. The account email is read from `.claude.json`. |
+| Accounts | `~/.claude` if it has a `projects` or `sessions` folder, the `config_dirs` setting, config dirs inside the `workspace_dirs` folders, and the `CLAUDE_CONFIG_DIR` of running `claude` processes (or, in a separate mount namespace, the dir mounted over `~/.claude`, from `/proc/<pid>/mountinfo`), found by `running.sh` once a minute. The account email is read from `.claude.json`. |
 | Live sessions | `<config dir>/sessions/*.json`, written by Claude Code and read every 2 seconds. Leftover files from crashed sessions are ignored by checking `/proc/<pid>`. |
 | Session details | The session transcript in `<config dir>/projects/` and its subagent transcripts, read by `details.sh` only when they change and only from where the previous read stopped. |
 | Recent sessions | Transcripts in `<config dir>/projects/`, plus whether `<config dir>/session-env/<session id>` exists and when it was created, to tell which account a session belongs to when config dirs share a `projects` dir. Read by `recent.sh` once a minute; a session is read again only when its transcript's mtime or size changes. |
