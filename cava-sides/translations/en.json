@@ -1,0 +1,51 @@
+{
+  "panel": {
+    "bars": "Number of bars",
+    "bottom_margin": "Bottom margin",
+    "build_failed": "Could not build the native renderer",
+    "capture": "AUDIO CAPTURE · CAVA",
+    "close": "Close",
+    "feel": "FEEL",
+    "fill": "Bar fill",
+    "framerate": "Framerate",
+    "framerate_hint": "Lower uses less CPU",
+    "gain": "Sensitivity",
+    "gain_hint": "Taller bars for quiet audio",
+    "live": "Live",
+    "max_height": "Max height",
+    "mirror": "Mirror spectrum",
+    "mirror_hint": "Low frequencies at both edges, highs in the centre",
+    "missing_cava": "Install cava to capture audio",
+    "no_data_dir": "Plugin data directory is unavailable",
+    "opacity": "Opacity",
+    "pause": "Pause",
+    "paused": "Paused",
+    "peaks": "Peak caps",
+    "peaks_hint": "Bright markers on recent peaks",
+    "radius": "Corner radius",
+    "response": "RESPONSE",
+    "resume": "Resume",
+    "saved": "Changes apply live and save automatically",
+    "sensitivity": "Cava sensitivity",
+    "sensitivity_hint": "Restarts cava when changed",
+    "side_margin": "Side margin",
+    "silence": "Silence cutoff",
+    "silence_hint": "Lower reacts to quieter sounds",
+    "smoothing": "Smoothing",
+    "smoothing_hint": "How fast bars fall back down",
+    "spectrum": "SPECTRUM",
+    "start_failed": "Could not start the spectrum renderer",
+    "subtitle": "Live preview · wallpaper colors",
+    "title": "Cava wallpaper",
+    "unavailable": "Unavailable"
+  },
+  "settings": {
+    "glyph": {
+      "description": "Icon shown in the bar for the Cava wallpaper settings button.",
+      "label": "Bar icon"
+    }
+  },
+  "widget": {
+    "tooltip": "Cava wallpaper · click for settings"
+  }
+}

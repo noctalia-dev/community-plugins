@@ -1,0 +1,53 @@
+# Cava Wallpaper - the cava audio visualizer drawn along the bottom of the
+# desktop as a Noctalia layer, with a bar button that opens every setting in
+# a panel attached to the bar.
+
+id = "faminec/cava-sides"
+name = "Cava Wallpaper"
+version = "1.0.0"
+plugin_api = 50
+author = "faminec"
+license = "MIT"
+icon = "chart-bar"
+description = "Audio spectrum wallpaper drawn from cava, with a live settings panel that follows the palette."
+tags = ["audio", "desktop", "bar", "panel", "service"]
+dependencies = ["cava", "cc", "make"]
+
+[[widget]]
+id = "widget"
+entry = "widget.luau"
+
+  [[widget.setting]]
+  key = "glyph"
+  type = "glyph"
+  label_key = "settings.glyph.label"
+  description_key = "settings.glyph.description"
+  default = "chart-bar"
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 560
+height = 900
+placement = "attached"
+position = "auto"
+open_near_click = true
+dismiss_on_outside_click = true
+
+# Bottom-anchored, click-through strip above the wallpaper and below normal
+# windows. The service configures its height from the saved tuning and shows
+# it once the companion renderer is running.
+[[layer]]
+id = "spectrum"
+entry = "layer.luau"
+layer = "bottom"
+anchors = ["left", "right", "bottom"]
+height = 368
+keyboard = "none"
+exclusive_zone = -1
+click_through = true
+output = "all"
+
+[[service]]
+id = "runtime"
+entry = "service.luau"
