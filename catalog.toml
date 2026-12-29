@@ -1945,8 +1945,8 @@ rev = "8a476ad3d4a335d9234e7d7bf6ec76df32a80ce9"
 [[plugin]]
 id = "rylos/tailnet"
 name = "Tailnet"
-version = "2.3.0"
-updated_at = 1798550727
+version = "2.4.0"
+updated_at = 1798552834
 added_at = 1786904351
 author = "Marco Ziliani"
 license = "MIT"
