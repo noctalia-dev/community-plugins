@@ -5,9 +5,9 @@ plugin_api = 43
 author = "amvzen"
 license = "MIT"
 dependencies = ["python3", "niri"]
-tags = ["messaging", "social", "popup"]
+tags = ["bar", "panel", "utility", "niri"]
 icon = "message-circle"
-description = "Bar widget that opens Instagram Direct Messages (no Reels) in a floating popup that closes when you click outside. Right-click for Open/Close menu."
+description = "Open Instagram DMs (no Reels) in a floating popup that closes when you click outside. Right-click for menu."
 
 [[widget]]
 id = "instagram-dm"
