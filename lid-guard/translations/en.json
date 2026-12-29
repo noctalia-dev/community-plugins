@@ -14,6 +14,21 @@
       "title": "Lid Guard enabled"
     }
   },
+  "osd": {
+    "disabled": "Lid Guard off",
+    "enabled": "Lid Guard on"
+  },
+  "settings": {
+    "feedback": {
+      "description": "How to report that Lid Guard was turned on or off.",
+      "label": "Feedback",
+      "options": {
+        "none": "None",
+        "notification": "Notification",
+        "osd": "On-screen display"
+      }
+    }
+  },
   "shortcut": {
     "active": "Lid Guard On",
     "inactive": "Lid Guard Off"
