@@ -1,13 +1,13 @@
 id = "lfdominguez/claude-sessions"
 name = "Claude Sessions"
-version = "1.7.4"
+version = "1.9.0"
 plugin_api = 43
 author = "lfdominguez"
 icon = "brain"
 license = "MIT"
 description = "Live Claude Code sessions: what each is doing, which need you, plan limits, and jump to its terminal."
 tags = ["bar", "panel", "launcher", "service", "ai", "development", "productivity", "hyprland", "niri", "sway"]
-dependencies = ["jq", "curl", "kitty", "tmux", "hyprctl", "niri", "swaymsg", "umbriel", "xdg-open"]
+dependencies = ["jq", "curl", "kitty", "tmux", "zellij", "hyprctl", "niri", "swaymsg", "umbriel", "xdg-open"]
 
 [[setting]]
 key = "notify_waiting"
@@ -92,6 +92,17 @@ options = [
   { value = "ring", label_key = "settings.bar_limits_style.ring" },
 ]
 visible_when = { key = "bar_limits", values = ["5h", "7d", "5h_7d", "all"] }
+
+[[setting]]
+key = "multiplexer"
+type = "select"
+label_key = "settings.multiplexer.label"
+description_key = "settings.multiplexer.description"
+default = "tmux"
+options = [
+  { value = "tmux", label_key = "settings.multiplexer.tmux" },
+  { value = "zellij", label_key = "settings.multiplexer.zellij" },
+]
 
 [[setting]]
 key = "config_dirs"

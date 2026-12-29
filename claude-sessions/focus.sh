@@ -1,5 +1,5 @@
 #!/bin/sh
-# focus.sh PID: bring the terminal running Claude session PID to the front.
+# focus.sh PID [MULTIPLEXER]: bring the terminal running Claude session PID to the front.
 # - kitty outside tmux (KITTY_PID / KITTY_WINDOW_ID in the session's environment, and kitty remote
 #   control enabled): jump to the exact tab/split, then focus that kitty OS window.
 # - tmux (TMUX / TMUX_PANE in the session's environment): select the session's pane in a tmux
@@ -35,10 +35,50 @@ focus_kitty() {
   return 0
 }
 
+# zellij_window NAME: key of the most recently focused window showing zellij session NAME. Zellij
+# titles its terminal "NAME | pane title".
+zellij_window() {
+  wm_windows | jq -r --arg s "$1" 'map(select(.title == $s or (.title // "" | startswith($s + " | "))))
+    | sort_by(.recent) | .[0].key // empty'
+}
+
+# focus_zellij SESSION PANE: focus PANE (and its tab) in SESSION, then a window showing SESSION. When
+# none does, the most recently focused zellij window is switched to it.
+focus_zellij() {
+  tab=$(zellij --session "$1" action list-panes --json 2>/dev/null \
+    | jq -r --argjson p "$2" '.[] | select(.id == $p and (.is_plugin | not)) | .tab_id')
+  [ -n "$tab" ] || return 1
+  zellij --session "$1" action go-to-tab-by-id "$tab" >/dev/null 2>&1
+  zellij --session "$1" action focus-pane-id "terminal_$2" >/dev/null 2>&1
+  key=$(zellij_window "$1")
+  if [ -z "$key" ]; then
+    others=$(zellij list-sessions --short --no-formatting 2>/dev/null)
+    best=$(wm_windows | jq -r --arg names "$others" '($names | split("\n") | map(select(. != ""))) as $n
+      | map((.title // "") as $t | . + {session: ($n | map(select(. as $s
+          | $t == $s or ($t | startswith($s + " | ")))) | .[0])})
+      | map(select(.session)) | sort_by(.recent) | .[0] // empty | "\(.key)\t\(.session)"')
+    [ -n "$best" ] || return 1
+    key=${best%%"$(printf '\t')"*}
+    zellij --session "${best#*"$(printf '\t')"}" action switch-session "$1" >/dev/null 2>&1 || return 1
+  fi
+  wm_focus_key "$key"
+}
+
 pid=$1
+multiplexer=$2
 env=$(tr '\0' '\n' < "/proc/$pid/environ" 2>/dev/null) || exit 1
 tmux_env=$(printf '%s\n' "$env" | sed -n 's/^TMUX=//p')
 pane=$(printf '%s\n' "$env" | sed -n 's/^TMUX_PANE=//p')
+
+# Like tmux below, a zellij server's KITTY_* variables do not identify the window showing the session.
+if [ "$multiplexer" = zellij ] && command -v zellij >/dev/null; then
+  zsession=$(printf '%s\n' "$env" | sed -n 's/^ZELLIJ_SESSION_NAME=//p')
+  zpane=$(printf '%s\n' "$env" | sed -n 's/^ZELLIJ_PANE_ID=//p')
+  if [ -n "$zsession" ] && [ -n "$zpane" ]; then
+    focus_zellij "$zsession" "$zpane"
+    exit
+  fi
+fi
 
 # Inside tmux, the session's KITTY_* variables come from whichever kitty window started the tmux
 # server, not the one showing the session, so only trust them outside tmux.
