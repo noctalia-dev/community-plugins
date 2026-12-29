@@ -22,7 +22,7 @@ restarts a monitor.
 
 ## Requirements
 
-- noctalia 5.4.1 or newer (`plugin_api = 43`).
+- noctalia 5.8.0 or newer (`plugin_api = 56`, for the buttons on the down toast).
 - Uptime Kuma 2.5 or newer. Kuma 3 (beta) adds the real group hierarchy.
 - An API key, created in Kuma under **Settings → API Keys**. On Kuma 3 also
   enable the **Prometheus API** (`/metrics`) and the API section
@@ -109,7 +109,7 @@ right after a start their bar is mostly empty.
 | `cert_red_days` | `int` | `7` | Certificates are red up to this many days left (1 to 365). Expired is always red |
 | `cert_yellow_days` | `int` | `30` | Yellow up to this many days, green beyond (2 to 730). Kept above the red limit |
 | `group_tags` | `string_list` | empty | Kuma 2 only. Tags that make the groups, in priority order. Empty: every tag is a group |
-| `notify_changes` | `select` | `toast_blink` | `off`, `toast` (down for 2 cycles in a row, and recovery) or `toast_blink` (also blinks the bar for 10 s or until you open the panel). Same monitor at most every 10 minutes |
+| `notify_changes` | `select` | `toast_blink` | `off`, `toast` (down for 2 cycles in a row, and recovery) or `toast_blink` (also blinks the bar for 10 s or until you open the panel). Same monitor at most every 10 minutes. The down toast has **Open Kuma** and **Stop blinking** buttons |
 | `notify_certs` | `bool` | `false` | One toast a day for red or expired certificates, independent of Kuma's own alerts |
 | `bar_display` | `select` | `counts` | `counts`: glyph and numbers. `color`: glyph color only |
 | `refresh_seconds` | `int` | `60` | Seconds between updates, 20 to 3600. If Kuma does not answer, it retries after 10 s |
