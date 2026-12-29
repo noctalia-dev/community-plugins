@@ -9,7 +9,7 @@ remember every bind. The bar is built from your keybinds automatically, or from 
 
 | Field | Value |
 | --- | --- |
-| ID | `local/submap-hints` |
+| ID | `deep4lpha/submap-hints` |
 | Entries | Service: `service`; layer: `bar` |
 
 ## Requirements
@@ -22,7 +22,7 @@ remember every bind. The bar is built from your keybinds automatically, or from 
 Enable the plugin in Settings > Plugins, or run:
 
 ```sh
-noctalia msg plugins enable local/submap-hints
+noctalia msg plugins enable deep4lpha/submap-hints
 ```
 
 Enter any Umbriel submap and the bar appears on the focused screen. It hides when you leave the submap.
@@ -58,14 +58,14 @@ The same settings can be written in Noctalia's `config.toml`. Values changed in 
 precedence over this file.
 
 ```toml
-[plugin_settings."local/submap-hints"]
+[plugin_settings."deep4lpha/submap-hints"]
 auto = true
 position = "bottom" # or "top", "center"
 min_width = 600
 height = 40
 margin_bottom = 10
 
-[plugin_settings."local/submap-hints".submaps]
+[plugin_settings."deep4lpha/submap-hints".submaps]
 layouts = "[A] Scrolling [S] Master [D] Dwindle [F] Stacking [Esc] Cancel"
 resize = "[H] Narrower [L] Wider [Esc] Done"
 ```
