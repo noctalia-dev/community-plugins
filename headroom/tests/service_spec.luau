@@ -39,6 +39,39 @@ t.group("service", function()
     t.eq(work.email, "c@example.com")
   end)
 
+  t.test("an expired found Claude account renews through Claude Code in its folder", function()
+    local host = env.host()
+    claudeOnly(host)
+    host.commands.claude = true
+    env.claudeCreds(host, "tok-a")
+    env.write(host, `{WORK}/.credentials.json`, {
+      claudeAiOauth = { accessToken = "tok-old", expiresAt = (host.clock - 60) * 1000, subscriptionType = "max" },
+    })
+    env.serveClaude(host, { ["tok-a"] = "a", ["tok-b"] = "b" })
+    local renewedArgv = nil
+    host.runHandler = function(argv)
+      if argv[2] == "--version" then
+        return { exitCode = 0, stdout = "2.1.346 (Claude Code)\n" }
+      end
+      if argv[1] == "env" and argv[2] == `CLAUDE_CONFIG_DIR={WORK}` and argv[3] == "claude" then
+        renewedArgv = argv
+        env.claudeCreds(host, "tok-b", WORK)
+        return { exitCode = 0, stdout = "" }
+      end
+      return { exitCode = 1, stdout = "" }
+    end
+
+    env.start(host, "service.luau")
+    local work = env.account(host, `claude:{WORK}`)
+    t.ok(renewedArgv ~= nil, "ran Claude Code renewal for the found folder")
+    t.eq(renewedArgv[4], "-p")
+    t.eq(renewedArgv[5], "/status")
+    t.eq(renewedArgv[6], "--no-session-persistence")
+    t.eq(work.phase, "ready")
+    t.eq(work.error, nil)
+    t.eq(work.email, "b@example.com")
+  end)
+
   t.test("a found copy stays hidden across a restart", function()
     -- After a restart no token is identified yet; the copy, fetched first
     -- because its numbers are older, must not show up as a second account.

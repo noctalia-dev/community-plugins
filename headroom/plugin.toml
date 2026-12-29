@@ -12,7 +12,7 @@
 
 id = "ayagmar/headroom"
 name = "Headroom"
-version = "0.3.2"
+version = "0.4.0"
 plugin_api = 43
 author = "ayagmar"
 license = "MIT"
@@ -166,6 +166,7 @@ entry = "bar.luau"
     { value = "tightest", label_key = "settings.window.option.tightest" },
     { value = "session", label_key = "settings.window.option.session" },
     { value = "weekly", label_key = "settings.window.option.weekly" },
+    { value = "both", label_key = "settings.window.option.both" },
   ]
 
   [[widget.setting]]
@@ -178,6 +179,8 @@ entry = "bar.luau"
     { value = "full", label_key = "settings.bar_style.option.full" },
     { value = "value", label_key = "settings.bar_style.option.value" },
     { value = "ring", label_key = "settings.bar_style.option.ring" },
+    { value = "track", label_key = "settings.bar_style.option.track" },
+    { value = "track_value", label_key = "settings.bar_style.option.track_value" },
   ]
 
   [[widget.setting]]
@@ -186,9 +189,11 @@ entry = "bar.luau"
   label_key = "settings.ring_style.label"
   description_key = "settings.ring_style.description"
   default = "filled"
+  visible_when = { key = "bar_style", values = ["full", "ring"] }
   options = [
     { value = "filled", label_key = "settings.ring_style.option.filled" },
     { value = "hollow", label_key = "settings.ring_style.option.hollow" },
+    { value = "reset_bar", label_key = "settings.ring_style.option.reset_bar" },
   ]
 
   [[widget.setting]]

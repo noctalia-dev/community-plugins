@@ -66,13 +66,12 @@ function M.new(host, userAgent: string)
 end
 
 -- The context for one account (lib/accounts.luau): `home` is its config
--- folder, `inHome(argv)` points a command at that folder, and `mayRenew` is
--- false for folders Headroom neither owns nor is the CLI's default: their
--- sessions are renewed by whoever runs the CLI there.
+-- folder and `inHome(argv)` points a command at that folder so the CLI can
+-- renew its own session there.
 function M.forAccount(base, spec, account)
   local ctx = table.clone(base)
   ctx.home = account.home
-  ctx.mayRenew = account.kind ~= "found"
+  ctx.mayRenew = true
   ctx.inHome = function(argv: { string })
     return accounts.inHome(spec, account, argv)
   end

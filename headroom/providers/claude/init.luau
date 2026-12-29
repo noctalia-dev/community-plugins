@@ -13,7 +13,7 @@
 -- (with CLAUDE_CONFIG_DIR set to the account's folder unless it is the
 -- default), which starts the CLI's sign-in check (renewing and saving the
 -- session), makes no model call and keeps no transcript, then read the
--- credentials again. Found folders are left to whoever runs Claude Code there.
+-- credentials again.
 --
 -- Identity: GET https://api.anthropic.com/api/oauth/profile with the same
 -- token, once per token. Not Claude Code's profile file (~/.claude.json): every
@@ -292,7 +292,26 @@ return provider.define({
   fetch = function(ctx, done)
     local key = ctx.home or ""
 
-    local function query(oauth)
+    local query
+    local function tryRenew(fallbackErr: model.ProviderError, previousToken: string?)
+      local claude = if ctx.mayRenew then renew.findCommand(ctx, "claude", CLAUDE_FALLBACKS) else nil
+      if claude == nil then
+        done(nil, fallbackErr)
+        return
+      end
+      renewSession(ctx, ctx.inHome({ claude, table.unpack(RENEW_ARGS) }), function()
+        local renewed, stillErr = readOauth(ctx)
+        if stillErr then
+          done(nil, stillErr)
+        elseif previousToken ~= nil and renewed.accessToken == previousToken then
+          done(nil, fallbackErr)
+        else
+          query(renewed, true)
+        end
+      end)
+    end
+
+    query = function(oauth, renewed: boolean?)
       local headers = {
         ["Authorization"] = `Bearer {oauth.accessToken}`,
         ["anthropic-beta"] = "oauth-2025-04-20",
@@ -310,6 +329,17 @@ return provider.define({
         end
         ctx.getJson(if withGrants then `{USAGE_URL}?cedar_ember=1` else USAGE_URL, headers, function(data, httpErr)
           if httpErr then
+            if httpErr.code == E.Auth and not renewed then
+              local current, currentErr = readOauth(ctx)
+              if currentErr == nil and current.accessToken ~= oauth.accessToken then
+                query(current, true)
+                return
+              end
+              if httpErr.detail == "HTTP 401" then
+                tryRenew(httpErr, oauth.accessToken)
+                return
+              end
+            end
             done(nil, httpErr)
             return
           end
@@ -340,22 +370,14 @@ return provider.define({
 
     local oauth, err = readOauth(ctx)
     if err == nil then
-      query(oauth)
+      query(oauth, false)
       return
     end
-    local claude = if err.code == E.Expired and ctx.mayRenew then renew.findCommand(ctx, "claude", CLAUDE_FALLBACKS) else nil
-    if claude == nil then
-      done(nil, err)
+    if err.code == E.Expired then
+      tryRenew(err, nil)
       return
     end
-    renewSession(ctx, ctx.inHome({ claude, table.unpack(RENEW_ARGS) }), function()
-      local renewed, stillErr = readOauth(ctx)
-      if stillErr then
-        done(nil, stillErr)
-      else
-        query(renewed)
-      end
-    end)
+    done(nil, err)
   end,
 
   parse = parse,

@@ -70,6 +70,51 @@ t.group("claude", function()
     t.eq(env.requestsTo(host, "cedar_ember=1"), 1, "grants not re-read within the hour")
     t.eq(#second.resetCredits, 2, "the last grants still shown")
   end)
+
+  t.test("a rejected 401 token renews once through Claude Code and retries", function()
+    local host, p, ctx = env.provider("claude")
+    host.commands.claude = true
+    env.claudeCreds(host, "tok-stale")
+    env.serveClaude(host, { ["tok-fresh"] = "a" })
+    local serve = host.httpHandler
+    host.httpHandler = function(req)
+      if env.headerOf(req, "Authorization") == "Bearer tok-stale" then
+        return { ok = true, status = 401, body = "" }
+      end
+      return serve(req)
+    end
+    host.runHandler = function(argv)
+      if argv[2] == "--version" then
+        return { exitCode = 0, stdout = "2.1.346 (Claude Code)\n" }
+      end
+      env.claudeCreds(host, "tok-fresh")
+      return { exitCode = 0, stdout = "" }
+    end
+    local snapshot, err = env.fetch(p, ctx)
+    t.eq(err, nil)
+    t.eq(snapshot.plan, "Ultra")
+    t.eq(env.requestsTo(host, "/oauth/usage"), 2, "retried with renewed token")
+    t.eq(p.accounts.identity(ctx).id, "acct-a/org-a")
+  end)
+
+  t.test("a rejected 401 token that does not change after renewal fails without looping", function()
+    local host, p, ctx = env.provider("claude")
+    host.commands.claude = true
+    env.claudeCreds(host, "tok-dead")
+    host.httpHandler = function()
+      return { ok = true, status = 401, body = "" }
+    end
+    host.runHandler = function(argv)
+      if argv[2] == "--version" then
+        return { exitCode = 0, stdout = "2.1.346 (Claude Code)\n" }
+      end
+      return { exitCode = 0, stdout = "" }
+    end
+    local snapshot, err = env.fetch(p, ctx)
+    t.eq(snapshot, nil)
+    t.eq(err.code, "auth")
+    t.eq(env.requestsTo(host, "/oauth/usage"), 1, "does not retry the same rejected token")
+  end)
 end)
 
 t.group("codex", function()

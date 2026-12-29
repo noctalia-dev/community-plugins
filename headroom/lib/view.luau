@@ -152,10 +152,23 @@ local function isShown(account): boolean
   return account.phase ~= "signed_out" and account.duplicateOf == nil
 end
 
--- What a bar capsule shows: a list of { provider, account, name, window? },
+local function barWindows(windows, preference: string)
+  if preference == "both" then
+    local selected = {}
+    for _, kind in { "session", "weekly" } do
+      local window = model.pick(windows, kind)
+      if window and window.kind == kind then table.insert(selected, window) end
+    end
+    if #selected > 0 then return selected end
+  end
+  local window = model.pick(windows, preference)
+  return if window then { window } else {}
+end
+
+-- What a bar capsule shows: a list of { provider, account, name, windows },
 -- in display order.
 --   shown(id):    whether the user wants this provider in the bar
---   windowPref:   "tightest" | "session" | "weekly"
+--   windowPref:   "tightest" | "session" | "weekly" | "both"
 --   maxItems:     when more match, the most urgent ones are kept
 --                 (forecast-aware severity first, then usage)
 --   allAccounts:  every signed-in account, or one per provider: the default,
@@ -166,14 +179,18 @@ function M.barItems(report, shown: (string) -> boolean, windowPref: string, maxI
     if shown(provider.id) then
       for _, account in provider.accounts do
         if isShown(account) then
-          local window = model.pick(account.snapshot and account.snapshot.windows or {}, windowPref)
+          local windows = barWindows(account.snapshot and account.snapshot.windows or {}, windowPref)
+          local urgency = -1
+          for _, window in windows do
+            urgency = math.max(urgency, RANK[M.severity(window, now)] * 1000 + window.usedPercent)
+          end
           table.insert(items, {
             provider = provider,
             account = account,
             name = M.accountName(provider, account),
-            window = window,
+            windows = windows,
             order = #items + 1,
-            urgency = if window then RANK[M.severity(window, now)] * 1000 + window.usedPercent else -1,
+            urgency = urgency,
           })
           if not allAccounts then
             break
