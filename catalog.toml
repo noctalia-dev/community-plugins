@@ -968,8 +968,8 @@ rev = "0f9978fc8cbfe598385a1b4e840651a898264365"
 [[plugin]]
 id = "yuuto/arch-updater"
 name = "Arch Updater"
-version = "2.2.0"
-updated_at = 1798552190
+version = "2.2.1"
+updated_at = 1798568849
 added_at = 1785208995
 author = "yuuto"
 license = "MIT"
