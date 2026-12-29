@@ -84,73 +84,6 @@ local function mottoCard(data, uiState, actions)
     end
 
     cardNodes[#cardNodes + 1] = ui.row({ gap = 6, align = "center" }, renameRowItems)
-    cardNodes[#cardNodes + 1] = ui.separator()
-    cardNodes[#cardNodes + 1] = ui.row({ gap = 8, align = "center" }, {
-        ui.column({ flexGrow = 1, gap = 1 }, {
-            ui.label({
-                text = tr("manage.show_subtasks_label", "Show subtasks on board"),
-                fontSize = 12,
-                fontWeight = "medium",
-                color = "on_surface",
-            }),
-            ui.label({
-                text = tr("manage.show_subtasks_hint", "Expand checkable subtasks directly under tasks in TODO and DOING."),
-                fontSize = 11,
-                color = "on_surface_variant",
-                maxWidth = 360,
-            }),
-        }),
-        ui.toggle({
-            checked = data.showSubtasksOnBoard ~= false,
-            onChange = function(val)
-                actions.setShowSubtasksOnBoard(val == "true")
-            end,
-        }),
-    })
-    cardNodes[#cardNodes + 1] = ui.row({ gap = 8, align = "center" }, {
-        ui.column({ flexGrow = 1, gap = 1 }, {
-            ui.label({
-                text = tr("manage.show_bar_count_label", "Show task count in bar"),
-                fontSize = 12,
-                fontWeight = "medium",
-                color = "on_surface",
-            }),
-            ui.label({
-                text = tr("manage.show_bar_count_hint", "Display doing and daily counts next to the bar icon."),
-                fontSize = 11,
-                color = "on_surface_variant",
-                maxWidth = 360,
-            }),
-        }),
-        ui.toggle({
-            checked = data.showBarCount ~= false,
-            onChange = function(val)
-                actions.setShowBarCount(val == "true")
-            end,
-        }),
-    })
-    cardNodes[#cardNodes + 1] = ui.row({ gap = 8, align = "center" }, {
-        ui.column({ flexGrow = 1, gap = 1 }, {
-            ui.label({
-                text = tr("manage.completion_sound_label", "Completion sound"),
-                fontSize = 12,
-                fontWeight = "medium",
-                color = "on_surface",
-            }),
-            ui.label({
-                text = tr("manage.completion_sound_hint", "Play a subtle chime when completing tasks, habits, or timers."),
-                fontSize = 11,
-                color = "on_surface_variant",
-                maxWidth = 360,
-            }),
-        }),
-        ui.toggle({
-            checked = data.completionSound ~= false,
-            onChange = function(val)
-                actions.setCompletionSound(val == "true")
-            end,
-        }),
-    })
 
     return ui.column({
         gap = 8,
@@ -160,6 +93,68 @@ local function mottoCard(data, uiState, actions)
         border = "outline_variant/0.25",
         borderWidth = 1,
     }, cardNodes)
+end
+
+local function preferencesCard(data, actions)
+    local function toggleRow(label, hint, checked, onChange)
+        return ui.row({ gap = 8, align = "center" }, {
+            ui.column({ flexGrow = 1, gap = 1 }, {
+                ui.label({
+                    text = label,
+                    fontSize = 12,
+                    fontWeight = "medium",
+                    color = "on_surface",
+                }),
+                ui.label({
+                    text = hint,
+                    fontSize = 11,
+                    color = "on_surface_variant",
+                    maxWidth = 350,
+                }),
+            }),
+            ui.toggle({
+                checked = checked,
+                onChange = function(val)
+                    onChange(val == "true")
+                end,
+            }),
+        })
+    end
+
+    return ui.column({
+        gap = 8,
+        padding = 10,
+        radius = 12,
+        fill = "surface_container/0.22",
+        border = "outline_variant/0.25",
+        borderWidth = 1,
+    }, {
+        ui.label({ text = tr("manage.preferences_title", "Preferences"), fontSize = 13, fontWeight = "bold", color = "on_surface" }),
+        toggleRow(
+            tr("manage.show_subtasks_label", "Show subtasks on board"),
+            tr("manage.show_subtasks_hint", "Expand checkable subtasks directly under tasks in TODO and DOING."),
+            data.showSubtasksOnBoard ~= false,
+            actions.setShowSubtasksOnBoard
+        ),
+        toggleRow(
+            tr("manage.show_habit_items_label", "Show items on habits"),
+            tr("manage.show_habit_items_hint", "Expand checkable items directly under unfinished daily habits."),
+            data.showHabitItems ~= false,
+            actions.setShowHabitItems
+        ),
+        toggleRow(
+            tr("manage.show_bar_count_label", "Show task count in bar"),
+            tr("manage.show_bar_count_hint", "Display active and daily counts next to the bar icon."),
+            data.showBarCount ~= false,
+            actions.setShowBarCount
+        ),
+        toggleRow(
+            tr("manage.completion_sound_label", "Completion sound"),
+            tr("manage.completion_sound_hint", "Play a subtle chime when completing tasks, habits, or timers."),
+            data.completionSound ~= false,
+            actions.setCompletionSound
+        ),
+    })
 end
 
 local function tagsCard(data, uiState, actions)
@@ -231,7 +226,6 @@ local function tagsCard(data, uiState, actions)
     end
 
     return ui.column({
-        flexGrow = 1,
         gap = 8,
         padding = 10,
         radius = 12,
@@ -260,7 +254,7 @@ local function tagsCard(data, uiState, actions)
             }),
         }),
         ui.row({ gap = 6, align = "center" }, colorDots),
-        ui.scroll({ flexGrow = 1, gap = 4 }, tagRows),
+        ui.column({ gap = 4, align = "stretch" }, tagRows),
     })
 end
 
@@ -392,11 +386,12 @@ function Manage.render(data, uiState, actions)
             ui.label({ text = tr("manage.title"), fontSize = 15, fontWeight = "bold", color = "on_surface", flexGrow = 1 }),
         }),
         ui.row({ gap = 12, align = "stretch", flexGrow = 1 }, {
-            ui.column({ flexGrow = 1, gap = 10 }, {
+            ui.scroll({ flexGrow = 1, gap = 10 }, {
                 mottoCard(data, uiState, actions),
                 tagsCard(data, uiState, actions),
             }),
-            ui.column({ flexGrow = 1, gap = 10 }, {
+            ui.scroll({ flexGrow = 1, gap = 10 }, {
+                preferencesCard(data, actions),
                 backupCard(uiState, actions),
                 resetCard(uiState, actions),
             }),

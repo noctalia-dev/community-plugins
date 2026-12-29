@@ -42,6 +42,8 @@ local uiState = {
     editingHabitId = nil,
     habitFormTitle = "",
     habitFormDays = { 1, 2, 3, 4, 5, 6, 7 },
+    habitExpandOverrides = {},
+    habitStepFocusId = nil,
     showOffDayHabits = false,
     selectedDay = nil,
 
@@ -723,12 +725,78 @@ end
 
 function actions.toggleHabit(habitId)
     uiState.pendingDeleteKey = nil
+    uiState.habitStepFocusId = nil
     local h = Model.getHabit(data, habitId)
     if h and Model.toggleHabit(data, habitId) then
+        if h.completedToday then
+            -- Auto-collapse steps cleanly when habit is completed
+            uiState.habitExpandOverrides[habitId] = nil
+        end
         persist()
         if h.completedToday then
             Storage.playDoneSound(data.completionSound ~= false)
         end
+    end
+    render()
+end
+
+function actions.toggleHabitExpand(habitId)
+    local h = Model.getHabit(data, habitId)
+    if not h then
+        return
+    end
+    local cur = uiState.habitExpandOverrides[habitId]
+    local isCurrentlyExpanded
+    if cur ~= nil then
+        isCurrentlyExpanded = (cur == true)
+    else
+        local todayIso = Model.isoWeekday()
+        local isOffDay = not Model.isHabitActiveOnDay(h, todayIso)
+        isCurrentlyExpanded = (data.showHabitItems ~= false)
+            and (not isOffDay)
+            and (not h.completedToday)
+            and type(h.steps) == "table"
+            and #h.steps > 0
+    end
+    local nextExp = not isCurrentlyExpanded
+    uiState.habitExpandOverrides[habitId] = nextExp
+    uiState.habitStepFocusId = (nextExp and (#(h.steps or {}) == 0)) and habitId or nil
+    render()
+end
+
+function actions.addHabitStep(habitId, title)
+    local step = Model.addHabitStep(data, habitId, title)
+    if step then
+        uiState.habitExpandOverrides[habitId] = true
+        uiState.habitStepFocusId = habitId
+        uiState.inputRev += 1
+        persist()
+    end
+    render()
+end
+
+function actions.toggleHabitStep(habitId, stepId)
+    uiState.habitStepFocusId = nil
+    local ok, completedNow = Model.toggleHabitStep(data, habitId, stepId)
+    if ok then
+        if completedNow then
+            uiState.habitExpandOverrides[habitId] = nil
+            Storage.playDoneSound(data.completionSound ~= false)
+        end
+        persist()
+    end
+    render()
+end
+
+function actions.deleteHabitStep(habitId, stepId)
+    uiState.habitStepFocusId = nil
+    local ok, completedNow = Model.deleteHabitStep(data, habitId, stepId)
+    if ok then
+        if completedNow then
+            uiState.habitExpandOverrides[habitId] = nil
+            Storage.playDoneSound(data.completionSound ~= false)
+        end
+        persist()
     end
     render()
 end
@@ -794,6 +862,13 @@ end
 
 function actions.setShowSubtasksOnBoard(enabled)
     data.showSubtasksOnBoard = (enabled == true)
+    persist()
+    render()
+end
+
+function actions.setShowHabitItems(enabled)
+    data.showHabitItems = (enabled == true)
+    uiState.habitExpandOverrides = {}
     persist()
     render()
 end
@@ -1258,6 +1333,8 @@ function onOpen(context)
     uiState.editing = nil
     uiState.showAllDone = false
     uiState.pendingDeleteKey = nil
+    uiState.habitExpandOverrides = {}
+    uiState.habitStepFocusId = nil
     uiState.selectedDay = Model.todayKey()
     uiState.inputRev += 1
     render()

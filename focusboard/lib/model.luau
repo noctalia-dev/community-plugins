@@ -316,6 +316,7 @@ function Model.newState()
         lastDate = today,
         motto = "",
         showSubtasksOnBoard = true,
+        showHabitItems = true,
         showBarCount = true,
         completionSound = true,
         boards = {
@@ -380,6 +381,10 @@ function Model.ensureSchema(raw, strict)
             st.showSubtasksOnBoard = true
             migrated = true
         end
+        if type(st.showHabitItems) ~= "boolean" then
+            st.showHabitItems = true
+            migrated = true
+        end
         if type(st.showBarCount) ~= "boolean" then
             st.showBarCount = true
             migrated = true
@@ -420,6 +425,10 @@ function Model.ensureSchema(raw, strict)
     end
     if type(st.showSubtasksOnBoard) ~= "boolean" then
         st.showSubtasksOnBoard = true
+        migrated = true
+    end
+    if type(st.showHabitItems) ~= "boolean" then
+        st.showHabitItems = true
         migrated = true
     end
     if type(st.showBarCount) ~= "boolean" then
@@ -623,11 +632,27 @@ function Model.ensureSchema(raw, strict)
                 seenHabit[h.id] = true
                 local title = Model.trim(h.title)
                 if title ~= "" then
+                    local cleanSteps = {}
+                    if type(h.steps) == "table" then
+                        for _, stp in ipairs(h.steps) do
+                            if type(stp) == "table" and type(stp.id) == "string" and stp.id ~= "" then
+                                local stpTitle = Model.trim(stp.title)
+                                if stpTitle ~= "" then
+                                    cleanSteps[#cleanSteps + 1] = {
+                                        id = stp.id,
+                                        title = stpTitle,
+                                        done = stp.done == true,
+                                    }
+                                end
+                            end
+                        end
+                    end
                     cleanHabits[#cleanHabits + 1] = {
                         id = h.id,
                         title = title,
                         order = tonumber(h.order) or i,
                         days = Model.normalizeDays(h.days),
+                        steps = cleanSteps,
                         completedToday = h.completedToday == true,
                         streak = math.max(0, math.floor(tonumber(h.streak) or 0)),
                         bestStreak = math.max(0, math.floor(tonumber(h.bestStreak) or 0)),
@@ -1459,6 +1484,7 @@ function Model.addHabit(state, title, days)
         title = clean,
         order = #state.habits + 1,
         days = Model.normalizeDays(days),
+        steps = {},
         completedToday = false,
         streak = 0,
         bestStreak = 0,
@@ -1529,8 +1555,16 @@ function Model.deleteHabit(state, habitId)
     if not h then
         return false
     end
+    local today = Model.todayKey()
     if h.completedToday then
-        Model.removeActivity(state, Model.todayKey(), "habit:" .. h.id)
+        Model.removeActivity(state, today, "habit:" .. h.id)
+    end
+    if type(h.steps) == "table" then
+        for _, stp in ipairs(h.steps) do
+            if stp.done then
+                Model.removeActivity(state, today, "hstep:" .. h.id .. ":" .. stp.id)
+            end
+        end
     end
     table.remove(state.habits, idx)
     for i, item in ipairs(state.habits) do
@@ -1543,17 +1577,23 @@ end
 function Model.recomputeHabitStreak(state, habit)
     local todayNoon = Model.noonForTimestamp()
     local sourceKey = "habit:" .. habit.id
+    local stepPrefix = "hstep:" .. habit.id .. ":"
+    local requiredSteps = (type(habit.steps) == "table" and #habit.steps > 0) and #habit.steps or 0
     local function doneOn(dayKey)
         local bucket = state.activity and state.activity[dayKey]
         if not bucket or type(bucket.entries) ~= "table" then
             return false
         end
+        local stepHits = 0
         for _, e in ipairs(bucket.entries) do
             if e.key == sourceKey then
                 return true
             end
+            if requiredSteps > 0 and type(e.key) == "string" and string.sub(e.key, 1, #stepPrefix) == stepPrefix then
+                stepHits += 1
+            end
         end
-        return false
+        return requiredSteps > 0 and stepHits >= requiredSteps
     end
 
     local streak = 0
@@ -1582,12 +1622,21 @@ function Model.recomputeHabitStreak(state, habit)
     return streak
 end
 
-function Model.toggleHabit(state, habitId, forceVal)
-    local h = Model.getHabit(state, habitId)
-    if not h then
-        return false
+function Model.habitStepProgress(habit)
+    local steps = habit and habit.steps
+    if type(steps) ~= "table" or #steps == 0 then
+        return 0, 0
     end
-    local nextVal = (forceVal ~= nil) and (forceVal == true) or (not h.completedToday)
+    local done = 0
+    for i = 1, #steps do
+        if steps[i].done then
+            done += 1
+        end
+    end
+    return done, #steps
+end
+
+local function setHabitCompletionOnly(state, h, nextVal)
     if h.completedToday == nextVal then
         return false
     end
@@ -1610,6 +1659,141 @@ function Model.toggleHabit(state, habitId, forceVal)
     end
     Model.recomputeHabitStreak(state, h)
     return true
+end
+
+local function syncStepActivity(state, h, stp, now, today)
+    local key = "hstep:" .. h.id .. ":" .. stp.id
+    if stp.done then
+        Model.recordActivity(state, today, {
+            key = key,
+            kind = "habit",
+            title = h.title .. " — " .. stp.title,
+            weight = Model.HABIT_WEIGHT,
+            at = now,
+            habitId = h.id,
+        })
+    else
+        Model.removeActivity(state, today, key)
+    end
+end
+
+function Model.toggleHabit(state, habitId, forceVal)
+    local h = Model.getHabit(state, habitId)
+    if not h then
+        return false
+    end
+    local nextVal = (forceVal ~= nil) and (forceVal == true) or (not h.completedToday)
+    local hasSteps = type(h.steps) == "table" and #h.steps > 0
+    if not hasSteps then
+        return setHabitCompletionOnly(state, h, nextVal)
+    end
+
+    local now = Model.nowSec()
+    local today = Model.todayKey(now)
+    Model.removeActivity(state, today, "habit:" .. h.id)
+    local changed = (h.completedToday ~= nextVal)
+    h.completedToday = nextVal
+    if nextVal then
+        h.lastCompletedDay = today
+    end
+    for _, stp in ipairs(h.steps) do
+        if stp.done ~= nextVal then
+            stp.done = nextVal
+            changed = true
+        end
+        syncStepActivity(state, h, stp, now, today)
+    end
+    Model.recomputeHabitStreak(state, h)
+    return changed
+end
+
+function Model.addHabitStep(state, habitId, title)
+    local h = Model.getHabit(state, habitId)
+    local clean = Model.trim(title)
+    if not h or clean == "" then
+        return nil
+    end
+    h.steps = h.steps or {}
+    local wasSimple = #h.steps == 0
+    local step = {
+        id = Model.newId("hstep"),
+        title = clean,
+        done = false,
+    }
+    h.steps[#h.steps + 1] = step
+    if wasSimple and h.completedToday then
+        Model.removeActivity(state, Model.todayKey(), "habit:" .. h.id)
+    end
+    if h.completedToday then
+        h.completedToday = false
+        Model.recomputeHabitStreak(state, h)
+    end
+    return step
+end
+
+function Model.toggleHabitStep(state, habitId, stepId)
+    local h = Model.getHabit(state, habitId)
+    if not h or type(h.steps) ~= "table" then
+        return false, false
+    end
+    local found = nil
+    for _, stp in ipairs(h.steps) do
+        if stp.id == stepId then
+            found = stp
+            break
+        end
+    end
+    if not found then
+        return false, false
+    end
+    local now = Model.nowSec()
+    local today = Model.todayKey(now)
+    found.done = not found.done
+    Model.removeActivity(state, today, "habit:" .. h.id)
+    syncStepActivity(state, h, found, now, today)
+
+    local doneCount, totalCount = Model.habitStepProgress(h)
+    local allDone = totalCount > 0 and doneCount == totalCount
+    local wasDone = h.completedToday == true
+    h.completedToday = allDone
+    if allDone then
+        h.lastCompletedDay = today
+    end
+    Model.recomputeHabitStreak(state, h)
+    return true, (not wasDone and allDone)
+end
+
+function Model.deleteHabitStep(state, habitId, stepId)
+    local h = Model.getHabit(state, habitId)
+    if not h or type(h.steps) ~= "table" then
+        return false, false
+    end
+    local today = Model.todayKey()
+    for i, stp in ipairs(h.steps) do
+        if stp.id == stepId then
+            if stp.done then
+                Model.removeActivity(state, today, "hstep:" .. h.id .. ":" .. stp.id)
+            end
+            table.remove(h.steps, i)
+            local doneCount, totalCount = Model.habitStepProgress(h)
+            local completedNow = false
+            if totalCount > 0 then
+                local allDone = doneCount == totalCount
+                if allDone and not h.completedToday then
+                    h.completedToday = true
+                    h.lastCompletedDay = today
+                    completedNow = true
+                elseif not allDone and h.completedToday then
+                    h.completedToday = false
+                end
+            else
+                h.completedToday = false
+            end
+            Model.recomputeHabitStreak(state, h)
+            return true, completedNow
+        end
+    end
+    return false, false
 end
 
 function Model.findHabitByQuery(state, query)
@@ -1636,9 +1820,15 @@ function Model.dailyProgress(state)
     local todayIso = Model.isoWeekday()
     for _, h in ipairs(state.habits) do
         if Model.isHabitActiveOnDay(h, todayIso) then
-            total += 1
-            if h.completedToday then
-                done += 1
+            local stepDone, stepTotal = Model.habitStepProgress(h)
+            if stepTotal > 0 then
+                done += stepDone
+                total += stepTotal
+            else
+                total += 1
+                if h.completedToday then
+                    done += 1
+                end
             end
         end
     end
@@ -1679,6 +1869,11 @@ function Model.checkMidnightRollover(state, opts)
 
     for _, h in ipairs(state.habits) do
         h.completedToday = false
+        if type(h.steps) == "table" then
+            for _, stp in ipairs(h.steps) do
+                stp.done = false
+            end
+        end
         Model.recomputeHabitStreak(state, h)
     end
 
