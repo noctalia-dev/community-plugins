@@ -4,7 +4,7 @@ A Noctalia bar widget that opens Instagram Direct Messages (`https://www.instagr
 
 ## Features
 - **DM-only mode:** Hides Reels, Explore, Home, Stories, and Threads links and redirects non-DM Instagram routes back to `/direct/inbox/`.
-- **Click outside to close:** Watches Niri focus events and closes the popup as soon as focus leaves it.
+- **Instant reopen (warm popup):** Clicking outside or toggling hides the popup window on a background workspace without closing the browser, so reopening it is instant. Use **Close Instagram** in the right-click menu to fully quit the browser process and free RAM.
 - **Right-click menu:** Open Instagram, Close Instagram, or **Remove Login** (wipes the isolated popup browser profile without touching your main browser).
 - **Hide widget & custom shortcut:** Toggle **Hide Widget from Bar** in widget settings and set your own **Shortcut Key (Niri)** (e.g. `Mod+Shift+I`), or trigger via IPC on any compositor.
 - **Multi-browser support:** Auto-detects installed browsers (Chromium-based: `brave-origin`, `brave`, `chromium`, `google-chrome`, `vivaldi`, `edge`, `helium`, `ungoogled-chromium`; Firefox-based: `firefox`, `zen-browser`, `librewolf`, `waterfox`, `floorp`). You can also override the binary name in widget settings.

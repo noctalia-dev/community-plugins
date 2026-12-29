@@ -157,6 +157,110 @@ def get_focused_window_id() -> int | None:
         return None
 
 
+def get_workspaces() -> list[dict]:
+    try:
+        res = subprocess.run(
+            ["niri", "msg", "--json", "workspaces"],
+            capture_output=True,
+            text=True,
+            timeout=3,
+        )
+        if res.returncode != 0 or not res.stdout.strip():
+            return []
+        return json.loads(res.stdout)
+    except Exception:
+        return []
+
+
+def get_focused_workspace(workspaces: list[dict] | None = None) -> dict | None:
+    ws_list = workspaces if workspaces is not None else get_workspaces()
+    for ws in ws_list:
+        if ws.get("is_focused"):
+            return ws
+    for ws in ws_list:
+        if ws.get("is_active"):
+            return ws
+    return ws_list[0] if ws_list else None
+
+
+def get_hide_workspace_ref(win: dict) -> str | None:
+    """Pick a background workspace to park the warm popup window on."""
+    ws_list = get_workspaces()
+    if not ws_list:
+        return None
+    focused = get_focused_workspace(ws_list)
+    current_id = focused.get("id") if focused else None
+    output = focused.get("output") if focused else None
+
+    # Prefer a dedicated named workspace if the user configured one
+    for ws in ws_list:
+        if ws.get("name") == "instagram-dm" and ws.get("id") != current_id:
+            return "instagram-dm"
+
+    # Otherwise pick the last (usually empty) workspace on the same output
+    same_output = [ws for ws in ws_list if (output is None or ws.get("output") == output)]
+    candidates = [ws for ws in same_output if ws.get("id") != current_id]
+    if candidates:
+        candidates.sort(key=lambda w: w.get("idx", 0))
+        return str(candidates[-1]["idx"])
+
+    # Fallback: create/target one workspace past the highest index
+    if same_output:
+        max_idx = max(w.get("idx", 1) for w in same_output)
+        return str(max_idx + 1)
+    return None
+
+
+def hide_popup_window(win_id: int) -> None:
+    """Hide (minimize) the popup by moving it to a background workspace without closing the browser."""
+    wins = get_popup_windows()
+    win = next((w for w in wins if w.get("id") == win_id), None)
+    if win is None:
+        return
+    ref = get_hide_workspace_ref(win)
+    if not ref:
+        return
+    try:
+        subprocess.run(
+            ["niri", "msg", "action", "move-window-to-workspace", "--window-id", str(win_id), "--focus", "false", ref],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=3,
+        )
+        log_watch(f"hid warm popup id={win_id} to workspace {ref}")
+    except Exception:
+        pass
+
+
+def show_popup_window(win_id: int) -> None:
+    """Bring the warm popup window onto the currently focused workspace and focus it."""
+    focused_ws = get_focused_workspace()
+    try:
+        if focused_ws is not None:
+            ref = str(focused_ws["idx"])
+            subprocess.run(
+                ["niri", "msg", "action", "move-window-to-workspace", "--window-id", str(win_id), "--focus", "false", ref],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+                timeout=3,
+            )
+        subprocess.run(
+            ["niri", "msg", "action", "focus-window", "--id", str(win_id)],
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=3,
+        )
+    except Exception:
+        pass
+
+
+def is_popup_visible(win: dict) -> bool:
+    focused_ws = get_focused_workspace()
+    if focused_ws is None:
+        return True
+    return win.get("workspace_id") == focused_ws.get("id")
+
+
 def close_window_id(win_id: int) -> None:
     try:
         subprocess.run(
@@ -217,13 +321,7 @@ def start_watcher() -> None:
 def cmd_open(width: int, height: int, browser: str) -> None:
     existing = get_popup_windows()
     if existing:
-        win_id = existing[0]["id"]
-        subprocess.run(
-            ["niri", "msg", "action", "focus-window", "--id", str(win_id)],
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            timeout=3,
-        )
+        show_popup_window(existing[0]["id"])
         start_watcher()
         return
 
@@ -301,14 +399,22 @@ def cmd_logout() -> None:
 
 
 def cmd_toggle(width: int, height: int, browser: str) -> None:
-    if get_popup_windows():
-        cmd_close()
+    existing = get_popup_windows()
+    if existing:
+        win = existing[0]
+        if is_popup_visible(win):
+            kill_watcher()
+            hide_popup_window(win["id"])
+        else:
+            show_popup_window(win["id"])
+            start_watcher()
     else:
         cmd_open(width, height, browser)
 
 
 def cmd_status() -> None:
-    if get_popup_windows():
+    existing = get_popup_windows()
+    if existing and is_popup_visible(existing[0]):
         print("open")
     else:
         print("closed")
@@ -376,8 +482,8 @@ def cmd_watch() -> None:
             return False
         if (time.monotonic() - focused_at) < grace_seconds:
             return False
-        log_watch(f"focus moved to {new_id}; closing popup id={popup_id}")
-        close_window_id(popup_id)
+        log_watch(f"focus moved to {new_id}; hiding warm popup id={popup_id}")
+        hide_popup_window(popup_id)
         return True
 
     try:
