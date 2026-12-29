@@ -301,6 +301,8 @@ end
 local actionStatus = ""
 local actionStatusDeadline = 0
 local running = false
+local connectedVerified = false
+local pendingSettingsRead = false
 
 local function publish()
 	snapshot.busy = running
@@ -368,7 +370,12 @@ local function setActionStatus(msg)
 	actionStatusDeadline = nowMs() + ACTION_STATUS_MS
 end
 
+local dropPbpctrlJobs
+
 local function markDisconnected()
+	connectedVerified = false
+	pendingSettingsRead = false
+	dropPbpctrlJobs(false)
 	snapshot.connected = false
 	snapshot.reachable = false
 	snapshot.left = defaultBud()
@@ -392,6 +399,25 @@ local queue = {}
 local fieldVersion = {}
 
 local runNext
+local parseInfo
+
+dropPbpctrlJobs = function(readsOnly)
+	local kept = {}
+	local aborted = {}
+	for _, job in ipairs(queue) do
+		if job.usesPbpctrl and (not readsOnly or job.writeKey == nil) then
+			table.insert(aborted, job)
+		else
+			table.insert(kept, job)
+		end
+	end
+	queue = kept
+	for _, job in ipairs(aborted) do
+		if job.onAbort ~= nil then
+			job.onAbort()
+		end
+	end
+end
 
 local function enqueue(job, front)
 	-- A read already waiting will publish the same data, so do not queue it twice.
@@ -433,11 +459,7 @@ local function queuedReads(kind)
 	return false
 end
 
-runNext = function()
-	if running or #queue == 0 then
-		return
-	end
-	local job = table.remove(queue, 1)
+local function startJob(job)
 	if job.prepare ~= nil then
 		job.prepare()
 	end
@@ -450,6 +472,49 @@ runNext = function()
 		publish()
 		runNext()
 	end, job.timeout or PBPCTRL_TIMEOUT_MS)
+end
+
+runNext = function()
+	if running or #queue == 0 then
+		return
+	end
+	local job = table.remove(queue, 1)
+	local verified = connectedVerified
+	connectedVerified = false
+	if not job.usesPbpctrl then
+		startJob(job)
+		return
+	end
+	if not snapshot.connected or snapshot.address == "" then
+		if job.onAbort ~= nil then
+			job.onAbort()
+		end
+		markDisconnected()
+		publish()
+		runNext()
+		return
+	end
+	if verified then
+		startJob(job)
+		return
+	end
+	-- Re-check BlueZ right before spawning pbpctrl: calling pbpctrl against a
+	-- disconnected device makes BlueZ actively page the buds over Maestro
+	-- RFCOMM and steals them back from another host.
+	running = true
+	noctalia.runAsync({ "bluetoothctl", "info", snapshot.address }, function(result)
+		running = false
+		if result.exitCode ~= 0 or parseInfo(result.stdout).Connected ~= "yes" then
+			if job.onAbort ~= nil then
+				job.onAbort()
+			end
+			markDisconnected()
+			publish()
+			runNext()
+			return
+		end
+		startJob(job)
+	end, BLUETOOTHCTL_TIMEOUT_MS)
 end
 
 local function pbpctrlArgv(...)
@@ -473,11 +538,14 @@ local function pbpctrlFailed(result)
 	-- are asleep in the closed case; keep the connection flag, drop the data.
 	snapshot.reachable = false
 	snapshot.lastError = elideError(result.stderr ~= "" and result.stderr or result.stdout)
+	connectedVerified = false
+	dropPbpctrlJobs(true)
 end
 
 local function readRuntime()
 	enqueue({
 		kind = "runtime",
+		usesPbpctrl = true,
 		argv = pbpctrlArgv("show", "runtime"),
 		done = function(result)
 			if result.exitCode ~= 0 then
@@ -498,6 +566,7 @@ local function readAnc()
 	enqueue({
 		kind = "anc",
 		field = "anc",
+		usesPbpctrl = true,
 		argv = pbpctrlArgv("get", "anc"),
 		done = function(result, fresh)
 			if result.exitCode == 0 and fresh then
@@ -511,6 +580,7 @@ local function readBoolSetting(kind, field, setting)
 	enqueue({
 		kind = kind,
 		field = field,
+		usesPbpctrl = true,
 		argv = pbpctrlArgv("get", setting),
 		done = function(result, fresh)
 			if result.exitCode == 0 and fresh then
@@ -530,6 +600,7 @@ local function readSettings()
 	enqueue({
 		kind = "settings-eq",
 		field = "eq",
+		usesPbpctrl = true,
 		argv = pbpctrlArgv("get", "eq"),
 		done = function(result, fresh)
 			if result.exitCode == 0 and fresh then
@@ -542,7 +613,7 @@ end
 -- `bluetoothctl info <addr>` lists Name, Alias, Class, Connected, one UUID
 -- line per service and, when BlueZ has a battery provider for the device,
 -- "Battery Percentage: 0x64 (100)", all as "\tKey: value" lines.
-local function parseInfo(text)
+parseInfo = function(text)
 	local info = { uuids = {} }
 	for line in (tostring(text or "") .. "\n"):gmatch("(.-)\r?\n") do
 		local key, value = line:match("^%s+(%a[%a ]-):%s*(.-)%s*$")
@@ -587,7 +658,6 @@ local function batteryPercentage(info)
 end
 
 local pollCount = 0
-local afterConnect
 
 local function applyInfo(info)
 	local wasConnected = snapshot.connected
@@ -606,18 +676,22 @@ local function applyInfo(info)
 	end
 	snapshot.connected = true
 	if snapshot.mode == "basic" then
+		pendingSettingsRead = false
 		snapshot.combined = { level = batteryPercentage(info), charging = false, inCase = nil }
 		snapshot.reachable = true
 		return
 	end
 	if pbpctrlPath == nil then
+		pendingSettingsRead = false
 		snapshot.reachable = false
 		return
 	end
+	connectedVerified = true
 	readRuntime()
 	readAnc()
-	if not wasConnected then
-		afterConnect()
+	if not wasConnected or pendingSettingsRead then
+		pendingSettingsRead = false
+		readSettings()
 	end
 end
 
@@ -690,31 +764,22 @@ local function poll()
 		return
 	end
 	pollCount += 1
+	if pollCount % SETTINGS_EVERY_N_POLLS == 0 then
+		pendingSettingsRead = true
+	end
 	if snapshot.address == "" then
 		discover()
 	else
 		pollDevice()
 	end
-	if snapshot.connected and snapshot.mode == "full" and pbpctrlPath ~= nil
-		and pollCount % SETTINGS_EVERY_N_POLLS == 0 then
-		readSettings()
-	end
-end
-
-afterConnect = function()
-	if snapshot.mode == "full" and pbpctrlPath ~= nil then
-		readSettings()
-	end
 end
 
 local function refresh()
+	pendingSettingsRead = true
 	if snapshot.address == "" then
 		discover()
-		return
-	end
-	pollDevice()
-	if snapshot.connected and snapshot.mode == "full" and pbpctrlPath ~= nil then
-		readSettings()
+	else
+		pollDevice()
 	end
 end
 
@@ -726,12 +791,20 @@ local function write(field, optimistic, previous, args, label)
 	if not snapshot.hasBuds or snapshot.mode ~= "full" then
 		return
 	end
-	fieldVersion[field] = (fieldVersion[field] or 0) + 1
+	local writeVersion = (fieldVersion[field] or 0) + 1
+	fieldVersion[field] = writeVersion
 	snapshot[field] = optimistic
 	publish()
 	enqueue({
 		writeKey = field,
+		usesPbpctrl = true,
 		argv = pbpctrlArgv(table.unpack(args)),
+		onAbort = function()
+			if fieldVersion[field] == writeVersion then
+				snapshot[field] = previous
+				fieldVersion[field] = writeVersion + 1
+			end
+		end,
 		done = function(result)
 			if result.exitCode ~= 0 then
 				-- Roll back and re-read so the control shows the buds' own value.
