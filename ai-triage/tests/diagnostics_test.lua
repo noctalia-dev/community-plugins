@@ -31,6 +31,7 @@ local cases = {
     { "schema drift", "openai", "schema mismatch: weekly window has an unknown shape", "schema", "schema" },
     { "credentials file", "anthropic", "credentials error: permission denied reading credentials file", "credentials", "credentials" },
     { "local Antigravity", "antigravity", "credentials error: Antigravity: no local server found", "local_server", "local_server" },
+    { "Antigravity quota", "antigravity", "Antigravity: `agy` did not return a quota reading (oauth_fallback is disabled)", "local_server", "local_server" },
     { "Antigravity auth", "antigravity", "HTTP 401: authentication rejected", "authentication", "local_server" },
     { "unknown", "custom:local", "Upstream quota read failed", "unknown", "unknown" },
 }

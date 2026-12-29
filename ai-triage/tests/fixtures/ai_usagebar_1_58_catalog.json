@@ -1,0 +1,146 @@
+[
+  {
+    "id": "anthropic",
+    "name": "Claude"
+  },
+  {
+    "id": "anthropic_api",
+    "name": "Anthropic API"
+  },
+  {
+    "id": "antigravity",
+    "name": "Antigravity"
+  },
+  {
+    "id": "cline",
+    "name": "Cline"
+  },
+  {
+    "id": "commandcode",
+    "name": "Command Code"
+  },
+  {
+    "id": "copilot",
+    "name": "GitHub Copilot"
+  },
+  {
+    "id": "cursor",
+    "name": "Cursor"
+  },
+  {
+    "id": "deepinfra",
+    "name": "DeepInfra"
+  },
+  {
+    "id": "deeprelay",
+    "name": "DeepRelay"
+  },
+  {
+    "id": "deepseek",
+    "name": "DeepSeek"
+  },
+  {
+    "id": "devin",
+    "name": "Devin"
+  },
+  {
+    "id": "droid",
+    "name": "Droid"
+  },
+  {
+    "id": "explabs",
+    "name": "Experiential Labs"
+  },
+  {
+    "id": "fireworks",
+    "name": "Fireworks"
+  },
+  {
+    "id": "grok",
+    "name": "Grok"
+  },
+  {
+    "id": "grokbot",
+    "name": "Grok Bot"
+  },
+  {
+    "id": "kilo",
+    "name": "Kilo"
+  },
+  {
+    "id": "kimi",
+    "name": "Kimi"
+  },
+  {
+    "id": "kiro",
+    "name": "Kiro"
+  },
+  {
+    "id": "lyceum",
+    "name": "Lyceum"
+  },
+  {
+    "id": "martllm",
+    "name": "MartLLM"
+  },
+  {
+    "id": "minimax",
+    "name": "MiniMax"
+  },
+  {
+    "id": "mistral",
+    "name": "Mistral"
+  },
+  {
+    "id": "modelstudio",
+    "name": "Model Studio"
+  },
+  {
+    "id": "moonshot",
+    "name": "Moonshot"
+  },
+  {
+    "id": "muse-code",
+    "name": "Muse Code"
+  },
+  {
+    "id": "nous",
+    "name": "Nous Research"
+  },
+  {
+    "id": "novita",
+    "name": "Novita"
+  },
+  {
+    "id": "ollama",
+    "name": "Ollama Cloud"
+  },
+  {
+    "id": "openai",
+    "name": "Codex"
+  },
+  {
+    "id": "opencode-go",
+    "name": "OpenCode Go"
+  },
+  {
+    "id": "openrouter",
+    "name": "OpenRouter"
+  },
+  {
+    "id": "orcarouter",
+    "name": "OrcaRouter"
+  },
+  {
+    "id": "supergrok",
+    "name": "SuperGrok"
+  },
+  {
+    "id": "synthetic",
+    "name": "Synthetic"
+  },
+  {
+    "id": "zai",
+    "name": "Z.AI"
+  }
+]

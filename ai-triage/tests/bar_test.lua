@@ -674,8 +674,8 @@ local dualWindowEntry = {
     plan = "Plus",
     status = "ready",
     metrics = {
-        { label = "Session", percent = 50, window_secs = 18000, reset_at = os.date("!%Y-%m-%dT%H:%M:%SZ", os.time() + 10800) },
-        { label = "Weekly", percent = 20, window_secs = 604800, reset_at = os.date("!%Y-%m-%dT%H:%M:%SZ", os.time() + 471600) },
+        { label = "Session", percent = 50, window_secs = 18000, reset_at = os.date("!%Y-%m-%dT%H:%M:%SZ", os.time() + 10830) },
+        { label = "Weekly", percent = 20, window_secs = 604800, reset_at = os.date("!%Y-%m-%dT%H:%M:%SZ", os.time() + 471630) },
     },
 }
 local dualBar = loadBar({ vendor = "openai" }, { entries = { dualWindowEntry } })
@@ -695,9 +695,9 @@ local agyDualReport = {
             status = "ready",
             metrics = {
                 { label = "Gemini", percent = 15, window_secs = 18000, reset_at = os.date("!%Y-%m-%dT%H:%M:%SZ", os.time() + 10800) },
-                { label = "Claude & GPT OSS", percent = 100, severity = "critical", window_secs = 18000, reset_at = os.date("!%Y-%m-%dT%H:%M:%SZ", os.time() + 7200) },
+                { label = "Third-party models", percent = 100, severity = "critical", window_secs = 18000, reset_at = os.date("!%Y-%m-%dT%H:%M:%SZ", os.time() + 7200) },
                 { label = "Gemini", percent = 80, window_secs = 604800, reset_at = os.date("!%Y-%m-%dT%H:%M:%SZ", os.time() + 400000) },
-                { label = "Claude & GPT OSS", percent = 100, severity = "critical", window_secs = 604800, reset_at = os.date("!%Y-%m-%dT%H:%M:%SZ", os.time() + 300000) },
+                { label = "Third-party models", percent = 100, severity = "critical", window_secs = 604800, reset_at = os.date("!%Y-%m-%dT%H:%M:%SZ", os.time() + 300000) },
             },
         },
     },
@@ -712,13 +712,11 @@ assert(not containsText(hiddenAgyBar.rendered(), "100%"), "hidden Claude OSS 100
 
 local hiddenAgyTooltip = hiddenAgyBar.tooltip()
 local hasGeminiRow = false
-local hasClaudeRow = false
 for _, row in ipairs(hiddenAgyTooltip) do
     if row.key == "Gemini" then hasGeminiRow = true end
-    if row.key == "Claude & GPT OSS" or row.key:find("Claude") then hasClaudeRow = true end
+    assert(row.key ~= "Third-party models", "the hidden pool must not appear in the tooltip")
 end
 assert(hasGeminiRow == true, "Gemini must be present in Antigravity tooltip")
-assert(hasClaudeRow == false, "Claude & GPT OSS must NOT be present in Antigravity tooltip when hidden")
 
 -- 2. Pinned vendor = "claude-oss" with hide_claude_oss = true should completely hide the capsule
 local hiddenPinnedBar = loadBar({ vendor = "claude-oss", hide_claude_oss = true }, agyDualReport)
@@ -730,6 +728,7 @@ local visiblePinnedBar = loadBar({ vendor = "claude-oss", hide_claude_oss = fals
 assert(visiblePinnedBar.visible() == true, "pinned claude-oss when not hidden must be visible")
 assert(containsText(visiblePinnedBar.rendered(), "100%"), "pinned claude-oss when not hidden must render 100%")
 assert(not containsText(visiblePinnedBar.rendered(), "15%"), "pinned claude-oss when not hidden must NOT render Gemini 15%")
+assert(visiblePinnedBar.tooltip()[1].key == "Third-party models", "the old widget ID must select the renamed pool")
 
 -- 3. Anthropic Claude Pro must NOT be hidden by hide_claude_oss = true
 local anthropicReport = {
@@ -743,4 +742,67 @@ assert(containsText(anthropicBar.rendered(), "25%"), "Anthropic Claude Pro must 
 
 io.write("ok: account selection, unavailable providers, steady capsule, and typography scaling in bar\n")
 
+local fableReport = { entries = { {
+    id = "anthropic", display_name = "Claude", status = "ready", metrics = {
+        { label = "Session (5h)", percent = 70, window_secs = 18000 },
+        { label = "Weekly (7d)", percent = 10, window_secs = 604800 },
+        { label = "Fable (7d)", percent = 7, window_secs = 604800 },
+    },
+} } }
+local ordinaryClaude = loadBar({ vendor = "anthropic" }, fableReport)
+local detailedClaude = loadBar({ vendor = "anthropic", show_claude_fable = true }, fableReport)
+local foundFable = false
+for _, row in ipairs(detailedClaude.tooltip()) do
+    if row.key == "Fable (shared 5h / weekly)" then
+        assert(row.value == "70% / 7%", "Fable tooltip must pair the shared session with its own weekly reading")
+        foundFable = true
+    end
+end
+assert(foundFable and #detailedClaude.tooltip() == #ordinaryClaude.tooltip() + 1,
+    "the optional detail must add one tooltip reading without replacing Claude")
+assert(containsText(detailedClaude.rendered(), "70%") and not containsText(detailedClaude.rendered(), "7%"),
+    "the capsule must retain the normal Claude reading; the extra model detail belongs in its tooltip")
+
+-- Replay exhausted Fable with usable overall quota, including collector reorderings.
+do
+    local session = { label = "Session (5h)", percent = 39, window_secs = 18000 }
+    local weekly = { label = "Weekly (7d)", percent = 80, window_secs = 604800 }
+    local fable = { label = "Fable (7d)", percent = 100, severity = "critical", window_secs = 604800 }
+    for _, id in ipairs({ "anthropic", "anthropic@personal" }) do
+        for _, enabled in ipairs({ false, true }) do
+            for _, metrics in ipairs({ { session, weekly, fable }, { fable, session, weekly } }) do
+                local claude = { id = id, display_name = "Claude", status = "ready", metrics = metrics }
+                local config = { vendor = "anthropic", show_claude_fable = enabled, visualization = "gauge" }
+                local bar = loadBar(config, { entries = { claude } })
+                assert(containsText(bar.rendered(), "39%") and not containsText(bar.rendered(), "100%"),
+                    "exhausted Fable must not replace the shared Claude reading")
+                assert(bar.tooltip()[1].value == "39% / 80%", "Claude tooltip must use overall weekly usage")
+                local gauges = findAllNodes(bar.rendered(), function(n) return n.kind == "progress" end)
+                assert(#gauges == 2 and gauges[1].props.progress == 0.39 and gauges[2].props.progress == 0.80,
+                    "the two gauges must show shared session and overall weekly usage regardless of ordering")
+                if enabled then
+                    assert(bar.tooltip()[2].key == "Fable (shared 5h / weekly)"
+                        and bar.tooltip()[2].value == "39% / 100%", "Fable exhaustion must remain in its detail")
+                end
+                config.vertical = true
+                assert(containsText(loadBar(config, { entries = { claude } }).rendered(), "39%"),
+                    "vertical capsules must also ignore model-specific exhaustion")
+                local auto = loadBar({ vendor = "auto" }, { entries = { claude, entry("openai", "Codex", 60) } })
+                assert(auto.tooltip()[1].key == "Codex", "Fable must not inflate Claude's automatic bar ranking")
+                weekly.percent = 100
+                assert(containsText(loadBar(config, { entries = { claude } }).rendered(), "100%"),
+                    "exhausted overall weekly quota must still replace the session reading")
+                weekly.percent = 80
+            end
+        end
+    end
+end
+
+detailedClaude.values.panel_stalled = true
+detailedClaude.publish(fableReport)
+local panelWarning = false
+for _, row in ipairs(detailedClaude.tooltip()) do
+    if row.key == "Panel" and row.value:find("stopped updating", 1, true) then panelWarning = true end
+end
+assert(panelWarning, "a healthy bar must expose the independent stalled-panel diagnostic")
 

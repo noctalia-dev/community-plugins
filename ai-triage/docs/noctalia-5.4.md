@@ -1,9 +1,45 @@
 # Noctalia 5.4 integration
 
-Reviewed on 2026-10-30: AI Triage 1.8.2, plugin_api = 43, installed Noctalia 5.4.0.
-Version 1.8.2 auto-resolves bundled session priming (`bin/ai-kickstart`) via
-`noctalia.pluginDir()` with fallback to `PATH`. Panel geometry and runtime
-contract remain unchanged.
+Reviewed on 2026-11-05: AI Triage 1.8.4, plugin_api = 43, installed Noctalia 5.4.0.
+Version 1.8.4 introduces Fast Boot resilience and persistent report caching.
+Version 1.8.3 adds DeepRelay and validates full compatibility against ai-usagebar 1.47.0.
+Panel geometry and runtime contract remain unchanged.
+
+Version 1.9.0 adds concise model-specific reset labels while keeping general
+resets unlabeled. See the [reset scope audit](ai_usagebar_compatibility.md#model-specific-reset-labels-in-190)
+for the November 10 review, real-panel verification and the remaining
+overall-weekly estimate limitation. The API 43 and panel geometry contract below
+remain unchanged.
+
+Version 1.10.0 adds an opt-in Fable detail row next to the normal Claude readings
+and a Fable reading in Claude's tooltip. Its session is explicitly shared when
+the source has no separate Fable session. The real panel was inspected on
+Hyprland with the Huge preset; the existing panel geometry and native scrolling
+remain sufficient. See the [Fable display audit](ai_usagebar_compatibility.md#optional-fable-consumption-details-in-1100).
+
+## Claude bar quota correction in 1.12.1
+
+Fable's full model-specific limit no longer overrides Claude's shared quota in
+the capsule or automatic provider selection. The weekly gauge and main tooltip
+use the overall weekly window regardless of metric order. Optional Fable detail
+remains available. See the [cause and regression checks](ai_usagebar_compatibility.md#claude-account-quota-selection-in-1121).
+
+## Panel rendering and CPU budgets in 1.11.0
+
+The November 11 review on Noctalia 5.4.1 identified a separate panel-runtime
+CPU-budget freeze while polling stayed healthy. Version 1.11.0 coalesces state
+events, skips closed-panel rendering, bounds countdown redraws and reuses
+calendar calculations within a render. It adds an independent panel heartbeat
+diagnostic. See the [incident and recovery audit](ai_usagebar_compatibility.md#panel-cpu-budget-freeze-and-recovery-in-1110).
+
+## Fast Boot and cold-start report persistence in 1.8.4
+
+Under Noctalia 5.4 and systemd/UWSM with parallel session launch (`-g -1`), the graphical shell and plugin service start before network/DNS connectivity (`network-online.target`) is fully resolved.
+
+Version 1.8.4 introduces:
+- **Zero-millisecond cold start via disk caching**: The service persists the latest authoritative report into `~/.local/state/noctalia/plugins/data/miguelfm/ai-triage/last-report.json`. On initialization, `service.luau` reads this file immediately to populate `noctalia.state` with `report` before the first CLI spawn.
+- **Progressive failure retry**: If `ai-usagebar usage --json` fails due to unready network/DNS (`Could not resolve host` or timeout), `scheduleFailureRetry` replaces the standard 3–5 minute polling interval with progressive backoff (8s, 16s... up to 60s). Once network connectivity is established and a refresh succeeds, the retry counter resets to zero and normal periodic polling resumes.
+- **Panel loading states and instant render**: `onOpen()` reads cached state and calls `render()` immediately before triggering a refresh request, eliminating startup latency and blank/flickering cards. When opening the panel while polling without candidates, the UI displays a clean loading status instead of falsely reporting "No providers configured or reachable."
 
 ## Panel contract
 
@@ -11,18 +47,19 @@ contract remain unchanged.
 | --- | --- |
 | width | 1520 |
 | height | "content" |
-| max_height | 560 |
+| max_height | 675 |
 | placement / position | attached / auto |
 | open_near_click | true |
 
-Noctalia measures content height and limits it to the declared maximum. This
-does not make the fixed width responsive. Dimensions are logical pixels; the
-physical result depends on scale and available space. The visual confirmation
-covers Miguel's machine, not every resolution, scale or a separate niri session.
+Noctalia measures content height automatically and sizes the panel to fit the
+rendered tree, capped at the declared maximum. Because the layout uses
+`height = "content"`, the panel only takes as much vertical space as the cards
+and headers require, leaving zero empty space for smaller setups while allowing
+configurations with 3–5 models and reset credit schedules under the Huge (130%)
+typography scale preset to render without triggering vertical scrollbars.
 
-The three columns retain independent scrolling for longer lists. Keep the
-accepted maximum of 560; do not restore the initial migration's 780 limit or
-remove internal scrolling merely to shrink the panel.
+The three columns retain independent native scrolling (`ui.scroll`) as a safe
+fallback for extended provider lists that exceed the 675px ceiling.
 
 ## Colors and API compatibility
 
