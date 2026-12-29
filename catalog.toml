@@ -136,8 +136,8 @@ tags = ["hyprland", "sway", "desktop", "utility"]
 [[plugin]]
 id = "radimous/prismlauncher-instances"
 name = "PrismLauncher Instances"
-version = "1.0.1"
-updated_at = 1784291366
+version = "1.0.2"
+updated_at = 1798574146
 added_at = 1784122244
 author = "radimous"
 license = "MIT"
