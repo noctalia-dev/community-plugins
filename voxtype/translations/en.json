@@ -8,9 +8,29 @@
       "description": "Noctalia glyph shown while Voxtype is ready and waiting.",
       "label": "Idle icon"
     },
+    "meeting_color": {
+      "description": "Color of the icon while Voxtype is recording a meeting.",
+      "label": "Meeting icon color"
+    },
+    "meeting_glyph": {
+      "description": "Noctalia glyph shown while Voxtype is recording a meeting.",
+      "label": "Meeting icon"
+    },
+    "meeting_paused_color": {
+      "description": "Color of the icon while the meeting is paused.",
+      "label": "Paused meeting icon color"
+    },
+    "meeting_paused_glyph": {
+      "description": "Noctalia glyph shown while the meeting is paused.",
+      "label": "Paused meeting icon"
+    },
     "osd_enabled": {
-      "description": "Show a small themed overlay with live microphone bars and a processing animation. No bar widget is needed.",
-      "label": "Live dictation overlay"
+      "description": "Show a small themed overlay with live sound bars and a processing animation. No bar widget is needed.",
+      "label": "Live audio overlay"
+    },
+    "osd_show_for": {
+      "description": "Choose what the overlay shows. A meeting keeps it open until the meeting ends.",
+      "label": "Show overlay for"
     },
     "recording_color": {
       "description": "Color of the icon while Voxtype is recording.",
@@ -35,6 +55,15 @@
     "show_extended": {
       "description": "Request Voxtype's extended status. The tooltip includes model, device, and backend; the settings below control which fields also appear on the bar.",
       "label": "Extended status"
+    },
+    "show_for": {
+      "description": "Choose what the widget shows. With Meetings, it only appears while a meeting is being recorded.",
+      "label": "Show for",
+      "options": {
+        "both": "Dictation and meetings",
+        "dictation": "Dictation",
+        "meetings": "Meetings"
+      }
     },
     "show_model": {
       "description": "Show the active transcription model on the bar.",
@@ -68,6 +97,10 @@
   "widget": {
     "backend": "Backend: {value}",
     "device": "Device: {value}",
+    "meeting_finalizing": "Finishing the meeting…",
+    "meeting_paused": "Meeting paused",
+    "meeting_recording": "Recording a meeting",
+    "minutes": "{value} min",
     "model": "Model: {value}",
     "stream_error": "Could not start the Voxtype status stream",
     "unavailable": "Voxtype is not installed or is not available on PATH",

@@ -1,6 +1,13 @@
 --!nonstrict
 -- Native, non-focusable panel. Semantic colors resolve against the live theme.
 local COUNT = 13
+local GLYPHS = {
+  recording = "microphone-2",
+  streaming = "microphone-2",
+  transcribing = "hourglass",
+  meeting = "users",
+  meeting_paused = "player-pause",
+}
 local history = table.create(COUNT + 1, 0)
 local phase = "idle"
 local level = 0
@@ -9,10 +16,15 @@ local elapsed = 0
 local historyBudget = 0
 local opened = false
 
+-- A meeting can last hours: redraw it less often, and not at all while paused.
+local MEETING_REDRAW_MS = 50
+local sinceRedraw = 0
+
 local function render()
   local processing = phase == "transcribing"
   local bars = {}
   local fraction = historyBudget / 120
+  local color = phase == "meeting_paused" and "on_surface" or "primary"
   for i = 1, COUNT do
     local height
     if processing then
@@ -25,21 +37,30 @@ local function render()
     end
     table.insert(bars, ui.box({
       key = "bar-" .. i, width = 4, height = height, radius = 2,
-      fill = "primary",
+      fill = color,
     }))
   end
   panel.render(ui.row({ align = "center", justify = "center", gap = 8, flexGrow = 1 }, {
-    ui.glyph({ name = processing and "hourglass" or "microphone-2", size = 16, width = 12, height = 16, color = "primary" }),
+    ui.glyph({ name = GLYPHS[phase], size = 16, width = 12, height = 16, color = color }),
     ui.row({ align = "center", justify = "center", gap = 3, width = 88, height = 18 }, bars),
   }))
+end
+
+local function showPhase()
+  if GLYPHS[phase] then
+    panel.setNeedsFrameTick(phase ~= "meeting_paused")
+    if phase == "meeting_paused" then history = table.create(COUNT + 1, 0) end
+    render()
+  else
+    opened = false
+    panel.close()
+  end
 end
 
 noctalia.state.watch("osd_phase", function(value)
   if type(value) ~= "string" then return end
   phase = value
-  if opened and phase ~= "recording" and phase ~= "streaming" and phase ~= "transcribing" then
-    panel.close()
-  end
+  if opened then showPhase() end
 end)
 noctalia.state.watch("osd_level", function(value)
   if type(value) ~= "table" then return end
@@ -49,19 +70,18 @@ end)
 
 function onOpen(_context)
   phase = noctalia.state.get("osd_phase") or "idle"
-  if phase ~= "recording" and phase ~= "streaming" and phase ~= "transcribing" then
-    panel.close()
-    return
-  end
   opened = true
   elapsed, historyBudget = 0, 0
   history = table.create(COUNT + 1, 0)
-  panel.setNeedsFrameTick(true)
-  render()
+  showPhase()
 end
 
 function onFrameTick(deltaMs)
-  local dt = math.min(tonumber(deltaMs) or 16, 100)
+  if not opened then return end
+  sinceRedraw += math.min(tonumber(deltaMs) or 16, 100)
+  if phase == "meeting" and sinceRedraw < MEETING_REDRAW_MS then return end
+  local dt = sinceRedraw
+  sinceRedraw = 0
   elapsed += dt / 1000
   historyBudget += dt
   if historyBudget >= 120 then

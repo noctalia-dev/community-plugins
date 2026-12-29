@@ -8,6 +8,12 @@
 -- all three fields; the nested settings choose which fields also appear on the
 -- bar.
 
+local stream = require("./stream.luau")
+local meetings = require("./meeting.luau")
+
+local SHOW_FOR = noctalia.getConfig("show_for") or "both"
+local SHOW_DICTATION = SHOW_FOR ~= "meetings"
+local SHOW_MEETINGS = SHOW_FOR ~= "dictation"
 local SHOW_ALT = noctalia.getConfig("show_alt") == true
 local SHOW_EXTENDED = noctalia.getConfig("show_extended") == true
 local EXTENDED_FIELDS = {
@@ -39,17 +45,23 @@ local STATES = {
   },
 }
 
-local function render(status)
-  if type(status) ~= "table" then
-    return
-  end
+local MEETING_STATES = {
+  recording = {
+    glyph = noctalia.getConfig("meeting_glyph") or "users",
+    color = noctalia.getConfig("meeting_color") or "error",
+  },
+  paused = {
+    glyph = noctalia.getConfig("meeting_paused_glyph") or "player-pause",
+    color = noctalia.getConfig("meeting_paused_color") or "on_surface",
+  },
+  finalizing = STATES.transcribing,
+}
 
+local dictation = nil
+local meeting = nil
+
+local function renderDictation(status)
   local state = STATES[status.class]
-  if state == nil then
-    noctalia.log("voxtype: ignored unknown status class " .. tostring(status.class))
-    return
-  end
-
   barWidget.setGlyph(state.glyph)
   barWidget.setGlyphColor(state.color)
 
@@ -74,13 +86,39 @@ local function render(status)
   end
 end
 
-local function onStatusLine(line)
-  local ok, status = pcall(noctalia.json.decode, line)
-  if not ok or type(status) ~= "table" then
-    noctalia.log("voxtype: ignored invalid status JSON")
-    return
+local function renderMeeting()
+  local state = MEETING_STATES[meeting.status]
+  barWidget.setGlyph(state.glyph)
+  barWidget.setGlyphColor(state.color)
+  local minutes = math.max(0, os.time() - meeting.startedAt) // 60
+  barWidget.setText(barWidget.isVertical() and tostring(minutes)
+    or noctalia.tr("widget.minutes", { value = tostring(minutes) }))
+  barWidget.setTooltip(noctalia.tr("widget.meeting_" .. meeting.status))
+end
+
+local function meetingShown()
+  return meetings.shown(meeting, dictation and dictation.class or "idle", SHOW_DICTATION)
+end
+
+local function render()
+  if meetingShown() then
+    renderMeeting()
+  elseif SHOW_DICTATION and dictation then
+    renderDictation(dictation)
   end
-  render(status)
+  barWidget.setVisible(SHOW_DICTATION or meetingShown())
+end
+
+function onClick()
+  if meetingShown() then
+    noctalia.runAsync({ "voxtype", "meeting", "view" })
+  elseif SHOW_DICTATION then
+    noctalia.runAsync({ "voxtype", "record", "toggle" })
+  end
+end
+
+function update()
+  if meetingShown() then renderMeeting() end
 end
 
 -- Use the configured idle appearance while waiting for the command's initial
@@ -100,12 +138,25 @@ else
     command = command .. " --extended"
   end
 
-  -- runStream has no exit callback or restart policy. Keep the retry lifecycle
-  -- in one managed shell process: only one status command runs at a time, a
-  -- failure waits before restarting, and the loop ends once its host is gone.
-  local retryLoop = 'P=$PPID; while kill -0 "$P" 2>/dev/null; do '
-    .. command .. "; sleep 2; done"
-  if not noctalia.runStream(retryLoop, onStatusLine) then
+  local following = stream.follow(command, function(status)
+    if STATES[status.class] == nil then
+      noctalia.log("voxtype: ignored unknown status class " .. tostring(status.class))
+      return
+    end
+    dictation = status
+    if status.class == "stopped" then meeting = nil end
+    render()
+  end)
+  if SHOW_MEETINGS then
+    barWidget.setVisible(SHOW_DICTATION)
+    noctalia.setUpdateInterval(5000)
+    following = meetings.follow(function(current)
+      meeting = current
+      render()
+    end) and following
+  end
+  if not following then
+    barWidget.setVisible(true)
     barWidget.setGlyph("microphone-off")
     barWidget.setGlyphColor("error")
     barWidget.setTooltip(noctalia.tr("widget.stream_error"))

@@ -1,12 +1,29 @@
 --!nonstrict
 -- Singleton: follow Voxtype, never open a microphone or run inference here.
+local level = require("./level.luau")
+local stream = require("./stream.luau")
+local meetings = require("./meeting.luau")
 local PANEL = "gabedunn/voxtype:osd"
 local enabled = noctalia.getConfig("osd_enabled") == true
+local showFor = noctalia.getConfig("osd_show_for") or "both"
+local showDictation = showFor ~= "meetings"
+local showMeetings = showFor ~= "dictation"
+local DICTATION_CLASSES = { idle = true, recording = true, streaming = true, transcribing = true, stopped = true }
+local MEETING_PHASES = { recording = "meeting", paused = "meeting_paused", finalizing = "transcribing" }
+local dictation = "idle"
+local meeting = nil
 local phase = "idle"
 local desiredOpen = false
 local appliedOpen = false
 local pending = false
 local lastLevelAt = 0
+
+-- One per microphone or track: each has its own noise and loudness.
+local meters = {}
+local function meter(name, peak)
+  meters[name] = meters[name] or level.new()
+  return meters[name](peak)
+end
 
 -- Serialize IPC so a very short recording cannot leave a late panel-open behind.
 local function syncPanel()
@@ -23,19 +40,29 @@ local function syncPanel()
   if not accepted then pending = false end
 end
 
-local function setPhase(value)
-  if value ~= "idle" and value ~= "recording" and value ~= "streaming"
-      and value ~= "transcribing" and value ~= "stopped" then return end
+local function refresh()
+  local value = showDictation and dictation or "idle"
+  if meetings.shown(meeting, dictation, showDictation) then value = MEETING_PHASES[meeting.status] end
+  if value ~= phase then meters = {} end
   phase = value
   noctalia.state.set("osd_phase", phase)
-  desiredOpen = phase == "recording" or phase == "streaming" or phase == "transcribing"
+  desiredOpen = phase ~= "idle" and phase ~= "stopped"
   syncPanel()
 end
 
--- Managed process groups are killed by Noctalia on reload/disable/shutdown.
-local function follow(command, callback)
-  return noctalia.runStream('P=$PPID; while kill -0 "$P" 2>/dev/null; do '
-    .. command .. '; sleep 2; done', callback)
+local function publishLevel(value)
+  local now = noctalia.nowMs()
+  if now - lastLevelAt < 45 then return end
+  lastLevelAt = now
+  noctalia.state.set("osd_level", { value = value, at = now })
+end
+
+-- The peak of a meeting track covers 100 ms, and the meter expects one every 10 ms.
+local function trackLevel(name, dbfs)
+  local peak = 10 ^ ((tonumber(dbfs) or -100) / 20)
+  local value = 0
+  for _ = 1, 10 do value = meter(name, peak) end
+  return value
 end
 
 noctalia.state.set("osd_phase", "idle")
@@ -45,36 +72,38 @@ if enabled then
   if not noctalia.commandExists("voxtype") then
     noctalia.log("voxtype OSD: voxtype is unavailable")
   else
-    follow("voxtype status --follow --format json", function(line)
-      local ok, status = pcall(noctalia.json.decode, line)
-      if ok and type(status) == "table" then setPhase(status.class) end
+    stream.follow("voxtype status --follow --format json", function(status)
+      if not DICTATION_CLASSES[status.class] then return end
+      dictation = status.class
+      if dictation == "stopped" then meeting = nil end
+      refresh()
     end)
-    if noctalia.commandExists("voxtype-audio-bridge") then
-      follow("voxtype-audio-bridge", function(line)
-        local ok, frame = pcall(noctalia.json.decode, line)
-        if not ok or type(frame) ~= "table" then return end
+    if showMeetings then
+      meetings.follow(function(current)
+        meeting = current
+        refresh()
+      end, function(levels)
+        if phase ~= "meeting" then return end
+        publishLevel(math.max(trackLevel("mic", levels.mic_peak), trackLevel("loopback", levels.loopback_peak)))
+      end)
+    end
+    if showDictation and not noctalia.commandExists("voxtype-audio-bridge") then
+      noctalia.log("voxtype OSD: install voxtype-audio-bridge for live sound bars")
+    elseif showDictation then
+      stream.follow("voxtype-audio-bridge", function(frame)
         if frame.status == "disconnected" then
           noctalia.state.set("osd_level", 0)
           return
         end
         if phase ~= "recording" and phase ~= "streaming" then return end
-        local now = noctalia.nowMs()
-        if now - lastLevelAt < 45 then return end
-        lastLevelAt = now
-        -- Match Voxtype's waveform: linear peak amplitude with visual gain 10.
-        local peak = tonumber(frame.peak) or 0
-        local level = math.clamp(peak * 10, 0, 1)
-        noctalia.state.set("osd_level", { value = level, at = now })
+        publishLevel(meter("dictation", tonumber(frame.peak) or 0))
       end)
-    else
-      noctalia.log("voxtype OSD: install voxtype-audio-bridge for live sound bars")
     end
   end
 end
 
+-- The panel closes itself. A panel-close from here could land after a reloaded service
+-- has opened it again, and leave a meeting without its overlay.
 function onExit(_signal, _reason)
-  if enabled then
-    noctalia.state.set("osd_phase", "idle")
-    noctalia.runAsync({ "noctalia", "msg", "panel-close", PANEL })
-  end
+  noctalia.state.set("osd_phase", "idle")
 end
