@@ -1,6 +1,6 @@
 id = "jonilchan/display-manager"
 name = "Display Manager"
-version = "0.7.1"
+version = "0.7.2"
 plugin_api = 43
 author = "jonilchan"
 license = "MIT"

@@ -78,35 +78,70 @@ local PANEL_GLYPHS = {
   theme = "palette",
 }
 
--- Panel commands can target a sub-panel (`control-center notifications`) or
--- pass an argument that leads somewhere specific (`launcher "/tr "`). Keep
--- that tail so the label is as specific as the icon resolver. A built-in
--- surface speaks for itself, so drop the container name: "Toggle Notifications"
--- rather than "Toggle Control Center · Notifications".
-local function panelLabel(target)
+-- One parser for panel targets keeps the label and glyph in agreement.
+-- A built-in surface speaks for itself: a single known sub-panel drops the
+-- container ("control-center notifications" -> "Toggle Notifications"), while
+-- `home` keeps the container name and unknown sub-targets keep the full tail.
+-- Plugin targets keep "Base · Tail" and their original spelling for lookup.
+local function parsePanelTarget(target, pluginGlyph)
+  local out = {
+    kind = "unknown",
+    pluginId = nil,
+    surface = nil,
+    tail = "",
+    glyph = "app-window",
+    label = "",
+  }
   local tokens = shell.tokenize(target)
-  local first = tokens[1] or target
+  local first = shell.stripQuotes(tokens[1] or "")
+  if first == "" then return out end
+
   local name = first:match("([^/:]+):[^:]+$") or first:match("([^/]+)$") or first
   local args = {}
   for index = 2, #tokens do
     local token = shell.stripQuotes(tokens[index] or "")
     if token ~= "" then args[#args + 1] = token end
   end
-  if #args == 0 then
-    return title(name)
+  local tail = table.concat(args, " ")
+  local key = #args == 1 and args[1]:lower() or nil
+  local base = name:lower()
+  out.tail = tail
+
+  if first:find("/", 1, true) then
+    out.kind = "plugin"
+    out.pluginId = first
+    out.surface = name
+    local glyph = pluginGlyph and pluginGlyph(first)
+    out.glyph = glyph or "app-window"
+  elseif PANEL_GLYPHS[base] then
+    out.kind = "builtin"
+    if key and key ~= "home" and PANEL_GLYPHS[key] then
+      out.surface = key
+      out.glyph = PANEL_GLYPHS[key]
+    else
+      out.surface = base
+      out.glyph = PANEL_GLYPHS[base]
+    end
+  else
+    out.kind = "unknown"
+    out.surface = base
+    out.glyph = "app-window"
   end
 
-  local base = name:lower()
-  local key = #args == 1 and args[1]:lower() or nil
-  if key and PANEL_GLYPHS[base] then
-    if key == "home" then
-      return title(name)
-    end
-    if PANEL_GLYPHS[key] then
-      return title(key)
-    end
+  if #args == 0 then
+    out.label = title(name)
+  elseif out.kind == "builtin" and key == "home" then
+    out.label = title(name)
+  elseif out.kind == "builtin" and key and PANEL_GLYPHS[key] then
+    out.label = title(key)
+  else
+    out.label = title(name) .. " · " .. title(tail)
   end
-  return title(name) .. " · " .. title(table.concat(args, " "))
+  return out
+end
+
+local function panelLabel(target)
+  return parsePanelTarget(target).label
 end
 
 local NOCTALIA_LABELS = {
@@ -135,10 +170,11 @@ local function noctaliaLabel(command)
     return "Toggle Bar"
   end
 
-  local pluginId, tail = command:match("^plugin%s+(%S+)%s+(.*)$")
+  local pluginId, tail = command:match("^plugin%s+(%S+)%s*(.*)$")
   if pluginId then
     local name = pluginId:match("([^/:]+):") or pluginId:match("([^/:]+)$") or pluginId
-    tail = tail:gsub("^all%s+", "")
+    tail = (tail or ""):gsub("^%s+", ""):gsub("^all%s+", "")
+    if tail == "" then return title(name) end
     return title(name) .. " · " .. title(tail)
   end
 
@@ -154,17 +190,67 @@ local function noctaliaLabel(command)
   return NOCTALIA_LABELS[command] or title(command)
 end
 
+local function unquoteToken(text)
+  if #text >= 2 then
+    local first, last = text:sub(1, 1), text:sub(-1)
+    if (first == '"' and last == '"') or (first == "'" and last == "'") then
+      return text:sub(2, -2)
+    end
+  end
+  return text
+end
+
+local function explicitPath(path)
+  if path == "" or path:find("://", 1, true) then return false end
+  if path:sub(1, 1) == "/" then return true end
+  if path:sub(1, 2) == "~/" or path:sub(1, 2) == "./" or path:sub(1, 3) == "../" then
+    return true
+  end
+  return false
+end
+
+local function pathLike(token)
+  local path = unquoteToken(token)
+  if explicitPath(path) then return true end
+  if path:find("://", 1, true) or path == "~" then return false end
+  if path:sub(1, 1) == "-" then return false end
+  return path:find("[/\\]", 1) ~= nil
+end
+
+local function shortenPath(path)
+  path = unquoteToken(path)
+  if path == "" or path:find("://", 1, true) then return path end
+  local trimmed = path:gsub("[/\\]+$", "")
+  if trimmed == "" or trimmed == "." or trimmed == ".." or trimmed == "~" then
+    return path
+  end
+  return trimmed:match("([^/\\]+)$") or path
+end
+
 local function shortPath(token)
-  local prefix, path = token:match("^([^=]+=)(.+)$")
-  if not path then prefix, path = "", token end
-  path = path:gsub('^"', ""):gsub('"$', ""):gsub("^'", ""):gsub("'$", "")
-  path = path:gsub("[/\\]+$", "")
-  return (prefix or "") .. (path:match("([^/\\]+)$") or path)
+  if token == "" then return token end
+  local plain = unquoteToken(token)
+  if plain:find("://", 1, true) then return plain end
+  local prefix, raw = token:match("^([^=]+=)(.+)$")
+  if prefix then
+    local value = unquoteToken(raw)
+    if explicitPath(value) then
+      return prefix .. shortenPath(value)
+    end
+    return token
+  end
+  if pathLike(token) then
+    return shortenPath(token)
+  end
+  return token
 end
 
 local function trimPaths(text)
   local words = {}
-  for word in text:gmatch("%S+") do words[#words + 1] = shortPath(word) end
+  for _, word in ipairs(shell.tokenize(text or "")) do
+    local shortened = shortPath(word)
+    if shortened ~= "" then words[#words + 1] = shortened end
+  end
   return table.concat(words, " ")
 end
 
@@ -175,6 +261,139 @@ local function spawnCommand(action)
   command = action:match("^spawn%-floating%s+(.*)$")
   if command then return command, true end
   return nil, false
+end
+
+-- Local tokenizer for workspace-target names: unlike shell.tokenize it keeps
+-- whether a token started quoted, so quoted flag-like names survive while
+-- unquoted unknown flags stay suppressed.
+local function tokenizeWorkspace(text)
+  local tokens = {}
+  local current = nil
+  local quotedStart = false
+  local quote = nil
+  local index = 1
+  text = text or ""
+  while index <= #text do
+    local char = text:sub(index, index)
+    if quote then
+      if char == quote then
+        quote = nil
+      elseif current then
+        current = current .. char
+      else
+        current = ""
+      end
+    elseif char == '"' or char == "'" then
+      quote = char
+      if not current then
+        quotedStart = true
+        current = ""
+      end
+    elseif char == " " or char == "\t" or char == "\n" or char == "\r" then
+      if current then
+        tokens[#tokens + 1] = { text = current, quoted = quotedStart }
+        current = nil
+        quotedStart = false
+      end
+    elseif current then
+      current = current .. char
+    else
+      current = char
+    end
+    index = index + 1
+  end
+  if current then
+    tokens[#tokens + 1] = { text = current, quoted = quotedStart }
+  end
+  return tokens
+end
+
+local function parseWorkspaceSelector(args)
+  local tokens = tokenizeWorkspace(args)
+  local name = {}
+  local index
+  local annotations = {}
+  local optionsEnded = false
+  local function addAnnotation(text)
+    if text ~= "" then annotations[#annotations + 1] = text end
+  end
+  local position = 1
+  while tokens[position] do
+    local entry = tokens[position]
+    local token = entry.text
+    local lower = token:lower()
+    if optionsEnded then
+      name[#name + 1] = token
+      position = position + 1
+    elseif not entry.quoted and token == "--" then
+      optionsEnded = true
+      position = position + 1
+    elseif not entry.quoted and lower == "--index" then
+      local valueEntry = tokens[position + 1]
+      local value = valueEntry and valueEntry.text
+      if value and value:match("^%d+$") then
+        index = value
+        position = position + 2
+      elseif valueEntry and (valueEntry.quoted or value:sub(1, 1) ~= "-") then
+        position = position + 2
+      else
+        position = position + 1
+      end
+    elseif not entry.quoted and lower:sub(1, #"--index=") == "--index=" then
+      local value = token:sub(#"--index=" + 1)
+      if value:match("^%d+$") then index = value end
+      position = position + 1
+    elseif not entry.quoted and lower == "--output" then
+      local valueEntry = tokens[position + 1]
+      local value = valueEntry and valueEntry.text
+      if valueEntry and (valueEntry.quoted or value:sub(1, 1) ~= "-") then
+        addAnnotation(value)
+        position = position + 2
+      else
+        position = position + 1
+      end
+    elseif not entry.quoted and lower:sub(1, #"--output=") == "--output=" then
+      addAnnotation(token:sub(#"--output=" + 1))
+      position = position + 1
+    elseif not entry.quoted and lower == "--create" then
+      addAnnotation("create")
+      position = position + 1
+    elseif not entry.quoted and lower == "--pull" then
+      addAnnotation("pull")
+      position = position + 1
+    elseif not entry.quoted and token:sub(1, 1) == "-" then
+      position = position + 1
+    else
+      name[#name + 1] = token
+      position = position + 1
+    end
+  end
+  local target = index
+  if not target and #name > 0 then target = table.concat(name, " ") end
+  return { target = target, annotations = annotations }
+end
+
+local function workspaceSwitchLabel(args)
+  local parsed = parseWorkspaceSelector(args)
+  local label = "Switch to workspace"
+  if parsed.target and parsed.target ~= "" then
+    label = label .. " " .. parsed.target
+  end
+  for _, annotation in ipairs(parsed.annotations) do
+    label = label .. " · " .. annotation
+  end
+  return label
+end
+
+local function appendWorkspaceTargets(label, args)
+  local parsed = parseWorkspaceSelector(args)
+  if parsed.target and parsed.target ~= "" then
+    label = label .. " · " .. parsed.target
+  end
+  for _, annotation in ipairs(parsed.annotations) do
+    label = label .. " · " .. annotation
+  end
+  return label
 end
 
 local function actionParts(action)
@@ -202,9 +421,12 @@ local function actionParts(action)
   end
 
   if head == "workspace-switch" then
-    if args == "" then return "Switch to workspace", nil end
-    return "Switch to workspace " .. args, nil
+    return workspaceSwitchLabel(args), nil
   end
+  local moveToWorkspace = head == "column-move-to-workspace"
+    or head:sub(1, #"column-move-to-workspace-") == "column-move-to-workspace-"
+    or head == "window-move-to-workspace"
+    or head:sub(1, #"window-move-to-workspace-") == "window-move-to-workspace-"
 
   local words = {}
   for word in head:gmatch("[^-]+") do
@@ -223,6 +445,9 @@ local function actionParts(action)
       label = label .. " "
     end
   end
+  if moveToWorkspace then
+    return appendWorkspaceTargets(label, args), nil
+  end
   return label, args ~= "" and args or nil
 end
 
@@ -235,6 +460,7 @@ local trim = shell.trim
 local stripQuotes = shell.stripQuotes
 local baseName = shell.baseName
 local tokenize = shell.tokenize
+local unwrap = shell.unwrap
 
 local function joinRest(tokens, first)
   local out = {}
@@ -296,72 +522,30 @@ local function resolveProgram(command, depth)
   local tokens = tokenize(command)
   if #tokens == 0 then return "", nil end
 
-  local first = baseName(tokens[1]):lower()
+  local unwrapped = unwrap(tokens)
+  if unwrapped.kind == "empty" then return "", nil end
+  tokens = unwrapped.tokens
+  local first = baseName(tokens[1] or ""):lower()
+  if first == "" then return "", nil end
 
-  -- shell -c '...'
-  if (first == "sh" or first == "bash" or first == "zsh" or first == "fish" or first == "ksh")
-    and (tokens[2] or ""):lower() == "-c" and tokens[3] then
-    return resolveProgram(tokens[3], depth + 1)
-  end
-
-  -- env [-i] [-u X] VAR=... app ...
-  if first == "env" then
-    local index = 2
-    while tokens[index] and (tokens[index]:sub(1, 1) == "-" or tokens[index]:match("^[%w_]+=")) do
-      index = index + 1
+  if unwrapped.kind == "shell" then
+    -- shell -c '...'
+    if (tokens[2] or ""):lower() == "-c" and tokens[3] then
+      return resolveProgram(tokens[3], depth + 1)
     end
-    return resolveProgram(joinRest(tokens, index), depth + 1)
+    return first, nil
   end
 
-  -- transparent single-token wrappers
-  if first == "nohup" or first == "setsid" or first == "exec" or first == "command"
-    or first == "nice" or first == "stdbuf" or first == "chrt" or first == "ionice" then
-    local index = 2
-    while tokens[index] and tokens[index]:sub(1, 1) == "-" do index = index + 1 end
-    if first == "nice" and tokens[index] and tokens[index]:match("^[+-]?%d+$") then index = index + 1 end
-    return resolveProgram(joinRest(tokens, index), depth + 1)
+  if unwrapped.kind == "app" then
+    local target = stripQuotes(tokens[1] or "")
+    if target == "" then return "", nil end
+    return baseName(target):lower(), nil
   end
 
-  -- uwsm app -- app
-  if first == "uwsm" then
-    for index = 2, #tokens do
-      if tokens[index] == "--" then return resolveProgram(joinRest(tokens, index + 1), depth + 1) end
-    end
-    local index = 2
-    if tokens[index] == "app" or tokens[index] == "run" then index = index + 1 end
-    return resolveProgram(joinRest(tokens, index), depth + 1)
-  end
-
-  -- systemd-run [opts] [--] app
-  if first == "systemd-run" then
-    for index = 2, #tokens do
-      if tokens[index] == "--" then return resolveProgram(joinRest(tokens, index + 1), depth + 1) end
-    end
-    local target = firstPositional(tokens, 2)
-    return target ~= "" and (baseName(target):lower()) or first, nil
-  end
-
-  -- Flatpak apps: flatpak run [opts] app.id ...
-  if first == "flatpak" then
-    local index = 2
-    while tokens[index] and tokens[index]:lower() ~= "run" do index = index + 1 end
-    local appId = firstPositional(tokens, index + 1)
-    return appId ~= "" and appId:lower() or first, nil
-  end
-
-  -- Snap apps: snap run app
-  if first == "snap" and (tokens[2] or ""):lower() == "run" and tokens[3] then
-    return baseName(tokens[3]):lower(), nil
-  end
-
-  -- gtk-launch foo.desktop
-  if first == "gtk-launch" and tokens[2] then
-    return baseName(tokens[2]):lower():gsub("%.desktop$", ""), nil
-  end
-
-  -- gio launch /path/foo.desktop
-  if first == "gio" and (tokens[2] or "") == "launch" and tokens[3] then
-    return baseName(tokens[3]):lower():gsub("%.desktop$", ""), nil
+  if unwrapped.kind == "desktop" then
+    local target = stripQuotes(tokens[1] or "")
+    if target == "" then return "", nil end
+    return baseName(target):lower():gsub("%.desktop$", ""), nil
   end
 
   -- terminal emulator; prefer the app it runs over the terminal itself
@@ -455,24 +639,18 @@ local function iconForCli(program, command)
   return nil
 end
 
-local function iconForNoctalia(command, pluginGlyph)
-  command = command:lower()
+local function iconForNoctalia(rawCommand, pluginGlyph)
+  local command = rawCommand:lower()
 
-  local pluginId = command:match("^plugin%s+(%S+)")
-  if pluginId then
-    local glyph = pluginGlyph and pluginGlyph(pluginId)
+  local pluginPrefix = command:match("^plugin%s+")
+  if pluginPrefix then
+    local pluginId = rawCommand:sub(#pluginPrefix + 1):match("^(%S+)")
+    local glyph = pluginId and pluginGlyph and pluginGlyph(pluginId)
     return glyph or "app-window"
   end
 
-  if starts(command, "panel-toggle launcher") or starts(command, "panel-open launcher")
-    or starts(command, "panel-toggle apps") then
-    return "apps"
-  end
-  if starts(command, "panel-toggle settings") or starts(command, "settings-toggle") then
-    return "settings"
-  end
-  if starts(command, "panel-toggle session") or starts(command, "session-toggle")
-    or starts(command, "session-quit") or starts(command, "session quit") then
+  if starts(command, "settings-toggle") then return "settings" end
+  if starts(command, "session-toggle") or starts(command, "session-quit") or starts(command, "session quit") then
     return "power"
   end
   if starts(command, "session lock") or starts(command, "session-lock") or starts(command, "lock") then
@@ -480,25 +658,14 @@ local function iconForNoctalia(command, pluginGlyph)
   end
   if starts(command, "session logout") or starts(command, "session-logout") then return "logout" end
   if starts(command, "bar-toggle") then return "layout-sidebar" end
-  -- Plugin panels use `panel-toggle <author>/<plugin>:<panel>`; a slash means
-  -- this is not one of Noctalia's built-in panels.
-  local panelId = command:match("^panel%-[%w%-]+%s+(%S+)")
-  if panelId and panelId:find("/", 1, true) then
-    local glyph = pluginGlyph and pluginGlyph(panelId)
-    if glyph then return glyph end
-  end
-  local panelCommand, panelArgs = command:match("^(panel%-[%w%-]+)%s+(.+)$")
-  if panelCommand then
-    local first, second = panelArgs:match("^(%S+)%s*(%S*)")
-    local glyph
-    if first == "control-center" and second ~= "" and second ~= "home" then
-      glyph = PANEL_GLYPHS[second] or PANEL_GLYPHS[first]
-    else
-      glyph = PANEL_GLYPHS[first]
+
+  if starts(command, "panel-") then
+    local prefix = command:match("^panel%-[%w%-]+%s+")
+    if prefix then
+      return parsePanelTarget(rawCommand:sub(#prefix + 1), pluginGlyph).glyph
     end
-    if glyph then return glyph end
+    return "app-window"
   end
-  if starts(command, "panel-") then return "app-window" end
 
   if starts(command, "wifi-disable") then return "wifi-off" end
   if starts(command, "wifi-") then return "wifi" end
@@ -597,6 +764,7 @@ local function sameShape(a, b)
   if (a.row.action ~= nil) ~= (b.row.action ~= nil) then return false end
   if (a.row.release ~= nil) ~= (b.row.release ~= nil) then return false end
   if a.row.submap ~= b.row.submap then return false end
+  if a.row.submap_transition ~= b.row.submap_transition then return false end
   if a.row.source ~= b.row.source then return false end
   if a.row["repeat"] ~= b.row["repeat"] then return false end
   if a.row.allow_when_locked ~= b.row.allow_when_locked then return false end
@@ -715,23 +883,27 @@ end
 -- freedesktop Categories lookup); `pluginGlyph` maps a plugin id to the icon
 -- from that plugin's own manifest. Returning nil falls back safely.
 function M.icon(row, resolver, pluginGlyph)
-  local actionName = trim(actionText(row)):lower()
+  local raw = trim(actionText(row))
+  local actionName = raw:lower()
   if actionName == "" then return "keyboard" end
 
   local command = spawnCommand(actionName)
+  local rawCommand = spawnCommand(raw)
   local target = command or actionName
+  local rawTarget = rawCommand or command or raw
   if starts(target, "noctalia msg ") then
-    return iconForNoctalia(target:sub(14), pluginGlyph)
+    return iconForNoctalia(rawTarget:sub(14), pluginGlyph)
   elseif starts(target, "noctalia ") then
-    return iconForNoctalia(target:sub(10), pluginGlyph)
+    return iconForNoctalia(rawTarget:sub(10), pluginGlyph)
   end
 
   if command then
-    local program, terminal = resolveProgram(command)
+    local spawnText = rawCommand or command
+    local program, terminal = resolveProgram(spawnText)
     local glyph = APP_GLYPHS[program]
     if glyph then return glyph end
 
-    local cli = iconForCli(program, command)
+    local cli = iconForCli(program, spawnText)
     if cli then return cli end
 
     if resolver then
@@ -748,7 +920,9 @@ function M.icon(row, resolver, pluginGlyph)
   if starts(actionName, "window-toggle-maximize") then return "window-maximize" end
   if starts(actionName, "window-toggle-pinned") then return "pinned" end
   if starts(actionName, "window-toggle-scratchpad") then return "stack" end
-  if starts(actionName, "window-toggle-fullscreen") or starts(actionName, "window-fullscreen")
+  if starts(actionName, "window-toggle-fullscreen")
+    or starts(actionName, "window-toggle-windowed-fullscreen")
+    or starts(actionName, "window-fullscreen")
     or starts(actionName, "fullscreen") then
     return "maximize"
   end
@@ -766,14 +940,10 @@ function M.icon(row, resolver, pluginGlyph)
   if starts(actionName, "window-clear-region") then return "marquee-off" end
   if starts(actionName, "window-set-region") then return "marquee" end
   if starts(actionName, "window-move-by") then return "arrows-move" end
-  if starts(actionName, "window-move-or-output-up") then return "device-desktop-up" end
-  if starts(actionName, "window-move-or-output-down") then return "device-desktop-down" end
   if starts(actionName, "window-move-or-output-") then return "device-desktop" end
   if starts(actionName, "window-move-or-workspace-") then return "layout-grid" end
   if starts(actionName, "window-move-to-output-next") then return "arrows-exchange" end
   if starts(actionName, "window-move-to-output-previous") then return "arrows-exchange-2" end
-  if starts(actionName, "window-move-to-output-up") then return "device-desktop-up" end
-  if starts(actionName, "window-move-to-output-down") then return "device-desktop-down" end
   if starts(actionName, "window-move-to-output") then return "device-desktop" end
   if starts(actionName, "window-move-to-workspace") then return "layout-grid-add" end
   if starts(actionName, "window-move-to") then return "target-arrow" end
@@ -805,8 +975,6 @@ function M.icon(row, resolver, pluginGlyph)
     return "resize"
   end
 
-  if starts(actionName, "window-focus-or-output-up") then return "device-desktop-up" end
-  if starts(actionName, "window-focus-or-output-down") then return "device-desktop-down" end
   if starts(actionName, "window-focus-or-output-") then return "device-desktop" end
   if starts(actionName, "window-focus-or-workspace-") then return "layout-grid" end
   if starts(actionName, "window-focus-switch-floating") then return "app-window" end
@@ -840,13 +1008,11 @@ function M.icon(row, resolver, pluginGlyph)
   if starts(actionName, "column-toggle-tab-bar") then return "layout-navbar" end
   if starts(actionName, "column-toggle-tabbed") then return "browser" end
   if starts(actionName, "column-set-display") then return "device-desktop" end
-  if starts(actionName, "column-move-to-output-up") then return "device-desktop-up" end
-  if starts(actionName, "column-move-to-output-down") then return "device-desktop-down" end
   if starts(actionName, "column-move-to-output") then return "device-desktop" end
   if starts(actionName, "column-move-to-workspace-next") then return "chevron-right" end
   if starts(actionName, "column-move-to-workspace-previous") then return "chevron-left" end
   if starts(actionName, "column-move-to-workspace") then return "layout-grid-add" end
-  if starts(actionName, "column-center") then return "focus-centered" end
+  if starts(actionName, "column-center") then return "layout-distribute-vertical-filled" end
   if starts(actionName, "column-move-left") then return "arrow-left" end
   if starts(actionName, "column-move-right") then return "arrow-right" end
   if starts(actionName, "column-") then return "layout-columns" end
@@ -861,13 +1027,9 @@ function M.icon(row, resolver, pluginGlyph)
   if starts(actionName, "workspace-toggle-show-desktop") then return "eye-off" end
   if starts(actionName, "workspace-move-to-output-next") then return "arrows-exchange" end
   if starts(actionName, "workspace-move-to-output-previous") then return "arrows-exchange-2" end
-  if starts(actionName, "workspace-move-to-output-up") then return "device-desktop-up" end
-  if starts(actionName, "workspace-move-to-output-down") then return "device-desktop-down" end
   if starts(actionName, "workspace-move-to-output") then return "device-desktop" end
   if starts(actionName, "workspace-swap-active-output-next") then return "arrows-exchange" end
   if starts(actionName, "workspace-swap-active-output-previous") then return "arrows-exchange-2" end
-  if starts(actionName, "workspace-swap-active-output-up") then return "device-desktop-up" end
-  if starts(actionName, "workspace-swap-active-output-down") then return "device-desktop-down" end
   if starts(actionName, "workspace-swap-active-output") then return "device-desktop" end
   if starts(actionName, "workspace-") then return "layout-grid" end
 
@@ -878,6 +1040,8 @@ function M.icon(row, resolver, pluginGlyph)
   if starts(actionName, "scratchpad-focus-previous") then return "stack-back" end
   if starts(actionName, "scratchpad-window-show-next") then return "stack-push" end
   if starts(actionName, "scratchpad-window-show-previous") then return "stack-pop" end
+  if starts(actionName, "scratchpad-window-cycle-previous") then return "stack-back" end
+  if starts(actionName, "scratchpad-window-cycle") then return "stack-forward" end
   if starts(actionName, "scratchpad-") then return "layout-board" end
 
   -- Overview, layout and outputs.
@@ -895,12 +1059,22 @@ function M.icon(row, resolver, pluginGlyph)
   if starts(actionName, "output-destroy") then return "device-desktop-x" end
   if starts(actionName, "output-enable") then return "device-desktop-check" end
   if starts(actionName, "output-disable") then return "device-desktop-off" end
-  if starts(actionName, "output-focus-up") then return "device-desktop-up" end
-  if starts(actionName, "output-focus-down") then return "device-desktop-down" end
   if starts(actionName, "output-focus-next") then return "device-desktop-share" end
   if starts(actionName, "output-focus-previous") then return "arrows-exchange-2" end
   if starts(actionName, "output-sdr-white") then return "contrast" end
   if starts(actionName, "output-") then return "device-desktop" end
+
+  -- Screencasts and effects.
+  if starts(actionName, "screencast-clear") then return "cast-off" end
+  if starts(actionName, "screencast-stop") then return "player-stop" end
+  if starts(actionName, "screencast-follow") then return "focus-2" end
+  if starts(actionName, "screencast-set") then return "screen-share" end
+  if starts(actionName, "screencast") then return "cast" end
+  if starts(actionName, "effect-border-") then return "border-style" end
+  if starts(actionName, "effect-cursor-") then return "mouse" end
+  if starts(actionName, "effect-screen-") then return "device-desktop" end
+  if starts(actionName, "effect-window-") then return "app-window" end
+  if starts(actionName, "effect-") then return "adjustments" end
 
   -- Mouse bindings and standalone actions.
   if starts(actionName, "mouseback") or starts(actionName, "mouseforward")
@@ -910,7 +1084,13 @@ function M.icon(row, resolver, pluginGlyph)
   end
   if actionName == "focused-window" then return "app-window" end
   if actionName == "closedir" then return "folder-x" end
-  if actionName == "spawn" then return "apps" end
+  if actionName == "spawn" or actionName == "spawn-floating" then return "apps" end
+  if actionName == "zoom-in" then return "zoom-in" end
+  if actionName == "zoom-out" then return "zoom-out" end
+  if actionName == "zoom-reset" then return "zoom-reset" end
+  if actionName == "cursor-hide" then return "eye-off" end
+  if actionName == "cursor-show" then return "eye" end
+  if actionName == "config-reload" then return "refresh" end
 
   if starts(actionName, "shortcuts-inhibit-") then return "shield-lock" end
   if starts(actionName, "cheatsheet-") or actionName == "shortcuts" then

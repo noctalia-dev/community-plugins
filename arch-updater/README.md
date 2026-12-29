@@ -14,7 +14,7 @@ run is logged and recorded in an update history with per-package rollback.
 | Field | Value |
 | --- | --- |
 | ID | `yuuto/arch-updater` |
-| Entries | Bar widget: `widget`; panel: `panel`; service: `service`; launcher: `launcher` |
+| Entries | Bar widget: `widget`; desktop widget: `desktop`; panel: `panel`; service: `service`; launcher: `launcher` |
 | Launcher Prefix | `/arch` |
 
 ## Requirements
@@ -39,7 +39,8 @@ run is logged and recorded in an update history with per-package rollback.
 - `yay` or `paru` on `PATH`, optional, for the AUR check and update.
   Auto-detected by default, see the **AUR helper** setting.
 - `flatpak`, optional, for the Flatpak check and update.
-- `xdg-open`, optional, to open a package page or the Arch news page.
+- `xdg-open`, optional, to open a package page, the Arch news page or
+  the donation page on the seasonal cards.
 - `less`, plus `sudo` and a terminal emulator, for the terminal update mode
   (the default), the **Retry in terminal** fallback and the **Open full
   log** viewer: Noctalia's own terminal detection (`$TERMINAL`, then the
@@ -61,6 +62,14 @@ your compositor:
 ```sh
 noctalia msg panel-toggle yuuto/arch-updater:panel
 ```
+
+For the desktop, add the `desktop` widget from Noctalia's desktop widgets
+editor (`noctalia msg desktop-widgets-edit`). It shows the update status, the
+pending count per source, reboot and config-file hints, and the progress of a
+running update. Click it to open the panel, or use its **Check Updates** and
+**Update** buttons directly. Until you add it, the panel shows a one-line
+hint with a button that opens the editor (`noctalia msg desktop-widgets-edit`);
+dismissing the hint hides it for good.
 
 The panel groups pending packages by source (Pacman, AUR, Flatpak). Click a
 source row to expand it into its packages. Each package row has an ignore
@@ -265,11 +274,12 @@ setting.
 | `aur_check_cmd` | `string` | *(empty)* | Custom AUR check command, only used when `aur_helper` is `custom`. Must print `name oldver -> newver` per line. |
 | `flatpak_enabled` | `bool` | `true` | Also check and update Flatpak. Skipped automatically when `flatpak` isn't installed. |
 | `ignore_packages` | `string_list` | *(empty)* | Package names excluded from the count and passed as `--ignore` on update, on top of the panel-managed list and `pacman.conf`'s `IgnorePkg`. |
-| `auto_check_hours` | `int` | `0` | Check automatically every N hours. `0` never checks on its own. |
+| `auto_check_hours` | `int` | `0` | Check automatically every N hours. `0` never checks on its own. A failed check waits for the next interval; one that failed offline is retried once when the network is back. |
 | `notify_on_updates` | `bool` | `true` | Send a desktop notification when a check finds packages to upgrade. |
 | `show_download_size` | `bool` | `true` | Show the estimated pacman download size (`pacman -Si`) in the panel. |
 | `check_arch_news` | `bool` | `true` | Check the Arch Linux news feed and flag unread posts. |
 | `check_reboot_needed` | `bool` | `true` | Flag when the running kernel is no longer installed on disk. |
+| `show_notices` | `bool` | `true` | Show important news as a pop-up card in the panel: the seasonal cards (see Notes) and the desktop widget hint. |
 | `show_activity_graph` | `bool` | `false` | Track pending-update counts across checks and show them as a small graph. Off also stops recording. |
 | `activity_history_length` | `int` | `10` | How many recent checks the activity graph keeps (3–30). |
 | `update_mode` | `select` | `terminal` | How **Update** runs the upgrade: in a terminal window (interactive, like before) or in the background (non-interactive). |
@@ -293,6 +303,8 @@ setting.
 | `show_count` | `bool` | `true` | Show the pending-update count next to the bar glyph. |
 | `hide_on_empty` | `bool` | `false` | Hide the widget entirely when there is nothing to show. |
 | `config_badge` | `bool` | `true` | Show the pending `.pacnew`/`.pacsave` count on the bar widget when no updates are pending. |
+| `desktop_sources` | `bool` | `true` | List the pending updates per source on the desktop widget. |
+| `desktop_buttons` | `bool` | `true` | Show the check and update buttons on the desktop widget. |
 
 ## IPC
 
@@ -349,19 +361,37 @@ files.
 - **Network.** `checkupdates`, the AUR helper and the Flatpak check contact
   mirrors, the AUR RPC, or a Flatpak remote, same as the corresponding
   upgrade would. The Arch news check fetches `archlinux.org/feeds/news/`
-  once at startup and then every 6 hours.
+  once at startup and then every 6 hours. After an automatic check failed
+  offline, the engine watches `/proc/net/route` and `/proc/net/ipv6_route`
+  for a default route; that sends no traffic.
 - **Files written.** All in the plugin's data directory: `update.log` (the
   current/last run, with `::START`/`::EXIT` markers), `run_meta.json` (the
   current run's kind and package list, so a restarted shell can keep
   tracking it; removed when the run ends), `runs.json` (the update history,
   last 15 successful runs), `history_state.json` (the activity graph data),
   `ignore.json` (the panel-managed ignore list), `news_state.json` (the
-  last read news post), a staged copy of the polkit rule, and a marker
+  last read news post), `seasonal.json` (the years
+  the seasonal cards were last dismissed or shown), `hints.json` (whether
+  the desktop widget hint was dismissed), a staged copy of the polkit rule, and a marker
   recording that the rule was installed (`/etc/polkit-1/rules.d` is not
   readable by regular users on Arch, so presence can't always be probed
   directly). Config file review adds `cm-mine` / `cm-base` / `cm-theirs` /
   `cm-merged` (the staged merge inputs and result) and, unless backups are
   off or pointed elsewhere, a `config-backups/` folder.
+- **Seasonal cards and easter eggs.** From 26 to 31 December the panel shows a
+  small card on how fireworks affect animals and the environment, until you
+  dismiss it. The first time it opens in January it shows a New Year greeting
+  with the same reminder. Both have a button that opens the
+  [donation page for birds in Europe](https://www.euronatur.org/en/what-we-do/bird-conservation-in-europe/donate-for-birds-in-europe)
+  of the EuroNatur foundation in your browser. The plugin is not affiliated
+  with EuroNatur, and nothing is loaded from there unless you click. On 11
+  March a card celebrates Arch Linux's birthday, and on 1 April the panel's
+  headline jokes about 4,096 updates for a few seconds before a card resolves
+  it; the real counts, the bar widget and the buttons are not touched. Each
+  appears once per year, and **Show important news** turns them all off.
+  Clicking
+  the panel title seven times shows an "I use Arch, btw" card. The activity graph
+  shrinks to its title line while a card is up.
 - **Stuck-run guard.** A *background* run whose log stops growing for 30
   minutes is declared failed; the panel then offers the terminal fallback.
   Terminal runs are exempt — log silence there can just be you reading a

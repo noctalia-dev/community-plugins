@@ -39,6 +39,10 @@ local function phaseDetails()
     return noctalia.tr("panel.status.error_title"), message, "error", "alert-circle"
   end
 
+  if status.error ~= nil and status.error ~= "" then
+    return noctalia.tr("panel.status.error_title"), status.error, "error", "alert-circle"
+  end
+
   return noctalia.tr("panel.status.inactive_title"), noctalia.tr("panel.status.inactive_message"), "on_surface_variant", "wifi-off"
 end
 

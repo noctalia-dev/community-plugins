@@ -2,6 +2,18 @@
 
 See [local compositor testing](local-compositor-testing.md) for smoke test commands and [compositor support](../README.md#compositor-support) for the features available on each backend.
 
+## Niri dual-display resolution and save (issue #1) on 2026-12-17
+
+- Seven fixture tests cover an initially automatic eDP-1 at (0, 0) and HDMI-A-1 at (1920, 0) switching from 3840 × 2160 to 1920 × 1080 at 60 Hz. A second case starts with eDP-1 at (3840, 0) and moves it back to (0, 0). The simulated reload reads both positions and the HDMI mode from the saved KDL. Niri 26.04 validated the temporary candidates.
+- Fixtures also exercised a delayed readback, rejected reload, an explicit position, a newer independent edit, and a stable automatic move to (3840, 0) that would overlap a restored 4K HDMI display. Rollback recovered the latter pair and original KDL. The simulated failure is a plausible reproduction, not a trace from the reporter.
+- No disposable VM was available. No nested or physical preview, native IPC readback or live timed rollback ran for this change. Repeat the two cases in a disposable DRM session with a 4K HDMI sink and internal panel. Compare native positions and modes after preview, Keep, reload, cancellation and timeout.
+
+## Niri auto-placement on 2026-12-17
+
+- On Niri 26.04, the original desktop journal showed eDP-1 at (1920, 0) and HDMI-A-1 moving to (3840, 0) on enable, followed by rollback. Later read-only native IPC showed Dell HDMI-A-1 at (0, 0), 1920 × 1080 @ 60 Hz and eDP-1 at (1920, 0), 1920 × 1200 @ 60.001 Hz. Both were already enabled before the fix.
+- The simulated preview reproduced the shift, corrected HDMI, staged a position-only KDL edit with approval, and restored the original layout. Separate fixtures covered stationary HDMI and an independent move to (4200, 0). Niri 26.04 validated a temporary candidate during development. The portable tests mock validation.
+- No nested or physical preview ran with the patch. In a disposable DRM session, repeat with an unconfigured HDMI monitor and a disabled, positioned panel. Verify both positions after enable, Keep and reload, then test cancellation and timed restore separately.
+
 ## Partial profiles and duplication on 2026-12-14
 
 Display Manager 0.7.1 passed 218 automated tests with Luau and local Unix sockets. A three-output Hyprland fixture preserved an unrelated native mirror and its position. A simulated Niri preview and Keep left an unmatched window group alone. Conflicting profiles were rejected before arming the timer. No nested or physical displays were used, and no native IPC readback or live rollback was tested for this change. Live checks remain open on Hyprland 0.57.2, Niri 26.04 and Umbriel 1.0.0 nightly.

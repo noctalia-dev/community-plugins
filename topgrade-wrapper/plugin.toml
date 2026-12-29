@@ -12,11 +12,11 @@
 
 id = "nightwatch75/topgrade-wrapper"
 name = "Topgrade Wrapper"
-version = "0.3.0"
+version = "0.4.2"
 # 24 for direct argv process execution: the dry-run check that produces the
 # count execs topgrade itself, so no shell parses the configured config path.
 # 22 for relative luau imports (shared.luau), 20 for the notification sound.
-plugin_api = 24
+plugin_api = 63
 author = "nightwatch75"
 license = "MIT"
 # `env` runs topgrade under LC_ALL=C for the dry-run check: with no shell in
@@ -132,7 +132,7 @@ entry = "service.luau"
 [[panel]]
 id = "panel"
 entry = "panel.luau"
-width = 400
+width = 460
 height = 640
 placement = "attached"
 open_near_click = true
