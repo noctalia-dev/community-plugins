@@ -1,7 +1,7 @@
 # DNF Updater
 ![dnf-updater thumbnail](thumbnail.webp)
 
-DNF Updater monitors and manages pending DNF5 and Flatpak updates directly from the Noctalia bar. It provides a lightweight update badge in the bar, per-package selection to skip or apply specific upgrades, package search filtering, reboot required detection, download size and disk impact estimation, and safe execution through Polkit or an interactive terminal.
+DNF Updater monitors and manages pending DNF and Flatpak updates directly from the Noctalia bar. It adds an update badge to the bar and lets you choose which packages to update or skip. It also includes package search, reboot required detection, download size and disk impact estimation, and supports running updates through Polkit or an interactive terminal.    
 
 ## Plugin
 
