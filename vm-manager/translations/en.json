@@ -1,4 +1,15 @@
 {
+  "action": {
+    "autostart_disable": "disabling autostart",
+    "autostart_enable": "enabling autostart",
+    "autostart_once": "setting next-boot autostart",
+    "force_off": "forcing off",
+    "other": "working",
+    "resume": "resuming",
+    "shutdown": "shutting down",
+    "start": "starting",
+    "suspend": "suspending"
+  },
   "error": {
     "access_denied": "Access denied to {uri}. Add your user to the libvirt group and re-login: sudo usermod -aG libvirt $USER",
     "autostart_persist": "Autostart only works for persistent (defined) domains — transient domains cannot be autostarted.",
@@ -17,7 +28,7 @@
     "autostart_off": "Disable autostart",
     "autostart_on": "Autostart on boot",
     "autostart_once": "Autostart once (next boot)",
-    "busy": "{action} in progress…",
+    "busy": "{action}…",
     "close": "Close",
     "console": "Console",
     "empty": "No VMs defined",
@@ -44,6 +55,13 @@
       "description": "How often the service re-reads VM state from libvirt.",
       "label": "Poll interval (seconds)"
     }
+  },
+  "state": {
+    "crashed": "crashed",
+    "paused": "paused",
+    "running": "running",
+    "shut_off": "shut off",
+    "unknown": "unknown"
   },
   "widget": {
     "error": "Could not reach libvirt",

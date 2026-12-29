@@ -1,0 +1,70 @@
+{
+  "action": {
+    "autostart_disable": "正在关闭自动启动",
+    "autostart_enable": "正在开启自动启动",
+    "autostart_once": "正在设置下次开机自动启动",
+    "force_off": "正在强制关闭",
+    "other": "正在处理",
+    "resume": "正在恢复",
+    "shutdown": "正在关闭",
+    "start": "正在启动",
+    "suspend": "正在暂停"
+  },
+  "error": {
+    "access_denied": "无权访问 {uri}。请将当前用户加入 libvirt 组并重新登录：sudo usermod -aG libvirt $USER",
+    "autostart_persist": "自动启动仅适用于持久（已定义）域——临时域无法设置自动启动。",
+    "connect_failed": "无法连接 {uri} 上的 libvirt。libvirtd 是否正在运行？请检查：systemctl status libvirtd",
+    "console_failed": "无法打开 {name} 的控制台——是否安装了 virt-viewer？",
+    "exit_code": "virsh 退出码为 {code}",
+    "launch_viewer": "无法启动 virt-viewer 以连接 {name}。是否安装了 virt-viewer？",
+    "launch_virsh": "无法启动 virsh。是否安装了 libvirt 客户端工具？",
+    "launch_virsh_for": "无法启动 virsh 以对 {name} 执行 {action}。是否安装了 libvirt 客户端工具？",
+    "no_domain": "{uri} 上不存在名为“{name}”的虚拟机。请检查：virsh -c {uri} list --all",
+    "no_domains": "在 {uri} 上未找到任何虚拟机。",
+    "not_installed": "未安装 virsh——请安装 libvirt 客户端工具并重新加载插件。"
+  },
+  "panel": {
+    "autostart": "自动启动（右键设置）",
+    "autostart_off": "关闭自动启动",
+    "autostart_on": "开机自动启动",
+    "autostart_once": "仅下次开机自动启动",
+    "busy": "{action}…",
+    "close": "关闭",
+    "console": "控制台",
+    "empty": "未定义任何虚拟机",
+    "error": "无法连接 libvirt",
+    "footer": "{running} 运行中 · {paused} 已暂停 · 共 {total} 台",
+    "force_off": "强制关闭",
+    "refresh": "立即刷新",
+    "resume": "恢复",
+    "shutdown": "关闭",
+    "start": "启动",
+    "suspend": "暂停",
+    "title": "虚拟机",
+    "updated": "更新于"
+  },
+  "plugin": {
+    "title": "虚拟机管理"
+  },
+  "settings": {
+    "connect_uri": {
+      "description": "要管理的 libvirt 连接，例如 qemu:///system、qemu:///session 或远程 URI。",
+      "label": "Libvirt 连接 URI"
+    },
+    "poll_interval": {
+      "description": "服务从 libvirt 重新读取虚拟机状态的频率。",
+      "label": "轮询间隔（秒）"
+    }
+  },
+  "state": {
+    "crashed": "已崩溃",
+    "paused": "已暂停",
+    "running": "运行中",
+    "shut_off": "已关闭",
+    "unknown": "未知"
+  },
+  "widget": {
+    "error": "无法连接 libvirt",
+    "tooltip": "{running} 运行中 · {paused} 已暂停 · 共 {total} 台 — 点击管理"
+  }
+}

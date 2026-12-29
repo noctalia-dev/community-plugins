@@ -16,6 +16,35 @@ local SNAPSHOT_DEFAULTS = {
 
 local snapshot = noctalia.state.get("vms") or SNAPSHOT_DEFAULTS
 
+-- Stable, locale-independent state tokens produced by service.luau (virsh is
+-- queried with LC_ALL=C). Map them to translation keys so the status label
+-- follows the shell's active language.
+local STATE_KEYS = {
+	["running"] = "running",
+	["shut off"] = "shut_off",
+	["paused"] = "paused",
+	["crashed"] = "crashed",
+}
+
+local ACTION_KEYS = {
+	start = "start",
+	shutdown = "shutdown",
+	["force-off"] = "force_off",
+	suspend = "suspend",
+	resume = "resume",
+	["autostart-enable"] = "autostart_enable",
+	["autostart-disable"] = "autostart_disable",
+	["autostart-once"] = "autostart_once",
+}
+
+local function stateLabel(state)
+	local key = STATE_KEYS[state]
+	if key == nil then
+		return state or noctalia.tr("state.unknown")
+	end
+	return noctalia.tr("state." .. key)
+end
+
 -- Drops the gear tooltip once the autostart menu opens so the delayed hover
 -- tooltip cannot appear on top of the menu; restored on the next hover leave.
 local suppressAutostartMenuTooltip = false
@@ -134,10 +163,11 @@ local function vmCard(vm)
 	end
 	table.insert(actionRow, autostartButton(vm, isBusy))
 
-	local statusText = vm.state or "unknown"
+	local statusText = stateLabel(vm.state)
 	local statusColor = stateColor(vm.state)
 	if isBusy then
-		statusText = noctalia.tr("panel.busy", { action = tostring(busyAction) })
+		local actionKey = ACTION_KEYS[busyAction] or "other"
+		statusText = noctalia.tr("panel.busy", { action = noctalia.tr("action." .. actionKey) })
 		statusColor = "on_surface_variant"
 	end
 
