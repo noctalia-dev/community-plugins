@@ -429,6 +429,9 @@ function poll()
     end
     readPrefs(snapshot, generation, function()
       publish(snapshot, generation, mullvad)
+      if generation == pollGeneration and noctalia.getConfig("taildrop_auto_receive") == true then
+        receiveTaildrop(false)
+      end
     end)
   end, 10000)
   if not launched then

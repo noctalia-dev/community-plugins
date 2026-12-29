@@ -131,9 +131,9 @@ noctalia msg panel-toggle rylos/tailnet:panel
   states back, and its output also contains the node's private key. The plugin
   decodes it in-process, keeps the five booleans it needs, and discards the
   rest: nothing from that output is logged, stored, or published to the panel.
-- **Filesystem**: Taildrop receive lists the download directory before and
-  after `tailscale file get` to report exactly which files arrived. Mullvad
-  favorites are saved in the plugin's local data directory.
+- **Filesystem**: `tailscale file get` saves received files to the configured
+  download directory and reports which files it wrote. Mullvad favorites are
+  saved in the plugin's local data directory.
 - **Privacy**: host names, IPs, and last-seen times come from your own
   tailnet via the local CLI and are only shown/copied locally.
 - Not ported from v4: Taildrop **send** (the plugin API has no file picker)
