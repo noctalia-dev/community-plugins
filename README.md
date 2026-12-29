@@ -62,6 +62,7 @@ That is a deliberate design choice, and it puts the burden on review. So:
 - **Write code identifiers, code comments, manifest descriptions, and README prose in English.** Do not ship
   translated README sections or localized README copies. Localize user-facing text through translation files.
 - **No downloading and executing remote code.** Ship your logic in the repo, at a version people reviewed.
+- **No ads or unsolicited fundraising prompts in plugin UI or notifications.** Passive support links in plugin READMEs are allowed.
 - **Declare what you shell out to.** External commands go in `dependencies` in `plugin.toml` and get a mention in your
   README.
 - **Account for every network call, filesystem write, and spawned process** in your PR description.
