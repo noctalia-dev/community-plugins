@@ -17,6 +17,8 @@ This repository is **accepting fixes and updates to existing plugins only**. To 
 Describe the use case, what existing plugins don't cover, and who will maintain it. Feedback from users who would use
 or test it matters more than votes. Open a new-plugin PR only if a maintainer invites you. An active discussion does
 not guarantee an invitation, and maintainers review at most one new plugin at a time.
+Uninvited drafts are closed after 48 hours. Other inactive drafts get a warning after seven days
+and are closed after seven more days without activity. A push, comment, or review can keep them open.
 You can also publish your plugin in your own repository and offer it as a separate plugin source.
 
 ## Layout
@@ -251,8 +253,12 @@ fixes something that is broken or is a mechanical change applied across the whol
 on PRs and issues that touch it.
 
 If a PR is labeled `waiting-for-plugin-author`, the bot warns after seven days without activity and closes it
-after seven more. Reply on the PR to take it out of that queue. If it has already closed, reply there so a
-maintainer can reopen it.
+after seven more. The original plugin author can reply to take it out of that queue or approve the current
+commit in a GitHub review. The bot checks review approvals daily; a new commit requires a fresh approval.
+If it has already closed, reply there so a maintainer can reopen it.
+
+Maintainers can use the [ready review queue](https://github.com/noctalia-dev/community-plugins/pulls?q=is%3Apr+is%3Aopen+draft%3Afalse+status%3Asuccess+-label%3Awaiting-for-plugin-author)
+to find non-draft PRs with passing checks that are not waiting for an author.
 
 If you stop maintaining a plugin, set `deprecated = true` in its `plugin.toml` rather than deleting the directory. The
 store keeps working for people who already installed it, but it stops being offered to new users. Plugins that are

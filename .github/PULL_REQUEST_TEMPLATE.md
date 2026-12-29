@@ -1,8 +1,8 @@
 <!-- noctalia-pr-template:v1 -->
 <!-- ^ Keep the marker line above this comment.
 
-     A bot checks this description and converts an invalid ready pull request back to
-     Draft. It never closes the pull request.
+     The checklist bot converts invalid ready pull requests back to Draft.
+     A separate intake check closes uninvited new-plugin PRs when ready, or after 48 hours in draft.
 
      Draft pull requests may leave checkboxes incomplete. Before marking a pull request
      ready for review:
@@ -25,7 +25,7 @@
 
 - **Id:** `<author>/<plugin>`
 <!-- Check exactly one plugin type. -->
-- [ ] New plugin
+- [ ] New plugin (maintainer invitation required)
 - [ ] Update to an existing plugin (version bumped in `plugin.toml`)
 
 ## What it does

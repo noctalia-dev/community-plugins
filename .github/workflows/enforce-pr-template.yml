@@ -70,7 +70,7 @@ jobs:
           current=$(current_pr)
           eligible "$current" || exit 0
           gh pr close "$PR" --repo "$GITHUB_REPOSITORY" --comment \
-            "This repository accepts fixes and updates to existing plugins. Please propose new plugins in [GitHub Discussions](https://github.com/$GITHUB_REPOSITORY/discussions) and wait for a maintainer invitation before opening a PR."
+            "This repository accepts fixes and updates to existing plugins. Please propose new plugins in [Plugin Ideas](https://github.com/$GITHUB_REPOSITORY/discussions/categories/plugin-ideas) and wait for a maintainer invitation, or publish your plugin in your own repository as a separate source."
           echo 'closed=true' >> "$GITHUB_OUTPUT"
 
       - name: Validate pull request description
