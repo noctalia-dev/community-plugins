@@ -1,15 +1,32 @@
 id           = "gabedunn/voxtype"
 name         = "Voxtype"
-version      = "1.1.0"
+version      = "1.2.0"
 plugin_api   = 30
 author       = "Gabe Dunn"
 license      = "MIT"
 icon         = "microphone-2"
-description  = "Shows Voxtype status in the bar and an optional live audio overlay."
+description  = "Shows Voxtype status, an optional live voice ribbon in the bar, and a dictation overlay."
 dependencies = ["voxtype", "voxtype-audio-bridge", "noctalia"]
 tags         = ["audio", "bar", "indicator", "recording", "utility", "panel", "service"]
 
-# Disabled by default so existing bar-only installations keep their behavior.
+# Disabled by default so existing installations keep their behavior.
+[[setting]]
+key = "bar_visualizer"
+type = "bool"
+label_key = "settings.bar_visualizer.label"
+description_key = "settings.bar_visualizer.description"
+default = false
+
+[[setting]]
+key = "ribbon_gain_db"
+type = "int"
+label_key = "settings.ribbon_gain_db.label"
+description_key = "settings.ribbon_gain_db.description"
+default = 0
+min = -12
+max = 12
+visible_when = { key = "bar_visualizer", values = ["true"] }
+
 [[setting]]
 key = "osd_enabled"
 type = "bool"
@@ -39,6 +56,39 @@ entry = "widget.luau"
   [widget.actions]
   left  = "exec voxtype record toggle"
   right = "exec voxtype record stop"
+
+  [[widget.setting]]
+  key             = "icon_style"
+  type            = "select"
+  label_key       = "settings.icon_style.label"
+  description_key = "settings.icon_style.description"
+  default         = "custom"
+  options         = [
+    { value = "custom", label_key = "settings.icon_style.options.custom" },
+    { value = "studio", label_key = "settings.icon_style.options.studio" },
+    { value = "studio_compact", label_key = "settings.icon_style.options.studio_compact" },
+    { value = "minimal", label_key = "settings.icon_style.options.minimal" },
+  ]
+
+  [[widget.setting]]
+  key             = "custom_ribbon"
+  type            = "select"
+  label_key       = "settings.custom_ribbon.label"
+  description_key = "settings.custom_ribbon.description"
+  default         = "off"
+  visible_when    = { key = "icon_style", values = ["custom"] }
+  options         = [
+    { value = "off", label_key = "settings.custom_ribbon.options.off" },
+    { value = "full", label_key = "settings.custom_ribbon.options.full" },
+    { value = "compact", label_key = "settings.custom_ribbon.options.compact" },
+  ]
+
+  [[widget.setting]]
+  key             = "hide_idle_glyph"
+  type            = "bool"
+  label_key       = "settings.hide_idle_glyph.label"
+  description_key = "settings.hide_idle_glyph.description"
+  default         = false
 
   [[widget.setting]]
   key             = "show_alt"
@@ -84,6 +134,7 @@ entry = "widget.luau"
   label_key       = "settings.idle_glyph.label"
   description_key = "settings.idle_glyph.description"
   default         = "microphone-2-off"
+  visible_when    = { key = "icon_style", values = ["custom"] }
 
   [[widget.setting]]
   key             = "idle_color"
@@ -98,6 +149,7 @@ entry = "widget.luau"
   label_key       = "settings.streaming_glyph.label"
   description_key = "settings.streaming_glyph.description"
   default         = "microphone-2"
+  visible_when    = { key = "icon_style", values = ["custom"] }
 
   [[widget.setting]]
   key             = "streaming_color"
@@ -112,6 +164,7 @@ entry = "widget.luau"
   label_key       = "settings.recording_glyph.label"
   description_key = "settings.recording_glyph.description"
   default         = "microphone-2"
+  visible_when    = { key = "icon_style", values = ["custom"] }
 
   [[widget.setting]]
   key             = "recording_color"
@@ -126,6 +179,7 @@ entry = "widget.luau"
   label_key       = "settings.transcribing_glyph.label"
   description_key = "settings.transcribing_glyph.description"
   default         = "loader"
+  visible_when    = { key = "icon_style", values = ["custom"] }
 
   [[widget.setting]]
   key             = "transcribing_color"
@@ -140,6 +194,7 @@ entry = "widget.luau"
   label_key       = "settings.stopped_glyph.label"
   description_key = "settings.stopped_glyph.description"
   default         = "microphone-2-off"
+  visible_when    = { key = "icon_style", values = ["custom"] }
 
   [[widget.setting]]
   key             = "stopped_color"
