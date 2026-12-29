@@ -169,15 +169,21 @@ rev = "90815dea99d51482d34c15dabc7c4f8f513be344"
 [[plugin]]
 id = "nightwatch75/todo"
 name = "To Do"
-version = "1.3.1"
-updated_at = 1798552055
+version = "1.4.2"
+updated_at = 1798553312
 added_at = 1784158920
 author = "nightwatch75"
 license = "MIT"
 icon = "checklist"
 description = "A prioritised task list with a bar widget and editable panel."
-plugin_api = 42
+plugin_api = 43
 tags = ["bar", "panel", "productivity"]
+
+[[plugin.release]]
+plugin_api = 42
+version = "1.3.1"
+updated_at = 1798552055
+rev = "fcffefea7dbaa129dd3fa1472534c66e524339c6"
 
 [[plugin.release]]
 plugin_api = 28
