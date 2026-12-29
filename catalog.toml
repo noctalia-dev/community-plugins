@@ -4172,13 +4172,14 @@ rev = "8b07dd0b74cd2d21b418b0ae0a0b872cfe23719d"
 [[plugin]]
 id = "ismay/sway-mode"
 name = "Sway Mode"
-version = "1.0.0"
-updated_at = 1790806605
+version = "1.1.0"
+updated_at = 1798550294
 added_at = 1790806605
-author = "ismay"
+author = "unmaintained"
 license = "MIT"
 icon = "square-letter-m"
 description = "Displays the current Sway mode."
+deprecated = true
 plugin_api = 24
 tags = ["bar", "sway", "indicator"]
 
@@ -4223,13 +4224,14 @@ rev = "d48da7309e23482075315072a5cffda3d3c16eb7"
 [[plugin]]
 id = "ismay/sway-scratchpad"
 name = "Sway Scratchpad"
-version = "1.0.0"
-updated_at = 1790982697
+version = "1.1.0"
+updated_at = 1798550308
 added_at = 1790982697
-author = "ismay"
+author = "unmaintained"
 license = "MIT"
 icon = "archive"
 description = "Displays the number of windows in the Sway scratchpad."
+deprecated = true
 plugin_api = 24
 tags = ["bar", "sway", "indicator"]
 
@@ -4447,13 +4449,14 @@ rev = "5e72a6e85b64137cf620f0946160a186f4e67761"
 [[plugin]]
 id = "ismay/keyboard-state"
 name = "Keyboard State"
-version = "1.1.0"
-updated_at = 1791552083
+version = "1.2.0"
+updated_at = 1798550266
 added_at = 1791462496
-author = "ismay"
+author = "unmaintained"
 license = "MIT"
 icon = "keyboard"
 description = "Displays the status of the keyboard lock keys."
+deprecated = true
 plugin_api = 24
 tags = ["bar", "indicator"]
 
@@ -4550,13 +4553,14 @@ rev = "34d459c9c9a743ccf5b4d9364f48265140bc81c2"
 [[plugin]]
 id = "ismay/media-player-icon"
 name = "Media Player Icon"
-version = "1.1.0"
-updated_at = 1792681714
+version = "1.2.0"
+updated_at = 1798550280
 added_at = 1791640157
-author = "ismay"
+author = "unmaintained"
 license = "MIT"
 icon = "music"
 description = "Displays the media player status as a single icon."
+deprecated = true
 plugin_api = 24
 tags = ["bar", "audio", "indicator"]
 
