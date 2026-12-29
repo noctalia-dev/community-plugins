@@ -95,6 +95,8 @@ sudo tailscale set --operator=$USER
 | `poll_interval` | `int` | `5` | Status refresh interval in seconds (1–60). |
 | `hide_mullvad` | `bool` | `true` | Hide Mullvad exit nodes from the panel and launcher peer lists. They remain available under **Exit nodes**. (requires `jq`) |
 | `hide_offline` | `bool` | `false` | Hide offline peers from the panel and launcher. |
+| `taildrop_auto_receive` | `bool` | `false` | Save Taildrop files as they arrive, checked on every status poll. Requires operator mode. |
+| `taildrop_conflict` | `select` | `auto` | When a file already exists: `skip`, `overwrite` or `rename`. `auto` = `rename` if auto-receive is enabled, otherwise `skip` (advanced). |
 | `taildrop_dir` | `folder` | `""` | Where Taildrop saves received files. Empty = the XDG download folder (advanced). |
 | `ssh_username` | `string` | `""` | Username for the SSH button. Empty = system default (advanced). |
 | `tailscale_bin` | `string` | `""` | Full path to the `tailscale` command. Empty = look it up on `PATH` (advanced). |
@@ -118,8 +120,8 @@ noctalia msg panel-toggle rylos/tailnet:panel
   debug prefs`. When `jq` is available, it keeps only the status fields the
   plugin uses. Actions spawn `tailscale up|down`, `tailscale set
   --exit-node=…`, `tailscale set --<flag>=true|false` for the toggles,
-  `tailscale ping -c 3 <ip>`, `tailscale file get <dir>`, and `xdg-user-dir
-  DOWNLOAD` (to resolve the default Taildrop folder). The login and admin
+  `tailscale ping -c 3 <ip>`, `tailscale file get --verbose --conflict=<mode> <dir>`,
+  and `xdg-user-dir DOWNLOAD` (to resolve the default Taildrop folder). The login and admin
   buttons open a URL with `gio open` (fallback `xdg-open`); the SSH button runs
   `ssh <tailscale-ip>` in your terminal via the shell's run-in-terminal
   facility — the peer's Tailscale IP, not its name, so it works whether or not
@@ -129,9 +131,9 @@ noctalia msg panel-toggle rylos/tailnet:panel
   states back, and its output also contains the node's private key. The plugin
   decodes it in-process, keeps the five booleans it needs, and discards the
   rest: nothing from that output is logged, stored, or published to the panel.
-- **Filesystem**: Taildrop receive lists the download directory before and
-  after `tailscale file get` to report exactly which files arrived. Mullvad
-  favorites are saved in the plugin's local data directory.
+- **Filesystem**: `tailscale file get` saves received files to the configured
+  download directory and reports which files it wrote. Mullvad favorites are
+  saved in the plugin's local data directory.
 - **Privacy**: host names, IPs, and last-seen times come from your own
   tailnet via the local CLI and are only shown/copied locally.
 - Not ported from v4: Taildrop **send** (the plugin API has no file picker)
