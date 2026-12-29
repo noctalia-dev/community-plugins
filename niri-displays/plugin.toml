@@ -1,6 +1,6 @@
 id = "raycursive/niri-displays"
 name = "Niri Displays"
-version = "0.6.0"
+version = "0.6.1"
 plugin_api = 43
 author = "raycursive"
 license = "MIT"
