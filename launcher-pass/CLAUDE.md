@@ -705,6 +705,15 @@ should survive into future changes:
 - **The pinentry close only happens if `pass show` is still running after
   `pinentryGraceMs`** — a race, not an unconditional close — so a cached
   passphrase produces no flicker.
+- **Superseded detail fetches cancel their decrypt.** `fetchDetail` tags its
+  `pass show` with a unique `LAUNCHER_PASS_FETCH_ID` marker (leaving
+  `PINENTRY_USER_DATA` untouched for user pinentry wrappers) and records it as
+  the active fetch. When `onQuery` receives a different text (or a duplicate
+  `fetchDetail` starts), it writes a per-fetch cancel file. `runUnbounded`'s
+  watcher polls every 100 ms, scans `/proc/*/environ` for the marker, sends
+  TERM then KILL (200 ms later) to the `pass`/`gpg` tree and child, and the
+  completion callback removes the file. `lastQuery == text` guards stay as a
+  backstop so a superseded fetch never closes or reopens the panel.
 - **Quick-action IPC needs a `[[service]]` entry — a launcher provider can't
   receive IPC.** `noctalia msg plugin …:<launcher-id> …` errors with "no plugin
   entry matched"; only `[[service]]` / `[[widget]]` / `[[panel]]` / … entries
@@ -768,7 +777,7 @@ order is already the sorted order).
 |---|---|
 | `runAsync(argvOrString, cb [, timeoutMs])` | argv array = no shell; string = `sh -c`. `cb` gets `{exitCode, stdout, stderr, timedOut, stdoutTruncated, stderrTruncated}`. 3rd arg bounds the run, **clamped to [50 ms, 60 s], 5 s when omitted**; on expiry the host SIGTERMs then SIGKILLs the child's whole process group. No `cb` = detached fire-and-forget. No `env` / stdin option — prepend `env KEY=VAL …` argv elements. Only for short runs; anything waiting on the user goes through `runUnbounded`. |
 | `runStream(shellString, onLine)` | `sh -c`, **no timeout**; `onLine(line)` per stdout line (`\r` stripped, a final unterminated line is dropped); no stderr, no exit callback. Max 4 live streams per VM; stopped on plugin reload. Returns false when refused. Wrapped by `runUnbounded`. |
-| `readFile(path)` / `removeFile(path)` | sync; absolute paths as-is. `runUnbounded`'s stderr side file. |
+| `readFile(path)` / `writeFile(path, content)` / `removeFile(path)` | sync; absolute paths as-is. `runUnbounded`'s stderr/cancel side files. |
 | `getConfig(key)` | manifest setting value (default from the manifest) |
 | `getSetting("shell.launcher.provider_prefix")` | host config; `plugin_api ≥ 26` |
 | `getenv(name)` / `expandPath(p)` | environment / `~` expansion |
@@ -798,20 +807,25 @@ to subprocesses (`grep`), parse only capped output, cap C-boundary calls
 - **String form = `sh -c`.** Needed only for pipes / redirects (`find … > file`,
   the `grep -iF` AND-chain). `shq(s)` single-quote-escapes; `reEsc(s)` escapes
   ERE metachars for a `grep -E` pattern.
-- **Long-running subprocesses → `runUnbounded(argv, cb)`.** `runAsync` is capped
-  at 60 s (see above), so every run that can wait on the user — `pass show` /
-  `pass -c` / `pass otp [-c]` / `pass generate [-i]` (pinentry, hardware key)
-  and the terminal running `pass edit` — goes through `runUnbounded` instead.
-  It builds `'arg'… </dev/null 2>'<errFile>'; printf '\n%s %d\n' '<marker>'
-  "$?"` from the argv (`shq` per element), runs it with `runStream`, collects
-  stdout lines until the marker line, then calls `cb` with a runAsync-shaped
-  `{exitCode, stdout, stderr, timedOut = false}` — `stdout` rebuilt exactly
-  (the leading `\n` terminates a final partial line), `stderr` read back from
-  `<pluginDataDir>/<marker>.err` and the file removed. The marker is
-  `__launcher_pass_exit_<VM_TAG>_<nowMs>_<seq>__`, `VM_TAG` a table address so
-  the launcher and service VMs (shared `pluginDataDir`) never collide. Ends on
-  the command's exit, not EOF. If `runStream` is missing or refuses (4-slot
-  cap), it logs and falls back to `runAsync(argv, cb, RUNASYNC_MAX_TIMEOUT_MS)`.
+- **Long-running subprocesses → `runUnbounded(argv, cb [, cancel])`.** `runAsync`
+  is capped at 60 s (see above), so every run that can wait on the user — `pass
+  show` / `pass -c` / `pass otp [-c]` / `pass generate [-i]` (pinentry,
+  hardware key) and the terminal running `pass edit` — goes through
+  `runUnbounded` instead. It builds `'arg'… </dev/null 2>'<errFile>'; printf
+  '\n%s %d\n' '<marker>' "$?"` from the argv (`shq` per element), runs it with
+  `runStream`, collects stdout lines until the marker line, then calls `cb` with
+  a runAsync-shaped `{exitCode, stdout, stderr, timedOut = false}` — `stdout`
+  rebuilt exactly (the leading `\n` terminates a final partial line), `stderr`
+  read back from `<pluginDataDir>/<marker>.err` and the file removed. The
+  marker is `__launcher_pass_exit_<VM_TAG>_<nowMs>_<seq>__`, `VM_TAG` a table
+  address so the launcher and service VMs (shared `pluginDataDir`) never
+  collide. Ends on the command's exit, not EOF. If `runStream` is missing or
+  refuses (4-slot cap), it logs and falls back to `runAsync(argv, cb,
+  RUNASYNC_MAX_TIMEOUT_MS)`.
+  The optional `cancel = { file, tag }` wraps the command in a watcher that
+  waits for `file` to exist, then kills every process whose environment contains
+  `tag` (`LAUNCHER_PASS_FETCH_ID` on detail decrypts) plus the direct child,
+  with TERM then KILL.
   Short runs (`find`, `grep`, `test -e`, `sleep`, typing-backend steps,
   `noctalia msg`) stay on `runAsync`.
 
