@@ -4,16 +4,16 @@
 # get-claude-usage (a Bash script run with --json); a headless [[service]] runs it on
 # an interval and publishes the parsed result to the plugin's shared state. The bar
 # [[widget]], the click [[panel]] and the [[desktop_widget]] are thin presentation
-# clients that watch that state — usage is fetched once and mirrored everywhere.
+# clients that watch that state. One service fetches usage for all profiles.
 # Formatting / pacing helpers shared by the clients live in shared.luau (require);
 # ring.luau generates the bar pill's circular progress SVG (Noctalia's ui.* has no
 # arc primitive, but its image loader rasterizes SVG).
 #
-# Requires: jq, curl, and an authenticated Claude Code install (~/.claude/.credentials.json).
+# Requires: jq, curl, and a Claude Code subscription sign-in.
 
 id = "jrohland/claudecode"
 name = "Claude Code Usage"
-version = "1.1.3"
+version = "1.2.0"
 # Oldest API level this plugin actually needs. The gate is the surface_container and
 # outline_variant role names (API 43) that ring.luau resolves through noctalia.getColor (31).
 # The rest of the surface sits lower: runAsync, require of a relative module (22),
@@ -42,6 +42,10 @@ dependencies = [
   "head",
   "find",
   "basename",
+  "dirname",
+  "realpath",
+  "sha256sum",
+  "chmod",
   "mktemp",
   "mkdir",
   "mv",
@@ -61,6 +65,13 @@ description_key = "settings.refresh_interval.description"
 default = 2
 min = 2
 max = 15
+
+[[setting]]
+key = "profile_dirs"
+type = "string_map"
+label_key = "settings.profile_dirs.label"
+description_key = "settings.profile_dirs.description"
+default = {}
 
 [[setting]]
 key = "currency"
@@ -85,11 +96,16 @@ entry = "service.luau"
 id = "pill"
 entry = "widget.luau"
 
-  # Gesture defaults (user-editable in the bar's gesture settings). The script's
-  # onClick / onRightClick callbacks do the same thing when a binding is removed.
+  # Left click is handled by the script so it can pass this instance's profile.
   [widget.actions]
-  left = "panel-toggle jrohland/claudecode:popout"
   right = "plugin jrohland/claudecode:service all refresh"
+
+  [[widget.setting]]
+  key = "profile"
+  type = "string"
+  label_key = "settings.profile.label"
+  description_key = "settings.profile.description"
+  default = ""
 
   [[widget.setting]]
   key = "pill_metric"
