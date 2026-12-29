@@ -14,6 +14,11 @@ local HEATMAP_WEEKS = 30
 local CELL_SIZE = 12
 local CELL_GAP = 2
 local AXIS_WIDTH = 24
+local STREAK_AMBER = "#F6AD55"
+local STREAK_AMBER_FILL = "#F6AD5518"
+local STREAK_AMBER_BADGE = "#F6AD5526"
+local STREAK_AMBER_BORDER = "#F6AD5555"
+local DONE_GREEN = "#57D18C"
 
 local function tr(key, fallback)
     local val = noctalia.tr(key)
@@ -327,28 +332,147 @@ local function habitsSection(data, uiState, actions)
     }, bodyChildren)
 end
 
-local function kpiBox(label, valueText, highlight)
-    return ui.column({
+local function streakCardsRow(data, hm)
+    local cur = hm.currentStreak or 0
+    local best = hm.bestStreak or 0
+    local todayBucket = data.activity and data.activity[hm.todayKey]
+    local activeToday = type(todayBucket) == "table" and type(todayBucket.entries) == "table" and #todayBucket.entries > 0
+    local isRecord = cur > 0 and cur >= best
+
+    local curVal = string.format("%d %s", cur, cur == 1 and tr("daily.day_singular", "day") or tr("daily.day_plural", "days"))
+    local bestVal = string.format("%d %s", best, best == 1 and tr("daily.day_singular", "day") or tr("daily.day_plural", "days"))
+
+    local streakSub
+    local streakSubColor = "on_surface_variant"
+    if cur == 0 then
+        streakSub = tr("daily.streak_start", "Complete 1 item to start")
+    elseif activeToday then
+        streakSub = (isRecord and cur >= 2)
+            and tr("daily.streak_new_best", "Personal best!")
+            or tr("daily.streak_active", "Safe for today")
+        streakSubColor = DONE_GREEN
+    else
+        streakSub = tr("daily.streak_keep_alive", "Log 1 action to keep alive")
+        streakSubColor = STREAK_AMBER
+    end
+
+    local bestSub
+    local bestSubColor = "on_surface_variant"
+    if best == 0 then
+        bestSub = tr("daily.best_none", "No record yet")
+    elseif isRecord then
+        bestSub = activeToday
+            and tr("daily.best_leading", "All-time high")
+            or tr("daily.best_tied", "Matched — keep going")
+        bestSubColor = activeToday and DONE_GREEN or "primary"
+    else
+        local toBeat = (best - cur) + 1
+        bestSub = string.format(tr("daily.best_to_beat", "%dd to beat"), toBeat)
+    end
+
+    local lit = cur > 0
+    local streakCard = ui.row({
         flexGrow = 1,
         align = "center",
-        paddingV = 6,
-        paddingH = 6,
-        radius = 8,
-        fill = "surface_container/0.45",
-        gap = 1,
+        gap = 10,
+        paddingH = 11,
+        paddingV = 8,
+        radius = 10,
+        fill = lit and STREAK_AMBER_FILL or "surface_container/0.45",
+        border = lit and STREAK_AMBER_BORDER or "outline_variant/0.25",
+        borderWidth = 1,
     }, {
-        ui.label({
-            text = valueText,
-            fontSize = 15,
-            fontWeight = "bold",
-            color = highlight and "primary" or "on_surface",
+        ui.column({
+            width = 34,
+            height = 34,
+            radius = 9,
+            align = "center",
+            justify = "center",
+            fill = lit and STREAK_AMBER_BADGE or "on_surface/0.07",
+        }, {
+            ui.glyph({
+                name = "flame",
+                size = 18,
+                color = lit and STREAK_AMBER or "on_surface_variant",
+            }),
         }),
-        ui.label({
-            text = label,
-            fontSize = 10,
-            color = "on_surface_variant",
+        ui.column({ flexGrow = 1, gap = 1 }, {
+            ui.row({ align = "center", gap = 6 }, {
+                ui.label({
+                    text = curVal,
+                    fontSize = 16,
+                    fontWeight = "bold",
+                    color = lit and STREAK_AMBER or "on_surface",
+                }),
+                ui.label({
+                    text = tr("daily.kpi_streak"),
+                    fontSize = 10,
+                    fontWeight = "bold",
+                    color = "on_surface_variant",
+                    opacity = 0.78,
+                }),
+            }),
+            ui.label({
+                text = streakSub,
+                fontSize = 10,
+                color = streakSubColor,
+                maxLines = 1,
+            }),
         }),
     })
+
+    local hasBest = best > 0
+    local bestCard = ui.row({
+        flexGrow = 1,
+        align = "center",
+        gap = 10,
+        paddingH = 11,
+        paddingV = 8,
+        radius = 10,
+        fill = hasBest and "primary/0.09" or "surface_container/0.45",
+        border = hasBest and "primary/0.30" or "outline_variant/0.25",
+        borderWidth = 1,
+    }, {
+        ui.column({
+            width = 34,
+            height = 34,
+            radius = 9,
+            align = "center",
+            justify = "center",
+            fill = hasBest and "primary/0.18" or "on_surface/0.07",
+        }, {
+            ui.glyph({
+                name = "trophy",
+                size = 17,
+                color = hasBest and "primary" or "on_surface_variant",
+            }),
+        }),
+        ui.column({ flexGrow = 1, gap = 1 }, {
+            ui.row({ align = "center", gap = 6 }, {
+                ui.label({
+                    text = bestVal,
+                    fontSize = 16,
+                    fontWeight = "bold",
+                    color = hasBest and "primary" or "on_surface",
+                }),
+                ui.label({
+                    text = tr("daily.kpi_best"),
+                    fontSize = 10,
+                    fontWeight = "bold",
+                    color = "on_surface_variant",
+                    opacity = 0.78,
+                }),
+            }),
+            ui.label({
+                text = bestSub,
+                fontSize = 10,
+                color = bestSubColor,
+                maxLines = 1,
+            }),
+        }),
+    })
+
+    return ui.row({ gap = 8 }, { streakCard, bestCard })
 end
 
 local function heatmapCard(data, uiState, actions)
@@ -453,10 +577,7 @@ local function heatmapCard(data, uiState, actions)
             ui.glyph({ name = "calendar-stats", size = 15, color = "primary" }),
             ui.label({ text = tr("daily.heatmap_title"), fontSize = 13, fontWeight = "bold", color = "on_surface", flexGrow = 1 }),
         }),
-        ui.row({ gap = 6 }, {
-            kpiBox(tr("daily.kpi_streak"), tostring(hm.currentStreak) .. "d", hm.currentStreak > 0),
-            kpiBox(tr("daily.kpi_best"), tostring(hm.bestStreak) .. "d", false),
-        }),
+        streakCardsRow(data, hm),
         ui.column({ gap = CELL_GAP, align = "center" }, gridRows),
         ui.row({ align = "center", gap = 4 }, {
             ui.label({ text = tr("daily.click_day_hint"), fontSize = 10, color = "on_surface_variant", flexGrow = 1 }),
