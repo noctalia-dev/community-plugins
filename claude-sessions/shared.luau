@@ -1,5 +1,5 @@
 --!nonstrict
--- Helpers shared by the panel and the launcher provider.
+-- Helpers shared by the panel, the launcher provider and the service.
 local M = {}
 local PLUGIN = noctalia.pluginDir()
 local HOME = noctalia.getenv("HOME") or ""

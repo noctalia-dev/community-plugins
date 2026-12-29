@@ -1,5 +1,21 @@
 {
   "settings": {
+    "layout_dwindle": {
+      "description": "Include Dwindle in the layout rotation. If all four are off, all four are used.",
+      "label": "Cycle Dwindle"
+    },
+    "layout_master": {
+      "description": "Include Master in the layout rotation. If all four are off, all four are used.",
+      "label": "Cycle Master"
+    },
+    "layout_monocle": {
+      "description": "Include Monocle in the layout rotation. If all four are off, all four are used.",
+      "label": "Cycle Monocle"
+    },
+    "layout_scrolling": {
+      "description": "Include Scrolling in the layout rotation. If all four are off, all four are used.",
+      "label": "Cycle Scrolling"
+    },
     "show_label": {
       "description": "Show the current layout's name next to the icon. Turn off for an icon-only widget.",
       "label": "Show layout name"

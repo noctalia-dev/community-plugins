@@ -417,7 +417,8 @@ class Session:
                         check_deadline()
                         self.record_step(self.marker, pending, name, fields)
 
-                    apply_preview(desired, before, changed, record_step)
+                    apply_preview(pending, record_step)
+                    self.record(pending)
                 readback = verify_layout(self.detect, before, desired, pending["identities"])
                 self.check_rollback_session(pending)
                 check_deadline()

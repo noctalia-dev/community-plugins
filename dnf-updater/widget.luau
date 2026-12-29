@@ -62,6 +62,10 @@ local function render()
       table.insert(tooltipEntries, { key = noctalia.tr("summary.system"), value = noctalia.tr("status.reboot_required") })
     end
     table.insert(tooltipEntries, { key = noctalia.tr("summary.dnf"), value = tostring(updateState.dnf and updateState.dnf.count or 0) })
+    local blockedCount = updateState.dnf and updateState.dnf.skipped_count or 0
+    if blockedCount > 0 then
+      table.insert(tooltipEntries, { key = noctalia.tr("status.skipped"), value = tostring(blockedCount) })
+    end
     table.insert(tooltipEntries, { key = noctalia.tr("summary.flatpak"), value = tostring(updateState.flatpak and updateState.flatpak.count or 0) })
     table.insert(tooltipEntries, { key = noctalia.tr("summary.total"), value = tostring(total) })
     if updateState.total_download_formatted and updateState.total_download_formatted ~= "0 B" then
@@ -93,6 +97,10 @@ local function render()
       local tooltipEntries = {
         { key = noctalia.tr("summary.system"), value = noctalia.tr("tooltip.all_up_to_date") },
       }
+      local blockedCount = updateState.dnf and updateState.dnf.skipped_count or 0
+      if blockedCount > 0 then
+        table.insert(tooltipEntries, { key = noctalia.tr("status.skipped"), value = tostring(blockedCount) })
+      end
       if updateState.last_check then
         table.insert(tooltipEntries, { key = noctalia.tr("summary.last_checked"), value = updateState.last_check })
       end

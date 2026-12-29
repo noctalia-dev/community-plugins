@@ -28,7 +28,7 @@
     "type-field": "Digita {key}",
     "type-otp": "Digita OTP",
     "type-password": "Digita password",
-    "type-password-desc": "Digita password con wtype",
+    "type-password-desc": "Digita password con",
     "type-subtitle": "{subtitle} · {backend}",
     "type-username": "Digita nome utente"
   },
@@ -62,7 +62,7 @@
   },
   "settings": {
     "autotype-enabled": {
-      "desc": "Mostra una riga «Digitazione automatica» nella vista dettagli di una voce che digita il nome utente, un tasto separatore, la password e poi l'OTP se la voce ne ha uno. Richiede wtype",
+      "desc": "Mostra una riga «Digitazione automatica» nella vista dettagli di una voce che digita il nome utente, un tasto separatore, la password e poi l'OTP se la voce ne ha uno. Richiede wtype o ydotool",
       "label": "Riga di digitazione automatica"
     },
     "autotype-separator": {
@@ -128,10 +128,6 @@
     "type-delay": {
       "desc": "Ritardo in millisecondi prima dell'inizio della digitazione (predefinito: 500)",
       "label": "Ritardo digitazione"
-    },
-    "wtype-delay": {
-      "desc": "Ritardo tra le battiture in millisecondi per wtype (predefinito: 12)",
-      "label": "Ritardo battitura wtype"
     }
   }
 }

@@ -7,6 +7,8 @@ on:
       - edited
       - reopened
       - ready_for_review
+      - synchronize
+      - unlabeled
 
 concurrency:
   group: enforce-pr-template-${{ github.event.pull_request.number }}
@@ -33,8 +35,46 @@ jobs:
         with:
           ref: ${{ github.event.repository.default_branch }}
           persist-credentials: false
+          fetch-depth: 0
+
+      - name: Close unapproved new-plugin pull requests
+        id: intake
+        if: ${{ github.event.pull_request.base.ref == 'main' && !github.event.pull_request.draft }}
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ github.event.pull_request.number }}
+          BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        shell: bash
+        run: |
+          current_pr() {
+            gh api "repos/$GITHUB_REPOSITORY/pulls/$PR"
+          }
+
+          eligible() {
+            jq -e --arg head "$HEAD_SHA" '
+              .state == "open" and .base.ref == "main" and .head.sha == $head and
+              (.draft | not) and all(.labels[]; .name != "approved-new-plugin")
+            ' >/dev/null <<< "$1"
+          }
+
+          current=$(current_pr)
+          eligible "$current" || exit 0
+
+          # Fetch Git objects only. Never check out or run the PR's code.
+          git fetch --no-tags origin "$BASE" "refs/pull/$PR/head:refs/intake/head"
+          [[ $(git rev-parse refs/intake/head) == "$HEAD_SHA" ]] || exit 0
+          added=$(bash .github/workflows/scripts/check-plugin-intake.sh "$BASE" "$HEAD_SHA")
+          [[ -n $added ]] || exit 0
+
+          current=$(current_pr)
+          eligible "$current" || exit 0
+          gh pr close "$PR" --repo "$GITHUB_REPOSITORY" --comment \
+            "This repository accepts fixes and updates to existing plugins. Please propose new plugins in [Plugin Ideas](https://github.com/$GITHUB_REPOSITORY/discussions/categories/plugin-ideas) and wait for a maintainer invitation, or publish your plugin in your own repository as a separate source."
+          echo 'closed=true' >> "$GITHUB_OUTPUT"
 
       - name: Validate pull request description
+        if: ${{ steps.intake.outputs.closed != 'true' }}
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: python3 .github/workflows/scripts/enforce-pr-template.py "$GITHUB_EVENT_PATH"

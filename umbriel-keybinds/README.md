@@ -29,8 +29,9 @@ noctalia msg panel-toggle soul/umbriel-keybinds:panel
 The panel caches its last read, so reopening it is instant. On open it checks
 the config, any included files, the config path setting, and whether include
 scanning is enabled; if any of them changed, it re-reads the whole config. Use
-refresh to bypass the cache without closing the panel. Search by shortcut,
-action, program, or group name, and click a group header to collapse it.
+refresh to bypass the cache and force a full read without closing the panel;
+refresh also clears cached plugin manifest lookups. Search by key chord,
+action text, program, or group name, and click a group header to collapse it.
 
 ## Settings
 
@@ -67,12 +68,23 @@ If `config_path` is empty, the plugin uses the first config it finds:
   never spawns them or launches their desktop entries.
 - Includes are applied in Umbriel's order — required includes, then optional
   includes — and the including file is applied last, so later values win.
-- Missing includes, parse errors, and include cycles appear as warnings in the
-  panel.
+- Separate Umbriel `--overrides` TOML files are not read; the plugin reads the
+  main config and its `[include]` / `[include.optional]` files only.
+- Missing includes, parse errors, include cycles, file limits, and the total size
+  budget appear as warnings in the panel. Include scanning stops after 64
+  attempted paths, 50 accepted files, or 4 MiB total (including the main config);
+  extra entries are skipped with one warning.
 - The shortcut list scrolls inside the panel, so large configs stay usable.
 - The plugin does not poll in the background. It checks for changes when the
   panel opens and re-reads the whole config if anything it depends on changed;
   refresh bypasses the cache and forces a full read.
 - The only persistent file written is `keybinds-cache.json` in the plugin's own
   data directory; a temporary file is renamed into place when it is updated. The
-  cache never touches your config, included files, or desktop entries.
+  cache is best-effort: it stores a projected copy of the result, write failures
+  are logged and ignored, and the cache never touches your config, included
+  files, or desktop entries.
+- Panel open, refresh, and config reload clear cached plugin manifest lookups,
+  so newly installed or edited plugin icons appear without reloading the plugin.
+- The `.desktop` icon index is built once per plugin runtime. New, removed, or
+  edited desktop entries appear after a plugin reload; panel refresh and config
+  reload do not rescan desktop directories.

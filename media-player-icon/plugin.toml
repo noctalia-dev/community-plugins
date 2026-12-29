@@ -1,13 +1,14 @@
 id = "ismay/media-player-icon"
 name = "Media Player Icon"
-version = "1.1.0"
+version = "1.2.0"
 plugin_api = 24
-author = "ismay"
+author = "unmaintained"
 license = "MIT"
 icon = "music"
 description = "Displays the media player status as a single icon."
 tags = ["bar", "audio", "indicator"]
 dependencies = ["playerctl"]
+deprecated = true
 
 [[widget]]
 id = "media-player-icon"

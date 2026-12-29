@@ -106,7 +106,7 @@ local function inputRows()
 	for _, input in ipairs(result.inputs or {}) do
 		if matches(input.name, input.source) then
 			table.insert(rows, tableRow(
-				"input-" .. input.name,
+				(input.tack and "tack-" or "input-") .. input.name,
 				#rows + 1,
 				input.name,
 				withDate(input.oldRev, input.oldDate),
@@ -242,24 +242,20 @@ function render()
 	}))
 end
 
--- Frame ticks only while the estimate runs: they move its seconds and progress
--- bar. Frames are coalesced; drawing every 100 ms is smooth enough.
+-- update() once a second, only while the estimate runs: it moves the seconds and
+-- the progress bar.
 local ticking = false
-local sinceDraw = 0
 
 local function updateTicks()
 	local want = result.estimating == true
 	if want ~= ticking then
 		ticking = want
-		sinceDraw = 0
-		panel.setNeedsFrameTick(want)
+		panel.setWantsSecondTicks(want)
 	end
 end
 
-function onFrameTick(deltaMs)
-	sinceDraw += tonumber(deltaMs) or 0
-	if sinceDraw >= 100 then
-		sinceDraw = 0
+function update()
+	if result.estimating then
 		render()
 	end
 end

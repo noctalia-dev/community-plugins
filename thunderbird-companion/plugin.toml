@@ -1,13 +1,13 @@
 id = "mdj2812/thunderbird-companion"
 name = "Thunderbird Companion"
-version = "0.1.2"
+version = "0.1.4"
 plugin_api = 43
 author = "mdj2812"
 license = "MIT"
 icon = "mail"
-description = "Shows Thunderbird unread mail in Noctalia with recent-message actions through a local companion bridge."
+description = "Shows unread mail from Thunderbird or Betterbird and lets you open or mark messages as read."
 tags = ["bar", "panel", "service", "productivity", "utility"]
-dependencies = ["thunderbird", "python3", "xdg-open"]
+dependencies = ["thunderbird or betterbird", "python3", "xdg-open"]
 
 [[setting]]
 key = "notify_new"
@@ -28,7 +28,7 @@ description_key = "settings.max_messages.description"
 [[setting]]
 key = "thunderbird_command"
 type = "string"
-default = "thunderbird"
+default = "auto"
 advanced = true
 label_key = "settings.thunderbird_command.label"
 description_key = "settings.thunderbird_command.description"

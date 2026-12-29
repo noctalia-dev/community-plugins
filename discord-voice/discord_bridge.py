@@ -442,6 +442,7 @@ class DiscordVoiceBridge:
         self.stop_event = asyncio.Event()
 
         self.status = "starting"
+        self.session_connected = False
         self.status_message = ""
         self.authenticated = False
         self.current_user: dict[str, Any] = {}
@@ -726,6 +727,15 @@ class DiscordVoiceBridge:
             if command == "unfavorite_channel":
                 return await self._unfavorite_channel(channel_id)
             return await self._join_channel(channel_id)
+        if command in ("toggle_mute", "toggle_deaf"):
+            # Keybind entry points: flip whatever Discord last reported.
+            key = "mute" if command == "toggle_mute" else "deaf"
+            await self._request(
+                "SET_VOICE_SETTINGS",
+                {key: not self.voice_settings[key]},
+                kind="voice_settings",
+            )
+            return {"ok": True}
         if command == "set_mute":
             await self._request(
                 "SET_VOICE_SETTINGS",
@@ -811,10 +821,14 @@ class DiscordVoiceBridge:
                 await asyncio.sleep(RECONNECT_SECONDS)
 
     async def _discord_session(self) -> None:
-        self._set_status("connecting")
         path = await self.ipc.connect()
         if not path:
             raise ConnectionError("Discord desktop is not running")
+        # Report "connecting" only once a socket exists. While Discord is not
+        # running this loop retries every few seconds, and flipping the status
+        # on each attempt made the bar widget change width.
+        self.session_connected = True
+        self._set_status("connecting")
         await self.ipc.handshake()
         log.info("Connected to Discord IPC at %s", path)
 
@@ -855,9 +869,13 @@ class DiscordVoiceBridge:
             "last_ping": 0,
         }
         self.connected_since = None
-        if self.status not in ("discord_unavailable", "connecting"):
+        status_changed = self.status not in ("discord_unavailable", "connecting")
+        if status_changed:
             self.status = "discord_unavailable"
-        self._emit_snapshot()
+        # A retry that never reached Discord changed nothing worth publishing.
+        if self.session_connected or status_changed:
+            self._emit_snapshot()
+        self.session_connected = False
 
     async def _request(
         self,

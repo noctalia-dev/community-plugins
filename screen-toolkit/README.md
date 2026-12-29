@@ -16,7 +16,7 @@ not the original implementation.
 | Field | Value |
 | --- | --- |
 | ID | `alexander/screen-toolkit` |
-| Entries | Bar widget: `widget`; control-center shortcut: `toggle`; panels: `panel` (tools, reused by every tool + layout), `result` (result view, reused by every result), `pick` (Umbriel window picker); service: `service` |
+| Entries | Bar widget: `widget`; control-center shortcut: `toggle`; panels: `panel` (tools, reused by every tool + layout, incl. the timer view), `result` (result view, reused by every result), `pick` (Umbriel window picker); service: `service` |
 
 ## Requirements
 
@@ -69,6 +69,9 @@ Add the `Screen Toolkit` widget to a bar, and/or the shortcut tile in
 Settings → Control Center shortcuts. Left-click either one opens the main panel
 (or stops a recording); right-clicking the bar widget quick-picks a color. While
 a recording is active, the widget and shortcut show a pulsing red dot.
+While a delayed screenshot counts down, the widget shows an hourglass with the
+remaining time and a progress bar draining toward the capture, and the
+control-center tile switches to the same state.
 
 The main panel has two layouts, selected by the `panel-mode` setting (default:
 **Standard**) — both render inside the single reused `panel` entry:
@@ -151,6 +154,19 @@ depends on the compositor.
   fall back to a region. The uncropped monitor frame used for window crops
   is always temporary and never kept.
 - **Measure** reports the region's pixel size and copies it to the clipboard.
+- The delayed screenshot (**Timer**) is a view inside the tools panel, next
+  to the annotate/record subviews: click the Timer tile, pick minutes and
+  seconds with the quick presets (3s/5s/10s/30s/1m) or the arrow steppers,
+  then **Start** — the panel closes immediately so nothing blocks the
+  frame. The countdown runs in the service even with the panel shut: the
+  bar widget shows the hourglass, the remaining time, and a progress bar
+  draining toward the shot, and reopening the panel shows a countdown
+  chip in its header while it runs. At zero the focused monitor is
+  captured fullscreen and opens straight in the shell's annotation
+  editor — the same destination as the Markup tiles (the Keep Raw Markup
+  Captures setting applies here too), so set the screen up first and the
+  shot fires on its own. (Fullscreen only — no region/window variant; the
+  point is to set the screen up and walk away.)
 - **OCR** extracts text and copies it to the clipboard. The result includes the
   capture preview and an editable multiline text area, so you can correct, trim,
   or extend the OCR output, plus a single tool row (retry with PSM 3/6/7/11 +
@@ -213,6 +229,8 @@ noctalia msg plugin alexander/screen-toolkit:service all measure
 noctalia msg plugin alexander/screen-toolkit:service all annotate
 noctalia msg plugin alexander/screen-toolkit:service all annotateFullscreen
 noctalia msg plugin alexander/screen-toolkit:service all annotateWindow
+noctalia msg plugin alexander/screen-toolkit:service all timerStart 10
+noctalia msg plugin alexander/screen-toolkit:service all timerCancel
 noctalia msg plugin alexander/screen-toolkit:service all record
 noctalia msg plugin alexander/screen-toolkit:service all recordMp4
 noctalia msg plugin alexander/screen-toolkit:service all recordFullscreen
@@ -238,6 +256,8 @@ noctalia msg plugin alexander/screen-toolkit:service all ocrTranslate en
 noctalia msg plugin alexander/screen-toolkit:service all share /path/to/image.png
 # Save the finished recording (payload format: "gif" or "mp4")
 noctalia msg plugin alexander/screen-toolkit:service all recordSave mp4
+# Start a delayed fullscreen screenshot (payload: seconds; the picker lives in the tools panel)
+# Timer commands are listed with the rest above; this payload form starts one directly.
 ```
 
 Summary of every service command:
@@ -254,6 +274,8 @@ Summary of every service command:
 | `annotate` | — | Open a region in the annotation editor |
 | `annotateFullscreen` | — | Annotate the full screen |
 | `annotateWindow` | — | Hover-aim and capture a window (Hyprland) / focused window (Niri) |
+| `timerStart` | seconds | Start the countdown; fullscreen capture fires at zero (picker is the Timer view in the tools panel) |
+| `timerCancel` | — | Cancel a running countdown |
 | `record` | — | Record a region as GIF |
 | `recordMp4` | — | Record a region as MP4 |
 | `recordFullscreen` | — | Record the full screen as GIF |
@@ -285,6 +307,13 @@ Summary of every service command:
   overlay. **Pin** (floating screen overlays) and **Webcam Mirror** could not
   be ported — the v5 plugin UI has no canvas or always-on-top surfaces — so
   they are not included.
+- The delayed screenshot (**Timer**) captures the focused monitor fullscreen
+  when the countdown reaches zero and opens it in the shell's annotation
+  editor, like the Markup tiles. There is no region/window variant: the
+  point of the tool is to set the screen up, start it, and walk away, with
+  the bar widget's progress bar draining visibly so the moment of the shot
+  is never a guess. The picker lives inside the tools panel as the timer
+  view (Timer tile, then steppers and Start).
 - Recording auto-detects its backend: **fullscreen** uses `gpu-screen-recorder`
   when installed (NVENC hardware encoding — the best option on NVIDIA GPUs,
   where wl-screenrec's VAAPI path is unreliable), falling back to

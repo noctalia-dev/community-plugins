@@ -1,13 +1,20 @@
 id = "tordex/system-updater"
 name = "System Updates Manager"
-version = "2.1.2"
+version = "2.2.0"
 plugin_api = 43
 author = "tordex"
 license = "MIT"
-dependencies = ["pkgcli", "cargo", "cargo-install-update", "python3", "flatpak", "awk", "bash", "jq", "grep", "coreutils", "sed"]
+dependencies = ["pkgcli", "apt-get", "dpkg-query", "pkexec", "cargo", "cargo-install-update", "python3", "flatpak", "awk", "bash", "jq", "grep", "coreutils", "sed"]
 tags = ["bar", "panel", "service", "system"]
 icon = "package"
-description = "Manage system updates (PackageKit, Flatpak, Cargo etc.)."
+description = "Manage system updates (APT, PackageKit, Flatpak, Cargo etc.)."
+
+[[setting]]
+key = "enable_apt"
+type = "bool"
+label_key = "settings.enable_apt.label"
+description_key = "settings.enable_apt.description"
+default = true
 
 [[setting]]
 key = "enable_packagekit"
