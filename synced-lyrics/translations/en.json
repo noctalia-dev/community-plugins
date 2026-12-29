@@ -59,6 +59,7 @@
         "lrclib": "LRCLIB (Line-synced)",
         "lyricsplus": "LyricsPlus (Word / Line-synced)",
         "parsenix": "Parsenix (Spotify Lyrics API)",
+        "qqmusic": "QQ Music (Syllable)",
         "spicylyrics": "Spicy Lyrics (Syllable / Line)",
         "unison": "Unison (Community LRC)"
       }

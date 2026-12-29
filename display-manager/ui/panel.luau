@@ -403,6 +403,22 @@ local function pointerMove(x, y)
   writeCanvas(drag.map, drag.moved)
 end
 
+local function commitDrop(drag)
+  -- Translate the snapped layout as a group, only on a successful drop.
+  local left, top = drag.moved.x, drag.moved.y
+  for _, item in ipairs(drag.map.items) do
+    if item ~= drag.item then
+      left, top = math.min(left, item.x), math.min(top, item.y)
+    end
+  end
+  for _, item in ipairs(drag.map.items) do
+    local target = if item == drag.item then drag.moved else item
+    local x, y = target.x - left, target.y - top
+    if x ~= item.x then edit(item.name, "x", x) end
+    if y ~= item.y then edit(item.name, "y", y) end
+  end
+end
+
 local function pointerUp(x, y)
   if not dragging then return end
   pointerMove(x, y)
@@ -413,8 +429,7 @@ local function pointerUp(x, y)
     if drag.moved.invalid then
       localError = "overlap"
     elseif drag.moved.x ~= drag.item.x or drag.moved.y ~= drag.item.y then
-      edit(drag.item.name, "x", drag.moved.x)
-      edit(drag.item.name, "y", drag.moved.y)
+      commitDrop(drag)
     end
   end
   selected, anchor = drag.item.name, nil

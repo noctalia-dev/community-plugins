@@ -11,7 +11,7 @@ local ready = false
 local byProgram = {}
 local scanning = false
 local asyncPending = 0
-local asyncOnDone = nil
+local waiters = {}
 
 -- ---------- small helpers ----------
 local trim = shell.trim
@@ -29,32 +29,20 @@ local function isEnv(name)
 end
 
 local function firstExecutableToken(exec)
-  local tokens = tokenize(exec)
+  local result = shell.unwrap(tokenize(exec))
+  if result.kind == "empty" or result.kind == "shell" then return "" end
+
+  local remaining = result.tokens
+  if result.kind == "app" or result.kind == "desktop" then
+    return remaining[1] and stripQuotes(remaining[1]) or ""
+  end
+
   local index = 1
-  while tokens[index] do
-    local token = stripQuotes(tokens[index])
-    local name = lower(baseName(token))
-    if name == "env" then
+  while remaining[index] do
+    local token = stripQuotes(remaining[index])
+    if token == "--" then
       index = index + 1
-      while tokens[index] and (tokens[index]:sub(1, 1) == "-"
-        or tokens[index]:match("^[%w_]+=")) do
-        index = index + 1
-      end
-    elseif token == "--" then
-      index = index + 1
-      return tokens[index] and stripQuotes(tokens[index]) or ""
-    elseif name == "flatpak" or name == "snap" then
-      while tokens[index] do
-        if lower(stripQuotes(tokens[index])) == "run" then
-          index = index + 1
-          while tokens[index] and tokens[index]:sub(1, 1) == "-" do index = index + 1 end
-          return tokens[index] and stripQuotes(tokens[index]) or ""
-        end
-        index = index + 1
-      end
-      return ""
-    elseif name == "sh" or name == "bash" or name == "zsh" or name == "fish" then
-      return ""
+      return remaining[index] and stripQuotes(remaining[index]) or ""
     elseif token:sub(1, 1) == "-" or token:match("^[%w_]+=") then
       index = index + 1
     else
@@ -320,27 +308,40 @@ end
 -- finishes instead of submitting the whole directory and losing rejections.
 local MAX_IN_FLIGHT = 4
 
+local function invokeCallback(callback)
+  if type(callback) == "function" then pcall(callback) end
+end
+
+local function drainWaiters()
+  local pending = waiters
+  waiters = {}
+  for _, callback in ipairs(pending) do invokeCallback(callback) end
+end
+
 function M.ensureAsync(onDone)
   if ready then
-    if onDone then onDone() end
+    invokeCallback(onDone)
     return true
   end
-  if scanning then return false end
+  if scanning then
+    if onDone then waiters[#waiters + 1] = onDone end
+    return true
+  end
 
   scanning = true
   byProgram = {}
-  asyncOnDone = onDone
+  waiters = {}
+  if onDone then waiters[#waiters + 1] = onDone end
 
   local paths = desktopPaths()
   asyncPending = #paths
 
   local function finish()
+    if ready then return end
     ready = true
     scanning = false
     asyncPending = 0
-    local callback = asyncOnDone
-    asyncOnDone = nil
-    if callback then callback() end
+    drainWaiters()
   end
 
   if asyncPending == 0 then
@@ -349,12 +350,9 @@ function M.ensureAsync(onDone)
   end
 
   if not (noctalia and noctalia.readFileAsync) then
-    scanning = false
-    asyncPending = 0
-    asyncOnDone = nil
-    local done = M.ensure()
-    if done and onDone then onDone() end
-    return done
+    for _, path in ipairs(paths) do indexPath(path) end
+    finish()
+    return true
   end
 
   local nextIndex = 1

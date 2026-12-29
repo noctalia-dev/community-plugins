@@ -39,6 +39,12 @@ local SCRIPT_RECORD = noctalia.pluginDir() .. "/scripts/record.sh"
 local SCRIPT_SHARE = noctalia.pluginDir() .. "/scripts/share-upload.sh"
 local SCRIPT_PICKER = noctalia.pluginDir() .. "/scripts/color-picker.sh"
 
+-- Forward declarations: the timer block is compiled before the annotate
+-- helpers are defined, and a local declared after a function that calls
+-- it binds globally (nil) instead. Declare here, assign at the definitions.
+local annotateArgv
+local afterAnnotate
+
 local COLOR_PNG = "/tmp/screen-toolkit-colorpicker.png"
 -- Fixed output of the niri focused-window capture (niri IPC, no shell involved).
 local ANNOTATE_PNG = "/tmp/screen-toolkit-annotate.png"
@@ -335,6 +341,79 @@ local function pushHistory(hex)
   publish("colorHistory", history)
 end
 
+-- ── Delayed screenshot (timer) ───────────────────────────────────────────────
+--
+-- The countdown runs in this service (timerEndsAt / timerDuration state,
+-- so it keeps running after the toolkit panel closes): the bar widget
+-- draws the remaining time with a draining progress bar, so the moment of
+-- the shot is never a guess. At zero the capture fires fullscreen and
+-- hands straight to the shell's annotation editor — same destination as
+-- the Markup tiles in the tools panel.
+
+local timerEndsAt = nil
+local timerDuration = nil
+local timerSerial = 0
+
+local function clearTimerState()
+  timerEndsAt, timerDuration = nil, nil
+  publish("timerEndsAt", nil)
+  publish("timerDuration", nil)
+end
+
+local function runDelayedScreenshot()
+  -- Same destination as Markup FS: capture fullscreen, then hand the
+  -- file to the shell's annotation editor (annotateArgv honors the
+  -- Keep Raw Markup Captures setting, like the other markup tiles).
+  shellCapture(annotateArgv("annotate-fullscreen"), SHELL_TIMEOUT_QUICK, function(path)
+    publish("timerCapturePath", path)
+    afterAnnotate(path)
+  end)
+end
+
+-- The host clamps runAsync timeouts to 60 s, so a long delay is waited out
+-- in 45 s chunks that re-arm until the deadline — the callback guard still
+-- fires only once os.time() reaches timerEndsAt.
+local function scheduleTimerFinish(serial)
+  local leftMs = ((timerEndsAt or os.time()) - os.time()) * 1000
+  if leftMs < 0 then leftMs = 0 end
+  local chunk = math.min(leftMs, 45000)
+  noctalia.runAsync({ "sleep", tostring(chunk / 1000) }, function()
+    if serial ~= timerSerial then return end
+    if not timerEndsAt then return end
+    if timerEndsAt > os.time() then
+      scheduleTimerFinish(serial)
+      return
+    end
+    clearTimerState()
+    runDelayedScreenshot()
+  end, chunk + 5000)
+end
+
+local function startTimer(payload)
+  local secs = nil
+  if type(payload) == "table" then secs = tonumber(payload.seconds) end
+  if secs == nil then secs = tonumber(payload) end
+  secs = math.floor(secs or 0)
+  if secs <= 0 then
+    noctalia.notifyError(noctalia.tr("messages.timer_no_delay"))
+    return
+  end
+  if secs > 5999 then secs = 5999 end
+  timerSerial = timerSerial + 1
+  timerDuration = secs
+  timerEndsAt = os.time() + secs
+  publish("timerDuration", timerDuration)
+  publish("timerEndsAt", timerEndsAt)
+  publish("timerMinutes", math.floor(secs / 60))
+  publish("timerSeconds", secs % 60)
+  scheduleTimerFinish(timerSerial)
+end
+
+local function cancelTimer()
+  timerSerial = timerSerial + 1
+  clearTimerState()
+end
+
 -- ── Tools: color picker ────────────────────────────────────────────────────
 
 local function runColorPicker()
@@ -602,7 +681,7 @@ end
 
 -- ── Tools: annotate (shell editor handoff) ──────────────────────────────
 
-local function afterAnnotate(path)
+afterAnnotate = function(path)
   publish("activeTool", "annotate")
   publish("annotateResult", { capturePath = path })
   saveResults()
@@ -612,7 +691,7 @@ end
 -- the raw capture stays in a plugin-owned temp file and only the editor's
 -- Copy / Save output reaches the user's outputs; with it on, the raw is
 -- kept in the shell's screenshot folder (v2.0 behavior).
-local function annotateArgv(action)
+annotateArgv = function(action)
   if cfg("annotate-keep-raw") == true then
     return { SCRIPT_SHELL, action, "keep" }
   end
@@ -1233,6 +1312,7 @@ end
 local HANDLERS = {
   colorPicker = runColorPicker, ocr = runOcr, ocrRetry = ocrRetry, qr = runQr, palette = runPalette, lens = runLens, measure = runMeasure,
   annotate = annotateRegion, annotateFullscreen = annotateFullscreen, annotateWindow = annotateWindow,
+  timerStart = startTimer, timerCancel = cancelTimer,
   record = function() runRecordRegion("gif") end, recordMp4 = function() runRecordRegion("mp4") end,
   recordFullscreen = function() runRecordFullscreen("gif") end, recordFullscreenMp4 = function() runRecordFullscreen("mp4") end,
   recordStop = recordStop,
@@ -1252,6 +1332,7 @@ local HANDLERS = {
 local CAPTURE_STARTS = {
   colorPicker = true, ocr = true, qr = true, palette = true, lens = true,
   measure = true, annotate = true, annotateFullscreen = true, annotateWindow = true,
+  timerStart = true,
   record = true, recordMp4 = true, recordFullscreen = true, recordFullscreenMp4 = true,
 }
 

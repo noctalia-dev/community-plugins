@@ -180,13 +180,43 @@ function M.kindColor(k)
   return M.CAT_COLOR[M.KIND_CAT[tonumber(k) or 0] or "other"]
 end
 
+-- Plain byte walks: the old anchored Lua patterns were surprisingly costly
+-- on long paths, and these run for every file row on every redraw.
 function M.basename(p)
-  return string.match(p, "([^/]+)/*$") or p
+  local e = #p
+  while e > 0 and string.byte(p, e) == 47 do
+    e -= 1
+  end
+  if e == 0 then
+    return p
+  end
+  local i = e
+  while i > 0 and string.byte(p, i) ~= 47 do
+    i -= 1
+  end
+  if i == 0 then
+    return string.sub(p, 1, e)
+  end
+  return string.sub(p, i + 1, e)
 end
 
 function M.dirname(p)
-  local d = string.match(p, "^(.*)/[^/]+/*$")
-  if d == nil or d == "" then
+  local e = #p
+  while e > 0 and string.byte(p, e) == 47 do
+    e -= 1
+  end
+  if e == 0 then
+    return "/"
+  end
+  local i = e
+  while i > 0 and string.byte(p, i) ~= 47 do
+    i -= 1
+  end
+  if i == 0 then
+    return "/"
+  end
+  local d = string.sub(p, 1, i - 1)
+  if d == "" then
     return "/"
   end
   return d

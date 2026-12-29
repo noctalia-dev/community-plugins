@@ -33,10 +33,10 @@ token=""
 err="$out/stderr"
 rc=0
 
-# Worst case 10 (update) + 2 * 10 (system) + 2 * 10 (Home Manager) + 3 * 3
-# (Flatpak) = 59 minutes, plus 30 seconds per call for timeout -k to kill what
-# ignores the TERM: 63 minutes; the service waits longer before it gives a run
-# up.
+# Worst case 10 (update) + 10 (tack) + 2 * 10 (system) + 2 * 10 (Home Manager) +
+# 2 * 5 (source for the new pins) + 3 * 3 (Flatpak) = 79 minutes, plus 30 seconds
+# per call for timeout -k to kill what ignores the TERM: 85 minutes; the service
+# waits longer before it gives a run up.
 . "$(dirname "$0")/lib.sh"
 resolve_dir
 
@@ -90,6 +90,9 @@ load_token() {
 # code of revisions not accepted yet, never get it.
 update_lock() {
 	(
+		# stale_lock reads the messages, git's among them.
+		LC_ALL=C
+		export LC_ALL
 		if [ -n "$token" ]; then
 			NIX_CONFIG="${NIX_CONFIG:+$NIX_CONFIG
 }extra-access-tokens = github.com=$token"
@@ -133,8 +136,11 @@ update_tack() {
 # Nix keeps going when it cannot ask an input for its latest revision: it warns,
 # uses what it knew before and exits with 0. Then the new lock proves nothing,
 # so this counts as a failure. By code, as the raw message contains the IP.
+# Only the messages for that fallback count (tarballs and forges, then git):
+# "unable to download" alone also stands before a retry that worked.
 stale_lock() {
-	grep -q 'unable to download' "$err" || return 1
+	grep -q -e 'using cached version' -e 'continuing with the most recent version' \
+		-e 'using expired cached ref' "$err" || return 1
 	if grep -q 'rate limit' "$err"; then
 		echo "fail lock rate-limit"
 	elif grep -q 'HTTP error 401' "$err"; then
@@ -238,7 +244,7 @@ if [ -n "$dir" ]; then
 			pinned=failed
 		fi
 	fi
-	# Nothing to update: same locks, same packages.
+	# Nothing to update: same locks, same packages, nothing to evaluate.
 	same=1
 	if [ -f "$dir/flake.lock" ] && ! cmp -s "$dir/flake.lock" "$out/new.lock"; then
 		same=0
@@ -246,13 +252,15 @@ if [ -n "$dir" ]; then
 	if tack_changed; then
 		same=0
 	fi
-	if [ "$packages" = 1 ] && [ "$locked" = ok ] && [ "$pinned" = ok ]; then
+	if [ "$packages" = 1 ] && [ "$locked" = ok ] && [ "$pinned" = ok ] && [ "$same" = 1 ]; then
+		for list in packages-old packages-new home-old home-new; do
+			echo '[]' >"$out/$list.json"
+		done
+	elif [ "$packages" = 1 ] && [ "$locked" = ok ] && [ "$pinned" = ok ]; then
 		[ -n "$cfg" ] || cfg=$(cat /proc/sys/kernel/hostname)
 		echo "step eval-old"
 		if ! evaluate old "$out/packages-old.json"; then
 			fail eval-old
-		elif [ "$same" = 1 ]; then
-			cp "$out/packages-old.json" "$out/packages-new.json"
 		else
 			echo "step eval-new"
 			if tack_changed && ! tack_tree; then
@@ -265,8 +273,6 @@ if [ -n "$dir" ]; then
 			echo "step home"
 			if ! evaluate old "$out/home-old.json" home; then
 				fail home
-			elif [ "$same" = 1 ]; then
-				cp "$out/home-old.json" "$out/home-new.json"
 			elif tack_changed && [ ! -d "$out/tree" ] && ! tack_tree; then
 				fail home
 			elif ! evaluate new "$out/home-new.json" home; then

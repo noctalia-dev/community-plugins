@@ -5,6 +5,7 @@
 -- Sessions with Remote Control on also carry bridgeSessionId, their claude.ai/code session id.
 -- Per-session details (title, current tool, cost, ...) come from the transcript via details.sh,
 -- re-read only when the transcript's mtime changes. Recently closed sessions come from recent.sh.
+local shared = require("./shared.luau")
 local PLUGIN = noctalia.pluginDir()
 local HOME = noctalia.getenv("HOME") or ""
 local DEFAULT_DIR = HOME .. "/.claude"
@@ -44,6 +45,22 @@ local ticks = 0
 local recentPending = false
 local localBridges = {} -- claude.ai/code session ids of Remote Control sessions running on this machine
 local remoteSeen = {} -- remote session id -> last status category (for notifications)
+
+-- Global because noctalia.notify names its handler. `target` is a local session's pid or a claude.ai URL.
+function onNotificationClick(_, target)
+  if type(target) == "string" then noctalia.runAsync({ "xdg-open", target }) return end
+  for _, s in ipairs(current) do
+    if s.pid == target then shared.focus(s) return end
+  end
+end
+
+local function notify(title, body, target)
+  noctalia.notify(title, body, {
+    actions = { { id = "default", label = "Open" } },
+    onAction = "onNotificationClick",
+    context = target,
+  })
+end
 
 local function cfg(key, fallback)
   local v = noctalia.getConfig(key)
@@ -123,18 +140,21 @@ local function saveAccounts()
   noctalia.writeFile(SAVED, noctalia.json.encode(dirs))
 end
 
+local function isConfigDir(dir)
+  return noctalia.fileExists(dir .. "/projects") or noctalia.fileExists(dir .. "/sessions")
+end
+
 -- Known accounts: the default dir, the `config_dirs` setting, config dirs inside the `workspace_dirs`
 -- folders, dirs seen before, and (async, via running.sh) the config dirs of running claude processes.
 local function discoverAccounts()
-  local added = addAccount(DEFAULT_DIR)
+  -- `claude remote-control` creates ~/.claude for temporary files even when CLAUDE_CONFIG_DIR is set.
+  local added = isConfigDir(DEFAULT_DIR) and addAccount(DEFAULT_DIR)
   for _, d in ipairs(cfg("config_dirs", {}) or {}) do added = addAccount(d) or added end
   for _, root in ipairs(cfg("workspace_dirs", {}) or {}) do
     root = normDir(root)
     for _, name in ipairs(root and noctalia.listDir(root) or {}) do
       local d = string.find(name, "/") and name or root .. "/" .. name
-      if noctalia.fileExists(d .. "/projects") or noctalia.fileExists(d .. "/sessions") then
-        added = addAccount(d) or added
-      end
+      if isConfigDir(d) then added = addAccount(d) or added end
     end
   end
   local saved = SAVED and noctalia.json.decode(noctalia.readFile(SAVED) or "")
@@ -263,8 +283,8 @@ local function publishElsewhere()
         local was = remoteSeen[r.id]
         if was and was ~= "need_input" and r.category == "need_input" and cfg("notify_waiting", true) then
           local multi = #accountList() > 1
-          noctalia.notify("Claude needs you (elsewhere)",
-            (multi and `[{a.label}] ` or "") .. r.title .. (r.needs ~= "" and (": " .. r.needs) or ""))
+          notify("Claude needs you (elsewhere)",
+            (multi and `[{a.label}] ` or "") .. r.title .. (r.needs ~= "" and (": " .. r.needs) or ""), r.url)
         end
         remoteSeen[r.id] = r.category or ""
       end
@@ -382,11 +402,11 @@ local function track(sessions)
     local t = tracked[s.pid]
     if t then
       if t.status ~= "waiting" and s.status == "waiting" and cfg("notify_waiting", true) then
-        noctalia.notify("Claude needs you", label(s) .. (s.waitingFor ~= "" and (": " .. s.waitingFor) or ""))
+        notify("Claude needs you", label(s) .. (s.waitingFor ~= "" and (": " .. s.waitingFor) or ""), s.pid)
       elseif t.status == "busy" and s.status == "idle" and cfg("notify_finished", true) and t.busySince then
         local took = s.since - t.busySince
         if took >= (tonumber(cfg("finished_min_minutes", 2)) or 2) * 60000 then
-          noctalia.notify("Claude finished", `{label(s)} · {dur(took)}`)
+          notify("Claude finished", `{label(s)} · {dur(took)}`, s.pid)
         end
       end
     else

@@ -535,6 +535,77 @@ local function lrcTime(ms, open, close)
   return open .. m .. ":" .. ss .. "." .. cc .. close
 end
 
+-- Join word segments into one line. Word-timed sources split CJK lyrics into
+-- single characters with no whitespace in the source; a " " between them turns
+-- 我带着 into 我 带 着 on screen (#1755). Space is inserted only when NEITHER
+-- side of the boundary is CJK / full-width (>= 3 UTF-8 bytes, same heuristic as
+-- charAdv). Latin text is unaffected: its segments already carry their spaces.
+local function isWide(c)
+  return c ~= nil and c ~= "" and #c >= 3 and c ~= " " and string.byte(c) >= 0xE0
+end
+-- Last / first visible UTF-8 glyph of a segment, trailing spaces skipped.
+local function lastGlyph(s)
+  local j = #s
+  while j > 0 and s:byte(j) == 0x20 do j = j - 1 end
+  if j == 0 then return nil end
+  local b = s:byte(j)
+  local len = 1
+  if b >= 0xF0 then len = 4 elseif b >= 0xE0 then len = 3 elseif b >= 0xC0 then len = 2 end
+  return s:sub(j - len + 1, j)
+end
+local function firstGlyph(s)
+  local i = 1
+  while i <= #s and s:byte(i) == 0x20 do i = i + 1 end
+  if i > #s then return nil end
+  local b = s:byte(i)
+  local len = 1
+  if b >= 0xF0 then len = 4 elseif b >= 0xE0 then len = 3 elseif b >= 0xC0 then len = 2 end
+  return s:sub(i, i + len - 1)
+end
+-- `texts` are the bare word strings (no <time> markers); `seps` are the raw
+-- separators found in the source between them (nil => nothing in the source).
+local function joinWords(texts, n, seps)
+  if n == 0 then return "" end
+  local out = { texts[1] }
+  local last = lastGlyph(texts[1])
+  for i = 2, n do
+    local cur = texts[i]
+    local first = firstGlyph(cur)
+    local src = seps and seps[i - 1] or nil
+    local srcSpace = (src ~= nil and src ~= "")
+      or texts[i - 1]:sub(-1) == " " or cur:sub(1, 1) == " "
+    if not srcSpace and not (isWide(last) or isWide(first)) then
+      out[#out + 1] = " "
+    end
+    out[#out + 1] = cur
+    local g = lastGlyph(cur)
+    if g ~= nil then last = g end
+  end
+  return table.concat(out)
+end
+lib.joinWords = joinWords
+
+-- Same join rule, for enhanced-LRC parts: each word carries a "<time>" marker
+-- that must not take part in the boundary test.
+local function joinWordsMarked(marks, texts, n, seps)
+  if n == 0 then return "" end
+  local out = { marks[1] .. texts[1] }
+  local last = lastGlyph(texts[1])
+  for i = 2, n do
+    local cur = texts[i]
+    local src = seps and seps[i - 1] or nil
+    local srcSpace = (src ~= nil and src ~= "")
+      or texts[i - 1]:sub(-1) == " " or cur:sub(1, 1) == " "
+    if not srcSpace and not (isWide(last) or isWide(firstGlyph(cur))) then
+      out[#out + 1] = " "
+    end
+    out[#out + 1] = marks[i] .. cur
+    local g = lastGlyph(cur)
+    if g ~= nil then last = g end
+  end
+  return table.concat(out)
+end
+
 -- Word rows in milliseconds (lrcmux shape: text/start/words[{text,start}]) to
 -- enhanced LRC. Rows without words come out as plain line-timed LRC.
 function lib.wordRowsToLrc(rows)
@@ -542,15 +613,20 @@ function lib.wordRowsToLrc(rows)
   for _, row in ipairs(rows or {}) do
     local words = row.words
     if type(words) == "table" and #words > 0 then
-      local parts = {}
+      local marks, texts, seps, k = {}, {}, {}, 0
       for _, w in ipairs(words) do
-        local t = trim(w.text or "")
+        local raw = w.text or ""
+        local t = trim(raw)
         if t ~= "" then
-          parts[#parts + 1] = lrcTime(w.start or 0, "<", ">") .. t
+          k = k + 1
+          texts[k] = t
+          marks[k] = lrcTime(w.start or 0, "<", ">")
+          -- the raw text keeps the source whitespace that trim() removed
+          if k > 1 and raw:sub(1, 1) == " " then seps[k - 1] = " " end
         end
       end
-      if #parts > 0 then
-        out[#out + 1] = lrcTime(row.start or 0, "[", "]") .. table.concat(parts, " ")
+      if k > 0 then
+        out[#out + 1] = lrcTime(row.start or 0, "[", "]") .. joinWordsMarked(marks, texts, k, seps)
       end
     elseif trim(row.text or "") ~= "" then
       out[#out + 1] = lrcTime(row.start or 0, "[", "]") .. trim(row.text)
@@ -568,18 +644,21 @@ function lib.yrcToLrc(yrc)
   for line in tostring(yrc or ""):gmatch("[^\r\n]+") do
     local ls, text = line:match("^%[(%d+),%d+%](.*)$")
     if ls then
-      local parts, k = {}, 0
+      local marks, texts, seps, k = {}, {}, {}, 0
       -- One gmatch pass instead of find(second marker) per word: the old
       -- double-find per marker measured 5.9 ms on a 6 KB yrc.
       for wstart, chunk in text:gmatch("%((%d+),%d+,%d+%)([^(]*)") do
-        if trim(chunk) ~= "" then
+        local t = trim(chunk)
+        if t ~= "" then
           k = k + 1
-          parts[k] = lrcTime(tonumber(wstart) or 0, "<", ">") .. trim(chunk)
+          texts[k] = t
+          marks[k] = lrcTime(tonumber(wstart) or 0, "<", ">")
+          if k > 1 and chunk:sub(1, 1) == " " then seps[k - 1] = " " end
         end
       end
       if k > 0 then
         n = n + 1
-        out[n] = lrcTime(tonumber(ls), "[", "]") .. table.concat(parts, " ", 1, k)
+        out[n] = lrcTime(tonumber(ls), "[", "]") .. joinWordsMarked(marks, texts, k, seps)
       end
     end
   end

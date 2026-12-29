@@ -31,7 +31,8 @@
     "workspace_axis": "Workspace axis",
     "workspaces": "Minimum workspaces",
     "workspaces_count": "Workspace count",
-    "workspaces_mode": "Workspace inventory"
+    "workspaces_mode": "Workspace inventory",
+    "cyclic_workspaces": "Cyclic workspaces"
   },
   "rescue": {
     "blind": "No display was reported. Every output was re-enabled.",

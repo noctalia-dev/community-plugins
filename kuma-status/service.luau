@@ -213,10 +213,42 @@ local function plain(s)
     return (s:gsub("[<>&]", " "))
 end
 
-local function toast(titleKey, list)
+local function downActions(cfg)
+    local actions = {}
+    if cfg.base ~= nil and K.openable(cfg.base) then
+        actions[#actions + 1] = { id = "open", label = tr("notify.action_open") }
+    end
+    if cfg.notify == "toast_blink" then
+        actions[#actions + 1] = { id = "stop_blink", label = tr("notify.action_stop_blink") }
+    end
+    return actions
+end
+
+local function toast(titleKey, list, cfg)
     local shown = plain(table.concat(list, ", ", 1, math.min(#list, MAX_NAMES)))
     if #list > MAX_NAMES then shown = shown .. " " .. tr("tooltip_more", { count = #list - MAX_NAMES }) end
-    noctalia.notify(tr(titleKey, { count = #list }), shown)
+    local actions = cfg ~= nil and downActions(cfg) or {}
+    if #actions == 0 then
+        noctalia.notify(tr(titleKey, { count = #list }), shown)
+        return
+    end
+    noctalia.notify(tr(titleKey, { count = #list }), shown, {
+        actions = actions,
+        onAction = "onKumaAction",
+        context = cfg.base or "",
+    })
+end
+
+-- context: the Kuma base URL the toast was raised for.
+function onKumaAction(id, context)
+    if id == "open" then
+        if type(context) == "string" and K.openable(context) and noctalia.commandExists("xdg-open") then
+            noctalia.runAsync({ "xdg-open", context .. "/dashboard" })
+        end
+    elseif id == "stop_blink" then
+        alertTs = nil
+        if last ~= nil then publish(table.unpack(last)) end
+    end
 end
 
 local function announceCerts(cfg, metrics)
@@ -242,7 +274,7 @@ local function announce(cfg, metrics)
     local ev = K.trackChanges(track, metrics, os.time())
     if cfg.notify == "off" then return end
     if #ev.down > 0 then
-        toast("notify.down", ev.down)
+        toast("notify.down", ev.down, cfg)
         if cfg.notify == "toast_blink" then alertTs = os.time() end
     end
     if #ev.restored > 0 then toast("notify.restored", ev.restored) end
@@ -557,6 +589,12 @@ function update()
     end
     local every = interval()
     if not inFlight and elapsed >= every or inFlight and elapsed >= every * 3 + 30 then refresh() end
+end
+
+-- Back from suspend: a request in flight never answers and the data is a sleep
+-- old. Push the counter past both limits so the next tick refreshes.
+function onResume()
+    elapsed = math.max(elapsed, interval() * 3 + 30)
 end
 
 -- Settings changed: drop every block and ask again.
