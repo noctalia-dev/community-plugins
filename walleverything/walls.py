@@ -34,6 +34,7 @@ import os
 import random
 import re
 import shutil
+import signal
 import struct
 import subprocess
 import sys
@@ -1253,6 +1254,13 @@ def on_cancel(_sig, _frame):
     raise Cancelled()
 
 
+def watch_cancel(path):
+    """The service cancels a job by creating its --cancel-file. Interrupts our own main thread, at any step."""
+    while not os.path.exists(path):
+        time.sleep(0.2)
+    signal.pthread_kill(threading.main_thread().ident, signal.SIGTERM)
+
+
 def run_ffmpeg(argv, duration, tmp):
     """Runs ffmpeg with -progress on stdout, writes progress; SIGTERM (Cancelled) stops it and removes tmp."""
     proc = subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -1308,13 +1316,17 @@ def cmd_optimize():
     """Re-encode --path for a --width x --height screen (cover), optionally at --fps, with --codec/--encoder/--crf.
     Without --force a file that needs nothing (no smaller size, no lower fps, already 8-bit H.264/HEVC) is
     left as it is (skipped). The source is the kept original when the file was optimized before."""
-    import signal
-    signal.signal(signal.SIGTERM, on_cancel)  # the service cancels with SIGTERM, at any step
+    signal.signal(signal.SIGTERM, on_cancel)  # from watch_cancel, or the service's job timeout
     try:
+        if ARGS.cancel_file:
+            threading.Thread(target=watch_cancel, args=(ARGS.cancel_file,), daemon=True).start()
         optimize()
     except Cancelled:
         write_progress(state="cancelled")
         out({"ok": False, "error": "cancelled"})
+    finally:
+        if ARGS.cancel_file and os.path.exists(ARGS.cancel_file):
+            os.remove(ARGS.cancel_file)
 
 
 def optimize():
@@ -1456,6 +1468,7 @@ def main():
     p.add_argument("--quality", default="4k", choices=["4k", "hd"])
     p.add_argument("--item", default="{}")
     p.add_argument("--progress", default="")
+    p.add_argument("--cancel-file", dest="cancel_file", default="")  # optimize: stop when it appears
     p.add_argument("--out", default="")
     p.add_argument("--seconds", type=float, default=5)
     p.add_argument("--fps", type=int, default=None)  # frames: 10 when not given; optimize: 0 = keep

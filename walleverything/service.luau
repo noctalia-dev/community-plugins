@@ -47,12 +47,11 @@ local KILL_SCRIPT = 'if [ -f "$1" ]; then p=$(cat "$1"); '
 
 -- walls.py optimize writes its progress here; the panel reads it while a job runs.
 local OPT_PROGRESS_FILE = CACHE_DIR .. "/optimize.json"
-local OPT_PID_FILE = RUN_DIR .. "/optimize.pid"
 local OPT_TIMEOUT_MS = 4 * 3600 * 1000
--- Kill the optimize helper in pid file $1 if it still is python (it stops its ffmpeg and removes the
--- half-written file on SIGTERM).
-local KILL_OPT_SCRIPT = 'if [ -f "$1" ]; then p=$(cat "$1"); '
-  .. 'case "$(cat "/proc/$p/comm" 2>/dev/null)" in python*) kill "$p" 2>/dev/null;; esac; fi'
+-- Cancel an optimize job by creating its cancel file ($1 = dir, $2 = file). The helper watches for the
+-- file and stops itself (and its ffmpeg): no pid is recorded or signalled, so no other process can be
+-- hit. The name is unique per job, so a late cancel cannot stop the next job either.
+local CANCEL_OPT_SCRIPT = 'mkdir -p "$1" && : > "$2"'
 -- Game mode probe. $1 = 1: look for Steam game scopes (steam-launch-wrapper puts every game,
 -- Proton included, in app-steam-app<id>-<pid>.scope); $2 = 1: report free video memory (MiB,
 -- NVIDIA through nvidia-smi, AMD through sysfs); then process names to look for (pgrep -x).
@@ -90,6 +89,7 @@ local lastGameCheckMs = 0
 -- Optimization jobs: { path, params, outputs? } waiting; optJob = the running one
 local optQueue = {}
 local optJob = nil
+local optJobCount = 0 -- makes the cancel file names unique
 local gameCheck -- defined with the game mode below, called from update()
 local lastRotationMs = 0
 local available = noctalia.commandExists("mpvpaper")
@@ -544,6 +544,10 @@ end
 
 local runNextOptimize
 
+local function stopOptimizeHelper(job)
+  noctalia.runAsync({ "sh", "-c", CANCEL_OPT_SCRIPT, "walleverything", RUN_DIR, job.cancelFile })
+end
+
 local function optimizeDone(job, res)
   optJob = nil
   if job.interrupted then -- stopped by game mode, back at the head of the queue
@@ -582,17 +586,16 @@ runNextOptimize = function()
     return runNextOptimize()
   end
   optJob = job
+  optJobCount += 1
+  job.cancelFile = `{RUN_DIR}/optimize-{noctalia.nowMs()}-{optJobCount}.cancel`
   local p = job.params or {}
-  local argv = { "sh", "-c", 'pid="$1"; shift; echo $$ > "$pid"; exec "$@"', "walleverything", OPT_PID_FILE }
-  for _, a in ipairs(helperArgs("optimize")) do
-    table.insert(argv, a)
-  end
+  local argv = helperArgs("optimize")
   local function add(...)
     for _, a in ipairs({ ... }) do
       table.insert(argv, tostring(a))
     end
   end
-  add("--path", job.path, "--progress", OPT_PROGRESS_FILE)
+  add("--path", job.path, "--progress", OPT_PROGRESS_FILE, "--cancel-file", job.cancelFile)
   add("--width", math.max(0, math.floor(tonumber(p.width) or 0)), "--height", math.max(0, math.floor(tonumber(p.height) or 0)))
   add("--fps", math.max(0, math.floor(tonumber(p.fps) or 0)))
   add("--crf", math.clamp(math.floor(tonumber(p.crf) or 20), 10, 40))
@@ -639,7 +642,7 @@ local function cancelOptimize(path)
   end
   if optJob and (path == nil or optJob.path == path) then
     optJob.cancelled = true
-    noctalia.runAsync({ "sh", "-c", KILL_OPT_SCRIPT, "walleverything", OPT_PID_FILE })
+    stopOptimizeHelper(optJob)
   end
   publishOptimize()
 end
@@ -682,7 +685,7 @@ local function suspendPlayers(reason)
   if optJob then -- starts over once the game is gone
     optJob.interrupted = true
     table.insert(optQueue, 1, { path = optJob.path, params = optJob.params, quiet = optJob.quiet })
-    noctalia.runAsync({ "sh", "-c", KILL_OPT_SCRIPT, "walleverything", OPT_PID_FILE })
+    stopOptimizeHelper(optJob)
   end
   publish()
   publishOptimize()
@@ -853,7 +856,7 @@ end
 
 function onExit()
   if optJob then
-    noctalia.runAsync({ "sh", "-c", KILL_OPT_SCRIPT, "walleverything", OPT_PID_FILE })
+    stopOptimizeHelper(optJob)
   end
   -- Detached kills (no callback) so they finish after this VM is gone; give the
   -- outputs their Noctalia wallpaper back in case only the plugin is being disabled.
