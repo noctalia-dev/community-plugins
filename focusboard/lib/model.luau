@@ -216,9 +216,9 @@ function Model.countdownStyle(urgency)
         }
     elseif urgency == "soon" then
         return {
-            fill = "warning/0.20",
-            border = "warning/0.50",
-            text = "warning",
+            fill = "#F6AD552E",
+            border = "#F6AD5580",
+            text = "#F6AD55",
         }
     end
     return {
