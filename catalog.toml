@@ -1134,16 +1134,22 @@ rev = "12e0501c445c2bd44033e31b7e4b5feeec76ba55"
 [[plugin]]
 id = "icefish/phone-connect"
 name = "Phone Connect"
-version = "0.2.3"
-updated_at = 1796530365
+version = "0.3.0"
+updated_at = 1798553165
 added_at = 1785500232
 author = "icefish"
 license = "MIT"
 icon = "devices"
-description = "Control paired phones via KDE Connect — battery, ring, ping, share, clipboard, pairing."
+description = "Messages, contacts, phone notifications and device controls through KDE Connect."
 deprecated = false
-plugin_api = 16
+plugin_api = 24
 tags = ["bar", "panel", "service", "media"]
+
+[[plugin.release]]
+plugin_api = 16
+version = "0.2.3"
+updated_at = 1796530365
+rev = "6375868ac7b8b4f639323c901b3a20aef21993f4"
 
 [[plugin]]
 id = "nilsonlinux/rss-notifier"
@@ -1876,8 +1882,8 @@ tags = ["bar", "shortcut", "wallpaper"]
 [[plugin]]
 id = "raycursive/niri-displays"
 name = "Niri Displays"
-version = "0.6.0"
-updated_at = 1798548654
+version = "0.6.1"
+updated_at = 1798553059
 added_at = 1786903345
 author = "raycursive"
 license = "MIT"
@@ -2040,8 +2046,8 @@ tags = ["bar", "panel", "system", "hardware", "indicator", "utility"]
 [[plugin]]
 id = "raycursive/discord-voice"
 name = "Discord Voice"
-version = "0.3.3"
-updated_at = 1792983494
+version = "0.4.0"
+updated_at = 1798553021
 added_at = 1786971293
 author = "raycursive"
 license = "MIT"
@@ -2506,8 +2512,8 @@ tags = ["hyprland", "animation", "theming", "panel", "bar"]
 [[plugin]]
 id = "mellotanica/launcher-pass"
 name = "Launcher pass"
-version = "2.8.0"
-updated_at = 1797287558
+version = "2.8.1"
+updated_at = 1798553099
 added_at = 1788118014
 author = "Marco Melletti"
 license = "MIT"
@@ -3534,8 +3540,8 @@ tags = ["ai", "wallpaper", "desktop"]
 [[plugin]]
 id = "nilsonlinux/world-radio"
 name = "World Radio"
-version = "1.4.1"
-updated_at = 1797262844
+version = "1.4.2"
+updated_at = 1798553084
 added_at = 1789561212
 author = "Nilsonlinux"
 license = "MIT"
