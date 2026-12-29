@@ -7,7 +7,7 @@ It can show a glyph of your choice or hide it, hide the default mode, or rename 
 
 | Field   | Value                                       |
 | ---     | ---                                         |
-| ID      | `ismay/sway-mode`                           |
+| ID      | `unmaintained/sway-mode`                    |
 | Entries | Bar widget: `sway-mode`; service: `service` |
 
 ## Usage

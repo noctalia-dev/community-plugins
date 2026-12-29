@@ -7,7 +7,7 @@ It can show different glyphs and colors depending on whether the scratchpad is e
 
 | Field   | Value                                             |
 | ---     | ---                                               |
-| ID      | `ismay/sway-scratchpad`                           |
+| ID      | `unmaintained/sway-scratchpad`                    |
 | Entries | Bar widget: `sway-scratchpad`; service: `service` |
 
 ## Usage

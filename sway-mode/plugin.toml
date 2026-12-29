@@ -1,13 +1,14 @@
-id = "ismay/sway-mode"
+id = "unmaintained/sway-mode"
 name = "Sway Mode"
 version = "1.0.0"
 plugin_api = 24
-author = "ismay"
+author = "unmaintained"
 license = "MIT"
 icon = "square-letter-m"
 description = "Displays the current Sway mode."
 tags = ["bar", "sway", "indicator"]
 dependencies = ["sway", "swaymsg"]
+deprecated = true
 
 [[widget]]
 id = "sway-mode"

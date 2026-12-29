@@ -7,7 +7,7 @@ The plugin monitors keyboard LED events and keeps the displayed states synchroni
 
 | Field   | Value                                            |
 | ------- | ------------------------------------------------ |
-| ID      | `ismay/keyboard-state`                           |
+| ID      | `unmaintained/keyboard-state`                    |
 | Entries | Bar widget: `keyboard-state`; service: `service` |
 
 ## Usage

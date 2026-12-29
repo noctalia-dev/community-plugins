@@ -11,7 +11,7 @@ You can also choose to hide the indicator when playback is stopped.
 
 | Field   | Value                                               |
 | ------- | --------------------------------------------------- |
-| ID      | `ismay/media-player-icon`                           |
+| ID      | `unmaintained/media-player-icon`                    |
 | Entries | Bar widget: `media-player-icon`; service: `service` |
 
 ## Usage
