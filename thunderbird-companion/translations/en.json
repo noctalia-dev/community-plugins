@@ -4,7 +4,11 @@
     "launch_failed": "Could not launch Thunderbird",
     "new_mail": "New mail",
     "new_mail_body": "{sender}: {subject}",
-    "setup_failed": "Could not start bridge setup"
+    "setup_failed": "Could not start bridge setup",
+    "trash_destination": "Couldn’t identify a single Trash folder for this account.",
+    "trash_read_only": "You can’t move messages out of this folder.",
+    "trash_source": "Couldn’t find the folder containing this message.",
+    "trash_unavailable": "Move to Trash is unavailable. Refresh the panel and try again."
   },
   "panel": {
     "archive": "Archive",
@@ -42,6 +46,9 @@
     "status_stale": "Last snapshot is stale",
     "status_thunderbird_missing": "Thunderbird command not found",
     "title": "Thunderbird",
+    "trash": "Move to Trash",
+    "trash_update": "Move to Trash needs an update",
+    "trash_update_body": "Update the companion to use Move to Trash. To keep your current version, turn off “Replace Open with Move to Trash” in settings.",
     "unknown_folder": "Unknown folder",
     "unknown_sender": "Unknown sender",
     "unread": {
@@ -62,6 +69,10 @@
     "notify_new": {
       "description": "Show Noctalia notifications when new unread messages appear. Disabled by default to avoid duplicating Thunderbird notifications.",
       "label": "Notify about new mail"
+    },
+    "show_trash": {
+      "description": "Click the message text to open it. Move to Trash uses the account’s Trash folder.",
+      "label": "Replace Open with Move to Trash"
     },
     "thunderbird_command": {
       "description": "Command used to launch Thunderbird. Change this for a wrapper or non-standard installation.",

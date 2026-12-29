@@ -19,10 +19,11 @@ local function trim(value)
   return noctalia.string.trim(tostring(value or ""))
 end
 
-local function send_command(op, id)
+local function send_command(op, id, trash_key)
   command_seq += 1
   local command = {
     op = op,
+    trashKey = trash_key,
     seq = tostring(os.time()) .. "-panel-" .. tostring(command_seq),
   }
   if id ~= nil then
@@ -41,6 +42,9 @@ local function status_details()
   end
   if status == "setup_required" then
     return noctalia.tr("panel.status_setup_required"), "warning"
+  end
+  if status == "trash_update" then
+    return noctalia.tr("panel.trash_update"), "warning"
   end
   if status == "bridge_incompatible" then
     return noctalia.tr("panel.status_bridge_incompatible"), "warning"
@@ -91,8 +95,27 @@ local function message_location(message)
   return #parts > 0 and table.concat(parts, " · ") or noctalia.tr("panel.unknown_folder")
 end
 
-local function message_row(message)
+local function message_row(message, show_trash)
   local id = tonumber(message.id)
+  local function action(op, glyph)
+    local enabled = id ~= nil and (op ~= "trash" or (snapshot.status == "online" and message.trashKey ~= nil))
+    return ui.button({
+      glyph = glyph,
+      variant = "ghost",
+      controlSize = "sm",
+      tooltip = noctalia.tr("panel." .. op),
+      enabled = enabled,
+      onClick = function()
+        if enabled then
+          send_command(op, id, op == "trash" and message.trashKey or nil)
+        end
+      end,
+    })
+  end
+
+  local reply = action("reply", "arrow-back-up")
+  local read = action("mark_read", "check")
+  local archive = action("archive", "archive")
   local subject = trim(message.subject)
   local author = trim(message.author)
 
@@ -140,58 +163,8 @@ local function message_row(message)
       }),
     }),
     ui.column({ gap = 3 }, {
-      ui.row({ gap = 3 }, {
-        ui.button({
-          glyph = "external-link",
-          variant = "ghost",
-          controlSize = "sm",
-          tooltip = noctalia.tr("panel.open_message"),
-          enabled = id ~= nil,
-          onClick = function()
-            if id ~= nil then
-              send_command("open_message", id)
-            end
-          end,
-        }),
-        ui.button({
-          glyph = "arrow-back-up",
-          variant = "ghost",
-          controlSize = "sm",
-          tooltip = noctalia.tr("panel.reply"),
-          enabled = id ~= nil,
-          onClick = function()
-            if id ~= nil then
-              send_command("reply", id)
-            end
-          end,
-        }),
-      }),
-      ui.row({ gap = 3 }, {
-        ui.button({
-          glyph = "check",
-          variant = "ghost",
-          controlSize = "sm",
-          tooltip = noctalia.tr("panel.mark_read"),
-          enabled = id ~= nil,
-          onClick = function()
-            if id ~= nil then
-              send_command("mark_read", id)
-            end
-          end,
-        }),
-        ui.button({
-          glyph = "archive",
-          variant = "ghost",
-          controlSize = "sm",
-          tooltip = noctalia.tr("panel.archive"),
-          enabled = id ~= nil,
-          onClick = function()
-            if id ~= nil then
-              send_command("archive", id)
-            end
-          end,
-        }),
-      }),
+      ui.row({ gap = 3 }, show_trash and { reply, read } or { action("open_message", "external-link"), reply }),
+      ui.row({ gap = 3 }, show_trash and { archive, action("trash", "trash") } or { read, archive }),
     }),
   })
 end
@@ -204,11 +177,11 @@ local function connection_callout()
 
   local never_connected = (tonumber(snapshot.receivedAt) or 0) <= 0
   local setup_status = tostring(snapshot.setupStatus or "idle")
-  local bridge_incompatible = status == "bridge_incompatible"
+  local update_needed = status == "bridge_incompatible" or status == "trash_update"
   local setup_possible = status ~= "thunderbird_missing"
     and (
       status == "setup_required"
-      or bridge_incompatible
+      or update_needed
       or never_connected
       or setup_status ~= "idle"
     )
@@ -227,9 +200,10 @@ local function connection_callout()
   elseif failed then
     title = noctalia.tr("panel.setup_error_title")
     body = trim(snapshot.setupError) ~= "" and snapshot.setupError or noctalia.tr("panel.setup_body")
-  elseif bridge_incompatible then
+  elseif update_needed then
     title = noctalia.tr("panel.bridge_incompatible_title")
-    body = noctalia.tr("panel.bridge_incompatible_body")
+    body = status == "trash_update" and noctalia.tr("panel.trash_update_body")
+      or noctalia.tr("panel.bridge_incompatible_body")
   elseif setup_possible then
     title = noctalia.tr("panel.setup_title")
     body = noctalia.tr("panel.setup_body")
@@ -277,7 +251,7 @@ local function connection_callout()
       text = failed
         and noctalia.tr("panel.retry_setup")
         or (
-          bridge_incompatible
+          update_needed
             and noctalia.tr("panel.update_bridge")
             or noctalia.tr("panel.setup_bridge")
         ),
@@ -346,9 +320,10 @@ render = function()
   elseif #messages == 0 then
     table.insert(body, ui.box({ flexGrow = 1 }))
   else
+    local show_trash = noctalia.getConfig("show_trash") == true
     local rows = {}
     for _, message in ipairs(messages) do
-      table.insert(rows, message_row(message))
+      table.insert(rows, message_row(message, show_trash))
     end
     table.insert(body, ui.scroll({ gap = 7, flexGrow = 1 }, rows))
   end

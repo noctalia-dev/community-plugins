@@ -5,6 +5,7 @@
 -- host writes mailbox metadata to a private state directory; this service
 -- publishes that snapshot for the widget/panel and writes validated commands.
 
+local LEGACY_BRIDGE_VERSION = "0.1.0"
 local STALE_AFTER_MS = 150000
 local CONNECTION_STALE_AFTER_SECONDS = 15
 local MAX_SEEN_MESSAGES = 500
@@ -235,6 +236,17 @@ local function refresh_action_result()
   local result = decode_file(ACTION_RESULT_PATH)
   if type(result) == "table" and result.ok == false then
     local message = trim(result.error)
+    if result.op == "trash" then
+      local errors = {
+        missing_source = "notify.trash_source",
+        invalid_destination = "notify.trash_destination",
+        read_only = "notify.trash_read_only",
+        stale_message = "notify.trash_unavailable",
+      }
+      if errors[message] then
+        message = noctalia.tr(errors[message])
+      end
+    end
     state.error = message
     noctalia.notifyError(
       noctalia.tr("notify.command_failed"),
@@ -261,6 +273,10 @@ local function refresh_bridge_error()
   end
 end
 
+local function supports_bridge_version(version, required_version)
+  return version == required_version or version == LEGACY_BRIDGE_VERSION
+end
+
 local function bridge_version_status()
   local required = decode_file(BRIDGE_VERSION_PATH)
   local installed = decode_file(INSTALLED_VERSION_PATH)
@@ -278,7 +294,7 @@ local function bridge_version_status()
   local compatible = manifest_exists
     and host_exists
     and required_version ~= ""
-    and required_version == installed_version
+    and supports_bridge_version(installed_version, required_version)
     and required_protocol ~= nil
     and required_protocol == installed_protocol
     and required_extension_id == EXTENSION_ID
@@ -288,7 +304,7 @@ local function bridge_version_status()
   return compatible, detected, installed_version, required_version
 end
 
-local function bridge_connection_active()
+local function bridge_connection_status()
   local connection = decode_file(CONNECTION_PATH)
   if type(connection) ~= "table" or tonumber(connection.schemaVersion) ~= 1 then
     return false
@@ -296,25 +312,29 @@ local function bridge_connection_active()
   local heartbeat_at = tonumber(connection.heartbeatAt) or 0
   local heartbeat_seconds = math.floor(heartbeat_at / 1000)
   local age_seconds = os.time() - heartbeat_seconds
-  return heartbeat_seconds > 0
+  local active = heartbeat_seconds > 0
     and age_seconds >= 0
     and age_seconds <= CONNECTION_STALE_AFTER_SECONDS
+  -- The 0.1.0 host didn't report the running extension's version.
+  return active, connection.extensionVersion or LEGACY_BRIDGE_VERSION
 end
 
 local function update_status()
   local compatible, detected, installed_version, required_version = bridge_version_status()
+  local connected, extension_version = bridge_connection_status()
   state.bridgeInstalled = compatible
   state.bridgeDetected = detected
-  state.bridgeConnected = bridge_connection_active()
+  state.bridgeConnected = connected
   state.bridgeVersion = installed_version
   state.requiredBridgeVersion = required_version
   state.thunderbirdAvailable = command_available()
   if state.xpiPath == "" and noctalia.fileExists(DEFAULT_XPI_PATH) then
     state.xpiPath = DEFAULT_XPI_PATH
   end
-  if state.bridgeInstalled and state.xpiPath ~= "" and state.setupStatus == "idle" then
+  local package_ready = compatible and installed_version == required_version and state.xpiPath ~= ""
+  if package_ready and state.setupStatus == "idle" then
     state.setupStatus = "ready"
-  elseif not state.bridgeInstalled and state.setupStatus == "ready" then
+  elseif not package_ready and state.setupStatus == "ready" then
     state.setupStatus = "idle"
   end
 
@@ -322,8 +342,11 @@ local function update_status()
   local fresh = last_seen > 0 and now_ms() - last_seen <= STALE_AFTER_MS
   if not state.thunderbirdAvailable then
     state.status = "thunderbird_missing"
-  elseif not state.bridgeInstalled then
+  elseif not compatible or (connected and not supports_bridge_version(extension_version, required_version)) then
     state.status = state.bridgeDetected and "bridge_incompatible" or "setup_required"
+  elseif noctalia.getConfig("show_trash") == true
+    and (installed_version == LEGACY_BRIDGE_VERSION or (connected and extension_version == LEGACY_BRIDGE_VERSION)) then
+    state.status = "trash_update"
   elseif state.bridgeConnected and fresh then
     state.status = "online"
   elseif state.bridgeConnected and last_seen > 0 then
@@ -356,6 +379,7 @@ local function queue_bridge_command(command)
     mark_read = true,
     mark_all_read = true,
     archive = true,
+    trash = true,
     compose = true,
     reply = true,
     refresh = true,
@@ -368,7 +392,21 @@ local function queue_bridge_command(command)
     op = command.op,
     seq = command.seq or next_command_seq(),
   }
-  if command.op == "open_message"
+  if command.op == "trash" then
+    if state.status == "online" and noctalia.getConfig("show_trash") == true then
+      for _, message in ipairs(state.messages) do
+        if message.id == command.id and message.trashKey and message.trashKey == command.trashKey then
+          encoded_command.id = message.id
+          encoded_command.trashKey = message.trashKey
+          encoded_command.expiresAt = math.floor(noctalia.nowMs()) + 15000
+          break
+        end
+      end
+    end
+    if not encoded_command.trashKey then
+      return false, noctalia.tr("notify.trash_unavailable")
+    end
+  elseif command.op == "open_message"
     or command.op == "mark_read"
     or command.op == "archive"
     or command.op == "reply"
@@ -571,7 +609,7 @@ function onIpc(event, payload)
     handle_command({ op = "setup", seq = next_command_seq() })
   elseif event == "cmd" and payload then
     local ok, command = pcall(noctalia.json.decode, payload)
-    if ok and type(command) == "table" then
+    if ok and type(command) == "table" and command.op ~= "trash" then
       command.seq = command.seq or next_command_seq()
       handle_command(command)
     end
