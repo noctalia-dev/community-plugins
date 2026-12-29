@@ -16,6 +16,7 @@ import time
 import tomllib
 from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timedelta, timezone
+from http.client import HTTPException
 from pathlib import Path
 from typing import Any
 from urllib.error import HTTPError, URLError
@@ -30,8 +31,11 @@ TOKEN_PATH = Path.home() / ".cache/spotify-player/user_client_token.json"
 COVER_CACHE = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "noctalia-spotify" / "covers"
 COVER_LIMIT_BYTES = 100 * 1024 * 1024
 COVER_MAX_AGE_SECONDS = 30 * 24 * 60 * 60
+PLAYLIST_COVER_MAX_AGE_SECONDS = 60 * 60
 RATE_LIMIT_PATH = COVER_CACHE.parent / "rate-limit.json"
 DEVICE_WAIT_SECONDS = 30.0
+SEARCH_LIMIT = 10
+SPOTIFY_TYPES = ("track", "album", "playlist")
 
 
 def rate_limit_deadline(new_deadline: float = 0.0) -> float:
@@ -93,7 +97,18 @@ def notify(summary: str, body: str) -> None:
 
 
 def display(value: Any) -> str:
-    return str(value).replace("\t", " ").replace("\n", " ").strip()
+    if not isinstance(value, str):
+        return ""
+    return value.replace("\t", " ").replace("\n", " ").replace("\r", " ").strip()
+
+
+def valid_spotify_id(value: Any) -> bool:
+    return isinstance(value, str) and value.isascii() and value.isalnum()
+
+
+def validate_type(kind: str) -> None:
+    if kind not in SPOTIFY_TYPES:
+        raise SpotifyApiError(400, "Invalid Spotify type. Use track, album, or playlist.")
 
 
 def token_expiring(token: dict[str, Any]) -> bool:
@@ -238,21 +253,28 @@ def api_request(
         raise SpotifyApiError(0, f"Could not reach Spotify: {error.reason}") from error
 
 
-def cache_cover(album_id: str, image_url: str) -> str | None:
-    if not album_id.isalnum() or not image_url.startswith("https://"):
+def cache_cover(kind: str, item_id: str, image_url: str) -> str | None:
+    if not valid_spotify_id(item_id) or not image_url.startswith("https://"):
         return None
-    COVER_CACHE.mkdir(parents=True, exist_ok=True)
-    destination = COVER_CACHE / f"{album_id}-{hashlib.sha256(image_url.encode()).hexdigest()[:16]}.webp"
+    url_key = hashlib.sha256(image_url.encode()).hexdigest()[:16]
+    destination = COVER_CACHE / f"{kind}-{item_id}-{url_key}.webp"
     try:
-        os.utime(destination, None)
-        return str(destination)
+        if kind == "playlist":
+            # Playlist image URLs are temporary. Reuse without extending the
+            # lifetime of the file on every read.
+            if time.time() - destination.stat().st_mtime <= PLAYLIST_COVER_MAX_AGE_SECONDS:
+                return str(destination)
+        else:
+            os.utime(destination, None)
+            return str(destination)
     except FileNotFoundError:
         pass
     except OSError:
         return None
 
-    request = Request(image_url, headers={"Accept": "image/webp,image/*"})
     try:
+        COVER_CACHE.mkdir(parents=True, exist_ok=True)
+        request = Request(image_url, headers={"Accept": "image/webp,image/*"})
         with urlopen(request, timeout=15) as response:
             content = response.read(2 * 1024 * 1024 + 1)
         if not content or len(content) > 2 * 1024 * 1024:
@@ -262,21 +284,29 @@ def cache_cover(album_id: str, image_url: str) -> str | None:
             temporary_path = Path(temporary.name)
         temporary_path.replace(destination)
         return str(destination)
-    except (HTTPError, URLError, OSError):
+    except HTTPError as error:
+        error.close()
+        return None
+    except (HTTPException, OSError, ValueError):
         return None
 
 
 def prune_cover_cache() -> None:
-    if not COVER_CACHE.exists():
+    try:
+        paths = list(COVER_CACHE.iterdir())
+    except OSError:
         return
     now = time.time()
     sized = []
-    for path in COVER_CACHE.iterdir():
+    for path in paths:
         try:
             metadata = path.stat()
             if not stat.S_ISREG(metadata.st_mode):
                 continue
-            if now - metadata.st_mtime > COVER_MAX_AGE_SECONDS:
+            max_age = (
+                PLAYLIST_COVER_MAX_AGE_SECONDS if path.name.startswith("playlist-") else COVER_MAX_AGE_SECONDS
+            )
+            if now - metadata.st_mtime > max_age:
                 path.unlink()
                 continue
             sized.append((metadata.st_mtime, metadata.st_size, path))
@@ -296,68 +326,84 @@ def prune_cover_cache() -> None:
             pass
 
 
-def search(query: str) -> list[dict[str, str]]:
+def artist_names(value: Any) -> str:
+    if not isinstance(value, list):
+        return ""
+    names = (display(artist.get("name")) for artist in value if isinstance(artist, dict))
+    return ", ".join(name for name in names if name)
+
+
+def cover_url(value: Any) -> str | None:
+    if isinstance(value, list):
+        for image in value:
+            url = image.get("url") if isinstance(image, dict) else None
+            if isinstance(url, str) and url.startswith("https://"):
+                return url
+    return None
+
+
+def search(query: str, kind: str = "track") -> list[dict[str, str]]:
+    validate_type(kind)
+    if not query.strip():
+        raise SpotifyApiError(400, "Enter a Spotify search term.")
     response = api_request(
         "GET",
         "/search",
-        query={"q": query, "type": "track", "limit": "10"},
+        query={"q": query, "type": kind, "limit": str(SEARCH_LIMIT)},
     )
-    selected_tracks: list[dict[str, Any]] = []
-    selected_albums: set[str] = set()
-    for track in response.get("tracks", {}).get("items", []):
-        if not isinstance(track, dict):
-            continue
-        album = track.get("album")
-        track_id = track.get("id")
-        album_id = album.get("id") if isinstance(album, dict) else None
-        if (
-            not isinstance(track_id, str)
-            or not track_id
-            or not isinstance(album_id, str)
-            or not album_id
-            or album_id in selected_albums
-        ):
-            continue
-        selected_tracks.append(track)
-        selected_albums.add(album_id)
-        if len(selected_tracks) == 10:
-            break
-
-    covers: dict[str, tuple[str, str]] = {}
-    for track in selected_tracks:
-        album = track["album"]
-        album_id = album["id"]
-        images = album.get("images") or []
-        if images:
-            image_url = images[0].get("url")
-            if isinstance(image_url, str):
-                covers[album_id] = (album_id, image_url)
-
-    with ThreadPoolExecutor(max_workers=4) as executor:
-        cover_paths = dict(
-            zip(covers, executor.map(lambda pair: cache_cover(*pair), covers.values()))
-        )
+    page = response.get(f"{kind}s") if isinstance(response, dict) else response
+    if not isinstance(page, dict) and page is not None:
+        raise SpotifyApiError(502, "Spotify returned an invalid search response.")
+    items = page.get("items") if page is not None else None
+    if items is None:
+        items = []
+    if not isinstance(items, list):
+        raise SpotifyApiError(502, "Spotify returned an invalid search response.")
 
     results: list[dict[str, str]] = []
-    for track in selected_tracks:
-        album = track["album"]
-        album_id = album["id"]
-        artists = ", ".join(
-            display(artist.get("name", ""))
-            for artist in track.get("artists", [])
-            if isinstance(artist, dict) and artist.get("name")
-        )
-        result = {
-            "id": track["id"],
-            "title": display(track.get("name", "Unknown track")),
-            "subtitle": " — ".join(
-                part for part in (artists, display(album.get("name", ""))) if part
-            ),
-        }
-        cover_path = cover_paths.get(album_id)
-        if cover_path:
-            result["icon"] = cover_path
+    selected_albums: set[str] = set()
+    covers: list[tuple[dict[str, str], str, str, str]] = []
+    for item in items:
+        if not isinstance(item, dict):
+            continue
+        item_id = item.get("id")
+        title = display(item.get("name"))
+        if not valid_spotify_id(item_id) or not title:
+            continue
+
+        art_kind, art_id, art = kind, item_id, item
+        if kind == "track":
+            album = item.get("album")
+            album_id = album.get("id") if isinstance(album, dict) else None
+            if not valid_spotify_id(album_id) or album_id in selected_albums:
+                continue
+            selected_albums.add(album_id)
+            art_kind, art_id, art = "album", album_id, album
+            subtitle = " — ".join(
+                part for part in (artist_names(item.get("artists")), display(album.get("name"))) if part
+            )
+        elif kind == "album":
+            subtitle = artist_names(item.get("artists"))
+        else:
+            owner = item.get("owner")
+            subtitle = display(owner.get("display_name")) if isinstance(owner, dict) else ""
+
+        result = {"id": f"{kind}:{item_id}", "title": title, "subtitle": subtitle}
         results.append(result)
+        if image_url := cover_url(art.get("images")):
+            covers.append((result, art_kind, art_id, image_url))
+        if len(results) == SEARCH_LIMIT:
+            break
+
+    if covers:
+        with ThreadPoolExecutor(max_workers=4) as executor:
+            pending = [
+                (result, executor.submit(cache_cover, art_kind, art_id, image_url))
+                for result, art_kind, art_id, image_url in covers
+            ]
+            for result, future in pending:
+                if path := future.result():
+                    result["icon"] = path
     prune_cover_cache()
     return results
 
@@ -412,32 +458,34 @@ def ensure_playback_device() -> str | None:
     return None
 
 
-def play(track_id: str) -> None:
-    if not track_id.isalnum():
-        raise SpotifyApiError(400, "Invalid Spotify track identifier.")
+def play(kind: str, item_id: str) -> None:
+    validate_type(kind)
+    if not valid_spotify_id(item_id):
+        raise SpotifyApiError(400, f"Invalid Spotify {kind} identifier.")
     device = ensure_playback_device()
     if not device:
         raise SpotifyApiError(404, "No Spotify playback device is available.")
+    uri = f"spotify:{kind}:{item_id}"
     api_request(
         "PUT",
         "/me/player/play",
         query={"device_id": device},
-        payload={"uris": [f"spotify:track:{track_id}"]},
+        payload={"uris": [uri]} if kind == "track" else {"context_uri": uri},
     )
 
 
 def main(arguments: list[str]) -> int:
     try:
-        if len(arguments) == 2 and arguments[0] == "search":
-            print(json.dumps(search(arguments[1]), ensure_ascii=False))
+        if len(arguments) == 3 and arguments[0] == "search":
+            print(json.dumps(search(arguments[2], arguments[1]), ensure_ascii=False))
             return 0
-        if len(arguments) == 2 and arguments[0] == "play":
-            play(arguments[1])
+        if len(arguments) == 3 and arguments[0] == "play":
+            play(arguments[1], arguments[2])
             return 0
     except (SpotifyApiError, OSError, json.JSONDecodeError) as error:
         print(str(error), file=sys.stderr)
         return 1
-    print("Usage: spotify_backend.py {search QUERY|play TRACK_ID}", file=sys.stderr)
+    print("Usage: spotify_backend.py {search TYPE QUERY|play TYPE ID}", file=sys.stderr)
     return 2
 
 

@@ -1,4 +1,5 @@
 """Isolated Spotify HTTP and filesystem regression tests; no real credentials or playback."""
+import io
 import json
 import math
 import os
@@ -9,12 +10,15 @@ import tempfile
 import threading
 import time
 import unittest
-from contextlib import ExitStack
+from contextlib import ExitStack, redirect_stdout
 from datetime import datetime, timedelta, timezone
+from http.client import InvalidURL
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 from unittest.mock import Mock, patch
 
+# Let unittest discovery run from either the repository root or the plugin directory.
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import spotify_backend as backend
 
 
@@ -200,8 +204,183 @@ else:
             "album": {"id": "album1", "name": "Album", "images": []},
         }]}}, {}, 0))
         self.assertEqual(backend.search("one track"), [
-            {"id": "track1", "title": "One track", "subtitle": "Artist — Album"},
+            {"id": "track:track1", "title": "One track", "subtitle": "Artist — Album"},
         ])
+
+    def test_default_track_search_preserves_filters_and_deduplicates_by_album(self):
+        query = "artist:Beyoncé track:Love's"
+        album = {"id": "album1", "name": "First album", "images": [None]}
+        self.responses.append((200, {"tracks": {"items": [
+            None,
+            {"id": "invalid!", "name": "Invalid", "album": album},
+            {"id": "track1", "name": "First", "artists": [{"name": "Beyoncé"}], "album": album},
+            {"id": "track2", "name": "Duplicate album", "album": album},
+            {"id": "track3", "name": "Second", "artists": None, "album": {"id": "album2"}},
+        ]}}, {}, 0))
+        self.assertEqual(backend.search(query), [
+            {"id": "track:track1", "title": "First", "subtitle": "Beyoncé — First album"},
+            {"id": "track:track3", "title": "Second", "subtitle": ""},
+        ])
+        self.assert_search_request(query, "track")
+
+    def assert_search_request(self, query, kind):
+        self.assertEqual(len(self.calls), 1)
+        method, target, body = self.calls[0]
+        url = urlsplit(target)
+        self.assertEqual((method, url.path, body), ("GET", "/search", b""))
+        self.assertEqual(parse_qs(url.query), {"q": [query], "type": [kind], "limit": ["10"]})
+
+    def test_album_search_uses_artists_and_returned_cover(self):
+        cover = "https://images.example.test/album"
+        self.responses.append((200, {"albums": {"items": [
+            {"id": "album1", "name": "First", "artists": [None, {"name": "Artist"}, {"name": "Guest"}],
+             "images": [None, {}, {"url": cover}]},
+            {"id": "album2", "name": "Second", "artists": "invalid", "images": None},
+            {"id": "album3", "name": None},
+        ], "next": self.url + "/search?offset=10"}}, {}, 0))
+        with patch.object(backend, "cache_cover", return_value="/cache/album1.webp") as cache:
+            self.assertEqual(backend.search("discovery", "album"), [
+                {"id": "album:album1", "title": "First", "subtitle": "Artist, Guest", "icon": "/cache/album1.webp"},
+                {"id": "album:album2", "title": "Second", "subtitle": ""},
+            ])
+        cache.assert_called_once_with("album", "album1", cover)
+        self.assert_search_request("discovery", "album")
+
+    def test_playlist_search_keeps_entries_without_owner_or_artwork(self):
+        cover = "https://images.example.test/playlist"
+        self.responses.append((200, {"playlists": {"items": [
+            None, "invalid", {"name": "No identifier"}, {"id": "play-list", "name": "Bad identifier"},
+            {"id": "playlist1", "name": "First", "owner": {"display_name": "Curator"},
+             "images": [{"url": cover}]},
+            {"id": "playlist2", "name": "Second", "owner": None, "images": None},
+            {"id": "playlist3", "name": "Third", "owner": {"display_name": None}, "images": []},
+        ]}}, {}, 0))
+        with patch.object(backend, "cache_cover", return_value=None) as cache:
+            self.assertEqual(backend.search("synthwave", "playlist"), [
+                {"id": "playlist:playlist1", "title": "First", "subtitle": "Curator"},
+                {"id": "playlist:playlist2", "title": "Second", "subtitle": ""},
+                {"id": "playlist:playlist3", "title": "Third", "subtitle": ""},
+            ])
+        cache.assert_called_once_with("playlist", "playlist1", cover)
+        self.assert_search_request("synthwave", "playlist")
+
+    def test_empty_or_null_result_pages(self):
+        for kind, response in (
+            ("track", {}),
+            ("album", {"albums": {"items": []}}),
+            ("playlist", {"playlists": {"items": [None, None]}}),
+            ("playlist", {"playlists": {"items": None}}),
+            ("playlist", {"playlists": None}),
+        ):
+            with self.subTest(kind=kind, response=response):
+                self.responses.append((200, response, {}, 0))
+                self.assertEqual(backend.search("no match", kind), [])
+
+    def test_invalid_search_response_is_not_an_empty_result(self):
+        self.responses.append((200, {"playlists": {"items": "invalid"}}, {}, 0))
+        with self.assertRaisesRegex(backend.SpotifyApiError, "invalid search response"):
+            backend.search("synthwave", "playlist")
+
+    def test_collection_search_honors_rate_limit_across_modes(self):
+        self.responses.append(self.limited_response())
+        for kind in ("album", "playlist", "track"):
+            with self.subTest(kind=kind), self.assertRaises(backend.SpotifyApiError) as failure:
+                backend.search("anything", kind)
+            self.assertEqual(failure.exception.status, 429)
+        self.assert_search_request("anything", "album")
+
+    def test_playlist_access_error_is_not_an_empty_result(self):
+        self.responses.append((403, {"error": {"message": "Playlist search is not available for this app"}}, {}, 0))
+        with self.assertRaisesRegex(backend.SpotifyApiError, "not available for this app") as failure:
+            backend.search("synthwave", "playlist")
+        self.assertEqual(failure.exception.status, 403)
+
+    def test_invalid_search_and_playback_arguments_do_not_discover_devices_or_use_network(self):
+        with patch.object(backend, "ensure_playback_device") as discover:
+            for kind, item_id in (("artist", "id1"), ("track", ""), ("album", "álbum"), ("playlist", "bad:id")):
+                with self.subTest(kind=kind, item_id=item_id), self.assertRaises(backend.SpotifyApiError) as failure:
+                    backend.play(kind, item_id)
+                self.assertEqual(failure.exception.status, 400)
+            discover.assert_not_called()
+        for query, kind in (("anything", "artist"), ("  ", "album")):
+            with self.subTest(query=query, kind=kind), self.assertRaises(backend.SpotifyApiError) as failure:
+                backend.search(query, kind)
+            self.assertEqual(failure.exception.status, 400)
+        self.assertEqual(self.calls, [])
+
+    def test_playback_targets_the_active_device_with_the_correct_payload(self):
+        for kind, payload in (
+            ("track", {"uris": ["spotify:track:abc123"]}),
+            ("album", {"context_uri": "spotify:album:abc123"}),
+            ("playlist", {"context_uri": "spotify:playlist:abc123"}),
+        ):
+            with self.subTest(kind=kind):
+                self.calls.clear()
+                self.responses.extend([
+                    (200, {"devices": [
+                        {"id": "computer", "type": "Computer"},
+                        {"id": "active-device", "type": "Speaker", "is_active": True},
+                    ]}, {}, 0),
+                    (204, None, {}, 0),
+                ])
+                backend.play(kind, "abc123")
+                self.assertEqual(len(self.calls), 2)
+                self.assertEqual(self.calls[0], ("GET", "/me/player/devices", b""))
+                method, target, body = self.calls[1]
+                self.assertEqual((method, target), ("PUT", "/me/player/play?device_id=active-device"))
+                self.assertEqual(json.loads(body), payload)
+
+    def test_cli_accepts_type_before_the_search_term_or_playback_id(self):
+        self.responses.extend([
+            (200, {"albums": {"items": [{"id": "album1", "name": "Example"}]}}, {}, 0),
+            (200, {"devices": [{"id": "speaker", "is_active": True}]}, {}, 0),
+            (204, None, {}, 0),
+        ])
+        stdout = io.StringIO()
+        with redirect_stdout(stdout):
+            self.assertEqual(backend.main(["search", "album", "L'été"]), 0)
+        self.assertEqual(json.loads(stdout.getvalue()), [
+            {"id": "album:album1", "title": "Example", "subtitle": ""},
+        ])
+        self.assert_search_request("L'été", "album")
+        self.assertEqual(backend.main(["play", "album", "album1"]), 0)
+        self.assertEqual(json.loads(self.calls[-1][2]), {"context_uri": "spotify:album:album1"})
+
+    def test_cover_cache_separates_types_and_expires_playlist_artwork(self):
+        url = "https://images.example.test/shared"
+        with patch.object(backend, "urlopen", side_effect=lambda *args, **kwargs: io.BytesIO(b"cover")) as download:
+            album_path = Path(backend.cache_cover("album", "abc123", url))
+            playlist_path = Path(backend.cache_cover("playlist", "abc123", url))
+            self.assertNotEqual(album_path, playlist_path)
+            last_download = playlist_path.stat().st_mtime
+            self.assertEqual(backend.cache_cover("playlist", "abc123", url), str(playlist_path))
+            self.assertEqual(playlist_path.stat().st_mtime, last_download)
+            self.assertEqual(download.call_count, 2)
+            expired = time.time() - backend.PLAYLIST_COVER_MAX_AGE_SECONDS - 60
+            os.utime(album_path, (expired, expired))
+            os.utime(playlist_path, (expired, expired))
+            self.assertEqual(backend.cache_cover("playlist", "abc123", url), str(playlist_path))
+            self.assertEqual(download.call_count, 3)
+        os.utime(playlist_path, (expired, expired))
+        backend.prune_cover_cache()
+        self.assertFalse(playlist_path.exists())
+        self.assertTrue(album_path.exists())
+
+    def test_cover_http_failure_does_not_discard_playlist_metadata(self):
+        self.responses.append((200, {"playlists": {"items": [
+            {"id": "playlist1", "name": "First", "images": [{"url": "https://images.example.test/bad cover"}]},
+        ]}}, {}, 0))
+        open_url = backend.urlopen
+
+        def urlopen(request, **options):
+            if request.full_url.startswith("https://"):
+                raise InvalidURL("Invalid cover URL")
+            return open_url(request, **options)
+
+        with patch.object(backend, "urlopen", side_effect=urlopen):
+            self.assertEqual(backend.search("anything", "playlist"), [
+                {"id": "playlist:playlist1", "title": "First", "subtitle": ""},
+            ])
 
     def test_expired_token_uses_the_configured_application(self):
         self.authorized_client_id = "personal-application"
@@ -215,7 +394,7 @@ else:
             }]}}, {}, 0),
         ])
         self.assertEqual(backend.search("one track"), [
-            {"id": "track1", "title": "One track", "subtitle": "Artist — Album"},
+            {"id": "track:track1", "title": "One track", "subtitle": "Artist — Album"},
         ])
         saved_token = json.loads(self.token_path.read_text())
         self.assertEqual(saved_token["access_token"], "renewed-access")
@@ -243,7 +422,7 @@ else:
             return iter([vanished]) if path == covers else original_iterdir(path)
         with patch.object(Path, "iterdir", snapshot):
             results = backend.search("one track")
-        self.assertEqual(results, [{"id": "track1", "title": "One track", "subtitle": "Artist — Album"}])
+        self.assertEqual(results, [{"id": "track:track1", "title": "One track", "subtitle": "Artist — Album"}])
 
     def test_cache_expiration_and_size_limit_preserve_newest_artwork(self):
         old, older, newest = [self.covers / name for name in ("expired.webp", "older.webp", "newest.webp")]
@@ -262,7 +441,7 @@ else:
         self.responses.append((200, {"devices": [{"id": "late-device", "is_active": True}]}, {}, 0.2))
         with patch.object(backend, "DEVICE_WAIT_SECONDS", 0.05, create=True):
             with self.assertRaises(backend.SpotifyApiError) as failure:
-                backend.play("track1")
+                backend.play("track", "track1")
         self.assertEqual(failure.exception.status, 404)
         self.assertEqual([(method, path) for method, path, _ in self.calls], [("GET", "/me/player/devices")])
 
@@ -271,7 +450,7 @@ else:
         self.responses.append((200, {"access_token": "refreshed", "expires_in": 3600}, {}, 0.2))
         with patch.object(backend, "DEVICE_WAIT_SECONDS", 0.05, create=True):
             with self.assertRaises(backend.SpotifyApiError) as failure:
-                backend.play("track1")
+                backend.play("track", "track1")
         self.assertEqual(failure.exception.status, 404)
         self.assertEqual([(method, path) for method, path, _ in self.calls], [("POST", "/token")])
 
