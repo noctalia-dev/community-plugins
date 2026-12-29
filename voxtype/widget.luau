@@ -78,15 +78,15 @@ local shownTooltip, shownVisible
 local processing, animationSince = false, nil
 local unavailableTooltip = SHOW_RIBBON and noctalia.tr("widget.levels_unavailable") or nil
 
-local function ribbonWidget(container, vertical, levels)
+local function ribbonWidget(container, isVertical, levels)
   local strokes = {}
   if levels then
     for i, level in ipairs(levels) do
       local size = 2 + math.floor(14 * level + 0.5)
       strokes[i] = ui.box({
         key = "voice-" .. i,
-        width = vertical and size or 2,
-        height = vertical and 2 or size,
+        width = isVertical and size or 2,
+        height = isVertical and 2 or size,
         radius = 1,
         fill = appearance.color,
       })
@@ -96,8 +96,8 @@ local function ribbonWidget(container, vertical, levels)
   end
   return container({
     key = "voice-ribbon", gap = 2, align = "center", justify = "center",
-    width = vertical and 16 or 26,
-    height = vertical and 26 or 16,
+    width = isVertical and 16 or 26,
+    height = isVertical and 26 or 16,
   }, strokes)
 end
 
@@ -130,7 +130,7 @@ local function compactWidget(levels)
     if levels then
       children[1] = ui.glyph({ name = appearance.glyph, color = appearance.color, size = 8 })
       for i = 1, 3 do
-        local level = levels[#levels - 6 + 2 * i]
+        local level = levels[#levels - 6 + 2 * i] or 0
         children[i + 1] = compactStroke(2 + math.floor(12 * level + 0.5))
       end
     else
@@ -232,6 +232,7 @@ end
 
 local ERROR_STATE = { glyph = "microphone-off", color = "error" }
 local retryStatus
+noctalia.setUpdateInterval(1000)
 if not noctalia.commandExists("voxtype") then
   fallback(ERROR_STATE, "unavailable")
 else
