@@ -345,6 +345,12 @@ end
 
 -- Moves and resizes the existing window without recreating it.
 applyGeometry = function()
+  if launchLib.isHyprland == nil or not launchLib.isHyprland() then
+    -- The compositor has no window IPC this plugin knows how to drive:
+    -- leave the window where the compositor put it instead of spawning a
+    -- command that is guaranteed to fail.
+    return false
+  end
   local screenWidth, screenHeight = outputGeometry()
   -- The window can never be larger than the monitor: Hyprland accepts the
   -- size but leaves the window clipped and impossible to move.

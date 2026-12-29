@@ -1,6 +1,7 @@
 # Lyrics Carousel
 
-Synced lyrics in a floating kitty window, in the spirit of `cava`, `lavat` or `unimatrix`.
+Synced lyrics in a floating kitty window, or as a desktop widget on the
+wallpaper, in the spirit of `cava`, `lavat` or `unimatrix`.
 
 ## Install
 
@@ -11,7 +12,7 @@ To try the development snapshot before a release reaches the catalog, add the
 author's source instead:
 
 ```sh
-noctalia msg plugins source add dev path https://github.com/F4M1N3C/noctalia-plugins
+noctalia msg plugins source add dev git https://github.com/F4M1N3C/noctalia-plugins
 noctalia msg plugins enable faminec/lyrics-carousel
 ```
 
@@ -24,27 +25,31 @@ the plugin; right clicking opens the lyrics window directly.
 | Field | Value |
 | --- | --- |
 | ID | `faminec/lyrics-carousel` |
-| Entries | Bar widget: `widget`; panel: `panel`; service: `service` |
+| Entries | Bar widget: `widget`; panel: `panel`; desktop widget: `desktop`; service: `service` |
 
 ## Requirements
 
-The plugin works on **Hyprland 0.57 or newer only**: the lyrics window is opened
-with the Hyprland Lua API (`hl.dsp.exec_cmd`) and its geometry is applied with
-`hl.dsp.window.*`. There is no Niri or Sway backend, and before Hyprland 0.57 the
-window cannot be placed that way — that is why the thumbnail carries the
-`Hyprland 0.57+ · Widget` tag.
+Requirements for the floating window are **Hyprland 0.57 or newer**: the lyrics window is
+opened with the Hyprland Lua API (`hl.dsp.exec_cmd`) and its geometry is applied
+with `hl.dsp.window.*`. On niri, Sway, MangoWC and labwc the window still opens
+and draws, but the compositor places it, the pin setting has no effect and manual
+resizes are not remembered (see [Compositor support](#compositor-support)).
+
+The **desktop widget** needs none of that: only `python3` with Pillow and
+`playerctl` (the lyrics come from the same renderer, streamed into Noctalia's
+pixel stream protocol). The desktop widget uses `ui.pixelStream`, so the plugin
+needs a Noctalia with plugin API level 40 or newer.
 
 The following executables must be installed and available on `PATH`:
 
 | Executable | Package | What it is used for |
 | --- | --- | --- |
 | `kitty` | `kitty` | The terminal the lyrics window runs in, and the graphics protocol the image renderer draws with. |
-| `hyprland` | `hyprland` | The compositor. The plugin only runs on Hyprland. |
-| `hyprctl` | `hyprland` | Lists, moves, resizes, focuses, pins and closes the lyrics window (panel geometry, pin, self-test). |
+| `hyprland` | `hyprland` | The compositor, for window placement. Optional: elsewhere the window opens unmanaged. |
+| `hyprctl` | `hyprland` | Lists, moves, resizes, focuses and pins the lyrics window on Hyprland only. Never called on another compositor. |
 | `playerctl` | `playerctl` | Reads the active MPRIS player so the plugin knows what is playing. |
-| `python3` | `python` | Runs the carousel script (`bin/lyrics-carousel`) and the settings helper (`bin/set-setting.py`). |
+| `python3` | `python` | Runs the carousel script (`bin/lyrics-carousel`, also as the desktop widget companion), the settings helper (`bin/set-setting.py`) and the PID signal helper (`bin/window-control.py`). |
 | `fc-match` | `fontconfig` | Resolves the configured font family to a file for Pillow (image mode accepts any installed font). |
-| `pkill` | `procps-ng` | Stops the previous lyrics window before opening a new one. |
 | `sleep` | `coreutils` | Short delay between stopping the old window and creating the new one. |
 
 `python3` needs Pillow (`python-pillow`) for the image renderer. The plugin never
@@ -60,6 +65,19 @@ The lyrics themselves come from the Noctalia Lyrics plugin's source adapter
 LRCLIB, NetEase, SPlayer, QQ Music, Kugou and, with credentials, Spotify, Apple Music
 or Musixmatch.
 
+## Compositor support
+
+| Compositor | Status | What works |
+| --- | --- | --- |
+| Hyprland 0.57+ | supported | floating window, anchor/custom position, size, pin, manual-resize memory |
+| niri, Sway, MangoWC, labwc | degraded | kitty is launched directly (no `hyprctl`); the compositor places the window, and pin/manual-resize memory are off. Not exercised on a real non-Hyprland session. |
+
+Detection uses `noctalia.compositor.name()` when the host exposes it and falls back
+to `HYPRLAND_INSTANCE_SIGNATURE`. On a non-Hyprland session the plugin never runs
+`hyprctl`: it launches kitty directly instead of dispatching a rule that would fail.
+That path is exercised at the command level (direct kitty, no `hyprctl`); the Hyprland
+path is verified on a live session.
+
 ## Usage
 
 Add the `widget` bar icon: left click opens the settings panel attached to it, right
@@ -70,6 +88,24 @@ The panel can also be opened directly:
 ```sh
 noctalia msg panel-toggle faminec/lyrics-carousel:panel
 ```
+
+### Desktop widget
+
+Add the **Lyrics Carousel** desktop widget from Noctalia's desktop widget
+editor (`noctalia msg desktop-widgets-edit`). The host owns its position and
+size; the widget draws the same Pillow carousel as the floating window,
+streamed frame by frame into a `ui.pixelStream` node with a transparent
+background, so the wallpaper stays visible through it. Every display setting
+(font, colours, karaoke, visible lines…) is the plugin's and is changed from
+the panel; the frame size belongs to the widget itself (`width` and `height`
+in its desktop widget settings, 900×520 by default). It does not need kitty,
+Hyprland or `hyprctl`.
+
+The widget entry starts a headless companion (`bin/lyrics-carousel --stream
+<socket> --stream-width <w> --stream-height <h>`) and keeps it alive while the
+widget exists; the companion exits on its own a few seconds after the widget
+disconnects. Several sizes can be served at once (one companion per socket,
+`desktop-<w>x<h>.sock` in the plugin data directory).
 
 ### Image rendering mode
 
@@ -128,16 +164,20 @@ always end up showing the same values without the panel closing under the user's
 fingers. The script re-reads the settings every 0.5 s, so changes apply live to a
 window that is already open.
 
-The plugin manifest (`plugin.toml`) only declares `glyph`, the bar icon: everything
-else is panel-only. Noctalia keeps the saved keys in `settings.toml` even when the
-manifest does not declare them, and the panel reads them back with
-`set-setting.py read` (so it shows the real values, not the defaults), but
-`noctalia.getConfig` only answers the keys it knows. That is why the ranges are
-declared in `lib/settings.luau` and applied both by the panel (before writing) and
-by the script (when reading).
+The plugin manifest (`plugin.toml`) only declares `glyph` at plugin level, the
+bar icon: everything else is panel-only, except the desktop widget's own `width`
+and `height` (scoped to that widget). Noctalia keeps the saved keys in
+`settings.toml` even when the manifest does not declare them, and the panel reads
+them back with `set-setting.py read` (so it shows the real values, not the
+defaults), but `noctalia.getConfig` only answers the keys it knows. That is why
+the ranges are declared in `lib/settings.luau` and applied both by the panel
+(before writing) and by the script (when reading).
 
 `glyph` is also the only setting left in **Settings → Plugins → Lyrics Carousel**:
-it belongs to the bar widget, not to the lyrics window.
+it belongs to the bar widget, not to the lyrics window. The desktop widget entry
+adds its own `width` and `height` under the widget's settings (where it is placed),
+because each placement can want a different frame size; every other setting is
+the one in the panel.
 
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
@@ -172,6 +212,8 @@ it belongs to the bar widget, not to the lyrics window.
 | `silence_threshold` | `int` | `4` | A gap between timed lines longer than this (in seconds, `1`–`15`) counts as instrumental. |
 | `pin` | `bool` | `false` | Keep the lyrics window always on top. It is the desired state: the window applies it (and re-applies it after a manual unpin). |
 | `glyph` | `glyph` | `music` | Bar icon (only in the settings page). |
+| `width` (desktop widget) | `int` | `900` | Frame width of the desktop widget, in its own desktop widget settings (separate from the window `width` above). |
+| `height` (desktop widget) | `int` | `520` | Frame height of the desktop widget, in its own desktop widget settings. |
 
 The position and the size are applied live to the running window, without recreating
 it. The font family and the font size also apply live: the font cache is
@@ -185,7 +227,7 @@ The panel is opened with:
 noctalia msg panel-toggle faminec/lyrics-carousel:panel
 ```
 
-Both entries also accept messages, which is handy for keyboard shortcuts:
+All entries also accept messages, which is handy for keyboard shortcuts:
 
 ```sh
 noctalia msg plugin faminec/lyrics-carousel:panel all launch
@@ -199,14 +241,16 @@ noctalia msg plugin faminec/lyrics-carousel:widget all toggle karaoke
 noctalia msg plugin faminec/lyrics-carousel:widget all toggle karaoke_brain
 noctalia msg plugin faminec/lyrics-carousel:widget all set font_size 26 int
 noctalia msg plugin faminec/lyrics-carousel:widget all refresh
+
+noctalia msg plugin faminec/lyrics-carousel:desktop all refresh
 ```
 
-| Event | `panel` | `widget` |
-| --- | --- | --- |
-| `launch` | Opens the lyrics window (starts the script). | Opens the lyrics window (starts the script). |
-| `toggle <key>` | Flips a switch. | Flips a switch. |
-| `set <key> <value> [type]` | Sets a setting. | Sets a setting. |
-| `refresh` | Re-reads the settings and the track, and redraws the panel. | Redraws the bar icon. |
+| Event | `panel` | `widget` | `desktop` |
+| --- | --- | --- | --- |
+| `launch` | Opens the lyrics window (starts the script). | Opens the lyrics window (starts the script). | — |
+| `toggle <key>` | Flips a switch. | Flips a switch. | — |
+| `set <key> <value> [type]` | Sets a setting. | Sets a setting. | — |
+| `refresh` | Re-reads the settings and the track, and redraws the panel. | Redraws the bar icon. | Redraws the desktop widget and starts its companion again if it is missing. |
 
 `toggle` only works with the switches — `marker`, `karaoke`, `karaoke_brain`, `footer`, `hints`,
 `header`, `ghost`, `instrumental_marks`, `instrumental_custom` and `pin` — because flipping a
@@ -228,13 +272,13 @@ settings page has to show it immediately.
 
 The `service` entry is not meant to be driven by hand: it listens for the
 `colors-changed` and `theme-applied` events and sends `SIGUSR2` to the running
-window. See [Live colors](#live-colors).
+window and desktop widget companions. See [Live colors](#live-colors).
 
 ## Live colors
 
-The window reads its palette from the Kitty theme that Noctalia generates, so a
-wallpaper or theme change recolors it in place: no polling and no need to reopen
-the window.
+The window and the desktop widget read their palette from the Kitty theme that
+Noctalia generates, so a wallpaper or theme change recolors them in place: no
+polling and no need to reopen anything.
 
 Noctalia fires its global `colors_changed` hook only after the terminal templates
 have been written, which is exactly when the new colors are on disk. Wire the hook
@@ -247,12 +291,33 @@ once by dropping a file in the user config directory (any `*.toml` under
 colors_changed = "noctalia msg plugin faminec/lyrics-carousel:service all colors-changed"
 ```
 
-The service forwards the event to the window process, which reloads the generated
-colors and invalidates its cached frame. If the window is closed the signal helper
-is a no-op (the PID file is checked against `/proc` first), so leaving the hook
-enabled costs nothing.
+The service forwards the event to every running surface, which reloads the
+generated colors and invalidates its cached frame. If nothing is open the signal
+helper is a no-op (the PID files are checked against `/proc` first), so leaving
+the hook enabled costs nothing.
 
 ## Changelog
+
+### 2.10.0
+
+- **Desktop widget**: the carousel can be placed on the wallpaper like any other
+  desktop widget (`desktop` entry). Its frames are the same Pillow renderer,
+  streamed into a `ui.pixelStream` node over a companion (`bin/lyrics-carousel
+  --stream`), with the wallpaper visible through the transparent background. The
+  widget owns its position and its own `width`/`height`; the rest of the settings
+  stay in the panel. It needs neither kitty nor Hyprland.
+- `window-control.py` reaches the window and every desktop companion (`theme`,
+  `reload`), stops the window with `stop` and the companions with
+  `stop-desktop`.
+- **The previous window is stopped by PID**: `lib/launch.luau` calls
+  `window-control.py stop` instead of `pkill -f` on its class and title, so
+  `pkill` is no longer a dependency.
+
+### 2.9.0
+
+- The lyrics window still opens outside Hyprland instead of failing: kitty is
+  launched directly, without a `hyprctl dispatch` that cannot work. Pin and
+  manual-resize memory stay Hyprland-only, and the README says so.
 
 ### 2.8.1
 
@@ -429,7 +494,7 @@ enabled costs nothing.
   overlapped the active block.
 - Emptying the lyrics cache from the panel now tells the open window to look the
   song up again (`SIGUSR1` sent to the PID the window leaves in
-  `window.pid`, never to a `pkill -f` match: SIGUSR1 kills by default), confirms
+  `window.pid`, never by process name: SIGUSR1 kills by default), confirms
   with a notification and explains when it is actually needed. For a single song,
   `r` in the window is enough.
 - The bar icon is no longer in the panel: it belongs to the bar widget and is
@@ -561,21 +626,24 @@ settings the next time the panel is closed.
   machine.
 - **Files written:** the lyrics cache and the debug log under
   `~/.cache/lyrics-carousel`, and the plugin data directory (`overrides.json`,
-  `window.pid`). The settings are written to Noctalia's `settings.toml`.
+  `window.pid`, and for each desktop widget size its `desktop-<w>x<h>.sock`
+  socket and `.sock.pid`). The settings are written to Noctalia's `settings.toml`.
 - **Commands spawned:** `kitty` (the lyrics window, which runs
-  `sh -lc python3 …`, launched through the Hyprland Lua API), `python3` (the
-  carousel script, the settings helper, the source adapter, `window-control.py`
-  for the theme and stop signals and `hold-repeat.py` for the press-and-hold
-  steppers), `playerctl` (player metadata and play/pause), `hyprctl`
-  (`clients -j`, `dispatch` for the geometry and the pin), `fc-match` (font
-  resolution for Pillow), `pkill` (stops the previous window, matched on its
-  class and title) and `sleep` (the short delay before creating the new window).
+  `sh -lc python3 …`; launched through the Hyprland Lua API on Hyprland, directly
+  on another compositor), `python3` (the carousel script — also as the headless
+  desktop companion with `--stream` —, the settings helper, the source adapter,
+  `window-control.py` for the theme and stop signals and `hold-repeat.py` for the
+  press-and-hold steppers), `playerctl` (player metadata and play/pause),
+  `hyprctl` (only on Hyprland: `clients -j` and `dispatch` for the geometry and
+  the pin), `fc-match` (font resolution for Pillow) and `sleep` (the short delay
+  before creating the new window).
 
 ### Limitations
 
-- **Hyprland 0.57 or newer only.** The window is opened and placed with the
-  Hyprland Lua API (`hl.dsp.exec_cmd`, `hl.dsp.window.*`), which does not exist in
-  earlier versions. There is no Niri or Sway backend.
+- **Hyprland 0.57 or newer for full support.** The window is opened and placed
+  with the Hyprland Lua API (`hl.dsp.exec_cmd`, `hl.dsp.window.*`), which does not
+  exist in earlier versions. On another compositor the window opens without
+  placement, pin or manual-resize memory; see [Compositor support](#compositor-support).
 - The image mode has no text fallback: the lyrics cannot be selected with the
   mouse. Outside kitty (or without Pillow) the window reports the reason in
   `~/.cache/lyrics-carousel/debug.log` and exits instead of drawing something the

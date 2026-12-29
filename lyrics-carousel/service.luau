@@ -3,8 +3,9 @@
 --
 -- Noctalia does not expose a direct theme callback to plugin entries. The
 -- global `colors_changed` hook dispatches an IPC event here after the Kitty
--- template has been written; this service forwards it to the Python process
--- as SIGUSR2. There is no polling and no need to reopen the window.
+-- template has been written; this service forwards it to the Python window
+-- and desktop widget companions as SIGUSR2. There is no polling and no need
+-- to reopen anything.
 
 local function runControl(command)
   local dir = noctalia.pluginDir()

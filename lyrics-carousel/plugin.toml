@@ -1,8 +1,10 @@
-# Synced lyrics in the terminal, in the spirit of cava/unimatrix.
+# Synced lyrics in the terminal, in the spirit of cava/unimatrix, and as a
+# desktop widget on the wallpaper.
 #
 # Reads the active MPRIS player with playerctl, looks the lyrics up (LRCLIB,
 # NetEase and the source adapter of Noctalia's Lyrics plugin) and draws them in
-# a floating kitty window with a vertical scroll.
+# a floating kitty window with a vertical scroll, or streams the same frames
+# into a desktop widget's pixel stream (`desktop.luau`).
 #
 # Settings: only the bar glyph is left here. Everything else is changed in the
 # plugin panel (the one opened from the widget), which is where the user has it
@@ -13,19 +15,22 @@
 # reads them back from there (see lib/settings.luau and `set-setting.py read`),
 # so nothing is lost.
 #
+# The desktop widget entry also declares its own width and height: the frame
+# size belongs to each placement and is not a panel setting.
+#
 # The Python script reads those same settings from the settings.toml, plus an
 # overrides file the panel writes for the quick switches.
 
 id = "faminec/lyrics-carousel"
 name = "Lyrics Carousel"
-version = "2.8.1"
-plugin_api = 34
+version = "2.10.0"
+plugin_api = 40
 author = "faminec"
 license = "MIT"
-dependencies = ["kitty", "hyprland", "hyprctl", "playerctl", "python3", "python-pillow", "fc-match", "pkill", "sleep"]
-tags = ["music", "system", "utility", "media"]
+dependencies = ["kitty", "hyprland", "hyprctl", "playerctl", "python3", "python-pillow", "fc-match", "sleep"]
+tags = ["music", "system", "utility", "media", "hyprland", "desktop"]
 icon = "music"
-description = "Synced lyrics in a floating terminal window with karaoke and a large active line."
+description = "Synced lyrics in a floating terminal window or on the desktop, with karaoke and a large active line."
 
 # The only thing that is not in the panel: the icon belongs to the bar widget,
 # configured on this page and not in the lyrics window.
@@ -43,6 +48,31 @@ entry = "widget.luau"
 [[service]]
 id = "service"
 entry = "service.luau"
+
+# Desktop widget: the same carousel on the wallpaper. The host owns the
+# position and the size lives with the widget, because each placement can
+# want a different frame; every other setting is the plugin's (the panel).
+[[desktop_widget]]
+id = "desktop"
+entry = "desktop.luau"
+
+  [[desktop_widget.setting]]
+  key = "width"
+  type = "int"
+  label_key = "settings.desktop_width.label"
+  description_key = "settings.desktop_width.description"
+  default = 900
+  min = 200
+  max = 3840
+
+  [[desktop_widget.setting]]
+  key = "height"
+  type = "int"
+  label_key = "settings.desktop_height.label"
+  description_key = "settings.desktop_height.description"
+  default = 520
+  min = 120
+  max = 2160
 
 [[panel]]
 id = "panel"

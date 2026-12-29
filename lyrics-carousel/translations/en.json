@@ -94,6 +94,14 @@
       "description": "Custom vertical position (only with custom position)",
       "label": "Y"
     },
+    "desktop_height": {
+      "description": "Height of the carousel on the wallpaper, in pixels.",
+      "label": "Desktop widget height"
+    },
+    "desktop_width": {
+      "description": "Width of the carousel on the wallpaper, in pixels. The desktop widget renders its own frame at this size.",
+      "label": "Desktop widget width"
+    },
     "direction": {
       "description": "Down: the lyrics come from the top. Up: the lyrics come from the bottom.",
       "down": "Down",
