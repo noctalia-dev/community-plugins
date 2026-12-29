@@ -19,38 +19,33 @@ detection. This is a port of the Omarchy widget
 
 ## Requirements
 
-The panel never talks to Bluetooth itself. It reads the status line published
-by the **librepods** daemon and drives it through **librepods-ctl**, so both
-must be installed and the daemon must be running.
+The panel never talks to Bluetooth itself. It reads the status file published
+by the [**pods**](https://github.com/superultrainc/pods) daemon (`podsd`) and
+drives it through the `pods` command, so both must be installed and the daemon
+must be running.
 
-Install `librepods-ctl` on `PATH` (or set the `ctl_path` setting below).
+Install pods with its installer, which sets up the `podsd.service` systemd user
+unit:
 
-The daemon must be a fork with the extensions this plugin needs: a published
-state file, a `status` verb, and the `ca:`, `onebud:` and `adaptive:` verbs.
-Upstream [librepods](https://github.com/kavishdevar/librepods) has none of
-these. Build it from the patched fork (derived from
-[thisisgm/omarchy-pods](https://github.com/thisisgm/omarchy-pods) by **GM**):
-
-```bash
-git clone https://github.com/harveywuk/librepods
-cd librepods
-cmake -B build -G Ninja -DBUILD_TESTING=OFF
-cmake --build build
-cmake --install build --prefix ~/.local
-systemctl --user daemon-reload
-systemctl --user enable librepods.service
-systemctl --user restart librepods.service
+```sh
+curl -fsSL https://github.com/superultrainc/pods/releases/latest/download/install.sh | sh
 ```
 
-Build dependencies: `cmake`, `ninja`, `pkgconf`, Qt 6 (`qt6-connectivity`,
-`qt6-tools`, `qt6-declarative`, plus the Quick/Widgets/DBus/Bluetooth modules),
-OpenSSL and `libpulse`.
+On NixOS, use the pods flake and its Home Manager module
+(`services.pods.enable = true;`); see the pods
+[NixOS guide](https://github.com/superultrainc/pods/blob/main/docs/nix.md).
 
-`~/.local` is the prefix the unit expects: it runs `%h/.local/bin/librepods`.
-Make sure `~/.local/bin` is on `PATH`, or point `ctl_path` at the installed
-`librepods-ctl`.
+`pods` must be on Noctalia's `PATH`, or point the `pods_path` setting at it.
+Check the daemon with `pods status`.
 
 Pair your AirPods through the usual Bluetooth flow first.
+
+### Migrating from librepods
+
+Versions before 2.0.0 drove the archived librepods fork through
+`librepods-ctl`. Stop and remove that daemon (`systemctl --user disable --now
+librepods.service`) and install pods instead. The `ctl_path` setting is now
+`pods_path`.
 
 ## Usage
 
@@ -70,7 +65,7 @@ noctalia msg panel-toggle harveywuk/airpods:panel
 
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
-| `ctl_path` | file | empty | Path to `librepods-ctl`. Leave empty to find it on `PATH`. |
+| `pods_path` | file | empty | Path to `pods`. Leave empty to find it on `PATH`. |
 | `hide_when_disconnected` | bool | `true` | Leave the bar entirely rather than sitting there with nothing to say. |
 
 ## IPC
@@ -97,10 +92,11 @@ bind = SUPER, N, exec, noctalia msg plugin harveywuk/airpods:service all cycle-n
 
 ## Notes
 
-- The daemon publishes to `$XDG_STATE_HOME/librepods/status.json` (falling back
-  to `~/.local/state/librepods/status.json`) and removes the file when it stops.
-  The service polls that file; an absent file is shown as "librepods is not
-  running".
+- The daemon publishes to `$XDG_STATE_HOME/pods/status.json` (falling back to
+  `~/.local/state/pods/status.json`) and removes the file when it stops. The
+  service polls that file; an absent file is shown as "pods is not running".
+- Each control runs `pods set <key> <value>`; a refusal from the daemon, such as
+  changing the listening mode with no bud in an ear, shows in the panel.
 - Controls are optimistic: the panel reflects a click immediately and snaps back
   only if the daemon rejects it or does not confirm within a few seconds.
 - The panel reads the daemon's capability keys, so it only draws the modes and
@@ -110,5 +106,5 @@ bind = SUPER, N, exec, noctalia msg plugin harveywuk/airpods:service all cycle-n
 ## License
 
 The Lua/UI plugin is MIT (see `LICENSE`). It is based on thisisgm's MIT-licensed
-Omarchy widget. The **librepods** daemon it drives is a separate GPL-3.0 work by
-**Kavish Devar** and is not distributed with this plugin.
+Omarchy widget. The **pods** daemon it drives is a separate MIT-licensed work by
+Superwhisper and is not distributed with this plugin.
