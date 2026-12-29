@@ -40,7 +40,9 @@ Enable **Live dictation overlay** separately for a floating level display
 while recording and an animation while transcribing. It closes when finished
 or cancelled and works without the bar widget.
 
-Panel IPC (closes immediately without active dictation):
+Use the panel IPC command below to hide the overlay until the next capture
+or run it again to bring the overlay back. Without active dictation, the
+overlay closes immediately.
 
 ```sh
 noctalia msg panel-toggle gabedunn/voxtype:osd
@@ -62,12 +64,16 @@ original icons and lets you pick a different glyph for each state. All
 styles use Noctalia's built-in Tabler glyphs by default, and each state's
 color remains configurable.
 
-With Voice Ribbon enabled, **Studio** and **Studio Compact** show the same
-transcription wave. **Studio** puts the live meter next to the icon, while
-**Studio Compact** fits it into the icon's fixed-size slot. In **Classic**,
-**Custom EQ** defaults to **Off**. Select **Full** for the adjacent meter
-or **Compact** for the fixed-size layout while keeping your custom glyphs
-and colors. Status text stays in the tooltip in the compact layout.
+With Voice Ribbon enabled, **Studio** puts the live meter next to the icon,
+while **Studio Compact** fits it into the icon's fixed-size slot. In
+**Classic**, **Custom EQ** defaults to **Off**. Select **Full** for the
+adjacent meter or **Compact** for the fixed-size layout. Both compact
+layouts keep status text in the tooltip.
+
+With Voice Ribbon enabled, **Classic** with **Custom EQ** set to **Compact**
+replaces your transcribing glyph (`transcribing_glyph`) with the same
+four-bar wave as **Studio** and **Studio Compact**. **Full** keeps your
+transcribing glyph.
 
 **Minimal** does not show a meter. Its recording dot and streaming triangle
 pulse to indicate activity, independent of the microphone level. The pulse
