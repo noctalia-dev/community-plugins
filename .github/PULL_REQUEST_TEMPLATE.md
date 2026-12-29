@@ -15,6 +15,10 @@
 
      Everything else, including every one of these guidance comments, is yours to delete. -->
 
+<!-- This repository accepts fixes and updates to existing plugins. For a new plugin, start at
+     https://github.com/noctalia-dev/community-plugins/discussions and wait for a maintainer invitation.
+     If invited, link the discussion and keep this PR in Draft until it has the approved-new-plugin label. -->
+
 ## Plugin
 
 <!-- The canonical id. The part after the "/" is the plugin's directory in this repo. -->
@@ -26,12 +30,12 @@
 
 ## What it does
 
-<!-- A short description, and what a user gets out of it. -->
+<!-- What changed, why, and what users get out of it. For an invited new plugin, link its discussion. -->
 
 ## External dependencies
 
-<!-- Any command or service the plugin shells out to, and why. List them in `dependencies` in plugin.toml too.
-     Write "None" if it is self-contained. -->
+<!-- Account for network calls, filesystem writes, and spawned processes. Highlight what this PR changes and why.
+     List external commands in `dependencies` in plugin.toml too. Write "None" if there are none. -->
 
 ## Testing
 
