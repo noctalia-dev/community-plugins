@@ -1,8 +1,8 @@
 {
   "settings": {
     "submaps": {
-      "label": "Submaps",
-      "description": "Submap name and your own text for it. Put a key in [brackets] to draw it as a badge."
+      "label": "Submap hints",
+      "description": "Key: submap name. Value: hint content, e.g. [A] Something [B] Other thing. Values in brackets will be decorated with a pill."
     },
     "show_name": {
       "label": "Show submap name",
