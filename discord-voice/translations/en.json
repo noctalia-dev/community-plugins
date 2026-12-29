@@ -8,8 +8,7 @@
   },
   "bar": {
     "authorize": "Authorize",
-    "authorizing": "Authorizing…",
-    "offline": "Offline"
+    "authorizing": "Authorizing…"
   },
   "connection": {
     "connected": "Connected",
@@ -69,6 +68,10 @@
     "show_channel_name": {
       "description": "Show the current voice channel beside the Discord glyph.",
       "label": "Show channel name"
+    },
+    "use_flatpak": {
+      "description": "Launch Discord with `flatpak run com.discordapp.Discord` instead of the Discord executable above.",
+      "label": "Use Flatpak Discord"
     }
   },
   "starting": "Connecting to Discord…",

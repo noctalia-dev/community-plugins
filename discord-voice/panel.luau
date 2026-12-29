@@ -26,21 +26,14 @@ local participantVolumeDraft = {}
 local participantVolumeEditing = {}
 
 local tr = noctalia.tr
+local launch = require("./launch.luau")
 
 local function quoteShellArgument(value)
   return "'" .. value:gsub("'", "'\\''") .. "'"
 end
 
-local function discordBinary()
-  local configured = noctalia.getConfig("discord_binary")
-  if type(configured) == "string" and configured ~= "" then
-    return configured
-  end
-  return "/usr/bin/discord"
-end
-
 local function openDiscord()
-  local binary = quoteShellArgument(discordBinary())
+  local binary = launch.command()
   local channel = snapshot.channel
   if channel == nil then
     noctalia.runAsync(binary)

@@ -14,6 +14,7 @@ local snapshot = noctalia.state.get("voice_snapshot") or {
 }
 
 local tr = noctalia.tr
+local launch = require("./launch.luau")
 
 local function shortened(text, limit)
   local length = utf8.len(text)
@@ -38,8 +39,6 @@ local function statusLabel()
     return tr("bar.authorize")
   elseif snapshot.status == "authorizing" or snapshot.status == "authenticating" then
     return tr("bar.authorizing")
-  elseif snapshot.status == "discord_unavailable" then
-    return tr("bar.offline")
   elseif snapshot.status == "error" then
     return "!"
   end
@@ -84,7 +83,10 @@ local function render()
   elseif speaker then
     table.insert(children, ui.glyph({ name = "volume", size = 16, color = glyphColor }))
   else
-    table.insert(children, ui.glyph({ name = glyph, size = 15, color = glyphColor }))
+    -- Discord not running: a dimmed glyph and no text, so the bar keeps its
+    -- width while the bridge retries in the background.
+    local offline = snapshot.status == "discord_unavailable" or snapshot.status == "starting"
+    table.insert(children, ui.glyph({ name = glyph, size = 15, color = glyphColor, opacity = offline and 0.5 or 1 }))
   end
 
   if disconnected then
@@ -128,11 +130,7 @@ end
 
 function onClick()
   if snapshot.status == "discord_unavailable" then
-    local binary = noctalia.getConfig("discord_binary")
-    if type(binary) ~= "string" or binary == "" then
-      binary = "/usr/bin/discord"
-    end
-    noctalia.runAsync("'" .. binary:gsub("'", "'\\''") .. "'")
+    noctalia.runAsync(launch.command())
     return
   end
   noctalia.togglePanel(PANEL_ID)
