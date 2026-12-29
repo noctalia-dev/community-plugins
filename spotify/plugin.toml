@@ -1,11 +1,11 @@
 id = "notfinaldev/spotify"
 name = "Spotify Search"
-version = "1.0.4"
+version = "1.1.0"
 plugin_api = 3
 author = "notfinaldev"
 license = "MIT"
 icon = "brand-spotify"
-description = "Search and play Spotify tracks with cached album artwork."
+description = "Search and play Spotify tracks, albums, and playlists from the launcher."
 tags = ["launcher", "media", "music"]
 dependencies = ["python3", "spotify_player", "notify-send", "pgrep", "gtk-launch"]
 
