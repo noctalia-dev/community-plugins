@@ -943,8 +943,8 @@ rev = "0319dc40f7a1b34716a4470f4c2aba5ed003c890"
 [[plugin]]
 id = "cleboost/hotspot"
 name = "Wi-Fi Hotspot"
-version = "1.1.2"
-updated_at = 1792983494
+version = "1.2.0"
+updated_at = 1798552211
 added_at = 1785174978
 author = "Cleboost"
 license = "MIT"
@@ -962,15 +962,15 @@ rev = "0f9978fc8cbfe598385a1b4e840651a898264365"
 [[plugin]]
 id = "yuuto/arch-updater"
 name = "Arch Updater"
-version = "2.1.1"
-updated_at = 1792983494
+version = "2.2.0"
+updated_at = 1798552190
 added_at = 1785208995
 author = "yuuto"
 license = "MIT"
 icon = "package"
 description = "Check pacman, AUR and Flatpak updates, upgrade in a terminal or background, with rollback and .pacnew review."
 plugin_api = 43
-tags = ["arch", "bar", "panel", "launcher", "system", "utility"]
+tags = ["arch", "bar", "desktop", "panel", "launcher", "system", "utility"]
 
 [[plugin.release]]
 plugin_api = 9
