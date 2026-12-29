@@ -989,25 +989,32 @@ end
 -- Hyprland configs are full of `exec_cmd("tool --flag")` lines whose
 -- description then never gets read (the bind lands in "Other").
 local function luaCommentStart(line)
+  -- find() jumps straight to the next quote, backslash or dash; a per-character
+  -- loop over a few hundred config lines exceeded one CPU-budget window.
   local quote = nil
   local i = 1
-  local n = #line
-  while i <= n do
-    local ch = line:sub(i, i)
+  while true do
     if quote ~= nil then
-      if ch == "\\" then
-        i += 1
-      elseif ch == quote then
+      local j = line:find(quote == '"' and '[\\"]' or "[\\']", i)
+      if j == nil then return nil end
+      if line:sub(j, j) == "\\" then
+        i = j + 2
+      else
         quote = nil
+        i = j + 1
       end
-    elseif ch == '"' or ch == "'" then
-      quote = ch
-    elseif ch == "-" and line:sub(i + 1, i + 1) == "-" then
-      return i
+    else
+      local j = line:find("[\"'%-]", i)
+      if j == nil then return nil end
+      local ch = line:sub(j, j)
+      if ch == "-" then
+        if line:sub(j + 1, j + 1) == "-" then return j end
+      else
+        quote = ch
+      end
+      i = j + 1
     end
-    i += 1
   end
-  return nil
 end
 
 local function scanHyprLuaContent(content, sourceFile, context)
@@ -1034,9 +1041,17 @@ local function scanHyprLuaContent(content, sourceFile, context)
         or code:match("require%s*%(%s*'([^']+)'")
         or code:match('require%s+"([^"]+)"')
         or code:match("require%s+'([^']+)'")
-      if module ~= nil then
-        local modulePath = module:gsub("%.", "/") .. ".lua"
-        table.insert(includes, { path = pathJoin(context.luaRoot, modulePath), optional = false })
+      -- Skip requires that are not statically resolvable, e.g.
+      -- require("conf." .. variant .. ".x"): queueing the literal prefix as a
+      -- path ("conf/.lua") only produces a bogus "cannot open file" warning.
+      if module ~= nil and module:match("^[%w_%.%-]+$") ~= nil and module:sub(-1) ~= "."
+        and module:find("..", 1, true) == nil then
+        local quotePos = code:find('"' .. module .. '"', 1, true) or code:find("'" .. module .. "'", 1, true)
+        local rest = quotePos ~= nil and code:sub(quotePos + #module + 2):match("^%s*(.*)$") or ""
+        if rest:sub(1, 2) ~= ".." then
+          local modulePath = module:gsub("%.", "/") .. ".lua"
+          table.insert(includes, { path = pathJoin(context.luaRoot, modulePath), optional = false })
+        end
       end
     end
 
@@ -1075,50 +1090,62 @@ local function scanHyprLuaContent(content, sourceFile, context)
   return includes
 end
 
-local function scanHyprLua(rootPath)
-  local context = {
-    bindings = {},
-    variables = {},
-    warnings = {},
-    visited = {},
-    fileCount = 0,
-    rootRead = false,
-    rules = {},
-    luaRoot = pathDirname(normalizePath(expandEnvironment(rootPath))),
-    sources = {},
-    globs = {},
+-- Resumable scan: one file per step. The staged Hypr refresh calls
+-- hyprScanStep once per budget window; scanning every required file in a
+-- single callback (the old scanHyprLua) exceeded the window on real configs
+-- (~17 files / 26 KB here), the callback was killed before scheduling the
+-- next step, and the panel stayed on "Reading keybindings..." forever.
+local function newHyprScan(rootPath)
+  return {
+    queue = { { path = normalizePath(expandEnvironment(rootPath)), depth = 0, isRoot = true } },
+    context = {
+      bindings = {},
+      variables = {},
+      warnings = {},
+      visited = {},
+      fileCount = 0,
+      rootRead = false,
+      rules = {},
+      luaRoot = pathDirname(normalizePath(expandEnvironment(rootPath))),
+      sources = {},
+      globs = {},
+    },
   }
+end
 
-  local visit
-  visit = function(path, depth, isRoot)
-    if depth > MAX_PARSE_DEPTH or context.fileCount >= MAX_PARSE_FILES then
-      table.insert(context.warnings, "Lua include limit reached at " .. path)
-      return
-    end
-    path = normalizePath(path)
-    if context.visited[path] then
-      return
-    end
-    context.visited[path] = true
-    context.fileCount += 1
-    local content, err = noctalia.readFile(path)
-    if content == nil then
-      table.insert(context.warnings, err or ("Could not read " .. path))
-      return
-    end
-    local info = noctalia.fileInfo(path)
-    if info ~= nil then
-      table.insert(context.sources, { path = path, size = info.size, mtime = info.mtime })
-    end
-    if isRoot then context.rootRead = true end
-    local includes = scanHyprLuaContent(content, path, context)
-    for _, include in ipairs(includes) do
-      visit(normalizePath(include.path), depth + 1, false)
-    end
+local function hyprScanStep(scan)
+  local context = scan.context
+  local entry = table.remove(scan.queue, 1)
+  if entry == nil then return true end
+  local path = normalizePath(entry.path)
+  if entry.depth > MAX_PARSE_DEPTH or context.fileCount >= MAX_PARSE_FILES then
+    table.insert(context.warnings, "Lua include limit reached at " .. path)
+    return #scan.queue == 0
   end
+  if context.visited[path] then return #scan.queue == 0 end
+  context.visited[path] = true
+  context.fileCount += 1
+  local content, err = noctalia.readFile(path)
+  if content == nil then
+    table.insert(context.warnings, err or ("Could not read " .. path))
+    return #scan.queue == 0
+  end
+  local info = noctalia.fileInfo(path)
+  if info ~= nil then
+    table.insert(context.sources, { path = path, size = info.size, mtime = info.mtime })
+  end
+  if entry.isRoot then context.rootRead = true end
+  local includes = scanHyprLuaContent(content, path, context)
+  for _, include in ipairs(includes) do
+    table.insert(scan.queue, { path = normalizePath(include.path), depth = entry.depth + 1, isRoot = false })
+  end
+  return #scan.queue == 0
+end
 
-  visit(normalizePath(expandEnvironment(rootPath)), 0, true)
-  return context
+local function scanHyprLua(rootPath)
+  local scan = newHyprScan(rootPath)
+  while not hyprScanStep(scan) do end
+  return scan.context
 end
 
 local function categoryFromHyprRules(description, rules)
@@ -1908,9 +1935,14 @@ local function hyprStep(value)
   end
 
   if job.phase == "scan" then
-    -- Whole-config scan gets its own budget window (this is what
-    -- blew up on large Lua configs in #606).
-    job.scan = scanHyprLua(job.request.root)
+    -- One required file per budget window (see hyprScanStep): a whole-config
+    -- scan in a single callback is what blew up on large Lua configs (#606).
+    if job.scan == nil then job.scan = newHyprScan(job.request.root) end
+    if not hyprScanStep(job.scan) then
+      scheduleHyprStep(job)
+      return
+    end
+    job.scan = job.scan.context
     if job.error ~= nil then
       job.bindings = {}
       job.phase = "finish"
