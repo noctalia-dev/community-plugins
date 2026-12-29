@@ -21,10 +21,12 @@ Optional, for focusing existing terminal windows:
 
 - `hyprctl` — focuses an already-open Herdr terminal window on Hyprland.
 - `niri` — lists and focuses windows on Niri, and provides the window picker when needed.
+- `umbriel` — lists and focuses windows on Umbriel.
 - `ps` — maps attached Herdr client processes to terminal windows through `/proc/PID/stat`.
 
 Hyprland integration uses `hyprctl` and `ps`. Niri integration uses `niri` and `ps`,
-and requires Noctalia to inherit `NIRI_SOCKET` from the compositor session. These
+and requires Noctalia to inherit `NIRI_SOCKET` from the compositor session. Umbriel
+integration uses `umbriel` and `ps`, and likewise requires `UMBRIEL_SOCKET`. These
 compositor-specific tools are optional rather than mandatory manifest dependencies.
 On other desktops the plugin opens or attaches to a session through Noctalia's
 configured terminal. On Niri, discovery or focus errors are reported without opening
@@ -48,7 +50,7 @@ Refresh stays focusable during background polling. Clicking it while a refresh
 is already running does not queue another refresh.
 
 Opening a session or focusing an agent closes the popup before switching windows
-on both Niri and Hyprland.
+on Niri, Hyprland and Umbriel.
 
 ```sh
 noctalia msg panel-toggle hy4ri/herdr:panel
@@ -133,7 +135,7 @@ When `herdr` is not on `PATH` but `hc` is, the plugin reads the Herdr desktop ap
   space with one agent terminal is a single row with its tab underneath; in a space
   with several, each agent terminal is a row named by its tab, with its folder underneath;
 - clicking a row runs `herdr-app do pane.focus --terminal <address>`, then raises the
-  app window (`app_id` `herdr-app`) through Niri, Sway or Hyprland. When the window is
+  app window (`app_id` `herdr-app`) through Niri, Umbriel, Sway or Hyprland. When the window is
   closed, the app is opened first and the focus retried;
 - clicking the card raises the window, or opens the app with `setsid -f herdr-app`;
 - the app has no named sessions, so Stop and Delete are not shown, and
@@ -145,7 +147,7 @@ When `hyprctl` and `ps` are available, the service maps Herdr client processes t
 
 If the session has no mapped window, or compositor focusing is unavailable, the service uses `noctalia.runInTerminal` with `herdr` for the default session or `herdr --session NAME` for a named session.
 
-Client-process discovery on both Hyprland and Niri accepts bare `herdr` and
+Client-process discovery on Hyprland, Niri and Umbriel accepts bare `herdr` and
 `herdr attach`, including `--session NAME`, `--session=NAME`, and `--handoff`,
 plus `herdr session attach NAME`. Short-lived commands such as `herdr api`,
 `herdr agent focus`, `herdr status` and `herdr server` do not count as attached
@@ -196,6 +198,20 @@ the picker is silent, and repeated clicks do not start competing pickers. Select
 an unrelated window shows a hint; command failures are reported and logged with the
 `HerdR Niri picker:` prefix. Neither case creates an extra terminal.
 
+## Umbriel integration
+
+When Noctalia runs inside Umbriel (`UMBRIEL_SOCKET` is set and `umbriel` is on
+`PATH`), the service matches `umbriel windows --json` results to attached Herdr
+clients by their parent processes, the same way as on Hyprland. Opening a mapped
+session focuses its existing window with `umbriel msg window-focus ID`; focusing
+an agent first runs Herdr's `agent focus` command, then brings that window forward.
+
+Umbriel has no window picker, so when one terminal process owns several windows
+the service takes the window with keyboard focus (`active`), then the one last
+focused on its workspace (`focused`), then the first listed. If the session has no
+mapped window, or the focus command fails, the service opens the session through
+`noctalia.runInTerminal`.
+
 While a focus or picker request is pending, only further open/focus requests are
 blocked. Refresh, stop and delete requests remain available, and their completion
 does not release the pending focus request's lock. A cancelled picker leaves no
@@ -213,7 +229,8 @@ noctalia plugins lint herdr
 The tests load the real service and panel scripts against mocked process and
 compositor APIs. They cover default and named sessions, shared terminal processes,
 multiple clients, selection cancellation/revalidation, overlapping requests,
-command failures, and the existing Hyprland focus path. Regression cases exercise
+command failures, the existing Hyprland focus path, and Umbriel window
+selection, focus and fallback. Regression cases exercise
 the actual command watcher during a pending picker, stop/delete completion and
 failure, incomplete background polls, click-time invalidation, and cancelled
 status rendering. Title cases cover default and prefixed titles, named sessions

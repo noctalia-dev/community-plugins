@@ -28,7 +28,9 @@ local function fixture(options)
     end,
     getenv = function(name)
       if name == "SWAYSOCK" then return options.sway and "/mock/sway.sock" or "" end
-      return name == "NIRI_SOCKET" and ((options.hyprland or options.sway) and "" or "/mock/niri.sock") or ""
+      if name == "UMBRIEL_SOCKET" then return options.umbriel and "/mock/umbriel.sock" or "" end
+      return name == "NIRI_SOCKET"
+        and ((options.hyprland or options.sway or options.umbriel) and "" or "/mock/niri.sock") or ""
     end,
     readFile = function(path)
       if path == "/proc/sys/kernel/hostname" then return options.hostname end
@@ -82,6 +84,11 @@ local function fixture(options)
       callback({ exitCode = options.hcExit or 0, stdout = options.terminalsRaw or "" })
     elseif command:match("^herdr%-app do pane%.focus ") then
       callback({ exitCode = options.appFocusExit or 0, stdout = "" })
+    elseif command == "umbriel windows --json" then
+      callback({ exitCode = options.listExit or 0, timedOut = options.listTimeout,
+        stdout = options.umbrielRaw or "[]" })
+    elseif command:match("^umbriel msg window%-focus ") then
+      callback({ exitCode = options.focusExit or 0, stdout = "" })
     elseif command:match("^swaymsg ") then
       callback({ exitCode = options.focusExit or 0, stdout = "" })
     elseif command:find("sh -c setsid -f herdr-app", 1, true) == 1 then
@@ -688,6 +695,65 @@ test("Hyprland focus behavior remains available outside Niri", function()
   assert(#opened == 0)
 end)
 
+test("Umbriel maps sessions through shell ancestry, preferred over installed hyprctl", function()
+  local svc, calls = fixture({ umbriel = true, decode = decodeJson, umbrielRaw = [=[[
+    {"id":"a1","pid":100,"title":"shell","app_id":"kitty","focused":true,"active":false},
+    {"id":"a2","pid":100,"title":"herdr","app_id":"kitty","focused":false,"active":true},
+    {"id":"a3","pid":100,"title":"other","app_id":"kitty"},
+    {"id":"x9","pid":null,"app_id":"layer"}
+  ]]=] })
+  svc.detect(function(windows)
+    assert(windows.default.compositor == "umbriel" and windows.default.id == "a2")
+  end)
+  assert(includes(calls, "umbriel windows --json"))
+  assert(not includes(calls, "hyprctl clients -j") and not includes(calls, "niri msg --json windows"))
+  assert(svc.state.hyprland_focus == false)
+end)
+
+test("Umbriel picks the remembered focus, then the first window, and skips bad records", function()
+  local function detected(raw)
+    local svc = fixture({ umbriel = true, decode = decodeJson, umbrielRaw = raw })
+    local result
+    svc.detect(function(windows) result = windows.default end)
+    return result
+  end
+  assert(detected('[{"id":"b1","pid":100},{"id":"b2","pid":100,"focused":true}]').id == "b2")
+  assert(detected('[{"id":"c1","pid":100},{"id":"c2","pid":100}]').id == "c1")
+  assert(detected('{"ok":[{"id":"d1","pid":100}]}').id == "d1")
+  assert(detected('[{"id":"e 1;rm","pid":100,"active":true},{"id":7,"pid":100},{"id":"e2","pid":100}]').id == "e2")
+  assert(detected('[{"id":"f1","pid":0}]') == nil)
+  assert(detected("[") == nil)
+end)
+
+test("Umbriel focuses the mapped window, or opens a terminal", function()
+  local svc, calls, opened = fixture({ umbriel = true })
+  svc.state.sessions = { { name = "default", window = { compositor = "umbriel", id = "a2" } } }
+  svc.focus("default")
+  assert(includes(calls, "umbriel msg window-focus a2") and #opened == 0)
+  assert(svc.state.action.message == "action.focused")
+
+  svc, calls, opened = fixture({ umbriel = true, focusExit = 1 })
+  svc.state.sessions = { { name = "default", window = { compositor = "umbriel", id = "a2" } } }
+  svc.focus("default")
+  assert(includes(calls, "umbriel msg window-focus a2") and opened[1] == "herdr")
+
+  svc, calls, opened = fixture({ umbriel = true })
+  svc.state.sessions = { { name = "project", window = { compositor = "umbriel", id = "a2;rm" } },
+    { name = "other" } }
+  svc.focus("project")
+  svc.focus("other")
+  for _, command in ipairs(calls) do assert(not command:match("^umbriel msg"), command) end
+  assert(opened[1] == "herdr --session project" and opened[2] == "herdr --session other")
+end)
+
+test("Umbriel agent click focuses the pane, then the session window", function()
+  local svc, calls, opened = fixture({ umbriel = true })
+  svc.state.sessions = { { name = "default", window = { compositor = "umbriel", id = "a2" } } }
+  svc.focusAgent("default", "p:1")
+  assert(includes(calls, "herdr agent focus p:1"))
+  assert(includes(calls, "umbriel msg window-focus a2") and #opened == 0)
+end)
+
 test("Refresh keeps its identity through polling and ignores clicks while busy", function()
   local snapshot = { available = true, sessions = {}, refreshing = false }
   local watches, commands, tree = {}, {}, nil
@@ -812,6 +878,19 @@ test("Herdr app on Hyprland raises its window by address, or opens the app", fun
   assert(not includes(calls, LAUNCH) and svc.state.action.message == "action.focused")
 
   svc, calls = appFixture({ hyprland = true })
+  svc.command({ action = "open_session", session = "herdr-app" })
+  assert(includes(calls, LAUNCH) and svc.state.action.message == "action.opened")
+end)
+
+test("Herdr app on Umbriel raises its window by id, or opens the app", function()
+  local svc, calls = appFixture({ umbriel = true,
+    umbrielRaw = '[{"id":"k1","pid":5,"app_id":"kitty"},{"id":"h7","pid":6,"app_id":"herdr-app"}]' })
+  svc.command({ action = "open_session", session = "herdr-app" })
+  assert(includes(calls, "umbriel msg window-focus h7"))
+  assert(not includes(calls, LAUNCH) and svc.state.action.message == "action.focused")
+  assert(not includes(calls, "hyprctl clients -j"))
+
+  svc, calls = appFixture({ umbriel = true })
   svc.command({ action = "open_session", session = "herdr-app" })
   assert(includes(calls, LAUNCH) and svc.state.action.message == "action.opened")
 end)
