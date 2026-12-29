@@ -1858,8 +1858,8 @@ tags = ["bar", "shortcut", "wallpaper"]
 [[plugin]]
 id = "raycursive/niri-displays"
 name = "Niri Displays"
-version = "0.5.1"
-updated_at = 1792983494
+version = "0.6.0"
+updated_at = 1798548654
 added_at = 1786903345
 author = "raycursive"
 license = "MIT"
