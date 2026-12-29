@@ -1,7 +1,7 @@
 # Submap Hints - a bar at the top, center or bottom of the screen that appears while an Umbriel
 # keybind submap is active and shows the text you configured for it.
 
-id = "local/submap-hints"
+id = "deep4lpha/submap-hints"
 name = "Submap Hints"
 version = "1.5.1"
 plugin_api = 54

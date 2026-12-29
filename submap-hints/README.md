@@ -10,7 +10,7 @@ If you have a submap called `layouts` and define following value for `layouts` k
 
 then using submap will spawn a small layer with hints you defined above:
 
-![Submap Hints showing the layouts submap](example.png)
+![Submap Hints showing the layouts submap](screenshots/example.png)
 
 ## Install
 
