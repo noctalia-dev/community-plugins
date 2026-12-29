@@ -1,6 +1,6 @@
 id = "0b10headedcalf/obsidian-vault-switcher"
 name = "Obsidian Vault Switcher"
-version = "1.0.0"
+version = "1.0.1"
 plugin_api = 43
 author = "0b10headedcalf"
 license = "MIT"

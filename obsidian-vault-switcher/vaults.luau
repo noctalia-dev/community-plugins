@@ -16,26 +16,53 @@ local function encode(value)
     end))
 end
 
-function M.onQuery(query, showHint)
+-- Luau's pattern matcher runs the host's CPU-budget check on every match step, so
+-- patterns like "([^/]+)$" are very expensive here. string.split does not use it.
+local function vaultName(path)
+    local parts = string.split(path, "/")
+    for i = #parts, 1, -1 do
+        if parts[i] ~= "" then return parts[i] end
+    end
+    return path
+end
+
+local cachedRaw = nil
+local cachedVaults = {}
+
+-- Parses obsidian.json only when its contents changed since the last query.
+local function loadVaults()
     local raw = noctalia.readFile(configPath())
+    if raw ~= nil and raw == cachedRaw then return cachedVaults end
+
     local data = raw and noctalia.json.decode(raw)
     local vaults = type(data) == "table" and data.vaults or nil
-    local filter = noctalia.string.trim(query)
-    local results = {}
-
+    local list = {}
     if type(vaults) == "table" then
         for id, vault in pairs(vaults) do
             if type(id) == "string" and id ~= "" and type(vault) == "table" and type(vault.path) == "string" and vault.path ~= "" then
-                local path = vault.path:gsub("/+$", "")
-                local name = path:match("([^/]+)$") or path
-                local score = filter == "" and 0 or noctalia.fuzzyScore(filter, name)
-                if score == nil then
-                    score = noctalia.fuzzyScore(filter, path)
+                local path = vault.path
+                while #path > 1 and string.sub(path, -1) == "/" do
+                    path = string.sub(path, 1, -2)
                 end
-                if score ~= nil then
-                    table.insert(results, { id = id, title = name, subtitle = path, glyph = "book", score = score })
-                end
+                table.insert(list, { id = id, name = vaultName(path), path = path })
             end
+        end
+    end
+    cachedRaw, cachedVaults = raw, list
+    return list
+end
+
+function M.onQuery(query, showHint)
+    local filter = noctalia.string.trim(query)
+    local results = {}
+
+    for _, vault in loadVaults() do
+        local score = filter == "" and 0 or noctalia.fuzzyScore(filter, vault.name)
+        if score == nil then
+            score = noctalia.fuzzyScore(filter, vault.path)
+        end
+        if score ~= nil then
+            table.insert(results, { id = vault.id, title = vault.name, subtitle = vault.path, glyph = "book", score = score })
         end
     end
 
