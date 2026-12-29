@@ -1,31 +1,165 @@
 {
+  "back": {
+    "colors": "Colors",
+    "confirm_trash": "Click again to confirm",
+    "copied": "Copied",
+    "copy_file": "Copy file",
+    "copy_path": "Copy path",
+    "file": "File",
+    "folder": "Folder",
+    "in_use": "In use",
+    "modified": "Modified",
+    "resolution": "Resolution",
+    "reveal": "Show in folder",
+    "trash": "Move to trash",
+    "trash_failed": "The wallpaper could not be moved to the trash."
+  },
+  "filters": {
+    "1080p": "1080p+",
+    "1440p": "1440p+",
+    "4k": "4K+",
+    "checking": "Checking {done} / {total}",
+    "landscape": "Landscape",
+    "portrait": "Portrait",
+    "shape": "Shape",
+    "size": "Size",
+    "ultrawide": "Ultrawide"
+  },
+  "hints": {
+    "apply": "Apply",
+    "back": "Back",
+    "browse": "Browse",
+    "buttons": "Buttons",
+    "close": "Close",
+    "enter": "Enter",
+    "escape": "Esc",
+    "hide_buttons": "Hide buttons",
+    "random": "Random",
+    "search": "Search",
+    "show_buttons": "Show buttons",
+    "space": "Space",
+    "tab": "Tab"
+  },
+  "layout": {
+    "fan": "Fan",
+    "stack": "Stack",
+    "strip": "Strip",
+    "wall": "Wall"
+  },
+  "look": {
+    "dark": "Dark",
+    "dysfunctional": "Dysfunctional",
+    "faithful": "Faithful",
+    "from_themes": "Themes",
+    "from_wallpaper": "From wallpaper",
+    "light": "Light",
+    "m3-content": "M3 Content",
+    "m3-fruit-salad": "M3 Fruit Salad",
+    "m3-monochrome": "M3 Monochrome",
+    "m3-rainbow": "M3 Rainbow",
+    "m3-tonal-spot": "M3 Tonal Spot",
+    "muted": "Muted",
+    "pick_style": "Pick a style",
+    "pick_theme": "Pick a theme",
+    "save_failed": "The theme could not be saved. Noctalia's wallpaper favorites are unchanged.",
+    "soft": "Soft",
+    "vibrant": "Vibrant"
+  },
   "notify": {
-    "switched": "Wallpaper Switched"
+    "switched": "Wallpaper Switched",
+    "undo": "Undo"
   },
   "panel": {
-    "active": "ACTIVE",
+    "all": "All",
+    "all_monitors": "All monitors",
+    "clear": "Clear",
+    "details": "Details",
     "empty": "No wallpapers found in directory.",
-    "empty_hint": "Add images (.png, .jpg, .jpeg, .webp) to your wallpapers folder.",
-    "hint": "←  →  ↑  ↓ to browse   ·   Enter to apply   ·   Space for random   ·   Esc to close",
+    "empty_hint": "Add images to your wallpapers folder.",
+    "filters": "Filters",
+    "folders": "Folders",
+    "hints": "Shortcuts",
+    "layout": "Layout",
     "loading": "Loading wallpapers...",
-    "title": "Wallpaper Widget"
+    "look": "Theme for this wallpaper",
+    "monitor": "Monitor",
+    "no_matches": "No matching wallpapers.",
+    "preview": "Preview on desktop",
+    "search": "Search",
+    "search_placeholder": "Search wallpapers",
+    "settings": "Settings",
+    "sort": "Sort",
+    "title": "Wallpaper Widget",
+    "undo": "Undo"
   },
   "settings": {
+    "background_dim": {
+      "description": "How much the screen behind the carousel is darkened, in percent.",
+      "label": "Background Dimming"
+    },
+    "card_gap": {
+      "description": "Space between the pictures, in pixels.",
+      "label": "Picture Spacing"
+    },
+    "card_size": {
+      "description": "Size of the pictures, in percent.",
+      "label": "Picture Size"
+    },
     "close_on_apply": {
-      "description": "Automatically close the Wallpaper Widget carousel after applying a wallpaper.",
-      "label": "Close on Apply"
+      "description": "Close the carousel once a wallpaper is applied.",
+      "label": "Close After Applying"
+    },
+    "corner_radius": {
+      "description": "How round the corners are. 0 makes them square.",
+      "label": "Picture Rounding"
+    },
+    "hidden": {
+      "label": "Keyboard Panel"
     },
     "notify_on_change": {
-      "description": "Show a desktop notification when the wallpaper changes.",
-      "label": "Notify on Change"
+      "description": "Show a notification with an Undo button when the wallpaper changes.",
+      "label": "Notification on Change"
+    },
+    "osd_on_change": {
+      "description": "Briefly show the wallpaper name in Noctalia's on-screen popup.",
+      "label": "Popup on Change"
+    },
+    "show_buttons": {
+      "description": "Show the buttons above the pictures. The h key in the carousel changes this too.",
+      "label": "Show Buttons"
+    },
+    "show_names": {
+      "description": "Show the name of the selected wallpaper below the pictures.",
+      "label": "Show Wallpaper Name"
+    },
+    "show_shortcuts": {
+      "description": "Show the list of keys below the pictures. The ? key in the carousel changes this too.",
+      "label": "Show Shortcut List"
+    },
+    "side_opacity": {
+      "description": "How solid the pictures around the selected one are, in percent. Lower values let your windows show through.",
+      "label": "Picture Opacity"
+    },
+    "slant": {
+      "description": "How slanted the pictures of the Strip layout are. 0 also makes the buttons straight, in every layout.",
+      "label": "Slant"
     },
     "wallpaper_dir": {
-      "description": "Path to your wallpapers folder. Leave empty to use Noctalia's configured wallpaper folder.",
-      "label": "Wallpaper Directory"
+      "description": "Where your wallpapers are. Leave empty to use the folder set in Noctalia.",
+      "label": "Wallpaper Folder"
     }
   },
   "shortcut": {
     "label": "Wallpaper Widget"
+  },
+  "sort": {
+    "color": "Color",
+    "colorful": "Colorful",
+    "largest": "Largest",
+    "name": "Name",
+    "newest": "Newest",
+    "recent": "Last used",
+    "shuffle": "Shuffle"
   },
   "widget": {
     "click": "Click",

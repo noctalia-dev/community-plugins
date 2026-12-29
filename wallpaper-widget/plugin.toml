@@ -1,20 +1,27 @@
 id = "ashur-d/wallpaper-widget"
 name = "Wallpaper Widget"
-version = "1.0.3"
-plugin_api = 43
+version = "2.0.0"
+plugin_api = 59
 author = "ashur-d"
 license = "MIT"
 icon = "image"
-description = "Cinematic horizontal wallpaper switcher carousel and bar widget."
+description = "Slanted wallpaper carousel across your screen, and a bar widget."
 tags = ["bar", "panel", "shortcut", "wallpaper"]
-dependencies = []
+dependencies = ["magick", "ffmpeg", "gio", "find"]
 
+# Behavior
 [[setting]]
 key = "wallpaper_dir"
 type = "folder"
 label_key = "settings.wallpaper_dir.label"
 description_key = "settings.wallpaper_dir.description"
 
+[[setting]]
+key = "close_on_apply"
+type = "bool"
+label_key = "settings.close_on_apply.label"
+description_key = "settings.close_on_apply.description"
+default = false
 
 [[setting]]
 key = "notify_on_change"
@@ -24,22 +31,146 @@ description_key = "settings.notify_on_change.description"
 default = true
 
 [[setting]]
-key = "close_on_apply"
+key = "osd_on_change"
 type = "bool"
-label_key = "settings.close_on_apply.label"
-description_key = "settings.close_on_apply.description"
+label_key = "settings.osd_on_change.label"
+description_key = "settings.osd_on_change.description"
 default = false
 
+# Appearance
+[[setting]]
+key = "show_names"
+type = "bool"
+label_key = "settings.show_names.label"
+description_key = "settings.show_names.description"
+default = true
+
+[[setting]]
+key = "show_buttons"
+type = "bool"
+label_key = "settings.show_buttons.label"
+description_key = "settings.show_buttons.description"
+default = true
+
+[[setting]]
+key = "show_shortcuts"
+type = "bool"
+label_key = "settings.show_shortcuts.label"
+description_key = "settings.show_shortcuts.description"
+default = true
+
+[[setting]]
+key = "background_dim"
+type = "int"
+label_key = "settings.background_dim.label"
+description_key = "settings.background_dim.description"
+default = 35
+min = 0
+max = 90
+step = 5
+
+[[setting]]
+key = "side_opacity"
+type = "int"
+label_key = "settings.side_opacity.label"
+description_key = "settings.side_opacity.description"
+default = 100
+min = 20
+max = 100
+step = 5
+
+[[setting]]
+key = "card_size"
+type = "int"
+label_key = "settings.card_size.label"
+description_key = "settings.card_size.description"
+default = 100
+min = 60
+max = 125
+step = 5
+
+[[setting]]
+key = "card_gap"
+type = "int"
+label_key = "settings.card_gap.label"
+description_key = "settings.card_gap.description"
+default = 3
+min = 0
+max = 40
+step = 1
+
+[[setting]]
+key = "corner_radius"
+type = "int"
+label_key = "settings.corner_radius.label"
+description_key = "settings.corner_radius.description"
+default = 12
+min = 0
+max = 40
+step = 1
+
+[[setting]]
+key = "slant"
+type = "int"
+label_key = "settings.slant.label"
+description_key = "settings.slant.description"
+default = 7
+min = 0
+max = 20
+step = 1
+
+# Noctalia offers these four for every panel. Here they would only move the invisible panel for
+# the keyboard and break it, so they are declared with the values it needs and never shown.
+[[setting]]
+key = "hub_placement"
+type = "string"
+label_key = "settings.hidden.label"
+default = "floating"
+visible_when = { key = "notify_on_change", values = ["never"] }
+
+[[setting]]
+key = "hub_position"
+type = "string"
+label_key = "settings.hidden.label"
+default = "center"
+visible_when = { key = "notify_on_change", values = ["never"] }
+
+[[setting]]
+key = "hub_layer"
+type = "string"
+label_key = "settings.hidden.label"
+default = "top"
+visible_when = { key = "notify_on_change", values = ["never"] }
+
+[[setting]]
+key = "hub_open_near_click"
+type = "bool"
+label_key = "settings.hidden.label"
+default = false
+visible_when = { key = "notify_on_change", values = ["never"] }
+
+# A small panel for the keyboard, hidden behind the middle card of the strip layer.
 [[panel]]
 id = "hub"
 entry = "panel.luau"
-width = 1160
-height = 420
+width = 1
+height = 1
 placement = "floating"
 position = "center"
-dismiss_on_outside_click = true
+layer = "top"
+# The strip layer reports clicks beside the cards; to the host every click on it is outside.
+dismiss_on_outside_click = false
 keyboard_focus = "exclusive"
-capture_keys = ["Left", "Right", "Up", "Down", "Return", "Escape", "Space"]
+capture_keys = ["Left", "Right", "Up", "Down", "Return", "Space", "slash", "shift+slash", "question", "shift+question", "Delete", "Tab", "shift+Tab", "shift+ISO_Left_Tab", "d", "f", "h", "i", "l", "m", "p", "s", "t", "u", "v"]
+
+[[layer]]
+id = "strip"
+entry = "strip.luau"
+layer = "overlay"
+anchors = ["top", "bottom", "left", "right"]
+exclusive_zone = -1
+keyboard = "none"
+output = "focused"
 
 [[widget]]
 id = "widget"
