@@ -1,0 +1,31 @@
+/* Hide Reels, Home, Explore, Create, Threads, and distracting nav items */
+a[href^="/reels"],
+a[href^="/explore"],
+a[href="/"],
+a[href^="/?"],
+a[href^="/stories/"],
+a[href^="/accounts/activity"],
+a[href^="https://www.threads.net"],
+a[href^="https://threads.net"] {
+  display: none !important;
+}
+
+/* Hide parent nav wrapper items when they contain hidden links */
+div:has(> a[href^="/reels"]),
+div:has(> a[href^="/explore"]),
+div:has(> a[href="/"]),
+div:has(> a[href^="/stories/"]),
+div:has(> span > div > a[href^="/reels"]),
+div:has(> span > div > a[href^="/explore"]) {
+  display: none !important;
+}
+
+/* Hide "Open in App" / "Get the app" banners */
+div[role="dialog"]:has(a[href*="onelink.me"]) {
+  display: none !important;
+}
+
+/* Make messaging view feel clean and compact */
+html, body {
+  overflow-x: hidden !important;
+}

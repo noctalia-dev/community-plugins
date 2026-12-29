@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Instagram DM Only",
+  "version": "1.0.0",
+  "description": "Keeps this popup locked to Instagram Direct Messages and hides Reels, Explore, and Home feed.",
+  "content_scripts": [
+    {
+      "matches": ["https://www.instagram.com/*", "https://instagram.com/*"],
+      "css": ["dm-only.css"],
+      "js": ["content.js"],
+      "run_at": "document_start"
+    }
+  ]
+}

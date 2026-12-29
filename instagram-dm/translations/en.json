@@ -1,0 +1,24 @@
+{
+  "settings": {
+    "glyph": {
+      "label": "Icon"
+    },
+    "width": {
+      "label": "Popup Width"
+    },
+    "height": {
+      "label": "Popup Height"
+    },
+    "browser": {
+      "label": "Browser Binary"
+    },
+    "hide_widget": {
+      "label": "Hide Widget from Bar",
+      "description": "Hide the bar icon and control Instagram DM using the shortcut key or IPC."
+    },
+    "shortcut": {
+      "label": "Shortcut Key (Niri)",
+      "description": "Keybind in Niri syntax to toggle Instagram DM (e.g. Mod+Shift+I). Leave empty to disable."
+    }
+  }
+}

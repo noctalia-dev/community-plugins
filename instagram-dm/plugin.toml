@@ -1,0 +1,66 @@
+id = "amvzen/instagram-dm"
+name = "Instagram DM"
+version = "1.0.0"
+plugin_api = 43
+author = "amvzen"
+license = "MIT"
+dependencies = ["python3", "niri"]
+tags = ["messaging", "social", "popup"]
+icon = "message-circle"
+description = "Bar widget that opens Instagram Direct Messages (no Reels) in a floating popup that closes when you click outside. Right-click for Open/Close menu."
+
+[[widget]]
+id = "instagram-dm"
+entry = "widget.luau"
+
+  [[widget.setting]]
+  key = "glyph"
+  type = "glyph"
+  label_key = "settings.glyph.label"
+  default = "brand-instagram"
+
+  [[widget.setting]]
+  key = "width"
+  type = "int"
+  label_key = "settings.width.label"
+  default = 460
+  min = 320
+  max = 1200
+  step = 10
+
+  [[widget.setting]]
+  key = "height"
+  type = "int"
+  label_key = "settings.height.label"
+  default = 680
+  min = 400
+  max = 1200
+  step = 10
+
+  [[widget.setting]]
+  key = "browser"
+  type = "string"
+  label_key = "settings.browser.label"
+  default = "auto"
+
+  [[widget.setting]]
+  key = "hide_widget"
+  type = "bool"
+  label_key = "settings.hide_widget.label"
+  description_key = "settings.hide_widget.description"
+  default = false
+
+  [[widget.setting]]
+  key = "shortcut"
+  type = "string"
+  label_key = "settings.shortcut.label"
+  description_key = "settings.shortcut.description"
+  default = ""
+
+[[panel]]
+id = "menu"
+entry = "menu.luau"
+width = 230
+height = 240
+placement = "attached"
+position = "auto"
