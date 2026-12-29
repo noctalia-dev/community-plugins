@@ -137,14 +137,6 @@
   "log_title": "Update-Log",
   "log_waiting": "Warte auf die polkiit password prompt und auf die erste Log-Ausgabe…",
   "more_packages": "+{count} weitere",
-  "new_year": {
-    "donate": "Für Vögel in Europa spenden",
-    "donate_tip": "Öffnet die Spendenseite der Stiftung EuroNatur im Browser",
-    "eve_fireworks": "Feuerwerk versetzt Haus- und Wildtiere in Panik und hinterlässt Feinstaub und Müll. Wer dieses Jahr darauf verzichtet, macht Tieren und Umwelt ein Geschenk.",
-    "eve_title": "Silvester ohne Feuerwerk?",
-    "fireworks": "Ein Gedanke fürs nächste Silvester: Feuerwerk versetzt Haus- und Wildtiere in Panik und hinterlässt Feinstaub und Müll. Ohne Böller zu feiern ist ein Geschenk an Tiere und Umwelt.",
-    "title": "Frohes neues Jahr {year}!"
-  },
   "news_unread": {
     "one": "1 ungelesener Arch-News-Beitrag: „{title}“",
     "other": "{count} ungelesene Arch-News-Beiträge, zuletzt: „{title}“"

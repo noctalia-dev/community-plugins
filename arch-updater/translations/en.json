@@ -140,14 +140,6 @@
   "log_title": "Update log",
   "log_waiting": "Waiting for the polkit password prompt and the first output…",
   "more_packages": "+{count} more",
-  "new_year": {
-    "donate": "Donate for birds in Europe",
-    "donate_tip": "Opens the donation page of the EuroNatur foundation in your browser",
-    "eve_fireworks": "Fireworks terrify pets and wildlife, and leave fine dust and litter behind. Skipping them this year is a gift to animals and the environment.",
-    "eve_title": "New Year's Eve without fireworks?",
-    "fireworks": "A thought for next New Year's Eve: fireworks terrify pets and wildlife, and leave fine dust and litter behind. Celebrating without them is a gift to animals and the environment.",
-    "title": "Happy New Year {year}!"
-  },
   "news_unread": {
     "one": "1 unread Arch news post: \"{title}\"",
     "other": "{count} unread Arch news posts, latest: \"{title}\""

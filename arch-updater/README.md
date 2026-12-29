@@ -39,8 +39,7 @@ run is logged and recorded in an update history with per-package rollback.
 - `yay` or `paru` on `PATH`, optional, for the AUR check and update.
   Auto-detected by default, see the **AUR helper** setting.
 - `flatpak`, optional, for the Flatpak check and update.
-- `xdg-open`, optional, to open a package page, the Arch news page or
-  the donation page on the seasonal cards.
+- `xdg-open`, optional, to open a package page or the Arch news page.
 - `less`, plus `sudo` and a terminal emulator, for the terminal update mode
   (the default), the **Retry in terminal** fallback and the **Open full
   log** viewer: Noctalia's own terminal detection (`$TERMINAL`, then the
@@ -378,14 +377,8 @@ files.
   directly). Config file review adds `cm-mine` / `cm-base` / `cm-theirs` /
   `cm-merged` (the staged merge inputs and result) and, unless backups are
   off or pointed elsewhere, a `config-backups/` folder.
-- **Seasonal cards and easter eggs.** From 26 to 31 December the panel shows a
-  small card on how fireworks affect animals and the environment, until you
-  dismiss it. The first time it opens in January it shows a New Year greeting
-  with the same reminder. Both have a button that opens the
-  [donation page for birds in Europe](https://www.euronatur.org/en/what-we-do/bird-conservation-in-europe/donate-for-birds-in-europe)
-  of the EuroNatur foundation in your browser. The plugin is not affiliated
-  with EuroNatur, and nothing is loaded from there unless you click. On 11
-  March a card celebrates Arch Linux's birthday, and on 1 April the panel's
+- **Seasonal cards and easter eggs.** On 11 March a card celebrates Arch
+  Linux's birthday, and on 1 April the panel's
   headline jokes about 4,096 updates for a few seconds before a card resolves
   it; the real counts, the bar widget and the buttons are not touched. Each
   appears once per year, and **Show important news** turns them all off.

@@ -103,31 +103,24 @@ local function openUrl(url)
 end
 
 -- Easter eggs, shown as a card above the package list:
---   26-31 December: a word for animals and the environment while people still
---     decide about fireworks. Stays on every open until dismissed.
---   January: a New Year wish with the same reminder.
 --   11 March: Arch Linux's birthday.
 --   1 April: the headline claims 4,096 updates for a few seconds, then a card
 --     resolves the joke. Only the headline: counts, bar and buttons stay real.
 --   Seven clicks on the panel title: "I use Arch, btw".
 -- The dated ones appear once per year (seasonal.json remembers the year) and
 -- respect the show_notices setting.
---
--- The New Year cards link to EuroNatur's donation page for birds in Europe. The
--- URL is fixed here, not in the translations, and only opened on a click.
-local DONATE_URL = "https://www.euronatur.org/en/what-we-do/bird-conservation-in-europe/donate-for-birds-in-europe"
 local ARCH_FIRST_RELEASE_YEAR = 2002
 local APRIL_JOKE_S = 4
 local BTW_CLICKS = 7
 
-local CARD_GLYPHS = { fireworks = "paw", greeting = "confetti", birthday = "cake", april = "mood-happy", btw = "terminal" }
+local CARD_GLYPHS = { birthday = "cake", april = "mood-happy", btw = "terminal" }
 
 local function seasonalPath()
     local dir = noctalia.pluginDataDir()
     return dir ~= nil and dir .. "/seasonal.json" or nil
 end
 
--- Card kind -> last year it was shown (fireworks: dismissed).
+-- Card kind -> last year it was shown.
 local function loadSeasonal()
     local path = seasonalPath()
     local encoded = path ~= nil and noctalia.readFile(path) or nil
@@ -155,11 +148,7 @@ local function dueCard()
     end
     local now = os.date("*t")
     local kind = nil
-    if now.month == 12 and now.day >= 26 then
-        kind = "fireworks"
-    elseif now.month == 1 then
-        kind = "greeting"
-    elseif now.month == 3 and now.day == 11 then
+    if now.month == 3 and now.day == 11 then
         kind = "birthday"
     elseif now.month == 4 and now.day == 1 then
         kind = "april"
@@ -180,7 +169,7 @@ local function startSeasonal()
         return
     elseif card.kind == "april" then
         aprilSince = os.time() -- update() resolves it and remembers the year then
-    elseif card.kind == "fireworks" or saveSeasonal(card.kind, card.year) then
+    elseif saveSeasonal(card.kind, card.year) then
         -- If the year can't be remembered, the card would return on every open.
         activeCard = card
     end
@@ -203,11 +192,7 @@ local function onTitleClick()
 end
 
 local function cardText(card)
-    if card.kind == "greeting" then
-        return tr("new_year.title", { year = card.year }), tr("new_year.fireworks")
-    elseif card.kind == "fireworks" then
-        return tr("new_year.eve_title"), tr("new_year.eve_fireworks")
-    elseif card.kind == "birthday" then
+    if card.kind == "birthday" then
         return tr("egg.birthday.title", { age = card.year - ARCH_FIRST_RELEASE_YEAR }), tr("egg.birthday.text")
     elseif card.kind == "april" then
         return tr("egg.april.title"), tr("egg.april.text")
@@ -228,9 +213,6 @@ local function cardView(card)
                 glyph = "close", variant = "ghost", controlSize = "sm", width = 22, height = 22, glyphSize = 12,
                 tooltip = tr("tip_close"),
                 onClick = function()
-                    if card.kind == "fireworks" then
-                        saveSeasonal("fireworks", card.year)
-                    end
                     activeCard = nil
                     render()
                 end,
@@ -238,18 +220,6 @@ local function cardView(card)
         }),
         ui.label({ text = text, fontSize = 12, color = "on_surface", maxLines = 8 }),
     }
-    if card.kind == "fireworks" or card.kind == "greeting" then
-        table.insert(children, ui.row({ justify = "end" }, {
-            ui.button({
-                key = "donate",
-                glyph = "heart", text = tr("new_year.donate"), variant = "outline", controlSize = "sm",
-                tooltip = tr("new_year.donate_tip"),
-                onClick = function()
-                    openUrl(DONATE_URL)
-                end,
-            }),
-        }))
-    end
     return ui.column({ key = "card-" .. card.kind, gap = 6, padding = 10, radius = 10, fill = "primary/0.12" }, children)
 end
 

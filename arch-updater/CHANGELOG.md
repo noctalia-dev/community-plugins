@@ -3,6 +3,10 @@
 All notable changes to Arch Updater are documented here. The panel's changelog
 icon (the history icon next to Check) shows this same file.
 
+## 2.2.1 - 2026-12-29
+
+- Removed the New Year fundraising cards from the update panel.
+
 ## 2.2.0 - 2026-12-28
 
 - Added: a desktop widget. It shows the update status, the pending count per source, reboot and config-file hints, and live progress during a run, with buttons to check and update. A click opens the panel. The source list and the buttons can be turned off in the widget's settings.

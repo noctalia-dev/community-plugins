@@ -1,6 +1,6 @@
 id = "yuuto/arch-updater"
 name = "Arch Updater"
-version = "2.2.0"
+version = "2.2.1"
 plugin_api = 43
 author = "yuuto"
 license = "MIT"
