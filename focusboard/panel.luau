@@ -16,6 +16,7 @@ local data = nil
 local lastLoadedRev = -1
 local closeButton = true
 local notesDirty = false
+local stateDirty = false
 local idleTicks = 0
 local lastOpenTabTs = 0
 local lastMinuteTick = ""
@@ -29,6 +30,7 @@ local uiState = {
     showAllDone = false,
     revealCardId = nil,
     revealSubtaskId = nil,
+    subtaskPage = 1,
     detailMode = "preview", -- "preview" | "edit"
     timerEditorOpen = false,
     timerRev = 1,
@@ -103,31 +105,50 @@ local function snapshotJson()
     return data and noctalia.json.encode(data) or nil
 end
 
-local function persist()
+local function flushSaveNow()
     if not data then
         return
     end
+    -- Update lastLoadedRev BEFORE Storage.save so our own rev watcher never triggers a redundant reload.
+    lastLoadedRev = (data.rev or 0) + 1
     Storage.save(data)
     lastLoadedRev = data.rev or lastLoadedRev
     notesDirty = false
+    stateDirty = false
+end
+
+-- Mark state dirty, refresh bar summary immediately, and flush JSON to disk on the next 1s tick
+-- (or immediately on panel close/exit) so drag-and-drop & checkbox clicks stay instant on huge boards.
+local function persist(immediate)
+    if not data then
+        return
+    end
+    if immediate then
+        flushSaveNow()
+        return
+    end
+    stateDirty = true
+    Storage.publishSummary(data, false)
 end
 
 local function flushNotes()
-    if notesDirty then
-        persist()
+    if notesDirty or stateDirty then
+        flushSaveNow()
     end
 end
 
 local function ensureDataLoaded(forceReload)
-    if forceReload or data == nil then
+    local liveRev = noctalia.state.get("rev")
+    local needsReload = (data == nil) or (forceReload and (type(liveRev) ~= "number" or liveRev ~= lastLoadedRev))
+    if needsReload then
         data = Storage.load()
         local rolled = Model.checkMidnightRollover(data, rolloverOpts())
         if rolled then
-            Storage.save(data)
+            flushSaveNow()
         else
+            lastLoadedRev = data.rev or 1
             Storage.publishSummary(data)
         end
-        lastLoadedRev = data.rev or 1
         if data.completionSound ~= false then
             Storage.preloadDoneSound()
         end
@@ -195,11 +216,11 @@ function actions.undoToast()
     end
     local ok, decoded = pcall(noctalia.json.decode, toast.undoJson)
     if ok and type(decoded) == "table" then
-        data = Model.ensureSchema(decoded)
+        data = Model.ensureSchema(decoded, true)
         uiState.toast = nil
         uiState.openCardId = nil
         uiState.editing = nil
-        persist()
+        persist(true)
         render()
     end
 end
@@ -323,7 +344,11 @@ end
 -- Card detail actions
 function actions.openCard(cardId)
     flushNotes()
-    if Model.getCard(data, cardId) then
+    local card = Model.getCard(data, cardId)
+    if card then
+        if card.subtasksExternal then
+            Storage.ensureCardSubtasks(card)
+        end
         uiState.openCardId = cardId
         uiState.manageOpen = false
         uiState.editing = nil
@@ -331,8 +356,23 @@ function actions.openCard(cardId)
         uiState.timerEditorOpen = false
         uiState.timerDraft = nil
         uiState.revealSubtaskId = nil
+        -- Jump straight to the page with the first unchecked subtask for long checklists
+        local page = 1
+        for i, sub in ipairs(card.subtasks or {}) do
+            if not sub.done then
+                page = math.floor((i - 1) / 50) + 1
+                break
+            end
+        end
+        uiState.subtaskPage = page
         render()
     end
+end
+
+function actions.setSubtaskPage(page)
+    uiState.subtaskPage = math.max(1, tonumber(page) or 1)
+    uiState.revealSubtaskId = nil
+    render()
 end
 
 function actions.closeCard()
@@ -387,6 +427,9 @@ end
 function actions.addSubtask(cardId, title)
     local sub = Model.addSubtask(data, cardId, title)
     if sub then
+        local card = Model.getCard(data, cardId)
+        local total = card and #(card.subtasks or {}) or 1
+        uiState.subtaskPage = math.max(1, math.ceil(total / 50))
         uiState.inputRev += 1
         uiState.revealSubtaskId = sub.id
         persist()
@@ -854,6 +897,8 @@ function actions.importBackup()
     if ok then
         data = res
         lastLoadedRev = data.rev or lastLoadedRev
+        stateDirty = false
+        notesDirty = false
         local cur = Model.activeBoard(data)
         uiState.mottoDraft = cur and cur.name or "FocusBoard"
         uiState.manageRev += 1
@@ -878,7 +923,7 @@ function actions.resetAllData()
     uiState.wipeText = ""
     uiState.mottoDraft = "FocusBoard"
     uiState.manageRev += 1
-    persist()
+    persist(true)
     showToast(tr("toast.data_reset"), snap)
     render()
 end
@@ -1150,7 +1195,7 @@ end
 
 -- Keep panel synced if background service updates state (e.g. IPC add or midnight rollover)
 noctalia.state.watch("rev", function(rev)
-    if type(rev) == "number" and rev ~= lastLoadedRev and not notesDirty then
+    if type(rev) == "number" and rev ~= lastLoadedRev and not notesDirty and not stateDirty then
         ensureDataLoaded(true)
         render()
     end
@@ -1162,10 +1207,14 @@ function onConfigChanged()
 end
 
 function update()
+    if stateDirty then
+        flushSaveNow()
+        return
+    end
     if notesDirty then
         idleTicks += 1
         if idleTicks >= AUTOSAVE_IDLE_TICKS then
-            flushNotes()
+            flushSaveNow()
         end
     end
     if uiState.toast and Model.nowSec() > (uiState.toast.expiresAt or 0) then

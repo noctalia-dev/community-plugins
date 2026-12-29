@@ -3,6 +3,7 @@
 -- theme-native tags, subtasks, aging badges, soft WIP nudge, and archive-to-history.
 
 local Model = require("../lib/model.luau")
+local Storage = require("../lib/storage.luau")
 
 local Board = {}
 
@@ -12,10 +13,14 @@ local PANEL_WIDTH = 980 -- keep synced with [[panel]] width in plugin.toml
 local PANEL_PADDING = 14
 local COLUMN_COUNT = 3
 local DONE_VISIBLE_LIMIT = 5
+local MAX_INLINE_SUBTASKS = 6
+local INLINE_TODO_CARD_CAP = 20
 local COLUMN_GAP = 10
 local COLUMN_PADDING = 8
 local SCROLLBAR_GUTTER = 14
 local CARD_PADDING = 10
+local DONE_GREEN = "#57D18C"
+local DONE_GREEN_FILL = "#57D18C2E"
 
 local function tr(key, fallback)
     local val = noctalia.tr(key)
@@ -156,8 +161,30 @@ local function inlineSubtasksList(card, actions, textW)
     if #subs == 0 then
         return nil
     end
+
+    -- For large checklists (> MAX_INLINE_SUBTASKS), show the next unchecked subtasks first
+    -- so users can work through long lists smoothly without crowding the board.
+    local visible = {}
+    if #subs <= MAX_INLINE_SUBTASKS then
+        visible = subs
+    else
+        for _, sub in ipairs(subs) do
+            if not sub.done then
+                visible[#visible + 1] = sub
+                if #visible >= MAX_INLINE_SUBTASKS then
+                    break
+                end
+            end
+        end
+        if #visible == 0 then
+            for i = math.max(1, #subs - MAX_INLINE_SUBTASKS + 1), #subs do
+                visible[#visible + 1] = subs[i]
+            end
+        end
+    end
+
     local rows = {}
-    for _, sub in ipairs(subs) do
+    for _, sub in ipairs(visible) do
         rows[#rows + 1] = ui.row({
             key = "bsub-" .. card.id .. "-" .. sub.id .. (sub.done and "-on" or ""),
             gap = 4,
@@ -184,6 +211,19 @@ local function inlineSubtasksList(card, actions, textW)
             }),
         })
     end
+
+    local hidden = #subs - #visible
+    if hidden > 0 then
+        rows[#rows + 1] = ui.row({ paddingH = 6 }, {
+            ui.label({
+                text = string.format(tr("board.more_subtasks_detail", "+%d more in task detail"), hidden),
+                fontSize = 11,
+                color = "on_surface_variant",
+                opacity = 0.65,
+            }),
+        })
+    end
+
     return ui.column({
         gap = 2,
         paddingH = CARD_PADDING,
@@ -191,7 +231,7 @@ local function inlineSubtasksList(card, actions, textW)
     }, rows)
 end
 
-local function cardNode(data, column, card, actions, nowSec)
+local function cardNode(data, column, card, actions, nowSec, allowInlineSubs)
     local isDone = column.role == "done"
     local textW = cardTextWidth()
 
@@ -206,7 +246,7 @@ local function cardNode(data, column, card, actions, nowSec)
         titleRowNodes[#titleRowNodes + 1] = ui.glyph({
             name = "circle-check",
             size = 14,
-            color = "tertiary",
+            color = DONE_GREEN,
         })
     end
     titleRowNodes[#titleRowNodes + 1] = ui.label({
@@ -223,11 +263,46 @@ local function cardNode(data, column, card, actions, nowSec)
         bodyNodes[#bodyNodes + 1] = meta
     end
 
+    local progressNode = nil
+    if column.role == "doing" then
+        local subDone, subTotal = Model.subtaskProgress(card)
+        if subTotal > 0 then
+            local allSubDone = subDone == subTotal
+            local pct = subDone > 0 and math.max(2, math.min(100, math.floor((subDone / subTotal) * 100 + 0.5))) or 0
+            local trackChildren = {}
+            if pct > 0 then
+                trackChildren[#trackChildren + 1] = ui.box({
+                    flexGrow = pct,
+                    height = 3,
+                    radius = 2,
+                    fill = allSubDone and DONE_GREEN or "primary",
+                })
+            end
+            if pct < 100 then
+                trackChildren[#trackChildren + 1] = ui.box({
+                    flexGrow = 100 - pct,
+                    height = 3,
+                    fill = "on_surface/0",
+                })
+            end
+            progressNode = ui.column({ paddingH = CARD_PADDING, align = "stretch" }, {
+                ui.row({
+                    height = 3,
+                    radius = 2,
+                    fill = "on_surface/0.10",
+                    align = "center",
+                }, trackChildren),
+                ui.box({ height = 8, fill = "on_surface/0" }),
+            })
+        end
+    end
+
     local cardFill = "surface_container/0.55"
     local cardBorder = "outline_variant/0.35"
 
+    local doneSuffix = isDone and "-done" or ""
     local dragPart = ui.dragSource({
-        key = "drag-" .. card.id,
+        key = "drag-" .. card.id .. doneSuffix,
         dragType = Board.DRAG_TYPE,
         payload = card.id,
         previewAncestor = 1,
@@ -237,11 +312,21 @@ local function cardNode(data, column, card, actions, nowSec)
             actions.openCard(card.id)
         end,
     }, {
-        ui.column({ gap = 5, padding = CARD_PADDING }, bodyNodes),
+        ui.column({
+            gap = 5,
+            paddingH = CARD_PADDING,
+            paddingV = progressNode and 8 or CARD_PADDING,
+        }, bodyNodes),
     })
 
     local cardChildren = { dragPart }
-    if data.showSubtasksOnBoard ~= false and not isDone then
+    if progressNode then
+        cardChildren[#cardChildren + 1] = progressNode
+    end
+    if allowInlineSubs and data.showSubtasksOnBoard ~= false and not isDone then
+        if card.subtasksExternal then
+            Storage.ensureCardSubtasks(card)
+        end
         local subList = inlineSubtasksList(card, actions, textW)
         if subList then
             cardChildren[#cardChildren + 1] = ui.separator()
@@ -250,7 +335,7 @@ local function cardNode(data, column, card, actions, nowSec)
     end
 
     return ui.column({
-        key = "card-" .. card.id,
+        key = "card-" .. card.id .. doneSuffix,
         fill = cardFill,
         border = cardBorder,
         borderWidth = 1,
@@ -276,10 +361,10 @@ local function columnAccent(role)
     if role == "done" then
         return {
             glyph = "circle-check",
-            color = "tertiary",
-            titleColor = "tertiary",
-            badgeFill = "tertiary/0.18",
-            badgeText = "tertiary",
+            color = DONE_GREEN,
+            titleColor = DONE_GREEN,
+            badgeFill = DONE_GREEN_FILL,
+            badgeText = DONE_GREEN,
         }
     elseif role == "doing" then
         return {
@@ -345,11 +430,14 @@ local function columnNode(data, column, uiState, actions, nowSec)
         collapsedCount = #cards - DONE_VISIBLE_LIMIT
     end
 
+    -- Keep large TODO backlogs (> 20 cards) compact so scrolling stays fast; DOING always expands.
+    local allowInlineSubs = (column.role == "doing") or (#cards <= INLINE_TODO_CARD_CAP)
+
     local cardNodes = {}
     for i = 1, visibleLimit do
         local card = cards[i]
         cardNodes[#cardNodes + 1] = insertionZone(column, i)
-        cardNodes[#cardNodes + 1] = cardNode(data, column, card, actions, nowSec)
+        cardNodes[#cardNodes + 1] = cardNode(data, column, card, actions, nowSec, allowInlineSubs)
     end
     cardNodes[#cardNodes + 1] = insertionZone(column, visibleLimit + 1)
 

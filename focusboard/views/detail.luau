@@ -7,6 +7,7 @@ local Detail = {}
 
 local TITLE_MAX_WIDTH = 660
 local SUBTASK_TEXT_WIDTH = 240
+local SUBTASK_PAGE_SIZE = 50
 local MONTH_NAMES = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }
 local HOUR_OPTIONS = { "1", "2", "3", "4", "5", "6", "7", "8", "9", "10", "11", "12" }
 
@@ -193,10 +194,17 @@ local function subtaskRow(card, sub, uiState, actions)
 end
 
 local function subtasksPanel(card, uiState, actions)
+    local subs = card.subtasks or {}
     local doneCount, totalCount = Model.subtaskProgress(card)
+
+    local totalPages = math.max(1, math.ceil(totalCount / SUBTASK_PAGE_SIZE))
+    local page = math.max(1, math.min(totalPages, tonumber(uiState.subtaskPage) or 1))
+    local startIdx = (page - 1) * SUBTASK_PAGE_SIZE + 1
+    local endIdx = math.min(totalCount, startIdx + SUBTASK_PAGE_SIZE - 1)
+
     local rows = {}
-    for _, sub in ipairs(card.subtasks or {}) do
-        rows[#rows + 1] = subtaskRow(card, sub, uiState, actions)
+    for i = startIdx, endIdx do
+        rows[#rows + 1] = subtaskRow(card, subs[i], uiState, actions)
     end
     if #rows == 0 then
         rows[#rows + 1] = ui.label({
@@ -208,15 +216,7 @@ local function subtasksPanel(card, uiState, actions)
     end
 
     local progressLabel = totalCount > 0 and string.format("%d/%d", doneCount, totalCount) or ""
-    return ui.column({
-        flexGrow = 2,
-        gap = 8,
-        padding = 10,
-        radius = 12,
-        fill = "surface_container/0.22",
-        border = "outline_variant/0.25",
-        borderWidth = 1,
-    }, {
+    local children = {
         ui.row({ align = "center", gap = 6 }, {
             ui.glyph({ name = "list-check", size = 15, color = "primary" }),
             ui.label({ text = tr("detail.subtasks"), fontWeight = "bold", color = "on_surface", flexGrow = 1 }),
@@ -235,11 +235,56 @@ local function subtasksPanel(card, uiState, actions)
             end,
         }),
         ui.scroll({
+            key = "sub-scroll-" .. card.id .. "-p" .. tostring(page),
             flexGrow = 1,
             gap = 4,
             revealKey = uiState.revealSubtaskId and ("sub-" .. uiState.revealSubtaskId) or nil,
         }, rows),
-    })
+    }
+
+    if totalPages > 1 then
+        children[#children + 1] = ui.row({ key = "sub-pager-" .. tostring(page), align = "center", gap = 6 }, {
+            ui.button({
+                glyph = "chevron-left",
+                variant = "ghost",
+                controlSize = "sm",
+                opacity = page > 1 and 0.9 or 0.3,
+                onClick = function()
+                    if page > 1 then
+                        actions.setSubtaskPage(page - 1)
+                    end
+                end,
+            }),
+            ui.label({
+                text = string.format(tr("detail.subtasks_range", "%d–%d of %d"), startIdx, endIdx, totalCount),
+                fontSize = 11,
+                color = "on_surface_variant",
+                flexGrow = 1,
+                textAlign = "center",
+            }),
+            ui.button({
+                glyph = "chevron-right",
+                variant = "ghost",
+                controlSize = "sm",
+                opacity = page < totalPages and 0.9 or 0.3,
+                onClick = function()
+                    if page < totalPages then
+                        actions.setSubtaskPage(page + 1)
+                    end
+                end,
+            }),
+        })
+    end
+
+    return ui.column({
+        flexGrow = 2,
+        gap = 8,
+        padding = 10,
+        radius = 12,
+        fill = "surface_container/0.22",
+        border = "outline_variant/0.25",
+        borderWidth = 1,
+    }, children)
 end
 
 local function countdownSection(data, card, uiState, actions)

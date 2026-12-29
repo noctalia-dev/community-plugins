@@ -52,7 +52,8 @@
     "empty_col": "Drop tasks here or add one below",
     "empty_done": "Completed tasks appear here and light up your heatmap",
     "show_more": "Show %d more",
-    "show_less": "Show less"
+    "show_less": "Show less",
+    "more_subtasks_detail": "+%d more in task detail"
   },
   "detail": {
     "rename": "Rename",
@@ -60,6 +61,7 @@
     "tags": "Tags:",
     "board_label": "Board:",
     "subtasks": "Subtasks",
+    "subtasks_range": "%d–%d of %d",
     "add_subtask_placeholder": "+ Add subtask...",
     "no_subtasks": "Break larger tasks into checkable subtasks. Completing a subtask credits your daily heatmap.",
     "notes": "Notes",

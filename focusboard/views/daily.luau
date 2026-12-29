@@ -507,7 +507,7 @@ local function inspectorCard(data, selectedDay, todayKey, actions)
     else
         for idx, e in ipairs(entries) do
             local glyphName = "circle-check"
-            local glyphColor = "tertiary"
+            local glyphColor = "#57D18C"
             local kindTag = tr("daily.kind_card")
             if e.kind == "subtask" then
                 glyphName = "list-check"

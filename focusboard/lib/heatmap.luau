@@ -45,8 +45,30 @@ Heatmap.LEVEL_FILLS = {
     "primary",
 }
 
+-- Fast O(streak) current streak calculation without copying/sorting entries or building the full grid.
+function Heatmap.currentStreak(state)
+    local act = state and state.activity
+    if type(act) ~= "table" then
+        return 0
+    end
+    local todayNoon = Model.noonForTimestamp()
+    local streak = 0
+    for offset = 0, 364 do
+        local key = os.date("%Y-%m-%d", todayNoon - (offset * 86400))
+        local bucket = act[key]
+        local active = type(bucket) == "table" and type(bucket.entries) == "table" and #bucket.entries > 0
+        if active then
+            streak += 1
+        elseif offset > 0 then
+            break
+        end
+    end
+    return streak
+end
+
 function Heatmap.build(state, numWeeks)
     local weeksCount = numWeeks or 30
+    local act = (state and type(state.activity) == "table") and state.activity or {}
     local todayNoon = Model.noonForTimestamp()
     local todayKey = os.date("%Y-%m-%d", todayNoon)
     local nowT = os.date("*t", todayNoon)
@@ -69,18 +91,24 @@ function Heatmap.build(state, numWeeks)
             local key = os.date("%Y-%m-%d", ts)
             local isFuture = ts > todayNoon
             local isToday = key == todayKey
-            local entries, score = {}, 0
+            local count = 0
+            local score = 0
             local level = -1
             if not isFuture then
-                entries, score = Heatmap.dayEntries(state, key)
-                level = Heatmap.scoreToLevel(score)
-                if #entries > 0 then
+                local bucket = act[key]
+                local entries = (type(bucket) == "table" and type(bucket.entries) == "table") and bucket.entries or nil
+                if entries and #entries > 0 then
+                    count = #entries
+                    for i = 1, count do
+                        score += (tonumber(entries[i].weight) or 1)
+                    end
                     activeDays += 1
-                    totalActions += #entries
+                    totalActions += count
                     if ts >= sevenDaysCutoff then
-                        weekActions += #entries
+                        weekActions += count
                     end
                 end
+                level = Heatmap.scoreToLevel(score)
             end
 
             if d == 0 then
@@ -94,18 +122,18 @@ function Heatmap.build(state, numWeeks)
             local tooltip
             if isFuture then
                 tooltip = os.date("%b %d, %Y", ts)
-            elseif #entries == 0 then
+            elseif count == 0 then
                 tooltip = string.format("%s · No activity", os.date("%a, %b %d", ts))
             else
-                local word = (#entries == 1) and "action" or "actions"
-                tooltip = string.format("%s · %d %s", os.date("%a, %b %d", ts), #entries, word)
+                local word = (count == 1) and "action" or "actions"
+                tooltip = string.format("%s · %d %s", os.date("%a, %b %d", ts), count, word)
             end
 
             colDays[#colDays + 1] = {
                 dateKey = key,
                 isFuture = isFuture,
                 isToday = isToday,
-                count = #entries,
+                count = count,
                 score = score,
                 level = level,
                 tooltip = tooltip,
@@ -117,42 +145,22 @@ function Heatmap.build(state, numWeeks)
         }
     end
 
-    -- Overall current streak and best streak across the last 365 days
-    local currentStreak = 0
-    local bestStreak = 0
-    local run = 0
-    local streakOpen = true
-
-    for offset = 0, 364 do
-        local ts = todayNoon - (offset * 86400)
-        local key = os.date("%Y-%m-%d", ts)
-        local entries = Heatmap.dayEntries(state, key)
-        local active = #entries > 0
-        if offset == 0 then
-            if active then
-                currentStreak = 1
-            end
-        elseif streakOpen then
-            if active then
-                currentStreak += 1
+    -- Overall current streak and best streak across the last 365 days in a single pass
+    local currentStreak = Heatmap.currentStreak(state)
+    local bestStreak = currentStreak
+    if next(act) ~= nil then
+        local run = 0
+        for offset = 364, 0, -1 do
+            local key = os.date("%Y-%m-%d", todayNoon - (offset * 86400))
+            local bucket = act[key]
+            if type(bucket) == "table" and type(bucket.entries) == "table" and #bucket.entries > 0 then
+                run += 1
+                if run > bestStreak then
+                    bestStreak = run
+                end
             else
-                streakOpen = false
+                run = 0
             end
-        end
-    end
-
-    -- Compute best streak forward across 365 days
-    for offset = 364, 0, -1 do
-        local ts = todayNoon - (offset * 86400)
-        local key = os.date("%Y-%m-%d", ts)
-        local entries = Heatmap.dayEntries(state, key)
-        if #entries > 0 then
-            run += 1
-            if run > bestStreak then
-                bestStreak = run
-            end
-        else
-            run = 0
         end
     end
 

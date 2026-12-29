@@ -5,6 +5,8 @@ local Model = require("./lib/model.luau")
 local Storage = require("./lib/storage.luau")
 
 local PANEL_ID = "ebadshelby/focusboard:panel"
+local cachedState = nil
+local cachedRev = -1
 
 local function rolloverOpts()
     local archiveMode = noctalia.getConfig("auto_archive_done")
@@ -16,13 +18,24 @@ local function rolloverOpts()
     }
 end
 
-local function syncAndCheckRollover()
+local function loadStateIfChanged(force)
+    local liveRev = noctalia.state.get("rev")
+    if not force and cachedState ~= nil and type(liveRev) == "number" and liveRev == cachedRev then
+        return cachedState
+    end
+    cachedState = Storage.load()
+    cachedRev = cachedState.rev or 1
+    return cachedState
+end
+
+local function syncAndCheckRollover(forceReload)
     local opts = rolloverOpts()
-    local state = Storage.load()
+    local state = loadStateIfChanged(forceReload)
     local rolled = Model.checkMidnightRollover(state, opts)
     local dueCards = Model.checkDueNotifications(state)
     if rolled or #dueCards > 0 then
         Storage.save(state)
+        cachedRev = state.rev or cachedRev
     else
         Storage.publishSummary(state)
     end
@@ -41,11 +54,20 @@ end
 noctalia.setUpdateInterval(30000)
 
 function update()
-    syncAndCheckRollover()
+    -- Fast path: skip disk load & JSON decode unless midnight crossed, a countdown expired,
+    -- or summary has not been initialized yet.
+    local summary = noctalia.state.get("summary")
+    if type(summary) == "table" and summary.lastDate == Model.todayKey() then
+        local nextDue = summary.nextDueAt
+        if nextDue == nil or nextDue > Model.nowSec() then
+            return
+        end
+    end
+    syncAndCheckRollover(false)
 end
 
 function onConfigChanged()
-    syncAndCheckRollover()
+    syncAndCheckRollover(true)
 end
 
 -- Parse IPC add payload: "Task title" OR "Task title | column | tag"
@@ -88,6 +110,8 @@ function onIpc(event, payload)
                 colName = col and col.name or "Board"
             end
         end)
+        cachedState = nil
+        cachedRev = -1
         if addedTitle and noctalia.notify then
             noctalia.notify("FocusBoard", string.format("Added \"%s\" to %s", addedTitle, colName or "Board"))
         end
@@ -113,6 +137,8 @@ function onIpc(event, payload)
                 end
             end
         end)
+        cachedState = nil
+        cachedRev = -1
         if doneTitle and noctalia.notify then
             noctalia.notify("FocusBoard", string.format("Completed \"%s\"", doneTitle))
         end
@@ -127,6 +153,8 @@ function onIpc(event, payload)
                 toggledState = h.completedToday
             end
         end)
+        cachedState = nil
+        cachedRev = -1
         if toggledTitle and noctalia.notify then
             local status = toggledState and "Checked" or "Unchecked"
             noctalia.notify("FocusBoard", string.format("%s \"%s\"", status, toggledTitle))
@@ -136,6 +164,8 @@ function onIpc(event, payload)
         Storage.mutate(function(state)
             count = Model.archiveDoneCards(state, 0)
         end)
+        cachedState = nil
+        cachedRev = -1
         if count > 0 and noctalia.notify then
             noctalia.notify("FocusBoard", string.format("Archived %d completed task%s", count, count == 1 and "" or "s"))
         end
@@ -144,8 +174,10 @@ function onIpc(event, payload)
             state.lastDate = "1970-01-01"
             Model.checkMidnightRollover(state, opts)
         end)
+        cachedState = nil
+        cachedRev = -1
     end
 end
 
 -- Initial sync on load
-syncAndCheckRollover()
+syncAndCheckRollover(true)

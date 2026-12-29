@@ -89,7 +89,7 @@ local function refreshFromSummary(summary)
         else
             local parts = {}
             if doing > 0 then
-                parts[#parts + 1] = tostring(doing) .. " doing"
+                parts[#parts + 1] = tostring(doing) .. " active"
             end
             if dTotal > 0 then
                 parts[#parts + 1] = string.format("%d/%d daily", dDone, dTotal)
@@ -120,7 +120,7 @@ local function refreshFromSummary(summary)
             }
         end
     end
-    rows[#rows + 1] = { key = "Doing", value = tostring(doing) .. (doing == 1 and " task" or " tasks") }
+    rows[#rows + 1] = { key = "Active tasks", value = tostring(doing) .. (doing == 1 and " task" or " tasks") }
     if dTotal > 0 then
         local dailyVal = allDailyClear and "All done!" or string.format("%d / %d", dDone, dTotal)
         rows[#rows + 1] = { key = "Daily", value = dailyVal }
