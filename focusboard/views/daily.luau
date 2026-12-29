@@ -19,6 +19,8 @@ local STREAK_AMBER_FILL = "#F6AD5518"
 local STREAK_AMBER_BADGE = "#F6AD5526"
 local STREAK_AMBER_BORDER = "#F6AD5555"
 local DONE_GREEN = "#57D18C"
+local DONE_GREEN_FILL = "#57D18C1C"
+local DONE_GREEN_BORDER = "#57D18C4A"
 
 local function tr(key, fallback)
     local val = noctalia.tr(key)
@@ -157,16 +159,25 @@ local function habitRow(habit, isOffDay, uiState, actions)
         })
     end
 
+    local done = habit.completedToday == true
     local items = {
-        ui.button({
-            key = "hab-chk-" .. habit.id .. (habit.completedToday and "-on" or ""),
-            glyph = habit.completedToday and "square-check" or "square",
-            variant = "ghost",
-            controlSize = "sm",
+        ui.column({
+            key = "hab-chk-" .. habit.id .. (done and "-on" or ""),
+            width = 24,
+            height = 24,
+            radius = 6,
+            align = "center",
+            justify = "center",
             opacity = isOffDay and 0.45 or 1,
             onClick = function()
                 actions.toggleHabit(habit.id)
             end,
+        }, {
+            ui.glyph({
+                name = done and "square-check" or "square",
+                size = 16,
+                color = done and DONE_GREEN or "on_surface_variant",
+            }),
         }),
         ui.dragSource({
             key = "hdrag-" .. habit.id,
@@ -185,14 +196,14 @@ local function habitRow(habit, isOffDay, uiState, actions)
         items[#items + 1] = ui.row({
             gap = 2,
             align = "center",
-            fill = "primary/0.16",
+            fill = STREAK_AMBER_BADGE,
             radius = 6,
             paddingH = 6,
             paddingV = 1,
             tooltip = string.format("Streak: %d (Best: %d)", habit.streak, habit.bestStreak or habit.streak),
         }, {
-            ui.glyph({ name = "flame", size = 11, color = "primary" }),
-            ui.label({ text = tostring(habit.streak), fontSize = 11, fontWeight = "bold", color = "primary" }),
+            ui.glyph({ name = "flame", size = 11, color = STREAK_AMBER }),
+            ui.label({ text = tostring(habit.streak), fontSize = 11, fontWeight = "bold", color = STREAK_AMBER }),
         })
     end
 
@@ -219,13 +230,15 @@ local function habitRow(habit, isOffDay, uiState, actions)
     })
 
     return ui.row({
-        key = "hab-row-" .. habit.id,
+        key = "hab-row-" .. habit.id .. (done and "-done" or ""),
         gap = 4,
         align = "center",
         paddingH = 6,
         paddingV = 4,
         radius = 8,
-        fill = habit.completedToday and "primary/0.10" or "surface_container/0.45",
+        fill = done and DONE_GREEN_FILL or "surface_container/0.45",
+        border = done and DONE_GREEN_BORDER or nil,
+        borderWidth = done and 1 or nil,
         opacity = isOffDay and 0.65 or 1,
     }, items)
 end
@@ -296,7 +309,7 @@ local function habitsSection(data, uiState, actions)
                 text = string.format("%d/%d", doneCount, totalCount),
                 fontSize = 11,
                 fontWeight = "bold",
-                color = (totalCount > 0 and doneCount == totalCount) and "primary" or "on_surface_variant",
+                color = (totalCount > 0 and doneCount == totalCount) and DONE_GREEN or "on_surface_variant",
             }),
             ui.button({
                 glyph = uiState.habitFormOpen and "close" or "plus",
