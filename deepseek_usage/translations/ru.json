@@ -1,0 +1,53 @@
+{
+  "error": {
+    "invalid_key": "Неверный или истёкший API-ключ (401)",
+    "no_wallet": "В сводке пользователя не найдено активного кошелька",
+    "parse_failed": "Не удалось разобрать ответ API"
+  },
+  "panel": {
+    "add_credits": "Пополнить",
+    "add_credits_tooltip": "Открыть страницу пополнения DeepSeek в браузере",
+    "current_balance": "Доступный баланс",
+    "history_title": "История баланса (динамика за 24 ч)",
+    "open_settings": "Открыть настройки",
+    "refresh_tooltip": "Обновить баланс сейчас",
+    "settings_btn": "Настройки",
+    "title": "Баланс DeepSeek",
+    "unconfigured_desc": "Укажите API-ключ DeepSeek в настройках плагина.",
+    "unconfigured_title": "Требуется API-ключ",
+    "updated_at": "Обновлено",
+    "wallet_info": "Обычный кошелёк"
+  },
+  "settings": {
+    "api_key": {
+      "description": "API-ключ со страницы platform.deepseek.com/api_keys",
+      "label": "API-ключ DeepSeek"
+    },
+    "low_balance_threshold": {
+      "description": "Отправлять уведомление, когда баланс опускается ниже этого значения",
+      "label": "Порог предупреждения о низком балансе"
+    },
+    "refresh_minutes": {
+      "description": "Как часто опрашивать API DeepSeek для обновления баланса",
+      "label": "Интервал обновления (минуты)"
+    }
+  },
+  "status": {
+    "never": "Никогда",
+    "ok": "Активно",
+    "unconfigured": "API-ключ не задан"
+  },
+  "title": "DeepSeek Usage",
+  "tooltip": {
+    "action": "Действие",
+    "balance": "Текущий баланс",
+    "click_to_configure": "Нажмите, чтобы открыть настройки и задать API-ключ",
+    "last_updated": "Последняя проверка",
+    "status": "Статус API"
+  },
+  "widget": {
+    "error": "Ошибка",
+    "loading": "Проверка...",
+    "no_key": "Задать ключ"
+  }
+}

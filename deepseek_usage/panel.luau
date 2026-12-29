@@ -25,6 +25,7 @@ end
 local state = {
   balance = nil :: number?,
   currency = "USD",
+  wallets = {} :: { { currency: string, total_balance: number } },
   lastUpdated = nil :: string?,
   errorMsg = nil :: string?,
   isFetching = false,
@@ -111,6 +112,26 @@ local function renderGraphSection(values: { number }, minVal: number, maxVal: nu
   })
 end
 
+local function renderWalletsSection()
+  local wallets = state.wallets or {}
+  if #wallets <= 1 then
+    return nil
+  end
+  local rows = {}
+  for _, wallet in ipairs(wallets) do
+    table.insert(rows, ui.row({ justify = "space_between", align = "center" }, {
+      ui.label({ text = wallet.currency, fontSize = 12, color = "on_surface" }),
+      ui.label({ text = formatBalance(wallet.total_balance, wallet.currency), fontSize = 12, fontWeight = "medium", color = "primary" }),
+    }))
+  end
+  return ui.column({
+    fill = "surface_container/0.2",
+    radius = 8,
+    padding = 10,
+    gap = 6,
+  }, rows)
+end
+
 local function render()
   local apiKey = noctalia.getConfig("api_key") or ""
   local isUnconfigured = apiKey == ""
@@ -187,6 +208,12 @@ local function render()
         tooltip = noctalia.tr("panel.add_credits_tooltip"),
       }),
     }))
+
+    -- All Wallets Section
+    local walletsSection = renderWalletsSection()
+    if walletsSection then
+      table.insert(bodyItems, walletsSection)
+    end
 
     -- Graph / Trend Section
     table.insert(bodyItems, renderGraphSection(values, minVal, maxVal))
