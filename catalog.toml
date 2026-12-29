@@ -307,8 +307,8 @@ rev = "681e8ee0576211ce3d1f6bb1de8cb2244bfc20bd"
 [[plugin]]
 id = "nightwatch75/file-search"
 name = "File Search"
-version = "1.0.2"
-updated_at = 1797180158
+version = "1.1.0"
+updated_at = 1798552317
 added_at = 1784296152
 author = "nightwatch75"
 license = "MIT"
@@ -1325,8 +1325,8 @@ rev = "b78a83b2b9923be34f24cbc20a9a5531ebdf37c5"
 [[plugin]]
 id = "alexander/screen-toolkit"
 name = "Screen Toolkit"
-version = "2.2.0"
-updated_at = 1797260881
+version = "2.3.0"
+updated_at = 1798552413
 added_at = 1785759728
 author = "alexander"
 license = "MIT"
@@ -1964,13 +1964,13 @@ rev = "ea9e1016be3348d6b8517ad164ed6b334f200bdc"
 [[plugin]]
 id = "tordex/system-updater"
 name = "System Updates Manager"
-version = "2.1.2"
-updated_at = 1795567487
+version = "2.2.0"
+updated_at = 1798552468
 added_at = 1786923801
 author = "tordex"
 license = "MIT"
 icon = "package"
-description = "Manage system updates (PackageKit, Flatpak, Cargo etc.)."
+description = "Manage system updates (APT, PackageKit, Flatpak, Cargo etc.)."
 plugin_api = 43
 tags = ["bar", "panel", "service", "system"]
 
@@ -3293,15 +3293,21 @@ rev = "cdf891a8dd0e6a11db8d8373308f978b21fc1dcc"
 [[plugin]]
 id = "yuki/lunar-workspaces"
 name = "Lunar Workspaces"
-version = "1.1.1"
-updated_at = 1792983494
+version = "1.2.0"
+updated_at = 1798552362
 added_at = 1789218724
 author = "yuki"
 license = "MIT"
 icon = "moon"
 description = "change workspace indicator with per-state custom icons, for Hyprland and Niri."
-plugin_api = 43
+plugin_api = 54
 tags = ["bar", "indicator", "hyprland", "niri"]
+
+[[plugin.release]]
+plugin_api = 43
+version = "1.1.1"
+updated_at = 1792983494
+rev = "bbf33787769a5c93ba02a8d17bd5faac43c4f9ba"
 
 [[plugin.release]]
 plugin_api = 12
@@ -3662,8 +3668,8 @@ rev = "a2a071ba481c14bd9a9d3fba664ee4cc9cb517e6"
 [[plugin]]
 id = "strob3/dnf-updater"
 name = "DNF Updater"
-version = "1.2.1"
-updated_at = 1796087364
+version = "1.2.2"
+updated_at = 1798552489
 added_at = 1789909893
 author = "strob3"
 license = "MIT"
@@ -4223,15 +4229,21 @@ rev = "3f019fa7ee8e618d8949f397e7e17bc0888db96b"
 [[plugin]]
 id = "lfdominguez/claude-sessions"
 name = "Claude Sessions"
-version = "1.7.5"
-updated_at = 1798550487
+version = "1.8.0"
+updated_at = 1798552356
 added_at = 1790894453
 author = "lfdominguez"
 license = "MIT"
 icon = "brain"
 description = "Live Claude Code sessions: what each is doing, which need you, plan limits, and jump to its terminal."
-plugin_api = 43
+plugin_api = 56
 tags = ["bar", "panel", "launcher", "service", "ai", "development", "productivity", "hyprland", "niri", "sway"]
+
+[[plugin.release]]
+plugin_api = 43
+version = "1.7.5"
+updated_at = 1798550487
+rev = "bcb1d808509cd1d2b8a4f0fb59f05bfcf939247b"
 
 [[plugin.release]]
 plugin_api = 24
