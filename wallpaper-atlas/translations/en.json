@@ -1,0 +1,68 @@
+{
+  "settings": {
+    "source": "Wallpaper source",
+    "daily_enabled": "Automatically apply Bing's daily wallpaper",
+    "daily_hint": "Enabled by default. Checks on startup and every 10 minutes; applies at most once per local day. Independent of Local/Bing browsing.",
+    "market": "Bing market",
+    "market_hint": "Market code such as en-US or zh-CN; the provider may return a regional fallback.",
+    "save_directory": "Image save directory",
+    "save_directory_hint": "Leave empty to follow Noctalia's Wallpaper directory. Accepts an absolute path or ~/path."
+  },
+  "daily": {
+    "checking": "Checking Bing's daily image…",
+    "done": "Daily wallpaper checked for today."
+  },
+  "source": {
+    "bing": "Bing",
+    "local": "Local"
+  },
+  "panel": {
+    "filter": "Filter images…",
+    "empty": "No images. Refresh or choose another source.",
+    "no_matches": "No matching images.",
+    "select_image": "Select a thumbnail to apply or manage the image.",
+    "recent": "Recent images · browsing does not change your wallpaper",
+    "directory": "Save directory: "
+  },
+  "action": {
+    "refresh": "Refresh list",
+    "previous": "Previous",
+    "up": "Parent folder",
+    "next": "Next",
+    "apply": "Apply",
+    "download": "Download",
+    "delete": "Delete…",
+    "cancel": "Cancel",
+    "source": "Source"
+  },
+  "image": {
+    "current": "Current wallpaper",
+    "saved": "Downloaded",
+    "unsaved": "Not downloaded"
+  },
+  "delete": {
+    "confirm": "Permanently delete this image? This cannot be undone: ",
+    "confirm_action": "Permanently delete"
+  },
+  "status": {
+    "saved": "Image saved; wallpaper unchanged.",
+    "deleting": "Deleting image…",
+    "deleted": "Image deleted.",
+    "loading": "Fetching image list…",
+    "ready": "Choose an image, then download and apply it.",
+    "downloading": "Downloading original…",
+    "applied": "Wallpaper applied."
+  },
+  "error": {
+    "local": "Could not read the local wallpaper directory.",
+    "missing": "The local image no longer exists. Refresh the list.",
+    "directory": "Choose a writable save directory or configure Noctalia's Wallpaper directory.",
+    "current": "Switch wallpaper before deleting this image.",
+    "delete": "Could not delete image; check permissions and path.",
+    "confirmation": "Selection changed or confirmation is invalid. Select the image and confirm again.",
+    "list": "Could not fetch image list. Refresh to retry.",
+    "preview": "Preview unavailable. The original can still be downloaded.",
+    "download": "Could not download wallpaper. Your wallpaper is unchanged.",
+    "cache": "Cannot create the plugin data directory."
+  }
+}

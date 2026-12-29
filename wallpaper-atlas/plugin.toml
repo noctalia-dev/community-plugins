@@ -1,0 +1,61 @@
+id = "muei/wallpaper-atlas"
+name = "Wallpaper Atlas"
+version = "0.5.1"
+plugin_api = 43
+author = "muei"
+license = "MIT"
+description = "Browse local and Bing wallpapers, reuse downloads, and optionally apply Bing's daily image."
+icon = "photo"
+tags = ["wallpaper", "panel", "bar", "service"]
+dependencies = ["xdg-open", "realpath"]
+
+[[setting]]
+key = "source"
+type = "select"
+label_key = "settings.source"
+default = "bing"
+options = [
+  { value = "bing", label_key = "source.bing" },
+  { value = "local", label_key = "source.local" },
+]
+
+[[setting]]
+key = "market"
+type = "string"
+label_key = "settings.market"
+description_key = "settings.market_hint"
+default = "en-US"
+
+[[setting]]
+key = "save_directory"
+type = "string"
+label_key = "settings.save_directory"
+description_key = "settings.save_directory_hint"
+default = ""
+
+[[setting]]
+key = "daily_enabled"
+type = "bool"
+label_key = "settings.daily_enabled"
+description_key = "settings.daily_hint"
+default = true
+
+[[service]]
+id = "service"
+entry = "service.luau"
+
+[[service]]
+id = "daily"
+entry = "daily.luau"
+
+[[panel]]
+id = "browser"
+entry = "panel.luau"
+width = 760
+height = 680
+placement = "floating"
+open_near_click = true
+
+[[widget]]
+id = "widget"
+entry = "widget.luau"
