@@ -1,0 +1,149 @@
+{
+  "action": {
+    "accept": "Acceptera",
+    "browse": "Bläddra",
+    "clipboard": "Urklipp",
+    "pair": "Parkoppla",
+    "ping": "Pinga",
+    "refresh": "Uppdatera",
+    "reject": "Avvisa",
+    "ring": "Ring",
+    "share": "Dela",
+    "sms": "SMS",
+    "switch": "Byt enhet",
+    "unpair": "Ta bort parkoppling"
+  },
+  "error": {
+    "accept_failed": "Kunde inte acceptera parkopplingen",
+    "browse_failed": "Kunde inte bläddra bland enhetens filer",
+    "cli_failed": "Kommandot misslyckades",
+    "clipboard_failed": "Kunde inte skicka urklippets innehåll",
+    "no_backend": "Ingen bakomliggande tjänst tillgänglig",
+    "pairing_failed": "Parkoppling misslyckades",
+    "pick_failed": "Kunde inte öppna filväljaren",
+    "pick_in_progress": "En filväljare är redan öppen",
+    "ping_failed": "Kunde inte skicka ping",
+    "reject_failed": "Kunde inte avvisa parkopplingen",
+    "ring_failed": "Kunde inte ringa enheten",
+    "share_failed": "Kunde inte dela",
+    "unpair_failed": "Kunde inte ta bort parkopplingen"
+  },
+  "media": {
+    "mute": "Stäng av ljudet",
+    "next": "Nästa",
+    "pause": "Pausa",
+    "play": "Spela upp",
+    "previous": "Föregående",
+    "stop": "Stoppa",
+    "unmute": "Slå på ljudet"
+  },
+  "notify": {
+    "clipboard_sent": "Urklippets innehåll skickat",
+    "file_shared": "Skickar fil till enheten...",
+    "opening_browser": "Öppnar filhanteraren...",
+    "paired": "Enheten är parkopplad",
+    "pairing_sent": "Parkopplingsförfrågan skickad",
+    "ping_sent": "Ping skickat till {name}",
+    "ringing": "Ringer {name}...",
+    "sms_sent": "SMS skickat",
+    "unpaired": "Enhetens parkoppling borttagen"
+  },
+  "panel": {
+    "battery": "Batteri",
+    "close": "Stäng",
+    "devices_connected": "{connected} anslutna",
+    "empty": "Hittade inga enheter. Parkoppla en enhet i KDE Connect.",
+    "image_path": "Anpassad bild",
+    "network": "Nätverk",
+    "no_media": "Ingen pågående uppspelning",
+    "no_recent_images": "Hittade inga senaste bilder",
+    "now_playing": "Spelas nu",
+    "paired": "Parkopplad",
+    "pairing": "Parkoppling",
+    "recent_images": "Senaste bilder",
+    "sms": "Skicka SMS",
+    "sms_dest": "Telefonnummer",
+    "sms_msg": "Meddelande",
+    "sms_send": "Skicka",
+    "title": "Telefonanslutning",
+    "type": "Typ",
+    "unknown": "okänd",
+    "unpaired": "Inte parkopplad"
+  },
+  "settings": {
+    "battery_display": {
+      "description": "Välj om panelwidgeten ska visa batteriikonen, batterinivån i procent, båda eller ingetdera.",
+      "hidden": "Dold",
+      "icon": "Endast ikon",
+      "icon_and_percent": "Ikon och procent",
+      "label": "Batterivisning",
+      "percent": "Endast procent"
+    },
+    "custom_image": {
+      "description": "Ange en anpassad bild för den valda enheten. Lämna tomt för att använda standardikonen.",
+      "label": "Enhetsbild"
+    },
+    "device_alias": {
+      "description": "Anpassat visningsnamn för den valda enheten.",
+      "label": "Enhetsalias"
+    },
+    "enable_charging_animation": {
+      "description": "Framhäv panelwidgeten när enheten laddas.",
+      "label": "Visa laddningsmarkering"
+    },
+    "enable_clipboard_action": {
+      "description": "Visa en snabbåtgärd för att skicka urklippets innehåll till enheten.",
+      "label": "Visa urklippsåtgärd"
+    },
+    "language": {
+      "description": "Visningsspråk",
+      "en": "Engelska",
+      "label": "Språk",
+      "zh-hans": "Förenklad kinesiska",
+      "zh_hans": "Förenklad kinesiska"
+    },
+    "max_recent_images": {
+      "description": "Antal senaste bilder som ska visas.",
+      "label": "Maximalt antal senaste bilder"
+    },
+    "migrated": {
+      "description": "Ändra dessa direkt i panelen: klicka på enhetens bild för att byta den, eller på namnet för att ändra det. Inställningarna sparas automatiskt för varje enhet.",
+      "label": "Enhetens bild och namn"
+    },
+    "panel_placement": {
+      "attached": "Fäst vid panelen",
+      "description": "Hur detaljpanelen öppnas: fäst vid panelen eller flytande.",
+      "floating": "Flytande (centrerad)",
+      "label": "Panelplacering",
+      "widget": "Under widgeten (flytande)"
+    },
+    "scan_subdirectories": {
+      "description": "Sök efter bilder även i alla undermappar till den angivna bildmappen.",
+      "label": "Sök i undermappar"
+    },
+    "show_device_name": {
+      "description": "Visa den valda enhetens namn eller alias i panelwidgeten.",
+      "label": "Visa enhetsnamn"
+    },
+    "show_device_placeholder": {
+      "description": "Visa enhetsbilden i detaljpanelen.",
+      "label": "Visa enhetsbild"
+    },
+    "show_ongoing_media": {
+      "description": "Visa media som för närvarande spelas upp på telefonen.",
+      "label": "Visa pågående uppspelning"
+    },
+    "state_update_interval": {
+      "description": "Antal sekunder mellan automatiska uppdateringar av enhetens status. 0 inaktiverar automatisk uppdatering.",
+      "label": "Intervall för statusuppdatering"
+    }
+  },
+  "status": {
+    "connected": "Ansluten",
+    "no_backend": "KDE Connect körs inte",
+    "no_devices": "Inga enheter",
+    "not_paired": "Inte parkopplad",
+    "offline": "Frånkopplad",
+    "unavailable": "Otillgänglig"
+  }
+}

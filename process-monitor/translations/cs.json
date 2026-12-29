@@ -1,0 +1,21 @@
+{
+  "settings": {
+    "group_by_app": {
+      "description": "Sloučit procesy stejného programu do jednoho řádku (pomocné procesy prohlížeče nebo hry). Vypnuto: každý proces má vlastní řádek."
+    },
+    "interval_ms": {
+      "description": "Jak často se procesy vzorkují. Při 2000 ms využívá vzorkovač hluboko pod 1 % jednoho jádra."
+    },
+    "rows_per_metric": {
+      "description": "Vzorkovač posílá prvních N procesů podle CPU, RAM, GPU a VRAM. Zvyšte hodnotu, pokud filtr v panelu přehlíží nečinné procesy."
+    }
+  },
+  "ui": {
+    "count_processes": "{count} procesů",
+    "cpu_sub": "{threads} vláken · {procs} procesů",
+    "menu_header_group": "{name} ({count} procesů)",
+    "processes": "Procesy",
+    "strip_group": "{count} procesů · PID {pids}",
+    "top_processes": "Nejaktivnější procesy"
+  }
+}

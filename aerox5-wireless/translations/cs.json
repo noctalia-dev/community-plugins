@@ -1,0 +1,37 @@
+{
+  "error": {
+    "invalid": "Tuto hodnotu nelze myši odeslat: {value}",
+    "lighting_off": "Podsvícení je vypnuté. Nejprve vyberte režim.",
+    "not_ready": "Myš není dostupná, změna proto nebyla odeslána",
+    "presets_locked": "Pro změnu předvoleb DPI vypněte pevné DPI",
+    "reactive_mode": "Reaktivní režim vždy pouze bliká. Pro vypnutí blikání vyberte jiný režim.",
+    "reactive_off": "Pro změnu barvy zapněte režim Reactive",
+    "rivalcfg_failed": "rivalcfg selhal: {message}",
+    "rivalcfg_not_started": "Nepodařilo se spustit rivalcfg ({path}). Zkontrolujte nastavení cesty k rivalcfg.",
+    "rivalcfg_unknown": "rivalcfg selhal s návratovým kódem {code}",
+    "zones_only": "Barvy zón se použijí v režimu Vlastní zóny"
+  },
+  "panel": {
+    "applying": "Používání",
+    "bottom_color": {
+      "label": "Spodní barva"
+    },
+    "color": {
+      "blue": "Modrá",
+      "custom": "Vlastní",
+      "cyan": "Azurová",
+      "green": "Zelená",
+      "magenta": "Purpurová",
+      "off": "Vypnuto",
+      "orange": "Oranžová",
+      "placeholder": "Nenastaveno",
+      "red": "Červená",
+      "role": {
+        "error": "Chyba",
+        "primary": "Primární",
+        "secondary": "Sekundární",
+        "tertiary": "Terciární"
+      }
+    }
+  }
+}

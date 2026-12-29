@@ -1,6 +1,8 @@
 {
   "action_check": "Check Updates",
   "action_dismiss": "Dismiss",
+  "action_include_all": "Include all",
+  "action_only_system": "Only system",
   "action_update": "Update",
   "caption_checked": "checked {time}",
   "caption_config": "config {path}",

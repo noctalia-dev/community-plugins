@@ -1,0 +1,8 @@
+{
+  "empty_hint": "Když některý z vašich procesů spadne a vytvoří výpis paměti, zobrazí se zde.",
+  "settings": {
+    "notify": {
+      "description": "Oznámit nové pády vašich procesů kritickým oznámením. Vypněte, pokud je už oznamuje jiný nástroj."
+    }
+  }
+}

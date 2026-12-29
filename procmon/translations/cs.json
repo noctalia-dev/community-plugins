@@ -1,0 +1,15 @@
+{
+  "panel": {
+    "count": "{n} procesů",
+    "no_processes": "Žádné odpovídající procesy",
+    "title": "Procesy"
+  },
+  "settings": {
+    "show_count": {
+      "description": "Připojí počet procesů k textu widgetu v liště."
+    }
+  },
+  "widget": {
+    "tooltip": "CPU {cpu}%  RAM {ram}%  ·  {n} procesů"
+  }
+}

@@ -1,0 +1,20 @@
+{
+  "panel": {
+    "applied": "Použito",
+    "apply_radius": "Použít poloměr",
+    "apply_size": "Použít velikost",
+    "applying": "Používání…",
+    "effect": "Efekt kurzoru",
+    "helper_failed": "Pomocný proces selhal",
+    "invalid_radius": "Zadejte číslo mezi 32 a 4096",
+    "invalid_size": "Zadejte číslo mezi 16 a 72",
+    "no_themes": "Nenalezena žádná témata Xcursor",
+    "off": "Vypnuto",
+    "radius": "Poloměr efektu",
+    "reset_radius": "Obnovit výchozí poloměr",
+    "reset_size": "Obnovit výchozí velikost",
+    "size": "Velikost",
+    "theme": "Motiv",
+    "title": "Efekty kurzoru"
+  }
+}

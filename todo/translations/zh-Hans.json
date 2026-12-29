@@ -27,10 +27,6 @@
   "prio_medium": "中",
   "save_failed": "保存任务列表失败",
   "settings": {
-    "glyph": {
-      "description": "状态栏中「待办」部件显示的图标。",
-      "label": "状态栏图标"
-    },
     "count_mode": {
       "description": "状态栏标签在任务数旁显示的计数类型",
       "label": "状态栏计数",
@@ -39,6 +35,10 @@
         "pending": "仅待完成",
         "total": "总数"
       }
+    },
+    "glyph": {
+      "description": "状态栏中「待办」部件显示的图标。",
+      "label": "状态栏图标"
     },
     "label": {
       "description": "待办图标旁显示的文字",
@@ -52,13 +52,13 @@
       "description": "任务标记为完成时播放短提示音。",
       "label": "完成时提示音"
     },
-    "todo_folder": {
-      "description": "存放任务列表（todo.json）的文件夹，默认为 ~/Documents/Todo。",
-      "label": "待办文件夹"
-    },
     "sound_on_overdue": {
       "description": "任务逾期时播放短提示音。有多个状态栏时仅响一次。",
       "label": "逾期提示音"
+    },
+    "todo_folder": {
+      "description": "存放任务列表（todo.json）的文件夹，默认为 ~/Documents/Todo。",
+      "label": "待办文件夹"
     }
   },
   "show_completed": "显示已完成",

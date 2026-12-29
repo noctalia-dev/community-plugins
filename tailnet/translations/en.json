@@ -63,8 +63,8 @@
       "label": "Admin console URL"
     },
     "hide_mullvad": {
-      "description": "Hide Mullvad VPN exit nodes from the panel and launcher peer lists. Find them under Exit nodes.",
-      "label": "Hide Mullvad from peer lists"
+      "description": "Hide Mullvad VPN exit nodes from the peer list.",
+      "label": "Hide Mullvad exit nodes"
     },
     "hide_not_installed": {
       "description": "Hide the widget when Tailscale is not installed.",

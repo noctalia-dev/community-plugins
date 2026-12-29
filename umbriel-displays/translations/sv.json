@@ -1,0 +1,68 @@
+{
+  "action": {
+    "advanced": "Avancerade inställningar",
+    "arrange": "Ordna skärmar",
+    "back": "Tillbaka till skärmar",
+    "refresh": "Läs in skärmar på nytt"
+  },
+  "advanced": {
+    "flips": "Bildruteleverans",
+    "picture": "Bild",
+    "title": "Avancerat",
+    "workspaces": "Arbetsytor"
+  },
+  "arrange": {
+    "hint": "Släpp en skärm på en annan för att byta plats, eller på en ledig position för att infoga den",
+    "title": "Ordna skärmar"
+  },
+  "field": {
+    "direct_scanout": "Direkt bildutmatning",
+    "dynamic": "Dynamisk",
+    "hdr": "HDR",
+    "refresh": "Uppdateringsfrekvens (Hz)",
+    "resolution": "Upplösning",
+    "scale": "Skalning",
+    "scrolling_width": "Standardbredd för kolumner",
+    "sdr_white": "SDR-vitnivå (cd/m²)",
+    "static": "Statisk",
+    "tearing": "Tillåt bildrivning",
+    "transform": "Rotation",
+    "vrr": "Adaptiv synkronisering",
+    "workspace_axis": "Arbetsytornas axel",
+    "workspaces": "Minsta antal arbetsytor",
+    "workspaces_count": "Antal arbetsytor",
+    "workspaces_mode": "Hantering av arbetsytor"
+  },
+  "rescue": {
+    "blind": "Inga skärmar rapporterades. Alla bildutgångar aktiverades igen.",
+    "body": "{name} aktiverades igen eftersom det är den enda återstående skärmen.",
+    "title": "Skärmar"
+  },
+  "settings": {
+    "glyph": {
+      "label": "Panelsymbol"
+    },
+    "outputs_path": {
+      "description": "Filen som detta tillägg skriver [output.*]-sektioner till. Den måste anges bland [include]-filerna i Umbriels konfiguration.",
+      "label": "Inkluderingsfil"
+    }
+  },
+  "status": {
+    "applied": "Tillämpat.",
+    "last_output": "Den sista aktiva skärmen kan inte stängas av.",
+    "missing_umbriel": "umbriel finns inte i PATH.",
+    "no_mode": "{name} rapporterar inget användbart bildskärmsläge.",
+    "no_outputs": "Inga skärmar rapporterades.",
+    "query_failed": "Kommandot umbriel outputs misslyckades.",
+    "unsupported": "Denna version av Umbriel stöder inte '{key}'. Inga ändringar gjordes.",
+    "write_failed": "Kunde inte skriva till inkluderingsfilen: {error}"
+  },
+  "title": "Skärmar",
+  "tray": {
+    "hint": "Släpp här för att inaktivera",
+    "restore": "Dra tillbaka en skärm till arbetsområdet för att aktivera den"
+  },
+  "widget": {
+    "tooltip": "Skärmar"
+  }
+}

@@ -8,7 +8,8 @@
   },
   "bar": {
     "authorize": "Authorize",
-    "authorizing": "Authorizing…"
+    "authorizing": "Authorizing…",
+    "offline": "Offline"
   },
   "connection": {
     "connected": "Connected",

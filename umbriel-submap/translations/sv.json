@@ -1,0 +1,14 @@
+{
+  "settings": {
+    "custom_labels": {
+      "description": "Nyckel-värde-par som kopplar varje tangentbindningsläge till dess visningsnamn",
+      "label": "Anpassade etiketter"
+    },
+    "enable_osd": {
+      "label": "Aktivera skärmvisning (OSD)"
+    },
+    "show_glyph": {
+      "label": "Visa symbol"
+    }
+  }
+}

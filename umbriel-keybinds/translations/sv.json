@@ -1,0 +1,73 @@
+{
+  "empty": {
+    "no_config_body": "Ange sökvägen till konfigurationsfilen i tilläggets inställningar eller starta Umbriel med dess standardkonfiguration för användaren.",
+    "no_config_title": "Umbriels konfigurationsfil hittades inte",
+    "open_settings": "Öppna tilläggets inställningar",
+    "parse_title": "Kunde inte läsa Umbriels konfigurationsfil",
+    "paths": "Sökte i:"
+  },
+  "flags": {
+    "inhibited": "tillåtet även när kortkommandon blockeras",
+    "locked": "tillåtet även när skärmen är låst",
+    "release": "när tangenten släpps"
+  },
+  "notice": {
+    "cycle": "Hoppade över en cirkulär inkludering eller dubblett: {path}",
+    "limit": "Avbröt genomsökningen av inkluderingsfiler vid {path}: för många filer",
+    "marker": "Ignorerar grupper från Umbriel Settings: {message}",
+    "more": "Ytterligare {count} visas inte",
+    "optional_missing": "Valfria inkluderingsfiler som inte hittades: {count}",
+    "parse_error": "Kunde inte tolka {path}:{line}:{col}: {message}",
+    "required_missing": "Obligatorisk inkluderingsfil hittades inte: {path}",
+    "used_fallback": "Visar {path}; ingen användarkonfiguration hittades"
+  },
+  "panel": {
+    "clear": "Rensa sökning",
+    "close": "Stäng",
+    "collapse": "Fäll ihop grupp",
+    "expand": "Fäll ut grupp",
+    "loading": "Läser in kortkommandon...",
+    "matches": "{shown} av {total}",
+    "no_binds": "Denna konfiguration innehåller inga tangentbindningar.",
+    "no_matches": "Inga kortkommandon matchar din sökning.",
+    "read_only": "Skrivskyddad",
+    "refresh": "Läs in konfigurationen på nytt",
+    "search": "Sök efter kortkommandon, åtgärder, program eller grupper",
+    "subtitle": "{count} kortkommandon · {groups} grupper · {files} filer · Skrivskyddad",
+    "title": "Umbriels tangentbindningar",
+    "ungrouped": "Ogrupperade"
+  },
+  "settings": {
+    "card_columns": {
+      "description": "Antal kolumner med gruppkort, från 1 till 3.",
+      "label": "Kortkolumner"
+    },
+    "compact_entries": {
+      "description": "Använd mindre mellanrum mellan kortkommandon. Inaktivera för mer utrymme.",
+      "label": "Kompakt visning av kortkommandon"
+    },
+    "config_path": {
+      "description": "Konfigurationsfil som ska läsas. Lämna tomt för att hitta den automatiskt.",
+      "label": "Sökväg till konfigurationsfil"
+    },
+    "optimize_column_heights": {
+      "description": "Balansera kortkolumnerna efter höjd i stället för att fördela grupperna jämnt.",
+      "label": "Optimera kolumnhöjder"
+    },
+    "row_columns": {
+      "description": "Antal kolumner med kortkommandon i varje kort, från 1 till 2.",
+      "label": "Kortkommandokolumner per kort"
+    },
+    "scan_includes": {
+      "description": "Läs även filer som anges under [include] och [include.optional].",
+      "label": "Sök igenom inkluderingsfiler"
+    },
+    "wrap_text": {
+      "description": "Radbryt långa åtgärdstexter och fördela långa tangentkombinationer över två rader.",
+      "label": "Radbryt lång text"
+    }
+  },
+  "widget": {
+    "tooltip": "Umbriels tangentbindningar"
+  }
+}

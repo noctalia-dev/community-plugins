@@ -16,6 +16,7 @@
     "title": "Arrange displays"
   },
   "field": {
+    "cyclic_workspaces": "Cyclic workspaces",
     "direct_scanout": "Direct scanout",
     "dynamic": "Dynamic",
     "hdr": "HDR",
@@ -31,8 +32,7 @@
     "workspace_axis": "Workspace axis",
     "workspaces": "Minimum workspaces",
     "workspaces_count": "Workspace count",
-    "workspaces_mode": "Workspace inventory",
-    "cyclic_workspaces": "Cyclic workspaces"
+    "workspaces_mode": "Workspace inventory"
   },
   "rescue": {
     "blind": "No display was reported. Every output was re-enabled.",

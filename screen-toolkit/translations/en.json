@@ -19,7 +19,6 @@
     "recording_started": "Recording started. Use the red REC indicator or shortcut to stop.",
     "recording_stopped": "Recording stopped. Preparing save options…",
     "saved_to": "Saved: {path}",
-    "timer_no_delay": "Set a delay first — pick minutes or seconds above zero.",
     "share_bad_args": "Share failed: no file specified.",
     "share_file_not_found": "Share failed: file not found.",
     "share_file_too_large": "File too large for anonymous upload (128 MB max). Add an X02 API key for larger files.",
@@ -27,6 +26,7 @@
     "share_missing_dep": "Share failed: missing dependency (curl/jq).",
     "share_request_failed": "Upload request failed.",
     "share_unknown_error": "Upload failed with unknown error.",
+    "timer_no_delay": "Set a delay first — pick minutes or seconds above zero.",
     "translate_failed": "Translation failed.",
     "window_snap_fallback": "Window snap isn't supported on this compositor — drag a region instead."
   },

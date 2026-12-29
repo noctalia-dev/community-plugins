@@ -1,0 +1,96 @@
+{
+  "appearance": "Utseende",
+  "back": "Tillbaka",
+  "background": "Bakgrund",
+  "binding_count": "{count} tangentbindningar",
+  "cancel": "Avbryt",
+  "choose_color": "Välj färg",
+  "clear": "Rensa sökning",
+  "customize_colors": "Tangentfärger",
+  "edit_bindings": "Redigera tangentbindningar",
+  "edit_description": "Redigera beskrivning",
+  "finish_editing": "Slutför redigering",
+  "hidden_count": "{count} dolda",
+  "hide_binding": "Dölj tangentbindning",
+  "hyprctl_failed": "Hyprland returnerade inte sina aktiva tangentbindningar.",
+  "hyprctl_missing": "hyprctl krävs för Hyprlands Lua-baserade tangentbindningar.",
+  "loading": "Läser in tangentbindningar...",
+  "missing_config": "Den angivna filen med tangentbindningar kunde inte läsas.",
+  "no_results": "Inga tangentbindningar matchar sökningen.",
+  "other": "Övrigt",
+  "paste": "Klistra in färg",
+  "refresh": "Uppdatera",
+  "reset": "Återställ",
+  "reset_colors": "Återställ alla färger",
+  "restore_hidden": "Återställ dolda tangentbindningar",
+  "save": "Spara",
+  "search_placeholder": "Sök efter tangenter, beskrivningar och åtgärder",
+  "settings": {
+    "columns": {
+      "description": "Maximalt antal balanserade kolumner i panelen.",
+      "label": "Kolumner"
+    },
+    "compositor": {
+      "description": "Identifiera den aktiva kompositorn automatiskt eller välj en specifik tolk.",
+      "label": "Kompositor",
+      "options": {
+        "auto": "Automatisk",
+        "hyprland": "Hyprland",
+        "mango": "Mango",
+        "niri": "Niri"
+      }
+    },
+    "glyph": {
+      "description": "Ikonen som visas i panelen.",
+      "label": "Symbol"
+    },
+    "hyprland_config": {
+      "description": "Hyprlands huvudsakliga konfigurationsfil i klassiskt format.",
+      "label": "Hyprland-konfiguration"
+    },
+    "hyprland_lua_config": {
+      "description": "Lua-konfiguration som används för att identifiera kategorier för aktiva tangentbindningar.",
+      "label": "Hyprlands Lua-konfiguration"
+    },
+    "hyprland_parser": {
+      "description": "Använd listan över aktiva Lua-tangentbindningar, klassisk konfiguration eller automatisk identifiering.",
+      "label": "Hyprland-tolk",
+      "options": {
+        "auto": "Automatisk",
+        "conf": "Klassisk konfiguration",
+        "lua": "Lua / hyprctl"
+      }
+    },
+    "mango_config": {
+      "description": "Mangos huvudsakliga konfigurationsfil. Filer som anges med source-direktiv läses också in.",
+      "label": "Mango-konfiguration"
+    },
+    "merge_sequential": {
+      "description": "Sammanför tangentbindningar som endast skiljer sig åt genom ett nummer (arbetsyta 1, 2, 3...) på en enda rad.",
+      "label": "Sammanför numrerade serier"
+    },
+    "modifier_labels": {
+      "description": "Byt namn på modifierartangenternas etiketter, t.ex. MOD3 → Hyper. Nycklarna är Hyprlands namn på modifierartangenter.",
+      "label": "Etiketter för modifierartangenter"
+    },
+    "niri_config": {
+      "description": "Niris huvudsakliga KDL-konfigurationsfil. Filer som anges med include-direktiv läses också in.",
+      "label": "Niri-konfiguration"
+    },
+    "show_actions": {
+      "description": "Visa kompositorns kommandon under tangentbindningarnas beskrivningar.",
+      "label": "Visa åtgärder"
+    },
+    "show_undescribed": {
+      "description": "Placera tangentbindningar utan beskrivningar i ett separat avsnitt.",
+      "label": "Visa tangentbindningar utan beskrivning"
+    }
+  },
+  "show_binding": "Visa tangentbindning",
+  "source_warning": "Vissa konfigurationsfiler kunde inte läsas.",
+  "text": "Text",
+  "title": "Översikt över tangentbindningar",
+  "unsupported": "Hittade ingen kompositor som stöds.",
+  "widget_tooltip": "Öppna översikten över tangentbindningar",
+  "without_description": "Utan beskrivning"
+}

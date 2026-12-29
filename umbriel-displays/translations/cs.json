@@ -1,0 +1,68 @@
+{
+  "action": {
+    "advanced": "Pokročilá nastavení",
+    "arrange": "Uspořádat displeje",
+    "back": "Zpět na displeje",
+    "refresh": "Znovu načíst displeje"
+  },
+  "advanced": {
+    "flips": "Frame delivery",
+    "picture": "Obraz",
+    "title": "Pokročilé",
+    "workspaces": "Pracovní plochy"
+  },
+  "arrange": {
+    "hint": "přetáhněte obrazovku na jinou pro prohození nebo na pozici pro vložení",
+    "title": "Uspořádat displeje"
+  },
+  "field": {
+    "direct_scanout": "Direct scanout",
+    "dynamic": "Dynamický",
+    "hdr": "HDR",
+    "refresh": "Obnovovací frekvence (Hz)",
+    "resolution": "Rozlišení",
+    "scale": "Měřítko",
+    "scrolling_width": "Výchozí šířka sloupce",
+    "sdr_white": "SDR bílá (cd/m2)",
+    "static": "Statický",
+    "tearing": "Povolit tearing",
+    "transform": "Otočení",
+    "vrr": "Adaptivní synchronizace",
+    "workspace_axis": "Osa pracovních ploch",
+    "workspaces": "Minimální počet pracovních ploch",
+    "workspaces_count": "Počet pracovních ploch",
+    "workspaces_mode": "Seznam pracovních ploch"
+  },
+  "rescue": {
+    "blind": "Nebyl hlášen žádný displej. Všechny výstupy byly znovu povoleny.",
+    "body": "{name} byl znovu povolen: je to jediný zbývající displej.",
+    "title": "Displeje"
+  },
+  "settings": {
+    "glyph": {
+      "label": "Symbol na liště"
+    },
+    "outputs_path": {
+      "description": "Soubor, do kterého tento plugin zapisuje sekce [output.*]. Musí být uveden v sekci [include] konfigurace Umbrielu.",
+      "label": "Vkládaný soubor"
+    }
+  },
+  "status": {
+    "applied": "Použito.",
+    "last_output": "Poslední povolený displej nelze vypnout.",
+    "missing_umbriel": "Příkaz umbriel není v PATH.",
+    "no_mode": "{name} nehlásí žádný použitelný režim.",
+    "no_outputs": "Nebyly nahlášeny žádné displeje.",
+    "query_failed": "Příkaz umbriel outputs selhal.",
+    "unsupported": "Tato verze Umbrielu nepodporuje '{key}'. Nic nebylo změněno.",
+    "write_failed": "Nepodařilo se zapsat vkládaný soubor: {error}"
+  },
+  "title": "Displeje",
+  "tray": {
+    "hint": "Přetáhněte sem pro zakázání",
+    "restore": "Přetáhněte displej zpět na plátno pro jeho zapnutí"
+  },
+  "widget": {
+    "tooltip": "Displeje"
+  }
+}

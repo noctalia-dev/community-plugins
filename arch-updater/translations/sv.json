@@ -1,0 +1,359 @@
+{
+  "action_back": "Tillbaka",
+  "action_check": "Sök efter uppdateringar",
+  "action_config_review": "Granska",
+  "action_dismiss": "Avfärda",
+  "action_open_log": "Öppna hela loggen",
+  "action_open_news": "Öppna nyheter",
+  "action_polkit_install": "Fråga en gång",
+  "action_run_terminal": "Försök igen i terminalen",
+  "action_update": "Uppdatera",
+  "activity": {
+    "days_ago": {
+      "one": "1 dag sedan",
+      "other": "{count} dagar sedan"
+    },
+    "hours_ago": {
+      "one": "1 timme sedan",
+      "other": "{count} timmar sedan"
+    },
+    "just_now": "nyss",
+    "minutes_ago": {
+      "one": "1 minut sedan",
+      "other": "{count} minuter sedan"
+    },
+    "never_updated": "Aldrig uppdaterad",
+    "pending_at": {
+      "one": "1 väntande uppdatering",
+      "other": "{count} väntande uppdateringar"
+    },
+    "title": "Aktivitet",
+    "updated": "Uppdaterad",
+    "updated_days_ago": {
+      "one": "Uppdaterad för 1 dag sedan",
+      "other": "Uppdaterad för {count} dagar sedan"
+    },
+    "updated_today": "Uppdaterad idag"
+  },
+  "caption_checked": "kontrollerat {time}",
+  "caption_ignored": {
+    "one": "1 paket ignorerat",
+    "other": "{count} paket ignorerade"
+  },
+  "changelog_empty": "Ingen ändringslogg tillgänglig",
+  "changelog_title": "Nyheter",
+  "config_apply": "Verkställ sammanslagning",
+  "config_apply_external": "Verkställ verktygets resultat",
+  "config_apply_external_tip": "Installera resultatet som det externa verktyget skrev till %merged",
+  "config_base": "Tidigare standardversion",
+  "config_conflict": "Konflikt",
+  "config_discard_new": "Förkasta den nya filen",
+  "config_discard_new_tip": "Ta bort .pacnew-filen och behåll din nuvarande fil oförändrad",
+  "config_empty": "Inga .pacnew- eller .pacsave-filer hittades",
+  "config_external_tip": "Öppna i det externa sammanslagningsverktyget",
+  "config_hide_base": "Dölj tidigare standardversion",
+  "config_hide_preview": "Dölj förhandsvisning",
+  "config_identical": "identiska",
+  "config_identical_explain": ".pacnew-filen är identisk med din nuvarande fil, byte för byte. Den kan tas bort utan risk.",
+  "config_keep_both": "Behåll båda",
+  "config_keep_mine": "Behåll min",
+  "config_loading": "Förbereder sammanslagningen...",
+  "config_mine": "Din version",
+  "config_none_here": "(inget på den här sidan)",
+  "config_open_tip": "Öppna sammanslagningsvyn",
+  "config_oversize": "Filen är för stor för att slås samman i panelen. Använd det externa sammanslagningsverktyget, använd den nya versionen oförändrad eller förkasta den.",
+  "config_pacsave_explain": "Paketet som filen tillhörde har tagits bort. pacman sparade din ändrade konfigurationsfil som en .pacsave-fil. Återställ den till sin ursprungliga plats eller ta bort den.",
+  "config_pending": {
+    "one": "1 konfigurationsfil att granska",
+    "other": "{count} konfigurationsfiler att granska"
+  },
+  "config_preview": "Förhandsvisa resultatet",
+  "config_remove": "Ta bort",
+  "config_rescan_tip": "Sök efter konfigurationsfiler igen",
+  "config_restore": "Återställ",
+  "config_show_base": "Visa tidigare standardversion",
+  "config_summary": {
+    "one": "1 konflikt att lösa – allt annat slås samman automatiskt",
+    "other": "{count} konflikter att lösa – allt annat slås samman automatiskt"
+  },
+  "config_summary_clean": "Inga konflikter – ändringarna i den nya standardversionen kan slås samman utan problem. Förhandsvisa resultatet och verkställ sedan.",
+  "config_summary_nobase": "Ingen gemensam ursprungsversion hittades – varje skillnad visas som ett val.",
+  "config_take_new": "Använd den nya",
+  "config_take_new_full": "Använd den nya versionen oförändrad",
+  "config_take_new_full_tip": "Ersätt din fil med paketets nya standardversion",
+  "config_theirs": "Ny standardversion",
+  "config_title": "Granskning av konfigurationsfiler",
+  "config_unchanged_lines": {
+    "one": "1 oförändrad rad",
+    "other": "{count} oförändrade rader"
+  },
+  "config_unreadable_explain": "Filen kräver root-behörighet för att kunna läsas och kan därför inte öppnas för sammanslagning i panelen. Använd det externa verktyget (som höjer behörigheten via sudo) eller ta bort .pacnew-filen.",
+  "config_view": "Visa skillnader",
+  "err_aur_failed": "Kontroll av AUR misslyckades, se systemloggen för detaljer",
+  "err_check_failed": "checkupdates misslyckades, se systemloggen för detaljer",
+  "err_check_timeout": "Tidsgränsen överskreds vid sökning efter uppdateringar",
+  "err_config_apply": "Konfigurationsändringen kunde inte verkställas, se systemloggen för detaljer",
+  "err_flatpak_failed": "Kontroll av Flatpak misslyckades, se systemloggen för detaljer",
+  "err_no_checkupdates": "checkupdates hittades inte. Installera pacman-contrib och kontrollera din PATH.",
+  "err_no_merge_tool": "Inget sammanslagningsverktyg tillgängligt. Ange ett i pluginets inställningar eller installera pacdiff.",
+  "err_no_pkexec": "pkexec hittades inte. Installera polkit för att kunna uppdatera i bakgrunden.",
+  "err_no_terminal": "Ingen terminalemulator hittades. Ange en i pluginets inställningar.",
+  "err_no_xdg_open": "xdg-open hittades inte. Paketsidan kan inte öppnas.",
+  "err_polkit_install": "polkit-regeln kunde inte installeras, se systemloggen för detaljer",
+  "err_run_failed": "Uppdateringen misslyckades (avslutningskod {code}), kontrollera loggen eller försök igen i en terminal",
+  "err_spawn": "Kunde inte köra checkupdates",
+  "err_terminal_closed": "Terminalfönstret stängdes innan uppdateringen slutfördes. Kontrollera loggen eller försök igen i en terminal.",
+  "history_rollback_tag": "återställning",
+  "history_title": "Uppdateringshistorik",
+  "hover_hint": "Håll muspekaren över ett paket för att visa dess fullständiga versionsnummer",
+  "ignored_tag_settings": "inställningar",
+  "ignored_tag_system": "pacman.conf",
+  "ignored_tip_settings": "Ignoreras via pluginets inställningar. Ta bort undantaget där. Klicka för att öppna inställningarna.",
+  "ignored_tip_system": "Ignoreras via IgnorePkg i /etc/pacman.conf. Redigera filen med root-behörighet för att ta bort undantaget.",
+  "ignored_title": "Ignorerade",
+  "launcher": {
+    "check_subtitle": "Sök efter uppdateringar via pacman, AUR och Flatpak",
+    "news_subtitle": "Öppna Arch Linux nyhetssida",
+    "update_subtitle": "Installera väntande uppdateringar (i terminalen eller i bakgrunden, enligt inställt uppdateringsläge)"
+  },
+  "log_title": "Uppdateringslogg",
+  "log_waiting": "Väntar på lösenordsförfrågan från polkit och de första utdata...",
+  "more_packages": "+{count} till",
+  "news_unread": {
+    "one": "1 oläst nyhet från Arch: \"{title}\"",
+    "other": "{count} olästa nyheter från Arch, senaste: \"{title}\""
+  },
+  "notify_config_applied": "Konfigurationsfilen har uppdaterats",
+  "notify_config_new": {
+    "one": "En uppdatering lämnade efter sig 1 ny .pacnew-fil att granska",
+    "other": "En uppdatering lämnade efter sig {count} nya .pacnew-filer att granska"
+  },
+  "notify_polkit_ok": "Polkit-regeln har installerats: hädanefter efterfrågas lösenordet endast en gång per uppdateringskörning",
+  "notify_rollback_ok": "Återställningen slutfördes utan fel",
+  "notify_run_ok": "Uppdateringen slutfördes utan fel",
+  "notify_updates": {
+    "one": "1 paket att uppgradera",
+    "other": "{count} paket att uppgradera"
+  },
+  "polkit_hint": "Polkit efterfrågar lösenordet flera gånger per uppdatering",
+  "reboot_recommended": "Omstart rekommenderas eftersom den kärna som körs inte längre är installerad",
+  "rollback_confirm": "Är du säker?",
+  "rollback_missing": "Den tidigare versionen finns inte längre i cachen för pacman/AUR",
+  "rollback_required_by": {
+    "one": "Varning: 1 installerat paket är beroende av det",
+    "other": "Varning: {count} installerade paket är beroende av det"
+  },
+  "run": {
+    "press_key": "Tryck på valfri tangent för att stänga"
+  },
+  "run_packages": {
+    "one": "1 paket",
+    "other": "{count} paket"
+  },
+  "settings": {
+    "activity_history_length": {
+      "description": "Antal av de senaste uppdateringskontrollerna som sparas för aktivitetsdiagrammet.",
+      "label": "Aktivitetshistorikens längd"
+    },
+    "assume_yes": {
+      "description": "Använd --noconfirm / -y så att pakethanterarna inte begär bekräftelse. När inställningen är avaktiverad bekräftar du varje fråga i terminalfönstret.",
+      "label": "Svara ja automatiskt"
+    },
+    "aur_check_cmd": {
+      "description": "Används endast när AUR-hjälparen ovan är inställd på 'Anpassat kommando'. Måste skriva ut en rad per paket i formatet 'name oldver → newver', precis som 'yay -Qua' gör.",
+      "label": "Anpassat kommando för AUR-kontroll"
+    },
+    "aur_helper": {
+      "description": "Vilken AUR-hjälpare som används för att kontrollera och uppgradera AUR-paket. 'Identifiera automatiskt' provar först yay och sedan paru. Med 'Anpassat kommando' kan du ange ett eget kontrollkommando nedan.",
+      "label": "AUR-hjälpare",
+      "options": {
+        "auto": "Identifiera automatiskt (yay, sedan paru)",
+        "custom": "Anpassat kommando",
+        "off": "Av, endast pacman",
+        "paru": "paru",
+        "yay": "yay"
+      }
+    },
+    "auto_check_hours": {
+      "description": "Sök automatiskt efter uppdateringar var N:e timme. 0 (standard) innebär att inga automatiska kontroller görs.",
+      "label": "Intervall för automatisk kontroll (timmar)"
+    },
+    "check_arch_news": {
+      "description": "Hämta nyhetsflödet från Arch Linux och markera olästa nyheter i panelen.",
+      "label": "Kontrollera nyheter från Arch Linux"
+    },
+    "check_reboot_needed": {
+      "description": "Kontrollera om filerna för den kärna som körs fortfarande finns på disken. Om de saknas har en nyare kärna installerats. En omstart krävs för att börja använda den.",
+      "label": "Kontrollera om omstart behövs"
+    },
+    "config_auto_remove_identical": {
+      "description": "Ta efter en uppdatering bort .pacnew-filer som är identiska med den aktuella filen, byte för byte, med en enda behörighetsförfrågan från polkit. Om inställningen är avaktiverad finns filerna kvar i listan och kan tas bort med ett klick på 'Ta bort'.",
+      "label": "Ta automatiskt bort identiska .pacnew-filer"
+    },
+    "config_backup": {
+      "description": "Spara en kopia av den aktuella konfigurationsfilen innan det sammanslagna resultatet skrivs.",
+      "label": "Säkerhetskopiera filen innan ändringarna verkställs"
+    },
+    "config_backup_dir": {
+      "description": "Tomt fält: använd mappen 'config-backups' i pluginets datakatalog. Absolut sökväg: spara säkerhetskopior där. 'alongside': spara en <file>.arch-updater.bak bredvid varje fil (med root som ägare).",
+      "label": "Plats för säkerhetskopior"
+    },
+    "config_backup_keep": {
+      "description": "Ta bort äldre säkerhetskopior när detta antal per fil överskrids. 0 behåller alla. Inställningen ignoreras när 'alongside' används.",
+      "label": "Antal säkerhetskopior att behålla per fil"
+    },
+    "config_badge": {
+      "description": "Visa antalet .pacnew- och .pacsave-filer som väntar på granskning i panelens widget när inga uppdateringar väntar.",
+      "label": "Indikator för konfigurationsgranskning"
+    },
+    "config_default_resolution": {
+      "description": "Vilken version som väljs från början för varje konfliktblock i sammanslagningsvyn. 'Behåll min version' ändrar aldrig en rad som du har redigerat. 'Använd den nya versionen' prioriterar paketets nya standardversion.",
+      "label": "Standardval vid konflikter",
+      "options": {
+        "mine": "Behåll min version",
+        "theirs": "Använd den nya versionen"
+      }
+    },
+    "config_diff_tool": {
+      "description": "Kommando för 'Visa skillnader', med platshållarna %a (aktuell fil) och %b (.pacnew). Om fältet lämnas tomt används 'diff' i terminalens sidvisare.",
+      "label": "Externt verktyg för filjämförelse"
+    },
+    "config_include_pacsave": {
+      "description": "Inkludera .pacsave-filer (sparade konfigurationsfiler från borttagna paket) i granskningslistan, med alternativ för att återställa eller ta bort dem.",
+      "label": "Lista även .pacsave-filer"
+    },
+    "config_merge_tool": {
+      "description": "Kommando som används i stället för det inbyggda sammanslagningsverktyget. Platshållare: %mine %base %theirs %merged. Exempel: meld %mine %merged %theirs. Om fältet lämnas tomt används sammanslagning i panelen.",
+      "label": "Externt sammanslagningsverktyg"
+    },
+    "config_notify": {
+      "description": "Skicka en avisering när en uppdatering lämnar efter sig nya .pacnew-filer.",
+      "label": "Avisera om nya .pacnew-filer"
+    },
+    "config_review": {
+      "description": "Sök efter pacmans .pacnew- och .pacsave-filer efter varje kontroll och uppdatering och erbjud trevägssammanslagning i panelen. Vid avaktivering stoppas även sökningen och panelens indikator döljs.",
+      "label": "Granska .pacnew-konfigurationsfiler"
+    },
+    "config_search_paths": {
+      "description": "Absoluta sökvägar till mappar där .pacnew-, .pacsave- och .pacorig-filer ska sökas. Standard: /etc.",
+      "label": "Sökvägar för konfigurationsfiler"
+    },
+    "flatpak_enabled": {
+      "description": "Kontrollera även Flatpak-uppdateringar och kör 'flatpak update' vid uppdatering. Inställningen ignoreras automatiskt om Flatpak inte är installerat.",
+      "label": "Inkludera Flatpak"
+    },
+    "glyph": {
+      "description": "Symbolen som visas för widgeten i panelen.",
+      "label": "Panelsymbol"
+    },
+    "hide_on_empty": {
+      "description": "Dölj widgeten helt när inga uppdateringar väntar och ingen omstart rekommenderas. När inställningen är avaktiverad (standard) visas symbolen alltid.",
+      "label": "Dölj när det inte finns något att visa"
+    },
+    "hide_polkit_hint": {
+      "description": "Dölj raden i panelen som erbjuder installation av polkit-regeln för bibehållen behörighet (ett lösenord per uppdateringstillfälle).",
+      "label": "Dölj förslaget om polkit-regeln"
+    },
+    "ignore_packages": {
+      "description": "Paketnamn som ska undantas från antalet uppdateringar och anges med --ignore vid själva uppdateringen, utöver IgnorePkg i pacman.conf.",
+      "label": "Ignorera paket"
+    },
+    "log_lines": {
+      "description": "Antal av de senaste loggraderna som visas i panelen medan en uppdatering pågår.",
+      "label": "Loggrader i panelen"
+    },
+    "notify_on_updates": {
+      "description": "Skicka en skrivbordsavisering när en kontroll hittar paket som kan uppgraderas.",
+      "label": "Avisera när uppdateringar hittas"
+    },
+    "rollback_auto_ignore": {
+      "description": "Lägg till återställda paket i insticksmodulens ignoreringslista efter en lyckad återställning, så att de inte omedelbart föreslås för uppdatering igen vid nästa kontroll.",
+      "label": "Ignorera paket efter återställning"
+    },
+    "show_activity_graph": {
+      "description": "Registrera antalet väntande uppdateringar vid de senaste kontrollerna samt tidpunkten för den senaste uppdateringen. Informationen visas som ett litet diagram ovanför uppdateringshistoriken. Vid avaktivering (standard) upphör även registreringen av historiken.",
+      "label": "Visa aktivitetsdiagram"
+    },
+    "show_changelog_after_update": {
+      "description": "Öppna automatiskt panelens ändringslogg när en uppdatering har slutförts utan fel.",
+      "label": "Visa ändringslogg efter uppdatering"
+    },
+    "show_count": {
+      "description": "Visa antalet väntande uppdateringar bredvid symbolen i panelen.",
+      "label": "Visa antal uppdateringar"
+    },
+    "show_download_size": {
+      "description": "Beräkna den ungefärliga totala hämtningsstorleken för väntande pacman-paket med 'pacman -Si'. Hämtningsstorleken för AUR och Flatpak ingår inte.",
+      "label": "Visa hämtningsstorlek"
+    },
+    "terminal": {
+      "description": "Terminalkommando för uppdateringar i terminalläge och alternativet 'Försök igen i terminalen', exempelvis kitty eller ghostty. Om fältet lämnas tomt (standard) identifierar Noctalia terminalen automatiskt ($TERMINAL, därefter vanliga terminalemulatorer).",
+      "label": "Terminal"
+    },
+    "update_cmd": {
+      "description": "Ersätter kommandot för bakgrundsuppdatering helt. Om fältet lämnas tomt (standard) skapas kommandot utifrån AUR-hjälparen, ignoreringslistan och Flatpak-inställningarna ovan, med pacman via pkexec.",
+      "label": "Anpassat uppdateringskommando"
+    },
+    "update_mode": {
+      "description": "Anger hur knappen Uppdatera genomför uppgraderingen. 'I ett terminalfönster' (standard) fungerar som den ursprungliga insticksmodulen: bekräftelser och granskning av PKGBUILD fungerar som vanligt. 'I bakgrunden' är helt icke-interaktivt (--noconfirm, granskning hoppas över) och visar loggen i realtid i panelen.",
+      "label": "Uppdateringsläge",
+      "options": {
+        "background": "I bakgrunden (icke-interaktivt och HÖG RISK)",
+        "terminal": "I ett terminalfönster"
+      }
+    }
+  },
+  "size_gib": "≈ {value} GiB att hämta",
+  "size_mib": "≈ {value} MiB att hämta",
+  "source": {
+    "aur": "AUR",
+    "aur_named": "AUR ({helper})",
+    "flatpak": "Flatpak",
+    "pacman": "Pacman"
+  },
+  "status_checking": "Söker efter uppdateringar...",
+  "status_checking_step": "Kontrollerar {step}...",
+  "status_clean": "Systemet är uppdaterat",
+  "status_error": "Kontroll av uppdateringar misslyckades",
+  "status_idle": "Ännu inte kontrollerat",
+  "status_missing": "checkupdates hittades inte, installera pacman-contrib",
+  "status_ready": {
+    "one": "1 paket att uppgradera",
+    "other": "{count} paket att uppgradera"
+  },
+  "status_rolling_back": "Återställer i bakgrunden...",
+  "status_running": "Uppdaterar i bakgrunden...",
+  "status_running_terminal": "Uppdaterar i ett terminalfönster...",
+  "tip_changelog": "Se vad som är nytt i varje version",
+  "tip_check": "Sök efter uppdateringar nu",
+  "tip_close": "Stäng",
+  "tip_copy": "Kopiera namn och versioner",
+  "tip_history_segment": "Klicka för att visa paketen från detta uppdateringstillfälle",
+  "tip_ignore": "Ignorera detta paket: undanta det från antalet uppdateringar och hoppa över det vid uppdatering",
+  "tip_open_page": "Öppna paketsidan",
+  "tip_polkit_install": "Installera polkit-regeln så att uppdateringar kan köras i bakgrunden med endast en lösenordsförfrågan",
+  "tip_rollback": "Återställ till {version} tillsammans med paketets beroenden från detta uppdateringstillfälle. pacman avvisar hela transaktionen om den skulle göra andra paket obrukbara.",
+  "tip_rollback_run": "Nedgradera samtliga paket från detta uppdateringstillfälle i en enda transaktion",
+  "tip_run_terminal": "Öppna ett terminalfönster där bekräftelser fungerar som vanligt",
+  "tip_unignore": "Sluta ignorera detta paket",
+  "tip_update": "Uppdatera i bakgrunden: polkit frågar efter ditt lösenord, resten sker automatiskt",
+  "tip_update_terminal": "Uppdatera i ett terminalfönster: bekräftelser och granskning av PKGBUILD fungerar som vanligt",
+  "title": "Arch uppdaterare",
+  "tooltip_checked": "Kontrollerat",
+  "tooltip_config_key": "Konfigurationsfiler",
+  "tooltip_config_value": {
+    "one": "1 att granska",
+    "other": "{count} att granska"
+  },
+  "tooltip_hints": "klick: panel · högerklick: kontrollera nu",
+  "tooltip_news": "Arch nyheter",
+  "tooltip_news_value": {
+    "one": "1 oläst",
+    "other": "{count} olästa"
+  },
+  "tooltip_pending": "Väntande",
+  "tooltip_reboot_key": "Omstart",
+  "tooltip_reboot_value": "rekommenderas",
+  "tooltip_status": "Status",
+  "up_to_date": "Uppdaterat: {sources}"
+}
