@@ -18,6 +18,7 @@
   "field": {
     "direct_scanout": "Direct scanout",
     "dynamic": "Dynamic",
+    "global": "Global",
     "hdr": "HDR",
     "refresh": "Refresh rate (Hz)",
     "resolution": "Resolution",
