@@ -7,7 +7,9 @@ local toml = require("./toml.luau")
 local M = {}
 
 local MAX_FILES = 50
+local MAX_ATTEMPTS = 64
 local MAX_BYTES = 1024 * 1024
+local MAX_TOTAL_BYTES = 4 * 1024 * 1024
 local GROUP_MARKER = "# Umbriel Config GUI keybind groups: "
 
 local function trim(value)
@@ -15,6 +17,32 @@ local function trim(value)
   text = text:gsub("^%s+", "")
   text = text:gsub("%s+$", "")
   return text
+end
+
+-- Lexical POSIX normalization only: no symlink or realpath resolution.
+local function normalize(path)
+  if type(path) ~= "string" or path == "" then return path end
+  local absolute = path:sub(1, 1) == "/"
+  local parts = {}
+  for part in path:gmatch("[^/]+") do
+    if part == "." then
+      -- skip
+    elseif part == ".." then
+      if #parts > 0 and parts[#parts] ~= ".." then
+        parts[#parts] = nil
+      elseif not absolute then
+        parts[#parts + 1] = ".."
+      end
+    else
+      parts[#parts + 1] = part
+    end
+  end
+  local joined = table.concat(parts, "/")
+  if absolute then
+    return "/" .. joined
+  end
+  if joined == "" then return "." end
+  return joined
 end
 
 local function dirname(path)
@@ -37,13 +65,13 @@ local function expand(path, base)
   elseif path:sub(1, 1) ~= "/" then
     path = (base or "") .. "/" .. path
   end
-  return path
+  return normalize(path)
 end
 
 -- Noctalia's reader reads to EOF, so check metadata before opening the file.
 -- A directory or an oversized regular file is rejected without being read; the
 -- post-read cap still catches a file that grows between the check and the read.
-local function read(path)
+local function read(path, remaining)
   local info, infoError = noctalia.fileInfo(path)
   if type(info) ~= "table" then
     return nil, infoError or "unreadable"
@@ -58,6 +86,9 @@ local function read(path)
   if size > MAX_BYTES then
     return nil, "file is larger than 1 MiB"
   end
+  if remaining ~= nil and size > remaining then
+    return nil, "total include size budget reached", "budget"
+  end
 
   local text, err = noctalia.readFile(path)
   if not text then
@@ -65,6 +96,9 @@ local function read(path)
   end
   if #text > MAX_BYTES then
     return nil, "file is larger than 1 MiB"
+  end
+  if remaining ~= nil and #text > remaining then
+    return nil, "total include size budget reached", "budget"
   end
   return text
 end
@@ -80,6 +114,9 @@ local function parseBind(chord, raw, source)
     end
     if type(raw.release) == "string" then
       row.release = raw.release
+    end
+    if type(raw.submap) == "string" then
+      row.submap_transition = raw.submap
     end
     row["repeat"] = raw["repeat"]
     row.allow_when_locked = raw.allow_when_locked == true
@@ -143,7 +180,7 @@ local function candidatePaths()
   local seen = {}
 
   local function add(path, fromSystem)
-    path = trim(path)
+    path = normalize(trim(path))
     if path == "" or seen[path] then
       return
     end
@@ -157,10 +194,10 @@ local function candidatePaths()
 
   local savedFiles = {}
   if dataHome and dataHome ~= "" then
-    savedFiles[#savedFiles + 1] = dataHome .. "/umbriel-settings/gui-config-path"
+    savedFiles[#savedFiles + 1] = normalize(dataHome .. "/umbriel-settings/gui-config-path")
   end
   if home ~= "" then
-    savedFiles[#savedFiles + 1] = home .. "/.local/share/umbriel-settings/gui-config-path"
+    savedFiles[#savedFiles + 1] = normalize(home .. "/.local/share/umbriel-settings/gui-config-path")
   end
   for _, file in ipairs(savedFiles) do
     local saved = read(file)
@@ -199,7 +236,7 @@ function M.resolve(options)
   local mainPath
 
   if requested ~= "" then
-    mainPath = noctalia.expandPath(requested)
+    mainPath = normalize(noctalia.expandPath(requested))
     tested[1] = mainPath
   else
     for _, candidate in ipairs(candidatePaths()) do
@@ -228,6 +265,9 @@ function M.load(options)
   local tested
   local fromSystem
   local mainText
+  local attempts = 0
+  local acceptedBytes = 0
+  local scanStopped = false
 
   local function warn(kind, data)
     data.kind = kind
@@ -250,19 +290,33 @@ function M.load(options)
   end
 
   local function scan(path, optional, from)
+    path = normalize(path)
+    if scanStopped then return false end
     if used[path] then
       warn("cycle", { path = path, from = from })
       return false
     end
-    if #files >= MAX_FILES then
+    if attempts >= MAX_ATTEMPTS then
       warn("limit", { path = path, from = from })
+      scanStopped = true
       return false
     end
+    if #files >= MAX_FILES then
+      warn("limit", { path = path, from = from })
+      scanStopped = true
+      return false
+    end
+    attempts = attempts + 1
     used[path] = true
     checked[#checked + 1] = path
 
-    local text, readError = read(path)
+    local text, readError, budgetHit = read(path, MAX_TOTAL_BYTES - acceptedBytes)
     if not text then
+      if budgetHit == "budget" then
+        warn("budget", { path = path, from = from })
+        scanStopped = true
+        return false
+      end
       warn(optional and "missing_optional" or "missing_required", {
         path = path,
         from = from,
@@ -271,6 +325,7 @@ function M.load(options)
       return false
     end
     files[#files + 1] = path
+    acceptedBytes = acceptedBytes + #text
     if path == mainPath then mainText = text end
 
     local doc, parseError = toml.read(text, options.scanIncludes == true)
@@ -290,6 +345,7 @@ function M.load(options)
 
       local function scanList(entries, isOptional)
         for _, entry in ipairs(entries or {}) do
+          if scanStopped then break end
           if type(entry) == "string" and trim(entry) ~= "" then
             scan(expand(entry, base), isOptional, path)
           end
@@ -305,11 +361,16 @@ function M.load(options)
     return true
   end
 
+  local resolvedByCaller = options.tested ~= nil
   mainPath = options.mainPath
   tested = options.tested or {}
   fromSystem = options.fromSystem == true
   if mainPath == nil then
-    mainPath, tested, fromSystem = M.resolve(options)
+  if not resolvedByCaller then
+      mainPath, tested, fromSystem = M.resolve(options)
+    end
+  else
+    mainPath = normalize(mainPath)
   end
 
   if mainPath == nil then
