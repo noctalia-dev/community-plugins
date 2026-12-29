@@ -25,8 +25,9 @@ Sign in to at least one of these. Headroom picks up each one on its own; there i
 - **Codex**: the [Codex CLI](https://github.com/openai/codex), signed in with ChatGPT (`codex login`). Headroom reads
   `~/.codex/auth.json` (or `$CODEX_HOME/auth.json`). API-key-only setups have no plan limits to show.
 - **Antigravity**: the `agy` CLI or an Antigravity app, signed in with Google. Headroom reads the session Antigravity
-  keeps in your keyring (through `secret-tool`) or in `~/.gemini/antigravity-cli/antigravity-oauth-token`. Plans
-  without Antigravity quota show *No quota on this plan*.
+  keeps in your keyring (through `secret-tool`) or in `~/.gemini/antigravity-cli/antigravity-oauth-token`. When the
+  quota endpoint refuses the account (free tier) or no session can be read, Headroom asks `agy` itself
+  (`agy -p /usage`). Plans with no quota either way show *No quota on this plan*.
 
 Optional tools, all declared in `dependencies`. Each one only powers the feature below, and when it's missing that
 feature is skipped:
@@ -36,8 +37,9 @@ feature is skipped:
 - `claude` (Claude Code) renews an expired Claude session and signs in Claude accounts from the panel. Without it,
   the card asks you to sign in again and accounts can't be added.
 - `codex` (the Codex CLI) signs in Codex accounts from the panel. Without it, Codex accounts can't be added.
-- `agy` (the Antigravity CLI) renews an expired Antigravity session, run through `env` to turn off its auto-updater
-  for that run. Without them, the card asks you to sign in again.
+- `agy` (the Antigravity CLI) renews an expired Antigravity session and reports usage when the quota endpoint can't
+  (free tier, or no readable session), run through `env` to turn off its auto-updater for that run. Without them,
+  the card asks you to sign in again, and free-tier accounts show *No quota on this plan*.
 - `env` also points `claude` at an added account's folder when renewing that account's session.
 - `rm` deletes the folder of an account you remove.
 
@@ -186,7 +188,9 @@ noctalia msg plugin ayagmar/headroom:poller all refresh
   - Codex: `GET https://chatgpt.com/backend-api/wham/usage`, and `GET .../wham/rate-limit-reset-credits` only when it
     reports reset credits, for their expiry dates: again when the count changes, otherwise at most hourly.
   - Antigravity: `POST https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary`, and
-    `https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist` for the plan name at most every 6 hours.
+    `https://cloudcode-pa.googleapis.com/v1internal:loadCodeAssist` for the plan name at most every 6 hours. After
+    the quota endpoint answers that the plan has no quota, it is asked again only after 6 hours; `agy -p /usage`
+    reports usage meanwhile (see *Processes*).
 
   These are the endpoints each vendor's own tools use. Codex requests carry `headroom-noctalia/<version>` as their
   User-Agent. Claude's carry Claude Code's (`claude-cli/<version> (external, cli)`, the installed version), because
@@ -218,6 +222,9 @@ noctalia msg plugin ayagmar/headroom:poller all refresh
     minutes after one that fails, such as a dismissed unlock prompt, so it can't keep raising prompts.
   - `env AGY_CLI_DISABLE_AUTO_UPDATE=true agy models`, when the Antigravity session has expired, at most every 10
     minutes. agy renews its own session.
+  - `env AGY_CLI_DISABLE_AUTO_UPDATE=true agy -p /usage --output-format json`, on a refresh where the quota endpoint
+    refused the account (such as a free-tier plan), no session could be read, or an expired one wasn't renewed. It
+    runs agy's local `/usage` command: no model call is made and no quota is used.
 - **The endpoints are undocumented** and can change without notice. If a card says *Unexpected response*, please
   [open an issue](https://github.com/noctalia-dev/community-plugins/issues).
 - **Trademarks.** Claude and Anthropic are trademarks of Anthropic; OpenAI and Codex of OpenAI; Google and

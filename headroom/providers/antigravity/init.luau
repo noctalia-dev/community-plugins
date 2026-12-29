@@ -20,6 +20,12 @@
 -- only returns 3p Claude & GPT buckets). Plans without Antigravity quota get
 -- 403 SUBSCRIPTION_REQUIRED, reported as no_plan rather than as a sign-in
 -- problem.
+--
+-- Fallback: `agy -p /usage --output-format json` prints the same groups and
+-- buckets (snake_case) without a model turn, and works where the endpoint
+-- above refuses: free-tier accounts (403 SUBSCRIPTION_REQUIRED), no readable
+-- session (no secret-tool, no token file) or a session agy could not renew.
+-- agy reads and renews its own session for it.
 
 local provider = require("../../lib/provider.luau")
 local model = require("../../lib/model.luau")
@@ -54,6 +60,11 @@ local renewSession = renew.new(600, 30000)
 -- raise it on every refresh. So after either the keyring rests and only the
 -- token file is read: KEYRING_REST after a timeout, KEYRING_MISS_REST after a
 -- failure (which is also how "not signed in yet" looks, so not for long).
+-- After the endpoint says the account has no plan, go straight to the CLI for
+-- this long instead of asking it again on every refresh.
+local NO_PLAN_REST = PLAN_TTL
+local noPlanUntil = -math.huge
+local USAGE_TIMEOUT_MS = 30000
 local KEYRING_REST = 30 * 60
 local KEYRING_MISS_REST = 5 * 60
 local keyringRestUntil = -math.huge
@@ -161,9 +172,14 @@ local function groupLabel(name: any): string
 end
 
 -- Exposed for tests: quota summary -> Snapshot. The API reports what is left;
--- every other provider reports what is spent, so it is inverted here.
+-- every other provider reports what is spent, so it is inverted here. Takes
+-- the endpoint's camelCase reply or `agy -p /usage --output-format json`
+-- (snake_case, under command.data).
 local function parse(data, ctx): (model.Snapshot?, model.ProviderError?)
   local body = if type(data.response) == "table" then data.response else data
+  if type(body.command) == "table" and type(body.command.data) == "table" then
+    body = body.command.data
+  end
   local groups = body.groups
   if type(groups) ~= "table" then
     return nil, model.err(E.Parse, "no quota groups")
@@ -172,11 +188,12 @@ local function parse(data, ctx): (model.Snapshot?, model.ProviderError?)
   local windows = {}
   local validBuckets = 0
   for _, group in groups do
-    local matches = groupMatchesFilter(group.displayName, filter)
-    local label = groupLabel(group.displayName)
+    local groupName = group.displayName or group.name
+    local matches = groupMatchesFilter(groupName, filter)
+    local label = groupLabel(groupName)
     for _, bucket in (if type(group.buckets) == "table" then group.buckets else {}) do
-      local remaining = tonumber(bucket.remainingFraction)
-      local id = tostring(bucket.bucketId or "")
+      local remaining = tonumber(bucket.remainingFraction or bucket.remaining_fraction)
+      local id = tostring(bucket.bucketId or bucket.id or "")
       local cadence = bucket.window
       local weekly = cadence == "weekly" or id:sub(-6) == "weekly"
       local session = cadence == "5h" or id:sub(-2) == "5h"
@@ -194,7 +211,7 @@ local function parse(data, ctx): (model.Snapshot?, model.ProviderError?)
         kind = kind,
         label = `{label} · {ctx.tr(`window.{kind}`)}`,
         usedPercent = (1 - remaining) * 100,
-        resetsAt = time.parseIso8601(bucket.resetTime),
+        resetsAt = time.parseIso8601(bucket.resetTime or bucket.reset_time),
         periodSeconds = if weekly then WEEK_SECONDS else SESSION_SECONDS,
       }))
     end
@@ -241,6 +258,44 @@ local function classify(status: number, body: string): string?
   return nil
 end
 
+-- Asks agy itself: `agy -p /usage` runs a local command, not a model turn.
+local function usageFromAgy(ctx, done)
+  local agy = agyCommand(ctx)
+  if agy == nil then
+    done(nil, model.err(E.NotConfigured))
+    return
+  end
+  local argv = { "env", "AGY_CLI_DISABLE_AUTO_UPDATE=true", agy, "-p", "/usage", "--output-format", "json" }
+  ctx.run(argv, USAGE_TIMEOUT_MS, function(result)
+    if result == nil or result.exitCode ~= 0 then
+      done(nil, model.err(E.Expired))
+      return
+    end
+    local data = ctx.decodeJson(result.stdout or "")
+    if type(data) ~= "table" or (data.status ~= nil and data.status ~= "SUCCESS") then
+      done(nil, model.err(E.Parse, "agy /usage gave no usage"))
+      return
+    end
+    done(parse(data, ctx))
+  end)
+end
+
+-- The CLI when agy is there, else the error the endpoint path ended with.
+local function orAgy(ctx, err, done)
+  if agyCommand(ctx) == nil then
+    done(nil, err)
+    return
+  end
+  usageFromAgy(ctx, function(snapshot, cliErr)
+    if snapshot then
+      done(snapshot, nil)
+    else
+      -- "No plan" from the endpoint says more than a failed CLI run.
+      done(nil, if err.code == E.NoPlan then err else cliErr)
+    end
+  end)
+end
+
 local function query(ctx, session: Session, done)
   local headers = {
     ["Authorization"] = `Bearer {session.accessToken}`,
@@ -248,6 +303,9 @@ local function query(ctx, session: Session, done)
   }
   ctx.postJson(QUOTA_URL, headers, "{}", function(data, err)
     if err then
+      if err.code == E.NoPlan then
+        noPlanUntil = ctx.now() + NO_PLAN_REST
+      end
       done(nil, err)
       return
     end
@@ -281,22 +339,36 @@ return provider.define({
   end,
 
   fetch = function(ctx, done)
+    -- Every failure of the endpoint path gets one try through the CLI.
+    local function viaApi(session: Session)
+      query(ctx, session, function(snapshot, err)
+        if snapshot then
+          done(snapshot, nil)
+        else
+          orAgy(ctx, err, done)
+        end
+      end)
+    end
+    if ctx.now() < noPlanUntil and agyCommand(ctx) ~= nil then
+      usageFromAgy(ctx, done)
+      return
+    end
     readSession(ctx, function(session)
       if session == nil then
-        done(nil, model.err(E.NotConfigured))
+        orAgy(ctx, model.err(E.NotConfigured), done)
       elseif isFresh(session, ctx.now()) then
-        query(ctx, session, done)
+        viaApi(session)
       else
         renewWithAgy(ctx, function(renewed)
           if not renewed then
-            done(nil, model.err(E.Expired))
+            orAgy(ctx, model.err(E.Expired), done)
             return
           end
           readSession(ctx, function(again)
             if isFresh(again, ctx.now()) then
-              query(ctx, again, done)
+              viaApi(again)
             else
-              done(nil, model.err(E.Expired))
+              orAgy(ctx, model.err(E.Expired), done)
             end
           end)
         end)

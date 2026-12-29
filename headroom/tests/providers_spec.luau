@@ -193,6 +193,79 @@ t.group("antigravity", function()
     t.eq(env.requestsTo(host, "daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary"), 1)
     t.ok(env.headerOf(host.requests[1], "User-Agent"):match("^antigravity/hub/%d+%.%d+%.%d+"), "versioned hub UA")
   end)
+
+  t.test("parses agy -p /usage --output-format json", function()
+    local host, p, ctx = env.provider("antigravity")
+    local snapshot, err = p.parse(env.decode(host, env.fixture("antigravity_usage_cli.json")), ctx)
+    t.eq(err, nil)
+    local w = ids(snapshot.windows)
+    t.eq(w["gemini-weekly"].label, "Gemini · Weekly")
+    t.eq(math.floor(w["gemini-weekly"].usedPercent + 0.5), 13)
+    t.eq(w["gemini-5h"].label, "Gemini · Session")
+    t.eq(w["3p-5h"].label, "Claude & GPT · Session")
+    t.eq(w["3p-weekly"].usedPercent, 0)
+  end)
+
+  local function scriptAgy(host)
+    host.commands.agy = true
+    host.runHandler = function(argv)
+      if table.find(argv, "/usage") then
+        return { exitCode = 0, stdout = env.fixture("antigravity_usage_cli.json") }
+      end
+      return nil
+    end
+  end
+
+  t.test("falls back to agy /usage when the endpoint says the plan has no quota", function()
+    local host, p, ctx = env.provider("antigravity")
+    env.write(host, "/home/test/.gemini/antigravity-cli/antigravity-oauth-token", {
+      access_token = "tok",
+      expires_at = host.clock + 3600,
+    })
+    env.serve(host, {
+      ["v1internal:retrieveUserQuotaSummary"] = {
+        ok = true,
+        status = 403,
+        body = '{"error":{"code":403,"details":[{"reason":"SUBSCRIPTION_REQUIRED"}]}}',
+      },
+    })
+    scriptAgy(host)
+    local snapshot, err = env.fetch(p, ctx)
+    t.eq(err, nil)
+    t.ok(ids(snapshot.windows)["gemini-weekly"] ~= nil, "windows from the CLI")
+
+    -- Next refresh goes straight to the CLI, without asking the endpoint again.
+    local asked = env.requestsTo(host, "retrieveUserQuotaSummary")
+    local again = env.fetch(p, ctx)
+    t.ok(again ~= nil, "CLI snapshot again")
+    t.eq(env.requestsTo(host, "retrieveUserQuotaSummary"), asked)
+  end)
+
+  t.test("uses agy /usage when no session can be read", function()
+    local host, p, ctx = env.provider("antigravity")
+    scriptAgy(host)
+    local snapshot, err = env.fetch(p, ctx)
+    t.eq(err, nil)
+    t.ok(ids(snapshot.windows)["3p-weekly"] ~= nil, "windows from the CLI")
+  end)
+
+  t.test("keeps no_plan when agy /usage fails too", function()
+    local host, p, ctx = env.provider("antigravity")
+    env.write(host, "/home/test/.gemini/antigravity-cli/antigravity-oauth-token", {
+      access_token = "tok",
+      expires_at = host.clock + 3600,
+    })
+    env.serve(host, {
+      ["v1internal:retrieveUserQuotaSummary"] = {
+        ok = true,
+        status = 403,
+        body = '{"error":{"details":[{"reason":"SUBSCRIPTION_REQUIRED"}]}}',
+      },
+    })
+    host.commands.agy = true
+    local _, err = env.fetch(p, ctx)
+    t.eq(err.code, "no_plan")
+  end)
 end)
 
 return nil
