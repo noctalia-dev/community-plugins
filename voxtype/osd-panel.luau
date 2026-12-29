@@ -71,6 +71,7 @@ noctalia.state.watch("osd_phase", function()
   local previous = phase
   phase = noctalia.state.get("osd_phase") or "idle"
   if not active() then
+    noctalia.state.set("osd_panel_self_closing", true)
     panel.close()
   elseif phase == "transcribing" and previous ~= phase then
     elapsed = 0
@@ -93,6 +94,7 @@ function onOpen(_context)
   history[COUNT], history[COUNT + 1] = level, level
   panel.setNeedsFrameTick(true)
   render()
+  noctalia.state.set("osd_panel_self_closing", false)
   noctalia.state.set("osd_panel_open", true)
 end
 
@@ -123,5 +125,8 @@ function onClose()
 end
 
 function onExit()
-  if opened then noctalia.state.set("osd_panel_open", false) end
+  if opened then
+    noctalia.state.set("osd_panel_self_closing", true)
+    noctalia.state.set("osd_panel_open", false)
+  end
 end

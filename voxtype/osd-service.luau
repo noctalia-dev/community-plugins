@@ -13,6 +13,8 @@ local phase = "idle"
 local desiredOpen = false
 local wasOpen = false
 local mayBeOpen = false
+local dismissed = false
+local closeRequested = false
 local pending = false
 local panelAttempts = 0
 local panelRetryAt = 0
@@ -22,13 +24,29 @@ local function resetPanelRetry()
 end
 
 -- Serialize IPC. A successful panel-open only acknowledges the request; the panel reports when it actually opens.
-local function syncPanel()
-  local opened = noctalia.state.get("osd_panel_open") == true
-  if opened then mayBeOpen = true end
-  if desiredOpen and (opened or wasOpen) then resetPanelRetry() end
+local function syncPanel(opened, starting)
+  local confirmedClosed = opened == false
+  if opened == nil then opened = noctalia.state.get("osd_panel_open") == true end
+  if opened then
+    mayBeOpen = true
+    if desiredOpen then
+      dismissed = false
+      resetPanelRetry()
+    end
+  elseif wasOpen or (confirmedClosed and not desiredOpen) then
+    mayBeOpen = false
+    if desiredOpen and not closeRequested and not noctalia.state.get("osd_panel_self_closing") then
+      dismissed = true
+    end
+    closeRequested = false
+  end
   wasOpen = opened
+  if starting then dismissed = false end
+  if not desiredOpen and mayBeOpen and panelRetryAt == 0 then
+    panelRetryAt = noctalia.nowMs() + PANEL_RETRY_MS
+  end
 
-  if pending or (desiredOpen and opened) or (not desiredOpen and not mayBeOpen) then return end
+  if pending or (desiredOpen and (opened or dismissed)) or (not desiredOpen and not mayBeOpen) then return end
   local now = noctalia.nowMs()
   if now < panelRetryAt or panelAttempts > PANEL_ATTEMPTS then return end
   local verb = desiredOpen and "panel-open" or "panel-close"
@@ -43,10 +61,14 @@ local function syncPanel()
   panelRetryAt = now + PANEL_RETRY_MS
   pending = noctalia.runAsync({ "noctalia", "msg", verb, PANEL }, function(result)
     pending = false
-    if not opening and result.exitCode == 0 then mayBeOpen = false end
+    if not opening then
+      if result.exitCode == 0 then mayBeOpen = false else closeRequested = false end
+    end
     syncPanel()
   end)
-  if opening and pending then mayBeOpen = true end
+  if pending then
+    if opening then mayBeOpen = true else closeRequested = wasOpen end
+  end
 end
 
 local lastLevelAt = 0
@@ -69,15 +91,19 @@ local function setPhase(value)
   if value == phase then return end
   local capturing = stream.isCapturing(value)
   local changedCapture = capturing ~= stream.isCapturing(phase)
-  if changedCapture then clearLevel() end
+  if changedCapture then
+    clearLevel()
+    if showRibbon then noctalia.setUpdateInterval(capturing and 100 or PANEL_RETRY_MS) end
+  end
   phase = value
-  noctalia.state.set("osd_phase", phase)
+  local starting = capturing and changedCapture
   if osdEnabled then
     local open = capturing or phase == "transcribing"
-    if open ~= desiredOpen or (capturing and changedCapture) then resetPanelRetry() end
+    if open ~= desiredOpen or starting then resetPanelRetry() end
     desiredOpen = open
-    syncPanel()
   end
+  noctalia.state.set("osd_phase", phase)
+  if osdEnabled then syncPanel(nil, starting) end
 end
 
 local bridgeConnected = false
@@ -119,7 +145,7 @@ if osdEnabled then
   noctalia.state.watch("osd_panel_open", syncPanel)
 end
 if osdEnabled or showRibbon then
-  noctalia.setUpdateInterval(showRibbon and 100 or PANEL_RETRY_MS)
+  noctalia.setUpdateInterval(PANEL_RETRY_MS)
   if not noctalia.commandExists("voxtype") then
     setPhase("unavailable")
     noctalia.log("voxtype: voxtype is unavailable")
@@ -144,6 +170,8 @@ if osdEnabled or showRibbon then
       noctalia.log("voxtype: install voxtype-audio-bridge for live levels")
     end
   end
+else
+  noctalia.setUpdateInterval(1000)
 end
 
 function update()
