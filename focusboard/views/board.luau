@@ -21,6 +21,8 @@ local SCROLLBAR_GUTTER = 14
 local CARD_PADDING = 10
 local DONE_GREEN = "#57D18C"
 local DONE_GREEN_FILL = "#57D18C2E"
+local DONE_CARD_FILL = "#57D18C18"
+local DONE_CARD_BORDER = "#57D18C4A"
 
 local function tr(key, fallback)
     local val = noctalia.tr(key)
@@ -299,10 +301,17 @@ local function cardNode(data, column, card, actions, nowSec, allowInlineSubs)
 
     local cardFill = "surface_container/0.55"
     local cardBorder = "outline_variant/0.35"
+    if column.role == "doing" then
+        cardFill = "error/0.09"
+        cardBorder = "error/0.36"
+    elseif isDone then
+        cardFill = DONE_CARD_FILL
+        cardBorder = DONE_CARD_BORDER
+    end
 
-    local doneSuffix = isDone and "-done" or ""
+    local roleSuffix = "-" .. tostring(column.role)
     local dragPart = ui.dragSource({
-        key = "drag-" .. card.id .. doneSuffix,
+        key = "drag-" .. card.id .. roleSuffix,
         dragType = Board.DRAG_TYPE,
         payload = card.id,
         previewAncestor = 1,
@@ -335,7 +344,7 @@ local function cardNode(data, column, card, actions, nowSec, allowInlineSubs)
     end
 
     return ui.column({
-        key = "card-" .. card.id .. doneSuffix,
+        key = "card-" .. card.id .. roleSuffix,
         fill = cardFill,
         border = cardBorder,
         borderWidth = 1,
@@ -525,7 +534,7 @@ local function columnNode(data, column, uiState, actions, nowSec)
         ui.scroll({
             flexGrow = 1,
             gap = 4,
-            revealKey = uiState.revealCardId and ("card-" .. uiState.revealCardId) or nil,
+            revealKey = uiState.revealCardId and ("card-" .. uiState.revealCardId .. "-" .. tostring(column.role)) or nil,
         }, cardNodes),
     }
     if #footerNodes > 0 then
