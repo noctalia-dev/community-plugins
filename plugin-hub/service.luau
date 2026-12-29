@@ -130,9 +130,9 @@ Binds.watch(function(value)
 end)
 
 -- What one plugin is called, its icon, its panels, whether it has settings, and the
--- `noctalia msg` lines of its README, from Noctalia's copy of it.
-local function readPlugin(plugin, manifest, readme)
-  for _, section in ipairs(Toml.manifest(manifest, { name = true, id = true, icon = true })) do
+-- `noctalia msg` lines of its README, from its manifest's tables and its README.
+local function readPlugin(plugin, tables, readme)
+  for _, section in ipairs(tables) do
     if section.header == nil then
       plugin.name = type(section.values.name) == "string" and section.values.name or nil
       local icon = section.values.icon
@@ -164,6 +164,55 @@ local pending = nil
 local reading = false
 local FAST_TICK_MS, TICK_MS = 50, 1000
 
+-- Manifests to parse, oldest first, as { co, done }. A long manifest takes more than one
+-- callback's CPU time, so its parse pauses after a slice and goes on in the next update tick.
+local parses = {}
+local SLICE_SECONDS = 0.005
+local sliceStart = 0
+
+local function breathe()
+  if os.clock() - sliceStart >= SLICE_SECONDS then
+    coroutine.yield()
+  end
+end
+
+-- Goes on with the oldest parse for one slice, and hands its tables on when it ends.
+local function parseNext()
+  local job = parses[1]
+  if job == nil then
+    return
+  end
+  sliceStart = os.clock()
+  local ok, tables = coroutine.resume(job.co)
+  if coroutine.status(job.co) ~= "dead" then
+    return
+  end
+  table.remove(parses, 1)
+  if #parses == 0 and pending == nil then
+    noctalia.setUpdateInterval(TICK_MS)
+  end
+  job.done(ok and tables or {})
+end
+
+-- Reads the tables of <text>, as Toml.manifest does with <only>, and calls <done>(tables).
+local function parseManifest(text, only, done)
+  table.insert(parses, {
+    co = coroutine.create(function()
+      return Toml.manifest(text, only, breathe)
+    end),
+    done = done,
+  })
+  noctalia.setUpdateInterval(FAST_TICK_MS)
+  if #parses == 1 then
+    parseNext()
+  end
+end
+
+-- What readPlugin found for each plugin id, with the manifest and README it read. The hub
+-- reads every plugin again on each sync, and parses only the ones whose files changed.
+local found = {}
+local FOUND_KEYS = { "name", "icon", "settings", "panels", "commands", "seen" }
+
 -- Reads each plugin's manifest and README. A plugin that is off and whose copy is gone was
 -- removed in Noctalia, so the hub forgets it.
 local function discover(list)
@@ -173,6 +222,7 @@ local function discover(list)
       table.insert(kept, plugin)
     else
       saved.known[plugin.id] = nil
+      found[plugin.id] = nil
       forgot = true
     end
   end
@@ -193,7 +243,9 @@ local function readNext()
     local list = pending.list
     pending = nil
     discovering = false
-    noctalia.setUpdateInterval(TICK_MS)
+    if #parses == 0 then
+      noctalia.setUpdateInterval(TICK_MS)
+    end
     table.sort(list, function(a, b)
       return (a.name or a.id):lower() < (b.name or b.id):lower()
     end)
@@ -206,10 +258,27 @@ local function readNext()
   local dir = Settings.pluginDir(plugin.source, plugin.id)
   noctalia.readFileAsync(dir .. "/plugin.toml", function(manifest)
     noctalia.readFileAsync(dir .. "/README.md", function(readme)
-      reading = false
-      if manifest then
-        readPlugin(plugin, manifest, readme)
+      if manifest == nil then
+        reading = false
+        return
       end
+      local before = found[plugin.id]
+      if before and before.manifest == manifest and before.readme == readme then
+        for _, key in ipairs(FOUND_KEYS) do
+          plugin[key] = before[key]
+        end
+        reading = false
+        return
+      end
+      parseManifest(manifest, { name = true, id = true, icon = true }, function(tables)
+        reading = false
+        readPlugin(plugin, tables, readme)
+        local now = { manifest = manifest, readme = readme }
+        for _, key in ipairs(FOUND_KEYS) do
+          now[key] = plugin[key]
+        end
+        found[plugin.id] = now
+      end)
     end)
   end)
 end
@@ -276,7 +345,9 @@ local function loadSettings(id)
     errors = same and page.errors or {},
   }
   publishSettings()
-  Settings.load(plugin, function(sections, err)
+  Settings.load(plugin, function(text, done)
+    parseManifest(text, nil, done)
+  end, function(sections, err)
     if page == nil or page.id ~= id then
       return
     end
@@ -450,6 +521,7 @@ function onConfigChanged()
 end
 
 function update()
+  parseNext()
   readNext()
   if loaded and noctalia.nowMs() - lastSyncMs >= SYNC_MS then
     lastSyncMs = noctalia.nowMs()
