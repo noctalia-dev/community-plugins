@@ -202,7 +202,21 @@ local function bestRefresh(display, width, height)
       return choice.refresh_rate
     end
   end
-  return choices[1].refresh_rate
+  -- Otherwise stay as close as possible to the current refresh rate instead
+  -- of jumping to the highest one. The top mode of a monitor (for example
+  -- 4K at 240 Hz over DisplayPort with DSC) is often its least stable, and
+  -- the user only asked for a different resolution. The refresh-rate
+  -- selector remains the explicit way to change the rate.
+  local best = choices[1].refresh_rate
+  local bestDistance = math.abs(best - display.refresh_rate)
+  for _, choice in ipairs(choices) do
+    local distance = math.abs(choice.refresh_rate - display.refresh_rate)
+    if distance < bestDistance then
+      best = choice.refresh_rate
+      bestDistance = distance
+    end
+  end
+  return best
 end
 
 local function runNiri(command)
