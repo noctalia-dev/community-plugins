@@ -47,6 +47,10 @@ local changing = false
 local checkInFlight = false
 local nmcliMissing = false
 local stateNonce = 0
+local resumeFrom = nil -- provider active before the last suspend, until the first poll after it
+local resumeAt = 0
+local restoreTo = nil  -- what the notification's Restore button applies
+local RESUME_WINDOW_MS = 60000
 
 local function cfg(key)
     return noctalia.getConfig(key)
@@ -301,6 +305,24 @@ local function query(argv, done)
     end
 end
 
+-- First poll after a resume: tell the user when the DNS is no longer the one
+-- they had before sleeping, with a button to put it back.
+local function checkResume()
+    local before = resumeFrom
+    if before == nil or current == nil then
+        return
+    end
+    resumeFrom = nil
+    if noctalia.nowMs() - resumeAt > RESUME_WINDOW_MS or (before.id == current.id and before.ip == current.ip) then
+        return
+    end
+    restoreTo = before
+    noctalia.notify(tr("title"), tr("changed_after_resume", { from = before.label, to = current.label }), {
+        actions = { { id = "restore", label = tr("restore") } },
+        onAction = "onDnsNotify",
+    })
+end
+
 -- Detection, as three chained nmcli calls: the active connections, then the
 -- chosen one's profile DNS settings, then the DNS its device is actually
 -- using. It was one shell script with an echo protocol between the two halves;
@@ -317,6 +339,7 @@ local function pollNow()
     local function finish()
         checkInFlight = false
         publish()
+        checkResume()
     end
     query(nmcli("-t", "-f", "TYPE,DEVICE,UUID,NAME", "connection", "show", "--active"), function(active)
         if active == nil then
@@ -612,6 +635,20 @@ function onConfigChanged()
     -- entry; re-publish and re-check right away.
     publish()
     pollNow()
+end
+
+-- Resume from suspend: the network may have changed while asleep.
+function onResume()
+    if not nmcliMissing then
+        resumeFrom, resumeAt = current, noctalia.nowMs()
+        pollNow()
+    end
+end
+
+function onDnsNotify(action)
+    if action == "restore" and restoreTo ~= nil then
+        apply(restoreTo)
+    end
 end
 
 function update()
