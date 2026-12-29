@@ -8,9 +8,9 @@
 --
 -- Google access tokens live for an hour and only Antigravity can renew them, so
 -- an expired session is handed back to Antigravity: we run `agy models` (the
--- lightest authenticated command; no prompt, no TTY), which makes agy refresh
--- its own keyring entry, then read it again (lib/renew: at most once per 10
--- minutes, so a dead session does not spawn agy on every refresh).
+-- lightest authenticated command; no prompt, no TTY), then check the keyring
+-- and token file again. lib/renew limits this to once every 10 minutes so a
+-- dead session does not spawn agy on every refresh.
 --
 -- Endpoints: POST https://daily-cloudcode-pa.googleapis.com/v1internal:retrieveUserQuotaSummary
 -- (cloudcode-pa returns untouched 100% buckets for consumer accounts), and
@@ -88,37 +88,43 @@ local function parseSession(raw: string?, ctx): Session?
   return { accessToken = access, expiry = token.expiry or token.expires_at or token.expiresAt }
 end
 
+local function isFresh(session: Session?, now: number): boolean
+  return session ~= nil and not time.isExpired(session.expiry, now)
+end
+
 local function readSession(ctx, done: (Session?) -> ())
-  local function fromFile()
+  local function fromFile(): Session?
     local path = ctx.expandPath(TOKEN_FILE)
     if not ctx.fileExists(path) then
-      done(nil)
-      return
+      return nil
     end
-    local raw = ctx.readFile(path)
-    done(parseSession(raw, ctx))
+    return parseSession(ctx.readFile(path), ctx)
   end
   if not ctx.which("secret-tool") or ctx.now() < keyringRestUntil then
-    fromFile()
+    done(fromFile())
     return
   end
   ctx.run(KEYRING_LOOKUP, 5000, function(result)
     local session = result and result.exitCode == 0 and parseSession(result.stdout, ctx) or nil
-    if session then
+    if isFresh(session, ctx.now()) then
       done(session)
       return
     end
-    keyringRestUntil = ctx.now() + (if result == nil then KEYRING_REST else KEYRING_MISS_REST)
-    fromFile()
+    if session == nil then
+      keyringRestUntil = ctx.now() + (if result == nil then KEYRING_REST else KEYRING_MISS_REST)
+    end
+    -- agy can update the file without changing the keyring. A copy of the
+    -- same token with no usable expiry doesn't undo a known expiration.
+    local file = fromFile()
+    if session and file and file.accessToken == session.accessToken and time.toUnix(file.expiry) == nil then
+      file = nil
+    end
+    done(file or session)
   end)
 end
 
 local function agyCommand(ctx): string?
   return renew.findCommand(ctx, "agy", { LOCAL_AGY })
-end
-
-local function isFresh(session: Session?, now: number): boolean
-  return session ~= nil and not time.isExpired(session.expiry, now)
 end
 
 -- Asks agy to renew its own session; done(true) when it ran successfully.
