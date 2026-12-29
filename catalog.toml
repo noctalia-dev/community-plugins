@@ -350,8 +350,8 @@ rev = "203aaef232cb47ba37c9b32af82f27225ea1916e"
 [[plugin]]
 id = "h465855hgg/lyrics"
 name = "Lyrics"
-version = "1.8.0"
-updated_at = 1795127583
+version = "1.8.1"
+updated_at = 1798550816
 added_at = 1784238037
 author = "h465855hgg"
 license = "MIT"
@@ -795,15 +795,21 @@ rev = "1c520d7df57f84ccf44fa85b23157cad834d8eb0"
 [[plugin]]
 id = "8bury/lid-guard"
 name = "Lid Guard"
-version = "1.0.0"
-updated_at = 1784864764
+version = "1.1.0"
+updated_at = 1798550643
 added_at = 1784864764
 author = "8bury"
 license = "MIT"
 icon = "shield-lock"
 description = "Keep the laptop awake when its lid is closed, so background jobs can continue running."
-plugin_api = 3
+plugin_api = 39
 tags = ["bar", "indicator", "productivity", "service", "shortcut", "system", "utility"]
+
+[[plugin.release]]
+plugin_api = 3
+version = "1.0.0"
+updated_at = 1784864764
+rev = "98e7cc1ea1d88d473b06c62ba34de47e2f48b59b"
 
 [[plugin]]
 id = "emrtnn/pass"
@@ -822,8 +828,8 @@ tags = ["launcher", "privacy", "productivity", "utility"]
 [[plugin]]
 id = "tadomika_ari/w-engine"
 name = "W Engine"
-version = "1.4.2"
-updated_at = 1794319471
+version = "1.4.3"
+updated_at = 1798550502
 added_at = 1785025372
 author = "TadomiKa-Ari"
 license = "MIT"
@@ -874,15 +880,21 @@ tags = ["utility", "productivity", "bar", "panel"]
 [[plugin]]
 id = "nightwatch75/topgrade-wrapper"
 name = "Topgrade Wrapper"
-version = "0.3.0"
-updated_at = 1797180185
+version = "0.4.2"
+updated_at = 1798550600
 added_at = 1785089703
 author = "nightwatch75"
 license = "MIT"
 icon = "package"
 description = "Check how many packages topgrade would upgrade, then run the upgrade in a terminal window."
-plugin_api = 24
+plugin_api = 63
 tags = ["bar", "panel", "service", "system", "utility"]
+
+[[plugin.release]]
+plugin_api = 24
+version = "0.3.0"
+updated_at = 1797180185
+rev = "e2e7d57d278fb5b75299b83c61fa196e555934eb"
 
 [[plugin.release]]
 plugin_api = 15
@@ -1382,8 +1394,8 @@ rev = "cdc24dae9661c0378615fdf31bc0cd6622cbfe95"
 [[plugin]]
 id = "maddingo/hypr-layout-switcher"
 name = "Hyprland Layout Switcher"
-version = "0.2.0"
-updated_at = 1792961957
+version = "0.3.0"
+updated_at = 1798550672
 added_at = 1785812073
 author = "maddingo"
 license = "MIT"
@@ -1446,8 +1458,8 @@ rev = "57e4b108c44a30ae2449b50feb81fc8f512a5cf7"
 [[plugin]]
 id = "goatnath/spotify-lyrics"
 name = "Spotify Lyrics"
-version = "1.3.0"
-updated_at = 1796086867
+version = "1.3.1"
+updated_at = 1798550831
 added_at = 1786025122
 author = "goatnath"
 license = "MIT"
@@ -1927,8 +1939,8 @@ rev = "8a476ad3d4a335d9234e7d7bf6ec76df32a80ce9"
 [[plugin]]
 id = "rylos/tailnet"
 name = "Tailnet"
-version = "2.2.1"
-updated_at = 1792983494
+version = "2.3.0"
+updated_at = 1798550727
 added_at = 1786904351
 author = "Marco Ziliani"
 license = "MIT"
@@ -2041,13 +2053,13 @@ rev = "e2e578f058e6632b5ad709517003dc658902e1e3"
 [[plugin]]
 id = "mdj2812/thunderbird-companion"
 name = "Thunderbird Companion"
-version = "0.1.2"
-updated_at = 1792983494
+version = "0.1.4"
+updated_at = 1798550614
 added_at = 1787016139
 author = "mdj2812"
 license = "MIT"
 icon = "mail"
-description = "Shows Thunderbird unread mail in Noctalia with recent-message actions through a local companion bridge."
+description = "Shows unread mail from Thunderbird or Betterbird and lets you open or mark messages as read."
 plugin_api = 43
 tags = ["bar", "panel", "service", "productivity", "utility"]
 
@@ -3092,8 +3104,8 @@ rev = "03de4c71c6108a5f42ad0825f8b14699fcdba8b1"
 [[plugin]]
 id = "sankity/soundcore-buds"
 name = "Soundcore Buds"
-version = "1.0.1"
-updated_at = 1792983494
+version = "1.0.2"
+updated_at = 1798550517
 added_at = 1788999441
 author = "sankity"
 license = "MIT"
@@ -3149,8 +3161,8 @@ rev = "342d37313974ccd6afa86276e82c3c8d3ad32785"
 [[plugin]]
 id = "prponkshe/umbriel-displays"
 name = "Umbriel Displays"
-version = "1.0.7"
-updated_at = 1796087076
+version = "1.0.8"
+updated_at = 1798550744
 added_at = 1789086907
 author = "prponkshe"
 license = "MIT"
@@ -3580,8 +3592,8 @@ tags = ["launcher", "utility"]
 [[plugin]]
 id = "cwhirly/lunar-calendar"
 name = "Lunar Calendar"
-version = "1.1.1"
-updated_at = 1796651728
+version = "1.1.2"
+updated_at = 1798550658
 added_at = 1789562527
 author = "cwhirly"
 license = "MIT"
@@ -4045,8 +4057,8 @@ tags = ["system", "utility"]
 [[plugin]]
 id = "gamaraan/mx-control"
 name = "MX Control"
-version = "0.2.5"
-updated_at = 1794925659
+version = "0.2.6"
+updated_at = 1798550556
 added_at = 1790468021
 author = "gamaraan"
 license = "GPL-2.0-or-later"
@@ -4205,8 +4217,8 @@ rev = "3f019fa7ee8e618d8949f397e7e17bc0888db96b"
 [[plugin]]
 id = "lfdominguez/claude-sessions"
 name = "Claude Sessions"
-version = "1.7.4"
-updated_at = 1797262126
+version = "1.7.5"
+updated_at = 1798550487
 added_at = 1790894453
 author = "lfdominguez"
 license = "MIT"
@@ -4411,8 +4423,8 @@ rev = "961cf85442258251a6f5d16933f2f07eda0ccdca"
 [[plugin]]
 id = "ayagmar/headroom"
 name = "Headroom"
-version = "0.3.2"
-updated_at = 1795308607
+version = "0.3.4"
+updated_at = 1798550571
 added_at = 1791375801
 author = "ayagmar"
 license = "MIT"
@@ -4777,8 +4789,8 @@ tags = ["bar"]
 [[plugin]]
 id = "finoo125/pixel-buds"
 name = "Pixel Buds"
-version = "1.0.1"
-updated_at = 1795569701
+version = "1.0.2"
+updated_at = 1798550473
 added_at = 1792017197
 author = "finoo125"
 license = "MIT"
@@ -5448,8 +5460,8 @@ tags = ["hardware", "shortcut", "system", "nixos"]
 [[plugin]]
 id = "dmopp/nixos-updates"
 name = "NixOS Updates"
-version = "1.4.0"
-updated_at = 1797431338
+version = "1.4.2"
+updated_at = 1798550758
 added_at = 1793405161
 author = "dMopp"
 license = "MIT"
@@ -5799,13 +5811,13 @@ tags = ["panel", "launcher", "bar", "productivity", "fun"]
 [[plugin]]
 id = "mhdomer/kumacat"
 name = "KumaCat"
-version = "2.2.0"
-updated_at = 1797263204
+version = "2.3.0"
+updated_at = 1798550861
 added_at = 1794060082
 author = "Mhdomer"
 license = "MIT AND Apache-2.0"
 icon = "paw"
-description = "Minimal animated 53-runner bar widget and telemetry HUD whose pace tracks system load with idle sleep."
+description = "Minimal animated 67-runner bar widget and telemetry HUD whose pace tracks system load with idle sleep."
 plugin_api = 43
 tags = ["bar", "animation", "system", "hardware", "fun"]
 
@@ -5916,8 +5928,8 @@ tags = ["bar", "hyprland", "utility"]
 [[plugin]]
 id = "omerfuyar/plugin-hub"
 name = "Plugin Hub"
-version = "1.4.0"
-updated_at = 1795567414
+version = "1.4.1"
+updated_at = 1798550628
 added_at = 1794404478
 author = "omerfuyar"
 license = "MIT"
@@ -6045,15 +6057,21 @@ tags = ["audio", "bar", "indicator", "panel", "productivity", "service", "utilit
 [[plugin]]
 id = "nightwatch75/kuma-status"
 name = "Kuma Status"
-version = "0.18.2"
-updated_at = 1794501143
+version = "0.19.0"
+updated_at = 1798550773
 added_at = 1794501143
 author = "nightwatch75"
 license = "MIT"
 icon = "heartbeat"
 description = "Uptime Kuma monitors on the bar: a glyph shows the overall state, a panel lists monitors and status pages."
-plugin_api = 43
+plugin_api = 56
 tags = ["bar", "panel", "network"]
+
+[[plugin.release]]
+plugin_api = 43
+version = "0.18.2"
+updated_at = 1794501143
+rev = "6edb2b553b74e9c94801f5233c8c8986d1a43003"
 
 [[plugin]]
 id = "vasqs/habitica"
@@ -6501,8 +6519,8 @@ tags = ["hardware", "system"]
 [[plugin]]
 id = "shadowshard4080/storage-manager"
 name = "Storage Manager"
-version = "1.0.2"
-updated_at = 1795925119
+version = "1.0.3"
+updated_at = 1798550690
 added_at = 1795925119
 author = "shadowshard4080"
 license = "MIT"
@@ -6683,8 +6701,8 @@ tags = ["clock", "time", "countdown", "utility"]
 [[plugin]]
 id = "soul/umbriel-keybinds"
 name = "Umbriel Keybinds"
-version = "1.7.1"
-updated_at = 1796436468
+version = "1.8.1"
+updated_at = 1798550802
 added_at = 1796436468
 author = "soul"
 license = "MIT"
@@ -6892,8 +6910,8 @@ tags = ["panel", "fun", "media"]
 [[plugin]]
 id = "jonilchan/display-manager"
 name = "Display Manager"
-version = "0.7.1"
-updated_at = 1797262779
+version = "0.7.2"
+updated_at = 1798550787
 added_at = 1797262779
 author = "jonilchan"
 license = "MIT"
