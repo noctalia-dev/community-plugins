@@ -5,10 +5,8 @@
 local HOME = noctalia.getenv("HOME") or ""
 local STATE_HOME = noctalia.getenv("XDG_STATE_HOME") or (HOME .. "/.local/state")
 local DATA_HOME = noctalia.getenv("XDG_DATA_HOME") or (HOME .. "/.local/share")
-local CTL_CMD = "for p in "
-  .. "'" .. STATE_HOME:gsub("'", "'\\''") .. "/noctalia/plugins/materialized/community/instagram-dm/dm_ctl.py' "
-  .. "'" .. DATA_HOME:gsub("'", "'\\''") .. "/noctalia-plugins/instagram-dm/dm_ctl.py'; "
-  .. "do [ -f \"$p\" ] && exec python3 \"$p\" "
+local CTL_DIRS = "'" .. STATE_HOME:gsub("'", "'\\''") .. "/noctalia/plugins/materialized/community/instagram-dm' "
+  .. "'" .. DATA_HOME:gsub("'", "'\\''") .. "/noctalia-plugins/instagram-dm'"
 
 local isRunning = false
 
@@ -16,15 +14,20 @@ local function shellQuote(s)
   return "'" .. tostring(s):gsub("'", "'\\''") .. "'"
 end
 
+local function buildCtlCmd(args)
+  return "for d in " .. CTL_DIRS .. "; do "
+    .. "if [ -x \"$d/dm_ctl\" ]; then exec \"$d/dm_ctl\" " .. args .. "; "
+    .. "elif [ -f \"$d/dm_ctl.py\" ]; then exec python3 \"$d/dm_ctl.py\" " .. args .. "; fi; done"
+end
+
 local function runCtl(action)
-  local cmd = CTL_CMD .. shellQuote(action) .. "; done"
-  noctalia.runAsync(cmd)
+  noctalia.runAsync(buildCtlCmd(shellQuote(action)))
 end
 
 local render
 
 local function refreshStatus()
-  local cmd = CTL_CMD .. "status; done"
+  local cmd = buildCtlCmd("status")
   noctalia.runAsync(cmd, function(out)
     local text = ""
     if type(out) == "string" then

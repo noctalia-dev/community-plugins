@@ -8,10 +8,10 @@ local MENU_PANEL_ID = "amvzen/instagram-dm:menu"
 local HOME = noctalia.getenv("HOME") or ""
 local STATE_HOME = noctalia.getenv("XDG_STATE_HOME") or (HOME .. "/.local/state")
 local DATA_HOME = noctalia.getenv("XDG_DATA_HOME") or (HOME .. "/.local/share")
-local CTL_CMD = "for p in "
-  .. "'" .. STATE_HOME:gsub("'", "'\\''") .. "/noctalia/plugins/materialized/community/instagram-dm/dm_ctl.py' "
-  .. "'" .. DATA_HOME:gsub("'", "'\\''") .. "/noctalia-plugins/instagram-dm/dm_ctl.py'; "
-  .. "do [ -f \"$p\" ] && exec python3 \"$p\" "
+local CTL_CMD = "for d in "
+  .. "'" .. STATE_HOME:gsub("'", "'\\''") .. "/noctalia/plugins/materialized/community/instagram-dm' "
+  .. "'" .. DATA_HOME:gsub("'", "'\\''") .. "/noctalia-plugins/instagram-dm'; "
+  .. "do if [ -x \"$d/dm_ctl\" ]; then exec \"$d/dm_ctl\" " .. " "
 
 local lastShortcutKey = nil
 
@@ -47,15 +47,14 @@ local function runCtl(action, extra)
   local width = cfgNumber("width", 460)
   local height = cfgNumber("height", 680)
   local browser = cfgString("browser", "auto")
-  local cmd = CTL_CMD
-    .. shellQuote(action)
+  local args = shellQuote(action)
     .. " --width " .. tostring(width)
     .. " --height " .. tostring(height)
     .. " --browser " .. shellQuote(browser)
   if extra and extra ~= "" then
-    cmd = cmd .. " " .. extra
+    args = args .. " " .. extra
   end
-  cmd = cmd .. "; done"
+  local cmd = CTL_CMD .. args .. "; elif [ -f \"$d/dm_ctl.py\" ]; then exec python3 \"$d/dm_ctl.py\" " .. args .. "; fi; done"
   noctalia.runAsync(cmd)
 end
 
