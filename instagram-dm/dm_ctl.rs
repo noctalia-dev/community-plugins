@@ -543,10 +543,40 @@ fn start_watcher() {
 
 // ── Commands ─────────────────────────────────────────────────────────────────
 
+fn is_profile_browser_running() -> bool {
+    let pat = format!("--user-data-dir={}", chromium_profile_dir().display());
+    Command::new("pgrep")
+        .args(["-f", &pat])
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .status()
+        .map(|s| s.success())
+        .unwrap_or(false)
+}
+
+fn ensure_chromium_warm(binary: &Path) {
+    if is_profile_browser_running() {
+        return;
+    }
+    let profile = chromium_profile_dir();
+    let _ = fs::create_dir_all(&profile);
+    let mut warm = Command::new(binary);
+    warm.arg("--no-startup-window")
+        .arg(format!("--user-data-dir={}", profile.display()))
+        .arg(format!("--load-extension={}", ext_dir().display()))
+        .arg(format!("--disable-extensions-except={}", ext_dir().display()))
+        .arg("--no-first-run")
+        .arg("--no-default-browser-check")
+        .arg("--ozone-platform=wayland");
+    spawn_detached(&mut warm);
+    // Give the singleton IPC socket a brief moment to initialize
+    thread::sleep(Duration::from_millis(250));
+}
+
 fn cmd_open(width: u32, height: u32, browser: &str) {
     let existing = get_popup_windows();
     if let Some(win) = existing.first() {
-        show_popup_window(win.id);
+        niri_focus_window(win.id);
         start_watcher();
         return;
     }
@@ -561,8 +591,11 @@ fn cmd_open(width: u32, height: u32, browser: &str) {
     };
 
     let _ = fs::create_dir_all(state_dir());
-    let mut cmd = Command::new(binary);
+    let mut cmd = Command::new(&binary);
     if kind == "chromium" {
+        // Start a headless warm Chromium instance once so closing the popup window
+        // keeps the browser process warm in RAM with ZERO windows on any workspace.
+        ensure_chromium_warm(&binary);
         let profile = chromium_profile_dir();
         let _ = fs::create_dir_all(&profile);
         cmd.arg(format!("--app={INBOX_URL}"))
@@ -613,21 +646,17 @@ fn cmd_logout() {
 fn cmd_toggle(width: u32, height: u32, browser: &str) {
     let existing = get_popup_windows();
     if let Some(win) = existing.first() {
-        if is_popup_visible(win) {
-            kill_watcher();
-            hide_popup_window(win.id);
-        } else {
-            show_popup_window(win.id);
-            start_watcher();
-        }
+        kill_watcher();
+        // Close only the window; the warm Chromium --no-startup-window process stays alive
+        // with zero visible windows on any workspace.
+        niri_close_window(win.id);
     } else {
         cmd_open(width, height, browser);
     }
 }
 
 fn cmd_status() {
-    let existing = get_popup_windows();
-    if existing.first().map(is_popup_visible).unwrap_or(false) {
+    if !get_popup_windows().is_empty() {
         println!("open");
     } else {
         println!("closed");
@@ -766,9 +795,9 @@ fn cmd_watch() {
                 if let Some(at) = focused_at {
                     if at.elapsed() >= grace {
                         log_watch(&format!(
-                            "focus moved to {focused_id:?}; hiding warm popup id={popup_id}"
+                            "focus moved to {focused_id:?}; closing popup window id={popup_id}"
                         ));
-                        hide_popup_window(popup_id);
+                        niri_close_window(popup_id);
                         break;
                     }
                 }
