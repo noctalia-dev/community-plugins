@@ -3757,8 +3757,8 @@ rev = "c84cceb797ec4d18c6aa137f1696fc34624d02a2"
 [[plugin]]
 id = "knyrps/nix-search"
 name = "Nix Search"
-version = "0.1.0"
-updated_at = 1790009183
+version = "0.1.1"
+updated_at = 1798552919
 added_at = 1790009183
 author = "knyrps"
 license = "MIT"
