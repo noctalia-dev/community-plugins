@@ -20,10 +20,10 @@ mpv-mpris.
   list of every country sorted by station count with each country's flag.
 - **Tappable stat cards** - tap **Total stations** to open every station in
   the directory ordered by votes (40 per page), or tap
-  **Total countries** to open the full country list (paginated 50 at a time).
-- **Paged country list** - the dashboard's "All countries" drawer and the
-  **All countries** view render 50 countries at a time with a `Load more`
-  button, so the full ~240-country list never locks the panel while opening.
+  **Total countries** to open the full country list (paginated 30 at a time).
+- **Paged country list** - the dashboard's "All countries" drawer, the
+  **All countries** view and country search show 30 countries per page with
+  previous/next arrows, so the full ~240-country list never locks the panel.
 - **Per-country stations** - tap a country to list its stations ordered by
   votes. A search box above the list filters them by name, and rows show the
   station's favicon (downloaded on demand), codec, bitrate and vote count,
@@ -106,7 +106,7 @@ floating window centered on the screen by default.
    country to open it.
 2. **All stations** - tap the **Total stations** card to browse the whole
    directory ordered by votes (40 per page). Tap **Total countries** to open
-   the full country list (50 per page, `Load more` for the next ones). Use the
+   the full country list (30 per page). Use the
    arrows to move between station pages.
 3. **Country view** - type in the search box to filter stations by name, tap
    the play button on a station to start it (it becomes a stop button while

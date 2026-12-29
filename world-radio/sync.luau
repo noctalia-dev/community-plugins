@@ -790,6 +790,20 @@ noctalia.state.watch("skip_request", function(request)
   end
 end)
 
+-- Disabling or uninstalling the plugin must not leave the detached mpv playing.
+function onExit(_signal, reason)
+  if reason ~= "disable" and reason ~= "uninstall" then
+    return
+  end
+  local pidFile = shellQuote(getDataDir() .. "/player.pid")
+  noctalia.runAsync(
+    "pid=$(cat " .. pidFile .. " 2>/dev/null); "
+    .. "case \"$(cat /proc/$pid/comm 2>/dev/null)\" in mpv|ffplay) kill \"$pid\" 2>/dev/null;; esac"
+  )
+  pcall(noctalia.removeFile, playingPath())
+  pcall(noctalia.removeFile, nowPath())
+end
+
 function onIpc(event, payload)
   local ev = tostring(event or ""):lower()
   local arg = type(payload) == "string" and payload:lower() or ""
