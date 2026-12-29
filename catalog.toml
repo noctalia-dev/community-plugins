@@ -5855,8 +5855,8 @@ tags = ["bar", "panel", "service", "shortcut", "network", "privacy"]
 [[plugin]]
 id = "kaler/synced-lyrics"
 name = "Synced Lyrics"
-version = "1.2.4"
-updated_at = 1797261283
+version = "1.2.5"
+updated_at = 1798552593
 added_at = 1794237263
 author = "kaler"
 license = "MIT"
