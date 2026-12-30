@@ -1,6 +1,6 @@
 id = "weinguyen/procmon"
 name = "Process Monitor"
-version = "0.5.1"
+version = "0.5.2"
 plugin_api = 43
 author = "weinguyen"
 license = "MIT"
