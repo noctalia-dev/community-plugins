@@ -4,9 +4,7 @@
 -- per-process state files, and sorts the result into the three attention
 -- groups the panel renders: waiting (needs the user), busy, idle.
 --
--- Polled by the panel only while it is open AND on the Live tab (see
--- LIVE_REFRESH_TICKS in panel.luau); never from the service, never with the
--- panel closed.
+-- Polled by service.luau, only while something asks for the data.
 
 local M = {}
 

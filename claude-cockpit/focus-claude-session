@@ -48,7 +48,9 @@ fi
 if command -v umbriel >/dev/null 2>&1 && umbriel windows --json >/dev/null 2>&1; then
     id=$(umbriel windows --json 2>/dev/null | jq -r --argjson pids "$pids" "$pick")
     [[ "$id" =~ ^[0-9a-zA-Z_-]+$ ]] || exit 1
-    exec umbriel msg "window-focus:$id"
+    # umbriel 1.1 takes the id as an argument, older releases as window-focus:<id>.
+    umbriel msg window-focus "$id" || exec umbriel msg "window-focus:$id"
+    exit 0
 fi
 
 exit 1

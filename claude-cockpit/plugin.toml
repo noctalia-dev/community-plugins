@@ -18,15 +18,16 @@
 
 id = "nightwatch75/claude-cockpit"
 name = "Claude Cockpit"
-version = "1.4.1"
+version = "1.5.0"
 # 33 for `revealKey` on ui.scroll: the Sessions tab follows the keyboard
 # selection. 31 for noctalia.getColor: the bar widget's activity-mode rings
 # are SVGs that need the theme's real hex colors.
 # 24 for direct argv process execution: session delete/rename/repair, orphan
 # cleanup and opening a CLAUDE.md in an editor all exec directly, with no
 # shell parsing the path. 43 for the container color roles (surface_container). 22 for the relative luau imports (shared.luau,
-# sessions.luau). 36 for the [[layer]] "needs you" badge.
-plugin_api = 43
+# sessions.luau). 36 for the [[layer]] "needs you" badge. 56 for the button on
+# the "waits for you" notification.
+plugin_api = 56
 author = "nightwatch75"
 license = "MIT"
 # jq/curl/bash/find/stat/tail/head/grep/tac/awk are what get-claude-usage,
@@ -108,6 +109,15 @@ key = "waiting_badge"
 type = "bool"
 label_key = "settings.waiting_badge.label"
 description_key = "settings.waiting_badge.description"
+default = false
+
+# Opt-in: same polling as the badge, and a notification with a button that
+# focuses the session's terminal.
+[[setting]]
+key = "waiting_notify"
+type = "bool"
+label_key = "settings.waiting_notify.label"
+description_key = "settings.waiting_notify.description"
 default = false
 
 [[service]]
