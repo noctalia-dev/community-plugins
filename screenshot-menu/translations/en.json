@@ -30,8 +30,8 @@
     }
   },
   "delay": {
-    "body": "Capturing in {seconds} s.",
-    "title": "Screenshot"
+    "title": "Screenshot",
+    "body": "Capturing in {seconds} s."
   },
   "error": {
     "body": "{command} failed: {detail}",
@@ -40,6 +40,7 @@
   },
   "panel": {
     "close": "Close",
+    "delay": "Delay",
     "empty": "No actions configured. Add ids to the \"actions\" setting.",
     "hint": "arrow keys: select · Enter: take screenshot · Esc: close",
     "settings": "Settings",
