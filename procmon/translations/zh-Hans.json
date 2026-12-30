@@ -60,6 +60,10 @@
         "mem": "内存",
         "pid": "PID"
       }
+    },
+    "sort_from_context": {
+      "description": "从 CPU/内存按钮打开面板时按对应列排序。关闭后始终使用默认排序列。",
+      "label": "按点击的按钮排序"
     }
   },
   "widget": {
