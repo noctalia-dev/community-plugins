@@ -1,0 +1,60 @@
+{
+  "panel": {
+    "col": {
+      "cmd": "命令",
+      "cpu": "CPU%",
+      "cpu_raw": "CPU",
+      "mem": "内存%",
+      "mem_raw": "内存",
+      "pid": "PID",
+      "rss": "RSS",
+      "stat": "状态"
+    },
+    "count": "{n} 个进程",
+    "keys_hint": "Ctrl+F 筛选 · Ctrl+D 结束所选进程 · 方向键移动",
+    "kill_tip": "结束进程 {pid}",
+    "load": "负载",
+    "no_processes": "没有匹配的进程",
+    "refresh": "刷新",
+    "refreshed_at": "更新于 {time}",
+    "search_placeholder": "按名称、用户或 PID 筛选",
+    "sort_asc": "升序",
+    "sort_desc": "降序",
+    "title": "进程"
+  },
+  "settings": {
+    "glyph": {
+      "description": "显示在状态栏组件中的图标。",
+      "label": "组件图标"
+    },
+    "icon_only": {
+      "description": "仅在状态栏组件中显示 CPU 图标；详细信息改为在悬停提示中显示。",
+      "label": "仅显示图标"
+    },
+    "kill_command": {
+      "description": "对所选 PID 执行的命令（PID 会追加到命令末尾）。留空则使用 kill -TERM。",
+      "label": "结束进程命令"
+    },
+    "refresh_interval": {
+      "description": "重新采样进程列表的频率。",
+      "label": "刷新间隔（毫秒）"
+    },
+    "show_count": {
+      "description": "在状态栏组件文本后附加进程数量。",
+      "label": "显示进程数量"
+    },
+    "sort_by": {
+      "description": "面板打开时进程表的排序依据列。",
+      "label": "默认排序列",
+      "options": {
+        "cmd": "命令",
+        "cpu": "CPU",
+        "mem": "内存",
+        "pid": "PID"
+      }
+    }
+  },
+  "widget": {
+    "tooltip": "CPU {cpu}%  内存 {ram}%  ·  {n} 个进程"
+  }
+}
