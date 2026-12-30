@@ -4,7 +4,7 @@
 
 id = "crian/screenshot-menu"
 name = "Screenshot Menu"
-version = "1.1.0"
+version = "1.2.0"
 plugin_api = 43
 author = "crian"
 license = "MIT"
@@ -66,4 +66,4 @@ placement = "floating"
 position = "center"
 open_near_click = false
 keyboard_focus = "exclusive"
-capture_keys = ["Up", "Down", "Left", "Right", "Return", "Enter", "Tab", "Backtab", "Shift+Tab", "Space"]
+capture_keys = ["Up", "Down", "Left", "Right", "Return", "Enter", "Tab", "Backtab", "Shift+Tab", "Space", "minus", "equal", "plus", "Shift+plus", "KP_Add", "KP_Subtract"]

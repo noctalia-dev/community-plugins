@@ -70,6 +70,14 @@ local items = {}
 local focusedIndex = 1
 local render
 
+-- Effective delay shown in the panel and the value last loaded or persisted.
+local delaySeconds = nil
+local savedDelay = nil
+local initialized = false
+
+-- Captures that are sleeping or running; config-set waits until they finish.
+local activeCaptures = 0
+
 -- Set when a tile is picked and consumed by onClose(). Waiting for the close
 -- keeps the fading panel out of the screenshot.
 local pending = nil
@@ -177,6 +185,30 @@ local function reportFailure(command, detail)
     }))
 end
 
+local function persistDelay()
+    if savedDelay == delaySeconds or isOpen or activeCaptures > 0 then
+        return
+    end
+    local sent = delaySeconds or 0
+    savedDelay = sent
+    local payload = string.format('{ "crian/screenshot-menu" = { delay_s = %.1f } }', sent)
+    local started = noctalia.runAsync({ "noctalia", "msg", "config-set", "plugin_settings", payload }, function(result)
+        local out = tostring(result.stdout or ""):match("^%s*(.-)%s*$")
+        if result.timedOut or result.exitCode ~= 0 or out ~= "ok" then
+            savedDelay = nil
+            local detail = tostring(result.stderr or "")
+            if detail == "" then
+                detail = out ~= "" and out or ("exit code " .. tostring(result.exitCode))
+            end
+            noctalia.log("screenshot-menu: saving delay_s failed: " .. detail)
+        end
+    end)
+    if not started then
+        savedDelay = nil
+        noctalia.log("screenshot-menu: could not start saving delay_s")
+    end
+end
+
 local function runCapture(argv, item)
     local command = "noctalia msg " .. item.entry.command
     local started = noctalia.runAsync(argv, function(result)
@@ -194,10 +226,14 @@ local function runCapture(argv, item)
             end
             reportFailure(command, detail)
         end
+        activeCaptures = math.max(0, activeCaptures - 1)
+        persistDelay()
     end)
     if not started then
         noctalia.log("screenshot-menu: could not start " .. command)
         noctalia.notifyError(tr("error.title"), tr("error.start", { command = command }))
+        activeCaptures = math.max(0, activeCaptures - 1)
+        persistDelay()
     end
 end
 
@@ -216,7 +252,10 @@ local function dispatch(item)
 
     -- The plugin API has no timer, so the delay is a sleep process.
     local margin = tonumber(noctalia.getConfig("capture_delay_ms")) or 80
-    local extra = tonumber(noctalia.getConfig("delay_s")) or 0
+    local extra = delaySeconds
+    if extra == nil then
+        extra = tonumber(noctalia.getConfig("delay_s")) or 0
+    end
     local delay = margin + extra * 1000
     if delay <= 0 then
         runCapture(argv, item)
@@ -236,6 +275,27 @@ local function dispatch(item)
     if not ok then
         runCapture(argv, item)
     end
+end
+
+local function clampDelay(value)
+    value = tonumber(value) or 0
+    if value < 0 then
+        return 0
+    end
+    if value > 60 then
+        return 60
+    end
+    -- Round to 0.5 s steps to drop floating point noise.
+    return math.floor(value * 2 + 0.5) / 2
+end
+
+local function adjustDelay(step)
+    local current = delaySeconds
+    if current == nil then
+        current = clampDelay(tonumber(noctalia.getConfig("delay_s")) or 0)
+    end
+    delaySeconds = clampDelay(current + step)
+    render()
 end
 
 local function activate(item)
@@ -397,6 +457,38 @@ render = function()
         grid(),
         ui.separator({ spacing = 2 }),
         ui.row({ gap = 6, align = "center" }, {
+            ui.glyph({ name = "clock", size = 14, color = "on_surface_variant" }),
+            ui.label({
+                text = tr("panel.delay"),
+                fontSize = 11,
+                color = "on_surface_variant",
+                flexGrow = 1,
+            }),
+            ui.button({
+                glyph = "minus",
+                variant = "ghost",
+                controlSize = "sm",
+                onClick = function()
+                    adjustDelay(-1)
+                end,
+            }),
+            ui.row({ width = 40, justify = "end", align = "center" }, {
+                ui.label({
+                    text = string.format("%g s", delaySeconds or 0),
+                    fontSize = 12,
+                    color = "primary",
+                }),
+            }),
+            ui.button({
+                glyph = "plus",
+                variant = "ghost",
+                controlSize = "sm",
+                onClick = function()
+                    adjustDelay(1)
+                end,
+            }),
+        }),
+        ui.row({ gap = 6, align = "center" }, {
             ui.glyph({ name = "keyboard", size = 12, color = "on_surface_variant" }),
             ui.label({
                 text = tr("panel.hint"),
@@ -410,11 +502,22 @@ render = function()
 end
 
 function onKey(chord, pressed)
-    if not pressed or #items == 0 then
+    if not pressed then
         return
     end
 
     local key = tostring(chord):lower()
+    if key == "minus" or key == "kp_subtract" then
+        adjustDelay(-1)
+        return
+    elseif key == "plus" or key == "shift+plus" or key == "equal" or key == "kp_add" then
+        adjustDelay(1)
+        return
+    end
+    if #items == 0 then
+        return
+    end
+
     if key == "right" or key == "tab" then
         moveHorizontal(1)
     elseif key == "left" or key == "backtab" or key == "shift+tab" then
@@ -437,6 +540,12 @@ function onOpen(_context)
     pending = nil
     items = buildItems()
     focusedIndex = 1
+    local configured = clampDelay(tonumber(noctalia.getConfig("delay_s")) or 0)
+    if not initialized or (savedDelay ~= nil and delaySeconds == savedDelay) then
+        delaySeconds = configured
+        savedDelay = configured
+        initialized = true
+    end
     render()
 end
 
@@ -445,6 +554,8 @@ function onClose()
     local item = pending
     pending = nil
     if item ~= nil then
+        activeCaptures = activeCaptures + 1
         dispatch(item)
     end
+    persistDelay()
 end
