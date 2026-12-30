@@ -1,6 +1,6 @@
 id = "v1rus-dev/walleverything"
 name = "WallEverything"
-version = "1.0.1"
+version = "1.1.0"
 plugin_api = 56
 author = "v1rus-dev"
 license = "MIT"
@@ -89,6 +89,62 @@ options = [
   { value = "full", label_key = "settings.video_auto_pause.options.full" },
   { value = "max", label_key = "settings.video_auto_pause.options.max" },
 ]
+
+[[setting]]
+key = "video_auto_optimize"
+type = "bool"
+label_key = "settings.video_auto_optimize.label"
+description_key = "settings.video_auto_optimize.description"
+default = false
+
+[[setting]]
+key = "video_optimize_fps"
+type = "select"
+label_key = "settings.video_optimize_fps.label"
+description_key = "settings.video_optimize_fps.description"
+default = "keep"
+options = [
+  { value = "keep", label_key = "optimize.fps_opts.keep" },
+  { value = "60", label_key = "optimize.fps_opts.60" },
+  { value = "30", label_key = "optimize.fps_opts.30" },
+  { value = "24", label_key = "optimize.fps_opts.24" },
+]
+
+# --- Game mode: stop video wallpapers while a game runs or video memory is low ----------
+
+[[setting]]
+key = "game_mode"
+type = "bool"
+label_key = "settings.game_mode.label"
+description_key = "settings.game_mode.description"
+default = true
+
+[[setting]]
+key = "game_steam"
+type = "bool"
+label_key = "settings.game_steam.label"
+description_key = "settings.game_steam.description"
+default = true
+visible_when = { key = "game_mode", values = ["true"] }
+
+[[setting]]
+key = "game_processes"
+type = "string"
+label_key = "settings.game_processes.label"
+description_key = "settings.game_processes.description"
+default = "gamescope, wineserver"
+visible_when = { key = "game_mode", values = ["true"] }
+
+[[setting]]
+key = "game_vram_min_free"
+type = "int"
+label_key = "settings.game_vram_min_free.label"
+description_key = "settings.game_vram_min_free.description"
+default = 1024
+min = 0
+max = 16384
+step = 256
+visible_when = { key = "game_mode", values = ["true"] }
 
 # --- Wallpaper Engine (scene/web wallpapers through linux-wallpaperengine) -------------
 

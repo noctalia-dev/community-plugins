@@ -121,6 +121,30 @@
     },
     "we_interactive": {
       "label": "Wallpaper Engine: mouse and parallax effects"
+    },
+    "video_auto_optimize": {
+      "label": "Optimize downloaded videos",
+      "description": "Re-encode every downloaded video for your biggest monitor (it plays at once; the optimized file replaces it when ready). Files that already fit are left alone."
+    },
+    "video_optimize_fps": {
+      "label": "Frame rate for optimization",
+      "description": "Used by automatic optimization and as the default in the Optimize view. Lower frame rates halve the decoder load."
+    },
+    "game_mode": {
+      "label": "Stop video wallpapers during games",
+      "description": "Frees the video memory of the players while a game runs; the video's still frame is shown meanwhile."
+    },
+    "game_steam": {
+      "label": "Detect Steam games",
+      "description": "Any running Steam game (Proton included), through its app-steam-app* scope."
+    },
+    "game_processes": {
+      "label": "Game processes",
+      "description": "Comma-separated process names that count as a game (exact names, as in pgrep -x)."
+    },
+    "game_vram_min_free": {
+      "label": "Minimum free video memory (MiB)",
+      "description": "Stop the players when less video memory is free, whatever uses it. 0 = off. NVIDIA (nvidia-smi) and AMD."
     }
   },
   "settings_button": "Settings",
@@ -196,5 +220,63 @@
     "volume": "Volume",
     "where_from": "Wallpapers here are the ones Steam downloaded for Wallpaper Engine: subscribe to a wallpaper in the Steam Workshop, wait for Steam to download it, then reopen this source."
   },
-  "widget_tooltip": "Wallpapers (right click: next)"
+  "widget_tooltip": "Wallpapers (right click: next)",
+  "optimize": {
+    "button": "Optimize",
+    "working": "Optimizing…",
+    "tooltip": "Re-encode for your monitors: less video memory, decoder load and power",
+    "title": "Optimize video",
+    "now": "Now",
+    "original": "Original",
+    "original_hint": "Kept in .originals next to the file; optimization always starts from it",
+    "auto": "Auto",
+    "fine": "Fine-tune",
+    "auto_hint": "Scaled down to cover your biggest monitor ({screen}), 8-bit H.264, quality 20, GPU encoder when available. Videos already that small keep their size.",
+    "fps": "Frame rate",
+    "fps_hint": "30 fps halves the decoder load of a 60 fps video",
+    "fps_opts": {
+      "keep": "Keep original",
+      "60": "60 fps",
+      "30": "30 fps",
+      "24": "24 fps"
+    },
+    "resolution": "Resolution",
+    "resolution_hint": "The video is scaled to cover this size; it is never scaled up",
+    "res_opts": {
+      "screen": "Biggest monitor",
+      "3840x2160": "3840×2160",
+      "2560x1440": "2560×1440",
+      "1920x1080": "1920×1080",
+      "keep": "Keep original"
+    },
+    "quality": "Quality (CRF)",
+    "quality_hint": "Lower = better picture and bigger file; 18–22 looks the same as the source",
+    "codec": "Codec",
+    "codec_hint": "H.264 decodes everywhere; HEVC makes smaller files",
+    "codec_opts": {
+      "h264": "H.264",
+      "hevc": "HEVC (H.265)"
+    },
+    "encoder": "Encoder",
+    "encoder_hint": "GPU (NVENC) takes seconds, CPU is slower but works without NVIDIA",
+    "encoder_opts": {
+      "auto": "Auto (GPU, then CPU)",
+      "gpu": "GPU (NVENC)",
+      "cpu": "CPU (x264/x265)"
+    },
+    "result": "Result",
+    "start": "Optimize",
+    "cancel": "Cancel",
+    "restore": "Restore original",
+    "encoding": "Encoding",
+    "queued": "Waiting in the queue",
+    "done": "Optimized",
+    "skipped": "Already optimal",
+    "failed": "Optimization failed",
+    "restored": "Original restored"
+  },
+  "game": {
+    "paused": "Video wallpapers stopped",
+    "vram": "low video memory"
+  }
 }
