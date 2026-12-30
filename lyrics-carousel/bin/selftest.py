@@ -5136,6 +5136,20 @@ def check_desktop_widget_manifest():
         "ui.pixelStream" in source and "--stream-width" in source,
     )
 
+    try:
+        with open(os.path.join(PLUGIN_DIR, "service.luau"), encoding="utf-8") as handle:
+            service = handle.read()
+    except OSError as error:
+        check("service.luau can be read", False, repr(error)[:120])
+        return
+    check(
+        "the service seeds a transparent desktop widget background only when unset",
+        "faminec/lyrics-carousel:desktop" in service
+        and "settings.background == nil" in service
+        and "background = false" in service
+        and '"config-set"' in service,
+    )
+
 
 def main(argv):
     verbose = "--verbose" in argv

@@ -95,11 +95,13 @@ Add the **Lyrics Carousel** desktop widget from Noctalia's desktop widget
 editor (`noctalia msg desktop-widgets-edit`). The host owns its position and
 size; the widget draws the same Pillow carousel as the floating window,
 streamed frame by frame into a `ui.pixelStream` node with a transparent
-background, so the wallpaper stays visible through it. Every display setting
-(font, colours, karaoke, visible lines…) is the plugin's and is changed from
-the panel; the frame size belongs to the widget itself (`width` and `height`
-in its desktop widget settings, 900×520 by default). It does not need kitty,
-Hyprland or `hyprctl`.
+background, so the wallpaper stays visible through it. The plugin also seeds
+`background = false` on each new placement (once, so a card re-enabled in the
+widget editor stays on), keeping the host's card off and showing only the
+lyrics over the wallpaper. Every display setting (font, colours, karaoke,
+visible lines…) is the plugin's and is changed from the panel; the frame size
+belongs to the widget itself (`width` and `height` in its desktop widget
+settings, 900×520 by default). It does not need kitty, Hyprland or `hyprctl`.
 
 The widget entry starts a headless companion (`bin/lyrics-carousel --stream
 <socket> --stream-width <w> --stream-height <h>`) and keeps it alive while the
@@ -303,9 +305,11 @@ the hook enabled costs nothing.
 - **Desktop widget**: the carousel can be placed on the wallpaper like any other
   desktop widget (`desktop` entry). Its frames are the same Pillow renderer,
   streamed into a `ui.pixelStream` node over a companion (`bin/lyrics-carousel
-  --stream`), with the wallpaper visible through the transparent background. The
-  widget owns its position and its own `width`/`height`; the rest of the settings
-  stay in the panel. It needs neither kitty nor Hyprland.
+  --stream`), with the wallpaper visible through the transparent background.
+  The host's widget card is disabled by default for new placements, so only the
+  lyrics are shown. The widget owns its position and its own `width`/`height`;
+  the rest of the settings stay in the panel. It needs neither kitty nor
+  Hyprland.
 - `window-control.py` reaches the window and every desktop companion (`theme`,
   `reload`), stops the window with `stop` and the companions with
   `stop-desktop`.
