@@ -103,5 +103,11 @@
   "tip_undone": "Mark as to do",
   "title": "To Do",
   "tooltip": "To Do — {count} to do",
-  "tooltip_overdue": "To Do — {count} overdue"
+  "tooltip_overdue": "To Do — {count} overdue",
+  "clipboard_empty": "The clipboard has no text to add",
+  "launcher": {
+    "add": "Press Enter to add this task",
+    "hint": "Type the task to add"
+  },
+  "quick_add_failed": "Could not add the task: check the task file"
 }

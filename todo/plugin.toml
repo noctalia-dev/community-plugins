@@ -14,8 +14,8 @@
 
 id = "nightwatch75/todo"
 name = "To Do"
-version = "1.4.2"
-# 42 for the panel's height = "content" (noctalia >= 5.4.0). 28 for
+version = "1.6.0"
+# 43 for the container color roles. 42 for the panel's height = "content" (noctalia >= 5.4.0). 28 for
 # panel.openContextMenu: the row's right-click menu carries edit, priority,
 # due date and delete. 23 for noctalia.readFileAsync: the bar widget re-reads
 # todo.json every 2 seconds without blocking the bar.
@@ -72,6 +72,13 @@ open_near_click = true
 # (the host always reserves it to close/dismiss).
 capture_keys = ["n", "s"]
 
+[[launcher_provider]]
+id = "launcher"
+entry = "launcher.luau"
+prefix = "todo"
+glyph = "checklist"
+include_in_global_search = false
+
 [[widget]]
 id = "todo"
 entry = "todo.luau"
@@ -81,6 +88,9 @@ entry = "todo.luau"
   # settings like any built-in widget.
   [widget.actions]
   left = "panel-toggle nightwatch75/todo:panel"
+  # "none" lets middle clicks reach onMiddleClick: the host's default
+  # "settings-open-widget" would take them. A user binding wins.
+  middle = "none"
 
   [[widget.setting]]
   key = "glyph"

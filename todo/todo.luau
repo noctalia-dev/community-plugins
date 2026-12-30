@@ -18,6 +18,8 @@
 -- rise, so the first to chime stamps "todo_overdue_chime" in the shared plugin
 -- state and the others stay quiet for a few seconds.
 --
+-- Middle click adds the clipboard text as a task (storage.addFromOutside).
+--
 -- Left click is NOT wired here: plugin.toml declares it as a [widget.actions]
 -- default (`left = "panel-toggle nightwatch75/todo:panel"`, plugin_api >= 14),
 -- which lets the user remap the gesture from the bar's own settings. A bound
@@ -25,8 +27,8 @@
 -- here would simply never run.
 
 local dates = require("./dates.luau")
+local storage = require("./storage.luau")
 
-local FILE_NAME = "todo.json"
 local OVERDUE_SOUND = "todo-overdue" -- name registered with noctalia.sound.load
 local TICK_MS, BLINK_TICK_MS = 2000, 1000
 local CHIME_QUIET_S = 5 -- another instance's chime this recent silences ours
@@ -44,16 +46,6 @@ local soundReady = false
 local tickMs = TICK_MS
 local failedReads = 0 -- consecutive reads that returned no data
 local watchedFile = nil -- the file lastOverdue refers to
-
-local function todoFile()
-    local dir = noctalia.getConfig("todo_folder")
-    if dir == nil or dir == "" then
-        dir = noctalia.expandPath("~/Documents/Todo")
-    else
-        dir = noctalia.expandPath(dir)
-    end
-    return (dir:gsub("/+$", "")) .. "/" .. FILE_NAME
-end
 
 -- Returns pending (not-done), total, showCount, overdue. Counts are 0 on a
 -- missing/empty/malformed file; showCount defaults true (the panel header's
@@ -145,7 +137,7 @@ local function refreshPending()
         return
     end
     reading = true
-    local file = todoFile()
+    local file = storage.file()
     local ok = noctalia.readFileAsync(file, function(data, err)
         reading = false
         if data == nil then
@@ -190,6 +182,15 @@ local function refreshPending()
     end)
     if not ok then
         reading = false
+    end
+end
+
+function onMiddleClick()
+    local text = storage.cleanText(noctalia.clipboardText())
+    if text == nil then
+        noctalia.notifyError(noctalia.tr("title"), noctalia.tr("clipboard_empty"))
+    elseif storage.addFromOutside(text) then
+        refreshPending()
     end
 end
 
