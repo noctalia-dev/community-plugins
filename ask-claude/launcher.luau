@@ -59,7 +59,7 @@ local function model_label()
   return MODEL_LABELS[cfg("model", "sonnet")] or tr("card.model_default")
 end
 
-local MULTIPLEXERS = { herdr = true, tmux = true, tuios = true, zellij = true }
+local MULTIPLEXERS = { herdr = true, ["herdr-app"] = true, tmux = true, tuios = true, zellij = true }
 
 -- old configs may still say "foot"
 local function target()
