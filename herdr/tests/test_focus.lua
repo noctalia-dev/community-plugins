@@ -721,8 +721,64 @@ test("Umbriel picks the remembered focus, then the first window, and skips bad r
   assert(detected('[{"id":"c1","pid":100},{"id":"c2","pid":100}]').id == "c1")
   assert(detected('{"ok":[{"id":"d1","pid":100}]}').id == "d1")
   assert(detected('[{"id":"e 1;rm","pid":100,"active":true},{"id":7,"pid":100},{"id":"e2","pid":100}]').id == "e2")
+  assert(detected('[{"id":"-h","pid":100,"active":true},{"id":"e2","pid":100}]').id == "e2")
   assert(detected('[{"id":"f1","pid":0}]') == nil)
   assert(detected("[") == nil)
+  assert(detected('{"err":"boom"}') == nil)
+  assert(detected('{"ok":false}') == nil)
+end)
+
+local function umbrielDetect(options, sessions)
+  options.umbriel, options.decode = true, decodeJson
+  local svc = fixture(options)
+  svc.state.sessions = sessions or {}
+  local result
+  svc.detect(function(windows) result = windows end)
+  return result
+end
+
+test("Umbriel prefers a session-titled window over the active window of the same terminal", function()
+  for _, title in ipairs({ "test-host: project", "Herdr: test-host: project", "herdr" }) do
+    local windows = umbrielDetect({ hostname = "test-host\n", umbrielRaw = [=[[
+      {"id":"w1","pid":100,"title":"shell","active":true,"focused":true},
+      {"id":"w2","pid":100,"title":"]=] .. title .. [=["}
+    ]]=] }, { { name = "default", projects = { "project" } } })
+    assert(windows.default.id == "w2", title)
+  end
+end)
+
+test("Umbriel breaks title ties and title misses by active, focused, then list order", function()
+  local windows = umbrielDetect({ hostname = "test-host", umbrielRaw = [=[[
+    {"id":"t1","pid":100,"title":"test-host: project"},
+    {"id":"t2","pid":100,"title":"test-host: project","focused":true},
+    {"id":"t3","pid":100,"title":"shell","active":true}
+  ]]=] }, { { name = "default", projects = { "project" } } })
+  assert(windows.default.id == "t2")
+  windows = umbrielDetect({ hostname = "test-host", umbrielRaw = [=[[
+    {"id":"u1","pid":100,"title":"vim"},
+    {"id":"u2","pid":100,"title":"shell","active":true}
+  ]]=] }, { { name = "default", projects = { "project" } } })
+  assert(windows.default.id == "u2")
+end)
+
+test("Umbriel keeps two sessions sharing a terminal process on their own windows", function()
+  local windows = umbrielDetect({ hostname = "test-host", umbrielRaw = [=[[
+    {"id":"s1","pid":100,"title":"test-host: alpha","active":true},
+    {"id":"s2","pid":100,"title":"test-host: beta"}
+  ]]=], processes = "102 herdr --session project\n202 herdr --session project2\n",
+    parents = { [102] = 100, [202] = 100 } }, {
+    { name = "project", projects = { "alpha" } }, { name = "project2", projects = { "beta" } },
+  })
+  assert(windows.project.id == "s1" and windows.project2.id == "s2")
+end)
+
+test("Umbriel collects candidates from every terminal attached to a session", function()
+  local windows = umbrielDetect({ hostname = "test-host", umbrielRaw = [=[[
+    {"id":"p1","pid":100,"title":"shell","active":true},
+    {"id":"p2","pid":200,"title":"test-host: project"}
+  ]]=], processes = "102 herdr\n202 herdr\n", parents = { [102] = 100, [202] = 200 } },
+    { { name = "default", projects = { "project" } } })
+  assert(windows.default.ids.p1 and windows.default.ids.p2 and windows.default.id == "p2")
 end)
 
 test("Umbriel focuses the mapped window, or opens a terminal", function()
@@ -742,6 +798,8 @@ test("Umbriel focuses the mapped window, or opens a terminal", function()
     { name = "other" } }
   svc.focus("project")
   svc.focus("other")
+  svc.state.sessions = { { name = "flag", window = { compositor = "umbriel", id = "--config" } } }
+  svc.focus("flag")
   for _, command in ipairs(calls) do assert(not command:match("^umbriel msg"), command) end
   assert(opened[1] == "herdr --session project" and opened[2] == "herdr --session other")
 end)
@@ -893,6 +951,17 @@ test("Herdr app on Umbriel raises its window by id, or opens the app", function(
   svc, calls = appFixture({ umbriel = true })
   svc.command({ action = "open_session", session = "herdr-app" })
   assert(includes(calls, LAUNCH) and svc.state.action.message == "action.opened")
+
+  -- A leading dash is never passed on as an id.
+  svc, calls = appFixture({ umbriel = true, umbrielRaw = '[{"id":"-x","pid":6,"app_id":"herdr-app"}]' })
+  svc.command({ action = "open_session", session = "herdr-app" })
+  for _, command in ipairs(calls) do assert(not command:match("^umbriel msg"), command) end
+  assert(includes(calls, LAUNCH))
+
+  -- A failed query is not "no window": the app may already be open.
+  svc, calls = appFixture({ umbriel = true, umbrielRaw = '{"err":"boom"}' })
+  svc.command({ action = "open_session", session = "herdr-app" })
+  assert(includes(calls, LAUNCH) and svc.state.action.message == "action.app_shown")
 end)
 
 test("Herdr app reports a missing setsid", function()

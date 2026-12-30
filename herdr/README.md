@@ -198,24 +198,30 @@ the picker is silent, and repeated clicks do not start competing pickers. Select
 an unrelated window shows a hint; command failures are reported and logged with the
 `HerdR Niri picker:` prefix. Neither case creates an extra terminal.
 
-## Umbriel integration
-
-When Noctalia runs inside Umbriel (`UMBRIEL_SOCKET` is set and `umbriel` is on
-`PATH`), the service matches `umbriel windows --json` results to attached Herdr
-clients by their parent processes, the same way as on Hyprland. Opening a mapped
-session focuses its existing window with `umbriel msg window-focus ID`; focusing
-an agent first runs Herdr's `agent focus` command, then brings that window forward.
-
-Umbriel has no window picker, so when one terminal process owns several windows
-the service takes the window with keyboard focus (`active`), then the one last
-focused on its workspace (`focused`), then the first listed. If the session has no
-mapped window, or the focus command fails, the service opens the session through
-`noctalia.runInTerminal`.
-
 While a focus or picker request is pending, only further open/focus requests are
 blocked. Refresh, stop and delete requests remain available, and their completion
 does not release the pending focus request's lock. A cancelled picker leaves no
 error banner in the panel.
+
+## Umbriel integration
+
+When Noctalia runs inside Umbriel (`UMBRIEL_SOCKET` is set and `umbriel` is on
+`PATH`), the service matches `umbriel windows --json` results to attached Herdr
+clients by their parent processes. Opening a mapped session focuses its existing
+window with `umbriel msg window-focus ID`; focusing an agent first runs Herdr's
+`agent focus` command, then brings that window forward.
+
+Some terminals, including Ghostty and `kitty -1`, can have several windows sharing
+one process. Umbriel has no window picker, so the service uses the same title
+matching as on Niri: a window titled `{hostname}: {workspace}` or starting with
+`herdr` is preferred, which also keeps sessions sharing one terminal process on
+their own windows. Among equally good matches, or when no title matches, it takes
+the window with keyboard focus (`active`), then the one last focused on its
+workspace (`focused`), then the first listed. Without a recognizable title, a click
+can therefore land on the terminal window you are already in.
+
+If the session has no mapped window, or the focus command fails, the service opens
+the session through `noctalia.runInTerminal`.
 
 ## Development tests
 
