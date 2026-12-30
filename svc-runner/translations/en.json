@@ -1,0 +1,66 @@
+{
+  "notify": {
+    "action_failed": "svc {op} {name} failed",
+    "action_failed_all": "svc {op} failed",
+    "service_failed": "{name} failed",
+    "service_failed_detail": "Result: {detail}. Open the panel to read its logs.",
+    "timed_out": "Still working after 60 seconds. Its pre commands may be slow; the panel updates when it finishes.",
+    "unknown_error": "svc failed without an error message."
+  },
+  "panel": {
+    "add": "Add",
+    "add_service": "Add service",
+    "add_title": "New service",
+    "busy": {
+      "add": "adding…",
+      "remove": "removing…",
+      "restart": "restarting…",
+      "start": "starting…",
+      "stop": "stopping…"
+    },
+    "cancel": "Cancel",
+    "close": "Close",
+    "copy": "Copy",
+    "edit_config": "Edit services.toml in a terminal",
+    "empty": "No services yet. Add one below, or run svc add NAME 'CMD'.",
+    "form_bad_name": "Use letters, digits, '-' and '_' for the name.",
+    "form_cmd": "Command",
+    "form_cmd_placeholder": "e.g. npm run dev",
+    "form_dir": "Directory",
+    "form_dir_placeholder": "~ (your home folder)",
+    "form_hint": "The command runs with bash in the directory. Add pre/post commands with svc edit.",
+    "form_name": "Name",
+    "form_name_placeholder": "e.g. api",
+    "form_no_cmd": "Enter the command to run.",
+    "logs": "Logs",
+    "logs_empty": "No log lines yet.",
+    "logs_loading": "Loading logs…",
+    "missing_body": "This panel controls services through the svc command, from the svc-runner package. Install it with one of these, then press refresh:",
+    "missing_title": "svc is not installed",
+    "not_in_config": "Not in services.toml any more",
+    "refresh": "Refresh",
+    "remove": "Remove from services.toml",
+    "remove_confirm": "Remove?",
+    "restart": "Restart",
+    "start": "Start",
+    "stop": "Stop",
+    "stop_all": "Stop all",
+    "title": "Services",
+    "uptime": "up {uptime}"
+  },
+  "settings": {
+    "notify_failures": {
+      "description": "Show a notification when a service fails on its own: a crash, a non-zero exit, or a failed pre command.",
+      "label": "Notify when a service fails"
+    },
+    "show_count": {
+      "description": "Show how many services are running next to the bar icon.",
+      "label": "Show running count"
+    }
+  },
+  "widget": {
+    "tooltip_error": "Services: svc reported an error. Click for details.",
+    "tooltip_idle": "Services: none running",
+    "tooltip_missing": "Services: svc is not installed. Click for help."
+  }
+}

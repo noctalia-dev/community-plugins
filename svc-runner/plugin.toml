@@ -1,0 +1,41 @@
+id = "hb-hello/svc-runner"
+name = "Service Runner"
+version = "0.1.0"
+plugin_api = 43
+author = "hb-hello"
+license = "MIT"
+icon = "server"
+description = "Start, stop and watch your background dev services (systemd user units run by svc) from the bar."
+dependencies = ["svc"]
+tags = ["bar", "panel", "service", "development", "system"]
+
+[[setting]]
+key = "notify_failures"
+type = "bool"
+label_key = "settings.notify_failures.label"
+description_key = "settings.notify_failures.description"
+default = true
+
+[[widget]]
+id = "svc-runner"
+entry = "widget.luau"
+
+  [[widget.setting]]
+  key = "show_count"
+  type = "bool"
+  label_key = "settings.show_count.label"
+  description_key = "settings.show_count.description"
+  default = true
+
+[[panel]]
+id = "panel"
+entry = "panel.luau"
+width = 480
+height = 560
+placement = "attached"
+position = "auto"
+open_near_click = true
+
+[[service]]
+id = "service"
+entry = "service.luau"
