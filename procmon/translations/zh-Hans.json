@@ -43,6 +43,14 @@
       "description": "在状态栏组件文本后附加进程数量。",
       "label": "显示进程数量"
     },
+    "show_rss": {
+      "description": "在进程表中显示 RSS（常驻内存）列。",
+      "label": "显示 RSS 列"
+    },
+    "show_stat": {
+      "description": "在进程表中显示进程状态列。",
+      "label": "显示状态列"
+    },
     "sort_by": {
       "description": "面板打开时进程表的排序依据列。",
       "label": "默认排序列",
