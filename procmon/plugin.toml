@@ -1,6 +1,6 @@
 id = "weinguyen/procmon"
 name = "Process Monitor"
-version = "0.5.1"
+version = "0.6.0"
 plugin_api = 43
 author = "weinguyen"
 license = "MIT"
@@ -30,6 +30,27 @@ options = [
   { value = "pid", label_key = "settings.sort_by.options.pid" },
   { value = "cmd", label_key = "settings.sort_by.options.cmd" },
 ]
+
+[[setting]]
+key = "show_rss"
+type = "bool"
+label_key = "settings.show_rss.label"
+description_key = "settings.show_rss.description"
+default = true
+
+[[setting]]
+key = "show_stat"
+type = "bool"
+label_key = "settings.show_stat.label"
+description_key = "settings.show_stat.description"
+default = true
+
+[[setting]]
+key = "sort_from_context"
+type = "bool"
+label_key = "settings.sort_from_context.label"
+description_key = "settings.sort_from_context.description"
+default = true
 
 [[setting]]
 key = "kill_command"

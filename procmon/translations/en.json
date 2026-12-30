@@ -43,6 +43,14 @@
       "description": "Append the number of processes to the bar widget text.",
       "label": "Show process count"
     },
+    "show_rss": {
+      "description": "Show the RSS (resident memory) column in the process table.",
+      "label": "Show RSS column"
+    },
+    "show_stat": {
+      "description": "Show the process state column in the process table.",
+      "label": "Show state column"
+    },
     "sort_by": {
       "description": "Column the process table is sorted by when the panel opens.",
       "label": "Default sort column",
@@ -52,6 +60,10 @@
         "mem": "Memory",
         "pid": "PID"
       }
+    },
+    "sort_from_context": {
+      "description": "Sort by the clicked bar widget (CPU/RAM) when the panel opens. Disable to always use the default sort column.",
+      "label": "Sort by clicked widget"
     }
   },
   "widget": {
