@@ -2,7 +2,8 @@
 
 Uptime Kuma on the bar. A glyph shows the overall state with the number of
 monitors up and down. A panel lists every monitor with its last 40 heartbeats,
-your status pages and certificate expiry. Read-only: it never pauses, edits or
+your status pages and certificate expiry. A small ring next to the panel title
+shows the share of checks that are up. Read-only: it never pauses, edits or
 restarts a monitor.
 
 ![Kuma Status bar widget](screenshots/bar.webp)

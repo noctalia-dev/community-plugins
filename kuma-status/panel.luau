@@ -424,6 +424,20 @@ local function notices()
     return out
 end
 
+-- Share of checks up, next to the title; nil when there is nothing to count.
+local RING_ROLE = { up = "primary", pending = "tertiary", down = "error" }
+local function upRing()
+    local s = data and data.summary
+    if s == nil or RING_ROLE[s.color] == nil then return nil end
+    local total = s.up + s.down + s.pending
+    if total == 0 then return nil end
+    return ui.row({ key = "up-ring", gap = 4, align = "center", tooltip = tr("panel.tip_bar", { up = s.up, total = total }) }, {
+        ui.ring({ key = "ring", width = 18, height = 18, thickness = 3, progress = s.up / total, fill = RING_ROLE[s.color], track = "on_surface/0.15" }),
+        -- floored: 100% only when every check is up
+        ui.label({ key = "ring-pct", text = math.floor(s.up * 100 / total) .. "%", fontSize = 12, color = "on_surface_variant" }),
+    })
+end
+
 function render()
     local mode = data and (data.dashboard and data.dashboard.mode or data.mode)
     local stamp = data and data.ts and tr("panel.updated", { time = noctalia.formatTime("%H:%M", data.ts) }) or nil
@@ -467,6 +481,7 @@ function render()
     panel.render(ui.column({ flexGrow = 1, gap = 8, align = "stretch" }, {
         ui.row({ key = "header", gap = 6, align = "center" }, {
             ui.label({ key = "title", text = tr("title"), fontSize = 16, fontWeight = "bold", color = "on_surface", flexGrow = 1 }),
+            upRing() or ui.row({ key = "up-ring-none", visible = false }, {}),
             ui.button({ key = "btn-settings", glyph = "settings", variant = "ghost", tooltip = tr("panel.tip_settings"), onClick = function() noctalia.openSettings() end }),
             ui.button({ key = "btn-close", glyph = "close", variant = "ghost", tooltip = tr("panel.tip_close"), onClick = function() panel.close() end }),
         }),
