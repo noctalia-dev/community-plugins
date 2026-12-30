@@ -165,6 +165,10 @@
     "waiting_badge": {
       "description": "Show a red overlay badge with the number of sessions waiting for you, above fullscreen windows. Keeps polling live sessions every 2 seconds while on.",
       "label": "Needs-you badge"
+    },
+    "waiting_notify": {
+      "label": "Needs-you notification",
+      "description": "Notify when a session starts waiting for you, with a button that opens its terminal. Keeps polling live sessions every 2 seconds while on."
     }
   },
   "settings_tooltip": "Plugin settings",
@@ -239,5 +243,6 @@
     "session": "Session (5h)",
     "weekly": "Weekly (7d)"
   },
-  "yes": "Delete"
+  "yes": "Delete",
+  "notify_action_focus": "Open terminal"
 }

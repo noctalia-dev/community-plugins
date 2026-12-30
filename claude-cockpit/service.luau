@@ -14,7 +14,9 @@
 -- tab stamp "live_wanted_at" every tick; with no stamp in the last
 -- LIVE_WANTED_SECS the poll stops. One poller, however many readers. The
 -- `waiting_badge` setting is a permanent reader: it keeps the poll running so
--- the "needs you" layer (badge.luau) can show and hide itself.
+-- the "needs you" layer (badge.luau) can show and hide itself. So is
+-- `waiting_notify`: one notification per session that starts waiting, with a
+-- button that focuses its terminal.
 --
 --   noctalia.state.set("usage", <table>)   -- the parsed usage object
 --   noctalia.state.set("status", {...})    -- loading / ready / error + availability
@@ -106,6 +108,56 @@ local function syncBadge(groups)
     end
 end
 
+local function notifyEnabled()
+    return noctalia.getConfig("waiting_notify") == true
+end
+
+-- Sessions waiting at the last poll, by id. nil until the first poll with the
+-- setting on, which only records them: a reload must not notify again.
+local waitingById = nil
+
+local function syncNotify(groups)
+    if not notifyEnabled() then
+        waitingById = nil
+        return
+    end
+    if groups == nil then
+        return
+    end
+    local now = {}
+    for _, s in ipairs(groups.waiting or {}) do
+        now[s.id] = s
+        if waitingById ~= nil and waitingById[s.id] == nil then
+            noctalia.notify(s.name, s.waitingFor ~= "" and s.waitingFor or noctalia.tr("live_waiting"), {
+                actions = { { id = "focus", label = noctalia.tr("notify_action_focus") } },
+                onAction = "onNotifyAction",
+                context = s.id,
+            })
+        end
+    end
+    waitingById = now
+end
+
+function onNotifyAction(actionId, sessionId)
+    if actionId ~= "focus" then
+        return
+    end
+    local function failed()
+        noctalia.notifyError(noctalia.tr("title"), noctalia.tr("err_focus_failed"))
+    end
+    -- Only a session that still waits: an old pid may belong to another process.
+    local session = waitingById and waitingById[sessionId]
+    if session == nil then
+        failed()
+        return
+    end
+    live.focus(session, function(ok)
+        if not ok then
+            failed()
+        end
+    end)
+end
+
 local function pollLive()
     if livePolling then
         return
@@ -115,6 +167,7 @@ local function pollLive()
         livePolling = false
         noctalia.state.set("live", { groups = groups, error = err })
         syncBadge(groups)
+        syncNotify(groups)
     end)
 end
 
@@ -132,7 +185,7 @@ function update()
         fetch()
     end
     local wanted = tonumber(noctalia.state.get("live_wanted_at"))
-    if badgeEnabled() or (wanted ~= nil and os.time() - wanted <= LIVE_WANTED_SECS) then
+    if badgeEnabled() or notifyEnabled() or (wanted ~= nil and os.time() - wanted <= LIVE_WANTED_SECS) then
         pollLive()
     end
 end
@@ -151,6 +204,9 @@ end)
 function onConfigChanged()
     if not badgeEnabled() then
         noctalia.layer.hide("badge")
+    end
+    if not notifyEnabled() then
+        waitingById = nil
     end
 end
 

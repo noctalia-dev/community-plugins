@@ -20,9 +20,9 @@ widget and the Live and Usage tabs only show what it publishes.
 
 ## Requirements
 
-- noctalia v5.3.0 or newer (`plugin_api = 33`). The Sessions tab needs
-  `revealKey` on `ui.scroll`, which keeps the keyboard selection in view. An
-  older noctalia keeps getting the last version it can load.
+- noctalia v5.8.0 or newer (`plugin_api = 56`), for the button on the
+  needs-you notification. An older noctalia keeps getting the last version it
+  can load.
 - `bash`, `jq` and `curl`.
 - The base tools the scripts call: `sh`, `find`, `xargs`, `stat`, `du`,
   `grep`, `tac`, `awk`, `cut`, `head`, `tail`, `rm`, `rmdir`, `mkdir`, `mv`.
@@ -67,6 +67,12 @@ Turn on `waiting_badge` to get a red overlay badge (bell and count) in the top-r
 corner of every output, also above fullscreen windows. It counts the sessions that
 wait for you (an open question or permission prompt, not a finished turn) and disappears
 when none does. It ignores the pointer.
+
+### Needs-you notification
+
+Turn on `waiting_notify` to get a notification when a session starts waiting
+for you. **Open terminal** focuses its window (niri, Hyprland and Umbriel).
+Sessions that already wait when you turn it on stay silent.
 
 ### Live
 
@@ -206,6 +212,7 @@ bottom.*
 | `display_mode` | `select` | `activity` | Widget mode: `activity` (dots, rings, percentages) or `classic` (glyph and percentages). |
 | `orientation` | `select` | `auto` | Widget layout: `auto` detects the bar, `horizontal` is one row, `vertical` stacks it for a left or right bar. |
 | `waiting_badge` | `bool` | `false` | Show a click-through overlay badge (top-right, every output) with the number of sessions waiting for you, visible above fullscreen windows. Keeps the service polling live sessions every 2 s. |
+| `waiting_notify` | `bool` | `false` | Notify when a session starts waiting for you, with an **Open terminal** button. Keeps the service polling live sessions every 2 s. |
 | `glyph` | `glyph` | `robot` | Widget glyph. |
 | `usage_percent_display` | `select` | `both` | Windows the widget shows, in both modes: `session` (`sNN%`), `weekly` (`wNN%`), `both`, or `none`. |
 
