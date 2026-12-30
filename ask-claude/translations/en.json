@@ -11,6 +11,7 @@
     "streaming": "writing…",
     "target": {
       "herdr": "herdr",
+      "herdr-app": "the Herdr app",
       "terminal": "a terminal",
       "tmux": "tmux",
       "tuios": "tuios",
@@ -64,6 +65,7 @@
       "label": "Continue in",
       "options": {
         "herdr": "New herdr tab",
+        "herdr-app": "New Herdr app tab",
         "terminal": "New terminal window",
         "tmux": "New tmux window",
         "tuios": "New tuios window",

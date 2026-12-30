@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -u
 
-# usage: resume <herdr|tmux|tuios|zellij> <session-id> <dir> <label> <web>
-# exit 0 = tab opened and window focused, 3 = multiplexer not running,
-# 4 = tab opened but nothing to focus (attach command on stdout), 1 = error
+# usage: resume <herdr|herdr-app|tmux|tuios|zellij> <session-id> <dir> <label> <web>
+# exit 0 = tab opened, 3 = multiplexer not running, 1 = error,
+# 4 = tab opened but nothing to focus (attach command on stdout)
 
 mux=${1:-}
 sid=${2:-}
@@ -118,6 +118,31 @@ open_herdr() {
   finish "$(shq "$H")" $(client_pids herdr " server")
 }
 
+open_herdr_app() {
+  local H spaces space cmd args
+  H=$(command -v herdr-app || echo "$HOME/.local/bin/herdr-app")
+  [[ -x $H ]] || exit 3
+  spaces=$("$H" ls 2>/dev/null) || exit 3 # fails when the window is closed
+
+  # a space can live on another machine, where this session doesn't exist
+  space=$(jq -r '[.spaces[] | select(.machine == null)] | (map(select(.active)) + .)[0].id // empty' \
+    <<<"$spaces" 2>/dev/null) || exit 3
+  cmd=space.new
+  [[ -n $space ]] && cmd=tab.new
+
+  args=$(printf '%s\0' "${resume[@]}" | jq -Rsc --arg name "$title" --arg folder "$dir" --arg space "$space" \
+    '{name: $name, folder: $folder, argv: split("\u0000")[:-1]} + if $space == "" then {} else {space: $space} end')
+  if ! "$H" "do" "$cmd" "$args" >/dev/null 2>&1; then
+    echo "herdr-app: could not open a tab" >&2
+    exit 1
+  fi
+
+  # the tab is already in the window, so there is nothing to attach if focusing fails
+  # shellcheck disable=SC2046
+  focus_client $(pgrep -x herdr-app)
+  exit 0
+}
+
 open_tmux() {
   local cpid sess
   command -v tmux >/dev/null || exit 3
@@ -177,6 +202,7 @@ open_zellij() {
 
 case $mux in
   herdr) open_herdr ;;
+  herdr-app) open_herdr_app ;;
   tmux) open_tmux ;;
   tuios) open_tuios ;;
   zellij) open_zellij ;;

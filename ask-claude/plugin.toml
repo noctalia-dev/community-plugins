@@ -1,6 +1,6 @@
 id = "0rgl/ask-claude"
 name = "Ask Claude"
-version = "0.5.1"
+version = "0.6.0"
 plugin_api = 24
 author = "0rgl"
 license = "MIT"
@@ -23,6 +23,7 @@ dependencies = [
   "awk",
   "sort",
   "herdr",
+  "herdr-app",
   "tmux",
   "tuios",
   "zellij",
@@ -73,6 +74,7 @@ default = "terminal"
 options = [
   { value = "terminal", label_key = "settings.open_target.options.terminal" },
   { value = "herdr", label_key = "settings.open_target.options.herdr" },
+  { value = "herdr-app", label_key = "settings.open_target.options.herdr-app" },
   { value = "tmux", label_key = "settings.open_target.options.tmux" },
   { value = "tuios", label_key = "settings.open_target.options.tuios" },
   { value = "zellij", label_key = "settings.open_target.options.zellij" },

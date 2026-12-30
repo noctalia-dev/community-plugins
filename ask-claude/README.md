@@ -2,7 +2,7 @@
 
 Ask Claude Code a question from the Noctalia launcher and read the answer in the same window. When you want to go
 further, press Enter on the answer to continue the same Claude Code session in your terminal, or in a new tab of the
-multiplexer you already use: herdr, tmux, tuios or zellij.
+multiplexer you already use: herdr, the Herdr app, tmux, tuios or zellij.
 
 ## Plugin
 
@@ -25,8 +25,8 @@ multiplexer you already use: herdr, tmux, tuios or zellij.
 
 Optional, only for the multiplexer you pick in **Continue in**:
 
-- One of `herdr`, `tmux`, `tuios` or `zellij`. zellij 0.44 or newer gets a new tab; older versions get a new pane in
-  the current tab. `herdr` is looked up on `PATH` first, then in `~/.local/bin`.
+- One of `herdr`, `herdr-app`, `tmux`, `tuios` or `zellij`. zellij 0.44 or newer gets a new tab; older versions get a
+  new pane in the current tab. `herdr` and `herdr-app` are looked up on `PATH` first, then in `~/.local/bin`.
 - `jq`, `pgrep`, `ps`, `tr`, `awk` and `sort` to find the multiplexer session and its terminal window.
 - Your compositor's CLI to focus that window: `hyprctl` (Hyprland), `niri` (niri), `swaymsg` (Sway) or `umbriel`
   (Umbriel). On other compositors, or when no client is attached, the plugin attaches to the multiplexer in a new
@@ -57,14 +57,16 @@ Pick where Enter on a finished card takes you in **Continue in**:
 | Continue in | What happens |
 | --- | --- |
 | New terminal window (default) | Your terminal opens in the working directory and runs `claude --resume <id>`. Works with any terminal Noctalia can find. |
-| New herdr tab | A tab opens in the focused herdr workspace. |
+| New herdr tab | A tab opens in the focused workspace of `herdr`, the terminal multiplexer. |
+| New Herdr app tab | A tab opens in the active space of the Herdr desktop app. If that space is on another machine, the first space on this computer is used, or a new one if there is none. |
 | New tmux window | A window opens in the session of the most recently active tmux client, or the most recently used session when none is attached. |
 | New tuios window | A window opens in the attached tuios session, or the most recently active one. |
 | New zellij tab | A tab opens in the newest running zellij session (a pane on zellij older than 0.44). |
 
 With a multiplexer, the plugin then focuses the terminal window that shows it on Hyprland, niri, Sway and Umbriel. If
 the multiplexer isn't running, the session opens in a new terminal window instead. If no window can be focused, for
-example on another compositor or when no client is attached, a new terminal window attaches to the multiplexer.
+example on another compositor or when no client is attached, a new terminal window attaches to the multiplexer. If the
+Herdr app's window can't be focused, the new tab is waiting there when you switch to it.
 
 ## Settings
 
@@ -72,7 +74,7 @@ example on another compositor or when no client is attached, a new terminal wind
 | --- | --- | --- | --- |
 | `model` | `select` | `sonnet` | Model for launcher asks: `sonnet`, `haiku`, `opus`, or `default` (whatever Claude Code is set to). |
 | `tools` | `select` | `web` | `web` allows only WebSearch and WebFetch. `none` answers from the model alone. |
-| `open_target` | `select` | `terminal` | Where Enter on a finished card continues the session: `terminal`, `herdr`, `tmux`, `tuios` or `zellij`. A multiplexer must already be running; if it isn't, the session opens in a terminal window. |
+| `open_target` | `select` | `terminal` | Where Enter on a finished card continues the session: `terminal`, `herdr`, `herdr-app`, `tmux`, `tuios` or `zellij`. A multiplexer must already be running; if it isn't, the session opens in a terminal window. |
 | `workdir` | `folder` | `~` | Working directory for asks and resumed sessions. Falls back to `~` if the folder doesn't exist. |
 | `timeout_s` | `int` | `120` | Seconds before the ask is killed (15 to 900, step 15). |
 | `max_turns` | `int` | `8` | Advanced. Upper bound on agent turns per ask, which in practice caps the number of web searches (1 to 30). |
@@ -110,10 +112,10 @@ Claude Code keeps its own transcript of normal asks in `~/.claude/projects/`, wh
 Incognito asks run with `--no-session-persistence` and leave no transcript, but they are not anonymous.
 
 `bin/ask` runs `timeout` and `claude`. A new ask sends SIGTERM to the previous one, but only if that process carries
-the plugin's `ASK_CLAUDE=1` marker. `bin/resume` calls the multiplexer you picked (`herdr`, `tmux`, `tuios` or
-`zellij`) to open a tab and list its clients, uses `jq`, `pgrep`, `ps`, `awk` and `sort` to find the client's window,
-and calls the compositor's CLI (`hyprctl`, `niri`, `swaymsg` or `umbriel`) to list and focus windows. Terminal
-windows are opened with `noctalia.runInTerminal`.
+the plugin's `ASK_CLAUDE=1` marker. `bin/resume` calls the multiplexer you picked (`herdr`, `herdr-app`, `tmux`,
+`tuios` or `zellij`) to open a tab and list its clients, uses `jq`, `pgrep`, `ps`, `awk` and `sort` to find the
+client's window, and calls the compositor's CLI (`hyprctl`, `niri`, `swaymsg` or `umbriel`) to list and focus windows.
+Terminal windows are opened with `noctalia.runInTerminal`.
 
 A resumed session is a regular interactive Claude Code session with your full configuration.
 
