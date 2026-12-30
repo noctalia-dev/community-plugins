@@ -53,13 +53,10 @@ and command queue, so run only one companion-enabled profile at a time.
 Both clients require you to approve the extension. The bridge connects
 automatically after installation.
 
-The bridge does not use an independent update channel. Its readable source and
-compatibility metadata ship with the plugin. If you have companion 0.1.0,
-you only need to update it to use **Move to Trash**.
-
-When prompted, select **Update companion** and install the rebuilt XPI as
-in step 3. You can leave Thunderbird or Betterbird running.
-The installation buttons stay available until the updated extension connects.
+Companion 0.1.0 still works with **Move to Trash** off. To use Trash,
+select **Update companion** in the panel. This updates the native host and
+builds the new XPI. Install it as in step 3. Updating the extension alone
+leaves the old host in place. You can keep the mail client running.
 
 The mail client must be running for live mailbox state and message actions.
 The panel keeps the last snapshot when the client is closed.

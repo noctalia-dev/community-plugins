@@ -43,9 +43,6 @@ local function status_details()
   if status == "setup_required" then
     return noctalia.tr("panel.status_setup_required"), "warning"
   end
-  if status == "trash_update" then
-    return noctalia.tr("panel.trash_update"), "warning"
-  end
   if status == "bridge_incompatible" then
     return noctalia.tr("panel.status_bridge_incompatible"), "warning"
   end
@@ -177,11 +174,11 @@ local function connection_callout()
 
   local never_connected = (tonumber(snapshot.receivedAt) or 0) <= 0
   local setup_status = tostring(snapshot.setupStatus or "idle")
-  local update_needed = status == "bridge_incompatible" or status == "trash_update"
+  local bridge_incompatible = status == "bridge_incompatible"
   local setup_possible = status ~= "thunderbird_missing"
     and (
       status == "setup_required"
-      or update_needed
+      or bridge_incompatible
       or never_connected
       or setup_status ~= "idle"
     )
@@ -200,10 +197,9 @@ local function connection_callout()
   elseif failed then
     title = noctalia.tr("panel.setup_error_title")
     body = trim(snapshot.setupError) ~= "" and snapshot.setupError or noctalia.tr("panel.setup_body")
-  elseif update_needed then
+  elseif bridge_incompatible then
     title = noctalia.tr("panel.bridge_incompatible_title")
-    body = status == "trash_update" and noctalia.tr("panel.trash_update_body")
-      or noctalia.tr("panel.bridge_incompatible_body")
+    body = noctalia.tr("panel.bridge_incompatible_body")
   elseif setup_possible then
     title = noctalia.tr("panel.setup_title")
     body = noctalia.tr("panel.setup_body")
@@ -251,7 +247,7 @@ local function connection_callout()
       text = failed
         and noctalia.tr("panel.retry_setup")
         or (
-          update_needed
+          bridge_incompatible
             and noctalia.tr("panel.update_bridge")
             or noctalia.tr("panel.setup_bridge")
         ),

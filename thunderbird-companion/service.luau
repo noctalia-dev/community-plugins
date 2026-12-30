@@ -274,7 +274,8 @@ local function refresh_bridge_error()
 end
 
 local function supports_bridge_version(version, required_version)
-  return version == required_version or version == LEGACY_BRIDGE_VERSION
+  return version == required_version
+    or (version == LEGACY_BRIDGE_VERSION and noctalia.getConfig("show_trash") ~= true)
 end
 
 local function bridge_version_status()
@@ -344,9 +345,6 @@ local function update_status()
     state.status = "thunderbird_missing"
   elseif not compatible or (connected and not supports_bridge_version(extension_version, required_version)) then
     state.status = state.bridgeDetected and "bridge_incompatible" or "setup_required"
-  elseif noctalia.getConfig("show_trash") == true
-    and (installed_version == LEGACY_BRIDGE_VERSION or (connected and extension_version == LEGACY_BRIDGE_VERSION)) then
-    state.status = "trash_update"
   elseif state.bridgeConnected and fresh then
     state.status = "online"
   elseif state.bridgeConnected and last_seen > 0 then
@@ -392,23 +390,10 @@ local function queue_bridge_command(command)
     op = command.op,
     seq = command.seq or next_command_seq(),
   }
-  if command.op == "trash" then
-    if state.status == "online" and noctalia.getConfig("show_trash") == true then
-      for _, message in ipairs(state.messages) do
-        if message.id == command.id and message.trashKey and message.trashKey == command.trashKey then
-          encoded_command.id = message.id
-          encoded_command.trashKey = message.trashKey
-          encoded_command.expiresAt = math.floor(noctalia.nowMs()) + 15000
-          break
-        end
-      end
-    end
-    if not encoded_command.trashKey then
-      return false, noctalia.tr("notify.trash_unavailable")
-    end
-  elseif command.op == "open_message"
+  if command.op == "open_message"
     or command.op == "mark_read"
     or command.op == "archive"
+    or command.op == "trash"
     or command.op == "reply"
   then
     local id = tonumber(command.id)
@@ -416,6 +401,13 @@ local function queue_bridge_command(command)
       return false, "invalid message id"
     end
     encoded_command.id = math.floor(id)
+    if command.op == "trash" then
+      if state.status ~= "online" or noctalia.getConfig("show_trash") ~= true or not command.trashKey then
+        return false, noctalia.tr("notify.trash_unavailable")
+      end
+      encoded_command.trashKey = command.trashKey
+      encoded_command.expiresAt = math.floor(noctalia.nowMs()) + 15000
+    end
   end
 
   local ok, encoded = pcall(noctalia.json.encode, encoded_command)

@@ -27,9 +27,6 @@ local function status_tooltip()
   if status == "setup_required" then
     return noctalia.tr("widget.setup_required")
   end
-  if status == "trash_update" then
-    return noctalia.tr("panel.trash_update")
-  end
   if status == "bridge_incompatible" then
     return noctalia.tr("widget.bridge_incompatible")
   end
@@ -70,7 +67,6 @@ local function render()
   elseif not online then
     local warning = snapshot.status == "setup_required"
       or snapshot.status == "bridge_incompatible"
-      or snapshot.status == "trash_update"
     table.insert(children, ui.box({
       width = 6,
       height = 6,

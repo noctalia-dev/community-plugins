@@ -47,8 +47,6 @@
     "status_thunderbird_missing": "Thunderbird command not found",
     "title": "Thunderbird",
     "trash": "Move to Trash",
-    "trash_update": "Move to Trash needs an update",
-    "trash_update_body": "Update the companion to use Move to Trash. To keep your current version, turn off “Replace Open with Move to Trash” in settings.",
     "unknown_folder": "Unknown folder",
     "unknown_sender": "Unknown sender",
     "unread": {
@@ -71,7 +69,7 @@
       "label": "Notify about new mail"
     },
     "show_trash": {
-      "description": "Click the message text to open it. Move to Trash uses the account’s Trash folder.",
+      "description": "Requires companion 0.2.0. Click the message text to open it.",
       "label": "Replace Open with Move to Trash"
     },
     "thunderbird_command": {
