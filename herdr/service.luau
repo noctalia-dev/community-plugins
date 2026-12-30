@@ -805,6 +805,54 @@ local function useNiri()
   return trim(noctalia.getenv("NIRI_SOCKET")) ~= "" and noctalia.commandExists("niri")
 end
 
+local function hasSession(title, name)
+  local escaped = name:gsub("(%W)", "%%%1")
+  return title:find("%f[%w_.%-]" .. escaped .. "%f[^%w_.%-]") ~= nil
+end
+
+-- Returns score(name, id): how well window `id`'s title identifies session `name`.
+-- 2 is a workspace title or a Herdr title naming the session, 1 a generic Herdr
+-- title, 0 no match. `windows` maps session names to { ids = { [id] = true } }.
+local function herdrTitleScorer(windows, titlesById)
+  -- Herdr 0.9.5 defaults to "{hostname}: {workspace}". Reuse the workspace
+  -- labels already polled by this service; no title changes or extra IPC.
+  local hostname = trim(noctalia.readFile("/proc/sys/kernel/hostname"))
+  local expectedTitles = {}
+  if hostname ~= "" then
+    for _, session in ipairs(state.sessions or {}) do
+      if session.remote ~= true then
+        local titles = {}
+        for _, project in ipairs(session.projects or {}) do
+          titles[hostname .. ": " .. project] = true
+        end
+        expectedTitles[session.name] = titles
+      end
+    end
+  end
+
+  return function(name, id)
+    local title = titlesById[id] or ""
+    local lower = string.lower(title)
+    local marked = lower == "herdr" or lower:match("^herdr[%s:%[%(%-]") ~= nil
+    local body = marked and trim(title:sub(6):gsub("^[%s:%-]+", "")) or title
+    local exact = expectedTitles[name] ~= nil and expectedTitles[name][body] == true
+    local named = marked and hasSession(title, name)
+    if not exact and not marked then return 0 end
+    -- A generic "herdr" title cannot identify a session when its terminal
+    -- process also hosts another session. Require a distinct session title.
+    for other, candidate in pairs(windows) do
+      if other ~= name and candidate.ids[id] then
+        if exact then
+          if expectedTitles[other] and expectedTitles[other][body] then return 0 end
+        elseif not named or hasSession(title, other) then
+          return 0
+        end
+      end
+    end
+    return (exact or named) and 2 or 1
+  end
+end
+
 local function detectNiriWindows(callback)
   state.hyprland_focus = false
   if not noctalia.commandExists("ps") then
@@ -876,48 +924,7 @@ local function detectNiriWindows(callback)
         end
       end
 
-      -- Herdr 0.9.5 defaults to "{hostname}: {workspace}". Reuse the workspace
-      -- labels already polled by this service; no title changes or extra IPC.
-      local hostname = trim(noctalia.readFile("/proc/sys/kernel/hostname"))
-      local expectedTitles = {}
-      if hostname ~= "" then
-        for _, session in ipairs(state.sessions or {}) do
-          if session.remote ~= true then
-            local titles = {}
-            for _, project in ipairs(session.projects or {}) do
-              titles[hostname .. ": " .. project] = true
-            end
-            expectedTitles[session.name] = titles
-          end
-        end
-      end
-
-      local function hasSession(title, name)
-        local escaped = name:gsub("(%W)", "%%%1")
-        return title:find("%f[%w_.%-]" .. escaped .. "%f[^%w_.%-]") ~= nil
-      end
-
-      local function titleScore(name, id)
-        local title = titlesById[id] or ""
-        local lower = string.lower(title)
-        local marked = lower == "herdr" or lower:match("^herdr[%s:%[%(%-]") ~= nil
-        local body = marked and trim(title:sub(6):gsub("^[%s:%-]+", "")) or title
-        local exact = expectedTitles[name] ~= nil and expectedTitles[name][body] == true
-        local named = marked and hasSession(title, name)
-        if not exact and not marked then return 0 end
-        -- A generic "herdr" title cannot identify a session when its terminal
-        -- process also hosts another session. Require a distinct session title.
-        for other, candidate in pairs(windows) do
-          if other ~= name and candidate.ids[id] then
-            if exact then
-              if expectedTitles[other] and expectedTitles[other][body] then return 0 end
-            elseif not named or hasSession(title, other) then
-              return 0
-            end
-          end
-        end
-        return (exact or named) and 2 or 1
-      end
+      local titleScore = herdrTitleScorer(windows, titlesById)
 
       for name, window in pairs(windows) do
         local selected = niriSelectedWindows[name]
@@ -955,9 +962,135 @@ local function detectNiriWindows(callback)
   end
 end
 
+local function useUmbriel()
+  return trim(noctalia.getenv("UMBRIEL_SOCKET")) ~= "" and noctalia.commandExists("umbriel")
+end
+
+-- Umbriel window ids are opaque strings; only plain ones are passed to `umbriel msg`.
+-- A leading "-" is rejected so an id can never be read as a CLI flag.
+local function validUmbrielId(id)
+  return type(id) == "string" and #id <= 128 and id:match("^[%w_][%w_-]*$") ~= nil
+end
+
+-- `umbriel windows --json` output as a list, unwrapping an {"ok": [...]} reply.
+-- An {"err": ...} reply, or any other non-list result, counts as a failed query.
+local function umbrielWindowList(result)
+  local decoded = result.exitCode == 0 and not result.timedOut
+    and noctalia.json.decode(result.stdout or "") or nil
+  if type(decoded) ~= "table" or decoded.err ~= nil then
+    return nil
+  end
+  if decoded.ok ~= nil then
+    decoded = decoded.ok
+  end
+  return type(decoded) == "table" and decoded or nil
+end
+
+local function detectUmbrielWindows(callback)
+  state.hyprland_focus = false
+  if not noctalia.commandExists("ps") then
+    callback({})
+    return
+  end
+
+  local started = noctalia.runAsync({ "umbriel", "windows", "--json" }, function(result)
+    local clients = umbrielWindowList(result)
+    if clients == nil then
+      callback({})
+      return
+    end
+
+    -- Ghostty, `kitty -1` and other terminals can own several windows in one process.
+    local windowsByPid = {}
+    local titlesById = {}
+    local rankById = {}
+    for index, client in ipairs(clients) do
+      local pid = type(client) == "table" and tonumber(client.pid) or nil
+      if pid ~= nil and pid > 0 and pid == math.floor(pid) and validUmbrielId(client.id)
+        and rankById[client.id] == nil then
+        local key = string.format("%.0f", pid)
+        if windowsByPid[key] == nil then
+          windowsByPid[key] = {}
+        end
+        windowsByPid[key][client.id] = true
+        titlesById[client.id] = type(client.title) == "string" and trim(client.title) or ""
+        -- Lower ranks first: seat focus (`active`), then workspace-remembered focus
+        -- (`focused`), then list order.
+        local focus = client.active == true and 0 or client.focused == true and 1 or 2
+        rankById[client.id] = focus * (#clients + 1) + index
+      end
+    end
+
+    if next(windowsByPid) == nil then
+      callback({})
+      return
+    end
+
+    local psStarted = noctalia.runAsync({ "ps", "-C", "herdr", "-o", "pid=,args=" }, function(psResult)
+      if psResult.exitCode ~= 0 or psResult.timedOut then
+        callback({})
+        return
+      end
+
+      local windows = {}
+      for line in tostring(psResult.stdout or ""):gmatch("[^\r\n]+") do
+        local pid, args = line:match("^%s*(%d+)%s+(.+)$")
+        local sessionName = sessionFromArgs(args)
+        if sessionName ~= nil then
+          local ancestor = pid
+          for _ = 0, 12 do
+            local candidate = windowsByPid[ancestor]
+            if candidate ~= nil then
+              -- One session can have clients under different terminal PIDs.
+              if windows[sessionName] == nil then
+                windows[sessionName] = { compositor = "umbriel", ids = {} }
+              end
+              for id in pairs(candidate) do
+                windows[sessionName].ids[id] = true
+              end
+              break
+            end
+            local parent = parentPid(ancestor)
+            if parent == nil or parent == "0" or parent == "1" or parent == ancestor then
+              break
+            end
+            ancestor = parent
+          end
+        end
+      end
+
+      -- Umbriel has no window picker. A window titled for the session wins, so a
+      -- click does not refocus another window of the same terminal; ties and
+      -- untitled windows fall back to the focus rank.
+      local titleScore = herdrTitleScorer(windows, titlesById)
+      for name, window in pairs(windows) do
+        local bestScore, bestRank = -1, nil
+        for id in pairs(window.ids) do
+          local score, rank = titleScore(name, id), rankById[id]
+          if score > bestScore or (score == bestScore and rank < bestRank) then
+            window.id, bestScore, bestRank = id, score, rank
+          end
+        end
+      end
+
+      callback(windows)
+    end, COMMAND_TIMEOUT_MS)
+
+    if not psStarted then
+      callback({})
+    end
+  end, COMMAND_TIMEOUT_MS)
+
+  if not started then
+    callback({})
+  end
+end
+
 local function detectSessionWindows(callback)
   if useNiri() then
     detectNiriWindows(callback)
+  elseif useUmbriel() then
+    detectUmbrielWindows(callback)
   else
     detectHyprlandWindows(callback)
   end
@@ -1628,6 +1761,28 @@ local function focusWindowOrOpen(sessionName, continuing)
   end
   local row = sessionRow(sessionName)
   local window = type(row) == "table" and row.window or nil
+  if useUmbriel() then
+    if type(window) ~= "table" or not validUmbrielId(window.id) then
+      runInHerdrTerminal(sessionName)
+      return
+    end
+    local started = noctalia.runAsync(
+      { "umbriel", "msg", "window-focus", window.id },
+      function(result)
+        if result.exitCode == 0 and not result.timedOut then
+          setFocusAction("success", sessionName, noctalia.tr("action.focused"))
+          refresh()
+        else
+          runInHerdrTerminal(sessionName)
+        end
+      end,
+      COMMAND_TIMEOUT_MS
+    )
+    if not started then
+      runInHerdrTerminal(sessionName)
+    end
+    return
+  end
   if type(window) ~= "table" or type(window.address) ~= "string"
     or window.address:match("^0x[%da-fA-F]+$") == nil then
     runInHerdrTerminal(sessionName)
@@ -1830,6 +1985,20 @@ local function appWindowFocusCommand(callback)
     if not started then
       callback(nil)
     end
+  elseif useUmbriel() then
+    local started = noctalia.runAsync({ "umbriel", "windows", "--json" }, function(result)
+      local windows = umbrielWindowList(result)
+      for _, window in ipairs(windows or {}) do
+        if type(window) == "table" and window.app_id == APP_ID and validUmbrielId(window.id) then
+          callback({ "umbriel", "msg", "window-focus", window.id })
+          return
+        end
+      end
+      callback(nil, windows ~= nil)
+    end, COMMAND_TIMEOUT_MS)
+    if not started then
+      callback(nil)
+    end
   elseif trim(noctalia.getenv("SWAYSOCK")) ~= "" and noctalia.commandExists("swaymsg") then
     callback({ "swaymsg", '[app_id="' .. APP_ID .. '"] focus' })
   elseif noctalia.commandExists("hyprctl") then
@@ -2003,6 +2172,7 @@ function onConfigChanged()
 end
 
 state.available = noctalia.commandExists("herdr") or noctalia.commandExists("hc")
-state.hyprland_focus = noctalia.commandExists("hyprctl") and noctalia.commandExists("ps")
+state.hyprland_focus = not useNiri() and not useUmbriel()
+  and noctalia.commandExists("hyprctl") and noctalia.commandExists("ps")
 publish()
 refresh()
