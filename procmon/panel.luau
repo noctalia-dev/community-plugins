@@ -190,15 +190,22 @@ end
 -- ── process rows ────────────────────────────────────────────────────────────
 
 -- Column layout, shared by header and data rows so they line up.
--- { flexGrow, textAlign } for each column; cmd is the wide flexible one.
-local COLS = {
-	{ 1.0, "end" }, -- PID
-	{ 1.0, "end" }, -- CPU
-	{ 1.0, "end" }, -- MEM
-	{ 1.2, "end" }, -- RSS
-	{ 0.7, "center" }, -- STAT
-	{ 5.0, "start" }, -- COMMAND
-}
+-- Columns can be toggled from plugin settings (show_rss, show_stat).
+local function activeColumns()
+	local cols = {
+		{ id = "pid", labelKey = "panel.col.pid", flexGrow = 1.0, align = "end" },
+		{ id = "cpu", labelKey = "panel.col.cpu", flexGrow = 1.0, align = "end" },
+		{ id = "mem", labelKey = "panel.col.mem", flexGrow = 1.0, align = "end" },
+	}
+	if cfg("show_rss") ~= false then
+		table.insert(cols, { id = "rss", labelKey = "panel.col.rss", flexGrow = 1.2, align = "end" })
+	end
+	if cfg("show_stat") ~= false then
+		table.insert(cols, { id = "stat", labelKey = "panel.col.stat", flexGrow = 0.7, align = "center" })
+	end
+	table.insert(cols, { id = "cmd", labelKey = "panel.col.cmd", flexGrow = 5.0, align = "start" })
+	return cols
+end
 
 -- ui.select drives sorting. Order must match the settings.sort_by options.
 local SORT_KEYS = { "cpu", "mem", "pid", "cmd" }
@@ -227,11 +234,11 @@ local function dataRow(p, idx)
 	local memCell = memUnit == "raw" and fmtMem(p.rssMb) or string.format("%.1f", p.mem)
 	local cpuCell = cpuUnit == "raw" and (p.cpuTime or "—") or string.format("%.1f", p.cpu)
 	local cells = {
-		{ tostring(p.pid) },
-		{ cpuCell },
-		{ memCell },
-		{ fmtMem(p.rssMb) },
-		{ stat, statColor },
+		pid = { tostring(p.pid) },
+		cpu = { cpuCell },
+		mem = { memCell },
+		rss = { fmtMem(p.rssMb) },
+		stat = { stat, statColor },
 	}
 
 	-- Cursor highlight mirrors the signal picker: a translucent fill plus the
@@ -248,23 +255,28 @@ local function dataRow(p, idx)
 		return color
 	end
 
+	local cols = activeColumns()
 	local children = {}
-	for i, c in ipairs(cells) do
-		table.insert(children, ui.label({
-			text = c[1],
-			flexGrow = COLS[i][1],
-			textAlign = COLS[i][2],
-			fontSize = 11,
-			maxLines = 1,
-			color = cellColor(c),
-		}))
+	for _, col in ipairs(cols) do
+		if col.id ~= "cmd" then
+			local c = cells[col.id] or { "" }
+			table.insert(children, ui.label({
+				text = c[1],
+				flexGrow = col.flexGrow,
+				textAlign = col.align,
+				fontSize = 11,
+				maxLines = 1,
+				color = cellColor(c),
+			}))
+		end
 	end
 
 	-- COMMAND column (flexGrow wide)
+	local cmdCol = cols[#cols]
 	table.insert(children, ui.label({
 		text = trunc(p.cmd or "?", 80),
-		flexGrow = COLS[6][1],
-		textAlign = "start",
+		flexGrow = cmdCol.flexGrow,
+		textAlign = cmdCol.align,
 		fontSize = 11,
 		maxLines = 1,
 		color = selected and "primary" or "on_surface",
@@ -303,35 +315,34 @@ end
 -- Header: clickable cells use ui.row onClick (keeps layout, so the grid stays
 -- aligned with the data rows). CPU/MEM headers toggle their column's display
 -- unit (% vs actual). Built fresh on every render so titles track the mode.
-local HEADER_LABELS = { "panel.col.pid", "panel.col.cpu", "panel.col.mem", "panel.col.rss", "panel.col.stat", "panel.col.cmd" }
 local function buildHeader()
 	local children = {}
-	for i, col in ipairs(COLS) do
+	for _, col in ipairs(activeColumns()) do
 		local label = {
-			text = tr(HEADER_LABELS[i]),
+			text = tr(col.labelKey),
 			fontSize = 11,
 			maxLines = 1,
 			color = "on_surface_variant",
 		}
-		if i == 2 then -- %CPU header toggles percent vs raw
+		if col.id == "cpu" then
 			label.text = cpuUnit == "raw" and tr("panel.col.cpu_raw") or tr("panel.col.cpu")
 			children[#children + 1] = ui.row({
-				flexGrow = col[1],
+				flexGrow = col.flexGrow,
 				align = "center",
-				justify = col[2],
+				justify = col.align,
 				onClick = toggleCpuUnit,
 			}, { ui.label(label) })
-		elseif i == 3 then -- %MEM header toggles percent vs MB
+		elseif col.id == "mem" then
 			label.text = memUnit == "raw" and tr("panel.col.mem_raw") or tr("panel.col.mem")
 			children[#children + 1] = ui.row({
-				flexGrow = col[1],
+				flexGrow = col.flexGrow,
 				align = "center",
-				justify = col[2],
+				justify = col.align,
 				onClick = toggleMemUnit,
 			}, { ui.label(label) })
 		else
-			label.flexGrow = col[1]
-			label.textAlign = col[2]
+			label.flexGrow = col.flexGrow
+			label.textAlign = col.align
 			children[#children + 1] = ui.label(label)
 		end
 	end
@@ -671,8 +682,16 @@ function onKey(chord, pressed)
 	end
 end
 
-function onOpen(_context)
+function onOpen(context)
+	local ctx = string.lower(tostring(context or ""))
 	sortKey = cfg("sort_by") or "cpu"
+	if cfg("sort_from_context") ~= false then
+		if ctx == "cpu" then
+			sortKey = "cpu"
+		elseif ctx == "mem" or ctx == "ram" then
+			sortKey = "mem"
+		end
+	end
 	sortDir = "desc"
 	filter = ""
 	-- No auto-focus on the filter: the panel opens in list mode so the arrow
