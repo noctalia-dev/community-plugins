@@ -203,14 +203,14 @@ function M.liveCard(ctx, s, key, line)
   })
   if expanded[key] then body[#body + 1] = preview(s, d) end
 
-  local actions = commonActions(ctx, s.account, s.cwd, s.sessionId, s.transcript)
+  local buttons = commonActions(ctx, s.account, s.cwd, s.sessionId, s.transcript)
   if s.remote then
-    table.insert(actions, 1, cardAction("external-link", "Open on claude.ai (Remote Control)", function()
+    table.insert(buttons, 1, cardAction("external-link", "Open on claude.ai (Remote Control)", function()
       actions.open(s.remote); ctx.close()
     end))
   end
   local armed = armedKill == s.pid and noctalia.nowMs() - armedAt < 3000
-  actions[#actions + 1] = cardAction("power", armed and "Click again to stop" or "Stop this session", function()
+  buttons[#buttons + 1] = cardAction("power", armed and "Click again to stop" or "Stop this session", function()
     if armed then
       noctalia.runAsync({ "kill", "-TERM", tostring(s.pid) })
       armedKill = nil
@@ -220,7 +220,7 @@ function M.liveCard(ctx, s, key, line)
     ctx.render()
   end, { text = armed and "Stop?" or nil, variant = armed and "destructive" or "ghost" })
 
-  table.insert(body, 2, whereRow(s.cwd, d.branch, actionsRow(ctx, key, actions)))
+  table.insert(body, 2, whereRow(s.cwd, d.branch, actionsRow(ctx, key, buttons)))
   return cardShell(ctx, key, s.status, body, function() actions.focus(s); ctx.close() end)
 end
 
