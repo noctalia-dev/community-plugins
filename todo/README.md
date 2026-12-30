@@ -6,15 +6,17 @@ add tasks with **+** or **N**, tick them off (the text is struck through), edit
 or delete with the row's own buttons, and set each task's priority one at a
 time or all at once. Right-click a task for the same actions in a context
 menu. Give a task a due date with a built-in date picker; when it passes, the
-bar glyph blinks until you finish or postpone the task. The list is stored as a
-single JSON file; no external commands are run.
+bar glyph blinks until you finish or postpone the task. Add a task without
+opening the panel with a middle click on the glyph or with `/todo` in the
+launcher. The list is stored as a single JSON file.
 
 ## Plugin
 
 | Field | Value |
 | --- | --- |
 | ID | `nightwatch75/todo` |
-| Entries | Bar widget: `todo`; panel: `panel` |
+| Entries | Bar widget: `todo`; panel: `panel`; launcher provider: `launcher` |
+| Launcher Prefix | `/todo` |
 
 ## Usage
 
@@ -28,6 +30,7 @@ noctalia msg panel-toggle nightwatch75/todo:panel
 | Action                           | Effect                                               |
 |-----------------------------------|-------------------------------------------------------|
 | Left click (bar glyph)            | Open/close the To Do panel                            |
+| Middle click (bar glyph)          | Add the clipboard text as a task (one line, up to 500 characters; stored in plain text) |
 | **+** or **N** (panel)            | Add a task at the top of the list, editing it right away |
 | Sort toggle (panel header) or **S** | Switch ordering between **Priority** and **Manual** |
 | Colour chip (row)                 | Cycle the task's priority: important → medium → low  |
@@ -43,6 +46,12 @@ noctalia msg panel-toggle nightwatch75/todo:panel
 | ✔️✔️ / ☐ button (panel footer)     | Mark every task done / undone                         |
 | 🗑 button (panel header)           | Delete every done task (asks first)                   |
 | ⚙ button (panel header)           | Open this plugin's page in *Settings → Plugins*       |
+
+To add a task from the launcher, type it after the prefix and press Enter:
+
+```
+/todo <text>
+```
 
 That settings page also opens from the command line, so it can be bound in your
 compositor too:
@@ -127,7 +136,7 @@ widget only reads the file, so it works with the panel closed.
 
 Tasks live in one file, `todo.json`, inside the configured **To Do folder**
 (default `~/Documents/Todo`). It is a small JSON object,
-`{ "version": 2, "sort": "priority" | "manual", "tasks": [ … ] }`, where `tasks`
+`{ "version": 2, "sort": "priority" | "manual", "hideCompleted": false, "showCount": true, "tasks": [ … ] }`, where `tasks`
 is the array of `{ id, text, priority, done }` objects (in manual order), plus
 `due` (unix seconds) and `allDay` on tasks that have a due date — easy
 to read, hand-edit, sync, or back up. An older plain-array file is still read

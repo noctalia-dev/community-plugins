@@ -98,7 +98,6 @@ end)()
 local PRIORITIES = { "important", "medium", "low" }
 local RANK = { important = 1, medium = 2, low = 3 }
 local COLORS = { important = "#e06c75", medium = "#e5c07b", low = "#98c379" }
-local FILE_NAME = "todo.json"
 local AUTOSAVE_IDLE_TICKS = 2 -- 1s panel ticks with no edits before a flush
 local DRAG_TYPE = "todo-row" -- drag identifier matched by the row drop zones
 local DUE_LABEL_W = 96 -- width of the "20 Nov 18:30" label on a row that has a due date
@@ -132,16 +131,6 @@ end
 
 local function isBlank(text)
     return noctalia.string.trim(text or "") == ""
-end
-
-local function todoFolder()
-    local dir = noctalia.getConfig("todo_folder")
-    if dir == nil or dir == "" then
-        dir = noctalia.expandPath("~/Documents/Todo")
-    else
-        dir = noctalia.expandPath(dir)
-    end
-    return (dir:gsub("/+$", ""))
 end
 
 -- Overlay every character with U+0336 (combining long stroke) so a plain label
@@ -240,7 +229,7 @@ local function save()
 end
 
 local function addItem()
-    local item = { id = nextId, text = "", priority = "medium", done = false }
+    local item = storage.newTask(nextId, "")
     nextId += 1
     -- Inserted at the head of the manual order, so a new task is visible
     -- right away instead of scrolled off the bottom.
@@ -1103,9 +1092,20 @@ render = function()
     panel.render(ui.column({ key = "view-list", flexGrow = 1, gap = 12, align = "stretch" }, parts))
 end
 
+-- Text added from the bar widget or the launcher while the panel is open.
+noctalia.state.watch("todo_add", function(request)
+    if type(request) ~= "table" or type(request.text) ~= "string" or not loaded then
+        return
+    end
+    table.insert(items, 1, storage.newTask(nextId, request.text))
+    nextId += 1
+    save()
+    render()
+end)
+
 function onOpen(_context)
-    folder = todoFolder()
-    filePath = folder .. "/" .. FILE_NAME
+    folder = storage.dir()
+    filePath = storage.file()
     local ok, err = noctalia.mkdirAll(folder)
     if not ok then
         noctalia.notifyError(tr("title"), err or "")
@@ -1137,14 +1137,17 @@ function onExit()
     if dirty then
         save()
     end
+    -- a teardown that skips onClose must not leave the flag up: tasks added
+    -- from outside would go to a panel that is no longer there
+    noctalia.state.set("todo_open", false)
 end
 
 function onConfigChanged()
     if dirty then
         save()
     end
-    folder = todoFolder()
-    filePath = folder .. "/" .. FILE_NAME
+    folder = storage.dir()
+    filePath = storage.file()
     noctalia.mkdirAll(folder)
     editingId = nil
     resetPicker()
