@@ -20,7 +20,7 @@ local MAX_SEEN_PER_FEED = 300 -- cap on "already seen" ids kept per feed (preven
 
 -- Limits to keep parsing fast enough for the (very tight) CPU budget of the
 -- async callback.
-local MAX_BODY_BYTES  = 8000   -- only look at the first ~8KB of the feed body
+local MAX_BODY_BYTES  = 128000 -- only look at the first ~128KB of the feed body
 local MAX_ITEM_BYTES  = 3000   -- trim each <item>/<entry> block before extracting tags. High enough that the item's own image (enclosure/media/<img> deep inside <description>/<content>) is not cut off when the title/description are long.
 local MAX_ITEMS       = 8      -- stop processing items after this many
 
