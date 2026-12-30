@@ -53,10 +53,10 @@ and command queue, so run only one companion-enabled profile at a time.
 Both clients require you to approve the extension. The bridge connects
 automatically after installation.
 
-The bridge does not use an independent update channel. Its readable source and
-compatibility metadata ship with the plugin. When a plugin update requires a
-different bridge version or protocol, the panel reports **Companion update
-required** and rebuilds both local components from that plugin revision.
+Companion 0.1.0 still works with **Move to Trash** off. To use Trash,
+select **Update companion** in the panel. This updates the native host and
+builds the new XPI. Install it as in step 3. Updating the extension alone
+leaves the old host in place. You can keep the mail client running.
 
 The mail client must be running for live mailbox state and message actions.
 The panel keeps the last snapshot when the client is closed.
@@ -78,10 +78,16 @@ or archive it according to the client's account settings, or open a reply
 compose window. The panel provides compose, mark-all-read, refresh, launch,
 setup, and close actions as appropriate.
 
+Enable **Replace Open with Move to Trash** to show Reply and Mark as read
+above Archive and Move to Trash. Click the message text to open it in either
+layout. Trash only moves unread messages to their own account’s unique Trash
+folder.
+
 ## Settings
 
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
+| `show_trash` | `bool` | `false` | Replace Open with Move to Trash. |
 | `notify_new` | `bool` | `false` | Show Noctalia notifications for newly reported unread messages. |
 | `max_messages` | `int` | `20` | Recent unread rows shown in the panel (5–50). |
 | `thunderbird_command` | `string` | `auto` | Client command for launch, Add-ons and fallback compose. |

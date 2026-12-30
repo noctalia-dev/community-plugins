@@ -16,6 +16,7 @@ const EXCLUDED_FOLDER_TYPES = new Set([
 ]);
 
 let nativePort = null;
+let trashSession = null;
 let reconnectTimer = null;
 let syncTimer = null;
 let syncRunning = false;
@@ -43,6 +44,7 @@ function connectNative() {
   try {
     const port = messenger.runtime.connectNative(HOST_NAME);
     nativePort = port;
+    trashSession = crypto.randomUUID();
 
     port.onMessage.addListener(onNativeMessage);
     port.onDisconnect.addListener(() => {
@@ -97,6 +99,12 @@ async function collectUnreadMessages() {
   });
 }
 
+// MailExtension IDs can be reused after a restart. Bind Trash to the displayed row.
+function trashKey(message) {
+  const folder = message.folder;
+  return JSON.stringify([trashSession, message.id, folder?.accountId, folder?.id, message.headerMessageId]);
+}
+
 function serializeMessage(message, accountsById) {
   const folder = message.folder || {};
   const accountId = folder.accountId || "";
@@ -105,6 +113,7 @@ function serializeMessage(message, accountsById) {
 
   return {
     id: message.id,
+    trashKey: trashKey(message),
     headerMessageId: message.headerMessageId || "",
     subject: message.subject || "",
     author: message.author || "",
@@ -200,6 +209,32 @@ function validMessageId(value) {
   return Number.isInteger(id) && id >= 0 ? id : null;
 }
 
+async function moveToTrash(command) {
+  const { id, expiresAt } = command;
+  const source = (await messenger.messages.get(id)).folder;
+  if (!source?.id || !source.accountId) {
+    throw new Error("missing_source");
+  }
+
+  // Delete may expunge mail. A move from a read-only folder may silently copy.
+  const folders = await messenger.folders.query({ accountId: source.accountId, specialUse: ["trash"] });
+  const [trash] = folders;
+  if (folders.length !== 1 || !trash.id || trash.isVirtual || trash.id === source.id) {
+    throw new Error("invalid_destination");
+  }
+  const capabilities = await messenger.folders.getFolderCapabilities(source.id);
+  if (!capabilities.canDeleteMessages) {
+    throw new Error("read_only");
+  }
+
+  const message = await messenger.messages.get(id);
+  if (!nativePort || !Number.isSafeInteger(expiresAt) || Date.now() >= expiresAt ||
+      message.read !== false || message.folder?.id !== source.id || trashKey(message) !== command.trashKey) {
+    throw new Error("stale_message");
+  }
+  await messenger.messages.move([id], trash.id);
+}
+
 async function executeCommand(command) {
   const op = command && command.op;
   const seq = command && command.seq;
@@ -225,6 +260,8 @@ async function executeCommand(command) {
         throw new Error("invalid message id");
       }
       await messenger.messages.archive([id]);
+    } else if (op === "trash") {
+      await moveToTrash(command);
     } else if (op === "compose") {
       await messenger.compose.beginNew();
     } else if (op === "reply") {

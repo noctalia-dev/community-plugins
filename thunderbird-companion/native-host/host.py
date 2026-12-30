@@ -29,6 +29,7 @@ ALLOWED_COMMANDS = {
     "mark_read",
     "mark_all_read",
     "archive",
+    "trash",
     "compose",
     "reply",
     "refresh",
@@ -68,12 +69,13 @@ def atomic_write_json(path: Path, payload: Any) -> None:
     os.replace(temporary, path)
 
 
-def write_connection_status(session: str, connected_at: int) -> None:
+def write_connection_status(session: str, connected_at: int, extension_version: str) -> None:
     atomic_write_json(
         CONNECTION_PATH,
         {
             "schemaVersion": 1,
             "session": session,
+            "extensionVersion": extension_version,
             "pid": os.getpid(),
             "connectedAt": connected_at,
             "heartbeatAt": int(time.time() * 1000),
@@ -134,11 +136,16 @@ def valid_command(payload: Any) -> dict[str, Any] | None:
         "op": payload["op"],
         "seq": payload.get("seq"),
     }
-    if payload["op"] in {"open_message", "mark_read", "archive", "reply"}:
+    if payload["op"] in {"open_message", "mark_read", "archive", "reply", "trash"}:
         message_id = payload.get("id")
         if not isinstance(message_id, int) or isinstance(message_id, bool) or message_id < 0:
             return None
         command["id"] = message_id
+    if payload["op"] == "trash":
+        if not isinstance(payload.get("trashKey"), str) or type(payload.get("expiresAt")) is not int:
+            return None
+        command["trashKey"] = payload["trashKey"]
+        command["expiresAt"] = payload["expiresAt"]
     return command
 
 
@@ -222,17 +229,19 @@ def main() -> int:
     ensure_bridge_dir()
     session = secrets.token_hex(16)
     connected_at = int(time.time() * 1000)
-    last_heartbeat = time.monotonic()
-    write_connection_status(session, connected_at)
+    extension_version = ""
+    last_heartbeat = None
     try:
         while True:
             try:
                 message = read_native_message()
                 if message is None:
                     return 0
+                if message.get("type") == "hello":
+                    extension_version = message.get("extensionVersion", "")
                 now = time.monotonic()
-                if now - last_heartbeat >= HEARTBEAT_INTERVAL_SECONDS:
-                    write_connection_status(session, connected_at)
+                if last_heartbeat is None or now - last_heartbeat >= HEARTBEAT_INTERVAL_SECONDS:
+                    write_connection_status(session, connected_at, extension_version)
                     last_heartbeat = now
                 send_native_message(handle_message(message))
             except (BrokenPipeError, EOFError):

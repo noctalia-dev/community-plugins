@@ -19,10 +19,11 @@ local function trim(value)
   return noctalia.string.trim(tostring(value or ""))
 end
 
-local function send_command(op, id)
+local function send_command(op, id, trash_key)
   command_seq += 1
   local command = {
     op = op,
+    trashKey = trash_key,
     seq = tostring(os.time()) .. "-panel-" .. tostring(command_seq),
   }
   if id ~= nil then
@@ -91,8 +92,27 @@ local function message_location(message)
   return #parts > 0 and table.concat(parts, " · ") or noctalia.tr("panel.unknown_folder")
 end
 
-local function message_row(message)
+local function message_row(message, show_trash)
   local id = tonumber(message.id)
+  local function action(op, glyph)
+    local enabled = id ~= nil and (op ~= "trash" or (snapshot.status == "online" and message.trashKey ~= nil))
+    return ui.button({
+      glyph = glyph,
+      variant = "ghost",
+      controlSize = "sm",
+      tooltip = noctalia.tr("panel." .. op),
+      enabled = enabled,
+      onClick = function()
+        if enabled then
+          send_command(op, id, op == "trash" and message.trashKey or nil)
+        end
+      end,
+    })
+  end
+
+  local reply = action("reply", "arrow-back-up")
+  local read = action("mark_read", "check")
+  local archive = action("archive", "archive")
   local subject = trim(message.subject)
   local author = trim(message.author)
 
@@ -140,58 +160,8 @@ local function message_row(message)
       }),
     }),
     ui.column({ gap = 3 }, {
-      ui.row({ gap = 3 }, {
-        ui.button({
-          glyph = "external-link",
-          variant = "ghost",
-          controlSize = "sm",
-          tooltip = noctalia.tr("panel.open_message"),
-          enabled = id ~= nil,
-          onClick = function()
-            if id ~= nil then
-              send_command("open_message", id)
-            end
-          end,
-        }),
-        ui.button({
-          glyph = "arrow-back-up",
-          variant = "ghost",
-          controlSize = "sm",
-          tooltip = noctalia.tr("panel.reply"),
-          enabled = id ~= nil,
-          onClick = function()
-            if id ~= nil then
-              send_command("reply", id)
-            end
-          end,
-        }),
-      }),
-      ui.row({ gap = 3 }, {
-        ui.button({
-          glyph = "check",
-          variant = "ghost",
-          controlSize = "sm",
-          tooltip = noctalia.tr("panel.mark_read"),
-          enabled = id ~= nil,
-          onClick = function()
-            if id ~= nil then
-              send_command("mark_read", id)
-            end
-          end,
-        }),
-        ui.button({
-          glyph = "archive",
-          variant = "ghost",
-          controlSize = "sm",
-          tooltip = noctalia.tr("panel.archive"),
-          enabled = id ~= nil,
-          onClick = function()
-            if id ~= nil then
-              send_command("archive", id)
-            end
-          end,
-        }),
-      }),
+      ui.row({ gap = 3 }, show_trash and { reply, read } or { action("open_message", "external-link"), reply }),
+      ui.row({ gap = 3 }, show_trash and { archive, action("trash", "trash") } or { read, archive }),
     }),
   })
 end
@@ -346,9 +316,10 @@ render = function()
   elseif #messages == 0 then
     table.insert(body, ui.box({ flexGrow = 1 }))
   else
+    local show_trash = noctalia.getConfig("show_trash") == true
     local rows = {}
     for _, message in ipairs(messages) do
-      table.insert(rows, message_row(message))
+      table.insert(rows, message_row(message, show_trash))
     end
     table.insert(body, ui.scroll({ gap = 7, flexGrow = 1 }, rows))
   end

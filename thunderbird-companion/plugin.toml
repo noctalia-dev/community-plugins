@@ -1,6 +1,6 @@
 id = "mdj2812/thunderbird-companion"
 name = "Thunderbird Companion"
-version = "0.1.4"
+version = "0.2.0"
 plugin_api = 43
 author = "mdj2812"
 license = "MIT"
@@ -32,6 +32,13 @@ default = "auto"
 advanced = true
 label_key = "settings.thunderbird_command.label"
 description_key = "settings.thunderbird_command.description"
+
+[[setting]]
+key = "show_trash"
+type = "bool"
+default = false
+label_key = "settings.show_trash.label"
+description_key = "settings.show_trash.description"
 
 [[service]]
 id = "bridge"
