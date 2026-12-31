@@ -87,7 +87,7 @@ native color picking, clipboard paste, and reset actions.
 
 | Compositor | Default | Parsing |
 | --- | --- | --- |
-| Mango | `~/.config/mango/config.conf` | `bind`, `axisbind`, `mousebind`, `gesturebind`, `switchbind`, `source`, and `source-optional` |
+| Mango | `~/.config/mango/config.conf`, falling back to `~/.config/mango/config.toml` | `.conf` `bind`, `axisbind`, `mousebind`, `gesturebind`, `switchbind`, `source`, and `source-optional`; TOML `[global]`, `[var]`, `[bind.*]`, `[mousebind.*]`, `[axisbind.*]`, `[gesturebind.*]`, `[switchbind.*]`, table flag suffixes, and `source`/`source_optional` arrays |
 | Hyprland classic | `~/.config/hypr/hyprland.conf` | `bind*` directives, variables, and recursive `source` paths |
 | Hyprland Lua | `~/.config/hypr/hyprland.lua` | Live `hyprctl binds -j` data plus category and description scanning through `require()` files |
 | Niri | `~/.config/niri/config.kdl` | KDL `binds` blocks, action categorization, and recursive `include` paths; a key bound more than once shows only the bind niri uses |
@@ -136,7 +136,7 @@ first two input methods from the default Fcitx group, for example
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `compositor` | `select` | `auto` | Detect Mango, Hyprland, or Niri, or force one parser. |
-| `mango_config` | `file` | `~/.config/mango/config.conf` | Main Mango configuration. |
+| `mango_config` | `file` | `~/.config/mango/config.conf` | Main Mango configuration. If a `.conf` path is missing, the sibling `.toml` path is tried. |
 | `hyprland_config` | `file` | `~/.config/hypr/hyprland.conf` | Main classic Hyprland configuration. |
 | `hyprland_lua_config` | `file` | `~/.config/hypr/hyprland.lua` | Lua file scanned for categories. |
 | `hyprland_parser` | `select` | `auto` | Select live Lua or classic parsing. |

@@ -62,7 +62,7 @@
       }
     },
     "mango_config": {
-      "description": "Main Mango configuration file. Source directives are followed.",
+      "description": "Main Mango configuration file. Missing .conf paths fall back to config.toml; source directives are followed.",
       "label": "Mango config"
     },
     "merge_sequential": {

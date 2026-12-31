@@ -10,6 +10,19 @@
       "Lock on close"
     ]
   },
+  "mango_toml": {
+    "count": 9,
+    "keys": [
+      "Return",
+      "T",
+      "D",
+      "R",
+      "btn_left",
+      "UP",
+      "3-finger left",
+      "lid_on"
+    ]
+  },
   "hypr_conf": {
     "count": 5,
     "descriptions": [

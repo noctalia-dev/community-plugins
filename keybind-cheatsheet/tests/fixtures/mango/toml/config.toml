@@ -1,0 +1,7 @@
+# Mango TOML fixture
+[global]
+source = [
+  "parts/vars.toml",
+  "parts/binds.toml",
+]
+source_optional = "./missing.toml"

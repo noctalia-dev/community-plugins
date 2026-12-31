@@ -409,7 +409,330 @@ local function mangoCategoryFromComment(line)
   return heading
 end
 
+-- ── Mango TOML config ───────────────────────────────────────────────────────
+local function mangoTomlStripComment(line)
+  local quote = nil
+  local index = 1
+  while index <= #line do
+    local char = line:sub(index, index)
+    if quote == "\"" then
+      if char == "\\" then
+        index += 1
+      elseif char == "\"" then
+        quote = nil
+      end
+    elseif quote == "'" then
+      if char == "'" then quote = nil end
+    elseif char == "\"" or char == "'" then
+      quote = char
+    elseif char == "#" then
+      return line:sub(1, index - 1)
+    end
+    index += 1
+  end
+  return line
+end
+
+local function mangoTomlSplitAssignment(line)
+  local quote = nil
+  local index = 1
+  while index <= #line do
+    local char = line:sub(index, index)
+    if quote == "\"" then
+      if char == "\\" then
+        index += 1
+      elseif char == "\"" then
+        quote = nil
+      end
+    elseif quote == "'" then
+      if char == "'" then quote = nil end
+    elseif char == "\"" or char == "'" then
+      quote = char
+    elseif char == "=" then
+      return trim(line:sub(1, index - 1)), trim(line:sub(index + 1))
+    end
+    index += 1
+  end
+  return nil, nil
+end
+
+local function mangoTomlDecodeString(raw)
+  local value = trim(raw)
+  local first = value:sub(1, 1)
+  local last = value:sub(-1)
+  if first == "\"" and last == "\"" and #value >= 2 then
+    local out = {}
+    local index = 2
+    local stop = #value - 1
+    local escapes = { n = "\n", t = "\t", r = "\r", ["\\"] = "\\", ["\""] = "\"", ["'"] = "'" }
+    while index <= stop do
+      local char = value:sub(index, index)
+      if char == "\\" and index < stop then
+        local escaped = value:sub(index + 1, index + 1)
+        table.insert(out, escapes[escaped] or escaped)
+        index += 2
+      else
+        table.insert(out, char)
+        index += 1
+      end
+    end
+    return table.concat(out)
+  end
+  if first == "'" and last == "'" and #value >= 2 then
+    return value:sub(2, -2)
+  end
+  return value
+end
+
+local function mangoTomlSplitTopLevel(text, separator)
+  local parts = {}
+  local start = 1
+  local depth = 0
+  local quote = nil
+  local index = 1
+  while index <= #text do
+    local char = text:sub(index, index)
+    if quote == "\"" then
+      if char == "\\" then
+        index += 1
+      elseif char == "\"" then
+        quote = nil
+      end
+    elseif quote == "'" then
+      if char == "'" then quote = nil end
+    elseif char == "\"" or char == "'" then
+      quote = char
+    elseif char == "[" or char == "{" then
+      depth += 1
+    elseif char == "]" or char == "}" then
+      depth -= 1
+    elseif char == separator and depth == 0 then
+      table.insert(parts, trim(text:sub(start, index - 1)))
+      start = index + 1
+    end
+    index += 1
+  end
+  table.insert(parts, trim(text:sub(start)))
+  return parts
+end
+
+local function mangoTomlValueComplete(value)
+  local depth = 0
+  local quote = nil
+  local index = 1
+  while index <= #value do
+    local char = value:sub(index, index)
+    if quote == "\"" then
+      if char == "\\" then
+        index += 1
+      elseif char == "\"" then
+        quote = nil
+      end
+    elseif quote == "'" then
+      if char == "'" then quote = nil end
+    elseif char == "\"" or char == "'" then
+      quote = char
+    elseif char == "[" or char == "{" then
+      depth += 1
+    elseif char == "]" or char == "}" then
+      depth -= 1
+    end
+    index += 1
+  end
+  return quote == nil and depth <= 0
+end
+
+local function mangoTomlSection(header)
+  local parts = {}
+  for part in header:gmatch("[^%.]+") do
+    local cleaned = trim(part)
+    if cleaned ~= "" then table.insert(parts, cleaned) end
+  end
+  if #parts == 0 then return "ignore", nil end
+  local base = lower(parts[1])
+  if #parts == 1 then
+    if base == "global" then return "global", nil end
+    if base == "var" then return "var", nil end
+    return "ignore", nil
+  end
+  local directive = nil
+  if base == "bind" or base == "keybind" then
+    directive = "bind"
+  elseif base == "mousebind" or base == "axisbind" or base == "gesturebind" or base == "switchbind" then
+    directive = base
+  end
+  if directive == nil then return "ignore", nil end
+  return "bind", directive
+end
+
+local function addMangoTomlBinding(state, directive, chord, action, lineNumber)
+  local context = state.context
+  action = expandHyprVariables(action, context.variables)
+  local segments = {}
+  for part in chord:gmatch("[^+]+") do
+    local cleaned = trim(part)
+    if cleaned ~= "" then table.insert(segments, cleaned) end
+  end
+  if #segments == 0 then return end
+
+  local modifiers = {}
+  local key = ""
+  local command = ""
+  local parameters = ""
+  if directive == "switchbind" then
+    key = segments[1]
+    local fields = splitCsv(action, 2)
+    command = fields[1] or ""
+    parameters = fields[2] or ""
+    if #segments > 1 then
+      local modParts = {}
+      for index = 1, #segments - 1 do table.insert(modParts, segments[index]) end
+      modifiers = normalizeModifiers(table.concat(modParts, " "), context.variables)
+    end
+  elseif directive == "gesturebind" then
+    if #segments < 3 then return end
+    modifiers = normalizeModifiers(segments[1], context.variables)
+    key = segments[3] .. "-finger " .. segments[2]
+    local fields = splitCsv(action, 2)
+    command = fields[1] or ""
+    parameters = fields[2] or ""
+  else
+    key = segments[#segments]
+    if #segments > 1 then
+      local modParts = {}
+      for index = 1, #segments - 1 do table.insert(modParts, segments[index]) end
+      modifiers = normalizeModifiers(table.concat(modParts, " "), context.variables)
+    end
+    local fields = splitCsv(action, 2)
+    command = fields[1] or ""
+    parameters = fields[2] or ""
+  end
+  if key == "" or command == "" then return end
+  addBinding(context.bindings, {
+    compositor = "mango",
+    bindingType = directive,
+    modifiers = modifiers,
+    key = key,
+    action = trim(command .. " " .. parameters),
+    description = "",
+    category = state.category,
+    sourceFile = state.sourceFile,
+    sourceLine = lineNumber,
+  })
+end
+
+local function parseMangoTomlContent(content, sourceFile, context)
+  local state = {
+    context = context,
+    sourceFile = sourceFile,
+    category = "",
+  }
+  local includes = {}
+  local sectionKind = "global"
+  local sectionDirective = nil
+  local pendingKind = nil
+  local pendingDirective = nil
+  local pendingKey = nil
+  local pendingValue = nil
+  local pendingLine = 0
+  local lineNumber = 0
+
+  local function addInclude(rawPath, optional)
+    local path = trim(rawPath)
+    if path == "" then return end
+    table.insert(includes, {
+      path = expandHyprVariables(path, context.variables),
+      optional = optional == true,
+    })
+  end
+
+  local function handleAssignment(kind, directive, rawKey, rawValue, line)
+    local key = trim(mangoTomlDecodeString(rawKey))
+    local value = trim(rawValue)
+    if kind == "global" then
+      if key == "source" or key == "source_optional" then
+        local optional = key == "source_optional"
+        if value:sub(1, 1) == "[" and value:sub(-1) == "]" then
+          for _, element in ipairs(mangoTomlSplitTopLevel(value:sub(2, -2), ",")) do
+            if element ~= "" then addInclude(mangoTomlDecodeString(element), optional) end
+          end
+        else
+          addInclude(mangoTomlDecodeString(value), optional)
+        end
+      end
+    elseif kind == "var" then
+      context.variables[key] = mangoTomlDecodeString(value)
+    elseif kind == "bind" and directive ~= nil then
+      local actions = {}
+      if value:sub(1, 1) == "[" and value:sub(-1) == "]" then
+        for _, element in ipairs(mangoTomlSplitTopLevel(value:sub(2, -2), ",")) do
+          if element ~= "" then table.insert(actions, mangoTomlDecodeString(element)) end
+        end
+      else
+        table.insert(actions, mangoTomlDecodeString(value))
+      end
+      for _, action in ipairs(actions) do
+        addMangoTomlBinding(state, directive, key, action, line)
+      end
+    end
+  end
+
+  for rawLine in (content .. "\n"):gmatch("(.-)\r?\n") do
+    lineNumber += 1
+    local rawTrim = trim(rawLine)
+    if pendingKey ~= nil then
+      local continuation = trim(mangoTomlStripComment(rawLine))
+      pendingValue = pendingValue .. "\n" .. continuation
+      if mangoTomlValueComplete(pendingValue) then
+        handleAssignment(pendingKind, pendingDirective, pendingKey, trim(pendingValue), pendingLine)
+        pendingKind = nil
+        pendingDirective = nil
+        pendingKey = nil
+        pendingValue = nil
+      end
+    elseif rawTrim:sub(1, 1) == "#" then
+      local heading = mangoCategoryFromComment(rawTrim)
+      if heading ~= nil then state.category = heading end
+    else
+      local line = trim(mangoTomlStripComment(rawLine))
+      if line ~= "" then
+        local header = line:match("^%[([^%[%]]+)%]$")
+        if header ~= nil then
+          sectionKind, sectionDirective = mangoTomlSection(header)
+        elseif line:match("^%[%[") ~= nil then
+          sectionKind = "ignore"
+          sectionDirective = nil
+        else
+          local key, value = mangoTomlSplitAssignment(line)
+          if key ~= nil and value ~= nil and value ~= "" then
+            if mangoTomlValueComplete(value) then
+              handleAssignment(sectionKind, sectionDirective, key, value, lineNumber)
+            else
+              pendingKind = sectionKind
+              pendingDirective = sectionDirective
+              pendingKey = key
+              pendingValue = value
+              pendingLine = lineNumber
+            end
+          end
+        end
+      end
+    end
+  end
+  return includes
+end
+
+local function mangoConfigIsToml(sourceFile, content)
+  local path = lower(sourceFile or "")
+  if path:sub(-5) == ".toml" then return true end
+  if path:sub(-5) == ".conf" then return false end
+  return content:find("^%s*%[") ~= nil
+end
+
 local function parseMangoContent(content, sourceFile, context)
+  if mangoConfigIsToml(sourceFile, content) then
+    return parseMangoTomlContent(content, sourceFile, context)
+  end
   local hasBindings = content:find("bind", 1, true) ~= nil
   local hasSources = content:find("source", 1, true) ~= nil
   if not hasBindings and not hasSources then return {} end
@@ -1218,7 +1541,8 @@ local function detectCompositor()
   if desktop:find("hyprland", 1, true) ~= nil then return "hyprland" end
   if desktop:find("niri", 1, true) ~= nil then return "niri" end
 
-  if noctalia.fileExists(noctalia.expandPath("~/.config/mango/config.conf")) then return "mango" end
+  if noctalia.fileExists(noctalia.expandPath("~/.config/mango/config.conf"))
+    or noctalia.fileExists(noctalia.expandPath("~/.config/mango/config.toml")) then return "mango" end
   if noctalia.fileExists(noctalia.expandPath("~/.config/hypr/hyprland.lua"))
     or noctalia.fileExists(noctalia.expandPath("~/.config/hypr/hyprland.conf")) then return "hyprland" end
   if noctalia.fileExists(noctalia.expandPath("~/.config/niri/config.kdl")) then return "niri" end
@@ -1229,10 +1553,15 @@ local function currentRequest()
   local compositor = detectCompositor()
   if compositor == nil then return nil end
   if compositor == "mango" then
+    local root = normalizePath(expandEnvironment(configString("mango_config", "~/.config/mango/config.conf")))
+    if lower(root):sub(-5) == ".conf" and not noctalia.fileExists(root) then
+      local tomlRoot = root:sub(1, -6) .. ".toml"
+      if noctalia.fileExists(tomlRoot) then root = tomlRoot end
+    end
     return {
       compositor = compositor,
       parser = "mango",
-      root = normalizePath(expandEnvironment(configString("mango_config", "~/.config/mango/config.conf"))),
+      root = root,
     }
   end
   if compositor == "niri" then
@@ -2057,7 +2386,7 @@ end
 -- The self-test runs one fixture case per SELF_TEST_STEP_KEY callback: all
 -- five in one budget window no longer fit on the instrumented runtime, even
 -- with byte-sized fixtures.
-local SELF_TEST_CASES = { "mango", "hypr_conf", "niri", "hypr_lua", "fcitx" }
+local SELF_TEST_CASES = { "mango", "mango_toml", "hypr_conf", "niri", "hypr_lua", "fcitx" }
 local selfTestJob = nil
 local selfTestStepCounter = 0
 
@@ -2069,6 +2398,8 @@ end
 local function selfTestCaseBindings(name, fixtureRoot)
   if name == "mango" then
     return walkConfig(fixtureRoot .. "/mango/main.conf", parseMangoContent).bindings
+  elseif name == "mango_toml" then
+    return walkConfig(fixtureRoot .. "/mango/toml/config.toml", parseMangoContent).bindings
   elseif name == "hypr_conf" then
     return walkConfig(fixtureRoot .. "/hypr/hyprland.conf", parseHyprContent).bindings
   elseif name == "niri" then
@@ -2212,4 +2543,5 @@ return {
   runSelfTest = runSelfTest,
   snapshotKey = SNAPSHOT_KEY,
   refreshRequestKey = REFRESH_REQUEST_KEY,
+  parseMangoTomlContent = parseMangoTomlContent,
 }
