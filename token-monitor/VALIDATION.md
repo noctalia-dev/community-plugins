@@ -1,19 +1,40 @@
 # Validation and development
 
-Current source is 0.1.3 (2026-12-14) and requires API 43, retaining
-the upstream API 43 theme-role migration. It adds the service refresh recovery
-below on top of the 0.1.2 revision accepted on 2026-10-28. The standalone Luau
-suites pass with the duplicate-history, shared session-model budget and stalled
-refresh regressions below, and the 2026-12-14 native runs above also cover
-0.1.3.
-Native publication stress and focused session-detail UI acceptance also pass
-on Noctalia 5.4.0 (`d8d6616`) with private headless Sway 1.12; those runs
-predate the 0.1.3 recovery change.
+Current source is 0.1.4 and requires plugin API 43.
 
-The historical acceptance described below ran on 2026-10-25 with
-Noctalia 5.3.0 (`0c192f8`), API 32 and a host supporting APIs 3–39; it does
-not establish native acceptance of the current API 43 revision.
-Token Monitor 0.68.0 supplies the read-only Hub contract.
+## 2026-12-31 refresh CPU budget
+
+On Noctalia 5.8.0 (`4990542`), 0.1.3 exceeded the callback CPU budget
+while trimming a manual credentials file or publishing a populated dashboard
+in the same file callback. The 45-second recovery could retry the same work
+and stall again. The manual connection fixture now includes a 49,284-byte
+synthetic JSON document. On the old code this reproduced the timeout in
+`Model.credential` before the first HTTP request.
+
+0.1.4 matches whitespace from each edge, sends the requests without waiting
+for state publication and coalesces status changes on a separate tick.
+A successful cache write with no warning change skips the extra publication.
+History retains the newest distinct dates, sorts their ISO keys directly
+and assigns detail to newer dates first while returning chronological rows.
+
+Checks used Luau 0.750, Noctalia 5.8.0 and private headless Sway 1.12:
+
+- All nine standalone suites passed, including manual credentials at 64 KiB,
+  deferred publication, paired failures, cache warnings and history ordering.
+- `tests/runtime_probe.py --exercise-connection manual --no-screenshot` and
+  the automatic discovery variant passed. The quota suite accepted 512
+  windows, rejected 513 and recovered with the previous snapshot intact.
+- The combined synthetic stress run retained 370 daily and 1,200 monthly
+  buckets, 4,096 attribution rows, 400 sessions, 512 session model rows and
+  512 quota windows. A subsequent small stats response also succeeded.
+- The native UI suite passed after waiting for a fresh panel render on
+  restart and draining the refresh queue before comparing consecutive
+  ready states. It covered pin restoration and reordering, history and
+  stats failures and recovery, heatmap selection and the five views.
+- A separate isolated instance using the uninstrumented plugin and a local
+  Hub updated both endpoint timestamps on startup and three subsequent
+  60-second polls. The read-only UI probe also exercised all five tabs.
+  No real Hub writes or desktop configuration changes were made.
 
 ## 2026-12-14 service refresh recovery
 

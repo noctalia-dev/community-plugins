@@ -62,6 +62,20 @@ test("endpoint validation rejects embedded credentials and paths", function()
   end
 end)
 
+test("manual credentials preserve internal whitespace and the file size boundary", function()
+  local doc = '{"note":"' .. string.rep("x", 65536 - 15) .. '"}'
+  local function decode(value)
+    assert(value == doc)
+    return {credentials = {hub = {hostSecret = "json-key"}}}
+  end
+  local padded = " \t" .. doc .. "\r\n"
+  assert(#padded == 65536 and Model.credential(padded, decode) == "json-key")
+  assert(Model.credential(padded .. " ", decode) == nil)
+  assert(Model.credential(string.rep(" ", 65536), decode) == nil)
+  assert(Model.credential("\t a b  \r\n", decode) == "a b")
+  assert(Model.credential(" \nabc\nxyz ", decode) == nil)
+end)
+
 test("credentials use only the Hub key and reject header injection", function()
   assert(Model.credential(" test-key\n", function() end) == "test-key")
   assert(Model.credential("{json}", function() return {credentials = {hub = {hostSecret = "hub-only"}, other = "no"}} end) == "hub-only")

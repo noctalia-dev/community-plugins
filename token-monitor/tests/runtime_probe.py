@@ -304,6 +304,11 @@ def main():
             if args.exercise_connection == "automatic":
                 credentials = None  # Exercise first-run discovery before any file exists.
             elif args.exercise_connection == "manual":
+                # Real credentials files can contain many unrelated account fields.
+                # Exercise the manual JSON path on every retry, including warm state.
+                document = {"credentials": {"hub": {"hostSecret": secret}}, "other": "x" * 49152}
+                credentials.write_text(json.dumps(document, indent=2) + "\n")
+                evidence["manual_json_bytes"] = credentials.stat().st_size
                 discovery_credentials.write_text(json.dumps({"credentials": {"hub": {"hostSecret": "synthetic-wrong-automatic-secret"}}}))
                 discovery_credentials.chmod(0o600)
             class Handler(http.server.BaseHTTPRequestHandler):
@@ -674,9 +679,10 @@ location = ''' + json.dumps(str(private / "source")) + "\n\n[plugin_settings." +
             before = fixture["authorizedRequests"]
             command("plugin", PLUGIN_ID + ":service", "all", "test_refresh", name)
             wait_state(lambda _: fixture["authorizedRequests"] >= before + 2, "two endpoint requests")
-            value = wait_status(status, history)
+            # An earlier ready/ready snapshot can still be visible after
+            # dispatch. Sample only after the new deferred queue drains.
             wait_idle()
-            return value
+            return wait_status(status, history)
         if args.exercise_connection:
             connection_cases = []
             evidence["connection_cases"] = connection_cases
@@ -1120,8 +1126,11 @@ location = ''' + json.dumps(str(private / "source")) + "\n\n[plugin_settings." +
             wait_idle()
             wait_state(lambda d: d.get("pinKey") == pinned["pinKey"], "persisted native pin restoration")
             assert read_json(probe)["pinKey"] == pinned["pinKey"], "pin did not survive native restart"
+            panel_probe = probe.parent / "probe-panel.json"
+            panel_probe.unlink(missing_ok=True)
             command("panel-toggle", PLUGIN_ID + ":panel")
-            time.sleep(.5)
+            wait_state(lambda v: v.get("opens", 0) >= 1 and v.get("renders", 0) >= 1,
+                       "panel render after restart", panel_probe)
             fixture["reordered"] = True
             reordered = refresh("reorder")
             assert reordered["pinKey"] == pinned["pinKey"], reordered

@@ -28,7 +28,7 @@ local function compare(a, b)
   return a.key < b.key
 end
 -- Keep the newest/largest K without retaining or sorting an unbounded extra array.
-local function top(source, maximum, rank, step, rowType)
+local function selectTop(source, maximum, rank, step, rowType)
   local heap, count = {}, 0
   for key, row in pairs(source) do
     count += 1
@@ -55,6 +55,10 @@ local function top(source, maximum, rank, step, rowType)
     end
     checkpoint(step, count)
   end
+  return heap, count
+end
+local function top(source, maximum, rank, step, rowType)
+  local heap, count = selectTop(source, maximum, rank, step, rowType)
   table.sort(heap, function(a, b) return compare(b, a) end)
   return heap, count
 end
@@ -202,9 +206,15 @@ local function buckets(raw, label, maximum, step, budget)
     map[value[label]] = value
     checkpoint(step, count)
   end
-  local selected, uniqueCount = top(map, maximum, function(row) return row[label] end, step)
-  for index, item in ipairs(selected) do
-    local source = item.row
+  -- ISO dates sort lexically. Sort just the retained keys with the native
+  -- comparator, avoiding thousands of Luau calls in one non-yielding sort.
+  local selected, uniqueCount = selectTop(map, maximum, function(row) return row[label] end, step)
+  for i, item in ipairs(selected) do selected[i] = item.key end
+  table.sort(selected)
+  -- Allocate the shared attribution allowance newest first, but fill the
+  -- output in chronological order without a second sort.
+  for index = #selected, 1, -1 do
+    local source = map[selected[index]]
     local row = metrics(source, historyFields)
     row[label] = source[label]
     row.tokenComponentsAvailable = label == "date" and source.tokenComponentsAvailable == true
@@ -215,11 +225,9 @@ local function buckets(raw, label, maximum, step, budget)
       local values, total, truncated = attribution(source[dimension], row.tokenComponentsAvailable, step, budget)
       row[dimension], row[dimension .. "Count"], row[dimension .. "Truncated"] = values, total, truncated
     end
-    rows[#rows + 1] = row
+    rows[index] = row
     checkpoint(step, index)
   end
-  -- Time series are chronological; views can reverse without altering the underlying totals.
-  table.sort(rows, function(a, b) return a[label] < b[label] end)
   return rows, uniqueCount
 end
 function Analytics.history(data, step)

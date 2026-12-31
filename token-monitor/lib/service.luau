@@ -29,6 +29,19 @@ function Service.new(env)
   local function report(kind, phase, failure)
     if env.reportProcessingError then pcall(env.reportProcessingError, kind, phase, failure) end
   end
+  -- Credential reads, retries and paired failures can all change status in
+  -- one callback. Publish the latest state once on a separate native tick.
+  local publishQueued = false
+  local function queuePublish()
+    if not env.defer then publish(); return end
+    if publishQueued then return end
+    publishQueued = true
+    env.defer(function()
+      publishQueued = false
+      local ok, err = pcall(publish)
+      if not ok then report("dashboard", "publish", category(err)) end
+    end)
+  end
   local function decode(contents)
     local ok, result, error = pcall(Json.decode, contents, env.decode, function() coroutine.yield() end)
     if not ok then return nil, "processing_error", category(result) end
@@ -57,7 +70,7 @@ function Service.new(env)
       state.history.status, state.history.error = "error", code
       state.history.cached = state.history.lastSuccess > 0
     end
-    publish()
+    queuePublish()
   end
   -- Noctalia enforces a per-callback CPU budget, so a native callback can be
   -- aborted mid-flight and never settle its ticket. Drop that work instead of
@@ -149,7 +162,7 @@ function Service.new(env)
     state.connection.status = "checking"
     state.connection.discovery = config.credentialFile ~= "" and "manual"
       or (config.autoDiscover and (Credentials.loopback(config.url) and "searching" or "remote") or "disabled")
-    publish()
+    queuePublish()
     local function current(kind) return epoch == generation and targets[kind] == tickets[kind] end
     local function failedTargets(code)
       for kind in pairs(targets) do if current(kind) then fail(kind, code) end end
@@ -202,18 +215,17 @@ function Service.new(env)
               publish()
               step()
               phase = "cache"
+              local previousWarning = state.cacheWarning
               persist(kind)
               busy[kind] = false
-              step()
-              phase = "publish"
-              publish()
+              if state.cacheWarning ~= previousWarning then queuePublish() end
             end, function(failure)
               report(kind, phase, failure)
               if phase == "cache" then
                 state.cacheWarning, busy[kind] = true, false
                 -- The fresh endpoint already validated successfully. Cache failures
                 -- are local persistence problems, not invalid server responses.
-                publish()
+                queuePublish()
               else fail(kind, "processing_error") end
             end)
           end)
@@ -223,9 +235,14 @@ function Service.new(env)
     end
     Credentials.resolve(env, config, function() return epoch == generation end, function(secret, info, error)
       if epoch ~= generation then return end
-      for key, value in pairs(info) do state.connection[key] = value end
-      publish()
-      if error then failedTargets(error) else fetch(secret) end
+      local changed = false
+      for key, value in pairs(info) do
+        if state.connection[key] ~= value then changed = true end
+        state.connection[key] = value
+      end
+      if error then failedTargets(error); return end
+      fetch(secret)
+      if changed then queuePublish() end
     end)
     return true
   end

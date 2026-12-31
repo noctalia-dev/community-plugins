@@ -171,9 +171,17 @@ function Model.cachePayload(providers, step)
   return { limits = { providers = rows } }
 end
 
+-- Anchor both whitespace runs. A lazy capture followed by %s*$ tries the
+-- suffix at every byte of a credentials document on each poll.
+local function trim(value)
+  local first = value:match("^%s*()")
+  local trailing = value:reverse():match("^%s*()") - 1
+  return value:sub(first, #value - trailing)
+end
+
 function Model.origin(value)
   if type(value) ~= "string" then return nil end
-  local cleaned = value:match("^%s*(.-)%s*$"):gsub("/+$", "")
+  local cleaned = trim(value):gsub("/+$", "")
   local scheme, authority = cleaned:match("^(https?)://([^/]+)$")
   if not scheme or authority:find("[%s@?#\\]") then return nil end
   local host, port
@@ -190,7 +198,7 @@ end
 
 function Model.credential(contents, decode)
   if type(contents) ~= "string" or #contents > 65536 then return nil end
-  local secret = contents:match("^%s*(.-)%s*$")
+  local secret = trim(contents)
   if secret:sub(1, 1) == "{" then
     local ok, document = pcall(decode, secret)
     if not ok or type(document) ~= "table" or type(document.credentials) ~= "table"
