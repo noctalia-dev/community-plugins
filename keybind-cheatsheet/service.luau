@@ -1146,82 +1146,127 @@ local function parseUmbrielBindValue(rawValue)
   return nil, false
 end
 
+local function handleUmbrielTomlAssignment(state, activeSection, key, rawValue, line)
+  if activeSection == "include" or activeSection == "include.optional" then
+    local decodedKey = trim(decodeTomlString(key))
+    if decodedKey == "files" and rawValue:sub(1, 1) == "[" and rawValue:sub(-1) == "]" then
+      for _, element in ipairs(splitTomlTopLevel(rawValue:sub(2, -2), ",")) do
+        if element ~= "" then
+          local path = decodeTomlString(element)
+          if path ~= "" then
+            table.insert(state.result.includes, {
+              path = path,
+              optional = activeSection == "include.optional",
+              sourceLine = line,
+            })
+          end
+        end
+      end
+    end
+  elseif activeSection == "general" then
+    if trim(decodeTomlString(key)) == "mod_key" then
+      state.result.modKey = trim(decodeTomlString(rawValue))
+    end
+  elseif activeSection == "keybinds" then
+    local chord = trim(decodeTomlString(key))
+    local action, unbind = parseUmbrielBindValue(rawValue)
+    table.insert(state.result.keybinds, {
+      chord = chord,
+      action = action,
+      unbind = unbind,
+      sourceFile = state.sourceFile,
+      sourceLine = line,
+    })
+  end
+end
+
+local function newUmbrielTomlScanState(content, sourceFile)
+  return {
+    content = content,
+    sourceFile = sourceFile,
+    position = 1,
+    lineNumber = 0,
+    section = "",
+    pendingSection = nil,
+    pendingKey = nil,
+    pendingValue = nil,
+    pendingLine = 0,
+    result = { includes = {}, keybinds = {}, modKey = nil },
+    done = false,
+  }
+end
+
+local function processUmbrielTomlLine(state, rawLine)
+  local line = trim(stripTomlComment(rawLine))
+  if state.pendingKey ~= nil then
+    state.pendingValue = state.pendingValue .. "\n" .. line
+    if tomlValueComplete(state.pendingValue) then
+      handleUmbrielTomlAssignment(state, state.pendingSection, state.pendingKey, trim(state.pendingValue), state.pendingLine)
+      state.pendingSection = nil
+      state.pendingKey = nil
+      state.pendingValue = nil
+    end
+  elseif line ~= "" then
+    local header = line:match("^%[([^%[%]]+)%]$")
+    if header ~= nil then
+      state.section = trim(header)
+    elseif line:match("^%[%[") ~= nil then
+      state.section = ""
+    else
+      local key, value = splitTomlAssignment(line)
+      if key ~= nil and value ~= nil and value ~= "" then
+        if tomlValueComplete(value) then
+          handleUmbrielTomlAssignment(state, state.section, key, value, state.lineNumber)
+        else
+          state.pendingSection = state.section
+          state.pendingKey = key
+          state.pendingValue = value
+          state.pendingLine = state.lineNumber
+        end
+      end
+    end
+  end
+end
+
+local function umbrielTomlScanStep(state, budgetSeconds, maxLines)
+  if state.done then return true end
+  local started = budgetSeconds ~= nil and os.clock() or nil
+  local processed = 0
+  local content = state.content
+  while state.position <= #content do
+    local newline = content:find("\n", state.position, true)
+    local rawLine
+    if newline == nil then
+      rawLine = content:sub(state.position)
+      state.position = #content + 1
+    else
+      rawLine = content:sub(state.position, newline - 1)
+      state.position = newline + 1
+    end
+    if rawLine:sub(-1) == "\r" then
+      rawLine = rawLine:sub(1, -2)
+    end
+    state.lineNumber += 1
+    processUmbrielTomlLine(state, rawLine)
+    processed += 1
+    if started ~= nil then
+      if state.position > #content then
+        state.done = true
+        return true
+      end
+      if processed >= maxLines or os.clock() - started >= budgetSeconds then
+        return false
+      end
+    end
+  end
+  state.done = true
+  return true
+end
+
 local function parseUmbrielTomlFile(content, sourceFile)
-  local result = { includes = {}, keybinds = {}, modKey = nil }
-  local section = ""
-  local pendingSection = nil
-  local pendingKey = nil
-  local pendingValue = nil
-  local pendingLine = 0
-  local lineNumber = 0
-
-  local function handleAssignment(activeSection, key, rawValue, line)
-    if activeSection == "include" or activeSection == "include.optional" then
-      local decodedKey = trim(decodeTomlString(key))
-      if decodedKey == "files" and rawValue:sub(1, 1) == "[" and rawValue:sub(-1) == "]" then
-        for _, element in ipairs(splitTomlTopLevel(rawValue:sub(2, -2), ",")) do
-          if element ~= "" then
-            local path = decodeTomlString(element)
-            if path ~= "" then
-              table.insert(result.includes, {
-                path = path,
-                optional = activeSection == "include.optional",
-                sourceLine = line,
-              })
-            end
-          end
-        end
-      end
-    elseif activeSection == "general" then
-      if trim(decodeTomlString(key)) == "mod_key" then
-        result.modKey = trim(decodeTomlString(rawValue))
-      end
-    elseif activeSection == "keybinds" then
-      local chord = trim(decodeTomlString(key))
-      local action, unbind = parseUmbrielBindValue(rawValue)
-      table.insert(result.keybinds, {
-        chord = chord,
-        action = action,
-        unbind = unbind,
-        sourceFile = sourceFile,
-        sourceLine = line,
-      })
-    end
-  end
-
-  for rawLine in (content .. "\n"):gmatch("(.-)\r?\n") do
-    lineNumber += 1
-    local line = trim(stripTomlComment(rawLine))
-    if pendingKey ~= nil then
-      pendingValue = pendingValue .. "\n" .. line
-      if tomlValueComplete(pendingValue) then
-        handleAssignment(pendingSection, pendingKey, trim(pendingValue), pendingLine)
-        pendingSection = nil
-        pendingKey = nil
-        pendingValue = nil
-      end
-    elseif line ~= "" then
-      local header = line:match("^%[([^%[%]]+)%]$")
-      if header ~= nil then
-        section = trim(header)
-      elseif line:match("^%[%[") ~= nil then
-        section = ""
-      else
-        local key, value = splitTomlAssignment(line)
-        if key ~= nil and value ~= nil and value ~= "" then
-          if tomlValueComplete(value) then
-            handleAssignment(section, key, value, lineNumber)
-          else
-            pendingSection = section
-            pendingKey = key
-            pendingValue = value
-            pendingLine = lineNumber
-          end
-        end
-      end
-    end
-  end
-  return result
+  local state = newUmbrielTomlScanState(content, sourceFile)
+  umbrielTomlScanStep(state, nil)
+  return state.result
 end
 
 local function parseUmbrielConfig(rootPath)
@@ -2213,6 +2258,203 @@ noctalia.state.watch(PARSE_STEP_KEY, function(value)
   parseStep()
 end)
 
+-- Umbriel TOML parsing is staged across state-watch callbacks too: each file
+-- is read in one step, scanned in line slices, and its includes are applied
+-- depth-first before the including file's keybinds.
+local UMBRIEL_STEP_KEY = "keybind-cheatsheet.umbriel-step"
+local UMBRIEL_TOML_SLICE_SECONDS = 0.004
+local UMBRIEL_TOML_MAX_LINES = 200
+local umbrielJob = nil
+local umbrielStepCounter = 0
+
+local function scheduleUmbrielStep()
+  umbrielStepCounter += 1
+  noctalia.state.set(UMBRIEL_STEP_KEY, umbrielStepCounter)
+end
+
+local startUmbrielParse
+
+local function umbrielFrame(path, depth, optional, isRoot)
+  return {
+    path = normalizePath(path),
+    depth = depth,
+    optional = optional == true,
+    isRoot = isRoot == true,
+    stage = "load",
+  }
+end
+
+local function applyUmbrielEntry(job, entry)
+  local key = lower(trim(entry.chord))
+  if entry.unbind then
+    job.entries[key] = nil
+  elseif entry.action ~= nil and entry.action ~= "" then
+    if job.entries[key] == nil then table.insert(job.order, key) end
+    job.entries[key] = entry
+  end
+end
+
+local function finishUmbrielJob(job)
+  local context = job.context
+  if not context.rootRead and not job.retried then
+    startUmbrielParse(job.generation, job.request, true)
+    return
+  end
+  umbrielJob = nil
+  noctalia.state.set(UMBRIEL_STEP_KEY, nil)
+  if context.rootRead then
+    for _, cacheKey in ipairs(job.order) do
+      local entry = job.entries[cacheKey]
+      if entry ~= nil then
+        local submap, modifiers, key = parseUmbrielChord(entry.chord, job.modKey)
+        if key ~= nil and entry.action ~= nil and entry.action ~= "" then
+          addBinding(context.bindings, {
+            compositor = "umbriel",
+            bindingType = "bind",
+            modifiers = modifiers or {},
+            key = key,
+            action = entry.action,
+            description = "",
+            category = umbrielCategoryFor(entry.action, submap),
+            sourceFile = entry.sourceFile,
+            sourceLine = entry.sourceLine,
+            submap = submap or "",
+          })
+        end
+      end
+    end
+  else
+    noctalia.log("Keybind cheatsheet could not read " .. expandEnvironment(job.request.root)
+      .. ": " .. table.concat(context.warnings, "; "))
+  end
+  finishRefresh(job.generation, job.request, context.bindings, context.warnings, configReadError(context), context)
+end
+
+startUmbrielParse = function(generation, request, retried)
+  umbrielJob = {
+    generation = generation,
+    request = request,
+    root = normalizePath(expandEnvironment(request.root)),
+    retried = retried == true,
+    context = {
+      bindings = {},
+      warnings = {},
+      visited = {},
+      fileCount = 0,
+      rootRead = false,
+      sources = {},
+      globs = {},
+    },
+    entries = {},
+    order = {},
+    modKey = "Super",
+    frames = {},
+  }
+  table.insert(umbrielJob.frames, umbrielFrame(umbrielJob.root, 0, false, true))
+  scheduleUmbrielStep()
+end
+
+local function umbrielStep()
+  local job = umbrielJob
+  if job == nil then return end
+  if job.generation ~= refreshGeneration then
+    umbrielJob = nil
+    noctalia.state.set(UMBRIEL_STEP_KEY, nil)
+    return
+  end
+  local frames = job.frames
+  local frame = frames[#frames]
+  if frame == nil then
+    finishUmbrielJob(job)
+    return
+  end
+  local context = job.context
+
+  if frame.stage == "load" then
+    if frame.depth > MAX_PARSE_DEPTH then
+      table.insert(context.warnings, "Umbriel include depth exceeded at " .. frame.path)
+      table.remove(frames)
+      scheduleUmbrielStep()
+      return
+    end
+    if context.fileCount >= MAX_PARSE_FILES then
+      table.insert(context.warnings, "Umbriel file limit reached at " .. frame.path)
+      table.remove(frames)
+      scheduleUmbrielStep()
+      return
+    end
+    if context.visited[frame.path] then
+      table.remove(frames)
+      scheduleUmbrielStep()
+      return
+    end
+    context.visited[frame.path] = true
+    context.fileCount += 1
+    local content, err = noctalia.readFile(frame.path)
+    if content == nil then
+      if not frame.optional then
+        table.insert(context.warnings, err or ("Could not read " .. frame.path))
+      end
+      table.remove(frames)
+      scheduleUmbrielStep()
+      return
+    end
+    local info = noctalia.fileInfo(frame.path)
+    if info ~= nil then
+      table.insert(context.sources, { path = frame.path, size = info.size, mtime = info.mtime })
+    end
+    if frame.isRoot then context.rootRead = true end
+    frame.scan = newUmbrielTomlScanState(content, frame.path)
+    frame.stage = "scan"
+    scheduleUmbrielStep()
+    return
+  end
+
+  if frame.stage == "scan" then
+    if not umbrielTomlScanStep(frame.scan, UMBRIEL_TOML_SLICE_SECONDS, UMBRIEL_TOML_MAX_LINES) then
+      scheduleUmbrielStep()
+      return
+    end
+    frame.parsed = frame.scan.result
+    frame.scan = nil
+    frame.includeIndex = 1
+    frame.stage = "includes"
+    scheduleUmbrielStep()
+    return
+  end
+
+  if frame.stage == "includes" then
+    local includes = frame.parsed.includes
+    if frame.includeIndex <= #includes then
+      local include = includes[frame.includeIndex]
+      frame.includeIndex += 1
+      table.insert(frames, umbrielFrame(resolvePath(include.path, frame.path), frame.depth + 1, include.optional == true, false))
+    else
+      frame.stage = "apply"
+    end
+    scheduleUmbrielStep()
+    return
+  end
+
+  if frame.stage == "apply" then
+    local parsed = frame.parsed
+    if parsed.modKey ~= nil and parsed.modKey ~= "" then
+      job.modKey = parsed.modKey
+    end
+    for _, entry in ipairs(parsed.keybinds) do
+      applyUmbrielEntry(job, entry)
+    end
+    table.remove(frames)
+    scheduleUmbrielStep()
+    return
+  end
+end
+
+noctalia.state.watch(UMBRIEL_STEP_KEY, function(value)
+  if tonumber(value) ~= umbrielStepCounter then return end
+  umbrielStep()
+end)
+
 -- The Hyprland Lua refresh is staged across several state-watch callbacks:
 -- one ~25 ms Luau CPU budget cannot cover decoding the full `hyprctl binds -j`
 -- payload, building every binding, running the Lua category scan, categorizing,
@@ -2375,8 +2617,7 @@ local function performRefresh(generation, request)
     local context = readConfig(request.root, parseHyprContent)
     finishRefresh(generation, request, context.bindings, context.warnings, configReadError(context), context)
   elseif request.parser == "umbriel" then
-    local context = parseUmbrielConfig(request.root)
-    finishRefresh(generation, request, context.bindings, context.warnings, configReadError(context), context)
+    startUmbrielParse(generation, request)
   else
     finishRefresh(generation, request, {}, {}, tr("unsupported"), nil)
   end
