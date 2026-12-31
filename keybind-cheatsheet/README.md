@@ -77,7 +77,8 @@ Mod+F1 { spawn "noctalia" "msg" "panel-toggle" "kenn/keybind-cheatsheet:cheatshe
 ```
 
 Type in the search field to filter by key, description, action, or category.
-Use the header pencil to enter edit mode. Edit mode keeps hidden bindings
+Multiple words must all match, and each word falls back to a fuzzy subsequence
+match (`mori` matches `Move window right`). Use the header pencil to enter edit mode. Edit mode keeps hidden bindings
 visible with muted content while descriptions and visibility are changed with
 the row's pencil and eye buttons; leaving edit mode applies those visibility
 choices to the main keymap. The palette button opens key-color controls with

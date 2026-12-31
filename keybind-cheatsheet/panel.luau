@@ -540,9 +540,34 @@ local function cachedCategory(binding)
   return cached
 end
 
+local cachedQueryText = nil
+local cachedQueryTokens = {}
+
+local function queryTokens()
+  local text = lower(trim(query))
+  if text == cachedQueryText then return cachedQueryTokens end
+  local tokens = {}
+  for token in text:gmatch("%S+") do
+    table.insert(tokens, token)
+  end
+  cachedQueryText = text
+  cachedQueryTokens = tokens
+  return tokens
+end
+
+local function isSubsequence(needle, haystack)
+  local from = 1
+  for index = 1, #needle do
+    local found = haystack:find(needle:sub(index, index), from, true)
+    if found == nil then return false end
+    from = found + 1
+  end
+  return true
+end
+
 local function bindingMatches(binding)
-  local needle = lower(trim(query))
-  if needle == "" then return true end
+  local tokens = queryTokens()
+  if #tokens == 0 then return true end
   local haystack = haystackCache[binding.id]
   if haystack == nil then
     haystack = lower(table.concat({
@@ -555,7 +580,12 @@ local function bindingMatches(binding)
     }, " "))
     haystackCache[binding.id] = haystack
   end
-  return haystack:find(needle, 1, true) ~= nil
+  for _, token in ipairs(tokens) do
+    if haystack:find(token, 1, true) == nil and not isSubsequence(token, haystack) then
+      return false
+    end
+  end
+  return true
 end
 
 local CATEGORY_PRIORITIES = {
