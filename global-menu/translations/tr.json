@@ -1,0 +1,41 @@
+{
+  "settings": {
+    "bar_max_width": {
+      "description": "Uygulama adı ve menü başlıkları için en fazla genişlik (piksel). Sığmayan başlıklar » düğmesinin altına taşınır. 0, ekran genişliğinin yarısını kullanır.",
+      "label": "Menü çubuğu genişliği"
+    },
+    "fallback_menus": {
+      "description": "Uygulama hiçbir menü sunmadığında pencere ve oturum işlemlerini gösterir.",
+      "label": "Yedek menüler"
+    },
+    "highlight_color": {
+      "description": "Açık menünün başlığı ve üzerine gelinen veya seçilen satır için kullanılan tema rengi.",
+      "label": "Vurgu rengi",
+      "option": {
+        "primary": "Birincil",
+        "secondary": "İkincil",
+        "tertiary": "Üçüncül"
+      }
+    },
+    "highlight_style": {
+      "description": "Ton, vurguyu hafifçe renklendirir. Dolu, arka planı tamamen renklendirir ve metni zıt renge dönüştürür.",
+      "label": "Vurgu biçimi",
+      "option": {
+        "solid": "Dolu",
+        "tint": "Ton"
+      }
+    },
+    "max_menus": {
+      "description": "Çubukta gösterilecek en fazla ana menü sayısı. 0 tüm menüleri gösterir.",
+      "label": "Çubuktaki menü sayısı"
+    },
+    "shortcut_menus": {
+      "description": "Menü sunmayan uygulamalar için hazır kısayol menülerini gösterir. Bir öğeye tıklamak kısayolunu pencereye gönderir (wtype gerekir).",
+      "label": "Kısayol menüleri"
+    },
+    "show_app_name": {
+      "description": "Odaktaki uygulamanın adını menülerinden önce gösterir.",
+      "label": "Uygulama adını göster"
+    }
+  }
+}
