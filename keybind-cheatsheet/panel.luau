@@ -681,9 +681,11 @@ local function visibleGroups()
       local category = cachedCategory(binding)
       local group = byName[category]
       if group == nil then
-        group = { name = category, bindings = {}, sourceOrder = #groups + 1, order = 0, weight = 1 }
+        group = { name = category, bindings = {}, sourceOrder = #groups + 1, order = 0, weight = 1, categoryOrder = binding.categoryOrder }
         byName[category] = group
         table.insert(groups, group)
+      elseif group.categoryOrder == nil and binding.categoryOrder ~= nil then
+        group.categoryOrder = binding.categoryOrder
       end
       binding.displayIndex = index
       table.insert(group.bindings, binding)
@@ -697,6 +699,13 @@ local function visibleGroups()
     end
   end
   table.sort(groups, function(a, b)
+    if a.categoryOrder ~= nil or b.categoryOrder ~= nil then
+      if a.categoryOrder ~= nil and b.categoryOrder ~= nil then
+        if a.categoryOrder ~= b.categoryOrder then return a.categoryOrder < b.categoryOrder end
+      else
+        return a.categoryOrder ~= nil
+      end
+    end
     local left = categoryPriority(a.name)
     local right = categoryPriority(b.name)
     if left ~= right then return left < right end

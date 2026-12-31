@@ -115,7 +115,9 @@ Mod+T hotkey-overlay-title="Terminal" { spawn "foot"; }
 
 Hyprland Lua category scanning recognizes `-- 1. Applications` headings and
 literal `description` or `desc` fields. Concatenated descriptions such as
-`"Workspace " .. i` are treated as prefixes.
+`"Workspace " .. i` are treated as prefixes. Numbered category headings such as
+`-- 3. My Category` keep that numeric order in the panel; unnumbered categories
+use the built-in priority order.
 A `--` inside a string literal (`exec_cmd("tool --flag")`) is not a comment,
 so the description after it is still read.
 
@@ -124,7 +126,9 @@ category, descriptions equal once their digits are normalised, keys all digits
 or all F-keys — renders as one row (`Focus workspace N` on `1-0`,
 `Focus display N` on `F1-F3`) unless `merge_sequential` is off. Edit mode
 always lists every bind. Pointer buttons show by name (`LMB`, `RMB`, `MMB`,
-side and back/forward) rather than by evdev code.
+side and back/forward) rather than by evdev code. Modifier pills use the same
+canonical order across parsers (`SUPER`, `CTRL`, `SHIFT`, `ALT`, then extended
+modifiers).
 
 Fcitx5 hotkeys are virtual bindings: they are not in the compositor config and
 cannot be changed through the cheatsheet. The trigger description names the

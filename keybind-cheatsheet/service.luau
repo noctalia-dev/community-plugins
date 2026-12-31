@@ -415,6 +415,7 @@ local function parseMangoContent(content, sourceFile, context)
   if not hasBindings and not hasSources then return {} end
 
   local category = ""
+  local categoryOrder = nil
   local includes = {}
   local lineNumber = 0
   for rawLine in (content .. "\n"):gmatch("(.-)\r?\n") do
@@ -432,7 +433,10 @@ local function parseMangoContent(content, sourceFile, context)
       elseif startsWith(line, "#") then
         if hasBindings then
           local heading = mangoCategoryFromComment(line)
-          if heading ~= nil then category = heading end
+          if heading ~= nil then
+            category = heading
+            categoryOrder = tonumber(line:match("^#+%s*(%d+)%."))
+          end
         end
       elseif hasBindings and line:find("bind", 1, true) ~= nil then
         local clean, description = extractTrailingDescription(line)
@@ -469,6 +473,7 @@ local function parseMangoContent(content, sourceFile, context)
               action = trim(command .. " " .. parameters),
               description = description,
               category = category,
+              categoryOrder = categoryOrder,
               sourceFile = sourceFile,
               sourceLine = lineNumber,
             })
@@ -482,6 +487,7 @@ end
 
 local function parseHyprContent(content, sourceFile, context)
   local category = ""
+  local categoryOrder = nil
   local includes = {}
   local lineNumber = 0
   for rawLine in (content .. "\n"):gmatch("(.-)\r?\n") do
@@ -490,13 +496,14 @@ local function parseHyprContent(content, sourceFile, context)
     if line ~= "" then
       local variable, value = line:match("^%$([%w_]+)%s*=%s*(.-)%s*$")
       local sourcePath = line:match("^source%s*=%s*(.-)%s*$")
-      local numberedCategory = line:match("^#%s*%d+%.%s*(.-)%s*$")
+      local categoryNumber, numberedCategory = line:match("^#%s*(%d+)%.%s*(.-)%s*$")
       if variable ~= nil then
         context.variables[variable] = value
       elseif sourcePath ~= nil then
         table.insert(includes, { path = expandHyprVariables(sourcePath, context.variables), optional = false })
       elseif numberedCategory ~= nil and numberedCategory ~= "" then
         category = numberedCategory
+        categoryOrder = tonumber(categoryNumber)
       else
         local clean, description = extractTrailingDescription(line)
         local directive, body = clean:match("^(bind[%a]*)%s*=%s*(.*)$")
@@ -513,6 +520,7 @@ local function parseHyprContent(content, sourceFile, context)
               action = trim(dispatcher .. " " .. (fields[4] or "")),
               description = description,
               category = category,
+              categoryOrder = categoryOrder,
               sourceFile = sourceFile,
               sourceLine = lineNumber,
             })
@@ -1012,15 +1020,17 @@ end
 
 local function scanHyprLuaContent(content, sourceFile, context)
   local category = ""
+  local categoryOrder = nil
   local includes = {}
   local pendingDescription = false
 
   for rawLine in content:gmatch("[^\r\n]+") do
     local commentIndex = luaCommentStart(rawLine)
     if commentIndex ~= nil then
-      local heading = rawLine:match("^%s*%-%-%s*%d+%.%s*(.-)%s*$")
+      local categoryNumber, heading = rawLine:match("^%s*%-%-%s*(%d+)%.%s*(.-)%s*$")
       if heading ~= nil and heading ~= "" then
         category = heading
+        categoryOrder = tonumber(categoryNumber)
       end
     end
 
@@ -1060,10 +1070,10 @@ local function scanHyprLuaContent(content, sourceFile, context)
           local kind = hasConcat and "prefix" or "exact"
           local cat = category ~= "" and category or "Other"
 
-          table.insert(context.rules, { kind = kind, value = combined, category = cat })
+          table.insert(context.rules, { kind = kind, value = combined, category = cat, order = categoryOrder })
           for _, piece in ipairs(nonEmpty) do
             if piece ~= combined then
-              table.insert(context.rules, { kind = "exact", value = piece, category = cat })
+              table.insert(context.rules, { kind = "exact", value = piece, category = cat, order = categoryOrder })
             end
           end
         elseif rhs ~= nil and #literals == 0 then
@@ -1124,19 +1134,19 @@ end
 local function categoryFromHyprRules(description, rules)
   for _, rule in ipairs(rules) do
     if rule.kind == "exact" and description == rule.value then
-      return rule.category
+      return rule.category, rule.order
     end
   end
   for _, rule in ipairs(rules) do
     if rule.kind == "prefix" and startsWith(description, rule.value) then
-      return rule.category
+      return rule.category, rule.order
     end
   end
-  return "Other"
+  return "Other", nil
 end
 
 local function modifiersFromMask(mask)
-  local result = {}
+  local present = {}
   local bits = {
     { 1, "SHIFT" },
     { 4, "CTRL" },
@@ -1149,8 +1159,12 @@ local function modifiersFromMask(mask)
   mask = tonumber(mask) or 0
   for _, entry in ipairs(bits) do
     if math.floor(mask / entry[1]) % 2 == 1 then
-      table.insert(result, entry[2])
+      present[entry[2]] = true
     end
+  end
+  local result = {}
+  for _, name in ipairs(MODIFIER_ORDER) do
+    if present[name] then table.insert(result, name) end
   end
   return result
 end
@@ -1196,7 +1210,13 @@ local function parseHyprJson(raw, rules)
   for _, entry in ipairs(decoded) do
     local binding = hyprBindingFromEntry(entry)
     if binding ~= nil then
-      binding.category = binding.description ~= "" and categoryFromHyprRules(binding.description, rules) or ""
+      if binding.description ~= "" then
+        local category, categoryOrder = categoryFromHyprRules(binding.description, rules)
+        binding.category = category
+        binding.categoryOrder = categoryOrder
+      else
+        binding.category = ""
+      end
       binding.baseCategory = binding.category
       table.insert(result, binding)
     end
@@ -1289,6 +1309,7 @@ local function normalizedCache(decoded)
       action = item.action,
       description = type(item.description) == "string" and item.description or "",
       category = type(item.category) == "string" and item.category or "",
+      categoryOrder = tonumber(item.categoryOrder),
       sourceFile = type(item.sourceFile) == "string" and item.sourceFile or "",
       sourceLine = tonumber(item.sourceLine) or 0,
       submap = type(item.submap) == "string" and item.submap or "",
@@ -1340,6 +1361,7 @@ local function cachedBindingValue(binding)
     action = binding.action,
     description = binding.description,
     category = binding.baseCategory or binding.category,
+    categoryOrder = binding.categoryOrder,
     sourceFile = binding.sourceFile,
     sourceLine = binding.sourceLine,
     submap = binding.submap,
@@ -1929,7 +1951,9 @@ local function hyprStep(value)
     while job.index <= limit do
       local binding = bindings[job.index]
       if binding ~= nil and binding.description ~= "" then
-        binding.category = categoryFromHyprRules(binding.description, job.scan.rules)
+        local category, categoryOrder = categoryFromHyprRules(binding.description, job.scan.rules)
+        binding.category = category
+        binding.categoryOrder = categoryOrder
         binding.baseCategory = binding.category
       end
       job.index += 1
