@@ -103,16 +103,20 @@ local function truncateUtf8(value, limit)
   return value:sub(1, nextByte - 1)
 end
 
-local function collapseWhitespace(value, maxInput)
-  -- Cap input before collapsing; callers truncate output to ~140-180 chars.
-  value = tostring(value or "")
-  if #value > maxInput then value = truncateUtf8(value, maxInput) end
-  value = value:gsub("%s+", " ")
-  -- Every whitespace run is now one ASCII space. Avoid a second pattern
-  -- search (and its backtracking) over multibyte comment/release text.
-  local first = value:byte(1) == 32 and 2 or 1
-  local last = value:byte(-1) == 32 and #value - 1 or #value
-  return value:sub(first, last)
+local function collapseWhitespace(value, limit)
+  -- Only the visible prefix and one overflow byte affect the subtitle.
+  -- Consume whole words instead of matching whitespace at every comment byte.
+  value = truncateUtf8(tostring(value or ""), 2000)
+  local words, size = {}, 0
+  -- Skip each whitespace run as a unit, including leading indentation.
+  local first = value:match("^%s*()")
+  for word in value:sub(first):gmatch("(%S+)%s*") do
+    if size > 0 then size += 1 end
+    size += #word
+    words[#words + 1] = word
+    if size > limit then break end
+  end
+  return table.concat(words, " ")
 end
 
 function Data.starredReleaseFeed(raw)
@@ -122,7 +126,7 @@ function Data.starredReleaseFeed(raw)
     local owner = item.owner or {}
     local release = item.releases and item.releases.nodes and item.releases.nodes[1]
     if type(release) == "table" and release.url then
-      local description = collapseWhitespace(release.description, 2000)
+      local description = collapseWhitespace(release.description, 180)
       local releaseName = release.name or release.tagName or ""
       local summary = description ~= "" and (releaseName .. " — " .. description) or releaseName
       if #summary > 180 then summary = truncateUtf8(summary, 177) .. "..." end
@@ -303,7 +307,7 @@ local function eventSummary(raw)
   end
   summary = summary or comment.body or pullRequest.title or issue.title or release.name or release.tag_name
     or page.title or commit.message or fork.full_name or member.login or payload.ref or payload.action or ""
-  summary = collapseWhitespace(summary, 2000)
+  summary = collapseWhitespace(summary, 140)
   if #summary > 140 then summary = truncateUtf8(summary, 137) .. "..." end
   return summary, summaryKey, summaryArgs
 end
