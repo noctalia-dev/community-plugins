@@ -37,7 +37,8 @@
         "auto": "Automatic",
         "hyprland": "Hyprland",
         "mango": "Mango",
-        "niri": "Niri"
+        "niri": "Niri",
+        "umbriel": "Umbriel"
       }
     },
     "glyph": {
@@ -84,6 +85,10 @@
     "show_undescribed": {
       "description": "Put bindings without descriptions in a separate section.",
       "label": "Show undescribed bindings"
+    },
+    "umbriel_config": {
+      "description": "Main Umbriel TOML configuration file. Include files are followed.",
+      "label": "Umbriel config"
     }
   },
   "show_binding": "Show binding",

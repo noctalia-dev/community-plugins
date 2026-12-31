@@ -162,6 +162,15 @@ local KEY_LABELS = {
   btn_middle = "Mouse Middle",
   btn_side = "Mouse Side",
   btn_extra = "Mouse Extra",
+  mouseleft = "Mouse Left",
+  mouseright = "Mouse Right",
+  mousemiddle = "Mouse Middle",
+  mouseback = "Mouse Back",
+  mouseforward = "Mouse Forward",
+  wheelup = "Wheel Up",
+  wheeldown = "Wheel Down",
+  wheelleft = "Wheel Left",
+  wheelright = "Wheel Right",
 }
 
 local MOUSE_BUTTONS = {
@@ -676,7 +685,7 @@ local function visibleGroups()
   local byName = {}
   for index, binding in ipairs(bindings) do
     local hidden = preferences.hidden[binding.id] == true
-    local undescribed = authoredDescription(binding) == "" and binding.compositor ~= "niri"
+    local undescribed = authoredDescription(binding) == "" and binding.compositor ~= "niri" and binding.compositor ~= "umbriel"
     if bindingAvailableInView(hidden, undescribed, managing, showUndescribed) and bindingMatches(binding) then
       local category = cachedCategory(binding)
       local group = byName[category]
@@ -948,7 +957,8 @@ local function renderHeader()
   end)
   local title = tr("title")
   if currentCompositor ~= "" then
-    title = (currentCompositor == "mango" and "Mango" or (currentCompositor == "niri" and "Niri" or "Hyprland")) .. " Keymap"
+    local compositorNames = { mango = "Mango", niri = "Niri", umbriel = "Umbriel" }
+    title = (compositorNames[currentCompositor] or "Hyprland") .. " Keymap"
   end
   local children = {
     ui.row({ minWidth = 230, gap = 7, align = "center", flexGrow = 1 }, {

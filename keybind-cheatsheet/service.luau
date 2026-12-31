@@ -938,6 +938,384 @@ local function readConfig(rootPath, parser)
   return context
 end
 
+-- ── Umbriel TOML config ─────────────────────────────────────────────────────
+-- Umbriel stores keybinds in a TOML `[keybinds]` table and splits configs
+-- with `[include]` / `[include.optional]`. Included files are applied first,
+-- and the including file is applied last, so later entries override earlier
+-- ones and `"unbind"` removes an inherited chord.
+
+local function stripTomlComment(line)
+  local quote = nil
+  local index = 1
+  while index <= #line do
+    local char = line:sub(index, index)
+    if quote == "\"" then
+      if char == "\\" then
+        index += 1
+      elseif char == "\"" then
+        quote = nil
+      end
+    elseif quote == "'" then
+      if char == "'" then quote = nil end
+    elseif char == "\"" or char == "'" then
+      quote = char
+    elseif char == "#" then
+      return line:sub(1, index - 1)
+    end
+    index += 1
+  end
+  return line
+end
+
+local function splitTomlAssignment(line)
+  local quote = nil
+  local index = 1
+  while index <= #line do
+    local char = line:sub(index, index)
+    if quote == "\"" then
+      if char == "\\" then
+        index += 1
+      elseif char == "\"" then
+        quote = nil
+      end
+    elseif quote == "'" then
+      if char == "'" then quote = nil end
+    elseif char == "\"" or char == "'" then
+      quote = char
+    elseif char == "=" then
+      return trim(line:sub(1, index - 1)), trim(line:sub(index + 1))
+    end
+    index += 1
+  end
+  return nil, nil
+end
+
+local function decodeTomlString(raw)
+  local value = trim(raw)
+  local first = value:sub(1, 1)
+  local last = value:sub(-1)
+  if first == "\"" and last == "\"" and #value >= 2 then
+    local out = {}
+    local index = 2
+    local stop = #value - 1
+    local escapes = { n = "\n", t = "\t", r = "\r", ["\\"] = "\\", ["\""] = "\"", ["'"] = "'" }
+    while index <= stop do
+      local char = value:sub(index, index)
+      if char == "\\" and index < stop then
+        local escaped = value:sub(index + 1, index + 1)
+        table.insert(out, escapes[escaped] or escaped)
+        index += 2
+      else
+        table.insert(out, char)
+        index += 1
+      end
+    end
+    return table.concat(out)
+  end
+  if first == "'" and last == "'" and #value >= 2 then
+    return value:sub(2, -2)
+  end
+  return value
+end
+
+local function splitTomlTopLevel(text, separator)
+  local parts = {}
+  local start = 1
+  local depth = 0
+  local quote = nil
+  local index = 1
+  while index <= #text do
+    local char = text:sub(index, index)
+    if quote == "\"" then
+      if char == "\\" then
+        index += 1
+      elseif char == "\"" then
+        quote = nil
+      end
+    elseif quote == "'" then
+      if char == "'" then quote = nil end
+    elseif char == "\"" or char == "'" then
+      quote = char
+    elseif char == "[" or char == "{" then
+      depth += 1
+    elseif char == "]" or char == "}" then
+      depth -= 1
+    elseif char == separator and depth == 0 then
+      table.insert(parts, trim(text:sub(start, index - 1)))
+      start = index + 1
+    end
+    index += 1
+  end
+  table.insert(parts, trim(text:sub(start)))
+  return parts
+end
+
+local function tomlValueComplete(value)
+  local depth = 0
+  local quote = nil
+  local index = 1
+  while index <= #value do
+    local char = value:sub(index, index)
+    if quote == "\"" then
+      if char == "\\" then
+        index += 1
+      elseif char == "\"" then
+        quote = nil
+      end
+    elseif quote == "'" then
+      if char == "'" then quote = nil end
+    elseif char == "\"" or char == "'" then
+      quote = char
+    elseif char == "[" or char == "{" then
+      depth += 1
+    elseif char == "]" or char == "}" then
+      depth -= 1
+    end
+    index += 1
+  end
+  return quote == nil and depth <= 0
+end
+
+local function umbrielCategoryFor(action, submap)
+  if submap ~= nil and submap ~= "" then
+    return "Submap: " .. submap
+  end
+  local command = lower(trim(action or "")):match("^(%S+)") or ""
+  command = command:gsub("%-", "_")
+  if command == "spawn" or command == "spawn_floating" then return "Applications" end
+  if startsWith(command, "workspace_") then return "Workspace" end
+  if startsWith(command, "window_") then return "Window Management" end
+  if startsWith(command, "column_") then return "Column Navigation" end
+  if startsWith(command, "layout_") then return "Layout" end
+  if startsWith(command, "output_") then return "Outputs" end
+  if startsWith(command, "overview_") or command == "spread" then return "Overview" end
+  if startsWith(command, "screenshot_") then return "Screenshots" end
+  if startsWith(command, "session_") then return "System" end
+  if startsWith(command, "submap") then return "Submaps" end
+  if startsWith(command, "effect_") then return "Effects" end
+  if startsWith(command, "cursor_") or startsWith(command, "pointer_") then return "Mouse" end
+  return "Other"
+end
+
+local function parseUmbrielChord(rawChord, modKey)
+  local raw = trim(rawChord)
+  local submap = ""
+  local prefix, rest = raw:match("^submap%[([^%]]+)%],%s*(.+)$")
+  if prefix ~= nil then
+    submap = trim(prefix)
+    raw = trim(rest)
+  end
+  local parts = {}
+  for part in raw:gmatch("[^+]+") do
+    local cleaned = trim(part)
+    if cleaned ~= "" then table.insert(parts, cleaned) end
+  end
+  if #parts == 0 then return nil, nil, nil end
+  local key = table.remove(parts)
+  local modifierParts = {}
+  for _, part in ipairs(parts) do
+    if lower(part) == "mod" then part = modKey end
+    table.insert(modifierParts, part)
+  end
+  return submap, normalizeModifiers(table.concat(modifierParts, " "), {}), key
+end
+
+local function parseUmbrielBindValue(rawValue)
+  local value = trim(rawValue)
+  if value == "" then return nil, false end
+  if value:sub(1, 1) == "\"" or value:sub(1, 1) == "'" then
+    local action = trim(decodeTomlString(value))
+    if action == "unbind" then return nil, true end
+    return action, false
+  end
+  if value:sub(1, 1) == "{" then
+    local inner = trim(value:sub(2, -2))
+    local fields = {}
+    for _, part in ipairs(splitTomlTopLevel(inner, ",")) do
+      local key, fieldValue = splitTomlAssignment(part)
+      if key ~= nil and fieldValue ~= nil then
+        local fieldName = trim(decodeTomlString(key))
+        fields[fieldName] = trim(decodeTomlString(fieldValue))
+      end
+    end
+    local action = fields.action
+    if action == nil or action == "" then action = fields.release end
+    if action == nil or action == "" then return nil, false end
+    return trim(action), false
+  end
+  return nil, false
+end
+
+local function parseUmbrielTomlFile(content, sourceFile)
+  local result = { includes = {}, keybinds = {}, modKey = nil }
+  local section = ""
+  local pendingSection = nil
+  local pendingKey = nil
+  local pendingValue = nil
+  local pendingLine = 0
+  local lineNumber = 0
+
+  local function handleAssignment(activeSection, key, rawValue, line)
+    if activeSection == "include" or activeSection == "include.optional" then
+      local decodedKey = trim(decodeTomlString(key))
+      if decodedKey == "files" and rawValue:sub(1, 1) == "[" and rawValue:sub(-1) == "]" then
+        for _, element in ipairs(splitTomlTopLevel(rawValue:sub(2, -2), ",")) do
+          if element ~= "" then
+            local path = decodeTomlString(element)
+            if path ~= "" then
+              table.insert(result.includes, {
+                path = path,
+                optional = activeSection == "include.optional",
+                sourceLine = line,
+              })
+            end
+          end
+        end
+      end
+    elseif activeSection == "general" then
+      if trim(decodeTomlString(key)) == "mod_key" then
+        result.modKey = trim(decodeTomlString(rawValue))
+      end
+    elseif activeSection == "keybinds" then
+      local chord = trim(decodeTomlString(key))
+      local action, unbind = parseUmbrielBindValue(rawValue)
+      table.insert(result.keybinds, {
+        chord = chord,
+        action = action,
+        unbind = unbind,
+        sourceFile = sourceFile,
+        sourceLine = line,
+      })
+    end
+  end
+
+  for rawLine in (content .. "\n"):gmatch("(.-)\r?\n") do
+    lineNumber += 1
+    local line = trim(stripTomlComment(rawLine))
+    if pendingKey ~= nil then
+      pendingValue = pendingValue .. "\n" .. line
+      if tomlValueComplete(pendingValue) then
+        handleAssignment(pendingSection, pendingKey, trim(pendingValue), pendingLine)
+        pendingSection = nil
+        pendingKey = nil
+        pendingValue = nil
+      end
+    elseif line ~= "" then
+      local header = line:match("^%[([^%[%]]+)%]$")
+      if header ~= nil then
+        section = trim(header)
+      elseif line:match("^%[%[") ~= nil then
+        section = ""
+      else
+        local key, value = splitTomlAssignment(line)
+        if key ~= nil and value ~= nil and value ~= "" then
+          if tomlValueComplete(value) then
+            handleAssignment(section, key, value, lineNumber)
+          else
+            pendingSection = section
+            pendingKey = key
+            pendingValue = value
+            pendingLine = lineNumber
+          end
+        end
+      end
+    end
+  end
+  return result
+end
+
+local function parseUmbrielConfig(rootPath)
+  local root = normalizePath(expandEnvironment(rootPath))
+  local lastContext = nil
+  for _ = 1, 2 do
+    local context = {
+      bindings = {},
+      warnings = {},
+      visited = {},
+      fileCount = 0,
+      rootRead = false,
+      sources = {},
+      globs = {},
+    }
+    local entries = {}
+    local order = {}
+    local modKey = "Super"
+
+    local applyFile
+    applyFile = function(path, depth, optional)
+      if depth > MAX_PARSE_DEPTH then
+        table.insert(context.warnings, "Umbriel include depth exceeded at " .. path)
+        return
+      end
+      if context.fileCount >= MAX_PARSE_FILES then
+        table.insert(context.warnings, "Umbriel file limit reached at " .. path)
+        return
+      end
+      path = normalizePath(path)
+      if context.visited[path] then return end
+      context.visited[path] = true
+      context.fileCount += 1
+      local content, err = noctalia.readFile(path)
+      if content == nil then
+        if not optional then
+          table.insert(context.warnings, err or ("Could not read " .. path))
+        end
+        return
+      end
+      local info = noctalia.fileInfo(path)
+      if info ~= nil then
+        table.insert(context.sources, { path = path, size = info.size, mtime = info.mtime })
+      end
+      if path == root then context.rootRead = true end
+      local parsed = parseUmbrielTomlFile(content, path)
+      for _, include in ipairs(parsed.includes) do
+        applyFile(resolvePath(include.path, path), depth + 1, include.optional == true)
+      end
+      if parsed.modKey ~= nil and parsed.modKey ~= "" then
+        modKey = parsed.modKey
+      end
+      for _, entry in ipairs(parsed.keybinds) do
+        local key = lower(trim(entry.chord))
+        if entry.unbind then
+          entries[key] = nil
+        elseif entry.action ~= nil and entry.action ~= "" then
+          if entries[key] == nil then table.insert(order, key) end
+          entries[key] = entry
+        end
+      end
+    end
+
+    applyFile(root, 0, false)
+    if context.rootRead then
+      for _, cacheKey in ipairs(order) do
+        local entry = entries[cacheKey]
+        if entry ~= nil then
+          local submap, modifiers, key = parseUmbrielChord(entry.chord, modKey)
+          if key ~= nil and entry.action ~= nil and entry.action ~= "" then
+            addBinding(context.bindings, {
+              compositor = "umbriel",
+              bindingType = "bind",
+              modifiers = modifiers or {},
+              key = key,
+              action = entry.action,
+              description = "",
+              category = umbrielCategoryFor(entry.action, submap),
+              sourceFile = entry.sourceFile,
+              sourceLine = entry.sourceLine,
+              submap = submap or "",
+            })
+          end
+        end
+      end
+      return context
+    end
+    lastContext = context
+  end
+  noctalia.log("Keybind cheatsheet could not read " .. expandEnvironment(rootPath)
+    .. ": " .. table.concat(lastContext ~= nil and lastContext.warnings or {}, "; "))
+  return lastContext
+end
+
 local function extractLuaStringLiterals(expr)
   local literals = {}
   local index = 1
@@ -1217,11 +1595,13 @@ local function detectCompositor()
   if desktop:find("mango", 1, true) ~= nil then return "mango" end
   if desktop:find("hyprland", 1, true) ~= nil then return "hyprland" end
   if desktop:find("niri", 1, true) ~= nil then return "niri" end
+  if desktop:find("umbriel", 1, true) ~= nil then return "umbriel" end
 
   if noctalia.fileExists(noctalia.expandPath("~/.config/mango/config.conf")) then return "mango" end
   if noctalia.fileExists(noctalia.expandPath("~/.config/hypr/hyprland.lua"))
     or noctalia.fileExists(noctalia.expandPath("~/.config/hypr/hyprland.conf")) then return "hyprland" end
   if noctalia.fileExists(noctalia.expandPath("~/.config/niri/config.kdl")) then return "niri" end
+  if noctalia.fileExists(noctalia.expandPath("~/.config/umbriel/config.toml")) then return "umbriel" end
   return nil
 end
 
@@ -1240,6 +1620,13 @@ local function currentRequest()
       compositor = compositor,
       parser = "niri",
       root = normalizePath(expandEnvironment(configString("niri_config", "~/.config/niri/config.kdl"))),
+    }
+  end
+  if compositor == "umbriel" then
+    return {
+      compositor = compositor,
+      parser = "umbriel",
+      root = normalizePath(expandEnvironment(configString("umbriel_config", "~/.config/umbriel/config.toml"))),
     }
   end
   if compositor == "hyprland" then
@@ -1987,6 +2374,9 @@ local function performRefresh(generation, request)
   elseif request.parser == "hypr-conf" then
     local context = readConfig(request.root, parseHyprContent)
     finishRefresh(generation, request, context.bindings, context.warnings, configReadError(context), context)
+  elseif request.parser == "umbriel" then
+    local context = parseUmbrielConfig(request.root)
+    finishRefresh(generation, request, context.bindings, context.warnings, configReadError(context), context)
   else
     finishRefresh(generation, request, {}, {}, tr("unsupported"), nil)
   end
@@ -2057,7 +2447,7 @@ end
 -- The self-test runs one fixture case per SELF_TEST_STEP_KEY callback: all
 -- five in one budget window no longer fit on the instrumented runtime, even
 -- with byte-sized fixtures.
-local SELF_TEST_CASES = { "mango", "hypr_conf", "niri", "hypr_lua", "fcitx" }
+local SELF_TEST_CASES = { "mango", "hypr_conf", "niri", "hypr_lua", "fcitx", "umbriel" }
 local selfTestJob = nil
 local selfTestStepCounter = 0
 
@@ -2075,6 +2465,8 @@ local function selfTestCaseBindings(name, fixtureRoot)
     return niriEffectiveBindings(walkConfig(fixtureRoot .. "/niri/config.kdl", parseNiriContent).bindings)
   elseif name == "fcitx" then
     return fcitxBindings(fixtureRoot .. "/fcitx")
+  elseif name == "umbriel" then
+    return parseUmbrielConfig(fixtureRoot .. "/umbriel/config.toml").bindings
   else
     local scan = scanHyprLua(fixtureRoot .. "/hypr/hyprland.lua")
     local raw = noctalia.readFile(fixtureRoot .. "/hypr/binds.json") or "[]"
@@ -2115,7 +2507,7 @@ local function selfTestStep()
     table.insert(keys, binding.key)
     table.insert(
       categories,
-      binding.description == "" and tr("without_description")
+      binding.description == "" and binding.compositor ~= "umbriel" and tr("without_description")
         or (binding.category ~= "" and binding.category or tr("other"))
     )
   end
@@ -2212,4 +2604,6 @@ return {
   runSelfTest = runSelfTest,
   snapshotKey = SNAPSHOT_KEY,
   refreshRequestKey = REFRESH_REQUEST_KEY,
+  parseUmbrielConfig = parseUmbrielConfig,
+  umbrielCategoryFor = umbrielCategoryFor,
 }

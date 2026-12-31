@@ -52,5 +52,23 @@
     "categories": [
       "System"
     ]
+  },
+  "umbriel": {
+    "count": 6,
+    "categories": [
+      "Applications",
+      "Window Management",
+      "Overview",
+      "Workspace",
+      "Submap: resize"
+    ],
+    "keys": [
+      "T",
+      "Q",
+      "Space",
+      "1",
+      "W",
+      "H"
+    ]
   }
 }

@@ -1,9 +1,9 @@
 # Keybind Cheatsheet
 
 Keybind Cheatsheet opens a searchable Noctalia panel containing the active
-Mango, Hyprland, or Niri shortcuts, plus Fcitx5 input-method hotkeys. It follows
-split configuration files, formats common hardware keys, and keeps custom
-descriptions and hidden rows.
+Mango, Hyprland, Niri, or Umbriel shortcuts, plus Fcitx5 input-method hotkeys.
+It follows split configuration files, formats common hardware keys, and keeps
+custom descriptions and hidden rows.
 
 ![Keybind Cheatsheet panel](thumbnail.webp)
 
@@ -91,6 +91,7 @@ native color picking, clipboard paste, and reset actions.
 | Hyprland classic | `~/.config/hypr/hyprland.conf` | `bind*` directives, variables, and recursive `source` paths |
 | Hyprland Lua | `~/.config/hypr/hyprland.lua` | Live `hyprctl binds -j` data plus category and description scanning through `require()` files |
 | Niri | `~/.config/niri/config.kdl` | KDL `binds` blocks, action categorization, and recursive `include` paths; a key bound more than once shows only the bind niri uses |
+| Umbriel | `~/.config/umbriel/config.toml` | TOML `[keybinds]` entries, `[include]` files, `[general] mod_key`, table-form actions, and `unbind` |
 | Fcitx5 | `~/.config/fcitx5` (or `$XDG_CONFIG_HOME/fcitx5`) | Input-method trigger, alternate trigger, enumeration, group, and Simplified/Traditional Chinese hotkeys |
 
 Includes support `*`, `?`, and bracket glob components. Traversal is limited to
@@ -131,6 +132,11 @@ cannot be changed through the cheatsheet. The trigger description names the
 first two input methods from the default Fcitx group, for example
 `Switch input method (Norwegian ↔ Pinyin)`.
 
+Umbriel has no keybind description field yet, so its rows use readable action
+names such as `Close Window` or the spawned application name. Included files
+are applied before the file that includes them, matching Umbriel's merge order;
+later entries override earlier ones and `"unbind"` removes a chord.
+
 ## Settings
 
 | Setting | Type | Default | Description |
@@ -141,6 +147,7 @@ first two input methods from the default Fcitx group, for example
 | `hyprland_lua_config` | `file` | `~/.config/hypr/hyprland.lua` | Lua file scanned for categories. |
 | `hyprland_parser` | `select` | `auto` | Select live Lua or classic parsing. |
 | `niri_config` | `file` | `~/.config/niri/config.kdl` | Main Niri configuration. |
+| `umbriel_config` | `file` | `~/.config/umbriel/config.toml` | Main Umbriel TOML configuration. Included files are followed. |
 | `columns` | `int` | `3` | Maximum balanced columns, from 1 to 4. |
 | `show_undescribed` | `bool` | `true` | Show bindings that have no description. |
 | `show_actions` | `bool` | `false` | Show the compositor action under descriptions. |

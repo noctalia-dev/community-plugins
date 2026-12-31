@@ -1,13 +1,13 @@
 id = "kenn/keybind-cheatsheet"
 name = "Keybind Cheatsheet"
-version = "0.3.5"
+version = "0.3.6"
 plugin_api = 43
 author = "kenn"
 license = "MIT"
 dependencies = ["hyprctl"]
-tags = ["bar", "panel", "utility", "system", "language", "hyprland", "mangowc", "niri"]
+tags = ["bar", "panel", "utility", "system", "language", "hyprland", "mangowc", "niri", "umbriel"]
 icon = "keyboard"
-description = "Searchable keybindings for Mango, Hyprland, and Niri, plus Fcitx5 input-method hotkeys."
+description = "Searchable keybindings for Mango, Hyprland, Niri, and Umbriel, plus Fcitx5 input-method hotkeys."
 
 [[service]]
 id = "data"
@@ -24,6 +24,7 @@ options = [
   { value = "mango", label_key = "settings.compositor.options.mango" },
   { value = "hyprland", label_key = "settings.compositor.options.hyprland" },
   { value = "niri", label_key = "settings.compositor.options.niri" },
+  { value = "umbriel", label_key = "settings.compositor.options.umbriel" },
 ]
 
 [[setting]]
@@ -65,6 +66,13 @@ type = "file"
 label_key = "settings.niri_config.label"
 description_key = "settings.niri_config.description"
 default = "~/.config/niri/config.kdl"
+
+[[setting]]
+key = "umbriel_config"
+type = "file"
+label_key = "settings.umbriel_config.label"
+description_key = "settings.umbriel_config.description"
+default = "~/.config/umbriel/config.toml"
 
 [[setting]]
 key = "columns"
