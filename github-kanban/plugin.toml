@@ -1,6 +1,6 @@
 id = "shangshui0302/github-kanban"
 name = "GitHub Kanban"
-version = "0.2.7"
+version = "0.2.8"
 plugin_api = 43
 author = "Shangshui0302"
 license = "MIT"
