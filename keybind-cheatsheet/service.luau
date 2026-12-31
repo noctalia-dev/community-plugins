@@ -409,119 +409,198 @@ local function mangoCategoryFromComment(line)
   return heading
 end
 
-local function parseMangoContent(content, sourceFile, context)
-  local hasBindings = content:find("bind", 1, true) ~= nil
-  local hasSources = content:find("source", 1, true) ~= nil
-  if not hasBindings and not hasSources then return {} end
+local function nextScanLine(state)
+  local content = state.content
+  local position = state.position
+  if position > #content then return nil end
+  local newline = content:find("\n", position, true)
+  local line
+  if newline == nil then
+    line = content:sub(position)
+    state.position = #content + 1
+  else
+    line = content:sub(position, newline - 1)
+    state.position = newline + 1
+  end
+  if line:sub(-1) == "\r" then
+    line = line:sub(1, -2)
+  end
+  state.lineNumber += 1
+  return line
+end
 
-  local category = ""
-  local includes = {}
-  local lineNumber = 0
-  for rawLine in (content .. "\n"):gmatch("(.-)\r?\n") do
-    lineNumber += 1
-    local line = trim(rawLine)
-    if line ~= "" then
-      if startsWith(line, "source") then
-        local optionalPath = line:match("^source%-optional%s*=%s*(.-)%s*$")
-        local sourcePath = line:match("^source%s*=%s*(.-)%s*$")
-        if optionalPath ~= nil then
-          table.insert(includes, { path = optionalPath, optional = true })
-        elseif sourcePath ~= nil then
-          table.insert(includes, { path = expandHyprVariables(sourcePath, context.variables), optional = false })
-        end
-      elseif startsWith(line, "#") then
-        if hasBindings then
-          local heading = mangoCategoryFromComment(line)
-          if heading ~= nil then category = heading end
-        end
-      elseif hasBindings and line:find("bind", 1, true) ~= nil then
-        local clean, description = extractTrailingDescription(line)
-        local directive, body = clean:match("^([%a]*bind)%s*=%s*(.*)$")
-        if directive ~= nil then
-          directive = lower(directive)
-          local maximum = directive == "gesturebind" and 5 or (directive == "switchbind" and 3 or 4)
-          local fields = splitCsv(body, maximum)
-          local modifiers = {}
-          local key = ""
-          local command = ""
-          local parameters = ""
-          if directive == "switchbind" then
-            key = fields[1] or ""
-            command = fields[2] or ""
-            parameters = fields[3] or ""
-          elseif directive == "gesturebind" then
-            modifiers = normalizeModifiers(fields[1], {})
-            key = (fields[3] or "") .. "-finger " .. (fields[2] or "")
-            command = fields[4] or ""
-            parameters = fields[5] or ""
-          else
-            modifiers = normalizeModifiers(fields[1], {})
-            key = fields[2] or ""
-            command = fields[3] or ""
-            parameters = fields[4] or ""
-          end
-          if key ~= "" and command ~= "" then
-            addBinding(context.bindings, {
-              compositor = "mango",
-              bindingType = directive,
-              modifiers = modifiers,
-              key = key,
-              action = trim(command .. " " .. parameters),
-              description = description,
-              category = category,
-              sourceFile = sourceFile,
-              sourceLine = lineNumber,
-            })
-          end
-        end
+-- Shared resumable line scanner. A nil budget scans the whole file, which
+-- keeps the synchronous parser wrappers and self-test behavior unchanged.
+local function lineScanStep(state, processLine, budgetSeconds, maxLines)
+  if state.done then return true end
+  local started = budgetSeconds ~= nil and os.clock() or nil
+  local processed = 0
+  while state.position <= #state.content do
+    local line = nextScanLine(state)
+    if line == nil then break end
+    processLine(state, line)
+    processed += 1
+    if started ~= nil then
+      if state.position > #state.content then
+        state.done = true
+        return true
+      end
+      if processed >= maxLines or os.clock() - started >= budgetSeconds then
+        return false
       end
     end
   end
-  return includes
+  state.done = true
+  return true
+end
+
+local function processMangoLine(state, rawLine)
+  local line = trim(rawLine)
+  if line == "" then return end
+  local context = state.context
+  if startsWith(line, "source") then
+    local optionalPath = line:match("^source%-optional%s*=%s*(.-)%s*$")
+    local sourcePath = line:match("^source%s*=%s*(.-)%s*$")
+    if optionalPath ~= nil then
+      table.insert(state.includes, { path = optionalPath, optional = true })
+    elseif sourcePath ~= nil then
+      table.insert(state.includes, { path = expandHyprVariables(sourcePath, context.variables), optional = false })
+    end
+  elseif startsWith(line, "#") then
+    if state.hasBindings then
+      local heading = mangoCategoryFromComment(line)
+      if heading ~= nil then state.category = heading end
+    end
+  elseif state.hasBindings and line:find("bind", 1, true) ~= nil then
+    local clean, description = extractTrailingDescription(line)
+    local directive, body = clean:match("^([%a]*bind)%s*=%s*(.*)$")
+    if directive ~= nil then
+      directive = lower(directive)
+      local maximum = directive == "gesturebind" and 5 or (directive == "switchbind" and 3 or 4)
+      local fields = splitCsv(body, maximum)
+      local modifiers = {}
+      local key = ""
+      local command = ""
+      local parameters = ""
+      if directive == "switchbind" then
+        key = fields[1] or ""
+        command = fields[2] or ""
+        parameters = fields[3] or ""
+      elseif directive == "gesturebind" then
+        modifiers = normalizeModifiers(fields[1], {})
+        key = (fields[3] or "") .. "-finger " .. (fields[2] or "")
+        command = fields[4] or ""
+        parameters = fields[5] or ""
+      else
+        modifiers = normalizeModifiers(fields[1], {})
+        key = fields[2] or ""
+        command = fields[3] or ""
+        parameters = fields[4] or ""
+      end
+      if key ~= "" and command ~= "" then
+        addBinding(context.bindings, {
+          compositor = "mango",
+          bindingType = directive,
+          modifiers = modifiers,
+          key = key,
+          action = trim(command .. " " .. parameters),
+          description = description,
+          category = state.category,
+          sourceFile = state.sourceFile,
+          sourceLine = state.lineNumber,
+        })
+      end
+    end
+  end
+end
+
+local function newMangoScan(content, sourceFile, context)
+  local hasBindings = content:find("bind", 1, true) ~= nil
+  local hasSources = content:find("source", 1, true) ~= nil
+  return {
+    content = content,
+    sourceFile = sourceFile,
+    context = context,
+    position = 1,
+    lineNumber = 0,
+    category = "",
+    includes = {},
+    hasBindings = hasBindings,
+    hasSources = hasSources,
+    done = not hasBindings and not hasSources,
+  }
+end
+
+local function mangoScanStep(state, budgetSeconds, maxLines)
+  return lineScanStep(state, processMangoLine, budgetSeconds, maxLines)
+end
+
+local function parseMangoContent(content, sourceFile, context)
+  local state = newMangoScan(content, sourceFile, context)
+  mangoScanStep(state, nil)
+  return state.includes
+end
+
+local function processHyprLine(state, rawLine)
+  local line = trim(rawLine)
+  if line == "" then return end
+  local context = state.context
+  local variable, value = line:match("^%$([%w_]+)%s*=%s*(.-)%s*$")
+  local sourcePath = line:match("^source%s*=%s*(.-)%s*$")
+  local numberedCategory = line:match("^#%s*%d+%.%s*(.-)%s*$")
+  if variable ~= nil then
+    context.variables[variable] = value
+  elseif sourcePath ~= nil then
+    table.insert(state.includes, { path = expandHyprVariables(sourcePath, context.variables), optional = false })
+  elseif numberedCategory ~= nil and numberedCategory ~= "" then
+    state.category = numberedCategory
+  else
+    local clean, description = extractTrailingDescription(line)
+    local directive, body = clean:match("^(bind[%a]*)%s*=%s*(.*)$")
+    if directive ~= nil then
+      local fields = splitCsv(body, 4)
+      local key = fields[2] or ""
+      local dispatcher = fields[3] or ""
+      if key ~= "" and dispatcher ~= "" then
+        addBinding(context.bindings, {
+          compositor = "hyprland",
+          bindingType = lower(directive),
+          modifiers = normalizeModifiers(fields[1], context.variables),
+          key = key,
+          action = trim(dispatcher .. " " .. (fields[4] or "")),
+          description = description,
+          category = state.category,
+          sourceFile = state.sourceFile,
+          sourceLine = state.lineNumber,
+        })
+      end
+    end
+  end
+end
+
+local function newHyprConfScan(content, sourceFile, context)
+  return {
+    content = content,
+    sourceFile = sourceFile,
+    context = context,
+    position = 1,
+    lineNumber = 0,
+    category = "",
+    includes = {},
+    hasBindings = true,
+    hasSources = false,
+    done = false,
+  }
+end
+
+local function hyprConfScanStep(state, budgetSeconds, maxLines)
+  return lineScanStep(state, processHyprLine, budgetSeconds, maxLines)
 end
 
 local function parseHyprContent(content, sourceFile, context)
-  local category = ""
-  local includes = {}
-  local lineNumber = 0
-  for rawLine in (content .. "\n"):gmatch("(.-)\r?\n") do
-    lineNumber += 1
-    local line = trim(rawLine)
-    if line ~= "" then
-      local variable, value = line:match("^%$([%w_]+)%s*=%s*(.-)%s*$")
-      local sourcePath = line:match("^source%s*=%s*(.-)%s*$")
-      local numberedCategory = line:match("^#%s*%d+%.%s*(.-)%s*$")
-      if variable ~= nil then
-        context.variables[variable] = value
-      elseif sourcePath ~= nil then
-        table.insert(includes, { path = expandHyprVariables(sourcePath, context.variables), optional = false })
-      elseif numberedCategory ~= nil and numberedCategory ~= "" then
-        category = numberedCategory
-      else
-        local clean, description = extractTrailingDescription(line)
-        local directive, body = clean:match("^(bind[%a]*)%s*=%s*(.*)$")
-        if directive ~= nil then
-          local fields = splitCsv(body, 4)
-          local key = fields[2] or ""
-          local dispatcher = fields[3] or ""
-          if key ~= "" and dispatcher ~= "" then
-            addBinding(context.bindings, {
-              compositor = "hyprland",
-              bindingType = lower(directive),
-              modifiers = normalizeModifiers(fields[1], context.variables),
-              key = key,
-              action = trim(dispatcher .. " " .. (fields[4] or "")),
-              description = description,
-              category = category,
-              sourceFile = sourceFile,
-              sourceLine = lineNumber,
-            })
-          end
-        end
-      end
-    end
-  end
-  return includes
+  local state = newHyprConfScan(content, sourceFile, context)
+  hyprConfScanStep(state, nil)
+  return state.includes
 end
 
 -- The tokenizer is resumable: the staged refresh below advances it a bounded
@@ -1686,6 +1765,8 @@ end
 -- no subprocesses, nothing runs while idle.
 local TOKENIZE_SLICE = 300 -- tokenizer iterations per budget window
 local WALK_SLICE = 150 -- tokens walked per budget window (binding conversion is the heavy half)
+local CONF_PARSE_SLICE_SECONDS = 0.004 -- wall-clock cap per line-scan step
+local CONF_PARSE_MAX_LINES = 200 -- also cap lines for fast CPUs with coarse clocks
 local parseJob = nil
 local parseStepCounter = 0
 
@@ -1771,11 +1852,136 @@ local function parseStepFile(job, entry)
   job.depth = entry.depth
 end
 
+local function startConfParse(generation, request, kind, retried)
+  parseJob = {
+    mode = "conf",
+    kind = kind,
+    generation = generation,
+    request = request,
+    context = newParseContext(),
+    queue = { { pattern = normalizePath(expandEnvironment(request.root)), depth = 0, optional = false, isRoot = true } },
+    retried = retried == true,
+  }
+  scheduleParseStep()
+end
+
+-- Process one queued pattern or file for Mango and Hyprland classic configs.
+-- Include entries are pushed in reverse so the LIFO queue keeps walkConfig's
+-- depth-first pre-order.
+local function confQueueEntry(job, entry)
+  local context = job.context
+  if entry.file == nil then
+    if entry.depth > MAX_PARSE_DEPTH then
+      table.insert(context.warnings, "Include depth exceeded at " .. entry.pattern)
+      return
+    end
+    if context.fileCount >= MAX_PARSE_FILES then
+      table.insert(context.warnings, "File limit reached at " .. entry.pattern)
+      return
+    end
+    local files = expandGlob(entry.pattern, context)
+    if #files == 0 then
+      if not entry.optional then
+        table.insert(context.warnings, "Could not read " .. entry.pattern)
+      end
+      return
+    end
+    for index = #files, 1, -1 do
+      table.insert(job.queue, {
+        file = normalizePath(files[index]),
+        depth = entry.depth,
+        optional = entry.optional,
+        isRoot = entry.isRoot,
+      })
+    end
+    return
+  end
+
+  local file = entry.file
+  if context.visited[file] or context.fileCount >= MAX_PARSE_FILES then
+    return
+  end
+  context.visited[file] = true
+  context.fileCount += 1
+  local content, err = noctalia.readFile(file)
+  if content == nil then
+    if not entry.optional then
+      table.insert(context.warnings, err or ("Could not read " .. file))
+    end
+    return
+  end
+  local info = noctalia.fileInfo(file)
+  if info ~= nil then
+    table.insert(context.sources, { path = file, size = info.size, mtime = info.mtime })
+  end
+  if entry.isRoot then
+    context.rootRead = true
+  end
+  if job.kind == "mango" then
+    job.lineScan = newMangoScan(content, file, context)
+  else
+    job.lineScan = newHyprConfScan(content, file, context)
+  end
+  job.file = file
+  job.depth = entry.depth
+end
+
+local function finishConfFile(job)
+  local includes = job.lineScan.includes
+  local file = job.file
+  local depth = job.depth
+  job.lineScan = nil
+  for index = #includes, 1, -1 do
+    local include = includes[index]
+    table.insert(job.queue, {
+      pattern = resolvePath(include.path, file),
+      depth = depth + 1,
+      optional = include.optional == true,
+      isRoot = false,
+    })
+  end
+end
+
+local function confParseStep(job)
+  local context = job.context
+  if job.lineScan ~= nil then
+    local done
+    if job.kind == "mango" then
+      done = mangoScanStep(job.lineScan, CONF_PARSE_SLICE_SECONDS, CONF_PARSE_MAX_LINES)
+    else
+      done = hyprConfScanStep(job.lineScan, CONF_PARSE_SLICE_SECONDS, CONF_PARSE_MAX_LINES)
+    end
+    if done then
+      finishConfFile(job)
+    end
+    scheduleParseStep()
+    return
+  end
+
+  local entry = table.remove(job.queue)
+  if entry == nil then
+    if not context.rootRead and not job.retried then
+      -- Same second chance readConfig gave a transiently unreadable root.
+      startConfParse(job.generation, job.request, job.kind, true)
+      return
+    end
+    parseJob = nil
+    finishRefresh(job.generation, job.request, context.bindings, context.warnings, configReadError(context), context)
+    return
+  end
+  confQueueEntry(job, entry)
+  scheduleParseStep()
+end
+
 local function parseStep()
   local job = parseJob
   if job == nil then return end
   if job.generation ~= refreshGeneration then
     parseJob = nil
+    return
+  end
+  if job.mode == "conf" then
+    confParseStep(job)
     return
   end
   local context = job.context
@@ -1978,15 +2184,13 @@ local function performRefresh(generation, request)
   if request == nil then
     finishRefresh(generation, { compositor = "", parser = "", root = "" }, {}, {}, tr("unsupported"), nil)
   elseif request.parser == "mango" then
-    local context = readConfig(request.root, parseMangoContent)
-    finishRefresh(generation, request, context.bindings, context.warnings, configReadError(context), context)
+    startConfParse(generation, request, "mango")
   elseif request.parser == "niri" then
     startNiriParse(generation, request)
   elseif request.parser == "hypr-lua" then
     refreshHyprLua(generation, request)
   elseif request.parser == "hypr-conf" then
-    local context = readConfig(request.root, parseHyprContent)
-    finishRefresh(generation, request, context.bindings, context.warnings, configReadError(context), context)
+    startConfParse(generation, request, "hypr")
   else
     finishRefresh(generation, request, {}, {}, tr("unsupported"), nil)
   end
