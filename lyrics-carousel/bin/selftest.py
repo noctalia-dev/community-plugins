@@ -17,13 +17,18 @@ process with --diagnostics.
 
 from __future__ import annotations
 
+import array
+import fcntl
 import importlib.machinery
 import importlib.util
 import json
+import mmap
 import os
 import re
 import shutil
 import signal
+import socket
+import struct
 import subprocess
 import sys
 import tempfile
@@ -2120,12 +2125,12 @@ def check_hints_list_every_shortcut():
             mod = script_module()
             expected_by_language = {
                 "en": (
-                    "q", "space", "d", "k", "h", "m", "g", "f", "t", "c",
-                    "=", "-", "Shift +", "Shift -", "r",
+                    "q", "space", "d", "k", "h", "m", "g", "f", "t", "b",
+                    "c", "=", "-", "Shift +", "Shift -", "r",
                 ),
                 "es": (
-                    "q", "espacio", "d", "k", "h", "m", "g", "f", "t", "c",
-                    "=", "-", "Mayús +", "Mayús -", "r",
+                    "q", "espacio", "d", "k", "h", "m", "g", "f", "t", "b",
+                    "c", "=", "-", "Mayús +", "Mayús -", "r",
                 ),
             }
             for language in ("en", "es"):
@@ -2470,9 +2475,9 @@ def check_readme():
             dependency,
         )
 
-    # Every entry (widget, panel) with its id.
+    # Every entry (widget, panel, desktop widget, service) with its id.
     entries = []
-    for setting_key in ("widget", "panel", "service", "launcher_provider"):
+    for setting_key in ("widget", "panel", "desktop_widget", "service", "launcher_provider"):
         for entry in manifest.get(setting_key) or []:
             entries.append((setting_key, entry.get("id", "")))
     for setting_key, entry_id in entries:
@@ -4660,6 +4665,626 @@ def check_helper_tolerates_layout():
     check("the helper escapes control characters", safe, repr(raw))
 
 
+def receive_stream_attach(client):
+    """Receives the pixel stream ATTACH message: (header, memfd)."""
+    data, ancillary, flags, _ = client.recvmsg(64, socket.CMSG_SPACE(32))
+    descriptor = None
+    for level, kind, value in ancillary:
+        if level == socket.SOL_SOCKET and kind == socket.SCM_RIGHTS:
+            descriptors = array.array("i")
+            descriptors.frombytes(
+                value[: len(value) // descriptors.itemsize * descriptors.itemsize]
+            )
+            if descriptors:
+                descriptor = descriptors[0]
+    if len(data) != 16:
+        return None, descriptor
+    return struct.unpack("<IIII", data), descriptor
+
+
+def check_pixel_stream_server():
+    """The desktop widget pixel stream speaks the host companion protocol."""
+    if HERE not in sys.path:
+        sys.path.insert(0, HERE)
+    import pixel_stream
+
+    with tempfile.TemporaryDirectory(prefix="lyrics-stream-") as box:
+        sock = os.path.join(box, "desktop-4x3.sock")
+        size = 4 * 3 * 4
+        frame_a = bytes((index * 5) % 256 for index in range(size))
+        frame_b = bytes((255 - index * 3) % 256 for index in range(size))
+        server = pixel_stream.PixelStreamServer(
+            sock, 4, 3, idle_exit=0.6, never_connected=5.0
+        )
+        check("the pixel stream creates its socket", os.path.exists(sock), sock)
+
+        locked = False
+        try:
+            pixel_stream.PixelStreamServer(sock, 4, 3)
+        except pixel_stream.AlreadyServing:
+            locked = True
+        check("the pixel stream lock rejects a second companion", locked)
+
+        for bad_width, bad_height in ((0, 3), (4, 0), (5000, 1)):
+            invalid = False
+            try:
+                pixel_stream.PixelStreamServer(
+                    os.path.join(box, "bad.sock"), bad_width, bad_height
+                )
+            except ValueError:
+                invalid = True
+            check(
+                "the pixel stream rejects an invalid frame size (%sx%s)"
+                % (bad_width, bad_height),
+                invalid,
+            )
+
+        server.present(frame_a)
+        client = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+        client.settimeout(3.0)
+        try:
+            client.connect(sock)
+            client.send(struct.pack("<II", 1, 1))
+            client.send(struct.pack("<II", 2, 0))
+            header, descriptor = receive_stream_attach(client)
+            check(
+                "the pixel stream sends the frame size and a descriptor",
+                header == (1, 0, 4, 3) and descriptor is not None,
+                repr(header),
+            )
+            reply = client.recv(8)
+            check(
+                "the pixel stream acknowledges the frame",
+                len(reply) == 8 and struct.unpack("<II", reply) == (2, 0),
+                repr(reply),
+            )
+            if descriptor is not None:
+                seals = fcntl.fcntl(descriptor, fcntl.F_GET_SEALS)
+                check(
+                    "the shared buffer cannot be shrunk or grown",
+                    bool(seals & fcntl.F_SEAL_SHRINK)
+                    and bool(seals & fcntl.F_SEAL_GROW),
+                    str(seals),
+                )
+                data = os.pread(descriptor, size, 0)
+                check(
+                    "the shared buffer holds the presented frame",
+                    data == frame_a,
+                    repr(data[:8]),
+                )
+                # No new frame: the request waits until present() pushes one.
+                client.send(struct.pack("<II", 2, 0))
+                client.settimeout(0.25)
+                waited = False
+                try:
+                    client.recv(8)
+                except socket.timeout:
+                    waited = True
+                check("a pixel stream request waits for a new frame", waited)
+                server.present(frame_b)
+                client.settimeout(3.0)
+                reply = client.recv(8)
+                data = os.pread(descriptor, size, 0)
+                check(
+                    "the next frame replaces the shared buffer",
+                    len(reply) == 8
+                    and struct.unpack("<II", reply) == (2, 0)
+                    and data == frame_b,
+                    repr(data[:8]),
+                )
+                os.close(descriptor)
+            client.close()
+        finally:
+            client.close()
+
+        deadline = time.monotonic() + 4.0
+        while time.monotonic() < deadline and not server.should_exit():
+            time.sleep(0.05)
+        exited = server.should_exit()
+        server.stop()
+        check("the companion exits after its widget disconnects", exited)
+        check("the companion removes its socket on exit", not os.path.exists(sock), sock)
+        check(
+            "the companion removes its lock file on exit",
+            not os.path.exists(sock + ".lock"),
+            sock + ".lock",
+        )
+        again = pixel_stream.PixelStreamServer(sock, 4, 3)
+        again.stop()
+        check(
+            "the socket can be served again after the companion exits",
+            not os.path.exists(sock),
+        )
+
+
+def check_stream_mode():
+    """The script serves frames over a pixel stream without a terminal."""
+    with tempfile.TemporaryDirectory(prefix="lyrics-carousel-stream-") as box:
+        state = os.path.join(box, "noctalia")
+        os.makedirs(state, exist_ok=True)
+        env = {
+            "LYRICS_CAROUSEL_STATE": state,
+            "LYRICS_CAROUSEL_OVERRIDES": os.path.join(
+                state, "plugins", "data", "faminec", "lyrics-carousel", "overrides.json"
+            ),
+            "XDG_CACHE_HOME": os.path.join(box, "cache"),
+            "PYTHONDONTWRITEBYTECODE": "1",
+        }
+        sock = os.path.join(box, "desktop-320x180.sock")
+        width, height = 320, 180
+        argv = [
+            sys.executable, SCRIPT,
+            "--stream", sock,
+            "--stream-width", str(width),
+            "--stream-height", str(height),
+            "--demo", "--lang", "en",
+        ]
+        with temporary_env(env):
+            process = subprocess.Popen(
+                argv,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.PIPE,
+                env=dict(os.environ),
+            )
+            client = None
+            try:
+                deadline = time.monotonic() + 8.0
+                while time.monotonic() < deadline and not os.path.exists(sock):
+                    if process.poll() is not None:
+                        break
+                    time.sleep(0.05)
+                check(
+                    "the stream mode creates its socket",
+                    os.path.exists(sock),
+                    f"sock={sock} code={process.poll()}",
+                )
+                deadline = time.monotonic() + 5.0
+                while time.monotonic() < deadline:
+                    try:
+                        client = socket.socket(socket.AF_UNIX, socket.SOCK_SEQPACKET)
+                        client.settimeout(3.0)
+                        client.connect(sock)
+                        break
+                    except OSError:
+                        client.close()
+                        client = None
+                        time.sleep(0.05)
+                check("the stream mode accepts a widget connection", client is not None)
+                if client is not None:
+                    client.send(struct.pack("<II", 1, 1))
+                    client.send(struct.pack("<II", 2, 0))
+                    header, descriptor = receive_stream_attach(client)
+                    check(
+                        "the stream mode serves the requested frame size",
+                        header == (1, 0, width, height),
+                        repr(header),
+                    )
+                    reply = client.recv(8)
+                    check(
+                        "the stream mode acknowledges the first frame",
+                        len(reply) == 8 and struct.unpack("<II", reply) == (2, 0),
+                        repr(reply),
+                    )
+                    if descriptor is not None:
+                        size = width * height * 4
+                        first = os.pread(descriptor, size, 0)
+                        alphas = first[3::4]
+                        check(
+                            "the stream mode draws on a transparent canvas",
+                            len(first) == size and alphas[0] == 0,
+                            repr(first[:4]),
+                        )
+                        check(
+                            "the stream mode draws the demo lyrics",
+                            any(alpha > 0 for alpha in alphas),
+                        )
+                        changed = False
+                        deadline = time.monotonic() + 5.0
+                        while time.monotonic() < deadline and not changed:
+                            client.send(struct.pack("<II", 2, 0))
+                            client.settimeout(2.0)
+                            try:
+                                reply = client.recv(8)
+                            except socket.timeout:
+                                break
+                            if len(reply) != 8:
+                                break
+                            if os.pread(descriptor, size, 0) != first:
+                                changed = True
+                        check("the stream mode keeps drawing new frames", changed)
+
+                        second = subprocess.run(
+                            argv,
+                            capture_output=True,
+                            text=True,
+                            timeout=15,
+                            env=dict(os.environ),
+                        )
+                        check(
+                            "a second companion for the same socket exits quietly",
+                            second.returncode == 0,
+                            f"code={second.returncode} err={second.stderr[:120]}",
+                        )
+                        check(
+                            "the stream mode keeps serving after a redundant launch",
+                            process.poll() is None,
+                        )
+                        pid_file = sock + ".pid"
+                        try:
+                            with open(pid_file, encoding="utf-8") as handle:
+                                owner = handle.read().strip()
+                        except OSError:
+                            owner = ""
+                        check(
+                            "the companion writes its PID next to the socket",
+                            owner == str(process.pid),
+                            f"owner={owner!r} pid={process.pid}",
+                        )
+                        os.close(descriptor)
+                    client.close()
+                    client = None
+
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait()
+                check(
+                    "the companion exits on SIGTERM",
+                    process.returncode == 0,
+                    f"code={process.returncode}",
+                )
+                check(
+                    "the companion removes its socket on exit",
+                    not os.path.exists(sock),
+                    sock,
+                )
+                check(
+                    "the companion removes its PID file on exit",
+                    not os.path.exists(sock + ".pid"),
+                    sock + ".pid",
+                )
+            finally:
+                if client is not None:
+                    client.close()
+                if process.poll() is None:
+                    process.kill()
+                    process.wait()
+
+
+def check_window_control_targets():
+    """Theme/reload reach every surface; stop-desktop only the widgets."""
+    with tempfile.TemporaryDirectory(prefix="lyrics-carousel-control-") as box:
+        state = os.path.join(box, "noctalia")
+        data = os.path.join(state, "plugins", "data", "faminec", "lyrics-carousel")
+        os.makedirs(data, exist_ok=True)
+        window_pid = os.path.join(data, "window.pid")
+        desktop_a = os.path.join(data, "desktop-900x520.sock.pid")
+        desktop_b = os.path.join(data, "desktop-320x180.sock.pid")
+        for path in (window_pid, desktop_a, desktop_b):
+            with open(path, "w", encoding="utf-8") as handle:
+                handle.write(str(os.getpid()))
+        with temporary_env({"LYRICS_CAROUSEL_STATE": state}):
+            try:
+                spec = importlib.util.spec_from_file_location(
+                    "window_control_mod", os.path.join(HERE, "window-control.py")
+                )
+                control = importlib.util.module_from_spec(spec)
+                spec.loader.exec_module(control)
+            except Exception as error:  # noqa: BLE001
+                check("window-control.py can be loaded", False, repr(error)[:120])
+                return
+            themed = control.pid_files("theme")
+            expected = [window_pid] + sorted([desktop_a, desktop_b])
+            check(
+                "theme reaches the window and every desktop companion",
+                themed == expected,
+                repr(themed),
+            )
+            desktop_only = control.pid_files("stop-desktop")
+            check(
+                "stop-desktop targets only the desktop companions",
+                desktop_only == sorted([desktop_a, desktop_b]),
+                repr(desktop_only),
+            )
+            window_only = control.pid_files("stop")
+            check(
+                "stop targets only the window, not the desktop companions",
+                window_only == [window_pid],
+                repr(window_only),
+            )
+            check(
+                "desktop PID files require their socket in the command line",
+                control.pid_file_marker(desktop_a) == desktop_a[: -len(".pid")]
+                and control.pid_file_marker(window_pid) is None,
+                repr((control.pid_file_marker(desktop_a), control.pid_file_marker(window_pid))),
+            )
+            status = control.send("theme")
+            check(
+                "window-control ignores processes that are not the carousel",
+                status == 0,
+                str(status),
+            )
+    try:
+        with open(os.path.join(PLUGIN_DIR, "lib", "launch.luau"), encoding="utf-8") as handle:
+            launch = handle.read()
+    except OSError:
+        launch = ""
+    check(
+        "launch stops the previous window through window-control, not pkill",
+        '"stop"' in launch and '"pkill"' not in launch,
+    )
+
+
+def check_api_contract():
+    """The declared plugin_api covers every API the plugin requires unguarded."""
+    import tomllib
+
+    with open(os.path.join(PLUGIN_DIR, "plugin.toml"), "rb") as handle:
+        manifest = tomllib.load(handle)
+    with open(os.path.join(PLUGIN_DIR, "desktop.luau"), encoding="utf-8") as handle:
+        desktop = handle.read()
+    api = int(manifest.get("plugin_api", 0))
+    check(
+        "the manifest declares the pixel stream API level",
+        "ui.pixelStream" not in desktop or api >= 40,
+        f"plugin_api={api}",
+    )
+    dependencies = manifest.get("dependencies") or []
+    check(
+        "pkill is no longer declared as a dependency",
+        "pkill" not in dependencies,
+        str(dependencies),
+    )
+
+
+def check_desktop_widget_manifest():
+    """The desktop widget entry is declared, translated and self-consistent."""
+    import tomllib
+
+    try:
+        with open(os.path.join(PLUGIN_DIR, "plugin.toml"), "rb") as handle:
+            manifest = tomllib.load(handle)
+    except Exception as error:  # noqa: BLE001
+        check("the manifest can be read for the desktop widget", False, repr(error)[:120])
+        return
+    entry_path = os.path.join(PLUGIN_DIR, "desktop.luau")
+    entries = manifest.get("desktop_widget") or []
+    match = [entry for entry in entries if entry.get("id") == "desktop"]
+    check("the manifest declares the desktop widget entry", bool(match))
+    check("the desktop widget entry file exists", os.path.isfile(entry_path))
+    if not match or not os.path.isfile(entry_path):
+        return
+    check(
+        "the desktop widget entry points at desktop.luau",
+        match[0].get("entry") == "desktop.luau",
+        str(match[0].get("entry")),
+    )
+    settings = {setting.get("key"): setting for setting in match[0].get("setting") or []}
+    check(
+        "the desktop widget has its own width and height settings",
+        sorted(settings) == ["height", "width"],
+        str(sorted(settings)),
+    )
+
+    try:
+        with open(os.path.join(PLUGIN_DIR, "translations", "en.json"), encoding="utf-8") as handle:
+            english = json.load(handle)
+    except Exception as error:  # noqa: BLE001
+        check("the English translations can be read", False, repr(error)[:120])
+        return
+
+    def translated(key):
+        node = english
+        for part in key.split("."):
+            if not isinstance(node, dict) or part not in node:
+                return False
+            node = node[part]
+        return isinstance(node, str) and node != ""
+
+    missing = []
+    for setting in list(manifest.get("setting") or []) + list(settings.values()):
+        for field in ("label_key", "description_key"):
+            key = setting.get(field)
+            if key and not translated(key):
+                missing.append(key)
+    check("the desktop widget settings are translated", not missing, ", ".join(missing))
+
+    root_keys = {setting.get("key") for setting in manifest.get("setting") or []}
+    check(
+        "the desktop settings do not duplicate the global manifest settings",
+        not (root_keys & set(settings)),
+        str(root_keys & set(settings)),
+    )
+
+    try:
+        with open(entry_path, encoding="utf-8") as handle:
+            source = handle.read()
+    except OSError as error:
+        check("desktop.luau can be read", False, repr(error)[:120])
+        return
+
+    # The entry clamps the size itself: its defaults and limits must match
+    # the manifest or a valid setting would be silently clamped away.
+    width_default = re.search(r"local DEFAULT_WIDTH, DEFAULT_HEIGHT = (\d+), (\d+)", source)
+    width_limits = re.search(r"local MIN_WIDTH, MAX_WIDTH = (\d+), (\d+)", source)
+    height_limits = re.search(r"local MIN_HEIGHT, MAX_HEIGHT = (\d+), (\d+)", source)
+    check(
+        "desktop.luau declares its size defaults and limits",
+        bool(width_default and width_limits and height_limits),
+    )
+    if width_default and width_limits and height_limits and "width" in settings and "height" in settings:
+        width_setting = settings["width"]
+        height_setting = settings["height"]
+        check(
+            "the desktop width setting matches desktop.luau",
+            width_setting.get("default") == int(width_default.group(1))
+            and width_setting.get("min") == int(width_limits.group(1))
+            and width_setting.get("max") == int(width_limits.group(2)),
+            str(width_setting),
+        )
+        check(
+            "the desktop height setting matches desktop.luau",
+            height_setting.get("default") == int(width_default.group(2))
+            and height_setting.get("min") == int(height_limits.group(1))
+            and height_setting.get("max") == int(height_limits.group(2)),
+            str(height_setting),
+        )
+    check(
+        "desktop.luau renders the pixel stream pointing at its socket",
+        "ui.pixelStream" in source and "--stream-width" in source,
+    )
+    check(
+        "desktop.luau covers the pixel stream to keep the arrow cursor",
+        "pointer-guard" in source and "gap = -HEIGHT" in source,
+    )
+
+    try:
+        with open(os.path.join(PLUGIN_DIR, "service.luau"), encoding="utf-8") as handle:
+            service = handle.read()
+    except OSError as error:
+        check("service.luau can be read", False, repr(error)[:120])
+        return
+    check(
+        "the service seeds a transparent desktop widget background only when unset",
+        "faminec/lyrics-carousel:desktop" in service
+        and "settings.background == nil" in service
+        and "background = false" in service
+        and '"config-set"' in service,
+    )
+
+
+def desktop_background_module():
+    """Loads desktop-background.py as a module without writing bytecode."""
+    path = os.path.join(HERE, "desktop-background.py")
+    loader = importlib.machinery.SourceFileLoader("desktop_background_mod", path)
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+def check_desktop_background_control():
+    """The host-card helper, the panel row and the 'b' shortcut."""
+    mod = desktop_background_module()
+    data = {
+        "desktop_widgets": {
+            "widget": {
+                "lyrics": {
+                    "type": "faminec/lyrics-carousel:desktop",
+                    "settings": {},
+                },
+                "other": {"type": "clock", "settings": {"background": True}},
+                "off": {
+                    "type": "faminec/lyrics-carousel:desktop",
+                    "settings": {"background": False},
+                },
+            }
+        }
+    }
+    check(
+        "the desktop background helper only targets lyrics placements",
+        mod.target_ids(data) == ["lyrics", "off"],
+        repr(mod.target_ids(data)),
+    )
+    check(
+        "a missing host background counts as enabled",
+        mod.background_enabled(data) is True,
+    )
+    check(
+        "all disabled placements read as disabled",
+        mod.background_enabled(
+            {
+                "desktop_widgets": {
+                    "widget": {
+                        "off": {
+                            "type": "faminec/lyrics-carousel:desktop",
+                            "settings": {"background": False},
+                        }
+                    }
+                }
+            }
+        )
+        is False,
+    )
+    check(
+        "the helper quotes widget ids and sets only the background leaf",
+        mod.config_set_value(["a\"b"], False)
+        == '{ "a\\"b" = { settings = { background = false } } }',
+        mod.config_set_value(["a\"b"], False),
+    )
+
+    calls = []
+
+    class Result:
+        returncode = 0
+        stdout = "ok\n"
+        stderr = ""
+
+    def runner(argv, **kwargs):
+        calls.append((argv, kwargs))
+        return Result()
+
+    code = mod.apply_background(True, data, runner=runner)
+    check(
+        "the helper calls noctalia msg config-set for every lyrics placement",
+        code == 0
+        and len(calls) == 1
+        and calls[0][0][:4]
+        == ["noctalia", "msg", "config-set", "desktop_widgets.widget"]
+        and '"lyrics" = { settings = { background = true } }' in calls[0][0][4]
+        and '"off" = { settings = { background = true } }' in calls[0][0][4]
+        and '"other"' not in calls[0][0][4],
+        repr(calls),
+    )
+    calls.clear()
+    check(
+        "no desktop placement means no config write",
+        mod.apply_background(True, {"desktop_widgets": {"widget": {}}}, runner=runner) == 0
+        and not calls,
+    )
+
+    with open(os.path.join(PLUGIN_DIR, "panel.luau"), encoding="utf-8") as handle:
+        panel = handle.read()
+    with open(os.path.join(PLUGIN_DIR, "translations", "en.json"), encoding="utf-8") as handle:
+        english = json.load(handle)
+    check(
+        "the panel has a Desktop widget background toggle",
+        "desktopBackgroundRow" in panel
+        and "toggle-desktop-background" in panel
+        and "desktop-background.py" in panel
+        and isinstance(english.get("desktop_background"), str)
+        and english["desktop_background"] != "",
+    )
+
+    with tempfile.TemporaryDirectory(prefix="lyrics-carousel-cache-") as cache:
+        with temporary_env({"XDG_CACHE_HOME": cache}):
+            script = script_module()
+            app = _config_app(script)
+            app.log = lambda message: None
+            spawned = []
+            original_popen = script.subprocess.Popen
+
+            def fake_popen(argv, **kwargs):
+                spawned.append(argv)
+
+            script.subprocess.Popen = fake_popen
+            try:
+                handled = app.handle_key("b")
+            finally:
+                script.subprocess.Popen = original_popen
+            check(
+                "the 'b' shortcut toggles the desktop background",
+                handled is True
+                and len(spawned) == 1
+                and spawned[0][0] == "python3"
+                and spawned[0][1].endswith("desktop-background.py")
+                and spawned[0][2] == "toggle",
+                repr(spawned),
+            )
+
+
 def main(argv):
     verbose = "--verbose" in argv
 
@@ -4851,6 +5476,12 @@ def main(argv):
     check_centered_hints()
     check_settings_are_split()
     check_panel_attached()
+    check_desktop_widget_manifest()
+    check_desktop_background_control()
+    check_pixel_stream_server()
+    check_window_control_targets()
+    check_stream_mode()
+    check_api_contract()
 
     # 4e) the README documents what the manifest declares: if the manifest
     #     changes and the README does not, the store rejects the plugin.

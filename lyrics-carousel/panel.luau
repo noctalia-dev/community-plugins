@@ -238,6 +238,59 @@ local function toggleKey(key)
   setSetting(key, not boolOf(key))
 end
 
+-- Host card of the desktop widget -------------------------------------
+--
+-- The card belongs to Noctalia's desktop widget editor, not to the plugin
+-- settings, so it is not stored in lib/settings.luau: this row reads the
+-- host placement and writes it through desktop-background.py (which uses
+-- `noctalia msg config-set` for this plugin's widgets only).
+local desktopBackgroundOverride = nil
+
+local function desktopBackgroundOn()
+  if desktopBackgroundOverride ~= nil then
+    return desktopBackgroundOverride
+  end
+  local desktop = safe("getSetting", noctalia.getSetting, "desktop_widgets") or {}
+  if type(desktop) ~= "table" or type(desktop.widget) ~= "table" then
+    return false
+  end
+  for _, widget in pairs(desktop.widget) do
+    if type(widget) == "table" and widget.type == "faminec/lyrics-carousel:desktop" then
+      local widgetSettings = widget.settings
+      -- Noctalia defaults a missing background to true.
+      if type(widgetSettings) ~= "table" or widgetSettings.background ~= false then
+        return true
+      end
+    end
+  end
+  return false
+end
+
+-- Defined after render is declared above; the row is built at render time.
+local setDesktopBackground = function(enabled)
+  desktopBackgroundOverride = enabled
+  render()
+  local dir = noctalia.pluginDir()
+  if dir == nil or dir == "" then
+    desktopBackgroundOverride = nil
+    reportError(tr("write_failed"))
+    render()
+    return
+  end
+  runAsync({
+    "python3",
+    dir .. "/bin/desktop-background.py",
+    "set",
+    enabled and "true" or "false",
+  }, function(result)
+    if result == nil or result.exitCode ~= 0 then
+      desktopBackgroundOverride = nil
+      reportError(tr("write_failed"))
+    end
+    render()
+  end)
+end
+
 -- ---------------------------------------------------------------- launch
 
 local ANCHORS = {
@@ -345,6 +398,12 @@ end
 
 -- Moves and resizes the existing window without recreating it.
 applyGeometry = function()
+  if launchLib.isHyprland == nil or not launchLib.isHyprland() then
+    -- The compositor has no window IPC this plugin knows how to drive:
+    -- leave the window where the compositor put it instead of spawning a
+    -- command that is guaranteed to fail.
+    return false
+  end
   local screenWidth, screenHeight = outputGeometry()
   -- The window can never be larger than the monitor: Hyprland accepts the
   -- size but leaves the window clipped and impossible to move.
@@ -396,8 +455,17 @@ end
 
 -- ------------------------------------------------------------- track
 
+-- Same order as PlayerWatcher in the script: playing first, then paused,
+-- then stopped; ties keep the first sorted title/artist/album/duration. With
+-- several MPRIS players open, the panel header was showing a different song
+-- than the carousel.
+local function trackKey(parts)
+  local text = table.concat({ parts[3], parts[4], parts[5] or "", parts[6] or "" }, "|")
+  return (text:gsub("[\r\n\t]+", " "):gsub("  +", " "):gsub("^%s+", ""):gsub("%s+$", ""))
+end
+
 local function readTrack()
-  local format = "{{playerInstance}}\t{{status}}\t{{title}}\t{{artist}}"
+  local format = "{{playerInstance}}\t{{status}}\t{{title}}\t{{artist}}\t{{album}}\t{{mpris:length}}"
   runAsync({ "playerctl", "-a", "metadata", "--format", format }, function(result)
     if result == nil or result.exitCode ~= 0 or result.stdout == nil or result.stdout == "" then
       trackTitle = ""
@@ -405,23 +473,32 @@ local function readTrack()
       render()
       return
     end
-    local playing = nil
-    local fallback = nil
+    local chosen = nil
+    local chosenRank = -1
+    local chosenKey = nil
     for line in result.stdout:gmatch("[^\n]+") do
       local parts = {}
-      for part in line:gmatch("[^\t]+") do
-        parts[#parts + 1] = part
+      local start = 1
+      while true do
+        local separator = line:find("\t", start, true)
+        if separator == nil then
+          parts[#parts + 1] = line:sub(start)
+          break
+        end
+        parts[#parts + 1] = line:sub(start, separator - 1)
+        start = separator + 1
       end
-      if #parts >= 4 then
-        local entry = { title = parts[3], artist = parts[4] }
-        if parts[2] == "Playing" and playing == nil then
-          playing = entry
-        elseif fallback == nil and entry.title ~= "" then
-          fallback = entry
+      if #parts >= 4 and (parts[3] ~= "" or parts[4] ~= "") then
+        local status = parts[2]
+        local rank = status == "Playing" and 2 or (status == "Paused" and 1 or 0)
+        local key = trackKey(parts)
+        if chosen == nil or rank > chosenRank or (rank == chosenRank and key < chosenKey) then
+          chosen = { title = parts[3], artist = parts[4] }
+          chosenRank = rank
+          chosenKey = key
         end
       end
     end
-    local chosen = playing or fallback
     trackTitle = chosen and chosen.title or ""
     trackArtist = chosen and chosen.artist or ""
     render()
@@ -429,6 +506,20 @@ local function readTrack()
 end
 
 -- -------------------------------------------------------------------- UI
+
+local function desktopBackgroundRow()
+  return ui.row({ key = "row-desktop-background", align = "center", gap = 10, paddingH = 4, padding = 4 }, {
+    ui.glyph({ name = "photo", size = 14, color = "on_surface_variant" }),
+    ui.label({ text = tr("desktop_background"), fontSize = 12, color = "on_surface", flexGrow = 1, maxLines = 1 }),
+    ui.toggle({
+      key = "toggle-desktop-background",
+      checked = desktopBackgroundOn(),
+      onChange = function(value)
+        setDesktopBackground(truthy(value))
+      end,
+    }),
+  })
+end
 
 local function toggleRow(key, label, glyph)
   return ui.row({ key = "row-" .. key, align = "center", gap = 10, paddingH = 4, padding = 4 }, {
@@ -1065,6 +1156,7 @@ render = function()
       or false),
     instrumentalEditor() or false,
     toggleRow("hints", tr("hints"), "keyboard"),
+    desktopBackgroundRow(),
 
     -- Lyrics --------------------------------------------------------------
     ui.separator({ thickness = 1, spacing = 6 }),
@@ -1084,17 +1176,17 @@ render = function()
 
     -- Color --------------------------------------------------------------
     ui.separator({ thickness = 1, spacing = 6 }),
-    ui.column({ gap = 6, align = "center" }, {
-      ui.label({ text = tr("section_color"), fontSize = 11, fontWeight = "bold", color = "on_surface_variant" }),
-      ui.label({ text = tr("accent"), fontSize = 11, color = "on_surface_variant" }),
-      accentChips(),
-      (function()
-        if accent == "custom" then
-          return inputRow("custom_color", tr("custom_color"), tr("color_placeholder"))
-        end
-        return false
-      end)(),
-    }),
+    (function()
+      local children = {
+        ui.label({ text = tr("section_color"), fontSize = 11, fontWeight = "bold", color = "on_surface_variant" }),
+        ui.label({ text = tr("accent"), fontSize = 11, color = "on_surface_variant" }),
+        accentChips(),
+      }
+      if accent == "custom" then
+        table.insert(children, inputRow("custom_color", tr("custom_color"), tr("color_placeholder")))
+      end
+      return ui.column({ gap = 6, align = "center" }, children)
+    end)(),
 
     -- Typography ---------------------------------------------------------
     ui.separator({ thickness = 1, spacing = 6 }),
@@ -1183,6 +1275,7 @@ function onOpen()
   -- Every open works out again whether the current font is in the list:
   -- that way a hand-picked font does not leave the field open forever.
   fontCustom = nil
+  desktopBackgroundOverride = nil
   instrumentalEditing = false
   ensureHoldRepeat()
   refreshSettings()
@@ -1218,6 +1311,8 @@ function onClose()
 end
 
 function onConfigChanged()
+  -- The host card can also change from the desktop widget editor.
+  desktopBackgroundOverride = nil
   refreshSettings()
   render()
 end

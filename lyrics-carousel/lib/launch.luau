@@ -3,8 +3,8 @@
 --
 -- The bar widget and the panel must open exactly the same window: placing
 -- this logic here prevents the two entry points from drifting apart. The
--- previous window is stopped with the same `pkill -f` the panel used
--- before, matched on the window title the launch command sets.
+-- previous window is stopped through its PID file (`window-control.py stop`),
+-- verified against /proc before it is signalled, never by process name.
 
 local settings = require("./settings.luau")
 
@@ -113,6 +113,25 @@ local function anchorPosition(anchor, width, height, screenWidth, screenHeight)
   return x, y
 end
 
+local function isHyprland()
+  -- `noctalia.compositor` is API 54: on older hosts it is nil and the
+  -- environment fallback below keeps the detection working.
+  local compositor = noctalia.compositor
+  if compositor ~= nil and type(compositor.name) == "function" then
+    local ok, name = pcall(function()
+      return compositor.name()
+    end)
+    if ok and name ~= nil then
+      return tostring(name) == "hyprland"
+    end
+  end
+  if type(noctalia.getenv) == "function" then
+    local signature = noctalia.getenv("HYPRLAND_INSTANCE_SIGNATURE")
+    return signature ~= nil and signature ~= ""
+  end
+  return false
+end
+
 local function dispatch(expression, callback)
   noctalia.runAsync({ "hyprctl", "dispatch", expression }, function(result)
     callback(result ~= nil and result.exitCode == 0)
@@ -199,10 +218,27 @@ local function start(options, valueOf, token)
   -- Restart the previous window so it picks up the new typography, and
   -- give it one frame to restore the terminal before creating the new one.
   noctalia.runAsync(
-    { "pkill", "-f", "noctalia-lyrics-carousel --title lyrics" },
+    { "python3", pluginDir .. "/bin/window-control.py", "stop" },
     function()
       noctalia.runAsync({ "sleep", "0.25" }, function()
-        dispatch(expression, finish)
+        if isHyprland() then
+          dispatch(expression, finish)
+        else
+          -- Other compositors have no equivalent of the Hyprland execution
+          -- rule: launch kitty directly (argv, no shell) and let the
+          -- compositor place the window.
+          noctalia.runAsync({
+            "kitty",
+            "-o", "confirm_os_window_close=0",
+            "-o", "font_family=" .. family,
+            "-o", "font_size=" .. tostring(size),
+            "--class", "noctalia-lyrics-carousel",
+            "--title", "lyrics",
+            "-e", "python3", pluginDir .. "/bin/lyrics-carousel",
+          }, function(result)
+            finish(result ~= nil and result.exitCode == 0)
+          end)
+        end
       end)
     end
   )
@@ -257,5 +293,7 @@ function M.launch(options)
   end
   return true
 end
+
+M.isHyprland = isHyprland
 
 return M

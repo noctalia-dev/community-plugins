@@ -81,9 +81,13 @@ class ImageRenderer:
     # yet (the karaoke): 45% of the accent over the background.
     KARAOKE_PENDING = 0.45
 
-    def __init__(self, app):
+    def __init__(self, app, geometry=None, sink=None):
         self.app = app
-        self.gfx = GraphicsRenderer()
+        # The kitty protocol is the default sink. The desktop widget passes
+        # a pixel stream server (same `supported`/`present` shape) and a
+        # fixed geometry: it has no terminal to ask for cells or pixels.
+        self.gfx = sink if sink is not None else GraphicsRenderer()
+        self.geometry = geometry
         self.fonts = {}
         self.font_files = {}
         self.last_signature = None
@@ -432,7 +436,10 @@ class ImageRenderer:
         app = self.app
         if Image is None or not self.gfx.supported:
             return False
-        cols, rows, xpix, ypix = terminal_cells()
+        if self.geometry is not None:
+            cols, rows, xpix, ypix = self.geometry
+        else:
+            cols, rows, xpix, ypix = terminal_cells()
         if xpix <= 0 or ypix <= 0 or cols <= 0 or rows <= 0:
             return False
 
