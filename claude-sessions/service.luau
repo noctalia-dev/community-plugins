@@ -102,16 +102,30 @@ local function labelFor(dir)
   return name ~= "" and name or base
 end
 
+-- Decodes only the oauthAccount object: decoding all of .claude.json eats a good part of the 25 ms
+-- callback budget, and a running session rewrites the file all the time.
+local function accountEmail(text)
+  local _, e = string.find(text, '"oauthAccount"', 1, true)
+  if not e then return nil end
+  local object = string.match(text, "^%s*:%s*(%b{})", e + 1)
+  local account = object and noctalia.json.decode(object)
+  if type(account) ~= "table" then
+    -- %b{} also counts braces inside strings, so an odd one cuts the object wrong: decode it all.
+    local info = noctalia.json.decode(text)
+    account = type(info) == "table" and info.oauthAccount
+  end
+  return type(account) == "table" and account.emailAddress or nil
+end
+
 local function refreshAccountInfo(a)
   a.label = labelFor(a.dir)
   -- Account metadata lives in .claude.json: inside the config dir, or next to ~/.claude by default.
-  -- It grows to hundreds of KB, so decode it only when it changed (size + mtime to the ms).
+  -- It grows to hundreds of KB, so read it only when it changed (size + mtime to the ms).
   local file = a.dir == DEFAULT_DIR and HOME .. "/.claude.json" or a.dir .. "/.claude.json"
   local stat = noctalia.fileInfo(file)
   local stamp = stat and `{stat.size}:{math.floor(stat.mtime * 1000)}` or nil
   if not stamp or stamp ~= a.infoStamp then
-    local info = noctalia.json.decode(noctalia.readFile(file) or "")
-    a.email = type(info) == "table" and type(info.oauthAccount) == "table" and info.oauthAccount.emailAddress or nil
+    a.email = accountEmail(noctalia.readFile(file) or "")
     a.infoStamp = stamp
   end
   a.hashPending = true
