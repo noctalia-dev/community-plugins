@@ -38,19 +38,30 @@ local function stripHeight()
   return 368
 end
 
-local lastKey = nil
+-- Noctalia scales every UI node by accessibility.ui_scale, but layer surface
+-- sizes and pixel-stream frames are physical pixels. Divide the node sizes by
+-- the scale so the stream fills the surface exactly, without clipping.
+local function uiScale()
+  if type(noctalia.getSetting) == "function" then
+    local ok, value = pcall(noctalia.getSetting, "accessibility.ui_scale")
+    if ok and type(value) == "number" and value > 0.2 then
+      return value
+    end
+  end
+  return 1.0
+end
 
 local function render()
-  local width = outputWidth()
-  local height = stripHeight()
-  local key = tostring(width) .. "x" .. tostring(height)
-  if key == lastKey then
-    return
-  end
-  lastKey = key
+  local pixelWidth = outputWidth()
+  local pixelHeight = stripHeight()
+  local scale = uiScale()
+  local width = math.max(1, math.floor(pixelWidth / scale + 0.5))
+  local height = math.max(1, math.floor(pixelHeight / scale + 0.5))
   layer.render(ui.column({ width = width, height = height, gap = 0, padding = 0 }, {
     ui.pixelStream({
-      key = "spectrum",
+      -- A fresh key makes the host rebuild the stream surface whenever the
+      -- strip dimensions or UI scale change, so it never keeps an old buffer.
+      key = "spectrum-" .. tostring(pixelWidth) .. "x" .. tostring(pixelHeight) .. "-" .. tostring(scale),
       path = socketPath(),
       width = width,
       height = height,
@@ -60,11 +71,12 @@ local function render()
 end
 
 noctalia.state.watch("layer_height", function()
-  lastKey = nil
   render()
 end)
 
 -- Outputs can be resized without recreating this runtime; check once a second.
+-- Rendering on every tick also repaints after the service shows the layer,
+-- even when the initial render happened before the surface was mapped.
 noctalia.setUpdateInterval(1000)
 
 function update()
