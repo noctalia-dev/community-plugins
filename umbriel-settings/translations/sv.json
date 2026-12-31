@@ -1,0 +1,30 @@
+{
+  "settings": {
+    "display": {
+      "description": "Vad panelwidgeten visar. En vertikal panel visar alltid endast ikonen.",
+      "label": "Visa",
+      "options": {
+        "icon": "Endast ikon",
+        "icon_text": "Ikon och text",
+        "text": "Endast text"
+      }
+    },
+    "icon": {
+      "description": "Ikonen som visas i panelwidgeten.",
+      "label": "Ikon",
+      "options": {
+        "adjustments-cog": "Reglage med kugghjul",
+        "adjustments-horizontal": "Reglage",
+        "home-cog": "Hus med kugghjul",
+        "moon": "Måne",
+        "moon-2": "Fullmåne",
+        "moon-stars": "Måne och stjärnor",
+        "settings": "Kugghjul",
+        "settings-2": "Kugghjul (alternativ)",
+        "settings-cog": "Kugghjul med extra kugghjul",
+        "tool": "Skiftnyckel",
+        "tools": "Skiftnyckel och skruvmejsel"
+      }
+    }
+  }
+}

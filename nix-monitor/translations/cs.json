@@ -1,0 +1,172 @@
+{
+  "bar": {
+    "checking": "Kontrola...",
+    "unknown": "Neznámý",
+    "up_to_date": "Aktuální",
+    "update_available": "Je dostupná aktualizace!"
+  },
+  "notification": {
+    "checking_update": "Kontrola aktualizace NixOS...",
+    "clean_command_is_empty": "Příkaz pro vyčištění je prázdný!",
+    "optimize_command_is_empty": "Příkaz pro optimalizaci je prázdný!",
+    "update_check_completed": "Kontrola aktualizace NixOS dokončena!",
+    "update_command_is_empty": "Příkaz pro aktualizaci je prázdný!",
+    "update_is_available": "Je dostupná aktualizace NixOS!"
+  },
+  "panel": {
+    "cancel": "Zrušit",
+    "check": "Zkontrolovat",
+    "clean": "Vyčistit",
+    "closure_size": "Velikost closure",
+    "current": "Aktuální",
+    "last_checked": "Naposledy zkontrolováno",
+    "local": "Místní",
+    "optimize": "Optimalizovat",
+    "remote": "Vzdálené",
+    "store_size": "Velikost úložiště",
+    "title": "Nix Monitor",
+    "update": "Aktualizovat"
+  },
+  "setting": {
+    "branch": {
+      "description": "Která větev nixpkgs se má použít",
+      "label": "Větev"
+    },
+    "clean_command": {
+      "description": "Příkaz ke spuštění po kliknutí na tlačítko Vyčistit",
+      "label": "Příkaz pro vyčištění"
+    },
+    "close_on_enter": {
+      "description": "Přidat do okna terminálu výzvu „Stiskněte Enter pro ukončení“",
+      "label": "Zavřít po stisku Enter"
+    },
+    "generation_check_interval": {
+      "description": "Jak často kontrolovat generace NixOS a Home Manageru (v minutách)",
+      "label": "Interval kontroly generací"
+    },
+    "hide_clean_button": {
+      "description": "Zda skrýt tlačítko vyčištění na panelu",
+      "label": "Skrýt tlačítko vyčištění"
+    },
+    "hide_optimize_button": {
+      "description": "Zda skrýt tlačítko optimalizace na panelu",
+      "label": "Skrýt tlačítko optimalizace"
+    },
+    "hide_update_button": {
+      "description": "Zda skrýt tlačítko aktualizace na panelu",
+      "label": "Skrýt tlačítko aktualizace"
+    },
+    "optimize_command": {
+      "description": "Příkaz spuštěný po kliknutí na tlačítko Optimalizovat",
+      "label": "Příkaz pro optimalizaci"
+    },
+    "option": {
+      "branch": {
+        "master": "Master",
+        "nixos_23_05": "NixOS 23.05",
+        "nixos_23_05_small": "NixOS 23.05 Small",
+        "nixos_23_11": "NixOS 23.11",
+        "nixos_23_11_small": "NixOS 23.11 Small",
+        "nixos_24_05": "NixOS 24.05",
+        "nixos_24_05_small": "NixOS 24.05 Small",
+        "nixos_24_11": "NixOS 24.11",
+        "nixos_24_11_small": "NixOS 24.11 Small",
+        "nixos_25_05": "NixOS 25.05",
+        "nixos_25_05_small": "NixOS 25.05 Small",
+        "nixos_25_11": "NixOS 25.11",
+        "nixos_25_11_small": "NixOS 25.11 Small",
+        "nixos_26_05": "NixOS 26.05",
+        "nixos_26_05_small": "NixOS 26.05 Small",
+        "nixos_26_11": "NixOS 26.11",
+        "nixos_26_11_small": "NixOS 26.11 Small",
+        "nixos_unstable": "NixOS Unstable",
+        "nixos_unstable_small": "NixOS Unstable Small"
+      },
+      "system_stats_check_mode": {
+        "off": "Vypnuto",
+        "on_interval": "V intervalu",
+        "on_start": "Při spuštění"
+      }
+    },
+    "show_update_available_notification": {
+      "description": "Zda zobrazit oznámení, kdykoli je dostupná aktualizace",
+      "label": "Zobrazit oznámení o dostupné aktualizaci"
+    },
+    "show_update_check_notification": {
+      "description": "Zda zobrazit oznámení, kdykoli probíhá kontrola aktualizací a po jejím dokončení",
+      "label": "Zobrazit oznámení o kontrole aktualizací"
+    },
+    "system_stats_check_duration_threshold": {
+      "description": "Zrušit kontrolu systémových statistik, pokud trvá příliš dlouho (v minutách)",
+      "label": "Prahová doba kontroly systémových statistik"
+    },
+    "system_stats_check_interval": {
+      "description": "Jak často kontrolovat systémové statistiky (v minutách)",
+      "label": "Interval kontroly systémových statistik"
+    },
+    "system_stats_check_mode": {
+      "description": "Vyberte způsob kontroly systémových statistik (vypnuto, v intervalu, při spuštění)",
+      "label": "Režim kontroly systémových statistik"
+    },
+    "update_check_duration_threshold": {
+      "description": "Zrušit kontrolu aktualizací, pokud trvá příliš dlouho (v minutách)",
+      "label": "Prahová doba kontroly aktualizací"
+    },
+    "update_check_interval": {
+      "description": "Jak často kontrolovat aktualizace (v minutách)",
+      "label": "Interval kontroly aktualizací"
+    },
+    "update_command": {
+      "description": "Příkaz, který se spustí po kliknutí na tlačítko Aktualizovat",
+      "label": "Příkaz aktualizace"
+    },
+    "widget": {
+      "checking_color": {
+        "label": "Barva při kontrole"
+      },
+      "checking_glyph": {
+        "label": "Ikona při kontrole"
+      },
+      "colorize_glyph": {
+        "label": "Obarvit ikonu"
+      },
+      "colorize_text": {
+        "label": "Obarvit text"
+      },
+      "panel_card_background_color": {
+        "label": "Barva pozadí karty panelu"
+      },
+      "panel_card_background_opacity": {
+        "label": "Průhlednost pozadí karty panelu"
+      },
+      "show_glyph": {
+        "label": "Zobrazit glyf"
+      },
+      "show_text": {
+        "label": "Zobrazit text"
+      },
+      "unknown_color": {
+        "label": "Barva neznámého stavu"
+      },
+      "unknown_glyph": {
+        "label": "Glyf neznámého stavu"
+      },
+      "up_to_date_color": {
+        "label": "Barva aktuálního stavu"
+      },
+      "up_to_date_glyph": {
+        "label": "Glyf aktuálního stavu"
+      },
+      "update_available_color": {
+        "label": "Barva dostupné aktualizace"
+      },
+      "update_available_glyph": {
+        "label": "Glyf dostupné aktualizace"
+      }
+    }
+  },
+  "terminal": {
+    "command_exits_non_zero": "UPOZORNĚNÍ: Příkaz skončil s nenulovým stavem!\nStiskněte Enter pro ukončení...",
+    "press_enter_to_exit": "Stiskněte Enter pro ukončení..."
+  }
+}

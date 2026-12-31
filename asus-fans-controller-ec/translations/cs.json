@@ -1,0 +1,78 @@
+{
+  "error": {
+    "command_start": "Noctalia nemohla spustit asus-fan-control-ec.",
+    "curve_apply": "Křivku ventilátorů se nepodařilo použít.",
+    "curve_save": "Křivku ventilátorů se nepodařilo uložit.",
+    "missing_dependency": "Příkaz asus-fan-control-ec nebyl nalezen v PATH.",
+    "read_failed": "Otáčky ventilátorů se nepodařilo načíst. Zkontrolujte oprávnění a podporu hardwaru.",
+    "write_failed": "Otáčky ventilátorů se nepodařilo změnit. Zkontrolujte oprávnění sudo."
+  },
+  "panel": {
+    "all_fans": "Všechny ventilátory",
+    "close": "Zavřít",
+    "curve": {
+      "add_point": "Přidat bod",
+      "empty": "Nejsou k dispozici žádné body křivky.",
+      "remove_point": "Odebrat bod",
+      "selected": "Bod {index}: {temp}°C → {percent}%",
+      "speed": "Rychlost ventilátoru",
+      "temperature": "Od teploty"
+    },
+    "fan_label": "Ventilátor {fan}",
+    "fan_speed": "Ventilátor {fan}: {rpm}",
+    "fan_speed_temp": "Ventilátor {fan}: {rpm} · {temp}",
+    "max_temp": "Špičková teplota: {temp}°C",
+    "mode": {
+      "auto": "BIOS",
+      "auto_help": "Vestavěný řadič řídí otáčky ventilátorů. Plugin neodesílá žádné zápisy.",
+      "curve": "Křivka",
+      "curve_help": "Uložená křivka se uplatňuje každých několik sekund, dokud je tento režim aktivní.",
+      "manual": "Ruční",
+      "manual_help": "Pevný výkon pomocí posuvníků. Posuvníky jednotlivých ventilátorů používají --fan; ruční režim EC zůstává globální."
+    },
+    "refresh": "Obnovit",
+    "release_bios": "Předat BIOSu",
+    "status": {
+      "auto_message": "Vestavěný řadič řídí otáčky ventilátorů automaticky.",
+      "auto_title": "Automaticky (BIOS)",
+      "busy_message": "Uplatňuje se změna otáček ventilátorů…",
+      "busy_title": "Pracuje se",
+      "curve_message": "Uložená křivka řídí výkon ventilátorů podle teploty.",
+      "curve_title": "Křivka ventilátorů",
+      "manual_message": "Ruční režim je aktivní. Posuvníky ovládají výkon ventilátorů.",
+      "manual_title": "Ruční ovládání",
+      "unavailable_message": "Nainstalujte asus-fan-control-ec a nastavte sudo bez hesla.",
+      "unavailable_title": "Nedostupné"
+    },
+    "sync_fans": "Synchronizovat rychlosti ventilátorů",
+    "temp_board": "Deska {temp}°C",
+    "temp_cpu": "CPU {temp}°C"
+  },
+  "settings": {
+    "poll_interval": {
+      "description": "Jak často se obnovují otáčky ventilátorů (v milisekundách).",
+      "label": "Interval dotazování"
+    },
+    "privilege_command": {
+      "description": "Předpona pro příkazy asus-fan-control-ec. Použijte sudo -n s pravidlem NOPASSWD, nebo pkexec.",
+      "label": "Příkaz pro oprávnění"
+    },
+    "show_label": {
+      "label": "Zobrazit popisek"
+    }
+  },
+  "title": "Asus Fans Controler EC",
+  "tooltip": {
+    "auto": "Řízení BIOSem · celkem {rpm} RPM{temp} · kliknutím otevřete panel · pravým tlačítkem obnovíte",
+    "busy": "Změna otáček ventilátoru…",
+    "curve": "Křivka ventilátoru · celkem {rpm} RPM{temp} · kliknutím otevřete panel",
+    "manual": "Ručně · {percent} % · celkem {rpm} RPM{temp} · kliknutím otevřete panel",
+    "unavailable": "asus-fan-control-ec není k dispozici"
+  },
+  "widget": {
+    "auto": "Auto",
+    "curve": "Křivka",
+    "manual": "Ručně",
+    "unavailable": "N/A"
+  }
+}

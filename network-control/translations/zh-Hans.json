@@ -1,0 +1,171 @@
+{
+  "bar": {
+    "confirm_body": "剩余时间",
+    "confirm_title": "尚未确认更改",
+    "offline": "离线"
+  },
+  "error": {
+    "address": {
+      "ipv4": "无效的 IPv4 地址：{value}",
+      "ipv6": "无效的 IPv6 地址：{value}"
+    },
+    "dns": {
+      "ipv4": "无效的 IPv4 DNS 服务器地址：{vaule}",
+      "ipv6": "无效的 IPv6 DNS 服务器地址：{value}"
+    },
+    "form": "无法读取表单",
+    "gateway": {
+      "ipv4": "无效的 IPv4网关地址：{value}",
+      "ipv6": "无效的 IPv6网关地址：{value}"
+    },
+    "gateway_needs_address": {
+      "ipv4": "请添加网关对应的IP地址",
+      "ipv6": "请添加网关对应的IP地址"
+    },
+    "method": "不支持的地址配置方式",
+    "need_address": {
+      "ipv4": "需要指定静态的 IPv4 地址",
+      "ipv6": "需要指定静态的 IPv6 地址"
+    },
+    "search": "无效的搜索域名：{value}",
+    "secret_file": "无法准备密码文件，未能连接到网络",
+    "ssid": "请先输入网络名称",
+    "stuck": "上一次操作一直没有响应，已放弃该操作，未卡死，请重试"
+  },
+  "field": {
+    "ipv4_addresses": "IP 地址",
+    "ipv4_dns": "DNS 服务器",
+    "ipv4_dns_search": "DNS搜索域",
+    "ipv4_gateway": "网关",
+    "ipv4_method": "地址配置方式",
+    "ipv6_addresses": "IP 地址",
+    "ipv6_dns": "DNS 服务器",
+    "ipv6_dns_search": "DNS搜索域",
+    "ipv6_gateway": "网关",
+    "ipv6_method": "地址配置方式"
+  },
+  "method": {
+    "auto": "自动（DHCP）",
+    "disabled": "禁用",
+    "ignore": "忽略（保持不变）",
+    "link_local": "仅链路本地",
+    "manual": "手动（静态）",
+    "unknown": "未知"
+  },
+  "notify": {
+    "applied": "设置已写入",
+    "backup_failed": "无法保存设置，未执行任何更改",
+    "cleanup_failed": "无法删除失败的网络配置",
+    "confirm_body": "{name}：请在 {seconds} 秒内更改，否则本次更改将被撤销",
+    "confirm_title": "确认新设置",
+    "down_failed": "无法断开当前连接",
+    "invalid": "未设置应用",
+    "kept": "已保留更改",
+    "mod_failed": "NetworkManager 拒绝了此设置",
+    "no_changes": "没有要更改的内容",
+    "radio_failed": "无法切换无线设备状态",
+    "resumed": "仍有尚未确认的更改，计时仍在继续",
+    "revert_failed": "无法撤销更改",
+    "reverted": "已撤销更改",
+    "reverted_failed": "无法建立连接，已撤销更改",
+    "reverted_timeout": "超时未确认，已撤销更改",
+    "reverting": "正在撤销设置...",
+    "scan_failed": "扫描失败",
+    "stale": "当前连接已发生变化，请刷新后再试",
+    "stuck": "网络操作无响应",
+    "up_failed": "无法建立连接",
+    "wifi_connected": "已连接",
+    "wifi_failed": "无法连接到网络"
+  },
+  "panel": {
+    "active": "活动",
+    "apply": "应用",
+    "backup": "还原点：{summary} ({time})",
+    "busy": "处理中...",
+    "changes": "有 {count} 项更改待写入",
+    "confirm_note": "将更改写入 NetworkManager 配置文件。重新建立连接后，你有 {seconds} 秒的时间确认保留更改，否则将自动回滚。",
+    "confirm_note_off": "更改立即生效：confirm_seconds为0时，不会触发自动回滚",
+    "connect": "连接",
+    "connections": "连接",
+    "disconnect": "断开连接",
+    "edit": "配置地址",
+    "empty": "—",
+    "ipv6_hint": "IPv6 地址需要指定前缀长度；如果只填写地址，默认 /64",
+    "keep": "保留更改",
+    "live_device": "设备",
+    "live_dns": "DNS",
+    "live_gateway": "网关",
+    "live_ipv4": "地址",
+    "live_ipv6": "IPv6",
+    "no_changes": "没有任何更改",
+    "no_connections": "NetworkManager 中没有可编辑的连接配置",
+    "no_device": "无设备",
+    "no_live": "设备当前未连接任何 IP 地址",
+    "offline": "无法连接到网络",
+    "pending": "{name} 已更改。请在{seconds} 秒内确认，否则将会自动撤销更改",
+    "permission": "NetworkManager 需要获得修改系统网络的授权，否则更改将被拒绝",
+    "permission_unknown": "正在检查 NetworkManager 权限...",
+    "primary": "{name} ({device}) - {address}",
+    "profile_hint": "IP 地址需要指定前缀长度；如果只填写地址，默认 /24",
+    "refresh": "刷新",
+    "reset": "重置",
+    "restore": "恢复",
+    "revert_now": "回滚",
+    "unavailable": "环境中未找到nmcli，需要安装 NetworkManager",
+    "wifi_radio": "Wi-Fi 无线开关"
+  },
+  "settings": {
+    "confirm_seconds": {
+      "description": "更改设置后，等待确认的时长。若期间未确认，将撤销更改。设置为 0 则立即应用更改",
+      "label": "确认窗口时长（秒）"
+    },
+    "glyph": {
+      "description": "没有网络连接时显示的内容",
+      "label": "默认文字"
+    },
+    "refresh_seconds": {
+      "description": "重新读取已保存配置和当前 IP 地址的间隔",
+      "label": "刷新间隔（秒）"
+    },
+    "show_text": {
+      "description": "在 WiFi 图标旁边显示当前连接点的名称",
+      "label": "显示连接点名称"
+    }
+  },
+  "title": "网络控制",
+  "tooltip": {
+    "connection": "连接",
+    "device": "设备",
+    "dns": "DNS",
+    "gateway": "网关",
+    "ipv4": "IPv4",
+    "ipv6": "IPv6",
+    "offline": "无法连接到网络",
+    "open": "打开网络控制"
+  },
+  "wifi": {
+    "age_min": "{minutes} 分钟前扫描",
+    "aps": "{count} 个接入点",
+    "cancel": "取消",
+    "connect": "连接",
+    "connected": "已连接",
+    "empty": "尚未扫描",
+    "empty_hint": "点击「扫描」以搜索网络",
+    "enterprise": "802.1x 企业网络需要身份信息和证书，请使用 nmcli 或 nm-connection-editor 完成配置",
+    "enterprise_short": "802.1x，需要手动配置",
+    "found": "找到 {count} 个网络",
+    "manual": "连接隐藏网络",
+    "manual_placeholder": "网络名称",
+    "needs_password": "此网络需要密码",
+    "open": "开放网络",
+    "password": "密码",
+    "password_placeholder": "Wi-FI 密码",
+    "radio_off": "Wi-Fi 无线功能已关闭，请在上方开启后再扫描",
+    "saved": "已保存",
+    "scan": "扫描网络",
+    "scanning": "正在扫描...",
+    "section": "Wi-Fi 网络",
+    "toggle": "显示或隐藏网络列表",
+    "wep": "WEP 已过时，此处不支持。确有需要，请使用 nmcli 进行配置"
+  }
+}

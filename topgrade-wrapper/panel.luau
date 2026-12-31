@@ -248,7 +248,8 @@ local function countRows()
         table.insert(rows, ui.row({ gap = 8, align = "center", key = "row-" .. entry.key }, {
             ui.row(label, {
                 ui.glyph({
-                    name = #names == 0 and "point" or (open and "chevron-down" or "chevron-right"),
+                    name = #names == 0 and "point" or "chevron-right",
+                    rotation = (#names > 0 and open) and 90 or 0,
                     size = 12,
                     color = "on_surface_variant",
                 }),
@@ -379,14 +380,15 @@ local function body()
         end
         if others > 0 then
             local allOut = othersOut == others
-            table.insert(children, ui.button({
-                key = "flag-shortcut" .. (allOut and "-all" or "-system"),
-                text = tr(allOut and "action_include_all" or "action_only_system"),
-                variant = "ghost",
-                tooltip = tr("tip_only_system"),
-                onClick = function()
-                    request(allOut and "include_all" or "only_system")
-                end,
+            table.insert(children, ui.segmented({
+                key = "flag-shortcut",
+                options = {
+                    { label = tr("segment_all"), value = "all", glyph = ui.glyph({ name = "apps" }), tooltip = tr("tip_include_all") },
+                    { label = tr("segment_system"), value = "system", glyph = ui.glyph({ name = "server-cog" }), tooltip = tr("tip_only_system") },
+                },
+                -- 0-based: 0 = All, 1 = System only.
+                selectedIndex = allOut and 1 or 0,
+                onChange = "onFlagShortcut",
             }))
         end
         table.insert(children, ui.label({
@@ -448,6 +450,14 @@ end
 
 -- Config file and exclusion count: the two things that decide what the number
 -- above actually covers.
+local function configFile()
+    local path = snapshot ~= nil and snapshot.configPath or nil
+    if type(path) == "string" and path ~= "" then
+        return path
+    end
+    return nil
+end
+
 local function configCaption()
     if snapshot == nil then
         return nil
@@ -537,6 +547,20 @@ render = function()
                     end
                 end,
             }),
+            -- Off when topgrade runs on its defaults: no file to edit.
+            ui.button({
+                key = "header-edit-config" .. (configFile() ~= nil and "" or "-off"),
+                glyph = "file-pencil",
+                variant = "ghost",
+                enabled = configFile() ~= nil,
+                tooltip = tr("tip_edit_config"),
+                onClick = function()
+                    local path = configFile()
+                    if path ~= nil then
+                        noctalia.openPath(path)
+                    end
+                end,
+            }),
             -- Opens the settings window on this plugin's own page (the host
             -- supplies the plugin id, so a plugin can only ever open its own).
             -- The panel closes on the way; the engine keeps running.
@@ -609,6 +633,11 @@ render = function()
     end
 
     panel.render(ui.column({ flexGrow = 1, gap = 10, align = "stretch" }, children))
+end
+
+-- ui.segmented onChange: (index, value).
+function onFlagShortcut(_index, value)
+    request(value == "system" and "only_system" or "include_all")
 end
 
 function onOpen(_context)

@@ -37,6 +37,7 @@
   },
   "sections": {
     "dnf": "DNF · {count} updates",
+    "dnf_blocked": "DNF · {count} blocked (conflicts)",
     "dnf_selected": "DNF · {selected}/{total} updates",
     "flatpak": "Flatpak · {count} updates",
     "flatpak_selected": "Flatpak · {selected}/{total} updates",

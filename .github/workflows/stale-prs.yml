@@ -11,6 +11,7 @@ on:
         default: true
 
 permissions:
+  contents: read
   issues: write
   pull-requests: write
 
@@ -19,6 +20,21 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  expire-drafts:
+    if: github.repository == 'noctalia-dev/community-plugins'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.14'
+      - run: pip install -r .github/workflows/scripts/PyGithub-requirement.txt
+      - run: python3 .github/workflows/scripts/expire-drafts.py
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.debug-only }}
   stale:
     if: ${{ github.repository == 'noctalia-dev/community-plugins' }}
     runs-on: ubuntu-latest

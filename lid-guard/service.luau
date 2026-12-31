@@ -22,6 +22,20 @@ local available = noctalia.commandExists("systemctl")
   and noctalia.commandExists("sleep")
 local revision = 0
 
+local function announce(enabled)
+  local feedback = noctalia.getConfig("feedback")
+  if feedback == "osd" then
+    if enabled then
+      noctalia.osd.show("shield-lock", noctalia.tr("osd.enabled"))
+    else
+      noctalia.osd.show("shield-off", noctalia.tr("osd.disabled"), { inactive = true })
+    end
+  elseif feedback == "notification" then
+    local kind = if enabled then "enabled" else "disabled"
+    noctalia.notify(noctalia.tr(`notification.{kind}.title`), noctalia.tr(`notification.{kind}.body`))
+  end
+end
+
 local function publish(errorMessage)
   revision += 1
   noctalia.state.set("lid_guard_status", {
@@ -65,10 +79,8 @@ local function finishToggle(expectedActive, result)
 
     if currentActive ~= expectedActive then
       noctalia.notifyError(noctalia.tr("title"), noctalia.tr("error.state_mismatch"))
-    elseif currentActive then
-      noctalia.notify(noctalia.tr("notification.enabled.title"), noctalia.tr("notification.enabled.body"))
     else
-      noctalia.notify(noctalia.tr("notification.disabled.title"), noctalia.tr("notification.disabled.body"))
+      announce(currentActive)
     end
   end)
 end

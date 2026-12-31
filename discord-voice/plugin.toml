@@ -1,6 +1,6 @@
 id = "raycursive/discord-voice"
 name = "Discord Voice"
-version = "0.3.3"
+version = "0.4.0"
 plugin_api = 43
 author = "raycursive"
 license = "MIT"
@@ -15,6 +15,13 @@ type = "file"
 label_key = "settings.discord_binary.label"
 description_key = "settings.discord_binary.description"
 default = "/usr/bin/discord"
+
+[[setting]]
+key = "use_flatpak"
+type = "bool"
+label_key = "settings.use_flatpak.label"
+description_key = "settings.use_flatpak.description"
+default = false
 
 [[service]]
 id = "bridge"

@@ -1,0 +1,10 @@
+{
+  "settings": {
+    "hide_unknown_ports": {
+      "description": "Skrýt porty, u kterých nejsou dostupné informace o procesu (např. rootlessport, procesy vlastněné uživatelem root bez sudo)"
+    },
+    "ignore_list": {
+      "label": "Ignorované procesy"
+    }
+  }
+}

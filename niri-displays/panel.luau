@@ -202,7 +202,21 @@ local function bestRefresh(display, width, height)
       return choice.refresh_rate
     end
   end
-  return choices[1].refresh_rate
+  -- Otherwise stay as close as possible to the current refresh rate instead
+  -- of jumping to the highest one. The top mode of a monitor (for example
+  -- 4K at 240 Hz over DisplayPort with DSC) is often its least stable, and
+  -- the user only asked for a different resolution. The refresh-rate
+  -- selector remains the explicit way to change the rate.
+  local best = choices[1].refresh_rate
+  local bestDistance = math.abs(best - display.refresh_rate)
+  for _, choice in ipairs(choices) do
+    local distance = math.abs(choice.refresh_rate - display.refresh_rate)
+    if distance < bestDistance then
+      best = choice.refresh_rate
+      bestDistance = distance
+    end
+  end
+  return best
 end
 
 local function runNiri(command)
@@ -977,7 +991,16 @@ render = function()
     ui.label({ text = tr("panel.temporary_note"), fontSize = 10, color = "on_surface_variant", flexGrow = 1, maxLines = 2 }),
   }))
 
-  panel.render(ui.column({ flexGrow = 1, gap = 5, align = "stretch" }, children))
+  -- An attached panel takes the bar's background_opacity; opaque_background paints a solid surface
+  -- instead, padded so the content does not sit on the now-visible edge.
+  local opaque = noctalia.getConfig("opaque_background") == true
+  panel.render(ui.column({
+    flexGrow = 1,
+    gap = 5,
+    align = "stretch",
+    fill = opaque and "surface" or nil,
+    padding = opaque and 12 or nil,
+  }, children))
 end
 
 noctalia.state.watch("display_snapshot", function()

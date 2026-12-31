@@ -18,6 +18,8 @@
     "v3_api_off": "The Kuma 3 API is not enabled on this server."
   },
   "notify": {
+    "action_open": "Open Kuma",
+    "action_stop_blink": "Stop blinking",
     "certs": "{count} certificate(s) expiring",
     "down": "{count} monitor(s) down",
     "pruned": "{count} muted entr(ies) removed",

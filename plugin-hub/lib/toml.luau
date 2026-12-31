@@ -133,20 +133,27 @@ end
 -- The tables of a plugin manifest, in order, as { header, values }. The first has no header:
 -- the top-level keys. A header is the name inside [[...]] or [...], such as "panel" or
 -- "widget.setting". A value may span lines, as an array does. With <only>, a set of key
--- names, other values are skipped, which is quicker.
-function Toml.manifest(text, only)
+-- names, other values are skipped, which is quicker. <pause>, when given, is called on each
+-- line, so a coroutine can stop a long manifest and go on later.
+function Toml.manifest(text, only, pause)
   local current = { header = nil, values = {} }
   local sections = { current }
-  local pendingKey, pendingText, depth = nil, nil, 0
+  -- The value read across lines; its lines are kept only when it is wanted.
+  local pendingKey, pendingLines, depth = nil, nil, 0
   for line in (text or ""):gmatch("[^\n]*") do
+    if pause then
+      pause()
+    end
     if pendingKey then
-      pendingText ..= "\n" .. line
+      if pendingLines then
+        table.insert(pendingLines, line)
+      end
       depth += openBrackets(line)
       if depth <= 0 then
-        if only == nil or only[pendingKey] then
-          current.values[pendingKey] = Toml.parse(pendingText)
+        if pendingLines then
+          current.values[pendingKey] = Toml.parse(table.concat(pendingLines, "\n"))
         end
-        pendingKey = nil
+        pendingKey, pendingLines = nil, nil
       end
       continue
     end
@@ -159,9 +166,11 @@ function Toml.manifest(text, only)
       local key, value = line:match("^([%w_%-]+)%s*=%s*(.*)$")
       if key then
         depth = openBrackets(value)
+        local wanted = only == nil or only[key]
         if depth > 0 then
-          pendingKey, pendingText = key, value
-        elseif only == nil or only[key] then
+          pendingKey = key
+          pendingLines = wanted and { value } or nil
+        elseif wanted then
           current.values[key] = Toml.parse(value)
         end
       end

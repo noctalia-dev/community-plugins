@@ -30,6 +30,10 @@ local configPath = nil -- the config file whose merge view is open, or nil for t
 local configChoices = {} -- conflict index -> "mine" | "theirs" | "both"
 local configExpand = {} -- local expand toggles for stable segments and base blocks
 local configPreview = false -- merge view is showing the reconstructed result
+local desktopHint = false -- the "there is a desktop widget" line is showing
+local activeCard = nil -- the easter egg card on screen, { kind, year }, or nil
+local aprilSince = nil -- os.time() the April Fools headline appeared, nil when it isn't showing
+local titleClicks = 0 -- clicks on the panel title since it was opened
 
 local render
 
@@ -98,6 +102,179 @@ local function openUrl(url)
     noctalia.runAsync("xdg-open " .. shellQuote(url) .. " >/dev/null 2>&1")
 end
 
+-- Easter eggs, shown as a card above the package list:
+--   11 March: Arch Linux's birthday.
+--   1 April: the headline claims 4,096 updates for a few seconds, then a card
+--     resolves the joke. Only the headline: counts, bar and buttons stay real.
+--   Seven clicks on the panel title: "I use Arch, btw".
+-- The dated ones appear once per year (seasonal.json remembers the year) and
+-- respect the show_notices setting.
+local ARCH_FIRST_RELEASE_YEAR = 2002
+local APRIL_JOKE_S = 4
+local BTW_CLICKS = 7
+
+local CARD_GLYPHS = { birthday = "cake", april = "mood-happy", btw = "terminal" }
+
+local function seasonalPath()
+    local dir = noctalia.pluginDataDir()
+    return dir ~= nil and dir .. "/seasonal.json" or nil
+end
+
+-- Card kind -> last year it was shown.
+local function loadSeasonal()
+    local path = seasonalPath()
+    local encoded = path ~= nil and noctalia.readFile(path) or nil
+    if encoded ~= nil then
+        local ok, saved = pcall(noctalia.json.decode, encoded)
+        if ok and type(saved) == "table" then
+            return saved
+        end
+    end
+    return {}
+end
+
+local function saveSeasonal(kind, year)
+    local path = seasonalPath()
+    local saved = loadSeasonal()
+    saved[kind] = year
+    local encoded = noctalia.json.encode(saved)
+    return path ~= nil and encoded ~= nil and noctalia.writeFile(path, encoded) == true
+end
+
+-- The dated card that is due right now, or nil.
+local function dueCard()
+    if noctalia.getConfig("show_notices") == false then
+        return nil
+    end
+    local now = os.date("*t")
+    local kind = nil
+    if now.month == 3 and now.day == 11 then
+        kind = "birthday"
+    elseif now.month == 4 and now.day == 1 then
+        kind = "april"
+    end
+    if kind == nil or (tonumber(loadSeasonal()[kind]) or 0) >= now.year then
+        return nil
+    end
+    return { kind = kind, year = now.year }
+end
+
+-- Picks what this open of the panel shows.
+local function startSeasonal()
+    activeCard = nil
+    aprilSince = nil
+    titleClicks = 0
+    local card = dueCard()
+    if card == nil then
+        return
+    elseif card.kind == "april" then
+        aprilSince = os.time() -- update() resolves it and remembers the year then
+    elseif saveSeasonal(card.kind, card.year) then
+        -- If the year can't be remembered, the card would return on every open.
+        activeCard = card
+    end
+end
+
+local function resolveApril()
+    aprilSince = nil
+    local year = os.date("*t").year
+    saveSeasonal("april", year)
+    activeCard = { kind = "april", year = year }
+end
+
+local function onTitleClick()
+    titleClicks += 1
+    if titleClicks >= BTW_CLICKS then
+        titleClicks = 0
+        activeCard = { kind = "btw", year = 0 }
+        render()
+    end
+end
+
+local function cardText(card)
+    if card.kind == "birthday" then
+        return tr("egg.birthday.title", { age = card.year - ARCH_FIRST_RELEASE_YEAR }), tr("egg.birthday.text")
+    elseif card.kind == "april" then
+        return tr("egg.april.title"), tr("egg.april.text")
+    end
+    return tr("egg.btw.title"), tr("egg.btw.text")
+end
+
+local function cardView(card)
+    local title, text = cardText(card)
+    local children = {
+        ui.row({ gap = 8, align = "center" }, {
+            ui.glyph({ name = CARD_GLYPHS[card.kind], size = 18, color = "primary" }),
+            ui.label({
+                text = title,
+                fontSize = 14, fontWeight = "bold", color = "primary", flexGrow = 1, maxLines = 2,
+            }),
+            ui.button({
+                glyph = "close", variant = "ghost", controlSize = "sm", width = 22, height = 22, glyphSize = 12,
+                tooltip = tr("tip_close"),
+                onClick = function()
+                    activeCard = nil
+                    render()
+                end,
+            }),
+        }),
+        ui.label({ text = text, fontSize = 12, color = "on_surface", maxLines = 8 }),
+    }
+    return ui.column({ key = "card-" .. card.kind, gap = 6, padding = 10, radius = 10, fill = "primary/0.12" }, children)
+end
+
+-- One-line pointer to the desktop widget. Gone for good once dismissed (kept in
+-- hints.json), and not shown while the widget is already on a desktop.
+local function hintsPath()
+    local dir = noctalia.pluginDataDir()
+    return dir ~= nil and dir .. "/hints.json" or nil
+end
+
+local function wantsDesktopHint()
+    if noctalia.getConfig("show_notices") == false or noctalia.state.get("arch_desktop_active") == true then
+        return false
+    end
+    local path = hintsPath()
+    local encoded = path ~= nil and noctalia.readFile(path) or nil
+    if encoded == nil then
+        return true
+    end
+    local ok, saved = pcall(noctalia.json.decode, encoded)
+    return not (ok and type(saved) == "table" and saved.desktopDismissed == true)
+end
+
+local function dismissDesktopHint()
+    desktopHint = false
+    local path = hintsPath()
+    local encoded = noctalia.json.encode({ desktopDismissed = true })
+    if path ~= nil and encoded ~= nil then
+        noctalia.writeFile(path, encoded)
+    end
+end
+
+local function desktopHintRow()
+    return ui.row({ key = "desktop-hint", gap = 6, align = "center" }, {
+        ui.glyph({ name = "app-window", size = 13, color = "primary" }),
+        ui.label({ text = tr("desktop_hint.text"), fontSize = 12, color = "on_surface", flexGrow = 1, maxLines = 2 }),
+        ui.button({
+            text = tr("desktop_hint.add"), variant = "ghost", controlSize = "sm",
+            tooltip = tr("desktop_hint.add_tip"),
+            onClick = function()
+                noctalia.runAsync("noctalia msg desktop-widgets-edit >/dev/null 2>&1")
+                panel.close()
+            end,
+        }),
+        ui.button({
+            glyph = "close", variant = "ghost", controlSize = "sm", width = 22, height = 22, glyphSize = 12,
+            tooltip = tr("desktop_hint.dismiss_tip"),
+            onClick = function()
+                dismissDesktopHint()
+                render()
+            end,
+        }),
+    })
+end
+
 -- Opens a generic Arch package search instead of a per-repo mirror URL, so
 -- it stays correct across Arch-based distros.
 local function openPackage(sourceKey, name)
@@ -152,6 +329,9 @@ end
 
 local function headline()
     local phase = phaseOf()
+    if aprilSince ~= nil and (phase == "idle" or phase == "clean" or phase == "ready") then
+        return tr("egg.april.claim"), "primary"
+    end
     if phase == "missing" then
         return tr("status_missing"), "error"
     elseif phase == "error" then
@@ -611,11 +791,17 @@ local function activitySection()
         end
     end
 
+    local header = ui.row({ justify = "space_between", align = "center" }, {
+        ui.label({ text = tr("activity.title"), fontSize = 11, fontWeight = "bold", color = "on_surface_variant" }),
+        ui.label({ text = caption, fontSize = 10, color = "on_surface_variant" }),
+    })
+    -- The card needs the room: only the header line stays.
+    if activeCard ~= nil then
+        return ui.column({ key = "activity-min" }, { header })
+    end
+
     return ui.column({ key = "activity", gap = 4 }, {
-        ui.row({ justify = "space_between", align = "center" }, {
-            ui.label({ text = tr("activity.title"), fontSize = 11, fontWeight = "bold", color = "on_surface_variant" }),
-            ui.label({ text = caption, fontSize = 10, color = "on_surface_variant" }),
-        }),
+        header,
         ui.graph({
             values = padGraphLookbehind(upsampleLinear(activityValues(history), ACTIVITY_GRAPH_SUBDIVISIONS)),
             color = "primary",
@@ -1508,7 +1694,9 @@ render = function()
 
     local children = {
         ui.row({ gap = 8, align = "center" }, {
-            ui.label({ text = tr("title"), fontSize = 16, fontWeight = "bold", color = "on_surface", flexGrow = 1 }),
+            ui.row({ key = "title", flexGrow = 1, onClick = onTitleClick }, {
+                ui.label({ text = tr("title"), fontSize = 16, fontWeight = "bold", color = "on_surface", flexGrow = 1 }),
+            }),
             ui.button({
                 key = "header-check" .. (busy() and "-off" or ""),
                 glyph = "refresh",
@@ -1539,6 +1727,13 @@ render = function()
         }),
         ui.label({ text = text, color = color, maxLines = 2 }),
     }
+
+    if activeCard ~= nil then
+        table.insert(children, cardView(activeCard))
+    end
+    if desktopHint then
+        table.insert(children, desktopHintRow())
+    end
 
     for _, node in ipairs(body()) do
         table.insert(children, node)
@@ -1637,14 +1832,22 @@ function onOpen(_context)
     configChoices = {}
     configExpand = {}
     configPreview = false
+    startSeasonal()
+    desktopHint = wantsDesktopHint()
     render()
 end
+
+panel.setWantsSecondTicks(true) -- without this the host never calls update() here
 
 -- An armed confirm is a one-click trigger for a privileged downgrade: if the
 -- confirming click doesn't come soon, put the plain button back.
 function update()
     if armedKey ~= nil and os.time() - armedAt >= ARM_TIMEOUT_S then
         armedKey = nil
+        render()
+    end
+    if aprilSince ~= nil and os.time() - aprilSince >= APRIL_JOKE_S then
+        resolveApril()
         render()
     end
 end

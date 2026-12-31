@@ -1,3 +1,9 @@
+## [1.2.2] - 2026-12-24
+
+### Fixed
+- Fixes noctalia-dev/community-plugins#1940: **Flatpak Non-English Locales**: Forced `LC_ALL=C.UTF-8` for `flatpak remote-ls` and `flatpak list` so JSON keys and size units stay English.
+- **Blocked DNF Updates**: Dry-run checks separate conflict-blocked upgrades from installable updates and show them in a read-only section instead of counting them as ready to install.
+
 ## [1.2.1] - 2026-11-30
 
 ### Fixed

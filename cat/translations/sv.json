@@ -1,0 +1,49 @@
+{
+  "pace": {
+    "idle": "sover",
+    "run": "springer",
+    "walk": "går"
+  },
+  "panel": {
+    "cpu": "CPU {percent} %",
+    "cpu_unknown": "CPU —"
+  },
+  "settings": {
+    "bounce": {
+      "description": "Låt katten studsa upp och ned i takt med stegen när den går eller springer.",
+      "label": "Studsa vid löpning"
+    },
+    "cat_color": {
+      "description": "Används när Kattens färg är inställd på Anpassad.",
+      "label": "Anpassad färg"
+    },
+    "cat_color_mode": {
+      "description": "Använd det aktuella temats färg eller välj en anpassad färg nedan.",
+      "label": "Kattens färg",
+      "option_custom": "Anpassad",
+      "option_theme": "Följ temat"
+    },
+    "cat_size": {
+      "description": "Kattens storlek i panelen, i pixlar.",
+      "label": "Kattens storlek"
+    },
+    "poll_interval": {
+      "description": "Hur ofta processorbelastningen läses av, i sekunder.",
+      "label": "Avläsningsintervall för CPU"
+    },
+    "run_threshold": {
+      "description": "Processorbelastningen i procent då katten börjar springa.",
+      "label": "Tröskelvärde för löpning"
+    },
+    "show_cpu_percent": {
+      "description": "Visa processorbelastningen i procent bredvid katten.",
+      "label": "Visa processorbelastning i procent"
+    },
+    "walk_threshold": {
+      "description": "Processorbelastningen i procent då katten vaknar och börjar gå.",
+      "label": "Tröskelvärde för gång"
+    }
+  },
+  "title": "Katt",
+  "tooltip": "Katt – CPU {percent} % ({pace})"
+}

@@ -1,0 +1,8 @@
+{
+  "settings": {
+    "show_top_processes": {
+      "description": "Zobrazit procesy s nejvyšším využitím CPU a RAM podle výstupu ps.",
+      "label": "Nejvytíženější procesy v popisku"
+    }
+  }
+}

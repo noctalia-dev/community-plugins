@@ -1,8 +1,8 @@
 <!-- noctalia-pr-template:v1 -->
 <!-- ^ Keep the marker line above this comment.
 
-     A bot checks this description and converts an invalid ready pull request back to
-     Draft. It never closes the pull request.
+     The checklist bot converts invalid ready pull requests back to Draft.
+     A separate intake check closes uninvited new-plugin PRs when ready, or after 48 hours in draft.
 
      Draft pull requests may leave checkboxes incomplete. Before marking a pull request
      ready for review:
@@ -15,23 +15,27 @@
 
      Everything else, including every one of these guidance comments, is yours to delete. -->
 
+<!-- This repository accepts fixes and updates to existing plugins. For a new plugin, start at
+     https://github.com/noctalia-dev/community-plugins/discussions and wait for a maintainer invitation.
+     If invited, link the discussion and keep this PR in Draft until it has the approved-new-plugin label. -->
+
 ## Plugin
 
 <!-- The canonical id. The part after the "/" is the plugin's directory in this repo. -->
 
 - **Id:** `<author>/<plugin>`
 <!-- Check exactly one plugin type. -->
-- [ ] New plugin
+- [ ] New plugin (maintainer invitation required)
 - [ ] Update to an existing plugin (version bumped in `plugin.toml`)
 
 ## What it does
 
-<!-- A short description, and what a user gets out of it. -->
+<!-- What changed, why, and what users get out of it. For an invited new plugin, link its discussion. -->
 
 ## External dependencies
 
-<!-- Any command or service the plugin shells out to, and why. List them in `dependencies` in plugin.toml too.
-     Write "None" if it is self-contained. -->
+<!-- Account for network calls, filesystem writes, and spawned processes. Highlight what this PR changes and why.
+     List external commands in `dependencies` in plugin.toml too. Write "None" if there are none. -->
 
 ## Testing
 
@@ -75,5 +79,6 @@ Plugins run as trusted, unsandboxed Luau in the user's session. Confirm:
 - [ ] The code is readable and not obfuscated, minified, or generated.
 - [ ] Code identifiers and code comments are in English.
 - [ ] It does not download and execute remote code.
+- [ ] It does not show ads or unsolicited fundraising prompts in plugin UI or notifications.
 - [ ] Every network call, filesystem write, and spawned process is something the description above accounts for.
 - [ ] I have the right to publish this code under the `license` declared in `plugin.toml`.

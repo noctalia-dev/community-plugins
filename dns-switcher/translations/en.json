@@ -1,5 +1,6 @@
 {
   "applied": "DNS switched to {name}",
+  "changed_after_resume": "DNS changed while the PC slept: {from} → {to}",
   "copied": "DNS servers copied: {ip}",
   "copied_ips": "Resolved IP copied: {ip}",
   "err_apply_failed": "Failed to apply the DNS settings",
@@ -28,6 +29,7 @@
   "resolve_title": "DNS lookup",
   "resolve_via": "via {name} ({server})",
   "resolve_via_system": "via system resolver",
+  "restore": "Restore",
   "settings": {
     "custom": {
       "description": "One custom resolver, written 'Name = address', with one or two IPv4 addresses: 'Pi-hole = 192.168.1.5' or 'NextDNS = 45.90.28.0 45.90.30.0'. The panel lists the slots in order and skips the empty ones; a row that is not a valid address is skipped and logged."

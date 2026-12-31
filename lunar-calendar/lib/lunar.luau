@@ -399,14 +399,12 @@ end
 --- All festivals on a Gregorian date, in display priority order (holidays from
 --- the online data are merged in by the caller).
 --- Each entry: { name, kind } with kind = "lunar" | "term" | "solar".
-function M.festivals(gy, gm, gd)
+local function festivals_from(gy, gm, gd, lunar, term)
     local out = {}
-    local lunar = M.solar_to_lunar(gy, gm, gd)
     local lunar_festival = M.lunar_festival(lunar)
     if lunar_festival then
         out[#out + 1] = { name = lunar_festival, kind = "lunar" }
     end
-    local term = M.solar_term(gy, gm, gd)
     if term then
         if term == "清明" then
             out[#out + 1] = { name = "清明节", kind = "term" }
@@ -421,9 +419,81 @@ function M.festivals(gy, gm, gd)
     return out
 end
 
+function M.festivals(gy, gm, gd)
+    return festivals_from(gy, gm, gd, M.solar_to_lunar(gy, gm, gd), M.solar_term(gy, gm, gd))
+end
+
+local function step_lunar(l, number)
+    if not l then
+        return nil
+    end
+    local weekday = (l.weekday % 7) + 1
+    if l.day < l.month_len then
+        return {
+            year = l.year,
+            month = l.month,
+            day = l.day + 1,
+            is_leap = l.is_leap,
+            month_len = l.month_len,
+            leap_month = l.leap_month,
+            day_number = number,
+            weekday = weekday,
+            ganzhi_year = l.ganzhi_year,
+            zodiac = l.zodiac,
+        }
+    end
+    if not l.is_leap and l.leap_month == l.month then
+        return {
+            year = l.year,
+            month = -l.month,
+            day = 1,
+            is_leap = true,
+            month_len = leap_len(l.year),
+            leap_month = l.leap_month,
+            day_number = number,
+            weekday = weekday,
+            ganzhi_year = l.ganzhi_year,
+            zodiac = l.zodiac,
+        }
+    end
+    local next_m = math.abs(l.month) + 1
+    if next_m <= 12 then
+        return {
+            year = l.year,
+            month = next_m,
+            day = 1,
+            is_leap = false,
+            month_len = month_len(l.year, next_m),
+            leap_month = l.leap_month,
+            day_number = number,
+            weekday = weekday,
+            ganzhi_year = l.ganzhi_year,
+            zodiac = l.zodiac,
+        }
+    end
+    local next_y = l.year + 1
+    if next_y > M.MAX_YEAR then
+        return nil
+    end
+    return {
+        year = next_y,
+        month = 1,
+        day = 1,
+        is_leap = false,
+        month_len = month_len(next_y, 1),
+        leap_month = M.leap_month(next_y),
+        day_number = number,
+        weekday = weekday,
+        ganzhi_year = M.ganzhi_year(next_y),
+        zodiac = M.zodiac(next_y),
+    }
+end
+
 -- ---------------------------------------------------------------------------
 -- Month grid (used by the panel)
 -- ---------------------------------------------------------------------------
+
+local grid_cache = {}
 
 --- Cells for a Gregorian month, laid out for a calendar grid.
 --- `week_start` is ISO (1 = Monday .. 7 = Sunday). Each cell carries the
@@ -434,30 +504,59 @@ function M.month_grid(gy, gm, week_start)
         return {}
     end
     week_start = week_start or 1
+    local cache_key = (gy * 100 + gm) * 10 + week_start
+    local cached = grid_cache[cache_key]
+    if cached then
+        return cached, 6
+    end
+
     local first_number = M.days_from_civil(gy, gm, 1)
     local offset = (M.weekday_from_days(first_number) - week_start) % 7
-    local total = M.days_in_month(gy, gm)
     -- Always six week rows, like every other calendar UI: the grid then has a
     -- fixed height, so the panel does not change size between months. The spare
     -- cells fall in the neighbouring months.
     local rows = 6
     local cells = {}
+    local start_number = first_number - offset
+    local y, m, d = M.civil_from_days(start_number)
+    local dim = M.days_in_month(y, m)
+    local cur_lunar = M.solar_to_lunar(y, m, d)
+    local wd = M.weekday_from_days(start_number)
+
     for i = 0, rows * 7 - 1 do
-        local number = first_number - offset + i
-        local y, m, d = M.civil_from_days(number)
-        local lunar = M.solar_to_lunar(y, m, d)
+        local number = start_number + i
+        if i > 0 then
+            d = d + 1
+            if d > dim then
+                d = 1
+                m = m + 1
+                if m > 12 then
+                    m = 1
+                    y = y + 1
+                end
+                dim = M.days_in_month(y, m)
+            end
+            wd = (wd % 7) + 1
+            if cur_lunar then
+                cur_lunar = step_lunar(cur_lunar, number)
+            else
+                cur_lunar = M.solar_to_lunar(y, m, d)
+            end
+        end
+        local term = M.solar_term(y, m, d)
         cells[#cells + 1] = {
             y = y,
             m = m,
             d = d,
             day_number = number,
-            weekday = M.weekday_from_days(number),
+            weekday = wd,
             in_month = (m == gm and y == gy),
-            lunar = lunar,
-            term = M.solar_term(y, m, d),
-            festivals = M.festivals(y, m, d),
+            lunar = cur_lunar,
+            term = term,
+            festivals = festivals_from(y, m, d, cur_lunar, term),
         }
     end
+    grid_cache[cache_key] = cells
     return cells, rows
 end
 

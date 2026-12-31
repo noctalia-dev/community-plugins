@@ -1,0 +1,78 @@
+{
+  "color_copied": "Barva {color} zkopírována.",
+  "color_picked": "Barva {color} vybrána.",
+  "color_picker": "Kapátko",
+  "could_not_parse": "nepodařilo se zpracovat výstup hyprpicker.",
+  "glyph": "Glyf",
+  "hex": "HEX",
+  "hyprpicker_not_installed": "hyprpicker není nainstalován.",
+  "no_color_picked": "Zatím nebyla vybrána žádná barva.",
+  "no_history": "Zatím žádné barvy v historii.",
+  "opacity": "Průhlednost",
+  "recent_colors": "Nedávné barvy",
+  "rgb": "RGB",
+  "settings": {
+    "circular-swatch": {
+      "description": "Použít kruhové vzorky pro nedávné barvy; vypněte pro použití zaoblení rohů shellu",
+      "label": "Kruhové vzorky"
+    },
+    "hyprpicker_cursor": {
+      "description": "Zahrne kurzor do zmrazeného náhledu obrazovky.",
+      "label": "Zobrazit kurzor"
+    },
+    "hyprpicker_disable_preview": {
+      "description": "Vypne živý náhled barvy při výběru.",
+      "label": "Zakázat živý náhled"
+    },
+    "hyprpicker_format": {
+      "description": "Výchozí formát barvy pro zkopírování do schránky (Hex nebo RGB).",
+      "label": "Výchozí formát"
+    },
+    "hyprpicker_lowercase": {
+      "description": "Vypíše hexadecimální kód malými písmeny.",
+      "label": "Hex malými písmeny"
+    },
+    "hyprpicker_no_zoom": {
+      "description": "Vypne zvětšovací lupu při výběru.",
+      "label": "Zakázat lupu"
+    },
+    "hyprpicker_radius": {
+      "description": "Poloměr kruhu lupy v pixelech, od 1 do 1000.",
+      "label": "Poloměr lupy"
+    },
+    "hyprpicker_scale": {
+      "description": "Zvětšení lupy, od 1 do 10.",
+      "label": "Měřítko lupy"
+    },
+    "lowercase-hex": {
+      "description": "Vypíše hexadecimální kód malými písmeny.",
+      "label": "Hex malými písmeny"
+    },
+    "main-colorspace": {
+      "description": "Hlavní barevný prostor pro hyprpicker a panel.",
+      "label": "Hlavní barevný prostor",
+      "options": {
+        "hex": "HEX",
+        "hsl": "HSL(A)",
+        "rgb": "RGB(A)"
+      }
+    },
+    "notify-on-copy": {
+      "description": "Upozornit při zkopírování barvy výběrem z obrazovky nebo tlačítkem na panelu.",
+      "label": "Upozornit při zkopírování"
+    },
+    "picker_tool": {
+      "description": "Nástroj používaný k výběru barev z obrazovky.",
+      "label": "Nástroj pro výběr",
+      "options": {
+        "grim_slurp": "Grim + Slurp",
+        "hyprpicker": "Hyprpicker"
+      }
+    },
+    "swatch_radius": {
+      "description": "Zaoblení rohů vzorků historie a náhledu aktuální barvy.",
+      "label": "Zaoblení rohů vzorků"
+    }
+  },
+  "tool_missing": "Nástroj {tool} není nainstalován. Nástroj pro výběr můžete změnit v nastavení zásuvného modulu."
+}

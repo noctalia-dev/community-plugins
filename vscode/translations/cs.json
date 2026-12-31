@@ -1,0 +1,143 @@
+{
+  "bar": {
+    "tooltip": "Otevřít projekt ve VS Code"
+  },
+  "clone": {
+    "cancel": "Zrušit",
+    "cancelled": "Klonování zrušeno.",
+    "change": "Změnit",
+    "change_tooltip": "Změnit složku pro klonování v nastavení zásuvného modulu",
+    "dest": "Naklonuje se do {dest}",
+    "done": "Naklonováno {name}",
+    "exists": "{dest} již existuje.",
+    "no_git": "Klonování vyžaduje git.",
+    "open_existing": "Otevřít existující",
+    "running": "Klonování {name}…",
+    "starting": "Spouštění…"
+  },
+  "error": {
+    "bad_url": "Toto nevypadá jako adresa URL repozitáře git s názvem složky.",
+    "busy_clone": "Klonování již probíhá.",
+    "clone_dir": "Nepodařilo se vytvořit složku pro klonování.",
+    "clone_failed": "Klonování se nezdařilo.",
+    "clone_interrupted": "Klonování bylo přerušeno.",
+    "command_failed": "Příkaz se nepodařilo spustit.",
+    "no_flavor": "Není nainstalován žádný podporovaný editor.",
+    "no_git": "git není nainstalován.",
+    "no_picker": "Výběr složky vyžaduje zenity.",
+    "not_found": "Tento projekt již není v seznamu.",
+    "save_failed": "Nepodařilo se uložit připnuté a skryté projekty.",
+    "terminal_failed": "Nepodařilo se otevřít terminál."
+  },
+  "launcher": {
+    "empty": "Zatím žádné nedávné projekty",
+    "loading": "Načítání nedávných projektů…",
+    "missing": "Chybí",
+    "no_flavor": "Není nainstalován žádný podporovaný editor.",
+    "pinned": "Připnuto"
+  },
+  "menu": {
+    "copy_path": "Kopírovat cestu",
+    "hide": "Skrýt ze seznamu",
+    "open_files": "Otevřít ve správci souborů",
+    "open_terminal": "Otevřít v terminálu",
+    "pin": "Připnout",
+    "unhide": "Znovu zobrazit",
+    "unpin": "Odepnout"
+  },
+  "notify": {
+    "cloned": "Naklonováno: {name}"
+  },
+  "panel": {
+    "actions": "Akce (pravým tlačítkem zobrazíte nabídku)",
+    "add": "Otevřít cestu nebo naklonovat repozitář",
+    "clone": "Naklonovat",
+    "close": "Zavřít",
+    "dismiss": "Zavřít",
+    "empty": "Zatím žádné nedávné projekty",
+    "fallback_not_installed": "{wanted} není nainstalován. Prozatím se používá {using}.",
+    "fallback_not_set_up": "{wanted} ještě není nastaven: spusťte jej jednou a otevřete složku. Prozatím se používá {using}.",
+    "load_more": "Načíst další",
+    "loading": "Načítání nedávných projektů…",
+    "looked_for": "Hledáno: {editors}",
+    "missing": "chybí",
+    "no_flavor": "Není nainstalován žádný podporovaný editor.",
+    "no_match": "Žádné odpovídající projekty",
+    "open": "Otevřít",
+    "open_folder": "Otevřít složku…",
+    "path_placeholder": "Vložte cestu nebo Git URL",
+    "pick_hint": "Vložte cestu ke složce výše (výběr složky vyžaduje zenity).",
+    "pinned": "Připnuté",
+    "recent": "Nedávné",
+    "search": "Hledat projekty",
+    "search_close": "Zavřít hledání",
+    "search_placeholder": "Hledat projekty",
+    "settings": "Nastavení pluginu",
+    "unhide": "Znovu zobrazit"
+  },
+  "path": {
+    "empty": "Zadejte cestu.",
+    "flatpak_hidden": "Flatpak verze VS Code tuto složku nevidí (její sandbox skrývá /tmp, /var/tmp a systémové složky). Přesuňte ji do své domovské složky nebo použijte editor mimo Flatpak.",
+    "missing": "Tato cesta neexistuje.",
+    "not_project": "Nejedná se o složku ani o soubor .code-workspace."
+  },
+  "picker": {
+    "title": "Otevřít složku"
+  },
+  "plugin": {
+    "name": "VS Code"
+  },
+  "settings": {
+    "clone_dir": {
+      "description": "Kam se ukládají klonované repozitáře.",
+      "label": "Složka pro klonování"
+    },
+    "editor": {
+      "description": "Který editor otevírá projekty. Automaticky vybere naposledy použitý editor, který má projekty.",
+      "label": "Editor",
+      "options": {
+        "auto": "Automaticky",
+        "code": "VS Code",
+        "code-insiders": "VS Code Insiders",
+        "code-oss": "Code - OSS",
+        "codium": "VSCodium",
+        "cursor": "Cursor",
+        "flatpak": "VS Code (Flatpak)"
+      }
+    },
+    "hide_missing": {
+      "description": "Skrýt projekty, jejichž složka již neexistuje.",
+      "label": "Skrýt chybějící složky"
+    },
+    "recent_count": {
+      "description": "Kolik nedávných projektů panel zobrazuje.",
+      "label": "Nedávné projekty"
+    },
+    "show_git": {
+      "description": "Zobrazit větev a tečku pro neuložené změny.",
+      "label": "Zobrazit stav gitu"
+    },
+    "show_hidden": {
+      "description": "Znovu zobrazit skryté projekty, ztlumené a označené jako Skryté, abyste je mohli odkrýt tlačítkem oka.",
+      "label": "Zobrazit skryté projekty"
+    },
+    "show_label": {
+      "description": "Zobrazit název editoru vedle ikony na liště.",
+      "label": "Zobrazit popisek"
+    },
+    "show_remote": {
+      "description": "Zahrnout projekty SSH, kontejnerů, WSL a tunelů.",
+      "label": "Zobrazit vzdálené projekty"
+    }
+  },
+  "tag": {
+    "cloned": "Klonováno",
+    "container": "Kontejner",
+    "hidden": "Skryté",
+    "remote": "Vzdálené",
+    "ssh": "SSH",
+    "tunnel": "Tunel",
+    "workspace": "Pracovní prostor",
+    "wsl": "WSL"
+  }
+}

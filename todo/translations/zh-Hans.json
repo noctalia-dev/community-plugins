@@ -1,0 +1,98 @@
+{
+  "all_hidden": "所有任务已完成 —— 已隐藏已完成项",
+  "bar_count_both": "{pending}/{total} 项待办",
+  "bar_count_plural": "{count} 项待办",
+  "bar_count_singular": "{count} 项待办",
+  "bar_overdue": "{count} 项已逾期",
+  "clear_done_confirm": "删除所有已完成任务？",
+  "clear_done_no": "取消",
+  "clear_done_yes": "删除",
+  "empty": "暂无任务 —— 点击 +（或按 N）添加",
+  "hide_completed": "隐藏已完成",
+  "hide_count": "隐藏计数",
+  "menu_delete": "删除任务",
+  "menu_done": "标记为已完成",
+  "menu_due": "截止日期…",
+  "menu_edit": "编辑任务",
+  "menu_priority": "优先级",
+  "menu_undone": "标记为待办",
+  "picker_all_day": "全天",
+  "picker_cancel": "取消",
+  "picker_clear": "移除日期",
+  "picker_past": "该日期已过去",
+  "picker_save": "保存",
+  "placeholder": "新任务…",
+  "prio_important": "重要",
+  "prio_low": "低",
+  "prio_medium": "中",
+  "save_failed": "保存任务列表失败",
+  "settings": {
+    "count_mode": {
+      "description": "状态栏标签在任务数旁显示的计数类型",
+      "label": "状态栏计数",
+      "options": {
+        "both": "待完成/总数",
+        "pending": "仅待完成",
+        "total": "总数"
+      }
+    },
+    "glyph": {
+      "description": "状态栏中「待办」部件显示的图标。",
+      "label": "状态栏图标"
+    },
+    "label": {
+      "description": "待办图标旁显示的文字",
+      "label": "标签"
+    },
+    "show_label": {
+      "description": "显示/隐藏状态栏图标旁的文字标签",
+      "label": "显示标签"
+    },
+    "sound_on_complete": {
+      "description": "任务标记为完成时播放短提示音。",
+      "label": "完成时提示音"
+    },
+    "sound_on_overdue": {
+      "description": "任务逾期时播放短提示音。有多个状态栏时仅响一次。",
+      "label": "逾期提示音"
+    },
+    "todo_folder": {
+      "description": "存放任务列表（todo.json）的文件夹，默认为 ~/Documents/Todo。",
+      "label": "待办文件夹"
+    }
+  },
+  "show_completed": "显示已完成",
+  "show_count": "显示计数",
+  "sort_manual": "手动",
+  "sort_priority": "优先级",
+  "tip_add": "添加任务 (N)",
+  "tip_all_done": "将所有任务标记为已完成",
+  "tip_all_undone": "将所有任务标记为待办",
+  "tip_clear_done": "删除所有已完成任务",
+  "tip_close": "关闭",
+  "tip_commit": "保存 (Enter)",
+  "tip_delete": "删除任务",
+  "tip_done": "标记为已完成",
+  "tip_due_edit": "修改截止日期",
+  "tip_due_set": "设置截止日期",
+  "tip_edit": "编辑任务",
+  "tip_grip": "拖动以重新排序",
+  "tip_hide_completed": "隐藏已完成任务",
+  "tip_hide_completed_manual": "切换到优先级排序以隐藏已完成任务",
+  "tip_hide_count": "隐藏状态栏部件上的任务计数",
+  "tip_overdue": "已逾期 —— 请选择新日期",
+  "tip_picker_back": "返回列表",
+  "tip_picker_next": "下个月",
+  "tip_picker_prev": "上个月",
+  "tip_set_all_important": "将所有任务设为「重要」",
+  "tip_set_all_low": "将所有任务设为「低」",
+  "tip_set_all_medium": "将所有任务设为「中」",
+  "tip_settings": "插件设置",
+  "tip_show_completed": "显示已完成任务",
+  "tip_show_count": "在状态栏部件上显示任务计数",
+  "tip_sort": "切换排序方式 (S)",
+  "tip_undone": "标记为待办",
+  "title": "待办事项",
+  "tooltip": "待办事项 —— {count} 项待完成",
+  "tooltip_overdue": "待办事项 —— {count} 项已逾期"
+}

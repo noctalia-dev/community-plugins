@@ -1,0 +1,8 @@
+{
+  "settings": {
+    "only_own_processes": {
+      "description": "Zobrazit pouze naslouchající procesy s viditelným ID procesu",
+      "label": "Pouze známé procesy"
+    }
+  }
+}

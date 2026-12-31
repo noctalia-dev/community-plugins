@@ -1,0 +1,34 @@
+{
+  "category": {
+    "archive": "Arkivhanterare",
+    "browser": "Webbläsare",
+    "calendar": "Kalender",
+    "code": "Kodredigerare",
+    "editor": "Textredigerare",
+    "files": "Filhanterare",
+    "mail": "E-post",
+    "music": "Musik",
+    "pdf": "PDF-visare",
+    "photos": "Foton",
+    "presentation": "Presentation",
+    "spreadsheet": "Kalkylblad",
+    "torrent": "BitTorrent-klient",
+    "video": "Video",
+    "word": "Ordbehandlare"
+  },
+  "panel": {
+    "apply": "Verkställ",
+    "applying": "Verkställer ändringar...",
+    "init": "Initierar...",
+    "loading": "Läser in...",
+    "locating": "Letar efter .desktop-filer...",
+    "none": "Inget",
+    "not_listed": "Finns inte i listan",
+    "pick": "Välj ett program...",
+    "querying": "Frågar xdg-mime:",
+    "reading": "Läser:",
+    "set_failed": "Kunde inte ange standardprogram",
+    "sorting": "Sorterar program...",
+    "title": "Standardprogram"
+  }
+}

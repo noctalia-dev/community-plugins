@@ -89,6 +89,27 @@
   },
   "config_unreadable_explain": "This file isn't readable without root, so the in-panel merge can't open it. Use the external tool (it escalates via sudo) or remove the .pacnew.",
   "config_view": "View diff",
+  "desktop_hint": {
+    "add": "Add",
+    "add_tip": "Opens the desktop widgets editor, where you can add Arch Updater",
+    "dismiss_tip": "Don't show again",
+    "text": "New: Arch Updater as a desktop widget"
+  },
+  "egg": {
+    "april": {
+      "claim": "4,096 packages to upgrade",
+      "text": "There are not really 4,096 updates waiting. The number above is the real one again.",
+      "title": "April Fools!"
+    },
+    "birthday": {
+      "text": "The first release, Arch Linux 0.1, came out on 11 March 2002. Celebrate with a pacman -Syu!",
+      "title": "Arch Linux turns {age} today!"
+    },
+    "btw": {
+      "text": "Seven clicks on a title? You really do have to tell everyone.",
+      "title": "I use Arch, btw"
+    }
+  },
   "err_aur_failed": "AUR check failed, see the system log for details",
   "err_check_failed": "checkupdates failed, see the system log for details",
   "err_check_timeout": "Timed out while checking for updates",
@@ -238,6 +259,14 @@
       "description": "Absolute directories to scan for .pacnew/.pacsave/.pacorig files. Default: /etc.",
       "label": "Config search paths"
     },
+    "desktop_buttons": {
+      "description": "Show the check and update buttons on the desktop widget. Without them, a click still opens the panel.",
+      "label": "Show buttons"
+    },
+    "desktop_sources": {
+      "description": "List the pending updates per source (Pacman, AUR, Flatpak) on the desktop widget.",
+      "label": "Show sources"
+    },
     "flatpak_enabled": {
       "description": "Also check (and, on Update, run) 'flatpak update'. Ignored automatically when flatpak is not installed.",
       "label": "Include Flatpak"
@@ -285,6 +314,10 @@
     "show_download_size": {
       "description": "Estimate the total download size for the pending pacman packages with 'pacman -Si'. AUR and Flatpak sizes are not included.",
       "label": "Show download size"
+    },
+    "show_notices": {
+      "description": "Show important news as a pop-up card in the panel, such as seasonal messages and pointers to new features.",
+      "label": "Show important news"
     },
     "terminal": {
       "description": "Terminal command for terminal-mode updates and the 'Retry in terminal' fallback, e.g. kitty or ghostty. Empty (default) uses Noctalia's terminal detection ($TERMINAL, then the common emulators).",

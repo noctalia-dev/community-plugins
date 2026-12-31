@@ -1,0 +1,183 @@
+{
+  "days": {
+    "one": "den",
+    "other": "dní"
+  },
+  "hours": {
+    "one": "hodina",
+    "other": "hodin"
+  },
+  "last_update": "Naposledy aktualizováno",
+  "minutes": {
+    "one": "minuta",
+    "other": "minut"
+  },
+  "num_system_processes": "systémové",
+  "num_user_processes": "uživatelské",
+  "procs": {
+    "applications_header": "Aplikace",
+    "copied_to_clipboard": "Zkopírováno do schránky",
+    "copy_failed": "Kopírování selhalo",
+    "nodata": "Žádná data nejsou k dispozici",
+    "process": {
+      "cpu": {
+        "label": "CPU",
+        "tip": "Využití CPU"
+      },
+      "disk": {
+        "label": "DISK",
+        "tip": "Využití disku (I/O)"
+      },
+      "mem": {
+        "label": "PAMĚŤ",
+        "tip": "Využití paměti"
+      },
+      "name": {
+        "label": "Název",
+        "tip": "Název procesu"
+      },
+      "pid": {
+        "label": "PID",
+        "tip": "ID procesu"
+      },
+      "swap": {
+        "label": "SWAP",
+        "tip": "Využití odkládacího prostoru"
+      },
+      "username": {
+        "label": "UŽIVATEL",
+        "tip": "Vlastník procesu"
+      }
+    },
+    "process_buttons": {
+      "cancel": "Zavřít zobrazení procesů",
+      "force_kill": "Vynuceně ukončit (SIGKILL) vybraný proces. Zavřít zobrazení procesů.",
+      "kill": "Ukončit (SIGINT) vybraný proces. Zavřít zobrazení procesů."
+    },
+    "processes_header": "Procesy",
+    "system_info": {
+      "unknown": "Linux"
+    }
+  },
+  "search_placeholder": "napište pro vyhledání",
+  "settings": {
+    "color_dark_cpu_fill": {
+      "description": "Vyberte barvu výplně ukazatele CPU v tmavém režimu",
+      "label": "Barva výplně CPU (tmavý režim)"
+    },
+    "color_dark_cpu_label": {
+      "description": "Vyberte barvu popisku ukazatele CPU v tmavém režimu",
+      "label": "Barva popisku CPU (tmavý režim)"
+    },
+    "color_dark_cpu_subtext": {
+      "description": "Vyberte barvu podtextu ukazatele CPU v tmavém režimu",
+      "label": "Barva podtextu CPU (tmavý režim)"
+    },
+    "color_dark_cpu_track": {
+      "description": "Vyberte barvu dráhy ukazatele CPU v tmavém režimu",
+      "label": "Barva dráhy CPU (tmavý režim)"
+    },
+    "color_dark_cpu_value": {
+      "description": "Vyberte barvu hodnoty ukazatele CPU v tmavém režimu",
+      "label": "Barva hodnoty CPU (tmavý režim)"
+    },
+    "color_dark_mem_fill": {
+      "description": "Vyberte barvu výplně ukazatele paměti v tmavém režimu",
+      "label": "Barva výplně paměti (tmavý režim)"
+    },
+    "color_dark_mem_label": {
+      "description": "Vyberte barvu popisku ukazatele paměti v tmavém režimu",
+      "label": "Barva popisku paměti (tmavý režim)"
+    },
+    "color_dark_mem_subtext": {
+      "description": "Vyberte barvu podtextu ukazatele paměti v tmavém režimu",
+      "label": "Barva podtextu paměti (tmavý režim)"
+    },
+    "color_dark_mem_track": {
+      "description": "Vyberte barvu pozadí ukazatele paměti v tmavém režimu",
+      "label": "Barva pozadí ukazatele paměti (tmavý režim)"
+    },
+    "color_dark_mem_value": {
+      "description": "Vyberte barvu hodnoty ukazatele paměti v tmavém režimu",
+      "label": "Barva hodnoty paměti (tmavý režim)"
+    },
+    "color_light_cpu_fill": {
+      "description": "Vyberte barvu výplně ukazatele CPU ve světlém režimu",
+      "label": "Barva výplně CPU (světlý režim)"
+    },
+    "color_light_cpu_label": {
+      "description": "Vyberte barvu popisku ukazatele CPU ve světlém režimu",
+      "label": "Barva popisku CPU (světlý režim)"
+    },
+    "color_light_cpu_subtext": {
+      "description": "Vyberte barvu podtextu ukazatele CPU ve světlém režimu",
+      "label": "Barva podtextu CPU (světlý režim)"
+    },
+    "color_light_cpu_track": {
+      "description": "Vyberte barvu pozadí ukazatele CPU ve světlém režimu",
+      "label": "Barva pozadí ukazatele CPU (světlý režim)"
+    },
+    "color_light_cpu_value": {
+      "description": "Vyberte barvu hodnoty ukazatele CPU ve světlém režimu",
+      "label": "Barva hodnoty CPU (světlý)"
+    },
+    "color_light_mem_fill": {
+      "description": "Vybrat barvu výplně pro ukazatel paměti ve světlém režimu",
+      "label": "Barva výplně paměti (světlý)"
+    },
+    "color_light_mem_label": {
+      "description": "Vybrat barvu popisku pro ukazatel paměti ve světlém režimu",
+      "label": "Barva popisku paměti (světlý)"
+    },
+    "color_light_mem_subtext": {
+      "description": "Vybrat barvu doplňkového textu pro ukazatel paměti ve světlém režimu",
+      "label": "Barva doplňkového textu paměti (světlý)"
+    },
+    "color_light_mem_track": {
+      "description": "Vybrat barvu pozadí pro ukazatel paměti ve světlém režimu",
+      "label": "Barva pozadí ukazatele paměti (světlý)"
+    },
+    "color_light_mem_value": {
+      "description": "Vybrat barvu hodnoty pro ukazatel paměti ve světlém režimu",
+      "label": "Barva hodnoty paměti (světlý)"
+    },
+    "delay": {
+      "description": "Vybrat frekvenci obnovování (sekundy)",
+      "label": "Frekvence obnovování"
+    },
+    "process_hover_background": {
+      "description": "Vybrat barvu pozadí pro řádky procesů při najetí myší",
+      "label": "Pozadí procesu při najetí myší"
+    },
+    "process_hover_color": {
+      "description": "Vyberte barvu textu pro řádky procesů při najetí myší",
+      "label": "Barva textu procesu při najetí myší"
+    },
+    "show_apps": {
+      "description": "Přepnutím této možnosti zobrazíte nebo skryjete sekci aplikací v panelu.",
+      "label": "Zobrazit aplikace"
+    },
+    "show_processes": {
+      "description": "Přepnutím této možnosti zobrazíte nebo skryjete sekci procesů v panelu.",
+      "label": "Zobrazit procesy"
+    },
+    "sort_column_background": {
+      "description": "Vyberte barvu pozadí pro sloupec řazení",
+      "label": "Pozadí sloupce řazení"
+    },
+    "sort_column_color": {
+      "description": "Vyberte barvu textu pro sloupec řazení",
+      "label": "Barva textu sloupce řazení"
+    }
+  },
+  "system_processes_label": "Systém",
+  "system_processes_tip": "Zobrazit pouze systémové procesy",
+  "tip_clear_search": "Vymazat text vyhledávání",
+  "tip_close": "Zavřít",
+  "tip_options": "Možnosti zobrazení",
+  "tip_settings": "Nastavení pluginu",
+  "title": "Procesy",
+  "total_processes": "Celkem procesů",
+  "user_processes_label": "Uživatel",
+  "user_processes_tip": "Zobrazit pouze uživatelské procesy"
+}

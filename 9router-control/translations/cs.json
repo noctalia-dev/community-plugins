@@ -1,0 +1,120 @@
+{
+  "add_model": {
+    "back": "Zpět ke kombu",
+    "empty": "Žádné modely nejsou k dispozici.",
+    "no_match": "Hledání neodpovídají žádné modely.",
+    "search": "Hledat modely…",
+    "title": "Přidat model"
+  },
+  "create": {
+    "back": "Zpět",
+    "cancel": "Zrušit",
+    "kind_label": "Typ",
+    "models_hint": "Jeden model na řádek v záložním pořadí (např. cc/claude-opus-4-7).",
+    "models_label": "Modely",
+    "models_placeholder": "cc/claude-opus-4-7\nglm/glm-5.1",
+    "name_label": "Název",
+    "name_placeholder": "např. my-fallback",
+    "submit": "Vytvořit",
+    "title": "Nové kombo"
+  },
+  "detail": {
+    "add_model": "Přidat model",
+    "back": "Zpět na komba",
+    "delete": "Smazat kombo",
+    "delete_confirm": "Smazat toto kombo?",
+    "delete_no": "Zrušit",
+    "delete_yes": "Ano, smazat",
+    "drag_hint": "Přetažením modelu změníte pořadí",
+    "kind_label": "Typ",
+    "models_count": "{count} model(ů)",
+    "models_title": "Řetězec modelů",
+    "move_down": "Posunout dolů",
+    "move_up": "Posunout nahoru",
+    "no_models": "Toto kombo zatím neobsahuje žádné modely.",
+    "refresh": "Obnovit",
+    "remove_model": "Odebrat model",
+    "rename": "Přejmenovat",
+    "rename_cancel": "Zrušit",
+    "rename_placeholder": "Nový název…",
+    "rename_save": "Uložit"
+  },
+  "error": {
+    "add_model_failed": "Nepodařilo se přidat model",
+    "auth_required": "Je vyžadováno ověření",
+    "bad_response": "Neočekávaná odpověď od 9Routeru",
+    "connection_failed": "Nepodařilo se připojit k 9Routeru",
+    "create_failed": "Nepodařilo se vytvořit kombinaci",
+    "delete_failed": "Nepodařilo se smazat kombinaci",
+    "dismiss": "Zavřít",
+    "http_status": "HTTP {status}",
+    "invalid_name": "Název může obsahovat pouze písmena, číslice, -, _ a .",
+    "kind_failed": "Nepodařilo se aktualizovat typ",
+    "login_failed": "Přihlášení se nezdařilo",
+    "need_name_models": "Je vyžadován název a alespoň jeden model.",
+    "need_password": "Zadejte prosím své heslo.",
+    "remove_model_failed": "Nepodařilo se odebrat model",
+    "rename_failed": "Nepodařilo se přejmenovat kombinaci",
+    "reorder_failed": "Nepodařilo se změnit pořadí modelů"
+  },
+  "kind": {
+    "fallback": "Záložní",
+    "fusion": "Fúze",
+    "none": "Žádný",
+    "round_robin": "Round-robin"
+  },
+  "list": {
+    "delete": "Smazat kombinaci",
+    "delete_cancel": "Zrušit",
+    "delete_confirm": "Potvrdit smazání",
+    "empty": "Zatím žádné kombinace. Vytvořte jednu a začněte.",
+    "kind": "Typ: {kind}",
+    "new_combo": "Nová kombinace",
+    "no_match": "Hledání neodpovídají žádné kombinace.",
+    "open": "Otevřít kombinaci",
+    "refresh": "Obnovit",
+    "search": "Hledat kombinace…",
+    "title": "9Router — Kombinace"
+  },
+  "login": {
+    "hint": "Ovládací panel vyžaduje ověření. Pokračujte zadáním hesla pro 9Router.",
+    "password_placeholder": "Heslo…",
+    "submit": "Přihlásit se",
+    "title": "Přihlášení k 9Router"
+  },
+  "settings": {
+    "data_dir": {
+      "description": "Datový adresář 9Routeru (používá se k výpočtu CLI tokenu, pokud ovládací panel vyžaduje přihlášení). Výchozí: ~/.9router.",
+      "label": "Datový adresář"
+    },
+    "debug_logging": {
+      "description": "Vypisovat ladicí zprávy do protokolu Noctalia.",
+      "label": "Ladicí protokolování"
+    },
+    "language": {
+      "description": "Jazyk uživatelského rozhraní tohoto pluginu. „Automaticky“ přebírá jazyk prostředí Noctalia.",
+      "label": "Jazyk",
+      "options": {
+        "auto": "Automaticky (podle prostředí)",
+        "en": "English",
+        "vi": "Tiếng Việt"
+      }
+    },
+    "server_host": {
+      "description": "Název hostitele ovládacího panelu 9Router. Výchozí: 127.0.0.1.",
+      "label": "Hostitel serveru"
+    },
+    "server_port": {
+      "description": "Port ovládacího panelu 9Router. Výchozí: 20128.",
+      "label": "Port serveru"
+    }
+  },
+  "state": {
+    "combos": "{count} kombinací",
+    "tip": {
+      "auth_required": "9Router: vyžadováno přihlášení",
+      "offline": "9Router: offline",
+      "online": "9Router: připojeno"
+    }
+  }
+}

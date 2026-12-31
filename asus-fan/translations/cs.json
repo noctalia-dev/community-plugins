@@ -1,0 +1,26 @@
+{
+  "settings": {
+    "display_mode": {
+      "description": "Zda zobrazovat aktuální otáčky (RPM), aktivní profil nebo obojí",
+      "label": "Režim zobrazení",
+      "options": {
+        "both": "Obojí",
+        "profile": "Název profilu",
+        "rpm": "Aktuální RPM"
+      }
+    },
+    "poll_interval_ms": {
+      "description": "Jak často číst hardwarové senzory ventilátorů",
+      "label": "Interval dotazování (ms)"
+    },
+    "show_label": {
+      "description": "Zobrazit text RPM nebo profilu vedle ikony ventilátoru",
+      "label": "Zobrazit popisek"
+    }
+  },
+  "tooltip": {
+    "cpu_fan": "Ventilátor CPU",
+    "gpu_fan": "Ventilátor GPU",
+    "profile": "Profil"
+  }
+}

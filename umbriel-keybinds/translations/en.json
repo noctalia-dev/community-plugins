@@ -9,9 +9,11 @@
   "flags": {
     "inhibited": "allowed when inhibited",
     "locked": "allowed when locked",
-    "release": "on release"
+    "release": "on release",
+    "submap": "submap {name}"
   },
   "notice": {
+    "budget": "Stopped reading includes at {path}: total size budget reached (from {from})",
     "cycle": "Skipped an include cycle or duplicate: {path}",
     "limit": "Stopped scanning includes at {path}: too many files",
     "marker": "Ignoring Umbriel Settings groups: {message}",

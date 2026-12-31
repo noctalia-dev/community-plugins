@@ -1,0 +1,260 @@
+{
+  "messages": {
+    "capture_failed": "Kunde inte ta skärmdump.",
+    "color_picked": "Färgen {color} vald.",
+    "lens_failed": "Kunde inte ladda upp till Google Lens.",
+    "measure_copied": "Mätresultatet kopierat.",
+    "measure_failed": "Mätningen misslyckades.",
+    "measure_result": "Uppmätt: {width} × {height} px (kopierat)",
+    "missing_dep": "Saknat beroende: {dep}",
+    "no_annotator": "Hittade inget annoteringsverktyg (installera swappy eller satty)",
+    "no_file": "Skärmdumpen sparades inte till en fil. Aktivera filsparning under Inställningar → Skärmdump.",
+    "no_qr": "Hittade ingen QR-kod.",
+    "no_recorder": "Hittade ingen skärminspelare. Installera wl-screenrec eller wf-recorder.",
+    "no_text": "Hittade ingen text.",
+    "no_window": "Inga fönster att välja mellan.",
+    "palette_failed": "Kunde inte extrahera färgpaletten.",
+    "picker_cancelled": "Färgplockningen avbröts.",
+    "recording_failed": "Inspelningen misslyckades eller avbröts.",
+    "recording_started": "Inspelningen har startat. Använd den röda REC-indikatorn eller genvägen för att stoppa den.",
+    "recording_stopped": "Inspelningen har stoppats. Förbereder sparalternativ...",
+    "saved_to": "Sparad: {path}",
+    "share_bad_args": "Delningen misslyckades: ingen fil angiven.",
+    "share_file_not_found": "Delningen misslyckades: hittade inte filen.",
+    "share_file_too_large": "Filen är för stor för anonym uppladdning (max 128 MB). Lägg till en X02 API-nyckel för större filer.",
+    "share_invalid_response": "Uppladdningen misslyckades: oväntat svar från servern.",
+    "share_missing_dep": "Delningen misslyckades: saknat beroende (curl/jq).",
+    "share_request_failed": "Uppladdningsbegäran misslyckades.",
+    "share_unknown_error": "Uppladdningen misslyckades på grund av ett okänt fel.",
+    "translate_failed": "Översättningen misslyckades.",
+    "window_snap_fallback": "Automatisk fönstermarkering stöds inte av denna kompositor – dra för att markera ett område i stället."
+  },
+  "ocr": {
+    "exit_args": "Ogiltiga argument för skärmdump.",
+    "exit_capture": "Kunde inte ta skärmdump.",
+    "exit_dep": "Saknat beroende: {dep}",
+    "exit_process": "Bildbehandlingen misslyckades.",
+    "exit_unknown": "Okänt OCR-fel (felkod {code})."
+  },
+  "panel": {
+    "auto": "Automatiskt",
+    "clear": "Rensa",
+    "clear_history": "Rensa historik",
+    "clear_share_history": "Rensa historik",
+    "click_to_annotate": "Klicka för att annotera",
+    "click_to_copy": "Klicka för att kopiera",
+    "click_to_play": "Klicka för att spela upp",
+    "compose_mail": "Skriv e-postmeddelande",
+    "copied_to_clipboard": "Sparat och kopierat till urklipp",
+    "copy_all": "Kopiera alla format",
+    "copy_css_vars": "Kopiera som CSS-variabler",
+    "copy_hex_list": "Kopiera listan med HEX-värden",
+    "copy_link": "Kopiera länk",
+    "copy_text": "Kopiera text",
+    "discard": "Förkasta",
+    "empty": "Välj ett verktyg. Resultaten visas här.",
+    "expired": "Utgången",
+    "expires_in": "Upphör att gälla om {time}",
+    "format_copied": "{label} kopierat.",
+    "gif_estimate": "GIF cirka 15 bilder/s, högst {secs} s",
+    "history": "Historik",
+    "history_cleared": "Historiken har rensats",
+    "markup": "Annotering",
+    "no_color": "Välj en färg för att komma igång",
+    "no_history": "Inga färger i historiken ännu.",
+    "no_preview": "Ingen förhandsvisning tillgänglig",
+    "no_recording": "Ingen inspelning ännu",
+    "no_recording_preview": "Ingen förhandsvisning tillgänglig ännu. Gör en inspelning först!",
+    "no_result": "Inget resultat ännu.",
+    "no_screenshot": "Ingen skärmdump ännu",
+    "no_screenshot_preview": "Ingen förhandsvisning tillgänglig ännu. Ta en skärmdump först!",
+    "no_share_history": "Inga uppladdningar ännu.",
+    "no_text": "Hittade ingen text.",
+    "ocr_text": "Identifierad text",
+    "open_url": "Öppna webbadress",
+    "permanent_link": "Permanent länk",
+    "pick_again": "Välj igen",
+    "pick_empty": "Hittade inga fönster",
+    "pick_title": "Välj ett fönster",
+    "preview": "Förhandsvisning",
+    "qr_scan": "Skanna för att öppna på telefonen",
+    "ready": "Inspelningen är klar",
+    "ready_hint": "Förhandsgranska inspelningen och spara eller förkasta den",
+    "rec": "REC",
+    "record": "Spela in",
+    "record_duration": "Längd",
+    "record_ratio": "Bildförhållande",
+    "record_size": "Storlek",
+    "recording_banner": "Spelar in...",
+    "recording_hint": "Inspelning pågår – klicka på panelwidgeten eller denna knapp för att stoppa den.",
+    "retry": "Försök igen",
+    "running": "Bearbetar...",
+    "save": "Spara",
+    "saved_recording": "Sparad inspelning",
+    "saved_to": "Sparad: {path}",
+    "search_text": "Sök efter text",
+    "section_annotate": "Annotera",
+    "section_capture": "Skärmdump",
+    "section_record": "Spela in",
+    "share": "Dela",
+    "share_failed": "Uppladdningen misslyckades",
+    "share_history": "Uppladdningshistorik",
+    "share_title": "Delad länk",
+    "share_url": "Länken kopierad",
+    "sharing": "Laddar upp...",
+    "stop": "Stoppa",
+    "subtitle": "Skärmverktyg",
+    "title": "Verktygslåda för skärmen",
+    "tools": "Verktyg",
+    "translate": "Översätt",
+    "translate_label": "Översätt till",
+    "translation": "Översättning"
+  },
+  "plugin_name": "Verktygslåda för skärmen",
+  "settings": {
+    "annotate_keep_raw": {
+      "description": "Spara den ursprungliga skärmdumpen i skrivbordsskalets skärmdumpsmapp innan annoteringsredigeraren öppnas. Inaktiverat som standard: originalet ligger kvar i en temporär fil och endast det du kopierar eller sparar från redigeraren behålls som resultat.",
+      "label": "Behåll ursprungliga skärmdumpar"
+    },
+    "filename_format": {
+      "description": "Mall för genererade filnamn. Filändelsen läggs till automatiskt. Formatkoder: %Y %m %d %H %M %S.",
+      "label": "Filnamnsformat"
+    },
+    "gif_max_seconds": {
+      "description": "Maximal längd i sekunder för GIF-inspelningar.",
+      "label": "Maximal GIF-längd"
+    },
+    "hide_cursor": {
+      "description": "Uteslut muspekaren från inspelningar. Skärmdumpar innehåller aldrig muspekaren.",
+      "label": "Dölj muspekaren i inspelningar"
+    },
+    "hide_when_unused": {
+      "description": "Uteslut muspekaren från inspelningar. Skärmdumpar innehåller aldrig muspekaren.",
+      "label": "Dölj när den inte används"
+    },
+    "panel_mode": {
+      "description": "Huvudpanelens layout. Standard använder ett kompakt rutnät, medan Klassisk återskapar layouten från Noctalia v4.",
+      "label": "Panelläge",
+      "options": {
+        "compact": "Kompakt",
+        "full": "Fullständig",
+        "legacy": "Klassisk",
+        "standard": "Standard"
+      }
+    },
+    "record_audio_in": {
+      "description": "Spela in ljud från standardmikrofonen under skärminspelning.",
+      "label": "Spela in mikrofonljud"
+    },
+    "record_audio_out": {
+      "description": "Spela in systemljud under skärminspelning.",
+      "label": "Spela in systemljud"
+    },
+    "record_codec": {
+      "description": "Videokodek för helskärmsinspelning med gpu-screen-recorder. H.264 är det säkraste standardvalet för NVIDIA NVENC. AV1 kräver en modern grafikprocessor.",
+      "label": "Videokodek för helskärm",
+      "options": {
+        "av1": "AV1",
+        "h264": "H.264",
+        "hevc": "H.265 / HEVC"
+      }
+    },
+    "record_copy_to_clipboard": {
+      "description": "Kopiera inspelningen till urklipp när den är klar i stället för att visa dialogrutan för att spara.",
+      "label": "Kopiera till urklipp"
+    },
+    "record_fps": {
+      "description": "Bildfrekvens för helskärmsinspelning med gpu-screen-recorder (15–240 bilder/s).",
+      "label": "Bildfrekvens vid helskärmsinspelning"
+    },
+    "record_skip_confirmation": {
+      "description": "Spara automatiskt till disk när inspelningen är klar, utan att visa dialogrutan för att spara.",
+      "label": "Hoppa över bekräftelse vid sparning"
+    },
+    "screenshot_path": {
+      "description": "Plats där skärmdumpar sparas. Lämna tomt för att använda ~/Pictures/Screenshots.",
+      "label": "Sökväg för skärmdumpar"
+    },
+    "search_engine_url": {
+      "description": "Webbadress som används vid sökning efter OCR-text. Lämna tomt för att använda Google. Exempel: https://duckduckgo.com/?q= eller https://search.brave.com/search?q=",
+      "label": "Sökmotorns webbadress"
+    },
+    "selected_ocr_lang": {
+      "description": "Språkkod för Tesseract (t.ex. eng, deu, fra). Språk kan kombineras med + (t.ex. eng+fra).",
+      "label": "OCR-språk"
+    },
+    "share_skip_popover": {
+      "description": "Hoppa över delningspanelen och kopiera länken direkt till urklipp. En avisering bekräftar kopieringen.",
+      "label": "Kopiera länken direkt"
+    },
+    "upload_provider": {
+      "description": "Välj vilken tjänst som används för uppladdningar via Dela och Lens. Automatiskt läge provar först tjänster med tidsbegränsad lagring (uguu.se 3 timmar, tmpfiles.org cirka 1 timme), därefter pomf.lain.la och slutligen catbox.moe med permanent lagring. Om en specifik tjänst väljs används endast den, även om en X02-nyckel har angetts. Lens hoppar över tmpfiles.org eftersom Google inte kan hämta bilder därifrån.",
+      "label": "Uppladdningstjänst",
+      "options": {
+        "auto": "Automatiskt (tidsbegränsad lagring först)",
+        "catbox": "catbox.moe (permanent)",
+        "pomf": "pomf.lain.la",
+        "tmpfiles": "tmpfiles.org (~1h)",
+        "uguu": "uguu.se (3h)"
+      }
+    },
+    "video_path": {
+      "description": "Plats där inspelningar sparas. Lämna tomt för att använda ~/Videos.",
+      "label": "Sökväg för videor"
+    },
+    "x02_api_key": {
+      "description": "Valfritt. Skaffa en kostnadsfri nyckel på up.x02.me för permanenta länkar och större filer. Utan nyckel används uguu.se för uppladdningar (anonymt, 3 timmar, max 128 MB).",
+      "label": "X02 API Key"
+    },
+    "x02_expiry": {
+      "description": "Hur länge dina delade länkar är giltiga. Gäller endast när en X02 API-nyckel används.",
+      "label": "Länkens giltighetstid",
+      "options": {
+        "1d": "1 dag",
+        "1h": "1 timme",
+        "30d": "30 dagar",
+        "7d": "7 dagar",
+        "permanent": "Permanent"
+      }
+    }
+  },
+  "shortcut": {
+    "label": "Verktygslåda för skärmen",
+    "recording": "Stoppa inspelning"
+  },
+  "tools": {
+    "annotate": "Annotering",
+    "annotate_fullscreen": "Annotera helskärm",
+    "annotate_window": "Fönster",
+    "colorpicker": "Färg",
+    "fullscreen": "Fullskärm",
+    "lens": "Lins",
+    "measure": "Mät",
+    "ocr": "OCR",
+    "palette": "Färgpalett",
+    "qr": "QR",
+    "record": "Spela in",
+    "record_fullscreen_gif": "GIF FS",
+    "record_fullscreen_mp4": "REC FS",
+    "record_gif": "GIF",
+    "record_mp4": "Spela in",
+    "window": "Fönster"
+  },
+  "tooltips": {
+    "annotate": "Rita och annotera ett markerat område",
+    "annotate_fullscreen": "Annotera hela skärmen",
+    "annotate_window": "Annotera fönstret i fokus",
+    "colorpicker": "Välj en färg från skärmen",
+    "lens": "Bildsök med Google Lens",
+    "measure": "Mät områdets storlek i pixlar",
+    "ocr": "Extrahera text från skärmen",
+    "palette": "Extrahera dominerande färger från ett område",
+    "qr": "Skanna en QR-kod eller streckkod",
+    "record": "Spela in ett skärmområde som GIF eller MP4",
+    "record_fullscreen": "Spela in hela skärmen"
+  },
+  "widget": {
+    "recording": "Inspelning pågår – klicka för att stoppa",
+    "tooltip": "Verktygslåda för skärmen"
+  }
+}

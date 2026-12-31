@@ -18,6 +18,13 @@ local hoveredAudioIn = false
 local hoveredAudioOut = false
 local hoveredBack = false
 
+local timerMinutes = 0
+local timerSeconds = 5
+local timerEndsAt = noctalia.state.get("timerEndsAt")
+local timerDuration = noctalia.state.get("timerDuration")
+local timerField = "seconds"
+local timerHovered = nil
+
 local panelOpen = false
 local recording = noctalia.state.get("recording") == true
 local hoveredTool = nil
@@ -25,6 +32,14 @@ local focusedTool local focusedIndex = 0
 local hoveredClose = false
 local hoveredStop = false
 local render
+
+-- Forward declarations: runTool / getActiveItems are compiled before these
+-- helpers are defined, and a local declared after a function that calls it
+-- binds globally (nil) instead. Declare the names up top, assign below.
+local updateFocusedTool
+local timerActiveItems
+local timerRunning
+local SubpanelHeader
 
 -- ── Helpers ────────────────────────────────────────────────────────────────
 
@@ -44,6 +59,7 @@ local function getMode()
 end
 
 -- Capture tools must not see the panel in the frame, so close it first.
+-- `timer` switches to the built-in timer view instead of capturing.
 local CAPTURE_ACTIONS = {
   colorPicker = true, ocr = true, qr = true, palette = true, lens = true, measure = true,
   annotate = true, annotateFullscreen = true, annotateWindow = true,
@@ -51,6 +67,15 @@ local CAPTURE_ACTIONS = {
 }
 
 local function runTool(action)
+  if action == "timer" then
+    activeView = "timer"
+    timerField = "seconds"
+    timerHovered = nil
+    focusedIndex = 0
+    updateFocusedTool()
+    render()
+    return
+  end
   if action == "record" or action == "recordFullscreen" then noctalia.state.set("recordFormat", "gif")
   elseif action == "recordMp4" or action == "recordFullscreenMp4" then noctalia.state.set("recordFormat", "mp4") end
   if CAPTURE_ACTIONS[action] then panel.close() end
@@ -87,6 +112,7 @@ local ANNOTATE_TOOLS = {
   { action = "annotate", label_key = "tools.annotate", glyph = "pencil" },
   { action = "annotateFullscreen", label_key = "tools.annotate_fullscreen", glyph = "maximize" },
   { action = "annotateWindow", label_key = "tools.annotate_window", glyph = "window" },
+  { action = "timer", label_key = "tools.timer", glyph = "hourglass" },
 }
 
 local RECORD_TOOLS = {
@@ -106,6 +132,7 @@ local TOOLS_LEGACY = {
   { id = "record", action = "view_record", label_key = "tools.record", glyph = "video" },
   { id = "measure", action = "measure", label_key = "tools.measure", glyph = "ruler" },
   { id = "lens", action = "lens", label_key = "tools.lens", glyph = "search" },
+  { id = "timer", action = "timer", label_key = "tools.timer", glyph = "hourglass" },
 }
 
 -- ── Keyboard Navigation State & Helpers ────────────────────────────────────
@@ -113,12 +140,14 @@ local TOOLS_LEGACY = {
 local function getActiveItems()
   local mode = getMode()
   if mode == "standard" then
+    if activeView == "timer" then return timerActiveItems() end
     local list = {}
     for _, t in ipairs(TOOLS) do table.insert(list, { type = "tool", action = t.action }) end
     for _, t in ipairs(ANNOTATE_TOOLS) do table.insert(list, { type = "tool", action = t.action }) end
     for _, t in ipairs(RECORD_TOOLS) do table.insert(list, { type = "tool", action = t.action }) end
     return list
   else
+    if activeView == "timer" then return timerActiveItems() end
     if activeView == "annotate" then
       local list = { { type = "back" } }
       for _, t in ipairs(ANNOTATE_TOOLS) do table.insert(list, { type = "tool", action = t.action }) end
@@ -140,7 +169,7 @@ local function getActiveItems()
   end
 end
 
-local function updateFocusedTool()
+updateFocusedTool = function()
   local items = getActiveItems()
   if #items == 0 or focusedIndex == 0 or focusedIndex == nil then
     focusedTool = nil
@@ -156,6 +185,229 @@ local function updateFocusedTool()
   else
     focusedTool = nil
   end
+end
+
+-- Delayed screenshot (timer view). The countdown itself is owned by the
+-- service (timerEndsAt / timerDuration state, so it keeps running after
+-- this panel closes); this just picks the delay and shows progress.
+local function timerClamp(value, max)
+  value = math.floor(tonumber(value) or 0)
+  if value < 0 then value = 0 end
+  if value > max then value = max end
+  return value
+end
+
+timerRunning = function()
+  return type(timerEndsAt) == "number" and type(timerDuration) == "number"
+    and timerDuration > 0 and timerEndsAt > os.time()
+end
+
+local function timerTotal()
+  return timerMinutes * 60 + timerSeconds
+end
+
+local function timerRemaining()
+  if not timerRunning() then return 0 end
+  local left = timerEndsAt - os.time()
+  if left < 0 then left = 0 end
+  return left
+end
+
+local function timerProgress()
+  if not timerRunning() then return 0 end
+  local p = timerRemaining() / timerDuration
+  if p < 0 then p = 0 end
+  if p > 1 then p = 1 end
+  return p
+end
+
+local function timerFmtClock(total)
+  total = math.floor(tonumber(total) or 0)
+  if total < 0 then total = 0 end
+  return string.format("%d:%02d", math.floor(total / 60), total % 60)
+end
+
+local function timerBump(field, delta)
+  if field == "minutes" then
+    timerMinutes = timerClamp(timerMinutes + delta, 99)
+  else
+    timerSeconds = timerClamp(timerSeconds + delta, 59)
+  end
+end
+
+local function timerStart()
+  local total = timerTotal()
+  if total <= 0 then return end
+  timerField = "cancel"
+  focusedIndex = 1
+  updateFocusedTool()
+  send("timerStart", { seconds = total })
+  -- Close immediately: the user sets the screen up and watches the bar
+  -- countdown. Leaving this panel open would block the frame (and land
+  -- in the screenshot — it must never be visible at zero).
+  panel.close()
+end
+
+local function timerCancel()
+  send("timerCancel")
+  timerEndsAt, timerDuration = nil, nil
+  timerField = "seconds"
+  focusedIndex = 0
+  updateFocusedTool()
+  render()
+end
+
+timerActiveItems = function()
+  local list = { { type = "back" } }
+  if timerRunning() then
+    table.insert(list, { type = "timerCancel" })
+  else
+    table.insert(list, { type = "timerMinutes" })
+    table.insert(list, { type = "timerSeconds" })
+    table.insert(list, { type = "timerStart" })
+  end
+  return list
+end
+
+local function timerPresetButton(secs)
+  local active = timerTotal() == secs
+  local hot = (timerHovered == "preset-" .. secs) or active
+  return ui.button({
+    key = "timer-preset-" .. secs,
+    text = timerFmtClock(secs),
+    variant = active and "primary" or (hot and "primary" or "ghost"),
+    controlSize = "sm",
+    width = 56,
+    onClick = function()
+      timerMinutes = math.floor(secs / 60)
+      timerSeconds = secs % 60
+      render()
+    end,
+    onHover = function(state)
+      timerHovered = (state == "true") and ("preset-" .. secs) or nil
+      if panelOpen then render() end
+    end,
+  })
+end
+
+local function timerStepperButton(keyName, glyph, onClickFn)
+  local hot = (timerHovered == keyName) or (timerField == keyName)
+  return ui.button({
+    key = "timer-" .. keyName,
+    glyph = glyph,
+    controlSize = "sm",
+    variant = hot and "primary" or "ghost",
+    width = 44,
+    height = 28,
+    glyphSize = 14,
+    onClick = onClickFn,
+    onHover = function(state)
+      if state == "true" then timerHovered = keyName elseif timerHovered == keyName then timerHovered = nil end
+      if panelOpen then render() end
+    end,
+  })
+end
+
+local function timerFieldColumn(field, value, label)
+  local isFocused = (timerField == field)
+  return ui.column({ flexGrow = 1, gap = 2, align = "center" }, {
+    timerStepperButton(field .. "-up", "chevron-up", function()
+      timerBump(field, 1)
+      timerField = field
+      render()
+    end),
+    ui.column({
+      key = "timer-field-" .. field,
+      width = 64,
+      height = 44,
+      radius = 10,
+      fill = isFocused and "primary/0.12" or "surface_container/0.25",
+      border = isFocused and "primary" or "outline_variant",
+      borderWidth = 1,
+      align = "center",
+      justify = "center",
+      onClick = function()
+        timerField = field
+        render()
+      end,
+    }, {
+      ui.label({ text = string.format("%02d", value), fontSize = 22, fontWeight = "bold", color = isFocused and "primary" or "on_surface" }),
+    }),
+    timerStepperButton(field .. "-down", "chevron-down", function()
+      timerBump(field, -1)
+      timerField = field
+      render()
+    end),
+    ui.label({ text = label, fontSize = 11, color = "on_surface_variant" }),
+  })
+end
+
+local function TimerSubpanel()
+  local body
+  if timerRunning() then
+    local cancelHot = (timerHovered == "cancel") or (focusedTool == "timerCancel")
+    body = ui.column({ gap = 10 }, {
+      ui.row({ gap = 8, align = "center", justify = "center" }, {
+        ui.glyph({ name = "hourglass", size = 20, color = "primary" }),
+        ui.label({ text = timerFmtClock(timerRemaining()), fontSize = 28, fontWeight = "bold", color = "on_surface" }),
+      }),
+      ui.progress({ key = "timer-progress", progress = timerProgress(), height = 8, radius = 4, fill = "primary", track = "surface_container" }),
+      ui.label({ text = tr("panel.timer_running_hint"), fontSize = 11, color = "on_surface_variant", textAlign = "center" }),
+      ui.row({ gap = 8, align = "center", justify = "center" }, {
+        ui.button({
+          key = "timer-cancel",
+          glyph = "x",
+          text = tr("panel.timer_cancel"),
+          variant = cancelHot and "destructive" or "ghost",
+          controlSize = "md",
+          onClick = timerCancel,
+          onHover = function(state)
+            timerHovered = (state == "true") and "cancel" or nil
+            if panelOpen then render() end
+          end,
+        }),
+      }),
+    })
+  else
+    body = ui.column({ gap = 8 }, {
+      ui.row({ gap = 6, align = "center", justify = "center" }, {
+        timerPresetButton(3),
+        timerPresetButton(5),
+        timerPresetButton(10),
+        timerPresetButton(30),
+        timerPresetButton(60),
+      }),
+      ui.row({ gap = 10, align = "center" }, {
+        timerFieldColumn("minutes", timerMinutes, tr("panel.timer_minutes")),
+        ui.label({ text = ":", fontSize = 22, fontWeight = "bold", color = "on_surface_variant" }),
+        timerFieldColumn("seconds", timerSeconds, tr("panel.timer_seconds")),
+      }),
+      ui.row({ gap = 8, align = "center", justify = "end" }, {
+        ui.label({
+          text = string.format("%s  %s", tr("panel.timer_total"), timerFmtClock(timerTotal())),
+          fontSize = 12,
+          color = "on_surface_variant",
+        }),
+        ui.button({
+          key = "timer-start",
+          glyph = "player-play",
+          text = tr("panel.timer_start"),
+          variant = "primary",
+          controlSize = "md",
+          enabled = timerTotal() > 0,
+          onClick = timerStart,
+          onHover = function(state)
+            timerHovered = (state == "true") and "start" or nil
+            if panelOpen then render() end
+          end,
+        }),
+      }),
+    })
+  end
+  return ui.column({ flexGrow = 1, gap = 10 }, {
+    SubpanelHeader(tr("panel.timer_title")),
+    ui.column({ gap = 10, paddingV = 15, paddingH = 20, radius = 18, fill = "surface_container" }, { body }),
+  })
 end
 
 -- Preview handlers for record and annotate subpanels.
@@ -181,6 +433,30 @@ end
 
 local function headerActions(includeClose)
   local actions = {}
+  if timerRunning() then
+    table.insert(actions, ui.column({
+      key = "header-timer-chip",
+      paddingH = 8,
+      paddingV = 3,
+      radius = 8,
+      fill = "primary/0.15",
+      border = "primary",
+      borderWidth = 1,
+      align = "center",
+      justify = "center",
+      onClick = function()
+        activeView = "timer"
+        focusedIndex = 0
+        updateFocusedTool()
+        render()
+      end,
+    }, {
+      ui.row({ gap = 4, align = "center" }, {
+        ui.glyph({ name = "hourglass", size = 12, color = "primary" }),
+        ui.label({ text = timerFmtClock(timerRemaining()), fontSize = 11, fontWeight = "bold", color = "primary" }),
+      }),
+    }))
+  end
   if recording then
     table.insert(actions, ui.button({
       key = "header-stop-btn", glyph = "circle", variant = "destructive", controlSize = "sm", width = 24, height = 24, glyphSize = 12, tooltip = tr("panel.stop"),
@@ -257,7 +533,7 @@ local function legacyHeader()
   })
 end
 
-local function SubpanelHeader(title)
+SubpanelHeader = function(title)
   local isBackFocused = hoveredBack or (focusedTool == "back")
   return ui.row({ align = "center", gap = 5 }, {
     ui.glyph({ name = "crosshair", size = 18, color = "primary" }),
@@ -296,11 +572,15 @@ local function legacyTile(t)
 end
 
 local function legacyGrid()
-  local row1, row2 = {}, {}
-  for i, t in ipairs(TOOLS_LEGACY) do table.insert(i <= 4 and row1 or row2, legacyTile(t)) end
-  return ui.column({ gap = 10, paddingV = 15, paddingH = 20, radius = 18, fill = "surface_container" }, {
-    ui.row({ flexGrow = 1, gap = 0 }, row1), ui.row({ flexGrow = 1, gap = 0 }, row2),
-  })
+  local row1, row2, row3 = {}, {}, {}
+  for i, t in ipairs(TOOLS_LEGACY) do
+    if i <= 4 then table.insert(row1, legacyTile(t))
+    elseif i <= 8 then table.insert(row2, legacyTile(t))
+    else table.insert(row3, legacyTile(t)) end
+  end
+  local rows = { ui.row({ flexGrow = 1, gap = 0 }, row1), ui.row({ flexGrow = 1, gap = 0 }, row2) }
+  if #row3 > 0 then table.insert(rows, ui.row({ flexGrow = 1, gap = 0 }, row3)) end
+  return ui.column({ gap = 10, paddingV = 15, paddingH = 20, radius = 18, fill = "surface_container" }, rows)
 end
 
 -- Subpanels for legacy mode: annotate and record.
@@ -410,9 +690,43 @@ end
 
 -- ── Keyboard Handler ───────────────────────────────────────────────────────
 
+-- Standard mode rows: TOOLS (6), ANNOTATE_TOOLS (4), RECORD_TOOLS (4).
+-- Up/Down moves within the same column, wrapping between rows.
+local function standardNav(idx, dir)
+  local rows = { { 1, #TOOLS }, { #TOOLS + 1, #TOOLS + #ANNOTATE_TOOLS }, { #TOOLS + #ANNOTATE_TOOLS + 1, #TOOLS + #ANNOTATE_TOOLS + #RECORD_TOOLS } }
+  local r, c = 1, 1
+  for i, row in ipairs(rows) do
+    if idx >= row[1] and idx <= row[2] then r, c = i, idx - row[1] + 1 break end
+  end
+  r = ((r - 1 + dir) % #rows) + 1
+  local row = rows[r]
+  local col = math.min(c, row[2] - row[1] + 1)
+  return row[1] + col - 1
+end
+
 function onKey(chord, pressed)
   if not pressed then return end
   local key = tostring(chord):lower()
+  if chord == "Escape" then panel.close() return end
+  if activeView == "timer" then
+    if timerRunning() then
+      if key == "return" or key == "enter" or key == "space" then
+        if focusedTool == "timerCancel" then timerCancel() end
+      end
+      return
+    end
+    if key == "up" then timerBump(timerField, 1)
+    elseif key == "down" then timerBump(timerField, -1)
+    elseif key == "left" then timerField = "minutes"
+    elseif key == "right" then timerField = "seconds"
+    elseif key == "return" or key == "enter" or key == "space" then
+      if focusedTool == "timerStart" then timerStart() return end
+      if focusedTool == "timerMinutes" then timerField = "minutes"
+      elseif focusedTool == "timerSeconds" then timerField = "seconds" end
+    else return end
+    render()
+    return
+  end
   local items = getActiveItems()
   if #items == 0 then return end
   local mode = getMode()
@@ -436,7 +750,7 @@ function onKey(chord, pressed)
     if mode == "legacy" and activeView == "main" then
       focusedIndex = focusedIndex <= 4 and (focusedIndex + 4) or (focusedIndex - 4)
     elseif mode == "standard" then
-      focusedIndex = (focusedIndex <= 6 and math.min(7 + math.floor((focusedIndex - 1) / 2), 9)) or (focusedIndex <= 9 and (10 + (focusedIndex - 7)) or ((focusedIndex - 10) + 1))
+      focusedIndex = standardNav(focusedIndex, 1)
     else
       focusedIndex = (focusedIndex % #items) + 1
     end
@@ -444,7 +758,7 @@ function onKey(chord, pressed)
     if mode == "legacy" and activeView == "main" then
       focusedIndex = focusedIndex > 4 and (focusedIndex - 4) or (focusedIndex + 4)
     elseif mode == "standard" then
-      focusedIndex = (focusedIndex >= 10 and math.min(7 + (focusedIndex - 10), 9)) or (focusedIndex >= 7 and ((focusedIndex - 7) * 2 + 1) or math.min(10 + math.floor((focusedIndex - 1) / 2), 13))
+      focusedIndex = standardNav(focusedIndex, -1)
     else
       focusedIndex = (focusedIndex - 2) % #items + 1
     end
@@ -457,6 +771,10 @@ function onKey(chord, pressed)
         elseif current.item.action == "view_record" then activeView = "record"; focusedIndex = 0
         else runTool(current.item.action) end
       elseif current.type == "back" then activeView = "main"; focusedIndex = 0
+      elseif current.type == "timerMinutes" then timerField = "minutes"
+      elseif current.type == "timerSeconds" then timerField = "seconds"
+      elseif current.type == "timerStart" then timerStart()
+      elseif current.type == "timerCancel" then timerCancel()
       elseif current.type == "sysAudio" then recordAudioOut = not recordAudioOut; send("setAudioOut", recordAudioOut)
       elseif current.type == "micAudio" then recordAudioIn = not recordAudioIn; send("setAudioIn", recordAudioIn)
       elseif current.type == "stopBtn" then send("recordStop")
@@ -473,7 +791,8 @@ end
 render = function()
   updateFocusedTool()
   local mode = getMode()
-  local body = (mode == "standard" and ui.column({ flexGrow = 1, gap = 6 }, { standardHeader(), standardGrid() }))
+  local body = (activeView == "timer" and TimerSubpanel())
+    or (mode == "standard" and ui.column({ flexGrow = 1, gap = 6 }, { standardHeader(), standardGrid() }))
     or (activeView == "annotate" and MarkupSubpanel())
     or (activeView == "record" and RecordSubpanel())
     or ui.column({ flexGrow = 1, gap = 6 }, { legacyHeader(), legacyGrid() })
@@ -484,6 +803,10 @@ end
 
 function onOpen(_context)
   panelOpen, hoveredTool, focusedIndex, activeView = true, false, 0, "main"
+  -- The panel VM can outlive a countdown, so re-read the published timer
+  -- state on every open instead of trusting the load-time snapshot.
+  timerEndsAt = noctalia.state.get("timerEndsAt")
+  timerDuration = noctalia.state.get("timerDuration")
   recordAudioOut = (noctalia.getConfig("record-audio-out") == true)
   recordAudioIn = false
   send("setAudioOut", recordAudioOut)
@@ -501,7 +824,31 @@ noctalia.state.watch("recording", function(v)
   recording = v == true
   if panelOpen then render() end
 end)
+noctalia.state.watch("timerEndsAt", function(v)
+  timerEndsAt = v
+  timerDuration = noctalia.state.get("timerDuration")
+  if type(v) ~= "number" then
+    -- Countdown finished or was cancelled: the service already captured
+    -- (or nothing was scheduled), so always close this panel out of the
+    -- frame — even if the user wandered back to the main grid.
+    if panelOpen then panel.close() end
+    return
+  end
+  if panelOpen then render() end
+end)
+noctalia.state.watch("timerDuration", function(v)
+  timerDuration = v
+  if panelOpen then render() end
+end)
 
 function update()
-  noctalia.setUpdateInterval(500)
+  -- The panel only needs a tick while the timer view is counting down;
+  -- everything else renders on state changes and clicks. (yshxsp's idle-
+  -- tick idea from PR #1816, kept at the panel's 250 ms cadence.)
+  if panelOpen and activeView == "timer" and timerRunning() then
+    noctalia.setUpdateInterval(250)
+    render()
+  else
+    noctalia.setUpdateInterval(3600000)
+  end
 end

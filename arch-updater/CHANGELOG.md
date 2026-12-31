@@ -3,6 +3,17 @@
 All notable changes to Arch Updater are documented here. The panel's changelog
 icon (the history icon next to Check) shows this same file.
 
+## 2.2.1 - 2026-12-29
+
+- Removed the New Year fundraising cards from the update panel.
+
+## 2.2.0 - 2026-12-28
+
+- Added: a desktop widget. It shows the update status, the pending count per source, reboot and config-file hints, and live progress during a run, with buttons to check and update. A click opens the panel. The source list and the buttons can be turned off in the widget's settings.
+- Added: important news now also appears as a pop-up card in the panel. It can be turned off in the settings (Show important news).
+- Fixed: with an auto-check interval set, a check that failed (for example while offline) was restarted every second until it succeeded. A failed check now waits for the next interval; if it failed because there was no network, it is retried once as soon as the connection is back (#1730).
+- Fixed: the "Sure?" confirmation on a rollback button never timed out, so a later stray click could still start the rollback. It now goes back to the normal button after 8 seconds, as intended.
+
 ## 2.1.0 - 2026-10-21
 
 - Added: config file review. When a check or a finished update finds pacman's `.pacnew`/`.pacsave` files, a Review line appears in the panel (and a badge on the bar widget). Each `.pacnew` opens a 3-way merge: your file, the package's new default, and the previous default pulled from the pacman cache. Changes only one side made are merged automatically; a region both sides touched becomes a conflict with a Keep mine / Take new / Keep both switch. Preview the result, then apply — the write goes through one polkit prompt, keeps the file's owner and mode, backs the file up first, and removes the `.pacnew`. Also: Take new as-is, Discard new, Restore/Remove for `.pacsave`, an external-tool hook (pacdiff or your own, e.g. meld), and an opt-in sweep of `.pacnew` files identical to the live file. Eleven settings under "Config file review", plus a widget toggle.

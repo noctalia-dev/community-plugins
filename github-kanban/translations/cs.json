@@ -1,0 +1,568 @@
+{
+  "action": {
+    "close": "Zavřít",
+    "mark_read": "Označit jako přečtené",
+    "mark_visible_read": "Označit aktuální seznam jako přečtený",
+    "marking_read": "Označování jako přečtené…",
+    "open": "Otevřít na GitHubu",
+    "refresh": "Obnovit"
+  },
+  "contributions": {
+    "best_streak": "Nejdelší série",
+    "current_streak": "Aktuální série",
+    "last_year": {
+      "one": "{count} příspěvek za poslední rok",
+      "other": "{count} příspěvků za poslední rok"
+    },
+    "selected_day": {
+      "one": "{date} · {count} příspěvek",
+      "other": "{date} · {count} příspěvků"
+    },
+    "this_year": "Tento rok",
+    "today": "Dnes"
+  },
+  "events": {
+    "activity": "Aktivita",
+    "branch_created": "Vytvořil větev",
+    "branch_deleted": "Smazal větev",
+    "collaborators_updated": "Upravil spolupracovníky",
+    "commit_comment": "Komentoval commit",
+    "created": "Něco vytvořil",
+    "deleted": "Něco smazal",
+    "forked": "Forkoval repozitář",
+    "issue_comment": "Komentoval issue",
+    "issue_updated": "Upravil issue",
+    "made_public": "Zveřejnil",
+    "pull_request_reviewed": "Zkontroloval pull request",
+    "pull_request_updated": "Upravil pull request",
+    "pushed": "Odeslal změny",
+    "release": "Vydání",
+    "release_published": "Publikoval vydání",
+    "repository_created": "Vytvořen repozitář",
+    "review_comment": "Okomentována revize",
+    "starred": "Přidáno k oblíbeným",
+    "summary": {
+      "created_branch": "Vytvořena větev {ref}",
+      "created_reference": "Vytvořen odkaz {ref}",
+      "created_repository": "Vytvořen repozitář",
+      "created_tag": "Vytvořena značka {ref}",
+      "deleted_branch": "Smazána větev {ref}",
+      "deleted_reference": "Smazán odkaz {ref}",
+      "deleted_repository": "Smazán repozitář",
+      "deleted_tag": "Smazána značka {ref}",
+      "pushed_commits": "Odeslány nové commity",
+      "starred_repository": "Repozitář přidán k oblíbeným",
+      "updated_branch": "Aktualizována větev {ref}"
+    },
+    "tag_created": "Vytvořena značka",
+    "tag_deleted": "Smazaná značka",
+    "wiki_updated": "Aktualizovaná wiki"
+  },
+  "fallback": {
+    "github": "GitHub",
+    "github_activity": "Aktivita na GitHubu",
+    "github_repository": "Repozitář GitHub",
+    "github_user": "Uživatel GitHubu",
+    "repository": "Repozitář",
+    "untitled": "Bez názvu"
+  },
+  "filter": {
+    "all": "Vše",
+    "assigned": "Přiřazené",
+    "assigned_to_me": "Přiřazené mně",
+    "attention": "Vyžaduje pozornost",
+    "closed": "Uzavřené",
+    "created_by_me": "Vytvořené mnou",
+    "open": "Otevřené",
+    "read": "Přečtené",
+    "repositories": "Repozitáře",
+    "review_requested": "Vyžádaná revize",
+    "unread": "Nepřečtené",
+    "updates": "Aktualizace",
+    "users": "Lidé"
+  },
+  "github": {
+    "reason": {
+      "assign": "Přiřazeno",
+      "author": "Autor",
+      "ci_activity": "Aktivita CI",
+      "comment": "Komentář",
+      "invitation": "Pozvánka",
+      "manual": "Ručně",
+      "mention": "Zmínka",
+      "review_requested": "Vyžádána kontrola",
+      "security_alert": "Bezpečnostní upozornění",
+      "state_change": "Změna stavu",
+      "subscribed": "Odebíráno",
+      "team_mention": "Zmínka týmu"
+    },
+    "status": {
+      "action_required": "Vyžadována akce",
+      "cancelled": "Zrušeno",
+      "closed": "Uzavřeno",
+      "completed": "Dokončeno",
+      "failure": "Selhalo",
+      "in_progress": "Probíhá",
+      "neutral": "Neutrální",
+      "open": "Otevřeno",
+      "pending": "Čeká",
+      "queued": "Ve frontě",
+      "skipped": "Přeskočeno",
+      "stale": "Neaktuální",
+      "success": "Úspěch",
+      "timed_out": "Vypršel čas"
+    }
+  },
+  "heatmap": {
+    "less": "Méně",
+    "more": "Více"
+  },
+  "panel": {
+    "actions": "Akce",
+    "activity": "Aktivita",
+    "contributions": "Příspěvky",
+    "feed": "Sledované",
+    "issues": "Problémy",
+    "notifications": "Oznámení",
+    "overview": "Přehled",
+    "profile": "Profil",
+    "pull_requests": "Pull requesty",
+    "repositories": "Repozitáře",
+    "reviews": "Recenze",
+    "show_more": {
+      "one": "Zobrazit další {count} · zbývá {remaining}",
+      "other": "Zobrazit dalších {count} · zbývá {remaining}"
+    },
+    "title": "GitHub Kanban"
+  },
+  "profile": {
+    "contributions": "Příspěvky",
+    "followers": "Sledující",
+    "following": "Sleduje",
+    "repositories": "Repozitáře"
+  },
+  "repository": {
+    "forks": "Forky {count}",
+    "stars": "★ {count}"
+  },
+  "settings": {
+    "activity": {
+      "history_days": {
+        "description": "Zobrazit pouze pull requesty, recenze, issues a Actions za tento počet posledních dnů.",
+        "label": "Aktivita · Rozsah historie (dny)"
+      },
+      "issue_default_filter": {
+        "description": "Filtr zdrojů vybraný pro issues po otevření přehledu Aktivita.",
+        "label": "Aktivita · Výchozí filtr issues"
+      },
+      "pr_default_filter": {
+        "description": "Filtr zdrojů vybraný pro pull requesty po otevření přehledu Aktivita.",
+        "label": "Aktivita · Výchozí filtr pull requestů"
+      },
+      "show": {
+        "description": "Zobrazit kartu přehledu Aktivita.",
+        "label": "Aktivita · Zobrazit přehled"
+      }
+    },
+    "appearance": {
+      "activity_repository_emphasis": {
+        "description": "Zvýraznit názvy repozitářů v položkách Aktivity.",
+        "label": "Vzhled · Aktivita · Zvýraznit názvy repozitářů"
+      },
+      "activity_show_status_badges": {
+        "description": "Zobrazit odznaky stavu u položek Aktivity.",
+        "label": "Vzhled · Aktivita · Odznaky stavu"
+      },
+      "activity_show_type_icons": {
+        "description": "Zobrazit ikony označující typ položky Aktivity.",
+        "label": "Vzhled · Aktivita · Ikony typů"
+      },
+      "appearance_animations": {
+        "description": "Povolit živou odezvu při najetí myší na karty přehledu.",
+        "label": "Vzhled · Animace"
+      },
+      "appearance_avatar_shape": {
+        "description": "Vyberte tvar profilových avatarů.",
+        "label": "Vzhled · Tvar avataru",
+        "options": {
+          "circle": "Kruhový",
+          "rounded": "Zaoblený"
+        }
+      },
+      "appearance_avatar_size": {
+        "description": "Vyberte velikost profilových avatarů.",
+        "label": "Vzhled · Velikost avataru",
+        "options": {
+          "large": "Velká",
+          "medium": "Střední",
+          "small": "Malá"
+        }
+      },
+      "appearance_card_background": {
+        "description": "Vyberte průhledné, lehce tónované nebo hustší poloprůhledné pozadí motivu pro karty.",
+        "label": "Vzhled · Pozadí karet",
+        "options": {
+          "solid": "Plné",
+          "tinted": "Tónované",
+          "transparent": "Průhledné"
+        }
+      },
+      "appearance_card_border": {
+        "description": "Vyberte způsob zobrazení okrajů karet.",
+        "label": "Vzhled · Okraj karty",
+        "options": {
+          "accent": "Akcent",
+          "none": "Žádný",
+          "subtle": "Jemný"
+        }
+      },
+      "appearance_card_radius": {
+        "description": "Zaoblení rohů použité u karet.",
+        "label": "Vzhled · Zaoblení rohů karet"
+      },
+      "appearance_card_spacing": {
+        "description": "Rozestupy mezi kartami.",
+        "label": "Vzhled · Rozestupy karet"
+      },
+      "appearance_density": {
+        "description": "Vyberte celkové rozestupy a hustotu informací.",
+        "label": "Vzhled · Hustota obsahu",
+        "options": {
+          "comfortable": "Pohodlná",
+          "compact": "Kompaktní",
+          "standard": "Standardní"
+        }
+      },
+      "appearance_font_scale": {
+        "description": "Měřítko textu v celém přehledu.",
+        "label": "Vzhled · Měřítko písma"
+      },
+      "appearance_hover_effect": {
+        "description": "Vyberte vizuální efekt zobrazený při najetí myší na karty.",
+        "label": "Vzhled · Efekt při najetí",
+        "options": {
+          "background": "Pozadí",
+          "border": "Ohraničení",
+          "none": "Žádný"
+        }
+      },
+      "appearance_icon_style": {
+        "description": "Zvolte vzhled ikon na nástěnce.",
+        "label": "Vzhled · Styl ikon",
+        "options": {
+          "color": "Barevné",
+          "muted": "Tlumené",
+          "theme": "Podle motivu"
+        }
+      },
+      "appearance_secondary_text": {
+        "description": "Zvolte, jak se má zobrazovat sekundární text.",
+        "label": "Vzhled · Sekundární text",
+        "options": {
+          "full": "Zobrazit celý",
+          "hidden": "Skrýt",
+          "truncate": "Zkrátit"
+        }
+      },
+      "appearance_show_empty_illustration": {
+        "description": "Zobrazit ilustraci, pokud sekce neobsahuje žádné položky.",
+        "label": "Vzhled · Ilustrace prázdného stavu"
+      },
+      "appearance_time_format": {
+        "description": "Zvolte formátování data a času.",
+        "label": "Vzhled · Formát času",
+        "options": {
+          "iso": "ISO 8601",
+          "local": "Místní čas",
+          "relative": "Relativní"
+        }
+      },
+      "following_content_lines": {
+        "description": "Maximální počet řádků obsahu zobrazených u událostí v sekci Sledované.",
+        "label": "Vzhled · Sledované · Řádky obsahu"
+      },
+      "following_event_spacing": {
+        "description": "Rozestup mezi událostmi v zobrazení Sledované.",
+        "label": "Vzhled · Sledované · Rozestupy událostí"
+      },
+      "heatmap_cell_gap": {
+        "description": "Rozestup mezi buňkami kalendáře příspěvků.",
+        "label": "Vzhled · Teplotní mapa · Mezera mezi buňkami"
+      },
+      "heatmap_cell_radius": {
+        "description": "Zaoblení rohů buněk kalendáře příspěvků.",
+        "label": "Vzhled · Teplotní mapa · Zaoblení rohů buněk"
+      },
+      "heatmap_cell_size": {
+        "description": "Velikost každé buňky kalendáře příspěvků.",
+        "label": "Vzhled · Teplotní mapa · Velikost buňky"
+      },
+      "heatmap_color_mode": {
+        "description": "Vyberte zdroj barev teplotní mapy příspěvků.",
+        "label": "Vzhled · Teplotní mapa · Barevný režim",
+        "options": {
+          "custom": "Vlastní",
+          "github": "GitHub",
+          "noctalia": "Motiv Noctalia"
+        }
+      },
+      "heatmap_custom_level_0": {
+        "description": "Hexadecimální barva ve formátu #RRGGBB. Ponechte prázdné pro použití motivu.",
+        "label": "Vzhled · Teplotní mapa · Vlastní úroveň 0"
+      },
+      "heatmap_custom_level_1": {
+        "description": "Hexadecimální barva ve formátu #RRGGBB. Ponechte prázdné pro použití motivu.",
+        "label": "Vzhled · Teplotní mapa · Vlastní úroveň 1"
+      },
+      "heatmap_custom_level_2": {
+        "description": "Hexadecimální barva ve formátu #RRGGBB. Ponechte prázdné pro použití barvy motivu.",
+        "label": "Vzhled · Teplotní mapa · Vlastní úroveň 2"
+      },
+      "heatmap_custom_level_3": {
+        "description": "Hexadecimální barva ve formátu #RRGGBB. Ponechte prázdné pro použití barvy motivu.",
+        "label": "Vzhled · Teplotní mapa · Vlastní úroveň 3"
+      },
+      "heatmap_custom_level_4": {
+        "description": "Hexadecimální barva ve formátu #RRGGBB. Ponechte prázdné pro použití barvy motivu.",
+        "label": "Vzhled · Teplotní mapa · Vlastní úroveň 4"
+      },
+      "heatmap_empty_style": {
+        "description": "Použít standardní jemný okraj buňky nebo výraznější obrys pro dny bez příspěvků.",
+        "label": "Vzhled · Teplotní mapa · Styl prázdné buňky",
+        "options": {
+          "background": "Pozadí",
+          "outline": "Obrys"
+        }
+      },
+      "heatmap_levels": {
+        "description": "Vyberte počet úrovní intenzity příspěvků.",
+        "label": "Vzhled · Teplotní mapa · Úrovně aktivity",
+        "options": {
+          "4": "4 úrovně",
+          "5": "5 úrovní",
+          "five": "5 úrovní",
+          "four": "4 úrovně"
+        }
+      },
+      "heatmap_show_legend": {
+        "description": "Zobrazit legendu intenzity příspěvků.",
+        "label": "Vzhled · Teplotní mapa · Zobrazit legendu intenzity"
+      },
+      "heatmap_show_months": {
+        "description": "Zobrazit popisky měsíců nad kalendářem příspěvků.",
+        "label": "Vzhled · Teplotní mapa · Zobrazit popisky měsíců"
+      },
+      "heatmap_show_total": {
+        "description": "Zobrazit roční součet příspěvků.",
+        "label": "Vzhled · Teplotní mapa · Zobrazit součet příspěvků"
+      },
+      "heatmap_show_weekdays": {
+        "description": "Zobrazit popisky dnů v týdnu vedle kalendáře příspěvků.",
+        "label": "Vzhled · Teplotní mapa · Zobrazit popisky dnů v týdnu"
+      },
+      "notification_read_opacity": {
+        "description": "Průhlednost použitá pro karty přečtených oznámení.",
+        "label": "Vzhled · Oznámení · Průhlednost přečtené karty"
+      },
+      "notification_unread_border": {
+        "description": "Zvýraznit karty nepřečtených oznámení ohraničením.",
+        "label": "Vzhled · Oznámení · Ohraničení nepřečtené karty"
+      },
+      "notification_unread_dot": {
+        "description": "Zobrazit tečku na kartách nepřečtených oznámení.",
+        "label": "Vzhled · Oznámení · Tečka nepřečteného stavu"
+      },
+      "overview_stats_layout": {
+        "description": "Zvolte, jak budou uspořádány statistiky v Přehledu.",
+        "label": "Vzhled · Přehled · Rozvržení statistik",
+        "options": {
+          "columns4": "Čtyři sloupce",
+          "compact": "Kompaktní",
+          "grid": "Mřížka"
+        }
+      },
+      "repositories_layout": {
+        "description": "Zvolte, jak budou uspořádány karty repozitářů.",
+        "label": "Vzhled · Repozitáře · Rozvržení repozitářů",
+        "options": {
+          "grid": "Mřížka",
+          "list": "Seznam"
+        }
+      },
+      "repositories_show_language": {
+        "description": "Zobrazit hlavní programovací jazyk každého repozitáře.",
+        "label": "Vzhled · Repozitáře · Zobrazit jazyk repozitáře"
+      },
+      "repositories_show_stats": {
+        "description": "Zobrazit počet hvězdiček a forků repozitáře.",
+        "label": "Vzhled · Repozitáře · Zobrazit statistiky repozitáře"
+      }
+    },
+    "following": {
+      "card_max_height": {
+        "description": "Maximální výška každé seskupené karty Sledovaných v pixelech.",
+        "label": "Sledovaní · Maximální výška karty"
+      },
+      "events_per_user": {
+        "description": "Maximální počet nedávných veřejných událostí vyžádaných pro každou osobu.",
+        "label": "Sledovaní · Události na osobu"
+      },
+      "hide_bots": {
+        "description": "Skrýt události z účtů botů na GitHubu.",
+        "label": "Sledovaní · Skrýt boty"
+      },
+      "history_days": {
+        "description": "Zobrazit aktivitu ze Sledování pouze za tento počet posledních dnů.",
+        "label": "Sledování · Rozsah historie (dny)"
+      },
+      "ignored_repositories": {
+        "description": "Repozitáře k vynechání ve formátu vlastník/název, bez ohledu na velikost písmen.",
+        "label": "Sledování · Ignorované repozitáře"
+      },
+      "ignored_users": {
+        "description": "Přihlašovací jména na GitHubu k vynechání ze Sledování, bez ohledu na velikost písmen.",
+        "label": "Sledování · Ignorovaní uživatelé"
+      },
+      "include_prereleases": {
+        "description": "Zahrnout předběžná vydání, jako jsou sestavení nightly a release candidate.",
+        "label": "Sledování · Zahrnout předběžná vydání"
+      },
+      "show": {
+        "description": "Zobrazit kartu přehledu Sledování.",
+        "label": "Sledování · Zobrazit přehled"
+      },
+      "starred_repository_limit": {
+        "description": "Maximální počet nedávno označených repozitářů hvězdičkou, u kterých se kontrolují vydání.",
+        "label": "Sledování · Repozitáře s hvězdičkou ke kontrole"
+      },
+      "types": {
+        "forks": "Sledování · Zobrazit forky",
+        "issues": "Sledování · Zobrazit issues a komentáře",
+        "other": "Sledování · Zobrazit ostatní události",
+        "pull_requests": "Sledovaní · Zobrazit pull requesty a revize",
+        "pushes": "Sledovaní · Zobrazit pushe",
+        "releases": "Sledovaní · Zobrazit vydání",
+        "stars": "Sledovaní · Zobrazit hvězdičky"
+      },
+      "user_limit": {
+        "description": "Maximální počet sledovaných lidí, jejichž veřejné události se načítají.",
+        "label": "Sledovaní · Počet lidí k načtení"
+      }
+    },
+    "general": {
+      "bar_display_mode": {
+        "description": "Vyberte, zda widget na liště zobrazuje ikonu GitHubu, počet nepřečtených položek, nebo obojí.",
+        "label": "Obecné · Zobrazení na liště",
+        "options": {
+          "both": "Ikona a počet nepřečtených",
+          "count": "Počet nepřečtených",
+          "icon": "Ikona"
+        }
+      },
+      "default_dashboard": {
+        "description": "Přehled zobrazený při otevření GitHub Kanban.",
+        "label": "Obecné · Výchozí přehled"
+      }
+    },
+    "notifications": {
+      "default_filter": {
+        "description": "Filtr stavu vybraný při otevření přehledu Oznámení.",
+        "label": "Oznámení · Výchozí filtr stavu"
+      },
+      "history_days": {
+        "description": "Zobrazovat pouze oznámení aktualizovaná za tento počet posledních dnů.",
+        "label": "Oznámení · Rozsah historie (dny)"
+      },
+      "mark_read_on_open": {
+        "description": "V synchronizovaném režimu označit nepřečtené oznámení na GitHubu jako přečtené po úspěšném otevření v prohlížeči.",
+        "label": "Oznámení · Označit jako přečtené při otevření oznámení"
+      },
+      "refresh_interval": {
+        "description": "Jak často synchronizovaný režim obnovuje oznámení nezávisle na přehledu.",
+        "label": "Oznámení · Interval obnovení",
+        "options": {
+          "one_twenty": "Každých 120 sekund",
+          "sixty": "Každých 60 sekund",
+          "three_hundred": "Každých 300 sekund"
+        }
+      },
+      "refresh_on_open": {
+        "description": "Obnovit oznámení při otevření panelu přehledu v synchronizovaném režimu.",
+        "label": "Oznámení · Obnovit při otevření panelu"
+      },
+      "show": {
+        "description": "Zobrazit kartu přehledu Oznámení.",
+        "label": "Oznámení · Zobrazit přehled"
+      },
+      "sync_mode": {
+        "description": "Starší režim ponechává oznámení jen ke čtení a řídí se intervalem obnovení přehledu. Synchronizovaný režim se obnovuje nezávisle a dokáže označovat oznámení na GitHubu jako přečtená.",
+        "label": "Oznámení · Režim synchronizace",
+        "options": {
+          "legacy": "Starší (jen pro čtení)",
+          "synced": "Synchronizováno"
+        }
+      }
+    },
+    "overview": {
+      "show": {
+        "description": "Zobrazit kartu Přehled.",
+        "label": "Přehled · Zobrazit nástěnku"
+      }
+    },
+    "refresh_interval": {
+      "description": "Jak často GitHub Kanban obnovuje data z GitHubu.",
+      "label": "Interval obnovení",
+      "options": {
+        "fifteen": "Každých 15 minut",
+        "five": "Každých 5 minut",
+        "thirty": "Každých 30 minut"
+      }
+    },
+    "repositories": {
+      "show": {
+        "description": "Zobrazit kartu přehledu Repozitáře.",
+        "label": "Repozitáře · Zobrazit přehled"
+      }
+    }
+  },
+  "status": {
+    "auth_error": "GitHub CLI vyžaduje ověření: gh auth login -h github.com",
+    "cli_start_failed": "Nepodařilo se spustit GitHub CLI.",
+    "empty": "Nic k zobrazení.",
+    "gh_request_failed": "Požadavek GitHub CLI selhal.",
+    "invalid_json": "GitHub vrátil neplatný JSON.",
+    "loading": "Načítání dat z GitHubu…",
+    "missing_gh": "Je vyžadováno GitHub CLI (gh).",
+    "missing_xdg_open": "K otevření GitHubu je vyžadován xdg-open.",
+    "notification_changed": "Toto oznámení má novější aktualizaci. Před označením jako přečtené jej obnovte a přečtěte si nový obsah.",
+    "notification_refresh_failed": "Obnovení oznámení se nepodařilo zpracovat. Pokus se automaticky zopakuje.",
+    "notification_refresh_timeout": "Časový limit pro obnovení oznámení vypršel. Pokus se automaticky zopakuje.",
+    "notification_write_timeout": "Časový limit pro označení oznámení jako přečtených vypršel. Před dalším pokusem obnovte stav a zkontrolujte je.",
+    "notifications_refreshing": "Obnovování oznámení…",
+    "preparing_contribution_calendar": "Příprava kalendáře příspěvků…",
+    "request_error": "Některá data z GitHubu se nepodařilo obnovit.",
+    "stale": "Zobrazují se nejnovější data z mezipaměti.",
+    "unexpected_data": "GitHub vrátil neočekávaná data."
+  },
+  "time": {
+    "days_ago": {
+      "one": "Před {count} dnem",
+      "other": "Před {count} dny"
+    },
+    "hours_ago": {
+      "one": "Před {count} hodinou",
+      "other": "Před {count} hodinami"
+    },
+    "just_now": "Právě teď",
+    "minutes_ago": {
+      "one": "Před {count} minutou",
+      "other": "Před {count} minutami"
+    }
+  },
+  "widget": {
+    "tooltip": {
+      "one": "GitHub Kanban\n{count} nepřečtené oznámení",
+      "other": "GitHub Kanban\n{count} nepřečtených oznámení"
+    }
+  }
+}

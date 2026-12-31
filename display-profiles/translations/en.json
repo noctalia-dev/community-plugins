@@ -1,67 +1,67 @@
 {
-  "title": "Display Profiles",
   "applied": "{name}: {mode} · scale {scale}",
   "failed": "{name}: could not apply ({error})",
+  "last_screen": "Can't turn off the only screen that is on",
+  "panel": {
+    "apply": "Apply",
+    "apply_tip": "Change now, until the monitors change or next login",
+    "auto": "Auto",
+    "auto_tip": "Drop this monitor from the saved layout, back to automatic",
+    "empty": "No monitors found",
+    "forget": "Forget",
+    "forget_tip": "Forget the saved layout for this set of monitors",
+    "now": "Now",
+    "off": "Screen is off",
+    "power": "On/off",
+    "refresh": "Refresh rate",
+    "resolution": "Resolution",
+    "save": "Save",
+    "save_setup": "Save setup",
+    "save_setup_tip": "Remember on/off, resolution, scale and position of every monitor for this set of monitors",
+    "save_tip": "Change now and remember the layout for this set of monitors",
+    "saved": "saved",
+    "scale": "Scale",
+    "setup_new": "New set of monitors: using defaults",
+    "setup_saved": "This set of monitors has a saved layout"
+  },
+  "restored": "Restored the saved layout for {setup}",
   "settings": {
     "auto_refresh": {
-      "label": "Highest refresh rate",
-      "description": "Use the native resolution at its highest refresh rate"
+      "description": "Use the native resolution at its highest refresh rate",
+      "label": "Highest refresh rate"
     },
     "auto_scale": {
-      "label": "Automatic scale",
-      "description": "Pick a scale from the screen's pixel density (rounded to 0.25)"
+      "description": "Pick a scale from the screen's pixel density (rounded to 0.25)",
+      "label": "Automatic scale"
     },
     "external_ppi": {
-      "label": "Target PPI, external monitors",
-      "description": "Pixel density that maps to scale 1.0 on desk monitors"
-    },
-    "internal_ppi": {
-      "label": "Target PPI, laptop panel",
-      "description": "Pixel density that maps to scale 1.0 on the built-in screen (eDP)"
-    },
-    "rules": {
-      "label": "Rules",
-      "description": "One per line: <connector or model> = [WxH][@Hz] [xScale]. Examples: 'HDMI-A-1 = @144 x1.25', 'Q27G42ZE = 2560x1440@144 x1', 'eDP-1 = x1.5'"
-    },
-    "notify": {
-      "label": "Show a notification when a profile is applied"
+      "description": "Pixel density that maps to scale 1.0 on desk monitors",
+      "label": "Target PPI, external monitors"
     },
     "glyph": {
       "label": "Icon"
     },
+    "internal_ppi": {
+      "description": "Pixel density that maps to scale 1.0 on the built-in screen (eDP)",
+      "label": "Target PPI, laptop panel"
+    },
+    "notify": {
+      "label": "Show a notification when a profile is applied"
+    },
+    "rules": {
+      "description": "One per line: <connector or model> = [WxH][@Hz] [xScale]. Examples: 'HDMI-A-1 = @144 x1.25', 'Q27G42ZE = 2560x1440@144 x1', 'eDP-1 = x1.5'",
+      "label": "Rules"
+    },
     "show_text": {
-      "label": "Show refresh rate and scale",
-      "description": "Off = icon only"
+      "description": "Off = icon only",
+      "label": "Show refresh rate and scale"
     }
   },
+  "setup": "Setup",
+  "setup_forgotten": "Forgot the saved layout for {setup}",
+  "setup_saved": "Saved the layout for {setup}",
+  "title": "Display Profiles",
   "widget": {
     "hint": "Click: edit monitors · Right click: re-apply"
-  },
-  "panel": {
-    "now": "Now",
-    "resolution": "Resolution",
-    "refresh": "Refresh rate",
-    "scale": "Scale",
-    "apply": "Apply",
-    "apply_tip": "Change now, until the monitors change or next login",
-    "save": "Save",
-    "save_tip": "Change now and remember the layout for this set of monitors",
-    "auto": "Auto",
-    "auto_tip": "Drop this monitor from the saved layout, back to automatic",
-    "saved": "saved",
-    "empty": "No monitors found",
-    "off": "Screen is off",
-    "power": "On/off",
-    "save_setup": "Save setup",
-    "save_setup_tip": "Remember on/off, resolution, scale and position of every monitor for this set of monitors",
-    "forget": "Forget",
-    "forget_tip": "Forget the saved layout for this set of monitors",
-    "setup_saved": "This set of monitors has a saved layout",
-    "setup_new": "New set of monitors: using defaults"
-  },
-  "last_screen": "Can't turn off the only screen that is on",
-  "restored": "Restored the saved layout for {setup}",
-  "setup_saved": "Saved the layout for {setup}",
-  "setup_forgotten": "Forgot the saved layout for {setup}",
-  "setup": "Setup"
+  }
 }

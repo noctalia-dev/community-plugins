@@ -13,7 +13,8 @@ and jump to any session's terminal in one click, down to the exact kitty tab.
 - ⚙️ **See what each session is doing.** The tool it's running (`Bash: npm test`, `Edit: src/app.ts`, …), its todo
   progress, your last prompt, model, permission mode, context size and estimated cost.
 - 📊 **Plan limits.** 5-hour, 7-day and per-model weekly usage (e.g. Fable) with reset countdowns.
-- 🎯 **Jump to the terminal.** Click a session to focus its window; on kitty it lands on the exact tab or split.
+- 🎯 **Jump to the terminal.** Click a session or its notification to focus its window; on kitty it lands on the
+  exact tab or split.
 - 📱 **Remote Control.** Sessions shared with `/remote-control` get a *remote* chip and open on claude.ai/code in
   one click. Your Remote Control sessions on other machines show up under *Elsewhere* and notify you when they need
   input. See [Remote Control](#remote-control).
@@ -194,7 +195,8 @@ under **Elsewhere** at the end of that account's section:
   mode and context use.
 - Clicking a card opens the session on claude.ai/code. Its actions are **Open on claude.ai** and **Copy link**.
 - Sessions waiting for you are sorted first, get a red border, turn the bar's bell red and send a
-  *Claude needs you (elsewhere)* notification (if **Notify when a session needs you** is on).
+  *Claude needs you (elsewhere)* notification, which opens the session when clicked (if **Notify when a session
+  needs you** is on).
 - They're in the bar tooltip and the `/cs` launcher too, but don't get dots on the bar.
 
 The list is checked once a minute per account, and again whenever you open the panel, so it can lag a little behind
@@ -252,7 +254,7 @@ list of Remote Control sessions on other machines.
 
 | What | Where it comes from |
 | --- | --- |
-| Accounts | `~/.claude`, the `config_dirs` setting, config dirs inside the `workspace_dirs` folders, and the `CLAUDE_CONFIG_DIR` of running `claude` processes (or, in a separate mount namespace, the dir mounted over `~/.claude`, from `/proc/<pid>/mountinfo`), found by `running.sh` once a minute. The account email is read from `.claude.json`. |
+| Accounts | `~/.claude` if it has a `projects` or `sessions` folder, the `config_dirs` setting, config dirs inside the `workspace_dirs` folders, and the `CLAUDE_CONFIG_DIR` of running `claude` processes (or, in a separate mount namespace, the dir mounted over `~/.claude`, from `/proc/<pid>/mountinfo`), found by `running.sh` once a minute. The account email is read from `.claude.json`. |
 | Live sessions | `<config dir>/sessions/*.json`, written by Claude Code and read every 2 seconds. Leftover files from crashed sessions are ignored by checking `/proc/<pid>`. |
 | Session details | The session transcript in `<config dir>/projects/` and its subagent transcripts, read by `details.sh` only when they change and only from where the previous read stopped. |
 | Recent sessions | Transcripts in `<config dir>/projects/`, plus whether `<config dir>/session-env/<session id>` exists and when it was created, to tell which account a session belongs to when config dirs share a `projects` dir. Read by `recent.sh` once a minute; a session is read again only when its transcript's mtime or size changes. |

@@ -80,6 +80,7 @@ local function actionsFor(line: string, info: Info?)
         local nixSnippet:string = "environment.systemPackages = with pkgs; [ " .. key .. " ]"
         local homeSnippet:string = "home.packages = with pkgs; [ " .. key .. " ]"
 
+        table.insert(acts, { id = "run|" .. key, title = "nix run nixpkgs#" .. key, glyph = "terminal" })
         table.insert(acts, { id = "shell|" .. key, title = "nix shell nixpkgs#" .. key, glyph = "terminal" })
         table.insert(acts, { id = "web|https://search.nixos.org/packages?query=" .. noctalia.string.urlEncode(key), title = "Open on search.nixos.org", glyph = "world" })
         table.insert(acts, { id = "copy|" .. nixSnippet, title = "Copy snippet for nixpkgs", subtitle = nixSnippet})
@@ -138,6 +139,7 @@ end
 function onActivate(id: string)
     local kind, arg = id:match("^(%w+)|(.+)$")
     if kind == "copy" then noctalia.copyToClipboard(arg, "text/plain")
+    elseif kind == "run" then noctalia.runInTerminal("nix run " .. shellQuote("nixpkgs#" .. arg))
     elseif kind == "shell" then noctalia.runInTerminal("nix shell " .. shellQuote("nixpkgs#" .. arg))
     elseif kind == "web" then noctalia.runAsync({ "xdg-open", arg })
     end

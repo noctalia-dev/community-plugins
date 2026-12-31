@@ -13,6 +13,73 @@
     "switch": "Switch device",
     "unpair": "Unpair"
   },
+  "chat": {
+    "accepted": "Accepted by KDE Connect. Delivery is not confirmed.",
+    "attachment": "Attachment · Open in SMS",
+    "back": "Back",
+    "browse_files": "Browse files",
+    "call_event": "Incoming call event",
+    "calls_hint": "Call events are shown for this session only. Calling and call audio are handled on your phone.",
+    "cancel": "Cancel",
+    "choose": "Choose",
+    "collapse_contact": "Hide phone numbers",
+    "confirm_unpair": "Unpair this phone? You will need to pair it again to reconnect.",
+    "confirming": "Accepted by KDE Connect. Checking phone history…",
+    "connection_details": "Connection details",
+    "copy_number": "Copy number",
+    "dismiss": "Dismiss",
+    "expand_contact": "Show phone numbers",
+    "failed": "The request failed. Check the phone connection and try refreshing.",
+    "find_phone": "Find phone",
+    "helper_recovery": "Install the missing packages, then reopen the panel after a few moments. The service retries automatically; restarting the plugin retries immediately.",
+    "helper_required": "Messages, Contacts, and mirrored Notifications need Python 3 and PyGObject on this computer. Device controls remain available.",
+    "helper_unavailable": "Phone data integration unavailable",
+    "history_hint": "No more messages have arrived yet. You can retry; the phone may still be syncing.",
+    "incoming": "Incoming",
+    "load_older": "Load older messages",
+    "loading": "Loading…",
+    "message": "Message",
+    "missed_call": "Missed call",
+    "new_message": "New message",
+    "newer_messages": "Newer messages",
+    "next": "Next",
+    "no_contacts": "No cached contacts. Enable contact sharing and Contacts permission in KDE Connect on your phone, then refresh.",
+    "no_notifications": "No active notifications",
+    "no_results": "No matches",
+    "no_threads": "No conversations received yet. Refresh to sync. If they stay empty, check SMS access in KDE Connect on your phone.",
+    "notifications_hint": "Notifications shared by your phone appear here. Enable notification access in KDE Connect to receive them.",
+    "numbers_count": "{count} numbers",
+    "offline": "Phone disconnected. Cached content is shown; sending is unavailable.",
+    "open_device": "Open Device controls",
+    "open_sms": "Open KDE Connect SMS",
+    "outgoing": "Outgoing",
+    "phone_failed": "Your phone reported a send failure.",
+    "phone_sent": "Sent by phone",
+    "photo": "Photo",
+    "preview": "Preview · Sample data · Phone actions disabled",
+    "previous": "Previous",
+    "reconnect": "Reconnect and refresh",
+    "refresh_contacts": "Refresh contacts",
+    "rename": "Rename device",
+    "restore_draft": "Restore draft",
+    "save": "Save",
+    "search_contacts": "Search contacts or numbers",
+    "search_scope": "Search includes loaded messages",
+    "search_threads": "Search people and chats",
+    "select_hint": "Read and reply here, or start a message with a contact’s name.",
+    "select_thread": "Choose a conversation",
+    "send_clipboard": "Send clipboard",
+    "sending": "Sending request…",
+    "submitted": "Accepted by KDE Connect",
+    "tab_contacts": "Contacts",
+    "tab_device": "Device",
+    "tab_messages": "Messages",
+    "tab_notifications": "Notifications",
+    "toggle_compact": "Switch between wide and compact views",
+    "unconfirmed": "No phone update. Check your phone before resending.",
+    "unsupported": "This feature is unavailable. Enable its plugin and permissions in KDE Connect on the phone.",
+    "write": "Write a message…"
+  },
   "error": {
     "accept_failed": "Failed to accept pairing",
     "browse_failed": "Failed to browse device",
@@ -71,6 +138,10 @@
     "unpaired": "Unpaired"
   },
   "settings": {
+    "auto_reconnect": {
+      "description": "Check phone responsiveness and retry lost connections with increasing delays. Messages are never resent automatically.",
+      "label": "Automatically Reconnect"
+    },
     "battery_display": {
       "description": "Choose whether the bar widget shows the battery icon, percentage, both, or neither.",
       "hidden": "Hidden",
@@ -82,6 +153,10 @@
     "custom_image": {
       "description": "Set a custom image for the selected device. Leave empty for default icon.",
       "label": "Device Image"
+    },
+    "default_page": {
+      "description": "Choose which tab opens when you open Phone Connect.",
+      "label": "Default Page"
     },
     "device_alias": {
       "description": "Custom display name for the selected device.",
@@ -139,11 +214,14 @@
     }
   },
   "status": {
+    "checking": "Checking connection…",
     "connected": "Connected",
+    "link_reported": "Link reported",
     "no_backend": "KDE Connect not running",
     "no_devices": "No devices",
     "not_paired": "Not paired",
     "offline": "Offline",
+    "reconnecting": "Reconnecting…",
     "unavailable": "Unavailable"
   }
 }

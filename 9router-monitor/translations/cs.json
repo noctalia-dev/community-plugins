@@ -1,0 +1,123 @@
+{
+  "panel": {
+    "active_now": "NYNÍ AKTIVNÍ",
+    "all_providers": "Všichni poskytovatelé",
+    "apply_reconnect": "Použít a znovu připojit",
+    "cached_tokens": "V mezipaměti",
+    "cached_tokens_label": "Tokeny v mezipaměti",
+    "completion_tokens": "Tokeny dokončení",
+    "connecting_to": "Připojování k {url}…",
+    "connection": "PŘIPOJENÍ",
+    "cost": "Náklady",
+    "dashboard_login": "PŘIHLÁŠENÍ DO PŘEHLEDU",
+    "est_cost": "Odhad. cena",
+    "est_cost_sub": "Odhad, nikoli skutečné vyúčtování",
+    "filter_provider": "Filtrovat",
+    "hide_password": "Skrýt",
+    "host": "Hostitel",
+    "invalid_host": "Zadejte platný název hostitele nebo IP adresu (bez http:// nebo cesty).",
+    "invalid_port": "Port musí být číslo mezi 1 a 65535.",
+    "login_description": "Relace vypršela nebo je vyžadováno ověření. Pro přihlášení zadejte heslo k ovládacímu panelu 9Router.",
+    "logout": "Odhlásit se",
+    "models_usage": "VYUŽITÍ MODELŮ",
+    "no_models_period": "V tomto období nebylo zaznamenáno žádné využití modelů.",
+    "no_quotas": "Pro žádného poskytovatele nebyla nalezena data o kvótách.",
+    "no_recent": "Zatím nebyly zaznamenány žádné požadavky. Odešlete prompt přes 9Router a zobrazí se zde.",
+    "open_dashboard": "Otevřít ovládací panel",
+    "output_tokens": "Výstupní tokeny",
+    "overview": "PŘEHLED",
+    "password_placeholder": "Heslo k ovládacímu panelu",
+    "port": "Port",
+    "prompt_tokens": "Tokeny promptu",
+    "quota_remaining": "Zbývá {pct} %",
+    "quota_resets_at": "obnoví se {date}",
+    "quota_resets_in": "obnoví se za {time}",
+    "quota_tracker": "KVÓTY POSKYTOVATELŮ",
+    "quota_used": "Využito {used} / {total}",
+    "recent_models": "NEDÁVNÉ MODELY",
+    "recent_requests": "NEDÁVNÉ POŽADAVKY",
+    "refresh": "Obnovit",
+    "remember_password": "Uložit heslo do systémové klíčenky",
+    "show_password": "Zobrazit",
+    "sign_in": "Přihlásit se",
+    "signing_in": "Přihlašování…",
+    "title": "9Router",
+    "total_input_tokens": "Celkem vstupních tokenů",
+    "total_requests": "Celkem požadavků",
+    "unlimited": "Neomezeno",
+    "updated_at": "Aktualizováno {time} · {url}"
+  },
+  "period": {
+    "24h": "24h",
+    "30d": "30d",
+    "60d": "60d",
+    "7d": "7d",
+    "today": "Dnes"
+  },
+  "settings": {
+    "auth_mode": {
+      "description": "Vyberte mezi automatickým místním CLI tokenem nebo heslem ovládacího panelu.",
+      "label": "Režim ověřování",
+      "options": {
+        "cli_token": "CLI token (místní tajné klíče)",
+        "password": "Heslo ovládacího panelu"
+      }
+    },
+    "base_url": {
+      "description": "Úplná základní URL adresa serveru 9Router.",
+      "label": "Základní URL"
+    },
+    "busy_hold_seconds": {
+      "description": "Jak dlouho ponechat aktivní záři po dokončení požadavku.",
+      "label": "Doba podržení aktivity (s)"
+    },
+    "cli_token_path": {
+      "description": "Cesta ke složce obsahující machine-id a auth/cli-secret (výchozí ~/.9router).",
+      "label": "Adresář tajných klíčů CLI"
+    },
+    "dashboard_password": {
+      "description": "Heslo použité k ověření v ovládacím panelu 9Router.",
+      "label": "Heslo ovládacího panelu"
+    },
+    "refresh_seconds": {
+      "description": "Jak často kontrolovat aktualizace stavu při odpojení streamu.",
+      "label": "Interval obnovení heartbeat (s)"
+    },
+    "remember_password": {
+      "description": "Uložit heslo k nástěnce do klíčenky pro automatické opětovné přihlášení.",
+      "label": "Zapamatovat heslo k nástěnce"
+    },
+    "show_model_label": {
+      "description": "Zobrazit název modelu v pilulce na liště. Pokud je vypnuto, zobrazí se pouze stavový glyf.",
+      "label": "Zobrazit název modelu na liště"
+    }
+  },
+  "status": {
+    "connecting": "PŘIPOJOVÁNÍ…",
+    "idle": "NEČINNÝ",
+    "login_needed": "vyžadováno přihlášení",
+    "no_requests": "Zatím žádné požadavky",
+    "offline": "OFFLINE",
+    "request_in_flight": "PROBÍHÁ POŽADAVEK",
+    "session_expired": "RELACE VYPRŠELA",
+    "working": "pracuje…"
+  },
+  "tab": {
+    "activity": "Aktivita",
+    "models": "Modely",
+    "quotas": "Sledování kvót"
+  },
+  "time": {
+    "days_ago": "před {count} d",
+    "hours_ago": "před {count} h",
+    "just_now": "právě teď",
+    "minutes_ago": "před {count} min",
+    "seconds_ago": "před {count} s"
+  },
+  "tooltip": {
+    "expired": "Relace 9Router vypršela — kliknutím se přihlaste",
+    "in_flight": "Probíhá požadavek",
+    "last_model": "Poslední model",
+    "offline": "9Router je offline"
+  }
+}

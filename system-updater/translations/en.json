@@ -2,6 +2,13 @@
   "action_check": "Check Updates",
   "action_update": "Update",
   "adapter_actions": {
+    "apt_info_reboot_required": {
+      "label": "System restart required to complete updates."
+    },
+    "apt_reboot": {
+      "label": "Reboot",
+      "tip": "Reboot the system to complete updates"
+    },
     "packagekit_cancel": {
       "label": "Cancel",
       "tip": "Cancel the offline update process"
@@ -29,6 +36,9 @@
   "notify_update_body_success": "✔ {adapter}: done.",
   "notify_update_error_title": "System Updates Manager: Error applying updates",
   "notify_update_finished_title": "System Updates Manager: Updates applied",
+  "search_clear": "Clear search",
+  "search_empty": "No packages match \"{query}\"",
+  "search_placeholder": "Filter packages…",
   "settings": {
     "adapters_folder": {
       "description": "The folder where adapters definitions are stored. One adapter per subfolder. Each adapter folder must contain an adapter.json with the adapter definition.",
@@ -37,6 +47,10 @@
     "auto_check_minutes": {
       "description": "Check for updates automatically every N minutes. if <= 10 never checks on its own — nothing runs until you ask for it.",
       "label": "Auto-check interval (minutes)"
+    },
+    "enable_apt": {
+      "description": "Enable the APT adapter for managing Debian/Ubuntu system updates.",
+      "label": "Enable APT adapter"
     },
     "enable_cargo": {
       "description": "Enable the Cargo adapter for managing system updates.",

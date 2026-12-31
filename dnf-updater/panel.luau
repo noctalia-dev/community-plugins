@@ -559,6 +559,47 @@ local function renderDnfSection(state)
       padding = 8,
     }))
   end
+
+  local blocked = (dnf and dnf.skipped_packages) or {}
+  if #blocked > 0 then
+    table.insert(items, ui.label({
+      key = "dnf-blocked-header",
+      text = tr("sections.dnf_blocked", { count = #blocked }),
+      fontSize = 11,
+      fontWeight = "semibold",
+      color = "on_surface_variant",
+      paddingV = 4,
+    }))
+    for idx, pkg in ipairs(blocked) do
+      local pkgKey = getDnfKey(pkg)
+      if q == ""
+        or (pkg.name and pkg.name:lower():find(q, 1, true) ~= nil)
+        or (pkg.repo and pkg.repo:lower():find(q, 1, true) ~= nil) then
+        table.insert(items, ui.row({
+          key = "dnf-blocked-" .. tostring(idx) .. "-" .. pkgKey,
+          padding = 6,
+          paddingH = 12,
+          fill = "surface_container",
+          radius = 6,
+          align = "center",
+          gap = 8,
+        }, {
+          ui.glyph({ name = "alert-circle", size = 14, color = "on_surface_variant" }),
+          ui.label({
+            text = pkg.name or "Unknown",
+            fontSize = 11,
+            color = "on_surface_variant",
+            flexGrow = 1,
+          }),
+          ui.label({
+            text = pkg.evr or "",
+            fontSize = 10,
+            color = "on_surface_variant",
+          }),
+        }))
+      end
+    end
+  end
   end
 
   return items, selectedCount, selectedBytes

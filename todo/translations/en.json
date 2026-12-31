@@ -8,6 +8,10 @@
   "clear_done_no": "Cancel",
   "clear_done_yes": "Delete",
   "empty": "No tasks yet — add one with + (or press N)",
+  "events_all_day": "All day",
+  "events_join": "Open the meeting link",
+  "events_more": "+{count} more",
+  "events_title": "Next 24 hours",
   "hide_completed": "Hide completed",
   "hide_count": "Hide count",
   "menu_delete": "Delete task",
@@ -43,6 +47,10 @@
     "label": {
       "description": "Text displayed beside the Todo icon",
       "label": "Label"
+    },
+    "show_events": {
+      "description": "List the next calendar events (next 24 hours) above the tasks. Uses the calendars set up in the shell's Calendar settings.",
+      "label": "Show upcoming events"
     },
     "show_label": {
       "description": "Show/hide the text label beside the bar icon",

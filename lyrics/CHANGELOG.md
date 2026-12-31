@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.8.1
+
+- Schedule lyric updates at line, character and motion boundaries instead of rebuilding the widget every 33 ms. Preserve karaoke highlighting, transitions, hover selection and long-line scrolling.
+- Cache row measurements and subscribe to shared state once. Send position updates without republishing unchanged track and player metadata.
+- Update the displayed line when seeking while paused, including unsorted external LRC timestamps.
+
 ## 1.8.0
 
 - Reject catalogue matches from different artists or incompatible recordings. Prefer valid timed lyrics and continue through LRCLIB candidates if a result cannot be parsed.

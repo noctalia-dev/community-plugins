@@ -16,6 +16,7 @@
     "title": "Arrange displays"
   },
   "field": {
+    "cyclic_workspaces": "Cyclic workspaces",
     "direct_scanout": "Direct scanout",
     "dynamic": "Dynamic",
     "hdr": "HDR",

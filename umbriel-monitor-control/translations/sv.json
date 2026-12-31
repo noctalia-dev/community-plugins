@@ -1,0 +1,64 @@
+{
+  "error": {
+    "parse_failed": "Kunde inte tolka resultatet från umbriel outputs"
+  },
+  "notify": {
+    "apply_failed": "Kunde inte tillämpa ändringen",
+    "bad_transform": "Okänt rotationsvärde",
+    "reload_failed": "Konfigurationen sparades, men kompositorn kunde inte läsas in på nytt",
+    "revert_failed": "Ingen tidigare säkerhetskopia av konfigurationen att återställa",
+    "saved_no_reload": "Sparat. Direkt tillämpning är inaktiverad, så ändringarna träder i kraft vid nästa session.",
+    "validate_failed": "Den nya konfigurationen avvisades – filen återställdes"
+  },
+  "panel": {
+    "apply": "Tillämpa bildskärmsläge",
+    "apply_position": "Ange denna exakta position",
+    "busy": "Tillämpar...",
+    "flipped": "spegelvänd",
+    "layout": "Placering",
+    "monitors": "Skärmar",
+    "no_outputs": "Inga bildutgångar rapporterades av kompositorn.",
+    "off": "av",
+    "persist_note": "Ändringarna sparas i Umbriels konfigurationsfil och bevaras vid omstart.",
+    "place_down": "Placera under övriga skärmar",
+    "place_left": "Placera till vänster om övriga skärmar",
+    "place_right": "Placera till höger om övriga skärmar",
+    "place_up": "Placera ovanför övriga skärmar",
+    "position": "Position",
+    "position_invalid": "Positionen måste anges i hela logiska pixlar.",
+    "position_unit": "px",
+    "position_x": "x",
+    "position_y": "y",
+    "refresh": "Hz",
+    "refresh_state": "Uppdateringsfrekvens",
+    "resolution": "Upplösning",
+    "rotation": "Rotation",
+    "unavailable": "Skärmhantering kräver en Umbriel-session där kommandoradsverktyget umbriel är tillgängligt."
+  },
+  "settings": {
+    "auto_reload": {
+      "description": "Läs in kompositorns konfiguration på nytt efter att den sparats. Inaktivera för att endast skriva till filen och tillämpa ändringarna vid nästa session.",
+      "label": "Tillämpa ändringar direkt"
+    },
+    "config_path": {
+      "description": "Filen som tillägget ändrar för att bevara skärminställningarna. Behåll standardvärdet om inte konfigurationsfilen finns på en annan plats.",
+      "label": "Sökväg till Umbriels konfigurationsfil"
+    },
+    "glyph": {
+      "label": "Symbol"
+    },
+    "show_text": {
+      "description": "Visa upplösning och uppdateringsfrekvens för skärmen i fokus bredvid ikonen.",
+      "label": "Visa skärmläge"
+    }
+  },
+  "shortcut": {
+    "unavailable": "Umbriel är inte tillgängligt"
+  },
+  "title": "Umbriel skärmhantering",
+  "tooltip": {
+    "mode": "Skärmläge",
+    "open": "Öppna skärmhantering",
+    "output": "Bildutgång"
+  }
+}

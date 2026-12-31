@@ -44,9 +44,8 @@ def notify(repo, pull_request) -> int:
         "**PR author: do not click “Ready for review” while this PR is waiting for the plugin author. "
         "We may close this PR if you mark it ready early.**\n\n"
         f"@{author}, this PR was moved to draft for your review. "
-        "It will automatically be marked ready for review when you reply here.\n\n"
-        f"**If @{author} hasn’t replied three weeks after this comment, "
-        "you may mark the PR ready for review yourself. Until then, leave it in draft.**"
+        "It will be marked ready when you reply here or approve the current commit in a GitHub review. "
+        "Review approvals are checked daily. If the PR closes while waiting, reply here to request reopening."
     )
 
     if pull_request.state == "open" and not pull_request.draft:
