@@ -1068,90 +1068,141 @@ end
 -- Hyprland configs are full of `exec_cmd("tool --flag")` lines whose
 -- description then never gets read (the bind lands in "Other").
 local function luaCommentStart(line)
+  -- find() jumps straight to the next quote, backslash or dash instead of
+  -- stepping character by character across every line of every Lua file.
   local quote = nil
   local i = 1
-  local n = #line
-  while i <= n do
-    local ch = line:sub(i, i)
+  while true do
     if quote ~= nil then
-      if ch == "\\" then
-        i += 1
-      elseif ch == quote then
+      local j = line:find(quote == '"' and '[\\"]' or "[\\']", i)
+      if j == nil then return nil end
+      if line:sub(j, j) == "\\" then
+        i = j + 2
+      else
         quote = nil
+        i = j + 1
       end
-    elseif ch == '"' or ch == "'" then
-      quote = ch
-    elseif ch == "-" and line:sub(i + 1, i + 1) == "-" then
-      return i
+    else
+      local j = line:find("[\"'%-]", i)
+      if j == nil then return nil end
+      local ch = line:sub(j, j)
+      if ch == "-" then
+        if line:sub(j + 1, j + 1) == "-" then return j end
+      else
+        quote = ch
+      end
+      i = j + 1
     end
-    i += 1
   end
-  return nil
+end
+
+-- Returns a module name only for statically resolvable require calls.
+-- Concatenated expressions like require("conf." .. variant .. ".x") used to
+-- queue the literal prefix as a bogus file and add a warning.
+local function staticRequireModule(code)
+  local requirePos = code:find("require", 1, true)
+  if requirePos == nil then return nil end
+  local tail = code:sub(requirePos)
+  local module = tail:match('require%s*%(%s*"([^"]+)"')
+    or tail:match("require%s*%(%s*'([^']+)'")
+    or tail:match('require%s+"([^"]+)"')
+    or tail:match("require%s+'([^']+)'")
+  if module == nil or module == "" or module:sub(-1) == "." then return nil end
+  if module:match("^[%w_][%w_%.%-]*$") == nil then return nil end
+  local quotePos = tail:find('"' .. module .. '"', 1, true)
+  local quoteLen = 2
+  if quotePos == nil then
+    quotePos = tail:find("'" .. module .. "'", 1, true)
+    if quotePos == nil then return nil end
+  end
+  local before = tail:sub(1, quotePos - 1):match("^(.-)%s*$") or ""
+  if before:sub(-2) == ".." then return nil end
+  local after = tail:sub(quotePos + #module + quoteLen):match("^%s*(.*)$") or ""
+  if after:sub(1, 2) == ".." then return nil end
+  return module
+end
+
+local function processHyprLuaLine(state, rawLine)
+  local commentIndex = luaCommentStart(rawLine)
+  if commentIndex ~= nil then
+    local heading = rawLine:match("^%s*%-%-%s*%d+%.%s*(.-)%s*$")
+    if heading ~= nil and heading ~= "" then
+      state.category = heading
+    end
+  end
+
+  local code = rawLine
+  if commentIndex ~= nil then
+    code = rawLine:sub(1, commentIndex - 1)
+  end
+  local context = state.context
+
+  if code:find("require", 1, true) ~= nil then
+    local module = staticRequireModule(code)
+    if module ~= nil then
+      local modulePath = module:gsub("%.", "/") .. ".lua"
+      table.insert(state.includes, { path = pathJoin(context.luaRoot, modulePath), optional = false })
+    end
+  end
+
+  if code:find("desc", 1, true) ~= nil or state.pendingDescription then
+    local rhs = code:match('description%s*=%s*(.*)$') or code:match('desc%s*=%s*(.*)$')
+    if rhs ~= nil or state.pendingDescription then
+      local expr = rhs or code
+      local literals = extractLuaStringLiterals(expr)
+      local nonEmpty = {}
+      for _, str in ipairs(literals) do
+        local cleaned = trim(str)
+        if cleaned ~= "" then
+          table.insert(nonEmpty, str)
+        end
+      end
+
+      if #nonEmpty > 0 then
+        state.pendingDescription = false
+        local combined = table.concat(nonEmpty)
+        local hasConcat = code:find("..", 1, true) ~= nil or (rhs ~= nil and rhs:find("..", 1, true) ~= nil)
+        local kind = hasConcat and "prefix" or "exact"
+        local cat = state.category ~= "" and state.category or "Other"
+
+        table.insert(context.rules, { kind = kind, value = combined, category = cat })
+        for _, piece in ipairs(nonEmpty) do
+          if piece ~= combined then
+            table.insert(context.rules, { kind = "exact", value = piece, category = cat })
+          end
+        end
+      elseif rhs ~= nil and #literals == 0 then
+        state.pendingDescription = true
+      end
+    end
+  end
+end
+
+local function newHyprLuaScanState(content, sourceFile, context)
+  local skip = content:find("desc", 1, true) == nil
+    and content:find("require", 1, true) == nil
+    and content:find("--", 1, true) == nil
+  return {
+    content = content,
+    sourceFile = sourceFile,
+    context = context,
+    position = 1,
+    lineNumber = 0,
+    category = "",
+    includes = {},
+    pendingDescription = false,
+    done = skip,
+  }
+end
+
+local function hyprLuaScanStep(state, budgetSeconds, maxLines)
+  return lineScanStep(state, processHyprLuaLine, budgetSeconds, maxLines)
 end
 
 local function scanHyprLuaContent(content, sourceFile, context)
-  local category = ""
-  local includes = {}
-  local pendingDescription = false
-
-  for rawLine in content:gmatch("[^\r\n]+") do
-    local commentIndex = luaCommentStart(rawLine)
-    if commentIndex ~= nil then
-      local heading = rawLine:match("^%s*%-%-%s*%d+%.%s*(.-)%s*$")
-      if heading ~= nil and heading ~= "" then
-        category = heading
-      end
-    end
-
-    local code = rawLine
-    if commentIndex ~= nil then
-      code = rawLine:sub(1, commentIndex - 1)
-    end
-
-    if code:find("require", 1, true) ~= nil then
-      local module = code:match('require%s*%(%s*"([^"]+)"')
-        or code:match("require%s*%(%s*'([^']+)'")
-        or code:match('require%s+"([^"]+)"')
-        or code:match("require%s+'([^']+)'")
-      if module ~= nil then
-        local modulePath = module:gsub("%.", "/") .. ".lua"
-        table.insert(includes, { path = pathJoin(context.luaRoot, modulePath), optional = false })
-      end
-    end
-
-    if code:find("desc", 1, true) ~= nil or pendingDescription then
-      local rhs = code:match('description%s*=%s*(.*)$') or code:match('desc%s*=%s*(.*)$')
-      if rhs ~= nil or pendingDescription then
-        local expr = rhs or code
-        local literals = extractLuaStringLiterals(expr)
-        local nonEmpty = {}
-        for _, str in ipairs(literals) do
-          local cleaned = trim(str)
-          if cleaned ~= "" then
-            table.insert(nonEmpty, str)
-          end
-        end
-
-        if #nonEmpty > 0 then
-          pendingDescription = false
-          local combined = table.concat(nonEmpty)
-          local hasConcat = code:find("..", 1, true) ~= nil or (rhs ~= nil and rhs:find("..", 1, true) ~= nil)
-          local kind = hasConcat and "prefix" or "exact"
-          local cat = category ~= "" and category or "Other"
-
-          table.insert(context.rules, { kind = kind, value = combined, category = cat })
-          for _, piece in ipairs(nonEmpty) do
-            if piece ~= combined then
-              table.insert(context.rules, { kind = "exact", value = piece, category = cat })
-            end
-          end
-        elseif rhs ~= nil and #literals == 0 then
-          pendingDescription = true
-        end
-      end
-    end
-  end
-  return includes
+  local state = newHyprLuaScanState(content, sourceFile, context)
+  hyprLuaScanStep(state, nil)
+  return state.includes
 end
 
 local function scanHyprLua(rootPath)
@@ -2114,9 +2165,66 @@ local function hyprStep(value)
   end
 
   if job.phase == "scan" then
-    -- Whole-config scan gets its own budget window (this is what
-    -- blew up on large Lua configs in #606).
-    job.scan = scanHyprLua(job.request.root)
+    -- Scan one file or one line slice per budget window. Includes are pushed
+    -- in reverse onto a LIFO stack so traversal stays depth-first like the
+    -- synchronous scanHyprLua wrapper.
+    if job.scan == nil then
+      local root = normalizePath(expandEnvironment(job.request.root))
+      job.scan = {
+        bindings = {},
+        variables = {},
+        warnings = {},
+        visited = {},
+        fileCount = 0,
+        rootRead = false,
+        rules = {},
+        luaRoot = pathDirname(root),
+        sources = {},
+        globs = {},
+      }
+      job.scanQueue = { { path = root, depth = 0, isRoot = true } }
+    end
+    local scan = job.scan
+    if job.lineScan ~= nil then
+      if hyprLuaScanStep(job.lineScan, CONF_PARSE_SLICE_SECONDS, CONF_PARSE_MAX_LINES) then
+        local includes = job.lineScan.includes
+        local depth = job.scanDepth or 0
+        for index = #includes, 1, -1 do
+          table.insert(job.scanQueue, {
+            path = normalizePath(includes[index].path),
+            depth = depth + 1,
+            isRoot = false,
+          })
+        end
+        job.lineScan = nil
+      end
+      scheduleHyprStep(job)
+      return
+    end
+    local entry = table.remove(job.scanQueue)
+    if entry ~= nil then
+      local path = normalizePath(entry.path)
+      if entry.depth > MAX_PARSE_DEPTH or scan.fileCount >= MAX_PARSE_FILES then
+        table.insert(scan.warnings, "Lua include limit reached at " .. path)
+      elseif not scan.visited[path] then
+        scan.visited[path] = true
+        scan.fileCount += 1
+        local content, err = noctalia.readFile(path)
+        if content == nil then
+          table.insert(scan.warnings, err or ("Could not read " .. path))
+        else
+          local info = noctalia.fileInfo(path)
+          if info ~= nil then
+            table.insert(scan.sources, { path = path, size = info.size, mtime = info.mtime })
+          end
+          if entry.isRoot then scan.rootRead = true end
+          job.lineScan = newHyprLuaScanState(content, path, scan)
+          job.scanDepth = entry.depth
+        end
+      end
+      scheduleHyprStep(job)
+      return
+    end
     if job.error ~= nil then
       job.bindings = {}
       job.phase = "finish"
