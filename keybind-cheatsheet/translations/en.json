@@ -61,6 +61,10 @@
         "lua": "Lua / hyprctl"
       }
     },
+    "key_labels": {
+      "description": "Rename key pills, e.g. F13 → G1. Keys are compositor key names.",
+      "label": "Key labels"
+    },
     "mango_config": {
       "description": "Main Mango configuration file. Source directives are followed.",
       "label": "Mango config"

@@ -131,6 +131,9 @@ cannot be changed through the cheatsheet. The trigger description names the
 first two input methods from the default Fcitx group, for example
 `Switch input method (Norwegian ↔ Pinyin)`.
 
+`modifier_labels` and `key_labels` only change pill text. They do not change
+binding matching, search identity, or saved hidden/description keys.
+
 ## Settings
 
 | Setting | Type | Default | Description |
@@ -146,6 +149,7 @@ first two input methods from the default Fcitx group, for example
 | `show_actions` | `bool` | `false` | Show the compositor action under descriptions. |
 | `merge_sequential` | `bool` | `true` | Collapse binds that differ only by a number into one row (`Focus workspace N` on `1-0`). |
 | `modifier_labels` | `string_map` | `{}` | Display names for modifiers, keyed by the compositor's name: `{ MOD3 = "Hyper" }`. |
+| `key_labels` | `string_map` | `{}` | Display names for keys, keyed by the compositor's key name: `{ F13 = "G1" }`. Cosmetic only. |
 | `glyph` | `glyph` | `keyboard` | Bar widget icon. |
 
 Noctalia v5 owns panel dimensions and does not expose runtime auto-height.

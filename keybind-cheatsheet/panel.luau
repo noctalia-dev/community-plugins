@@ -174,8 +174,28 @@ local MOUSE_BUTTONS = {
   [278] = "Mouse Back",
 }
 
+-- Display name for a key pill. The `key_labels` setting maps a compositor
+-- key name to a custom label, e.g. { F13 = "G1" }, without changing matching
+-- or the stored binding identity.
+local function customKeyLabel(key)
+  local labels = noctalia.getConfig("key_labels")
+  if type(labels) ~= "table" then return nil end
+  local direct = labels[key] or labels[lower(key)]
+  if type(direct) == "string" and direct ~= "" then return direct end
+  local wanted = lower(key)
+  for mapKey, value in pairs(labels) do
+    if type(mapKey) == "string" and lower(mapKey) == wanted
+      and type(value) == "string" and value ~= "" then
+      return value
+    end
+  end
+  return nil
+end
+
 local function formatKey(key)
   if key == nil or key == "" then return "" end
+  local custom = customKeyLabel(key)
+  if custom ~= nil then return custom end
   local exact = KEY_LABELS[key]
   if exact ~= nil then return exact end
   local lowered = KEY_LABELS[lower(key)]
@@ -764,6 +784,7 @@ local function bindingRow(binding, occurrence)
   local hidden = preferences.hidden[binding.id] == true
   local cacheKey = binding.id .. "#" .. occurrence .. "|" .. (hidden and "h" or "-")
     .. "|" .. view .. "|" .. (editingId == (binding.id .. "#" .. occurrence) and "e" or "-")
+    .. "|" .. formatKey(binding.key)
     .. "|" .. (preferences.descriptions[binding.id] or "")
   local cached = rowCache[cacheKey]
   if cached ~= nil then

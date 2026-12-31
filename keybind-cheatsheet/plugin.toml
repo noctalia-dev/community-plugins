@@ -1,6 +1,6 @@
 id = "kenn/keybind-cheatsheet"
 name = "Keybind Cheatsheet"
-version = "0.3.5"
+version = "0.3.6"
 plugin_api = 43
 author = "kenn"
 license = "MIT"
@@ -102,6 +102,13 @@ key = "modifier_labels"
 type = "string_map"
 label_key = "settings.modifier_labels.label"
 description_key = "settings.modifier_labels.description"
+default = {}
+
+[[setting]]
+key = "key_labels"
+type = "string_map"
+label_key = "settings.key_labels.label"
+description_key = "settings.key_labels.description"
 default = {}
 
 [[panel]]
