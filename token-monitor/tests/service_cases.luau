@@ -33,7 +33,10 @@ local function rig(deferred)
     listDir = function(_path) return r.names end,
     exists = function(path) return r.files[path] ~= nil end,
     defer = deferred and function(callback) table.insert(r.jobs, callback) end or nil,
-    publish = function(state) r.state = clone(state) end,
+    publish = function(state)
+      r.publishes = (r.publishes or 0) + 1
+      r.state = clone(state)
+    end,
   })
   function r.configure(url, path, auto) r.engine.configure({url = url or "http://localhost:17321", credentialFile = path or "", autoDiscover = auto == true}) end
   function r.cache(contents) r.reads[1].callback(contents) end
@@ -93,6 +96,47 @@ test("credential read is shared and failures never send a request", function()
   assert(r.state.error == "unauthorized" and r.state.secret == nil)
   r.engine.refresh(); r.reads[3].callback(nil)
   assert(r.state.error == "credentials_unreadable" and #r.requests == 2)
+end)
+
+test("a warm credential callback dispatches both requests without publishing the dashboard", function()
+  local r = rig(true); r.configure(nil, "/key"); r.cache(nil); r.drain()
+  r.reads[2].callback("first")
+  r.reply("stats", 200); r.reply("history", 200); r.drain()
+  assert(r.state.status == "ready" and #r.state.providers == 1)
+  local before = r.publishes
+  assert(r.engine.refresh())
+  r.reads[3].callback("second")
+  assert(#r.requests == 4 and r.requests[4].request.headers[2] == "Authorization: Bearer second")
+  assert(r.publishes == before and #r.jobs == 1)
+  r.drain()
+  assert(r.state.status == "loading" and r.publishes == before + 1)
+  r.reply("stats", 200); r.drain()
+  r.reply("history", 200); r.drain()
+  assert(r.publishes == before + 3 and r.state.connection.status == "ready")
+  assert(#r.writes > 0 and not r.state.cacheWarning)
+end)
+
+test("paired failures share a tick and a pending publish respects a source change", function()
+  local r = rig(true); r.configure(nil, "/key"); r.cache(nil); r.drain()
+  local before = r.publishes
+  r.reads[2].callback(nil)
+  assert(#r.requests == 0 and r.publishes == before and #r.jobs == 1)
+  r.drain()
+  assert(r.publishes == before + 1 and r.state.connection.status == "error")
+  assert(r.state.error == "credentials_unreadable" and r.state.history.error == r.state.error)
+  r.engine.refresh(); r.reads[3].callback(nil)
+  r.configure("http://second:17321"); r.drain()
+  assert(r.state.connection.url == "http://second:17321" and r.state.error == "")
+end)
+
+test("cache write failures still publish a warning on a separate tick", function()
+  local r = rig(true); r.configure(); r.cache(nil); r.drain()
+  r.writeOk = false
+  r.reply("stats", 200)
+  while #r.writes == 0 do table.remove(r.jobs, 1)() end
+  assert(r.state.status == "ready" and not r.state.cacheWarning)
+  r.drain()
+  assert(r.state.cacheWarning and r.state.connection.stats == "ok")
 end)
 
 test("source change discards old HTTP, history and queued normalization", function()

@@ -92,6 +92,22 @@ test("history retention and attribution limits report omitted detail in cache to
   assert(restored.dailyCount == 392 and restored.monthlyTruncated and restored.daily[#restored.daily].perModelTruncated)
 end)
 
+test("chronological output gives newer dates first claim on shared attribution", function()
+  local raw = {daily = {}, monthly = {}, summary = {}}
+  local models = {}
+  for i = 1, 128 do models["model" .. i] = {tokens = i} end
+  for i = 33, 1, -1 do
+    local date = i <= 31 and string.format("2026-01-%02d", i) or string.format("2026-02-%02d", i - 31)
+    table.insert(raw.daily, {date = date, perModel = models})
+  end
+  local result = assert(Analytics.history(raw))
+  assert(#result.daily == 33 and result.daily[1].date == "2026-01-01")
+  assert(#result.daily[1].perModel == 0 and result.daily[1].perModelTruncated)
+  for i = 2, 33 do
+    assert(result.daily[i - 1].date < result.daily[i].date and #result.daily[i].perModel == 128)
+  end
+end)
+
 test("unsupported history envelopes and malformed arrays fail explicitly", function()
   assert(Analytics.history({}) == nil)
   local raw = history(); raw.daily = {bad = {date = "2026-10-23"}}
