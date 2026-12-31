@@ -99,17 +99,28 @@ local function ensureCompanion(force)
 end
 
 local function draw()
+  -- The host's pixel stream control always registers a click handler, which
+  -- makes the pointer a hand over the widget. A transparent box laid over it
+  -- (the negative gap stacks both children at the same origin) is the top hit
+  -- target and keeps the default arrow cursor.
   desktopWidget.render(ui.column({
     width = WIDTH,
     height = HEIGHT,
     align = "center",
     justify = "center",
+    gap = -HEIGHT,
   }, {
     ui.pixelStream({
       key = NODE_KEY,
       path = SOCKET,
       width = WIDTH,
       height = HEIGHT,
+    }),
+    ui.box({
+      key = "pointer-guard",
+      width = WIDTH,
+      height = HEIGHT,
+      fill = "#00000000",
     }),
   }))
 end

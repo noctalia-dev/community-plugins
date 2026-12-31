@@ -139,7 +139,7 @@ TEXTS = {
         "hints": [
             "[q] quit  [space] pause  [d] direction  [k] karaoke  "
             "[h] header  [m] marker  [g] ghost  [f] footer  [t] hints  "
-            "[c] accent  [=]/[-] size  [Shift +]/[Shift -] lines  [r] reload",
+            "[b] background  [c] accent  [=]/[-] size  [Shift +]/[Shift -] lines  [r] reload",
             "[q] quit  [space] pause  [d] direction  [k] karaoke  [r] reload",
             "[q] quit  [space] pause  [r] reload",
         ],
@@ -164,7 +164,7 @@ TEXTS = {
         "hints": [
             "[q] salir  [espacio] pausa  [d] dirección  [k] karaoke  "
             "[h] cabecera  [m] marca  [g] transición  [f] pie  [t] atajos  "
-            "[c] acento  [=]/[-] tamaño  [Mayús +]/[Mayús -] líneas  [r] recargar",
+            "[b] fondo  [c] acento  [=]/[-] tamaño  [Mayús +]/[Mayús -] líneas  [r] recargar",
             "[q] salir  [espacio] pausa  [d] dirección  [k] karaoke  [r] recargar",
             "[q] salir  [espacio] pausa  [r] recargar",
         ],
@@ -2840,6 +2840,23 @@ class LyricsCarousel:
         self._save_override(key, value, "bool")
         return True
 
+    def _toggle_desktop_background(self):
+        """Toggles the host card of the desktop widget placements."""
+        helper = os.path.join(
+            os.path.dirname(os.path.realpath(__file__)), "desktop-background.py"
+        )
+        if not os.path.isfile(helper):
+            self.log(f"helper not found: {helper}")
+            return
+        try:
+            subprocess.Popen(
+                ["python3", helper, "toggle"],
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+        except OSError as error:
+            self.log(f"could not toggle the desktop background: {error}")
+
     def _cycle_accent(self) -> bool:
         accents = ["primary", "green", "yellow", "blue", "magenta", "cyan", "red"]
         current = str(self.cfg.get("accent") or "primary")
@@ -2913,6 +2930,9 @@ class LyricsCarousel:
             return self._toggle_bool_setting("footer")
         if key in ("t", "T"):
             return self._toggle_bool_setting("hints")
+        if key in ("b", "B"):
+            self._toggle_desktop_background()
+            return True
         if key in ("c", "C"):
             return self._cycle_accent()
         if key == "=":

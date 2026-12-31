@@ -2125,12 +2125,12 @@ def check_hints_list_every_shortcut():
             mod = script_module()
             expected_by_language = {
                 "en": (
-                    "q", "space", "d", "k", "h", "m", "g", "f", "t", "c",
-                    "=", "-", "Shift +", "Shift -", "r",
+                    "q", "space", "d", "k", "h", "m", "g", "f", "t", "b",
+                    "c", "=", "-", "Shift +", "Shift -", "r",
                 ),
                 "es": (
-                    "q", "espacio", "d", "k", "h", "m", "g", "f", "t", "c",
-                    "=", "-", "Mayús +", "Mayús -", "r",
+                    "q", "espacio", "d", "k", "h", "m", "g", "f", "t", "b",
+                    "c", "=", "-", "Mayús +", "Mayús -", "r",
                 ),
             }
             for language in ("en", "es"):
@@ -5135,6 +5135,10 @@ def check_desktop_widget_manifest():
         "desktop.luau renders the pixel stream pointing at its socket",
         "ui.pixelStream" in source and "--stream-width" in source,
     )
+    check(
+        "desktop.luau covers the pixel stream to keep the arrow cursor",
+        "pointer-guard" in source and "gap = -HEIGHT" in source,
+    )
 
     try:
         with open(os.path.join(PLUGIN_DIR, "service.luau"), encoding="utf-8") as handle:
@@ -5149,6 +5153,136 @@ def check_desktop_widget_manifest():
         and "background = false" in service
         and '"config-set"' in service,
     )
+
+
+def desktop_background_module():
+    """Loads desktop-background.py as a module without writing bytecode."""
+    path = os.path.join(HERE, "desktop-background.py")
+    loader = importlib.machinery.SourceFileLoader("desktop_background_mod", path)
+    spec = importlib.util.spec_from_loader(loader.name, loader)
+    module = importlib.util.module_from_spec(spec)
+    loader.exec_module(module)
+    return module
+
+
+def check_desktop_background_control():
+    """The host-card helper, the panel row and the 'b' shortcut."""
+    mod = desktop_background_module()
+    data = {
+        "desktop_widgets": {
+            "widget": {
+                "lyrics": {
+                    "type": "faminec/lyrics-carousel:desktop",
+                    "settings": {},
+                },
+                "other": {"type": "clock", "settings": {"background": True}},
+                "off": {
+                    "type": "faminec/lyrics-carousel:desktop",
+                    "settings": {"background": False},
+                },
+            }
+        }
+    }
+    check(
+        "the desktop background helper only targets lyrics placements",
+        mod.target_ids(data) == ["lyrics", "off"],
+        repr(mod.target_ids(data)),
+    )
+    check(
+        "a missing host background counts as enabled",
+        mod.background_enabled(data) is True,
+    )
+    check(
+        "all disabled placements read as disabled",
+        mod.background_enabled(
+            {
+                "desktop_widgets": {
+                    "widget": {
+                        "off": {
+                            "type": "faminec/lyrics-carousel:desktop",
+                            "settings": {"background": False},
+                        }
+                    }
+                }
+            }
+        )
+        is False,
+    )
+    check(
+        "the helper quotes widget ids and sets only the background leaf",
+        mod.config_set_value(["a\"b"], False)
+        == '{ "a\\"b" = { settings = { background = false } } }',
+        mod.config_set_value(["a\"b"], False),
+    )
+
+    calls = []
+
+    class Result:
+        returncode = 0
+        stdout = "ok\n"
+        stderr = ""
+
+    def runner(argv, **kwargs):
+        calls.append((argv, kwargs))
+        return Result()
+
+    code = mod.apply_background(True, data, runner=runner)
+    check(
+        "the helper calls noctalia msg config-set for every lyrics placement",
+        code == 0
+        and len(calls) == 1
+        and calls[0][0][:4]
+        == ["noctalia", "msg", "config-set", "desktop_widgets.widget"]
+        and '"lyrics" = { settings = { background = true } }' in calls[0][0][4]
+        and '"off" = { settings = { background = true } }' in calls[0][0][4]
+        and '"other"' not in calls[0][0][4],
+        repr(calls),
+    )
+    calls.clear()
+    check(
+        "no desktop placement means no config write",
+        mod.apply_background(True, {"desktop_widgets": {"widget": {}}}, runner=runner) == 0
+        and not calls,
+    )
+
+    with open(os.path.join(PLUGIN_DIR, "panel.luau"), encoding="utf-8") as handle:
+        panel = handle.read()
+    with open(os.path.join(PLUGIN_DIR, "translations", "en.json"), encoding="utf-8") as handle:
+        english = json.load(handle)
+    check(
+        "the panel has a Desktop widget background toggle",
+        "desktopBackgroundRow" in panel
+        and "toggle-desktop-background" in panel
+        and "desktop-background.py" in panel
+        and isinstance(english.get("desktop_background"), str)
+        and english["desktop_background"] != "",
+    )
+
+    with tempfile.TemporaryDirectory(prefix="lyrics-carousel-cache-") as cache:
+        with temporary_env({"XDG_CACHE_HOME": cache}):
+            script = script_module()
+            app = _config_app(script)
+            app.log = lambda message: None
+            spawned = []
+            original_popen = script.subprocess.Popen
+
+            def fake_popen(argv, **kwargs):
+                spawned.append(argv)
+
+            script.subprocess.Popen = fake_popen
+            try:
+                handled = app.handle_key("b")
+            finally:
+                script.subprocess.Popen = original_popen
+            check(
+                "the 'b' shortcut toggles the desktop background",
+                handled is True
+                and len(spawned) == 1
+                and spawned[0][0] == "python3"
+                and spawned[0][1].endswith("desktop-background.py")
+                and spawned[0][2] == "toggle",
+                repr(spawned),
+            )
 
 
 def main(argv):
@@ -5343,6 +5477,7 @@ def main(argv):
     check_settings_are_split()
     check_panel_attached()
     check_desktop_widget_manifest()
+    check_desktop_background_control()
     check_pixel_stream_server()
     check_window_control_targets()
     check_stream_mode()

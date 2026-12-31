@@ -48,7 +48,7 @@ The following executables must be installed and available on `PATH`:
 | `hyprland` | `hyprland` | The compositor, for window placement. Optional: elsewhere the window opens unmanaged. |
 | `hyprctl` | `hyprland` | Lists, moves, resizes, focuses and pins the lyrics window on Hyprland only. Never called on another compositor. |
 | `playerctl` | `playerctl` | Reads the active MPRIS player so the plugin knows what is playing. |
-| `python3` | `python` | Runs the carousel script (`bin/lyrics-carousel`, also as the desktop widget companion), the settings helper (`bin/set-setting.py`) and the PID signal helper (`bin/window-control.py`). |
+| `python3` | `python` | Runs the carousel script (`bin/lyrics-carousel`, also as the desktop widget companion), the settings helper (`bin/set-setting.py`), the PID signal helper (`bin/window-control.py`) and the desktop background helper (`bin/desktop-background.py`). |
 | `fc-match` | `fontconfig` | Resolves the configured font family to a file for Pillow (image mode accepts any installed font). |
 | `sleep` | `coreutils` | Short delay between stopping the old window and creating the new one. |
 
@@ -98,10 +98,14 @@ streamed frame by frame into a `ui.pixelStream` node with a transparent
 background, so the wallpaper stays visible through it. The plugin also seeds
 `background = false` on each new placement (once, so a card re-enabled in the
 widget editor stays on), keeping the host's card off and showing only the
-lyrics over the wallpaper. Every display setting (font, colours, karaoke,
+lyrics over the wallpaper. The card can be toggled later from the panel
+(**Desktop widget background**) or with `b` in the lyrics window: both set
+`background` on every Lyrics Carousel desktop placement (all together) through
+`noctalia msg config-set`. Every display setting (font, colours, karaoke,
 visible lines…) is the plugin's and is changed from the panel; the frame size
 belongs to the widget itself (`width` and `height` in its desktop widget
-settings, 900×520 by default). It does not need kitty, Hyprland or `hyprctl`.
+settings, 900×520 by default). The widget uses the default arrow cursor and
+does not react to clicks. It does not need kitty, Hyprland or `hyprctl`.
 
 The widget entry starts a headless companion (`bin/lyrics-carousel --stream
 <socket> --stream-width <w> --stream-height <h>`) and keeps it alive while the
@@ -144,6 +148,7 @@ by then, the lookup is retried a minute later. The result is cached in
 | `g` | Soft transition between lines on / off |
 | `f` | Show / hide the footer (time and progress bar) |
 | `t` | Keyboard hints on / off |
+| `b` | Show / hide the desktop widget background card (all placements) |
 | `c` | Cycle the accent colour |
 | `=` | Increase the font size |
 | `-` | Decrease the font size |
@@ -156,6 +161,8 @@ visible, however narrow the window is. `d`, `k`, `h`, `m`, `g`, `f`, `t`, `c`
 and the font size write their value to `settings.toml`, so the change survives a
 restart and shows up in the settings page. Writing that file makes Noctalia reload
 the configuration, so a panel that happened to be open at that moment is closed.
+`b` writes the host `desktop_widgets.widget` setting instead, through
+`noctalia msg config-set`, so the desktop widget card changes immediately.
 
 ## Settings
 
@@ -307,9 +314,11 @@ the hook enabled costs nothing.
   streamed into a `ui.pixelStream` node over a companion (`bin/lyrics-carousel
   --stream`), with the wallpaper visible through the transparent background.
   The host's widget card is disabled by default for new placements, so only the
-  lyrics are shown. The widget owns its position and its own `width`/`height`;
-  the rest of the settings stay in the panel. It needs neither kitty nor
-  Hyprland.
+  lyrics are shown; a **Desktop widget background** toggle in the panel and the
+  `b` shortcut change it for every placement. The desktop widget keeps the
+  default arrow cursor instead of turning into a hand. The widget owns its
+  position and its own `width`/`height`; the rest of the settings stay in the
+  panel. It needs neither kitty nor Hyprland.
 - `window-control.py` reaches the window and every desktop companion (`theme`,
   `reload`), stops the window with `stop` and the companions with
   `stop-desktop`.
