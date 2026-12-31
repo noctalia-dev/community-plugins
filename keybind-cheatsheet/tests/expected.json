@@ -1,10 +1,13 @@
 {
   "mango": {
-    "count": 9,
+    "count": 12,
     "descriptions": [
       "Terminal",
       "Close window",
       "Workspace 1",
+      "Optional include",
+      "Volume down",
+      "Back to the workspace",
       "Move window",
       "Focus left",
       "Lock on close"

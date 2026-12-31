@@ -87,7 +87,7 @@ native color picking, clipboard paste, and reset actions.
 
 | Compositor | Default | Parsing |
 | --- | --- | --- |
-| Mango | `~/.config/mango/config.conf` | `bind`, `axisbind`, `mousebind`, `gesturebind`, `switchbind`, `source`, and `source-optional` |
+| Mango | `~/.config/mango/config.conf` | `bind` and flagged `bind*` forms, `axisbind`, `mousebind`, `gesturebind`, `switchbind`, `source`, `source-optional`, and `source_optional` |
 | Hyprland classic | `~/.config/hypr/hyprland.conf` | `bind*` directives, variables, and recursive `source` paths |
 | Hyprland Lua | `~/.config/hypr/hyprland.lua` | Live `hyprctl binds -j` data plus category and description scanning through `require()` files |
 | Niri | `~/.config/niri/config.kdl` | KDL `binds` blocks, action categorization, and recursive `include` paths; a key bound more than once shows only the bind niri uses |
