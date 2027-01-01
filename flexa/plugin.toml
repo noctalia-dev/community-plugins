@@ -1,11 +1,11 @@
 id = "nirikshak01/flexa"
 name = "Flexa"
-version = "0.1.1"
+version = "0.1.2"
 plugin_api = 43
 author = "nirikshak01"
 license = "MIT"
 dependencies = [ "mpv", "python3" ]
-tags = [ "music", "audio", "media", "bar", "panel", "service" ]
+tags = [ "music", "audio", "media", "bar", "panel", "service", "shortcut" ]
 icon = "music"
 description = "Play music straight from any local folder with a sleek bar widget and panel player."
 
@@ -28,6 +28,10 @@ height = 700
 placement = "floating"
 position = "center"
 layer = "top"
+
+[[shortcut]]
+id = "shortcut"
+entry = "shortcut.luau"
 
 [[setting]]
 key = "musicDirectory"
