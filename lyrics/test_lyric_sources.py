@@ -333,6 +333,23 @@ class MetadataFilterTest(unittest.TestCase):
         self.assertEqual(format_name, "yrc")
         self.assertEqual([line["text"] for line in lines], ["你好啊"])
 
+    def test_filters_yrc_title_and_singer_role_labels(self):
+        payload = {"yrc": {"lyric": (
+            "[47,282](47,28,0)Song (75,0,0)Title (100,50,0)- (150,50,0)Artist\n"
+            "[3151,503](3151,151,0)J (3302,202,0)Balvin(3504,150,0)：\n"
+            "[14631,759](14631,151,0)Ahora (14782,254,0)quiere (15036,354,0)volver\n"
+            "[156346,99](156346,0,0)J (156346,49,0)Balvin+Bad (156395,50,0)Bunny(156445,0,0)：\n"
+            "[156639,5168](156639,176,0)Qué (156815,5168,0)pretendes"
+        )}}
+
+        lines, format_name = lyric_sources.provider_lines_with_format(payload, "netease")
+
+        self.assertEqual(format_name, "yrc")
+        self.assertEqual(
+            [item["text"] for item in lines],
+            ["Ahora quiere volver", "Qué pretendes"],
+        )
+
     def test_net_ease_lrc_fallback_is_used_when_yrc_is_absent(self):
         payload = {
             "lrc": {"lyric": "[00:01.00]第一句\n[00:03.00]第二句"},

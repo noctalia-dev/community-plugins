@@ -496,6 +496,10 @@ local function isMetadataLine(text)
   local value = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", "")
   if value == "" then return false end
   if value:match("^[%s♪♫♬~～%-—…·.。,，、!！?？;；:：'\"“”‘’%(%)%[%]【】]*$") then return true end
+  if value:match("[:：]$") and #value <= 41 then
+    local prefix = value:sub(1, #value - 1):gsub("%s+$", "")
+    if prefix ~= "" and not prefix:find("[%,，。%.!！%?？;；]") then return true end
+  end
   local lower = value:lower()
   local compact = value:gsub("[%s，,。%.!！~～·…]+$", "")
   local lowerCompact = compact:lower()

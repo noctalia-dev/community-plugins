@@ -126,6 +126,7 @@ INSTRUMENTAL_LINE = re.compile(
     re.I,
 )
 DECORATIVE_LINE = re.compile(r"^[\s♪♫♬~～\-—…·.。,，、!！?？;；:：'\"“”‘’()（）\[\]【】]*$")
+ROLE_LABEL = re.compile(r"^[^:：,，。.!！?？;；\n]{1,40}[:：]$")
 
 
 def empty(source, *diag):
@@ -155,6 +156,8 @@ def is_metadata_line(text):
     if not value:
         return False
     if DECORATIVE_LINE.match(value) or INSTRUMENTAL_LINE.match(value):
+        return True
+    if ROLE_LABEL.match(value):
         return True
     return METADATA_LINE.match(value) is not None
 
@@ -447,11 +450,14 @@ def parse_lrc(text):
                         word_start = word_offset if absolute_word_times else start + word_offset
                         chars.append(word_start + offset + (index * word_duration // max(1, len(word))))
                 if clean_text(content):
-                    if not is_metadata_line(content):
+                    visible = clean_text(content)
+                    if not is_metadata_line(visible) and not (start + offset <= 1000 and " - " in visible):
                         result.append(line(start + offset, duration, content, chars=chars))
                     continue
-            if clean_text(body) and not is_metadata_line(body):
-                result.append(line(start + offset, duration, body))
+            if clean_text(body):
+                visible = clean_text(body)
+                if not is_metadata_line(visible) and not (start + offset <= 1000 and " - " in visible):
+                    result.append(line(start + offset, duration, body))
             continue
         tags = list(TIME_TAG.finditer(raw))
         if not tags:
