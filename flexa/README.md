@@ -1,13 +1,13 @@
 # Flexa
 
-A self-contained folder music player for Noctalia. Point it at any local music directory and play tracks directly from the bar widget and floating player panel without installing a separate music player application.
+A self-contained folder music player for Noctalia. Point it at any local music directory and play tracks directly from the bar widget, control center shortcut and floating player panel without installing a separate music player application.
 
 ## Plugin
 
 | Field | Value |
 | --- | --- |
 | ID | `nirikshak01/flexa` |
-| Entries | Bar widget: `bar`; panel: `player`; service: `service` |
+| Entries | Bar widget: `bar`; panel: `player`; service: `service`; shortcut: `shortcut` |
 
 ## Screenshots
 
@@ -21,9 +21,9 @@ Optional: install `ffmpeg` and `ffprobe` on `PATH` to read embedded audio metada
 
 ## Usage
 
-1. Enable `nirikshak01/flexa` in Noctalia Settings and add the `bar` widget to your bar if desired.
+1. Enable `nirikshak01/flexa` in Noctalia Settings and add the `bar` widget to your bar or the `shortcut` shortcut to your control center if desired.
 2. Open Flexa's plugin settings and set **Music folder** (`musicDirectory`) to your audio folder (defaults to `~/Music`).
-3. Click the bar widget or toggle the panel directly via IPC:
+3. Click the bar widget, click the control center shortcut or toggle the panel directly via IPC:
 
 ```sh
 noctalia msg panel-toggle nirikshak01/flexa:player
@@ -34,6 +34,10 @@ From the bar widget:
 - **Right-click** toggles play/pause.
 - **Middle-click** skips to the next track.
 - **Scroll** adjusts playback volume.
+
+From the control center shortcut:
+- **Left-click** toggles the player panel.
+- **Right-click** toggles play/pause.
 
 Inside the panel, search across tracks, artists, and folders, browse by subfolder, manage the playback queue, or like tracks into your Liked tab.
 
