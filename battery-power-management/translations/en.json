@@ -1,5 +1,9 @@
 {
   "notify": {
+    "full_charge_done_body": "The battery is full. The charge limit is back to {limit}%.",
+    "full_charge_done_title": "Full charge complete",
+    "full_charge_start_body": "Charging to 100% to recalibrate the battery. The limit returns to {limit}% when it is full.",
+    "full_charge_start_title": "Full charge started",
     "threshold_error_body": "Could not write the charge limit. Check the udev permissions (see the plugin README).",
     "threshold_error_title": "Battery threshold",
     "threshold_failed_body": "Could not write the charge limit.",
@@ -9,6 +13,8 @@
   "panel": {
     "charge_start": "Charging resumes below {start}%",
     "charge_threshold": "Charge limit",
+    "charge_threshold_paused": "paused until 100%",
+    "full_charge_cancel": "Back to {limit}%",
     "power_profile": "Power profile",
     "profile_balanced": "Balanced",
     "profile_performance": "Performance",
@@ -32,6 +38,18 @@
     "colorize_by_profile": {
       "description": "Tint the widget by the active power profile",
       "label": "Colorize by profile"
+    },
+    "full_charge_cycles": {
+      "description": "Also start one after this many charge cycles (0 = off). Only used when the battery exposes cycle_count; whichever of days or cycles comes first applies",
+      "label": "Full charge every (cycles)"
+    },
+    "full_charge_days": {
+      "description": "Days since the last full charge before the next one starts",
+      "label": "Full charge every (days)"
+    },
+    "full_charge_enabled": {
+      "description": "Now and then raise the charge limit to 100% until the battery is full, then put it back. Keeps the battery gauge calibrated. A limit set during it applies once it ends",
+      "label": "Periodic full charge"
     },
     "show_balanced_icon": {
       "description": "Also show the profile glyph while on the Balanced profile (only when Show profile icon is on)",
