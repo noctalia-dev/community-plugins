@@ -46,6 +46,7 @@ Inside the panel, search across tracks, artists, and folders, browse by subfolde
 | `defaultVolume` | `int` | `80` | Initial volume (`0`–`100%`) used when no saved session volume exists. |
 | `rememberLastTrack` | `bool` | `true` | Restore the last played track, volume, shuffle, and repeat mode on startup. |
 | `extractArtwork` | `bool` | `true` | Cache embedded album artwork into the plugin data directory using `ffmpeg`. |
+| `enableMpris` | `bool` | `false` | Publish Flexa over MPRIS2 for Noctalia media keys, the media card, and `playerctl`. |
 | `showBarControls` | `bool` | `false` | Show inline play/pause and next-track buttons inside the bar widget. |
 | `showBarTitle` | `bool` | `false` | Display the current track title next to the Flexa icon in the bar. |
 | `showBarArtwork` | `bool` | `false` | Replace the bar music icon with the current track's album art when playing. |
@@ -66,7 +67,25 @@ noctalia msg plugin nirikshak01/flexa:service all volume-down 5
 noctalia msg plugin nirikshak01/flexa:service all mute
 noctalia msg plugin nirikshak01/flexa:service all rescan
 noctalia msg plugin nirikshak01/flexa:service all toggle-panel
+noctalia msg plugin nirikshak01/flexa:service all stop
+noctalia msg plugin nirikshak01/flexa:service all mpris-enable
+noctalia msg plugin nirikshak01/flexa:service all mpris-disable
 ```
+
+## MPRIS
+
+When **Enable MPRIS integration** (`enableMpris`) is turned on, Flexa publishes an MPRIS2 player (`org.mpris.MediaPlayer2.Flexa`) so Noctalia's media keys and OSD (`noctalia msg media ...`), `playerctl`, and other MPRIS clients can control playback. It is disabled by default to preserve Flexa's original behavior and avoid competing with other active media players.
+
+```sh
+playerctl -p Flexa play-pause
+playerctl -p Flexa next
+playerctl -p Flexa previous
+playerctl -p Flexa stop
+playerctl -p Flexa position +10
+playerctl -p Flexa volume 0.5
+```
+
+All commands go through Flexa's own queue, shuffle, and repeat logic. The panel has a Stop button immediately to the right of Play/Pause. Stop resets the position and releases Flexa's MPRIS bus name, so it no longer appears in `playerctl -l`; the name is also released when playback reaches the end of the queue. It is registered again when playback starts, and remains available while paused. With `enableMpris` disabled, Flexa never registers an MPRIS player. The bridge uses the Python `dbus` and `gi` modules (provided by `python-dbus` and `python-gobject` on Arch-based systems); if they are missing, Flexa still works without MPRIS.
 
 ## Notes
 

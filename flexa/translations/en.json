@@ -43,6 +43,10 @@
       "description": "Cache folder artwork and embedded covers using ffmpeg when available.",
       "label": "Extract album art"
     },
+    "enable-mpris": {
+      "description": "Publish Flexa over MPRIS2 for Noctalia media keys, the media card, and playerctl.",
+      "label": "Enable MPRIS integration"
+    },
     "music-directory": {
       "description": "Folder containing your audio files (supports ~/ paths).",
       "label": "Music folder"

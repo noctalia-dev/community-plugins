@@ -23,6 +23,8 @@ import threading
 import time
 from pathlib import Path
 
+from flexa_mpris import FlexaMpris
+
 AUDIO_EXTS = {
     ".mp3",
     ".flac",
@@ -293,6 +295,10 @@ class FlexaBackend:
         self.scan_token = 0
         self.last_pos_emit = 0.0
         self._load_session()
+        self._last_state: dict = {}
+        self.mpris = FlexaMpris(lambda: self._last_state, self.handle_command)
+        self.mpris_enabled = False
+        self.mpris_active = False
 
     def _load_json(self, path: Path, default):
         try:
@@ -449,7 +455,7 @@ class FlexaBackend:
                 pass
 
     def start(self) -> None:
-        """Start mpv, command socket server, and emit ready notification."""
+        """Start mpv, command socket server, MPRIS bridge, and emit ready notification."""
         self.acquire_instance_lock()
         self._ensure_mpv()
         ready_ev = threading.Event()
@@ -457,6 +463,8 @@ class FlexaBackend:
         ready_ev.wait(timeout=2.0)
         emit({"type": "ready", "sock": str(self.cmd_sock_path)})
         cfg = self._load_json(self.startup_cfg_path, None)
+        if isinstance(cfg, dict):
+            self._set_mpris_enabled(bool(cfg.get("enableMpris", False)))
         if isinstance(cfg, dict) and "dir" in cfg:
             self.scan(
                 str(cfg.get("dir", "")),
@@ -473,6 +481,7 @@ class FlexaBackend:
         """Cleanly terminate mpv and remove IPC sockets and lock/PID files."""
         self.running = False
         self.stop_event.set()
+        self.mpris.shutdown()
         with self.mpv_lock:
             self._stop_mpv_locked()
         for sock_file in (self.mpv_sock_path, self.cmd_sock_path, self.backend_pid_path, self.mpv_pid_path):
@@ -720,6 +729,7 @@ class FlexaBackend:
                 self.paused = False
                 self.pos = 0.0
             self.emit_state()
+            self._unregister_mpris()
 
     def _pick_next_id(self, auto_advance: bool = False) -> str:
         if not self.queue:
@@ -817,7 +827,9 @@ class FlexaBackend:
                 "queueIndex": self.queue_index,
                 "queueTotal": len(self.queue),
             }
+        self._last_state = payload
         emit(payload)
+        self.mpris.update(payload)
 
     def emit_view(self) -> None:
         with self.lock:
@@ -1146,10 +1158,38 @@ class FlexaBackend:
         if new_queue is not None:
             self.emit_view()
         self.emit_state()
+        self._activate_mpris()
+
+    def _activate_mpris(self) -> None:
+        if not self.mpris_enabled:
+            return
+        if not self.mpris_active:
+            self.mpris.start()
+            self.mpris_active = self.mpris.registered
+        if self.mpris_active:
+            self.mpris.update(self._last_state)
+
+    def _unregister_mpris(self) -> None:
+        if self.mpris_active:
+            self.mpris.unregister()
+            self.mpris_active = False
+
+    def _deactivate_mpris(self) -> None:
+        self.mpris.shutdown()
+        self.mpris_active = False
+
+    def _set_mpris_enabled(self, enabled: bool) -> None:
+        self.mpris_enabled = bool(enabled)
+        if self.mpris_enabled and self.playing:
+            self._activate_mpris()
+        elif not self.mpris_enabled:
+            self._deactivate_mpris()
 
     def handle_command(self, cmd: dict) -> None:
         action = cmd.get("action")
-        if action == "scan":
+        if action == "mpris-set":
+            self._set_mpris_enabled(bool(cmd.get("enabled", False)))
+        elif action == "scan":
             self.scan(
                 str(cmd.get("dir", "")),
                 bool(cmd.get("recursive", True)),
@@ -1202,6 +1242,14 @@ class FlexaBackend:
                 self.play_track(cur)
             elif self.tracks:
                 self.play_track(self.tracks[0]["id"])
+        elif action == "stop":
+            self._mpv_send(["stop"])
+            with self.lock:
+                self.playing = False
+                self.paused = False
+                self.pos = 0.0
+            self.emit_state()
+            self._unregister_mpris()
         elif action == "next":
             with self.lock:
                 tid = self._pick_next_id(auto_advance=False)
@@ -1252,6 +1300,13 @@ class FlexaBackend:
                 self.repeat = order[(order.index(self.repeat) + 1) % len(order)]
             self._save_session()
             self.emit_state()
+        elif action == "repeat-set":
+            mode = cmd.get("mode")
+            if mode in ("off", "all", "one"):
+                with self.lock:
+                    self.repeat = mode
+                self._save_session()
+                self.emit_state()
         elif action == "queue-add":
             tid = str(cmd.get("trackId", ""))
             with self.lock:

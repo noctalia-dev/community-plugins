@@ -1,6 +1,6 @@
 id = "nirikshak01/flexa"
 name = "Flexa"
-version = "0.1.1"
+version = "0.1.2"
 plugin_api = 43
 author = "nirikshak01"
 license = "MIT"
@@ -65,6 +65,13 @@ label_key = "settings.extract-artwork.label"
 description_key = "settings.extract-artwork.description"
 type = "bool"
 default = true
+
+[[setting]]
+key = "enableMpris"
+label_key = "settings.enable-mpris.label"
+description_key = "settings.enable-mpris.description"
+type = "bool"
+default = false
 
 [[setting]]
 key = "showBarControls"
