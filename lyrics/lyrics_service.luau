@@ -51,7 +51,7 @@ noctalia.mkdirAll(requestDir)
 local krcTmp = cacheDir .. "/krc.tmp"
 local lyricsSource = noctalia.getConfig("lyrics_source") or "auto"
 local lyricsSources = noctalia.getConfig("lyrics_sources") or {
-  "splayer_next", "netease", "lrclib", "splayer", "qqmusic", "kugou", "qishui", "apple_music", "spotify"
+  "splayer_next", "netease", "lrclib", "lrc_red", "unison", "splayer", "qqmusic", "kugou", "qishui", "apple_music", "spotify"
 }
 local candidateMode = noctalia.getConfig("candidate_mode") or "choose"
 
@@ -64,6 +64,14 @@ local pollIntervalMs = tonumber(noctalia.getConfig("poll_interval_ms")) or 500
 local lyricsOffsetMs = tonumber(noctalia.getConfig("lyrics_offset_ms")) or 0
 local currentLyricsOffsetMs = 0
 local lyricsStatus = "idle"
+local publishedPlaybackOffsetMs = nil
+local function publishPlaybackOffset()
+  local total = lyricsOffsetMs + currentLyricsOffsetMs
+  if publishedPlaybackOffsetMs == total then return end
+  publishedPlaybackOffsetMs = total
+  noctalia.state.set("lyrics_playback_offset_ms", total)
+end
+publishPlaybackOffset()
 noctalia.state.set("lyrics_status", lyricsStatus)
 noctalia.state.set("lyrics_offset_ms", currentLyricsOffsetMs)
 local credentialSignature = ""
@@ -143,13 +151,19 @@ local function setPlayback(key, value, force)
 end
 
 local function publishPosition(rawUs, force)
-  setPlayback("position", rawUs + (lyricsOffsetMs + currentLyricsOffsetMs) * 1000, force)
+  local value = rawUs + (lyricsOffsetMs + currentLyricsOffsetMs) * 1000
+  local previous = playback.position
+  -- MPRIS players often jitter an unchanged held position by a few
+  -- microseconds between polls; do not publish it as a new position.
+  if not force and previous and math.abs(value - previous) < 50000 then return end
+  setPlayback("position", value, force)
 end
 
 local function setCurrentOffset(offset)
   if currentLyricsOffsetMs == offset then return end
   currentLyricsOffsetMs = offset
   noctalia.state.set("lyrics_offset_ms", offset)
+  publishPlaybackOffset()
 end
 
 -- The lookup key omits some metadata (e.g. status, player name and exact duration).
@@ -186,8 +200,12 @@ local function updatePlayback(track, playing, position)
   if position ~= nil then
     local rawUs = tonumber(position) or 0
     if currentTrack then currentTrack.position = rawUs end
-    -- Keep correcting the live clock, including the final sample on pause.
-    publishPosition(rawUs, publishTrack or playing == true or playback.playing == true)
+    -- Only republish when the sampled position actually changes. Players such
+    -- as Sonora expose position in one-second steps; resending the same stale
+    -- sample every poll made the widget clock step backwards. Force the final
+    -- paused sample so the widget freezes on real playback position.
+    local pausing = playing == false and playback.playing == true
+    publishPosition(rawUs, publishTrack or pausing)
   end
   if publishTrack then noctalia.state.set("track", track) end
   if playing ~= nil then setPlayback("playing", playing == true) end
@@ -203,7 +221,6 @@ local function saveTrackOffset(tk, offset)
   persistTrackOffsets()
   if tk == lastTrackKey then
     setCurrentOffset(offset)
-    publishPosition(tonumber(currentTrack.position) or 0)
   end
   return true
 end
@@ -402,18 +419,145 @@ end
 
 pruneCoverCache()
 
+local LRC_TIME = "%[(%d+):(%d+%.?%d*)%-?%d*%]"
+local LRC_TIME_GLOBAL = "%[%d+:%d+%.?%d*%-?%d*%]"
+
+local CJK_META = {
+  "作词", "作詞", "作曲", "编曲", "編曲", "制作人", "製作人", "监制", "監製",
+  "出品人", "出品方", "出品", "发行方", "發行方", "发行", "發行", "词曲", "詞曲",
+  "和声", "和聲", "合声", "合音", "吉他", "贝斯", "貝斯", "鼓手", "鼓", "键盘", "鍵盤",
+  "弦乐", "弦樂", "钢琴", "鋼琴", "录音师", "錄音師", "录音室", "錄音室",
+  "录音", "錄音", "混音师", "混音師", "混音", "母带", "母帶", "制作", "製作",
+  "配唱", "人声", "人聲", "乐器", "樂器", "演奏", "演唱", "监唱", "監唱",
+  "统筹", "統籌", "企划", "企劃", "策划", "策劃", "文案", "设计", "設計",
+  "封面", "摄影", "攝影", "导演", "導演", "后期", "後期", "字幕", "校对", "校對",
+  "版权", "版權", "版权管理方", "版權管理方", "词版权管理方", "詞版權管理方",
+  "曲版权管理方", "曲版權管理方", "录音版权", "錄音版權", "母带版权", "母帶版權",
+  "词曲版权", "詞曲版權", "录音作品", "錄音作品", "录音作品及MV版权", "錄音作品及MV版權",
+  "联合出品", "聯合出品",
+  "制作公司", "製作公司", "唱片公司", "出版公司", "出版", "批准文号", "批准文號",
+  "音乐出品", "音樂出品", "版权所有", "版權所有", "未经许可", "未經許可",
+  "出品监制", "出品監製", "总监制", "總監製", "总策划", "總策劃", "总导演", "總導演",
+  "制作统筹", "製作統籌", "音乐总监", "音樂總監", "艺术总监", "藝術總監",
+  "出品公司", "发行公司", "發行公司", "联合发行", "聯合發行",
+  "母带工程师", "母帶工程師", "混音工程师", "混音工程師", "录音工程师", "錄音工程師",
+  "制作助理", "製作助理", "录音助理", "錄音助理", "混音助理",
+  "词作者", "詞作者", "曲作者", "编曲人", "編曲人", "作词作曲", "作詞作曲",
+  "歌词制作", "歌詞製作", "歌词提供", "歌詞提供", "歌词翻译", "歌詞翻譯",
+  "翻译", "翻譯", "上传", "上傳", "贡献", "貢獻",
+  "プロデュース", "プロデューサー", "ミックス", "マスタリング",
+  "レコーディング", "コーラス", "ギター", "ベース", "ドラム", "ピアノ", "ストリングス",
+  "작사", "작곡", "편곡", "프로듀서", "믹싱", "마스터링", "레코딩", "보컬",
+  "기타", "베이스", "드럼", "피아노",
+}
+local LATIN_META = {
+  "lyrics", "lyric", "words", "music", "composed", "composer", "written", "writer",
+  "produced", "producer", "arranged", "arranger", "mixed", "mixer", "mastered",
+  "mastering", "recorded", "recording", "engineered", "vocals", "vocal", "guitars",
+  "guitar", "bass", "drums", "drum", "piano", "keys", "keyboards", "strings",
+  "synthesizer", "synth", "programming", "executive producer", "co-producer",
+  "label", "publisher", "published", "copyright", "performed", "sung", "artwork",
+  "design", "photography", "director", "video director", "recording engineer",
+  "mixing engineer", "mastering engineer", "vocal producer", "background vocals",
+  "string arrangement", "orchestration", "op", "sp",
+  "lyricist", "lyricists", "songwriter", "songwriters", "songwriting",
+  "composer", "composers", "arranger", "arrangers", "producer", "producers",
+  "chorus", "orchestra", "management", "booking", "legal", "art direction",
+  "illustration", "stylist", "subtitles", "translated", "romanized", "romanization",
+  "paroles", "musique", "composé", "composée", "écrit", "écrite", "produit",
+  "producteur", "arrangé", "mixé", "masterisé", "interprète", "éditeur",
+  "text", "musik", "komponiert", "geschrieben", "produziert", "gemixt",
+  "gemastert", "gesang", "gitarre", "schlagzeug", "klavier", "verlag",
+  "letra", "música", "compuesto", "escrito", "producido", "arreglado", "mezclado",
+  "masterizado", "voz", "guitarra", "bajo", "batería", "editorial", "composto",
+  "produzido", "arranjado", "mixado", "violão", "baixo", "bateria",
+}
+local CJK_SUFFIX = "^(工程师|工程師|工程|编写|編寫|助理|老师|老師|团队|團隊|公司|工作室|厂牌|廠牌|制作|製作)$"
+
+local function escapePattern(text)
+  return (text:gsub("([%^%$%(%)%%%.%[%]%*%+%-%?])", "%%%1"))
+end
+
+local META_TAG_KEYS = {
+  ar = true, al = true, ti = true, by = true, re = true, ve = true,
+  length = true, offset = true,
+}
+local META_BY_WORDS = {
+  lyrics = true, lyric = true, words = true, word = true, music = true,
+  written = true, composed = true, produced = true, arranged = true,
+}
+
+local function isLrcMetaTag(text)
+  local key = tostring(text or ""):match("^%[([%a]+):")
+  return key ~= nil and META_TAG_KEYS[key:lower()] == true
+end
+
+local function isMetadataLine(text)
+  local value = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+  if value == "" then return false end
+  if value:match("^[%s♪♫♬~～%-—…·.。,，、!！?？;；:：'\"“”‘’%(%)%[%]【】]*$") then return true end
+  local lower = value:lower()
+  local compact = value:gsub("[%s，,。%.!！~～·…]+$", "")
+  local lowerCompact = compact:lower()
+  if compact == "纯音乐" or compact == "純音樂" or compact == "请欣赏" or compact == "請欣賞"
+    or compact == "暂无歌词" or compact == "暫無歌詞" or compact == "无歌词" or compact == "無歌詞"
+    or value:match("^纯音乐[%s，,、]*请欣赏$") or value:match("^純音樂[%s，,、]*請欣賞$")
+    or lowerCompact == "instrumental" or lowerCompact == "instrumental music"
+    or lowerCompact == "this song is an instrumental" or lowerCompact == "this track is an instrumental"
+    or compact == "此歌曲为没有填词的纯音乐" or compact == "此歌曲為沒有填詞的純音樂" then
+    return true
+  end
+  local prefix = value:match("^([^:：]+)[:：]")
+  if prefix then
+    local p = prefix:gsub("^%s+", ""):gsub("%s+$", "")
+    if p == "词" or p == "詞" or p == "曲" or p == "歌" then return true end
+    for _, label in ipairs(CJK_META) do
+      if p:sub(1, #label) == label then
+        local rest = p:sub(#label + 1):gsub("^%s+", "")
+        if rest == "" or rest:match(CJK_SUFFIX) then return true end
+      end
+    end
+    local pl = p:lower()
+    for _, label in ipairs(LATIN_META) do
+      if pl == label then return true end
+    end
+  end
+  for _, label in ipairs(LATIN_META) do
+    if lower:match("^" .. escapePattern(label) .. "%s+by%s") then return true end
+  end
+  local left = lower:match("^(.-)%s+by%s")
+  if left then
+    local cleaned = left:gsub("%s+and%s+", " "):gsub("[&,]", " ")
+    local hasToken = false
+    local allKnown = true
+    for token in cleaned:gmatch("[%a]+") do
+      hasToken = true
+      if not META_BY_WORDS[token] then allKnown = false; break end
+    end
+    if hasToken and allKnown then return true end
+  end
+  if lower:match("^©") or lower:match("^℗") or lower:match("^%(c%)") or lower:match("^%(p%)") then
+    return true
+  end
+  if lower:match("^courtesy of") or lower:match("^under license") or lower:match("^all rights reserved")
+    or lower:match("^provided to youtube by") or lower:match("^auto%-generated by youtube")
+    or lower:match("^released by") or lower:match("^distributed by") or lower:match("^licensed to")
+    or lower:match("^under exclusive license") then
+    return true
+  end
+  return false
+end
+
 local function parseLRC(lrcText)
   local lines = {}
   for line in lrcText:gmatch("[^\n]+") do
-    local mins, secs = line:match("%[(%d+):(%d+%.?%d*)%]")
+    local mins, secs = line:match(LRC_TIME)
     if mins and secs then
       local ms = math.floor(tonumber(mins) * 60000 + tonumber(secs) * 1000)
-      local text = line:gsub("%[%d+:%d+%.?%d*%]", ""):gsub("^%s+", ""):gsub("%s+$", "")
-      if text ~= "" then
-        local isMeta = ms < 5000 and (text:find(":") or text:find("："))
-        if not isMeta then
-          lines[#lines + 1] = { time = ms, text = text }
-        end
+      local text = line:gsub(LRC_TIME_GLOBAL, ""):gsub("^%s+", ""):gsub("%s+$", "")
+      if text ~= "" and not isMetadataLine(text)
+        and not (ms <= 1000 and text:find(" - ", 1, true)) then
+        lines[#lines + 1] = { time = ms, text = text }
       end
     end
   end
@@ -423,18 +567,14 @@ end
 
 local function parsePlain(text)
   local lines = {}
-  local seenLyric = false
   for line in text:gmatch("[^\n]+") do
     local trimmed = line:gsub("^%s+", ""):gsub("%s+$", "")
-    if trimmed ~= "" then
-      if seenLyric then
-        lines[#lines + 1] = { time = -1, text = trimmed }
-      elseif trimmed:find(":") or trimmed:find("：") then
-        -- skip metadata header line
-      else
-        seenLyric = true
-        lines[#lines + 1] = { time = -1, text = trimmed }
-      end
+    if trimmed:match("^%[%d+:%d+") then
+      trimmed = trimmed:gsub(LRC_TIME_GLOBAL, ""):gsub("^%s+", ""):gsub("%s+$", "")
+    end
+    if trimmed ~= "" and not trimmed:match("^%[%d+:%d+")
+      and not isLrcMetaTag(trimmed) and not isMetadataLine(trimmed) then
+      lines[#lines + 1] = { time = -1, text = trimmed }
     end
   end
   if #lines == 0 then return nil end
@@ -470,6 +610,7 @@ end
 
 local function canonicalSource(source)
   if source == "splayer-next" or source == "splayer next" then return "splayer_next" end
+  if source == "lrc.red" or source == "lrc-red" or source == "lrc red" then return "lrc_red" end
   return source
 end
 
@@ -637,6 +778,20 @@ local function evictCache()
   end
 end
 
+local function utf8Length(text)
+  local count, index, length = 0, 1, #text
+  while index <= length do
+    local byte = text:byte(index) or 0
+    local step = 1
+    if byte >= 0xF0 then step = 4
+    elseif byte >= 0xE0 then step = 3
+    elseif byte >= 0xC0 then step = 2 end
+    count = count + 1
+    index = index + step
+  end
+  return count
+end
+
 local function fetchLyricsNetEase(track, embeddedLyrics, requestedCandidateId, requestedCandidateSource)
   local tk = trackKey(track)
   requestedCandidateId = tostring(requestedCandidateId or "")
@@ -650,6 +805,137 @@ local function fetchLyricsNetEase(track, embeddedLyrics, requestedCandidateId, r
   inFlight = flight
   setLyricsLoading(true)
   publishCandidates(tk, manualSelection, nil, manualSelection and requestedCandidateId or nil)
+
+  local lineFallback = nil
+  local lineFallbackSource = ""
+  local plainFallback = nil
+  local plainFallbackSource = ""
+  local fallbackTimerStarted = false
+
+  local function applyResult(parsed, sourceName)
+    cache[tk] = parsed.lines
+    if candidateMode == "best" then
+      candidateCache[tk] = nil
+      selectedCandidateCache[tk] = nil
+      selectedCandidateSourceCache[tk] = nil
+    else
+      candidateCache[tk] = type(parsed.candidates) == "table" and parsed.candidates or {}
+      selectedCandidateCache[tk] = tostring(parsed.selected_candidate_id or "")
+      selectedCandidateSourceCache[tk] = selectedCandidateCache[tk] ~= ""
+        and tostring(parsed.source or sourceName) or ""
+    end
+    evictCache()
+    inFlight = nil
+    retryFailures = 0
+    retryRemainingMs = 0
+    local sync = type(parsed.sync) == "string" and parsed.sync or "plain"
+    local formatName = type(parsed.format) == "string" and parsed.format or "lrc"
+    appliedFormatCache[tk] = formatName
+    appliedSyncCache[tk] = sync
+    publishLyrics(parsed.lines)
+    noctalia.state.set("lyrics_source_used", parsed.source or sourceName)
+    publishCandidates(tk)
+    local coverage = tonumber(parsed.coverage) or 0
+    noctalia.log("lyrics source " .. tostring(parsed.source or sourceName) .. ": "
+      .. formatName .. " " .. sync .. " " .. tostring(#parsed.lines) .. " lines ("
+      .. tostring(math.floor(coverage * 100 + 0.5)) .. "%)")
+    if type(parsed.cover) == "string" and parsed.cover ~= "" then
+      sourceCoverCache[tk] = parsed.cover
+      maybeApplyCover(track, parsed.cover)
+    end
+  end
+
+  local function parsedFromLines(lines, sourceName, formatName)
+    if type(lines) ~= "table" or #lines == 0 then return nil end
+    local timed, wordLines, timedLines = false, 0, 0
+    for _, item in ipairs(lines) do
+      if type(item) == "table" then
+        local lineTimed = (tonumber(item.time) or -1) >= 0
+        if lineTimed then
+          timed = true
+          timedLines = timedLines + 1
+          local chars = item.chars
+          local text = type(item.text) == "string" and item.text or ""
+          if type(chars) == "table" and #chars >= 2 and #chars == utf8Length(text) then
+            local previous = -1
+            local first, last, valid = tonumber(chars[1]), nil, true
+            for _, value in ipairs(chars) do
+              local timestamp = tonumber(value)
+              if not timestamp or timestamp < 0 or timestamp < previous then
+                valid = false
+                break
+              end
+              previous = timestamp
+              last = timestamp
+            end
+            if valid and first and last and last > first then wordLines = wordLines + 1 end
+          end
+        end
+      end
+    end
+    local coverage = timedLines > 0 and (wordLines / timedLines) or 0
+    local wordSynced = (wordLines >= 3 and coverage >= 0.6)
+      or (wordLines >= 2 and coverage >= 0.8)
+    local sync = wordSynced and "word" or (timed and "line" or "plain")
+    local format = formatName or (sync == "plain" and "plain" or "lrc")
+    return {
+      type = "lyrics", source = sourceName, lines = lines,
+      format = format, sync = sync,
+    }
+  end
+
+  local function parsedFromText(text, sourceName)
+    if type(text) ~= "string" or text == "" then return nil end
+    local lines = parseLRC(text)
+    if not lines then lines = parsePlain(text) end
+    if not lines then return nil end
+    local timed = type(lines[1]) == "table" and (tonumber(lines[1].time) or -1) >= 0
+    return {
+      type = "lyrics", source = sourceName, lines = lines,
+      format = timed and "lrc" or "plain",
+      sync = timed and "line" or "plain",
+    }
+  end
+
+  local function handleSourceResult(parsed, sourceName, hasNext)
+    if manualSelection then
+      applyResult(parsed, sourceName)
+      return true
+    end
+    if parsed.sync == "word" then
+      applyResult(parsed, sourceName)
+      return true
+    end
+    if parsed.sync == "plain" then
+      if not plainFallback then
+        plainFallback = parsed
+        plainFallbackSource = sourceName
+      end
+    elseif not lineFallback then
+      lineFallback = parsed
+      lineFallbackSource = sourceName
+    end
+    if hasNext then
+      if not fallbackTimerStarted then
+        fallbackTimerStarted = true
+        noctalia.runAsync("sleep 3", function()
+          if inFlight ~= flight or tk ~= lastTrackKey then return end
+          if lineFallback then
+            applyResult(lineFallback, lineFallbackSource)
+          elseif plainFallback then
+            applyResult(plainFallback, plainFallbackSource)
+          end
+        end)
+      end
+      return false
+    end
+    if lineFallback then
+      applyResult(lineFallback, lineFallbackSource)
+    elseif plainFallback then
+      applyResult(plainFallback, plainFallbackSource)
+    end
+    return true
+  end
 
   local function tryFetch(query, fallback)
     local searchUrl = "https://music.163.com/api/search/get?type=1&s=" .. noctalia.string.urlEncode(query) .. "&limit=5"
@@ -816,13 +1102,11 @@ local function fetchLyricsNetEase(track, embeddedLyrics, requestedCandidateId, r
   end
 
   local function applyText(text)
-    if not text or text == "" then return false end
-    local parsed = parseLRC(text)
-    if not parsed then parsed = parsePlain(text) end
+    local parsed = parsedFromText(text, "text")
     if not parsed then return false end
-    cache[tk] = parsed
+    cache[tk] = parsed.lines
     evictCache()
-    publishLyrics(parsed)
+    publishLyrics(parsed.lines)
     return true
   end
 
@@ -849,7 +1133,7 @@ local function fetchLyricsNetEase(track, embeddedLyrics, requestedCandidateId, r
     end
   end
 
-  local function fetchCustom(fallback)
+  local function fetchCustom(fallback, hasNext)
     if customUrl == "" then
       if fallback then fallback() else finishLookup("error") end
       return
@@ -875,18 +1159,16 @@ local function fetchLyricsNetEase(track, embeddedLyrics, requestedCandidateId, r
           decoded = type(decoded) == "table" and decoded[part] or nil
         end
         if type(decoded) == "table" and #decoded > 0 then
-          cache[tk] = decoded
-          evictCache()
-          publishLyrics(decoded)
-          noctalia.state.set("lyrics_source_used", "custom")
-          inFlight = nil
+          local parsed = parsedFromLines(decoded, "custom", nil)
+          if parsed and handleSourceResult(parsed, "custom", hasNext) then return end
+          if fallback then fallback() else finishLookup("not_found") end
           return
         end
         text = type(decoded) == "string" and decoded or ""
       end
-      if applyText(text) then
-        noctalia.state.set("lyrics_source_used", "custom")
-        inFlight = nil
+      local parsed = parsedFromText(text, "custom")
+      if parsed then
+        if not handleSourceResult(parsed, "custom", hasNext) and fallback then fallback() end
       elseif fallback then
         fallback()
       else
@@ -909,7 +1191,7 @@ local function fetchLyricsNetEase(track, embeddedLyrics, requestedCandidateId, r
       return
     elseif lyricsSource == "custom" then
       if noctalia.getSetting("shell.offline_mode") == true then finishLookup("offline")
-      else fetchCustom(nil) end
+      else fetchCustom(nil, false) end
       return
     end
   end
@@ -927,43 +1209,9 @@ local function fetchLyricsNetEase(track, embeddedLyrics, requestedCandidateId, r
     },
   }
 
-  local plainFallback = nil
   local offlineSkipped = false
   local dependencyMissing = false
   local lookupError = false
-
-  local function applyResult(parsed, sourceName)
-    cache[tk] = parsed.lines
-    if candidateMode == "best" then
-      candidateCache[tk] = nil
-      selectedCandidateCache[tk] = nil
-      selectedCandidateSourceCache[tk] = nil
-    else
-      candidateCache[tk] = type(parsed.candidates) == "table" and parsed.candidates or {}
-      selectedCandidateCache[tk] = tostring(parsed.selected_candidate_id or "")
-      selectedCandidateSourceCache[tk] = selectedCandidateCache[tk] ~= ""
-        and tostring(parsed.source or sourceName) or ""
-    end
-    evictCache()
-    inFlight = nil
-    retryFailures = 0
-    retryRemainingMs = 0
-    local sync = type(parsed.sync) == "string" and parsed.sync or "plain"
-    local formatName = type(parsed.format) == "string" and parsed.format or "lrc"
-    appliedFormatCache[tk] = formatName
-    appliedSyncCache[tk] = sync
-    publishLyrics(parsed.lines)
-    noctalia.state.set("lyrics_source_used", parsed.source or sourceName)
-    publishCandidates(tk)
-    local coverage = tonumber(parsed.coverage) or 0
-    noctalia.log("lyrics source " .. tostring(parsed.source or sourceName) .. ": "
-      .. formatName .. " " .. sync .. " " .. tostring(#parsed.lines) .. " lines ("
-      .. tostring(math.floor(coverage * 100 + 0.5)) .. "%)")
-    if type(parsed.cover) == "string" and parsed.cover ~= "" then
-      sourceCoverCache[tk] = parsed.cover
-      maybeApplyCover(track, parsed.cover)
-    end
-  end
 
   local function trySource(index)
     if inFlight ~= flight then return end
@@ -974,8 +1222,10 @@ local function fetchLyricsNetEase(track, embeddedLyrics, requestedCandidateId, r
         publishCandidates(tk, false, "selection_failed")
         noctalia.log("lyrics candidate selection failed; falling back to the best match")
         fetchLyricsNetEase(currentTrack, currentEmbeddedLyrics)
+      elseif lineFallback then
+        applyResult(lineFallback, lineFallbackSource)
       elseif plainFallback then
-        applyResult(plainFallback, plainFallback.source or "")
+        applyResult(plainFallback, plainFallbackSource)
       else
         if not noctalia.state.get("lyrics") then noctalia.state.set("lyrics_source_used", nil) end
         setLyricsLoading(false)
@@ -992,9 +1242,11 @@ local function fetchLyricsNetEase(track, embeddedLyrics, requestedCandidateId, r
       return
     end
     if source == "mpris" then
-      if applyText(embeddedLyrics) then
-        inFlight = nil
-        noctalia.state.set("lyrics_source_used", "mpris")
+      local parsed = parsedFromText(embeddedLyrics, "mpris")
+      if parsed then
+        if not handleSourceResult(parsed, "mpris", sources[index + 1] ~= nil) then
+          trySource(index + 1)
+        end
       else
         trySource(index + 1)
       end
@@ -1006,7 +1258,7 @@ local function fetchLyricsNetEase(track, embeddedLyrics, requestedCandidateId, r
       return
     end
     if source == "custom" then
-      fetchCustom(function() trySource(index + 1) end)
+      fetchCustom(function() trySource(index + 1) end, sources[index + 1] ~= nil)
       return
     end
     if not noctalia.commandExists("python3") or not noctalia.commandExists("chmod") then
@@ -1044,15 +1296,14 @@ local function fetchLyricsNetEase(track, embeddedLyrics, requestedCandidateId, r
         end
         local parsed = noctalia.json.decode(result.stdout or "")
         if type(parsed) == "table" and parsed.type == "lyrics" and type(parsed.lines) == "table" and #parsed.lines > 0 then
-          -- Plain (untimed) lyrics are kept only as a last resort: continue to
-          -- the next source so a timed result is preferred. Word/line results
-          -- are accepted immediately, so no timing latency is added.
-          if parsed.sync == "plain" and sources[index + 1] and not manualSelection then
-            plainFallback = parsed
-            trySource(index + 1)
+          -- Two passes over the priority list: the first word-synced match
+          -- wins immediately; otherwise keep the earliest line-synced match
+          -- and the earliest plain match as fallbacks.
+          if handleSourceResult(parsed, source, sources[index + 1] ~= nil) then
             return
           end
-          applyResult(parsed, source)
+          trySource(index + 1)
+          return
         else
           local diag = type(parsed) == "table" and type(parsed.diag) == "table"
             and table.concat(parsed.diag, "; ") or ""
@@ -1060,7 +1311,9 @@ local function fetchLyricsNetEase(track, embeddedLyrics, requestedCandidateId, r
             dependencyMissing = true
           elseif diag ~= "" and not diag:find("no match", 1, true)
             and not diag:find("lyrics unavailable", 1, true)
-            and not diag:find("requested match unavailable", 1, true) then
+            and not diag:find("requested match unavailable", 1, true)
+            and not diag:find("requested lyrics unavailable", 1, true)
+            and not diag:find("lookup pending", 1, true) then
             lookupError = true
           end
           noctalia.log("lyrics source " .. source .. " unavailable"
@@ -1403,6 +1656,7 @@ function onConfigChanged()
   lyricsSources = nextSources
   pollIntervalMs = math.max(100, nextPollInterval)
   lyricsOffsetMs = nextOffset
+  publishPlaybackOffset()
   formatPriority = nextFormatPriority
   sourceFormatPriority = nextSourceFormatPriority
   autoSourceRouting = nextAutoSourceRouting

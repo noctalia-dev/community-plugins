@@ -200,8 +200,8 @@
       "label": "图标"
     },
     "gradient": {
-      "description": "根据播放进度逐字点亮当前歌词。",
-      "label": "逐字渐变"
+      "description": "播放时让柔和横向渐变从左向右平滑扫过当前歌词。",
+      "label": "平滑渐变扫过"
     },
     "hide_when_no_lyrics": {
       "label": "无歌词时隐藏"
@@ -259,6 +259,7 @@
         "external": "外部 IPC 推送",
         "kugou": "酷狗音乐",
         "lrclib": "LRCLIB",
+        "lrc_red": "lrc.red",
         "mpris": "本地播放器（MPRIS）",
         "musixmatch": "Musixmatch",
         "netease": "网易云音乐",
@@ -266,11 +267,12 @@
         "qqmusic": "QQ 音乐",
         "splayer": "SPlayer",
         "splayer_next": "SPlayer Next（本地 API）",
-        "spotify": "Spotify"
+        "spotify": "Spotify",
+        "unison": "Unison"
       }
     },
     "lyrics_sources": {
-      "description": "按从上到下的顺序尝试词源，可填写 lrclib、netease、splayer、qqmusic、kugou、qishui、apple_music、spotify、musixmatch、mpris 或 custom。",
+      "description": "按从上到下的顺序尝试词源：先选第一个逐字同步的结果，否则选第一个带时间的结果，最后才用纯文本。可填写 lrclib、lrc_red、unison、netease、splayer、qqmusic、kugou、qishui、apple_music、spotify、musixmatch、mpris 或 custom。",
       "label": "自动词源顺序"
     },
     "marquee_speed": {

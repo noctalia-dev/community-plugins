@@ -15,7 +15,7 @@ BROWSER_AGENT = "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 Chrome/130.0
 QQ_RPC = "https://u.y.qq.com/cgi-bin/musicu.fcg"
 QQ_SEARCH = "music.search.SearchCgiService"
 VERSION = re.compile(r"(?<![a-z])(?:live|remix|instrumental|karaoke|cover|acoustic)(?![a-z])|现场|伴奏|翻唱", re.I)
-ARTIST_SEPARATOR = re.compile(r"\s*[/;&、]\s*|\s+feat\.?\s+", re.I)
+ARTIST_SEPARATOR = re.compile(r"\s*[/;&,、]\s*|\s+(?:feat|ft)\.?\s+", re.I)
 ARTIST_ALIAS = re.compile(r"\s*\(([^()]+)\)")
 
 

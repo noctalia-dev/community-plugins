@@ -1,4 +1,4 @@
-# Noctalia Lyrics 1.8.1
+# Noctalia Lyrics 1.8.2
 
 Synchronized lyrics for the Noctalia bar: word-level karaoke highlighting, animated line transitions, translations and romanization, multiple lyric sources, and a hover picker for choosing between alternative matches.
 
@@ -128,7 +128,7 @@ Widget event: `noctalia msg plugin h465855hgg/lyrics:lyrics all toggle-view`.
 
 Automatic mode first checks for a same-name `.lrc` beside a local audio file. Noctalia’s `shell.offline_mode` blocks online lyric lookups. Local files, embedded MPRIS lyrics (when configured), and external pushes still work.
 
-Supported sources: LRCLIB, NetEase, QQ Music, Kugou, SPlayer, SPlayer Next, Qishui, Apple Music, Spotify, Musixmatch, a custom HTTP endpoint, MPRIS metadata, and an external push protocol. Network requests go to the selected sources; cached files and the per-track timing adjustments live in Noctalia's plugin state directory.
+Supported sources: LRCLIB, lrc.red, Unison, NetEase, QQ Music, Kugou, SPlayer, SPlayer Next, Qishui, Apple Music, Spotify, Musixmatch, a custom HTTP endpoint, MPRIS metadata, and an external push protocol. Network requests go to the selected sources; cached files and the per-track timing adjustments live in Noctalia's plugin state directory. lrc.red and Unison need no credentials; Unison lyrics come from community submissions and require credit to Unison and the submitter.
 
 Lyrics are translated in English and Simplified Chinese; other catalogs fall back to English for new keys.
 

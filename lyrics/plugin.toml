@@ -1,6 +1,6 @@
 id = "h465855hgg/lyrics"
 name = "Lyrics"
-version = "1.8.1"
+version = "1.8.2"
 plugin_api = 52
 author = "h465855hgg"
 license = "MIT"
@@ -34,6 +34,8 @@ default = "auto"
 options = [
   { value = "auto", label_key = "settings.lyrics_source.options.auto" },
   { value = "lrclib", label_key = "settings.lyrics_source.options.lrclib" },
+  { value = "lrc_red", label_key = "settings.lyrics_source.options.lrc_red" },
+  { value = "unison", label_key = "settings.lyrics_source.options.unison" },
   { value = "netease", label_key = "settings.lyrics_source.options.netease" },
   { value = "splayer", label_key = "settings.lyrics_source.options.splayer" },
   { value = "splayer_next", label_key = "settings.lyrics_source.options.splayer_next" },
@@ -53,7 +55,7 @@ key = "lyrics_sources"
 type = "string_list"
 label_key = "settings.lyrics_sources.label"
 description_key = "settings.lyrics_sources.description"
-default = ["splayer_next", "netease", "lrclib", "splayer", "qqmusic", "kugou", "qishui", "apple_music", "spotify"]
+default = ["splayer_next", "netease", "lrclib", "lrc_red", "unison", "splayer", "qqmusic", "kugou", "qishui", "apple_music", "spotify"]
 visible_when = { key = "lyrics_source", values = ["auto"] }
 advanced = true
 
@@ -490,7 +492,7 @@ scroll_down = "plugin h465855hgg/lyrics:service all previous"
   type = "bool"
   label_key = "settings.gradient.label"
   description_key = "settings.gradient.description"
-  default = false
+  default = true
   visible_when = { key = "settings_page", values = ["karaoke"] }
 
   [[widget.setting]]
