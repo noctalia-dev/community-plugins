@@ -246,6 +246,17 @@ local activeHex = resolveHexColor(activeColor)
 local inactiveHex = resolveHexColor(inactiveColor)
 local karaokeActiveHex = resolveHexColor(karaokeActiveColor) or activeHex
 local karaokeInactiveHex = resolveHexColor(karaokeInactiveColor) or inactiveHex
+local baseColorRamp = (activeHex and inactiveHex)
+  and buildColorRamp(inactiveHex, activeHex, GRADIENT_STEPS) or nil
+local karaokeColorRamp = (karaokeActiveHex and karaokeInactiveHex)
+  and buildColorRamp(karaokeInactiveHex, karaokeActiveHex, GRADIENT_STEPS) or nil
+local SOURCE_NAMES = {
+  lrclib = "LRCLIB", netease = "NetEase", splayer = "SPlayer", splayer_next = "SPlayer Next",
+  qqmusic = "QQ Music", kugou = "Kugou",
+  qishui = "Qishui", apple_music = "Apple Music", spotify = "Spotify",
+  lrc_red = "lrc.red", unison = "Unison",
+  musixmatch = "Musixmatch", mpris = "MPRIS", custom = "Custom", cache = "Cache",
+}
 
 local function easeOutCubic(t)
   local u = 1 - clamp(t, 0, 1)
@@ -729,14 +740,14 @@ local function buildLineRow(line, opts)
   local charTimes = nil
   local gradientEdge = 0
   local gradientRamp = nil
-  local gradientFromHex = useKaraokeColors and karaokeActiveHex or activeHex
-  local gradientToHex = useKaraokeColors and karaokeInactiveHex or inactiveHex
+  if opts.useGradient then
+    gradientRamp = useKaraokeColors and karaokeColorRamp or baseColorRamp
+  end
   if perCharFill and opts.useGradient then
     local count = #chars
     local startAt = tonumber(opts.startAt) or 0
     local endAt = tonumber(opts.endAt) or startAt
-    local timingKey = tostring(startAt) .. ":" .. tostring(endAt)
-    if entry and entry.gradientTimesKey == timingKey
+    if entry and entry.gradientStart == startAt and entry.gradientEnd == endAt
       and entry.gradientChars == count and entry.gradientTimes then
       charTimes = entry.gradientTimes
       gradientEdge = entry.gradientEdge or 0
@@ -759,107 +770,96 @@ local function buildLineRow(line, opts)
       if average <= 0 then average = 200 end
       gradientEdge = clamp(average * GRADIENT_CHARS, 220, 1400)
       if entry then
-        entry.gradientTimesKey = timingKey
+        entry.gradientStart = startAt
+        entry.gradientEnd = endAt
         entry.gradientChars = count
         entry.gradientTimes = charTimes
         entry.gradientEdge = gradientEdge
       end
     end
-    if gradientFromHex and gradientToHex then
-      if entry and entry.rampFrom == gradientFromHex
-        and entry.rampTo == gradientToHex and entry.ramp then
-        gradientRamp = entry.ramp
-      else
-        gradientRamp = buildColorRamp(gradientToHex, gradientFromHex, GRADIENT_STEPS)
-        if entry and gradientRamp then
-          entry.rampFrom = gradientFromHex
-          entry.rampTo = gradientToHex
-          entry.ramp = gradientRamp
-        end
-      end
-    end
   end
 
-  local groupStart = nil
-  local groupText = nil
-  local groupColor = nil
-  local groupAlpha = nil
   local labelFontSize = math.max(6, rowFontSize)
   local labelFontFamily = isCue and cueFontMode == "custom" and cueFontFamily
     or (fontFamily ~= "" and fontFamily or nil)
   local labelFontWeight = opts.secondary and "normal" or fontWeight
   local labelBaselineValue = labelBaseline()
-  local function flushGroup()
-    if not groupStart then return end
-    labels[#labels + 1] = ui.label({
-      key = "char-" .. tostring(groupStart),
-      text = groupText,
-      color = groupColor,
-      opacity = groupAlpha,
+  local rowActive = playing and activeColor or inactiveColor
+  local rowBaseColor = opts.secondary and secondaryColor
+    or (opts.dim and inactiveColor or rowActive)
+
+  if (opts.solid or opts.dim or not perCharFill)
+    and not opts.cascade and not opts.wave and not opts.typewriter and not opts.blink then
+    local fullText = text
+    if type(fullText) ~= "string" or fullText == "" then fullText = " " end
+    labels[1] = ui.label({
+      key = "char-1",
+      text = fullText,
+      color = rowBaseColor,
+      opacity = 1,
       maxLines = 1,
       fontFamily = labelFontFamily,
       fontSize = labelFontSize,
       fontWeight = labelFontWeight,
       baseline = labelBaselineValue,
     })
-    groupStart = nil
-  end
-
-  for sourceIndex = 1, #chars do
-    local active = playing and activeColor or inactiveColor
-    local color = opts.secondary and secondaryColor or (opts.dim and inactiveColor or active)
-    if not opts.solid and not opts.dim then
-      if perCharFill then
-        local progress = #chars > 1 and (sourceIndex - 1) / (#chars - 1) or 0
-        local charTime = charTimes and charTimes[sourceIndex]
-          or (wordSync and tonumber(times[sourceIndex]) or nil)
-        color = karaokeColor(
-          charTime, progress, opts,
-          useKaraokeColors and karaokeActiveColor or nil,
-          useKaraokeColors and karaokeInactiveColor or nil,
-          gradientEdge,
-          gradientRamp
-        )
-      else
-        -- Line mode: with no usable word timings the whole line is highlighted
-        -- at once and only advances when the next line starts.
-        color = active
+  else
+    for sourceIndex = 1, #chars do
+      local color = rowBaseColor
+      if not opts.solid and not opts.dim then
+        if perCharFill then
+          local progress = #chars > 1 and (sourceIndex - 1) / (#chars - 1) or 0
+          local charTime = charTimes and charTimes[sourceIndex]
+            or (wordSync and tonumber(times[sourceIndex]) or nil)
+          color = karaokeColor(
+            charTime, progress, opts,
+            useKaraokeColors and karaokeActiveColor or nil,
+            useKaraokeColors and karaokeInactiveColor or nil,
+            gradientEdge,
+            gradientRamp
+          )
+        else
+          -- Line mode: with no usable word timings the whole line is highlighted
+          -- at once and only advances when the next line starts.
+          color = rowActive
+        end
       end
-    end
 
-    local alpha = 1
-    if opts.cascade then
-      local charProgress = (sourceIndex - 1) / math.max(1, #chars - 1)
-      local cascadeProgress = clamp((transitionElapsed - FADE_OUT_MS) / 420, 0, 1)
-      alpha = alpha * clamp((cascadeProgress - charProgress * 0.45) * 2.4, 0.08, 1)
-    end
-    if opts.wave then
-      local waveProgress = clamp((transitionElapsed - FADE_OUT_MS) / 650, 0, 1)
-      local wave = 0.55 + 0.45 * math.sin(waveProgress * math.pi * 2 - sourceIndex * 0.78)
-      alpha = alpha * (wave * (1 - waveProgress) + waveProgress)
-    end
-    if opts.typewriter then
-      local reveal = clamp((transitionElapsed - FADE_OUT_MS) / 520, 0, 1)
-      local threshold = (sourceIndex - 1) / math.max(1, #chars)
-      if reveal < threshold then animateIn(FADE_OUT_MS + 520 * threshold - transitionElapsed) end
-      alpha = alpha * (reveal >= threshold and 1 or 0.08)
-    end
-    if opts.blink and transitionElapsed < FADE_OUT_MS + 540 then
-      local blink = math.floor(math.max(0, transitionElapsed - FADE_OUT_MS) / 90) % 2
-      alpha = alpha * (blink == 0 and 0.35 or 1)
-    end
+      local alpha = 1
+      if opts.cascade then
+        local charProgress = (sourceIndex - 1) / math.max(1, #chars - 1)
+        local cascadeProgress = clamp((transitionElapsed - FADE_OUT_MS) / 420, 0, 1)
+        alpha = alpha * clamp((cascadeProgress - charProgress * 0.45) * 2.4, 0.08, 1)
+      end
+      if opts.wave then
+        local waveProgress = clamp((transitionElapsed - FADE_OUT_MS) / 650, 0, 1)
+        local wave = 0.55 + 0.45 * math.sin(waveProgress * math.pi * 2 - sourceIndex * 0.78)
+        alpha = alpha * (wave * (1 - waveProgress) + waveProgress)
+      end
+      if opts.typewriter then
+        local reveal = clamp((transitionElapsed - FADE_OUT_MS) / 520, 0, 1)
+        local threshold = (sourceIndex - 1) / math.max(1, #chars)
+        if reveal < threshold then animateIn(FADE_OUT_MS + 520 * threshold - transitionElapsed) end
+        alpha = alpha * (reveal >= threshold and 1 or 0.08)
+      end
+      if opts.blink and transitionElapsed < FADE_OUT_MS + 540 then
+        local blink = math.floor(math.max(0, transitionElapsed - FADE_OUT_MS) / 90) % 2
+        alpha = alpha * (blink == 0 and 0.35 or 1)
+      end
 
-    if groupStart and groupColor == color and groupAlpha == alpha then
-      groupText = groupText .. chars[sourceIndex]
-    else
-      flushGroup()
-      groupStart = sourceIndex
-      groupText = chars[sourceIndex]
-      groupColor = color
-      groupAlpha = alpha
+      labels[#labels + 1] = ui.label({
+        key = "char-" .. tostring(sourceIndex),
+        text = chars[sourceIndex],
+        color = color,
+        opacity = alpha,
+        maxLines = 1,
+        fontFamily = labelFontFamily,
+        fontSize = labelFontSize,
+        fontWeight = labelFontWeight,
+        baseline = labelBaselineValue,
+      })
     end
   end
-  flushGroup()
 
   local rowHeight = opts.height
   if rowHeight == nil then
@@ -977,15 +977,17 @@ local function buildLineBlock(line, spec, opts)
   }, rows)
 end
 
+local lastTooltip = nil
+local lastVisible = nil
 local function render(info, position, vertical)
   local showingTrack = displayMode == "track" or showMode == "track"
   local showDiagnostic = dependencyWarning() or (track ~= nil and lyricsStatus == "error")
   if not showDiagnostic and (hideWhenPaused and not playing
     or hideWhenNoLyrics and not showingTrack and not hasLyrics() and not lyricsLoading) then
-    barWidget.setVisible(false)
+    if lastVisible ~= false then lastVisible = false; barWidget.setVisible(false) end
     return
   end
-  barWidget.setVisible(true)
+  if lastVisible ~= true then lastVisible = true; barWidget.setVisible(true) end
 
   local useGradient = (fillEffect == "karaoke" or fillEffect == "cascade" or fillEffect == "wave") and gradientOn
   local prefix = {}
@@ -1193,20 +1195,15 @@ local function render(info, position, vertical)
     barWidget.render(ui.row({ gap = 6, align = "center", opacity = playing and 1 or 0.58 }, children))
   end
 
-  local sourceNames = {
-    lrclib = "LRCLIB", netease = "NetEase", splayer = "SPlayer", splayer_next = "SPlayer Next",
-    qqmusic = "QQ Music", kugou = "Kugou",
-    qishui = "Qishui", apple_music = "Apple Music", spotify = "Spotify",
-    lrc_red = "lrc.red", unison = "Unison",
-    musixmatch = "Musixmatch", mpris = "MPRIS", custom = "Custom", cache = "Cache",
-  }
-  local sourceLabel = noctalia.tr("source_label")
   local tooltip = getTrackLabel()
-  if sourceUsed ~= "" then tooltip = tooltip .. "\n" .. sourceLabel .. ": " .. (sourceNames[sourceUsed] or sourceUsed) end
+  if sourceUsed ~= "" then
+    tooltip = tooltip .. "\n" .. noctalia.tr("source_label") .. ": "
+      .. (SOURCE_NAMES[sourceUsed] or sourceUsed)
+  end
   if trackOffset ~= 0 then tooltip = tooltip .. "\n" .. string.format(noctalia.tr("panel.track_offset"), trackOffset) end
   if showDiagnostic then tooltip = tooltip .. "\n" .. getFallbackLabel() end
   if dependencyWarning() then tooltip = tooltip .. "\n" .. noctalia.tr("welcome.click") end
-  barWidget.setTooltip(tooltip)
+  if tooltip ~= lastTooltip then lastTooltip = tooltip; barWidget.setTooltip(tooltip) end
 end
 
 local function toggleView()
