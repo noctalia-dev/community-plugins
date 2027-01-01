@@ -131,8 +131,12 @@ ROLE_LABEL = re.compile(r"^[^:：,，。.!！?？;；\n]{1,40}[:：]$")
 FILTER_ROLE_LABELS = True
 
 
+_INSTRUMENTAL_SEEN = False
+
+
 def set_filter_options(options):
-    global FILTER_ROLE_LABELS
+    global FILTER_ROLE_LABELS, _INSTRUMENTAL_SEEN
+    _INSTRUMENTAL_SEEN = False
     value = options.get("filter_role_labels") if isinstance(options, dict) else None
     if value is None:
         FILTER_ROLE_LABELS = True
@@ -143,6 +147,14 @@ def set_filter_options(options):
 
 
 def empty(source, *diag):
+    if _INSTRUMENTAL_SEEN:
+        return {
+            "type": "instrumental",
+            "instrumental": True,
+            "source": source,
+            "lines": [],
+            "diag": list(diag) + ["instrumental"],
+        }
     return {"type": "none", "source": source, "lines": [], "diag": list(diag)}
 
 
@@ -163,16 +175,29 @@ def number(value, default=0):
         return default
 
 
+def is_instrumental_line(text):
+    """True for provider notices that the track has no sung lyrics."""
+    value = clean_text(text)
+    return bool(value and INSTRUMENTAL_LINE.match(value))
+
+
 def is_metadata_line(text):
     """True for credit/production lines that must not be shown as lyrics."""
     value = clean_text(text)
     if not value:
         return False
-    if DECORATIVE_LINE.match(value) or INSTRUMENTAL_LINE.match(value):
+    if DECORATIVE_LINE.match(value) or is_instrumental_line(value):
         return True
     if FILTER_ROLE_LABELS and ROLE_LABEL.match(value):
         return True
     return METADATA_LINE.match(value) is not None
+
+
+def _is_metadata_line(text):
+    global _INSTRUMENTAL_SEEN
+    if is_instrumental_line(text):
+        _INSTRUMENTAL_SEEN = True
+    return is_metadata_line(text)
 
 
 def normalize(value):
@@ -337,7 +362,7 @@ def finalize(lines, total_duration=0):
             normalized["is_duet"] = True
         if item.get("duration_inferred") is True:
             normalized["duration_inferred"] = True
-        if normalized["text"] and is_metadata_line(normalized["text"]):
+        if normalized["text"] and _is_metadata_line(normalized["text"]):
             continue
         if normalized["text"] or normalized["translation"] or normalized["romanization"]:
             cleaned.append(normalized)
@@ -422,7 +447,7 @@ def parse_plain(text):
             value = TIME_TAG.sub("", value).strip()
             if not value or RAW_TIME_PREFIX.match(value):
                 continue
-        if is_metadata_line(value):
+        if _is_metadata_line(value):
             continue
         result.append(line(-1, text=value))
     return result
@@ -464,14 +489,14 @@ def parse_lrc(text):
                         chars.append(word_start + offset + (index * word_duration // max(1, len(word))))
                 if clean_text(content):
                     visible = clean_text(content)
-                    if not is_metadata_line(visible) and not (
+                    if not _is_metadata_line(visible) and not (
                         FILTER_ROLE_LABELS and start + offset <= 1000 and " - " in visible
                     ):
                         result.append(line(start + offset, duration, content, chars=chars))
                     continue
             if clean_text(body):
                 visible = clean_text(body)
-                if not is_metadata_line(visible) and not (
+                if not _is_metadata_line(visible) and not (
                     FILTER_ROLE_LABELS and start + offset <= 1000 and " - " in visible
                 ):
                     result.append(line(start + offset, duration, body))
@@ -486,7 +511,7 @@ def parse_lrc(text):
             continue
         for tag in tags:
             start = timestamp_ms(tag.group(1), tag.group(2)) + offset
-            if is_metadata_line(visible) or (
+            if _is_metadata_line(visible) or (
                 FILTER_ROLE_LABELS and start <= 1000 and " - " in visible
             ):
                 continue
@@ -1409,6 +1434,7 @@ def adapter_qqmusic(track, credentials, options):
 
 
 def adapter_splayer(track, credentials, options):
+    set_filter_options(options)
     source = "splayer"
     base_url = clean_text(credentials.get("splayer_api_url")) or "http://127.0.0.1:25884"
     parsed_url = urllib.parse.urlsplit(base_url)
@@ -1507,6 +1533,7 @@ def enrich_netease_layers(lines, payload, options):
 
 
 def adapter_splayer_next(track, credentials, options):
+    set_filter_options(options)
     source = "splayer_next"
     base_url = clean_text(credentials.get("splayer_next_api_url")) or "http://127.0.0.1:14558"
     parsed_url = urllib.parse.urlsplit(base_url)

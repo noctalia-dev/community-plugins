@@ -546,6 +546,7 @@ local function getFallbackLabel()
     if lyricsStatus == "error" then return noctalia.tr("panel.lookup_error_short") end
     if lyricsStatus == "offline" then return noctalia.tr("panel.offline") end
     if lyricsStatus == "waiting" then return noctalia.tr("panel.waiting") end
+    if lyricsStatus == "instrumental" then return noctalia.tr("instrumental") end
     return noctalia.tr("no_lyrics")
   end
   if track.artist and track.artist ~= "" then
@@ -982,8 +983,10 @@ local lastVisible = nil
 local function render(info, position, vertical)
   local showingTrack = displayMode == "track" or showMode == "track"
   local showDiagnostic = dependencyWarning() or (track ~= nil and lyricsStatus == "error")
+  local showingInstrumental = lyricsStatus == "instrumental"
   if not showDiagnostic and (hideWhenPaused and not playing
-    or hideWhenNoLyrics and not showingTrack and not hasLyrics() and not lyricsLoading) then
+    or hideWhenNoLyrics and not showingTrack and not hasLyrics() and not lyricsLoading
+      and not showingInstrumental) then
     if lastVisible ~= false then lastVisible = false; barWidget.setVisible(false) end
     return
   end

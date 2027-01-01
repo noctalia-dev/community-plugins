@@ -127,7 +127,8 @@ end
 
 local function setLyricsStatus(status)
   if status ~= "ready" and status ~= "loading" and status ~= "not_found"
-    and status ~= "error" and status ~= "dependency_missing" and status ~= "waiting" and status ~= "offline" then
+    and status ~= "error" and status ~= "dependency_missing" and status ~= "waiting" and status ~= "offline"
+    and status ~= "instrumental" then
     status = "idle"
   end
   if lyricsStatus ~= status then
@@ -495,6 +496,25 @@ local function isLrcMetaTag(text)
   return key ~= nil and META_TAG_KEYS[key:lower()] == true
 end
 
+local function isInstrumentalLine(text)
+  local value = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", "")
+  if value == "" then return false end
+  local compact = value:gsub("[%s，,。%.!！~～·…]+$", "")
+  local lowerCompact = compact:lower()
+  local pure = value:gsub("[%s，,、。%.!！~～·…]+", "")
+  return pure == "纯音乐" or pure == "純音樂"
+    or pure == "请欣赏" or pure == "請欣賞" or pure == "请您欣赏" or pure == "請您欣賞"
+    or pure == "纯音乐请欣赏" or pure == "纯音乐请您欣赏"
+    or pure == "純音樂請欣賞" or pure == "純音樂請您欣賞"
+    or pure == "此歌曲为没有填词的纯音乐" or pure == "此歌曲为没有填词的纯音乐请欣赏"
+    or pure == "此歌曲为没有填词的纯音乐请您欣赏"
+    or pure == "此歌曲為沒有填詞的純音樂" or pure == "此歌曲為沒有填詞的純音樂請欣賞"
+    or pure == "此歌曲為沒有填詞的純音樂請您欣賞"
+    or compact == "暂无歌词" or compact == "暫無歌詞" or compact == "无歌词" or compact == "無歌詞"
+    or lowerCompact == "instrumental" or lowerCompact == "instrumental music"
+    or lowerCompact == "this song is an instrumental" or lowerCompact == "this track is an instrumental"
+end
+
 local function isMetadataLine(text)
   local value = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", "")
   if value == "" then return false end
@@ -503,25 +523,10 @@ local function isMetadataLine(text)
     local prefix = value:sub(1, #value - 1):gsub("%s+$", "")
     if prefix ~= "" and not prefix:find("[%,，。%.!！%?？;；]") then return true end
   end
+  if isInstrumentalLine(value) then return true end
   local lower = value:lower()
   local compact = value:gsub("[%s，,。%.!！~～·…]+$", "")
   local lowerCompact = compact:lower()
-  local pure = value:gsub("[%s，,、。%.!！~～·…]+", "")
-  local instrumentalLine = pure == "纯音乐" or pure == "純音樂"
-    or pure == "请欣赏" or pure == "請欣賞" or pure == "请您欣赏" or pure == "請您欣賞"
-    or pure == "纯音乐请欣赏" or pure == "纯音乐请您欣赏"
-    or pure == "純音樂請欣賞" or pure == "純音樂請您欣賞"
-    or pure == "此歌曲为没有填词的纯音乐" or pure == "此歌曲为没有填词的纯音乐请欣赏"
-    or pure == "此歌曲为没有填词的纯音乐请您欣赏"
-    or pure == "此歌曲為沒有填詞的純音樂" or pure == "此歌曲為沒有填詞的純音樂請欣賞"
-    or pure == "此歌曲為沒有填詞的純音樂請您欣賞"
-  if instrumentalLine or compact == "暂无歌词" or compact == "暫無歌詞"
-    or compact == "无歌词" or compact == "無歌詞"
-    or pure == "暂无歌词" or pure == "暫無歌詞" or pure == "无歌词" or pure == "無歌詞"
-    or lowerCompact == "instrumental" or lowerCompact == "instrumental music"
-    or lowerCompact == "this song is an instrumental" or lowerCompact == "this track is an instrumental" then
-    return true
-  end
   local prefix = value:match("^([^:：]+)[:：]")
   if prefix then
     local p = prefix:gsub("^%s+", ""):gsub("%s+$", "")
@@ -828,7 +833,12 @@ local function fetchLyricsNetEase(track, embeddedLyrics, requestedCandidateId, r
   local fallbackTimerStarted = false
 
   local function applyResult(parsed, sourceName)
-    cache[tk] = parsed.lines
+    local instrumental = parsed.instrumental == true or parsed.type == "instrumental"
+    if instrumental then
+      cache[tk] = nil
+    else
+      cache[tk] = parsed.lines
+    end
     if candidateMode == "best" then
       candidateCache[tk] = nil
       selectedCandidateCache[tk] = nil
@@ -843,12 +853,22 @@ local function fetchLyricsNetEase(track, embeddedLyrics, requestedCandidateId, r
     inFlight = nil
     retryFailures = 0
     retryRemainingMs = 0
+    local sourceUsed = parsed.source or sourceName
+    if instrumental then
+      noctalia.state.set("lyrics", nil)
+      setLyricsLoading(false)
+      setLyricsStatus("instrumental")
+      noctalia.state.set("lyrics_source_used", sourceUsed)
+      publishCandidates(tk)
+      noctalia.log("lyrics source " .. tostring(sourceUsed) .. ": instrumental")
+      return
+    end
     local sync = type(parsed.sync) == "string" and parsed.sync or "plain"
     local formatName = type(parsed.format) == "string" and parsed.format or "lrc"
     appliedFormatCache[tk] = formatName
     appliedSyncCache[tk] = sync
     publishLyrics(parsed.lines)
-    noctalia.state.set("lyrics_source_used", parsed.source or sourceName)
+    noctalia.state.set("lyrics_source_used", sourceUsed)
     publishCandidates(tk)
     local coverage = tonumber(parsed.coverage) or 0
     noctalia.log("lyrics source " .. tostring(parsed.source or sourceName) .. ": "
@@ -903,7 +923,18 @@ local function fetchLyricsNetEase(track, embeddedLyrics, requestedCandidateId, r
     if type(text) ~= "string" or text == "" then return nil end
     local lines = parseLRC(text)
     if not lines then lines = parsePlain(text) end
-    if not lines then return nil end
+    if not lines then
+      for rawLine in text:gmatch("[^\n]+") do
+        local body = rawLine:gsub(LRC_TIME_GLOBAL, ""):gsub("^%s+", ""):gsub("%s+$", "")
+        if body ~= "" and isInstrumentalLine(body) then
+          return {
+            type = "instrumental", instrumental = true, source = sourceName,
+            lines = {}, format = "plain", sync = "plain",
+          }
+        end
+      end
+      return nil
+    end
     local timed = type(lines[1]) == "table" and (tonumber(lines[1].time) or -1) >= 0
     return {
       type = "lyrics", source = sourceName, lines = lines,
@@ -914,6 +945,10 @@ local function fetchLyricsNetEase(track, embeddedLyrics, requestedCandidateId, r
 
   local function handleSourceResult(parsed, sourceName, hasNext)
     if manualSelection then
+      applyResult(parsed, sourceName)
+      return true
+    end
+    if parsed.instrumental == true or parsed.type == "instrumental" then
       applyResult(parsed, sourceName)
       return true
     end
@@ -1311,7 +1346,9 @@ local function fetchLyricsNetEase(track, embeddedLyrics, requestedCandidateId, r
             .. tostring(result.exitCode) .. "); is python3 on PATH?")
         end
         local parsed = noctalia.json.decode(result.stdout or "")
-        if type(parsed) == "table" and parsed.type == "lyrics" and type(parsed.lines) == "table" and #parsed.lines > 0 then
+        if type(parsed) == "table"
+          and (parsed.type == "instrumental"
+            or (parsed.type == "lyrics" and type(parsed.lines) == "table" and #parsed.lines > 0)) then
           -- Two passes over the priority list: the first word-synced match
           -- wins immediately; otherwise keep the earliest line-synced match
           -- and the earliest plain match as fallbacks.

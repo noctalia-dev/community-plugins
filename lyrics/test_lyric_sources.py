@@ -311,6 +311,28 @@ class MetadataFilterTest(unittest.TestCase):
         for sample in samples:
             self.assertTrue(lyric_sources.is_metadata_line(sample), sample)
 
+    def test_instrumental_notice_returns_instrumental_result(self):
+        samples = [
+            "[00:00.00]纯音乐，请欣赏",
+            "[00:00.00]此歌曲为没有填词的纯音乐，请您欣赏",
+            "[00:00.00]此歌曲為沒有填詞的純音樂，請您欣賞",
+        ]
+        for sample in samples:
+            lyric_sources.set_filter_options({})
+            lines = lyric_sources.parse_lrc(sample)
+            self.assertEqual(lines, [])
+            response = lyric_sources.success("qqmusic", lines, ["qqmusic: match"], 0, "", "lrc")
+            self.assertEqual(response["type"], "instrumental", sample)
+            self.assertTrue(response["instrumental"], sample)
+            self.assertEqual(response["source"], "qqmusic")
+
+    def test_plain_metadata_does_not_become_instrumental(self):
+        lyric_sources.set_filter_options({})
+        lines = lyric_sources.parse_lrc("[00:00.00]作词 : 某人")
+        self.assertEqual(lines, [])
+        response = lyric_sources.success("qqmusic", lines, ["qqmusic: match"], 0, "", "lrc")
+        self.assertEqual(response["type"], "none")
+
     def test_keeps_real_lyric_lines(self):
         samples = [
             "作曲家的名字",
