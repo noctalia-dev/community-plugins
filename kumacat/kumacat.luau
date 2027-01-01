@@ -1,6 +1,6 @@
 --!nonstrict
--- KumaCat bar widget: paces 67 animated runners (50 vector-font silhouettes +
--- 17 CBDT/CBLC color-font runners) against CPU, RAM, CPU Temp, or GPU load with idle sleep.
+-- KumaCat bar widget: paces 79 animated runners (57 vector-font silhouettes +
+-- 22 CBDT/CBLC color-font runners) against CPU, RAM, CPU Temp, or GPU load with idle sleep.
 
 local runnersData = require("./runners_data.luau")
 local runnerFont = noctalia.loadFont("fonts/kumacat-v6.ttf")

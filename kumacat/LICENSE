@@ -32,12 +32,13 @@ SOFTWARE.
 2. Third-Party Apache-2.0 Assets
 ========================================================================
 
-- 50 monochrome runner glyph sets inside fonts/kumacat-v6.ttf (modified from
+- 57 monochrome runner glyph sets inside fonts/kumacat-v6.ttf (modified from
   the upstream monochrome PNG frames by converting pixel silhouettes into
-  TrueType vector contours) and 17 color runner glyph sets packaged as
+  TrueType vector contours) and 22 color runner glyph sets packaged as
   lossless PNG strikes inside fonts/kumacat-color-v1.ttf (CBDT/CBLC format:
-  blinky-eyes, christmas-tree, dojo-panda, fat-lizard, flash-cat, golden-cat,
-  hopping-magpie, light-stick-dance, low-bat, neon-snail, pinwheel,
+  american-woodcock, blinky-eyes, christmas-tree, dojo-panda, fat-lizard,
+  flash-cat, fried-shrimp, golden-cat, han-river, hopping-magpie,
+  light-stick-dance, low-bat, neon-snail, phoenix, pinwheel, prism-butterfly,
   spinning-bonfire, star-snacker, sushi, uhooi, wall-breaker, wave-octopus):
   Copyright (c) Takuto Nakamura (@Kyome22) and RunnerGallery contributors
   Source: https://github.com/runcat-dev/RunnerGallery

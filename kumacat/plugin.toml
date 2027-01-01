@@ -1,12 +1,12 @@
 id           = "mhdomer/kumacat"
 name         = "KumaCat"
-version      = "2.3.0"
+version      = "2.4.0"
 plugin_api   = 43
 author       = "Mhdomer"
 license      = "MIT AND Apache-2.0"
 dependencies = []
 icon         = "paw"
-description  = "Minimal animated 67-runner bar widget and telemetry HUD whose pace tracks system load with idle sleep."
+description  = "Minimal animated 79-runner bar widget and telemetry HUD whose pace tracks system load with idle sleep."
 tags         = ["bar", "animation", "system", "hardware", "fun"]
 
 [[setting]]
@@ -18,13 +18,18 @@ default          = "classic-cat"
 options          = [
   { value = "4wd-suv", label_key = "settings.runner_style.option_4wd_suv" },
   { value = "alien-wave", label_key = "settings.runner_style.option_alien_wave" },
+  { value = "american-woodcock", label_key = "settings.runner_style.option_american_woodcock" },
+  { value = "axolotl", label_key = "settings.runner_style.option_axolotl" },
   { value = "beagle", label_key = "settings.runner_style.option_beagle" },
+  { value = "big-cat", label_key = "settings.runner_style.option_big_cat" },
   { value = "bird", label_key = "settings.runner_style.option_bird" },
   { value = "blinky-eyes", label_key = "settings.runner_style.option_blinky_eyes" },
+  { value = "book", label_key = "settings.runner_style.option_book" },
   { value = "border-collie", label_key = "settings.runner_style.option_border_collie" },
   { value = "cat-tail", label_key = "settings.runner_style.option_cat_tail" },
   { value = "chicken", label_key = "settings.runner_style.option_chicken" },
   { value = "chihuahua", label_key = "settings.runner_style.option_chihuahua" },
+  { value = "chinese-dragon", label_key = "settings.runner_style.option_chinese_dragon" },
   { value = "christmas-tree", label_key = "settings.runner_style.option_christmas_tree" },
   { value = "classic-cat", label_key = "settings.runner_style.option_classic_cat" },
   { value = "cockatiel", label_key = "settings.runner_style.option_cockatiel" },
@@ -38,16 +43,19 @@ options          = [
   { value = "dolphin", label_key = "settings.runner_style.option_dolphin" },
   { value = "dots", label_key = "settings.runner_style.option_dots" },
   { value = "double-crank", label_key = "settings.runner_style.option_double_crank" },
+  { value = "dribbling", label_key = "settings.runner_style.option_dribbling" },
   { value = "escapement", label_key = "settings.runner_style.option_escapement" },
   { value = "fat-lizard", label_key = "settings.runner_style.option_fat_lizard" },
   { value = "fishman", label_key = "settings.runner_style.option_fishman" },
   { value = "flash-cat", label_key = "settings.runner_style.option_flash_cat" },
   { value = "formula-car", label_key = "settings.runner_style.option_formula_car" },
   { value = "fox", label_key = "settings.runner_style.option_fox" },
+  { value = "fried-shrimp", label_key = "settings.runner_style.option_fried_shrimp" },
   { value = "frog", label_key = "settings.runner_style.option_frog" },
   { value = "golden-cat", label_key = "settings.runner_style.option_golden_cat" },
   { value = "golden-retriever", label_key = "settings.runner_style.option_golden_retriever" },
   { value = "greyhound", label_key = "settings.runner_style.option_greyhound" },
+  { value = "han-river", label_key = "settings.runner_style.option_han_river" },
   { value = "hecken-link", label_key = "settings.runner_style.option_hecken_link" },
   { value = "hopping-magpie", label_key = "settings.runner_style.option_hopping_magpie" },
   { value = "horse", label_key = "settings.runner_style.option_horse" },
@@ -61,8 +69,12 @@ options          = [
   { value = "otter", label_key = "settings.runner_style.option_otter" },
   { value = "parrot", label_key = "settings.runner_style.option_parrot" },
   { value = "penguin", label_key = "settings.runner_style.option_penguin" },
+  { value = "phoenix", label_key = "settings.runner_style.option_phoenix" },
   { value = "pinwheel", label_key = "settings.runner_style.option_pinwheel" },
   { value = "poker-chip-shuffle", label_key = "settings.runner_style.option_poker_chip_shuffle" },
+  { value = "prism-butterfly", label_key = "settings.runner_style.option_prism_butterfly" },
+  { value = "pumpjack", label_key = "settings.runner_style.option_pumpjack" },
+  { value = "quokka", label_key = "settings.runner_style.option_quokka" },
   { value = "rabbit", label_key = "settings.runner_style.option_rabbit" },
   { value = "record-player", label_key = "settings.runner_style.option_record_player" },
   { value = "reindeer-sleigh", label_key = "settings.runner_style.option_reindeer_sleigh" },

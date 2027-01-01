@@ -1,6 +1,6 @@
 --!nonstrict
 -- KumaCat HUD panel: minimal companion header with favorite toggle and shuffle,
--- clickable telemetry strip, and searchable/filterable 67-runner gallery.
+-- clickable telemetry strip, and searchable/filterable 79-runner gallery.
 
 local runnersData = require("./runners_data.luau")
 local runnerFont = noctalia.loadFont("fonts/kumacat-v6.ttf")
