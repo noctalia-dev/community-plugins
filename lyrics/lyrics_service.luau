@@ -506,12 +506,20 @@ local function isMetadataLine(text)
   local lower = value:lower()
   local compact = value:gsub("[%s，,。%.!！~～·…]+$", "")
   local lowerCompact = compact:lower()
-  if compact == "纯音乐" or compact == "純音樂" or compact == "请欣赏" or compact == "請欣賞"
-    or compact == "暂无歌词" or compact == "暫無歌詞" or compact == "无歌词" or compact == "無歌詞"
-    or value:match("^纯音乐[%s，,、]*请欣赏$") or value:match("^純音樂[%s，,、]*請欣賞$")
+  local pure = value:gsub("[%s，,、。%.!！~～·…]+", "")
+  local instrumentalLine = pure == "纯音乐" or pure == "純音樂"
+    or pure == "请欣赏" or pure == "請欣賞" or pure == "请您欣赏" or pure == "請您欣賞"
+    or pure == "纯音乐请欣赏" or pure == "纯音乐请您欣赏"
+    or pure == "純音樂請欣賞" or pure == "純音樂請您欣賞"
+    or pure == "此歌曲为没有填词的纯音乐" or pure == "此歌曲为没有填词的纯音乐请欣赏"
+    or pure == "此歌曲为没有填词的纯音乐请您欣赏"
+    or pure == "此歌曲為沒有填詞的純音樂" or pure == "此歌曲為沒有填詞的純音樂請欣賞"
+    or pure == "此歌曲為沒有填詞的純音樂請您欣賞"
+  if instrumentalLine or compact == "暂无歌词" or compact == "暫無歌詞"
+    or compact == "无歌词" or compact == "無歌詞"
+    or pure == "暂无歌词" or pure == "暫無歌詞" or pure == "无歌词" or pure == "無歌詞"
     or lowerCompact == "instrumental" or lowerCompact == "instrumental music"
-    or lowerCompact == "this song is an instrumental" or lowerCompact == "this track is an instrumental"
-    or compact == "此歌曲为没有填词的纯音乐" or compact == "此歌曲為沒有填詞的純音樂" then
+    or lowerCompact == "this song is an instrumental" or lowerCompact == "this track is an instrumental" then
     return true
   end
   local prefix = value:match("^([^:：]+)[:：]")

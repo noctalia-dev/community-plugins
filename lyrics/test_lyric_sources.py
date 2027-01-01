@@ -303,6 +303,9 @@ class MetadataFilterTest(unittest.TestCase):
             "作詞：某人",
             "작사: 누군가",
             "纯音乐，请欣赏",
+            "纯音乐，请您欣赏",
+            "此歌曲为没有填词的纯音乐，请您欣赏",
+            "此歌曲為沒有填詞的純音樂，請您欣賞",
         ]
 
         for sample in samples:
