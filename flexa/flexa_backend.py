@@ -298,6 +298,7 @@ class FlexaBackend:
         self._last_state: dict = {}
         self.mpris = FlexaMpris(lambda: self._last_state, self.handle_command)
         self.mpris_enabled = False
+        self.mpris_active = False
 
     def _load_json(self, path: Path, default):
         try:
@@ -728,6 +729,7 @@ class FlexaBackend:
                 self.paused = False
                 self.pos = 0.0
             self.emit_state()
+            self._unregister_mpris()
 
     def _pick_next_id(self, auto_advance: bool = False) -> str:
         if not self.queue:
@@ -1156,17 +1158,32 @@ class FlexaBackend:
         if new_queue is not None:
             self.emit_view()
         self.emit_state()
+        self._activate_mpris()
+
+    def _activate_mpris(self) -> None:
+        if not self.mpris_enabled:
+            return
+        if not self.mpris_active:
+            self.mpris.start()
+            self.mpris_active = self.mpris.registered
+        if self.mpris_active:
+            self.mpris.update(self._last_state)
+
+    def _unregister_mpris(self) -> None:
+        if self.mpris_active:
+            self.mpris.unregister()
+            self.mpris_active = False
+
+    def _deactivate_mpris(self) -> None:
+        self.mpris.shutdown()
+        self.mpris_active = False
 
     def _set_mpris_enabled(self, enabled: bool) -> None:
-        enabled = bool(enabled)
-        if enabled == self.mpris_enabled:
-            return
-        if enabled:
-            self.mpris.start()
-            self.mpris.update(self._last_state)
-        else:
-            self.mpris.shutdown()
-        self.mpris_enabled = enabled
+        self.mpris_enabled = bool(enabled)
+        if self.mpris_enabled and self.playing:
+            self._activate_mpris()
+        elif not self.mpris_enabled:
+            self._deactivate_mpris()
 
     def handle_command(self, cmd: dict) -> None:
         action = cmd.get("action")
@@ -1232,6 +1249,7 @@ class FlexaBackend:
                 self.paused = False
                 self.pos = 0.0
             self.emit_state()
+            self._unregister_mpris()
         elif action == "next":
             with self.lock:
                 tid = self._pick_next_id(auto_advance=False)

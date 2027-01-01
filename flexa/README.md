@@ -85,7 +85,7 @@ playerctl -p Flexa position +10
 playerctl -p Flexa volume 0.5
 ```
 
-All commands go through Flexa's own queue, shuffle, and repeat logic. `Stop` stops mpv and resets the position; playback status is reported as `Paused` while a track is loaded so Noctalia keeps Flexa as its active MPRIS player and media keys keep working. The bridge uses the Python `dbus` and `gi` modules (provided by `python-dbus` and `python-gobject` on Arch-based systems); if they are missing, Flexa still works without MPRIS.
+All commands go through Flexa's own queue, shuffle, and repeat logic. The panel has a Stop button immediately to the right of Play/Pause. Stop resets the position and releases Flexa's MPRIS bus name, so it no longer appears in `playerctl -l`; the name is also released when playback reaches the end of the queue. It is registered again when playback starts, and remains available while paused. With `enableMpris` disabled, Flexa never registers an MPRIS player. The bridge uses the Python `dbus` and `gi` modules (provided by `python-dbus` and `python-gobject` on Arch-based systems); if they are missing, Flexa still works without MPRIS.
 
 ## Notes
 

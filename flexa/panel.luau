@@ -281,6 +281,17 @@ local function renderHeroCard()
 					end,
 				}),
 				ui.button({
+					key = "ctrl-stop",
+					glyph = "player-stop-filled",
+					glyphSize = 15,
+					variant = "ghost",
+					controlSize = "sm",
+					tooltip = "Stop",
+					onClick = function()
+						sendCommand({ action = "stop" })
+					end,
+				}),
+				ui.button({
 					key = "ctrl-next",
 					glyph = "player-skip-forward-filled",
 					glyphSize = 16,

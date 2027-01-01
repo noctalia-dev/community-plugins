@@ -253,8 +253,16 @@ if MPRIS_AVAILABLE:
         def state(self) -> dict[str, Any]:
             return self._state
 
+        @property
+        def registered(self) -> bool:
+            return self._bus_name is not None
+
         def start(self) -> None:
             if self._thread and self._thread.is_alive():
+                if self._bus_name is None and self._loop:
+                    self._ready.clear()
+                    GLib.idle_add(self._acquire_name)
+                    self._ready.wait(timeout=2.0)
                 return
             self._stopping = False
             self._ready.clear()
@@ -262,21 +270,45 @@ if MPRIS_AVAILABLE:
             self._thread.start()
             self._ready.wait(timeout=2.0)
 
+        def _acquire_name(self) -> bool:
+            if self._bus is None or self._stopping:
+                self._ready.set()
+                return False
+            try:
+                self._bus_name = dbus.service.BusName(
+                    MPRIS_NAME, bus=self._bus, do_not_queue=True
+                )
+            except dbus.NameExistsException:
+                logging.warning("flexa-mpris: bus name %s already owned", MPRIS_NAME)
+            if self._bus_name is not None:
+                GLib.idle_add(self._publish, dict(self._get_state() or {}))
+            self._ready.set()
+            return False
+
+        def _release_name(self) -> bool:
+            # BusName releases the well-known name when its last reference drops.
+            self._bus_name = None
+            self._last_player_props = {}
+            self._ready.set()
+            return False
+
+        def unregister(self) -> None:
+            """Stop advertising the player while keeping the bridge ready to resume."""
+            if not self._thread or not self._thread.is_alive() or not self._loop:
+                return
+            if self._bus_name is None:
+                return
+            self._ready.clear()
+            GLib.idle_add(self._release_name)
+            self._ready.wait(timeout=2.0)
+
         def _run(self) -> None:
             try:
                 dbus.mainloop.glib.DBusGMainLoop(set_as_default=True)
                 self._loop = GLib.MainLoop()
                 self._bus = dbus.SessionBus(private=True)
-                try:
-                    self._bus_name = dbus.service.BusName(
-                        MPRIS_NAME, bus=self._bus, do_not_queue=True
-                    )
-                except dbus.NameExistsException:
-                    logging.warning("flexa-mpris: bus name %s already owned", MPRIS_NAME)
-                    return
                 self._obj = MprisObject(self._bus, self)
-                GLib.idle_add(self._publish, dict(self._get_state() or {}))
-                self._ready.set()
+                self._acquire_name()
                 self._loop.run()
             except Exception as exc:
                 logging.warning("flexa-mpris: MPRIS unavailable: %s", exc)
@@ -284,14 +316,24 @@ if MPRIS_AVAILABLE:
                 self._ready.set()
                 self._obj = None
                 self._bus_name = None
+                bus = self._bus
                 self._bus = None
                 self._loop = None
+                if bus is not None:
+                    try:
+                        bus.close()
+                    except Exception:
+                        pass
 
         def shutdown(self) -> None:
             self._stopping = True
             if self._loop and self._thread and self._thread.is_alive():
+                self._ready.clear()
+                GLib.idle_add(self._release_name)
+                self._ready.wait(timeout=2.0)
                 self._loop.quit()
-                self._thread.join(timeout=1.0)
+                if threading.current_thread() is not self._thread:
+                    self._thread.join(timeout=1.0)
             self._thread = None
             self._loop = None
             self._obj = None
@@ -304,6 +346,16 @@ if MPRIS_AVAILABLE:
             GLib.idle_add(self._publish, dict(state))
 
         def command(self, cmd: dict[str, Any]) -> None:
+            # Keep backend commands off the GLib/D-Bus thread so unregistration
+            # and playback actions cannot block incoming bus requests.
+            threading.Thread(
+                target=self._dispatch_command,
+                args=(dict(cmd),),
+                name="flexa-mpris-command",
+                daemon=True,
+            ).start()
+
+        def _dispatch_command(self, cmd: dict[str, Any]) -> None:
             try:
                 self._on_command(cmd)
             except Exception as exc:
@@ -337,10 +389,7 @@ if MPRIS_AVAILABLE:
             paused = bool(s.get("paused"))
             track_id = s.get("trackId") or ""
             duration = float(s.get("duration") or 0.0)
-            # Report a loaded-but-idle track as Paused: Noctalia drops its active
-            # MPRIS player when the status is Stopped, which would break media keys
-            # until the user manually starts playback in Flexa's panel.
-            status = "Playing" if playing and not paused else "Paused" if track_id else "Stopped"
+            status = "Playing" if playing and not paused else "Paused" if playing and paused else "Stopped"
 
             meta: dict[str, Any] = dbus.Dictionary(signature="sv")
             if track_id:
@@ -419,6 +468,10 @@ else:
         @property
         def state(self) -> dict:
             return self._state
+
+        @property
+        def registered(self) -> bool:
+            return False
 
         def start(self) -> None:
             pass
