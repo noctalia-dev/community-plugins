@@ -37,7 +37,8 @@
         "auto": "Automatic",
         "hyprland": "Hyprland",
         "mango": "Mango",
-        "niri": "Niri"
+        "niri": "Niri",
+        "umbriel": "Umbriel"
       }
     },
     "glyph": {
@@ -61,8 +62,12 @@
         "lua": "Lua / hyprctl"
       }
     },
+    "key_labels": {
+      "description": "Rename key pills, e.g. F13 → G1. Keys are compositor key names.",
+      "label": "Key labels"
+    },
     "mango_config": {
-      "description": "Main Mango configuration file. Source directives are followed.",
+      "description": "Main Mango configuration file. Missing .conf paths fall back to config.toml; source directives are followed.",
       "label": "Mango config"
     },
     "merge_sequential": {
@@ -84,6 +89,10 @@
     "show_undescribed": {
       "description": "Put bindings without descriptions in a separate section.",
       "label": "Show undescribed bindings"
+    },
+    "umbriel_config": {
+      "description": "Main Umbriel TOML configuration file. Include files are followed.",
+      "label": "Umbriel config"
     }
   },
   "show_binding": "Show binding",

@@ -1,0 +1,17 @@
+[include]
+files = ["parts/workspaces.toml"]
+
+[include.optional]
+files = ["./missing.toml"]
+
+[general]
+mod_key = "Super"
+
+[keybinds]
+"Mod+T" = "spawn kitty"
+"Mod+Q" = { action = "window-close", repeat = false }
+"Mod+Space" = { action = "overview-open", release = "overview-close" }
+"Mod+1" = "workspace-switch 1"
+"Mod+W" = "window-close"
+"Mod+2" = "unbind"
+"submap[resize],Mod+H" = "column-resize-left"

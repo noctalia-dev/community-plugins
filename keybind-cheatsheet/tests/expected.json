@@ -1,13 +1,29 @@
 {
   "mango": {
-    "count": 9,
+    "count": 12,
     "descriptions": [
       "Terminal",
       "Close window",
       "Workspace 1",
+      "Optional include",
+      "Volume down",
+      "Back to the workspace",
       "Move window",
       "Focus left",
       "Lock on close"
+    ]
+  },
+  "mango_toml": {
+    "count": 9,
+    "keys": [
+      "Return",
+      "T",
+      "D",
+      "R",
+      "btn_left",
+      "UP",
+      "3-finger left",
+      "lid_on"
     ]
   },
   "hypr_conf": {
@@ -51,6 +67,24 @@
     ],
     "categories": [
       "System"
+    ]
+  },
+  "umbriel": {
+    "count": 6,
+    "categories": [
+      "Applications",
+      "Window Management",
+      "Overview",
+      "Workspace",
+      "Submap: resize"
+    ],
+    "keys": [
+      "T",
+      "Q",
+      "Space",
+      "1",
+      "W",
+      "H"
     ]
   }
 }
