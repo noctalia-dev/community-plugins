@@ -10,6 +10,7 @@
 - Karaoke highlight now uses a smooth Sonora-style horizontal gradient sweep across characters (enabled by default) instead of switching each letter solid.
 - LRCLIB now reads `lyricsfile` word timings when present (with drift check against line LRC), matching Sonora's word-synced LRCLIB playback.
 - Filter NetEase YRC title lines and singer role labels such as `J Balvin：` behind a new `filter_role_labels` setting (default on; disable to keep lyrics ending in a colon such as `他说：`).
+- Reduce word-synced gradient CPU cost: cache per-line smoothed timings and 16-step color ramps, group adjacent same-color characters into labels, use 33 ms frames, and skip marquee animation scheduling while paused.
 
 ## 1.8.1
 

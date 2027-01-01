@@ -118,6 +118,7 @@ local FADE_OUT_MS = 130
 local MARQUEE_HOLD = 1.1
 local BLEND_MS = 350
 local GRADIENT_CHARS = 6
+local GRADIENT_STEPS = 16
 local POSITION_TOLERANCE_MS = 600
 -- Hovering the widget with alternate lyric results opens the selector after a
 -- short intent delay, so a pass-over does not pop the panel.
@@ -130,7 +131,7 @@ local selectorOpenRequested = false
 
 -- A state notification can wake a sleeping widget. Batch notifications from the
 -- same MPRIS poll and never restart a running animation timer on every sample.
-local FRAME_MS = 16
+local FRAME_MS = 33
 local IDLE_MS = 3000 -- recheck dependencies and cover availability, not the lyric tree
 local intervalMs = nil
 local dirty = true
@@ -196,17 +197,23 @@ local function resolveHexColor(value)
   return nil
 end
 
-local function mixHexColors(fromHex, toHex, amount)
-  if not fromHex or not toHex then return toHex or fromHex end
+local function buildColorRamp(fromHex, toHex, steps)
+  if not fromHex or not toHex then return nil end
   local function channel(hex, offset)
     return tonumber(hex:sub(offset, offset + 1), 16) or 0
   end
-  amount = clamp(amount, 0, 1)
-  local red = channel(fromHex, 2) + (channel(toHex, 2) - channel(fromHex, 2)) * amount
-  local green = channel(fromHex, 4) + (channel(toHex, 4) - channel(fromHex, 4)) * amount
-  local blue = channel(fromHex, 6) + (channel(toHex, 6) - channel(fromHex, 6)) * amount
-  return string.format("#%02x%02x%02x",
-    math.floor(red + 0.5), math.floor(green + 0.5), math.floor(blue + 0.5))
+  local fr, fg, fb = channel(fromHex, 2), channel(fromHex, 4), channel(fromHex, 6)
+  local tr, tg, tb = channel(toHex, 2), channel(toHex, 4), channel(toHex, 6)
+  local ramp = {}
+  local divisor = math.max(1, steps - 1)
+  for index = 0, steps - 1 do
+    local amount = index / divisor
+    ramp[index + 1] = string.format("#%02x%02x%02x",
+      math.floor(fr + (tr - fr) * amount + 0.5),
+      math.floor(fg + (tg - fg) * amount + 0.5),
+      math.floor(fb + (tb - fb) * amount + 0.5))
+  end
+  return ramp
 end
 
 local function smoothCharTimes(times, startAt, endAt)
@@ -375,6 +382,7 @@ local function charUnits(char)
 end
 
 local timingCache = {}
+local cueLine = { text = cueText, cue = true }
 -- A line may only drive karaoke highlighting when its word timings are complete
 -- and aligned with the displayed characters. Everything else uses line mode.
 local function validTiming(line)
@@ -391,10 +399,18 @@ local function validTiming(line)
   return previous > tonumber(times[1])
 end
 
+local function lineCacheFor(line)
+  local entry = timingCache[line]
+  if type(entry) ~= "table" then
+    entry = { wordTiming = validTiming(line) }
+    timingCache[line] = entry
+  end
+  return entry
+end
+
 local function lineHasWordTiming(line)
   if type(line) ~= "table" or not line.chars then return false end
-  if timingCache[line] == nil then timingCache[line] = validTiming(line) end
-  return timingCache[line]
+  return lineCacheFor(line).wordTiming
 end
 
 local function getProgressMs()
@@ -418,7 +434,7 @@ local function getLineInfo(position)
     return {
       key = "intro",
       index = 0,
-      line = { text = cueText, cue = true },
+      line = cueLine,
       startAt = 0, endAt = firstTime, nextAt = firstTime,
       synced = true,
       position = position,
@@ -479,7 +495,7 @@ local function getLineInfo(position)
     return {
       key = "interlude-" .. tostring(index),
       index = index,
-      line = { text = cueText, cue = true },
+      line = cueLine,
       startAt = interludeStart, endAt = nextTime, nextAt = nextTime,
       synced = true,
       position = position,
@@ -592,52 +608,55 @@ local function getMarqueeOffset(totalWidth, fontSize, elapsed, scheduleMotion)
   local phase = (elapsed or marqueeElapsed) % cycle
 
   if phase < MARQUEE_HOLD then
-    if scheduleMotion then animateIn((MARQUEE_HOLD - phase) * 1000) end
+    if scheduleMotion and playing then animateIn((MARQUEE_HOLD - phase) * 1000) end
     return 0
   end
   phase = phase - MARQUEE_HOLD
   if phase < travelTime then
-    if scheduleMotion then animateIn(FRAME_MS) end
+    if scheduleMotion and playing then animateIn(FRAME_MS) end
     return maxOffset * (phase / travelTime)
   end
-  if scheduleMotion then animateIn((travelTime + MARQUEE_HOLD - phase) * 1000) end
+  if scheduleMotion and playing then animateIn((travelTime + MARQUEE_HOLD - phase) * 1000) end
   return maxOffset
 end
 
 -- While building a visible row, remember the range of playback positions
 -- for which its character colors are unchanged. A seek can cross either end.
 local function karaokeColor(charTime, charProgress, opts, sungColor, unsungColor,
-                           gradientEdge, sungHex, unsungHex)
+                           gradientEdge, gradientRamp)
   local active = sungColor or activeColor
   local inactive = unsungColor or inactiveColor
-  if not playing then return inactive end
+  if gradientRamp then
+    if not playing then return gradientRamp[1] end
+  elseif not playing then
+    return inactive
+  end
   local blend = BLEND_MS
   if not charTime then
     -- Forced karaoke and instrumental cues use evenly spaced local timestamps.
     local span = opts.endAt - opts.startAt
-    if charProgress == 0 or span <= 0 then return active end
+    if charProgress == 0 or span <= 0 then
+      return gradientRamp and gradientRamp[GRADIENT_STEPS] or active
+    end
     charTime = opts.startAt + charProgress * span
     blend = span * 0.16
   end
   local distance = charTime - opts.position
   if distance <= 0 then
     previousFill = math.max(previousFill, charTime)
-    return active
+    return gradientRamp and gradientRamp[GRADIENT_STEPS] or active
   end
-  if opts.useGradient and gradientEdge and gradientEdge > 0 then
-    local fromHex = sungHex or karaokeActiveHex or activeHex
-    local toHex = unsungHex or karaokeInactiveHex or inactiveHex
-    if fromHex and toHex then
-      if distance >= gradientEdge then
-        nextFill = math.min(nextFill, charTime - gradientEdge)
-        return toHex
-      end
-      local factor = clamp(1 - distance / gradientEdge, 0, 1)
-      previousFill = math.max(previousFill, charTime - gradientEdge)
-      nextFill = math.min(nextFill, charTime)
-      animateIn(FRAME_MS)
-      return mixHexColors(toHex, fromHex, factor)
+  if gradientRamp and gradientEdge and gradientEdge > 0 then
+    if distance >= gradientEdge then
+      nextFill = math.min(nextFill, charTime - gradientEdge)
+      return gradientRamp[1]
     end
+    local factor = clamp(1 - distance / gradientEdge, 0, 1)
+    previousFill = math.max(previousFill, charTime - gradientEdge)
+    nextFill = math.min(nextFill, charTime)
+    animateIn(FRAME_MS)
+    local index = math.floor(factor * (GRADIENT_STEPS - 1) + 0.5) + 1
+    return gradientRamp[index]
   end
   if not opts.useGradient or distance >= blend / 2 then
     nextFill = math.min(nextFill, charTime - (opts.useGradient and blend / 2 or 0))
@@ -706,29 +725,84 @@ local function buildLineRow(line, opts)
     )
   end
   local labels = {}
+  local entry = type(line) == "table" and lineCacheFor(line) or nil
   local charTimes = nil
   local gradientEdge = 0
+  local gradientRamp = nil
+  local gradientFromHex = useKaraokeColors and karaokeActiveHex or activeHex
+  local gradientToHex = useKaraokeColors and karaokeInactiveHex or inactiveHex
   if perCharFill and opts.useGradient then
     local count = #chars
-    if wordSync and type(times) == "table" and #times == count then
-      charTimes = smoothCharTimes(times, opts.startAt, opts.endAt)
+    local startAt = tonumber(opts.startAt) or 0
+    local endAt = tonumber(opts.endAt) or startAt
+    local timingKey = tostring(startAt) .. ":" .. tostring(endAt)
+    if entry and entry.gradientTimesKey == timingKey
+      and entry.gradientChars == count and entry.gradientTimes then
+      charTimes = entry.gradientTimes
+      gradientEdge = entry.gradientEdge or 0
     else
-      local startAt = tonumber(opts.startAt) or 0
-      local endAt = tonumber(opts.endAt) or startAt
-      local span = math.max(0, endAt - startAt)
-      charTimes = {}
-      for index = 1, count do
-        charTimes[index] = startAt + span * (index - 1) / math.max(1, count)
+      if wordSync and type(times) == "table" and #times == count then
+        charTimes = smoothCharTimes(times, opts.startAt, opts.endAt)
+      else
+        local span = math.max(0, endAt - startAt)
+        charTimes = {}
+        for index = 1, count do
+          charTimes[index] = startAt + span * (index - 1) / math.max(1, count)
+        end
+      end
+      local firstTime = charTimes[1] or 0
+      local lastTime = charTimes[count] or firstTime
+      local average = count > 1 and (lastTime - firstTime) / (count - 1) or 0
+      if average <= 0 then
+        average = math.max(0, endAt - startAt) / math.max(1, count)
+      end
+      if average <= 0 then average = 200 end
+      gradientEdge = clamp(average * GRADIENT_CHARS, 220, 1400)
+      if entry then
+        entry.gradientTimesKey = timingKey
+        entry.gradientChars = count
+        entry.gradientTimes = charTimes
+        entry.gradientEdge = gradientEdge
       end
     end
-    local firstTime = charTimes[1] or 0
-    local lastTime = charTimes[count] or firstTime
-    local average = count > 1 and (lastTime - firstTime) / (count - 1) or 0
-    if average <= 0 then
-      average = math.max(0, (tonumber(opts.endAt) or 0) - (tonumber(opts.startAt) or 0)) / math.max(1, count)
+    if gradientFromHex and gradientToHex then
+      if entry and entry.rampFrom == gradientFromHex
+        and entry.rampTo == gradientToHex and entry.ramp then
+        gradientRamp = entry.ramp
+      else
+        gradientRamp = buildColorRamp(gradientToHex, gradientFromHex, GRADIENT_STEPS)
+        if entry and gradientRamp then
+          entry.rampFrom = gradientFromHex
+          entry.rampTo = gradientToHex
+          entry.ramp = gradientRamp
+        end
+      end
     end
-    if average <= 0 then average = 200 end
-    gradientEdge = clamp(average * GRADIENT_CHARS, 220, 1400)
+  end
+
+  local groupStart = nil
+  local groupText = nil
+  local groupColor = nil
+  local groupAlpha = nil
+  local labelFontSize = math.max(6, rowFontSize)
+  local labelFontFamily = isCue and cueFontMode == "custom" and cueFontFamily
+    or (fontFamily ~= "" and fontFamily or nil)
+  local labelFontWeight = opts.secondary and "normal" or fontWeight
+  local labelBaselineValue = labelBaseline()
+  local function flushGroup()
+    if not groupStart then return end
+    labels[#labels + 1] = ui.label({
+      key = "char-" .. tostring(groupStart),
+      text = groupText,
+      color = groupColor,
+      opacity = groupAlpha,
+      maxLines = 1,
+      fontFamily = labelFontFamily,
+      fontSize = labelFontSize,
+      fontWeight = labelFontWeight,
+      baseline = labelBaselineValue,
+    })
+    groupStart = nil
   end
 
   for sourceIndex = 1, #chars do
@@ -744,8 +818,7 @@ local function buildLineRow(line, opts)
           useKaraokeColors and karaokeActiveColor or nil,
           useKaraokeColors and karaokeInactiveColor or nil,
           gradientEdge,
-          useKaraokeColors and karaokeActiveHex or activeHex,
-          useKaraokeColors and karaokeInactiveHex or inactiveHex
+          gradientRamp
         )
       else
         -- Line mode: with no usable word timings the whole line is highlighted
@@ -776,18 +849,17 @@ local function buildLineRow(line, opts)
       alpha = alpha * (blink == 0 and 0.35 or 1)
     end
 
-    labels[#labels + 1] = ui.label({
-      key = "char-" .. tostring(sourceIndex),
-      text = chars[sourceIndex],
-      color = color,
-      opacity = alpha,
-      maxLines = 1,
-      fontFamily = isCue and cueFontMode == "custom" and cueFontFamily or (fontFamily ~= "" and fontFamily or nil),
-      fontSize = math.max(6, rowFontSize),
-      fontWeight = opts.secondary and "normal" or fontWeight,
-      baseline = labelBaseline(),
-    })
+    if groupStart and groupColor == color and groupAlpha == alpha then
+      groupText = groupText .. chars[sourceIndex]
+    else
+      flushGroup()
+      groupStart = sourceIndex
+      groupText = chars[sourceIndex]
+      groupColor = color
+      groupAlpha = alpha
+    end
   end
+  flushGroup()
 
   local rowHeight = opts.height
   if rowHeight == nil then
