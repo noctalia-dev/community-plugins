@@ -37,6 +37,13 @@ share one state snapshot (no Lua memory is shared between them):
   battery also has a start threshold (`charge_control_start_threshold`), the
   panel shows it, and the plugin lowers it to 5% below the new limit when the
   limit would go under it: the driver rejects a limit below the start threshold.
+- **Periodic full charge** (opt-in, off by default) — every N days, and optionally
+  every N charge cycles when the battery exposes `cycle_count`, whichever comes
+  first, the charge limit goes to 100% until the battery is full and then returns
+  to what it was. It keeps the battery gauge calibrated when you normally stop at
+  80%. While it runs the panel says so and offers a button to go back to your
+  limit at once; the slider keeps showing your own limit, and moving it sets the
+  limit to go back to. It survives a shell restart.
 - **Time remaining** — time-to-empty / time-to-full via `upower`.
 
 ## Requirements
@@ -132,6 +139,9 @@ services.udev.extraRules = ''
 | Show profile icon | bool | `true` | Show the profile glyph in the widget |
 | Show balanced icon | bool | `false` | Also show the glyph on Balanced |
 | Battery device | string | `BAT0` | sysfs battery name (`BAT0`, `BAT1`, …) |
+| Periodic full charge | bool | `false` | Raise the limit to 100% now and then, then restore it |
+| Full charge every (days) | int | `30` | Days since the last full charge before the next one |
+| Full charge every (cycles) | int | `0` | Also start one after this many cycles (`0` = off); needs `cycle_count` |
 
 ## What it does to your system
 
@@ -148,6 +158,12 @@ For review transparency (this plugin is trusted, unsandboxed Luau):
   `/sys/class/power_supply/<device>/charge_control_end_threshold` only when you
   move the slider. If the new limit is below the current start threshold, it
   first writes `charge_control_start_threshold` (5% below the new limit).
+- **Reads** `cycle_count` from the same directory on every poll, when present.
+- **Writes** a small state file (`full-charge.state`: time and cycle count of the
+  last full charge, and the limit to restore while one is running) in the
+  plugin's own data directory, and only with periodic full charge on. During a
+  full charge it writes the threshold like the slider does (100% at the start,
+  the previous limit at the end).
 - All of the above go through `noctalia.runAsync`, which executes via
   `/bin/sh -c`, so each poll spawns a shell (and a `cat` for the sysfs read).
   The configurable device name is reduced to a single path segment and

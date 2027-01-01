@@ -24,8 +24,21 @@ local snapshot = {
   threshold = 80,
   hasThreshold = false,
   startThreshold = nil, -- charge_control_start_threshold; nil when the battery has none
+  cycleCount = nil, -- cycle_count; nil when the battery has none
   hasProfile = HAS_PPD,
+  fullChargeActive = false,
+  restoreLimit = nil,
 }
+
+-- Periodic full charge. Persisted in the plugin data dir so a shell restart
+-- neither forgets the last full charge nor leaves the limit at 100%.
+local fullCharge = {
+  lastFullAt = nil, -- epoch seconds
+  lastFullCycles = nil, -- cycle_count at that time
+  restoreLimit = nil, -- limit to put back; non-nil only while a full charge is running
+}
+local fullChargeFailed = false -- the limit write was refused: do not retry until the config changes
+local DAY_SECONDS = 86400
 
 local tick = 0
 local reading = false -- sysfs read in flight
@@ -50,6 +63,42 @@ local function sysfsBase()
   return "/sys/class/power_supply/" .. deviceName()
 end
 
+local function stateFilePath()
+  local dir = noctalia.pluginDataDir()
+  return dir and (dir .. "/full-charge.state") or nil
+end
+
+local function saveFullChargeState()
+  local path = stateFilePath()
+  if not path then
+    return
+  end
+  local lines = {}
+  for _, key in ipairs({ "lastFullAt", "lastFullCycles", "restoreLimit" }) do
+    if fullCharge[key] then
+      table.insert(lines, key .. "=" .. tostring(fullCharge[key]))
+    end
+  end
+  local ok, err = noctalia.writeFile(path, table.concat(lines, "\n") .. "\n")
+  if not ok then
+    noctalia.log("cannot save full-charge state: " .. tostring(err))
+  end
+end
+
+local function loadFullChargeState()
+  local path = stateFilePath()
+  local content = path and noctalia.readFile(path)
+  if not content then
+    return
+  end
+  for line in content:gmatch("[^\n]+") do
+    local k, v = line:match("^(%w+)=(%d+)$")
+    if k == "lastFullAt" or k == "lastFullCycles" or k == "restoreLimit" then
+      fullCharge[k] = tonumber(v)
+    end
+  end
+end
+
 -- Fresh copy each publish so watchers see a distinct value.
 local function publish()
   noctalia.state.set(SNAPSHOT, {
@@ -61,7 +110,10 @@ local function publish()
     threshold = snapshot.threshold,
     hasThreshold = snapshot.hasThreshold,
     startThreshold = snapshot.startThreshold,
+    cycleCount = snapshot.cycleCount,
     hasProfile = snapshot.hasProfile,
+    fullChargeActive = fullCharge.restoreLimit ~= nil,
+    restoreLimit = fullCharge.restoreLimit,
   })
 end
 
@@ -145,6 +197,8 @@ local function parseThresholds(endContent, startContent)
   snapshot.startThreshold = parsePercent(startContent)
 end
 
+local evaluateFullCharge -- defined after writeThreshold
+
 -- Read battery uevent + charge thresholds asynchronously so update() never blocks
 -- on a slow sysfs/EC access.
 local function readSysfs()
@@ -157,11 +211,16 @@ local function readSysfs()
     .. "; cat " .. shellQuote(base .. "/charge_control_end_threshold") .. " 2>/dev/null"
     .. "; echo " .. SEP
     .. "; cat " .. shellQuote(base .. "/charge_control_start_threshold") .. " 2>/dev/null"
+    .. "; echo " .. SEP
+    .. "; cat " .. shellQuote(base .. "/cycle_count") .. " 2>/dev/null"
   local launched = noctalia.runAsync(cmd, function(res)
     reading = false
     local parts = string.split(res.stdout or "", SEP)
     parseBattery(parts[1])
     parseThresholds(parts[2], parts[3])
+    local cycles = parts[4] and tonumber(noctalia.string.trim(parts[4]))
+    snapshot.cycleCount = cycles and cycles > 0 and cycles or nil
+    evaluateFullCharge()
     publish()
     -- This read may predate a write that has just completed: read again.
     if rereadPending then
@@ -191,7 +250,7 @@ local WRITE_REJECTED = 12
 -- below it (EINVAL), so the start is lowered first to v - START_GAP. Doing it in
 -- this order is always valid: the new start is below the current start, hence
 -- below the current end.
-local function writeThreshold(v)
+local function writeThreshold(v, onDone)
   local base = sysfsBase()
   local endPath = shellQuote(base .. "/charge_control_end_threshold")
   local start = snapshot.startThreshold
@@ -223,8 +282,93 @@ local function writeThreshold(v)
       noctalia.notifyError(noctalia.tr("notify.threshold_error_title"), body)
       noctalia.log("threshold write failed (exit " .. tostring(res.exitCode) .. "): " .. (res.stderr or ""))
     end
+    if onDone then
+      onDone(res.exitCode == 0)
+    end
     rereadSysfs()
   end, PROBE_TIMEOUT_MS)
+end
+
+local function configNumber(key, default)
+  local v = noctalia.getConfig(key)
+  return type(v) == "number" and v or default
+end
+
+local function markFullNow()
+  fullCharge.lastFullAt = os.time()
+  fullCharge.lastFullCycles = snapshot.cycleCount
+  saveFullChargeState()
+end
+
+local function endFullCharge()
+  local limit = fullCharge.restoreLimit
+  fullCharge.restoreLimit = nil
+  if limit then
+    snapshot.threshold = limit
+    writeThreshold(limit)
+  end
+  saveFullChargeState()
+end
+
+local function fullChargeDue()
+  local days = configNumber("full_charge_days", 30)
+  if days >= 1 and os.time() - fullCharge.lastFullAt >= days * DAY_SECONDS then
+    return true
+  end
+  local cycles = configNumber("full_charge_cycles", 0)
+  return cycles >= 1
+    and snapshot.cycleCount ~= nil
+    and fullCharge.lastFullCycles ~= nil
+    and snapshot.cycleCount - fullCharge.lastFullCycles >= cycles
+end
+
+-- Runs after every sysfs read. A full charge raises the limit to 100% and puts
+-- the previous limit back once the battery is full.
+function evaluateFullCharge()
+  local enabled = noctalia.getConfig("full_charge_enabled") == true
+  if fullCharge.restoreLimit then
+    if not enabled then
+      endFullCharge()
+    elseif snapshot.threshold >= 100 and (snapshot.status == "Full" or snapshot.percent >= 100) then
+      markFullNow()
+      endFullCharge()
+      noctalia.notify(noctalia.tr("notify.full_charge_done_title"),
+        noctalia.tr("notify.full_charge_done_body", { limit = tostring(snapshot.threshold) }))
+    end
+    return
+  end
+  if not enabled or not snapshot.hasThreshold then
+    return
+  end
+  if not fullCharge.lastFullAt then
+    markFullNow()
+    return
+  end
+  if snapshot.threshold >= 100 then
+    -- Already unrestricted: just keep the clock current.
+    if snapshot.percent >= 100 then
+      markFullNow()
+    end
+    return
+  end
+  if fullChargeFailed or not fullChargeDue() then
+    return
+  end
+  local previous = snapshot.threshold
+  fullCharge.restoreLimit = previous
+  saveFullChargeState()
+  snapshot.threshold = 100
+  writeThreshold(100, function(ok)
+    if ok then
+      noctalia.notify(noctalia.tr("notify.full_charge_start_title"),
+        noctalia.tr("notify.full_charge_start_body", { limit = tostring(previous) }))
+    else
+      fullChargeFailed = true
+      fullCharge.restoreLimit = nil
+      saveFullChargeState()
+      publish()
+    end
+  end)
 end
 
 local function probeProfileAndEta()
@@ -300,9 +444,22 @@ noctalia.state.watch(COMMAND, function(cmd)
       return
     end
     v = math.max(50, math.min(100, math.floor(v + 0.5)))
+    if fullCharge.restoreLimit then
+      -- The running full charge goes on; the new limit applies when it ends.
+      fullCharge.restoreLimit = v
+      saveFullChargeState()
+      publish()
+      return
+    end
     snapshot.threshold = v -- optimistic; confirmed (or reverted) by the read after the write
     publish()
     writeThreshold(v)
+  elseif cmd.action == "cancel_full_charge" then
+    if fullCharge.restoreLimit then
+      markFullNow()
+      endFullCharge()
+      publish()
+    end
   end
 end)
 
@@ -317,6 +474,7 @@ end
 function onConfigChanged()
   -- battery_device may have changed; re-read now.
   tick = 0
+  fullChargeFailed = false
   reading = false
   rereadPending = false
   probing = false
@@ -327,6 +485,7 @@ end
 noctalia.setUpdateInterval(POLL_MS)
 
 -- Seed state before the first async read completes.
+loadFullChargeState()
 publish()
 readSysfs()
 probeProfileAndEta()
