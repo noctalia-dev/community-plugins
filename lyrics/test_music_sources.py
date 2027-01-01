@@ -35,6 +35,12 @@ class CatalogueMatchingTest(unittest.TestCase):
         song = {**NCM_SONG, "ar": [{"name": "周杰伦(Jay Chou)"}]}
         self.assertEqual(len(sources.ranked_songs([song], TRACK, "netease")), 1)
 
+    def test_matches_comma_separated_mpris_artist_lists(self):
+        self.assertTrue(sources.artist_matches(
+            "Macklemore, Ryan Lewis, Macklemore & Ryan Lewis, Ray Dalton",
+            "Macklemore & Ryan Lewis",
+        ))
+
     def test_rejects_large_duration_mismatch(self):
         song = {**NCM_SONG, "dt": 400000}
         self.assertEqual(sources.ranked_songs([song], TRACK, "netease"), [])

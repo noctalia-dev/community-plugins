@@ -24,7 +24,7 @@ local maxChars = tonumber(noctalia.getConfig("max_chars")) or 35
 local charWidth = tonumber(noctalia.getConfig("char_width")) or 9
 local textAlignment = noctalia.getConfig("text_alignment") or "left"
 local gradientOn = noctalia.getConfig("gradient")
-if gradientOn == nil then gradientOn = false end
+if gradientOn == nil then gradientOn = true end
 local animation = noctalia.getConfig("animation") or "karaoke"
 -- One animation setting covers both the per-character fill and the line change:
 -- cascade/wave/typewriter are character fills, everything else is a line motion.
@@ -99,13 +99,16 @@ local function checkCommands(now)
   end
 end
 local trackOffset = 0
+local playbackOffsetMs = 0
 
 local baselinePosition = 0
 local baselineClock = os.clock()
+local lastPositionSample = nil
 local lastClock = os.clock()
 local displayKey = ""
 local displayedLine = nil
 local outgoingLine = nil
+local outgoingMarqueeElapsed = 0
 local transitionElapsed = 0
 local marqueeElapsed = 0
 local lastMarqueeText = ""
@@ -114,6 +117,9 @@ local sortedLyrics = true
 local FADE_OUT_MS = 130
 local MARQUEE_HOLD = 1.1
 local BLEND_MS = 350
+local GRADIENT_CHARS = 6
+local GRADIENT_STEPS = 16
+local POSITION_TOLERANCE_MS = 600
 -- Hovering the widget with alternate lyric results opens the selector after a
 -- short intent delay, so a pass-over does not pop the panel.
 local SELECTOR_HOVER_DELAY = 0.55
@@ -175,6 +181,82 @@ end
 local function clamp(value, low, high)
   return math.min(high, math.max(low, value))
 end
+
+local function resolveHexColor(value)
+  local raw = tostring(value or "")
+  local base = raw:match("^([^/]+)") or raw
+  local direct = base:match("^(#%x%x%x%x%x%x)")
+  if direct then return direct:lower() end
+  if type(noctalia.getColor) == "function" then
+    local ok, result = pcall(noctalia.getColor, base)
+    if ok then
+      local hex = tostring(result or ""):match("^(#%x%x%x%x%x%x)")
+      if hex then return hex:lower() end
+    end
+  end
+  return nil
+end
+
+local function buildColorRamp(fromHex, toHex, steps)
+  if not fromHex or not toHex then return nil end
+  local function channel(hex, offset)
+    return tonumber(hex:sub(offset, offset + 1), 16) or 0
+  end
+  local fr, fg, fb = channel(fromHex, 2), channel(fromHex, 4), channel(fromHex, 6)
+  local tr, tg, tb = channel(toHex, 2), channel(toHex, 4), channel(toHex, 6)
+  local ramp = {}
+  local divisor = math.max(1, steps - 1)
+  for index = 0, steps - 1 do
+    local amount = index / divisor
+    ramp[index + 1] = string.format("#%02x%02x%02x",
+      math.floor(fr + (tr - fr) * amount + 0.5),
+      math.floor(fg + (tg - fg) * amount + 0.5),
+      math.floor(fb + (tb - fb) * amount + 0.5))
+  end
+  return ramp
+end
+
+local function smoothCharTimes(times, startAt, endAt)
+  local count = #times
+  local result = {}
+  local index = 1
+  while index <= count do
+    local value = tonumber(times[index]) or startAt or 0
+    local last = index
+    while last + 1 <= count and (tonumber(times[last + 1]) or value) == value do
+      last = last + 1
+    end
+    local nextValue = nil
+    if last < count then nextValue = tonumber(times[last + 1]) end
+    if not nextValue or nextValue <= value then
+      local endValue = tonumber(endAt) or 0
+      nextValue = endValue > value and endValue or (value + 300)
+    end
+    if nextValue - value > 1200 then nextValue = value + 1200 end
+    local run = last - index + 1
+    for offset = 0, run - 1 do
+      result[index + offset] = value + (nextValue - value) * (offset / run)
+    end
+    index = last + 1
+  end
+  return result
+end
+
+local activeHex = resolveHexColor(activeColor)
+local inactiveHex = resolveHexColor(inactiveColor)
+local karaokeActiveHex = resolveHexColor(karaokeActiveColor) or activeHex
+local karaokeInactiveHex = resolveHexColor(karaokeInactiveColor) or inactiveHex
+local baseColorRamp = (activeHex and inactiveHex)
+  and buildColorRamp(inactiveHex, activeHex, GRADIENT_STEPS) or nil
+local karaokeColorRamp = (karaokeActiveHex and karaokeInactiveHex)
+  and buildColorRamp(karaokeInactiveHex, karaokeActiveHex, GRADIENT_STEPS) or nil
+local SOURCE_NAMES = {
+  lrclib = "LRCLIB", netease = "NetEase", splayer = "SPlayer", splayer_next = "SPlayer Next",
+  qqmusic = "QQ Music", kugou = "Kugou",
+  qishui = "Qishui", apple_music = "Apple Music", spotify = "Spotify",
+  lrc_red = "lrc.red", unison = "Unison",
+  musixmatch = "Musixmatch", mpris = "MPRIS", custom = "Custom", cache = "Cache",
+}
 
 local function easeOutCubic(t)
   local u = 1 - clamp(t, 0, 1)
@@ -311,6 +393,7 @@ local function charUnits(char)
 end
 
 local timingCache = {}
+local cueLine = { text = cueText, cue = true }
 -- A line may only drive karaoke highlighting when its word timings are complete
 -- and aligned with the displayed characters. Everything else uses line mode.
 local function validTiming(line)
@@ -327,10 +410,18 @@ local function validTiming(line)
   return previous > tonumber(times[1])
 end
 
+local function lineCacheFor(line)
+  local entry = timingCache[line]
+  if type(entry) ~= "table" then
+    entry = { wordTiming = validTiming(line) }
+    timingCache[line] = entry
+  end
+  return entry
+end
+
 local function lineHasWordTiming(line)
   if type(line) ~= "table" or not line.chars then return false end
-  if timingCache[line] == nil then timingCache[line] = validTiming(line) end
-  return timingCache[line]
+  return lineCacheFor(line).wordTiming
 end
 
 local function getProgressMs()
@@ -354,7 +445,7 @@ local function getLineInfo(position)
     return {
       key = "intro",
       index = 0,
-      line = { text = cueText, cue = true },
+      line = cueLine,
       startAt = 0, endAt = firstTime, nextAt = firstTime,
       synced = true,
       position = position,
@@ -415,7 +506,7 @@ local function getLineInfo(position)
     return {
       key = "interlude-" .. tostring(index),
       index = index,
-      line = { text = cueText, cue = true },
+      line = cueLine,
       startAt = interludeStart, endAt = nextTime, nextAt = nextTime,
       synced = true,
       position = position,
@@ -455,6 +546,7 @@ local function getFallbackLabel()
     if lyricsStatus == "error" then return noctalia.tr("panel.lookup_error_short") end
     if lyricsStatus == "offline" then return noctalia.tr("panel.offline") end
     if lyricsStatus == "waiting" then return noctalia.tr("panel.waiting") end
+    if lyricsStatus == "instrumental" then return noctalia.tr("instrumental") end
     return noctalia.tr("no_lyrics")
   end
   if track.artist and track.artist ~= "" then
@@ -513,7 +605,7 @@ local function shouldMarquee(text, fontSize)
   return scrollMode ~= "static" and textPixelWidth(text, fontSize) > marqueeViewportWidth()
 end
 
-local function getMarqueeOffset(totalWidth, fontSize)
+local function getMarqueeOffset(totalWidth, fontSize, elapsed, scheduleMotion)
   local maxOffset = math.max(0, totalWidth - marqueeViewportWidth())
   if maxOffset <= 0 then
     return 0
@@ -525,39 +617,58 @@ local function getMarqueeOffset(totalWidth, fontSize)
   local pixelsPerSecond = math.max(1, marqueeSpeed)
   local travelTime = maxOffset / pixelsPerSecond
   local cycle = MARQUEE_HOLD + travelTime + MARQUEE_HOLD
-  local phase = marqueeElapsed % cycle
+  local phase = (elapsed or marqueeElapsed) % cycle
 
   if phase < MARQUEE_HOLD then
-    animateIn((MARQUEE_HOLD - phase) * 1000)
+    if scheduleMotion and playing then animateIn((MARQUEE_HOLD - phase) * 1000) end
     return 0
   end
   phase = phase - MARQUEE_HOLD
   if phase < travelTime then
-    animateIn(FRAME_MS)
+    if scheduleMotion and playing then animateIn(FRAME_MS) end
     return maxOffset * (phase / travelTime)
   end
-  animateIn((travelTime + MARQUEE_HOLD - phase) * 1000)
+  if scheduleMotion and playing then animateIn((travelTime + MARQUEE_HOLD - phase) * 1000) end
   return maxOffset
 end
 
 -- While building a visible row, remember the range of playback positions
 -- for which its character colors are unchanged. A seek can cross either end.
-local function karaokeColor(charTime, charProgress, opts, sungColor, unsungColor)
+local function karaokeColor(charTime, charProgress, opts, sungColor, unsungColor,
+                           gradientEdge, gradientRamp)
   local active = sungColor or activeColor
   local inactive = unsungColor or inactiveColor
-  if not playing then return inactive end
+  if gradientRamp then
+    if not playing then return gradientRamp[1] end
+  elseif not playing then
+    return inactive
+  end
   local blend = BLEND_MS
   if not charTime then
     -- Forced karaoke and instrumental cues use evenly spaced local timestamps.
     local span = opts.endAt - opts.startAt
-    if charProgress == 0 or span <= 0 then return active end
+    if charProgress == 0 or span <= 0 then
+      return gradientRamp and gradientRamp[GRADIENT_STEPS] or active
+    end
     charTime = opts.startAt + charProgress * span
     blend = span * 0.16
   end
   local distance = charTime - opts.position
   if distance <= 0 then
     previousFill = math.max(previousFill, charTime)
-    return active
+    return gradientRamp and gradientRamp[GRADIENT_STEPS] or active
+  end
+  if gradientRamp and gradientEdge and gradientEdge > 0 then
+    if distance >= gradientEdge then
+      nextFill = math.min(nextFill, charTime - gradientEdge)
+      return gradientRamp[1]
+    end
+    local factor = clamp(1 - distance / gradientEdge, 0, 1)
+    previousFill = math.max(previousFill, charTime - gradientEdge)
+    nextFill = math.min(nextFill, charTime)
+    animateIn(FRAME_MS)
+    local index = math.floor(factor * (GRADIENT_STEPS - 1) + 0.5) + 1
+    return gradientRamp[index]
   end
   if not opts.useGradient or distance >= blend / 2 then
     nextFill = math.min(nextFill, charTime - (opts.useGradient and blend / 2 or 0))
@@ -621,61 +732,134 @@ local function buildLineRow(line, opts)
   local fullLineWidth = opts.marquee and textPixelWidth(text, rowFontSize) or 0
   local marqueeOffset = 0
   if opts.marquee then
-    marqueeOffset = getMarqueeOffset(fullLineWidth, rowFontSize)
+    marqueeOffset = getMarqueeOffset(
+      fullLineWidth, rowFontSize, opts.marqueeElapsed, opts.scheduleMarquee ~= false
+    )
   end
   local labels = {}
-
-  for sourceIndex = 1, #chars do
-    local active = playing and activeColor or inactiveColor
-    local color = opts.secondary and secondaryColor or (opts.dim and inactiveColor or active)
-    if not opts.solid and not opts.dim then
-      if perCharFill then
-        local progress = #chars > 1 and (sourceIndex - 1) / (#chars - 1) or 0
-        color = karaokeColor(
-          wordSync and tonumber(times[sourceIndex]), progress, opts,
-          useKaraokeColors and karaokeActiveColor or nil,
-          useKaraokeColors and karaokeInactiveColor or nil
-        )
+  local entry = type(line) == "table" and lineCacheFor(line) or nil
+  local charTimes = nil
+  local gradientEdge = 0
+  local gradientRamp = nil
+  if opts.useGradient then
+    gradientRamp = useKaraokeColors and karaokeColorRamp or baseColorRamp
+  end
+  if perCharFill and opts.useGradient then
+    local count = #chars
+    local startAt = tonumber(opts.startAt) or 0
+    local endAt = tonumber(opts.endAt) or startAt
+    if entry and entry.gradientStart == startAt and entry.gradientEnd == endAt
+      and entry.gradientChars == count and entry.gradientTimes then
+      charTimes = entry.gradientTimes
+      gradientEdge = entry.gradientEdge or 0
+    else
+      if wordSync and type(times) == "table" and #times == count then
+        charTimes = smoothCharTimes(times, opts.startAt, opts.endAt)
       else
-        -- Line mode: with no usable word timings the whole line is highlighted
-        -- at once and only advances when the next line starts.
-        color = active
+        local span = math.max(0, endAt - startAt)
+        charTimes = {}
+        for index = 1, count do
+          charTimes[index] = startAt + span * (index - 1) / math.max(1, count)
+        end
+      end
+      local firstTime = charTimes[1] or 0
+      local lastTime = charTimes[count] or firstTime
+      local average = count > 1 and (lastTime - firstTime) / (count - 1) or 0
+      if average <= 0 then
+        average = math.max(0, endAt - startAt) / math.max(1, count)
+      end
+      if average <= 0 then average = 200 end
+      gradientEdge = clamp(average * GRADIENT_CHARS, 220, 1400)
+      if entry then
+        entry.gradientStart = startAt
+        entry.gradientEnd = endAt
+        entry.gradientChars = count
+        entry.gradientTimes = charTimes
+        entry.gradientEdge = gradientEdge
       end
     end
+  end
 
-    local alpha = 1
-    if opts.cascade then
-      local charProgress = (sourceIndex - 1) / math.max(1, #chars - 1)
-      local cascadeProgress = clamp((transitionElapsed - FADE_OUT_MS) / 420, 0, 1)
-      alpha = alpha * clamp((cascadeProgress - charProgress * 0.45) * 2.4, 0.08, 1)
-    end
-    if opts.wave then
-      local waveProgress = clamp((transitionElapsed - FADE_OUT_MS) / 650, 0, 1)
-      local wave = 0.55 + 0.45 * math.sin(waveProgress * math.pi * 2 - sourceIndex * 0.78)
-      alpha = alpha * (wave * (1 - waveProgress) + waveProgress)
-    end
-    if opts.typewriter then
-      local reveal = clamp((transitionElapsed - FADE_OUT_MS) / 520, 0, 1)
-      local threshold = (sourceIndex - 1) / math.max(1, #chars)
-      if reveal < threshold then animateIn(FADE_OUT_MS + 520 * threshold - transitionElapsed) end
-      alpha = alpha * (reveal >= threshold and 1 or 0.08)
-    end
-    if opts.blink and transitionElapsed < FADE_OUT_MS + 540 then
-      local blink = math.floor(math.max(0, transitionElapsed - FADE_OUT_MS) / 90) % 2
-      alpha = alpha * (blink == 0 and 0.35 or 1)
-    end
+  local labelFontSize = math.max(6, rowFontSize)
+  local labelFontFamily = isCue and cueFontMode == "custom" and cueFontFamily
+    or (fontFamily ~= "" and fontFamily or nil)
+  local labelFontWeight = opts.secondary and "normal" or fontWeight
+  local labelBaselineValue = labelBaseline()
+  local rowActive = playing and activeColor or inactiveColor
+  local rowBaseColor = opts.secondary and secondaryColor
+    or (opts.dim and inactiveColor or rowActive)
 
-    labels[#labels + 1] = ui.label({
-      key = "char-" .. tostring(sourceIndex),
-      text = chars[sourceIndex],
-      color = color,
-      opacity = alpha,
+  if (opts.solid or opts.dim or not perCharFill)
+    and not opts.cascade and not opts.wave and not opts.typewriter and not opts.blink then
+    local fullText = text
+    if type(fullText) ~= "string" or fullText == "" then fullText = " " end
+    labels[1] = ui.label({
+      key = "char-1",
+      text = fullText,
+      color = rowBaseColor,
+      opacity = 1,
       maxLines = 1,
-      fontFamily = isCue and cueFontMode == "custom" and cueFontFamily or (fontFamily ~= "" and fontFamily or nil),
-      fontSize = math.max(6, rowFontSize),
-      fontWeight = opts.secondary and "normal" or fontWeight,
-      baseline = labelBaseline(),
+      fontFamily = labelFontFamily,
+      fontSize = labelFontSize,
+      fontWeight = labelFontWeight,
+      baseline = labelBaselineValue,
     })
+  else
+    for sourceIndex = 1, #chars do
+      local color = rowBaseColor
+      if not opts.solid and not opts.dim then
+        if perCharFill then
+          local progress = #chars > 1 and (sourceIndex - 1) / (#chars - 1) or 0
+          local charTime = charTimes and charTimes[sourceIndex]
+            or (wordSync and tonumber(times[sourceIndex]) or nil)
+          color = karaokeColor(
+            charTime, progress, opts,
+            useKaraokeColors and karaokeActiveColor or nil,
+            useKaraokeColors and karaokeInactiveColor or nil,
+            gradientEdge,
+            gradientRamp
+          )
+        else
+          -- Line mode: with no usable word timings the whole line is highlighted
+          -- at once and only advances when the next line starts.
+          color = rowActive
+        end
+      end
+
+      local alpha = 1
+      if opts.cascade then
+        local charProgress = (sourceIndex - 1) / math.max(1, #chars - 1)
+        local cascadeProgress = clamp((transitionElapsed - FADE_OUT_MS) / 420, 0, 1)
+        alpha = alpha * clamp((cascadeProgress - charProgress * 0.45) * 2.4, 0.08, 1)
+      end
+      if opts.wave then
+        local waveProgress = clamp((transitionElapsed - FADE_OUT_MS) / 650, 0, 1)
+        local wave = 0.55 + 0.45 * math.sin(waveProgress * math.pi * 2 - sourceIndex * 0.78)
+        alpha = alpha * (wave * (1 - waveProgress) + waveProgress)
+      end
+      if opts.typewriter then
+        local reveal = clamp((transitionElapsed - FADE_OUT_MS) / 520, 0, 1)
+        local threshold = (sourceIndex - 1) / math.max(1, #chars)
+        if reveal < threshold then animateIn(FADE_OUT_MS + 520 * threshold - transitionElapsed) end
+        alpha = alpha * (reveal >= threshold and 1 or 0.08)
+      end
+      if opts.blink and transitionElapsed < FADE_OUT_MS + 540 then
+        local blink = math.floor(math.max(0, transitionElapsed - FADE_OUT_MS) / 90) % 2
+        alpha = alpha * (blink == 0 and 0.35 or 1)
+      end
+
+      labels[#labels + 1] = ui.label({
+        key = "char-" .. tostring(sourceIndex),
+        text = chars[sourceIndex],
+        color = color,
+        opacity = alpha,
+        maxLines = 1,
+        fontFamily = labelFontFamily,
+        fontSize = labelFontSize,
+        fontWeight = labelFontWeight,
+        baseline = labelBaselineValue,
+      })
+    end
   end
 
   local rowHeight = opts.height
@@ -746,6 +930,8 @@ local function buildLineBlock(line, spec, opts)
       key = blockKey,
       height = spec.primaryH,
       marquee = opts.marquee,
+      marqueeElapsed = opts.marqueeElapsed,
+      scheduleMarquee = opts.scheduleMarquee,
       position = opts.position,
       startAt = opts.startAt, endAt = opts.endAt,
       useGradient = opts.useGradient,
@@ -765,6 +951,8 @@ local function buildLineBlock(line, spec, opts)
       key = blockKey .. "-secondary",
       height = spec.secondaryH,
       marquee = secondaryVisible and opts.secondaryMarquee == true,
+      marqueeElapsed = opts.marqueeElapsed,
+      scheduleMarquee = opts.scheduleMarquee,
       solid = true,
       dim = true,
       secondary = true,
@@ -790,15 +978,19 @@ local function buildLineBlock(line, spec, opts)
   }, rows)
 end
 
+local lastTooltip = nil
+local lastVisible = nil
 local function render(info, position, vertical)
   local showingTrack = displayMode == "track" or showMode == "track"
   local showDiagnostic = dependencyWarning() or (track ~= nil and lyricsStatus == "error")
+  local showingInstrumental = lyricsStatus == "instrumental"
   if not showDiagnostic and (hideWhenPaused and not playing
-    or hideWhenNoLyrics and not showingTrack and not hasLyrics() and not lyricsLoading) then
-    barWidget.setVisible(false)
+    or hideWhenNoLyrics and not showingTrack and not hasLyrics() and not lyricsLoading
+      and not showingInstrumental) then
+    if lastVisible ~= false then lastVisible = false; barWidget.setVisible(false) end
     return
   end
-  barWidget.setVisible(true)
+  if lastVisible ~= true then lastVisible = true; barWidget.setVisible(true) end
 
   local useGradient = (fillEffect == "karaoke" or fillEffect == "cascade" or fillEffect == "wave") and gradientOn
   local prefix = {}
@@ -859,8 +1051,12 @@ local function render(info, position, vertical)
         fontScale = fontScale,
         compact = showSecondaryRow and not vertical and doubleLineAutoFit,
       }
+      if showSecondaryRow then
+        renderLineGap = effectiveLineGap
+        if not vertical and doubleLineAutoFit then renderTextHeight = doubleLineHeightBudget end
+      end
 
-      local function blockOptions(line, state, key)
+      local function blockOptions(line, state, key, marqueeElapsedOverride)
         local wordSync = lineHasWordTiming(line)
         local cueLine = type(line) == "table" and line.cue == true
         local perChar = wordSync or cueLine or forceKaraoke
@@ -874,6 +1070,8 @@ local function render(info, position, vertical)
           secondaryText = secondary,
           state = state or REST_STATE,
           marquee = shouldMarquee(lineText or "", resolveFontSize(false, blockSpec.fontScale)),
+          marqueeElapsed = marqueeElapsedOverride,
+          scheduleMarquee = marqueeElapsedOverride == nil,
           secondaryMarquee = secondary ~= "" and shouldMarquee(secondary, resolveFontSize(true, blockSpec.fontScale))
             and not vertical,
           position = position,
@@ -891,7 +1089,9 @@ local function render(info, position, vertical)
         local eased = (transition.ease or easeOutCubic)(p)
         local outState = transition.outFn and transition.outFn(p) or mixState(REST_STATE, transition.out, eased)
         local inState = transition.inFn and transition.inFn(p) or mixState(transition.into, REST_STATE, eased)
-        local outBlock = buildLineBlock(outgoingLine, blockSpec, blockOptions(outgoingLine, outState, "tr-out"))
+        local outBlock = buildLineBlock(outgoingLine, blockSpec, blockOptions(
+          outgoingLine, outState, "tr-out", outgoingMarqueeElapsed
+        ))
         local inBlock = buildLineBlock(info.line, blockSpec, blockOptions(info.line, inState, "tr-in-" .. tostring(info.index)))
         local dir = transition.dir or -1
         local offset = dir < 0 and -eased * blockH or -(1 - eased) * blockH
@@ -928,7 +1128,8 @@ local function render(info, position, vertical)
           state = transition.inFn and transition.inFn(p) or mixState(transition.into, REST_STATE, ease(q))
         end
         lineNodes[#lineNodes + 1] = buildLineBlock(line, blockSpec, blockOptions(
-          line, state, outgoingPhase and "tr-out" or "tr-in-" .. tostring(info.index)
+          line, state, outgoingPhase and "tr-out" or "tr-in-" .. tostring(info.index),
+          outgoingPhase and outgoingMarqueeElapsed or nil
         ))
         shownLine = line
       else
@@ -950,10 +1151,6 @@ local function render(info, position, vertical)
           blink = animation == "blink",
           cue = info.cue == true,
         })
-        if showSecondaryRow then
-          renderLineGap = effectiveLineGap
-          if not vertical and doubleLineAutoFit then renderTextHeight = doubleLineHeightBudget end
-        end
       end
 
       if vertical and maxLines > 1 and shownLine == info.line then
@@ -1001,19 +1198,15 @@ local function render(info, position, vertical)
     barWidget.render(ui.row({ gap = 6, align = "center", opacity = playing and 1 or 0.58 }, children))
   end
 
-  local sourceNames = {
-    lrclib = "LRCLIB", netease = "NetEase", splayer = "SPlayer", splayer_next = "SPlayer Next",
-    qqmusic = "QQ Music", kugou = "Kugou",
-    qishui = "Qishui", apple_music = "Apple Music", spotify = "Spotify",
-    musixmatch = "Musixmatch", mpris = "MPRIS", custom = "Custom", cache = "Cache",
-  }
-  local sourceLabel = noctalia.tr("source_label")
   local tooltip = getTrackLabel()
-  if sourceUsed ~= "" then tooltip = tooltip .. "\n" .. sourceLabel .. ": " .. (sourceNames[sourceUsed] or sourceUsed) end
+  if sourceUsed ~= "" then
+    tooltip = tooltip .. "\n" .. noctalia.tr("source_label") .. ": "
+      .. (SOURCE_NAMES[sourceUsed] or sourceUsed)
+  end
   if trackOffset ~= 0 then tooltip = tooltip .. "\n" .. string.format(noctalia.tr("panel.track_offset"), trackOffset) end
   if showDiagnostic then tooltip = tooltip .. "\n" .. getFallbackLabel() end
   if dependencyWarning() then tooltip = tooltip .. "\n" .. noctalia.tr("welcome.click") end
-  barWidget.setTooltip(tooltip)
+  if tooltip ~= lastTooltip then lastTooltip = tooltip; barWidget.setTooltip(tooltip) end
 end
 
 local function toggleView()
@@ -1098,6 +1291,7 @@ function update()
   local nextKey = info and info.key or "fallback"
   if nextKey ~= displayKey then
     outgoingLine = displayedLine
+    outgoingMarqueeElapsed = marqueeElapsed
     displayKey = nextKey
     transitionElapsed = playing and 0 or math.huge
     dirty = true
@@ -1139,13 +1333,28 @@ watch("track", function(value)
   local changed = trackKey(track) ~= trackKey(value)
     or (track and track.duration) ~= (value and value.duration)
   track = value
-  if changed then invalidate() end
+  if changed then lastPositionSample = nil; invalidate() end
 end)
 watch("cover", function(value) cover = value; refreshCover(); if dirty then wake() end end)
 watch("lyrics_source_used", function(value) sourceUsed = value or ""; invalidate() end)
 watch("lyrics_loading", function(value) lyricsLoading = value == true; invalidate() end)
 watch("lyrics_status", function(value) lyricsStatus = value; invalidate() end)
-watch("lyrics_offset_ms", function(value) trackOffset = tonumber(value) or 0; invalidate() end)
+watch("lyrics_offset_ms", function(value)
+  trackOffset = tonumber(value) or 0
+  invalidate()
+end)
+watch("lyrics_playback_offset_ms", function(value)
+  local nextOffset = tonumber(value) or 0
+  local delta = nextOffset - playbackOffsetMs
+  playbackOffsetMs = nextOffset
+  if delta ~= 0 then
+    local progress = getProgressMs()
+    local now = os.clock()
+    baselinePosition = progress * 1000 + delta * 1000
+    baselineClock = now
+    wake()
+  end
+end)
 watch("lyrics_candidate_state", function(value) candidates = value; if hovered then wake() end end)
 watch("lyrics_selector_open", function(value) selectorOpen = value == true; if hovered then wake() end end)
 watch("lyrics", function(value)
@@ -1164,17 +1373,31 @@ watch("lyrics", function(value)
 end)
 watch("position", function(value)
   local position = tonumber(value) or 0
+  if playing and lastPositionSample and math.abs(position - lastPositionSample) < 50000 then
+    lastPositionSample = position
+    return
+  end
+  lastPositionSample = position
+  local now = os.clock()
   local drift = position / 1000 - getProgressMs()
+  -- While playing, MPRIS polls arrive slightly late; re-baselining on every
+  -- sample steps the karaoke clock backwards. Snap only on real seeks.
+  if playing and math.abs(drift) < POSITION_TOLERANCE_MS then return end
   baselinePosition = position
-  baselineClock = os.clock()
-  if (math.abs(drift) >= 16 or (not playing and drift ~= 0)) and hasLyrics() and showMode ~= "track" then wake() end
+  baselineClock = now
+  if hasLyrics() and showMode ~= "track"
+    and (math.abs(drift) >= 16 or (not playing and drift ~= 0)) then
+    wake()
+  end
 end)
 watch("playing", function(value)
   if playing == (value == true) then return end
+  local frozenSample = lastPositionSample
+  lastPositionSample = nil
   local now = os.clock()
   advanceClock(now)
   if playing then
-    baselinePosition = getProgressMs() * 1000
+    baselinePosition = frozenSample or (getProgressMs() * 1000)
     transitionElapsed = math.huge -- a pause must not freeze an outgoing line over a seek
   end
   playing = value == true

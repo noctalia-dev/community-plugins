@@ -60,6 +60,8 @@ local SOURCE_NAMES = {
   qishui = "Qishui",
   apple_music = "Apple Music",
   spotify = "Spotify",
+  lrc_red = "lrc.red",
+  unison = "Unison",
   musixmatch = "Musixmatch",
 }
 

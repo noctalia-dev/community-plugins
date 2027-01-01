@@ -192,6 +192,10 @@
       "description": "当某行没有逐字时间时，恢复旧行为：按行时长把高亮均匀分配到每个字，而不是整行同时高亮。",
       "label": "无逐字时强制逐字"
     },
+    "filter_role_labels": {
+      "description": "隐藏网易云 YRC 的歌名行以及仅以歌手名加冒号结尾的行（例如“J Balvin：”）。关闭后可保留“他说：”这类正常歌词行。",
+      "label": "过滤歌手角色行"
+    },
     "format_priority": {
       "description": "同一词源内按从高到低尝试的格式：yrc、qrc、krc、ttml、richsync、syllables、enhanced_lrc、lrc、plain；词源只会尝试它能解析的格式。",
       "label": "歌词格式优先级"
@@ -200,8 +204,8 @@
       "label": "图标"
     },
     "gradient": {
-      "description": "根据播放进度逐字点亮当前歌词。",
-      "label": "逐字渐变"
+      "description": "播放时让柔和横向渐变从左向右平滑扫过当前歌词。",
+      "label": "平滑渐变扫过"
     },
     "hide_when_no_lyrics": {
       "label": "无歌词时隐藏"
@@ -259,6 +263,7 @@
         "external": "外部 IPC 推送",
         "kugou": "酷狗音乐",
         "lrclib": "LRCLIB",
+        "lrc_red": "lrc.red",
         "mpris": "本地播放器（MPRIS）",
         "musixmatch": "Musixmatch",
         "netease": "网易云音乐",
@@ -266,11 +271,12 @@
         "qqmusic": "QQ 音乐",
         "splayer": "SPlayer",
         "splayer_next": "SPlayer Next（本地 API）",
-        "spotify": "Spotify"
+        "spotify": "Spotify",
+        "unison": "Unison"
       }
     },
     "lyrics_sources": {
-      "description": "按从上到下的顺序尝试词源，可填写 lrclib、netease、splayer、qqmusic、kugou、qishui、apple_music、spotify、musixmatch、mpris 或 custom。",
+      "description": "按从上到下的顺序尝试词源：先选第一个逐字同步的结果，否则选第一个带时间的结果，最后才用纯文本。可填写 lrclib、lrc_red、unison、netease、splayer、qqmusic、kugou、qishui、apple_music、spotify、musixmatch、mpris 或 custom。",
       "label": "自动词源顺序"
     },
     "marquee_speed": {

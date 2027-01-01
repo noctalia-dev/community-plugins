@@ -3,6 +3,7 @@
 import unittest
 from unittest import mock
 import urllib.error
+import urllib.parse
 
 import lyric_sources
 
@@ -302,10 +303,35 @@ class MetadataFilterTest(unittest.TestCase):
             "作詞：某人",
             "작사: 누군가",
             "纯音乐，请欣赏",
+            "纯音乐，请您欣赏",
+            "此歌曲为没有填词的纯音乐，请您欣赏",
+            "此歌曲為沒有填詞的純音樂，請您欣賞",
         ]
 
         for sample in samples:
             self.assertTrue(lyric_sources.is_metadata_line(sample), sample)
+
+    def test_instrumental_notice_returns_instrumental_result(self):
+        samples = [
+            "[00:00.00]纯音乐，请欣赏",
+            "[00:00.00]此歌曲为没有填词的纯音乐，请您欣赏",
+            "[00:00.00]此歌曲為沒有填詞的純音樂，請您欣賞",
+        ]
+        for sample in samples:
+            lyric_sources.set_filter_options({})
+            lines = lyric_sources.parse_lrc(sample)
+            self.assertEqual(lines, [])
+            response = lyric_sources.success("qqmusic", lines, ["qqmusic: match"], 0, "", "lrc")
+            self.assertEqual(response["type"], "instrumental", sample)
+            self.assertTrue(response["instrumental"], sample)
+            self.assertEqual(response["source"], "qqmusic")
+
+    def test_plain_metadata_does_not_become_instrumental(self):
+        lyric_sources.set_filter_options({})
+        lines = lyric_sources.parse_lrc("[00:00.00]作词 : 某人")
+        self.assertEqual(lines, [])
+        response = lyric_sources.success("qqmusic", lines, ["qqmusic: match"], 0, "", "lrc")
+        self.assertEqual(response["type"], "none")
 
     def test_keeps_real_lyric_lines(self):
         samples = [
@@ -331,6 +357,45 @@ class MetadataFilterTest(unittest.TestCase):
 
         self.assertEqual(format_name, "yrc")
         self.assertEqual([line["text"] for line in lines], ["你好啊"])
+
+    def test_filters_yrc_title_and_singer_role_labels(self):
+        payload = {"yrc": {"lyric": (
+            "[47,282](47,28,0)Song (75,0,0)Title (100,50,0)- (150,50,0)Artist\n"
+            "[3151,503](3151,151,0)J (3302,202,0)Balvin(3504,150,0)：\n"
+            "[14631,759](14631,151,0)Ahora (14782,254,0)quiere (15036,354,0)volver\n"
+            "[156346,99](156346,0,0)J (156346,49,0)Balvin+Bad (156395,50,0)Bunny(156445,0,0)：\n"
+            "[156639,5168](156639,176,0)Qué (156815,5168,0)pretendes"
+        )}}
+
+        lines, format_name = lyric_sources.provider_lines_with_format(payload, "netease")
+
+        self.assertEqual(format_name, "yrc")
+        self.assertEqual(
+            [item["text"] for item in lines],
+            ["Ahora quiere volver", "Qué pretendes"],
+        )
+
+    def test_role_label_filter_can_be_disabled(self):
+        payload = {"yrc": {"lyric": (
+            "[3151,503](3151,151,0)J (3302,202,0)Balvin(3504,150,0)：\n"
+            "[4000,500](4000,500,0)他说：\n"
+            "[5000,500](5000,500,0)Because:"
+        )}}
+        try:
+            filtered, _ = lyric_sources.provider_lines_with_format(
+                payload, "netease", {"filter_role_labels": True}
+            )
+            self.assertEqual(filtered, [])
+
+            kept, _ = lyric_sources.provider_lines_with_format(
+                payload, "netease", {"filter_role_labels": False}
+            )
+            self.assertEqual(
+                [item["text"] for item in kept],
+                ["J Balvin：", "他说：", "Because:"],
+            )
+        finally:
+            lyric_sources.set_filter_options({})
 
     def test_net_ease_lrc_fallback_is_used_when_yrc_is_absent(self):
         payload = {
@@ -571,6 +636,297 @@ class SPlayerNextAdapterTest(unittest.TestCase):
 
         self.assertEqual(result["type"], "none")
         self.assertEqual(result["diag"], ["splayer_next: lyrics unavailable"])
+
+
+class MalformedTimestampTest(unittest.TestCase):
+    def test_parses_timestamp_with_trailing_marker_and_filters_credit(self):
+        lines = lyric_sources.parse_lrc(
+            "[00:00.00-1] 作词 : Rafael Ruiz amador/Miriam Doblas Muñoz\n"
+            "[00:01.00-1] 作曲 : David Rodriguez Gonzalez\n"
+            "[00:04.10-1] Na-na-na\n"
+            "[00:07.97-1] Rv, ma'"
+        )
+
+        self.assertEqual(
+            [(item["time"], item["text"]) for item in lines],
+            [(4100, "Na-na-na"), (7970, "Rv, ma'")],
+        )
+
+    def test_plain_fallback_never_shows_raw_lrc_timestamps(self):
+        lines = lyric_sources.parse_plain(
+            "[00:00.00-1] 作词 : Someone\n[00:04.10-1] Na-na"
+        )
+
+        self.assertEqual([item["text"] for item in lines], ["Na-na"])
+
+    def test_ttml_word_timings_survive_spaces_between_spans(self):
+        lines = lyric_sources.parse_ttml(
+            '<tt xmlns="http://www.w3.org/ns/ttml"><body><div>'
+            '<p begin="19.764" end="21.900">'
+            '<span begin="19.764" end="20.105">When</span> '
+            '<span begin="20.105" end="21.900">you were here</span>'
+            '</p></div></body></tt>'
+        )
+
+        self.assertEqual(lines[0]["text"], "When you were here")
+        self.assertEqual(len(lines[0]["chars"]), len(lines[0]["text"]))
+        self.assertEqual(lines[0]["chars"][0], 19764)
+        self.assertEqual(lines[0]["chars"][-1], 20105)
+
+
+class RemoteSourceAdapterTest(unittest.TestCase):
+    def setUp(self):
+        self.track = {
+            "title": "Creep",
+            "artist": "Radiohead",
+            "album": "Pablo Honey",
+            "duration": 239_000_000,
+        }
+        self.ttml = (
+            '<tt xmlns="http://www.w3.org/ns/ttml"><body><div>'
+            '<p begin="1.000" end="3.000"><span begin="1.000" end="1.500">Hel</span>'
+            '<span begin="1.500" end="3.000">lo</span></p>'
+            '<p begin="4.000" end="6.000"><span begin="4.000" end="5.000">Wor</span>'
+            '<span begin="5.000" end="6.000">ld</span></p>'
+            '</div></body></tt>'
+        )
+
+    @mock.patch("lyric_sources.request_data")
+    @mock.patch("lyric_sources.request_json")
+    def test_lrc_red_search_fetch_and_candidates(self, request_json, request_data):
+        request_json.return_value = {"hits": [{
+            "isrc": "GBAYE9200070", "title": "Creep", "artist": "Radiohead",
+            "album": "Pablo Honey", "duration": 238.64,
+            "cover": "https://lrc.red/s/GBAYE9200070.webp",
+        }]}
+        request_data.return_value = (self.ttml.encode("utf-8"), "utf-8")
+
+        result = lyric_sources.adapter_lrc_red(
+            self.track, {}, {"collect_candidates": True}
+        )
+
+        self.assertEqual(result["type"], "lyrics")
+        self.assertEqual(result["source"], "lrc_red")
+        self.assertEqual(result["format"], "ttml")
+        self.assertEqual(result["sync"], "word")
+        self.assertEqual(result["selected_candidate_id"], "GBAYE9200070")
+        self.assertEqual(result["candidates"][0]["source"], "lrc_red")
+        self.assertIn("/s/GBAYE9200070.ttml", request_data.call_args.args[0])
+        self.assertIn("Noctalia-Lyrics", request_data.call_args.args[1]["User-Agent"])
+
+    @mock.patch("lyric_sources.request_data")
+    @mock.patch("lyric_sources.request_json")
+    def test_lrc_red_retries_cleaned_query_and_matches_artist_list(self, request_json, request_data):
+        track = {
+            "title": "Can't Hold Us (feat. Ray Dalton)",
+            "artist": "Macklemore, Ryan Lewis, Macklemore & Ryan Lewis, Ray Dalton",
+            "album": "The Heist",
+            "duration": 258_431_000,
+        }
+        calls = []
+
+        def respond(url, *args, **kwargs):
+            query = urllib.parse.unquote_plus(url.split("q=", 1)[1])
+            calls.append(query)
+            if query == "Cant Hold Us Macklemore":
+                return {"hits": [{
+                    "isrc": "GMM881200002", "title": "Can't Hold Us (feat. Ray Dalton)",
+                    "artist": "Macklemore & Ryan Lewis", "album": "The Heist",
+                    "duration": 258.432,
+                    "cover": "https://lrc.red/s/GMM881200002.webp",
+                }]}
+            return {"hits": []}
+
+        request_json.side_effect = respond
+        request_data.return_value = (self.ttml.encode("utf-8"), "utf-8")
+
+        result = lyric_sources.adapter_lrc_red(track, {}, {})
+
+        self.assertEqual(result["type"], "lyrics")
+        self.assertIn("Cant Hold Us Macklemore", calls)
+        self.assertIn("/s/GMM881200002.ttml", request_data.call_args.args[0])
+
+    @mock.patch("lyric_sources.request_data")
+    @mock.patch("lyric_sources.request_json")
+    def test_lrc_red_requested_candidate_keeps_other_candidates(
+        self, request_json, request_data
+    ):
+        request_json.return_value = {"hits": [
+            {"isrc": "GMM881200002", "title": "Can't Hold Us (feat. Ray Dalton)",
+             "artist": "Macklemore & Ryan Lewis", "album": "The Heist", "duration": 258.432},
+            {"isrc": "GMM881200021", "title": "Can't Hold Us (feat. Ray Dalton)",
+             "artist": "Macklemore & Ryan Lewis", "album": "The Heist", "duration": 258.343},
+        ]}
+        request_data.return_value = (self.ttml.encode("utf-8"), "utf-8")
+
+        result = lyric_sources.adapter_lrc_red(
+            {"title": "Can't Hold Us (feat. Ray Dalton)",
+             "artist": "Macklemore & Ryan Lewis", "album": "The Heist",
+             "duration": 258_431_000},
+            {}, {"collect_candidates": True, "lyrics_candidate_id": "gmm881200021"},
+        )
+
+        self.assertEqual(result["selected_candidate_id"], "GMM881200021")
+        self.assertEqual(
+            [item["id"] for item in result["candidates"]],
+            ["GMM881200002", "GMM881200021"],
+        )
+        self.assertIn("/s/GMM881200021.ttml", request_data.call_args.args[0])
+
+    @mock.patch("lyric_sources.itunes_cover", return_value="")
+    @mock.patch("lyric_sources.request_data")
+    @mock.patch("lyric_sources.request_json")
+    def test_lrc_red_requested_candidate_fetches_directly(
+        self, request_json, request_data, _cover
+    ):
+        request_data.return_value = (self.ttml.encode("utf-8"), "utf-8")
+
+        result = lyric_sources.adapter_lrc_red(
+            self.track, {}, {"collect_candidates": False, "lyrics_candidate_id": "gbaye9200070"}
+        )
+
+        self.assertEqual(result["type"], "lyrics")
+        self.assertEqual(result["selected_candidate_id"], "GBAYE9200070")
+        request_json.assert_not_called()
+
+    @mock.patch("lyric_sources.itunes_cover", return_value="")
+    @mock.patch("lyric_sources.request_json")
+    def test_unison_matches_parses_and_collects_candidates(self, request_json, _cover):
+        def respond(url, *args, **kwargs):
+            if "/lyrics/search" in url:
+                return {"success": True, "data": [{
+                    "videoId": "Ugr4KKK_SqY", "song": "Creep", "artist": "Radiohead",
+                    "album": "Pablo Honey", "duration": 238, "format": "ttml",
+                }]}
+            return {"success": True, "data": {
+                "videoId": "Ugr4KKK_SqY", "song": "Creep", "artist": "Radiohead",
+                "album": "Pablo Honey", "format": "ttml", "lyrics": self.ttml,
+                "submitter": {"displayName": "tester", "keyId": "abc"},
+            }}
+
+        request_json.side_effect = respond
+
+        result = lyric_sources.adapter_unison(
+            self.track, {}, {"collect_candidates": True}
+        )
+
+        self.assertEqual(result["type"], "lyrics")
+        self.assertEqual(result["source"], "unison")
+        self.assertEqual(result["selected_candidate_id"], "Ugr4KKK_SqY")
+        self.assertEqual(result["sync"], "word")
+        self.assertEqual(result["candidates"][0]["source"], "unison")
+        self.assertIn("/lyrics/search", request_json.call_args_list[0].args[0])
+
+    @mock.patch("lyric_sources.itunes_cover", return_value="")
+    @mock.patch("lyric_sources.request_json")
+    def test_unison_retries_without_duration_when_lookup_misses(self, request_json, _cover):
+        def respond(url, *args, **kwargs):
+            if "duration=" in url:
+                raise urllib.error.HTTPError(url, 404, "Not Found", None, None)
+            return {"success": True, "data": {
+                "videoId": "Ugr4KKK_SqY", "format": "ttml", "lyrics": self.ttml,
+            }}
+
+        request_json.side_effect = respond
+
+        result = lyric_sources.adapter_unison(self.track, {}, {})
+
+        self.assertEqual(result["type"], "lyrics")
+        self.assertEqual(request_json.call_count, 2)
+
+
+class LyricsfileParserTest(unittest.TestCase):
+    def test_parses_word_timings_from_lrclib_lyricsfile(self):
+        lines = lyric_sources.parse_lyricsfile(
+            "version: '1.0'\nmetadata:\n  title: Test\nlines:\n"
+            "- text: 'Hello world'\n  start_ms: 1200\n  end_ms: 2800\n  words:\n"
+            "  - text: 'Hello '\n    start_ms: 1200\n"
+            "  - text: 'world'\n    start_ms: 1900\n"
+            "- text: ''\n  start_ms: 2800\n"
+            "  - bad\n"
+        )
+
+        self.assertEqual(len(lines), 1)
+        self.assertEqual(lines[0]["time"], 1200)
+        self.assertEqual(lines[0]["duration"], 1600)
+        self.assertEqual(lines[0]["text"], "Hello world")
+        self.assertEqual(lines[0]["chars"][0], 1200)
+        self.assertEqual(lines[0]["chars"][6], 1900)
+        self.assertEqual(len(lines[0]["chars"]), len("Hello world"))
+
+    def test_quoted_colon_text_does_not_break_parser(self):
+        lines = lyric_sources.parse_lyricsfile(
+            "lines:\n- text: 'Dice: hola'\n  start_ms: 100\n  end_ms: 900\n"
+        )
+
+        self.assertEqual(lines[0]["text"], "Dice: hola")
+        self.assertEqual(lines[0]["chars"], [])
+
+    def test_line_keys_after_words_stay_on_line_and_text_can_follow_words(self):
+        lines = lyric_sources.parse_lyricsfile(
+            "lines:\n"
+            "- text: 'Hello world'\n  words:\n"
+            "  - text: 'Hello '\n    start_ms: 1200\n"
+            "  - text: 'world'\n    start_ms: 1900\n"
+            "  start_ms: 1200\n  end_ms: 2800\n"
+            "- start_ms: 5000\n  words:\n"
+            "  - text: 'Bye'\n    start_ms: 5000\n"
+            "  text: 'Bye'\n  end_ms: 5500\n"
+        )
+
+        self.assertEqual(len(lines), 2)
+        self.assertEqual(lines[0]["duration"], 1600)
+        self.assertEqual(lines[0]["chars"][6], 1900)
+        self.assertEqual(lines[1]["text"], "Bye")
+        self.assertEqual(lines[1]["time"], 5000)
+        self.assertEqual(lines[1]["duration"], 500)
+        self.assertEqual(lines[1]["chars"], [5000, 5000, 5000])
+
+    @mock.patch("lyric_sources.itunes_cover", return_value="")
+    @mock.patch("lyric_sources.request_json")
+    def test_lrclib_prefers_word_timed_lyricsfile(self, request_json, _cover):
+        request_json.return_value = [{
+            "id": 5, "trackName": "Song", "artistName": "Artist", "duration": 200,
+            "syncedLyrics": "[00:01.00]Hello world",
+            "plainLyrics": "Hello world",
+            "lyricsfile": (
+                "lines:\n- text: 'Hello world'\n  start_ms: 1000\n  end_ms: 2000\n  words:\n"
+                "  - text: 'Hello '\n    start_ms: 1000\n"
+                "  - text: 'world'\n    start_ms: 1500\n"
+                "- text: 'Second line'\n  start_ms: 2000\n  end_ms: 3000\n  words:\n"
+                "  - text: 'Second '\n    start_ms: 2000\n"
+                "  - text: 'line'\n    start_ms: 2500\n"
+                "- text: 'Third line'\n  start_ms: 3000\n  end_ms: 4000\n  words:\n"
+                "  - text: 'Third '\n    start_ms: 3000\n"
+                "  - text: 'line'\n    start_ms: 3500\n"
+            ),
+        }]
+
+        result = lyric_sources.adapter_lrclib(
+            {"title": "Song", "artist": "Artist", "duration": 200_000}, {}, {}
+        )
+
+        self.assertEqual(result["format"], "lyricsfile")
+        self.assertEqual(result["sync"], "word")
+        self.assertEqual(result["lines"][0]["chars"][6], 1500)
+
+    def test_rejects_drifted_lyricsfile_in_favor_of_synced_lrc(self):
+        synced = lyric_sources.parse_lrc(
+            "[00:01.00]a\n[00:02.00]b\n[00:03.00]c\n[00:04.00]d"
+        )
+        filed = lyric_sources.parse_lyricsfile(
+            "lines:\n"
+            "- text: a\n  start_ms: 4000\n- text: b\n  start_ms: 5000\n"
+            "- text: c\n  start_ms: 6000\n- text: d\n  start_ms: 7000\n"
+        )
+        self.assertFalse(lyric_sources.lyricsfile_agrees(filed, synced))
+
+    def test_rejects_drifted_lyricsfile_even_with_one_shared_line(self):
+        synced = lyric_sources.parse_lrc("[00:01.00]a")
+        filed = lyric_sources.parse_lyricsfile(
+            "lines:\n- text: a\n  start_ms: 4000\n  end_ms: 4500\n"
+        )
+        self.assertFalse(lyric_sources.lyricsfile_agrees(filed, synced))
 
 
 if __name__ == "__main__":

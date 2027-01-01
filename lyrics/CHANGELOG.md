@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.8.2
+
+- Add lrc.red and Unison as lyric sources (`lrc_red` and `unison`), including search candidates and TTML word timings.
+- Parse LRC timestamps with trailing markers such as `[00:00.00-1]` and filter their credit lines, so malformed files no longer fall back to raw timestamp text or unsynced plain lyrics.
+- Keep TTML word timings monotonic across spaces between spans, and preserve the outgoing line's marquee position during line transitions so the text no longer snaps back before leaving.
+- Normalize lrc.red search queries (feature suffixes, apostrophes, multi-artist lists) and skip republishing unchanged MPRIS position samples so karaoke timing stays smooth instead of stepping backwards each poll.
+- Auto source priority now makes two passes: first the first word-synced result anywhere in the priority list, then the first line-synced result, then plain lyrics.
+- Karaoke highlight now uses a smooth Sonora-style horizontal gradient sweep across characters (enabled by default) instead of switching each letter solid.
+- LRCLIB now reads `lyricsfile` word timings when present (with drift check against line LRC), matching Sonora's word-synced LRCLIB playback.
+- Filter NetEase YRC title lines and singer role labels such as `J Balvin：` behind a new `filter_role_labels` setting (default on; disable to keep lyrics ending in a colon such as `他说：`).
+- Reduce word-synced gradient CPU cost: cache per-line smoothed timings, prebuild 16-step color ramps once, render static/secondary rows as single labels, avoid per-frame tooltip and visibility updates, use 33 ms frames, and skip marquee animation scheduling while paused.
+
 ## 1.8.1
 
 - Schedule lyric updates at line, character and motion boundaries instead of rebuilding the widget every 33 ms. Preserve karaoke highlighting, transitions, hover selection and long-line scrolling.

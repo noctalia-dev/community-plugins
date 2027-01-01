@@ -23,7 +23,12 @@ from music_sources import CatalogueClient, artist_matches, decode_lyric, direct_
 
 
 USER_AGENT = "Noctalia-Lyrics/1.0"
-TIME_TAG = re.compile(r"\[(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)\]")
+LRC_RED_USER_AGENT = "Noctalia-Lyrics/1.0 (+https://github.com/noctalia-dev/community-plugins)"
+LRC_RED_BASE = "https://lrc.red"
+UNISON_BASE = "https://unison.betterlyrics.org"
+# Some providers append an end/offset marker to a timestamp, e.g. [00:00.00-1].
+TIME_TAG = re.compile(r"\[(\d{1,3}):(\d{1,2}(?:[.:]\d{1,3})?)(?:-\d[\d:.]*)?\]")
+RAW_TIME_PREFIX = re.compile(r"^\s*\[\d{1,3}:\d{1,2}")
 KRC_LINE = re.compile(r"^\[(\d+),(\d+)\](.*)$")
 PREFIX_WORD = re.compile(r"(?:<|\()(\d+),(\d+)(?:,\d+)?(?:>|\))([^<(]*)")
 SUFFIX_WORD = re.compile(r"(.*?)<(\d+),(\d+)(?:,\d+)?>")
@@ -113,17 +118,43 @@ METADATA_LINE = re.compile(
     re.I,
 )
 INSTRUMENTAL_LINE = re.compile(
-    r"^(?:(?:纯音乐|純音樂)(?:[，,、\s]*(?:请欣赏|請欣賞))?|"
-    r"请欣赏|請欣賞|暂无歌词|暫無歌詞|无歌词|無歌詞|"
+    r"^(?:(?:纯音乐|純音樂)(?:[，,、\s]*(?:请|請)(?:您)?(?:欣赏|欣賞))?|"
+    r"(?:请|請)(?:您)?(?:欣赏|欣賞)|暂无歌词|暫無歌詞|无歌词|無歌詞|"
     r"instrumental(?:\s+music)?|this (?:song|track) is (?:an )?instrumental|"
-    r"此歌曲为没有填词的纯音乐|此歌曲為沒有填詞的純音樂)"
+    r"此歌曲(?:为|為)(?:没有|沒有)填(?:词|詞)(?:的)?(?:纯音乐|純音樂)"
+    r"(?:[，,、\s]*(?:请|請)(?:您)?(?:欣赏|欣賞))?)"
     r"[\s，,。.!！~～·…]*$",
     re.I,
 )
 DECORATIVE_LINE = re.compile(r"^[\s♪♫♬~～\-—…·.。,，、!！?？;；:：'\"“”‘’()（）\[\]【】]*$")
+ROLE_LABEL = re.compile(r"^[^:：,，。.!！?？;；\n]{1,40}[:：]$")
+FILTER_ROLE_LABELS = True
+
+
+_INSTRUMENTAL_SEEN = False
+
+
+def set_filter_options(options):
+    global FILTER_ROLE_LABELS, _INSTRUMENTAL_SEEN
+    _INSTRUMENTAL_SEEN = False
+    value = options.get("filter_role_labels") if isinstance(options, dict) else None
+    if value is None:
+        FILTER_ROLE_LABELS = True
+    elif isinstance(value, str):
+        FILTER_ROLE_LABELS = value.strip().lower() not in ("0", "false", "off", "no")
+    else:
+        FILTER_ROLE_LABELS = bool(value)
 
 
 def empty(source, *diag):
+    if _INSTRUMENTAL_SEEN:
+        return {
+            "type": "instrumental",
+            "instrumental": True,
+            "source": source,
+            "lines": [],
+            "diag": list(diag) + ["instrumental"],
+        }
     return {"type": "none", "source": source, "lines": [], "diag": list(diag)}
 
 
@@ -144,14 +175,29 @@ def number(value, default=0):
         return default
 
 
+def is_instrumental_line(text):
+    """True for provider notices that the track has no sung lyrics."""
+    value = clean_text(text)
+    return bool(value and INSTRUMENTAL_LINE.match(value))
+
+
 def is_metadata_line(text):
     """True for credit/production lines that must not be shown as lyrics."""
     value = clean_text(text)
     if not value:
         return False
-    if DECORATIVE_LINE.match(value) or INSTRUMENTAL_LINE.match(value):
+    if DECORATIVE_LINE.match(value) or is_instrumental_line(value):
+        return True
+    if FILTER_ROLE_LABELS and ROLE_LABEL.match(value):
         return True
     return METADATA_LINE.match(value) is not None
+
+
+def _is_metadata_line(text):
+    global _INSTRUMENTAL_SEEN
+    if is_instrumental_line(text):
+        _INSTRUMENTAL_SEEN = True
+    return is_metadata_line(text)
 
 
 def normalize(value):
@@ -316,7 +362,7 @@ def finalize(lines, total_duration=0):
             normalized["is_duet"] = True
         if item.get("duration_inferred") is True:
             normalized["duration_inferred"] = True
-        if normalized["text"] and is_metadata_line(normalized["text"]):
+        if normalized["text"] and _is_metadata_line(normalized["text"]):
             continue
         if normalized["text"] or normalized["translation"] or normalized["romanization"]:
             cleaned.append(normalized)
@@ -392,11 +438,19 @@ def dedupe_timed_lines(lines):
 
 
 def parse_plain(text):
-    return [
-        line(-1, text=value)
-        for value in str(text or "").splitlines()
-        if clean_text(value) and not META_TAG.match(value.strip()) and not is_metadata_line(value)
-    ]
+    result = []
+    for raw in str(text or "").splitlines():
+        value = raw.strip()
+        if not clean_text(value) or META_TAG.match(value):
+            continue
+        if RAW_TIME_PREFIX.match(value):
+            value = TIME_TAG.sub("", value).strip()
+            if not value or RAW_TIME_PREFIX.match(value):
+                continue
+        if _is_metadata_line(value):
+            continue
+        result.append(line(-1, text=value))
+    return result
 
 
 def parse_lrc(text):
@@ -434,11 +488,18 @@ def parse_lrc(text):
                         word_start = word_offset if absolute_word_times else start + word_offset
                         chars.append(word_start + offset + (index * word_duration // max(1, len(word))))
                 if clean_text(content):
-                    if not is_metadata_line(content):
+                    visible = clean_text(content)
+                    if not _is_metadata_line(visible) and not (
+                        FILTER_ROLE_LABELS and start + offset <= 1000 and " - " in visible
+                    ):
                         result.append(line(start + offset, duration, content, chars=chars))
                     continue
-            if clean_text(body) and not is_metadata_line(body):
-                result.append(line(start + offset, duration, body))
+            if clean_text(body):
+                visible = clean_text(body)
+                if not _is_metadata_line(visible) and not (
+                    FILTER_ROLE_LABELS and start + offset <= 1000 and " - " in visible
+                ):
+                    result.append(line(start + offset, duration, body))
             continue
         tags = list(TIME_TAG.finditer(raw))
         if not tags:
@@ -450,7 +511,9 @@ def parse_lrc(text):
             continue
         for tag in tags:
             start = timestamp_ms(tag.group(1), tag.group(2)) + offset
-            if is_metadata_line(visible) or (start <= 1000 and " - " in visible):
+            if _is_metadata_line(visible) or (
+                FILTER_ROLE_LABELS and start <= 1000 and " - " in visible
+            ):
                 continue
             chars = []
             if enhanced:
@@ -459,6 +522,180 @@ def parse_lrc(text):
                     chars.extend([word_time] * len(word.group(3)))
             result.append(line(start, text=visible, chars=chars))
     return finalize(result)
+
+
+def yaml_scalar(raw):
+    value = str(raw or "").strip()
+    if len(value) >= 2 and value[0] == "'" and value[-1] == "'":
+        return value[1:-1].replace("''", "'")
+    if len(value) >= 2 and value[0] == '"' and value[-1] == '"':
+        try:
+            return json.loads(value)
+        except (ValueError, TypeError):
+            return value[1:-1].replace('\\"', '"').replace("\\\\", "\\")
+    lowered = value.lower()
+    if lowered == "":
+        return ""
+    if lowered in ("null", "~"):
+        return None
+    if lowered == "true":
+        return True
+    if lowered == "false":
+        return False
+    if re.fullmatch(r"-?\d+", value):
+        return int(value)
+    if re.fullmatch(r"-?\d+\.\d+", value):
+        return float(value)
+    return value
+
+
+def parse_lyricsfile(payload):
+    """Parse the LRCLIB/lyricsfile YAML subset carrying word timings."""
+    if isinstance(payload, dict):
+        raw_lines = payload.get("lines") if isinstance(payload.get("lines"), list) else []
+    elif isinstance(payload, str):
+        raw_lines = []
+        in_lines = False
+        line_indent = None
+        words_indent = None
+        current_line = None
+        current_word = None
+        in_words = False
+        for raw in payload.replace("\r\n", "\n").replace("\r", "\n").splitlines():
+            stripped = raw.strip()
+            if not stripped or stripped.startswith("#"):
+                continue
+            indent_text, rest = re.match(r"^(\s*)(.*)$", raw).groups()
+            indent = len(indent_text)
+            content = rest.strip()
+            if not in_lines:
+                if content == "lines:":
+                    in_lines = True
+                continue
+            is_item = content == "-" or (content.startswith("-") and content[1].isspace())
+            if is_item:
+                body = content[1:].strip()
+                if line_indent is None:
+                    line_indent = indent
+                if current_line is None or indent <= line_indent:
+                    current_line = {}
+                    current_word = None
+                    in_words = False
+                    words_indent = None
+                    raw_lines.append(current_line)
+                    target = current_line
+                elif in_words:
+                    current_word = {}
+                    current_line.setdefault("words", []).append(current_word)
+                    target = current_word
+                else:
+                    continue
+                if ":" in body:
+                    key, value = body.split(":", 1)
+                    target[key.strip()] = yaml_scalar(value)
+                continue
+            if ":" not in content:
+                continue
+            if line_indent is not None and indent <= line_indent:
+                break
+            key, value = content.split(":", 1)
+            key, value = key.strip(), value.strip()
+            if current_line is None:
+                continue
+            if key == "words" and not in_words:
+                words_indent = indent
+                if value in ("", "~", "null"):
+                    current_line["words"] = []
+                    in_words = True
+                    current_word = None
+                elif value == "[]":
+                    current_line["words"] = []
+                else:
+                    current_line["words"] = None
+                continue
+            if in_words and words_indent is not None and indent <= words_indent:
+                in_words = False
+                current_word = None
+            if in_words and current_word is not None:
+                current_word[key] = yaml_scalar(value)
+            else:
+                current_line[key] = yaml_scalar(value)
+    else:
+        return []
+    result = []
+    for item in raw_lines:
+        if not isinstance(item, dict):
+            continue
+        text = clean_text(item.get("text", ""))
+        if not text:
+            continue
+        start = number(item.get("start_ms"), -1)
+        end = number(item.get("end_ms"), 0)
+        words = item.get("words") if isinstance(item.get("words"), list) else []
+        chars = []
+        pieces = []
+        for word in words:
+            if not isinstance(word, dict):
+                continue
+            word_text = html.unescape(str(word.get("text", ""))).replace("\ufeff", "")
+            if not word_text:
+                continue
+            pieces.append((word_text, number(word.get("start_ms"), start)))
+        if pieces:
+            combined = "".join(chunk for chunk, _ in pieces)
+            if combined == text:
+                for chunk, word_start in pieces:
+                    chars.extend([word_start] * len(chunk))
+            else:
+                cursor = 0
+                last_time = start if start >= 0 else 0
+                for chunk, word_start in pieces:
+                    position = text.find(chunk, cursor)
+                    if position < 0:
+                        position = text.find(chunk.strip(), cursor)
+                    if position < 0:
+                        continue
+                    while cursor < position and cursor < len(text):
+                        chars.append(word_start)
+                        cursor += 1
+                    for _ in chunk:
+                        if cursor >= len(text):
+                            break
+                        chars.append(word_start)
+                        cursor += 1
+                    last_time = word_start
+                while cursor < len(text):
+                    chars.append(last_time)
+                    cursor += 1
+            if len(chars) != len(text):
+                chars = []
+        result.append(line(
+            start,
+            max(0, end - start) if end >= start >= 0 else 0,
+            text,
+            chars=chars,
+        ))
+    return result
+
+
+def lyricsfile_agrees(filed, synced):
+    shared = 0
+    gaps = []
+    starts = {}
+    for item in synced or []:
+        if item.get("time", -1) < 0:
+            continue
+        starts.setdefault(normalize(item.get("text", "")), []).append(item.get("time", 0))
+    for item in filed or []:
+        candidates = starts.get(normalize(item.get("text", "")))
+        if not candidates:
+            continue
+        shared += 1
+        gaps.append(min(abs(item.get("time", 0) - start) for start in candidates))
+    if shared == 0:
+        return True
+    gaps.sort()
+    return gaps[len(gaps) // 2] <= 1000
 
 
 def parse_time_expression(value):
@@ -499,7 +736,10 @@ def ttml_char_times(node, fallback_time):
                     child_time = parsed
             visit(child, child_time)
             if child.tail:
-                timeline.append((child.tail, inherited))
+                # Text between spans belongs to the preceding timestamp, not the
+                # line start; using the line start made timings go backwards and
+                # dropped all word timings for the line.
+                timeline.append((child.tail, child_time))
 
     visit(node, fallback_time if fallback_time >= 0 else 0)
     if not timeline:
@@ -510,6 +750,12 @@ def ttml_char_times(node, fallback_time):
         times.extend([timestamp] * len(chunk))
     if len(times) != len(raw):
         return []
+    previous = -1
+    for index, timestamp in enumerate(times):
+        if timestamp < previous:
+            times[index] = previous
+        else:
+            previous = timestamp
     leading = len(raw) - len(raw.lstrip())
     visible = raw.strip()
     return times[leading:leading + len(visible)]
@@ -673,6 +919,10 @@ SOURCE_FORMATS = {
     "musixmatch": ("richsync", "lrc", "plain"),
     "lrclib": ("enhanced_lrc", "lrc", "plain"),
     "qishui": ("ttml", "enhanced_lrc", "lrc", "plain"),
+    "lrc_red": ("ttml", "enhanced_lrc", "lrc", "plain"),
+    "lrc-red": ("ttml", "enhanced_lrc", "lrc", "plain"),
+    "lrc.red": ("ttml", "enhanced_lrc", "lrc", "plain"),
+    "unison": ("ttml", "enhanced_lrc", "lrc", "plain"),
     "custom": ("ttml", "enhanced_lrc", "lrc", "plain"),
     "external": ("ttml", "enhanced_lrc", "lrc", "plain"),
 }
@@ -824,10 +1074,11 @@ def lrclib_candidates(items, track):
         candidate_id = clean_text(item.get("id"))
         if not candidate_id or candidate_id in seen_ids:
             continue
-        synced = bool(clean_text(item.get("syncedLyrics")))
+        synced = bool(clean_text(item.get("syncedLyrics"))) or bool(clean_text(item.get("lyricsfile")))
         plain = bool(clean_text(item.get("plainLyrics")))
         if not synced and not plain:
             continue
+        worded = bool(clean_text(item.get("lyricsfile"))) or item.get("hasWordSync") is True
 
         title = normalize(item.get("trackName"))
         artist = normalize(item.get("artistName"))
@@ -872,6 +1123,7 @@ def lrclib_candidates(items, track):
             # several seconds longer than the playing track will not stay in
             # sync even when its album name matches exactly.
             ranked.append((
+                -int(worded),
                 -int(synced),
                 duration_bucket,
                 -identity_score,
@@ -984,6 +1236,7 @@ def success(source, lines, diag, total=0, cover="", format="lrc"):
 
 
 def adapter_lrclib(track, credentials, options):
+    set_filter_options(options)
     source = "lrclib"
     params = {"track_name": track.get("title", ""), "artist_name": track.get("artist", "")}
     if track.get("album"):
@@ -996,13 +1249,23 @@ def adapter_lrclib(track, credentials, options):
     for item in matches:
         if requested_id and not collect and clean_text(item.get("id")) != requested_id:
             continue
-        lines, format_name = parse_lyric_text(item.get("syncedLyrics") or "")
-        if not lines:
+        synced_lines, synced_format = parse_lyric_text(item.get("syncedLyrics") or "")
+        word_lines = parse_lyricsfile(item.get("lyricsfile"))
+        if word_lines and synced_lines and not lyricsfile_agrees(word_lines, synced_lines):
+            word_lines = []
+        if word_lines:
+            lines, format_name = word_lines, "lyricsfile"
+        elif synced_lines:
+            lines, format_name = synced_lines, synced_format
+        else:
             lines, format_name = parse_lyric_text(item.get("plainLyrics") or "")
         if lines:
             parsed.append((item, lines, format_name))
     # Ranking uses successfully parsed timing, not the presence of a provider field.
-    parsed.sort(key=lambda candidate: candidate[2] == "plain")
+    parsed.sort(key=lambda candidate: (
+        0 if lyrics_quality(candidate[1])["sync"] == "word"
+        else 1 if candidate[2] != "plain" else 2
+    ))
     selected = next((entry for entry in parsed if not requested_id or clean_text(entry[0].get("id")) == requested_id), None)
     if selected is None:
         return empty(source, "lrclib: requested match unavailable" if requested_id else "lrclib: no match")
@@ -1043,6 +1306,7 @@ def extract_source_lines(payload, source, format_name):
 
 
 def provider_lines_with_format(payload, source, options=None):
+    set_filter_options(options)
     lines = []
     chosen = "plain"
     for format_name in source_format_order(source, options):
@@ -1116,6 +1380,7 @@ def catalogue_candidates(songs, source, track):
 
 
 def adapter_catalogue(track, source, options=None):
+    set_filter_options(options)
     options = options if isinstance(options, dict) else {}
     client = CatalogueClient(request_json, source)
     requested_id = clean_text(options.get("lyrics_candidate_id"))
@@ -1169,6 +1434,7 @@ def adapter_qqmusic(track, credentials, options):
 
 
 def adapter_splayer(track, credentials, options):
+    set_filter_options(options)
     source = "splayer"
     base_url = clean_text(credentials.get("splayer_api_url")) or "http://127.0.0.1:25884"
     parsed_url = urllib.parse.urlsplit(base_url)
@@ -1267,6 +1533,7 @@ def enrich_netease_layers(lines, payload, options):
 
 
 def adapter_splayer_next(track, credentials, options):
+    set_filter_options(options)
     source = "splayer_next"
     base_url = clean_text(credentials.get("splayer_next_api_url")) or "http://127.0.0.1:14558"
     parsed_url = urllib.parse.urlsplit(base_url)
@@ -1416,6 +1683,7 @@ def adapter_kugou(track, credentials, options):
         return empty(source, "kugou: requested lyrics unavailable")
     return empty(source, "kugou: lyrics unavailable")
 def adapter_qishui(track, credentials, options):
+    set_filter_options(options)
     source = "qishui"
     template = clean_text(credentials.get("qishui_api_url"))
     if not template:
@@ -1452,6 +1720,7 @@ def spotify_token(credentials):
 
 
 def adapter_spotify(track, credentials, options):
+    set_filter_options(options)
     source = "spotify"
     token = spotify_token(credentials)
     if not token:
@@ -1481,6 +1750,7 @@ def adapter_spotify(track, credentials, options):
 
 
 def adapter_apple_music(track, credentials, options):
+    set_filter_options(options)
     source = "apple_music"
     developer = clean_text(credentials.get("apple_developer_token"))
     if not developer:
@@ -1527,6 +1797,7 @@ def adapter_apple_music(track, credentials, options):
 
 
 def adapter_musixmatch(track, credentials, options):
+    set_filter_options(options)
     source = "musixmatch"
     token = clean_text(credentials.get("musixmatch_token"))
     if not token:
@@ -1562,6 +1833,370 @@ def adapter_musixmatch(track, credentials, options):
     )
 
 
+def source_seconds(value):
+    try:
+        return max(0.0, float(value))
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def ranked_remote_candidates(items, track, identity_key, title_key, artist_key,
+                             album_key=None, duration_key=None):
+    wanted_title, wanted_artist, wanted_album = map(normalize, (
+        track.get("title"), track.get("artist"), track.get("album")
+    ))
+    wanted_duration = duration_ms(track.get("duration")) / 1000
+    ranked = []
+    seen = set()
+    for index, item in enumerate(items if isinstance(items, list) else []):
+        if not isinstance(item, dict):
+            continue
+        identity = clean_text(identity_key(item))
+        if not identity or identity in seen:
+            continue
+        raw_title = title_key(item)
+        raw_artist = artist_key(item)
+        title = normalize(raw_title)
+        artist = normalize(raw_artist)
+        if wanted_title and (not title or versions(track.get("title")) != versions(raw_title)):
+            continue
+        if wanted_artist and not artist_matches(track.get("artist"), raw_artist):
+            continue
+        identity_score = 0
+        if wanted_title and title:
+            title_score = 6 if title == wanted_title else 3 if wanted_title in title or title in wanted_title else 0
+            if title_score == 0:
+                continue
+            identity_score += title_score
+        if wanted_artist and artist:
+            identity_score += 4 if artist == wanted_artist else 2
+        if wanted_album and album_key:
+            album = normalize(album_key(item))
+            if album:
+                identity_score += 2 if album == wanted_album else 1 if wanted_album in album or album in wanted_album else 0
+        if identity_score < 3:
+            continue
+        candidate_duration = source_seconds(item.get(duration_key)) if duration_key else 0.0
+        duration_bucket = 5
+        duration_difference = float("inf")
+        if wanted_duration > 0 and candidate_duration > 0:
+            duration_difference = abs(wanted_duration - candidate_duration)
+            if duration_difference > 30:
+                continue
+            if duration_difference <= 2:
+                duration_bucket = 0
+            elif duration_difference <= 5:
+                duration_bucket = 1
+            elif duration_difference <= 10:
+                duration_bucket = 2
+            elif duration_difference <= 20:
+                duration_bucket = 3
+            else:
+                duration_bucket = 4
+        seen.add(identity)
+        ranked.append((duration_bucket, -identity_score, duration_difference, index, item))
+    ranked.sort(key=lambda entry: entry[:-1])
+    return [entry[-1] for entry in ranked]
+
+
+def remote_candidate_metadata(item, source, identity, track, duration_key,
+                              title_key, artist_key, album_key):
+    duration = source_seconds(item.get(duration_key)) if duration_key and duration_key in item else 0.0
+    if duration <= 0:
+        duration = duration_ms(track.get("duration")) / 1000
+    return {
+        "id": clean_text(identity),
+        "track_name": clean_text(title_key(item)) or clean_text(track.get("title")),
+        "artist_name": clean_text(artist_key(item)) or clean_text(track.get("artist")),
+        "album_name": clean_text(album_key(item)) or clean_text(track.get("album")),
+        "duration": max(0, int(round(duration))),
+        "synced": None,
+        "source": source,
+    }
+
+
+def lrc_red_isrc(value):
+    return re.sub(r"[^A-Za-z0-9]", "", clean_text(value)).upper()
+
+
+def lrc_red_headers():
+    return {"User-Agent": LRC_RED_USER_AGENT, "X-Client-ID": LRC_RED_USER_AGENT}
+
+
+def lrc_red_search(track, headers):
+    title = clean_text(track.get("title"))
+    artist = clean_text(track.get("artist"))
+    primary_artist = re.split(r"\s*(?:,|&|/|;|\bfeat\.?|\bft\.?)\s*", artist, maxsplit=1, flags=re.I)[0].strip()
+    spaced_title = re.sub(r"[\u2018\u2019\u02bc'`\u00b4]", "", title)
+    spaced_title = re.sub(r"\s*[\(\[](?:feat|ft|with)\.?[^)\]]*[\)\]]", " ", spaced_title, flags=re.I)
+    spaced_title = re.sub(r"\s+", " ", spaced_title).strip()
+    plain_title = re.sub(r"\s*[\(\[][^)\]]*[\)\]]", " ", spaced_title)
+    plain_title = re.sub(r"\s+[-–—]\s+.*$", "", plain_title)
+    plain_title = re.sub(r"\s+", " ", plain_title).strip()
+    queries = []
+    for title_part, artist_part in (
+        (title, artist), (title, primary_artist), (spaced_title, artist),
+        (spaced_title, primary_artist), (plain_title, primary_artist),
+        (spaced_title, ""), (plain_title, ""), (title, ""),
+    ):
+        query = " ".join(part for part in (title_part, artist_part) if part).strip()
+        if query:
+            queries.append(query)
+    seen = set()
+    for query in queries:
+        key = query.lower()
+        if key in seen:
+            continue
+        seen.add(key)
+        data = request_json(query_url(LRC_RED_BASE + "/search.json", {"q": query}), headers)
+        hits = data.get("hits") if isinstance(data, dict) else data
+        ranked = ranked_remote_candidates(
+            hits, track,
+            lambda item: lrc_red_isrc(item.get("isrc")),
+            lambda item: item.get("title", ""),
+            lambda item: item.get("artist", ""),
+            lambda item: item.get("album", ""),
+            "duration",
+        )
+        if ranked:
+            return ranked
+    return []
+
+
+def adapter_lrc_red(track, credentials, options):
+    set_filter_options(options)
+    source = "lrc_red"
+    options = options if isinstance(options, dict) else {}
+    headers = lrc_red_headers()
+    requested_id = lrc_red_isrc(options.get("lyrics_candidate_id"))
+    collect = bool(options.get("collect_candidates", False))
+    search_ranked = []
+    if not requested_id or collect:
+        search_ranked = lrc_red_search(track, headers)
+    candidates = []
+    if collect:
+        for item in search_ranked[:20]:
+            metadata = remote_candidate_metadata(
+                item, source, lrc_red_isrc(item.get("isrc")), track, "duration",
+                lambda entry: entry.get("title", ""),
+                lambda entry: entry.get("artist", ""),
+                lambda entry: entry.get("album", ""),
+            )
+            if metadata["id"]:
+                candidates.append(metadata)
+    ranked = search_ranked
+    if requested_id:
+        ranked = [item for item in ranked if lrc_red_isrc(item.get("isrc")) == requested_id]
+        if not ranked:
+            ranked = [{"isrc": requested_id}]
+        if collect and not any(item["id"] == requested_id for item in candidates):
+            metadata = remote_candidate_metadata(
+                {"isrc": requested_id}, source, requested_id, track, "duration",
+                lambda entry: entry.get("title", ""),
+                lambda entry: entry.get("artist", ""),
+                lambda entry: entry.get("album", ""),
+            )
+            candidates.append(metadata)
+    if not ranked:
+        return empty(source, source + ": no match")
+    selected = None
+    format_order = source_format_order(source, options)
+    for item in ranked:
+        isrc = lrc_red_isrc(item.get("isrc"))
+        if not re.fullmatch(r"[A-Za-z0-9]{12}", isrc):
+            continue
+        lines, format_name = [], "ttml"
+        for name in format_order:
+            if name not in ("ttml", "enhanced_lrc", "lrc", "plain"):
+                continue
+            ext = "ttml" if name == "ttml" else "lrc"
+            try:
+                body, charset = request_data(
+                    LRC_RED_BASE + "/s/" + urllib.parse.quote(isrc) + "." + ext, headers
+                )
+            except urllib.error.HTTPError as error:
+                if error.code in (400, 404):
+                    continue
+                raise
+            text = body.decode(charset, "replace")
+            if name == "ttml":
+                lines = parse_ttml(text)
+                format_name = "ttml"
+            else:
+                lines, format_name = parse_lyric_text(text)
+            if lines:
+                break
+        if lines:
+            selected = (item, isrc, lines, format_name)
+            break
+    if selected is None:
+        if requested_id:
+            return empty(source, source + ": requested lyrics unavailable")
+        return empty(source, source + ": lyrics unavailable")
+    item, isrc, lines, format_name = selected
+    total = duration_ms(track.get("duration"))
+    if total <= 0:
+        total = int(source_seconds(item.get("duration")) * 1000)
+    response = success(
+        source, lines, [source + ": match"], total,
+        first_cover(item.get("cover")) or itunes_cover(track), format_name,
+    )
+    if response.get("type") == "lyrics":
+        response["selected_candidate_id"] = isrc
+        if collect:
+            add_selected_preview(candidates, isrc, lines, format_name)
+            response["candidates"] = candidates
+    return response
+
+
+def unison_search(track, limit=10):
+    query = " ".join(filter(None, (
+        clean_text(track.get("title")), clean_text(track.get("artist"))
+    )))
+    if not query:
+        return []
+    data = request_json(query_url(UNISON_BASE + "/lyrics/search", {"q": query, "limit": limit}))
+    if not isinstance(data, dict) or data.get("success") is not True:
+        return []
+    items = data.get("data") if isinstance(data.get("data"), list) else []
+    return ranked_remote_candidates(
+        items, track,
+        lambda item: clean_text(item.get("videoId")),
+        lambda item: item.get("song", ""),
+        lambda item: item.get("artist", ""),
+        lambda item: item.get("album", ""),
+        "duration",
+    )
+
+
+def unison_request(url):
+    try:
+        data = request_json(url)
+    except urllib.error.HTTPError as error:
+        if error.code == 404:
+            return None, "unison: no match"
+        if error.code == 503:
+            return None, "unison: lookup pending"
+        raise
+    if not isinstance(data, dict) or data.get("success") is not True:
+        code = clean_text(data.get("code")) if isinstance(data, dict) else ""
+        if code == "LOOKUP_PENDING":
+            return None, "unison: lookup pending"
+        return None, "unison: no match"
+    payload = data.get("data")
+    if not isinstance(payload, dict):
+        return None, "unison: no match"
+    return payload, ""
+
+
+def unison_lookup(track, requested_id=""):
+    if requested_id:
+        if re.fullmatch(r"\d+", requested_id):
+            url = UNISON_BASE + "/lyrics/" + urllib.parse.quote(requested_id)
+        else:
+            url = query_url(UNISON_BASE + "/lyrics", {"v": requested_id})
+        return unison_request(url)
+    title, artist = clean_text(track.get("title")), clean_text(track.get("artist"))
+    base = {}
+    if title:
+        base["song"] = title
+    if artist:
+        base["artist"] = artist
+    if not base:
+        return None, "unison: no match"
+    detailed = dict(base)
+    album = clean_text(track.get("album"))
+    if album:
+        detailed["album"] = album
+    isrc = lrc_red_isrc(track.get("isrc"))
+    if isrc:
+        detailed["isrc"] = isrc
+    duration = duration_ms(track.get("duration")) / 1000
+    if duration > 0:
+        detailed["duration"] = str(int(round(duration)))
+    attempts = [detailed] if detailed != base else []
+    attempts.append(base)
+    last_error = "unison: no match"
+    for params in attempts:
+        payload, error = unison_request(query_url(UNISON_BASE + "/lyrics", params))
+        if payload is not None:
+            return payload, ""
+        last_error = error or last_error
+        if "pending" in last_error:
+            return None, last_error
+    return None, last_error
+
+
+def unison_lyrics(data):
+    if not isinstance(data, dict):
+        return [], "plain"
+    raw = str(data.get("lyrics") or "").strip().lstrip("\ufeff")
+    fmt = clean_text(data.get("format")).lower()
+    if not raw:
+        return [], "plain"
+    if fmt == "ttml" or raw.startswith("<"):
+        return parse_ttml(raw), "ttml"
+    if fmt == "plain":
+        return parse_plain(raw), "plain"
+    return parse_lyric_text(raw)
+
+
+def adapter_unison(track, credentials, options):
+    set_filter_options(options)
+    source = "unison"
+    options = options if isinstance(options, dict) else {}
+    requested_id = clean_text(options.get("lyrics_candidate_id"))
+    collect = bool(options.get("collect_candidates", False))
+    candidates = []
+    if collect:
+        try:
+            ranked = unison_search(track)
+        except (urllib.error.HTTPError, urllib.error.URLError, TimeoutError, ValueError):
+            ranked = []
+        for item in ranked[:20]:
+            identity = clean_text(item.get("videoId"))
+            metadata = remote_candidate_metadata(
+                item, source, identity, track, "duration",
+                lambda entry: entry.get("song", ""),
+                lambda entry: entry.get("artist", ""),
+                lambda entry: entry.get("album", ""),
+            )
+            if metadata["id"]:
+                candidates.append(metadata)
+    payload, error = unison_lookup(track, requested_id)
+    if payload is None:
+        if requested_id:
+            return empty(source, source + ": requested lyrics unavailable")
+        return empty(source, error or source + ": no match")
+    lines, format_name = unison_lyrics(payload)
+    if not lines:
+        if requested_id:
+            return empty(source, source + ": requested lyrics unavailable")
+        return empty(source, source + ": lyrics unavailable")
+    selected_id = clean_text(payload.get("videoId")) or requested_id
+    response = success(
+        source, lines, [source + ": match"], duration_ms(track.get("duration")),
+        itunes_cover(track), format_name,
+    )
+    if response.get("type") == "lyrics":
+        response["selected_candidate_id"] = selected_id
+        if collect:
+            if selected_id and not any(item["id"] == selected_id for item in candidates):
+                duration = duration_ms(track.get("duration")) / 1000
+                candidates.append({
+                    "id": selected_id,
+                    "track_name": clean_text(payload.get("song")) or clean_text(track.get("title")),
+                    "artist_name": clean_text(payload.get("artist")) or clean_text(track.get("artist")),
+                    "album_name": clean_text(payload.get("album")) or clean_text(track.get("album")),
+                    "duration": max(0, int(round(duration))),
+                    "synced": None,
+                    "source": source,
+                })
+            add_selected_preview(candidates, selected_id, lines, format_name)
+            response["candidates"] = candidates
+    return response
+
+
 ADAPTERS = {
     "lrclib": adapter_lrclib,
     "netease": adapter_netease,
@@ -1573,6 +2208,10 @@ ADAPTERS = {
     "splayer-next": adapter_splayer_next,
     "kugou": adapter_kugou,
     "qishui": adapter_qishui,
+    "lrc_red": adapter_lrc_red,
+    "lrc-red": adapter_lrc_red,
+    "lrc.red": adapter_lrc_red,
+    "unison": adapter_unison,
     "apple": adapter_apple_music,
     "apple_music": adapter_apple_music,
     "spotify": adapter_spotify,
@@ -1606,6 +2245,7 @@ def main():
                     track = request.get("track") if isinstance(request.get("track"), dict) else {}
                     credentials = request.get("credentials") if isinstance(request.get("credentials"), dict) else {}
                     options = request.get("options") if isinstance(request.get("options"), dict) else {}
+                    set_filter_options(options)
                     adapter = ADAPTERS.get(source)
                     if not adapter:
                         response = empty(source, "request: unknown source")
