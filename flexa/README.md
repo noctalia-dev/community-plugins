@@ -66,7 +66,23 @@ noctalia msg plugin nirikshak01/flexa:service all volume-down 5
 noctalia msg plugin nirikshak01/flexa:service all mute
 noctalia msg plugin nirikshak01/flexa:service all rescan
 noctalia msg plugin nirikshak01/flexa:service all toggle-panel
+noctalia msg plugin nirikshak01/flexa:service all stop
 ```
+
+## MPRIS
+
+Flexa publishes an MPRIS2 player (`org.mpris.MediaPlayer2.Flexa`) so Noctalia's media keys and OSD (`noctalia msg media ...`), `playerctl`, and other MPRIS clients can control playback:
+
+```sh
+playerctl -p Flexa play-pause
+playerctl -p Flexa next
+playerctl -p Flexa previous
+playerctl -p Flexa stop
+playerctl -p Flexa position +10
+playerctl -p Flexa volume 0.5
+```
+
+All commands go through Flexa's own queue, shuffle, and repeat logic. `Stop` stops mpv and resets the position; playback status is reported as `Paused` while a track is loaded so Noctalia keeps Flexa as its active MPRIS player and media keys keep working. The bridge uses the Python `dbus` and `gi` modules (provided by `python-dbus` and `python-gobject` on Arch-based systems); if they are missing, Flexa still works without MPRIS.
 
 ## Notes
 

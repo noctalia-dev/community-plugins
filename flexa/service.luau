@@ -176,6 +176,8 @@ function onIpc(event: string, payload: string?)
 		sendBackend({ action = "next" })
 	elseif event == "prev" then
 		sendBackend({ action = "prev" })
+	elseif event == "stop" then
+		sendBackend({ action = "stop" })
 	elseif event == "shuffle" then
 		sendBackend({ action = "shuffle-toggle" })
 	elseif event == "repeat" then
