@@ -92,6 +92,11 @@ local function publish(key, value)
   noctalia.state.set(key, value)
 end
 
+-- Unlike togglePanel, panel-open leaves a card that is already open alone.
+local function showResultPanel()
+  noctalia.runAsync({ "noctalia", "msg", "panel-open", RESULT_PANEL_ID })
+end
+
 -- `noctalia.outputs()` reports logical geometry; gpu-screen-recorder, wl-screenrec and wf-recorder want logical geometry. Except for gpu-screen-recorder, they all take geometry as formated by this function.
 local function focusedGeometry()
   local outputs = noctalia.outputs()
@@ -174,6 +179,7 @@ local SHELL_TIMEOUT_EDIT = 30000
 -- luau_host), so these are set just under the 60 s kill. The region scripts
 -- above wait up to ~55 s for a slow selection; anything larger would be
 -- killed mid-poll and report a capture failure instead of a clean no-file.
+local UPLOAD_TIMEOUT = 59000 -- the default is 5 s, too short for an upload
 
 -- Runs a shell-capture.sh action and maps its exit codes:
 --   10 cancelled → silent; 11 nothing saved → no_file hint;
@@ -450,7 +456,7 @@ local function runColorPicker()
     })
     publish("activeTool", "colorpicker")
     saveResults()
-    noctalia.togglePanel(RESULT_PANEL_ID)
+    showResultPanel()
   end)
 end
 
@@ -498,7 +504,7 @@ local function runOcr()
         publish("translateResult", nil)
         publish("activeTool", "ocr")
         saveResults()
-        noctalia.togglePanel(RESULT_PANEL_ID)
+        showResultPanel()
       end)
     end)
   end)
@@ -607,7 +613,7 @@ local function runQr()
       publish("qrResult", { text = text, capturePath = path })
       publish("activeTool", "qr")
       saveResults()
-      noctalia.togglePanel(RESULT_PANEL_ID)
+      showResultPanel()
     end)
   end)
 end
@@ -642,7 +648,7 @@ local function runPalette()
       publish("paletteCapture", path)
       publish("activeTool", "palette")
       saveResults()
-      noctalia.togglePanel(RESULT_PANEL_ID)
+      showResultPanel()
     end)
   end)
 end
@@ -656,7 +662,7 @@ local function runLens()
       elseif res.exitCode ~= 0 then
         noctalia.notifyError(noctalia.tr("messages.lens_failed"))
       end
-    end)
+    end, UPLOAD_TIMEOUT)
   end)
 end
 
@@ -1138,7 +1144,7 @@ local function recordStop()
                 publish("recordInfo", parseRecordInfo(`{duration}|{wh}|{size}`))
                 publish("recordThumb", recordThumbPath)
                 setRecordState("ready")
-                noctalia.togglePanel(RESULT_PANEL_ID)
+                showResultPanel()
               end)
             end, 15000)
           end, 15000)
@@ -1256,14 +1262,15 @@ local function shareFile(file)
       publish("shareQrPath", "")
       publish("activeTool", "share")
       saveResults()
-      noctalia.togglePanel(RESULT_PANEL_ID)
+      showResultPanel()
       if noctalia.commandExists("qrencode") then
         local qrPath = string.format("/tmp/st-share-qr-%d.png", os.time())
         noctalia.runAsync({ "qrencode", "-o", qrPath, "-s", "6", "-m", "2", url }, function(qrRes)
           if qrRes.exitCode == 0 then publish("shareQrPath", qrPath) end
         end)
       end
-    end
+    end,
+    UPLOAD_TIMEOUT
   )
 end
 
