@@ -179,6 +179,7 @@ local SHELL_TIMEOUT_EDIT = 30000
 -- luau_host), so these are set just under the 60 s kill. The region scripts
 -- above wait up to ~55 s for a slow selection; anything larger would be
 -- killed mid-poll and report a capture failure instead of a clean no-file.
+local UPLOAD_TIMEOUT = 59000 -- the default is 5 s, too short for an upload
 
 -- Runs a shell-capture.sh action and maps its exit codes:
 --   10 cancelled → silent; 11 nothing saved → no_file hint;
@@ -661,7 +662,7 @@ local function runLens()
       elseif res.exitCode ~= 0 then
         noctalia.notifyError(noctalia.tr("messages.lens_failed"))
       end
-    end)
+    end, UPLOAD_TIMEOUT)
   end)
 end
 
@@ -1268,7 +1269,8 @@ local function shareFile(file)
           if qrRes.exitCode == 0 then publish("shareQrPath", qrPath) end
         end)
       end
-    end
+    end,
+    UPLOAD_TIMEOUT
   )
 end
 
