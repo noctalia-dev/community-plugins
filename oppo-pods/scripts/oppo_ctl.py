@@ -7,7 +7,9 @@ Author: osp54
 
 import sys
 import os
+import errno
 import json
+import struct
 import time
 import socket
 import argparse
@@ -25,6 +27,9 @@ CHANNEL_FILE = os.path.join(CACHE_DIR, "oppo_pods_channel.txt")
 
 MEDIA_CACHE_DIR = os.path.join(os.environ.get("XDG_CACHE_HOME", os.path.expanduser("~/.cache")), "noctalia", "oppo-pods")
 SECRET_HEYMELODY = "&*%earphone-OP6r888s**%$"
+UUID_OPPO_SPP = "0000079a-d102-11e1-9b23-00025b00a5a5"
+UUID_OPPO_SPP_BYTES = bytes.fromhex(UUID_OPPO_SPP.replace("-", ""))
+FALLBACK_RFCOMM_CHANNELS = (12, 13, 15)
 
 # Noise modes
 MODE_OFF = "off"
@@ -218,16 +223,68 @@ def find_connected_device():
         pass
     return None, None
 
-def get_cached_channel():
-    if os.path.exists(CHANNEL_FILE):
-        try:
-            with open(CHANNEL_FILE, "r") as f:
-                ch = int(f.read().strip())
-                if 1 <= ch <= 30:
-                    return ch
-        except Exception:
-            pass
-    return 12  # Default on most OPPO Enco Air4 / Air3
+def get_cached_channel(mac):
+    if not mac or not os.path.exists(CHANNEL_FILE):
+        return None
+    try:
+        with open(CHANNEL_FILE, "r") as f:
+            data = json.load(f)
+        if isinstance(data, dict):
+            ch = data.get(mac)
+            if isinstance(ch, int) and 1 <= ch <= 30:
+                return ch
+    except Exception:
+        pass
+    return None
+
+def save_cached_channel(mac, ch):
+    if not mac or not (1 <= ch <= 30):
+        return
+    try:
+        data = {}
+        if os.path.exists(CHANNEL_FILE):
+            try:
+                with open(CHANNEL_FILE, "r") as f:
+                    existing = json.load(f)
+                if isinstance(existing, dict):
+                    data = existing
+            except Exception:
+                pass
+        data[mac] = ch
+        with open(CHANNEL_FILE, "w") as f:
+            json.dump(data, f)
+    except Exception:
+        pass
+
+def discover_rfcomm_channel(mac, timeout=1.5):
+    """Query SDP over L2CAP PSM 1 for the HeyMelody SPP service's RFCOMM channel."""
+    search_pat = bytes([0x35, 0x11, 0x1C]) + UUID_OPPO_SPP_BYTES
+    max_attr_bytes = struct.pack(">H", 0xFFFF)
+    attr_list = bytes([0x35, 0x03, 0x09, 0x00, 0x04])  # ProtocolDescriptorList
+    params = search_pat + max_attr_bytes + attr_list + b"\x00"
+    pdu = struct.pack(">BHH", 0x06, 0x0001, len(params)) + params
+
+    s = None
+    try:
+        s = socket.socket(socket.AF_BLUETOOTH, socket.SOCK_SEQPACKET, socket.BTPROTO_L2CAP)
+        s.settimeout(timeout)
+        s.connect((mac, 1))
+        s.send(pdu)
+        resp = s.recv(4096)
+        if not resp or resp[0] != 0x07:
+            return None
+        # RFCOMM UUID16 (0x0003) followed by uint8 channel number
+        idx = resp.find(b"\x19\x00\x03\x08")
+        if idx != -1 and idx + 4 < len(resp):
+            ch = resp[idx + 4]
+            if 1 <= ch <= 30:
+                return ch
+    except Exception:
+        return None
+    finally:
+        if s is not None:
+            s.close()
+    return None
 
 def bt_connected(mac):
     """Return whether BlueZ still reports this device as connected over the ACL link"""
@@ -237,17 +294,44 @@ def bt_connected(mac):
     except Exception:
         return False
 
+def _try_rfcomm(mac, ch, timeout):
+    s = socket.socket(socket.AF_BLUETOOTH, socket.SOCK_STREAM, socket.BTPROTO_RFCOMM)
+    s.settimeout(timeout)
+    try:
+        s.connect((mac, ch))
+        return s, None
+    except OSError as e:
+        s.close()
+        return None, e.errno
+
 def connect_rfcomm(mac, timeout=1.5):
-    # HeyMelody SPP protocol is exclusively on RFCOMM channel 12 (or 13 fallback on older models)
-    channels = [12, 13]
-    for ch in channels:
-        s = socket.socket(socket.AF_BLUETOOTH, socket.SOCK_STREAM, socket.BTPROTO_RFCOMM)
-        s.settimeout(timeout)
-        try:
-            s.connect((mac, ch))
+    unreachable = (errno.EHOSTDOWN, errno.EHOSTUNREACH, errno.ENETUNREACH)
+
+    cached = get_cached_channel(mac)
+    if cached is not None:
+        s, err = _try_rfcomm(mac, cached, timeout)
+        if s is not None:
+            return s, cached
+        if err in unreachable:
+            return None, None
+
+    sdp_ch = discover_rfcomm_channel(mac, timeout=timeout)
+    candidates = []
+    if sdp_ch is not None:
+        candidates.append(sdp_ch)
+    for ch in FALLBACK_RFCOMM_CHANNELS:
+        if ch not in candidates:
+            candidates.append(ch)
+    if cached in candidates:
+        candidates.remove(cached)
+
+    for ch in candidates:
+        s, err = _try_rfcomm(mac, ch, timeout)
+        if s is not None:
+            save_cached_channel(mac, ch)
             return s, ch
-        except Exception:
-            s.close()
+        if err in unreachable:
+            return None, None
     return None, None
 
 def _download_render_worker(product_id, out_file):
