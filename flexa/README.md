@@ -68,6 +68,8 @@ noctalia msg plugin nirikshak01/flexa:service all mute
 noctalia msg plugin nirikshak01/flexa:service all rescan
 noctalia msg plugin nirikshak01/flexa:service all toggle-panel
 noctalia msg plugin nirikshak01/flexa:service all stop
+noctalia msg plugin nirikshak01/flexa:service all mpris-enable
+noctalia msg plugin nirikshak01/flexa:service all mpris-disable
 ```
 
 ## MPRIS

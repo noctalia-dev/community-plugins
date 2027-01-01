@@ -184,6 +184,10 @@ function onIpc(event: string, payload: string?)
 		sendBackend({ action = "prev" })
 	elseif event == "stop" then
 		sendBackend({ action = "stop" })
+	elseif event == "mpris-enable" then
+		sendBackend({ action = "mpris-set", enabled = true })
+	elseif event == "mpris-disable" then
+		sendBackend({ action = "mpris-set", enabled = false })
 	elseif event == "shuffle" then
 		sendBackend({ action = "shuffle-toggle" })
 	elseif event == "repeat" then
