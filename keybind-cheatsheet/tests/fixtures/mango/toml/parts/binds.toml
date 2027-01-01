@@ -1,0 +1,26 @@
+# Applications
+[bind.default]
+"$Mod+Return" = "spawn,$term"
+"$Mod+T" = "spawn,foot"
+
+# Media
+[bind.default.conflict]
+"$Mod+D" = "killclient"
+
+[bind.default.release]
+"$Mod+R" = [
+  "spawn,reload-one",
+  "spawn,reload-two",
+]
+
+[mousebind.default]
+"SUPER+btn_left" = "moveresize,curmove"
+
+[axisbind.default]
+"SUPER+UP" = "viewtoleft_have_client"
+
+[gesturebind.default]
+"none+left+3" = "focusdir,left"
+
+[switchbind.default]
+"lid_on" = "spawn,swaylock"

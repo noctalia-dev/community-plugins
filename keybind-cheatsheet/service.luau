@@ -409,119 +409,578 @@ local function mangoCategoryFromComment(line)
   return heading
 end
 
-local function parseMangoContent(content, sourceFile, context)
-  local hasBindings = content:find("bind", 1, true) ~= nil
-  local hasSources = content:find("source", 1, true) ~= nil
-  if not hasBindings and not hasSources then return {} end
+local function nextScanLine(state)
+  local content = state.content
+  local position = state.position
+  if position > #content then return nil end
+  local newline = content:find("\n", position, true)
+  local line
+  if newline == nil then
+    line = content:sub(position)
+    state.position = #content + 1
+  else
+    line = content:sub(position, newline - 1)
+    state.position = newline + 1
+  end
+  if line:sub(-1) == "\r" then
+    line = line:sub(1, -2)
+  end
+  state.lineNumber += 1
+  return line
+end
+-- ── Mango TOML config ───────────────────────────────────────────────────────
+local function mangoTomlStripComment(line)
+  local quote = nil
+  local index = 1
+  while index <= #line do
+    local char = line:sub(index, index)
+    if quote == "\"" then
+      if char == "\\" then
+        index += 1
+      elseif char == "\"" then
+        quote = nil
+      end
+    elseif quote == "'" then
+      if char == "'" then quote = nil end
+    elseif char == "\"" or char == "'" then
+      quote = char
+    elseif char == "#" then
+      return line:sub(1, index - 1)
+    end
+    index += 1
+  end
+  return line
+end
 
-  local category = ""
-  local includes = {}
-  local lineNumber = 0
-  for rawLine in (content .. "\n"):gmatch("(.-)\r?\n") do
-    lineNumber += 1
-    local line = trim(rawLine)
+local function mangoTomlSplitAssignment(line)
+  local quote = nil
+  local index = 1
+  while index <= #line do
+    local char = line:sub(index, index)
+    if quote == "\"" then
+      if char == "\\" then
+        index += 1
+      elseif char == "\"" then
+        quote = nil
+      end
+    elseif quote == "'" then
+      if char == "'" then quote = nil end
+    elseif char == "\"" or char == "'" then
+      quote = char
+    elseif char == "=" then
+      return trim(line:sub(1, index - 1)), trim(line:sub(index + 1))
+    end
+    index += 1
+  end
+  return nil, nil
+end
+
+local function mangoTomlDecodeString(raw)
+  local value = trim(raw)
+  local first = value:sub(1, 1)
+  local last = value:sub(-1)
+  if first == "\"" and last == "\"" and #value >= 2 then
+    local out = {}
+    local index = 2
+    local stop = #value - 1
+    local escapes = { n = "\n", t = "\t", r = "\r", ["\\"] = "\\", ["\""] = "\"", ["'"] = "'" }
+    while index <= stop do
+      local char = value:sub(index, index)
+      if char == "\\" and index < stop then
+        local escaped = value:sub(index + 1, index + 1)
+        table.insert(out, escapes[escaped] or escaped)
+        index += 2
+      else
+        table.insert(out, char)
+        index += 1
+      end
+    end
+    return table.concat(out)
+  end
+  if first == "'" and last == "'" and #value >= 2 then
+    return value:sub(2, -2)
+  end
+  return value
+end
+
+local function mangoTomlSplitTopLevel(text, separator)
+  local parts = {}
+  local start = 1
+  local depth = 0
+  local quote = nil
+  local index = 1
+  while index <= #text do
+    local char = text:sub(index, index)
+    if quote == "\"" then
+      if char == "\\" then
+        index += 1
+      elseif char == "\"" then
+        quote = nil
+      end
+    elseif quote == "'" then
+      if char == "'" then quote = nil end
+    elseif char == "\"" or char == "'" then
+      quote = char
+    elseif char == "[" or char == "{" then
+      depth += 1
+    elseif char == "]" or char == "}" then
+      depth -= 1
+    elseif char == separator and depth == 0 then
+      table.insert(parts, trim(text:sub(start, index - 1)))
+      start = index + 1
+    end
+    index += 1
+  end
+  table.insert(parts, trim(text:sub(start)))
+  return parts
+end
+
+local function mangoTomlValueComplete(value)
+  local depth = 0
+  local quote = nil
+  local index = 1
+  while index <= #value do
+    local char = value:sub(index, index)
+    if quote == "\"" then
+      if char == "\\" then
+        index += 1
+      elseif char == "\"" then
+        quote = nil
+      end
+    elseif quote == "'" then
+      if char == "'" then quote = nil end
+    elseif char == "\"" or char == "'" then
+      quote = char
+    elseif char == "[" or char == "{" then
+      depth += 1
+    elseif char == "]" or char == "}" then
+      depth -= 1
+    end
+    index += 1
+  end
+  return quote == nil and depth <= 0
+end
+
+local function mangoTomlSection(header)
+  local parts = {}
+  for part in header:gmatch("[^%.]+") do
+    local cleaned = trim(part)
+    if cleaned ~= "" then table.insert(parts, cleaned) end
+  end
+  if #parts == 0 then return "ignore", nil end
+  local base = lower(parts[1])
+  if #parts == 1 then
+    if base == "global" then return "global", nil end
+    if base == "var" then return "var", nil end
+    return "ignore", nil
+  end
+  local directive = nil
+  if base == "bind" or base == "keybind" then
+    directive = "bind"
+  elseif base == "mousebind" or base == "axisbind" or base == "gesturebind" or base == "switchbind" then
+    directive = base
+  end
+  if directive == nil then return "ignore", nil end
+  return "bind", directive
+end
+
+local function addMangoTomlBinding(state, directive, chord, action, lineNumber)
+  local context = state.context
+  action = expandHyprVariables(action, context.variables)
+  local segments = {}
+  for part in chord:gmatch("[^+]+") do
+    local cleaned = trim(part)
+    if cleaned ~= "" then table.insert(segments, cleaned) end
+  end
+  if #segments == 0 then return end
+
+  local modifiers = {}
+  local key = ""
+  local command = ""
+  local parameters = ""
+  if directive == "switchbind" then
+    key = segments[1]
+    local fields = splitCsv(action, 2)
+    command = fields[1] or ""
+    parameters = fields[2] or ""
+    if #segments > 1 then
+      local modParts = {}
+      for index = 1, #segments - 1 do table.insert(modParts, segments[index]) end
+      modifiers = normalizeModifiers(table.concat(modParts, " "), context.variables)
+    end
+  elseif directive == "gesturebind" then
+    if #segments < 3 then return end
+    modifiers = normalizeModifiers(segments[1], context.variables)
+    key = segments[3] .. "-finger " .. segments[2]
+    local fields = splitCsv(action, 2)
+    command = fields[1] or ""
+    parameters = fields[2] or ""
+  else
+    key = segments[#segments]
+    if #segments > 1 then
+      local modParts = {}
+      for index = 1, #segments - 1 do table.insert(modParts, segments[index]) end
+      modifiers = normalizeModifiers(table.concat(modParts, " "), context.variables)
+    end
+    local fields = splitCsv(action, 2)
+    command = fields[1] or ""
+    parameters = fields[2] or ""
+  end
+  if key == "" or command == "" then return end
+  addBinding(context.bindings, {
+    compositor = "mango",
+    bindingType = directive,
+    modifiers = modifiers,
+    key = key,
+    action = trim(command .. " " .. parameters),
+    description = "",
+    category = state.category,
+    sourceFile = state.sourceFile,
+    sourceLine = lineNumber,
+  })
+end
+
+local function addMangoTomlInclude(state, rawPath, optional)
+  local path = trim(rawPath)
+  if path == "" then return end
+  table.insert(state.includes, {
+    path = expandHyprVariables(path, state.context.variables),
+    optional = optional == true,
+  })
+end
+
+local function handleMangoTomlAssignment(state, kind, directive, rawKey, rawValue, line)
+  local context = state.context
+  local key = trim(mangoTomlDecodeString(rawKey))
+  local value = trim(rawValue)
+  if kind == "global" then
+    if key == "source" or key == "source_optional" then
+      local optional = key == "source_optional"
+      if value:sub(1, 1) == "[" and value:sub(-1) == "]" then
+        for _, element in ipairs(mangoTomlSplitTopLevel(value:sub(2, -2), ",")) do
+          if element ~= "" then addMangoTomlInclude(state, mangoTomlDecodeString(element), optional) end
+        end
+      else
+        addMangoTomlInclude(state, mangoTomlDecodeString(value), optional)
+      end
+    end
+  elseif kind == "var" then
+    context.variables[key] = mangoTomlDecodeString(value)
+  elseif kind == "bind" and directive ~= nil then
+    local actions = {}
+    if value:sub(1, 1) == "[" and value:sub(-1) == "]" then
+      for _, element in ipairs(mangoTomlSplitTopLevel(value:sub(2, -2), ",")) do
+        if element ~= "" then table.insert(actions, mangoTomlDecodeString(element)) end
+      end
+    else
+      table.insert(actions, mangoTomlDecodeString(value))
+    end
+    for _, action in ipairs(actions) do
+      addMangoTomlBinding(state, directive, key, action, line)
+    end
+  end
+end
+
+local function newMangoTomlScanState(content, sourceFile, context)
+  return {
+    content = content,
+    sourceFile = sourceFile,
+    context = context,
+    category = "",
+    includes = {},
+    position = 1,
+    lineNumber = 0,
+    sectionKind = "global",
+    sectionDirective = nil,
+    pendingKind = nil,
+    pendingDirective = nil,
+    pendingKey = nil,
+    pendingValue = nil,
+    pendingLine = 0,
+    done = false,
+  }
+end
+
+local function processMangoTomlLine(state, rawLine)
+  state.lineNumber += 1
+  local rawTrim = trim(rawLine)
+  if state.pendingKey ~= nil then
+    local continuation = trim(mangoTomlStripComment(rawLine))
+    state.pendingValue = state.pendingValue .. "\n" .. continuation
+    if mangoTomlValueComplete(state.pendingValue) then
+      handleMangoTomlAssignment(state, state.pendingKind, state.pendingDirective, state.pendingKey, trim(state.pendingValue), state.pendingLine)
+      state.pendingKind = nil
+      state.pendingDirective = nil
+      state.pendingKey = nil
+      state.pendingValue = nil
+    end
+  elseif rawTrim:sub(1, 1) == "#" then
+    local heading = mangoCategoryFromComment(rawTrim)
+    if heading ~= nil then state.category = heading end
+  else
+    local line = trim(mangoTomlStripComment(rawLine))
     if line ~= "" then
-      if startsWith(line, "source") then
-        local optionalPath = line:match("^source%-optional%s*=%s*(.-)%s*$")
-        local sourcePath = line:match("^source%s*=%s*(.-)%s*$")
-        if optionalPath ~= nil then
-          table.insert(includes, { path = optionalPath, optional = true })
-        elseif sourcePath ~= nil then
-          table.insert(includes, { path = expandHyprVariables(sourcePath, context.variables), optional = false })
-        end
-      elseif startsWith(line, "#") then
-        if hasBindings then
-          local heading = mangoCategoryFromComment(line)
-          if heading ~= nil then category = heading end
-        end
-      elseif hasBindings and line:find("bind", 1, true) ~= nil then
-        local clean, description = extractTrailingDescription(line)
-        local directive, body = clean:match("^([%a]*bind)%s*=%s*(.*)$")
-        if directive ~= nil then
-          directive = lower(directive)
-          local maximum = directive == "gesturebind" and 5 or (directive == "switchbind" and 3 or 4)
-          local fields = splitCsv(body, maximum)
-          local modifiers = {}
-          local key = ""
-          local command = ""
-          local parameters = ""
-          if directive == "switchbind" then
-            key = fields[1] or ""
-            command = fields[2] or ""
-            parameters = fields[3] or ""
-          elseif directive == "gesturebind" then
-            modifiers = normalizeModifiers(fields[1], {})
-            key = (fields[3] or "") .. "-finger " .. (fields[2] or "")
-            command = fields[4] or ""
-            parameters = fields[5] or ""
+      local header = line:match("^%[([^%[%]]+)%]$")
+      if header ~= nil then
+        state.sectionKind, state.sectionDirective = mangoTomlSection(header)
+      elseif line:match("^%[%[") ~= nil then
+        state.sectionKind = "ignore"
+        state.sectionDirective = nil
+      else
+        local key, value = mangoTomlSplitAssignment(line)
+        if key ~= nil and value ~= nil and value ~= "" then
+          if mangoTomlValueComplete(value) then
+            handleMangoTomlAssignment(state, state.sectionKind, state.sectionDirective, key, value, state.lineNumber)
           else
-            modifiers = normalizeModifiers(fields[1], {})
-            key = fields[2] or ""
-            command = fields[3] or ""
-            parameters = fields[4] or ""
-          end
-          if key ~= "" and command ~= "" then
-            addBinding(context.bindings, {
-              compositor = "mango",
-              bindingType = directive,
-              modifiers = modifiers,
-              key = key,
-              action = trim(command .. " " .. parameters),
-              description = description,
-              category = category,
-              sourceFile = sourceFile,
-              sourceLine = lineNumber,
-            })
+            state.pendingKind = state.sectionKind
+            state.pendingDirective = state.sectionDirective
+            state.pendingKey = key
+            state.pendingValue = value
+            state.pendingLine = state.lineNumber
           end
         end
       end
     end
   end
-  return includes
+end
+
+local function mangoTomlScanStep(state, budgetSeconds, maxLines)
+  if state.done then return true end
+  local started = budgetSeconds ~= nil and os.clock() or nil
+  local processed = 0
+  local content = state.content
+  while state.position <= #content do
+    local newline = content:find("\n", state.position, true)
+    local rawLine
+    if newline == nil then
+      rawLine = content:sub(state.position)
+      state.position = #content + 1
+    else
+      rawLine = content:sub(state.position, newline - 1)
+      state.position = newline + 1
+    end
+    if rawLine:sub(-1) == "\r" then
+      rawLine = rawLine:sub(1, -2)
+    end
+    processMangoTomlLine(state, rawLine)
+    processed += 1
+    if started ~= nil then
+      if state.position > #content then
+        state.done = true
+        return true
+      end
+      if processed >= maxLines or os.clock() - started >= budgetSeconds then
+        return false
+      end
+    end
+  end
+  state.done = true
+  return true
+end
+
+local function parseMangoTomlContent(content, sourceFile, context)
+  local state = newMangoTomlScanState(content, sourceFile, context)
+  mangoTomlScanStep(state, nil)
+  return state.includes
+end
+
+local function mangoConfigIsToml(sourceFile, content)
+  local path = lower(sourceFile or "")
+  if path:sub(-5) == ".toml" then return true end
+  if path:sub(-5) == ".conf" then return false end
+  return content:find("^%s*%[") ~= nil
+end
+
+
+-- Shared resumable line scanner. A nil budget scans the whole file, which
+-- keeps the synchronous parser wrappers and self-test behavior unchanged.
+local function lineScanStep(state, processLine, budgetSeconds, maxLines)
+  if state.done then return true end
+  local started = budgetSeconds ~= nil and os.clock() or nil
+  local processed = 0
+  while state.position <= #state.content do
+    local line = nextScanLine(state)
+    if line == nil then break end
+    processLine(state, line)
+    processed += 1
+    if started ~= nil then
+      if state.position > #state.content then
+        state.done = true
+        return true
+      end
+      if processed >= maxLines or os.clock() - started >= budgetSeconds then
+        return false
+      end
+    end
+  end
+  state.done = true
+  return true
+end
+
+local function processMangoLine(state, rawLine)
+  local line = trim(rawLine)
+  if line == "" then return end
+  local context = state.context
+  if startsWith(line, "source") then
+    local optionalPath = line:match("^source[%-_]optional%s*=%s*(.-)%s*$")
+    local sourcePath = line:match("^source%s*=%s*(.-)%s*$")
+    if optionalPath ~= nil then
+      table.insert(state.includes, { path = optionalPath, optional = true })
+    elseif sourcePath ~= nil then
+      table.insert(state.includes, { path = expandHyprVariables(sourcePath, context.variables), optional = false })
+    end
+  elseif startsWith(line, "#") then
+    if state.hasBindings then
+      local heading = mangoCategoryFromComment(line)
+      if heading ~= nil then
+        state.category = heading
+        state.categoryOrder = tonumber(line:match("^#+%s*(%d+)%."))
+      end
+    end
+  elseif state.hasBindings and line:find("bind", 1, true) ~= nil then
+    local clean, description = extractTrailingDescription(line)
+    local directive, body = clean:match("^(bind[slrpcn]*)%s*=%s*(.*)$")
+    if directive == nil then
+      directive, body = clean:match("^([%a]*bind)%s*=%s*(.*)$")
+    end
+    if directive ~= nil then
+      directive = lower(directive)
+      if directive ~= "bind" and directive:match("^bind[slrpcn]+$") ~= nil then
+        directive = "bind"
+      end
+      local maximum = directive == "gesturebind" and 5 or (directive == "switchbind" and 3 or 4)
+      local fields = splitCsv(body, maximum)
+      local modifiers = {}
+      local key = ""
+      local command = ""
+      local parameters = ""
+      if directive == "switchbind" then
+        key = fields[1] or ""
+        command = fields[2] or ""
+        parameters = fields[3] or ""
+      elseif directive == "gesturebind" then
+        modifiers = normalizeModifiers(fields[1], {})
+        key = (fields[3] or "") .. "-finger " .. (fields[2] or "")
+        command = fields[4] or ""
+        parameters = fields[5] or ""
+      else
+        modifiers = normalizeModifiers(fields[1], {})
+        key = fields[2] or ""
+        command = fields[3] or ""
+        parameters = fields[4] or ""
+      end
+      if key ~= "" and command ~= "" then
+        addBinding(context.bindings, {
+          compositor = "mango",
+          bindingType = directive,
+          modifiers = modifiers,
+          key = key,
+          action = trim(command .. " " .. parameters),
+          description = description,
+          category = state.category,
+          categoryOrder = state.categoryOrder,
+          sourceFile = state.sourceFile,
+          sourceLine = state.lineNumber,
+        })
+      end
+    end
+  end
+end
+
+local function newMangoScan(content, sourceFile, context)
+  local hasBindings = content:find("bind", 1, true) ~= nil
+  local hasSources = content:find("source", 1, true) ~= nil
+  return {
+    content = content,
+    sourceFile = sourceFile,
+    context = context,
+    position = 1,
+    lineNumber = 0,
+    category = "",
+    categoryOrder = nil,
+    includes = {},
+    hasBindings = hasBindings,
+    hasSources = hasSources,
+    done = not hasBindings and not hasSources,
+  }
+end
+
+local function mangoScanStep(state, budgetSeconds, maxLines)
+  return lineScanStep(state, processMangoLine, budgetSeconds, maxLines)
+end
+
+local function parseMangoContent(content, sourceFile, context)
+  if mangoConfigIsToml(sourceFile, content) then
+    return parseMangoTomlContent(content, sourceFile, context)
+  end
+  local state = newMangoScan(content, sourceFile, context)
+  mangoScanStep(state, nil)
+  return state.includes
+end
+
+local function processHyprLine(state, rawLine)
+  local line = trim(rawLine)
+  if line == "" then return end
+  local context = state.context
+  local variable, value = line:match("^%$([%w_]+)%s*=%s*(.-)%s*$")
+  local sourcePath = line:match("^source%s*=%s*(.-)%s*$")
+  local categoryNumber, numberedCategory = line:match("^#%s*(%d+)%.%s*(.-)%s*$")
+  if variable ~= nil then
+    context.variables[variable] = value
+  elseif sourcePath ~= nil then
+    table.insert(state.includes, { path = expandHyprVariables(sourcePath, context.variables), optional = false })
+  elseif numberedCategory ~= nil and numberedCategory ~= "" then
+    state.category = numberedCategory
+    state.categoryOrder = tonumber(categoryNumber)
+  else
+    local clean, description = extractTrailingDescription(line)
+    local directive, body = clean:match("^(bind[%a]*)%s*=%s*(.*)$")
+    if directive ~= nil then
+      local fields = splitCsv(body, 4)
+      local key = fields[2] or ""
+      local dispatcher = fields[3] or ""
+      if key ~= "" and dispatcher ~= "" then
+        addBinding(context.bindings, {
+          compositor = "hyprland",
+          bindingType = lower(directive),
+          modifiers = normalizeModifiers(fields[1], context.variables),
+          key = key,
+          action = trim(dispatcher .. " " .. (fields[4] or "")),
+          description = description,
+          category = state.category,
+          categoryOrder = state.categoryOrder,
+          sourceFile = state.sourceFile,
+          sourceLine = state.lineNumber,
+        })
+      end
+    end
+  end
+end
+
+local function newHyprConfScan(content, sourceFile, context)
+  return {
+    content = content,
+    sourceFile = sourceFile,
+    context = context,
+    position = 1,
+    lineNumber = 0,
+    category = "",
+    categoryOrder = nil,
+    includes = {},
+    hasBindings = true,
+    hasSources = false,
+    done = false,
+  }
+end
+
+local function hyprConfScanStep(state, budgetSeconds, maxLines)
+  return lineScanStep(state, processHyprLine, budgetSeconds, maxLines)
 end
 
 local function parseHyprContent(content, sourceFile, context)
-  local category = ""
-  local includes = {}
-  local lineNumber = 0
-  for rawLine in (content .. "\n"):gmatch("(.-)\r?\n") do
-    lineNumber += 1
-    local line = trim(rawLine)
-    if line ~= "" then
-      local variable, value = line:match("^%$([%w_]+)%s*=%s*(.-)%s*$")
-      local sourcePath = line:match("^source%s*=%s*(.-)%s*$")
-      local numberedCategory = line:match("^#%s*%d+%.%s*(.-)%s*$")
-      if variable ~= nil then
-        context.variables[variable] = value
-      elseif sourcePath ~= nil then
-        table.insert(includes, { path = expandHyprVariables(sourcePath, context.variables), optional = false })
-      elseif numberedCategory ~= nil and numberedCategory ~= "" then
-        category = numberedCategory
-      else
-        local clean, description = extractTrailingDescription(line)
-        local directive, body = clean:match("^(bind[%a]*)%s*=%s*(.*)$")
-        if directive ~= nil then
-          local fields = splitCsv(body, 4)
-          local key = fields[2] or ""
-          local dispatcher = fields[3] or ""
-          if key ~= "" and dispatcher ~= "" then
-            addBinding(context.bindings, {
-              compositor = "hyprland",
-              bindingType = lower(directive),
-              modifiers = normalizeModifiers(fields[1], context.variables),
-              key = key,
-              action = trim(dispatcher .. " " .. (fields[4] or "")),
-              description = description,
-              category = category,
-              sourceFile = sourceFile,
-              sourceLine = lineNumber,
-            })
-          end
-        end
-      end
-    end
-  end
-  return includes
+  local state = newHyprConfScan(content, sourceFile, context)
+  hyprConfScanStep(state, nil)
+  return state.includes
 end
 
 -- The tokenizer is resumable: the staged refresh below advances it a bounded
@@ -938,6 +1397,429 @@ local function readConfig(rootPath, parser)
   return context
 end
 
+-- ── Umbriel TOML config ─────────────────────────────────────────────────────
+-- Umbriel stores keybinds in a TOML `[keybinds]` table and splits configs
+-- with `[include]` / `[include.optional]`. Included files are applied first,
+-- and the including file is applied last, so later entries override earlier
+-- ones and `"unbind"` removes an inherited chord.
+
+local function stripTomlComment(line)
+  local quote = nil
+  local index = 1
+  while index <= #line do
+    local char = line:sub(index, index)
+    if quote == "\"" then
+      if char == "\\" then
+        index += 1
+      elseif char == "\"" then
+        quote = nil
+      end
+    elseif quote == "'" then
+      if char == "'" then quote = nil end
+    elseif char == "\"" or char == "'" then
+      quote = char
+    elseif char == "#" then
+      return line:sub(1, index - 1)
+    end
+    index += 1
+  end
+  return line
+end
+
+local function splitTomlAssignment(line)
+  local quote = nil
+  local index = 1
+  while index <= #line do
+    local char = line:sub(index, index)
+    if quote == "\"" then
+      if char == "\\" then
+        index += 1
+      elseif char == "\"" then
+        quote = nil
+      end
+    elseif quote == "'" then
+      if char == "'" then quote = nil end
+    elseif char == "\"" or char == "'" then
+      quote = char
+    elseif char == "=" then
+      return trim(line:sub(1, index - 1)), trim(line:sub(index + 1))
+    end
+    index += 1
+  end
+  return nil, nil
+end
+
+local function decodeTomlString(raw)
+  local value = trim(raw)
+  local first = value:sub(1, 1)
+  local last = value:sub(-1)
+  if first == "\"" and last == "\"" and #value >= 2 then
+    local out = {}
+    local index = 2
+    local stop = #value - 1
+    local escapes = { n = "\n", t = "\t", r = "\r", ["\\"] = "\\", ["\""] = "\"", ["'"] = "'" }
+    while index <= stop do
+      local char = value:sub(index, index)
+      if char == "\\" and index < stop then
+        local escaped = value:sub(index + 1, index + 1)
+        table.insert(out, escapes[escaped] or escaped)
+        index += 2
+      else
+        table.insert(out, char)
+        index += 1
+      end
+    end
+    return table.concat(out)
+  end
+  if first == "'" and last == "'" and #value >= 2 then
+    return value:sub(2, -2)
+  end
+  return value
+end
+
+local function splitTomlTopLevel(text, separator)
+  local parts = {}
+  local start = 1
+  local depth = 0
+  local quote = nil
+  local index = 1
+  while index <= #text do
+    local char = text:sub(index, index)
+    if quote == "\"" then
+      if char == "\\" then
+        index += 1
+      elseif char == "\"" then
+        quote = nil
+      end
+    elseif quote == "'" then
+      if char == "'" then quote = nil end
+    elseif char == "\"" or char == "'" then
+      quote = char
+    elseif char == "[" or char == "{" then
+      depth += 1
+    elseif char == "]" or char == "}" then
+      depth -= 1
+    elseif char == separator and depth == 0 then
+      table.insert(parts, trim(text:sub(start, index - 1)))
+      start = index + 1
+    end
+    index += 1
+  end
+  table.insert(parts, trim(text:sub(start)))
+  return parts
+end
+
+local function tomlValueComplete(value)
+  local depth = 0
+  local quote = nil
+  local index = 1
+  while index <= #value do
+    local char = value:sub(index, index)
+    if quote == "\"" then
+      if char == "\\" then
+        index += 1
+      elseif char == "\"" then
+        quote = nil
+      end
+    elseif quote == "'" then
+      if char == "'" then quote = nil end
+    elseif char == "\"" or char == "'" then
+      quote = char
+    elseif char == "[" or char == "{" then
+      depth += 1
+    elseif char == "]" or char == "}" then
+      depth -= 1
+    end
+    index += 1
+  end
+  return quote == nil and depth <= 0
+end
+
+local function umbrielCategoryFor(action, submap)
+  if submap ~= nil and submap ~= "" then
+    return "Submap: " .. submap
+  end
+  local command = lower(trim(action or "")):match("^(%S+)") or ""
+  command = command:gsub("%-", "_")
+  if command == "spawn" or command == "spawn_floating" then return "Applications" end
+  if startsWith(command, "workspace_") then return "Workspace" end
+  if startsWith(command, "window_") then return "Window Management" end
+  if startsWith(command, "column_") then return "Column Navigation" end
+  if startsWith(command, "layout_") then return "Layout" end
+  if startsWith(command, "output_") then return "Outputs" end
+  if startsWith(command, "overview_") or command == "spread" then return "Overview" end
+  if startsWith(command, "screenshot_") then return "Screenshots" end
+  if startsWith(command, "session_") then return "System" end
+  if startsWith(command, "submap") then return "Submaps" end
+  if startsWith(command, "effect_") then return "Effects" end
+  if startsWith(command, "cursor_") or startsWith(command, "pointer_") then return "Mouse" end
+  return "Other"
+end
+
+local function parseUmbrielChord(rawChord, modKey)
+  local raw = trim(rawChord)
+  local submap = ""
+  local prefix, rest = raw:match("^submap%[([^%]]+)%],%s*(.+)$")
+  if prefix ~= nil then
+    submap = trim(prefix)
+    raw = trim(rest)
+  end
+  local parts = {}
+  for part in raw:gmatch("[^+]+") do
+    local cleaned = trim(part)
+    if cleaned ~= "" then table.insert(parts, cleaned) end
+  end
+  if #parts == 0 then return nil, nil, nil end
+  local key = table.remove(parts)
+  local modifierParts = {}
+  for _, part in ipairs(parts) do
+    if lower(part) == "mod" then part = modKey end
+    table.insert(modifierParts, part)
+  end
+  return submap, normalizeModifiers(table.concat(modifierParts, " "), {}), key
+end
+
+local function parseUmbrielBindValue(rawValue)
+  local value = trim(rawValue)
+  if value == "" then return nil, false end
+  if value:sub(1, 1) == "\"" or value:sub(1, 1) == "'" then
+    local action = trim(decodeTomlString(value))
+    if action == "unbind" then return nil, true end
+    return action, false
+  end
+  if value:sub(1, 1) == "{" then
+    local inner = trim(value:sub(2, -2))
+    local fields = {}
+    for _, part in ipairs(splitTomlTopLevel(inner, ",")) do
+      local key, fieldValue = splitTomlAssignment(part)
+      if key ~= nil and fieldValue ~= nil then
+        local fieldName = trim(decodeTomlString(key))
+        fields[fieldName] = trim(decodeTomlString(fieldValue))
+      end
+    end
+    local action = fields.action
+    if action == nil or action == "" then action = fields.release end
+    if action == nil or action == "" then return nil, false end
+    return trim(action), false
+  end
+  return nil, false
+end
+
+local function handleUmbrielTomlAssignment(state, activeSection, key, rawValue, line)
+  if activeSection == "include" or activeSection == "include.optional" then
+    local decodedKey = trim(decodeTomlString(key))
+    if decodedKey == "files" and rawValue:sub(1, 1) == "[" and rawValue:sub(-1) == "]" then
+      for _, element in ipairs(splitTomlTopLevel(rawValue:sub(2, -2), ",")) do
+        if element ~= "" then
+          local path = decodeTomlString(element)
+          if path ~= "" then
+            table.insert(state.result.includes, {
+              path = path,
+              optional = activeSection == "include.optional",
+              sourceLine = line,
+            })
+          end
+        end
+      end
+    end
+  elseif activeSection == "general" then
+    if trim(decodeTomlString(key)) == "mod_key" then
+      state.result.modKey = trim(decodeTomlString(rawValue))
+    end
+  elseif activeSection == "keybinds" then
+    local chord = trim(decodeTomlString(key))
+    local action, unbind = parseUmbrielBindValue(rawValue)
+    table.insert(state.result.keybinds, {
+      chord = chord,
+      action = action,
+      unbind = unbind,
+      sourceFile = state.sourceFile,
+      sourceLine = line,
+    })
+  end
+end
+
+local function newUmbrielTomlScanState(content, sourceFile)
+  return {
+    content = content,
+    sourceFile = sourceFile,
+    position = 1,
+    lineNumber = 0,
+    section = "",
+    pendingSection = nil,
+    pendingKey = nil,
+    pendingValue = nil,
+    pendingLine = 0,
+    result = { includes = {}, keybinds = {}, modKey = nil },
+    done = false,
+  }
+end
+
+local function processUmbrielTomlLine(state, rawLine)
+  local line = trim(stripTomlComment(rawLine))
+  if state.pendingKey ~= nil then
+    state.pendingValue = state.pendingValue .. "\n" .. line
+    if tomlValueComplete(state.pendingValue) then
+      handleUmbrielTomlAssignment(state, state.pendingSection, state.pendingKey, trim(state.pendingValue), state.pendingLine)
+      state.pendingSection = nil
+      state.pendingKey = nil
+      state.pendingValue = nil
+    end
+  elseif line ~= "" then
+    local header = line:match("^%[([^%[%]]+)%]$")
+    if header ~= nil then
+      state.section = trim(header)
+    elseif line:match("^%[%[") ~= nil then
+      state.section = ""
+    else
+      local key, value = splitTomlAssignment(line)
+      if key ~= nil and value ~= nil and value ~= "" then
+        if tomlValueComplete(value) then
+          handleUmbrielTomlAssignment(state, state.section, key, value, state.lineNumber)
+        else
+          state.pendingSection = state.section
+          state.pendingKey = key
+          state.pendingValue = value
+          state.pendingLine = state.lineNumber
+        end
+      end
+    end
+  end
+end
+
+local function umbrielTomlScanStep(state, budgetSeconds, maxLines)
+  if state.done then return true end
+  local started = budgetSeconds ~= nil and os.clock() or nil
+  local processed = 0
+  local content = state.content
+  while state.position <= #content do
+    local newline = content:find("\n", state.position, true)
+    local rawLine
+    if newline == nil then
+      rawLine = content:sub(state.position)
+      state.position = #content + 1
+    else
+      rawLine = content:sub(state.position, newline - 1)
+      state.position = newline + 1
+    end
+    if rawLine:sub(-1) == "\r" then
+      rawLine = rawLine:sub(1, -2)
+    end
+    state.lineNumber += 1
+    processUmbrielTomlLine(state, rawLine)
+    processed += 1
+    if started ~= nil then
+      if state.position > #content then
+        state.done = true
+        return true
+      end
+      if processed >= maxLines or os.clock() - started >= budgetSeconds then
+        return false
+      end
+    end
+  end
+  state.done = true
+  return true
+end
+
+local function parseUmbrielTomlFile(content, sourceFile)
+  local state = newUmbrielTomlScanState(content, sourceFile)
+  umbrielTomlScanStep(state, nil)
+  return state.result
+end
+
+local function parseUmbrielConfig(rootPath)
+  local root = normalizePath(expandEnvironment(rootPath))
+  local lastContext = nil
+  for _ = 1, 2 do
+    local context = {
+      bindings = {},
+      warnings = {},
+      visited = {},
+      fileCount = 0,
+      rootRead = false,
+      sources = {},
+      globs = {},
+    }
+    local entries = {}
+    local order = {}
+    local modKey = "Super"
+
+    local applyFile
+    applyFile = function(path, depth, optional)
+      if depth > MAX_PARSE_DEPTH then
+        table.insert(context.warnings, "Umbriel include depth exceeded at " .. path)
+        return
+      end
+      if context.fileCount >= MAX_PARSE_FILES then
+        table.insert(context.warnings, "Umbriel file limit reached at " .. path)
+        return
+      end
+      path = normalizePath(path)
+      if context.visited[path] then return end
+      context.visited[path] = true
+      context.fileCount += 1
+      local content, err = noctalia.readFile(path)
+      if content == nil then
+        if not optional then
+          table.insert(context.warnings, err or ("Could not read " .. path))
+        end
+        return
+      end
+      local info = noctalia.fileInfo(path)
+      if info ~= nil then
+        table.insert(context.sources, { path = path, size = info.size, mtime = info.mtime })
+      end
+      if path == root then context.rootRead = true end
+      local parsed = parseUmbrielTomlFile(content, path)
+      for _, include in ipairs(parsed.includes) do
+        applyFile(resolvePath(include.path, path), depth + 1, include.optional == true)
+      end
+      if parsed.modKey ~= nil and parsed.modKey ~= "" then
+        modKey = parsed.modKey
+      end
+      for _, entry in ipairs(parsed.keybinds) do
+        local key = lower(trim(entry.chord))
+        if entry.unbind then
+          entries[key] = nil
+        elseif entry.action ~= nil and entry.action ~= "" then
+          if entries[key] == nil then table.insert(order, key) end
+          entries[key] = entry
+        end
+      end
+    end
+
+    applyFile(root, 0, false)
+    if context.rootRead then
+      for _, cacheKey in ipairs(order) do
+        local entry = entries[cacheKey]
+        if entry ~= nil then
+          local submap, modifiers, key = parseUmbrielChord(entry.chord, modKey)
+          if key ~= nil and entry.action ~= nil and entry.action ~= "" then
+            addBinding(context.bindings, {
+              compositor = "umbriel",
+              bindingType = "bind",
+              modifiers = modifiers or {},
+              key = key,
+              action = entry.action,
+              description = "",
+              category = umbrielCategoryFor(entry.action, submap),
+              sourceFile = entry.sourceFile,
+              sourceLine = entry.sourceLine,
+              submap = submap or "",
+            })
+          end
+        end
+      end
+      return context
+    end
+    lastContext = context
+  end
+  noctalia.log("Keybind cheatsheet could not read " .. expandEnvironment(rootPath)
+    .. ": " .. table.concat(lastContext ~= nil and lastContext.warnings or {}, "; "))
+  return lastContext
+end
+
 local function extractLuaStringLiterals(expr)
   local literals = {}
   local index = 1
@@ -989,90 +1871,143 @@ end
 -- Hyprland configs are full of `exec_cmd("tool --flag")` lines whose
 -- description then never gets read (the bind lands in "Other").
 local function luaCommentStart(line)
+  -- find() jumps straight to the next quote, backslash or dash instead of
+  -- stepping character by character across every line of every Lua file.
   local quote = nil
   local i = 1
-  local n = #line
-  while i <= n do
-    local ch = line:sub(i, i)
+  while true do
     if quote ~= nil then
-      if ch == "\\" then
-        i += 1
-      elseif ch == quote then
+      local j = line:find(quote == '"' and '[\\"]' or "[\\']", i)
+      if j == nil then return nil end
+      if line:sub(j, j) == "\\" then
+        i = j + 2
+      else
         quote = nil
+        i = j + 1
       end
-    elseif ch == '"' or ch == "'" then
-      quote = ch
-    elseif ch == "-" and line:sub(i + 1, i + 1) == "-" then
-      return i
+    else
+      local j = line:find("[\"'%-]", i)
+      if j == nil then return nil end
+      local ch = line:sub(j, j)
+      if ch == "-" then
+        if line:sub(j + 1, j + 1) == "-" then return j end
+      else
+        quote = ch
+      end
+      i = j + 1
     end
-    i += 1
   end
-  return nil
+end
+
+-- Returns a module name only for statically resolvable require calls.
+-- Concatenated expressions like require("conf." .. variant .. ".x") used to
+-- queue the literal prefix as a bogus file and add a warning.
+local function staticRequireModule(code)
+  local requirePos = code:find("require", 1, true)
+  if requirePos == nil then return nil end
+  local tail = code:sub(requirePos)
+  local module = tail:match('require%s*%(%s*"([^"]+)"')
+    or tail:match("require%s*%(%s*'([^']+)'")
+    or tail:match('require%s+"([^"]+)"')
+    or tail:match("require%s+'([^']+)'")
+  if module == nil or module == "" or module:sub(-1) == "." then return nil end
+  if module:match("^[%w_][%w_%.%-]*$") == nil then return nil end
+  local quotePos = tail:find('"' .. module .. '"', 1, true)
+  local quoteLen = 2
+  if quotePos == nil then
+    quotePos = tail:find("'" .. module .. "'", 1, true)
+    if quotePos == nil then return nil end
+  end
+  local before = tail:sub(1, quotePos - 1):match("^(.-)%s*$") or ""
+  if before:sub(-2) == ".." then return nil end
+  local after = tail:sub(quotePos + #module + quoteLen):match("^%s*(.*)$") or ""
+  if after:sub(1, 2) == ".." then return nil end
+  return module
+end
+
+local function processHyprLuaLine(state, rawLine)
+  local commentIndex = luaCommentStart(rawLine)
+  if commentIndex ~= nil then
+    local categoryNumber, heading = rawLine:match("^%s*%-%-%s*(%d+)%.%s*(.-)%s*$")
+    if heading ~= nil and heading ~= "" then
+      state.category = heading
+      state.categoryOrder = tonumber(categoryNumber)
+    end
+  end
+
+  local code = rawLine
+  if commentIndex ~= nil then
+    code = rawLine:sub(1, commentIndex - 1)
+  end
+  local context = state.context
+
+  if code:find("require", 1, true) ~= nil then
+    local module = staticRequireModule(code)
+    if module ~= nil then
+      local modulePath = module:gsub("%.", "/") .. ".lua"
+      table.insert(state.includes, { path = pathJoin(context.luaRoot, modulePath), optional = false })
+    end
+  end
+
+  if code:find("desc", 1, true) ~= nil or state.pendingDescription then
+    local rhs = code:match('description%s*=%s*(.*)$') or code:match('desc%s*=%s*(.*)$')
+    if rhs ~= nil or state.pendingDescription then
+      local expr = rhs or code
+      local literals = extractLuaStringLiterals(expr)
+      local nonEmpty = {}
+      for _, str in ipairs(literals) do
+        local cleaned = trim(str)
+        if cleaned ~= "" then
+          table.insert(nonEmpty, str)
+        end
+      end
+
+      if #nonEmpty > 0 then
+        state.pendingDescription = false
+        local combined = table.concat(nonEmpty)
+        local hasConcat = code:find("..", 1, true) ~= nil or (rhs ~= nil and rhs:find("..", 1, true) ~= nil)
+        local kind = hasConcat and "prefix" or "exact"
+        local cat = state.category ~= "" and state.category or "Other"
+
+        table.insert(context.rules, { kind = kind, value = combined, category = cat, order = state.categoryOrder })
+        for _, piece in ipairs(nonEmpty) do
+          if piece ~= combined then
+            table.insert(context.rules, { kind = "exact", value = piece, category = cat, order = state.categoryOrder })
+          end
+        end
+      elseif rhs ~= nil and #literals == 0 then
+        state.pendingDescription = true
+      end
+    end
+  end
+end
+
+local function newHyprLuaScanState(content, sourceFile, context)
+  local skip = content:find("desc", 1, true) == nil
+    and content:find("require", 1, true) == nil
+    and content:find("--", 1, true) == nil
+  return {
+    content = content,
+    sourceFile = sourceFile,
+    context = context,
+    position = 1,
+    lineNumber = 0,
+    category = "",
+    categoryOrder = nil,
+    includes = {},
+    pendingDescription = false,
+    done = skip,
+  }
+end
+
+local function hyprLuaScanStep(state, budgetSeconds, maxLines)
+  return lineScanStep(state, processHyprLuaLine, budgetSeconds, maxLines)
 end
 
 local function scanHyprLuaContent(content, sourceFile, context)
-  local category = ""
-  local includes = {}
-  local pendingDescription = false
-
-  for rawLine in content:gmatch("[^\r\n]+") do
-    local commentIndex = luaCommentStart(rawLine)
-    if commentIndex ~= nil then
-      local heading = rawLine:match("^%s*%-%-%s*%d+%.%s*(.-)%s*$")
-      if heading ~= nil and heading ~= "" then
-        category = heading
-      end
-    end
-
-    local code = rawLine
-    if commentIndex ~= nil then
-      code = rawLine:sub(1, commentIndex - 1)
-    end
-
-    if code:find("require", 1, true) ~= nil then
-      local module = code:match('require%s*%(%s*"([^"]+)"')
-        or code:match("require%s*%(%s*'([^']+)'")
-        or code:match('require%s+"([^"]+)"')
-        or code:match("require%s+'([^']+)'")
-      if module ~= nil then
-        local modulePath = module:gsub("%.", "/") .. ".lua"
-        table.insert(includes, { path = pathJoin(context.luaRoot, modulePath), optional = false })
-      end
-    end
-
-    if code:find("desc", 1, true) ~= nil or pendingDescription then
-      local rhs = code:match('description%s*=%s*(.*)$') or code:match('desc%s*=%s*(.*)$')
-      if rhs ~= nil or pendingDescription then
-        local expr = rhs or code
-        local literals = extractLuaStringLiterals(expr)
-        local nonEmpty = {}
-        for _, str in ipairs(literals) do
-          local cleaned = trim(str)
-          if cleaned ~= "" then
-            table.insert(nonEmpty, str)
-          end
-        end
-
-        if #nonEmpty > 0 then
-          pendingDescription = false
-          local combined = table.concat(nonEmpty)
-          local hasConcat = code:find("..", 1, true) ~= nil or (rhs ~= nil and rhs:find("..", 1, true) ~= nil)
-          local kind = hasConcat and "prefix" or "exact"
-          local cat = category ~= "" and category or "Other"
-
-          table.insert(context.rules, { kind = kind, value = combined, category = cat })
-          for _, piece in ipairs(nonEmpty) do
-            if piece ~= combined then
-              table.insert(context.rules, { kind = "exact", value = piece, category = cat })
-            end
-          end
-        elseif rhs ~= nil and #literals == 0 then
-          pendingDescription = true
-        end
-      end
-    end
-  end
-  return includes
+  local state = newHyprLuaScanState(content, sourceFile, context)
+  hyprLuaScanStep(state, nil)
+  return state.includes
 end
 
 local function scanHyprLua(rootPath)
@@ -1124,19 +2059,19 @@ end
 local function categoryFromHyprRules(description, rules)
   for _, rule in ipairs(rules) do
     if rule.kind == "exact" and description == rule.value then
-      return rule.category
+      return rule.category, rule.order
     end
   end
   for _, rule in ipairs(rules) do
     if rule.kind == "prefix" and startsWith(description, rule.value) then
-      return rule.category
+      return rule.category, rule.order
     end
   end
-  return "Other"
+  return "Other", nil
 end
 
 local function modifiersFromMask(mask)
-  local result = {}
+  local present = {}
   local bits = {
     { 1, "SHIFT" },
     { 4, "CTRL" },
@@ -1149,8 +2084,12 @@ local function modifiersFromMask(mask)
   mask = tonumber(mask) or 0
   for _, entry in ipairs(bits) do
     if math.floor(mask / entry[1]) % 2 == 1 then
-      table.insert(result, entry[2])
+      present[entry[2]] = true
     end
+  end
+  local result = {}
+  for _, name in ipairs(MODIFIER_ORDER) do
+    if present[name] then table.insert(result, name) end
   end
   return result
 end
@@ -1196,7 +2135,13 @@ local function parseHyprJson(raw, rules)
   for _, entry in ipairs(decoded) do
     local binding = hyprBindingFromEntry(entry)
     if binding ~= nil then
-      binding.category = binding.description ~= "" and categoryFromHyprRules(binding.description, rules) or ""
+      if binding.description ~= "" then
+        local category, categoryOrder = categoryFromHyprRules(binding.description, rules)
+        binding.category = category
+        binding.categoryOrder = categoryOrder
+      else
+        binding.category = ""
+      end
       binding.baseCategory = binding.category
       table.insert(result, binding)
     end
@@ -1217,11 +2162,14 @@ local function detectCompositor()
   if desktop:find("mango", 1, true) ~= nil then return "mango" end
   if desktop:find("hyprland", 1, true) ~= nil then return "hyprland" end
   if desktop:find("niri", 1, true) ~= nil then return "niri" end
+  if desktop:find("umbriel", 1, true) ~= nil then return "umbriel" end
 
-  if noctalia.fileExists(noctalia.expandPath("~/.config/mango/config.conf")) then return "mango" end
+  if noctalia.fileExists(noctalia.expandPath("~/.config/mango/config.conf"))
+    or noctalia.fileExists(noctalia.expandPath("~/.config/mango/config.toml")) then return "mango" end
   if noctalia.fileExists(noctalia.expandPath("~/.config/hypr/hyprland.lua"))
     or noctalia.fileExists(noctalia.expandPath("~/.config/hypr/hyprland.conf")) then return "hyprland" end
   if noctalia.fileExists(noctalia.expandPath("~/.config/niri/config.kdl")) then return "niri" end
+  if noctalia.fileExists(noctalia.expandPath("~/.config/umbriel/config.toml")) then return "umbriel" end
   return nil
 end
 
@@ -1229,10 +2177,15 @@ local function currentRequest()
   local compositor = detectCompositor()
   if compositor == nil then return nil end
   if compositor == "mango" then
+    local root = normalizePath(expandEnvironment(configString("mango_config", "~/.config/mango/config.conf")))
+    if lower(root):sub(-5) == ".conf" and not noctalia.fileExists(root) then
+      local tomlRoot = root:sub(1, -6) .. ".toml"
+      if noctalia.fileExists(tomlRoot) then root = tomlRoot end
+    end
     return {
       compositor = compositor,
       parser = "mango",
-      root = normalizePath(expandEnvironment(configString("mango_config", "~/.config/mango/config.conf"))),
+      root = root,
     }
   end
   if compositor == "niri" then
@@ -1240,6 +2193,13 @@ local function currentRequest()
       compositor = compositor,
       parser = "niri",
       root = normalizePath(expandEnvironment(configString("niri_config", "~/.config/niri/config.kdl"))),
+    }
+  end
+  if compositor == "umbriel" then
+    return {
+      compositor = compositor,
+      parser = "umbriel",
+      root = normalizePath(expandEnvironment(configString("umbriel_config", "~/.config/umbriel/config.toml"))),
     }
   end
   if compositor == "hyprland" then
@@ -1289,6 +2249,7 @@ local function normalizedCache(decoded)
       action = item.action,
       description = type(item.description) == "string" and item.description or "",
       category = type(item.category) == "string" and item.category or "",
+      categoryOrder = tonumber(item.categoryOrder),
       sourceFile = type(item.sourceFile) == "string" and item.sourceFile or "",
       sourceLine = tonumber(item.sourceLine) or 0,
       submap = type(item.submap) == "string" and item.submap or "",
@@ -1340,6 +2301,7 @@ local function cachedBindingValue(binding)
     action = binding.action,
     description = binding.description,
     category = binding.baseCategory or binding.category,
+    categoryOrder = binding.categoryOrder,
     sourceFile = binding.sourceFile,
     sourceLine = binding.sourceLine,
     submap = binding.submap,
@@ -1686,6 +2648,8 @@ end
 -- no subprocesses, nothing runs while idle.
 local TOKENIZE_SLICE = 300 -- tokenizer iterations per budget window
 local WALK_SLICE = 150 -- tokens walked per budget window (binding conversion is the heavy half)
+local CONF_PARSE_SLICE_SECONDS = 0.004 -- wall-clock cap per line-scan step
+local CONF_PARSE_MAX_LINES = 200 -- also cap lines for fast CPUs with coarse clocks
 local parseJob = nil
 local parseStepCounter = 0
 
@@ -1771,11 +2735,147 @@ local function parseStepFile(job, entry)
   job.depth = entry.depth
 end
 
+local function startConfParse(generation, request, kind, retried)
+  parseJob = {
+    mode = "conf",
+    kind = kind,
+    generation = generation,
+    request = request,
+    context = newParseContext(),
+    queue = { { pattern = normalizePath(expandEnvironment(request.root)), depth = 0, optional = false, isRoot = true } },
+    retried = retried == true,
+  }
+  scheduleParseStep()
+end
+
+-- Process one queued pattern or file for Mango and Hyprland classic configs.
+-- Include entries are pushed in reverse so the LIFO queue keeps walkConfig's
+-- depth-first pre-order.
+local function confQueueEntry(job, entry)
+  local context = job.context
+  if entry.file == nil then
+    if entry.depth > MAX_PARSE_DEPTH then
+      table.insert(context.warnings, "Include depth exceeded at " .. entry.pattern)
+      return
+    end
+    if context.fileCount >= MAX_PARSE_FILES then
+      table.insert(context.warnings, "File limit reached at " .. entry.pattern)
+      return
+    end
+    local files = expandGlob(entry.pattern, context)
+    if #files == 0 then
+      if not entry.optional then
+        table.insert(context.warnings, "Could not read " .. entry.pattern)
+      end
+      return
+    end
+    for index = #files, 1, -1 do
+      table.insert(job.queue, {
+        file = normalizePath(files[index]),
+        depth = entry.depth,
+        optional = entry.optional,
+        isRoot = entry.isRoot,
+      })
+    end
+    return
+  end
+
+  local file = entry.file
+  if context.visited[file] or context.fileCount >= MAX_PARSE_FILES then
+    return
+  end
+  context.visited[file] = true
+  context.fileCount += 1
+  local content, err = noctalia.readFile(file)
+  if content == nil then
+    if not entry.optional then
+      table.insert(context.warnings, err or ("Could not read " .. file))
+    end
+    return
+  end
+  local info = noctalia.fileInfo(file)
+  if info ~= nil then
+    table.insert(context.sources, { path = file, size = info.size, mtime = info.mtime })
+  end
+  if entry.isRoot then
+    context.rootRead = true
+  end
+  if job.kind == "mango" then
+    if mangoConfigIsToml(file, content) then
+      job.tomlScan = newMangoTomlScanState(content, file, context)
+    else
+      job.lineScan = newMangoScan(content, file, context)
+    end
+  else
+    job.lineScan = newHyprConfScan(content, file, context)
+  end
+  job.file = file
+  job.depth = entry.depth
+end
+
+local function finishConfFile(job, includes)
+  local file = job.file
+  local depth = job.depth
+  job.lineScan = nil
+  job.tomlScan = nil
+  for index = #includes, 1, -1 do
+    local include = includes[index]
+    table.insert(job.queue, {
+      pattern = resolvePath(include.path, file),
+      depth = depth + 1,
+      optional = include.optional == true,
+      isRoot = false,
+    })
+  end
+end
+
+local function confParseStep(job)
+  local context = job.context
+  if job.tomlScan ~= nil then
+    if mangoTomlScanStep(job.tomlScan, CONF_PARSE_SLICE_SECONDS, CONF_PARSE_MAX_LINES) then
+      finishConfFile(job, job.tomlScan.includes)
+    end
+    scheduleParseStep()
+    return
+  end
+  if job.lineScan ~= nil then
+    local done
+    if job.kind == "mango" then
+      done = mangoScanStep(job.lineScan, CONF_PARSE_SLICE_SECONDS, CONF_PARSE_MAX_LINES)
+    else
+      done = hyprConfScanStep(job.lineScan, CONF_PARSE_SLICE_SECONDS, CONF_PARSE_MAX_LINES)
+    end
+    if done then
+      finishConfFile(job, job.lineScan.includes)
+    end
+    scheduleParseStep()
+    return
+  end
+
+  local entry = table.remove(job.queue)
+  if entry == nil then
+    if not context.rootRead and not job.retried then
+      -- Same second chance readConfig gave a transiently unreadable root.
+      startConfParse(job.generation, job.request, job.kind, true)
+      return
+    end
+    parseJob = nil
+    finishRefresh(job.generation, job.request, context.bindings, context.warnings, configReadError(context), context)
+    return
+  end
+  confQueueEntry(job, entry)
+  scheduleParseStep()
+end
+
 local function parseStep()
   local job = parseJob
   if job == nil then return end
   if job.generation ~= refreshGeneration then
     parseJob = nil
+    return
+  end
+  if job.mode == "conf" then
+    confParseStep(job)
     return
   end
   local context = job.context
@@ -1824,6 +2924,203 @@ end
 noctalia.state.watch(PARSE_STEP_KEY, function(value)
   if tonumber(value) ~= parseStepCounter then return end
   parseStep()
+end)
+
+-- Umbriel TOML parsing is staged across state-watch callbacks too: each file
+-- is read in one step, scanned in line slices, and its includes are applied
+-- depth-first before the including file's keybinds.
+local UMBRIEL_STEP_KEY = "keybind-cheatsheet.umbriel-step"
+local UMBRIEL_TOML_SLICE_SECONDS = 0.004
+local UMBRIEL_TOML_MAX_LINES = 200
+local umbrielJob = nil
+local umbrielStepCounter = 0
+
+local function scheduleUmbrielStep()
+  umbrielStepCounter += 1
+  noctalia.state.set(UMBRIEL_STEP_KEY, umbrielStepCounter)
+end
+
+local startUmbrielParse
+
+local function umbrielFrame(path, depth, optional, isRoot)
+  return {
+    path = normalizePath(path),
+    depth = depth,
+    optional = optional == true,
+    isRoot = isRoot == true,
+    stage = "load",
+  }
+end
+
+local function applyUmbrielEntry(job, entry)
+  local key = lower(trim(entry.chord))
+  if entry.unbind then
+    job.entries[key] = nil
+  elseif entry.action ~= nil and entry.action ~= "" then
+    if job.entries[key] == nil then table.insert(job.order, key) end
+    job.entries[key] = entry
+  end
+end
+
+local function finishUmbrielJob(job)
+  local context = job.context
+  if not context.rootRead and not job.retried then
+    startUmbrielParse(job.generation, job.request, true)
+    return
+  end
+  umbrielJob = nil
+  noctalia.state.set(UMBRIEL_STEP_KEY, nil)
+  if context.rootRead then
+    for _, cacheKey in ipairs(job.order) do
+      local entry = job.entries[cacheKey]
+      if entry ~= nil then
+        local submap, modifiers, key = parseUmbrielChord(entry.chord, job.modKey)
+        if key ~= nil and entry.action ~= nil and entry.action ~= "" then
+          addBinding(context.bindings, {
+            compositor = "umbriel",
+            bindingType = "bind",
+            modifiers = modifiers or {},
+            key = key,
+            action = entry.action,
+            description = "",
+            category = umbrielCategoryFor(entry.action, submap),
+            sourceFile = entry.sourceFile,
+            sourceLine = entry.sourceLine,
+            submap = submap or "",
+          })
+        end
+      end
+    end
+  else
+    noctalia.log("Keybind cheatsheet could not read " .. expandEnvironment(job.request.root)
+      .. ": " .. table.concat(context.warnings, "; "))
+  end
+  finishRefresh(job.generation, job.request, context.bindings, context.warnings, configReadError(context), context)
+end
+
+startUmbrielParse = function(generation, request, retried)
+  umbrielJob = {
+    generation = generation,
+    request = request,
+    root = normalizePath(expandEnvironment(request.root)),
+    retried = retried == true,
+    context = {
+      bindings = {},
+      warnings = {},
+      visited = {},
+      fileCount = 0,
+      rootRead = false,
+      sources = {},
+      globs = {},
+    },
+    entries = {},
+    order = {},
+    modKey = "Super",
+    frames = {},
+  }
+  table.insert(umbrielJob.frames, umbrielFrame(umbrielJob.root, 0, false, true))
+  scheduleUmbrielStep()
+end
+
+local function umbrielStep()
+  local job = umbrielJob
+  if job == nil then return end
+  if job.generation ~= refreshGeneration then
+    umbrielJob = nil
+    noctalia.state.set(UMBRIEL_STEP_KEY, nil)
+    return
+  end
+  local frames = job.frames
+  local frame = frames[#frames]
+  if frame == nil then
+    finishUmbrielJob(job)
+    return
+  end
+  local context = job.context
+
+  if frame.stage == "load" then
+    if frame.depth > MAX_PARSE_DEPTH then
+      table.insert(context.warnings, "Umbriel include depth exceeded at " .. frame.path)
+      table.remove(frames)
+      scheduleUmbrielStep()
+      return
+    end
+    if context.fileCount >= MAX_PARSE_FILES then
+      table.insert(context.warnings, "Umbriel file limit reached at " .. frame.path)
+      table.remove(frames)
+      scheduleUmbrielStep()
+      return
+    end
+    if context.visited[frame.path] then
+      table.remove(frames)
+      scheduleUmbrielStep()
+      return
+    end
+    context.visited[frame.path] = true
+    context.fileCount += 1
+    local content, err = noctalia.readFile(frame.path)
+    if content == nil then
+      if not frame.optional then
+        table.insert(context.warnings, err or ("Could not read " .. frame.path))
+      end
+      table.remove(frames)
+      scheduleUmbrielStep()
+      return
+    end
+    local info = noctalia.fileInfo(frame.path)
+    if info ~= nil then
+      table.insert(context.sources, { path = frame.path, size = info.size, mtime = info.mtime })
+    end
+    if frame.isRoot then context.rootRead = true end
+    frame.scan = newUmbrielTomlScanState(content, frame.path)
+    frame.stage = "scan"
+    scheduleUmbrielStep()
+    return
+  end
+
+  if frame.stage == "scan" then
+    if not umbrielTomlScanStep(frame.scan, UMBRIEL_TOML_SLICE_SECONDS, UMBRIEL_TOML_MAX_LINES) then
+      scheduleUmbrielStep()
+      return
+    end
+    frame.parsed = frame.scan.result
+    frame.scan = nil
+    frame.includeIndex = 1
+    frame.stage = "includes"
+    scheduleUmbrielStep()
+    return
+  end
+
+  if frame.stage == "includes" then
+    local includes = frame.parsed.includes
+    if frame.includeIndex <= #includes then
+      local include = includes[frame.includeIndex]
+      frame.includeIndex += 1
+      table.insert(frames, umbrielFrame(resolvePath(include.path, frame.path), frame.depth + 1, include.optional == true, false))
+    else
+      frame.stage = "apply"
+    end
+    scheduleUmbrielStep()
+    return
+  end
+
+  if frame.stage == "apply" then
+    local parsed = frame.parsed
+    if parsed.modKey ~= nil and parsed.modKey ~= "" then
+      job.modKey = parsed.modKey
+    end
+    for _, entry in ipairs(parsed.keybinds) do
+      applyUmbrielEntry(job, entry)
+    end
+    table.remove(frames)
+    scheduleUmbrielStep()
+    return
+  end
+end
+
+noctalia.state.watch(UMBRIEL_STEP_KEY, function(value)
+  if tonumber(value) ~= umbrielStepCounter then return end
+  umbrielStep()
 end)
 
 -- The Hyprland Lua refresh is staged across several state-watch callbacks:
@@ -1908,9 +3205,66 @@ local function hyprStep(value)
   end
 
   if job.phase == "scan" then
-    -- Whole-config scan gets its own budget window (this is what
-    -- blew up on large Lua configs in #606).
-    job.scan = scanHyprLua(job.request.root)
+    -- Scan one file or one line slice per budget window. Includes are pushed
+    -- in reverse onto a LIFO stack so traversal stays depth-first like the
+    -- synchronous scanHyprLua wrapper.
+    if job.scan == nil then
+      local root = normalizePath(expandEnvironment(job.request.root))
+      job.scan = {
+        bindings = {},
+        variables = {},
+        warnings = {},
+        visited = {},
+        fileCount = 0,
+        rootRead = false,
+        rules = {},
+        luaRoot = pathDirname(root),
+        sources = {},
+        globs = {},
+      }
+      job.scanQueue = { { path = root, depth = 0, isRoot = true } }
+    end
+    local scan = job.scan
+    if job.lineScan ~= nil then
+      if hyprLuaScanStep(job.lineScan, CONF_PARSE_SLICE_SECONDS, CONF_PARSE_MAX_LINES) then
+        local includes = job.lineScan.includes
+        local depth = job.scanDepth or 0
+        for index = #includes, 1, -1 do
+          table.insert(job.scanQueue, {
+            path = normalizePath(includes[index].path),
+            depth = depth + 1,
+            isRoot = false,
+          })
+        end
+        job.lineScan = nil
+      end
+      scheduleHyprStep(job)
+      return
+    end
+    local entry = table.remove(job.scanQueue)
+    if entry ~= nil then
+      local path = normalizePath(entry.path)
+      if entry.depth > MAX_PARSE_DEPTH or scan.fileCount >= MAX_PARSE_FILES then
+        table.insert(scan.warnings, "Lua include limit reached at " .. path)
+      elseif not scan.visited[path] then
+        scan.visited[path] = true
+        scan.fileCount += 1
+        local content, err = noctalia.readFile(path)
+        if content == nil then
+          table.insert(scan.warnings, err or ("Could not read " .. path))
+        else
+          local info = noctalia.fileInfo(path)
+          if info ~= nil then
+            table.insert(scan.sources, { path = path, size = info.size, mtime = info.mtime })
+          end
+          if entry.isRoot then scan.rootRead = true end
+          job.lineScan = newHyprLuaScanState(content, path, scan)
+          job.scanDepth = entry.depth
+        end
+      end
+      scheduleHyprStep(job)
+      return
+    end
     if job.error ~= nil then
       job.bindings = {}
       job.phase = "finish"
@@ -1929,7 +3283,9 @@ local function hyprStep(value)
     while job.index <= limit do
       local binding = bindings[job.index]
       if binding ~= nil and binding.description ~= "" then
-        binding.category = categoryFromHyprRules(binding.description, job.scan.rules)
+        local category, categoryOrder = categoryFromHyprRules(binding.description, job.scan.rules)
+        binding.category = category
+        binding.categoryOrder = categoryOrder
         binding.baseCategory = binding.category
       end
       job.index += 1
@@ -1978,15 +3334,15 @@ local function performRefresh(generation, request)
   if request == nil then
     finishRefresh(generation, { compositor = "", parser = "", root = "" }, {}, {}, tr("unsupported"), nil)
   elseif request.parser == "mango" then
-    local context = readConfig(request.root, parseMangoContent)
-    finishRefresh(generation, request, context.bindings, context.warnings, configReadError(context), context)
+    startConfParse(generation, request, "mango")
   elseif request.parser == "niri" then
     startNiriParse(generation, request)
   elseif request.parser == "hypr-lua" then
     refreshHyprLua(generation, request)
   elseif request.parser == "hypr-conf" then
-    local context = readConfig(request.root, parseHyprContent)
-    finishRefresh(generation, request, context.bindings, context.warnings, configReadError(context), context)
+    startConfParse(generation, request, "hypr")
+  elseif request.parser == "umbriel" then
+    startUmbrielParse(generation, request)
   else
     finishRefresh(generation, request, {}, {}, tr("unsupported"), nil)
   end
@@ -2057,7 +3413,7 @@ end
 -- The self-test runs one fixture case per SELF_TEST_STEP_KEY callback: all
 -- five in one budget window no longer fit on the instrumented runtime, even
 -- with byte-sized fixtures.
-local SELF_TEST_CASES = { "mango", "hypr_conf", "niri", "hypr_lua", "fcitx" }
+local SELF_TEST_CASES = { "mango", "mango_toml", "hypr_conf", "niri", "hypr_lua", "fcitx", "umbriel" }
 local selfTestJob = nil
 local selfTestStepCounter = 0
 
@@ -2069,12 +3425,16 @@ end
 local function selfTestCaseBindings(name, fixtureRoot)
   if name == "mango" then
     return walkConfig(fixtureRoot .. "/mango/main.conf", parseMangoContent).bindings
+  elseif name == "mango_toml" then
+    return walkConfig(fixtureRoot .. "/mango/toml/config.toml", parseMangoContent).bindings
   elseif name == "hypr_conf" then
     return walkConfig(fixtureRoot .. "/hypr/hyprland.conf", parseHyprContent).bindings
   elseif name == "niri" then
     return niriEffectiveBindings(walkConfig(fixtureRoot .. "/niri/config.kdl", parseNiriContent).bindings)
   elseif name == "fcitx" then
     return fcitxBindings(fixtureRoot .. "/fcitx")
+  elseif name == "umbriel" then
+    return parseUmbrielConfig(fixtureRoot .. "/umbriel/config.toml").bindings
   else
     local scan = scanHyprLua(fixtureRoot .. "/hypr/hyprland.lua")
     local raw = noctalia.readFile(fixtureRoot .. "/hypr/binds.json") or "[]"
@@ -2115,7 +3475,7 @@ local function selfTestStep()
     table.insert(keys, binding.key)
     table.insert(
       categories,
-      binding.description == "" and tr("without_description")
+      binding.description == "" and binding.compositor ~= "umbriel" and tr("without_description")
         or (binding.category ~= "" and binding.category or tr("other"))
     )
   end
@@ -2212,4 +3572,7 @@ return {
   runSelfTest = runSelfTest,
   snapshotKey = SNAPSHOT_KEY,
   refreshRequestKey = REFRESH_REQUEST_KEY,
+  parseUmbrielConfig = parseUmbrielConfig,
+  umbrielCategoryFor = umbrielCategoryFor,
+  parseMangoTomlContent = parseMangoTomlContent,
 }
