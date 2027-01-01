@@ -297,6 +297,7 @@ class FlexaBackend:
         self._load_session()
         self._last_state: dict = {}
         self.mpris = FlexaMpris(lambda: self._last_state, self.handle_command)
+        self.mpris_enabled = False
 
     def _load_json(self, path: Path, default):
         try:
@@ -456,12 +457,13 @@ class FlexaBackend:
         """Start mpv, command socket server, MPRIS bridge, and emit ready notification."""
         self.acquire_instance_lock()
         self._ensure_mpv()
-        self.mpris.start()
         ready_ev = threading.Event()
         threading.Thread(target=self._serve_cmd_socket, args=(ready_ev,), daemon=True).start()
         ready_ev.wait(timeout=2.0)
         emit({"type": "ready", "sock": str(self.cmd_sock_path)})
         cfg = self._load_json(self.startup_cfg_path, None)
+        if isinstance(cfg, dict):
+            self._set_mpris_enabled(bool(cfg.get("enableMpris", False)))
         if isinstance(cfg, dict) and "dir" in cfg:
             self.scan(
                 str(cfg.get("dir", "")),
@@ -1155,9 +1157,22 @@ class FlexaBackend:
             self.emit_view()
         self.emit_state()
 
+    def _set_mpris_enabled(self, enabled: bool) -> None:
+        enabled = bool(enabled)
+        if enabled == self.mpris_enabled:
+            return
+        if enabled:
+            self.mpris.start()
+            self.mpris.update(self._last_state)
+        else:
+            self.mpris.shutdown()
+        self.mpris_enabled = enabled
+
     def handle_command(self, cmd: dict) -> None:
         action = cmd.get("action")
-        if action == "scan":
+        if action == "mpris-set":
+            self._set_mpris_enabled(bool(cmd.get("enabled", False)))
+        elif action == "scan":
             self.scan(
                 str(cmd.get("dir", "")),
                 bool(cmd.get("recursive", True)),

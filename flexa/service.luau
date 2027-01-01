@@ -27,6 +27,7 @@ local function readSettings()
 		defaultVolume = tonumber(noctalia.getConfig("defaultVolume")) or 80,
 		rememberLastTrack = noctalia.getConfig("rememberLastTrack") ~= false,
 		extractArtwork = noctalia.getConfig("extractArtwork") ~= false,
+		enableMpris = noctalia.getConfig("enableMpris") == true,
 	}
 end
 
@@ -37,6 +38,7 @@ local function writeStartupConfig(cfg)
 		extractArtwork = cfg.extractArtwork,
 		defaultVolume = cfg.defaultVolume,
 		remember = cfg.rememberLastTrack,
+		enableMpris = cfg.enableMpris,
 	}
 	local encoded, err = noctalia.json.encode(payload)
 	if encoded then
@@ -80,6 +82,7 @@ local function triggerScan()
 		extractArtwork = cfg.extractArtwork,
 		defaultVolume = cfg.defaultVolume,
 		remember = cfg.rememberLastTrack,
+		enableMpris = cfg.enableMpris,
 	})
 end
 
@@ -166,7 +169,10 @@ end)
 
 function onConfigChanged()
 	noctalia.state.set("configRev", noctalia.nowMs())
-	triggerScan()
+	local cfg = readSettings()
+	writeStartupConfig(cfg)
+	-- Changing only MPRIS membership is D-Bus work; it must not rescan the library.
+	sendBackend({ action = "mpris-set", enabled = cfg.enableMpris })
 end
 
 function onIpc(event: string, payload: string?)

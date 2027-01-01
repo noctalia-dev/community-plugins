@@ -46,6 +46,7 @@ Inside the panel, search across tracks, artists, and folders, browse by subfolde
 | `defaultVolume` | `int` | `80` | Initial volume (`0`–`100%`) used when no saved session volume exists. |
 | `rememberLastTrack` | `bool` | `true` | Restore the last played track, volume, shuffle, and repeat mode on startup. |
 | `extractArtwork` | `bool` | `true` | Cache embedded album artwork into the plugin data directory using `ffmpeg`. |
+| `enableMpris` | `bool` | `false` | Publish Flexa over MPRIS2 for Noctalia media keys, the media card, and `playerctl`. |
 | `showBarControls` | `bool` | `false` | Show inline play/pause and next-track buttons inside the bar widget. |
 | `showBarTitle` | `bool` | `false` | Display the current track title next to the Flexa icon in the bar. |
 | `showBarArtwork` | `bool` | `false` | Replace the bar music icon with the current track's album art when playing. |
@@ -71,7 +72,7 @@ noctalia msg plugin nirikshak01/flexa:service all stop
 
 ## MPRIS
 
-Flexa publishes an MPRIS2 player (`org.mpris.MediaPlayer2.Flexa`) so Noctalia's media keys and OSD (`noctalia msg media ...`), `playerctl`, and other MPRIS clients can control playback:
+When **Enable MPRIS integration** (`enableMpris`) is turned on, Flexa publishes an MPRIS2 player (`org.mpris.MediaPlayer2.Flexa`) so Noctalia's media keys and OSD (`noctalia msg media ...`), `playerctl`, and other MPRIS clients can control playback. It is disabled by default to preserve Flexa's original behavior and avoid competing with other active media players.
 
 ```sh
 playerctl -p Flexa play-pause

@@ -246,6 +246,7 @@ if MPRIS_AVAILABLE:
             self._bus_name: dbus.service.BusName | None = None
             self._loop: GLib.MainLoop | None = None
             self._thread: threading.Thread | None = None
+            self._ready = threading.Event()
             self._stopping = False
 
         @property
@@ -256,8 +257,10 @@ if MPRIS_AVAILABLE:
             if self._thread and self._thread.is_alive():
                 return
             self._stopping = False
+            self._ready.clear()
             self._thread = threading.Thread(target=self._run, name="flexa-mpris", daemon=True)
             self._thread.start()
+            self._ready.wait(timeout=2.0)
 
         def _run(self) -> None:
             try:
@@ -273,10 +276,12 @@ if MPRIS_AVAILABLE:
                     return
                 self._obj = MprisObject(self._bus, self)
                 GLib.idle_add(self._publish, dict(self._get_state() or {}))
+                self._ready.set()
                 self._loop.run()
             except Exception as exc:
                 logging.warning("flexa-mpris: MPRIS unavailable: %s", exc)
             finally:
+                self._ready.set()
                 self._obj = None
                 self._bus_name = None
                 self._bus = None
@@ -287,6 +292,10 @@ if MPRIS_AVAILABLE:
             if self._loop and self._thread and self._thread.is_alive():
                 self._loop.quit()
                 self._thread.join(timeout=1.0)
+            self._thread = None
+            self._loop = None
+            self._obj = None
+            self._last_player_props = {}
 
         def update(self, state: dict[str, Any]) -> None:
             """Call from any thread with a fresh Flexa state snapshot."""

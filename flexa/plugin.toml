@@ -67,6 +67,13 @@ type = "bool"
 default = true
 
 [[setting]]
+key = "enableMpris"
+label_key = "settings.enable-mpris.label"
+description_key = "settings.enable-mpris.description"
+type = "bool"
+default = false
+
+[[setting]]
 key = "showBarControls"
 label_key = "settings.show-bar-controls.label"
 description_key = "settings.show-bar-controls.description"
