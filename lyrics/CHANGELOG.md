@@ -9,7 +9,7 @@
 - Auto source priority now makes two passes: first the first word-synced result anywhere in the priority list, then the first line-synced result, then plain lyrics.
 - Karaoke highlight now uses a smooth Sonora-style horizontal gradient sweep across characters (enabled by default) instead of switching each letter solid.
 - LRCLIB now reads `lyricsfile` word timings when present (with drift check against line LRC), matching Sonora's word-synced LRCLIB playback.
-- Filter NetEase YRC title lines and singer role labels such as `J Balvin：` so duet metadata is not shown as lyrics.
+- Filter NetEase YRC title lines and singer role labels such as `J Balvin：` behind a new `filter_role_labels` setting (default on; disable to keep lyrics ending in a colon such as `他说：`).
 
 ## 1.8.1
 

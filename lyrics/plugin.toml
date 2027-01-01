@@ -226,6 +226,13 @@ min = -10000
 max = 10000
 
 [[setting]]
+key = "filter_role_labels"
+type = "bool"
+label_key = "settings.filter_role_labels.label"
+description_key = "settings.filter_role_labels.description"
+default = true
+
+[[setting]]
 key = "poll_interval_ms"
 type = "int"
 label_key = "settings.poll_interval_ms.label"

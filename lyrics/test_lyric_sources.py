@@ -350,6 +350,28 @@ class MetadataFilterTest(unittest.TestCase):
             ["Ahora quiere volver", "Qué pretendes"],
         )
 
+    def test_role_label_filter_can_be_disabled(self):
+        payload = {"yrc": {"lyric": (
+            "[3151,503](3151,151,0)J (3302,202,0)Balvin(3504,150,0)：\n"
+            "[4000,500](4000,500,0)他说：\n"
+            "[5000,500](5000,500,0)Because:"
+        )}}
+        try:
+            filtered, _ = lyric_sources.provider_lines_with_format(
+                payload, "netease", {"filter_role_labels": True}
+            )
+            self.assertEqual(filtered, [])
+
+            kept, _ = lyric_sources.provider_lines_with_format(
+                payload, "netease", {"filter_role_labels": False}
+            )
+            self.assertEqual(
+                [item["text"] for item in kept],
+                ["J Balvin：", "他说：", "Because:"],
+            )
+        finally:
+            lyric_sources.set_filter_options({})
+
     def test_net_ease_lrc_fallback_is_used_when_yrc_is_absent(self):
         payload = {
             "lrc": {"lyric": "[00:01.00]第一句\n[00:03.00]第二句"},

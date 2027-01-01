@@ -192,6 +192,10 @@
       "description": "When a line has no word timings, use the previous behavior: fill it character by character over the line duration instead of highlighting the whole line at once.",
       "label": "Force karaoke without word timing"
     },
+    "filter_role_labels": {
+      "description": "Hide NetEase YRC title lines and singer-only lines ending in a colon (for example \"J Balvin：\"). Disable to keep colon-ending lyrics such as \"他说：\".",
+      "label": "Filter singer role labels"
+    },
     "format_priority": {
       "description": "Format IDs tried from highest to lowest within one source: yrc, qrc, krc, ttml, richsync, syllables, enhanced_lrc, lrc, plain. A source only tries formats it can decode.",
       "label": "Lyric format priority"

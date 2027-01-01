@@ -127,6 +127,18 @@ INSTRUMENTAL_LINE = re.compile(
 )
 DECORATIVE_LINE = re.compile(r"^[\s♪♫♬~～\-—…·.。,，、!！?？;；:：'\"“”‘’()（）\[\]【】]*$")
 ROLE_LABEL = re.compile(r"^[^:：,，。.!！?？;；\n]{1,40}[:：]$")
+FILTER_ROLE_LABELS = True
+
+
+def set_filter_options(options):
+    global FILTER_ROLE_LABELS
+    value = options.get("filter_role_labels") if isinstance(options, dict) else None
+    if value is None:
+        FILTER_ROLE_LABELS = True
+    elif isinstance(value, str):
+        FILTER_ROLE_LABELS = value.strip().lower() not in ("0", "false", "off", "no")
+    else:
+        FILTER_ROLE_LABELS = bool(value)
 
 
 def empty(source, *diag):
@@ -157,7 +169,7 @@ def is_metadata_line(text):
         return False
     if DECORATIVE_LINE.match(value) or INSTRUMENTAL_LINE.match(value):
         return True
-    if ROLE_LABEL.match(value):
+    if FILTER_ROLE_LABELS and ROLE_LABEL.match(value):
         return True
     return METADATA_LINE.match(value) is not None
 
@@ -451,12 +463,16 @@ def parse_lrc(text):
                         chars.append(word_start + offset + (index * word_duration // max(1, len(word))))
                 if clean_text(content):
                     visible = clean_text(content)
-                    if not is_metadata_line(visible) and not (start + offset <= 1000 and " - " in visible):
+                    if not is_metadata_line(visible) and not (
+                        FILTER_ROLE_LABELS and start + offset <= 1000 and " - " in visible
+                    ):
                         result.append(line(start + offset, duration, content, chars=chars))
                     continue
             if clean_text(body):
                 visible = clean_text(body)
-                if not is_metadata_line(visible) and not (start + offset <= 1000 and " - " in visible):
+                if not is_metadata_line(visible) and not (
+                    FILTER_ROLE_LABELS and start + offset <= 1000 and " - " in visible
+                ):
                     result.append(line(start + offset, duration, body))
             continue
         tags = list(TIME_TAG.finditer(raw))
@@ -469,7 +485,9 @@ def parse_lrc(text):
             continue
         for tag in tags:
             start = timestamp_ms(tag.group(1), tag.group(2)) + offset
-            if is_metadata_line(visible) or (start <= 1000 and " - " in visible):
+            if is_metadata_line(visible) or (
+                FILTER_ROLE_LABELS and start <= 1000 and " - " in visible
+            ):
                 continue
             chars = []
             if enhanced:
@@ -1192,6 +1210,7 @@ def success(source, lines, diag, total=0, cover="", format="lrc"):
 
 
 def adapter_lrclib(track, credentials, options):
+    set_filter_options(options)
     source = "lrclib"
     params = {"track_name": track.get("title", ""), "artist_name": track.get("artist", "")}
     if track.get("album"):
@@ -1261,6 +1280,7 @@ def extract_source_lines(payload, source, format_name):
 
 
 def provider_lines_with_format(payload, source, options=None):
+    set_filter_options(options)
     lines = []
     chosen = "plain"
     for format_name in source_format_order(source, options):
@@ -1334,6 +1354,7 @@ def catalogue_candidates(songs, source, track):
 
 
 def adapter_catalogue(track, source, options=None):
+    set_filter_options(options)
     options = options if isinstance(options, dict) else {}
     client = CatalogueClient(request_json, source)
     requested_id = clean_text(options.get("lyrics_candidate_id"))
@@ -1634,6 +1655,7 @@ def adapter_kugou(track, credentials, options):
         return empty(source, "kugou: requested lyrics unavailable")
     return empty(source, "kugou: lyrics unavailable")
 def adapter_qishui(track, credentials, options):
+    set_filter_options(options)
     source = "qishui"
     template = clean_text(credentials.get("qishui_api_url"))
     if not template:
@@ -1670,6 +1692,7 @@ def spotify_token(credentials):
 
 
 def adapter_spotify(track, credentials, options):
+    set_filter_options(options)
     source = "spotify"
     token = spotify_token(credentials)
     if not token:
@@ -1699,6 +1722,7 @@ def adapter_spotify(track, credentials, options):
 
 
 def adapter_apple_music(track, credentials, options):
+    set_filter_options(options)
     source = "apple_music"
     developer = clean_text(credentials.get("apple_developer_token"))
     if not developer:
@@ -1745,6 +1769,7 @@ def adapter_apple_music(track, credentials, options):
 
 
 def adapter_musixmatch(track, credentials, options):
+    set_filter_options(options)
     source = "musixmatch"
     token = clean_text(credentials.get("musixmatch_token"))
     if not token:
@@ -1911,6 +1936,7 @@ def lrc_red_search(track, headers):
 
 
 def adapter_lrc_red(track, credentials, options):
+    set_filter_options(options)
     source = "lrc_red"
     options = options if isinstance(options, dict) else {}
     headers = lrc_red_headers()
@@ -2088,6 +2114,7 @@ def unison_lyrics(data):
 
 
 def adapter_unison(track, credentials, options):
+    set_filter_options(options)
     source = "unison"
     options = options if isinstance(options, dict) else {}
     requested_id = clean_text(options.get("lyrics_candidate_id"))
@@ -2190,6 +2217,7 @@ def main():
                     track = request.get("track") if isinstance(request.get("track"), dict) else {}
                     credentials = request.get("credentials") if isinstance(request.get("credentials"), dict) else {}
                     options = request.get("options") if isinstance(request.get("options"), dict) else {}
+                    set_filter_options(options)
                     adapter = ADAPTERS.get(source)
                     if not adapter:
                         response = empty(source, "request: unknown source")

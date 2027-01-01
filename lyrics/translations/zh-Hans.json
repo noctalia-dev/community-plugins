@@ -192,6 +192,10 @@
       "description": "当某行没有逐字时间时，恢复旧行为：按行时长把高亮均匀分配到每个字，而不是整行同时高亮。",
       "label": "无逐字时强制逐字"
     },
+    "filter_role_labels": {
+      "description": "隐藏网易云 YRC 的歌名行以及仅以歌手名加冒号结尾的行（例如“J Balvin：”）。关闭后可保留“他说：”这类正常歌词行。",
+      "label": "过滤歌手角色行"
+    },
     "format_priority": {
       "description": "同一词源内按从高到低尝试的格式：yrc、qrc、krc、ttml、richsync、syllables、enhanced_lrc、lrc、plain；词源只会尝试它能解析的格式。",
       "label": "歌词格式优先级"

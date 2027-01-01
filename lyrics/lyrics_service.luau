@@ -61,6 +61,9 @@ local autoSourceRouting = true
 local customUrl = noctalia.getConfig("custom_url") or ""
 local customJsonField = noctalia.getConfig("custom_json_field") or "syncedLyrics"
 local pollIntervalMs = tonumber(noctalia.getConfig("poll_interval_ms")) or 500
+local filterRoleLabels = true
+local filterRoleConfig = noctalia.getConfig("filter_role_labels")
+if filterRoleConfig ~= nil then filterRoleLabels = filterRoleConfig == true end
 local lyricsOffsetMs = tonumber(noctalia.getConfig("lyrics_offset_ms")) or 0
 local currentLyricsOffsetMs = 0
 local lyricsStatus = "idle"
@@ -496,7 +499,7 @@ local function isMetadataLine(text)
   local value = tostring(text or ""):gsub("^%s+", ""):gsub("%s+$", "")
   if value == "" then return false end
   if value:match("^[%s♪♫♬~～%-—…·.。,，、!！?？;；:：'\"“”‘’%(%)%[%]【】]*$") then return true end
-  if value:match("[:：]$") and #value <= 41 then
+  if filterRoleLabels and value:match("[:：]$") and #value <= 41 then
     local prefix = value:sub(1, #value - 1):gsub("%s+$", "")
     if prefix ~= "" and not prefix:find("[%,，。%.!！%?？;；]") then return true end
   end
@@ -560,7 +563,7 @@ local function parseLRC(lrcText)
       local ms = math.floor(tonumber(mins) * 60000 + tonumber(secs) * 1000)
       local text = line:gsub(LRC_TIME_GLOBAL, ""):gsub("^%s+", ""):gsub("%s+$", "")
       if text ~= "" and not isMetadataLine(text)
-        and not (ms <= 1000 and text:find(" - ", 1, true)) then
+        and not (filterRoleLabels and ms <= 1000 and text:find(" - ", 1, true)) then
         lines[#lines + 1] = { time = ms, text = text }
       end
     end
@@ -1210,6 +1213,7 @@ local function fetchLyricsNetEase(track, embeddedLyrics, requestedCandidateId, r
       collect_candidates = candidateMode ~= "best",
       format_priority = formatPriority,
       source_format_priority = sourceFormatPriority,
+      filter_role_labels = filterRoleLabels,
     },
   }
 
@@ -1622,6 +1626,8 @@ function onConfigChanged()
   local nextSources = noctalia.getConfig("lyrics_sources") or lyricsSources
   local nextPollInterval = tonumber(noctalia.getConfig("poll_interval_ms")) or 500
   local nextOffset = tonumber(noctalia.getConfig("lyrics_offset_ms")) or 0
+  local nextFilterRoleLabels = noctalia.getConfig("filter_role_labels")
+  if nextFilterRoleLabels == nil then nextFilterRoleLabels = true end
   local nextFormatPriority = normalizeFormatPriority(noctalia.getConfig("format_priority"))
   local nextSourceFormatPriority = normalizeSourceFormatPriority(noctalia.getConfig("source_format_priority"))
   local nextAutoSourceRouting = noctalia.getConfig("auto_source_routing")
@@ -1650,6 +1656,7 @@ function onConfigChanged()
     or table.concat(nextSources, "\n") ~= table.concat(lyricsSources, "\n")
     or nextCredentialSignature ~= credentialSignature
     or priorityChanged or candidateModeChanged
+    or nextFilterRoleLabels ~= filterRoleLabels
   local playersChanged = table.concat(nextAllowlist, "\n") ~= table.concat(playerAllowlist, "\n")
     or table.concat(nextBlocklist, "\n") ~= table.concat(playerBlocklist, "\n")
   offlineMode = nextOffline
@@ -1659,6 +1666,7 @@ function onConfigChanged()
   customJsonField = nextField
   lyricsSources = nextSources
   pollIntervalMs = math.max(100, nextPollInterval)
+  filterRoleLabels = nextFilterRoleLabels
   lyricsOffsetMs = nextOffset
   publishPlaybackOffset()
   formatPriority = nextFormatPriority
