@@ -163,8 +163,18 @@ function M.hero(text, glyph, handler)
     glyph = glyph,
     variant = "primary",
     controlSize = "lg",
+    flexGrow = 1,
     onClick = handler,
   })
+end
+
+-- Three equal-width entry points sharing one line at the top of the panel.
+function M.actions(entries)
+  local buttons = {}
+  for _, entry in ipairs(entries) do
+    table.insert(buttons, M.hero(entry.text, entry.glyph, entry.handler))
+  end
+  return ui.row({ gap = 8 }, buttons)
 end
 
 function M.message(text)

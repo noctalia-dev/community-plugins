@@ -10,7 +10,7 @@ includes: a change applies live and is already persistent, with nothing to save.
 | Field | Value |
 | --- | --- |
 | ID | `prponkshe/umbriel-displays` |
-| Entries | Bar widget: `bar`; panels: `panel`, `arrange`, `advanced`; service: `watchdog` |
+| Entries | Bar widget: `bar`; panels: `panel`, `arrange`, `advanced`, `presets`; service: `watchdog` |
 
 ## Requirements
 
@@ -35,6 +35,7 @@ enabled = ["prponkshe/umbriel-displays"]
 
 [plugin_settings."prponkshe/umbriel-displays"]
 outputs_path = "~/.config/umbriel/outputs.toml"   # the default; change to move the file
+presets_dir = "~/.config/umbriel/outputs-presets" # saved layouts for the presets panel
 ```
 
 **2.** Paste this into `~/.config/umbriel/config.toml`:
@@ -81,6 +82,7 @@ on right click. Both panels also answer IPC:
 noctalia msg panel-toggle prponkshe/umbriel-displays:panel
 noctalia msg panel-toggle prponkshe/umbriel-displays:arrange
 noctalia msg panel-toggle prponkshe/umbriel-displays:advanced
+noctalia msg panel-toggle prponkshe/umbriel-displays:presets
 ```
 
 **`panel`** lists the connected displays as tiles. Picking one shows its make and
@@ -94,6 +96,13 @@ workspace inventory and axis, and the initial scrolling column width. The
 header back button or Escape returns to the main panel, as it does from the
 arrangement. Changing rotation repacks adjacent displays using their new
 logical width and height, so they remain edge to edge.
+
+**`presets`** lists the saved layouts in `presets_dir` and marks the one whose
+contents match the live outputs file. Clicking a preset validates it, writes it
+in place to `outputs_path` and asks Umbriel to reload. The save row at the
+bottom stores the current outputs file verbatim as `<name>.toml`, creating the
+directory if needed. The header back button or Escape returns to the main
+panel.
 
 **`arrange`** draws each enabled display to scale and in its current orientation
 (e.g., a display rotated 90° appears portrait). Drag one onto:
@@ -112,14 +121,16 @@ however many there are, rather than the window growing.
 | Setting | Type | Default | Description |
 | --- | --- | --- | --- |
 | `outputs_path` | `string` | `~/.config/umbriel/outputs.toml` | The file the plugin writes `[output.*]` sections into. It must be listed in the Umbriel config's `[include] files`. |
+| `presets_dir` | `folder` | `~/.config/umbriel/outputs-presets` | Folder holding one `<name>.toml` per saved display layout. |
 | `glyph` | `glyph` | `device-desktop` | Icon for the bar widget. |
 
 ## Notes
 
-- **Files written.** Panel edits and watchdog recovery write the file named by
-  `outputs_path`. It is the sole source of display settings; the plugin does not
-  create runtime overrides. Sections are rewritten in place, and keys the plugin
-  does not manage are preserved.
+- **Files written.** Panel edits, preset loads and watchdog recovery write the
+  file named by `outputs_path`. It is the sole source of display settings; the
+  plugin does not create runtime overrides. Sections are rewritten in place, and
+  keys the plugin does not manage are preserved. Saving a preset writes a
+  verbatim copy of that file to `presets_dir/<name>.toml`.
 - **Keyed to the display, not the port.** A section is named
   `<make> <model> <serial>`, with `Unknown` filling any field the display leaves
   blank, which is the form Umbriel matches. Settings then follow the monitor
@@ -131,12 +142,17 @@ however many there are, rather than the window growing.
   its settings.
 - **Processes spawned.** `umbriel outputs --json` on panel open, on Refresh,
   at service startup, on hotplug and on resume, and `umbriel config validate`
-  once per change. There is no
+  once per change or preset load. There is no
   polling and no network access. Queries execute the CLI directly without a
   shell. All changes are validated and applied through `outputs_path`.
+- **Preset files.** Presets are `<name>.toml` snapshots of the outputs file, the
+  same format used by `mon` and the monitor-setups plugin, so one directory can
+  be shared between them.
 - **Nothing lands unvalidated.** A change is written to a candidate file beside
   the target and handed to `umbriel config validate` first; only a config the
-  running compositor accepts is renamed into place. A key your Umbriel is too
+  running compositor accepts is renamed into place. A preset is validated the
+  same way from `pluginDataDir()` before its content is written in place to
+  `outputs_path`. A key your Umbriel is too
   old for is named back to you and the live file is left alone, so the plugin
   stays usable on an older build than the one it was written against.
 - **Never dark.** The `watchdog` service takes `onOutputsChanged`. If connected
