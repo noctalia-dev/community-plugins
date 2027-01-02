@@ -14,7 +14,7 @@ under a » button instead of being cut off.
 | --- | --- |
 | ID | `amancode22/global-menu` |
 | Version | `2.0.0` (plugin API `42`) |
-| Entries | Bar widget: `menubar`; panel: `menu`; launcher providers: `hud`, `menu-hud`; service: `service` |
+| Entries | Bar widget: `menubar`; panel: `menu`; launcher providers: `hud`, `menu-hud`; layer: `shield`; service: `service` |
 | Launcher Prefix | `/hud`, `/menuhud` |
 | Translations | English (`en`), Turkish (`tr`) |
 

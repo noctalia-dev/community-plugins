@@ -169,7 +169,7 @@ local function buildTree()
         paddingH = 16,
         radius = getRadius(9),
         fill = "on_surface/0.12",
-        border = "outline/0.30",
+        border = "on_surface/0.22",
         borderWidth = 1,
         align = "center",
         onClick = function() requestCancel(snapshot) end,
@@ -190,7 +190,7 @@ local function buildTree()
         padding = pad,
         gap = compact and 8 or 18,
         fill = "surface",
-        border = "outline/0.35",
+        border = "on_surface/0.25",
         borderWidth = 1,
     }, {
         ui.row({ gap = 14, align = "center" }, {
