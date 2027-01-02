@@ -18,10 +18,17 @@ local MARK_FILL = "surface_container"
 local MARK_RADIUS = 4
 local MIN_BOX_W = 96
 local MIN_BOX_H = 58
+local DEFAULT_STEP = 10
+local STEP_CHOICES = { 1, 10, 100 }
 
 local opened = false
 local outputs = {}
 local rows = {}
+local free = false
+local selectedName = ""
+local step = DEFAULT_STEP
+local inputX = nil
+local inputY = nil
 local status = ""
 local statusIsError = false
 
@@ -41,6 +48,42 @@ local function offline()
   return list
 end
 
+local function active()
+  local list = {}
+  for _, output in ipairs(outputs) do
+    if output.enabled and output.currentMode ~= nil then
+      table.insert(list, output)
+    end
+  end
+  return list
+end
+
+local function selectedOutput()
+  for _, output in ipairs(active()) do
+    if output.name == selectedName then
+      return output
+    end
+  end
+  return nil
+end
+
+local function ensureSelection()
+  if not free or selectedOutput() ~= nil then
+    return
+  end
+  local list = active()
+  selectedName = list[1] ~= nil and list[1].name or ""
+  inputX, inputY = nil, nil
+end
+
+local function freePositions()
+  local places = {}
+  for _, output in ipairs(active()) do
+    places[output.name] = { x = output.x, y = output.y }
+  end
+  return places
+end
+
 local function load()
   displays.query(function(result)
     if result == nil then
@@ -50,6 +93,7 @@ local function load()
       outputs = result
       rows = displays.rows(outputs)
     end
+    inputX, inputY = nil, nil
     if opened then
       render()
     end
@@ -58,8 +102,9 @@ end
 
 -- A display dragged to the tray keeps its section, so its mode and scale come
 -- back with it.
-local function commit()
-  local sections, changed = displays.apply(outputs, rows)
+local function commit(places)
+  local sections, changed = displays.apply(outputs, places)
+  rows = displays.rows(outputs)
   if not changed then
     render()
     return
@@ -75,6 +120,47 @@ local function commit()
     end
     render()
   end)
+end
+
+local function validate(places, moved)
+  for _, name in ipairs(moved) do
+    local output = displays.findOutput(outputs, name)
+    local place = places[name]
+    if output ~= nil and place ~= nil then
+      local hit = displays.collision(outputs, output, place.x, place.y, places)
+      if hit ~= nil then
+        status, statusIsError = tr("status.overlap", { name = hit.name }), true
+        return false
+      end
+    end
+  end
+  return true
+end
+
+-- Reject overlapping candidates untouched; accepted ones are normalized and
+-- written through the ordinary validation path.
+local function accept(places, moved, onAccepted)
+  if not validate(places, moved) then
+    render()
+    return false
+  end
+  status, statusIsError = "", false
+  inputX, inputY = nil, nil
+  if onAccepted ~= nil then
+    onAccepted()
+  end
+  commit(displays.normalize(places))
+  return true
+end
+
+local function selectOutput(name)
+  if selectedName == name then
+    return
+  end
+  selectedName = name
+  inputX, inputY = nil, nil
+  status, statusIsError = "", false
+  render()
 end
 
 -- ── View ───────────────────────────────────────────────────────────────────
@@ -116,15 +202,11 @@ local function rowHeight(row, m)
   return math.floor(math.max(tallest * m.k, m.minH))
 end
 
-local function screen(output, m)
-  local w, h = displays.logicalSize(output)
-  -- Floored, so a row of rounded-up boxes can never total past the canvas.
-  local width = math.floor(math.max(w * m.k, m.minW))
-  local height = math.floor(math.max(h * m.k, m.minH))
-  local mode = output.currentMode
+local function tileLabels(output, width, height)
   local children = {
-    ui.label({ text = output.name, fontSize = 13, fontWeight = "bold", textAlign = "center" }),
+    ui.label({ text = output.name, fontSize = 13, fontWeight = "bold", textAlign = "center", maxLines = 1 }),
   }
+  local mode = output.currentMode
   -- A crowded canvas leaves room for the name and nothing else.
   if mode ~= nil and width >= 130 and height >= 52 then
     table.insert(children, ui.label({
@@ -132,6 +214,7 @@ local function screen(output, m)
       fontSize = 11,
       color = "on_surface_variant",
       textAlign = "center",
+      maxLines = 1,
     }))
   end
   if math.abs(output.scale - 1.0) > 0.001 and height >= 70 then
@@ -140,8 +223,18 @@ local function screen(output, m)
       fontSize = 10,
       color = "primary",
       textAlign = "center",
+      maxLines = 1,
     }))
   end
+  return children
+end
+
+local function screen(output, m)
+  local w, h = displays.logicalSize(output)
+  -- Floored, so a row of rounded-up boxes can never total past the canvas.
+  local width = math.floor(math.max(w * m.k, m.minW))
+  local height = math.floor(math.max(h * m.k, m.minH))
+  local children = tileLabels(output, width, height)
 
   local box = ui.dragSource({
     key = "screen-" .. output.name,
@@ -231,6 +324,120 @@ local function canvas()
   }, nodes)
 end
 
+local function freeScreen(output, width, height, selected)
+  local w, h = math.max(width, 1), math.max(height, 1)
+  return ui.column({
+    key = "tile-" .. output.name,
+    width = w,
+    height = h,
+    gap = 2,
+    align = "center",
+    justify = "center",
+    tooltip = output.description,
+    fill = selected and "surface_container" or "surface",
+    border = selected and "primary" or "outline_variant",
+    borderWidth = selected and 2 or 1,
+    radius = 8,
+    onClick = function()
+      selectOutput(output.name)
+    end,
+  }, tileLabels(output, w, h))
+end
+
+local function spacer(width, height)
+  return ui.box({ width = width, height = height })
+end
+
+local function drawBand(band, draw)
+  if band.rect then
+    return draw(band.rect)
+  end
+  local row = band.dir == "row"
+  local children, cursor = {}, row and band.x or band.y
+  for _, part in ipairs(band.parts) do
+    local lead = (row and part.x or part.y) - cursor
+    if lead > 0 then
+      table.insert(children, row and spacer(lead, 1) or spacer(1, lead))
+    end
+    local cross = row and (part.y - band.y) or (part.x - band.x)
+    local inner = drawBand(part, draw)
+    if cross > 0 then
+      inner = row and ui.column({ gap = 0, align = "start" }, { spacer(1, cross), inner })
+        or ui.row({ gap = 0, align = "start" }, { spacer(cross, 1), inner })
+    end
+    table.insert(children, inner)
+    cursor = row and (part.x + part.w) or (part.y + part.h)
+  end
+  if row then
+    return ui.row({ gap = 0, align = "start" }, children)
+  else
+    return ui.column({ gap = 0, align = "start" }, children)
+  end
+end
+
+local function scaled(rects, area)
+  local minX, minY, maxX, maxY = math.huge, math.huge, -math.huge, -math.huge
+  for _, r in ipairs(rects) do
+    minX, minY = math.min(minX, r.x), math.min(minY, r.y)
+    maxX, maxY = math.max(maxX, r.x + r.w), math.max(maxY, r.y + r.h)
+  end
+  local f = math.min(area.w / math.max(maxX - minX, 1), area.h / math.max(maxY - minY, 1))
+  local out = {}
+  for _, r in ipairs(rects) do
+    local x1, y1 = math.floor((r.x - minX) * f + 0.5), math.floor((r.y - minY) * f + 0.5)
+    local x2, y2 = math.floor((r.x + r.w - minX) * f + 0.5), math.floor((r.y + r.h - minY) * f + 0.5)
+    table.insert(out, { name = r.name, x = x1, y = y1, w = math.max(x2 - x1, 1), h = math.max(y2 - y1, 1) })
+  end
+  return out
+end
+
+local function freeCanvas()
+  local rects = {}
+  for _, output in ipairs(active()) do
+    local rect = displays.rect(output)
+    rect.name = output.name
+    table.insert(rects, rect)
+  end
+
+  local nodes = {}
+  if #rects > 0 then
+    local small = scaled(rects, { w = CANVAS_W, h = CANVAS_H })
+    local function draw(rect, width, height)
+      local output = displays.findOutput(outputs, rect.name)
+      if output == nil then
+        return ui.box({})
+      end
+      return freeScreen(output, width or rect.w, height or rect.h, output.name == selectedName)
+    end
+    local band = displays.bands(small)
+    if band ~= nil then
+      table.insert(nodes, drawBand(band, draw))
+    else
+      local tiles = {}
+      for _, rect in ipairs(small) do
+        table.insert(tiles, draw(rect, math.max(math.floor(rect.w / 2), 1), math.max(math.floor(rect.h / 2), 1)))
+      end
+      table.insert(nodes, ui.row({ key = "pinwheel-tiles", gap = 8, align = "center", justify = "center" }, tiles))
+      table.insert(nodes, ui.label({
+        text = tr("arrange.pinwheel"),
+        fontSize = 11,
+        color = "on_surface_variant",
+        textAlign = "center",
+      }))
+    end
+  end
+
+  return ui.column({
+    gap = 8,
+    align = "center",
+    justify = "center",
+    flexGrow = 1,
+    padding = 12,
+    radius = controls.RADIUS,
+    fill = "surface_container/0.35",
+  }, nodes)
+end
+
 local function tray()
   local children = {}
   local list = offline()
@@ -288,21 +495,174 @@ local function tray()
   }, children)
 end
 
+local function moveSelected(dx, dy)
+  local output = selectedOutput()
+  if output == nil then
+    return
+  end
+  local places = freePositions()
+  places[output.name] = { x = output.x + dx, y = output.y + dy }
+  accept(places, { output.name })
+end
+
+local function applyInputs()
+  local output = selectedOutput()
+  if output == nil then
+    return
+  end
+  local xText = inputX ~= nil and inputX or tostring(output.x)
+  local yText = inputY ~= nil and inputY or tostring(output.y)
+  local x, y = tonumber(xText), tonumber(yText)
+  if x == nil or y == nil then
+    status, statusIsError = tr("status.invalid_position"), true
+    render()
+    return
+  end
+  local places = freePositions()
+  places[output.name] = { x = math.floor(x + 0.5), y = math.floor(y + 0.5) }
+  accept(places, { output.name })
+end
+
+local function setFree(on)
+  free = on
+  status, statusIsError = "", false
+  inputX, inputY = nil, nil
+  if free then
+    ensureSelection()
+  else
+    rows = displays.rows(outputs)
+  end
+  render()
+end
+
+local function stepButton(value)
+  local picked = step == value
+  return ui.button({
+    key = "step-" .. value,
+    text = tostring(value),
+    variant = picked and "primary" or "outline",
+    selected = picked,
+    controlSize = "sm",
+    onClick = function()
+      step = value
+      render()
+    end,
+  })
+end
+
+local function arrowButton(glyph, tooltip, dx, dy)
+  return ui.button({
+    key = "nudge-" .. glyph,
+    glyph = glyph,
+    variant = "outline",
+    controlSize = "sm",
+    tooltip = tooltip,
+    onClick = function()
+      moveSelected(dx, dy)
+    end,
+  })
+end
+
+local function positionControls()
+  local output = selectedOutput()
+  if output == nil then
+    return ui.column({
+      padding = 12,
+      radius = controls.RADIUS,
+      fill = "surface_container",
+    }, {
+      ui.label({ text = tr("arrange.select_hint"), fontSize = 12, color = "on_surface_variant" }),
+    })
+  end
+  local keyBase = string.format("%s-%d-%d", output.name, output.x, output.y)
+  return ui.column({
+    padding = 12,
+    gap = 10,
+    radius = controls.RADIUS,
+    fill = "surface_container",
+  }, {
+    ui.row({ align = "center", gap = 8 }, {
+      ui.label({ text = tr("arrange.position", { name = output.name }), fontSize = 13, fontWeight = "bold", flexGrow = 1 }),
+      ui.label({ text = tr("arrange.step"), fontSize = 12, color = "on_surface_variant" }),
+      stepButton(STEP_CHOICES[1]),
+      stepButton(STEP_CHOICES[2]),
+      stepButton(STEP_CHOICES[3]),
+    }),
+    ui.row({ align = "center", gap = 8 }, {
+      ui.label({ text = tr("arrange.x"), fontSize = 12, fontWeight = "bold" }),
+      ui.input({
+        key = "x-" .. keyBase,
+        value = inputX ~= nil and inputX or tostring(output.x),
+        placeholder = tr("arrange.x"),
+        controlSize = "sm",
+        flexGrow = 1,
+        onChange = function(value)
+          inputX = value or ""
+        end,
+        onSubmit = function(value)
+          if value ~= nil then
+            inputX = value
+          end
+          applyInputs()
+        end,
+      }),
+      ui.label({ text = tr("arrange.y"), fontSize = 12, fontWeight = "bold" }),
+      ui.input({
+        key = "y-" .. keyBase,
+        value = inputY ~= nil and inputY or tostring(output.y),
+        placeholder = tr("arrange.y"),
+        controlSize = "sm",
+        flexGrow = 1,
+        onChange = function(value)
+          inputY = value or ""
+        end,
+        onSubmit = function(value)
+          if value ~= nil then
+            inputY = value
+          end
+          applyInputs()
+        end,
+      }),
+      ui.button({
+        key = "position-apply",
+        text = tr("action.apply"),
+        variant = "primary",
+        controlSize = "sm",
+        onClick = function()
+          applyInputs()
+        end,
+      }),
+    }),
+    ui.row({ align = "center", gap = 8, justify = "center" }, {
+      arrowButton("arrow-left", tr("arrange.move_left"), -step, 0),
+      arrowButton("arrow-up", tr("arrange.move_up"), 0, -step),
+      arrowButton("arrow-down", tr("arrange.move_down"), 0, step),
+      arrowButton("arrow-right", tr("arrange.move_right"), step, 0),
+    }),
+  })
+end
+
 render = function()
+  ensureSelection()
   local nodes = {
     controls.header(tr("arrange.title"), {
       ui.button({ glyph = "arrow-left", variant = "ghost", controlSize = "sm", tooltip = tr("action.back"), onClick = "onBack" }),
-      ui.label({ text = tr("arrange.hint"), fontSize = 11, color = "on_surface_variant" }),
+      ui.label({ text = tr(free and "arrange.free_hint" or "arrange.hint"), fontSize = 11, color = "on_surface_variant" }),
       ui.button({ glyph = "refresh", variant = "ghost", controlSize = "sm", tooltip = tr("action.refresh"), onClick = "onRefresh" }),
       ui.button({ glyph = "x", variant = "ghost", controlSize = "sm", onClick = "onCloseClick" }),
     }),
+    controls.toggleRow(tr("arrange.free"), free, setFree, "arrange-free"),
   }
 
   if #outputs == 0 then
     table.insert(nodes, controls.message(status ~= "" and status or tr("status.no_outputs")))
   else
-    table.insert(nodes, ui.scroll({ flexGrow = 1 }, { canvas() }))
-    table.insert(nodes, tray())
+    table.insert(nodes, ui.scroll({ flexGrow = 1 }, { free and freeCanvas() or canvas() }))
+    if free then
+      table.insert(nodes, positionControls())
+    else
+      table.insert(nodes, tray())
+    end
     if status ~= "" then
       table.insert(nodes, ui.label({
         text = status,
@@ -321,6 +681,7 @@ function onOpen(_context)
   opened = true
   status = ""
   statusIsError = false
+  inputX, inputY = nil, nil
   render()
   load()
 end
@@ -332,6 +693,7 @@ end
 function onRefresh()
   status = ""
   statusIsError = false
+  inputX, inputY = nil, nil
   load()
 end
 
@@ -373,7 +735,7 @@ function onDrop(payload, value)
     end
   end
 
-  commit()
+  commit(displays.positions(rows))
 end
 
 function onBack()
