@@ -15,9 +15,7 @@
 local hud = require("./entries/hudlib.luau")
 
 function onQuery(query)
-    local menu = hud.currentMenu(query)
-    if menu == nil then return end
-    hud.search(query, menu, menu.tree, {}, query)
+    hud.remoteQuery(query, "search")
 end
 
 function onActivate(id)

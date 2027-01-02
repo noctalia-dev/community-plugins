@@ -6,21 +6,23 @@ activates GTK actions on the application's action bus.
 Shortcut-menu items carry either a GTK action name (optionally with an
 integer target and a fallback accelerator) or a GTK accelerator string
 ("<Ctrl><Shift>P"). Actions are activated with org.gtk.Actions.Activate
-on the session bus; if the application has no action bus or refuses
-the call, the fallback accelerator is typed instead. Accelerators are
+on the session bus; once a D-Bus call is attempted its effect may be
+unknown, so it is never repeated with a keyboard shortcut. Accelerators are
 synthesised with `wtype`, which uses the standard
-virtual-keyboard-unstable-v1 Wayland protocol. That protocol is
-supported by every compositor Noctalia runs on, so this stays
-compositor-agnostic; it merely requires `wtype` on PATH.
+virtual-keyboard-unstable-v1 Wayland protocol. This requires both compositor
+support and `wtype` on PATH. Scheduling belongs to the guarded caller.
 
 Key names shared between GTK accelerators and XKB keysyms pass straight
 through; single letters are lowercased because wtype resolves keysym
 names case-sensitively for the letter range.
 """
 
+import os
 import shutil
 import subprocess
 import threading
+
+from compatibility import Refused
 
 MODIFIER_MAP = {
     'ctrl': 'ctrl',
@@ -49,9 +51,17 @@ class Keyer(object):
     def __init__(self, log=None):
         self._log = log or (lambda msg: None)
         self._lock = threading.Lock()
+        self.last_error = ''
+
+    def _find_wtype(self):
+        return shutil.which('wtype') or shutil.which('wtype',
+            path=os.pathsep.join(('/usr/bin', '/usr/local/bin', '/bin')))
 
     def available(self):
-        return shutil.which('wtype') is not None
+        return self._find_wtype() is not None
+
+    def _command(self):
+        return self._find_wtype() or 'wtype'
 
     def parse_accel(self, accel):
         """'<Ctrl><Shift>P' -> (['ctrl', 'shift'], 'p') or None."""
@@ -77,69 +87,66 @@ class Keyer(object):
         key = NAMED_KEYS.get(rest.lower(), rest)
         return mods, key
 
-    def send(self, accel, delay_ms=0):
+    def send(self, accel, on_failure=None, *, guard=None):
+        self.last_error = ''
         parsed = self.parse_accel(accel)
         if parsed is None:
-            self._log('unparseable accelerator: %r' % accel)
+            self.last_error = 'Keyboard shortcut unavailable'
+            self._log('unparseable accelerator')
+            if on_failure:
+                on_failure(self.last_error)
             return False
         mods, key = parsed
-        if delay_ms:
-            timer = threading.Timer(delay_ms / 1000.0, self._type,
-                                    args=(mods, key))
-            timer.daemon = True
-            timer.start()
-        else:
-            self._type(mods, key)
-        return True
+        return self._type(mods, key, on_failure, guard)
 
     def activate_action(self, bus_name, object_path, action, target=None,
-                        fallback_accel=None, delay_ms=0):
-        """Activate a GTK action on the application's action bus.
-
-        Calls org.gtk.Actions.Activate at the application object path;
-        if the call fails (no action bus, refused, timeout) the fallback
-        accelerator is typed into the focused window instead.
-        """
-        if delay_ms:
-            timer = threading.Timer(
-                    delay_ms / 1000.0, self._activate_action,
-                    args=(bus_name, object_path, action, target,
-                          fallback_accel))
-            timer.daemon = True
-            timer.start()
-        else:
-            self._activate_action(bus_name, object_path, action, target,
-                                  fallback_accel)
-
-    def _activate_action(self, bus_name, object_path, action, target,
-                         fallback_accel):
+                        fallback_accel=None, on_failure=None, *, guard=None):
+        """Activate once, with no independent timer that can outlive focus."""
         try:
             from gi.repository import Gio, GLib
         except ImportError:
-            self._log('gio unavailable; typing accelerator instead of '
-                      'activating %r' % action)
-            self._fallback_type(fallback_accel)
-            return
+            self._log('gio unavailable')
+            if fallback_accel:
+                return self.send(fallback_accel, on_failure, guard=guard)
+            if on_failure:
+                on_failure('Gio is unavailable and there is no accelerator fallback')
+            return False
         parameters = [] if target is None else [GLib.Variant('i', int(target))]
         try:
             bus = Gio.bus_get_sync(Gio.BusType.SESSION, None)
+            if guard:
+                guard()
             bus.call_sync(bus_name, object_path, 'org.gtk.Actions',
                           'Activate',
                           GLib.Variant('(sava{sv})',
                                        (action, parameters, {})),
                           None, Gio.DBusCallFlags.NONE, 2000, None)
-            return
+            return True
+        except Refused:
+            raise
         except Exception as exc:
-            self._log('action %r failed on %s: %s'
-                      % (action, bus_name, exc))
-        self._fallback_type(fallback_accel)
+            message = 'Application action failed'
+            self._log(message)
+            if on_failure:
+                on_failure(message)
+            # Delivery is uncertain after a call. Never send a second command.
+            return False
 
-    def _fallback_type(self, accel):
-        if accel:
-            self.send(accel)
+    def down(self, count, guard):
+        """One subprocess per short batch. Recheck focus inside the lock."""
+        if type(count) is not int or not 1 <= count <= 8:
+            return False
+        try:
+            with self._lock:
+                guard()
+                result = subprocess.run([self._command()] + ['-k', 'Down'] * count,
+                                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=4)
+                return result.returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            return False
 
-    def _type(self, mods, key):
-        argv = ['wtype']
+    def _type(self, mods, key, on_failure=None, guard=None):
+        argv = [self._command()]
         for mod in mods:
             argv += ['-M', mod]
         argv += ['-P', key, '-p', key]
@@ -147,12 +154,26 @@ class Keyer(object):
             argv += ['-m', mod]
         try:
             with self._lock:
+                if guard:
+                    guard()
                 result = subprocess.run(
-                        argv, capture_output=True, timeout=5)
+                        argv, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=5)
+        except FileNotFoundError:
+            self.last_error = 'Keyboard input unavailable: install wtype'
+            self._log(self.last_error)
+            if on_failure:
+                on_failure(self.last_error)
+            return False
         except (OSError, subprocess.SubprocessError) as exc:
-            self._log('wtype failed: %s' % exc)
-            return
+            self.last_error = 'Keyboard input failed'
+            self._log(self.last_error)
+            if on_failure:
+                on_failure(self.last_error)
+            return False
         if result.returncode != 0:
-            self._log('wtype exit %d: %s' % (
-                    result.returncode,
-                    result.stderr.decode('utf-8', 'replace').strip()))
+            self.last_error = 'Keyboard input rejected or unavailable'
+            self._log(self.last_error)
+            if on_failure:
+                on_failure(self.last_error)
+            return False
+        return True
