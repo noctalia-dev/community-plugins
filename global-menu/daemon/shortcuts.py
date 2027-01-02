@@ -3,11 +3,12 @@
 shortcuts.py - shortcut menus for applications that export nothing.
 
 Each mapping file describes one application's menu bar. A leaf item
-carries either a GTK action to activate on the application's action
-bus (optionally with an integer target and a fallback accelerator), a
-plain GTK accelerator string that is typed into the focused window on
-click, or both (the action wins, the accelerator is the fallback -
-see keyer.py). Items with neither are disabled placeholders. The 293
+carries a GTK action to activate on the application's action bus
+(optionally with an integer target), a validated AccessKit control
+selector ('accesskit'), or a plain GTK accelerator string typed into
+the focused window on click (see keyer.py; once a GTK action call is
+attempted it is never repeated with a keystroke). Items with none of
+these are disabled placeholders. The 293
 built-in mappings ship bundled in shortcuts/apps.zip; loose *.json
 files dropped in shortcuts/apps (or the user directory
 ~/.config/noctalia/global-menu/shortcuts/apps) override the bundled
@@ -104,13 +105,15 @@ class ShortcutStore(object):
     def build_tree(mapping):
         """Returns (tree, actions) in the bridge tree format.
 
-        actions maps the full path key to a dict with the item's
-        'accel' (fallback accelerator to type), 'action' (GTK action
-        name) and 'target' (integer or None). Items with neither an
-        action nor a shortcut are disabled placeholders.
+        actions maps the full path key to either {'accesskit': selector}
+        for validated AccessKit controls or a dict with 'accel' (GTK
+        accelerator to type when no action is set), 'action' (GTK action
+        name), and 'target' (integer or None). Items with none of these
+        are disabled placeholders.
         """
         tree = []
         actions = {}
+        used = set()
         for menu in mapping.get('menus', []):
             label = str(menu.get('label', '')).strip()
             if not label:
@@ -123,7 +126,7 @@ class ShortcutStore(object):
                 'toggleState': False,
             }
             children, menu_actions = _items_to_children(
-                    menu.get('items', []), [label])
+                    menu.get('items', []), [label], actions, used)
             if children:
                 node['children'] = children
                 tree.append(node)
@@ -131,9 +134,48 @@ class ShortcutStore(object):
         return tree, actions
 
 
-def _items_to_children(items, path):
+def _valid_accesskit_selector(selector):
+    """Return True iff selector matches accessible.Session.control() requirements."""
+    if not isinstance(selector, dict):
+        return False
+    role = selector.get('role')
+    name = selector.get('name')
+    action = selector.get('action', 'click')
+    if (type(role) is not int or role not in (43, 62)
+            or not isinstance(name, str) or not name.strip()
+            or len(name) > 120 or any(ord(c) < 32 or ord(c) == 127 for c in name)
+            or not isinstance(action, str)
+            or action not in ('click', 'press', 'activate')):
+        return False
+    if 'parent' in selector and selector['parent'] is not None:
+        parent = selector['parent']
+        if (not isinstance(parent, dict)
+                or type(parent.get('role')) is not int
+                or not isinstance(parent.get('name'), str)
+                or not parent['name'].strip()):
+            return False
+    return True
+
+
+def _claim_key(key, used, actions):
+    """Two sibling rows may share a label; each must keep its own command.
+
+    A duplicated key would let the later item's accelerator or action
+    overwrite the earlier one in `actions`, so clicking the first row would
+    run the second row's command. Disambiguate with a numbered suffix.
+    """
+    base, n = key, 2
+    while key in used or key in actions:
+        key = '%s  #%d' % (base, n)
+        n += 1
+    used.add(key)
+    return key
+
+
+def _items_to_children(items, path, actions=None, used=None):
     children = []
-    actions = {}
+    actions = {} if actions is None else actions
+    used = set() if used is None else used
     for item in items or []:
         if not isinstance(item, dict):
             continue
@@ -148,13 +190,13 @@ def _items_to_children(items, path):
         if isinstance(submenu, list) and submenu:
             node = {
                 'label': label,
-                'key': LABEL_KEY_SEP.join(path + [label]),
+                'key': _claim_key(LABEL_KEY_SEP.join(path + [label]), used, actions),
                 'enabled': True,
                 'toggleType': '',
                 'toggleState': False,
             }
             sub_children, sub_actions = _items_to_children(
-                    submenu, path + [label])
+                    submenu, path + [label], actions, used)
             node['children'] = sub_children
             node['enabled'] = any(
                     c.get('enabled') for c in sub_children
@@ -164,23 +206,27 @@ def _items_to_children(items, path):
             continue
         accel = str(item.get('shortcut', '') or '').strip()
         action = str(item.get('action', '') or '').strip()
+        raw_selector = item.get('accesskit')
+        selector = raw_selector if _valid_accesskit_selector(raw_selector) else None
         target = item.get('target')
         if 'target' in item and (isinstance(target, bool)
                                  or not isinstance(target, int)):
             # upstream requires an integer target; a bad one invalidates
             # the item entirely
             continue
-        key = LABEL_KEY_SEP.join(path + [label])
+        key = _claim_key(LABEL_KEY_SEP.join(path + [label]), used, actions)
         node = {
             'label': label,
             'key': key,
-            'enabled': bool(accel or action),
+            'enabled': bool(accel or action or selector),
             'toggleType': '',
             'toggleState': False,
         }
         if accel:
             node['accel'] = accel
-        if action or accel:
+        if selector is not None:
+            actions[key] = {'accesskit': selector}
+        elif action or accel:
             actions[key] = {'accel': accel,
                             'action': action,
                             'target': target}

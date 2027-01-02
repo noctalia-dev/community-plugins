@@ -56,13 +56,16 @@ class DbusAppMenuItem(object):
 
 	def get_shorcut(self, item):
 		shortcut = item.get('shortcut', '')
-		if len(shortcut) == 0:
-			return shortcut
+		if not isinstance(shortcut, (list, tuple)) or len(shortcut) == 0:
+			return shortcut if isinstance(shortcut, str) else ''
 
 		shortcut = shortcut[0]
+		if not isinstance(shortcut, (list, tuple)) or len(shortcut) == 0:
+			return ''
 		ret = ''
 		for i, v in enumerate(shortcut):
-			ret += '<' + v + '>' if (i != len(shortcut) - 1) else v
+			part = str(v)
+			ret += '<' + part + '>' if (i != len(shortcut) - 1) else part
 		return ret
 
 	def update_props(self, props):
@@ -70,6 +73,8 @@ class DbusAppMenuItem(object):
 			return
 		self.enabled = props.get('enabled', self.enabled)
 		self.label = props.get('label', self.label)
-		self.toggle_state = bool(props.get('toggle-state', self.toggle_state))
+		if 'toggle-state' in props:
+			# In com.canonical.dbusmenu, -1 is indeterminate and must not show checked.
+			self.toggle_state = props['toggle-state'] == 1
 		self.toggle_type = props.get('toggle-type', self.toggle_type)
 		self.visible = props.get('visible', self.visible)

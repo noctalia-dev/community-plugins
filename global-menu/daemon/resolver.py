@@ -81,102 +81,177 @@ class Registrar(object):
         self.owned = False
         self.external = False
         self.registrations = {}      # window_id -> Registration
+        self._claims = {}  # window ID -> unique sender -> Registration
         self._pid_cache = {}         # sender -> pid
         self._no_menubar = {}        # sender -> time its probe failed
         self._discovered = {}        # app id -> (time, (sender, path))
-        self._objects = []
+        self._service = self._watch = None
+        self._owner = None
+        self._retry = self._timer = 0
+        self._active = self._pending = False
+        self._epoch = 0
 
-        self._observe_name_owner()
-        self._try_own()
-        if not self.owned:
-            self._adopt_external()
+    def snapshot(self):
+        """Detach all probe data on the owning thread, including cache keys."""
+        return dict(registrations=[(w, r.sender, r.menu_path)
+                                   for w, r in self.registrations.items()],
+                    caches=self.caches())
 
-    # ------------------------------------------------------------- owning
+    def caches(self):
+        return [self._pid_cache.copy(), self._no_menubar.copy(),
+                list(self._discovered.items())]
 
-    def _observe_name_owner(self):
-        bus = self.session
-        bus.add_signal_receiver(self._name_owner_changed, 'NameOwnerChanged',
-                                'org.freedesktop.DBus',
-                                'org.freedesktop.DBus',
-                                '/org/freedesktop/DBus')
+    def restore_caches(self, caches):
+        self._pid_cache, self._no_menubar, hits = caches
+        self._discovered = {tuple(k) if isinstance(k, list) else k: v
+                            for k, v in hits}
 
-    def _name_owner_changed(self, name, old, new):
-        if name == REGISTRAR_NAME:
-            self._log('registrar owner changed: %s -> %s' % (old, new))
-            self._retry_ownership()
+    def start(self):
+        if self._active:
+            return
+        self._active = True
+        self._watch = self.session.add_signal_receiver(
+            self._changed, 'NameOwnerChanged', 'org.freedesktop.DBus',
+            'org.freedesktop.DBus', '/org/freedesktop/DBus', arg0=REGISTRAR_NAME)
+        self._reconcile()
 
-    def _retry_ownership(self):
-        # losing or gaining the name outside our control - re-evaluate once
-        if not self.owned and not self.external:
-            GLib.timeout_add(1000, self._try_own_once)
+    def _changed(self, *_):
+        # Signals can arrive after a newer transition. Ask the bus for truth.
+        if self._active and not self._retry:
+            self._retry = GLib.idle_add(self._reconcile)
 
-    def _try_own_once(self):
+    def _detach(self):
+        self._epoch += 1
+        self._pending = self.external = self.owned = False
+        self._owner = None
+        if self._timer:
+            GLib.source_remove(self._timer)
+            self._timer = 0
+        if self._service is not None:
+            self._service.remove_from_connection()
+            self._service = None
+        self._claims.clear()
+        if self.registrations:
+            self._rebuild({})
+
+    def stop(self):
+        if not self._active:
+            return
+        self._active = False
+        if self._retry:
+            GLib.source_remove(self._retry)
+            self._retry = 0
+        if self._watch is not None:
+            if self.session.get_is_connected():
+                self._watch.remove()
+            self._watch = None
+        owned = self.owned
+        self._detach()
+        if owned and self.session.get_is_connected():
+            self.session.release_name(REGISTRAR_NAME)
+
+    def _reconcile(self):
+        self._retry = 0
+        if not self._active:
+            return False
         try:
-            self._try_own()
-            if not self.owned:
-                self._adopt_external()
-        except dbus.exceptions.DBusException as exc:
-            self._log('registrar ownership retry failed: %s' % exc)
+            # DO_NOT_QUEUE. An already-owned name is normal on a delayed signal.
+            result = self.session.request_name(REGISTRAR_NAME, 4)
+            if result in (1, 4):  # PRIMARY_OWNER, ALREADY_OWNER
+                if self._service is None:
+                    self._detach()
+                    try:
+                        self._service = _RegistrarService(self.session, self)
+                    except Exception:
+                        self.session.release_name(REGISTRAR_NAME)
+                        raise
+                    self.owned = True
+                    self._log('local registrar')
+            else:
+                owner = str(self.session.get_name_owner(REGISTRAR_NAME))
+                if self._owner != owner:
+                    self._detach()
+                    self._owner = owner
+                    self.external = True
+                    self._log('external registrar')
+                    self._timer = GLib.timeout_add(_POLL_EXTERNAL_MS, self._poll_external)
+                    self._poll_external()
+        except dbus.exceptions.DBusException:
+            # Lost the race between RequestName and GetNameOwner.
+            self._retry = GLib.timeout_add(250, self._reconcile)
         return False
 
-    def _try_own(self):
-        try:
-            bus_name = dbus.service.BusName(REGISTRAR_NAME, self.session,
-                                            do_not_queue=True)
-        except dbus.exceptions.DBusException as exc:
-            # another registrar (often appmenu-gtk-module or a daemon that
-            # survived a plugin restart) owns the name: adopt it instead of
-            # letting setup abort. _poll_external takes over if it dies.
-            self.owned = False
-            self._log('could not own %s: %s' % (REGISTRAR_NAME, exc))
-            return False
-        service = _RegistrarService(bus_name, self)
-        self._objects.append(service)
-        self.owned = True
-        self._log('owning %s' % REGISTRAR_NAME)
-        return True
-
-    def _adopt_external(self):
-        self.external = True
-        self._log('another registrar owns %s; adopting it' % REGISTRAR_NAME)
-        GLib.timeout_add(_POLL_EXTERNAL_MS, self._poll_external)
-        self._poll_external()
-
     def _poll_external(self):
-        if not self.external:
-            return False
-        try:
-            obj = self.session.get_object(REGISTRAR_NAME, REGISTRAR_PATH)
-            menus = obj.GetMenus(timeout=2)
-            fresh = {}
-            for window_id, (sender, path) in menus.items():
-                fresh[int(window_id)] = (str(sender), str(path))
+        if not self.external or self._pending:
+            return self.external
+        epoch = self._epoch
+        self._pending = True
+
+        def failed(_error):
+            if epoch == self._epoch:
+                self._pending = False
+                if self.registrations:
+                    self._rebuild({})
+                self._changed()
+
+        def received(menus):
+            if epoch != self._epoch:
+                return
+            self._pending = False
+            try:
+                rows = ((w, *pair) for w, pair in menus.items()) if isinstance(
+                    menus, dict) else menus
+                fresh = {}
+                for w, s, p in rows:
+                    if (int(w) in fresh or not str(s).startswith(':')
+                            or len(fresh) >= 4096 or len(str(p)) > 1024):
+                        self._rebuild({})
+                        return
+                    fresh[int(w)] = (str(s), str(p))
+            except (TypeError, ValueError):
+                self._rebuild({})
+                return
             if fresh != {w: (r.sender, r.menu_path)
                          for w, r in self.registrations.items()}:
                 self._rebuild(fresh)
-        except dbus.exceptions.DBusException:
-            # external registrar went away - try to take over
-            self.external = False
-            self.registrations = {}
-            GLib.timeout_add(1000, self._try_own_once)
-            self.on_change()
-            return False
+
+        try:
+            obj = self.session.get_object(self._owner, REGISTRAR_PATH, introspect=False)
+            obj.GetMenus(dbus_interface=REGISTRAR_NAME, timeout=1,
+                         reply_handler=received, error_handler=failed)
+        except dbus.exceptions.DBusException as exc:
+            failed(exc)
         return True
 
     # -------------------------------------------------- registrar service
 
-    def register_window(self, window_id, menu_path, sender):
-        self.registrations[int(window_id)] = Registration(
-                int(window_id), str(sender), str(menu_path))
-        self._log('registered window %s -> %s (%s)' %
-                  (window_id, menu_path, sender))
+    def _publish_claims(self, wid):
+        claims = self._claims.get(wid, {})
+        if len(claims) == 1:
+            self.registrations[wid] = next(iter(claims.values()))
+        else:
+            # A synthetic ID (including zero) can be shared by several clients.
+            # Never select one by order. Wait for unambiguous ownership.
+            self.registrations.pop(wid, None)
+        if not claims:
+            self._claims.pop(wid, None)
         self.on_change()
 
-    def unregister_window(self, window_id):
-        if int(window_id) in self.registrations:
-            del self.registrations[int(window_id)]
-            self._log('unregistered window %s' % window_id)
-            self.on_change()
+    def register_window(self, window_id, menu_path, sender):
+        wid = int(window_id)
+        if (not str(sender).startswith(':') or len(str(menu_path)) > 1024
+                or self.external or (wid not in self._claims and len(self._claims) >= 4096)):
+            return
+        claims = self._claims.setdefault(wid, {})
+        if len(claims) >= 64 and sender not in claims:
+            return
+        claims[str(sender)] = Registration(wid, str(sender), str(menu_path))
+        self._publish_claims(wid)
+
+    def unregister_window(self, window_id, sender):
+        wid = int(window_id)
+        if self._claims.get(wid, {}).pop(str(sender), None) is not None:
+            self._publish_claims(wid)
 
     def registrations_died(self, sender):
         # a bus name vanished; drop its registrations and everything
@@ -186,6 +261,8 @@ class Registrar(object):
         for app_id in [a for a, (_t, hit) in self._discovered.items()
                        if hit[0] == sender]:
             del self._discovered[app_id]
+        for wid in list(self._claims):
+            self.unregister_window(wid, sender)
         dead = [w for w, r in self.registrations.items() if r.sender == sender]
         for window_id in dead:
             del self.registrations[window_id]
@@ -196,18 +273,19 @@ class Registrar(object):
     def _rebuild(self, mapping):
         self.registrations = {w: Registration(w, s, p)
                               for w, (s, p) in mapping.items()}
-        self.on_change()
+        if self._active:
+            self.on_change()
 
     # -------------------------------------------------------- identities
 
-    def _sender_pid(self, sender):
-        if sender in self._pid_cache:
+    def _sender_pid(self, sender, *, fresh=False):
+        if not fresh and sender in self._pid_cache:
             return self._pid_cache[sender]
         pid = None
         try:
             obj = self.session.get_object('org.freedesktop.DBus',
                                           '/org/freedesktop/DBus')
-            pid = int(obj.GetConnectionUnixProcessID(sender, timeout=2))
+            pid = int(obj.GetConnectionUnixProcessID(sender, timeout=.35 if fresh else 2))
         except dbus.exceptions.DBusException:
             pid = None
         self._pid_cache[sender] = pid
@@ -264,10 +342,13 @@ class Registrar(object):
         for wanted in (exact, loose):
             if not wanted:
                 continue
-            for registration in self.registrations.values():
-                if self._identity_for(registration) & wanted:
-                    best = registration
-                    break
+            candidates = [r for r in self.registrations.values()
+                          if self._identity_for(r) & wanted]
+            candidates = self._distinct(candidates)
+            if len(candidates) > 1:
+                return None
+            if candidates:
+                best = candidates[0]
             if best is not None:
                 break
 
@@ -278,6 +359,15 @@ class Registrar(object):
             best = next(iter(self.registrations.values()))
 
         return (best.sender, best.menu_path) if best else None
+
+    @staticmethod
+    def _distinct(candidates):
+        # Multiple registrations of the exact same export aren't ambiguous;
+        # different paths or owners are. Never rank by menu length.
+        unique = {}
+        for registration in candidates:
+            unique.setdefault((registration.sender, registration.menu_path), registration)
+        return list(unique.values())
 
     @staticmethod
     def _wanted(app_id):
@@ -298,23 +388,26 @@ class Registrar(object):
 
     # ------------------------------------------------ unregistered menus
 
-    def discover_unregistered(self, app_id):
+    def discover_unregistered(self, app_id, focused_pid=None):
         """Qt applications on compositors without KDE's appmenu Wayland
         protocol hide their menubar and export it at /MenuBar/<n>, but
         never call RegisterWindow, so the registrar never hears of them.
         Look for those objects on the bus connections of processes whose
-        identity matches the focused app, and pick the menubar with the
-        most top-level menus (the main window rather than a tool window).
+        identity matches the focused app. Refuse competing exports in the
+        strongest identity tier instead of guessing from menu length.
 
         A hit is cached per app id for DISCOVERED_TTL seconds and dropped
         as soon as its bus name vanishes (registrations_died), so refocusing
         the app does not repeat the ListNames/Introspect/GetLayout round."""
         now = time.monotonic()
-        cached = self._discovered.get(app_id)
+        self.deadline = now + 2
+        self.module = []
+        cache_key = (app_id, focused_pid) if focused_pid else app_id
+        cached = self._discovered.get(cache_key)
         if cached is not None:
             if now - cached[0] < DISCOVERED_TTL:
                 return cached[1]
-            del self._discovered[app_id]
+            del self._discovered[cache_key]
 
         exact, loose = self._wanted(app_id)
         if not exact and not loose:
@@ -326,10 +419,12 @@ class Registrar(object):
                                   timeout=2)
         except dbus.exceptions.DBusException:
             return None
-        # rank: an exact identity match beats a last-segment one, then
-        # the menubar with more top-level menus wins
-        best, rank = None, (0, 0)
+        # Exact process/app identity outranks loose names, but competing
+        # exports in the same tier cannot be assigned to a window safely.
+        candidates, rank = set(), 0
         for name in names:
+            if getattr(self, 'cancelled', lambda: False)() or time.monotonic() >= self.deadline:
+                return None
             name = str(name)
             if not name.startswith(':'):
                 continue
@@ -338,8 +433,10 @@ class Registrar(object):
             pid = self._sender_pid(name)
             if not pid:
                 continue
+            if focused_pid and pid != focused_pid:
+                continue
             identity = self._identity_for_pid(pid)
-            tier = 2 if identity & exact else 1 if identity & loose else 0
+            tier = 3 if focused_pid else 2 if identity & exact else 1 if identity & loose else 0
             if not tier:
                 continue
             found = False
@@ -348,35 +445,37 @@ class Registrar(object):
                 if count is None:
                     continue
                 found = True
-                if (tier, count) > rank:
-                    best, rank = (name, path), (tier, count)
-            if not found:
+                if tier > rank:
+                    candidates, rank = set(), tier
+                if tier == rank:
+                    candidates.add((name, path))
+            if not found and not self.module:
                 # a hung or menu-less process: do not ask it again soon
                 self._no_menubar[name] = now
+        best = next(iter(candidates)) if len(candidates) == 1 else None
         if best:
-            self._discovered[app_id] = (now, best)
+            self._discovered[cache_key] = (now, best)
             self._log('unregistered menubar %s %s for %s'
                       % (best[0], best[1], app_id))
         return best
 
     def _menubar_paths(self, name):
+        from native_probe import inspect_owner, DBUSMENU
         try:
-            obj = self.session.get_object(name, '/MenuBar',
-                                          introspect=False)
-            xml = str(obj.Introspect(
-                    dbus_interface='org.freedesktop.DBus.Introspectable',
-                    timeout=1))
-        except dbus.exceptions.DBusException:
+            paths = inspect_owner(self.session, name, self.deadline)
+        except Exception:
             return []
-        return ['/MenuBar/' + node
-                for node in re.findall(r'<node name="(\d+)"', xml)]
+        for path, kind in paths:
+            if kind != DBUSMENU:
+                self.module.append((name, path))
+        return [p for p,k in paths if k == DBUSMENU]
 
     def _top_level_count(self, name, path):
         try:
             obj = self.session.get_object(name, path, introspect=False)
             layout = obj.GetLayout(0, 1, dbus.Array([], signature='s'),
                                    dbus_interface='com.canonical.dbusmenu',
-                                   timeout=1)
+                                   timeout=.5)
             return len(layout[1][2])
         except (dbus.exceptions.DBusException, IndexError, TypeError):
             return None
@@ -395,9 +494,9 @@ class _RegistrarService(dbus.service.Object):
         self.owner.register_window(int(windowId), str(menuObjectPath),
                                    str(sender))
 
-    @dbus.service.method(REGISTRAR_NAME, in_signature='u')
-    def UnregisterWindow(self, windowId):
-        self.owner.unregister_window(windowId)
+    @dbus.service.method(REGISTRAR_NAME, in_signature='u', sender_keyword='sender')
+    def UnregisterWindow(self, windowId, sender=None):
+        self.owner.unregister_window(windowId, sender)
 
     @dbus.service.method(REGISTRAR_NAME, in_signature='u', out_signature='so')
     def GetMenuForWindow(self, windowId):
@@ -466,7 +565,8 @@ class GtkProbe(object):
             self._neg_cache[bus_name] = time.time()
             return None
 
-        app_path = '/' + bus_name.replace('.', '/')
+        # GApplication maps '-' to '_': D-Bus object paths do not allow '-'
+        app_path = '/' + bus_name.replace('.', '/').replace('-', '_')
         if not self._introspectable(bus_name, app_path):
             self._neg_cache[bus_name] = time.time()
             return None
@@ -492,7 +592,7 @@ class GtkProbe(object):
         xml = self._introspect(bus_name, path)
         return xml is not None and 'org.gtk.Actions' in xml
 
-    def _find_window_path(self, bus_name, app_path):
+    def _find_window_path(self, bus_name, app_path, *, active_only=False):
         xml = self._introspect(bus_name, app_path)
         if not xml or '/window"' not in xml and "name='window'" not in xml \
                 and 'name="window"' not in xml:
@@ -501,11 +601,37 @@ class GtkProbe(object):
         xml = self._introspect(bus_name, win_dir)
         if not xml:
             return None
-        for number in re.findall(r'name=["\'](\d+)["\']', xml):
-            candidate = win_dir + '/' + number
+        numbers = re.findall(r'name=["\'](\d+)["\']', xml)
+        if active_only:
+            return self.active_window(bus_name, win_dir, numbers) if 1 <= len(numbers) <= 12 else None
+        if len(numbers) == 1:
+            candidate = win_dir + '/' + numbers[0]
             if self._introspect(bus_name, candidate) is not None:
                 return candidate
+        if 1 < len(numbers) <= 12:
+            return self.active_window(bus_name, win_dir, numbers)
         return None
+
+    def active_window(self, bus_name, win_dir, numbers):
+        """Some applications expose a boolean win.is-active GAction."""
+        active = []
+        deadline = time.monotonic() + .5
+        for number in numbers:
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                return None
+            path = win_dir + '/' + number
+            try:
+                obj = self.session.get_object(bus_name, path, introspect=False)
+                actions = dbus.Interface(obj, 'org.gtk.Actions')
+                _, _, state = actions.Describe('is-active', timeout=remaining)
+                if len(state) != 1 or not isinstance(state[0], dbus.Boolean):
+                    return None
+                if state[0]:
+                    active.append(path)
+            except dbus.exceptions.DBusException:
+                return None
+        return active[0] if len(active) == 1 else None
 
     def _find_menu_paths(self, bus_name, app_path):
         candidates = []
@@ -515,7 +641,10 @@ class GtkProbe(object):
             sub = self._introspect(bus_name, menus_dir)
             if sub:
                 for child in re.findall(r'name=["\']([^"\']+)["\']', sub):
-                    candidates.append(menus_dir + '/' + child)
+                    if child in ('menubar', 'appmenu'):
+                        path = menus_dir + '/' + child
+                        if path not in candidates:
+                            candidates.append(path)
         if not candidates:
             # standard GtkApplication layout, verified anyway
             candidates = [app_path + '/menus/menubar',
@@ -534,8 +663,10 @@ class GtkProbe(object):
 
     def _introspect(self, bus_name, path):
         try:
-            obj = self.session.get_object(bus_name, path)
+            obj = self.session.get_object(bus_name, path, introspect=False)
             iface = dbus.Interface(obj, INTROSPECT_IFACE)
-            return str(iface.Introspect(timeout=2))
-        except dbus.exceptions.DBusException:
+            xml = str(iface.Introspect(timeout=.5))
+            return xml if len(xml) <= 262144 else None
+        except (dbus.exceptions.DBusException, ValueError):
+            # ValueError: the app id yields an invalid object path
             return None

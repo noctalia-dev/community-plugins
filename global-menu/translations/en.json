@@ -1,12 +1,16 @@
 {
   "settings": {
-    "bar_max_width": {
-      "description": "Maximum width in px for the app name and menu labels before the rest moves under the » button; 0 fits to half of the screen width.",
-      "label": "Menu bar width budget"
+    "accessible_menus": {
+      "label": "Accessible menus (experimental)",
+      "description": "Learn menus once on niri and allow mapped AccessKit commands. May open menus and send keys. Requires an enabled accessibility bus."
     },
     "fallback_menus": {
       "description": "Show window and session actions when the application exports no menu at all.",
       "label": "Fallback menus"
+    },
+    "hover_navigation": {
+      "description": "Switch top-level menus by hovering over their labels; submenu rows highlight but open only on click or Right.",
+      "label": "Hover menu navigation"
     },
     "highlight_color": {
       "description": "Theme color used for the open menu's label and the hovered or selected menu row.",
@@ -26,16 +30,114 @@
       }
     },
     "max_menus": {
-      "description": "Maximum top-level menu labels shown before truncation; 0 shows every menu.",
-      "label": "Menu labels in the bar"
+      "label": "Menu labels in the bar",
+      "description": "Maximum visible top-level labels; remaining menus stay under the overflow arrow. 0 uses the size budget alone."
+    },
+    "bar_max_width": {
+      "label": "Menu bar width budget",
+      "description": "Maximum width in px for the app name and menu labels before the rest moves under the » button; 0 fits to half of the screen width."
     },
     "shortcut_menus": {
       "description": "Show curated menus for applications that export none. Clicking an item sends its keyboard shortcut to the window (needs wtype).",
       "label": "Shortcut menus"
     },
     "show_app_name": {
-      "description": "Show the focused application's name in front of its menus.",
-      "label": "Show application name"
+      "label": "Show application indicator",
+      "description": "Master visibility switch for the focused application indicator."
+    },
+    "available_menus_only": {
+      "label": "Available menus only",
+      "description": "Hide menu items that cannot be used right now, and menus with none left."
+    },
+    "logo_icon": {
+      "label": "Glyph",
+      "description": "Icon glyph name"
+    },
+    "logo_image": {
+      "label": "Custom Image",
+      "description": "Path to a custom image; leave empty to use the icon glyph"
+    },
+    "icon_scale": {
+      "label": "Icon Scale",
+      "description": "Scale of the logo glyph or custom image relative to its default size"
+    },
+    "menu_spacing": {
+      "label": "Menu spacing",
+      "description": "Space in px between the app name and each menu label."
+    },
+    "app_indicator": {
+      "label": "Application indicator",
+      "description": "Choose how the focused application appears in the bar. When hidden, the application menu (About, compatibility setup, native exporters, Quit) stays available under the » overflow.",
+      "option": {
+        "icon": "Icon only",
+        "name": "Name only",
+        "both": "Icon and name",
+        "hidden": "Hidden"
+      }
+    },
+    "app_indicator_tooltip": {
+      "label": "Application tooltip",
+      "description": "Show the application or window title when hovering over the indicator."
+    },
+    "app_icon_size": {
+      "label": "Application icon size",
+      "description": "Application icon size in logical pixels."
+    },
+    "show_fallback_window": {
+      "label": "Show generated Window menu",
+      "description": "Show plugin-generated window controls; native application Window menus are always preserved."
+    },
+    "show_fallback_session": {
+      "label": "Show fallback Session menu",
+      "description": "Show the generated Session menu when the application has no native menu."
+    },
+    "show_window_buttons": {
+      "label": "Show window control buttons",
+      "description": "Show compact controls for the focused window when supported."
+    },
+    "window_button_maximize": {
+      "label": "Maximize / Restore button",
+      "description": "Include Maximize / Restore in the window controls."
+    },
+    "window_button_close": {
+      "label": "Close button",
+      "description": "Include Close Window in the window controls."
+    },
+    "window_buttons_position": {
+      "label": "Window controls position",
+      "description": "Place window controls before or after menu labels.",
+      "option": {
+        "before": "Before menus",
+        "after": "After menus"
+      }
+    },
+    "desktop_name": {
+      "label": "Desktop display name",
+      "description": "Name displayed on an empty workspace."
+    },
+    "show_finder_go": {
+      "label": "Finder Go menu",
+      "description": "Show Home, Documents, Downloads, Desktop and Trash."
+    },
+    "desktop_customization": {
+      "label": "Desktop customization (JSON)",
+      "description": "Optional validated JSON for custom menus, commands, visibility and Finder overrides. See README."
+    },
+    "show_menu_icons": {
+      "label": "Menu item icons",
+      "description": "Show menu item icons; checkmarks remain visible."
+    },
+    "system_file_manager": {
+      "label": "System menu File Manager",
+      "description": "Show a launcher for the default file manager."
+    },
+    "show_recent_items": {
+      "label": "Recent documents",
+      "description": "Opt in to reading the local freedesktop recent-document list when opening Recent Items. No usage tracking."
+    },
+    "recent_items_limit": {
+      "label": "Recent document limit",
+      "description": "Maximum recent documents displayed (1–30)."
     }
   }
 }

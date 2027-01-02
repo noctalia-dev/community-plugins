@@ -1,0 +1,143 @@
+{
+  "settings": {
+    "accessible_menus": {
+      "label": "Erişilebilir menüler (deneysel)",
+      "description": "Menüleri niri üzerinde bir kez öğrenir ve eşlenmiş AccessKit komutlarına izin verir. Menüleri açabilir ve tuş gönderebilir. Etkin bir erişilebilirlik veri yolu gerektirir."
+    },
+    "fallback_menus": {
+      "description": "Uygulama hiçbir menü sunmadığında pencere ve oturum işlemlerini gösterir.",
+      "label": "Yedek menüler"
+    },
+    "hover_navigation": {
+      "description": "Üzerine gelindiğinde üst düzey menüler arasında geçiş yapar; alt menü satırları vurgulanır ancak yalnızca tıklandığında veya Sağ ok tuşuyla açılır.",
+      "label": "Üzerine gelerek menü gezinmesi"
+    },
+    "highlight_color": {
+      "description": "Açık menünün başlığı ve üzerine gelinen veya seçilen satır için kullanılan tema rengi.",
+      "label": "Vurgu rengi",
+      "option": {
+        "primary": "Birincil",
+        "secondary": "İkincil",
+        "tertiary": "Üçüncül"
+      }
+    },
+    "highlight_style": {
+      "description": "Ton, vurguyu hafifçe renklendirir. Dolu, arka planı tamamen renklendirir ve metni zıt bir renge dönüştürür.",
+      "label": "Vurgu biçimi",
+      "option": {
+        "solid": "Dolu",
+        "tint": "Ton"
+      }
+    },
+    "max_menus": {
+      "label": "Çubuktaki menü başlıkları",
+      "description": "Çubukta gösterilecek en fazla üst düzey başlık sayısı; kalan menüler taşma okunun altında kalır. 0 yalnızca boyut bütçesini kullanır."
+    },
+    "bar_max_width": {
+      "label": "Menü çubuğu genişlik bütçesi",
+      "description": "Uygulama adı ve menü başlıkları için en fazla genişlik (piksel). Sığmayan başlıklar » düğmesinin altına taşınır. 0, ekran genişliğinin yarısını kullanır."
+    },
+    "shortcut_menus": {
+      "description": "Menü sunmayan uygulamalar için hazır kısayol menülerini gösterir. Bir öğeye tıklamak kısayolunu pencereye gönderir (wtype gerekir).",
+      "label": "Kısayol menüleri"
+    },
+    "show_app_name": {
+      "label": "Uygulama göstergesini göster",
+      "description": "Odaktaki uygulama göstergesi için ana görünürlük anahtarı."
+    },
+    "available_menus_only": {
+      "label": "Yalnızca kullanılabilir menüler",
+      "description": "Şu anda kullanılamayan menü öğelerini ve kullanılabilir öğesi kalmayan menüleri gizler."
+    },
+    "logo_icon": {
+      "label": "Simge",
+      "description": "Simge glif adı"
+    },
+    "logo_image": {
+      "label": "Özel görsel",
+      "description": "Özel görsel yolu; simge glifini kullanmak için boş bırakın"
+    },
+    "icon_scale": {
+      "label": "Simge ölçeği",
+      "description": "Logo simgesinin veya özel görselin varsayılan boyutuna göre ölçeği"
+    },
+    "menu_spacing": {
+      "label": "Menü aralığı",
+      "description": "Uygulama adı ile her menü başlığı arasındaki boşluk (piksel)."
+    },
+    "app_indicator": {
+      "label": "Uygulama göstergesi",
+      "description": "Odaktaki uygulamanın çubukta nasıl görüneceğini seçin. Gizlendiğinde uygulama menüsü (Hakkında, uyumluluk kurulumu, yerel dışa aktarıcılar, Çıkış) » taşma menüsünde erişilebilir kalır.",
+      "option": {
+        "icon": "Yalnızca simge",
+        "name": "Yalnızca ad",
+        "both": "Simge ve ad",
+        "hidden": "Gizli"
+      }
+    },
+    "app_indicator_tooltip": {
+      "label": "Uygulama ipucu",
+      "description": "Göstergenin üzerine gelindiğinde uygulama veya pencere başlığını gösterir."
+    },
+    "app_icon_size": {
+      "label": "Uygulama simgesi boyutu",
+      "description": "Mantıksal piksel cinsinden uygulama simgesi boyutu."
+    },
+    "show_fallback_window": {
+      "label": "Oluşturulan Pencere menüsünü göster",
+      "description": "Eklenti tarafından oluşturulan pencere denetimlerini gösterir; uygulamaların yerel Pencere menüleri her zaman korunur."
+    },
+    "show_fallback_session": {
+      "label": "Yedek Oturum menüsünü göster",
+      "description": "Uygulamanın yerel menüsü olmadığında oluşturulan Oturum menüsünü gösterir."
+    },
+    "show_window_buttons": {
+      "label": "Pencere denetim düğmelerini göster",
+      "description": "Desteklendiğinde odaktaki pencere için kompakt denetimleri gösterir."
+    },
+    "window_button_maximize": {
+      "label": "Ekranı Kapla / Geri Yükle düğmesi",
+      "description": "Pencere denetimlerine Ekranı Kapla / Geri Yükle düğmesini ekler."
+    },
+    "window_button_close": {
+      "label": "Kapat düğmesi",
+      "description": "Pencere denetimlerine Pencereyi Kapat düğmesini ekler."
+    },
+    "window_buttons_position": {
+      "label": "Pencere denetimlerinin konumu",
+      "description": "Pencere denetimlerini menü başlıklarının önüne veya arkasına yerleştirir.",
+      "option": {
+        "before": "Menülerden önce",
+        "after": "Menülerden sonra"
+      }
+    },
+    "desktop_name": {
+      "label": "Masaüstü görünen adı",
+      "description": "Boş bir çalışma alanında gösterilen ad."
+    },
+    "show_finder_go": {
+      "label": "Finder Git menüsü",
+      "description": "Ev, Belgeler, İndirilenler, Masaüstü ve Çöp Kutusu öğelerini gösterir."
+    },
+    "desktop_customization": {
+      "label": "Masaüstü özelleştirme (JSON)",
+      "description": "Özel menüler, komutlar, görünürlük ve Finder geçersiz kılmaları için isteğe bağlı doğrulanmış JSON. README dosyasına bakın."
+    },
+    "show_menu_icons": {
+      "label": "Menü öğesi simgeleri",
+      "description": "Menü öğesi simgelerini gösterir; onay işaretleri görünür kalır."
+    },
+    "system_file_manager": {
+      "label": "Sistem menüsü Dosya Yöneticisi",
+      "description": "Varsayılan dosya yöneticisi için bir başlatıcı gösterir."
+    },
+    "show_recent_items": {
+      "label": "Son belgeler",
+      "description": "Son Öğeler açıldığında yerel freedesktop son belgeler listesini okumayı etkinleştirir. Kullanım izlemesi yapılmaz."
+    },
+    "recent_items_limit": {
+      "label": "Son belge sınırı",
+      "description": "Gösterilen en fazla son belge sayısı (1–30)."
+    }
+  }
+}
